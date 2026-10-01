@@ -462,6 +462,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |`history.log`|Append-only history (10, 11.3)|
 |`snapshot.json`|The index for the list (can be rebuilt; 11.3)|
 |`versions/`|Backups (11.4)|
+|`reference/`|Copies of the pinned reference-information wording files (11.2, Chapter 5, 4)|
 |`lock`|In-use mark (11.7)|
 
 - Reduced images of photos can be regenerated, so they are kept in the OS cache location (Chapter 1, 9.1 “Locations per OS”) and are not included in backup files. They are named by the photo's SHA-256 and shared across work sessions (NRSD's request, 2026-09-30).
@@ -625,7 +626,7 @@ Groups:
 
 Layers (common): `id`, `name`, `kind` (`text`, `image`), `visible`, `locked`, `opacity`, `offset` (position within the group; ratio), `rotation`.
 
-Text layers: `content` (text including placeholders), `style` (each formatting item of 3.2), `date_format`.
+Text layers: `content` (text including placeholders), `style` (each formatting item of 3.2), `date_format`, `account` (the URL of the notice account used for `{account}`; 3.1; omitted if none).
 
 Image layers: `asset` (SHA-256), `width` (ratio), `recolor` (none, white, black, color, auto).
 
@@ -645,6 +646,8 @@ Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `cen
 |`id_in_filename`|Boolean|Whether to add the identification number to the file names of social media output (Chapter 3, 7.1 “Identification number”; the initial value is the setting `export.id_in_filename` (Chapter 10, 10), and afterwards the previous choice)|
 |`rights`|Choice of Permitted Scope|Chapter 5|
 |`coholder`|Choice of joint rights holder (one per work session, or none)|Chapter 2, 5 “Authorizations and Joint Rights”, Chapter 10, G-08“Export: Photos and Purpose”|
+|`grant`|Authorization number, or none|The authorization chosen when the role is “authorized person” (`{grantor}` of 3.1, Chapter 2, 5.1 “Authorizations”)|
+|`reference`|Version of the reference information and the list of wording files used (name and SHA-256)|11.2, Chapter 5, 4 “Pinning and reproduction”. The copies of the files themselves are in `reference/` of 11.8|
 |`history`|History|List of steps (10.3) and the current position|
 
 - If the format version (`schema`) goes up, work sessions in the old format are migrated to the new format when opened. The work session before migration is kept in the backups (11.4).

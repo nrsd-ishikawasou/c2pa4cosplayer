@@ -1,0 +1,85 @@
+# エラーの台帳（第1章 10.3）。分類ごとに連番。退役は retired: true で残す。
+# 欄：number、kind（normal＝正常系／fault＝異常検出）、category、condition（起きる条件）、detection（検出の方法）、
+#     handling（扱い）、effect（原本と記録への影響）、message_key（文言の鍵の幹）、test（失敗するテストの名前）
+entries:
+  - number: INP-001
+    kind: normal
+    category: INP
+    condition: 識別番号の文字の形が13字の Base32 でない
+    detection: 識別番号の読み取りで字数と字を見る
+    handling: 「識別番号の打ち間違いの可能性があります」と示し、先へ進めない
+    effect: なし
+    message_key: err.INP-001
+    test: core_common::tests::ids::work_id_parse_rejects_wrong_length
+  - number: INP-002
+    kind: normal
+    category: INP
+    condition: 識別番号の検査の4ビットが合わない
+    detection: 識別番号の読み取りで CRC-4 を計算し直す
+    handling: 同上
+    effect: なし
+    message_key: err.INP-002
+    test: core_common::tests::ids::work_id_parse_rejects_bad_crc
+  - number: INP-003
+    kind: normal
+    category: INP
+    condition: 告知コードの形（NRSD- と20字）でない
+    detection: 告知コードの読み取りで接頭と字数を見る
+    handling: 欄の下に理由を示す
+    effect: なし
+    message_key: err.INP-003
+    test: core_common::tests::ids::notice_code_parse_rejects_wrong_form
+  - number: INP-004
+    kind: normal
+    category: INP
+    condition: 端末の番号の形（8字）でない
+    detection: 端末の番号の読み取りで字数を見る
+    handling: 欄の下に理由を示す（端末の一覧）
+    effect: なし
+    message_key: err.INP-004
+    test: core_common::tests::ids::device_id_parse_rejects_wrong_form
+  - number: INP-005
+    kind: normal
+    category: INP
+    condition: Crockford の Base32 に無い字
+    detection: Base32 の復号で字の表に無い字を見る
+    handling: 欄の下に理由を示す（番号の入力）
+    effect: なし
+    message_key: err.INP-005
+    test: core_common::tests::ids::base32_decode_rejects_invalid_char
+  - number: INP-006
+    kind: normal
+    category: INP
+    condition: URL として解釈できない
+    detection: URL の正規化で WHATWG の解釈が失敗する
+    handling: 欄の下に理由を示す（告知先アカウント・転載の URL）
+    effect: なし
+    message_key: err.INP-006
+    test: core_common::tests::url::normalize_rejects_unparsable
+  - number: INP-007
+    kind: normal
+    category: INP
+    condition: 本アプリの URL の方式・種類・値の形が合わない
+    detection: アプリの URL の読み取りで方式・種類・値の形を見る
+    handling: 受け付けない旨を示す
+    effect: なし
+    message_key: err.INP-007
+    test: core_common::tests::url::app_url_parse_rejects_bad_form
+  - number: INP-008
+    kind: normal
+    category: INP
+    condition: 画像に QR が見つからない、または読めない
+    detection: QR の復号で格子が見つからない・復号に失敗する
+    handling: 「QR を読めませんでした」と示す
+    effect: なし
+    message_key: err.INP-008
+    test: core_common::tests::qr::decode_rejects_no_qr
+  - number: INP-009
+    kind: normal
+    category: INP
+    condition: import の URL を QR にしようとした
+    detection: QR の符号化で種類が import である
+    handling: 作らない（利用者の操作では起きない）
+    effect: なし
+    message_key: err.INP-009
+    test: core_common::tests::qr::encode_rejects_import

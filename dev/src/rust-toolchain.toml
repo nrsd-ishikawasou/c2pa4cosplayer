@@ -1,0 +1,4 @@
+# 第11章 3：安定版を特定の版に固定し、3か月ごとに上げる。c2pa は 1.96 以上。
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]

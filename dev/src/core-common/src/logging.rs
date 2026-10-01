@@ -1,0 +1,143 @@
+//! B-002：操作の記録（第1章 10.4）。tracing の JSON Lines、英語、info。
+//! 行の欄の名前（全ブロックが書く契約。段1設計 15）：`op`、`error_number`、`count`、`elapsed_ms`。
+
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+pub const FIELD_OP: &str = "op";
+pub const FIELD_ERROR_NUMBER: &str = "error_number";
+pub const FIELD_COUNT: &str = "count";
+pub const FIELD_ELAPSED_MS: &str = "elapsed_ms";
+
+pub const FILE_NAME: &str = "app.log";
+/// 1ファイル10MB で切り替え、5本（合計50MB）。初期値（第1章 10.4）。
+pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+pub const MAX_FILES: usize = 5;
+
+struct Rolling {
+    dir: PathBuf,
+    app_version: String,
+    file: File,
+    written: u64,
+}
+
+impl Rolling {
+    fn open(dir: &Path, app_version: &str) -> std::io::Result<Rolling> {
+        std::fs::create_dir_all(dir)?;
+        let path = dir.join(FILE_NAME);
+        let file = OpenOptions::new().append(true).create(true).open(&path)?;
+        let written = file.metadata()?.len();
+        let mut r = Rolling { dir: dir.to_path_buf(), app_version: app_version.to_string(), file, written };
+        if written == 0 {
+            r.header()?;
+        }
+        Ok(r)
+    }
+    /// 新しいファイルの先頭にアプリの版（段2設計）。
+    fn header(&mut self) -> std::io::Result<()> {
+        let line = format!("{{\"app_version\":{}}}\n", serde_json::to_string(&self.app_version).unwrap());
+        self.file.write_all(line.as_bytes())?;
+        self.written += line.len() as u64;
+        Ok(())
+    }
+    fn roll(&mut self) -> std::io::Result<()> {
+        let name = |i: usize| if i == 0 { self.dir.join(FILE_NAME) } else { self.dir.join(format!("{FILE_NAME}.{i}")) };
+        let _ = std::fs::remove_file(name(MAX_FILES - 1));
+        for i in (1..MAX_FILES).rev() {
+            let _ = std::fs::rename(name(i - 1), name(i));
+        }
+        self.file = OpenOptions::new().append(true).create(true).open(name(0))?;
+        self.written = 0;
+        self.header()
+    }
+}
+
+impl Write for Rolling {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.written + buf.len() as u64 > MAX_FILE_BYTES {
+            self.roll()?;
+        }
+        let n = self.file.write(buf)?;
+        self.written += n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+
+#[derive(Clone)]
+struct Shared(Arc<Mutex<Rolling>>);
+
+impl Write for Shared {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.lock().unwrap().flush()
+    }
+}
+
+struct Init {
+    dir: PathBuf,
+    _guard: tracing_appender::non_blocking::WorkerGuard,
+}
+
+static INIT: OnceLock<Init> = OnceLock::new();
+
+/// 10MB で切り替え、合計50MB。`NRSD_LOG=debug` で詳細。
+pub fn init_logging(dir: &Path, app_version: &str) {
+    let rolling = match Rolling::open(dir, app_version) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("logging: {e}");
+            return;
+        }
+    };
+    let (writer, guard) = tracing_appender::non_blocking(Shared(Arc::new(Mutex::new(rolling))));
+    let filter = tracing_subscriber::EnvFilter::try_from_env("NRSD_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let _ = tracing_subscriber::fmt().json().with_env_filter(filter).with_writer(writer).with_ansi(false).try_init();
+    let _ = INIT.set(Init { dir: dir.to_path_buf(), _guard: guard });
+    tracing::info!(app_version, "start");
+}
+
+/// 新しい方から n 件（初期値10）のエラーの番号。
+pub fn recent_errors(n: usize) -> Vec<String> {
+    let Some(init) = INIT.get() else { return Vec::new() };
+    let mut out = Vec::new();
+    for i in 0..MAX_FILES {
+        let path = if i == 0 { init.dir.join(FILE_NAME) } else { init.dir.join(format!("{FILE_NAME}.{i}")) };
+        let Ok(f) = File::open(&path) else { continue };
+        let lines: Vec<String> = BufReader::new(f).lines().map_while(Result::ok).collect();
+        for line in lines.iter().rev() {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                if let Some(num) = v.pointer("/fields/error_number").and_then(|x| x.as_str()) {
+                    out.push(num.to_string());
+                    if out.len() >= n {
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// ファイル名だけ（写真の場所の全体は書かない）。
+pub fn path_for_log(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// 問い合わせの部分と断片を落とす。
+pub fn url_for_log(url: &str) -> String {
+    match url::Url::parse(url) {
+        Ok(mut u) => {
+            u.set_query(None);
+            u.set_fragment(None);
+            u.to_string()
+        }
+        Err(_) => url.split(['?', '#']).next().unwrap_or("").to_string(),
+    }
+}

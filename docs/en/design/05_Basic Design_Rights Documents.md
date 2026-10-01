@@ -213,6 +213,7 @@ Conditions always included
   - 「本图片含有 C2PA 签名、隐形水印及识别编号（列于随附的 00_RIGHTS.json）。在部分国家，故意删除这些信息可能违法。」
   - 「如在许可范围之外使用，权利人可能提出删除申请或请求损害赔偿。各国的具体内容请参阅随附的国别文件及以下页面：{URL}」
   - 「联系方式：{account}」
+- The sentences for 9 (nature of the permission) and 10 (use outside the scope) of 3.2 are not yet drafted (NRSD will draft them; checked on 2026-10-02).
 - The terms follow the English and Chinese versions of the Design Plan (権利者: rights holder / 权利人, 許可範囲: Permitted Scope / 许可范围, C2PA署名: C2PA signature / C2PA签名, 識別番号: identification number / 识别编号).
 
 ### 3.8 Country and language codes
@@ -226,7 +227,7 @@ Conditions always included
 |---|---|
 |Drafting|NRSD drafts the provisions from the outline in Japanese and translates them into English and Chinese (the translations are checked by NRSD)|
 |Review|Each country's wording is published only after review by experts versed in that country's law (I-08“Wording of Rights Documents”). Country parts are not made for countries not yet reviewed; they are shown only by the link to complete coverage|
-|Versions|There is a version of the reference information package (an integer starting from 1; Chapter 8, 3.4 “Reference information package”) and a version per wording. The wording files are `texts/common.<language>.md` and `texts/country.<country code>.<language>.md`, with `version`, `reviewed_by`, and `reviewed_at` (expert review; R-5-3-1) in the front matter (YAML), and the placeholders in the body are `{handle}`, `{account}`, `{scope}`, and `{url}` (the same rules as Chapter 4, 3.1)|
+|Versions|There is a version of the reference information package (an integer starting from 1; Chapter 8, 3.4 “Reference information package”) and a version per wording. The wording files are `texts/common.<language>.md` and `texts/country.<country code>.<language>.md`, with `version`, `reviewed_by`, and `reviewed_at` (expert review; R-5-3-1) in the front matter (YAML), and the placeholders in the body are `{handle}`, `{account}` (all notice accounts, separated by commas), `{scope}`, `{url}`, `{coholder}`, and `{grantor}` (the joint rights holder and the principal rights holder of 3.6; the same rules as Chapter 4, 3.1, and a line whose value is absent is dropped). The explanation of the Permitted Scope (each option of 2.1 and the conditions always included; the source of `{scope}` and of the Deed table of 3.1) is placed in `texts/scope.<language>.md` (stated on 2026-10-02)|
 |Distribution|Placed in the Public Repository and mirror as the reference information package (Chapter 8, 3.4 “Reference information package”), and obtained and verified by the app (Chapter 1, DD-1-6“NRSD signs reference information and places it in the Public Repository and the mirror”)|
 |Following law revisions|NRSD checks quarterly and raises the version if there is a revision (Chapter 1, 18.1 “NRSD's points of involvement and structure”)|
 |Pinning and reproduction|A work session pins the version of the reference information at the time it was started and copies of the wording files themselves, and does not change the version midway. The SHA-256 of each file used is recorded in the work data and the manifest. Versions referenced by work data are not deleted from the device and are included in backups. The Enclosed Document of any sale can be made again from G-12“Works” with the version of that time (NRSD's request, 2026-09-30)|

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.clock/1",
+  "title": "state/clock.json（第1章 10.7 の時計のずれの標本）",
+  "type": "object",
+  "required": ["schema", "samples"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.clock/1" },
+    "samples": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["requested_at", "gen_time", "tsa"],
+        "additionalProperties": false,
+        "properties": {
+          "requested_at": { "type": "string", "format": "date-time" },
+          "gen_time": { "type": "string", "format": "date-time" },
+          "tsa": { "type": "string" }
+        }
+      }
+    }
+  }
+}

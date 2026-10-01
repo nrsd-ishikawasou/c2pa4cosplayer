@@ -107,6 +107,9 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |zip|Latest stable|MIT|Template files, backup files|Chapter 4, 8.3 “Passing on (export and import)”, Chapter 8, 5 “Backup Files”|
 |warc|0.4.0|MIT|Saving fetches of reposted pages (WARC)|Chapter 6, 2.2.1 “Saving in WARC and WACZ”|
 |img-parts|0.4.0|MIT OR Apache-2.0|Writing XMP and EXIF segments of JPEG, PNG, WebP|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
+|tiff|Latest stable (the one image uses)|MIT|Writing private tags (700, 315, 33432) when encoding TIFF (Chapter 3, 3.6.1)|Chapter 3|
+|quick-xml|Latest stable|MIT|Reading back XMP (RDF/XML) (Chapter 3, 3.6.1, 8.1 step 13)|Chapter 3|
+|wayland-client, x11rb|Latest stable|MIT|Obtaining the display ICC on Linux (Chapter 4, 14.3)|Chapter 4|
 |little_exif|0.6.23|MIT OR Apache-2.0|Creating EXIF Artist and Copyright|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
 |(In-house) Creation of RFC 3161 requests and verification of responses|—|—|Timestamps (Chapter 3, 4). Uses RustCrypto's der, x509-cert, and cms, not depending on the maintenance of an external component (2026-09-30, NRSD's requirement)|Chapter 3, Chapter 6|
 |serde_json_canonicalizer|0.3.2|MIT|JCS (RFC 8785). Its output is compared against our own minimal implementation (Chapter 1, 8.3)|Chapter 1|
@@ -123,9 +126,18 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |josekit (candidate)|Latest stable|MIT|Creating and verifying JWS (RFC 7515) (Chapter 1, 8.3). The JAdES headers are added in-house|Chapter 1|
 |unicode-security|Latest stable|MIT OR Apache-2.0|UTS #39 skeleton and mixed-script detection (Chapter 2, 2.3, 4.1)|Chapter 2|
 |url, idna|Latest stable|MIT OR Apache-2.0|WHATWG URL Standard and UTS #46 (Chapter 1, 10.10 “Forms of URLs and QR codes”)|Chapter 1|
+|regex|Latest stable|MIT OR Apache-2.0|ClearURLs rules (removing tracking parameters) and matching posting-site path patterns (Chapter 1, 10.10, Chapter 7, 2.1)|Chapter 1|
+|unicode-normalization|Latest stable|MIT OR Apache-2.0|NFC of file names (Chapter 1, 8.6 “Multilingual file names and characters”)|Chapter 1|
+|getrandom (the OS cryptographic random source itself), rand (where distributions and ranges are needed)|Latest stable|MIT OR Apache-2.0|The 61-bit random identification number, certificate serial numbers, one-time nonces (Chapter 1, 8.2, Chapter 2, 3.5, Chapter 1, 10.10). rand 0.10 has no OS random type and delegates to getrandom (added on 2026-10-02 after checking the crate source)|Chapter 1, Chapter 2|
+|time|Latest stable|MIT OR Apache-2.0|Reading and writing RFC 3339 times, comparison with the monotonic clock (Chapter 1, 10.7 “Time”)|Chapter 1|
 |rustls-platform-verifier|Latest stable|MIT OR Apache-2.0|Delegating the TLS trust anchors to the OS verifier (Chapter 1, 4.2)|Chapter 1|
+|tokio|Latest stable|MIT|Asynchronous foundation (needed by reqwest, iroh, and Tauri; the core components also have synchronous entry points)|Chapter 1, 4.2, 10.5|
+|windows (Microsoft's crate)|Latest stable|MIT OR Apache-2.0|Detecting network return and metered connections (INetworkListManager, GetConnectionCost), OS user verification (IUserConsentVerifierInterop), replacement (MoveFileExW) (Chapter 1, 4.2, 10.2, Chapter 2, 7.4)|Chapter 1, Chapter 2|
+|zbus|Latest stable|MIT|NetworkManager's D-Bus on Linux (network return, metered connections; Chapter 1, 4.2)|Chapter 1|
+|objc2 (macOS)|Latest stable|MIT|Calling NWPathMonitor of Network.framework (Chapter 1, 4.2). Whether a dedicated wrapper crate exists is [to be confirmed]|Chapter 1|
 |sysproxy|Latest stable|MIT|Reading the OS proxy settings (Chapter 1, 4.2)|Chapter 1|
-|fd-lock|Latest stable|MIT OR Apache-2.0|In-use mark of a folder (OS file lock; Chapter 1, 10.2 “Storage”)|Chapter 1|
+|fs4|Latest stable|MIT OR Apache-2.0|Obtaining free space (Chapter 8, 6.1 “Guide to device capacity”, Chapter 9, 4.4) and the in-use mark of a folder (OS file lock; Chapter 1, 10.2 “Storage”; fd-lock was replaced by fs4 on 2026-10-02 so that one crate serves both)|Chapter 8, Chapter 1|
+|sysinfo|Latest stable|MIT|Obtaining the number of logical cores and free memory (Chapter 4, 14.4 “Large images and concurrent processing”; added on 2026-10-02)|Chapter 4|
 |unicode-segmentation, unicode-bidi|Latest stable|MIT OR Apache-2.0|Grapheme segmentation (UAX #29) and bidirectional text (UAX #9) (Chapter 4, 3.5)|Chapter 4|
 |html5ever|Latest stable|MIT OR Apache-2.0|Parsing the HTML of reposted pages (Chapter 6, 2.2)|Chapter 6|
 |iroh-blobs|Latest stable|MIT OR Apache-2.0|Transfer of large files between devices (Chapter 8, 5.4)|Chapter 8|
@@ -138,7 +150,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |iscc-lib|0.6.0|Apache-2.0|Computing ISCC (ISO 24138:2024) (Chapter 3, 6)|Chapter 3|
 |(In-house) BagIt and WACZ export and RFC 4998 ERS|—|—|The evidence package bag, the WACZ package and its signature, creating and renewing EvidenceRecords (Chapter 6, 2.2.1, 3.2, 3.4). Uses RustCrypto's der and cms|Chapter 6|
 |objc2-local-authentication (macOS; the LocalAuthentication framework. `security-framework` wraps Security.framework and has no LAContext), windows (Windows)|Latest stable, 0.62.2|MIT, MIT OR Apache-2.0|OS user verification (LAContext, UserConsentVerifier; Chapter 2, 7.4). Linux calls polkit over D-Bus (components revised on 2026-10-01)|Chapter 2|
-|minidumper (uses rust-minidump's minidump-writer inside)|Latest stable|MIT OR Apache-2.0|Minidumps on crash (the crash report of Chapter 1, 10.3 “Errors”)|Chapter 1|
+|minidumper (uses rust-minidump's minidump-writer inside), crash-handler (receives the OS exception and asks minidumper; same maintainer), minidump-writer and crash-context (writing the minidump of a live process on the child-process side, for anomaly detections; added on 2026-10-02)|Latest stable|MIT OR Apache-2.0|Minidumps on crash (the crash report of Chapter 1, 10.3 “Errors”)|Chapter 1|
 |The Wayland color management protocol and reading X11's `_ICC_PROFILE` (candidates: wayland-client, x11rb)|Latest stable|MIT|Display ICC on Linux (Chapter 4, 14.3 “Resizing, color conversion, and JPEG export”)|Chapter 4|
 |thiserror, tracing, tracing-appender|Latest stable|MIT OR Apache-2.0|Error types, logging|Chapter 1, 10.3 “Errors”, 10.4 “Operation log”|
 |ciborium|Latest stable|Apache-2.0|Messages of device-to-device sync (CBOR; Chapter 8, 5.4)|Chapter 8|
@@ -247,7 +259,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 
 |Component|Role|Main external components|
 |---|---|---|
-|core-common|Error types and codes (normal paths and anomaly detection; Chapter 1, 10.3 “Errors”), logging and crash reports, common values, Base32 and CRC-4, the character sequences of identification numbers and notice codes, time and skew, URL normalization (WHATWG URL, UTS #46), QR encoding and decoding, posting site detection (the table is passed by the caller), fixed texts composed by the core|thiserror, tracing, tracing-appender, url, idna, unicode-security (mixed-script host names), qrcode, rqrr, minidumper, zeroize (`Secret<T>`), formatjs_icu_messageformat|
+|core-common|Error types and codes (normal paths and anomaly detection; Chapter 1, 10.3 “Errors”), logging and crash reports, common values, Base32 and CRC-4, the character sequences of identification numbers and notice codes, time and skew, URL normalization (WHATWG URL, UTS #46), QR encoding and decoding, posting site detection (the table is passed by the caller), fixed texts composed by the core|thiserror, tracing, tracing-appender, url, idna, unicode-security (mixed-script host names), qrcode, rqrr, minidumper, zeroize (`Secret<T>`), formatjs_icu_messageformat, regex, unicode-normalization, rand, uuid, sha2, time|
 |core-store|Saving records (temporary file and replacement; Chapter 1, 10.2 “Storage”), record signatures (JWS, JAdES, JCS, chains), JSON Schema validation, migration of format versions, settings, locations, safe reading and writing of ZIP, the running mark, the index of work data, retention and automatic deletion|serde, serde_json, serde_json_canonicalizer, jsonschema, josekit, p256, zip|
 |core-net|Common communication (timeouts, size limits, redirect limits; Chapter 1, 4.2 “Communication with the outside”), the order of sources, HTTP for RFC 3161, DNS queries (with raw responses), detection of line recovery and metered connections, the queue for background jobs (Chapter 1, 10.5)|reqwest (rustls), rustls-platform-verifier, hickory-resolver, windows (INetworkListManager, GetConnectionCost), the objc2 Network framework (NWPathMonitor; the wrapper crate is unverified), zbus (NetworkManager's D-Bus)|
 |core-hash|SHA-256, PDQ, ISCC|sha2, pdqhash, iscc-lib|
