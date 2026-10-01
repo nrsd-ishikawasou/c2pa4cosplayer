@@ -1,0 +1,25 @@
+[package]
+name = "core-rights"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_rights"
+
+# 第11章 7.1 の core-rights の行。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-hash = { path = "../core-hash" }
+core-ref = { path = "../core-ref" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v7"] }
+url = { version = "2", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+rcgen = "0.14"
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }

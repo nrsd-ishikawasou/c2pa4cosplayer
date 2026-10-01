@@ -7,9 +7,9 @@
 - 役割と外部の部品：[第11章 7.1](../../../../docs/jp/design/11_基本設計書_開発基盤.md#71-rust-の部品の分け方)
 
 ## 依存
-- 下：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`）、[core-store](core-store.md)（`Chain::sign_embedded`：訂正版の署名）、[core-hash](core-hash.md)（同封文書の SHA-256）、[core-ref](core-ref.md)（文言 `texts/`、文例、投稿先の表、`pinned` の版）。
+- 下：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：訂正版の署名と確かめ）、[core-hash](core-hash.md)（同封文書の SHA-256）、[core-ref](core-ref.md)（文言 `texts/`、文例、投稿先の表、`pinned` の版）。
 - 設定に依存しない：同封する国・言語は呼ぶ側（core-sign・app-client）が設定から読んで渡す。
-- 訂正版：影響する作品の列挙は app-client（core-sign の作品データと core-ref の `corrections_since` から）、生成は本ブロック、署名は core-store の `sign_embedded`（`RecordSigner` は core-identity）。
+- 訂正版：影響する作品の列挙は app-client（core-sign の作品データと core-ref の `corrections_since` から）、生成は本ブロック、署名は core-store の `RecordSigner::sign`（TXT のバイト列への JWS detached。`RecordSigner` は core-identity）。
 
 ## クラス図
 ```mermaid
@@ -27,8 +27,22 @@ classDiagram
   }
   class EnclosureBuilder {
     +build(scope, countries: [Country], holder: Holder, batch_id: Uuid, work_ids: [WorkId], ref_pinned: RefBundle) Enclosure
-    +regenerate(work: WorkData) Enclosure
-    +errata(work_ids, correction: Correction) (ErrataFile, Jws)
+    +regenerate(record: RightsRecord, pinned: RefBundle) Regenerated  %% 当時の版で作り直し、記録のハッシュと違う名前を differs に
+    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner) Option~Errata~  %% 変わった同封ファイルが無ければ無し
+  }
+  class RightsRecord {
+    +PermittedScope scope
+    +[Country] countries  %% 00_RIGHTS_<国>.txt の名前から
+    +Holder holder
+    +Uuid batch_id
+    +[WorkId] work_ids
+    +u32 ref_version
+    +[(String, Hash)] enclosure_hashes
+  }
+  class Errata {
+    +Bytes text  %% 00_RIGHTS_ERRATA.txt
+    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig（JWS detached の JSON）
+    +[String] changed
   }
   class Holder {
     +String handle
@@ -42,7 +56,7 @@ classDiagram
     +offer(scope, batch_id, holder, work_ids) JsonLd  %% 第5章 3.6 の対応
   }
   class EnclosureVerifier {
-    +verify(folder: Path, manifest_hashes: [(String, Hash)]) VerifyReport  %% 一致・不一致・無い・余分、ERRATA の正当性
+    +verify(folder: Path, manifest_hashes: [(String, Hash)], image_root: Option~CertDer~) VerifyReport  %% 一致・不一致・無い・余分、ERRATA の正当性（署名、画像のルートとの一致、元のハッシュ）
   }
   class Deed {
     <<module>>
@@ -50,8 +64,8 @@ classDiagram
   }
   class RightsText {
     <<module>>
-    +rights_fields(stream, scope, lang, holder, title) RightsFields  %% XMP・EXIF・cawg.metadata・cawg.training-mining の値
-    +notice_texts(level, lang, handle, code, platform, profile_limit: Option~u32~, registration: Option) String  %% 短・中・長（第5章 6.1）。上限は platforms の列を呼ぶ側が渡す（第2章 2.2）
+    +rights_fields(scope, lang, holder, title, year, bundle: RefBundle) RightsFields  %% XMP・EXIF・cawg.metadata の値。系統で変わらない（第3章 3.6）
+    +notice_texts(level, lang, handle, code, platform, profile_limit: Option~u32~, registration: Option, bundle: RefBundle) NoticeText  %% 短・中・長（第5章 6.1）。上限は platforms の列を呼ぶ側が渡す（第2章 2.2）。NoticeText は text・chars・fits
     +license_short(scope) String
   }
   class ViolationRules {
@@ -97,8 +111,8 @@ classDiagram
 |---|---|---|---|
 |`00_RIGHTS_README.txt`|TXT（UTF-8、BOM なし、CRLF）。日・中・英|第5章 3.2 の10項目|第5章 3.1、3.2|
 |`00_RIGHTS_<国>.txt`|TXT|国別部（文言は参照情報 `texts/`。P-7）|第5章 3.1、3.3|
-|`00_RIGHTS.json`|ODRL 2.2 JSON-LD（Offer）|第5章 3.6 の表と例。`uid`・`assigner`・`target` の URI は `https://c2pa4cosplayer.nrsd.jp/id/…`|第5章 3.6|
-|`00_RIGHTS_ERRATA.txt`＋`.sig`|TXT、JWS detached|先頭に元と訂正版の SHA-256、差分、署名|第5章 2.4、3.4|
+|`00_RIGHTS.json`|ODRL 2.2 JSON-LD（Offer）|第5章 3.6 の表と例（`@context` は odrl.jsonld と `nrsd:`・`name` の文脈の2つ）。`uid`・`assigner`・`target` の URI は `https://c2pa4cosplayer.nrsd.jp/id/…`|第5章 3.6|
+|`00_RIGHTS_ERRATA.txt`＋`.sig`|TXT（CRLF）、JWS detached の JSON（`protected`・`signature`）|1行目 `c2pa4cosplayer errata`、`reference: <元の版> -> <訂正の版>`、`reason:`、変わったファイルごとに `file:`・`original-sha256:`・`corrected-sha256:` と行の差分（` `・`-`・`+`）。署名は本文のバイト列に対する|第5章 2.4、3.4|
 |`RightsFields`（XMP・EXIF の値）|core-image の型|第3章 3.6 の表の欄|第3章 3.6|
 - 許可範囲の記録先は作品データ `rights`（core-sign の頁）とマニフェスト `jp.nrsd.rights`・`cawg.metadata`・`cawg.training-mining`（第3章 3.1）。
-- 同封文書の本文は参照情報の `texts/common.<言語>.md`・`texts/country.<国>.<言語>.md`（第5章 4）の差し込み `{handle}`・`{account}`・`{scope}`・`{url}` を埋めて作る（規則は第4章 3.1 と同じ。core-work の差し込みの規則を本ブロックは使わず、同じ規則を core-common の `Text` 側に置く）。
+- 同封文書の本文は参照情報の `texts/common.<言語>.md`・`texts/country.<国>.<言語>.md`（第5章 4）の差し込み `{handle}`・`{account}`・`{scope}`・`{url}`・`{coholder}`・`{grantor}` を埋めて作る。許可範囲の説明と Deed は `texts/scope.<言語>.md`、告知の文例は `texts/notice.<言語>.md`（第5章 4、6.1）。言語の符号は `ja`・`zh`・`en`（規則は第4章 3.1 と同じ。core-work の差し込みの規則を本ブロックは使わず、同じ規則を core-common の `Text` 側に置く）。

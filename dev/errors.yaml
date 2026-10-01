@@ -632,3 +632,30 @@ entries:
     effect: なし
     message_key: err.REF-011
     test: core_ref::tests::export_import_roundtrip_and_bad_zip
+  - number: INP-013
+    kind: normal
+    category: INP
+    condition: 許可範囲の短い表記（P1、P2+A1+A2 の形）が読めない
+    detection: 読み取りで P の有無と A の名前を見る
+    handling: 受け付けない（作品データの rights の読み取りでは行を壊れたものとして示す）
+    effect: なし
+    message_key: err.INP-013
+    test: core_rights::tests::scope_parse_rejects_unknown
+  - number: INP-014
+    kind: normal
+    category: INP
+    condition: 同封する国の符号が ISO 3166-1 の2字の大文字でない
+    detection: 同封文書の生成の前に字数と字を見る
+    handling: 生成しない（設定の国を直させる）
+    effect: なし
+    message_key: err.INP-014
+    test: core_rights::tests::build_rejects_bad_country_code
+  - number: REF-012
+    kind: normal
+    category: REF
+    condition: 参照情報に要る文言のファイル（texts/common・country・scope・notice）が無い
+    detection: 同封文書・告知の文例・Deed の生成で読む
+    handling: 生成しない。無いファイルの名前と言語を示し、参照情報の更新か国の選び直しを促す
+    effect: なし
+    message_key: err.REF-012
+    test: core_rights::tests::build_fails_when_text_missing

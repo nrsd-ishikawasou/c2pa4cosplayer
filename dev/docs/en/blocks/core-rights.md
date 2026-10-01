@@ -7,9 +7,9 @@
 - Roles and external components: [Chapter 11, 7.1](../../../../docs/en/design/11_Basic Design_Development Base.md#71-how-the-rust-components-are-divided)
 
 ## Dependencies
-- Below: [core-common](core-common.md) (`Text::text`, `NoticeCode`, `WorkId`), [core-store](core-store.md) (`Chain::sign_embedded`: signing corrected versions), [core-hash](core-hash.md) (SHA-256 of the Enclosed Document), [core-ref](core-ref.md) (texts `texts/`, example texts, the posting site table, the `pinned` version).
+- Below: [core-common](core-common.md) (`Text::text`, `NoticeCode`, `WorkId`), [core-store](core-store.md) (`RecordSigner::sign` and `jws::verify`: signing and checking corrected versions), [core-hash](core-hash.md) (SHA-256 of the Enclosed Document), [core-ref](core-ref.md) (texts `texts/`, example texts, the posting site table, the `pinned` version).
 - Does not depend on settings: the countries and languages to enclose are read from the settings and passed by the caller (core-sign, app-client).
-- Corrected versions: listing the affected works is app-client (from core-sign's work data and core-ref's `corrections_since`), generation is this block, signing is core-store's `sign_embedded` (the `RecordSigner` is core-identity).
+- Corrected versions: listing the affected works is app-client (from core-sign's work data and core-ref's `corrections_since`), generation is this block, signing is core-store's `RecordSigner::sign` (a detached JWS over the TXT bytes; the `RecordSigner` is core-identity).
 
 ## Class diagram
 ```mermaid
@@ -27,8 +27,22 @@ classDiagram
   }
   class EnclosureBuilder {
     +build(scope, countries: [Country], holder: Holder, batch_id: Uuid, work_ids: [WorkId], ref_pinned: RefBundle) Enclosure
-    +regenerate(work: WorkData) Enclosure
-    +errata(work_ids, correction: Correction) (ErrataFile, Jws)
+    +regenerate(record: RightsRecord, pinned: RefBundle) Regenerated  %% rebuilt with the version of that time; names whose hash differs from the record go in differs
+    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner) Option~Errata~  %% none when no enclosed file changed
+  }
+  class RightsRecord {
+    +PermittedScope scope
+    +[Country] countries  %% from the names 00_RIGHTS_<country>.txt
+    +Holder holder
+    +Uuid batch_id
+    +[WorkId] work_ids
+    +u32 ref_version
+    +[(String, Hash)] enclosure_hashes
+  }
+  class Errata {
+    +Bytes text  %% 00_RIGHTS_ERRATA.txt
+    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig (JSON of the detached JWS)
+    +[String] changed
   }
   class Holder {
     +String handle
@@ -42,7 +56,7 @@ classDiagram
     +offer(scope, batch_id, holder, work_ids) JsonLd  %% the correspondence of Chapter 5, 3.6
   }
   class EnclosureVerifier {
-    +verify(folder: Path, manifest_hashes: [(String, Hash)]) VerifyReport  %% match, mismatch, missing, extra; legitimacy of ERRATA
+    +verify(folder: Path, manifest_hashes: [(String, Hash)], image_root: Option~CertDer~) VerifyReport  %% match, mismatch, missing, extra; legitimacy of ERRATA (signature, match with the image's root, original hashes)
   }
   class Deed {
     <<module>>
@@ -50,8 +64,8 @@ classDiagram
   }
   class RightsText {
     <<module>>
-    +rights_fields(stream, scope, lang, holder, title) RightsFields  %% values of XMP, EXIF, cawg.metadata, cawg.training-mining
-    +notice_texts(level, lang, handle, code, platform, profile_limit: Option~u32~, registration: Option) String  %% short, medium, long (Chapter 5, 6.1). The caller passes the limit from the platforms column (Chapter 2, 2.2)
+    +rights_fields(scope, lang, holder, title, year, bundle: RefBundle) RightsFields  %% values of XMP, EXIF, cawg.metadata; the same for both streams (Chapter 3, 3.6)
+    +notice_texts(level, lang, handle, code, platform, profile_limit: Option~u32~, registration: Option, bundle: RefBundle) NoticeText  %% short, medium, long (Chapter 5, 6.1). The caller passes the limit from the platforms column (Chapter 2, 2.2). NoticeText is text, chars, fits
     +license_short(scope) String
   }
   class ViolationRules {
@@ -97,8 +111,8 @@ classDiagram
 |---|---|---|---|
 |`00_RIGHTS_README.txt`|TXT (UTF-8, no BOM, CRLF). Japanese, Chinese, English|The 10 items of Chapter 5, 3.2|Chapter 5, 3.1 and 3.2|
 |`00_RIGHTS_<country>.txt`|TXT|The per-country part (the texts are the reference information's `texts/`; P-7)|Chapter 5, 3.1 and 3.3|
-|`00_RIGHTS.json`|ODRL 2.2 JSON-LD (Offer)|The table and example of Chapter 5, 3.6. The URIs of `uid`, `assigner`, and `target` are `https://c2pa4cosplayer.nrsd.jp/id/…`|Chapter 5, 3.6|
-|`00_RIGHTS_ERRATA.txt` + `.sig`|TXT, JWS detached|The SHA-256 of the original and the corrected version at the head, the difference, the signature|Chapter 5, 2.4 and 3.4|
+|`00_RIGHTS.json`|ODRL 2.2 JSON-LD (Offer)|The table and example of Chapter 5, 3.6 (`@context` is the two contexts odrl.jsonld and that of `nrsd:` and `name`). The URIs of `uid`, `assigner`, and `target` are `https://c2pa4cosplayer.nrsd.jp/id/…`|Chapter 5, 3.6|
+|`00_RIGHTS_ERRATA.txt` + `.sig`|TXT (CRLF), JSON of the detached JWS (`protected`, `signature`)|Line 1 `c2pa4cosplayer errata`, `reference: <old version> -> <corrected version>`, `reason:`, and for each changed file `file:`, `original-sha256:`, `corrected-sha256:` with a line diff (` `, `-`, `+`). The signature is over the bytes of the text|Chapter 5, 2.4 and 3.4|
 |`RightsFields` (XMP and EXIF values)|core-image's type|The fields of the table in Chapter 3, 3.6|Chapter 3, 3.6|
 - The Permitted Scope is recorded in the work data's `rights` (core-sign's page) and in the manifest's `jp.nrsd.rights`, `cawg.metadata`, and `cawg.training-mining` (Chapter 3, 3.1).
-- The body of the Enclosed Document is made by filling the insertions `{handle}`, `{account}`, `{scope}`, and `{url}` in the reference information's `texts/common.<language>.md` and `texts/country.<country>.<language>.md` (Chapter 5, 4) (the rules are the same as Chapter 4, 3.1; this block does not use core-work's insertion rules but places the same rules on core-common's `Text` side).
+- The body of the Enclosed Document is made by filling the insertions `{handle}`, `{account}`, `{scope}`, `{url}`, `{coholder}`, and `{grantor}` in the reference information's `texts/common.<language>.md` and `texts/country.<country>.<language>.md` (Chapter 5, 4); the Permitted Scope descriptions and the Deed come from `texts/scope.<language>.md`, the sample Notice texts from `texts/notice.<language>.md` (Chapter 5, 4 and 6.1); the language codes are `ja`, `zh`, `en` (the rules are the same as Chapter 4, 3.1; this block does not use core-work's insertion rules but places the same rules on core-common's `Text` side).

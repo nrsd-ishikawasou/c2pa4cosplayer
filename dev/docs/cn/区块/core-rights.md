@@ -7,9 +7,9 @@
 - 职责与外部的组件：[第11章 7.1](../../../../docs/cn/design/11_基本设计书_开发基础.md#71-rust组件的划分)
 
 ## 依赖
-- 下层：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`）、[core-store](core-store.md)（`Chain::sign_embedded`：订正版的签名）、[core-hash](core-hash.md)（随附文件的SHA-256）、[core-ref](core-ref.md)（文字`texts/`、例文、发布网站的表、`pinned`的版本）。
+- 下层：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：订正版的签名与确认）、[core-hash](core-hash.md)（随附文件的SHA-256）、[core-ref](core-ref.md)（文字`texts/`、例文、发布网站的表、`pinned`的版本）。
 - 不依赖设置：随附的国家・语言由调用方（core-sign・app-client）从设置读取后传入。
-- 订正版：受影响作品的列举为app-client（从core-sign的作品数据与core-ref的`corrections_since`），生成为本区块，签名为core-store的`sign_embedded`（`RecordSigner`为core-identity）。
+- 订正版：受影响作品的列举为app-client（从core-sign的作品数据与core-ref的`corrections_since`），生成为本区块，签名为core-store的`RecordSigner::sign`（对TXT字节串的JWS detached。`RecordSigner`为core-identity）。
 
 ## 类图
 ```mermaid
@@ -27,8 +27,22 @@ classDiagram
   }
   class EnclosureBuilder {
     +build(scope, countries: [Country], holder: Holder, batch_id: Uuid, work_ids: [WorkId], ref_pinned: RefBundle) Enclosure
-    +regenerate(work: WorkData) Enclosure
-    +errata(work_ids, correction: Correction) (ErrataFile, Jws)
+    +regenerate(record: RightsRecord, pinned: RefBundle) Regenerated  %% 以当时的版本重新生成，与记录的哈希不同的名称放入differs
+    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner) Option~Errata~  %% 没有变化的随附文件则为无
+  }
+  class RightsRecord {
+    +PermittedScope scope
+    +[Country] countries  %% 来自00_RIGHTS_<国家>.txt的名称
+    +Holder holder
+    +Uuid batch_id
+    +[WorkId] work_ids
+    +u32 ref_version
+    +[(String, Hash)] enclosure_hashes
+  }
+  class Errata {
+    +Bytes text  %% 00_RIGHTS_ERRATA.txt
+    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig（JWS detached的JSON）
+    +[String] changed
   }
   class Holder {
     +String handle
@@ -42,7 +56,7 @@ classDiagram
     +offer(scope, batch_id, holder, work_ids) JsonLd  %% 第5章 3.6的对应
   }
   class EnclosureVerifier {
-    +verify(folder: Path, manifest_hashes: [(String, Hash)]) VerifyReport  %% 一致・不一致・没有・多余、ERRATA的正当性
+    +verify(folder: Path, manifest_hashes: [(String, Hash)], image_root: Option~CertDer~) VerifyReport  %% 一致・不一致・没有・多余、ERRATA的正当性（签名、与图像根的一致、原版的哈希）
   }
   class Deed {
     <<module>>
@@ -50,8 +64,8 @@ classDiagram
   }
   class RightsText {
     <<module>>
-    +rights_fields(stream, scope, lang, holder, title) RightsFields  %% XMP・EXIF・cawg.metadata・cawg.training-mining的值
-    +notice_texts(level, lang, handle, code, platform, profile_limit: Option~u32~, registration: Option) String  %% 短・中・长（第5章 6.1）。上限由调用方从platforms的列传入（第2章 2.2）
+    +rights_fields(scope, lang, holder, title, year, bundle: RefBundle) RightsFields  %% XMP・EXIF・cawg.metadata的值。两个系统相同（第3章 3.6）
+    +notice_texts(level, lang, handle, code, platform, profile_limit: Option~u32~, registration: Option, bundle: RefBundle) NoticeText  %% 短・中・长（第5章 6.1）。上限由调用方从platforms的列传入（第2章 2.2）。NoticeText为text・chars・fits
     +license_short(scope) String
   }
   class ViolationRules {
@@ -97,8 +111,8 @@ classDiagram
 |---|---|---|---|
 |`00_RIGHTS_README.txt`|TXT（UTF-8、无BOM、CRLF）。日・中・英|第5章 3.2的10项|第5章 3.1、3.2|
 |`00_RIGHTS_<国家>.txt`|TXT|各国部分（文字为参考信息的`texts/`。P-7）|第5章 3.1、3.3|
-|`00_RIGHTS.json`|ODRL 2.2 JSON-LD（Offer）|第5章 3.6的表与例。`uid`・`assigner`・`target`的URI为`https://c2pa4cosplayer.nrsd.jp/id/…`|第5章 3.6|
-|`00_RIGHTS_ERRATA.txt`＋`.sig`|TXT、JWS detached|开头为原版与订正版的SHA-256、差异、签名|第5章 2.4、3.4|
+|`00_RIGHTS.json`|ODRL 2.2 JSON-LD（Offer）|第5章 3.6的表与例（`@context`为odrl.jsonld与`nrsd:`・`name`的上下文两个）。`uid`・`assigner`・`target`的URI为`https://c2pa4cosplayer.nrsd.jp/id/…`|第5章 3.6|
+|`00_RIGHTS_ERRATA.txt`＋`.sig`|TXT（CRLF）、JWS detached的JSON（`protected`・`signature`）|第1行`c2pa4cosplayer errata`、`reference: <原版本> -> <订正版本>`、`reason:`、每个变化的文件为`file:`・`original-sha256:`・`corrected-sha256:`与行的差异（` `・`-`・`+`）。签名针对正文的字节串|第5章 2.4、3.4|
 |`RightsFields`（XMP・EXIF的值）|core-image的类型|第3章 3.6的表的栏|第3章 3.6|
 - 许可范围的记录处为作品数据`rights`（core-sign的页面）与清单`jp.nrsd.rights`・`cawg.metadata`・`cawg.training-mining`（第3章 3.1）。
-- 随附文件的正文由参考信息的`texts/common.<语言>.md`・`texts/country.<国家>.<语言>.md`（第5章 4）填入插入`{handle}`・`{account}`・`{scope}`・`{url}`生成（规则与第4章 3.1相同。本区块不使用core-work的插入规则，而把同一规则放在core-common的`Text`一侧）。
+- 随附文件的正文由参考信息的`texts/common.<语言>.md`・`texts/country.<国家>.<语言>.md`（第5章 4）填入插入`{handle}`・`{account}`・`{scope}`・`{url}`・`{coholder}`・`{grantor}`生成。许可范围的说明与Deed来自`texts/scope.<语言>.md`，声明的文字示例来自`texts/notice.<语言>.md`（第5章 4、6.1）。语言的符号为`ja`・`zh`・`en`（规则与第4章 3.1相同。本区块不使用core-work的插入规则，而把同一规则放在core-common的`Text`一侧）。

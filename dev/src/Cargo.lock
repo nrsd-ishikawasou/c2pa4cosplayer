@@ -1108,6 +1108,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "core-rights"
+version = "0.1.0"
+dependencies = [
+ "core-common",
+ "core-hash",
+ "core-ref",
+ "core-store",
+ "p256 0.14.0",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "core-store"
 version = "0.1.0"
 dependencies = [

@@ -145,7 +145,7 @@ Conditions always included
 
 ### 3.6 Machine-readable Permitted Scope (ODRL)
 
-- Format: ODRL 2.2 JSON-LD (context `http://www.w3.org/ns/odrl.jsonld`). The policy type is Offer (conditions offered by the Rights Holder; the purchaser is not specified).
+- Format: ODRL 2.2 JSON-LD (two contexts side by side: `http://www.w3.org/ns/odrl.jsonld` and a context defining the extension prefix `nrsd:` and `name` (schema.org), because the W3C context does not define `name` and a prefix absent from the context is not expanded to an IRI; 2026-10-03). The policy type is Offer (conditions offered by the Rights Holder; the purchaser is not specified).
 - Mapping:
 
 |Permitted Scope|Expression in ODRL|
@@ -163,7 +163,7 @@ Conditions always included
 
 ```
 {
-  "@context": "http://www.w3.org/ns/odrl.jsonld",
+  "@context": ["http://www.w3.org/ns/odrl.jsonld", {"nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/", "name": "https://schema.org/name"}],
   "@type": "Offer",
   "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/{batch number}",
   "assigner": {"uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/{notice code}", "name": "{handle name}"},
@@ -250,6 +250,7 @@ Conditions always included
 |Long|Pinned posts, Patreon's About|The following items: where the rights lie; that unauthorized reposting and removal of Matching Data may be unlawful; the intention to make complaints and claim damages; the meaning of the identification number (a number in the image's record that can also be added after the file name; Design Plan D-7-7“Identification numbers are issued by the Client App and recorded automatically in the C2PA manifest. Whether they are appended to file names is chosen by the User when saving”) and how to check it; an explanation that the C2PA check mark is not a label of AI generation but a record of the photo's provenance; the notice code; how to check (public page URL; for obtaining, points to the README). A work registration number (a number of public registration) is a string the User can optionally write if they have one|
 
 - Each level is prepared in Japanese, Chinese, and English. The app fills in the User's handle name and notice code and shows them in an easy-to-copy form (a copy button).
+- The sample texts are kept in the reference information's `texts/notice.<language>.md` (the same front matter as the texts of 4; sections `## short`, `## medium`, `## long`; insertions `{handle}`, `{code}`, `{url}`, `{platform}`, `{registration}`; a line whose value is absent is dropped). 2026-10-03
 
 ### 6.2 Relation to matching Entitlement
 

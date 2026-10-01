@@ -1,0 +1,725 @@
+//! 手順9：テストのコード。参照情報の包みの置き場を手元に作り、文言の原稿の形（段1設計 2〜4）を試験の値で埋める。
+
+use std::path::{Path, PathBuf};
+
+use core_common::error::Category;
+use core_common::ids::{DeviceId, NoticeCode, WorkId};
+use core_ref::bundle::{Correction, FileEntry, Index, Text3};
+use core_ref::RefBundle;
+use core_store::jws::{CertDer, Jws, RecordSigner};
+use p256::ecdsa::SigningKey;
+use p256::pkcs8::DecodePrivateKey;
+use uuid::Uuid;
+
+use crate::enclosure::{
+    line_diff, EnclosureBuilder, Holder, Party, RightsRecord, ERRATA, ERRATA_SIG, README,
+};
+use crate::rights_text::{Deed, NoticeLevel, RightsText};
+use crate::scope::{Addon, Base, PermittedScope};
+use crate::verify::{EnclosureVerifier, ErrataVerdict};
+use crate::violations::{
+    Chapter5Rules, PlatformC2paSurvival, RepostFacts, ViolationCandidate, ViolationRules,
+};
+
+fn tempdir() -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-rights-{}-{t}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+struct TestSigner {
+    key: SigningKey,
+    x5c: Vec<CertDer>,
+}
+
+impl TestSigner {
+    fn new() -> TestSigner {
+        use rcgen::{
+            BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
+        };
+        let root_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+        let mut root_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        root_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        let root_cert = root_params.self_signed(&root_key).unwrap();
+        let issuer = Issuer::new(root_params, root_key);
+        let sign_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+        let sign_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        let sign_cert = sign_params.signed_by(&sign_key, &issuer).unwrap();
+        TestSigner {
+            key: SigningKey::from_pkcs8_der(&sign_key.serialize_der()).unwrap(),
+            x5c: vec![sign_cert.der().to_vec(), root_cert.der().to_vec()],
+        }
+    }
+    fn root(&self) -> &CertDer {
+        &self.x5c[1]
+    }
+}
+
+impl RecordSigner for TestSigner {
+    fn sign(&self, payload: &[u8]) -> Result<Jws, core_common::error::Event> {
+        Ok(Jws::sign_es256(
+            &self.key,
+            &self.x5c,
+            "2026-10-03T00:00:00Z",
+            payload,
+        ))
+    }
+    fn own_roots(&self) -> Vec<CertDer> {
+        vec![self.x5c[1].clone()]
+    }
+    fn device_id(&self) -> DeviceId {
+        DeviceId::from_pubkey(&[7u8; 32])
+    }
+}
+
+const SCOPE_JA: &str = "---\nversion: 3\nreviewed_by: test\nreviewed_at: 2026-10-01\n---\n## P1\n鑑賞のみ\n見るだけ。\n\n## P2\n鑑賞と私的な印刷\n印刷も。\n\n## A1\nSNS での紹介\n縮小して紹介。\n\n## A2\n個人的な加工\n\n## A3\nAI の学習・推論の許可\n\n## cond.commercial\n商用は別途。\n\n## cond.transfer\n譲渡は不可。\n\n## cond.rights\n権利は移らない。\n\n## cond.provenance\n照合データを消さない。\n\n## no.A1\nSNS に載せない。\n\n## no.A2\n加工しない。\n\n## no.A3\nAI に使わない。\n";
+const SCOPE_EN: &str = "---\nversion: 3\n---\n## P1\nViewing only\nView only.\n\n## P2\nViewing and private printing\n\n## A1\nSNS introduction\n\n## A2\nPersonal edits\n\n## A3\nAI use permitted\n\n## cond.commercial\nCommercial use needs separate permission.\n\n## cond.transfer\nNo transfer.\n\n## cond.rights\nRights do not transfer.\n\n## cond.provenance\nDo not remove provenance.\n\n## no.A1\nNo posting.\n\n## no.A2\nNo edits.\n\n## no.A3\nNo AI use.\n";
+const SCOPE_ZH: &str = "---\nversion: 3\n---\n## P1\n仅观赏\n\n## P2\n观赏与私人打印\n\n## A1\nSNS介绍\n\n## A2\n个人加工\n\n## A3\n允许AI\n\n## cond.commercial\n商用另议。\n\n## cond.transfer\n不得转让。\n\n## cond.rights\n权利不转移。\n\n## cond.provenance\n勿删除比对数据。\n\n## no.A1\n不得发布。\n\n## no.A2\n不得加工。\n\n## no.A3\n不得用于AI。\n";
+const COMMON_JA: &str = "---\nversion: 2\n---\nこの画像の権利者は {handle}（{account}）です。\n共同の権利者：{coholder}\n主たる権利者：{grantor}\nあなたに許されている使い方：\n{scope}\n詳しくは {url}\n";
+const COMMON_EN: &str = "---\nversion: 2\n---\nThe rights holder of these images is {handle} ({account}).\nCo-rights holder: {coholder}\nYou are permitted to:\n{scope}\nSee {url}\n";
+const COMMON_ZH: &str = "---\nversion: 2\n---\n本图片的权利人为 {handle}（{account}）。\n您被允许的使用方式：\n{scope}\n详见 {url}\n";
+const COUNTRY_JP_JA: &str = "---\nversion: 1\n---\n日本の法の要旨。{handle}\n";
+const COUNTRY_JP_EN: &str = "---\nversion: 1\n---\nSummary of Japanese law. {handle}\n";
+const NOTICE_JA: &str = "---\nversion: 1\n---\n## short\n無断転載禁止。写真には C2PA署名・透かし・識別番号があります。{code}\n\n## medium\n無断転載禁止。写真には C2PA署名・透かし・識別番号があります。{code}\n確認方法：{url}\n\n## long\n権利者：{handle}\n告知コード：{code}\n作品登録番号：{registration}\n確認方法：{url}\n";
+
+struct Fixture {
+    dir: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        Fixture { dir: tempdir() }
+    }
+    /// 版ごとの包み。`extra` で文言を差し替える。
+    fn bundle(&self, version: u32, extra: &[(&str, &str)]) -> RefBundle {
+        let dir = self.dir.join(format!("v{version}"));
+        std::fs::create_dir_all(dir.join("texts")).unwrap();
+        let mut files: Vec<(&str, &str)> = vec![
+            ("texts/scope.ja.md", SCOPE_JA),
+            ("texts/scope.en.md", SCOPE_EN),
+            ("texts/scope.zh.md", SCOPE_ZH),
+            ("texts/common.ja.md", COMMON_JA),
+            ("texts/common.en.md", COMMON_EN),
+            ("texts/common.zh.md", COMMON_ZH),
+            ("texts/country.JP.ja.md", COUNTRY_JP_JA),
+            ("texts/country.JP.en.md", COUNTRY_JP_EN),
+            ("texts/notice.ja.md", NOTICE_JA),
+        ];
+        for (p, c) in extra {
+            files.retain(|(q, _)| q != p);
+            files.push((p, c));
+        }
+        let mut entries = Vec::new();
+        for (p, c) in &files {
+            std::fs::write(dir.join(p), c).unwrap();
+            entries.push(FileEntry {
+                path: p.to_string(),
+                size_raw: c.len() as u64,
+                size_zstd: c.len() as u64,
+                budget: 1024 * 1024,
+            });
+        }
+        let index = Index {
+            schema: "nrsd.reference/1".into(),
+            version,
+            issued_at: "2026-10-03T00:00:00Z".into(),
+            files: entries,
+            corrections: Vec::new(),
+            attestation: None,
+        };
+        std::fs::write(dir.join("index.json"), serde_json::to_vec(&index).unwrap()).unwrap();
+        RefBundle::open(&dir).unwrap()
+    }
+}
+
+fn holder() -> Holder {
+    Holder {
+        handle: "あや".into(),
+        notice_code: NoticeCode::from_spki_der(b"test-root-spki"),
+        accounts: vec![
+            url::Url::parse("https://x.com/aya").unwrap(),
+            url::Url::parse("https://www.instagram.com/aya/").unwrap(),
+        ],
+        grantor: None,
+        co_rights_holder: Some(Party {
+            handle: "カメラマン".into(),
+            notice_code: "NRSD-AAAAA-AAAAA-AAAAA-AAAAA".into(),
+        }),
+    }
+}
+
+fn works() -> Vec<WorkId> {
+    vec![WorkId::from_bits(1), WorkId::from_bits(2)]
+}
+
+fn record(enc: &crate::Enclosure, scope: PermittedScope, batch: Uuid) -> RightsRecord {
+    RightsRecord {
+        scope,
+        countries: RightsRecord::countries_of(&enc.hashes),
+        holder: holder(),
+        batch_id: batch,
+        work_ids: works(),
+        ref_version: enc.ref_version,
+        enclosure_hashes: enc.hashes.clone(),
+    }
+}
+
+fn write_all(dir: &Path, enc: &crate::Enclosure) {
+    for f in &enc.files {
+        std::fs::write(dir.join(&f.name), &f.bytes).unwrap();
+    }
+}
+
+#[test]
+fn scope_short_and_parse() {
+    let s = PermittedScope::new(Base::P2, &[Addon::A2, Addon::A1]);
+    assert_eq!(s.short(), "P2+A1+A2");
+    assert_eq!(PermittedScope::parse("A2+P2+A1").unwrap(), s);
+    assert_eq!(PermittedScope::sns_default().short(), "P1");
+    assert_eq!(RightsText::license_short(&s), "P2+A1+A2");
+}
+
+#[test]
+fn scope_parse_rejects_unknown() {
+    for t in ["P3", "P1+P2", "", "A1", "P1+A4"] {
+        let e = PermittedScope::parse(t).err().unwrap();
+        assert_eq!((e.category, e.number), (Category::INP, 13), "{t}");
+    }
+}
+
+#[test]
+fn build_writes_readme_country_and_odrl() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let scope = PermittedScope::new(Base::P1, &[Addon::A1]);
+    let batch = Uuid::now_v7();
+    let enc = EnclosureBuilder::build(&scope, &["JP".to_string()], &holder(), &batch, &works(), &b)
+        .unwrap();
+    let names: Vec<&str> = enc.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, vec![README, "00_RIGHTS_JP.txt", "00_RIGHTS.json"]);
+    let readme = String::from_utf8(enc.files[0].bytes.clone()).unwrap();
+    // CRLF、BOM なし、3言語、差し込み、区切り。
+    assert!(!readme.starts_with('\u{feff}'));
+    assert!(
+        !readme.contains("\n") || readme.matches("\r\n").count() == readme.matches('\n').count()
+    );
+    assert!(readme.contains("あや（https://x.com/aya、https://www.instagram.com/aya/）"));
+    assert!(readme.contains("The rights holder of these images is あや"));
+    assert!(readme.contains("本图片的权利人为 あや"));
+    assert_eq!(readme.matches("----------").count(), 2);
+    assert!(readme.contains("共同の権利者：カメラマン"));
+    assert!(
+        !readme.contains("主たる権利者"),
+        "値の無い差し込みの行は落ちる"
+    );
+    assert!(readme.contains("P1 鑑賞のみ\r\n見るだけ。\r\nA1 SNS での紹介"));
+    assert!(readme.contains("商用は別途。"));
+    assert!(readme.contains("https://c2pa4cosplayer.nrsd.jp/ja/rights/"));
+    let jp = String::from_utf8(enc.files[1].bytes.clone()).unwrap();
+    assert!(jp.starts_with(
+        "日本の法の要旨。あや\r\n\r\n----------\r\n\r\nSummary of Japanese law. あや"
+    ));
+    assert_eq!(enc.hashes.len(), 3);
+    assert_eq!(enc.ref_version, 1);
+    assert_eq!(enc.scope_version, 3);
+    let used: Vec<&str> = enc
+        .text_file_hashes
+        .iter()
+        .map(|(p, _)| p.as_str())
+        .collect();
+    assert_eq!(
+        used,
+        vec![
+            "texts/common.en.md",
+            "texts/common.ja.md",
+            "texts/common.zh.md",
+            "texts/country.JP.en.md",
+            "texts/country.JP.ja.md",
+            "texts/scope.en.md",
+            "texts/scope.ja.md",
+            "texts/scope.zh.md"
+        ]
+    );
+}
+
+#[test]
+fn odrl_offer_follows_table() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let batch = Uuid::now_v7();
+    let scope = PermittedScope::new(Base::P1, &[Addon::A1]);
+    let enc = EnclosureBuilder::build(&scope, &[], &holder(), &batch, &works(), &b).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&enc.files.last().unwrap().bytes).unwrap();
+    assert_eq!(v["@type"], "Offer");
+    assert_eq!(v["@context"][0], "http://www.w3.org/ns/odrl.jsonld");
+    assert_eq!(
+        v["@context"][1]["nrsd"],
+        "https://c2pa4cosplayer.nrsd.jp/ns/odrl/"
+    );
+    assert_eq!(
+        v["uid"],
+        format!("https://c2pa4cosplayer.nrsd.jp/id/policy/{batch}")
+    );
+    assert_eq!(v["assigner"]["name"], "あや");
+    assert!(v["assigner"]["uid"]
+        .as_str()
+        .unwrap()
+        .starts_with("https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-"));
+    assert_eq!(v["nrsd:coRightsHolder"]["name"], "カメラマン");
+    assert!(v.get("nrsd:grantor").is_none());
+    assert_eq!(
+        v["target"][0],
+        format!(
+            "https://c2pa4cosplayer.nrsd.jp/id/work/{}",
+            WorkId::from_bits(1).display()
+        )
+    );
+    let actions = |k: &str| -> Vec<String> {
+        v[k].as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["action"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        actions("permission"),
+        vec!["display", "reproduce", "distribute"]
+    );
+    assert_eq!(
+        actions("prohibition"),
+        vec![
+            "nrsd:commercialUse",
+            "nrsd:removeProvenance",
+            "modify",
+            "nrsd:aiTraining",
+            "nrsd:aiInference",
+            "nrsd:dataMining"
+        ]
+    );
+    let dist = &v["permission"][2];
+    assert_eq!(dist["constraint"][0]["leftOperand"], "nrsd:longEdgePixels");
+    assert_eq!(dist["constraint"][0]["operator"], "lteq");
+    assert_eq!(dist["constraint"][0]["rightOperand"], 1080);
+    assert_eq!(dist["constraint"][1]["leftOperand"], "payAmount");
+    assert_eq!(dist["duty"][0]["action"], "attribute");
+
+    let full = PermittedScope::new(Base::P2, &[Addon::A1, Addon::A2, Addon::A3]);
+    let enc = EnclosureBuilder::build(&full, &[], &holder(), &batch, &works(), &b).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&enc.files.last().unwrap().bytes).unwrap();
+    let perms: Vec<&str> = v["permission"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        perms,
+        vec![
+            "display",
+            "reproduce",
+            "print",
+            "distribute",
+            "modify",
+            "nrsd:aiTraining",
+            "nrsd:aiInference",
+            "nrsd:dataMining"
+        ]
+    );
+    let pro: Vec<&str> = v["prohibition"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(pro, vec!["nrsd:commercialUse", "nrsd:removeProvenance"]);
+}
+
+#[test]
+fn build_rejects_bad_country_code() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let e = EnclosureBuilder::build(
+        &PermittedScope::sns_default(),
+        &["jp".to_string()],
+        &holder(),
+        &Uuid::now_v7(),
+        &works(),
+        &b,
+    )
+    .err()
+    .unwrap();
+    assert_eq!((e.category, e.number), (Category::INP, 14));
+}
+
+#[test]
+fn build_fails_when_text_missing() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let e = EnclosureBuilder::build(
+        &PermittedScope::sns_default(),
+        &["US".to_string()],
+        &holder(),
+        &Uuid::now_v7(),
+        &works(),
+        &b,
+    )
+    .err()
+    .unwrap();
+    assert_eq!((e.category, e.number), (Category::REF, 12));
+    let e = RightsText::notice_texts(NoticeLevel::Short, "en", "a", "c", None, None, None, &b)
+        .err()
+        .unwrap();
+    assert_eq!((e.category, e.number), (Category::REF, 12));
+}
+
+#[test]
+fn regenerate_reproduces_and_reports_difference() {
+    let fx = Fixture::new();
+    let b1 = fx.bundle(1, &[]);
+    let batch = Uuid::now_v7();
+    let scope = PermittedScope::new(Base::P2, &[]);
+    let enc = EnclosureBuilder::build(
+        &scope,
+        &["JP".to_string()],
+        &holder(),
+        &batch,
+        &works(),
+        &b1,
+    )
+    .unwrap();
+    let rec = record(&enc, scope, batch);
+    assert_eq!(rec.countries, vec!["JP"]);
+    let r = EnclosureBuilder::regenerate(&rec, &b1).unwrap();
+    assert!(r.differs.is_empty());
+    assert_eq!(r.enclosure, enc);
+    let b2 = fx.bundle(
+        2,
+        &[(
+            "texts/country.JP.ja.md",
+            "---\nversion: 2\n---\n日本の法の要旨（訂正）。{handle}\n",
+        )],
+    );
+    let r = EnclosureBuilder::regenerate(&rec, &b2).unwrap();
+    assert_eq!(r.differs, vec!["00_RIGHTS_JP.txt"]);
+}
+
+#[test]
+fn errata_lists_changed_files_and_is_signed() {
+    let fx = Fixture::new();
+    let b1 = fx.bundle(1, &[]);
+    let b2 = fx.bundle(
+        2,
+        &[(
+            "texts/country.JP.ja.md",
+            "---\nversion: 2\n---\n日本の法の要旨（訂正）。{handle}\n",
+        )],
+    );
+    let batch = Uuid::now_v7();
+    let scope = PermittedScope::new(Base::P2, &[]);
+    let enc = EnclosureBuilder::build(
+        &scope,
+        &["JP".to_string()],
+        &holder(),
+        &batch,
+        &works(),
+        &b1,
+    )
+    .unwrap();
+    let rec = record(&enc, scope, batch);
+    let signer = TestSigner::new();
+    let corr = Correction {
+        file: "texts/country.JP.ja.md".into(),
+        since: 1,
+        reason: Text3 {
+            ja: "窓口の訂正".into(),
+            zh: "窗口订正".into(),
+            en: "Contact fix".into(),
+        },
+    };
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer)
+        .unwrap()
+        .unwrap();
+    assert_eq!(er.changed, vec!["00_RIGHTS_JP.txt"]);
+    let text = String::from_utf8(er.text.clone()).unwrap();
+    assert!(text.starts_with("c2pa4cosplayer errata\r\nreference: 1 -> 2\r\nreason: 窓口の訂正 / 窗口订正 / Contact fix\r\n"));
+    let jp_hash = core_hash::sha256::hex(&enc.hashes[1].1);
+    assert!(text.contains(&format!(
+        "file: 00_RIGHTS_JP.txt\r\noriginal-sha256: {jp_hash}\r\ncorrected-sha256: "
+    )));
+    assert!(text.contains("-日本の法の要旨。あや\r\n+日本の法の要旨（訂正）。あや\r\n"));
+    let jws: Jws = serde_json::from_slice(&er.sig).unwrap();
+    core_store::jws::verify(&jws, &er.text).unwrap();
+    // 変わらなければ無し。
+    assert!(EnclosureBuilder::errata(&rec, &b1, &b1, &corr, &signer)
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn verify_reports_match_mismatch_missing_extra() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let scope = PermittedScope::new(Base::P1, &[]);
+    let enc = EnclosureBuilder::build(
+        &scope,
+        &["JP".to_string()],
+        &holder(),
+        &Uuid::now_v7(),
+        &works(),
+        &b,
+    )
+    .unwrap();
+    let out = tempdir();
+    write_all(&out, &enc);
+    let r = EnclosureVerifier::verify(&out, &enc.hashes, None);
+    assert_eq!(r.matched.len(), 3);
+    assert!(
+        r.mismatched.is_empty()
+            && r.missing.is_empty()
+            && r.extra.is_empty()
+            && r.errata.is_empty()
+    );
+    std::fs::write(out.join("00_RIGHTS_JP.txt"), b"tampered").unwrap();
+    std::fs::remove_file(out.join(README)).unwrap();
+    std::fs::write(out.join("00_RIGHTS_US.txt"), b"extra").unwrap();
+    std::fs::write(out.join("photo.jpg"), b"x").unwrap();
+    let r = EnclosureVerifier::verify(&out, &enc.hashes, None);
+    assert_eq!(r.matched, vec!["00_RIGHTS.json"]);
+    assert_eq!(r.mismatched, vec!["00_RIGHTS_JP.txt"]);
+    assert_eq!(r.missing, vec![README]);
+    assert_eq!(r.extra, vec!["00_RIGHTS_US.txt"]);
+}
+
+#[test]
+fn verify_judges_errata() {
+    let fx = Fixture::new();
+    let b1 = fx.bundle(1, &[]);
+    let b2 = fx.bundle(
+        2,
+        &[(
+            "texts/common.en.md",
+            "---\nversion: 3\n---\nThe rights holder is {handle}.\n",
+        )],
+    );
+    let batch = Uuid::now_v7();
+    let scope = PermittedScope::new(Base::P1, &[]);
+    let enc = EnclosureBuilder::build(&scope, &[], &holder(), &batch, &works(), &b1).unwrap();
+    let rec = record(&enc, scope, batch);
+    let signer = TestSigner::new();
+    let corr = Correction {
+        file: "texts/common.en.md".into(),
+        since: 1,
+        reason: Text3::default(),
+    };
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer)
+        .unwrap()
+        .unwrap();
+    let out = tempdir();
+    write_all(&out, &enc);
+    std::fs::write(out.join(ERRATA), &er.text).unwrap();
+    std::fs::write(out.join(ERRATA_SIG), &er.sig).unwrap();
+    let r = EnclosureVerifier::verify(&out, &enc.hashes, Some(signer.root()));
+    assert_eq!(
+        r.errata,
+        vec![(ERRATA.to_string(), ErrataVerdict::Legitimate)]
+    );
+    assert!(r.extra.is_empty());
+    // 別の署名者（画像のルートと違う）。
+    let other = TestSigner::new();
+    let r = EnclosureVerifier::verify(&out, &enc.hashes, Some(other.root()));
+    assert_eq!(
+        r.errata[0].1,
+        ErrataVerdict::NotLegitimate(vec!["root".into()])
+    );
+    // 本文を書き換えた。
+    std::fs::write(
+        out.join(ERRATA),
+        b"c2pa4cosplayer errata\r\nfile: 00_RIGHTS_README.txt\r\noriginal-sha256: 00\r\n",
+    )
+    .unwrap();
+    let r = EnclosureVerifier::verify(&out, &enc.hashes, Some(signer.root()));
+    assert_eq!(
+        r.errata[0].1,
+        ErrataVerdict::NotLegitimate(vec![
+            "signature".into(),
+            "original 00_RIGHTS_README.txt".into()
+        ])
+    );
+    std::fs::remove_file(out.join(ERRATA_SIG)).unwrap();
+    let r = EnclosureVerifier::verify(&out, &enc.hashes, Some(signer.root()));
+    assert_eq!(r.errata[0].1, ErrataVerdict::Unsigned);
+}
+
+#[test]
+fn rights_fields_follow_table() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let scope = PermittedScope::new(Base::P2, &[Addon::A1]);
+    let f = RightsText::rights_fields(&scope, "ja", &holder(), Some("秋の撮影"), 2026, &b).unwrap();
+    assert_eq!(f.dc_creator, vec!["あや", "カメラマン"]);
+    assert_eq!(f.credit, "あや（https://x.com/aya）");
+    assert_eq!(f.dc_rights, "© 2026 あや");
+    assert_eq!(f.web_statement, "https://c2pa4cosplayer.nrsd.jp/en/rights/");
+    assert_eq!(
+        f.usage_terms[0],
+        (
+            "en".to_string(),
+            "Viewing and private printing + SNS introduction (P2+A1)".to_string()
+        )
+    );
+    assert_eq!(
+        f.usage_terms[1],
+        (
+            "ja".to_string(),
+            "鑑賞と私的な印刷 + SNS での紹介 (P2+A1)".to_string()
+        )
+    );
+    assert_eq!(
+        f.licensor_urls,
+        vec!["https://x.com/aya", "https://www.instagram.com/aya/"]
+    );
+    assert_eq!(f.exif_artist, "あや; カメラマン");
+    assert_eq!(f.exif_copyright, "© 2026 あや");
+    assert_eq!(f.title.as_deref(), Some("秋の撮影"));
+    let f = RightsText::rights_fields(&scope, "en", &holder(), None, 2026, &b).unwrap();
+    assert_eq!(f.usage_terms.len(), 1);
+}
+
+#[test]
+fn notice_texts_fill_and_fit() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let code = "NRSD-AAAAA-AAAAA-AAAAA-AAAAA";
+    let s = RightsText::notice_texts(
+        NoticeLevel::Short,
+        "ja",
+        "あや",
+        code,
+        Some("X"),
+        Some(160),
+        None,
+        &b,
+    )
+    .unwrap();
+    assert_eq!(
+        s.text,
+        format!("無断転載禁止。写真には C2PA署名・透かし・識別番号があります。{code}")
+    );
+    assert_eq!(s.chars, 61);
+    assert_eq!(s.fits, Some(true));
+    let s = RightsText::notice_texts(
+        NoticeLevel::Short,
+        "ja",
+        "あや",
+        code,
+        None,
+        Some(60),
+        None,
+        &b,
+    )
+    .unwrap();
+    assert_eq!(s.fits, Some(false));
+    let m = RightsText::notice_texts(
+        NoticeLevel::Medium,
+        "ja",
+        "あや",
+        code,
+        None,
+        None,
+        None,
+        &b,
+    )
+    .unwrap();
+    assert!(m
+        .text
+        .ends_with("確認方法：https://c2pa4cosplayer.nrsd.jp/ja/verify/"));
+    assert_eq!(m.fits, None);
+    let l = RightsText::notice_texts(NoticeLevel::Long, "ja", "あや", code, None, None, None, &b)
+        .unwrap();
+    assert!(!l.text.contains("作品登録番号"), "無ければ行を落とす");
+    let l = RightsText::notice_texts(
+        NoticeLevel::Long,
+        "ja",
+        "あや",
+        code,
+        None,
+        None,
+        Some("第12345号"),
+        &b,
+    )
+    .unwrap();
+    assert!(l.text.contains("作品登録番号：第12345号"));
+}
+
+#[test]
+fn deed_table_three_columns() {
+    let fx = Fixture::new();
+    let b = fx.bundle(1, &[]);
+    let d = Deed::deed(&PermittedScope::new(Base::P1, &[Addon::A2]), "ja", &b).unwrap();
+    assert_eq!(d.can, vec!["鑑賞のみ", "個人的な加工"]);
+    assert_eq!(
+        d.conditions,
+        vec![
+            "商用は別途。",
+            "譲渡は不可。",
+            "権利は移らない。",
+            "照合データを消さない。"
+        ]
+    );
+    assert_eq!(d.cannot, vec!["SNS に載せない。", "AI に使わない。"]);
+}
+
+#[test]
+fn violation_candidates_follow_rules() {
+    let rules = Chapter5Rules;
+    let p1 = PermittedScope::sns_default();
+    let a1 = PermittedScope::new(Base::P1, &[Addon::A1]);
+    let facts = |paid, public, c2pa_missing, same, survival| RepostFacts {
+        paid,
+        public,
+        c2pa_missing,
+        pixels_identical_to_delivery: same,
+        survival,
+    };
+    assert_eq!(
+        rules.violations(
+            &p1,
+            &facts(false, true, true, false, PlatformC2paSurvival::Lost)
+        ),
+        vec![ViolationCandidate::OutOfScopePublication { a1_check: false }]
+    );
+    assert_eq!(
+        rules.violations(
+            &a1,
+            &facts(true, true, true, false, PlatformC2paSurvival::Survives)
+        ),
+        vec![
+            ViolationCandidate::OutOfScopePublication { a1_check: true },
+            ViolationCandidate::CommercialUse,
+            ViolationCandidate::RemovedProvenance
+        ]
+    );
+    assert_eq!(
+        rules.violations(
+            &p1,
+            &facts(false, false, true, true, PlatformC2paSurvival::Lost)
+        ),
+        vec![ViolationCandidate::RemovedProvenance]
+    );
+    assert!(rules
+        .violations(
+            &p1,
+            &facts(false, false, true, false, PlatformC2paSurvival::Unknown)
+        )
+        .is_empty());
+}
+
+#[test]
+fn line_diff_marks_lines() {
+    let d = line_diff("a\nb\nc\n", "a\nx\nc\nd\n");
+    assert_eq!(d, vec![" a", "-b", "+x", " c", "+d"]);
+}
