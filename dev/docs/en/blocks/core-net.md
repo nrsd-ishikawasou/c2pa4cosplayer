@@ -13,7 +13,7 @@
 classDiagram
   class Target {
     <<enumeration>>
-    PublicPage Mirror Tsa Rdap Dns RepostPage Direct Dht  %% the rows of the table in Chapter 1, 4.2. For Direct and Dht, core-sync uses only Limits
+    Manifest Reference Distributable Tsa Rdap Dns RepostPage Direct Dht  %% the table in Chapter 1, 4.2 divided by content (the public-repository row has different limits for the manifest, the reference package and distributables). The source is a Source. For Direct and Dht, core-sync uses only Limits
   }
   class Limits {
     +Duration connect
@@ -37,7 +37,8 @@ classDiagram
     +[RawExchange] exchanges  %% each hop of the redirects (Chapter 6, 2.2.1)
   }
   class Http {
-    +fetch(target: Target, url, headers: Headers) Result~Response, Event~  %% streams and cuts off at the limit
+    +fetch(target: Target, url, headers: Headers) Result~Response, Event~  %% streams and cuts off at the limit. Redirects are followed one hop at a time by this block (each hop into exchanges)
+    +fetch_to_file(target, url, headers, dest) Result~Response, Event~  %% distributables and the reference package: the body is streamed to a file (not held in memory; temporary name then replace)
     +post_timestamp(tsa_url, request_der, auth: Option~Basic~) Result~Bytes, Event~  %% does not follow redirects. Paid TSAs use Basic (Chapter 3, 4)
   }
   class DnsAnswer {
@@ -47,7 +48,7 @@ classDiagram
     +Bytes raw  %% raw response data (evidence)
   }
   class Dns {
-    +resolve(name) Result~DnsAnswer, Event~  %% hickory-resolver, the OS DNS servers, connect 5 s, total 10 s
+    +resolve(name) Result~DnsAnswer, Event~  %% builds the request with hickory-proto and sends it to the OS DNS servers (settings from hickory-resolver's system_conf). connect 5 s, total 10 s. Truncation falls back to TCP
     +reverse(ip) Result~DnsAnswer, Event~
   }
   class Headers {
@@ -84,12 +85,12 @@ classDiagram
     CleanupAfterCrash VerifyChains PendingTimestamps ChainHeadTimestamp RefAndUpdate VerifyOriginals VerifyEvidence Retention Backup DeviceSync Alarms Renewals  %% the background order of Chapter 1, 7
   }
   class Proxy {
-    <<module>>
-    +system_proxy() Option~ProxyConf~  %% WinHTTP, macOS, environment variables
+    <<note>>
+    reqwest's system-proxy  %% default feature. WinHTTP, macOS, environment variables (no implementation in this block)
   }
   class Tls {
-    <<module>>
-    +platform_verifier() Verifier  %% rustls-platform-verifier
+    <<note>>
+    reqwest's default rustls  %% rustls-platform-verifier is the OS verifier (no implementation in this block)
   }
   Http ..> Target
   Http ..> Limits

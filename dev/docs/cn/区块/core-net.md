@@ -13,7 +13,7 @@
 classDiagram
   class Target {
     <<enumeration>>
-    PublicPage Mirror Tsa Rdap Dns RepostPage Direct Dht  %% 第1章 4.2的表的行。Direct・Dht由core-sync只使用Limits
+    Manifest Reference Distributable Tsa Rdap Dns RepostPage Direct Dht  %% 把第1章 4.2的表按内容划分（公开仓库的行中，清单、参考信息包、分发物的上限不同）。获取源为Source。Direct・Dht由core-sync只使用Limits
   }
   class Limits {
     +Duration connect
@@ -37,7 +37,8 @@ classDiagram
     +[RawExchange] exchanges  %% 转发的各段（第6章 2.2.1）
   }
   class Http {
-    +fetch(target: Target, url, headers: Headers) Result~Response, Event~  %% 边流式接收边按上限截断
+    +fetch(target: Target, url, headers: Headers) Result~Response, Event~  %% 边流式接收边按上限截断。转发由本区块逐段跟随（各段放入exchanges）
+    +fetch_to_file(target, url, headers, dest) Result~Response, Event~  %% 分发物、参考信息包：正文流式写入文件（不放入内存。临时名→替换）
     +post_timestamp(tsa_url, request_der, auth: Option~Basic~) Result~Bytes, Event~  %% 不跟随转发。收费的TSA用Basic（第3章 4）
   }
   class DnsAnswer {
@@ -47,7 +48,7 @@ classDiagram
     +Bytes raw  %% 应答的原始数据（证据）
   }
   class Dns {
-    +resolve(name) Result~DnsAnswer, Event~  %% hickory-resolver、OS的DNS服务器、连接5秒・整体10秒
+    +resolve(name) Result~DnsAnswer, Event~  %% 以hickory-proto组装请求并发给OS的DNS服务器（设置取自hickory-resolver的system_conf）。连接5秒・整体10秒。截断时改用TCP
     +reverse(ip) Result~DnsAnswer, Event~
   }
   class Headers {
@@ -84,12 +85,12 @@ classDiagram
     CleanupAfterCrash VerifyChains PendingTimestamps ChainHeadTimestamp RefAndUpdate VerifyOriginals VerifyEvidence Retention Backup DeviceSync Alarms Renewals  %% 第1章 7的后台顺序
   }
   class Proxy {
-    <<module>>
-    +system_proxy() Option~ProxyConf~  %% WinHTTP、macOS、环境变量
+    <<note>>
+    reqwest的system-proxy  %% 默认功能。WinHTTP、macOS、环境变量（本区块无实现）
   }
   class Tls {
-    <<module>>
-    +platform_verifier() Verifier  %% rustls-platform-verifier
+    <<note>>
+    reqwest默认的rustls  %% rustls-platform-verifier为OS的验证器（本区块无实现）
   }
   Http ..> Target
   Http ..> Limits

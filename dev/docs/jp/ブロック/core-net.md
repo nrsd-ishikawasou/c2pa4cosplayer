@@ -13,7 +13,7 @@
 classDiagram
   class Target {
     <<enumeration>>
-    PublicPage Mirror Tsa Rdap Dns RepostPage Direct Dht  %% 第1章 4.2 の表の行。Direct・Dht は core-sync が Limits だけ使う
+    Manifest Reference Distributable Tsa Rdap Dns RepostPage Direct Dht  %% 第1章 4.2 の表を中身で分ける（公開リポジトリの行は案内・参照情報・配布物で上限が違う）。取得先は Source。Direct・Dht は core-sync が Limits だけ使う
   }
   class Limits {
     +Duration connect
@@ -37,7 +37,8 @@ classDiagram
     +[RawExchange] exchanges  %% 転送の各段（第6章 2.2.1）
   }
   class Http {
-    +fetch(target: Target, url, headers: Headers) Result~Response, Event~  %% 流しながら上限で切る
+    +fetch(target: Target, url, headers: Headers) Result~Response, Event~  %% 流しながら上限で切る。転送は本ブロックが1段ずつ追う（各段を exchanges に）
+    +fetch_to_file(target, url, headers, dest) Result~Response, Event~  %% 配布物・参照情報の包み：本文をファイルへ流し書き（記憶に載せない。一時の名前→置き換え）
     +post_timestamp(tsa_url, request_der, auth: Option~Basic~) Result~Bytes, Event~  %% 転送に従わない。有料の TSA は Basic（第3章 4）
   }
   class DnsAnswer {
@@ -47,7 +48,7 @@ classDiagram
     +Bytes raw  %% 応答の生データ（証拠）
   }
   class Dns {
-    +resolve(name) Result~DnsAnswer, Event~  %% hickory-resolver、OS の DNS サーバー、接続5秒・全体10秒
+    +resolve(name) Result~DnsAnswer, Event~  %% hickory-proto で要求を組み OS の DNS サーバーへ（設定は hickory-resolver の system_conf）。接続5秒・全体10秒。切り詰めは TCP
     +reverse(ip) Result~DnsAnswer, Event~
   }
   class Headers {
@@ -84,12 +85,12 @@ classDiagram
     CleanupAfterCrash VerifyChains PendingTimestamps ChainHeadTimestamp RefAndUpdate VerifyOriginals VerifyEvidence Retention Backup DeviceSync Alarms Renewals  %% 第1章 7 の裏の順
   }
   class Proxy {
-    <<module>>
-    +system_proxy() Option~ProxyConf~  %% WinHTTP、macOS、環境変数
+    <<note>>
+    reqwest の system-proxy  %% 既定の機能。WinHTTP、macOS、環境変数（本ブロックの実装は無い）
   }
   class Tls {
-    <<module>>
-    +platform_verifier() Verifier  %% rustls-platform-verifier
+    <<note>>
+    reqwest の既定の rustls  %% rustls-platform-verifier が OS の検証器（本ブロックの実装は無い）
   }
   Http ..> Target
   Http ..> Limits

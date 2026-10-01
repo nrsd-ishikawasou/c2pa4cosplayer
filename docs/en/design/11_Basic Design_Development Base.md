@@ -102,8 +102,8 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |serde, serde_json|Latest stable|MIT OR Apache-2.0|Reading and writing records|Chapter 1, 8.3 “Formats and versions”|
 |json-patch|Latest stable|MIT OR Apache-2.0|Undo differences (RFC 6902)|Chapter 4, 10.3 “Contents of the history”|
 |uuid|Latest stable|MIT OR Apache-2.0|Numbers (UUID v7)|Chapter 1, 8.2 “Identifier scheme”|
-|reqwest (rustls)|Latest stable|MIT OR Apache-2.0|Communication|Chapter 1, 4.2 “Communication with the outside”|
-|hickory-resolver|Latest stable|MIT OR Apache-2.0|Name resolution (DNS queries; raw responses are kept as evidence)|Chapter 1, 4.2; Chapter 6, 5|
+|reqwest (rustls)|Latest stable|MIT OR Apache-2.0|Communication. With the default features of 0.13, the TLS trust anchors come from rustls-platform-verifier and the proxy from system-proxy (WinHTTP, the macOS system settings, environment variables; checked in the crate source on 2026-10-02)|Chapter 1, 4.2 “Communication with the outside”|
+|hickory-proto (hickory-resolver only for reading the OS DNS settings)|Latest stable|MIT OR Apache-2.0|Name resolution (DNS queries; raw responses are kept as evidence). Requests and responses are built with hickory-proto (the resolver's `Lookup` does not carry the raw response; 2026-10-02)|Chapter 1, 4.2; Chapter 6, 5|
 |zip|Latest stable|MIT|Template files, backup files|Chapter 4, 8.3 “Passing on (export and import)”, Chapter 8, 5 “Backup Files”|
 |warc|0.4.0|MIT|Saving fetches of reposted pages (WARC)|Chapter 6, 2.2.1 “Saving in WARC and WACZ”|
 |img-parts|0.4.0|MIT OR Apache-2.0|Writing XMP and EXIF segments of JPEG, PNG, WebP|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
@@ -135,7 +135,6 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |windows (Microsoft's crate)|Latest stable|MIT OR Apache-2.0|Detecting network return and metered connections (INetworkListManager, GetConnectionCost), OS user verification (IUserConsentVerifierInterop), replacement (MoveFileExW) (Chapter 1, 4.2, 10.2, Chapter 2, 7.4)|Chapter 1, Chapter 2|
 |zbus|Latest stable|MIT|NetworkManager's D-Bus on Linux (network return, metered connections; Chapter 1, 4.2)|Chapter 1|
 |objc2 (macOS)|Latest stable|MIT|Calling NWPathMonitor of Network.framework (Chapter 1, 4.2). Whether a dedicated wrapper crate exists is [to be confirmed]|Chapter 1|
-|sysproxy|Latest stable|MIT|Reading the OS proxy settings (Chapter 1, 4.2)|Chapter 1|
 |fs4|Latest stable|MIT OR Apache-2.0|Obtaining free space (Chapter 8, 6.1 “Guide to device capacity”, Chapter 9, 4.4). The in-use mark of a folder is taken with Rust's standard `File::try_lock`, and fd-lock is not used (2026-10-02)|Chapter 8|
 |sysinfo|Latest stable|MIT|Obtaining the number of logical cores and free memory (Chapter 4, 14.4 “Large images and concurrent processing”; added on 2026-10-02)|Chapter 4|
 |unicode-segmentation, unicode-bidi|Latest stable|MIT OR Apache-2.0|Grapheme segmentation (UAX #29) and bidirectional text (UAX #9) (Chapter 4, 3.5)|Chapter 4|

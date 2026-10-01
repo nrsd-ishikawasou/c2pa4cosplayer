@@ -200,3 +200,93 @@ entries:
     effect: 記録は元のまま
     message_key: err.STO-013
     test: core_store::tests::schema::failed_migration_rolls_back
+  - number: NET-001
+    kind: normal
+    category: NET
+    condition: 相手に接続できない、または接続の時間切れ
+    detection: HTTP の送信で接続の誤りか接続の待ちの時間切れを受ける
+    handling: 取得先の並びの次へ。再試行は第1章 4.2 末尾（待ち行列）
+    effect: なし
+    message_key: err.NET-001
+    test: core_net::tests::http::fetch_reports_connect_failure
+  - number: NET-002
+    kind: normal
+    category: NET
+    condition: 応答の全体が時間切れ
+    detection: 全体の待ちを超えた
+    handling: 同上
+    effect: 途中まで読んだ本文は捨てる
+    message_key: err.NET-002
+    test: core_net::tests::http::fetch_times_out_on_slow_server
+  - number: NET-003
+    kind: normal
+    category: NET
+    condition: 応答の本文が相手ごとの上限を超えた
+    detection: 流し読みの合計が上限を超えた所で切る
+    handling: 取得できなかったと記録する（転載ページは画面の画像で補う）
+    effect: 途中まで読んだ本文は捨てる
+    message_key: err.NET-003
+    test: core_net::tests::http::fetch_cuts_body_over_limit
+  - number: NET-004
+    kind: normal
+    category: NET
+    condition: 転送が5回を超えた、または TSA が転送を返した
+    detection: 転送の段を数える
+    handling: 取得できなかったと記録する
+    effect: なし
+    message_key: err.NET-004
+    test: core_net::tests::http::fetch_rejects_redirect_loop
+  - number: NET-005
+    kind: normal
+    category: NET
+    condition: TLS の検証に失敗した（OS の検証器が証明書を認めない）
+    detection: 接続の誤りの原因が証明書・ハンドシェイク
+    handling: 取得先の並びの次へ。利用者には「安全に接続できません」
+    effect: なし
+    message_key: err.NET-005
+    test: （未。TLS のサーバーを試験の中に立てる部品が無い。段2設計の未確認）
+  - number: NET-006
+    kind: normal
+    category: NET
+    condition: HTTP の状態が 2xx でない（転送を除く）
+    detection: 最終の応答の状態の行
+    handling: 取得できなかったと記録する。RDAP・DNS は結果なし
+    effect: なし
+    message_key: err.NET-006
+    test: core_net::tests::http::fetch_rejects_error_status
+  - number: NET-007
+    kind: normal
+    category: NET
+    condition: DNS の結果なし（NXDOMAIN・空の応答・形の不正）
+    detection: 応答の response code と answers
+    handling: 結果なしとして記録し、手で調べる方法を示す
+    effect: なし
+    message_key: err.NET-007
+    test: core_net::tests::dns::resolve_reports_no_answer
+  - number: NET-008
+    kind: normal
+    category: NET
+    condition: DNS の時間切れ（どのサーバーも答えない）
+    detection: サーバーごと5秒・全体10秒の待ちを超えた
+    handling: 同上
+    effect: なし
+    message_key: err.NET-008
+    test: core_net::tests::dns::resolve_times_out
+  - number: NET-009
+    kind: normal
+    category: NET
+    condition: 回線がない（OS が切断と言っている）
+    detection: Reachability の状態
+    handling: 待ち行列で回線の復帰を待つ
+    effect: なし
+    message_key: err.NET-009
+    test: core_net::tests::reach::online_callbacks_fire_on_transition_only
+  - number: NET-010
+    kind: fault
+    category: NET
+    condition: OS の網の API（NetworkManager、DNS の設定、実行器）が読めない・作れない
+    detection: D-Bus・設定の読み取り・実行器の生成の戻り値
+    handling: 回線ありとみなして進む（記録に残す）
+    effect: なし
+    message_key: err.NET-010
+    test: core_net::tests::reach::platform_watch_is_implemented
