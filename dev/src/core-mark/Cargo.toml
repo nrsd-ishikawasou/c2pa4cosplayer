@@ -1,0 +1,21 @@
+[package]
+name = "core-mark"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_mark"
+
+# 第11章 7.1 の core-mark の行。ort の版は trustmark 0.4.0 が固定する（段1設計 1）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-image = { path = "../core-image" }
+trustmark = "0.4.0"
+ort = { version = "=2.0.0-rc.10", features = ["load-dynamic"] }
+image = { version = "0.25", default-features = false }
+sha2 = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"

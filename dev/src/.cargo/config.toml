@@ -1,0 +1,4 @@
+# ort-sys は load-dynamic でも download-binaries（trustmark が有効にする）があると pyke の静的部品を落とす。
+# 共有ライブラリは tools/fetch_onnxruntime.sh で置くので、ビルドの時の取得を止める（core-mark 段1設計 3）。
+[env]
+ORT_SKIP_DOWNLOAD = "1"

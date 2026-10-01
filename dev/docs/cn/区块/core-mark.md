@@ -14,7 +14,7 @@ classDiagram
   class Watermark {
     <<trait>>
     +embed(pixels: Pixels8, id: WorkId) Result~(Pixels8, SoftBindingValue), Event~
-    +extract(pixels: Pixels8) Option~WorkId~
+    +extract(pixels: Pixels8, all_orientations: bool) Result~Option~WorkId~, Event~  %% 以长边不超过1024的副本解码
     +model_info() ModelInfo
   }
   class TrustMark {
@@ -31,20 +31,22 @@ classDiagram
     +Bytes bits  %% c2pa.soft-binding的值
   }
   class Embedder {
-    +embed_image(image: Image, id: WorkId) (Image, SoftBindingValue)  %% 16位为残差×257
-    +extract_image(image: Image, all_orientations: bool) Option~WorkId~
+    +embed_image(wm: Watermark, image: Image, id: WorkId) Result~(Image, SoftBindingValue), Event~  %% 16位为残差×257
+    +extract_image(wm: Watermark, image: Image, all_orientations: bool) Result~Option~WorkId~, Event~
   }
   class Onnx {
-    +session(model: ModelName) Session  %% 加载的共享、内存的上限、5分钟后释放
+    +watermark() Arc~TrustMark~  %% 编码器与解码器（crate一并加载）。若持有u2netp则先释放
+    +session(model: ModelName) Session  %% u2netp。加载的共享、内存的上限、5分钟后释放
     +verify_runtime() Result~(), Fault~  %% 随附的SHA-256的核对
+    +release_if_idle(idle: Duration) bool
     +usage() Usage
   }
   class Session {
-    +run(inputs) outputs  %% 同时推理至多2张，intra-op min(4, 核心数)
+    +run_f32(inputs: [(name, shape, [f32])]) [(name, shape, [f32])]  %% 同时推理至多2张（与水印共享）。intra-op为u2netp取min(4, 核心数)，TrustMark由crate固定为8
   }
   class ModelName {
     <<enumeration>>
-    TrustMarkEncoder TrustMarkDecoder U2netp
+    TrustMark U2netp
   }
   TrustMark ..|> Watermark
   Embedder ..> Watermark
@@ -70,5 +72,5 @@ classDiagram
 |`Watermark`|TrustMark Q（默认）・P・C|以实测决定，按版本固定（记录在输出中）|第3章 DD-3-2、5|
 
 ## 数据设计
-- 本区块不写入记录。随附的素材（P-8）：`assets/models/encoder_Q.onnx`・`decoder_Q.onnx`（第11章 4.3）、ONNX运行时的共享组件。期望的SHA-256在构建时从`assets/manifest.json`（第11章 6）嵌入。
+- 本区块不写入记录。随附的素材（P-8）：`assets/models/encoder_Q.onnx`・`decoder_Q.onnx`（第11章 4.3）、ONNX运行时的共享库（`assets/runtime/<target triple>/`。不入Git，由`tools/fetch_onnxruntime.sh`从官方发布的归档中取出放置）。期望的SHA-256在构建时从`assets/manifest.json`（第11章 6）嵌入。
 - 值的形式：`SoftBindingValue`为嵌入的位串（TrustMark BCH_5的数据部分的61位）。向清单的记录为core-sign（第3章 3.1）。

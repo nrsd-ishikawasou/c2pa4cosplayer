@@ -14,7 +14,7 @@ classDiagram
   class Watermark {
     <<trait>>
     +embed(pixels: Pixels8, id: WorkId) Result~(Pixels8, SoftBindingValue), Event~
-    +extract(pixels: Pixels8) Option~WorkId~
+    +extract(pixels: Pixels8, all_orientations: bool) Result~Option~WorkId~, Event~  %% decoded on a copy whose long side is at most 1024
     +model_info() ModelInfo
   }
   class TrustMark {
@@ -31,20 +31,22 @@ classDiagram
     +Bytes bits  %% the value of c2pa.soft-binding
   }
   class Embedder {
-    +embed_image(image: Image, id: WorkId) (Image, SoftBindingValue)  %% 16-bit is residual x 257
-    +extract_image(image: Image, all_orientations: bool) Option~WorkId~
+    +embed_image(wm: Watermark, image: Image, id: WorkId) Result~(Image, SoftBindingValue), Event~  %% 16-bit is residual x 257
+    +extract_image(wm: Watermark, image: Image, all_orientations: bool) Result~Option~WorkId~, Event~
   }
   class Onnx {
-    +session(model: ModelName) Session  %% shared loading, memory limit, released after 5 minutes
+    +watermark() Arc~TrustMark~  %% encoder and decoder (the crate loads both). Releases u2netp first if it is held
+    +session(model: ModelName) Session  %% u2netp. Shared loading, memory limit, released after 5 minutes
     +verify_runtime() Result~(), Fault~  %% check against the bundled SHA-256
+    +release_if_idle(idle: Duration) bool
     +usage() Usage
   }
   class Session {
-    +run(inputs) outputs  %% at most 2 concurrent inferences, intra-op min(4, cores)
+    +run_f32(inputs: [(name, shape, [f32])]) [(name, shape, [f32])]  %% at most 2 concurrent inferences (shared with the watermark). intra-op is min(4, cores) for u2netp; TrustMark is fixed at 8 by the crate
   }
   class ModelName {
     <<enumeration>>
-    TrustMarkEncoder TrustMarkDecoder U2netp
+    TrustMark U2netp
   }
   TrustMark ..|> Watermark
   Embedder ..> Watermark
@@ -70,5 +72,5 @@ classDiagram
 |`Watermark`|TrustMark Q (default), P, C|Decided by measurement, fixed per version (recorded in the output)|Chapter 3, DD-3-2 and 5|
 
 ## Data design
-- This block writes no records. Bundled assets (P-8): `assets/models/encoder_Q.onnx` and `decoder_Q.onnx` (Chapter 11, 4.3), the shared ONNX runtime component. The expected SHA-256 values are embedded at build time from `assets/manifest.json` (Chapter 11, 6).
+- This block writes no records. Bundled assets (P-8): `assets/models/encoder_Q.onnx` and `decoder_Q.onnx` (Chapter 11, 4.3), the ONNX runtime shared library (`assets/runtime/<target triple>/`; not in Git — `tools/fetch_onnxruntime.sh` extracts it from the official release archive and puts it there). The expected SHA-256 values are embedded at build time from `assets/manifest.json` (Chapter 11, 6).
 - Form of values: `SoftBindingValue` is the embedded bit string (the 61 data bits of TrustMark BCH_5). Recording in the manifest is core-sign (Chapter 3, 3.1).
