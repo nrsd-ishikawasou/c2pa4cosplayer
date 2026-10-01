@@ -1,0 +1,1012 @@
+//! 手順9：テストのコード。台帳 dev/errors.yaml の test の欄と名前を合わせる。
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use core_common::clock::Clock;
+use core_common::error::{Category, Event};
+use core_common::ids::DeviceId;
+use p256::ecdsa::SigningKey;
+use p256::pkcs8::DecodePrivateKey;
+use serde_json::{json, Value};
+
+use crate::chain::{Chain, ClockSource, Row, GENESIS_PREV};
+use crate::jws::{CertDer, Jws, RecordSigner};
+use crate::paths::Paths;
+use crate::schema::Schema;
+
+fn tempdir() -> PathBuf {
+    let d = std::env::temp_dir().join(format!(
+        "c2pa4cosplayer-store-test-{}",
+        uuid::Uuid::now_v7()
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn paths_in(root: &Path) -> Paths {
+    let p = Paths::new(&root.join("data"), &root.join("cache"), &root.join("logs"));
+    p.ensure_layout().unwrap();
+    p
+}
+
+/// 試験の署名者：rcgen で個人のルート（CA）と署名用の証明書を作り、p256 で ES256（段2設計「試験の署名者」）。
+pub struct TestSigner {
+    key: SigningKey,
+    x5c: Vec<CertDer>,
+    device: DeviceId,
+}
+
+impl TestSigner {
+    pub fn new(device_byte: u8) -> TestSigner {
+        use rcgen::{
+            BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
+        };
+        let root_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+        let mut root_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        root_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        let root_cert = root_params.self_signed(&root_key).unwrap();
+        let issuer = Issuer::new(root_params, root_key);
+        let sign_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+        let sign_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        let sign_cert = sign_params.signed_by(&sign_key, &issuer).unwrap();
+        let key = SigningKey::from_pkcs8_der(&sign_key.serialize_der()).unwrap();
+        TestSigner {
+            key,
+            x5c: vec![sign_cert.der().to_vec(), root_cert.der().to_vec()],
+            device: DeviceId::from_pubkey(&[device_byte; 32]),
+        }
+    }
+    pub fn root(&self) -> &CertDer {
+        &self.x5c[1]
+    }
+}
+
+impl RecordSigner for TestSigner {
+    fn sign(&self, payload: &[u8]) -> Result<Jws, Event> {
+        Ok(Jws::sign_es256(
+            &self.key,
+            &self.x5c,
+            "2026-10-02T00:00:00Z",
+            payload,
+        ))
+    }
+    fn own_roots(&self) -> Vec<CertDer> {
+        vec![self.x5c[1].clone()]
+    }
+    fn device_id(&self) -> DeviceId {
+        self.device
+    }
+}
+
+const TEST_SCHEMA: &str = "nrsd.test/1";
+
+fn test_schema() -> Arc<Schema> {
+    let s = Schema::new();
+    s.register_extra(
+        TEST_SCHEMA,
+        &json!({"type":"object","required":["schema","n"],"properties":{"schema":{"const":TEST_SCHEMA},"n":{"type":"integer"}},"additionalProperties":true}),
+    );
+    Arc::new(s)
+}
+
+fn body(n: i64) -> Value {
+    json!({"schema": TEST_SCHEMA, "n": n})
+}
+
+fn chain_for(root: &Path, signer: Arc<dyn RecordSigner>, schema: Arc<Schema>) -> Chain {
+    let paths = paths_in(root);
+    let clock = Clock::open(&paths.state_dir());
+    Chain::with_clock(paths, signer, schema, ClockSource::Own(clock))
+}
+
+fn err_is(e: &Event, n: u16) -> bool {
+    e.category == Category::STO && e.number == n
+}
+
+pub mod jcs {
+    use super::*;
+    use crate::jcs::{canonicalize, canonicalize_ref, es6_number};
+
+    /// RFC 8785 3.2.3 の例（2026-10-02 に RFC の本文で確かめた）。
+    #[test]
+    fn rfc8785_section_3_2_3_example() {
+        let input = "{\"numbers\":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001],\"string\":\"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\",\"literals\":[null,true,false]}";
+        let expected = "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4.5,0.002,1e-27],\"string\":\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}";
+        let v: Value = serde_json::from_str(input).unwrap();
+        assert_eq!(String::from_utf8(canonicalize_ref(&v)).unwrap(), expected);
+        assert_eq!(
+            String::from_utf8(canonicalize(&v).unwrap()).unwrap(),
+            expected
+        );
+    }
+
+    /// RFC 8785 付録 B の数の標本。
+    #[test]
+    fn rfc8785_appendix_b_numbers() {
+        for (bits, text) in [
+            (0x0000000000000000u64, "0"),
+            (0x4340000000000000, "9007199254740992"),
+            (0x41b3de4355555555, "333333333.3333333"),
+            (0x43143ff3c1cb0959, "1424953923781206.2"),
+        ] {
+            assert_eq!(es6_number(f64::from_bits(bits)), text, "{bits:x}");
+        }
+    }
+
+    #[test]
+    fn crate_and_reference_agree() {
+        let samples = [
+            json!({"b":1,"a":[1.5,2,"x\ty"],"ü":{"z":null,"é":true}}),
+            json!([
+                1e21,
+                1e-7,
+                1e-6,
+                123456789012345680000.0,
+                -0.0,
+                0.1,
+                100.0,
+                f64::from_bits(0x43143ff3c1cb0959)
+            ]),
+            json!({"\u{1F600}":"emoji","A":"b","a":"c"}),
+        ];
+        for s in samples {
+            assert_eq!(canonicalize(&s).unwrap(), canonicalize_ref(&s), "{s}");
+        }
+    }
+}
+
+pub mod jws {
+    use super::*;
+
+    #[test]
+    fn sign_and_verify_round_trip() {
+        let s = TestSigner::new(1);
+        let jws = s.sign(b"payload").unwrap();
+        let h = crate::jws::verify(&jws, b"payload").unwrap();
+        assert_eq!(h.alg, "ES256");
+        assert_eq!(h.x5c.len(), 2);
+        let e = crate::jws::verify(&jws, b"payloaX").unwrap_err();
+        assert!(err_is(&e, 1));
+    }
+
+    /// 署名用の証明書が x5c[1] のルートから発行されていなければ STO-001。
+    #[test]
+    fn verify_rejects_foreign_root() {
+        let a = TestSigner::new(1);
+        let b = TestSigner::new(2);
+        let jws = Jws::sign_es256(
+            &a.key,
+            &[a.x5c[0].clone(), b.root().clone()],
+            "2026-10-02T00:00:00Z",
+            b"p",
+        );
+        assert!(err_is(&crate::jws::verify(&jws, b"p").unwrap_err(), 1));
+    }
+
+    #[test]
+    fn verify_rejects_bad_header_form() {
+        let s = TestSigner::new(1);
+        let mut jws = s.sign(b"p").unwrap();
+        jws.protected = "!!".to_string();
+        assert!(err_is(&crate::jws::verify(&jws, b"p").unwrap_err(), 2));
+    }
+}
+
+pub mod chain {
+    use super::*;
+
+    const STREAM: &str = "cases/C1/status/A";
+
+    #[test]
+    fn append_read_verify_round_trip() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        for i in 1..=3 {
+            let r = c.append(STREAM, body(i)).unwrap();
+            assert_eq!(r.seq, i as u64);
+        }
+        let read = c.read(STREAM).unwrap();
+        assert_eq!(read.rows.len(), 3);
+        assert_eq!(read.broken_after, None);
+        assert_eq!(read.rows[0].prev, GENESIS_PREV);
+        assert_eq!(
+            read.rows[1].prev,
+            crate::jws::sha256_hex(&read.rows[0].stored_bytes())
+        );
+        c.check_head(STREAM).unwrap();
+        let rep = c.verify(STREAM).unwrap();
+        assert_eq!(rep.rows_checked, 3);
+        assert!(
+            rep.quarantined.is_empty() && rep.broken.is_empty() && rep.head_mismatch.is_empty()
+        );
+        assert!(root.join("data").join(format!("{STREAM}.jsonl")).exists());
+        assert!(root.join("data").join(format!("{STREAM}.sig")).exists());
+    }
+
+    #[test]
+    fn append_rejects_body_off_schema() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        assert!(err_is(
+            &c.append(STREAM, json!({"schema": TEST_SCHEMA, "n": "x"}))
+                .unwrap_err(),
+            2
+        ));
+        assert!(err_is(
+            &c.append(STREAM, json!({"schema": "nrsd.unknown/1"}))
+                .unwrap_err(),
+            2
+        ));
+        assert!(err_is(&c.append(STREAM, json!({"n": 1})).unwrap_err(), 2));
+    }
+
+    fn lines(root: &Path) -> Vec<String> {
+        std::fs::read_to_string(root.join("data").join(format!("{STREAM}.jsonl")))
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+    fn write_lines(root: &Path, l: &[String]) {
+        std::fs::write(
+            root.join("data").join(format!("{STREAM}.jsonl")),
+            l.join("\n") + "\n",
+        )
+        .unwrap();
+    }
+
+    /// 本文を書き換えた行は隔離され（STO-001）、続く行は「切れた」印で読める。
+    #[test]
+    fn tampered_body_is_quarantined() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        for i in 1..=3 {
+            c.append(STREAM, body(i)).unwrap();
+        }
+        let mut l = lines(&root);
+        l[1] = l[1].replace("\"n\":2", "\"n\":9");
+        write_lines(&root, &l);
+        let rep = c.verify(STREAM).unwrap();
+        assert_eq!(rep.quarantined, vec![(STREAM.to_string(), 2)]);
+        let q = root.join("data").join(STREAM).join("quarantine");
+        assert_eq!(std::fs::read_dir(&q).unwrap().count(), 1);
+        let read = c.read(STREAM).unwrap();
+        assert_eq!(
+            read.rows.iter().map(|r| r.seq).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert_eq!(read.broken_after, Some(3));
+        c.check_head(STREAM).unwrap();
+    }
+
+    /// 行が抜けても残りは読め、prev の不一致は印だけ（STO-003）。
+    #[test]
+    fn missing_row_marks_broken_but_keeps_rest() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        for i in 1..=3 {
+            c.append(STREAM, body(i)).unwrap();
+        }
+        let mut l = lines(&root);
+        l.remove(1);
+        write_lines(&root, &l);
+        let read = c.read(STREAM).unwrap();
+        assert_eq!(
+            read.rows.iter().map(|r| r.seq).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert_eq!(read.broken_after, Some(3));
+        let rep = c.verify(STREAM).unwrap();
+        assert_eq!(rep.broken, vec![(STREAM.to_string(), 3)]);
+        assert!(rep.quarantined.is_empty());
+        assert!(rep.head_mismatch.is_empty());
+    }
+
+    /// 末尾の切り落としは先端の記録で分かる（STO-004）。
+    #[test]
+    fn truncated_tail_is_head_mismatch() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        for i in 1..=3 {
+            c.append(STREAM, body(i)).unwrap();
+        }
+        let mut l = lines(&root);
+        l.pop();
+        write_lines(&root, &l);
+        assert!(err_is(&c.check_head(STREAM).unwrap_err(), 4));
+        let rep = c.verify(STREAM).unwrap();
+        assert_eq!(rep.head_mismatch, vec![STREAM.to_string()]);
+        assert_eq!(c.read(STREAM).unwrap().rows.len(), 2);
+    }
+
+    /// 1本の stream は1つの端末だけが書く（STO-012）。
+    #[test]
+    fn append_rejects_other_device_stream() {
+        let root = tempdir();
+        let a = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        let b = chain_for(&root, Arc::new(TestSigner::new(2)), test_schema());
+        assert!(err_is(&b.append(STREAM, body(2)).unwrap_err(), 12));
+        assert_eq!(a.read(STREAM).unwrap().rows.len(), 1);
+    }
+
+    /// 別の端末の行をその端末の stream に揃える（第1章 8.3、第8章 5.4）。
+    #[test]
+    fn merge_rows_copies_other_device_chain() {
+        let root_a = tempdir();
+        let a = chain_for(&root_a, Arc::new(TestSigner::new(1)), test_schema());
+        let rows: Vec<Row> = (1..=3)
+            .map(|i| a.append(STREAM, body(i)).unwrap())
+            .collect();
+        let root_b = tempdir();
+        let b = chain_for(&root_b, Arc::new(TestSigner::new(2)), test_schema());
+        let rep = b.merge_rows(STREAM, rows.clone()).unwrap();
+        assert_eq!(rep.added, 3);
+        assert!(rep.conflicts.is_empty() && rep.skipped.is_empty() && rep.rejected.is_empty());
+        assert_eq!(b.read(STREAM).unwrap().rows, rows);
+        b.check_head(STREAM).unwrap();
+        // 同じ行をもう一度：足さない
+        assert_eq!(b.merge_rows(STREAM, rows.clone()).unwrap().added, 0);
+        // 抜けのある行：足さない
+        let r5 = a.append(STREAM, body(4)).unwrap();
+        let r5 = a.append(STREAM, body(5)).map(|_| r5).unwrap();
+        let later = a.read(STREAM).unwrap().rows;
+        let rep = b.merge_rows(STREAM, vec![later[4].clone()]).unwrap();
+        assert_eq!(rep.skipped, vec![5]);
+        let _ = r5;
+        // 同じ seq で中身が違う：衝突として残す
+        let mut forged = later[1].clone();
+        forged.body = body(99);
+        forged.sig = a.signer().sign(&forged.payload()).unwrap();
+        let rep = b.merge_rows(STREAM, vec![forged]).unwrap();
+        assert_eq!(rep.conflicts.len(), 1);
+        assert_eq!(
+            std::fs::read_dir(root_b.join("data").join(STREAM).join("conflict"))
+                .unwrap()
+                .count(),
+            1
+        );
+        // 署名の壊れた行：受けない
+        let mut bad = later[3].clone();
+        bad.body = body(100);
+        let rep = b.merge_rows(STREAM, vec![bad]).unwrap();
+        assert_eq!(rep.rejected, vec![4]);
+        // 自分の端末の行は自分の stream に続けて足せる（控えからの戻し）
+        let rep = b.merge_rows(STREAM, later[3..].to_vec()).unwrap();
+        assert_eq!(rep.added, 2);
+        assert_eq!(b.read(STREAM).unwrap().rows.len(), 5);
+    }
+
+    #[test]
+    fn read_merged_orders_by_clock_then_device() {
+        let root_a = tempdir();
+        let a = chain_for(&root_a, Arc::new(TestSigner::new(1)), test_schema());
+        let b = chain_for(&root_a, Arc::new(TestSigner::new(2)), test_schema());
+        a.append("cases/C1/status/A", body(1)).unwrap();
+        b.append("cases/C1/status/B", body(2)).unwrap();
+        a.append("cases/C1/status/A", body(3)).unwrap();
+        let merged = a
+            .read_merged(&[
+                "cases/C1/status/A".to_string(),
+                "cases/C1/status/B".to_string(),
+            ])
+            .unwrap();
+        assert_eq!(merged.len(), 3);
+        for w in merged.windows(2) {
+            assert!(w[0].clock.wall <= w[1].clock.wall);
+        }
+    }
+
+    /// 検証済みの行から先だけ確かめる（第8章 4）。
+    #[test]
+    fn verify_from_checks_only_new_rows() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        c.append(STREAM, body(1)).unwrap();
+        let r2 = c.append(STREAM, body(2)).unwrap();
+        let sha2 = crate::jws::sha256_hex(&r2.stored_bytes());
+        assert_eq!(c.verify_from(STREAM, 2, &sha2).unwrap().rows_checked, 0);
+        c.append(STREAM, body(3)).unwrap();
+        let rep = c.verify_from(STREAM, 2, &sha2).unwrap();
+        assert_eq!(rep.rows_checked, 1);
+        assert!(rep.broken.is_empty());
+        // 検証済みの行が見つからなければ全件
+        assert_eq!(
+            c.verify_from(STREAM, 2, GENESIS_PREV).unwrap().rows_checked,
+            3
+        );
+    }
+
+    #[test]
+    fn embedded_signatures_round_trip() {
+        let root = tempdir();
+        let signer = Arc::new(TestSigner::new(1));
+        let c = chain_for(&root, signer.clone(), test_schema());
+        let doc = c
+            .sign_embedded(json!({"schema":"nrsd.grant/1","id":"G1"}))
+            .unwrap();
+        assert_eq!(doc["signatures"].as_array().unwrap().len(), 1);
+        let who = c.verify_embedded(&doc).unwrap();
+        assert_eq!(&who.signer_root, signer.root());
+        assert!(who.notice_code.display().starts_with("NRSD-"));
+        // 2つ目の署名（共同の権利の書面）
+        let other = chain_for(&root, Arc::new(TestSigner::new(2)), test_schema());
+        let doc2 = other.sign_embedded(doc.clone()).unwrap();
+        assert_eq!(doc2["signatures"].as_array().unwrap().len(), 2);
+        c.verify_embedded(&doc2).unwrap();
+        let mut tampered = doc;
+        tampered["id"] = json!("G2");
+        assert!(err_is(&c.verify_embedded(&tampered).unwrap_err(), 1));
+    }
+
+    /// 連鎖の行は書き換えず、読む時に新しい版へ直す（第9章 4.4）。
+    #[test]
+    fn read_migrates_body_without_rewriting_file() {
+        let root = tempdir();
+        let schema = test_schema();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), schema.clone());
+        c.append(STREAM, body(1)).unwrap();
+        let before = lines(&root);
+        schema.register_migration(
+            "nrsd.test",
+            1,
+            2,
+            Box::new(|mut v| {
+                v["schema"] = json!("nrsd.test/2");
+                v["m"] = json!(true);
+                Ok(v)
+            }),
+        );
+        let read = c.read(STREAM).unwrap();
+        assert_eq!(read.rows[0].body["schema"], json!("nrsd.test/2"));
+        assert_eq!(read.rows[0].body["m"], json!(true));
+        assert_eq!(lines(&root), before);
+        assert!(c.verify(STREAM).unwrap().quarantined.is_empty());
+    }
+}
+
+pub mod startup {
+    use super::*;
+    use crate::startup::{verify_all_on_startup, LastVerify};
+
+    #[test]
+    fn startup_verification_is_incremental() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        c.append("works/2026/B1", body(1)).unwrap();
+        c.append("works/2026/B1", body(2)).unwrap();
+        c.append("identity/history/A", body(3)).unwrap();
+        let rep = verify_all_on_startup(c.paths(), &c).unwrap();
+        assert_eq!((rep.streams_checked, rep.rows_checked), (2, 3));
+        let lv: LastVerify = serde_json::from_str(
+            &std::fs::read_to_string(c.paths().state_dir().join("last-verify.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(lv.schema, crate::startup::SCHEMA);
+        assert!(lv.full_at.is_some());
+        assert_eq!(lv.streams["works/2026/B1"].seq, 2);
+        Schema::new()
+            .validate(crate::startup::SCHEMA, &serde_json::to_value(&lv).unwrap())
+            .unwrap();
+        // 2回目：全件は1日1回なので、変わっていない stream は確かめない
+        c.append("works/2026/B1", body(4)).unwrap();
+        let rep = verify_all_on_startup(c.paths(), &c).unwrap();
+        assert_eq!(rep.rows_checked, 1);
+    }
+}
+
+pub mod schema {
+    use super::*;
+
+    fn settings_v1() -> Value {
+        json!({"schema":"nrsd.settings/1","entries":{}})
+    }
+
+    #[test]
+    fn embedded_schemas_are_listed_and_validate() {
+        let list = Schema::list();
+        for s in [
+            "nrsd.settings/1",
+            "nrsd.work_index/1",
+            "nrsd.last_verify/1",
+            "nrsd.clock/1",
+        ] {
+            assert!(list.contains(&s), "{s}");
+            assert!(Schema::schema_json(s).unwrap().contains("$id"));
+        }
+        let s = Schema::new();
+        s.validate("nrsd.settings/1", &settings_v1()).unwrap();
+        assert!(err_is(
+            &s.validate("nrsd.settings/1", &json!({"schema":"nrsd.settings/1"}))
+                .unwrap_err(),
+            2
+        ));
+        assert_eq!(
+            Schema::version_of(&settings_v1()),
+            Some(("nrsd.settings".to_string(), 1))
+        );
+    }
+
+    #[test]
+    fn migrate_all_rewrites_json_and_backs_up() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let file = paths.data_dir().join("settings.json");
+        let original = serde_json::to_vec_pretty(&settings_v1()).unwrap();
+        std::fs::write(&file, &original).unwrap();
+        let chain_file = paths.data_dir().join("works/2026/B1.jsonl");
+        std::fs::create_dir_all(chain_file.parent().unwrap()).unwrap();
+        std::fs::write(&chain_file, "{\"body\":{\"schema\":\"nrsd.settings/1\"}}\n").unwrap();
+        let s = Schema::new();
+        s.register_extra(
+            "nrsd.settings/2",
+            &json!({"type":"object","required":["schema","entries","v2"]}),
+        );
+        s.register_migration(
+            "nrsd.settings",
+            1,
+            2,
+            Box::new(|mut v| {
+                v["schema"] = json!("nrsd.settings/2");
+                v["v2"] = json!(true);
+                Ok(v)
+            }),
+        );
+        let rep = s.migrate_all(&paths).unwrap();
+        assert_eq!(rep.files, 1);
+        assert_eq!(rep.migrated, vec![("nrsd.settings".to_string(), 1, 2)]);
+        let after: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(after["schema"], json!("nrsd.settings/2"));
+        assert_eq!(
+            std::fs::read(
+                Schema::migration_backup(&paths)
+                    .join("1")
+                    .join("settings.json")
+            )
+            .unwrap(),
+            original
+        );
+        assert_eq!(
+            std::fs::read_to_string(&chain_file).unwrap(),
+            "{\"body\":{\"schema\":\"nrsd.settings/1\"}}\n"
+        );
+    }
+
+    /// 自分より新しい版は書き換えない（STO-005）。
+    #[test]
+    fn newer_version_is_reported_not_rewritten() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let file = paths.data_dir().join("settings.json");
+        std::fs::write(&file, b"{\"schema\":\"nrsd.settings/9\",\"entries\":{}}").unwrap();
+        let rep = Schema::new().migrate_all(&paths).unwrap();
+        assert_eq!(rep.newer, vec![file.clone()]);
+        assert_eq!(
+            std::fs::read(&file).unwrap(),
+            b"{\"schema\":\"nrsd.settings/9\",\"entries\":{}}"
+        );
+    }
+
+    /// 移行の前の空きの確かめ（STO-006）。
+    #[test]
+    fn migration_needs_twice_the_space() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        std::fs::write(
+            paths.data_dir().join("settings.json"),
+            serde_json::to_vec(&settings_v1()).unwrap(),
+        )
+        .unwrap();
+        assert!(err_is(
+            &Schema::new().migrate_all_with(&paths, 10).unwrap_err(),
+            6
+        ));
+    }
+
+    /// ③の検証に通らなければ写しに戻す（STO-013）。
+    #[test]
+    fn failed_migration_rolls_back() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let file = paths.data_dir().join("settings.json");
+        let original = serde_json::to_vec(&settings_v1()).unwrap();
+        std::fs::write(&file, &original).unwrap();
+        let s = Schema::new();
+        s.register_migration(
+            "nrsd.settings",
+            1,
+            2,
+            Box::new(|v| Ok(json!({"schema":"nrsd.settings/2","broken":v}))),
+        );
+        assert!(err_is(&s.migrate_all(&paths).unwrap_err(), 13));
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
+}
+
+pub mod settings {
+    use super::*;
+    use crate::settings::{SettingEntry, Settings};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn defaults_cover_every_key_and_prefix_rule() {
+        for k in crate::defaults::KEYS {
+            assert!(crate::defaults::default_for(k).is_some(), "{k}");
+            let parts = k.trim_start_matches("device.").split('.').count();
+            assert_eq!(parts, 2, "{k}");
+        }
+        assert!(Settings::is_device_scoped("device.display.language"));
+        assert!(!Settings::is_device_scoped("export.default_preset"));
+    }
+
+    #[test]
+    fn set_persists_and_validates_against_schema() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let s = Settings::open(paths.clone(), DeviceId::from_pubkey(&[1; 32]));
+        assert_eq!(s.get("export.default_preset"), Some(json!("x")));
+        s.set("export.default_preset", json!("instagram")).unwrap();
+        let v: Value = serde_json::from_str(
+            &std::fs::read_to_string(paths.data_dir().join("settings.json")).unwrap(),
+        )
+        .unwrap();
+        Schema::new().validate(crate::settings::SCHEMA, &v).unwrap();
+        let again = Settings::open(paths, DeviceId::from_pubkey(&[1; 32]));
+        assert_eq!(again.get("export.default_preset"), Some(json!("instagram")));
+    }
+
+    /// 読めなければ既定で続ける（STO-010）。
+    #[test]
+    fn unreadable_file_falls_back_to_defaults() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        std::fs::write(paths.data_dir().join("settings.json"), b"{not json").unwrap();
+        let s = Settings::open(paths, DeviceId::from_pubkey(&[1; 32]));
+        assert_eq!(s.get("edit.undo_steps"), Some(json!(200)));
+        assert!(s.all().is_empty());
+    }
+
+    #[test]
+    fn merge_remote_takes_newer_non_device_entries() {
+        let root = tempdir();
+        let s = Settings::open(paths_in(&root), DeviceId::from_pubkey(&[1; 32]));
+        s.set("export.default_preset", json!("x")).unwrap();
+        s.set("device.display.theme", json!("dark")).unwrap();
+        let remote_dev = DeviceId::from_pubkey(&[2; 32]);
+        let later = time::OffsetDateTime::now_utc() + time::Duration::seconds(10);
+        let earlier = time::OffsetDateTime::now_utc() - time::Duration::seconds(10);
+        let mut remote = BTreeMap::new();
+        remote.insert(
+            "export.default_preset".to_string(),
+            SettingEntry {
+                value: json!("instagram"),
+                updated_at: later,
+                device: remote_dev,
+            },
+        );
+        remote.insert(
+            "device.display.theme".to_string(),
+            SettingEntry {
+                value: json!("light"),
+                updated_at: later,
+                device: remote_dev,
+            },
+        );
+        remote.insert(
+            "edit.undo_steps".to_string(),
+            SettingEntry {
+                value: json!(50),
+                updated_at: earlier,
+                device: remote_dev,
+            },
+        );
+        remote.insert(
+            "rights.default_scope".to_string(),
+            SettingEntry {
+                value: json!("P2"),
+                updated_at: later,
+                device: remote_dev,
+            },
+        );
+        // 手元に無い鍵は古くても採る（無いより新しい）
+        assert_eq!(s.merge_remote(remote).unwrap(), 3);
+        assert_eq!(s.get("export.default_preset"), Some(json!("instagram")));
+        assert_eq!(s.get("device.display.theme"), Some(json!("dark")));
+        assert_eq!(s.get("rights.default_scope"), Some(json!("P2")));
+        assert_eq!(s.get("edit.undo_steps"), Some(json!(50)));
+        s.set("edit.undo_steps", json!(300)).unwrap();
+        let mut remote = BTreeMap::new();
+        remote.insert(
+            "edit.undo_steps".to_string(),
+            SettingEntry {
+                value: json!(50),
+                updated_at: earlier,
+                device: remote_dev,
+            },
+        );
+        assert_eq!(s.merge_remote(remote).unwrap(), 0);
+        assert_eq!(s.get("edit.undo_steps"), Some(json!(300)));
+    }
+}
+
+pub mod archive {
+    use super::*;
+    use crate::archive::{zip_read, zip_write, Entry, ZipLimits};
+
+    fn limits() -> ZipLimits {
+        ZipLimits {
+            max_entries: 10,
+            max_total_bytes: 1024,
+        }
+    }
+
+    #[test]
+    fn zip_write_read_round_trip() {
+        let root = tempdir();
+        let dest = root.join("a.zip");
+        let entries = vec![
+            Entry {
+                path: "manifest.json".into(),
+                bytes: b"{}".to_vec(),
+            },
+            Entry {
+                path: "keys/root.p8".into(),
+                bytes: vec![1, 2, 3],
+            },
+        ];
+        zip_write(&dest, &entries, limits()).unwrap();
+        assert!(!root.join("~$a.zip.tmp").exists());
+        assert_eq!(zip_read(&dest, limits()).unwrap(), entries);
+        let bad = vec![Entry {
+            path: "../x".into(),
+            bytes: vec![],
+        }];
+        assert!(err_is(
+            &zip_write(&root.join("b.zip"), &bad, limits()).unwrap_err(),
+            7
+        ));
+    }
+
+    fn raw_zip(root: &Path, names: &[(&str, usize)]) -> PathBuf {
+        use std::io::Write;
+        let p = root.join("raw.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        for (n, len) in names {
+            w.start_file(*n, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            w.write_all(&vec![0u8; *len]).unwrap();
+        }
+        w.finish().unwrap();
+        p
+    }
+
+    /// `..` のパスで中止（STO-007）。
+    #[test]
+    fn zip_read_rejects_dotdot() {
+        let root = tempdir();
+        let p = raw_zip(&root, &[("../evil.txt", 1)]);
+        assert!(err_is(&zip_read(&p, limits()).unwrap_err(), 7));
+        let p = raw_zip(&root, &[("/abs.txt", 1)]);
+        assert!(err_is(&zip_read(&p, limits()).unwrap_err(), 7));
+    }
+
+    /// 件数と合計の上限（STO-008）。
+    #[test]
+    fn zip_read_rejects_over_limit() {
+        let root = tempdir();
+        let p = raw_zip(&root, &[("a", 1), ("b", 1)]);
+        assert!(err_is(
+            &zip_read(
+                &p,
+                ZipLimits {
+                    max_entries: 1,
+                    max_total_bytes: 1024
+                }
+            )
+            .unwrap_err(),
+            8
+        ));
+        let p = raw_zip(&root, &[("big", 2000)]);
+        assert!(err_is(&zip_read(&p, limits()).unwrap_err(), 8));
+    }
+}
+
+pub mod atomic {
+    use super::*;
+    use crate::atomic::{atomic_write, rename_final, sweep_temps};
+
+    /// 置き換え先に既にあれば上書きしない（STO-011）。
+    #[test]
+    fn rename_final_does_not_overwrite() {
+        let root = tempdir();
+        let tmp = root.join("~$out.jpg.tmp");
+        let fin = root.join("out.jpg");
+        std::fs::write(&tmp, b"new").unwrap();
+        std::fs::write(&fin, b"old").unwrap();
+        assert!(err_is(&rename_final(&tmp, &fin).unwrap_err(), 11));
+        assert_eq!(std::fs::read(&fin).unwrap(), b"old");
+        std::fs::remove_file(&fin).unwrap();
+        rename_final(&tmp, &fin).unwrap();
+        assert_eq!(std::fs::read(&fin).unwrap(), b"new");
+    }
+
+    #[test]
+    fn sweep_temps_removes_temp_names_except_excluded() {
+        let root = tempdir();
+        std::fs::create_dir_all(root.join("a/out")).unwrap();
+        std::fs::write(root.join("a/~$x.json.tmp"), b"").unwrap();
+        std::fs::write(root.join("a/x.json"), b"").unwrap();
+        std::fs::write(root.join("a/out/~$y.jpg.tmp"), b"").unwrap();
+        let removed = sweep_temps(&root, &[root.join("a/out")]);
+        assert_eq!(removed, vec![root.join("a/~$x.json.tmp")]);
+        assert!(root.join("a/x.json").exists() && root.join("a/out/~$y.jpg.tmp").exists());
+        atomic_write(&root.join("a/x.json"), b"{}").unwrap();
+        assert_eq!(std::fs::read(root.join("a/x.json")).unwrap(), b"{}");
+    }
+}
+
+pub mod session_lock {
+    use super::*;
+    use crate::session_lock::SessionLock;
+
+    /// 2つ目は取れない（STO-009）。落とせば取れる。
+    #[test]
+    fn second_acquire_fails() {
+        let root = tempdir();
+        let dir = root.join("sessions/S1");
+        let first = SessionLock::acquire(&dir).unwrap();
+        assert!(err_is(&SessionLock::acquire(&dir).unwrap_err(), 9));
+        drop(first);
+        SessionLock::acquire(&dir).unwrap();
+    }
+}
+
+pub mod misc {
+    use super::*;
+    use crate::run_marker::RunMarker;
+
+    #[test]
+    fn run_marker_round_trip() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let m = RunMarker::new(&paths);
+        assert!(m.last_exit_was_clean());
+        m.start().unwrap();
+        assert!(!m.last_exit_was_clean());
+        m.clean_exit().unwrap();
+        assert!(m.last_exit_was_clean());
+        m.clean_exit().unwrap();
+    }
+
+    #[test]
+    fn layout_and_space() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        for d in crate::paths::DATA_DIRS {
+            assert!(paths.data_dir().join(d).is_dir(), "{d}");
+        }
+        assert!(paths.cache_dir().join("thumbs").is_dir() && paths.log_dir().is_dir());
+        assert!(crate::space::free_space(&paths.data_dir().join("not/yet/there")).unwrap() > 0);
+        #[cfg(not(windows))]
+        assert_eq!(Paths::long(Path::new("/a/b")), PathBuf::from("/a/b"));
+    }
+}
+
+pub mod retention {
+    use super::*;
+    use crate::retention::{sweep_assets, sweep_with, Limits, Reason};
+    use std::time::{Duration, SystemTime};
+
+    fn old_file(p: &Path, days: u64) {
+        std::fs::write(p, b"x").unwrap();
+        let f = std::fs::File::options().write(true).open(p).unwrap();
+        f.set_modified(SystemTime::now() - Duration::from_secs(days * 86400 + 60))
+            .unwrap();
+    }
+
+    #[test]
+    fn sweep_removes_only_what_the_spec_lists() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        old_file(&paths.log_dir().join("app.log.1"), 91);
+        std::fs::write(paths.log_dir().join("app.log"), b"x").unwrap();
+        for i in 0..12 {
+            let d = paths.data_dir().join("crashes").join(format!("c{i:02}"));
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("report.json"), b"{}").unwrap();
+        }
+        let thumbs = paths.cache_dir().join("thumbs/S1");
+        std::fs::create_dir_all(&thumbs).unwrap();
+        old_file(&thumbs.join("old.jpg"), 2);
+        std::fs::write(thumbs.join("new.jpg"), b"xx").unwrap();
+        let mb = paths.data_dir().join("migration-backup/1");
+        std::fs::create_dir_all(&mb).unwrap();
+        let f = std::fs::File::open(&mb).unwrap();
+        f.set_modified(SystemTime::now() - Duration::from_secs(31 * 86400))
+            .unwrap();
+        std::fs::write(paths.data_dir().join("~$settings.json.tmp"), b"").unwrap();
+        std::fs::create_dir_all(paths.data_dir().join("sessions/S1")).unwrap();
+        std::fs::write(paths.data_dir().join("sessions/S1/~$session.json.tmp"), b"").unwrap();
+        let removed = sweep_with(
+            &paths,
+            Limits {
+                thumb_cache_bytes: 2,
+                ..Limits::default()
+            },
+        );
+        let count = |r: Reason| removed.iter().filter(|x| x.reason == r).count();
+        assert_eq!(count(Reason::LogAge), 1);
+        assert!(paths.log_dir().join("app.log").exists());
+        assert_eq!(count(Reason::CrashReport), 2);
+        assert_eq!(count(Reason::ThumbCache), 1);
+        assert!(thumbs.join("new.jpg").exists());
+        assert_eq!(count(Reason::MigrationBackup), 1);
+        assert_eq!(count(Reason::TempFile), 1);
+        assert!(paths
+            .data_dir()
+            .join("sessions/S1/~$session.json.tmp")
+            .exists());
+    }
+
+    #[test]
+    fn sweep_assets_removes_only_listed() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let h = [0xabu8; 32];
+        let name: String = h.iter().map(|b| format!("{b:02x}")).collect();
+        std::fs::write(paths.data_dir().join("assets").join(&name), b"font").unwrap();
+        std::fs::write(paths.data_dir().join("assets").join("other"), b"font").unwrap();
+        let removed = sweep_assets(&paths, &[h]);
+        assert_eq!(removed.len(), 1);
+        assert!(paths.data_dir().join("assets/other").exists());
+    }
+}
+
+pub mod work_index {
+    use super::*;
+    use crate::work_index::{IndexEntry, Location, WorkIndex};
+    use core_common::ids::WorkId;
+
+    fn work_body(id: &WorkId, orig: &str, out: &str, text: &str) -> Value {
+        json!({"schema": TEST_SCHEMA, "n": 1, "id": id.display_compact(), "original": {"sha256": orig}, "output": {"sha256": out}, "rights": {"text_file_hashes": [["common.ja.md", text]]}})
+    }
+
+    #[test]
+    fn add_lookup_and_rebuild_agree() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let idx = WorkIndex::open(c.paths().clone());
+        let ids: Vec<WorkId> = (0..3).map(|_| WorkId::random()).collect();
+        let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
+        for (i, id) in ids.iter().enumerate() {
+            c.append(
+                "works/2026/B1",
+                work_body(id, &h(i as u8), &h(10 + i as u8), &h(99)),
+            )
+            .unwrap();
+            idx.add(IndexEntry {
+                work_id: *id,
+                location: Location {
+                    file: "works/2026/B1".into(),
+                    line: i as u64 + 1,
+                },
+                original_sha256: h(i as u8),
+                output_sha256: h(10 + i as u8),
+                text_sha256: vec![h(99)],
+            })
+            .unwrap();
+        }
+        let file = c.paths().data_dir().join("works/index.json");
+        let before: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        Schema::new()
+            .validate(crate::work_index::SCHEMA, &before)
+            .unwrap();
+        assert_eq!(idx.lookup(ids[1]).unwrap().unwrap().line, 2);
+        assert_eq!(idx.lookup_by_hash(&h(11)).unwrap(), vec![ids[1]]);
+        assert_eq!(idx.lookup_by_text_hash(&h(99)).unwrap().len(), 3);
+        assert_eq!(idx.rebuild(&c).unwrap(), 3);
+        let after: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(before, after);
+    }
+}

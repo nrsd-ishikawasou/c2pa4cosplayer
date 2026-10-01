@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use crate::error::Category;
 use crate::ids::{base32, crc4, misc, DeviceId, NoticeCode, WorkId};
 use crate::text::{fill, Filled};
-use crate::url::{platforms, AppUrl, HostPattern, PathKind, PathPattern, PlatformId, PlatformRule, TrackingRules, UrlKind, UrlNormalizer};
+use crate::url::{
+    platforms, AppUrl, HostPattern, PathKind, PathPattern, PlatformId, PlatformRule, TrackingRules,
+    UrlKind, UrlNormalizer,
+};
 
 pub mod ids {
     use super::*;
@@ -29,6 +32,26 @@ pub mod ids {
             assert!(id.to_bits() < (1 << 61));
             assert_eq!(WorkId::parse(&id.display()).unwrap(), id);
         }
+    }
+
+    /// 記録の JSON には第1章 8.2 の文字の形で入る。
+    #[test]
+    fn ids_serialize_as_text_forms() {
+        let w = WorkId::from_bits(0x1604F408204C92C5);
+        assert_eq!(serde_json::to_string(&w).unwrap(), "\"P0KT0G82CJB2M\"");
+        assert_eq!(
+            serde_json::from_str::<WorkId>("\"P0KT0-G82CJ-B2M\"").unwrap(),
+            w
+        );
+        assert!(serde_json::from_str::<WorkId>("\"P0KT0-G82CJ-B2\"").is_err());
+        let d = DeviceId::from_pubkey(&[7; 32]);
+        let t = serde_json::to_string(&d).unwrap();
+        assert_eq!(t.len(), 10);
+        assert_eq!(serde_json::from_str::<DeviceId>(&t).unwrap(), d);
+        let n = NoticeCode::from_spki_der(b"spki");
+        let t = serde_json::to_string(&n).unwrap();
+        assert!(t.starts_with("\"NRSD-"));
+        assert_eq!(serde_json::from_str::<NoticeCode>(&t).unwrap(), n);
     }
 
     #[test]
@@ -85,7 +108,10 @@ pub mod ids {
     #[test]
     fn case_id_and_filename() {
         assert!(misc::case_id().starts_with('C'));
-        assert_eq!(misc::sanitize_filename("a/b:c*d?e\"f<g>h|i\tj"), "a_b_c_d_e_f_g_h_i_j");
+        assert_eq!(
+            misc::sanitize_filename("a/b:c*d?e\"f<g>h|i\tj"),
+            "a_b_c_d_e_f_g_h_i_j"
+        );
         // NFC：結合文字の「が」が1文字になる
         assert_eq!(misc::sanitize_filename("か\u{3099}"), "が");
     }
@@ -101,7 +127,13 @@ pub mod text {
         v.insert("coholder".into(), None);
         let t = "撮影：{handle}\ncos：{coholder}\n{{literal}} {unknown}\n";
         let f = fill(t, &v);
-        assert_eq!(f, Filled { text: "撮影：ayaka\n{literal} {unknown}\n".into(), dropped_lines: vec![1] });
+        assert_eq!(
+            f,
+            Filled {
+                text: "撮影：ayaka\n{literal} {unknown}\n".into(),
+                dropped_lines: vec![1]
+            }
+        );
     }
 }
 
@@ -121,7 +153,9 @@ pub mod url {
 
     #[test]
     fn normalize_account_strips_query_and_fragment() {
-        let n = crate::algo::url_normalizer().normalize("https://X.com/user?x=1#top", UrlKind::Account, &rules()).unwrap();
+        let n = crate::algo::url_normalizer()
+            .normalize("https://X.com/user?x=1#top", UrlKind::Account, &rules())
+            .unwrap();
         assert_eq!(n.canonical, "https://x.com/user");
         assert_eq!(n.host_punycode, "x.com");
         assert!(!n.mixed_script);
@@ -130,7 +164,9 @@ pub mod url {
     #[test]
     fn normalize_repost_applies_clearurls_and_keeps_entered() {
         let input = "https://www.example.com/p/1?utm_source=a&id=9&FBCLID=z";
-        let n = crate::algo::url_normalizer().normalize(input, UrlKind::Repost, &rules()).unwrap();
+        let n = crate::algo::url_normalizer()
+            .normalize(input, UrlKind::Repost, &rules())
+            .unwrap();
         assert_eq!(n.canonical, "https://www.example.com/p/1?id=9");
         assert_eq!(n.as_entered, input);
         assert_eq!(n.path, "/p/1");
@@ -138,50 +174,94 @@ pub mod url {
 
     #[test]
     fn normalize_idna_and_mixed_script() {
-        let n = crate::algo::url_normalizer().normalize("https://日本.example/", UrlKind::Venue, &rules()).unwrap();
+        let n = crate::algo::url_normalizer()
+            .normalize("https://日本.example/", UrlKind::Venue, &rules())
+            .unwrap();
         assert_eq!(n.host_punycode, "xn--wgv71a.example");
         assert_eq!(n.host_unicode, "日本.example");
-        let m = crate::algo::url_normalizer().normalize("https://pаypal.com/", UrlKind::Venue, &rules()).unwrap(); // キリルの а
+        let m = crate::algo::url_normalizer()
+            .normalize("https://pаypal.com/", UrlKind::Venue, &rules())
+            .unwrap(); // キリルの а
         assert!(m.mixed_script);
     }
 
     #[test]
     fn normalize_rejects_unparsable() {
-        let e = crate::algo::url_normalizer().normalize("not a url", UrlKind::Account, &rules()).unwrap_err();
+        let e = crate::algo::url_normalizer()
+            .normalize("not a url", UrlKind::Account, &rules())
+            .unwrap_err();
         assert_eq!((e.category, e.number), (Category::INP, 6));
     }
 
     fn table() -> Vec<PlatformRule> {
         vec![PlatformRule {
             id: PlatformId("x".into()),
-            hosts: vec![HostPattern("x.com".into()), HostPattern("*.twitter.com".into())],
+            hosts: vec![
+                HostPattern("x.com".into()),
+                HostPattern("*.twitter.com".into()),
+            ],
             paths: vec![
-                PathPattern { kind: PathKind::Post, glob: "/*/status/*".into() },
-                PathPattern { kind: PathKind::Profile, glob: "/*".into() },
+                PathPattern {
+                    kind: PathKind::Post,
+                    glob: "/*/status/*".into(),
+                },
+                PathPattern {
+                    kind: PathKind::Profile,
+                    glob: "/*".into(),
+                },
             ],
         }]
     }
 
     #[test]
     fn detect_platform_by_host_and_path() {
-        let norm = |u: &str| crate::algo::url_normalizer().normalize(u, UrlKind::Repost, &TrackingRules::default()).unwrap();
-        assert_eq!(platforms::detect(&norm("https://x.com/abc/status/123"), &table()), Some((PlatformId("x".into()), Some(PathKind::Post))));
-        assert_eq!(platforms::detect(&norm("https://mobile.twitter.com/abc"), &table()), Some((PlatformId("x".into()), Some(PathKind::Profile))));
-        assert_eq!(platforms::detect(&norm("https://x.com/a/b/c/d"), &table()), Some((PlatformId("x".into()), None)));
-        assert_eq!(platforms::detect(&norm("https://example.org/abc"), &table()), None);
+        let norm = |u: &str| {
+            crate::algo::url_normalizer()
+                .normalize(u, UrlKind::Repost, &TrackingRules::default())
+                .unwrap()
+        };
+        assert_eq!(
+            platforms::detect(&norm("https://x.com/abc/status/123"), &table()),
+            Some((PlatformId("x".into()), Some(PathKind::Post)))
+        );
+        assert_eq!(
+            platforms::detect(&norm("https://mobile.twitter.com/abc"), &table()),
+            Some((PlatformId("x".into()), Some(PathKind::Profile)))
+        );
+        assert_eq!(
+            platforms::detect(&norm("https://x.com/a/b/c/d"), &table()),
+            Some((PlatformId("x".into()), None))
+        );
+        assert_eq!(
+            platforms::detect(&norm("https://example.org/abc"), &table()),
+            None
+        );
     }
 
     #[test]
     fn app_url_round_trip() {
         let code = NoticeCode::from_spki_der(b"k");
-        let c = AppUrl::Contact { code: code.clone(), root_sha256: [1u8; 32], device_pubkey: [2u8; 32] };
+        let c = AppUrl::Contact {
+            code: code.clone(),
+            root_sha256: [1u8; 32],
+            device_pubkey: [2u8; 32],
+        };
         assert_eq!(AppUrl::parse(&c.to_url()).unwrap(), c);
-        let l = AppUrl::Link { device_pubkey: [3u8; 32], nonce: [4u8; 16] };
+        let l = AppUrl::Link {
+            device_pubkey: [3u8; 32],
+            nonce: [4u8; 16],
+        };
         assert_eq!(AppUrl::parse(&l.to_url()).unwrap(), l);
-        let r = AppUrl::Recovery { age_secret_key: zeroize::Zeroizing::new("AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".into()) };
+        let r = AppUrl::Recovery {
+            age_secret_key: zeroize::Zeroizing::new(
+                "AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".into(),
+            ),
+        };
         assert_eq!(AppUrl::parse(&r.to_url()).unwrap(), r);
         assert_eq!(format!("{r:?}"), "Recovery(***)");
-        let i = AppUrl::Import { path: "/home/u/Downloads/a.wacz".into() };
+        let i = AppUrl::Import {
+            path: "/home/u/Downloads/a.wacz".into(),
+        };
         assert_eq!(AppUrl::parse(&i.to_url()).unwrap(), i);
     }
 
@@ -222,12 +302,19 @@ pub mod qr {
                 }
             }
         }
-        Pixels8 { width: size, height: size, rgb }
+        Pixels8 {
+            width: size,
+            height: size,
+            rgb,
+        }
     }
 
     #[test]
     fn encode_then_decode_round_trip() {
-        let l = AppUrl::Link { device_pubkey: [9u8; 32], nonce: [1u8; 16] };
+        let l = AppUrl::Link {
+            device_pubkey: [9u8; 32],
+            nonce: [1u8; 16],
+        };
         let code = qr::encode(&l).unwrap();
         assert!(code.to_svg().starts_with("<svg"));
         let decoded = qr::decode(&render(&code, 6)).unwrap();
@@ -242,7 +329,11 @@ pub mod qr {
 
     #[test]
     fn decode_rejects_no_qr() {
-        let blank = Pixels8 { width: 64, height: 64, rgb: vec![255u8; 64 * 64 * 3] };
+        let blank = Pixels8 {
+            width: 64,
+            height: 64,
+            rgb: vec![255u8; 64 * 64 * 3],
+        };
         let e = qr::decode(&blank).unwrap_err();
         assert_eq!((e.category, e.number), (Category::INP, 8));
     }
@@ -275,8 +366,13 @@ pub mod clock {
         let e = c.now_estimated();
         assert!(e.estimated);
         let skew = c.stamp().skew.unwrap();
-        assert!(skew >= Duration::seconds(2) && skew <= Duration::seconds(3), "{skew}");
-        assert!(std::fs::read_to_string(dir.join("clock.json")).unwrap().contains("nrsd.clock/1"));
+        assert!(
+            skew >= Duration::seconds(2) && skew <= Duration::seconds(3),
+            "{skew}"
+        );
+        assert!(std::fs::read_to_string(dir.join("clock.json"))
+            .unwrap()
+            .contains("nrsd.clock/1"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -284,8 +380,13 @@ pub mod clock {
     fn check_wall_before_build_or_record() {
         let dir = tempdir();
         let c = Clock::open(&dir);
-        assert_eq!(c.check_wall(OffsetDateTime::now_utc() - Duration::days(1)), None);
-        assert!(c.check_wall(OffsetDateTime::now_utc() + Duration::days(1)).is_some());
+        assert_eq!(
+            c.check_wall(OffsetDateTime::now_utc() - Duration::days(1)),
+            None
+        );
+        assert!(c
+            .check_wall(OffsetDateTime::now_utc() + Duration::days(1))
+            .is_some());
         assert!(c.detect_jump().is_none() || matches!(c.detect_jump(), Some(Jump::Forward(_))));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -313,8 +414,14 @@ pub mod atomic {
 pub mod logging {
     #[test]
     fn path_and_url_for_log_hide_details() {
-        assert_eq!(crate::logging::path_for_log(std::path::Path::new("/home/u/本名/IMG_1.jpg")), "IMG_1.jpg");
-        assert_eq!(crate::logging::url_for_log("https://x.com/a?token=1#f"), "https://x.com/a");
+        assert_eq!(
+            crate::logging::path_for_log(std::path::Path::new("/home/u/本名/IMG_1.jpg")),
+            "IMG_1.jpg"
+        );
+        assert_eq!(
+            crate::logging::url_for_log("https://x.com/a?token=1#f"),
+            "https://x.com/a"
+        );
         assert_eq!(crate::logging::url_for_log("garbage?x=1"), "garbage");
     }
 }
@@ -334,9 +441,18 @@ pub mod crash {
         let id = uuid::Uuid::now_v7();
         let d = dir.join(id.to_string());
         std::fs::create_dir_all(&d).unwrap();
-        let extra = CrashExtra { app_version: "0".into(), os: "linux".into(), error_number: Some("STO-000".into()), last_operation_kind: "export".into() };
+        let extra = CrashExtra {
+            app_version: "0".into(),
+            os: "linux".into(),
+            error_number: Some("STO-000".into()),
+            last_operation_kind: "export".into(),
+        };
         std::fs::write(d.join(EXTRA_FILE), serde_json::to_vec(&extra).unwrap()).unwrap();
-        assert_eq!(serde_json::from_slice::<CrashExtra>(&std::fs::read(d.join(EXTRA_FILE)).unwrap()).unwrap(), extra);
+        assert_eq!(
+            serde_json::from_slice::<CrashExtra>(&std::fs::read(d.join(EXTRA_FILE)).unwrap())
+                .unwrap(),
+            extra
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

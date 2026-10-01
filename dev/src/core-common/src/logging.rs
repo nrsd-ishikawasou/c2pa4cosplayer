@@ -29,7 +29,12 @@ impl Rolling {
         let path = dir.join(FILE_NAME);
         let file = OpenOptions::new().append(true).create(true).open(&path)?;
         let written = file.metadata()?.len();
-        let mut r = Rolling { dir: dir.to_path_buf(), app_version: app_version.to_string(), file, written };
+        let mut r = Rolling {
+            dir: dir.to_path_buf(),
+            app_version: app_version.to_string(),
+            file,
+            written,
+        };
         if written == 0 {
             r.header()?;
         }
@@ -37,13 +42,22 @@ impl Rolling {
     }
     /// 新しいファイルの先頭にアプリの版（段2設計）。
     fn header(&mut self) -> std::io::Result<()> {
-        let line = format!("{{\"app_version\":{}}}\n", serde_json::to_string(&self.app_version).unwrap());
+        let line = format!(
+            "{{\"app_version\":{}}}\n",
+            serde_json::to_string(&self.app_version).unwrap()
+        );
         self.file.write_all(line.as_bytes())?;
         self.written += line.len() as u64;
         Ok(())
     }
     fn roll(&mut self) -> std::io::Result<()> {
-        let name = |i: usize| if i == 0 { self.dir.join(FILE_NAME) } else { self.dir.join(format!("{FILE_NAME}.{i}")) };
+        let name = |i: usize| {
+            if i == 0 {
+                self.dir.join(FILE_NAME)
+            } else {
+                self.dir.join(format!("{FILE_NAME}.{i}"))
+            }
+        };
         let _ = std::fs::remove_file(name(MAX_FILES - 1));
         for i in (1..MAX_FILES).rev() {
             let _ = std::fs::rename(name(i - 1), name(i));
@@ -97,18 +111,33 @@ pub fn init_logging(dir: &Path, app_version: &str) {
         }
     };
     let (writer, guard) = tracing_appender::non_blocking(Shared(Arc::new(Mutex::new(rolling))));
-    let filter = tracing_subscriber::EnvFilter::try_from_env("NRSD_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt().json().with_env_filter(filter).with_writer(writer).with_ansi(false).try_init();
-    let _ = INIT.set(Init { dir: dir.to_path_buf(), _guard: guard });
+    let filter = tracing_subscriber::EnvFilter::try_from_env("NRSD_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let _ = tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(filter)
+        .with_writer(writer)
+        .with_ansi(false)
+        .try_init();
+    let _ = INIT.set(Init {
+        dir: dir.to_path_buf(),
+        _guard: guard,
+    });
     tracing::info!(app_version, "start");
 }
 
 /// 新しい方から n 件（初期値10）のエラーの番号。
 pub fn recent_errors(n: usize) -> Vec<String> {
-    let Some(init) = INIT.get() else { return Vec::new() };
+    let Some(init) = INIT.get() else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for i in 0..MAX_FILES {
-        let path = if i == 0 { init.dir.join(FILE_NAME) } else { init.dir.join(format!("{FILE_NAME}.{i}")) };
+        let path = if i == 0 {
+            init.dir.join(FILE_NAME)
+        } else {
+            init.dir.join(format!("{FILE_NAME}.{i}"))
+        };
         let Ok(f) = File::open(&path) else { continue };
         let lines: Vec<String> = BufReader::new(f).lines().map_while(Result::ok).collect();
         for line in lines.iter().rev() {
@@ -127,7 +156,9 @@ pub fn recent_errors(n: usize) -> Vec<String> {
 
 /// ファイル名だけ（写真の場所の全体は書かない）。
 pub fn path_for_log(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// 問い合わせの部分と断片を落とす。

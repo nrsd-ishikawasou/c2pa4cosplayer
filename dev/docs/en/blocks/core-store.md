@@ -42,17 +42,19 @@ classDiagram
   }
   class ChainRead {
     +[Row] rows
-    +Option~u64~ broken_after  %% the "chain broken" mark (seq of the quarantined row)
+    +Option~u64~ broken_after  %% the "chain broken" mark (seq of the first row whose prev does not match or that was quarantined; later rows are still readable)
   }
   class Chain {
     +append(stream, body: Json) Row
     +read(stream) ChainRead
     +head(stream) Hash
     +verify(stream) ChainReport
+    +verify_from(stream, seq, sha256) ChainReport  %% from the verified row to the head (Chapter 8, 4). Only bad signatures or forms are quarantined; a prev mismatch is a mark
+    +read_merged(streams: [stream]) [Row]  %% several chains, including copies from other devices, in one sequence by clock and monotonic number
     +quarantine(row)
     +write_head(stream)
     +check_head(stream) Result
-    +merge_rows(stream, rows: [Row]) MergeReport
+    +merge_rows(stream, rows: [Row]) MergeReport  %% rows of another device go to that device's stream. Rows that do not continue the head are not added
     +sign_embedded(json) Json
     +verify_embedded(json) EmbeddedSigner
   }
@@ -84,7 +86,7 @@ classDiagram
   class Schema {
     +validate(schema_id, json) Result
     +version_of(json) Version
-    +migrate_all() MigrationReport  %% steps 1 to 4 of Chapter 9, 4.4: check free space, copy to migration-backup/, migrate, verify (signatures, counts, versions)
+    +migrate_all() MigrationReport  %% steps 1 to 4 of Chapter 9, 4.4: check free space, copy to migration-backup/, migrate, verify (form, version). Only unsigned .json is rewritten; chain rows are converted by Chain::read when read
     +rollback(from_backup) Result  %% on failure. Read-only afterwards
     +migration_backup() Path
     +schema_json(schema_id) bytes
@@ -125,9 +127,7 @@ classDiagram
     +rebuild()
   }
   class SessionLock {
-    +acquire(dir) Lock
-    +is_stale() bool
-    +release()
+    +acquire(dir) Lock  %% released by the OS on drop (Chapter 1, 10.2; no is_stale)
   }
   class Space {
     <<module>>
@@ -185,6 +185,7 @@ classDiagram
 |Chain rows (all `.jsonl`)|JSON Lines. One row = `Row`|`prev`, `seq`, `device`, `clock` (core-common's `ClockStamp`; the timestamp is in the body or in a `timestamped` row), body, `sig`|Chapter 1, 8.3 and 10.7|
 |Head record `<stream>.sig`|JSON|`seq`, `sha256`, `sig` (`Head`)|Chapter 1, 8.3|
 |Quarantine `<stream>/quarantine/`|The original row as is|—|Chapter 1, 8.3|
+|Conflict `<stream>/conflict/`|A row with the same `device` and `seq` but different content, as received during reconciliation|—|Chapter 1, 8.3 “keep both and show the difference”|
 |`settings.json` (`nrsd.settings/1`)|JSON|`category.item` of the table in Chapter 10, 10 → `{value, updated_at, device}`. Per-device items have the `device.` prefix|Chapter 10, 10|
 |`works/index.json` (`nrsd.work_index/1`)|JSON|`by_work_id{identification number → file, line}`, `by_sha256{hash → [identification number]}`, `by_text_sha256{hash of the wording file → [identification number]}`|Chapter 8, 2.1|
 |`state/running`, `state/seq`, `state/last-verify`|Mark, integer, date/time|`seq` is written by core-common's `Clock::monotonic_seq` (app-client passes the location via `Clock::init(state_dir)`)|Chapter 8, 2.1|

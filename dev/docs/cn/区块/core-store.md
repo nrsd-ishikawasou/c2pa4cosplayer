@@ -42,17 +42,19 @@ classDiagram
   }
   class ChainRead {
     +[Row] rows
-    +Option~u64~ broken_after  %% “链已断”的标记（隔离的行的seq）
+    +Option~u64~ broken_after  %% “链已断”的标记（prev不符或被隔离的最初一行的seq。之后的行仍可读）
   }
   class Chain {
     +append(stream, body: Json) Row
     +read(stream) ChainRead
     +head(stream) Hash
     +verify(stream) ChainReport
+    +verify_from(stream, seq, sha256) ChainReport  %% 从已验证的行到末端（第8章 4）。只隔离签名、形式不正的行，prev不符仅加标记
+    +read_merged(streams: [stream]) [Row]  %% 把含其他终端副本的多条链按时钟与单调编号排成1条
     +quarantine(row)
     +write_head(stream)
     +check_head(stream) Result
-    +merge_rows(stream, rows: [Row]) MergeReport
+    +merge_rows(stream, rows: [Row]) MergeReport  %% 其他终端的行进入该终端的stream。不接续末端的行不添加
     +sign_embedded(json) Json
     +verify_embedded(json) EmbeddedSigner
   }
@@ -84,7 +86,7 @@ classDiagram
   class Schema {
     +validate(schema_id, json) Result
     +version_of(json) Version
-    +migrate_all() MigrationReport  %% 第9章 4.4的①〜④：确认空余 → 复制到migration-backup/ → 迁移 → 验证（签名・件数・版本）
+    +migrate_all() MigrationReport  %% 第9章 4.4的①〜④：确认空余 → 复制到migration-backup/ → 迁移 → 验证（形式、版本）。只改写无签名的.json。链的行由Chain::read在读取时转换
     +rollback(from_backup) Result  %% 失败时。此后只读
     +migration_backup() Path
     +schema_json(schema_id) bytes
@@ -125,9 +127,7 @@ classDiagram
     +rebuild()
   }
   class SessionLock {
-    +acquire(dir) Lock
-    +is_stale() bool
-    +release()
+    +acquire(dir) Lock  %% 释放时由操作系统解锁（第1章 10.2。不持有is_stale）
   }
   class Space {
     <<module>>
@@ -185,6 +185,7 @@ classDiagram
 |链的行（全部`.jsonl`）|JSON Lines。1行＝`Row`|`prev`、`seq`、`device`、`clock`（core-common的`ClockStamp`。可信时间戳在正文或`timestamped`的行）、正文、`sig`|第1章 8.3、10.7|
 |末端的记录`<stream>.sig`|JSON|`seq`、`sha256`、`sig`（`Head`）|第1章 8.3|
 |隔离`<stream>/quarantine/`|原行原样|—|第1章 8.3|
+|冲突`<stream>/conflict/`|同步时`device`、`seq`相同而内容不同的行原样|—|第1章 8.3“两者都保留并显示差异”|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10的表的`区分.项目` → `{value, updated_at, device}`。按终端的项目带`device.`前缀|第10章 10|
 |`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{识别编号 → file, line}`、`by_sha256{哈希 → [识别编号]}`、`by_text_sha256{文字文件的哈希 → [识别编号]}`|第8章 2.1|
 |`state/running`、`state/seq`、`state/last-verify`|标记、整数、日期时间|`seq`由core-common的`Clock::monotonic_seq`写入（存放处由app-client经`Clock::init(state_dir)`传入）|第8章 2.1|

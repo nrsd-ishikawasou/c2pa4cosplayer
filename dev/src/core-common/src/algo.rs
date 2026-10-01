@@ -20,13 +20,21 @@ fn median(mut v: Vec<Duration>) -> Option<Duration> {
     }
     v.sort();
     let n = v.len();
-    Some(if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2 })
+    Some(if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        (v[n / 2 - 1] + v[n / 2]) / 2
+    })
 }
 
 impl SkewEstimator for MedianSkew {
     fn estimate(&self, samples: &[Duration]) -> Option<Duration> {
         let m = median(samples.to_vec())?;
-        let kept: Vec<Duration> = samples.iter().copied().filter(|d| (*d - m).abs() <= OUTLIER).collect();
+        let kept: Vec<Duration> = samples
+            .iter()
+            .copied()
+            .filter(|d| (*d - m).abs() <= OUTLIER)
+            .collect();
         median(kept)
     }
 }
@@ -38,14 +46,24 @@ impl WhatwgNormalizer {
     fn apply_clearurls(u: &mut Url, rules: &TrackingRules) {
         let whole = u.to_string();
         for p in &rules.providers {
-            let Ok(pat) = regex::Regex::new(&p.url_pattern) else { continue };
+            let Ok(pat) = regex::Regex::new(&p.url_pattern) else {
+                continue;
+            };
             if !pat.is_match(&whole) {
                 continue;
             }
-            if p.exceptions.iter().any(|e| regex::Regex::new(e).map(|r| r.is_match(&whole)).unwrap_or(false)) {
+            if p.exceptions.iter().any(|e| {
+                regex::Regex::new(e)
+                    .map(|r| r.is_match(&whole))
+                    .unwrap_or(false)
+            }) {
                 continue;
             }
-            let name_rules: Vec<regex::Regex> = p.rules.iter().filter_map(|r| regex::Regex::new(&format!("(?i)^(?:{r})$")).ok()).collect();
+            let name_rules: Vec<regex::Regex> = p
+                .rules
+                .iter()
+                .filter_map(|r| regex::Regex::new(&format!("(?i)^(?:{r})$")).ok())
+                .collect();
             let kept: Vec<(String, String)> = u
                 .query_pairs()
                 .filter(|(k, _)| !name_rules.iter().any(|r| r.is_match(k)))
@@ -70,9 +88,17 @@ impl WhatwgNormalizer {
 }
 
 impl UrlNormalizer for WhatwgNormalizer {
-    fn normalize(&self, input: &str, kind: UrlKind, rules: &TrackingRules) -> Result<NormalizedUrl, Event> {
+    fn normalize(
+        &self,
+        input: &str,
+        kind: UrlKind,
+        rules: &TrackingRules,
+    ) -> Result<NormalizedUrl, Event> {
         let mut u = Url::parse(input.trim()).map_err(|_| Event::new(Category::INP, 6))?;
-        let host_punycode = u.host_str().ok_or_else(|| Event::new(Category::INP, 6))?.to_ascii_lowercase();
+        let host_punycode = u
+            .host_str()
+            .ok_or_else(|| Event::new(Category::INP, 6))?
+            .to_ascii_lowercase();
         let (host_unicode, _) = idna::domain_to_unicode(&host_punycode);
         let mixed_script = !host_unicode.as_str().is_single_script();
         match kind {

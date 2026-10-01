@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.last_verify/1",
+  "title": "state/last-verify.json（第8章 4 の起動の時の検証の進み）",
+  "type": "object",
+  "required": ["schema", "streams"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.last_verify/1" },
+    "full_at": { "type": ["string", "null"], "format": "date-time" },
+    "streams": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["seq", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "seq": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
+  }
+}

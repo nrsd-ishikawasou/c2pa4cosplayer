@@ -6,8 +6,12 @@ use std::path::Path;
 
 /// 一時の名前 `~$<最終の名前>.tmp`（第1章 10.2 の1。Dropbox・OneDrive が同期しない形）。
 pub fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
-    let dir = path.parent().ok_or_else(|| std::io::Error::other("no parent"))?;
-    let name = path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("no file name"))?;
     let mut tmp_name = std::ffi::OsString::from("~$");
     tmp_name.push(name);
     tmp_name.push(".tmp");
@@ -16,10 +20,16 @@ pub fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
 
 /// 一時のファイルに書き切り、fsync し、置き換え、フォルダーを fsync する（第1章 10.2 の1〜4）。
 pub fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let dir = path.parent().ok_or_else(|| std::io::Error::other("no parent"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent"))?;
     let tmp = temp_path(path)?;
     {
-        let mut f = OpenOptions::new().write(true).create(true).truncate(true).open(&tmp)?;
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
     }

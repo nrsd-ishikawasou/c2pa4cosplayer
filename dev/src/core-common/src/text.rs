@@ -49,7 +49,11 @@ pub fn init(messages_dir: &Path) {
 
 /// 文言ファイルの ICU MessageFormat の文を当てる。鍵が無ければ鍵をそのまま返す。
 pub fn text(key: &str, args: &BTreeMap<String, String>, lang: Lang) -> String {
-    let msg = store().read().unwrap().get(&lang).and_then(|m| m.get(key).cloned());
+    let msg = store()
+        .read()
+        .unwrap()
+        .get(&lang)
+        .and_then(|m| m.get(key).cloned());
     let Some(msg) = msg else {
         tracing::warn!(key, lang = lang.tag(), "message key missing");
         return key.to_string();
@@ -61,8 +65,10 @@ pub fn text(key: &str, args: &BTreeMap<String, String>, lang: Lang) -> String {
             return msg;
         }
     };
-    let values: HashMap<String, Value<String>> =
-        args.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+    let values: HashMap<String, Value<String>> = args
+        .iter()
+        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .collect();
     fmt.format_to_string(lang.tag(), &values).unwrap_or(msg)
 }
 
@@ -88,7 +94,10 @@ pub fn fill(template: &str, values: &BTreeMap<String, Option<String>>) -> Filled
     if template.ends_with('\n') {
         text.push('\n');
     }
-    Filled { text, dropped_lines: dropped }
+    Filled {
+        text,
+        dropped_lines: dropped,
+    }
 }
 
 fn fill_line(line: &str, values: &BTreeMap<String, Option<String>>) -> Option<String> {
@@ -106,7 +115,10 @@ fn fill_line(line: &str, values: &BTreeMap<String, Option<String>>) -> Option<St
                 i += 2;
             }
             '{' => {
-                let end = chars[i + 1..].iter().position(|c| *c == '}').map(|p| i + 1 + p);
+                let end = chars[i + 1..]
+                    .iter()
+                    .position(|c| *c == '}')
+                    .map(|p| i + 1 + p);
                 match end {
                     Some(e) => {
                         let name: String = chars[i + 1..e].iter().collect();

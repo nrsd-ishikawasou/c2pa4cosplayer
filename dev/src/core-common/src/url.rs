@@ -50,7 +50,12 @@ pub struct Provider {
 
 /// 正規化（WHATWG URL、UTS #46）。選択は `algo.rs`。短縮 URL は展開しない。
 pub trait UrlNormalizer {
-    fn normalize(&self, input: &str, kind: UrlKind, rules: &TrackingRules) -> Result<NormalizedUrl, Event>;
+    fn normalize(
+        &self,
+        input: &str,
+        kind: UrlKind,
+        rules: &TrackingRules,
+    ) -> Result<NormalizedUrl, Event>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -110,13 +115,24 @@ pub mod platforms {
     }
 
     /// ホストが当たらなければ `None`（一般のサイト）。経路の型が当たらなければ `None` の型（段1設計 16）。表は呼ぶ側が渡す。
-    pub fn detect(url: &NormalizedUrl, table: &[PlatformRule]) -> Option<(PlatformId, Option<PathKind>)> {
+    pub fn detect(
+        url: &NormalizedUrl,
+        table: &[PlatformRule],
+    ) -> Option<(PlatformId, Option<PathKind>)> {
         let host = url.host_punycode.to_ascii_lowercase();
         for rule in table {
-            if !rule.hosts.iter().any(|h| host_matches(&h.0.to_ascii_lowercase(), &host)) {
+            if !rule
+                .hosts
+                .iter()
+                .any(|h| host_matches(&h.0.to_ascii_lowercase(), &host))
+            {
                 continue;
             }
-            let kind = rule.paths.iter().find(|p| glob_to_regex(&p.glob).is_match(&url.path)).map(|p| p.kind);
+            let kind = rule
+                .paths
+                .iter()
+                .find(|p| glob_to_regex(&p.glob).is_match(&url.path))
+                .map(|p| p.kind);
             return Some((rule.id.clone(), kind));
         }
         None
@@ -130,7 +146,11 @@ pub mod base64url {
     pub fn encode(bytes: &[u8]) -> String {
         let mut out = String::new();
         for chunk in bytes.chunks(3) {
-            let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+            let b = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
             let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
             let syms = [(n >> 18) & 63, (n >> 12) & 63, (n >> 6) & 63, n & 63];
             let count = chunk.len() + 1;
@@ -170,17 +190,29 @@ const BECH32_CHARSET: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 pub enum AppUrl {
     /// OS の URL の方式だけ。QR には載せない。
     Import { path: PathBuf },
-    Contact { code: NoticeCode, root_sha256: Hash, device_pubkey: [u8; 32] },
-    Link { device_pubkey: [u8; 32], nonce: [u8; 16] },
+    Contact {
+        code: NoticeCode,
+        root_sha256: Hash,
+        device_pubkey: [u8; 32],
+    },
+    Link {
+        device_pubkey: [u8; 32],
+        nonce: [u8; 16],
+    },
     /// 回復の鍵。記憶から消し、`Debug` に出さない（段1設計 14）。
-    Recovery { age_secret_key: zeroize::Zeroizing<String> },
+    Recovery {
+        age_secret_key: zeroize::Zeroizing<String>,
+    },
 }
 
 impl std::fmt::Debug for AppUrl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AppUrl::Import { path } => f.debug_struct("Import").field("path", path).finish(),
-            AppUrl::Contact { code, .. } => f.debug_struct("Contact").field("code", code).finish_non_exhaustive(),
+            AppUrl::Contact { code, .. } => f
+                .debug_struct("Contact")
+                .field("code", code)
+                .finish_non_exhaustive(),
             AppUrl::Link { .. } => f.write_str("Link(..)"),
             AppUrl::Recovery { .. } => f.write_str("Recovery(***)"),
         }
@@ -199,23 +231,37 @@ impl AppUrl {
         if u.scheme() != APP_SCHEME {
             return Err(inp(7));
         }
-        let q: HashMap<String, String> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+        let q: HashMap<String, String> = u
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
         let get = |k: &str| q.get(k).ok_or_else(|| inp(7));
         match u.host_str().ok_or_else(|| inp(7))? {
-            "import" => Ok(AppUrl::Import { path: PathBuf::from(get("path")?) }),
+            "import" => Ok(AppUrl::Import {
+                path: PathBuf::from(get("path")?),
+            }),
             "contact" => Ok(AppUrl::Contact {
                 code: NoticeCode::parse(get("code")?).map_err(|_| inp(7))?,
                 root_sha256: fixed::<32>(get("root")?)?,
                 device_pubkey: fixed::<32>(get("dev")?)?,
             }),
-            "link" => Ok(AppUrl::Link { device_pubkey: fixed::<32>(get("dev")?)?, nonce: fixed::<16>(get("nonce")?)? }),
+            "link" => Ok(AppUrl::Link {
+                device_pubkey: fixed::<32>(get("dev")?)?,
+                nonce: fixed::<16>(get("nonce")?)?,
+            }),
             "recovery" => {
                 let key = get("key")?;
                 let body = key.strip_prefix("AGE-SECRET-KEY-1").ok_or_else(|| inp(7))?;
-                if body.is_empty() || !body.chars().all(|c| BECH32_CHARSET.contains(c.to_ascii_lowercase())) {
+                if body.is_empty()
+                    || !body
+                        .chars()
+                        .all(|c| BECH32_CHARSET.contains(c.to_ascii_lowercase()))
+                {
                     return Err(inp(7));
                 }
-                Ok(AppUrl::Recovery { age_secret_key: zeroize::Zeroizing::new(key.clone()) })
+                Ok(AppUrl::Recovery {
+                    age_secret_key: zeroize::Zeroizing::new(key.clone()),
+                })
             }
             _ => Err(inp(7)),
         }
@@ -226,16 +272,24 @@ impl AppUrl {
         match self {
             AppUrl::Import { path } => {
                 u.set_host(Some("import")).unwrap();
-                u.query_pairs_mut().append_pair("path", &path.to_string_lossy());
+                u.query_pairs_mut()
+                    .append_pair("path", &path.to_string_lossy());
             }
-            AppUrl::Contact { code, root_sha256, device_pubkey } => {
+            AppUrl::Contact {
+                code,
+                root_sha256,
+                device_pubkey,
+            } => {
                 u.set_host(Some("contact")).unwrap();
                 u.query_pairs_mut()
                     .append_pair("code", &code.display())
                     .append_pair("root", &base64url::encode(root_sha256))
                     .append_pair("dev", &base64url::encode(device_pubkey));
             }
-            AppUrl::Link { device_pubkey, nonce } => {
+            AppUrl::Link {
+                device_pubkey,
+                nonce,
+            } => {
                 u.set_host(Some("link")).unwrap();
                 u.query_pairs_mut()
                     .append_pair("dev", &base64url::encode(device_pubkey))

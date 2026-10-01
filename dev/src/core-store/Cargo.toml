@@ -1,0 +1,32 @@
+[package]
+name = "core-store"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+build = "build.rs"
+
+[lib]
+name = "core_store"
+
+# 第11章 7.1 の core-store の行（josekit は「候補」で採らず p256 で JWS を組む。使用中の印は標準の File::try_lock、fs4 は空き容量だけ。段2設計）
+[dependencies]
+core-common = { path = "../core-common" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_json_canonicalizer = "0.3"
+jsonschema = "0.58"
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+x509-cert = "0.3"
+der = { version = "0.8", features = ["alloc"] }
+base64 = "0.23"
+zip = "8"
+fs4 = "1"
+sha2 = "0.11"
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
+uuid = { version = "1", features = ["v7"] }
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+rcgen = "0.14"

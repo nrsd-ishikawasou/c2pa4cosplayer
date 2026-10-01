@@ -136,7 +136,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |zbus|Latest stable|MIT|NetworkManager's D-Bus on Linux (network return, metered connections; Chapter 1, 4.2)|Chapter 1|
 |objc2 (macOS)|Latest stable|MIT|Calling NWPathMonitor of Network.framework (Chapter 1, 4.2). Whether a dedicated wrapper crate exists is [to be confirmed]|Chapter 1|
 |sysproxy|Latest stable|MIT|Reading the OS proxy settings (Chapter 1, 4.2)|Chapter 1|
-|fs4|Latest stable|MIT OR Apache-2.0|Obtaining free space (Chapter 8, 6.1 “Guide to device capacity”, Chapter 9, 4.4) and the in-use mark of a folder (OS file lock; Chapter 1, 10.2 “Storage”; fd-lock was replaced by fs4 on 2026-10-02 so that one crate serves both)|Chapter 8, Chapter 1|
+|fs4|Latest stable|MIT OR Apache-2.0|Obtaining free space (Chapter 8, 6.1 “Guide to device capacity”, Chapter 9, 4.4). The in-use mark of a folder is taken with Rust's standard `File::try_lock`, and fd-lock is not used (2026-10-02)|Chapter 8|
 |sysinfo|Latest stable|MIT|Obtaining the number of logical cores and free memory (Chapter 4, 14.4 “Large images and concurrent processing”; added on 2026-10-02)|Chapter 4|
 |unicode-segmentation, unicode-bidi|Latest stable|MIT OR Apache-2.0|Grapheme segmentation (UAX #29) and bidirectional text (UAX #9) (Chapter 4, 3.5)|Chapter 4|
 |html5ever|Latest stable|MIT OR Apache-2.0|Parsing the HTML of reposted pages (Chapter 6, 2.2)|Chapter 6|

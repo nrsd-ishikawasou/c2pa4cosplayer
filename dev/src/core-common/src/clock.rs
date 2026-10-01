@@ -105,7 +105,10 @@ impl Clock {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        let seq: u64 = std::fs::read_to_string(state_dir.join("seq")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        let seq: u64 = std::fs::read_to_string(state_dir.join("seq"))
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0);
         let estimator = crate::algo::skew_estimator();
         let skew = estimator.estimate(&Self::diffs(&file.samples));
         Clock {
@@ -122,7 +125,10 @@ impl Clock {
     }
 
     fn diffs(samples: &[Sample]) -> Vec<Duration> {
-        samples.iter().map(|s| s.gen_time - s.requested_at).collect()
+        samples
+            .iter()
+            .map(|s| s.gen_time - s.requested_at)
+            .collect()
     }
 
     pub fn now_utc(&self) -> Rfc3339 {
@@ -132,8 +138,14 @@ impl Clock {
     pub fn now_estimated(&self) -> Estimated {
         let st = self.state.lock().unwrap();
         match st.skew {
-            Some(d) => Estimated { at: OffsetDateTime::now_utc() + d, estimated: true },
-            None => Estimated { at: OffsetDateTime::now_utc(), estimated: false },
+            Some(d) => Estimated {
+                at: OffsetDateTime::now_utc() + d,
+                estimated: true,
+            },
+            None => Estimated {
+                at: OffsetDateTime::now_utc(),
+                estimated: false,
+            },
         }
     }
 
@@ -141,19 +153,32 @@ impl Clock {
         let mono = self.monotonic_seq();
         let jumped = self.detect_jump().is_some() || self.state.lock().unwrap().jumped;
         let st = self.state.lock().unwrap();
-        ClockStamp { wall: OffsetDateTime::now_utc(), skew: st.skew, mono, estimated: st.skew.is_some(), jumped }
+        ClockStamp {
+            wall: OffsetDateTime::now_utc(),
+            skew: st.skew,
+            mono,
+            estimated: st.skew.is_some(),
+            jumped,
+        }
     }
 
     /// TSA の genTime と要求の時刻。直近10回を `state/clock.json` に（段1設計 17）。
     pub fn set_skew(&self, requested_at: Rfc3339, gen_time: Rfc3339, tsa: &str) {
         let mut st = self.state.lock().unwrap();
-        st.samples.push(Sample { requested_at, gen_time, tsa: tsa.to_string() });
+        st.samples.push(Sample {
+            requested_at,
+            gen_time,
+            tsa: tsa.to_string(),
+        });
         if st.samples.len() > SAMPLES_KEEP {
             let drop = st.samples.len() - SAMPLES_KEEP;
             st.samples.drain(..drop);
         }
         st.skew = crate::algo::skew_estimator().estimate(&Self::diffs(&st.samples));
-        let file = ClockFile { schema: SCHEMA.to_string(), samples: st.samples.clone() };
+        let file = ClockFile {
+            schema: SCHEMA.to_string(),
+            samples: st.samples.clone(),
+        };
         let bytes = serde_json::to_vec_pretty(&file).expect("clock.json");
         if let Err(e) = crate::atomic::replace_file(&self.state_dir.join("clock.json"), &bytes) {
             tracing::warn!(error = %e, "clock.json");
@@ -163,7 +188,9 @@ impl Clock {
     pub fn monotonic_seq(&self) -> u64 {
         let mut st = self.state.lock().unwrap();
         st.seq += 1;
-        if let Err(e) = crate::atomic::replace_file(&self.state_dir.join("seq"), st.seq.to_string().as_bytes()) {
+        if let Err(e) =
+            crate::atomic::replace_file(&self.state_dir.join("seq"), st.seq.to_string().as_bytes())
+        {
             tracing::warn!(error = %e, "seq");
         }
         st.seq

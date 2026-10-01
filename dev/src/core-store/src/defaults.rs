@@ -1,0 +1,77 @@
+//! 設定の既定（第10章 10 の表の固定の値。段1設計 10）。鍵は `区分.項目`、端末ごとの項目は `device.` を前に付ける（表の末尾）。
+//! 表に「端末ごと」とも「端末に依らない」とも無い項目の置き方は段2設計 settings に1行ずつ。
+
+use serde_json::{json, Value};
+
+/// 動く既定（最後に使ったテンプレート、OS の言語そのもの等）は使う側が持つ。`"system"` は OS に合わせる。
+pub fn default_for(key: &str) -> Option<Value> {
+    Some(match key {
+        // 表示（端末ごと）
+        "device.display.language" => json!("system"),
+        "device.display.theme" => json!("system"),
+        "device.display.font_size" => json!("standard"),
+        "device.display.reduce_motion" => json!("system"),
+        "device.display.privacy_mask" => json!(false),
+        // 書き出し
+        "device.export.output_dir" => json!(null),
+        "export.default_preset" => json!("x"),
+        "export.presets" => json!([]),
+        "export.id_in_filename" => json!(true),
+        "export.ai_training" => json!(false),
+        // 編集
+        "edit.undo_steps" => json!(200),
+        "edit.show_save_state" => json!(true),
+        "edit.recent_colors" => json!([]),
+        // 署名の情報
+        "identity.notice_posted" => json!(false),
+        "device.identity.os_auth" => json!(true),
+        // 権利文書
+        "rights.countries" => json!([]),
+        "rights.default_scope" => json!("P1"),
+        "rights.notice_text" => json!(null),
+        // 更新
+        "device.update.skip_on_metered" => json!(true),
+        // データ
+        "device.backup.destinations" => json!([]),
+        "device.backup.include_originals" => json!(true),
+        "backup.recovery_pubkey" => json!(null),
+        // 参照情報・端末どうし
+        "device.sync.use_relay" => json!(true),
+        // お知らせ
+        "notices.read" => json!([]),
+        _ => return None,
+    })
+}
+
+/// 端末ごとの項目（第10章 10 の末尾）。鍵に `device.` の接頭辞。
+pub fn is_device_scoped(key: &str) -> bool {
+    key.starts_with("device.")
+}
+
+/// 既定を持つ鍵の一覧（試験と画面の一覧に）。
+pub const KEYS: &[&str] = &[
+    "device.display.language",
+    "device.display.theme",
+    "device.display.font_size",
+    "device.display.reduce_motion",
+    "device.display.privacy_mask",
+    "device.export.output_dir",
+    "export.default_preset",
+    "export.presets",
+    "export.id_in_filename",
+    "export.ai_training",
+    "edit.undo_steps",
+    "edit.show_save_state",
+    "edit.recent_colors",
+    "identity.notice_posted",
+    "device.identity.os_auth",
+    "rights.countries",
+    "rights.default_scope",
+    "rights.notice_text",
+    "device.update.skip_on_metered",
+    "device.backup.destinations",
+    "device.backup.include_originals",
+    "backup.recovery_pubkey",
+    "device.sync.use_relay",
+    "notices.read",
+];

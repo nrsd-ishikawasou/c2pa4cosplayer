@@ -42,17 +42,19 @@ classDiagram
   }
   class ChainRead {
     +[Row] rows
-    +Option~u64~ broken_after  %% 「連鎖が切れた」印（隔離した行の seq）
+    +Option~u64~ broken_after  %% 「連鎖が切れた」印（prev が合わない、または隔離した最初の行の seq。以後の行も読める）
   }
   class Chain {
     +append(stream, body: Json) Row
     +read(stream) ChainRead
     +head(stream) Hash
     +verify(stream) ChainReport
+    +verify_from(stream, seq, sha256) ChainReport  %% 検証済みの行から先端まで（第8章 4）。隔離は署名・形の不正だけ、prev の不一致は印
+    +read_merged(streams: [stream]) [Row]  %% 別の端末の写しを含む複数の連鎖を時計と単調な番号で1本に
     +quarantine(row)
     +write_head(stream)
     +check_head(stream) Result
-    +merge_rows(stream, rows: [Row]) MergeReport
+    +merge_rows(stream, rows: [Row]) MergeReport  %% 別の端末の行はその端末の stream へ。先端に続かない行は足さない
     +sign_embedded(json) Json
     +verify_embedded(json) EmbeddedSigner
   }
@@ -84,7 +86,7 @@ classDiagram
   class Schema {
     +validate(schema_id, json) Result
     +version_of(json) Version
-    +migrate_all() MigrationReport  %% 第9章 4.4 の①〜④：空きの確かめ → migration-backup/ へ写す → 移行 → 検証（署名・件数・版）
+    +migrate_all() MigrationReport  %% 第9章 4.4 の①〜④：空きの確かめ → migration-backup/ へ写す → 移行 → 検証（形・版）。書き換えるのは署名のない .json だけ。連鎖の行は Chain::read が読む時に直す
     +rollback(from_backup) Result  %% 失敗の時。以後は読み取り専用
     +migration_backup() Path
     +schema_json(schema_id) bytes
@@ -125,9 +127,7 @@ classDiagram
     +rebuild()
   }
   class SessionLock {
-    +acquire(dir) Lock
-    +is_stale() bool
-    +release()
+    +acquire(dir) Lock  %% 落とすと OS が解く（第1章 10.2。is_stale は持たない）
   }
   class Space {
     <<module>>
@@ -185,6 +185,7 @@ classDiagram
 |連鎖の行（全 `.jsonl`）|JSON Lines。1行 = `Row`|`prev`、`seq`、`device`、`clock`（core-common の `ClockStamp`。時刻証明は本文か `timestamped` の行）、本文、`sig`|第1章 8.3、10.7|
 |先端の記録 `<stream>.sig`|JSON|`seq`、`sha256`、`sig`（`Head`）|第1章 8.3|
 |隔離 `<stream>/quarantine/`|元の行のまま|—|第1章 8.3|
+|衝突 `<stream>/conflict/`|揃えで `device`・`seq` が同じで中身が違った行のまま|—|第1章 8.3「両方を残して違いを示す」|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10 の表の `区分.項目` → `{value, updated_at, device}`。端末ごとの項目は `device.` の接頭辞|第10章 10|
 |`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{識別番号 → file, line}`、`by_sha256{ハッシュ → [識別番号]}`、`by_text_sha256{文言のファイルのハッシュ → [識別番号]}`|第8章 2.1|
 |`state/running`、`state/seq`、`state/last-verify`|印、整数、日時|`seq` は core-common の `Clock::monotonic_seq` が書く（置き場は app-client が `Clock::init(state_dir)` で渡す）|第8章 2.1|

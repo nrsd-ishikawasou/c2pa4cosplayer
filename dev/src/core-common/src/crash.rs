@@ -70,7 +70,12 @@ unsafe impl crash_handler::CrashEvent for OnCrash {
 impl CrashReport {
     /// app-client が `--crash-handler` の子プロセスを起動して渡す。アプリで1つ（段1設計 11）。
     /// 前回「送る」を選んだ報告（`keep` の印）はここで消す（第1章 10.3）。
-    pub fn init(handler: std::process::Child, socket_name: &str, crashes_dir: &Path, app_version: &str) {
+    pub fn init(
+        handler: std::process::Child,
+        socket_name: &str,
+        crashes_dir: &Path,
+        app_version: &str,
+    ) {
         let _ = std::fs::create_dir_all(crashes_dir);
         Self::sweep_kept(crashes_dir);
         let client = Client::with_name(SocketName::Path(Path::new(socket_name))).ok();
@@ -85,7 +90,11 @@ impl CrashReport {
             crash_dir: crashes_dir.join(uuid::Uuid::now_v7().to_string()),
             _child: Mutex::new(Some(handler)),
         };
-        let child_pid = cr._child.lock().ok().and_then(|c| c.as_ref().map(|c| c.id()));
+        let child_pid = cr
+            ._child
+            .lock()
+            .ok()
+            .and_then(|c| c.as_ref().map(|c| c.id()));
         let _ = GLOBAL.set(cr);
         if let Ok(h) = crash_handler::CrashHandler::attach(Box::new(OnCrash)) {
             // Linux の Yama（ptrace_scope=1）で子が親を読めるようにする（段2設計 crash）。
@@ -104,7 +113,9 @@ impl CrashReport {
     }
 
     fn sweep_kept(crashes_dir: &Path) {
-        let Ok(rd) = std::fs::read_dir(crashes_dir) else { return };
+        let Ok(rd) = std::fs::read_dir(crashes_dir) else {
+            return;
+        };
         for e in rd.flatten() {
             if e.path().join(KEEP_MARK).exists() {
                 let _ = std::fs::remove_dir_all(e.path());
@@ -128,8 +139,12 @@ impl CrashReport {
     /// 子プロセスの本体（段1設計 7）。app-client の入口から呼ぶ。終わるとプロセスを終える。
     pub fn serve(socket_name: &str, crashes_dir: &Path) -> ! {
         let _ = std::fs::create_dir_all(crashes_dir);
-        let mut server = Server::with_name(SocketName::Path(Path::new(socket_name))).expect("crash server socket");
-        let handler = Handler { crashes_dir: crashes_dir.to_path_buf(), pending: Mutex::new(None) };
+        let mut server = Server::with_name(SocketName::Path(Path::new(socket_name)))
+            .expect("crash server socket");
+        let handler = Handler {
+            crashes_dir: crashes_dir.to_path_buf(),
+            pending: Mutex::new(None),
+        };
         let shutdown = AtomicBool::new(false);
         let _ = server.run(Box::new(handler), &shutdown, None);
         std::process::exit(0)
@@ -141,7 +156,10 @@ impl CrashReport {
         let dir = self.crashes_dir.join(uuid::Uuid::now_v7().to_string());
         let msg = self.message(error_number, dir.clone());
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join(EXTRA_FILE), serde_json::to_vec_pretty(&msg.extra).unwrap_or_default());
+        let _ = std::fs::write(
+            dir.join(EXTRA_FILE),
+            serde_json::to_vec_pretty(&msg.extra).unwrap_or_default(),
+        );
         if let Some(c) = &self.client {
             let _ = c.send_message(MSG_REQUEST, serde_json::to_vec(&msg).unwrap_or_default());
         }
@@ -156,12 +174,24 @@ impl CrashReport {
     }
     pub fn pending(&self) -> Vec<Report> {
         let mut out = Vec::new();
-        let Ok(rd) = std::fs::read_dir(&self.crashes_dir) else { return out };
+        let Ok(rd) = std::fs::read_dir(&self.crashes_dir) else {
+            return out;
+        };
         for e in rd.flatten() {
             let dir = e.path();
-            let Some(id) = dir.file_name().and_then(|n| n.to_str()).and_then(|n| uuid::Uuid::parse_str(n).ok()) else { continue };
-            let Ok(s) = std::fs::read_to_string(dir.join(EXTRA_FILE)) else { continue };
-            let Ok(extra) = serde_json::from_str::<CrashExtra>(&s) else { continue };
+            let Some(id) = dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .and_then(|n| uuid::Uuid::parse_str(n).ok())
+            else {
+                continue;
+            };
+            let Ok(s) = std::fs::read_to_string(dir.join(EXTRA_FILE)) else {
+                continue;
+            };
+            let Ok(extra) = serde_json::from_str::<CrashExtra>(&s) else {
+                continue;
+            };
             out.push(Report { id, dir, extra });
         }
         out.sort_by_key(|r| r.id);
@@ -191,7 +221,10 @@ struct Handler {
 impl Handler {
     fn write_extra(dir: &Path, extra: &CrashExtra) {
         let _ = std::fs::create_dir_all(dir);
-        let _ = std::fs::write(dir.join(EXTRA_FILE), serde_json::to_vec_pretty(extra).unwrap_or_default());
+        let _ = std::fs::write(
+            dir.join(EXTRA_FILE),
+            serde_json::to_vec_pretty(extra).unwrap_or_default(),
+        );
     }
 
     /// 生きているプロセスの minidump（異常検出の時）。ヒープを含めない（既定）。
@@ -235,7 +268,9 @@ impl ServerHandler for Handler {
         LoopAction::Continue
     }
     fn on_message(&self, kind: u32, buffer: Vec<u8>) {
-        let Ok(msg) = serde_json::from_slice::<Message>(&buffer) else { return };
+        let Ok(msg) = serde_json::from_slice::<Message>(&buffer) else {
+            return;
+        };
         match kind {
             MSG_CRASH => {
                 if let Ok(mut p) = self.pending.lock() {
@@ -252,6 +287,10 @@ impl ServerHandler for Handler {
         }
     }
     fn on_client_disconnected(&self, num_clients: usize) -> LoopAction {
-        if num_clients == 0 { LoopAction::Exit } else { LoopAction::Continue }
+        if num_clients == 0 {
+            LoopAction::Exit
+        } else {
+            LoopAction::Continue
+        }
     }
 }

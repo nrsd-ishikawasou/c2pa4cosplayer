@@ -5,11 +5,15 @@ use sha2::{Digest, Sha256};
 use crate::error::{Category, Event};
 
 fn inp(number: u16) -> Event {
-    Event { category: Category::INP, number, args: Vec::new() }
+    Event {
+        category: Category::INP,
+        number,
+        args: Vec::new(),
+    }
 }
 
 /// 識別番号（61ビット）。表示は 5-5-3 の13文字、CRC-4 を下位に。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WorkId(u64);
 
 const BITS61_MASK: u64 = (1u64 << 61) - 1;
@@ -59,7 +63,7 @@ impl WorkId {
 }
 
 /// 告知コード（第2章 2.4）。`NRSD-` と Base32 の20文字、28文字。
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct NoticeCode([u8; 13]); // 100ビット（末尾の4ビットは0）
 
 impl NoticeCode {
@@ -87,12 +91,18 @@ impl NoticeCode {
     }
     pub fn display(&self) -> String {
         let s = base32::encode(&self.0, 100);
-        format!("NRSD-{}-{}-{}-{}", &s[0..5], &s[5..10], &s[10..15], &s[15..20])
+        format!(
+            "NRSD-{}-{}-{}-{}",
+            &s[0..5],
+            &s[5..10],
+            &s[10..15],
+            &s[15..20]
+        )
     }
 }
 
 /// 端末の番号（第1章 8.2）。公開鍵の SHA-256 の先頭40ビット、Base32 8文字。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeviceId(u64);
 
 impl DeviceId {
@@ -116,7 +126,9 @@ impl DeviceId {
         if syms.len() != 8 {
             return Err(inp(4));
         }
-        Ok(DeviceId(syms.iter().fold(0u64, |v, s| (v << 5) | *s as u64)))
+        Ok(DeviceId(
+            syms.iter().fold(0u64, |v, s| (v << 5) | *s as u64),
+        ))
     }
 }
 
@@ -215,3 +227,23 @@ pub mod misc {
             .collect()
     }
 }
+
+// 記録の JSON には第1章 8.2 の文字の形で入れる（識別番号は区切りなしの13字、告知コードは `NRSD-` と20字、端末の番号は8字）。
+macro_rules! text_serde {
+    ($t:ty, $to:expr, $from:expr) => {
+        impl serde::Serialize for $t {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(&$to(self))
+            }
+        }
+        impl<'de> serde::Deserialize<'de> for $t {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let text = <String as serde::Deserialize>::deserialize(d)?;
+                $from(&text).map_err(|e: Event| serde::de::Error::custom(e.number_text()))
+            }
+        }
+    };
+}
+text_serde!(WorkId, |v: &WorkId| v.display_compact(), WorkId::parse);
+text_serde!(NoticeCode, |v: &NoticeCode| v.display(), NoticeCode::parse);
+text_serde!(DeviceId, |v: &DeviceId| v.display(), DeviceId::parse);

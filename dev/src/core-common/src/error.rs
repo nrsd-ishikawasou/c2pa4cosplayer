@@ -40,7 +40,11 @@ pub struct Event {
 
 impl Event {
     pub fn new(category: Category, number: u16) -> Event {
-        Event { category, number, args: Vec::new() }
+        Event {
+            category,
+            number,
+            args: Vec::new(),
+        }
     }
     /// 番号の表記（例 `SIG-012`）。
     pub fn number_text(&self) -> String {

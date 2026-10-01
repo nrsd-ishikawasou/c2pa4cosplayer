@@ -83,3 +83,120 @@ entries:
     effect: なし
     message_key: err.INP-009
     test: core_common::tests::qr::encode_rejects_import
+  - number: STO-001
+    kind: normal
+    category: STO
+    condition: 記録の電子署名が本文と合わない
+    detection: 連鎖の行・先端の記録・書類の signatures を読む時に JWS を検証する
+    handling: その記録を使わず、控えからの戻しを案内する（第8章 4）
+    effect: 原本は変えない。行は隔離に移す
+    message_key: err.STO-001
+    test: core_store::tests::chain::tampered_body_is_quarantined
+  - number: STO-002
+    kind: normal
+    category: STO
+    condition: 記録の形が JSON Schema に合わない、または JWS の見出しの形が違う
+    detection: 読み書きのたびに schema で検証し、JWS の alg と x5c を見る
+    handling: 書く時は書かない。読む時はその記録を使わず知らせる
+    effect: 原本は変えない
+    message_key: err.STO-002
+    test: core_store::tests::chain::append_rejects_body_off_schema
+  - number: STO-003
+    kind: normal
+    category: STO
+    condition: 行の prev が前の行の保存したバイト列の SHA-256 と合わない（抜け・並べ替え）
+    detection: 連鎖を読む時に前の行のハッシュと突き合わせる
+    handling: 「連鎖が切れた」印を付けて以後の行も読める。控えからその行だけ戻すことを案内する
+    effect: 行は残す
+    message_key: err.STO-003
+    test: core_store::tests::chain::missing_row_marks_broken_but_keeps_rest
+  - number: STO-004
+    kind: normal
+    category: STO
+    condition: 先端の記録（.sig）の seq か SHA-256 が末尾の行と合わない（末尾の切り落とし）
+    detection: 起動の時の検証で .sig と末尾の行を比べる
+    handling: 知らせ、控えからの戻しを案内する
+    effect: 本文は変えない
+    message_key: err.STO-004
+    test: core_store::tests::chain::truncated_tail_is_head_mismatch
+  - number: STO-005
+    kind: normal
+    category: STO
+    condition: 自分より新しい版の schema の記録がある
+    detection: 移行の時に schema の版を知っている最新の版と比べる
+    handling: 書き換えずに読むだけにし、更新を促す（第1章 8.3）
+    effect: なし
+    message_key: err.STO-005
+    test: core_store::tests::schema::newer_version_is_reported_not_rewritten
+  - number: STO-006
+    kind: normal
+    category: STO
+    condition: 空きが足りない、またはファイルの書き込みに失敗した
+    detection: 書く前の空きの確かめと、書き込みの戻り値
+    handling: 知らせ、古い証拠を控えにして消すことを案内する（第8章 6.1）
+    effect: 書きかけのファイルは残さない（一時の名前）
+    message_key: err.STO-006
+    test: core_store::tests::schema::migration_needs_twice_the_space
+  - number: STO-007
+    kind: normal
+    category: STO
+    condition: ZIP の中に .. や絶対のパスや記号のリンクがある、または実測の大きさが申告と違う
+    detection: 項目ごとに enclosed_name と is_symlink と読んだ長さを見る
+    handling: 取り込みを中止して知らせる
+    effect: なし
+    message_key: err.STO-007
+    test: core_store::tests::archive::zip_read_rejects_dotdot
+  - number: STO-008
+    kind: normal
+    category: STO
+    condition: ZIP の項目の数か展開の合計が呼ぶ側の上限を超える
+    detection: 項目の数と size の合計を上限と比べる
+    handling: 取り込みを中止して知らせる（解凍爆弾。第1章 10.6）
+    effect: なし
+    message_key: err.STO-008
+    test: core_store::tests::archive::zip_read_rejects_over_limit
+  - number: STO-009
+    kind: normal
+    category: STO
+    condition: フォルダーの使用中の印（OS のファイルの鍵）が取れない
+    detection: lock を try_lock で開く
+    handling: 読むだけで開く（第1章 10.2）
+    effect: なし
+    message_key: err.STO-009
+    test: core_store::tests::session_lock::second_acquire_fails
+  - number: STO-010
+    kind: normal
+    category: STO
+    condition: settings.json が読めない
+    detection: 起動の時に settings.json を解く
+    handling: 既定で続け、記録に残す
+    effect: 次の保存で書き直す
+    message_key: err.STO-010
+    test: core_store::tests::settings::unreadable_file_falls_back_to_defaults
+  - number: STO-011
+    kind: normal
+    category: STO
+    condition: 一時のファイルを正式の名前にする先に既にファイルがある
+    detection: rename_final の前に exists を見る
+    handling: 上書きしない。名前に番号を足す規則は core-sign（第3章 10.1）
+    effect: 一時のファイルは残る（呼ぶ側が名前を変えて再試行）
+    message_key: err.STO-011
+    test: core_store::tests::atomic::rename_final_does_not_overwrite
+  - number: STO-012
+    kind: fault
+    category: STO
+    condition: 別の端末の連鎖に自分の行を足そうとした（1本の stream は1つの端末だけが書く）
+    detection: append の前に末尾の行の device と自分の端末の番号を比べる
+    handling: 書かない（プログラムの誤り）
+    effect: なし
+    message_key: err.STO-012
+    test: core_store::tests::chain::append_rejects_other_device_stream
+  - number: STO-013
+    kind: normal
+    category: STO
+    condition: 記録の形式の移行の後の検証（形・版）に通らなかった
+    detection: 書き換えた各ファイルを読み直して schema で検証する
+    handling: 写しに戻し、「更新の後の準備に失敗しました。記録は元のままです」と示して読み取り専用で起動する（第9章 4.4）
+    effect: 記録は元のまま
+    message_key: err.STO-013
+    test: core_store::tests::schema::failed_migration_rolls_back

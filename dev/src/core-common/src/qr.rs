@@ -43,10 +43,18 @@ pub fn encode(url: &AppUrl) -> Result<QrCode, Event> {
     if matches!(url, AppUrl::Import { .. }) {
         return Err(Event::new(Category::INP, 9));
     }
-    let code = qrcode::QrCode::with_error_correction_level(url.to_url().as_bytes(), qrcode::EcLevel::M)
-        .map_err(|_| Event::new(Category::INP, 7))?;
-    let modules = code.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect();
-    Ok(QrCode { width: code.width() as u32, modules })
+    let code =
+        qrcode::QrCode::with_error_correction_level(url.to_url().as_bytes(), qrcode::EcLevel::M)
+            .map_err(|_| Event::new(Category::INP, 7))?;
+    let modules = code
+        .to_colors()
+        .into_iter()
+        .map(|c| c == qrcode::Color::Dark)
+        .collect();
+    Ok(QrCode {
+        width: code.width() as u32,
+        modules,
+    })
 }
 
 /// 画像の読み込みと上限は呼ぶ側（core-image）。読めなければ INP-008。
@@ -54,7 +62,11 @@ pub fn decode(pixels: &Pixels8) -> Result<AppUrl, Event> {
     let (w, h) = (pixels.width as usize, pixels.height as usize);
     let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| {
         let i = (y * w + x) * 3;
-        let (r, g, b) = (pixels.rgb[i] as u32, pixels.rgb[i + 1] as u32, pixels.rgb[i + 2] as u32);
+        let (r, g, b) = (
+            pixels.rgb[i] as u32,
+            pixels.rgb[i + 1] as u32,
+            pixels.rgb[i + 2] as u32,
+        );
         ((r * 299 + g * 587 + b * 114) / 1000) as u8
     });
     let grids = img.detect_grids();
