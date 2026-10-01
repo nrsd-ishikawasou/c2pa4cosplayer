@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.vex/1",
+  "title": "vex.json（OASIS CSAF 2.0 の文書そのまま。第11章 5.3）",
+  "type": "object",
+  "required": [
+    "document"
+  ],
+  "properties": {
+    "document": {
+      "type": "object",
+      "required": [
+        "category",
+        "csaf_version",
+        "title",
+        "publisher",
+        "tracking"
+      ],
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "csaf_version": {
+          "const": "2.0"
+        },
+        "title": {
+          "type": "string"
+        },
+        "publisher": {
+          "type": "object"
+        },
+        "tracking": {
+          "type": "object"
+        }
+      }
+    },
+    "vulnerabilities": {
+      "type": "array"
+    }
+  }
+}

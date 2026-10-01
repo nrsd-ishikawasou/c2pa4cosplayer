@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.laws/1",
+  "title": "laws.json（第7章 4 の各国法の参照先）",
+  "type": "object",
+  "required": [
+    "schema",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.ref.laws/1"
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "country",
+          "area",
+          "L",
+          "summary",
+          "note",
+          "url",
+          "official",
+          "checked_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "area": {
+            "type": "string"
+          },
+          "L": {
+            "type": "string",
+            "pattern": "^L-[0-9]+$"
+          },
+          "summary": {
+            "type": "object",
+            "required": [
+              "ja",
+              "zh",
+              "en"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ja": {
+                "type": "string"
+              },
+              "zh": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            }
+          },
+          "note": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "ja",
+                  "zh",
+                  "en"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "ja": {
+                    "type": "string"
+                  },
+                  "zh": {
+                    "type": "string"
+                  },
+                  "en": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "official": {
+            "type": "boolean"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+    }
+  }
+}

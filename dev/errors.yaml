@@ -533,3 +533,102 @@ entries:
     effect: なし
     message_key: err.CAS-001
     test: core_render::tests::pdf_a3u_ua_validates_with_embedded_file
+  - number: REF-001
+    kind: normal
+    category: REF
+    condition: 参照情報の包みをどの元からも取得できない（公開ページ・ミラー・同期・ファイル）
+    detection: 各元の取得の戻り値
+    handling: 手元の版を使い続け、次の確かめで試す（第1章 7.5）
+    effect: なし
+    message_key: err.REF-001
+    test: core_ref::tests::refresh_reports_stale_when_no_source_reachable
+  - number: REF-002
+    kind: normal
+    category: REF
+    condition: 目録が64KBを超える、ファイルが1MBまたは予算を超える、合計が16MBを超える、展開の大きさが目録と違う
+    detection: 取得の大きさと目録の照合（第8章 3.4 の表の1）
+    handling: 取得をやめる
+    effect: なし
+    message_key: err.REF-002
+    test: core_ref::tests::oversized_bundle_is_rejected
+  - number: REF-003
+    kind: normal
+    category: REF
+    condition: TUF の検証に通らない（署名、root の版の連なり、root・targets・snapshot の期限、index.json の target が無い）
+    detection: tough の読み込みと期限の確かめ（第8章 3.4 の表の2）
+    handling: 使わない。手元の版を使い続ける
+    effect: なし
+    message_key: err.REF-003
+    test: core_ref::tests::tampered_metadata_is_rejected
+  - number: REF-004
+    kind: normal
+    category: REF
+    condition: 包みの版が手元以下
+    detection: 版の比較（第8章 3.4 の表の3）
+    handling: 使わない（版の戻しへの備え）
+    effect: なし
+    message_key: err.REF-004
+    test: core_ref::tests::older_or_same_version_is_rejected
+  - number: REF-005
+    kind: normal
+    category: REF
+    condition: ファイルの SHA-256 または大きさが TUF の target と合わない
+    detection: 取得したファイルのハッシュの照合（第8章 3.4 の表の4）
+    handling: 包み全体を使わない
+    effect: なし
+    message_key: err.REF-005
+    test: core_ref::tests::tampered_file_is_rejected
+  - number: REF-006
+    kind: normal
+    category: REF
+    condition: 委任 reference のメタデータの期限（120日）を過ぎた
+    detection: 期限と今の比較（第8章 3.4 の表の5）
+    handling: 手元の最新として使い続け、G-21 に「参照情報が古くなっています」を示す
+    effect: なし
+    message_key: err.REF-006
+    test: core_ref::tests::expired_reference_role_is_marked_not_rejected
+  - number: REF-007
+    kind: normal
+    category: REF
+    condition: 利用規約に同意していない（または拒否した）
+    detection: consent.json（第12章 3.1）
+    handling: 参照情報を取得しない（更新の案内の検証は行う）
+    effect: なし
+    message_key: err.REF-007
+    test: core_ref::tests::refresh_requires_consent_but_update_check_does_not
+  - number: REF-008
+    kind: normal
+    category: REF
+    condition: 更新の案内が不正（形、版が SemVer でない、委任 release の target が無い、target の版と案内の版が合わない）
+    detection: schema と TUF の target の照合（第9章 4.3）
+    handling: 更新を適用しない
+    effect: なし
+    message_key: err.REF-008
+    test: core_ref::tests::update_manifest_is_verified_against_release_targets
+  - number: REF-009
+    kind: normal
+    category: REF
+    condition: TUF の timestamp の期限（7日）が切れている
+    detection: 期限と今の比較
+    handling: 網からは取得の失敗として扱い次の確かめで試す。同期・ファイルからは受け入れて確かめの日付の印を付ける
+    effect: なし
+    message_key: err.REF-009
+    test: core_ref::tests::expired_timestamp_fails_from_network_but_imports_with_stale_mark
+  - number: REF-010
+    kind: normal
+    category: REF
+    condition: 包みの目録または各ファイルが schema に合わない、展開できない、置けない
+    detection: JSON Schema の検証と書き込みの戻り値
+    handling: 包み全体を使わない
+    effect: なし
+    message_key: err.REF-010
+    test: core_ref::tests::file_not_matching_schema_is_rejected
+  - number: REF-011
+    kind: normal
+    category: REF
+    condition: 同期・ファイルから届いた包みの形（ZIP の中身）が読めない
+    detection: ZIP の読み取りと項目の名前
+    handling: 取り込まない
+    effect: なし
+    message_key: err.REF-011
+    test: core_ref::tests::export_import_roundtrip_and_bad_zip

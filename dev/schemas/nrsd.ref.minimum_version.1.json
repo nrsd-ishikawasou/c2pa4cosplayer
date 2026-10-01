@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.minimum_version/1",
+  "title": "minimum-version.json（第9章 4.2 の最低限の版）",
+  "type": "object",
+  "required": [
+    "schema",
+    "app",
+    "reason",
+    "date"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.ref.minimum_version/1"
+    },
+    "app": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+    },
+    "reason": {
+      "type": "object",
+      "required": [
+        "ja",
+        "zh",
+        "en"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ja": {
+          "type": "string"
+        },
+        "zh": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        }
+      }
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    }
+  }
+}

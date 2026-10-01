@@ -46,6 +46,8 @@ classDiagram
     +Text3 reason
   }
   class Fetcher {
+    +new(http, sources, store, consent, schema, verifier: BundleVerifier, trusted_root: Bytes, app_version: SemVer) Fetcher
+    +add_source(source: BundleSource)  %% 由core-sync添加
     +refresh() Outcome  %% 从5个来源取最新。只取有差异的文件
     +import_bundle(bytes) Outcome
     +export_bundle() Bytes
@@ -53,46 +55,53 @@ classDiagram
   }
   class Outcome {
     <<enumeration>>
-    Updated(version) UpToDate Stale(last_checked) Rejected(Event)
+    Updated(version) UpToDate Stale(last_checked) Rejected(Event) NotConsented
   }
   class Verified {
     +Url url
     +String signature
     +SemVer version
+    +Hex sha256
+    +u64 length
+    +Option~SemVer~ minimum_version
+    +Text3 notes
   }
   class BundleVerifier {
     <<trait>>
-    +verify(root: RootJson, meta: TufSet, files) Result~Verdict, Event~
+    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded为已验证的仓库（target、委托、release的最低版本、Verdict）
+    +wanted(trusted_root: Bytes, set: TufSet) [String]  %% 尚未取得的元数据的名称
   }
   class TufSet {
-    +Bytes timestamp
-    +Bytes snapshot
-    +Bytes targets
-    +Bytes reference  %% 委托reference.json
-    +Bytes release  %% 委托release.json
+    +Map~String, Bytes~ files  %% 名称（N.root.json、timestamp.json、snapshot.json、targets.json、reference.json、release.json）→ 内容
   }
   class Verdict {
     +bool timestamp_expired  %% 已过期则作为获取失败处理
     +u32 bundle_version
     +Rfc3339 reference_expiry  %% 120天。过期只是标记
+    +bool reference_expired
   }
   class Store {
+    +open(data_dir, bundled: Option~Path~, schema) Store
     +current() RefBundle
     +pinned(version) RefBundle
     +corrections_since(version) [Correction]
     +minimum_version() SemVer
     +bundled_version() u32  %% P-8随附的信息包
+    +reference_expiry() Option~Rfc3339~
+    +set_stale_check(date: Option~Date~)
   }
   class Consent {
     +consent(state: ConsentState)
     +consent_state() ConsentState
     +terms_current() Terms
     +terms_changed_since(version) Option~Change~
+    +is_consented() bool
   }
   class ConsentState {
     +Option~String~ version
     +Option~Rfc3339~ at
     +bool declined
+    +Option~String~ language
   }
   class BundleSource {
     <<trait>>
@@ -100,10 +109,12 @@ classDiagram
   }
   class BundleSigner {
     <<trait>>
-    +sign(bytes) (Sig, Attestation)
+    +public_key() SignerKey  %% Ed25519的原始密钥，或ECDSA P-256的PEM
+    +sign(bytes) Bytes
+    +attestation_pem() Option~String~
   }
   class Writer {
-    +write_bundle(files, version, expiry, signer: BundleSigner) BundleOut  %% app-operator使用
+    +write_bundle(out_dir, files, budgets, version, issued_at, expiry_days, corrections, signer: BundleSigner, role_version) BundleOut  %% app-operator使用
     +diff_bundle(old: RefBundle, new: RefBundle) Diff  %% 与前一版本的差异（M-01）
     +iana_bootstrap_diff(fetched, current) Diff
     +budget_check(bundle) [Warning]  %% 各文件的预算与合计16MB的80%
@@ -147,10 +158,10 @@ classDiagram
 |记录|形式|栏|由来|
 |---|---|---|---|
 |`reference/<版本>/index.json`（`nrsd.reference/1`）|JSON|`schema`、`version`、`issued_at`、`files[]`（`FileEntry`）、`corrections[]`（`Correction`）|第8章 3.4|
-|`reference/<版本>/`的各文件（`nrsd.ref.<名称>/1`）|JSON（以zstd获取，解压后存放）・Markdown|`platforms`（1行：`id`、`name`（3种语言）、`hosts[]`、`paths[]`、`profile_limit`、`c2pa_survives`、`windows{copyright, portrait}`（`url`、`method`、`jp_art22`、`notes`）、`sources`、`checked_at`。第7章 2.1）、`laws`（第7章 4）、`deadlines`・`holidays`（第7章 6.3）、`tsa`（`id`、`name`、`url`、`roots`（PEM）、`kind`（`free`・`paid`）、`auth`（`none`・`basic`）、`order`。第3章 4）、`relays`（`url`、`region`、`operator`）、`notices`（编号、日期、种类、3种语言的题与正文、期限）、`terms`（版本、生效日）、`minimum_version`（`app`、`reason`、`date`）、`clearurls`、`rdap-bootstrap/`、`vex`（CSAF 2.0）、`templates/<种类>.<语言>.md`（第7章 3.3）、`texts/`（第5章 3.7）|第8章 3.4、第7章 2.1・3.3・4・6.3、第9章 4.2、第11章 5.3|
-|`reference/latest.json`|JSON|`version`、`index_sha256`（不作为信任的依据）|第8章 3.4|
-|`tuf/`（获取的TUF元数据的副本：`root.json`的版本连锁、`timestamp`・`snapshot`・`targets`・`reference`・`release`）|JSON|TUF规范1.0的形式|第9章 4.3|
-|`consent.json`（`nrsd.consent/1`）|JSON|`ConsentState`的3栏|第12章 3.1|
+|`reference/<版本>/`的各文件（`nrsd.ref.<名称>/1`）|JSON（以zstd获取。保留`<path>.zst`的原件，解压后的文件放在旁边）・Markdown|`platforms`（1行：`id`、`name`（3种语言）、`hosts[]`、`paths[]`、`profile_limit`、`c2pa_survives`、`windows{copyright, portrait}`（`url`、`method`、`jp_art22`、`notes`）、`sources`、`checked_at`。第7章 2.1）、`laws`（第7章 4）、`deadlines`・`holidays`（第7章 6.3）、`tsa`（`id`、`name`、`url`、`roots`（PEM）、`kind`（`free`・`paid`）、`auth`（`none`・`basic`）、`order`。第3章 4）、`relays`（`url`、`region`、`operator`）、`notices`（编号、日期、种类、3种语言的题与正文、期限）、`terms`（版本、生效日）、`minimum_version`（`app`、`reason`、`date`）、`clearurls`、`rdap-bootstrap/`、`vex`（CSAF 2.0）、`templates/<种类>.<语言>.md`（第7章 3.3）、`texts/`（第5章 3.7）|第8章 3.4、第7章 2.1・3.3・4・6.3、第9章 4.2、第11章 5.3|
+|`reference/latest.json`|JSON|`version`、`index_sha256`（不作为信任的依据）、`stale_check`（经同步・文件送达的日期。没有则为空）、`reference_expiry`|第8章 3.4|
+|`tuf/`（获取的TUF元数据的副本：`root.json`的版本连锁（信任起点也以`N.root.json`的名称存放）、`timestamp`・`snapshot`・`targets`・`reference`・`release`）|JSON|TUF规范1.0的形式|第9章 4.3|
+|`consent.json`（`nrsd.consent/1`）|JSON|`ConsentState`的4栏（含`language`）|第12章 3.1|
 |随附的信息包（P-8）|`reference/`的初版与`root.json`的初版|同上|第8章 3.4|
 - `Store::minimum_version`读取参考信息的`minimum-version.json`与更新清单的TUF（委托`release`的targets的custom）两者，返回较大者（第9章 4.2。未同意、不获取参考信息的使用者也能收到）。
 - `Writer::write_bundle`生成各文件（zstd）、`index.json`、`latest.json`、委托`reference`的`targets.json`（以`BundleSigner`签名）。`snapshot.json`・`timestamp.json`由CI的`tuf-online`重新签名（第11章 DD-11-13。P-10）。

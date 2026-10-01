@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.terms/1",
+  "title": "terms.json（規約の版と効力の日。本文は terms/<言語>.md）",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "effective_date"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.ref.terms/1"
+    },
+    "version": {
+      "type": "string"
+    },
+    "effective_date": {
+      "type": "string",
+      "format": "date"
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.deadlines/1",
+  "title": "deadlines.json（第7章 6.3 の期限の表）",
+  "type": "object",
+  "required": [
+    "schema",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.ref.deadlines/1"
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "country",
+          "venue_kind",
+          "trigger",
+          "days",
+          "unit",
+          "basis",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "venue_kind": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "filed",
+              "counter_notice",
+              "response"
+            ]
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "calendar",
+              "business"
+            ]
+          },
+          "basis": {
+            "type": "string"
+          },
+          "text": {
+            "type": "object",
+            "required": [
+              "ja",
+              "zh",
+              "en"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ja": {
+                "type": "string"
+              },
+              "zh": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

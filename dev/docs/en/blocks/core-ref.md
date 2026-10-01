@@ -46,6 +46,8 @@ classDiagram
     +Text3 reason
   }
   class Fetcher {
+    +new(http, sources, store, consent, schema, verifier: BundleVerifier, trusted_root: Bytes, app_version: SemVer) Fetcher
+    +add_source(source: BundleSource)  %% added by core-sync
     +refresh() Outcome  %% the latest from the five sources. Only the changed files
     +import_bundle(bytes) Outcome
     +export_bundle() Bytes
@@ -53,46 +55,53 @@ classDiagram
   }
   class Outcome {
     <<enumeration>>
-    Updated(version) UpToDate Stale(last_checked) Rejected(Event)
+    Updated(version) UpToDate Stale(last_checked) Rejected(Event) NotConsented
   }
   class Verified {
     +Url url
     +String signature
     +SemVer version
+    +Hex sha256
+    +u64 length
+    +Option~SemVer~ minimum_version
+    +Text3 notes
   }
   class BundleVerifier {
     <<trait>>
-    +verify(root: RootJson, meta: TufSet, files) Result~Verdict, Event~
+    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded is the verified repository (targets, delegations, the minimum version of release, Verdict)
+    +wanted(trusted_root: Bytes, set: TufSet) [String]  %% names of metadata not yet present
   }
   class TufSet {
-    +Bytes timestamp
-    +Bytes snapshot
-    +Bytes targets
-    +Bytes reference  %% delegation reference.json
-    +Bytes release  %% delegation release.json
+    +Map~String, Bytes~ files  %% name (N.root.json, timestamp.json, snapshot.json, targets.json, reference.json, release.json) to contents
   }
   class Verdict {
     +bool timestamp_expired  %% if expired, treated as a fetch failure
     +u32 bundle_version
     +Rfc3339 reference_expiry  %% 120 days. Expiry is only a mark
+    +bool reference_expired
   }
   class Store {
+    +open(data_dir, bundled: Option~Path~, schema) Store
     +current() RefBundle
     +pinned(version) RefBundle
     +corrections_since(version) [Correction]
     +minimum_version() SemVer
     +bundled_version() u32  %% the bundled package of P-8
+    +reference_expiry() Option~Rfc3339~
+    +set_stale_check(date: Option~Date~)
   }
   class Consent {
     +consent(state: ConsentState)
     +consent_state() ConsentState
     +terms_current() Terms
     +terms_changed_since(version) Option~Change~
+    +is_consented() bool
   }
   class ConsentState {
     +Option~String~ version
     +Option~Rfc3339~ at
     +bool declined
+    +Option~String~ language
   }
   class BundleSource {
     <<trait>>
@@ -100,10 +109,12 @@ classDiagram
   }
   class BundleSigner {
     <<trait>>
-    +sign(bytes) (Sig, Attestation)
+    +public_key() SignerKey  %% a raw Ed25519 key, or an ECDSA P-256 PEM
+    +sign(bytes) Bytes
+    +attestation_pem() Option~String~
   }
   class Writer {
-    +write_bundle(files, version, expiry, signer: BundleSigner) BundleOut  %% used by app-operator
+    +write_bundle(out_dir, files, budgets, version, issued_at, expiry_days, corrections, signer: BundleSigner, role_version) BundleOut  %% used by app-operator
     +diff_bundle(old: RefBundle, new: RefBundle) Diff  %% difference from the previous version (M-01)
     +iana_bootstrap_diff(fetched, current) Diff
     +budget_check(bundle) [Warning]  %% each file's budget and 80% of the 16 MB total
@@ -147,10 +158,10 @@ classDiagram
 |Record|Form|Fields|Origin|
 |---|---|---|---|
 |`reference/<version>/index.json` (`nrsd.reference/1`)|JSON|`schema`, `version`, `issued_at`, `files[]` (`FileEntry`), `corrections[]` (`Correction`)|Chapter 8, 3.4|
-|Each file in `reference/<version>/` (`nrsd.ref.<name>/1`)|JSON (fetched as zstd, stored decompressed), Markdown|`platforms` (one row: `id`, `name` (three languages), `hosts[]`, `paths[]`, `profile_limit`, `c2pa_survives`, `windows{copyright, portrait}` (`url`, `method`, `jp_art22`, `notes`), `sources`, `checked_at`; Chapter 7, 2.1), `laws` (Chapter 7, 4), `deadlines` and `holidays` (Chapter 7, 6.3), `tsa` (`id`, `name`, `url`, `roots` (PEM), `kind` (`free`, `paid`), `auth` (`none`, `basic`), `order`; Chapter 3, 4), `relays` (`url`, `region`, `operator`), `notices` (number, date, kind, title and body in three languages, deadline), `terms` (version, effective date), `minimum_version` (`app`, `reason`, `date`), `clearurls`, `rdap-bootstrap/`, `vex` (CSAF 2.0), `templates/<kind>.<language>.md` (Chapter 7, 3.3), `texts/` (Chapter 5, 3.7)|Chapter 8, 3.4; Chapter 7, 2.1, 3.3, 4, and 6.3; Chapter 9, 4.2; Chapter 11, 5.3|
-|`reference/latest.json`|JSON|`version`, `index_sha256` (not used as a basis of trust)|Chapter 8, 3.4|
-|`tuf/` (copies of the fetched TUF metadata: the sequence of `root.json` versions, `timestamp`, `snapshot`, `targets`, `reference`, `release`)|JSON|The form of the TUF specification 1.0|Chapter 9, 4.3|
-|`consent.json` (`nrsd.consent/1`)|JSON|The three fields of `ConsentState`|Chapter 12, 3.1|
+|Each file in `reference/<version>/` (`nrsd.ref.<name>/1`)|JSON (fetched as zstd; the `<path>.zst` original is kept and the decompressed file is placed beside it), Markdown|`platforms` (one row: `id`, `name` (three languages), `hosts[]`, `paths[]`, `profile_limit`, `c2pa_survives`, `windows{copyright, portrait}` (`url`, `method`, `jp_art22`, `notes`), `sources`, `checked_at`; Chapter 7, 2.1), `laws` (Chapter 7, 4), `deadlines` and `holidays` (Chapter 7, 6.3), `tsa` (`id`, `name`, `url`, `roots` (PEM), `kind` (`free`, `paid`), `auth` (`none`, `basic`), `order`; Chapter 3, 4), `relays` (`url`, `region`, `operator`), `notices` (number, date, kind, title and body in three languages, deadline), `terms` (version, effective date), `minimum_version` (`app`, `reason`, `date`), `clearurls`, `rdap-bootstrap/`, `vex` (CSAF 2.0), `templates/<kind>.<language>.md` (Chapter 7, 3.3), `texts/` (Chapter 5, 3.7)|Chapter 8, 3.4; Chapter 7, 2.1, 3.3, 4, and 6.3; Chapter 9, 4.2; Chapter 11, 5.3|
+|`reference/latest.json`|JSON|`version`, `index_sha256` (not used as a basis of trust), `stale_check` (the date it arrived by sync or from a file; empty if none), `reference_expiry`|Chapter 8, 3.4|
+|`tuf/` (copies of the fetched TUF metadata: the sequence of `root.json` versions (the trusted root too, under the name `N.root.json`), `timestamp`, `snapshot`, `targets`, `reference`, `release`)|JSON|The form of the TUF specification 1.0|Chapter 9, 4.3|
+|`consent.json` (`nrsd.consent/1`)|JSON|The four fields of `ConsentState` (including `language`)|Chapter 12, 3.1|
 |Bundled package (P-8)|The initial version of `reference/` and the initial `root.json`|Same as above|Chapter 8, 3.4|
 - `Store::minimum_version` reads both the reference information's `minimum-version.json` and the TUF of the update manifest (the custom field of the `release` delegation's targets) and returns the larger (Chapter 9, 4.2; it also reaches Users who did not consent and do not fetch reference information).
 - `Writer::write_bundle` makes each file (zstd), `index.json`, `latest.json`, and the `targets.json` of the `reference` delegation (signed with `BundleSigner`). `snapshot.json` and `timestamp.json` are re-signed by CI's `tuf-online` (Chapter 11, DD-11-13; P-10).

@@ -124,6 +124,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |zstd|Latest stable|MIT|Compression of reference information (Chapter 8, 3.4)|Chapter 8|
 |trash|5.2.9|MIT|Moving the evidence of withdrawn cases to the OS trash (Chapter 6, 7)|Chapter 6|
 |tough|0.24.0|MIT OR Apache-2.0|Verification of TUF metadata (Chapter 9, 4.3, Chapter 8, 3.4)|Chapter 9, Chapter 8|
+|jiff, async-trait, bytes, futures-util, aws-lc-rs|Versions matching tough 0.24.0|Unlicense OR MIT (jiff; taken under MIT), MIT OR Apache-2.0, MIT, MIT OR Apache-2.0, ISC AND (Apache-2.0 OR ISC)|Types needed to implement tough's `Transport` and `Sign` (expiry, async trait, bytes and stream, random). 2026-10-03|Chapter 8, Chapter 9|
 |josekit (candidate)|Latest stable|MIT|Creating and verifying JWS (RFC 7515) (Chapter 1, 8.3). The JAdES headers are added in-house|Chapter 1|
 |unicode-security|Latest stable|MIT OR Apache-2.0|UTS #39 skeleton and mixed-script detection (Chapter 2, 2.3, 4.1)|Chapter 2|
 |url, idna|Latest stable|MIT OR Apache-2.0|WHATWG URL Standard and UTS #46 (Chapter 1, 10.10 “Forms of URLs and QR codes”)|Chapter 1|
@@ -273,7 +274,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |core-sign|Verification of existing C2PA signatures, creating C2PA manifests and C2PA signatures, timestamps (in-house RFC 3161) and ERS, the export flow, work data, read-back verification|c2pa, der, x509-cert, cms|
 |core-case|Registration, fetching evidence (fetching without running scripts), WARC and WACZ, matching, RDAP and DNS, case records, evidence packages (BagIt), procedural deadlines (VTODO), trash|warc, icann-rdap-client (interpreting RDAP responses only; communication is in core-net), trash|
 |core-guidance|Contact points, the standing of the complainant, filling in model texts, procedural deadlines, references to each country's law (Chapter 7)|—|
-|core-ref|Obtaining the reference information package and the update manifest and TUF verification, definition of the package format, consent state, the minimum version|tough, zstd, semver|
+|core-ref|Obtaining the reference information package and the update manifest and TUF verification, definition of the package format, consent state, the minimum version|tough, zstd, semver, tokio, jiff, async-trait|
 |core-backup|Creating and importing backup files, merging, the emergency kit, opening as a handover|age, zxcvbn|
 |core-sync|Direct connections between devices and with verified counterparties and their verification (safety numbers), aligning records, exchange of documents and reference information (Chapter 8, 5.4, 3.4, Chapter 2, 5.5; 2026-09-30, NRSD's requirement)|iroh, iroh-blobs, pkarr, spake2, argon2, ciborium|
 |app-client|The Users' app (definition and permission of commands; Chapter 1, 6.2 “Between the screen and the core”), start-up order and states, update replacement, notifications, drag and drop, the receiving point for the extension|tauri, tauri-plugin-single-instance, updater, process, dialog, opener, notification, deep-link, all of the above|

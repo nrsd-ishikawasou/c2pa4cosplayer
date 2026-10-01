@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.rdap-bootstrap/1",
+  "title": "rdap-bootstrap/*.json（IANA の RDAP bootstrap の形そのまま。RFC 9224）",
+  "type": "object",
+  "required": [
+    "version",
+    "services"
+  ],
+  "properties": {
+    "version": {
+      "type": "string"
+    },
+    "publication": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

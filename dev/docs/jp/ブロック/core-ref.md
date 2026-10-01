@@ -46,6 +46,8 @@ classDiagram
     +Text3 reason
   }
   class Fetcher {
+    +new(http, sources, store, consent, schema, verifier: BundleVerifier, trusted_root: Bytes, app_version: SemVer) Fetcher
+    +add_source(source: BundleSource)  %% core-sync が足す
     +refresh() Outcome  %% 5つの元から最新。差分のファイルだけ
     +import_bundle(bytes) Outcome
     +export_bundle() Bytes
@@ -53,46 +55,53 @@ classDiagram
   }
   class Outcome {
     <<enumeration>>
-    Updated(version) UpToDate Stale(last_checked) Rejected(Event)
+    Updated(version) UpToDate Stale(last_checked) Rejected(Event) NotConsented
   }
   class Verified {
     +Url url
     +String signature
     +SemVer version
+    +Hex sha256
+    +u64 length
+    +Option~SemVer~ minimum_version
+    +Text3 notes
   }
   class BundleVerifier {
     <<trait>>
-    +verify(root: RootJson, meta: TufSet, files) Result~Verdict, Event~
+    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded は検証済みの置き場（target、委任、release の最低限の版、Verdict）
+    +wanted(trusted_root: Bytes, set: TufSet) [String]  %% まだ無いメタデータの名前
   }
   class TufSet {
-    +Bytes timestamp
-    +Bytes snapshot
-    +Bytes targets
-    +Bytes reference  %% 委任 reference.json
-    +Bytes release  %% 委任 release.json
+    +Map~String, Bytes~ files  %% 名前（N.root.json、timestamp.json、snapshot.json、targets.json、reference.json、release.json）→ 中身
   }
   class Verdict {
     +bool timestamp_expired  %% 切れていれば取得の失敗として扱う
     +u32 bundle_version
     +Rfc3339 reference_expiry  %% 120日。切れは印だけ
+    +bool reference_expired
   }
   class Store {
+    +open(data_dir, bundled: Option~Path~, schema) Store
     +current() RefBundle
     +pinned(version) RefBundle
     +corrections_since(version) [Correction]
     +minimum_version() SemVer
     +bundled_version() u32  %% P-8 の同梱の包み
+    +reference_expiry() Option~Rfc3339~
+    +set_stale_check(date: Option~Date~)
   }
   class Consent {
     +consent(state: ConsentState)
     +consent_state() ConsentState
     +terms_current() Terms
     +terms_changed_since(version) Option~Change~
+    +is_consented() bool
   }
   class ConsentState {
     +Option~String~ version
     +Option~Rfc3339~ at
     +bool declined
+    +Option~String~ language
   }
   class BundleSource {
     <<trait>>
@@ -100,10 +109,12 @@ classDiagram
   }
   class BundleSigner {
     <<trait>>
-    +sign(bytes) (Sig, Attestation)
+    +public_key() SignerKey  %% Ed25519 の生の鍵、または ECDSA P-256 の PEM
+    +sign(bytes) Bytes
+    +attestation_pem() Option~String~
   }
   class Writer {
-    +write_bundle(files, version, expiry, signer: BundleSigner) BundleOut  %% app-operator が使う
+    +write_bundle(out_dir, files, budgets, version, issued_at, expiry_days, corrections, signer: BundleSigner, role_version) BundleOut  %% app-operator が使う
     +diff_bundle(old: RefBundle, new: RefBundle) Diff  %% 前の版との違い（M-01）
     +iana_bootstrap_diff(fetched, current) Diff
     +budget_check(bundle) [Warning]  %% 各ファイルの予算と合計16MB の80%
@@ -147,10 +158,10 @@ classDiagram
 |記録|形|欄|由来|
 |---|---|---|---|
 |`reference/<版>/index.json`（`nrsd.reference/1`）|JSON|`schema`、`version`、`issued_at`、`files[]`（`FileEntry`）、`corrections[]`（`Correction`）|第8章 3.4|
-|`reference/<版>/` の各ファイル（`nrsd.ref.<名前>/1`）|JSON（zstd で取得、展開して置く）・Markdown|`platforms`（1行：`id`、`name`（3言語）、`hosts[]`、`paths[]`、`profile_limit`、`c2pa_survives`、`windows{copyright, portrait}`（`url`、`method`、`jp_art22`、`notes`）、`sources`、`checked_at`。第7章 2.1）、`laws`（第7章 4）、`deadlines`・`holidays`（第7章 6.3）、`tsa`（`id`、`name`、`url`、`roots`（PEM）、`kind`（`free`・`paid`）、`auth`（`none`・`basic`）、`order`。第3章 4）、`relays`（`url`、`region`、`operator`）、`notices`（番号、日付、種類、3言語の題と本文、期限）、`terms`（版、効力の日）、`minimum_version`（`app`、`reason`、`date`）、`clearurls`、`rdap-bootstrap/`、`vex`（CSAF 2.0）、`templates/<種類>.<言語>.md`（第7章 3.3）、`texts/`（第5章 3.7）|第8章 3.4、第7章 2.1・3.3・4・6.3、第9章 4.2、第11章 5.3|
-|`reference/latest.json`|JSON|`version`、`index_sha256`（信頼の根拠にしない）|第8章 3.4|
-|`tuf/`（取得した TUF のメタデータの写し：`root.json` の版の連なり、`timestamp`・`snapshot`・`targets`・`reference`・`release`）|JSON|TUF の仕様 1.0 の形|第9章 4.3|
-|`consent.json`（`nrsd.consent/1`）|JSON|`ConsentState` の3欄|第12章 3.1|
+|`reference/<版>/` の各ファイル（`nrsd.ref.<名前>/1`）|JSON（zstd で取得。`<path>.zst` の原本を残し、展開した物を隣に置く）・Markdown|`platforms`（1行：`id`、`name`（3言語）、`hosts[]`、`paths[]`、`profile_limit`、`c2pa_survives`、`windows{copyright, portrait}`（`url`、`method`、`jp_art22`、`notes`）、`sources`、`checked_at`。第7章 2.1）、`laws`（第7章 4）、`deadlines`・`holidays`（第7章 6.3）、`tsa`（`id`、`name`、`url`、`roots`（PEM）、`kind`（`free`・`paid`）、`auth`（`none`・`basic`）、`order`。第3章 4）、`relays`（`url`、`region`、`operator`）、`notices`（番号、日付、種類、3言語の題と本文、期限）、`terms`（版、効力の日）、`minimum_version`（`app`、`reason`、`date`）、`clearurls`、`rdap-bootstrap/`、`vex`（CSAF 2.0）、`templates/<種類>.<言語>.md`（第7章 3.3）、`texts/`（第5章 3.7）|第8章 3.4、第7章 2.1・3.3・4・6.3、第9章 4.2、第11章 5.3|
+|`reference/latest.json`|JSON|`version`、`index_sha256`（信頼の根拠にしない）、`stale_check`（同期・ファイルから届いた日。無ければ空）、`reference_expiry`|第8章 3.4|
+|`tuf/`（取得した TUF のメタデータの写し：`root.json` の版の連なり（信頼の起点も `N.root.json` の名前で）、`timestamp`・`snapshot`・`targets`・`reference`・`release`）|JSON|TUF の仕様 1.0 の形|第9章 4.3|
+|`consent.json`（`nrsd.consent/1`）|JSON|`ConsentState` の4欄（`language` を含む）|第12章 3.1|
 |同梱の包み（P-8）|`reference/` の初版と `root.json` の初版|同上|第8章 3.4|
 - `Store::minimum_version` は参照情報の `minimum-version.json` と更新の案内の TUF（委任 `release` の targets の custom）の両方を読み、大きい方を返す（第9章 4.2。同意せず参照情報を取らない利用者にも届く）。
 - `Writer::write_bundle` は各ファイル（zstd）、`index.json`、`latest.json`、委任 `reference` の `targets.json`（`BundleSigner` で署名）を作る。`snapshot.json`・`timestamp.json` は CI の `tuf-online` が署名し直す（第11章 DD-11-13。P-10）。
