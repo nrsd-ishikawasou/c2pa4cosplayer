@@ -28,7 +28,7 @@ classDiagram
     +Event reason
   }
   class Validator {
-    +validate_input(input, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% 判定为core-common的Platforms::detect
+    +validate_input(input, normalizer: UrlNormalizer, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% 判定为core-common的Platforms::detect
     +skeleton(name) String
     +restriction_level(name) Level
   }
@@ -48,7 +48,7 @@ classDiagram
     +current() Identity
     +create(n: Normalized) Identity
     +update_profile(n: Normalized) Identity
-    +rotate_root(reason: RotateReason) HistoryRow
+    +rotate_root(reason: RotateReason) Identity
     +history() [Change]
     +expiry_status() ExpiryStatus  %% 从epoch.json（首次获得可信时间戳之日，没有则为创建日）起19年・20年
     +set_epoch(first_timestamp: Date)  %% 仅首次。extend_root（notAfter延至40年后）→ 签名用证书也以同一密钥重新制作 → 履历中记cert行（第2章 3.1）
@@ -69,7 +69,7 @@ classDiagram
   class PastRoots {
     +is_own_root(cert) Option~Period~
     +past_roots() [PastRoot]
-    +add_past_root(cert, period, reason, provenance: Provenance)
+    +add_past_root(p: PastRoot)
   }
   class PastRoot {
     +Cert cert
@@ -82,7 +82,8 @@ classDiagram
   class Keystore {
     +status() KeystoreStatus
     +unlock(passphrase)
-    +with_signing_key(reason, f)
+    +with_signing_key(f)
+    +with_root_key(f)
     +begin_batch()
     +end_batch()
     +export_keys() Secret~Pkcs8~
@@ -95,12 +96,13 @@ classDiagram
     +wipe_keys()
   }
   class OsAuth {
-    +os_user_verify(reason) bool  %% LAContext.evaluatePolicy / IUserConsentVerifierInterop / polkit。可在设置（G-20）中关闭。OS不支持则为真。自动处理不调用（第2章 7.4）
+    +os_user_verify(enabled, reason) AuthOutcome  %% LAContext.evaluatePolicy / IUserConsentVerifierInterop / polkit。可在设置（G-20）中关闭。OS不支持则为真。自动处理不调用（第2章 7.4）
+    +verify_with_password(password) AuthOutcome  %% polkit不可用时的PAM
   }
   class Grants {
-    +create_grant(to: NoticeCode, scope, term, text) Document  %% 期限默认90天，文字至多500字
+    +create_grant(to: Counterparty, scope, term, text, renews) Document  %% 期限默认90天，文字至多500字
     +create_revoke(target_id) Document
-    +co_rights_draft(...) Document
+    +co_rights_draft(other: Party, scope, term, text) Document
     +co_rights_countersign(doc) Document
     +import(bytes) ImportResult  %% 第2章 5.4的5项确认。结果与日期时间记入approvals/<终端>.jsonl
     +list() [Document]
@@ -113,8 +115,11 @@ classDiagram
   class Document {
     +Kind kind
     +Uuid id
-    +Issuer issuer
+    +Party issuer
+    +Option~Party~ co_party
     +Option~Counterparty~ counterparty
+    +Option~Uuid~ target_id
+    +Option~Date~ effective_date
     +Option~Scope~ scope
     +Option~Term~ term
     +String text
@@ -139,7 +144,6 @@ classDiagram
   Grants --> ImportResult
   Grants ..> PastRoots
   Grants ..> NoticeCodeCalc
-  Keystore ..> OsAuth
 ```
 
 ## 桥（本区块所有的操作）
@@ -157,7 +161,7 @@ classDiagram
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign・case・P-6（同一计算）|第2章 4.1、DD-2-9|
 |B-090|`Keystore`（状态、解锁、终端密钥、秘密项目、清除）|app-client・sync|第2章 7.5、8|
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（终端链接时经线路交付）|第2章 7.1、第8章 5.4|
-|B-092|`OsAuth::os_user_verify`|backup・sync・app-client|第2章 7.4|
+|B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
 |B-093|`Validator::skeleton`、`restriction_level`|sign|第2章 2.3、4.1|
 
 ## 算法
@@ -167,6 +171,7 @@ classDiagram
 |记录|形式|栏|由来|
 |---|---|---|---|
 |`identity/draft.json`（`nrsd.identity_draft/1`）|JSON|`Input`的3栏|第2章 2.1|
+|`identity/profile.json`（`nrsd.identity_profile/1`）|JSON|`handle`、`role`、`accounts`（规范化的URL）、`signing_serial`|第2章 2.1、第8章 2.1|
 |`identity/`的证书|PEM/DER|个人根证书与签名用证书（3.5的列）。密钥在OS的密钥存储|第2章 3、7.5|
 |`identity/epoch.json`（`nrsd.epoch/1`）|JSON|`first_timestamp_date`、`root_created_at`|第2章 3.4|
 |`identity/history/<终端编号>.jsonl`＋`.sig`（`nrsd.history/1`。链）|JSON Lines|第2章 6的5栏。`root`行持有新根证书的证书・理由・日期时间，以旧密钥签名|第2章 6、3.6|

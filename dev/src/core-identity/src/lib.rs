@@ -1,0 +1,25 @@
+//! core-identity（業務）。dev/docs/jp/ブロック/core-identity.md の外側。下は core-common と core-store。
+
+pub mod certs;
+pub mod draft;
+pub mod grants;
+pub mod identity;
+pub mod keystore;
+pub mod osauth;
+pub mod signer;
+pub mod validator;
+
+use core_common::error::{Category, Event};
+
+pub(crate) fn aut(n: u16) -> Event {
+    Event::new(Category::AUT, n)
+}
+
+/// 鍵保管の項目の名前（第2章 7.5）。
+pub const KEYSTORE_SERVICE: &str = "jp.nrsd.c2pa4cosplayer";
+pub const ITEM_ROOT_KEY: &str = "root-key";
+pub const ITEM_SIGNING_KEY: &str = "signing-key";
+pub const ITEM_DEVICE_KEY: &str = "device-key";
+
+#[cfg(test)]
+mod tests;

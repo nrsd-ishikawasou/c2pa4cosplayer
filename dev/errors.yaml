@@ -353,3 +353,120 @@ entries:
     effect: 一時のファイルは呼ぶ側が消す
     message_key: err.IMG-007
     test: core_image::tests::encode::png_tiff_webp_keep_icc
+  - number: INP-010
+    kind: normal
+    category: INP
+    condition: ハンドルネームが第2章 2.3 の規則に合わない（長さ、禁じる文字、文字の体系の混在）
+    detection: NFC と前後の空白の除去の後に字数・字・UTS #39 の restriction level を見る
+    handling: 理由を欄の下に示し、先へ進めない
+    effect: なし
+    message_key: err.INP-010
+    test: core_identity::tests::validator::handle_rules_follow_2_3
+  - number: INP-011
+    kind: normal
+    category: INP
+    condition: 告知先アカウントが https でない・500文字超・10個超・URL として解けない
+    detection: 接頭と長さと数を見て、正規化を通す
+    handling: 理由を欄の下に示す。主な投稿先は例を示す
+    effect: なし
+    message_key: err.INP-011
+    test: core_identity::tests::validator::accounts_require_https_and_dedupe_and_detect_platform
+  - number: AUT-001
+    kind: normal
+    category: AUT
+    condition: 鍵保管に書けない（初回）
+    detection: 鍵保管の書き込みの戻り値
+    handling: 理由を示し、先へ進めない（第2章 8）
+    effect: なし
+    message_key: err.AUT-001
+    test: （未。OS の鍵保管が書き込みを拒む状態を試験の中に作れない。合言葉のファイルの解除前の書き込みは core_identity::tests::keystore_tests::file_store_uses_age_and_rejects_wrong_passphrase で AUT-004）
+  - number: AUT-002
+    kind: normal
+    category: AUT
+    condition: 鍵保管から読めない（OS が拒否した、鍵がない）
+    detection: 鍵保管の読み取りの戻り値
+    handling: 署名を始めず理由を示し、控えからの戻しを案内する（第2章 7.6、8）
+    effect: なし
+    message_key: err.AUT-002
+    test: core_identity::tests::keystore_tests::memory_store_keys_batch_and_wipe
+  - number: AUT-003
+    kind: normal
+    category: AUT
+    condition: OS の本人の確かめに通らない、または利用者が断った
+    detection: polkit の結果、PAM の結果
+    handling: その操作を始めない
+    effect: なし
+    message_key: err.AUT-003
+    test: core_identity::tests::osauth_tests::wrong_password_is_not_verified
+  - number: AUT-004
+    kind: normal
+    category: AUT
+    condition: 鍵のファイルの合言葉が違う、または解除していない（Secret Service の無い Linux）
+    detection: age の復号の失敗、解除の状態
+    handling: 合言葉を求め直す
+    effect: なし
+    message_key: err.AUT-004
+    test: core_identity::tests::keystore_tests::file_store_uses_age_and_rejects_wrong_passphrase
+  - number: AUT-005
+    kind: normal
+    category: AUT
+    condition: 書類の形式が合わない（schema、文の長さ、日付の形）
+    detection: JSON Schema と各項目の確かめ
+    handling: 取り込まない（第2章 5.4）
+    effect: なし
+    message_key: err.AUT-005
+    test: core_identity::tests::grants_tests::grant_round_trip_import_checks_and_active_for
+  - number: AUT-006
+    kind: normal
+    category: AUT
+    condition: 書類の記録の電子署名が本文と合わない、または証明書の連なりが不正
+    detection: JWS の検証と連なりの確かめ
+    handling: 取り込まない
+    effect: なし
+    message_key: err.AUT-006
+    test: core_identity::tests::grants_tests::grant_round_trip_import_checks_and_active_for
+  - number: AUT-007
+    kind: normal
+    category: AUT
+    condition: 書類の個人のルートから計算した告知コードと書かれた告知コードが合わない
+    detection: 第2章 2.4 の計算との比較
+    handling: 取り込まない
+    effect: なし
+    message_key: err.AUT-007
+    test: core_identity::tests::identity_tests::create_gives_identity_with_notice_code_and_clears_draft
+  - number: AUT-008
+    kind: normal
+    category: AUT
+    condition: 書類の相手が自分（今か過去の告知コード）でない
+    detection: 相手の告知コードと自分の告知コードの比較
+    handling: 「あなた宛てではない」と示して取り込まない
+    effect: なし
+    message_key: err.AUT-008
+    test: core_identity::tests::grants_tests::co_rights_needs_both_signatures
+  - number: AUT-009
+    kind: normal
+    category: AUT
+    condition: 書類の期限の外
+    detection: 開始日と終了日と今日の暦の日
+    handling: 取り込むが「期限の外」の印を付ける
+    effect: なし
+    message_key: err.AUT-009
+    test: core_identity::tests::grants_tests::grant_round_trip_import_checks_and_active_for
+  - number: AUT-010
+    kind: normal
+    category: AUT
+    condition: 個人のルートの起点から20年が過ぎた
+    detection: epoch.json の起点と今日
+    handling: C2PA署名を止め、作り直しを示す（第2章 8）
+    effect: なし
+    message_key: err.AUT-010
+    test: core_identity::tests::identity_tests::expiry_follows_epoch_and_set_epoch_extends_root
+  - number: AUT-011
+    kind: normal
+    category: AUT
+    condition: 個人のルートの起点から19年が過ぎた
+    detection: 同上
+    handling: 1年の内に作り直すよう案内する（書き出しは止めない）
+    effect: なし
+    message_key: err.AUT-011
+    test: core_identity::tests::identity_tests::expiry_follows_epoch_and_set_epoch_extends_root

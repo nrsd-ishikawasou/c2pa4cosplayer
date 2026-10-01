@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.epoch/1",
+  "title": "identity/epoch.json（第2章 3.4 の起点）",
+  "type": "object",
+  "required": ["schema", "root_created_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.epoch/1" },
+    "first_timestamp_date": { "type": ["string", "null"], "format": "date" },
+    "root_created_at": { "type": "string", "format": "date-time" }
+  }
+}

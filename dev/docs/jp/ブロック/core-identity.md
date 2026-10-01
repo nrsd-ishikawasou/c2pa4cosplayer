@@ -28,7 +28,7 @@ classDiagram
     +Event reason
   }
   class Validator {
-    +validate_input(input, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% 判定は core-common の Platforms::detect
+    +validate_input(input, normalizer: UrlNormalizer, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% 判定は core-common の Platforms::detect
     +skeleton(name) String
     +restriction_level(name) Level
   }
@@ -48,7 +48,7 @@ classDiagram
     +current() Identity
     +create(n: Normalized) Identity
     +update_profile(n: Normalized) Identity
-    +rotate_root(reason: RotateReason) HistoryRow
+    +rotate_root(reason: RotateReason) Identity
     +history() [Change]
     +expiry_status() ExpiryStatus  %% epoch.json（初めて時刻証明を得た日、無ければ作った日）から19年・20年
     +set_epoch(first_timestamp: Date)  %% 初回だけ。extend_root（notAfter を40年後に）→ 署名用の証明書も同じ鍵で作り直す → 履歴に cert の行（第2章 3.1）
@@ -69,7 +69,7 @@ classDiagram
   class PastRoots {
     +is_own_root(cert) Option~Period~
     +past_roots() [PastRoot]
-    +add_past_root(cert, period, reason, provenance: Provenance)
+    +add_past_root(p: PastRoot)
   }
   class PastRoot {
     +Cert cert
@@ -82,7 +82,8 @@ classDiagram
   class Keystore {
     +status() KeystoreStatus
     +unlock(passphrase)
-    +with_signing_key(reason, f)
+    +with_signing_key(f)
+    +with_root_key(f)
     +begin_batch()
     +end_batch()
     +export_keys() Secret~Pkcs8~
@@ -95,12 +96,13 @@ classDiagram
     +wipe_keys()
   }
   class OsAuth {
-    +os_user_verify(reason) bool  %% LAContext.evaluatePolicy / IUserConsentVerifierInterop / polkit。設定（G-20）で切れる。OS が対応しなければ真。自動の処理は呼ばない（第2章 7.4）
+    +os_user_verify(enabled, reason) AuthOutcome  %% LAContext.evaluatePolicy / IUserConsentVerifierInterop / polkit。設定（G-20）で切れる。OS が対応しなければ真。自動の処理は呼ばない（第2章 7.4）
+    +verify_with_password(password) AuthOutcome  %% polkit が使えない時の PAM
   }
   class Grants {
-    +create_grant(to: NoticeCode, scope, term, text) Document  %% 期限の既定90日、文は500文字まで
+    +create_grant(to: Counterparty, scope, term, text, renews) Document  %% 期限の既定90日、文は500文字まで
     +create_revoke(target_id) Document
-    +co_rights_draft(...) Document
+    +co_rights_draft(other: Party, scope, term, text) Document
     +co_rights_countersign(doc) Document
     +import(bytes) ImportResult  %% 第2章 5.4 の5つの確かめ。結果と日時を approvals/<端末>.jsonl に
     +list() [Document]
@@ -113,8 +115,11 @@ classDiagram
   class Document {
     +Kind kind
     +Uuid id
-    +Issuer issuer
+    +Party issuer
+    +Option~Party~ co_party
     +Option~Counterparty~ counterparty
+    +Option~Uuid~ target_id
+    +Option~Date~ effective_date
     +Option~Scope~ scope
     +Option~Term~ term
     +String text
@@ -139,7 +144,6 @@ classDiagram
   Grants --> ImportResult
   Grants ..> PastRoots
   Grants ..> NoticeCodeCalc
-  Keystore ..> OsAuth
 ```
 
 ## 橋（このブロックが所有する操作）
@@ -157,7 +161,7 @@ classDiagram
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign・case・P-6（同じ計算）|第2章 4.1、DD-2-9|
 |B-090|`Keystore`（状態、解除、端末の鍵、秘密の項目、消去）|app-client・sync|第2章 7.5、8|
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（端末のリンクで線上で渡す）|第2章 7.1、第8章 5.4|
-|B-092|`OsAuth::os_user_verify`|backup・sync・app-client|第2章 7.4|
+|B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
 |B-093|`Validator::skeleton`、`restriction_level`|sign|第2章 2.3、4.1|
 
 ## 算法
@@ -167,6 +171,7 @@ classDiagram
 |記録|形|欄|由来|
 |---|---|---|---|
 |`identity/draft.json`（`nrsd.identity_draft/1`）|JSON|`Input` の3欄|第2章 2.1|
+|`identity/profile.json`（`nrsd.identity_profile/1`）|JSON|`handle`、`role`、`accounts`（正規化した URL）、`signing_serial`|第2章 2.1、第8章 2.1|
 |`identity/` の証明書|PEM/DER|個人のルートと署名用の証明書（3.5 の列）。鍵は OS の鍵保管|第2章 3、7.5|
 |`identity/epoch.json`（`nrsd.epoch/1`）|JSON|`first_timestamp_date`、`root_created_at`|第2章 3.4|
 |`identity/history/<端末の番号>.jsonl`＋`.sig`（`nrsd.history/1`。連鎖）|JSON Lines|第2章 6 の5欄。`root` の行は新しいルートの証明書・理由・日時を持ち、古い鍵で署名|第2章 6、3.6|

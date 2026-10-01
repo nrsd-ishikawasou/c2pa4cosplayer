@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core-common", "core-store", "core-net", "core-hash", "core-image"]
+members = ["core-common", "core-store", "core-net", "core-hash", "core-image", "core-identity"]
 
 [workspace.package]
 edition = "2021"

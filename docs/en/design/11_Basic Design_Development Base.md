@@ -94,8 +94,10 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |harfrust|0.13.3|MIT|Text shaping (including vertical)|Chapter 4, 3 “Text Layers”|
 |skrifa|0.47.0|MIT OR Apache-2.0|Glyph outlines, color glyphs|Chapter 4, 3 “Text Layers”|
 |tiny-skia|0.12.0|BSD-3-Clause|Fill, outline, transformation|Chapter 4, 3.5 “Drawing”|
-|keyring|4.2.0 (windows-native-keyring-store 1.1.0 on Windows)|MIT OR Apache-2.0|OS keystore|Chapter 2, 7.5 “Storage method per OS”|
+|keyring|4.2.0 (windows-native-keyring-store 1.1.0 on Windows)|MIT OR Apache-2.0|OS keystore. On Windows the item is created with keyring-core's `new_with_modifiers` with `persistence=Local`, and an existing item that is not `Local` is recreated (2026-10-03)|Chapter 2, 7.5 “Storage method per OS”|
 |p256, sha2|Latest stable|MIT OR Apache-2.0|ECDSA P-256, SHA-256|Chapter 2, Chapter 3|
+|ed25519-dalek, sha1|Latest stable|BSD-3-Clause, MIT OR Apache-2.0|Device key (Ed25519; the source of the device number), SHA-1 for the SKI (Chapter 2, 3.5)|Chapter 2; Chapter 8, 2.1|
+|libloading|Latest stable|ISC|Loads Linux PAM (libpam.so.0) at run time (Chapter 2, 7.4)|Chapter 2|
 |rcgen|Latest stable|MIT OR Apache-2.0|Creating certificates|Chapter 2, 3 “Certificates”|
 |age|0.12.1|MIT OR Apache-2.0|Encrypting backup files (passphrase, scrypt), key storage on Linux without Secret Service|Chapter 8, 5 “Backup Files”, Chapter 2, 7.5 “Storage method per OS”|
 |zeroize|Latest stable|MIT OR Apache-2.0|Erasing keys from memory after use|Chapter 2, 7.6 “Handling during use”|
@@ -132,7 +134,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |rustls-platform-verifier|Latest stable|MIT OR Apache-2.0|Delegating the TLS trust anchors to the OS verifier (Chapter 1, 4.2)|Chapter 1|
 |tokio|Latest stable|MIT|Asynchronous foundation (needed by reqwest, iroh, and Tauri; the core components also have synchronous entry points)|Chapter 1, 4.2, 10.5|
 |windows (Microsoft's crate)|Latest stable|MIT OR Apache-2.0|Detecting network return and metered connections (INetworkListManager, GetConnectionCost), OS user verification (IUserConsentVerifierInterop), replacement (MoveFileExW) (Chapter 1, 4.2, 10.2, Chapter 2, 7.4)|Chapter 1, Chapter 2|
-|zbus|Latest stable|MIT|NetworkManager's D-Bus on Linux (network return, metered connections; Chapter 1, 4.2)|Chapter 1|
+|zbus|Latest stable|MIT|D-Bus on Linux: NetworkManager (network return, metered connections; Chapter 1, 4.2), polkit (user verification; Chapter 2, 7.4)|Chapter 1, Chapter 2|
 |objc2 (macOS)|Latest stable|MIT|Calling NWPathMonitor of Network.framework (Chapter 1, 4.2). Whether a dedicated wrapper crate exists is [to be confirmed]|Chapter 1|
 |fs4|Latest stable|MIT OR Apache-2.0|Obtaining free space (Chapter 8, 6.1 “Guide to device capacity”, Chapter 9, 4.4). The in-use mark of a folder is taken with Rust's standard `File::try_lock`, and fd-lock is not used (2026-10-02)|Chapter 8|
 |sysinfo|Latest stable|MIT|Obtaining the number of logical cores and free memory (Chapter 4, 14.4 “Large images and concurrent processing”; added on 2026-10-02)|Chapter 4|
@@ -262,7 +264,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |core-net|Common communication (timeouts, size limits, redirect limits; Chapter 1, 4.2 “Communication with the outside”), the order of sources, HTTP for RFC 3161, DNS queries (with raw responses), detection of line recovery and metered connections, the queue for background jobs (Chapter 1, 10.5)|reqwest (rustls), rustls-platform-verifier, hickory-resolver, windows (INetworkListManager, GetConnectionCost), the objc2 Network framework (NWPathMonitor; the wrapper crate is unverified), zbus (NetworkManager's D-Bus)|
 |core-hash|SHA-256, PDQ, ISCC|sha2, pdq-rs, iscc-lib|
 |core-image|Reading and writing images, orientation normalization, resizing, color conversion, encoding, removing shooting information, rights statements in XMP and EXIF, reduced images, display ICC on Linux|image, fast_image_resize, moxcms, jpeg-encoder, img-parts, tiff, quick-xml, wayland-client, x11rb|
-|core-identity|Input validation (UTS #39), keys, the personal root and signing certificate, notice code, keystore and OS user verification, past personal roots, authorizations, revocations, and joint-rights documents|rcgen, keyring, p256, sha2, age, zeroize, unicode-security, objc2-local-authentication, windows|
+|core-identity|Input validation (UTS #39), keys, the personal root and signing certificate, notice code, keystore and OS user verification, past personal roots, authorizations, revocations, and joint-rights documents|rcgen, keyring (keyring-core), p256, sha2, sha1, ed25519-dalek, age, zeroize, unicode-security, unicode-normalization, x509-cert, zbus (polkit), libloading (PAM), objc2-local-authentication, windows|
 |core-mark|Embedding and reading watermarks, loading and sharing the ONNX runtime (only the model in use is loaded, managed under a memory limit; 2026-09-30, NRSD's requirement)|trustmark, ort|
 |core-render|Fonts, text shaping (including vertical), drawing, shadow blur, placement, compositing, PDF/A generation|harfrust, skrifa, tiny-skia, krilla|
 |core-rights|Permitted Scope, Enclosed Documents (TXT, ODRL), corrected versions, sample Notice texts, rights statement texts (Chapter 5)|serde_json|

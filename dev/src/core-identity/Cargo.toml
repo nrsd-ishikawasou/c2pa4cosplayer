@@ -1,0 +1,39 @@
+[package]
+name = "core-identity"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_identity"
+
+# 第11章 7.1 の core-identity の行。端末の鍵は ed25519-dalek（段1設計 5）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+rcgen = "0.14"
+keyring = "4.2"
+keyring-core = "1"
+age = "0.12"
+unicode-security = "0.1"
+unicode-normalization = "0.1"
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+ed25519-dalek = "2"
+sha1 = "0.11"
+sha2 = "0.11"
+zeroize = "1"
+x509-cert = "0.3"
+der = { version = "0.8", features = ["alloc"] }
+base64 = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+uuid = { version = "1", features = ["v7"] }
+getrandom = "0.4"
+tracing = "0.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+libloading = "0.8"
+libc = "0.2"

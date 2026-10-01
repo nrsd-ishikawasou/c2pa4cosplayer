@@ -1,0 +1,565 @@
+//! B-088：承認書・取り消し書・共同の権利の書面（第2章 5.1〜5.4）。
+
+use std::path::PathBuf;
+
+use core_common::error::Event;
+use core_common::ids::NoticeCode;
+use core_store::jws::CertDer;
+use serde_json::{json, Value};
+use time::format_description::well_known::{Iso8601, Rfc3339};
+use time::{Date, Duration, OffsetDateTime};
+use unicode_normalization::UnicodeNormalization;
+
+use crate::aut;
+use crate::identity::IdentityStore;
+use crate::validator::Role;
+
+pub const SCHEMA_GRANT: &str = "nrsd.grant/1";
+pub const SCHEMA_APPROVAL: &str = "nrsd.approval/1";
+pub const DEFAULT_TERM_DAYS: i64 = 90;
+pub const RENEW_BEFORE_DAYS: i64 = 30;
+pub const TEXT_MAX_CHARS: usize = 500;
+pub const FILE_EXT: &str = "nrsdgrant";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Grant,
+    Revoke,
+    CoRights,
+}
+
+/// 発行者（共同の権利の書面は2人）。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Party {
+    pub handle: String,
+    /// DER の base64。
+    pub signing_cert: String,
+    pub root_cert: String,
+    pub notice_code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Counterparty {
+    pub handle: String,
+    pub notice_code: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Scope {
+    pub all: bool,
+    #[serde(default)]
+    pub shoots: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<Term>,
+}
+
+/// `YYYY-MM-DD`、両端を含む暦の日。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Term {
+    pub start: String,
+    pub end: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Document {
+    pub schema: String,
+    pub kind: Kind,
+    pub id: String,
+    pub issuer: Party,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub co_party: Option<Party>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counterparty: Option<Counterparty>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term: Option<Term>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_date: Option<String>,
+    pub text: String,
+    pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<String>,
+    #[serde(default)]
+    pub signatures: Vec<Value>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ImportResult {
+    Imported(Document),
+    /// あなた宛てではない（AUT-008）。
+    NotForMe,
+    /// 形式・署名・告知コード（AUT-005〜007）。
+    Invalid(Event),
+    /// 取り込んだが期限の外（AUT-009）。
+    OutOfTerm(Document),
+    /// 漏れの疑いの印のある古いコード宛て（利用者が確かめる）。
+    SuspectedLeakCode(Document),
+}
+
+fn b64(b: &[u8]) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(b)
+}
+fn unb64(s: &str) -> Result<Vec<u8>, Event> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(s)
+        .map_err(|_| aut(5))
+}
+fn date(s: &str) -> Result<Date, Event> {
+    Date::parse(s, &Iso8601::DATE).map_err(|_| aut(5))
+}
+fn fmt_date(d: Date) -> String {
+    d.format(&Iso8601::DATE).unwrap()
+}
+/// 撮影の名前の比べ方（第2章 5.3）：NFC、前後の空白、大文字小文字を区別しない。
+pub fn shoot_key(s: &str) -> String {
+    s.nfc().collect::<String>().trim().to_lowercase()
+}
+
+pub struct Grants<'a> {
+    store: &'a IdentityStore,
+}
+
+impl<'a> Grants<'a> {
+    pub fn new(store: &'a IdentityStore) -> Grants<'a> {
+        Grants { store }
+    }
+    fn docs_dir(&self) -> PathBuf {
+        self.store
+            .chain()
+            .paths()
+            .data_dir()
+            .join("approvals")
+            .join("docs")
+    }
+    fn approvals_stream(&self) -> Result<String, Event> {
+        Ok(format!(
+            "approvals/{}",
+            self.store.signer().keystore.device_id()?.display()
+        ))
+    }
+    fn me(&self) -> Result<Party, Event> {
+        let id = self.store.current().ok_or_else(|| aut(2))?;
+        Ok(Party {
+            handle: id.handle,
+            signing_cert: b64(&id.signing_cert),
+            root_cert: b64(&id.root_cert),
+            notice_code: id.notice_code.display(),
+            role: Some(id.role),
+        })
+    }
+    fn now(&self) -> OffsetDateTime {
+        OffsetDateTime::now_utc().replace_nanosecond(0).unwrap()
+    }
+    fn sign(&self, mut doc: Document) -> Result<Document, Event> {
+        let v = serde_json::to_value(&doc).map_err(|_| aut(5))?;
+        let signed = self.store.chain().sign_embedded(v)?;
+        doc.signatures = signed
+            .get("signatures")
+            .and_then(|s| s.as_array())
+            .cloned()
+            .unwrap_or_default();
+        Ok(doc)
+    }
+    fn validate(&self, doc: &Document) -> Result<(), Event> {
+        if doc.text.chars().count() > TEXT_MAX_CHARS {
+            return Err(aut(5));
+        }
+        let v = serde_json::to_value(doc).map_err(|_| aut(5))?;
+        self.store.chain().schema().validate(SCHEMA_GRANT, &v)
+    }
+    fn save(&self, doc: &Document) -> Result<PathBuf, Event> {
+        let d = self.docs_dir();
+        std::fs::create_dir_all(&d).map_err(|_| aut(1))?;
+        let p = d.join(format!("{}-{}.{FILE_EXT}", kind_name(doc.kind), doc.id));
+        core_common::atomic::replace_file(&p, &serde_json::to_vec_pretty(doc).map_err(|_| aut(1))?)
+            .map_err(|_| aut(1))?;
+        Ok(p)
+    }
+
+    /// 承認書（第2章 5.1、5.3）。期限の既定90日、文は500文字まで。
+    pub fn create_grant(
+        &self,
+        to: &Counterparty,
+        scope: Scope,
+        term: Option<Term>,
+        text: &str,
+        renews: Option<&str>,
+    ) -> Result<Document, Event> {
+        let today = self.now().date();
+        let term = term.unwrap_or(Term {
+            start: fmt_date(today),
+            end: fmt_date(today + Duration::days(DEFAULT_TERM_DAYS)),
+        });
+        date(&term.start)?;
+        date(&term.end)?;
+        let doc = Document {
+            schema: SCHEMA_GRANT.to_string(),
+            kind: Kind::Grant,
+            id: uuid::Uuid::now_v7().to_string(),
+            issuer: self.me()?,
+            co_party: None,
+            counterparty: Some(to.clone()),
+            target_id: None,
+            scope: Some(scope),
+            term: Some(term),
+            effective_date: None,
+            text: text.to_string(),
+            created_at: self.now().format(&Rfc3339).unwrap(),
+            renews: renews.map(str::to_string),
+            signatures: Vec::new(),
+        };
+        self.validate(&doc)?;
+        let doc = self.sign(doc)?;
+        self.save(&doc)?;
+        Ok(doc)
+    }
+
+    /// 取り消し書。対象は承認書か共同の権利の書面の `id`。
+    pub fn create_revoke(&self, target_id: &str, reason: &str) -> Result<Document, Event> {
+        let doc = Document {
+            schema: SCHEMA_GRANT.to_string(),
+            kind: Kind::Revoke,
+            id: uuid::Uuid::now_v7().to_string(),
+            issuer: self.me()?,
+            co_party: None,
+            counterparty: None,
+            target_id: Some(target_id.to_string()),
+            scope: None,
+            term: None,
+            effective_date: Some(fmt_date(self.now().date())),
+            text: reason.to_string(),
+            created_at: self.now().format(&Rfc3339).unwrap(),
+            renews: None,
+            signatures: Vec::new(),
+        };
+        self.validate(&doc)?;
+        let doc = self.sign(doc)?;
+        self.save(&doc)?;
+        Ok(doc)
+    }
+
+    /// 共同の権利の書面の下書き（一方が作って署名）。
+    pub fn co_rights_draft(
+        &self,
+        other: &Party,
+        scope: Scope,
+        term: Option<Term>,
+        text: &str,
+    ) -> Result<Document, Event> {
+        let doc = Document {
+            schema: SCHEMA_GRANT.to_string(),
+            kind: Kind::CoRights,
+            id: uuid::Uuid::now_v7().to_string(),
+            issuer: self.me()?,
+            co_party: Some(other.clone()),
+            counterparty: None,
+            target_id: None,
+            scope: Some(scope),
+            term,
+            effective_date: None,
+            text: text.to_string(),
+            created_at: self.now().format(&Rfc3339).unwrap(),
+            renews: None,
+            signatures: Vec::new(),
+        };
+        self.validate(&doc)?;
+        self.sign(doc)
+    }
+
+    /// 相手が中身を確かめて2つ目の署名を加える。下書きの2人目が自分（個人のルートと告知コード）でなければ AUT-008。本文は変えない（1つ目の署名が本文に掛かっている）。
+    pub fn co_rights_countersign(&self, doc: &Document) -> Result<Document, Event> {
+        let me = self.me()?;
+        let names_me = doc
+            .co_party
+            .as_ref()
+            .map(|p| p.notice_code == me.notice_code && p.root_cert == me.root_cert)
+            .unwrap_or(false);
+        if doc.kind != Kind::CoRights || !names_me {
+            return Err(aut(8));
+        }
+        self.verify_signatures(doc)?;
+        let signed = self.sign(doc.clone())?;
+        self.save(&signed)?;
+        Ok(signed)
+    }
+
+    fn verify_signatures(&self, doc: &Document) -> Result<(), Event> {
+        let v = serde_json::to_value(doc).map_err(|_| aut(5))?;
+        self.store
+            .chain()
+            .verify_embedded(&v)
+            .map(|_| ())
+            .map_err(|_| aut(6))
+    }
+
+    /// 第2章 5.4 の5つの確かめ。結果を `approvals/<端末>` に記録する。
+    pub fn import(&self, bytes: &[u8]) -> Result<ImportResult, Event> {
+        let v: Value = match serde_json::from_slice(bytes) {
+            Ok(v) => v,
+            Err(_) => return Ok(ImportResult::Invalid(aut(5))),
+        };
+        if self
+            .store
+            .chain()
+            .schema()
+            .validate(SCHEMA_GRANT, &v)
+            .is_err()
+        {
+            return Ok(ImportResult::Invalid(aut(5)));
+        }
+        let doc: Document = match serde_json::from_value(v.clone()) {
+            Ok(d) => d,
+            Err(_) => return Ok(ImportResult::Invalid(aut(5))),
+        };
+        if self.verify_signatures(&doc).is_err() {
+            return self
+                .record(&doc, "invalid_signature", false)
+                .map(|_| ImportResult::Invalid(aut(6)));
+        }
+        // 告知コード：発行者（と2人目）の個人のルートから計算して一致
+        for p in std::iter::once(&doc.issuer).chain(doc.co_party.iter()) {
+            let root = unb64(&p.root_cert)?;
+            let spki = core_store::jws::spki_der_of(&root).map_err(|_| aut(7))?;
+            if NoticeCode::from_spki_der(&spki).display() != p.notice_code {
+                return self
+                    .record(&doc, "notice_code_mismatch", false)
+                    .map(|_| ImportResult::Invalid(aut(7)));
+            }
+        }
+        // 相手
+        let mine = self.store.own_notice_codes();
+        let is_mine = |code: &str| {
+            mine.iter()
+                .find(|(c, _)| c.display() == code)
+                .map(|(_, leak)| *leak)
+        };
+        let leak_flag = match doc.kind {
+            Kind::Grant => match doc
+                .counterparty
+                .as_ref()
+                .and_then(|c| is_mine(&c.notice_code))
+            {
+                Some(l) => l,
+                None => {
+                    return self
+                        .record(&doc, "not_for_me", false)
+                        .map(|_| ImportResult::NotForMe)
+                }
+            },
+            Kind::Revoke => {
+                let target = doc.target_id.as_deref().and_then(|t| self.by_id(t));
+                match target {
+                    Some(t)
+                        if t.issuer.root_cert == doc.issuer.root_cert
+                            || t.co_party
+                                .as_ref()
+                                .map(|p| p.root_cert == doc.issuer.root_cert)
+                                .unwrap_or(false) =>
+                    {
+                        false
+                    }
+                    _ => {
+                        return self
+                            .record(&doc, "not_for_me", false)
+                            .map(|_| ImportResult::NotForMe)
+                    }
+                }
+            }
+            Kind::CoRights => {
+                let a = is_mine(&doc.issuer.notice_code);
+                let b = doc.co_party.as_ref().and_then(|p| is_mine(&p.notice_code));
+                match a.or(b) {
+                    Some(l) => l,
+                    None => {
+                        return self
+                            .record(&doc, "not_for_me", false)
+                            .map(|_| ImportResult::NotForMe)
+                    }
+                }
+            }
+        };
+        let out_of_term = doc
+            .term
+            .as_ref()
+            .map(|t| !self.in_term(t, self.now().date()))
+            .unwrap_or(false);
+        self.save(&doc)?;
+        self.record(&doc, "imported", out_of_term)?;
+        if leak_flag {
+            return Ok(ImportResult::SuspectedLeakCode(doc));
+        }
+        if out_of_term {
+            return Ok(ImportResult::OutOfTerm(doc));
+        }
+        Ok(ImportResult::Imported(doc))
+    }
+
+    fn record(&self, doc: &Document, result: &str, out_of_term: bool) -> Result<(), Event> {
+        let row = json!({
+            "schema": SCHEMA_APPROVAL,
+            "doc_id": doc.id,
+            "kind": doc.kind,
+            "imported_at": self.now().format(&Rfc3339).unwrap(),
+            "result": result,
+            "out_of_term": out_of_term,
+        });
+        self.store
+            .chain()
+            .append(&self.approvals_stream()?, row)
+            .map(|_| ())
+    }
+
+    fn in_term(&self, t: &Term, day: Date) -> bool {
+        match (date(&t.start), date(&t.end)) {
+            (Ok(s), Ok(e)) => s <= day && day <= e,
+            _ => false,
+        }
+    }
+
+    pub fn list(&self) -> Vec<Document> {
+        let Ok(rd) = std::fs::read_dir(self.docs_dir()) else {
+            return Vec::new();
+        };
+        let mut v: Vec<Document> = rd
+            .flatten()
+            .filter(|e| e.path().extension().map(|x| x == FILE_EXT).unwrap_or(false))
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .filter_map(|s| serde_json::from_str(&s).ok())
+            .collect();
+        v.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        v
+    }
+    pub fn by_id(&self, id: &str) -> Option<Document> {
+        self.list().into_iter().find(|d| d.id == id)
+    }
+    /// マニフェストに載せる承認書のハッシュ（ファイルの SHA-256）から引く。
+    pub fn by_hash(&self, sha256_hex: &str) -> Option<Document> {
+        let Ok(rd) = std::fs::read_dir(self.docs_dir()) else {
+            return None;
+        };
+        for e in rd.flatten() {
+            if let Ok(bytes) = std::fs::read(e.path()) {
+                let h: String = sha2::Sha256::digest(&bytes)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                if h == sha256_hex {
+                    return serde_json::from_slice(&bytes).ok();
+                }
+            }
+        }
+        None
+    }
+    pub fn is_revoked(&self, grant_id: &str) -> bool {
+        self.list()
+            .iter()
+            .any(|d| d.kind == Kind::Revoke && d.target_id.as_deref() == Some(grant_id))
+    }
+    /// 期限の30日前に入った承認書（自分が発行したもの）。
+    pub fn renewals_due(&self) -> Vec<Document> {
+        let today = self.now().date();
+        let me = self
+            .store
+            .current()
+            .map(|i| i.notice_code.display())
+            .unwrap_or_default();
+        self.list()
+            .into_iter()
+            .filter(|d| {
+                d.kind == Kind::Grant && d.issuer.notice_code == me && !self.is_revoked(&d.id)
+            })
+            .filter(|d| {
+                d.term
+                    .as_ref()
+                    .and_then(|t| date(&t.end).ok())
+                    .map(|end| end - Duration::days(RENEW_BEFORE_DAYS) <= today && today <= end)
+                    .unwrap_or(false)
+            })
+            .filter(|d| {
+                !self
+                    .list()
+                    .iter()
+                    .any(|n| n.renews.as_deref() == Some(&d.id))
+            })
+            .collect()
+    }
+    /// 30日前に `renews` つきの新しい承認書を自動で作る（第2章 5.1）。送るのは app-client。
+    pub fn auto_renew(&self) -> Result<Vec<Document>, Event> {
+        let mut out = Vec::new();
+        for d in self.renewals_due() {
+            let (Some(to), Some(scope), Some(term)) =
+                (d.counterparty.clone(), d.scope.clone(), d.term.clone())
+            else {
+                continue;
+            };
+            let old_end = date(&term.end)?;
+            let new_term = Term {
+                start: fmt_date(old_end + Duration::days(1)),
+                end: fmt_date(old_end + Duration::days(1 + DEFAULT_TERM_DAYS)),
+            };
+            out.push(self.create_grant(&to, scope, Some(new_term), &d.text, Some(&d.id))?);
+        }
+        Ok(out)
+    }
+    /// 発行者の個人のルート（SHA-256 の16進）・撮影の名前・撮影日に合う、取り消されていない承認書。
+    pub fn active_for(&self, issuer_root_sha256: &str, shoot: &str, day: Date) -> Vec<Document> {
+        let key = shoot_key(shoot);
+        self.list()
+            .into_iter()
+            .filter(|d| d.kind == Kind::Grant && !self.is_revoked(&d.id))
+            .filter(|d| {
+                unb64(&d.issuer.root_cert)
+                    .map(|r| {
+                        sha2::Sha256::digest(&r)
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<String>()
+                            == issuer_root_sha256
+                    })
+                    .unwrap_or(false)
+            })
+            .filter(|d| {
+                d.term
+                    .as_ref()
+                    .map(|t| self.in_term(t, day))
+                    .unwrap_or(false)
+            })
+            .filter(|d| {
+                let Some(s) = &d.scope else { return false };
+                if s.all {
+                    return true;
+                }
+                let shoot_ok = s.shoots.iter().any(|x| shoot_key(x) == key);
+                let period_ok = s
+                    .period
+                    .as_ref()
+                    .map(|p| self.in_term(p, day))
+                    .unwrap_or(true);
+                shoot_ok && period_ok
+            })
+            .collect()
+    }
+}
+
+use sha2::Digest as _;
+
+pub fn kind_name(k: Kind) -> &'static str {
+    match k {
+        Kind::Grant => "grant",
+        Kind::Revoke => "revoke",
+        Kind::CoRights => "co_rights",
+    }
+}
+
+/// 書類の発行者の証明書の DER（取り込みの後に素材として添える時）。
+pub fn party_certs(p: &Party) -> Result<(CertDer, CertDer), Event> {
+    Ok((unb64(&p.signing_cert)?, unb64(&p.root_cert)?))
+}

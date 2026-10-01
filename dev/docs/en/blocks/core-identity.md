@@ -28,7 +28,7 @@ classDiagram
     +Event reason
   }
   class Validator {
-    +validate_input(input, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% detection is core-common's Platforms::detect
+    +validate_input(input, normalizer: UrlNormalizer, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% detection is core-common's Platforms::detect
     +skeleton(name) String
     +restriction_level(name) Level
   }
@@ -48,7 +48,7 @@ classDiagram
     +current() Identity
     +create(n: Normalized) Identity
     +update_profile(n: Normalized) Identity
-    +rotate_root(reason: RotateReason) HistoryRow
+    +rotate_root(reason: RotateReason) Identity
     +history() [Change]
     +expiry_status() ExpiryStatus  %% 19 and 20 years from epoch.json (the day the first timestamp was obtained, or the creation day if none)
     +set_epoch(first_timestamp: Date)  %% first time only. extend_root (notAfter to 40 years later), then remake the signing certificate with the same key, then a cert row in the history (Chapter 2, 3.1)
@@ -69,7 +69,7 @@ classDiagram
   class PastRoots {
     +is_own_root(cert) Option~Period~
     +past_roots() [PastRoot]
-    +add_past_root(cert, period, reason, provenance: Provenance)
+    +add_past_root(p: PastRoot)
   }
   class PastRoot {
     +Cert cert
@@ -82,7 +82,8 @@ classDiagram
   class Keystore {
     +status() KeystoreStatus
     +unlock(passphrase)
-    +with_signing_key(reason, f)
+    +with_signing_key(f)
+    +with_root_key(f)
     +begin_batch()
     +end_batch()
     +export_keys() Secret~Pkcs8~
@@ -95,12 +96,13 @@ classDiagram
     +wipe_keys()
   }
   class OsAuth {
-    +os_user_verify(reason) bool  %% LAContext.evaluatePolicy / IUserConsentVerifierInterop / polkit. Can be turned off in settings (G-20). True if the OS does not support it. Automatic jobs do not call it (Chapter 2, 7.4)
+    +os_user_verify(enabled, reason) AuthOutcome  %% LAContext.evaluatePolicy / IUserConsentVerifierInterop / polkit. Can be turned off in settings (G-20). True if the OS does not support it. Automatic jobs do not call it (Chapter 2, 7.4)
+    +verify_with_password(password) AuthOutcome  %% PAM when polkit is unavailable
   }
   class Grants {
-    +create_grant(to: NoticeCode, scope, term, text) Document  %% default term 90 days, text up to 500 characters
+    +create_grant(to: Counterparty, scope, term, text, renews) Document  %% default term 90 days, text up to 500 characters
     +create_revoke(target_id) Document
-    +co_rights_draft(...) Document
+    +co_rights_draft(other: Party, scope, term, text) Document
     +co_rights_countersign(doc) Document
     +import(bytes) ImportResult  %% the five checks of Chapter 2, 5.4. Result and date/time go to approvals/<device>.jsonl
     +list() [Document]
@@ -113,8 +115,11 @@ classDiagram
   class Document {
     +Kind kind
     +Uuid id
-    +Issuer issuer
+    +Party issuer
+    +Option~Party~ co_party
     +Option~Counterparty~ counterparty
+    +Option~Uuid~ target_id
+    +Option~Date~ effective_date
     +Option~Scope~ scope
     +Option~Term~ term
     +String text
@@ -139,7 +144,6 @@ classDiagram
   Grants --> ImportResult
   Grants ..> PastRoots
   Grants ..> NoticeCodeCalc
-  Keystore ..> OsAuth
 ```
 
 ## Bridges (operations owned by this block)
@@ -157,7 +161,7 @@ classDiagram
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign, case, P-6 (the same computation)|Chapter 2, 4.1 and DD-2-9|
 |B-090|`Keystore` (status, unlock, device key, secret items, wipe)|app-client, sync|Chapter 2, 7.5 and 8|
 |B-091|`Keystore::export_keys` / `import_keys`|backup, sync (handed over the wire when linking a device)|Chapter 2, 7.1; Chapter 8, 5.4|
-|B-092|`OsAuth::os_user_verify`|backup, sync, app-client|Chapter 2, 7.4|
+|B-092|`OsAuth::os_user_verify`, `verify_with_password`|backup, sync, app-client|Chapter 2, 7.4|
 |B-093|`Validator::skeleton`, `restriction_level`|sign|Chapter 2, 2.3 and 4.1|
 
 ## Algorithms
@@ -167,6 +171,7 @@ classDiagram
 |Record|Form|Fields|Origin|
 |---|---|---|---|
 |`identity/draft.json` (`nrsd.identity_draft/1`)|JSON|The three fields of `Input`|Chapter 2, 2.1|
+|`identity/profile.json` (`nrsd.identity_profile/1`)|JSON|`handle`, `role`, `accounts` (normalized URLs), `signing_serial`|Chapter 2, 2.1; Chapter 8, 2.1|
 |Certificates in `identity/`|PEM/DER|The personal root and the signing certificate (the columns of 3.5). Keys are in the OS keystore|Chapter 2, 3 and 7.5|
 |`identity/epoch.json` (`nrsd.epoch/1`)|JSON|`first_timestamp_date`, `root_created_at`|Chapter 2, 3.4|
 |`identity/history/<device number>.jsonl` + `.sig` (`nrsd.history/1`; chain)|JSON Lines|The five fields of Chapter 2, 6. A `root` row holds the new root certificate, reason, and date/time, signed with the old key|Chapter 2, 6 and 3.6|
