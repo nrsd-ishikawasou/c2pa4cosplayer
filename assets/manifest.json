@@ -69,6 +69,61 @@
       "version": "1.22.0",
       "sha256": "2b885992d3d6fa4130d39ec84a80d7504ff52750027c547bb22c86165f19406a",
       "license": "MIT"
+    },
+    {
+      "name": "font/Caveat",
+      "kind": "font",
+      "path": "fonts/caveat/Caveat[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/caveat/Caveat%5Bwght%5D.ttf",
+      "version": "google/fonts main (fetched 2026-10-03; variable wght)",
+      "sha256": "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988",
+      "size": 403648,
+      "license": "OFL-1.1",
+      "license_file": "fonts/caveat/OFL.txt"
+    },
+    {
+      "name": "font/Klee One",
+      "kind": "font",
+      "path": "fonts/klee-one/KleeOne-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/kleeone/KleeOne-Regular.ttf",
+      "version": "google/fonts main (fetched 2026-10-03)",
+      "sha256": "bf4063f030cc2ae6adf0a11424a1888e5c0eb4438f1f6d02f52294af868e9b3a",
+      "size": 8724204,
+      "license": "OFL-1.1",
+      "license_file": "fonts/klee-one/OFL.txt"
+    },
+    {
+      "name": "font/Yomogi",
+      "kind": "font",
+      "path": "fonts/yomogi/Yomogi-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/yomogi/Yomogi-Regular.ttf",
+      "version": "google/fonts main (fetched 2026-10-03)",
+      "sha256": "ec280f473a03187292905618f24fdb08a6dcbf8620b52637e3b589fe745259b9",
+      "size": 4045904,
+      "license": "OFL-1.1",
+      "license_file": "fonts/yomogi/OFL.txt"
+    },
+    {
+      "name": "font/LXGW WenKai Lite",
+      "kind": "font",
+      "path": "fonts/lxgw-wenkai-lite/LXGWWenKaiLite-Regular.ttf",
+      "source": "https://github.com/lxgw/LxgwWenKai-Lite/releases/download/v1.522/LXGWWenKaiLite-Regular.ttf",
+      "version": "v1.522 (fetched 2026-10-03)",
+      "sha256": "140c99ba4e28e817cec49bf82a0c5fcdc4fe633fb9dfda16d0ee8d59a8545f15",
+      "size": 13872424,
+      "license": "OFL-1.1",
+      "license_file": "fonts/lxgw-wenkai-lite/OFL.txt"
+    },
+    {
+      "name": "font/Noto Color Emoji",
+      "kind": "font",
+      "path": "fonts/noto-color-emoji/NotoColorEmoji-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notocoloremoji/NotoColorEmoji-Regular.ttf",
+      "version": "google/fonts main (fetched 2026-10-03; COLRv1)",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73",
+      "size": 25332736,
+      "license": "OFL-1.1",
+      "license_file": "fonts/noto-color-emoji/OFL.txt"
     }
   ]
 }

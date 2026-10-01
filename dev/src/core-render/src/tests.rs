@@ -1,0 +1,884 @@
+//! 手順9：テストのコード。同梱のフォント（assets/fonts）を使う。
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use core_common::error::Category;
+use core_common::qr::Pixels8;
+use core_common::text::Lang;
+use core_image::{IccSource, Image, Pixels};
+
+use crate::contrast::{ContrastRule, Wcag};
+use crate::fonts::Fonts;
+use crate::layout::{Issue, Layout, Layouter};
+use crate::pdf::{
+    Archival, Association, DocKind, Embedded, Krilla, PdfDocument, PdfWriter, Section,
+};
+use crate::render::Renderer;
+use crate::shape::{HarfRustShaper, Shaper};
+use crate::snapshot::{
+    Block, ImageLayer, Inserts, Layer, LayerKind, RgbaImage, TemplateSnapshot, TextLayer,
+};
+use crate::style::{
+    Anchor, Color, ColorSpec, Direction, FontRefSpec, Outline, Pattern, Placement, Plate, Recolor,
+    Shadow, TextStyle, Tiling,
+};
+
+fn assets() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
+}
+
+fn fonts() -> &'static Fonts {
+    static F: OnceLock<Fonts> = OnceLock::new();
+    F.get_or_init(|| {
+        let mut f = Fonts::new();
+        f.load_bundled(&assets()).unwrap();
+        f
+    })
+}
+
+fn tempdir() -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-render-{}-{t}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn bg(w: u32, h: u32, v: u8) -> Pixels8 {
+    Pixels8 {
+        width: w,
+        height: h,
+        rgb: vec![v; (w * h * 3) as usize],
+    }
+}
+
+fn text_layer(content: &str, style: TextStyle) -> Layer {
+    Layer {
+        id: "l1".into(),
+        name: "文字".into(),
+        visible: true,
+        locked: false,
+        opacity: 1.0,
+        offset: (0.0, 0.0),
+        rotation: 0.0,
+        kind: LayerKind::Text(TextLayer {
+            content: content.into(),
+            style,
+            date_format: Default::default(),
+            account_url: None,
+        }),
+    }
+}
+
+fn block(layers: Vec<Layer>, anchor: Anchor) -> Block {
+    Block {
+        id: "b1".into(),
+        name: "クレジット".into(),
+        anchor,
+        inset: (0.03, 0.03),
+        rotation: 0.0,
+        auto_place: false,
+        placement: Placement::Single,
+        tile: None,
+        layers,
+        scale: 1.0,
+    }
+}
+
+fn style_with(f: impl FnOnce(&mut TextStyle)) -> TextStyle {
+    let mut s = TextStyle {
+        fonts: vec![FontRefSpec {
+            name: "Klee One".into(),
+            sha256: None,
+        }],
+        color: ColorSpec::Fixed(Color::WHITE),
+        ..Default::default()
+    };
+    f(&mut s);
+    s
+}
+
+fn inserts() -> Inserts {
+    let mut i = Inserts::default();
+    i.set("handle", Some("花子"));
+    i.set("coholder", None);
+    i.set("shoot", Some("夏の撮影"));
+    i
+}
+
+fn layout_of(snap: &TemplateSnapshot, photo: (u32, u32), background: Option<&Pixels8>) -> Layout {
+    Layouter::layout(
+        fonts(),
+        &HarfRustShaper,
+        &Wcag,
+        snap,
+        photo,
+        &inserts(),
+        background,
+        Lang::Ja,
+    )
+}
+
+fn opaque_colors(img: &RgbaImage) -> std::collections::HashSet<[u8; 3]> {
+    let mut s = std::collections::HashSet::new();
+    for px in img.rgba.as_chunks::<4>().0 {
+        if px[3] > 200 {
+            s.insert([px[0] / 16, px[1] / 16, px[2] / 16]);
+        }
+    }
+    s
+}
+
+fn count_alpha(img: &RgbaImage) -> usize {
+    img.rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 0)
+        .count()
+}
+
+#[test]
+fn bundled_fonts_load_with_families_and_vertical_support() {
+    let f = fonts();
+    let fam: Vec<String> = f
+        .bundled()
+        .iter()
+        .map(|&i| f.get(i).family.clone())
+        .collect();
+    assert_eq!(
+        fam,
+        [
+            "Caveat",
+            "Klee One",
+            "Yomogi",
+            "LXGW WenKai Lite",
+            "Noto Color Emoji"
+        ]
+    );
+    let by = |n: &str| f.by_family(n).unwrap();
+    assert!(
+        !f.supports_vertical(by("Caveat")),
+        "Caveat は vert を持たない（第4章 3.3）"
+    );
+    assert!(f.supports_vertical(by("Klee One")));
+    assert!(f.supports_vertical(by("Yomogi")));
+    assert!(f.supports_vertical(by("LXGW WenKai Lite")));
+    assert!(f.get(by("Noto Color Emoji")).has_colr);
+    assert!(f.get(by("Caveat")).has_wght, "可変の太さ");
+    assert_eq!(
+        f.get(by("Klee One")).sha256,
+        "bf4063f030cc2ae6adf0a11424a1888e5c0eb4438f1f6d02f52294af868e9b3a"
+    );
+    let chain = f.fallback_chain(Direction::Horizontal, Lang::Ja);
+    assert_eq!(
+        chain
+            .iter()
+            .map(|&i| f.get(i).family.as_str())
+            .collect::<Vec<_>>(),
+        ["Caveat", "Klee One", "LXGW WenKai Lite", "Noto Color Emoji"]
+    );
+    assert_eq!(
+        f.get(f.fallback_chain(Direction::Horizontal, Lang::ZhHans)[0])
+            .family,
+        "LXGW WenKai Lite"
+    );
+    assert_eq!(
+        f.get(f.fallback_chain(Direction::Vertical, Lang::Ja)[0])
+            .family,
+        "Klee One"
+    );
+    assert_eq!(f.resolve("Klee One", None), Some(by("Klee One")));
+    assert_eq!(f.resolve("Nope", None), None);
+}
+
+#[test]
+fn font_load_rejects_bad_or_oversized_file() {
+    let d = tempdir();
+    let bad = d.join("not-a-font.ttf");
+    std::fs::write(&bad, b"hello").unwrap();
+    let mut f = Fonts::new();
+    let e = f.load(&bad).unwrap_err();
+    assert_eq!((e.category, e.number), (Category::INP, 12));
+    let big = d.join("big.ttf");
+    let file = std::fs::File::create(&big).unwrap();
+    file.set_len(51 * 1024 * 1024).unwrap();
+    let e = f.load(&big).unwrap_err();
+    assert_eq!((e.category, e.number), (Category::INP, 12));
+    // 持ち込み：同梱と同じファイルを別の場所から読んでも同じ番号
+    let mut f2 = Fonts::new();
+    let id = f2
+        .load(&assets().join("fonts/yomogi/Yomogi-Regular.ttf"))
+        .unwrap();
+    assert_eq!(f2.get(id).family, "Yomogi");
+    assert!(!f2.get(id).bundled);
+    assert_eq!(
+        f2.resolve("Yomogi", Some(&f2.get(id).sha256.clone())),
+        Some(id)
+    );
+}
+
+#[test]
+fn missing_glyphs_are_reported() {
+    let f = fonts();
+    let chain = f.fallback_chain(Direction::Horizontal, Lang::Ja);
+    assert!(f.missing_glyphs("花子 Hanako 😀", &chain).is_empty());
+    assert_eq!(f.missing_glyphs("a\u{13000}b", &chain), vec!['\u{13000}']);
+    let snap = TemplateSnapshot {
+        blocks: vec![block(
+            vec![text_layer("x\u{13000}", style_with(|_| {}))],
+            Anchor::TopLeft,
+        )],
+    };
+    let l = layout_of(&snap, (1000, 800), None);
+    assert!(l
+        .issues
+        .iter()
+        .any(|(_, _, i)| matches!(i, Issue::MissingGlyph(v) if v == &vec!['\u{13000}'])));
+}
+
+#[test]
+fn horizontal_shaping_mixes_fonts_by_grapheme() {
+    let f = fonts();
+    let chain = f.fallback_chain(Direction::Horizontal, Lang::Ja);
+    let st = HarfRustShaper.shape(
+        f,
+        "Hanako 花子 😀\n二行目",
+        &TextStyle::default(),
+        &chain,
+        40.0,
+    );
+    assert_eq!(st.lines.len(), 2);
+    let used: std::collections::BTreeSet<String> = st.lines[0]
+        .glyphs
+        .iter()
+        .map(|g| f.get(g.font).family.clone())
+        .collect();
+    assert!(
+        used.contains("Caveat") && used.contains("Klee One") && used.contains("Noto Color Emoji"),
+        "{used:?}"
+    );
+    assert!(st.width > 100.0 && st.lines[0].advance > st.lines[1].advance);
+    assert!((st.height - (40.0 * 1.3 + st.ascent + st.descent)).abs() < 0.01);
+    assert!(st.missing.is_empty());
+    // 字間
+    let wide = HarfRustShaper.shape(
+        f,
+        "ABC",
+        &TextStyle {
+            letter_spacing: 0.5,
+            ..Default::default()
+        },
+        &chain,
+        40.0,
+    );
+    let tight = HarfRustShaper.shape(f, "ABC", &TextStyle::default(), &chain, 40.0);
+    assert!((wide.width - tight.width - 2.0 * 20.0).abs() < 0.01);
+}
+
+#[test]
+fn vertical_shaping_uses_vert_forms_and_rotates_latin() {
+    let f = fonts();
+    let klee = f.by_family("Klee One").unwrap();
+    let h = HarfRustShaper.shape(f, "「", &TextStyle::default(), &[klee], 40.0);
+    let v_style = TextStyle {
+        direction: Direction::Vertical,
+        tcy: true,
+        ..Default::default()
+    };
+    let v = HarfRustShaper.shape(f, "「撮影：ー」\nABC 12", &v_style, &[klee], 40.0);
+    assert_eq!(v.lines.len(), 2);
+    assert_ne!(
+        v.lines[0].glyphs[0].gid, h.lines[0].glyphs[0].gid,
+        "縦書きの字形（vert）"
+    );
+    assert!(v.lines[0].glyphs.iter().all(|g| !g.rotate90));
+    let latin: Vec<&crate::shape::ShapedGlyph> =
+        v.lines[1].glyphs.iter().filter(|g| g.rotate90).collect();
+    assert_eq!(latin.len(), 3, "ABC は回す");
+    let digits: Vec<&crate::shape::ShapedGlyph> =
+        v.lines[1].glyphs.iter().filter(|g| !g.rotate90).collect();
+    assert!(digits.len() >= 2, "12 は縦中横で回さない");
+    assert!(
+        v.lines[1].glyphs[0].x < v.lines[0].glyphs[0].x,
+        "列は右から左"
+    );
+    assert!(v.height > 40.0 * 4.0 && v.width > 40.0 * 2.0);
+    // 列の中の字は上から下へ
+    assert!(v.lines[0].glyphs[1].y > v.lines[0].glyphs[0].y);
+}
+
+#[test]
+fn layout_places_blocks_by_anchor_and_inset() {
+    let photo = (1000u32, 800u32);
+    let snap = TemplateSnapshot {
+        blocks: [
+            Anchor::TopLeft,
+            Anchor::Center,
+            Anchor::BottomRight,
+            Anchor::Top,
+        ]
+        .iter()
+        .map(|&a| block(vec![text_layer("花子", style_with(|_| {}))], a))
+        .collect(),
+    };
+    let l = layout_of(&snap, photo, None);
+    let b = &l.blocks;
+    let inset = 0.03 * 800.0;
+    assert!((b[0].bounds_px.x - inset).abs() < 0.01 && (b[0].bounds_px.y - inset).abs() < 0.01);
+    assert!((b[1].bounds_px.x - (1000.0 - b[1].bounds_px.w) / 2.0).abs() < 0.01);
+    assert!((b[2].bounds_px.x - (1000.0 - inset - b[2].bounds_px.w)).abs() < 0.01);
+    assert!((b[2].bounds_px.y - (800.0 - inset - b[2].bounds_px.h)).abs() < 0.01);
+    assert!((b[3].bounds_px.y - inset).abs() < 0.01);
+    assert!(b[0].bounds_px.h > 0.03 * 800.0, "字の大きさは短辺の割合");
+    assert!(l.issues.is_empty(), "{:?}", l.issues);
+}
+
+#[test]
+fn layout_shrinks_large_blocks_and_flags_too_small() {
+    let big = block(
+        vec![text_layer(
+            &"W".repeat(30),
+            style_with(|s| s.size_ratio = 0.1),
+        )],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(&TemplateSnapshot { blocks: vec![big] }, (1000, 800), None);
+    assert!(l.blocks[0].scale < 1.0);
+    assert!(
+        (l.blocks[0].bounds_px.w - 0.4 * 800.0).abs() < 1.0,
+        "長辺は短辺の40%"
+    );
+    let tiny = block(
+        vec![text_layer(
+            &"W".repeat(60),
+            style_with(|s| s.size_ratio = 0.016),
+        )],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(&TemplateSnapshot { blocks: vec![tiny] }, (1000, 800), None);
+    assert_eq!(l.blocks[0].scale, 1.0, "縮めない");
+    assert!(l.issues.iter().any(|(_, _, i)| *i == Issue::TooSmall));
+}
+
+#[test]
+fn lines_with_empty_inserts_are_dropped() {
+    let snap = TemplateSnapshot {
+        blocks: vec![block(
+            vec![text_layer(
+                "{handle}\n{coholder}\n{shoot}",
+                style_with(|_| {}),
+            )],
+            Anchor::TopLeft,
+        )],
+    };
+    let l = layout_of(&snap, (1000, 800), None);
+    let t = l.blocks[0].layers[0].text.as_ref().unwrap();
+    assert_eq!(t.shaped.lines.len(), 2);
+}
+
+#[test]
+fn auto_color_and_low_contrast_outline() {
+    let auto = block(
+        vec![text_layer(
+            "花子",
+            style_with(|s| s.color = ColorSpec::Auto),
+        )],
+        Anchor::Center,
+    );
+    let snap = TemplateSnapshot { blocks: vec![auto] };
+    let bright = layout_of(&snap, (600, 400), Some(&bg(600, 400, 240)));
+    assert_eq!(
+        bright.blocks[0].layers[0].text.as_ref().unwrap().color,
+        Color::BLACK
+    );
+    let dark = layout_of(&snap, (600, 400), Some(&bg(600, 400, 20)));
+    assert_eq!(
+        dark.blocks[0].layers[0].text.as_ref().unwrap().color,
+        Color::WHITE
+    );
+    assert_eq!(
+        Wcag.auto_color(Color::rgb(118, 118, 118)),
+        Color::BLACK,
+        "輝度 0.179 付近は黒"
+    );
+    assert_eq!(Wcag.auto_color(Color::rgb(110, 110, 110)), Color::WHITE);
+    assert!((Wcag.contrast_ratio(Color::WHITE, Color::BLACK) - 21.0).abs() < 0.01);
+    let gray = block(
+        vec![text_layer(
+            "花子",
+            style_with(|s| {
+                s.color = ColorSpec::Fixed(Color::rgb(128, 128, 128));
+                s.outline = None;
+            }),
+        )],
+        Anchor::Center,
+    );
+    let l = layout_of(
+        &TemplateSnapshot { blocks: vec![gray] },
+        (600, 400),
+        Some(&bg(600, 400, 120)),
+    );
+    assert!(l.issues.iter().any(|(_, _, i)| *i == Issue::LowContrast));
+    assert!(
+        l.blocks[0].layers[0]
+            .text
+            .as_ref()
+            .unwrap()
+            .style
+            .outline
+            .is_some(),
+        "縁取りを自動で付ける"
+    );
+    assert_eq!(Color::rgb(200, 30, 30).opposite(), Color::WHITE);
+    assert_eq!(Color::WHITE.opposite(), Color::BLACK);
+}
+
+#[test]
+fn render_block_draws_text_outline_shadow_plate() {
+    let plain = block(
+        vec![text_layer("花子 Hanako", style_with(|s| s.outline = None))],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![plain],
+        },
+        (800, 600),
+        None,
+    );
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    assert!(r.image.width > 50 && count_alpha(&r.image) > 100);
+    assert!(r.pos.0 <= 18 && r.pos.1 <= 18, "{:?}", r.pos);
+    assert!(opaque_colors(&r.image).contains(&[15, 15, 15]), "白い字");
+    // 縁取り（赤）
+    let red = Color::rgb(255, 0, 0);
+    let outlined = block(
+        vec![text_layer(
+            "花子",
+            style_with(|s| {
+                s.outline = Some(Outline {
+                    width: 0.1,
+                    color: Some(red),
+                })
+            }),
+        )],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![outlined],
+        },
+        (800, 600),
+        None,
+    );
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    assert!(opaque_colors(&r.image).contains(&[15, 0, 0]), "赤い縁取り");
+    // 影（青、右へ）
+    let blue = Color::rgb(0, 0, 255);
+    let shadowed = block(
+        vec![text_layer(
+            "花子",
+            style_with(|s| {
+                s.size_ratio = 0.1;
+                s.outline = None;
+                s.shadow = Some(Shadow {
+                    angle: 0.0,
+                    distance: 0.3,
+                    blur: 0.1,
+                    color: blue,
+                    opacity: 1.0,
+                });
+            }),
+        )],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![shadowed],
+        },
+        (800, 600),
+        None,
+    );
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    let bluish = r
+        .image
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 100 && p[2] > 150 && p[0] < 100)
+        .count();
+    assert!(bluish > 50, "青い影 {bluish}");
+    // 板（緑）
+    let green = Color::rgb(0, 255, 0);
+    let plated = block(
+        vec![text_layer(
+            "花子",
+            style_with(|s| {
+                s.outline = None;
+                s.plate = Some(Plate {
+                    color: green,
+                    opacity: 1.0,
+                    radius: 0.2,
+                    padding: 0.3,
+                });
+            }),
+        )],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![plated],
+        },
+        (800, 600),
+        None,
+    );
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    let px = r.image.pixel(r.image.width / 2, 3);
+    assert_eq!((px[1], px[3]), (255, 255), "上の端は板の色 {px:?}");
+    // 回転した面は大きくなる
+    let mut rotated = block(
+        vec![text_layer("花子 Hanako", style_with(|_| {}))],
+        Anchor::Center,
+    );
+    rotated.rotation = 45.0;
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![rotated],
+        },
+        (800, 600),
+        None,
+    );
+    let r2 = Renderer::render_block(fonts(), &l, 0).unwrap();
+    assert!(r2.image.height > r.image.height);
+    // 面の上限（異常検出 IMG-008）
+    let huge = block(
+        vec![text_layer(
+            &"W".repeat(400),
+            style_with(|s| s.size_ratio = 0.2),
+        )],
+        Anchor::TopLeft,
+    );
+    let mut l = layout_of(
+        &TemplateSnapshot { blocks: vec![huge] },
+        (90000, 90000),
+        None,
+    );
+    l.blocks[0].scale = 1.0;
+    l.blocks[0].bounds_px.w = 20000.0;
+    let e = Renderer::render_block(fonts(), &l, 0).err().unwrap();
+    assert_eq!((e.category, e.number), (Category::IMG, 8));
+}
+
+#[test]
+fn render_emoji_colrv1_has_multiple_colors() {
+    let emoji = block(
+        vec![text_layer(
+            "😀🎉",
+            style_with(|s| {
+                s.size_ratio = 0.15;
+                s.outline = None;
+            }),
+        )],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![emoji],
+        },
+        (600, 600),
+        None,
+    );
+    assert!(
+        !l.issues
+            .iter()
+            .any(|(_, _, i)| *i == Issue::UndrawableGlyph),
+        "{:?}",
+        l.issues
+    );
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    let colors = opaque_colors(&r.image);
+    assert!(colors.len() >= 4, "絵文字は色つき: {colors:?}");
+}
+
+#[test]
+fn image_layer_is_recolored_and_scaled() {
+    let mut rgba = vec![0u8; 20 * 10 * 4];
+    for (i, px) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        *px = [200, 100, 50, if i % 20 < 10 { 255 } else { 0 }];
+    }
+    let img = Arc::new(RgbaImage {
+        width: 20,
+        height: 10,
+        rgba,
+    });
+    let layer = Layer {
+        id: "logo".into(),
+        name: "ロゴ".into(),
+        visible: true,
+        locked: false,
+        opacity: 1.0,
+        offset: (0.0, 0.0),
+        rotation: 0.0,
+        kind: LayerKind::Image(ImageLayer {
+            asset: "x".into(),
+            width: 0.2,
+            recolor: Recolor::Black,
+            image: Some(img),
+        }),
+    };
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![block(vec![layer], Anchor::TopLeft)],
+        },
+        (1000, 500),
+        None,
+    );
+    assert!(
+        (l.blocks[0].bounds_px.w - 100.0).abs() < 0.01
+            && (l.blocks[0].bounds_px.h - 50.0).abs() < 0.01
+    );
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    let colors = opaque_colors(&r.image);
+    assert_eq!(colors.len(), 1);
+    assert!(colors.contains(&[0, 0, 0]));
+    assert!(
+        count_alpha(&r.image) > 2000 && count_alpha(&r.image) < 3500,
+        "{}",
+        count_alpha(&r.image)
+    );
+}
+
+#[test]
+fn tile_positions_cover_the_photo() {
+    let t = Tiling {
+        spacing: (0.1, 0.1),
+        ..Tiling::default()
+    };
+    let pos = Renderer::tile_positions(&t, (100, 50), (1000, 800));
+    assert!(pos.len() > 20);
+    assert!(
+        pos.iter().any(|p| p.0 < 0) && pos.iter().any(|p| p.0 + 100 > 1000),
+        "端で切れる分も含む"
+    );
+    let grid = Renderer::tile_positions(
+        &Tiling {
+            pattern: Pattern::Grid,
+            ..t
+        },
+        (100, 50),
+        (1000, 800),
+    );
+    let xs_diag: std::collections::BTreeSet<i32> = pos.iter().map(|p| p.0).collect();
+    let xs_grid: std::collections::BTreeSet<i32> = grid.iter().map(|p| p.0).collect();
+    assert!(xs_diag.len() > xs_grid.len(), "斜めは奇数行をずらす");
+    let mut tiled = block(vec![text_layer("花子", style_with(|_| {}))], Anchor::Center);
+    tiled.placement = Placement::Tile;
+    let l = layout_of(
+        &TemplateSnapshot {
+            blocks: vec![tiled],
+        },
+        (600, 400),
+        None,
+    );
+    assert!(l.blocks[0].tiling.is_some());
+    let tile = Renderer::render_tile(fonts(), &l, 0).unwrap();
+    assert!(count_alpha(&tile) > 0);
+    let max_a = tile
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| p[3])
+        .max()
+        .unwrap();
+    assert!(max_a <= 60, "不透明度 20%: {max_a}");
+}
+
+#[test]
+fn composite_onto_srgb8_and_adobe_rgb16() {
+    let engine = core_image::color::default_engine();
+    let b = block(
+        vec![text_layer("花子", style_with(|s| s.outline = None))],
+        Anchor::TopLeft,
+    );
+    let l = layout_of(&TemplateSnapshot { blocks: vec![b] }, (300, 200), None);
+    let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+    let photo = Image::new_rgb8(300, 200, vec![128; 300 * 200 * 3]);
+    let out = Renderer::composite(
+        &photo,
+        &[(Arc::new(r.image.clone()), r.pos)],
+        engine.as_ref(),
+    )
+    .unwrap();
+    let Pixels::Rgb8(v) = &out.pixels else {
+        panic!()
+    };
+    assert!(v.iter().any(|&x| x > 200), "白い字が乗る");
+    assert!(
+        v.iter().filter(|&&x| x == 128).count() > v.len() / 2,
+        "他は元のまま"
+    );
+    // 16ビットの Adobe RGB：白は白のまま、ビット数は16
+    let mut p16 = Image::new_rgb8(40, 20, Vec::new());
+    p16.pixels = Pixels::Rgb16(vec![20000; 40 * 20 * 3]);
+    p16.icc = Some(core_image::color::adobe_rgb_icc().unwrap());
+    p16.icc_source = IccSource::Embedded;
+    let white = RgbaImage {
+        width: 10,
+        height: 10,
+        rgba: [255, 255, 255, 255].repeat(100),
+    };
+    let out = Renderer::composite(&p16, &[(Arc::new(white), (5, 5))], engine.as_ref()).unwrap();
+    assert_eq!(out.bit_depth(), 16);
+    let Pixels::Rgb16(v) = &out.pixels else {
+        panic!()
+    };
+    let i = (7 * 40 + 7) * 3;
+    assert!(
+        v[i] > 65000 && v[i + 1] > 65000 && v[i + 2] > 65000,
+        "{:?}",
+        &v[i..i + 3]
+    );
+    assert_eq!(v[0], 20000);
+    // 半透明は混ざる
+    let half = RgbaImage {
+        width: 2,
+        height: 2,
+        rgba: [0, 0, 0, 128].repeat(4),
+    };
+    let out = Renderer::composite(&photo, &[(Arc::new(half), (0, 0))], engine.as_ref()).unwrap();
+    let Pixels::Rgb8(v) = &out.pixels else {
+        panic!()
+    };
+    assert!((v[0] as i32 - 64).abs() <= 1);
+}
+
+fn figure_png() -> Vec<u8> {
+    let mut pm = tiny_skia::Pixmap::new(40, 30).unwrap();
+    pm.fill(tiny_skia::Color::from_rgba8(220, 30, 30, 255));
+    pm.encode_png().unwrap()
+}
+
+fn report(kind: DocKind, archival: Archival, lang: Lang, embedded: Vec<Embedded>) -> PdfDocument {
+    PdfDocument {
+        kind,
+        title: "報告書".into(),
+        lang,
+        archival,
+        sections: vec![
+            Section::Heading { level: 1, text: "報告書".into() },
+            Section::Paragraph("これは試験の文です。".repeat(30)),
+            Section::Heading { level: 2, text: "Details / 詳細".into() },
+            Section::Table {
+                header: vec!["項目".into(), "値".into()],
+                rows: vec![vec!["識別番号".into(), "00000-00000-000".into()], vec!["日付".into(), "2026-10-03".into()]],
+            },
+            Section::Figure { png: figure_png(), alt: "赤い四角".into(), width_pt: 100.0 },
+            Section::Paragraph("Second paragraph with Latin text, wrapped by the shaper when it is long enough to exceed the width of the page.".into()),
+        ],
+        embedded,
+        created: (2026, 10, 3),
+    }
+}
+
+#[test]
+fn pdf_a3u_ua_validates_with_embedded_file() {
+    let e = Embedded {
+        name: "manifest-sha256.txt".into(),
+        mime: "text/plain".into(),
+        description: "hashes".into(),
+        association: Association::Data,
+        data: b"abc  file.jpg\n".to_vec(),
+    };
+    let bytes = Krilla
+        .pdf_a(
+            fonts(),
+            &report(DocKind::CaseReport, Archival::A3u, Lang::Ja, vec![e]),
+        )
+        .unwrap();
+    assert!(bytes.starts_with(b"%PDF-"));
+    assert!(bytes.len() > 10_000, "フォントを埋め込む");
+    let s = String::from_utf8_lossy(&bytes);
+    assert!(
+        s.contains("/EmbeddedFiles") || s.contains("/AF"),
+        "埋め込みファイル"
+    );
+    assert!(s.contains("pdfaid:part"), "PDF/A の XMP");
+    // 英語・中国語も
+    Krilla
+        .pdf_a(
+            fonts(),
+            &report(DocKind::EmergencyKit, Archival::A2u, Lang::En, vec![]),
+        )
+        .unwrap();
+    Krilla
+        .pdf_a(
+            fonts(),
+            &report(DocKind::EmergencyKit, Archival::A2u, Lang::ZhHans, vec![]),
+        )
+        .unwrap();
+}
+
+#[test]
+fn pdf_a2u_with_embedded_file_fails_validation() {
+    let e = Embedded {
+        name: "x.txt".into(),
+        mime: "text/plain".into(),
+        description: "x".into(),
+        association: Association::Data,
+        data: b"x".to_vec(),
+    };
+    let f = Krilla
+        .pdf_a(
+            fonts(),
+            &report(DocKind::EmergencyKit, Archival::A2u, Lang::Ja, vec![e]),
+        )
+        .unwrap_err();
+    assert_eq!((f.category, f.number), (Category::BAK, 1));
+    let f = Krilla
+        .pdf_a(
+            fonts(),
+            &report(
+                DocKind::CaseReport,
+                Archival::A2u,
+                Lang::Ja,
+                vec![Embedded {
+                    name: "y.txt".into(),
+                    mime: "text/plain".into(),
+                    description: "y".into(),
+                    association: Association::Data,
+                    data: b"y".to_vec(),
+                }],
+            ),
+        )
+        .unwrap_err();
+    assert_eq!((f.category, f.number), (Category::CAS, 1));
+}
+
+#[test]
+fn style_serde_uses_chapter_15_names() {
+    let s = TextStyle::default();
+    let j = serde_json::to_value(&s).unwrap();
+    assert_eq!(j["color"], "auto");
+    assert_eq!(j["direction"], "horizontal");
+    assert_eq!(j["align"], "start");
+    let b = block(vec![], Anchor::BottomRight);
+    let j = serde_json::to_value(&b).unwrap();
+    assert_eq!(j["anchor"], "bottom-right");
+    assert_eq!(j["placement"], "single");
+    let t: Tiling = serde_json::from_str(
+        r#"{"pattern":"diagonal","angle":-30,"spacing":[0.25,0.25],"opacity":0.2}"#,
+    )
+    .unwrap();
+    assert_eq!(t, Tiling::default());
+    let c: ColorSpec = serde_json::from_str("\"#FF8800\"").unwrap();
+    assert_eq!(c, ColorSpec::Fixed(Color::rgb(255, 136, 0)));
+    let layer = text_layer("x", s);
+    let j = serde_json::to_value(&layer).unwrap();
+    assert_eq!(j["kind"], "text");
+}

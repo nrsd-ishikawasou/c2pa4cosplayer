@@ -55,7 +55,7 @@ classDiagram
   }
   class Shaper {
     <<trait>>
-    +shape(text, style: TextStyle) ShapedLines  %% 字素ごとの代わり、UAX #9、縦書きは自作
+    +shape(fonts: Fonts, text, style: TextStyle, chain: [FontId], size_px) ShapedText  %% 字素ごとの代わり、UAX #9、縦書きは自作（英数字は語ごとに回す）
   }
   class Layout {
     +[PlacedBlock] blocks
@@ -70,12 +70,13 @@ classDiagram
     +Tiling tiling  %% 1か所 | 敷き詰め
   }
   class Layouter {
-    +layout(snapshot: TemplateSnapshot, overrides, photo: Size, inserts: Inserts) Layout
+    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% 写真ごとの手直しは core-work が snapshot に当て済み。background は色の自動と読みやすさに使う
   }
   class Renderer {
-    +render_block(layout: Layout, block: BlockId) RgbaImage  %% 板 → 影（ガウス、σ＝ぼかし/2）→ 縁取り（round join・cap）→ 塗り。絵文字は COLRv1。1/4画素。低コントラストなら縁取りを自動で足す
-    +render_tile(layout, block) RgbaImage  %% 敷き詰めの1つ分（7.4）
-    +composite(photo: Image, layers: [(RgbaImage, Pos)]) Image  %% sRGB 8ビットの透過を写真の色空間・ビット数に変換して重ねる（core-image の ColorEngine）。敷き詰めは並べる
+    +render_block(fonts, layout: Layout, block) Rendered  %% 板 → 影（ガウス、σ＝ぼかし/2）→ 縁取り（round join・cap）→ 塗り。絵文字は COLRv1。1/4画素。低コントラストなら縁取りを自動で足す。Rendered は RgbaImage と写真の上の位置
+    +render_tile(fonts, layout, block) RgbaImage  %% 敷き詰めの1つ分（7.4）
+    +tile_positions(tiling, tile: Size, photo: Size) [Pos]  %% 並べる位置（端で切れる分も）
+    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% sRGB 8ビットの透過を写真の色空間・ビット数に変換して重ねる（core-image の ColorEngine）。敷き詰めは並べる
   }
   class ContrastRule {
     <<trait>>
@@ -84,9 +85,13 @@ classDiagram
   }
   class PdfWriter {
     <<trait>>
-    +pdf_a(doc: PdfDocument) Result~Bytes, Fault~  %% PDF/A-2u・3u、PDF/UA-1、検証に通らなければ異常検出
+    +pdf_a(fonts, doc: PdfDocument) Result~Bytes, Fault~  %% PDF/A-2u・3u、PDF/UA-1、検証に通らなければ異常検出
   }
   class PdfDocument {
+    +DocKind kind  %% 緊急キット（BAK-001）か報告書（CAS-001）
+    +String title
+    +Lang lang
+    +Date created
     +[Section] sections  %% 見出し・段落・表・図（代替の文つき）
     +[EmbeddedFile] embedded  %% AssociationKind
     +Archival level
@@ -123,5 +128,6 @@ classDiagram
 |`PdfWriter`|krilla（veraPDF でも CI で検証）。代わりは printpdf|固定|第1章 10.11、第11章 12|
 
 ## データ設計
-- 本ブロックは記録を書かない。持ち込みのフォントのファイルは `assets/`（SHA-256 の名前。第8章 2.1）に core-work が置き、本ブロックはパスを受けて読む。
+- 本ブロックは記録を書かない。持ち込みのフォントのファイルは `assets/`（SHA-256 の名前。第8章 2.1）に core-work が置き、本ブロックはパスを受けて読む。同梱のフォントはリポジトリの `assets/fonts/<家族名>/`（OFL.txt を同梱。SHA-256 は `assets/manifest.json`）。
+- `TemplateSnapshot`・`Block`・`Layer`・`TextStyle`・`Tiling`・`Inserts`・`RgbaImage` の型は本ブロックが持ち、core-work が使う（core-work が本ブロックに依存するため）。
 - `TextStyle` の欄と範囲・既定は第4章 3.2 の表、`PlacedBlock` の基準点・余白・縮みは 7.1・7.3、敷き詰めの欄は 7.4 の表。テンプレートの記録（`nrsd.template/2`）の中でこれらを持つのは core-work（第4章 15.1）。

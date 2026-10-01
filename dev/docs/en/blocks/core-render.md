@@ -55,7 +55,7 @@ classDiagram
   }
   class Shaper {
     <<trait>>
-    +shape(text, style: TextStyle) ShapedLines  %% per-grapheme fallback, UAX #9, vertical writing is own implementation
+    +shape(fonts: Fonts, text, style: TextStyle, chain: [FontId], size_px) ShapedText  %% per-grapheme fallback, UAX #9, vertical writing is own implementation (Latin words are rotated word by word)
   }
   class Layout {
     +[PlacedBlock] blocks
@@ -70,12 +70,13 @@ classDiagram
     +Tiling tiling  %% single | tiled
   }
   class Layouter {
-    +layout(snapshot: TemplateSnapshot, overrides, photo: Size, inserts: Inserts) Layout
+    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% per-photo overrides are already applied to the snapshot by core-work. background is used for automatic color and readability
   }
   class Renderer {
-    +render_block(layout: Layout, block: BlockId) RgbaImage  %% plate, then shadow (Gaussian, sigma = blur/2), then outline (round join and cap), then fill. Emoji are COLRv1. 1/4 pixel. An outline is added automatically on low contrast
-    +render_tile(layout, block) RgbaImage  %% one repeat of the tiling (7.4)
-    +composite(photo: Image, layers: [(RgbaImage, Pos)]) Image  %% converts sRGB 8-bit transparency to the photo's color space and bit depth and overlays (core-image's ColorEngine). Tiling is laid out
+    +render_block(fonts, layout: Layout, block) Rendered  %% plate, then shadow (Gaussian, sigma = blur/2), then outline (round join and cap), then fill. Emoji are COLRv1. 1/4 pixel. An outline is added automatically on low contrast. Rendered is an RgbaImage plus its position on the photo
+    +render_tile(fonts, layout, block) RgbaImage  %% one repeat of the tiling (7.4)
+    +tile_positions(tiling, tile: Size, photo: Size) [Pos]  %% positions to lay out (including repeats cut off at the edges)
+    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% converts sRGB 8-bit transparency to the photo's color space and bit depth and overlays (core-image's ColorEngine). Tiling is laid out
   }
   class ContrastRule {
     <<trait>>
@@ -84,9 +85,13 @@ classDiagram
   }
   class PdfWriter {
     <<trait>>
-    +pdf_a(doc: PdfDocument) Result~Bytes, Fault~  %% PDF/A-2u and 3u, PDF/UA-1; anomaly detection if it fails validation
+    +pdf_a(fonts, doc: PdfDocument) Result~Bytes, Fault~  %% PDF/A-2u and 3u, PDF/UA-1; anomaly detection if it fails validation
   }
   class PdfDocument {
+    +DocKind kind  %% emergency kit (BAK-001) or report (CAS-001)
+    +String title
+    +Lang lang
+    +Date created
     +[Section] sections  %% headings, paragraphs, tables, figures (with alternative text)
     +[EmbeddedFile] embedded  %% AssociationKind
     +Archival level
@@ -123,5 +128,6 @@ classDiagram
 |`PdfWriter`|krilla (also validated with veraPDF in CI). The alternative is printpdf|Fixed|Chapter 1, 10.11; Chapter 11, 12|
 
 ## Data design
-- This block writes no records. Files of brought-in fonts are placed by core-work in `assets/` (named by SHA-256; Chapter 8, 2.1), and this block receives the path and reads them.
+- This block writes no records. Files of brought-in fonts are placed by core-work in `assets/` (named by SHA-256; Chapter 8, 2.1), and this block receives the path and reads them. The bundled fonts are in the repository under `assets/fonts/<family>/` (with OFL.txt; SHA-256 in `assets/manifest.json`).
+- The types `TemplateSnapshot`, `Block`, `Layer`, `TextStyle`, `Tiling`, `Inserts`, and `RgbaImage` are owned by this block and used by core-work (because core-work depends on this block).
 - The fields, ranges, and defaults of `TextStyle` are the table in Chapter 4, 3.2; the anchors, margins, and shrinking of `PlacedBlock` are 7.1 and 7.3; the tiling fields are the table in 7.4. Holding these inside the template record (`nrsd.template/2`) is core-work (Chapter 4, 15.1).

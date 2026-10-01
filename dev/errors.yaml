@@ -497,3 +497,39 @@ entries:
     effect: なし
     message_key: err.SIG-003
     test: core_mark::tests::verify_runtime_detects_a_replaced_model
+  - number: INP-012
+    kind: normal
+    category: INP
+    condition: 持ち込みのフォントのファイルが読めない（TTF・OTF でない、家族名が無い）、または50MBを超える
+    detection: 大きさとフォントの表の読み取り
+    handling: 取り込まない（第4章 6.4）
+    effect: なし
+    message_key: err.INP-012
+    test: core_render::tests::font_load_rejects_bad_or_oversized_file
+  - number: IMG-008
+    kind: fault
+    category: IMG
+    condition: 描画の面が作れない（大きさが0か16384画素を超える、または記憶が取れない）
+    detection: tiny-skia の Pixmap の作成
+    handling: 異常検出として止める
+    effect: なし
+    message_key: err.IMG-008
+    test: core_render::tests::render_block_draws_text_outline_shadow_plate
+  - number: BAK-001
+    kind: fault
+    category: BAK
+    condition: 緊急キットの PDF が PDF/A-2u・PDF/UA-1 の検証に通らない
+    detection: krilla の finish の検証（第1章 10.11）
+    handling: 異常検出として止め、書き出さない
+    effect: なし
+    message_key: err.BAK-001
+    test: core_render::tests::pdf_a2u_with_embedded_file_fails_validation
+  - number: CAS-001
+    kind: fault
+    category: CAS
+    condition: 報告書・手がかりの書き出しの PDF が PDF/A-3u・PDF/UA-1 の検証に通らない
+    detection: 同上
+    handling: 同上
+    effect: なし
+    message_key: err.CAS-001
+    test: core_render::tests::pdf_a3u_ua_validates_with_embedded_file

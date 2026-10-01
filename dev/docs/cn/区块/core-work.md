@@ -173,7 +173,7 @@ classDiagram
     +place(blocks, prob_map, photo: Size) [Anchor]  %% 候选的穷举
   }
   class TemplateSnapshot {
-    +[Block] blocks  %% 把photo.overrides与extra_layers套用到作业的副本上、组合所需的形式（传给core-render的Layouter）
+    +[Block] blocks  %% 把photo.overrides与extra_layers套用到作业的副本上、组合所需的形式（类型由core-render持有。传给其Layouter）
     +[AssetRef] assets
   }
   class Inserts {

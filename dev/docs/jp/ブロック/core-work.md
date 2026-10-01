@@ -173,7 +173,7 @@ classDiagram
     +place(blocks, prob_map, photo: Size) [Anchor]  %% 候補の総当たり
   }
   class TemplateSnapshot {
-    +[Block] blocks  %% 作業の写しに photo.overrides と extra_layers を当てた、組み立てに要る形（core-render の Layouter に渡す）
+    +[Block] blocks  %% 作業の写しに photo.overrides と extra_layers を当てた、組み立てに要る形（型は core-render が持つ。Layouter に渡す）
     +[AssetRef] assets
   }
   class Inserts {

@@ -181,7 +181,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 
 |Font|Use|License|Size|Kana|Japanese kanji (JIS Levels 1 and 2)|Simplified Chinese (Table of General Standard Chinese Characters, 8,105 characters)|Vertical writing|
 |---|---|---|---|---|---|---|---|
-|Caveat|Latin handwriting style|OFL 1.1|298 KB|None|None|None|No|
+|Caveat|Latin handwriting style|OFL 1.1|404 KB (the variable `Caveat[wght].ttf` distributed by Google Fonts; weights 400–700; fetched and measured on 2026-10-03. The 298 KB in the second draft was a static build)|None|None|None|No|
 |Klee One|Japanese handwriting style (textbook style)|OFL 1.1|8.7 MB|All|All|4,004|Yes|
 |Yomogi|Japanese handwriting style|OFL 1.1 (derivatives may not use the name “よもぎフォント”)|4.0 MB|2 missing (ゕ, ゖ)|All|3,507|Yes|
 |LXGW WenKai Lite (v1.522, Regular)|Chinese (derived from Klee One)|OFL 1.1 (with Reserved Font Name)|13.9 MB|All|All|8,105|Yes (vert; no vrt2)|

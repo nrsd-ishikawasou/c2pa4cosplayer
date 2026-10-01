@@ -173,7 +173,7 @@ classDiagram
     +place(blocks, prob_map, photo: Size) [Anchor]  %% exhaustive over the candidates
   }
   class TemplateSnapshot {
-    +[Block] blocks  %% the work session's copy with photo.overrides and extra_layers applied, in the form needed for composition (passed to core-render's Layouter)
+    +[Block] blocks  %% the work session's copy with photo.overrides and extra_layers applied, in the form needed for composition (the type is owned by core-render; passed to its Layouter)
     +[AssetRef] assets
   }
   class Inserts {

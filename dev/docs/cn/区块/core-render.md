@@ -55,7 +55,7 @@ classDiagram
   }
   class Shaper {
     <<trait>>
-    +shape(text, style: TextStyle) ShapedLines  %% 按字素的替代、UAX #9，竖排为自制
+    +shape(fonts: Fonts, text, style: TextStyle, chain: [FontId], size_px) ShapedText  %% 按字素的替代、UAX #9，竖排为自制（英数字按词旋转）
   }
   class Layout {
     +[PlacedBlock] blocks
@@ -70,12 +70,13 @@ classDiagram
     +Tiling tiling  %% 1处 | 平铺
   }
   class Layouter {
-    +layout(snapshot: TemplateSnapshot, overrides, photo: Size, inserts: Inserts) Layout
+    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% 每张照片的修改已由core-work套用到snapshot。background用于颜色的自动与易读性
   }
   class Renderer {
-    +render_block(layout: Layout, block: BlockId) RgbaImage  %% 底板 → 阴影（高斯，σ＝模糊/2）→ 描边（round join・cap）→ 填充。表情符号为COLRv1。1/4像素。低对比度则自动加描边
-    +render_tile(layout, block) RgbaImage  %% 平铺的1个单元（7.4）
-    +composite(photo: Image, layers: [(RgbaImage, Pos)]) Image  %% 把sRGB 8位的透明转换为照片的色彩空间・位数后叠加（core-image的ColorEngine）。平铺则排列
+    +render_block(fonts, layout: Layout, block) Rendered  %% 底板 → 阴影（高斯，σ＝模糊/2）→ 描边（round join・cap）→ 填充。表情符号为COLRv1。1/4像素。低对比度则自动加描边。Rendered为RgbaImage与在照片上的位置
+    +render_tile(fonts, layout, block) RgbaImage  %% 平铺的1个单元（7.4）
+    +tile_positions(tiling, tile: Size, photo: Size) [Pos]  %% 排列的位置（含在边缘被切掉的部分）
+    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% 把sRGB 8位的透明转换为照片的色彩空间・位数后叠加（core-image的ColorEngine）。平铺则排列
   }
   class ContrastRule {
     <<trait>>
@@ -84,9 +85,13 @@ classDiagram
   }
   class PdfWriter {
     <<trait>>
-    +pdf_a(doc: PdfDocument) Result~Bytes, Fault~  %% PDF/A-2u・3u、PDF/UA-1，未通过验证则为异常检测
+    +pdf_a(fonts, doc: PdfDocument) Result~Bytes, Fault~  %% PDF/A-2u・3u、PDF/UA-1，未通过验证则为异常检测
   }
   class PdfDocument {
+    +DocKind kind  %% 紧急工具包（BAK-001）或报告书（CAS-001）
+    +String title
+    +Lang lang
+    +Date created
     +[Section] sections  %% 标题・段落・表・图（带替代文字）
     +[EmbeddedFile] embedded  %% AssociationKind
     +Archival level
@@ -123,5 +128,6 @@ classDiagram
 |`PdfWriter`|krilla（在CI中也用veraPDF验证）。替代为printpdf|固定|第1章 10.11、第11章 12|
 
 ## 数据设计
-- 本区块不写入记录。自带字体的文件由core-work放在`assets/`（SHA-256的名称。第8章 2.1），本区块接收路径后读取。
+- 本区块不写入记录。自带字体的文件由core-work放在`assets/`（SHA-256的名称。第8章 2.1），本区块接收路径后读取。随附的字体在仓库的`assets/fonts/<家族名>/`（附OFL.txt。SHA-256在`assets/manifest.json`）。
+- `TemplateSnapshot`・`Block`・`Layer`・`TextStyle`・`Tiling`・`Inserts`・`RgbaImage`的类型由本区块持有，core-work使用（因为core-work依赖本区块）。
 - `TextStyle`的栏与范围・默认值依第4章 3.2的表，`PlacedBlock`的基准点・边距・缩小依7.1・7.3，平铺的栏依7.4的表。在模板的记录（`nrsd.template/2`）中持有这些的是core-work（第4章 15.1）。
