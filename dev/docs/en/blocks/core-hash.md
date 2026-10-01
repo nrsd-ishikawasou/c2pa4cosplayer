@@ -33,6 +33,7 @@ classDiagram
     +String content
     +String data
     +String instance
+    +String composite  %% the ISCC-CODE composed of the three
   }
   class PerceptualHash {
     <<trait>>
@@ -57,7 +58,7 @@ classDiagram
 ## Algorithms (behind traits)
 |Trait|Implementation|Switching|Origin|
 |---|---|---|---|
-|`PerceptualHash`|PDQ (pdqhash; pdq-rs if it does not match the upstream test values), ISCC (iscc-lib)|Both are always computed|Chapter 3, 6; Chapter 11, DD-11-4|
+|`PerceptualHash`|PDQ (pdq-rs, bundling the original C++; pdqhash was rejected because its quality value does not agree), ISCC (iscc-lib; this block holds the normalization, the same PIL grayscale and bicubic as iscc-sdk)|Both are always computed|Chapter 3, 6; Chapter 11, DD-11-4|
 
 ## Data design
 - This block writes no records. Form of values: PDQ is 256 bits (64 hexadecimal characters) plus the quality score; ISCC is the three strings of ISO 24138. They are recorded in work data (Chapter 3, 7.2; core-sign's page) and case records (Chapter 6, 2.4; core-case's page).

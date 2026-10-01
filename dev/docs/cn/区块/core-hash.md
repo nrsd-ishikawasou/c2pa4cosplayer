@@ -33,6 +33,7 @@ classDiagram
     +String content
     +String data
     +String instance
+    +String composite  %% 三者组成的ISCC-CODE
   }
   class PerceptualHash {
     <<trait>>
@@ -57,7 +58,7 @@ classDiagram
 ## 算法（trait之后）
 |trait|实现|切换|由来|
 |---|---|---|---|
-|`PerceptualHash`|PDQ（pdqhash。与原版的测试值不一致则用pdq-rs）、ISCC（iscc-lib）|两者总是都计算|第3章 6、第11章 DD-11-4|
+|`PerceptualHash`|PDQ（pdq-rs。同捆原版的C++。pdqhash因画质值不一致而弃用）、ISCC（iscc-lib。规范化由本区块持有，与iscc-sdk相同的PIL灰度与bicubic）|两者总是都计算|第3章 6、第11章 DD-11-4|
 
 ## 数据设计
 - 本区块不写入记录。值的形式：PDQ为256位（16进制64个字符）与画质的分数，ISCC为ISO 24138的3个字符串。记录处为作品数据（第3章 7.2。core-sign的页面）与案件记录（第6章 2.4。core-case的页面）。

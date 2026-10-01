@@ -33,6 +33,7 @@ classDiagram
     +String content
     +String data
     +String instance
+    +String composite  %% 3つを組んだ ISCC-CODE
   }
   class PerceptualHash {
     <<trait>>
@@ -57,7 +58,7 @@ classDiagram
 ## 算法（trait の後ろ）
 |trait|実装|切り替え|由来|
 |---|---|---|---|
-|`PerceptualHash`|PDQ（pdqhash。本家の試験値と一致しなければ pdq-rs）、ISCC（iscc-lib）|両方を常に計算|第3章 6、第11章 DD-11-4|
+|`PerceptualHash`|PDQ（pdq-rs。本家の C++ の同梱。pdqhash は画質の値が合わず退けた）、ISCC（iscc-lib。正規化は iscc-sdk と同じ PIL の L と bicubic を本ブロックが持つ）|両方を常に計算|第3章 6、第11章 DD-11-4|
 
 ## データ設計
 - 本ブロックは記録を書かない。値の形：PDQ は256ビット（16進64文字）と画質の点、ISCC は ISO 24138 の文字列3つ。記録先は作品データ（第3章 7.2。core-sign の頁）と事件記録（第6章 2.4。core-case の頁）。

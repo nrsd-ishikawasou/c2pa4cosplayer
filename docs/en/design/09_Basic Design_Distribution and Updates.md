@@ -202,7 +202,7 @@ Word version: [09_Basic Design_Distribution and Updates.docx](09_Basic%20Design_
 
 ### 6.2 Bundled license notices
 
-- License documents and copyright notices of third-party components (Tauri, c2pa-rs, trustmark and its model, ort and the ONNX runtime, pdqhash, image, u2netp, fonts, the AppImage runtime, OS-derived shared components bundled in the AppImage (WebKitGTK, GTK, GLib, etc.; LGPL; the exception of Chapter 11, 5.1 “Permitted licenses”)). For LGPL components, the corresponding source is also placed at the same location as the distributables (step 6 of 6.1) (Design Plan Chapter 17 “Third-Party Rights and Licenses”, Chapter 11, 4 “List of Components”).
+- License documents and copyright notices of third-party components (Tauri, c2pa-rs, trustmark and its model, ort and the ONNX runtime, pdq-rs and the bundled original PDQ C++, image, u2netp, fonts, the AppImage runtime, OS-derived shared components bundled in the AppImage (WebKitGTK, GTK, GLib, etc.; LGPL; the exception of Chapter 11, 5.1 “Permitted licenses”)). For LGPL components, the corresponding source is also placed at the same location as the distributables (step 6 of 6.1) (Design Plan Chapter 17 “Third-Party Rights and Licenses”, Chapter 11, 4 “List of Components”).
 - For OFL fonts, the copyright notice, license notice, and license text are bundled (Legal Research L-19“Font licenses”).
 
 ### 6.3 Export control of software containing cryptography

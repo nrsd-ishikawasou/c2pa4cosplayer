@@ -290,3 +290,21 @@ entries:
     effect: なし
     message_key: err.NET-010
     test: core_net::tests::reach::platform_watch_is_implemented
+  - number: IMG-001
+    kind: normal
+    category: IMG
+    condition: 画素の面が小さすぎる・形が合わない（PDQ は5画素未満の辺、ISCC は空）
+    detection: 指紋の計算の前に縦横と画素数を見る
+    handling: その写真の指紋は「なし」として記録し、先へ進む（第3章 2 の壊れた画像と同じ扱い）
+    effect: なし
+    message_key: err.IMG-001
+    test: core_hash::tests::pdq::too_small_is_img_001
+  - number: IMG-002
+    kind: fault
+    category: IMG
+    condition: ISCC の部品が符号を作れなかった
+    detection: iscc-lib の戻り値
+    handling: 異常検出として記録し、その写真の ISCC は「なし」
+    effect: なし
+    message_key: err.IMG-002
+    test: core_hash::tests::iscc::codes_have_iscc_prefix_and_match_rule

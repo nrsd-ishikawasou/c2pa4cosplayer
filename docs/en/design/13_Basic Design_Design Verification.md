@@ -337,7 +337,7 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |Embedding and verification with 16-bit TIFF|Chapter 3, 3.7 “Embedding per format”|
 |That when c2pa-rs embeds after XMP and EXIF are written, the segments remain and verification passes (four formats)|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
 |TrustMark's CPU processing time, and the time at 100 million pixels|Chapter 1, 14.1 “Scale and performance targets”, Chapter 3, 5 “Invisible Watermark”|
-|Agreement between pdqhash and the original reference implementation|Chapter 11, DD-11-4“PDQ uses pdqhash”|
+|Agreement between the PDQ component and the original reference implementation (checked on 2026-10-02; pdq-rs was adopted; the remaining difference is the JPEG decoder)|Chapter 11, DD-11-4“PDQ uses pdqhash”|
 |Vertical glyphs (the three bundled fonts with vertical glyphs)|Chapter 4, 3.3 “Vertical writing”|
 |Drawing match across three OSes|Chapter 4, 3.5 “Drawing”|
 |That all COLRv1 paints of emoji can be drawn|Chapter 4, 6.3 “Emoji”|
