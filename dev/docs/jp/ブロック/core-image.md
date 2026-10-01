@@ -26,7 +26,7 @@ classDiagram
     +u8 bit_depth
     +ColorModel color_model  %% Rgb | Gray | Cmyk
     +bool has_alpha
-    +Option~Rfc3339~ taken_at  %% EXIF の DateTimeOriginal
+    +Option~String~ taken_at  %% EXIF の DateTimeOriginal（`YYYY:MM:DD HH:MM:SS` のまま。時差を持たないため RFC 3339 にしない）
     +memory_estimate() u64  %% 縦×横×1画素のバイト数（RGBA8 は4、RGBA16 は8）。decode の読み込みの上限に使う
   }
   class Image {
@@ -73,7 +73,7 @@ classDiagram
   }
   class Metadata {
     +strip_capture_metadata(bytes, keep: KeepFields) (Bytes, StripReport)  %% keep は撮影日時・機種（第3章 8.4）。Orientation は 1 にする
-    +write_rights_metadata(bytes, fields: RightsFields) Bytes  %% JPEG APP1・PNG iTXt/eXIf・WebP RIFF（img-parts、little_exif）。XMP の RDF/XML は本ブロックが組む
+    +write_rights_metadata(bytes, fields: RightsFields, keep: CaptureFields) Bytes  %% JPEG APP1・PNG iTXt/eXIf・WebP RIFF（区画は img-parts）。XMP の RDF/XML と EXIF の IFD（Artist・Copyright は Exif 3.0 の UTF-8 の型）は本ブロックが組む
     +read_rights_metadata(bytes) RightsFields
   }
   class RightsFields {
@@ -88,7 +88,7 @@ classDiagram
     +String exif_copyright
   }
   class Thumbs {
-    +thumbnail(path, short_side, cache_dir) Image
+    +thumbnail(path, short_side, cache_dir) (Image, Path)  %% 縮めた画像と、置いた JPEG の場所
     +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Path
   }
   class DisplayIcc {

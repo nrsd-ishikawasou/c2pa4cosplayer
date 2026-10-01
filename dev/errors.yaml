@@ -308,3 +308,48 @@ entries:
     effect: なし
     message_key: err.IMG-002
     test: core_hash::tests::iscc::codes_have_iscc_prefix_and_match_rule
+  - number: IMG-003
+    kind: normal
+    category: IMG
+    condition: ファイルが大きすぎる（200MB 超。画像の層・QR の画像は呼ぶ側の上限）
+    detection: 読む前にファイルの大きさを見る
+    handling: その1枚を飛ばし、理由を一覧に出す（第3章 2）
+    effect: なし
+    message_key: err.IMG-003
+    test: core_image::tests::header::validate_image_enforces_limits
+  - number: IMG-004
+    kind: normal
+    category: IMG
+    condition: 画素が多すぎる（1億画素超、または呼ぶ側の縦横の上限超）
+    detection: 見出しの縦横から数える
+    handling: 同上
+    effect: なし
+    message_key: err.IMG-004
+    test: core_image::tests::header::validate_image_enforces_limits
+  - number: IMG-005
+    kind: normal
+    category: IMG
+    condition: 壊れていて見出しか画素が読めない
+    detection: 部品の復号の失敗
+    handling: その1枚を飛ばし、理由を一覧に出す（第3章 2 の「壊れた画像」）
+    effect: なし
+    message_key: err.IMG-005
+    test: core_image::tests::header::broken_image_is_img_005
+  - number: IMG-006
+    kind: normal
+    category: IMG
+    condition: 画素を読めない入力を画素の要る処理に渡した、または許されない形式（画像の層・QR の画像）
+    detection: 見出しの種類と形式の一覧
+    handling: 原本の指紋だけを記録する（第3章 2）。取り込みは断る（第4章 5）
+    effect: なし
+    message_key: err.IMG-006
+    test: core_image::tests::header::unknown_format_is_fingerprint_only
+  - number: IMG-007
+    kind: fault
+    category: IMG
+    condition: 符号化・色の変換・区画の書き込みの部品が失敗した
+    detection: 部品の戻り値
+    handling: 異常検出として記録し、その1枚を失敗の一覧に出す
+    effect: 一時のファイルは呼ぶ側が消す
+    message_key: err.IMG-007
+    test: core_image::tests::encode::png_tiff_webp_keep_icc

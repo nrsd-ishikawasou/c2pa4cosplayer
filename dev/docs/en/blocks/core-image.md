@@ -26,7 +26,7 @@ classDiagram
     +u8 bit_depth
     +ColorModel color_model  %% Rgb | Gray | Cmyk
     +bool has_alpha
-    +Option~Rfc3339~ taken_at  %% EXIF DateTimeOriginal
+    +Option~String~ taken_at  %% EXIF DateTimeOriginal (as `YYYY:MM:DD HH:MM:SS`; not RFC 3339 because it carries no time zone)
     +memory_estimate() u64  %% height x width x bytes per pixel (4 for RGBA8, 8 for RGBA16). Used as the load limit of decode
   }
   class Image {
@@ -73,7 +73,7 @@ classDiagram
   }
   class Metadata {
     +strip_capture_metadata(bytes, keep: KeepFields) (Bytes, StripReport)  %% keep is the capture date/time and camera model (Chapter 3, 8.4). Orientation is set to 1
-    +write_rights_metadata(bytes, fields: RightsFields) Bytes  %% JPEG APP1, PNG iTXt/eXIf, WebP RIFF (img-parts, little_exif). This block composes the XMP RDF/XML
+    +write_rights_metadata(bytes, fields: RightsFields, keep: CaptureFields) Bytes  %% JPEG APP1, PNG iTXt/eXIf, WebP RIFF (segments by img-parts). This block composes the XMP RDF/XML and the EXIF IFD (Artist and Copyright in the UTF-8 type of Exif 3.0)
     +read_rights_metadata(bytes) RightsFields
   }
   class RightsFields {
@@ -88,7 +88,7 @@ classDiagram
     +String exif_copyright
   }
   class Thumbs {
-    +thumbnail(path, short_side, cache_dir) Image
+    +thumbnail(path, short_side, cache_dir) (Image, Path)  %% the reduced image and where the JPEG was placed
     +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Path
   }
   class DisplayIcc {

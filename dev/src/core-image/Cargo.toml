@@ -1,0 +1,33 @@
+[package]
+name = "core-image"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_image"
+
+# 第11章 7.1 の core-image の行。EXIF は本ブロックで組む（little_exif は Exif 3.0 の UTF-8 の型を持たない。段1設計 7）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-hash = { path = "../core-hash" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
+fast_image_resize = "6.1"
+moxcms = "0.9"
+jpeg-encoder = { version = "0.7", features = ["std"] }
+img-parts = "0.4"
+tiff = "0.11"
+quick-xml = "0.42"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+tracing = "0.1"
+lcms2 = { version = "6.2", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.14"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[features]
+lcms2 = ["dep:lcms2"]

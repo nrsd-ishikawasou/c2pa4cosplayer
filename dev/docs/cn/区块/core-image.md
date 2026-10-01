@@ -26,7 +26,7 @@ classDiagram
     +u8 bit_depth
     +ColorModel color_model  %% Rgb | Gray | Cmyk
     +bool has_alpha
-    +Option~Rfc3339~ taken_at  %% EXIF的DateTimeOriginal
+    +Option~String~ taken_at  %% EXIF的DateTimeOriginal（保持`YYYY:MM:DD HH:MM:SS`。不含时区，故不转为RFC 3339）
     +memory_estimate() u64  %% 纵×横×1像素的字节数（RGBA8为4、RGBA16为8）。用于decode读取的上限
   }
   class Image {
@@ -73,7 +73,7 @@ classDiagram
   }
   class Metadata {
     +strip_capture_metadata(bytes, keep: KeepFields) (Bytes, StripReport)  %% keep为拍摄日期时间・机型（第3章 8.4）。Orientation设为1
-    +write_rights_metadata(bytes, fields: RightsFields) Bytes  %% JPEG APP1・PNG iTXt/eXIf・WebP RIFF（img-parts、little_exif）。XMP的RDF/XML由本区块组成
+    +write_rights_metadata(bytes, fields: RightsFields, keep: CaptureFields) Bytes  %% JPEG APP1・PNG iTXt/eXIf・WebP RIFF（区段用img-parts）。XMP的RDF/XML与EXIF的IFD（Artist、Copyright用Exif 3.0的UTF-8类型）由本区块组成
     +read_rights_metadata(bytes) RightsFields
   }
   class RightsFields {
@@ -88,7 +88,7 @@ classDiagram
     +String exif_copyright
   }
   class Thumbs {
-    +thumbnail(path, short_side, cache_dir) Image
+    +thumbnail(path, short_side, cache_dir) (Image, Path)  %% 缩小后的图像与放置的JPEG的位置
     +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Path
   }
   class DisplayIcc {

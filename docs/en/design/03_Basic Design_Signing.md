@@ -136,9 +136,9 @@ Word version: [03_Basic Design_Signing.docx](03_Basic%20Design_Signing.docx)
 
 |Format|Where XMP goes|Where EXIF goes|Component|
 |---|---|---|---|
-|JPEG|APP1 segment (namespace `http://ns.adobe.com/xap/1.0/`)|APP1 segment (`Exif`)|Segments are inserted with img-parts 0.4.0 (reads/writes JPEG, PNG, RIFF chunks; pure Rust; MIT OR Apache-2.0). The EXIF content is made with little_exif 0.6.23 (pure Rust; MIT OR Apache-2.0)|
-|PNG|`iTXt` chunk (keyword `XML:com.adobe.xmp`)|`eXIf` chunk|img-parts, little_exif|
-|WebP|RIFF `XMP ` chunk|RIFF `EXIF` chunk|img-parts, little_exif|
+|JPEG|APP1 segment (namespace `http://ns.adobe.com/xap/1.0/`)|APP1 segment (`Exif`)|Segments are inserted with img-parts 0.4.0 (reads/writes JPEG, PNG, RIFF chunks; pure Rust; MIT OR Apache-2.0). The EXIF content (an IFD in TIFF form) is composed by this app. little_exif 0.6.23 was a candidate, but it has no UTF-8 type (129) of Exif 3.0 (its STRING is the ASCII type 2; checked in the source table on 2026-10-03), so a handle name cannot be written to Artist with it, and it is not adopted|
+|PNG|`iTXt` chunk (keyword `XML:com.adobe.xmp`)|`eXIf` chunk|img-parts (the EXIF content is the same as for JPEG)|
+|WebP|RIFF `XMP ` chunk|RIFF `EXIF` chunk|img-parts (same as above)|
 |TIFF|Tag 700 (XMP)|Tags 315 (Artist), 33432 (Copyright)|Written as custom tags when encoding with the tiff component (used by image)|
 
 - The XMP content (the RDF/XML packet) is made by this app. The fields are only the six in the table above and the shooting fields kept.
