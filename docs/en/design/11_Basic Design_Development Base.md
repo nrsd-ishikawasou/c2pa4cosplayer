@@ -279,7 +279,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |core-guidance|Contact points, the standing of the complainant, filling in model texts, procedural deadlines, references to each country's law (Chapter 7)|—|
 |core-ref|Obtaining the reference information package and the update manifest and TUF verification, definition of the package format, consent state, the minimum version|tough, zstd, semver, tokio, jiff, async-trait|
 |core-backup|Creating and importing backup files, merging, the emergency kit, opening as a handover|age, zxcvbn, zip, zbus (UDisks2 on Linux)|
-|core-sync|Direct connections between devices and with verified counterparties and their verification (safety numbers), aligning records, exchange of documents and reference information (Chapter 8, 5.4, 3.4, Chapter 2, 5.5; 2026-09-30, NRSD's requirement)|iroh, iroh-blobs, pkarr, spake2, argon2, ciborium|
+|core-sync|Direct connections between devices and with verified counterparties and their verification (safety numbers), aligning records, exchange of documents and reference information (Chapter 8, 5.4, 3.4, Chapter 2, 5.5; 2026-09-30, NRSD's requirement)|iroh, iroh-blobs, pkarr, spake2, argon2, ciborium, tokio (iroh's runtime)|
 |app-client|The Users' app (definition and permission of commands; Chapter 1, 6.2 “Between the screen and the core”), start-up order and states, update replacement, notifications, drag and drop, the receiving point for the extension|tauri, tauri-plugin-single-instance, updater, process, dialog, opener, notification, deep-link, all of the above|
 |app-operator|Operator tool (M-01“Reference Information”, M-02“Release Signing”)|tauri, core-store, core-ref, yubikey, tauri-cli|
 

@@ -920,3 +920,66 @@ entries:
     effect: なし
     message_key: err.BAK-012
     test: core_backup::tests::destinations_detect_sysfs_and_cloud_folders
+  - number: SYN-001
+    kind: normal
+    category: SYN
+    condition: 相手につながらない（相手が起動していない、住所が引けない、時間切れ）、または線上の形が読めない
+    detection: Node::connect、proto の送受信
+    handling: 次につながった時に続ける（第8章 5.4）。書類は待ち行列に残る
+    effect: なし
+    message_key: err.SYN-001
+    test: core_sync::tests::connect_fails_for_unknown_peer
+  - number: SYN-002
+    kind: normal
+    category: SYN
+    condition: 相手の証明が通らない（個人のルートが違う、JWS の署名が不正、乱数が違う、端末の鍵の署名が QR の公開鍵と合わない）
+    detection: server::handshake・link::challenge
+    handling: 接続を断つ。記録も書類も受けない（第8章 5.4 の相互の挑戦応答）
+    effect: なし
+    message_key: err.SYN-002
+    test: core_sync::tests::device_with_other_root_is_rejected
+  - number: SYN-003
+    kind: normal
+    category: SYN
+    condition: リンクした端末が上限（5台）に達している
+    detection: Link::link_from・server の Link
+    handling: 断る。先に「この端末を外す」（G-20）を案内する
+    effect: なし
+    message_key: err.SYN-003
+    test: core_sync::tests::link_refuses_sixth_device
+  - number: SYN-004
+    kind: normal
+    category: SYN
+    condition: 外した端末・外した相手からの接続
+    detection: server::handshake（peers.json に無い端末・相手）
+    handling: 断る（第2章 5.5「相手を外すと、以後は届かない」）
+    effect: なし
+    message_key: err.SYN-004
+    test: core_sync::tests::removed_device_is_refused
+  - number: SYN-005
+    kind: normal
+    category: SYN
+    condition: 合い言葉でつながらない（形が違う、DHT に記録が無い、10分を過ぎた、SPAKE2 の確認が合わない）
+    detection: CodePhrase::parse・resolve、server の PakeConfirm
+    handling: 作り直した合い言葉を伝え直す（1回限り）
+    effect: なし
+    message_key: err.SYN-005
+    test: core_sync::tests::codephrase_parse_derive_and_pake
+  - number: SYN-006
+    kind: normal
+    category: SYN
+    condition: 届いた書類が第2章 5.4 の確かめに通らない（形式・署名・告知コード・宛先）
+    detection: Transfer::receive → Grants::import
+    handling: 取り込まず、core-identity の番号（AUT-005〜008）を添えて知らせる。送った側には DocResult で返す
+    effect: なし
+    message_key: err.SYN-006
+    test: core_sync::tests::transfer_document_and_template
+  - number: SYN-007
+    kind: normal
+    category: SYN
+    condition: blob（証拠・素材・テンプレート・作業・包み）の取得が途中で切れた
+    detection: blobs::fetch_to
+    handling: 次の接続で続きから取る（iroh-blobs は途中から再開できる）
+    effect: なし
+    message_key: err.SYN-007
+    test: core_sync::tests::sync_rows_files_templates_sessions_settings

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.outbox/1",
+  "title": "書類・テンプレートの送付の待ち行列（state/outbox/<相手>/<番号>.json。第2章 5.5）",
+  "type": "object",
+  "required": ["schema", "to", "kind", "sha256", "created_at"],
+  "properties": {
+    "schema": { "const": "nrsd.outbox/1" },
+    "to": { "type": "string" },
+    "kind": { "enum": ["document", "template"] },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "created_at": { "type": "string" },
+    "body": { "type": ["object", "null"] },
+    "file": { "type": ["string", "null"] }
+  }
+}

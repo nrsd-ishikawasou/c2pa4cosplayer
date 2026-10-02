@@ -1,0 +1,239 @@
+//! B-262・B-263：確認済みの相手への書類・テンプレートの直接の受け渡し（第2章 5.5。段1設計 7）。届くまで待ち行列（`state/outbox/`）。
+
+use std::path::{Path, PathBuf};
+
+use core_common::error::Event;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::blobs::add_file;
+use crate::node::Node;
+use crate::peers::{Peer, PeerState, Peers};
+use crate::proto::{self, Msg, Role};
+use crate::server::{handshake_client, HelloOpts};
+use crate::{now, rfc3339, sha256_hex, sto, syn, SCHEMA_OUTBOX};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Document,
+    Template,
+}
+
+/// 待ち行列の1件（`nrsd.outbox/1`）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Queued {
+    pub schema: String,
+    pub to: Uuid,
+    pub kind: Kind,
+    pub sha256: String,
+    pub created_at: String,
+    #[serde(default)]
+    pub body: Option<Value>,
+    /// テンプレートのファイル（待ち行列の中の名前）。
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(skip)]
+    pub path: PathBuf,
+}
+
+pub struct Transfer<'a> {
+    pub node: &'a Node,
+}
+
+impl<'a> Transfer<'a> {
+    pub fn new(node: &'a Node) -> Transfer<'a> {
+        Transfer { node }
+    }
+
+    fn dir_of(&self, peer: &Uuid) -> PathBuf {
+        self.node.shared.env.outbox_dir().join(peer.to_string())
+    }
+
+    fn put(&self, q: &Queued) -> Result<Queued, Event> {
+        let env = &self.node.shared.env;
+        let v = serde_json::to_value(q).map_err(|_| sto(2))?;
+        env.schema.validate(SCHEMA_OUTBOX, &v)?;
+        let dir = self.dir_of(&q.to);
+        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
+        let path = dir.join(format!("{}.json", Uuid::now_v7()));
+        core_store::atomic::atomic_write(&path, &serde_json::to_vec_pretty(&v).expect("json"))
+            .map_err(|_| sto(6))?;
+        let mut q = q.clone();
+        q.path = path;
+        Ok(q)
+    }
+
+    fn confirmed(&self, peer: &Uuid) -> Result<Peer, Event> {
+        let p = Peers::new(&self.node.shared.env)
+            .peer_by_id(peer)
+            .ok_or_else(|| syn(4))?;
+        if p.state != PeerState::Confirmed {
+            return Err(syn(4));
+        }
+        Ok(p)
+    }
+
+    /// 書類（承認書・取り消し書・共同の権利の書面・更新の書類の JSON）を積む。相手が確認済みでなければ SYN-004。
+    pub fn send_document(&self, peer: &Uuid, doc: &Value) -> Result<Queued, Event> {
+        self.confirmed(peer)?;
+        let bytes = serde_json::to_vec(doc).map_err(|_| sto(2))?;
+        self.put(&Queued {
+            schema: SCHEMA_OUTBOX.into(),
+            to: *peer,
+            kind: Kind::Document,
+            sha256: sha256_hex(&bytes),
+            created_at: rfc3339(now()),
+            body: Some(doc.clone()),
+            file: None,
+            path: PathBuf::new(),
+        })
+    }
+
+    /// `.nrsdtpl` を積む（待ち行列に写す）。
+    pub fn send_template(&self, peer: &Uuid, tpl: &Path) -> Result<Queued, Event> {
+        self.confirmed(peer)?;
+        let bytes = std::fs::read(tpl).map_err(|_| sto(6))?;
+        let dir = self.dir_of(peer);
+        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
+        let name = format!(
+            "{}.nrsdtpl",
+            core_common::ids::misc::sanitize_filename(
+                &tpl.file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "template".into())
+            )
+        );
+        std::fs::write(dir.join(&name), &bytes).map_err(|_| sto(6))?;
+        self.put(&Queued {
+            schema: SCHEMA_OUTBOX.into(),
+            to: *peer,
+            kind: Kind::Template,
+            sha256: sha256_hex(&bytes),
+            created_at: rfc3339(now()),
+            body: None,
+            file: Some(name),
+            path: PathBuf::new(),
+        })
+    }
+
+    pub fn outbox(&self) -> Vec<Queued> {
+        let mut out = Vec::new();
+        let Ok(rd) = std::fs::read_dir(self.node.shared.env.outbox_dir()) else {
+            return out;
+        };
+        for d in rd.flatten() {
+            let Ok(files) = std::fs::read_dir(d.path()) else {
+                continue;
+            };
+            for f in files.flatten() {
+                let p = f.path();
+                if p.extension().is_some_and(|e| e == "json") {
+                    if let Ok(text) = std::fs::read_to_string(&p) {
+                        if let Ok(mut q) = serde_json::from_str::<Queued>(&text) {
+                            q.path = p;
+                            out.push(q);
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        out
+    }
+
+    /// つながる相手に待ち行列を送る。戻りは届いた数。相手の端末のどれかに届けばよい。
+    pub fn flush(&self) -> u32 {
+        let mut sent = 0u32;
+        let queued = self.outbox();
+        let peers = Peers::new(&self.node.shared.env);
+        let mut by_peer: std::collections::BTreeMap<Uuid, Vec<Queued>> = Default::default();
+        for q in queued {
+            by_peer.entry(q.to).or_default().push(q);
+        }
+        for (peer_id, items) in by_peer {
+            let Some(peer) = peers.peer_by_id(&peer_id) else {
+                continue;
+            };
+            if peer.state != PeerState::Confirmed {
+                continue;
+            }
+            match self.deliver(&peer, &items) {
+                Ok(n) => sent += n,
+                Err(e) => tracing::info!(error_number = %e.number_text(), "outbox not delivered"),
+            }
+        }
+        sent
+    }
+
+    fn deliver(&self, peer: &Peer, items: &[Queued]) -> Result<u32, Event> {
+        let shared = self.node.shared.clone();
+        let mut last_err = syn(1);
+        for d in &peer.devices {
+            let Some(id) = crate::unhex(&d.node)
+                .and_then(|b| <[u8; 32]>::try_from(b).ok())
+                .and_then(|b| iroh::EndpointId::from_bytes(&b).ok())
+            else {
+                continue;
+            };
+            let r: Result<u32, Event> = self.node.block_on(async {
+                let conn = self.node.connect_async(&id, crate::ALPN).await?;
+                handshake_client(
+                    &shared,
+                    &conn,
+                    &HelloOpts {
+                        role: Role::Contact,
+                        qr_nonce: None,
+                        pake: None,
+                        expect_root_sha256: Some(peer.root_sha256.clone()),
+                        expect_device_pubkey: None,
+                    },
+                )
+                .await?;
+                let mut n = 0u32;
+                for q in items {
+                    let ok = match q.kind {
+                        Kind::Document => {
+                            let bytes = serde_json::to_vec(q.body.as_ref().unwrap_or(&Value::Null))
+                                .map_err(|_| sto(2))?;
+                            match proto::call(&conn, &Msg::Doc(bytes)).await? {
+                                Msg::DocResult { ok, code } => {
+                                    if !ok {
+                                        tracing::info!(code = ?code, "document refused by peer");
+                                    }
+                                    // 相手が受け付けなかった書類は列から外す（送り直しても同じ）
+                                    true
+                                }
+                                _ => false,
+                            }
+                        }
+                        Kind::Template => {
+                            let Some(name) = &q.file else {
+                                continue;
+                            };
+                            let p = q.path.parent().unwrap().join(name);
+                            let b = add_file(&shared.store, &p, &format!("tpl:{name}")).await?;
+                            matches!(proto::call(&conn, &Msg::Blobs(vec![b])).await?, Msg::Received(r) if !r.is_empty())
+                        }
+                    };
+                    if ok {
+                        let _ = std::fs::remove_file(&q.path);
+                        if let Some(name) = &q.file {
+                            let _ = std::fs::remove_file(q.path.parent().unwrap().join(name));
+                        }
+                        n += 1;
+                    }
+                }
+                let _ = proto::call(&conn, &Msg::Done).await;
+                conn.close(0u32.into(), b"done");
+                Ok(n)
+            });
+            match r {
+                Ok(n) => return Ok(n),
+                Err(e) => last_err = e,
+            }
+        }
+        Err(last_err)
+    }
+}
