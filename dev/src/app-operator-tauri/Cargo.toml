@@ -1,0 +1,30 @@
+# 運営者ツールの画面の殻（app-operator の段1設計 決め1）。workspace の一員にしない：webkit2gtk-4.1・gtk3 のある機械で組む。
+# 組み方：cd dev/src/app-operator-tauri && cargo tauri build（tauri-cli 2.11.5 以上）。
+[package]
+name = "app-operator-tauri"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.89"
+
+[[bin]]
+name = "nrsd-operator-ui"
+path = "src/main.rs"
+
+[features]
+piv = ["app-operator/piv"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+app-operator = { path = "../app-operator" }
+core-common = { path = "../core-common" }
+core-net = { path = "../core-net" }
+core-ref = { path = "../core-ref" }
+core-store = { path = "../core-store" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"

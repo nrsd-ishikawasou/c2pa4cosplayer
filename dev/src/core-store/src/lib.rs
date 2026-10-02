@@ -6,6 +6,7 @@ pub mod chain;
 pub mod defaults;
 pub mod jcs;
 pub mod jws;
+pub mod minisign;
 pub mod paths;
 pub mod retention;
 pub mod run_marker;

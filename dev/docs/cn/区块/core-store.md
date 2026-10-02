@@ -30,6 +30,12 @@ classDiagram
     +canonicalize(json) Bytes  %% RFC 8785。组件（serde_json_canonicalizer）
     +canonicalize_ref(json) Bytes  %% 自制的最小实现。CI中确认两者一致与RFC的测试向量
   }
+  class Minisign {
+    +PublicKey::parse(text) PublicKey  %% 与tauri的pubkey相同的形式（密钥文件全文的base64）
+    +SignatureBox::parse(text) SignatureBox  %% Ed（原文）与ED（BLAKE2b-512的预哈希）
+    +verify(pk, sig, content) Result  %% 密钥编号・正文・trusted comment三项（UPD-003）
+    +sign(secret, key_id, content, trusted_comment) String  %% app-operator与测试
+  }
   class Jws {
     +Header protected  %% alg: ES256、x5c（签名用与个人根证书）、sigT（JAdES）
     +Bytes signature  %% detached。正文为JCS的输出
@@ -165,6 +171,7 @@ classDiagram
 |B-026|`RunMarker`|app-client|第8章 2.1|
 |B-027|`SafeArchive`|work・backup・case・app-client|第1章 10.2|
 |B-028|`Retention::sweep`（启动时）、`sweep_assets(unreferenced)`（备份归并时。候选由core-backup从core-work的`assets_gc_candidates`传入）|app-client・backup|第1章 8.4、第8章 6.1|
+|B-034|`Minisign`（更新电子签名的形式。验证在app-client，签名在app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
 |B-033|`Jcs`、`Jws`（记录电子签名的形式。授权书的`signatures`・WACZ的签名也是同一形式）|identity・case・sign・rights|第1章 8.3|
 |B-029|`WorkIndex`|case・sign|第8章 2.1|
 |B-030|`SessionLock`|work|第1章 10.2|

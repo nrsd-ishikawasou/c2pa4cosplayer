@@ -192,7 +192,7 @@ classDiagram
 - 命令与类型从边界的一览（本页的表与各区块的桥）生成（第1章 6.2、第11章 8.1。P-13）。
 
 ## 算法（trait之后）
-- 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。更新电子签名的验证为minisign（`Ed`与预哈希的`ED`。与tauri-plugin-updater相同的形式）由本区块持有，OS代码签名的验证为`CodeSignVerifier`（B-341）。
+- 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。更新电子签名的验证调用core-store的`Minisign`（B-034），OS代码签名的验证为`CodeSignVerifier`（B-341）。
 - crate有2个：`app-client`（library。持有本页的全部类型。不依赖tauri可测试）与`app-tauri`（binary。`dev/src/app-tauri`。plugin的注册、`#[tauri::command]`的包装、`EventSink`・`OsBridge`的实现。在有webkit2gtk的机器上构建）。
 
 ## 数据设计（本区块持有形式的记录）

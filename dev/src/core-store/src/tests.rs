@@ -1010,3 +1010,69 @@ pub mod work_index {
         assert_eq!(before, after);
     }
 }
+
+// ---------------------------------------------------------------------------
+// B-034：更新の電子署名の形（minisign）
+
+const KEY_ID: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+
+#[test]
+fn minisign_sign_verify_and_tamper() {
+    use crate::minisign;
+    use ed25519_dalek::{Signer as _, SigningKey};
+    let key = SigningKey::from_bytes(&[7u8; 32]);
+    let pk = minisign::public_key_of(&key, KEY_ID);
+    let text = pk.to_tauri_string();
+    let parsed = minisign::PublicKey::parse(&text).unwrap();
+    assert_eq!(parsed, pk);
+    let content = b"distributable bytes";
+    let sig = minisign::sign(&key, KEY_ID, content, "timestamp:1 file:app.AppImage");
+    let s = minisign::SignatureBox::parse(&sig).unwrap();
+    assert!(s.prehashed);
+    assert_eq!(s.trusted_comment, "timestamp:1 file:app.AppImage");
+    minisign::verify(&pk, &s, content).unwrap();
+    assert_eq!(
+        minisign::verify(&pk, &s, b"tampered")
+            .unwrap_err()
+            .number_text(),
+        "UPD-003"
+    );
+    let other = minisign::public_key_of(&SigningKey::from_bytes(&[8u8; 32]), KEY_ID);
+    assert_eq!(
+        minisign::verify(&other, &s, content)
+            .unwrap_err()
+            .number_text(),
+        "UPD-003"
+    );
+    let wrong_id = minisign::public_key_of(&key, [9; 8]);
+    assert_eq!(
+        minisign::verify(&wrong_id, &s, content)
+            .unwrap_err()
+            .number_text(),
+        "UPD-003"
+    );
+    // trusted comment を書き換えると全体の署名が合わない
+    let mut s2 = s.clone();
+    s2.trusted_comment = "timestamp:2".into();
+    assert_eq!(
+        minisign::verify(&pk, &s2, content)
+            .unwrap_err()
+            .number_text(),
+        "UPD-003"
+    );
+    // 生の本文の署名（Ed）も受ける
+    let raw_sig = key.sign(content);
+    let mut s3 = s.clone();
+    s3.prehashed = false;
+    s3.signature = raw_sig;
+    let mut g = raw_sig.to_bytes().to_vec();
+    g.extend_from_slice(s3.trusted_comment.as_bytes());
+    s3.global_signature = key.sign(&g);
+    minisign::verify(&pk, &s3, content).unwrap();
+    assert_eq!(
+        minisign::SignatureBox::parse("not base64 !!")
+            .unwrap_err()
+            .number_text(),
+        "UPD-003"
+    );
+}

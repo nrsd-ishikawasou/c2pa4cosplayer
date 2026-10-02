@@ -2,68 +2,99 @@
 
 ## Sections taken
 - [Chapter 1, 19 Operator tool](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#19-operator-tool) (M-01 reference information, M-02 release signing, the form of the sources, carrying out from the offline PC)
-- Read-only: Chapter 8, 3.4 (the form of the package; owned by core-ref), 3.5 (the rules of the main branch), Chapter 9, 4.3 (TUF metadata), 6.1 (release procedure), DD-9-4 (where keys are kept), Chapter 11, 7.1 (`reference/`, `tools/`).
+- Read-only: Chapter 8, 3.4 (the form of the package; owned by core-ref), 3.5 (the rules of the main branch), Chapter 9, 4.3 (TUF metadata), 6.1 (release procedure), DD-9-4 (where keys are kept), Chapter 11, 7 (`reference/`, `site/`, `tools/`), 7.1.
 
 ## Dependencies
-- Lower blocks used: core-common, core-store (ZIP, `AtomicFile`), core-hash, core-net (fetching the IANA bootstrap; the M-01 PC only), [core-ref](core-ref.md) (`Writer::write_bundle`, `diff_bundle`, `iana_bootstrap_diff`, `budget_check`, `mark_errata`, the `BundleSigner` trait, generation and verification of TUF metadata), core-render (checking the insertions in the sources).
-- Dependency inversion: `BundleSigner` is defined by core-ref and implemented by this block with the hardware token (YubiKey PIV; the PIN at every signature).
-- Outside: tauri-cli (`tauri signer sign`), git (signed commits and pull requests), the hardware token, USB (M-02 never goes on the network).
-- Above: none. The screens are inside this block (a separate Tauri executable; identifier `jp.nrsd.c2pa4cosplayer.operator`).
+- Lower blocks used: core-common, core-store (`AtomicFile`, `Minisign` B-034), core-hash, core-net (fetching the IANA bootstrap; the M-01 PC only), [core-ref](core-ref.md) (`Writer::write_bundle`, `diff_bundle`, `iana_bootstrap_diff`, `budget_check`, `mark_errata`, the `BundleSigner` trait, `SignerAdapter`, TUF verification), core-guidance (`placeholders`; checking the insertions in the sources).
+- Dependency inversion: `BundleSigner` is defined by core-ref and implemented by this block (`SoftSigner`: a key file; `PivSigner`: YubiKey PIV, the PIN at every signature).
+- Outside: git and gh (signed commits and pull requests), the hardware token (pcsclite), USB (M-02 never goes on the network). tauri-cli is not used (this block applies the update signature in the same form).
+- Above: none. Two crates: `app-operator` (the library and the CLI `nrsd-operator`) and `app-operator-tauri` (the screen shell; identifier `jp.nrsd.c2pa4cosplayer.operator`; outside the workspace).
 
 ## Class diagram
 ```mermaid
 classDiagram
   class Workspace {
-    +Path clone  %% local copy of the Public Repository
-    +open(path) Workspace
-    +sources() Sources  %% the YAML and Markdown in reference/src/
+    +open(clone) Workspace  %% REF-014 when reference/src is missing
+    +src() Path  %% reference/src/
+    +site() Path  %% site/ (source of the public page: reference/, tuf/, update/)
+    +sources() Sources  %% tables YAML → JSON (schema filled in), Markdown and native formats verbatim
   }
   class Editor {
-    +edit_table(file: Yaml, row_id, lang) 
-    +edit_text(file: Markdown)
-    +validate() [Issue]  %% missing fields, insertion names, alignment of the three languages
+    +edit_table(ws, file, row_id, field, lang, value)  %% rows by id (L or url where there is none)
+    +edit_text(ws, file, body)  %% front matter kept
+    +validate(ws, schema) [Issue]  %% schema, three languages, front matter, insertions, terms version, placement
   }
   class BundleBuilder {
-    +build(sources, version) RefBundle  %% from the sources (YAML, Markdown) into core-ref's form. Diff, budget, correction marks, and writing out only call core-ref's Writer (B-229, B-310)
+    +build(ws, schema, signer, issued_at, corrections) BuildReport  %% version+1; Writer::write_bundle → diff_bundle → budget_check
+    +mark_errata(ws, signer, issued_at, items) BuildReport  %% rewrites the index of the same version
   }
   class IanaBootstrap {
-    +fetch() Files  %% core-net's Http::fetch. The diff is core-ref's Writer::iana_bootstrap_diff
+    +fetch(http, app_version) [(name, Json)]
+    +diff(ws, fetched) [(name, Diff)]
+    +accept(ws, fetched) [path]
   }
-  class TokenSigner {
-    +sign(bytes) (Sig, Attestation)  %% the implementation of BundleSigner. Primary and spare tokens
-    +sign_targets(role: reference | release, targets) Metadata
-    +sign_root(root) Metadata
+  class KeyFile {
+    +key_id, signing
+    +generate() KeyFile
+    +save(path, password, comment)  %% minisign secret-key form (same as tauri signer generate); public key in path.pub
+    +load(path, password) KeyFile  %% UPD-006
   }
-  class Publisher {
-    +commit_and_pr(workspace, message)  %% signed
-    +export_usb(items, dest) Path  %% together with manifest-sha256.txt
+  class SoftSigner {
+    +new(key: KeyFile)  %% BundleSigner (Ed25519)
+  }
+  class PivSigner {
+    +open(serial, pin)  %% feature piv; slot 9c, ECC P-256, attest
+  }
+  class TufRepo {
+    +init_root(keys: RoleKeySet, signers, days)
+    +rotate_root(keys, signers, days)  %% signed by both the old and the new keys
+    +sign_targets(keys, signers, days)  %% only the delegations reference and release
+    +sign_release(signers, days, dist: [ReleaseTarget])
+    +sign_online(signers, expiry)  %% snapshot and timestamp (tuf-online)
+    +tuf_set() TufSet
   }
   class ReleaseSigner {
-    +verify_hashes(artifacts, sums) Result
-    +sign_update(artifact, version) Sig  %% tauri signer sign, the key encrypted with a passphrase
-    +make_app_tar_gz(app) Path
-    +make_update_json(artifacts, sigs, notes) Json  %% the form of Chapter 9, 4.3
+    +verify_hashes(dir, sums) [name]  %% UPD-008
+    +sign_update(key, artifact, version, unix) sig  %% Minisign::sign (B-034); comment timestamp/file/version
+    +make_app_tar_gz(app_dir, dest) Path
+    +make_update_json_pair(schema, version, notes, pub_date, github, mirror, artifacts) (Json, Json)
+  }
+  class Publisher {
+    +export_usb(src, dest) Path  %% release/ and manifest-sha256.txt
+    +verify_usb(dest) [path]  %% UPD-007
+    +clear_usb(dest)
+    +commit_and_pr(ws, message, opts) hash  %% git add, commit -S, push, gh pr create
+  }
+  class OperatorConfig {
+    +clone, token, token_serial, update_key, offline_key, online_key
+    +load() / save()
   }
   Editor ..> Workspace
   BundleBuilder ..> Workspace
-  BundleBuilder ..> TokenSigner
+  BundleBuilder ..> Editor
+  BundleBuilder ..> SoftSigner
+  BundleBuilder ..> PivSigner
+  TufRepo ..> SoftSigner
+  TufRepo ..> PivSigner
+  ReleaseSigner ..> KeyFile
+  SoftSigner ..> KeyFile
   Publisher ..> Workspace
-  ReleaseSigner ..> TokenSigner
 ```
 
 ## Bridges (operations owned by this block)
 |No.|Operation|Counterpart|Origin|
 |---|---|---|---|
-|B-310|`TokenSigner::sign` (the implementation of `BundleSigner`). M-01 calls core-ref's `diff_bundle`, `iana_bootstrap_diff`, `budget_check`, and the correction marks|core-ref|Chapter 8, 3.4|
-|B-311|`ReleaseSigner` (`tauri signer sign --app-version`, `.app.tar.gz`, the update manifest)|tauri-cli|Chapter 9, 4.3 and 6.1|
+|B-310|`SoftSigner` and `PivSigner` (the implementation of `BundleSigner`). M-01 calls core-ref's `write_bundle`, `diff_bundle`, `iana_bootstrap_diff`, `budget_check` and `mark_errata`, and `TufRepo` signs the TUF root, targets, release, snapshot and timestamp|core-ref|Chapter 8, 3.4; Chapter 9, 4.3|
+|B-311|`ReleaseSigner` (the update signature through core-store's `Minisign`, `.app.tar.gz`, the update manifest)|core-store|Chapter 9, 4.3 and 6.1|
 
 ## Algorithms
-- This block holds no algorithms. The form of the package and TUF verification are core-ref; hashes are core-hash.
+- This block holds no algorithms. The form of the package and TUF verification are core-ref; hashes are core-hash; the KDF of the key file is minisign's definition (scrypt; parameters from libsodium's pickparams) used as is.
 
 ## Data design
 |Record or output|Form|Fields|Origin|
 |---|---|---|---|
-|`reference/src/` (repository)|YAML (tables; one table per file, the row key is the number, `ja:`, `zh:`, `en:`), Markdown (long texts; one document, one language per file), native formats (the RDAP bootstrap, ClearURLs, VEX)|Chapter 1, 19|Chapter 1, 19|
-|Package `reference/<version>/`, `latest.json`, `tuf/`|core-ref's form|Chapter 8, 3.4; Chapter 9, 4.3|Chapter 8, 3.4|
-|USB carry-out|The `.sig` of `release/`, the update manifest, `targets.json`, `manifest-sha256.txt`|Chapter 1, 19|Chapter 1, 19|
-|Settings on the operator's PC (under `jp.nrsd.c2pa4cosplayer.operator`)|JSON|Location of the clone, choice of token (primary or spare), location of the update signing key (a file encrypted with a passphrase)|Chapter 1, 19; Chapter 9, DD-9-4|
+|`reference/src/` (repository)|YAML (tables; one table per file, the row key is `id` (`L` or `url` where there is none), `ja:`, `zh:`, `en:`), Markdown (long texts; one document, one language per file; `version` in the front matter, and `kind` for templates), native formats (the RDAP bootstrap, ClearURLs, VEX)|Chapter 1, 19|Chapter 1, 19|
+|`site/` (repository; source of the public page)|`reference/<version>/`, `reference/latest.json`, `tuf/N.<role>.json`, `tuf/timestamp.json`, `update/latest.json` (for GitHub), `update/latest.mirror.json`|core-ref's form; Chapter 9, 4.3|Chapter 8, 3.4; Chapter 11, 7|
+|Key files (the update key, the TUF offline key, the online key)|base64 of the minisign secret-key form (tauri's form); `.pub` beside it|`Ed`, `Sc`, `B2`, salt, opslimit, memlimit, key id, secret key, checksum (XORed with the passphrase stream)|Chapter 9, DD-9-4|
+|USB carry-out|`release/` (`.sig`, the update manifest, `N.release.json`), `manifest-sha256.txt` (`<hex>  release/<relative path>`)|Chapter 1, 19|Chapter 1, 19|
+|Settings on the operator's PC `operator.json` (under `jp.nrsd.c2pa4cosplayer.operator`)|JSON|Location of the clone, choice of token (primary or spare) and serial numbers, locations of the update key, the offline key and the online key files|Chapter 1, 19; Chapter 9, DD-9-4|

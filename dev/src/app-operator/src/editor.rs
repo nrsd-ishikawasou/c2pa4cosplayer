@@ -1,0 +1,251 @@
+//! M-01 の編集と確かめ（段1設計 3）。表は項目の欄で直し、Markdown は前書きを残して本文を置き換える。
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use core_common::error::Event;
+use core_ref::bundle::{parse_front_matter, schema_id_of};
+use core_store::schema::Schema;
+use serde_json::Value;
+
+use crate::r#ref;
+use crate::workspace::{classify, list_files, Kind, Workspace};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    pub file: String,
+    pub what: String,
+}
+
+fn issue(file: &str, what: impl Into<String>) -> Issue {
+    Issue {
+        file: file.to_string(),
+        what: what.into(),
+    }
+}
+
+pub struct Editor;
+
+impl Editor {
+    /// 行は `id`（無い表は `L`・`url`）で引く。`lang` があれば 3言語の欄の1つを、無ければ欄そのものを置く。
+    /// `rows` の無い表（minimum-version・terms・holidays）は `row_id` を空にして最上位の欄を直す。
+    pub fn edit_table(
+        ws: &Workspace,
+        file: &str,
+        row_id: &str,
+        field: &str,
+        lang: Option<&str>,
+        value: &str,
+    ) -> Result<(), Event> {
+        let path = ws.src().join(file);
+        let text = std::fs::read_to_string(&path).map_err(|_| r#ref(13))?;
+        let mut doc: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|_| r#ref(13))?;
+        let target: &mut serde_yaml::Value = if row_id.is_empty() {
+            &mut doc
+        } else {
+            let rows = doc
+                .get_mut("rows")
+                .and_then(|r| r.as_sequence_mut())
+                .ok_or_else(|| r#ref(13))?;
+            rows.iter_mut()
+                .find(|r| {
+                    ["id", "L", "url"]
+                        .iter()
+                        .any(|k| r.get(k).and_then(|v| v.as_str()) == Some(row_id))
+                })
+                .ok_or_else(|| r#ref(13))?
+        };
+        let map = target.as_mapping_mut().ok_or_else(|| r#ref(13))?;
+        let key = serde_yaml::Value::String(field.to_string());
+        let scalar: serde_yaml::Value =
+            serde_yaml::from_str(value).unwrap_or(serde_yaml::Value::String(value.to_string()));
+        match lang {
+            Some(l) => {
+                let cell = map
+                    .get_mut(&key)
+                    .and_then(|c| c.as_mapping_mut())
+                    .ok_or_else(|| r#ref(13))?;
+                cell.insert(
+                    serde_yaml::Value::String(l.to_string()),
+                    serde_yaml::Value::String(value.to_string()),
+                );
+            }
+            None => {
+                if !map.contains_key(&key) {
+                    return Err(r#ref(13));
+                }
+                map.insert(key, scalar);
+            }
+        }
+        let out = serde_yaml::to_string(&doc).map_err(|_| r#ref(13))?;
+        core_store::atomic::atomic_write(&path, out.as_bytes()).map_err(|_| r#ref(13))
+    }
+
+    /// 前書き（`---` の間）は残し、本文だけ置き換える。
+    pub fn edit_text(ws: &Workspace, file: &str, body: &str) -> Result<(), Event> {
+        if !matches!(classify(file), Kind::Markdown) {
+            return Err(r#ref(13));
+        }
+        let path = ws.src().join(file);
+        let text = std::fs::read_to_string(&path).map_err(|_| r#ref(13))?;
+        let front_len = text.len() - parse_front_matter(&text).body.len();
+        let mut out = text[..front_len].to_string();
+        out.push_str(body);
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        core_store::atomic::atomic_write(&path, out.as_bytes()).map_err(|_| r#ref(13))
+    }
+
+    /// 原稿の確かめ。見つかった物を全部返す（空なら通る）。
+    pub fn validate(ws: &Workspace, schema: &Schema) -> Result<Vec<Issue>, Event> {
+        let src = ws.src();
+        let mut issues = Vec::new();
+        let mut terms_version: Option<String> = None;
+        let mut terms_md: Vec<(String, Option<String>)> = Vec::new();
+        // 文書の名前（言語を除いた物）→ 言語 → 差し込みの名前
+        let mut placeholders: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> =
+            BTreeMap::new();
+        for rel in list_files(&src) {
+            let path = src.join(&rel);
+            match classify(&rel) {
+                Kind::Table(stem) => {
+                    let bytes = match std::fs::read(&path) {
+                        Ok(b) => b,
+                        Err(_) => {
+                            issues.push(issue(&rel, "読めない"));
+                            continue;
+                        }
+                    };
+                    let json = match crate::workspace::yaml_to_json(&bytes, &stem) {
+                        Ok(j) => j,
+                        Err(_) => {
+                            issues.push(issue(&rel, "YAML として読めない"));
+                            continue;
+                        }
+                    };
+                    if let Some(id) = schema_id_of(&format!("{stem}.json")) {
+                        if schema.validate(&id, &json).is_err() {
+                            issues.push(issue(&rel, format!("{id} に合わない")));
+                        }
+                    }
+                    for p in text3_gaps(&json, "") {
+                        issues.push(issue(
+                            &rel,
+                            format!("{p}：ja・zh・en の3つがそろっていない"),
+                        ));
+                    }
+                    if stem == "terms" {
+                        terms_version = json
+                            .get("version")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                }
+                Kind::Raw => {
+                    let ok = std::fs::read(&path)
+                        .ok()
+                        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                        .map(|v| !rel.starts_with("rdap-bootstrap/") || v.get("services").is_some())
+                        .unwrap_or(false);
+                    if !ok {
+                        issues.push(issue(&rel, "JSON として読めない"));
+                    }
+                }
+                Kind::Markdown => {
+                    let text = match std::fs::read_to_string(&path) {
+                        Ok(t) => t,
+                        Err(_) => {
+                            issues.push(issue(&rel, "読めない"));
+                            continue;
+                        }
+                    };
+                    let doc = parse_front_matter(&text);
+                    if !doc.front.contains_key("version") {
+                        issues.push(issue(&rel, "前書きに version が無い"));
+                    }
+                    if rel.starts_with("templates/") && !doc.front.contains_key("kind") {
+                        issues.push(issue(&rel, "前書きに kind が無い"));
+                    }
+                    let (name, lang) = split_lang(&rel);
+                    if rel.starts_with("terms/") {
+                        terms_md.push((rel.clone(), doc.front.get("version").cloned()));
+                    }
+                    placeholders
+                        .entry(name)
+                        .or_default()
+                        .insert(lang, placeholder_names(&doc.body));
+                }
+                Kind::Skip => {}
+                Kind::Unknown => issues.push(issue(&rel, "置き場に合わないファイル")),
+            }
+        }
+        for (name, langs) in &placeholders {
+            let sets: Vec<&BTreeSet<String>> = langs.values().collect();
+            if sets.windows(2).any(|w| w[0] != w[1]) {
+                issues.push(issue(name, "差し込みの名前が言語で違う"));
+            }
+        }
+        for (rel, v) in &terms_md {
+            if terms_version.is_some() && v != &terms_version {
+                issues.push(issue(rel, "terms.yaml の version と違う"));
+            }
+        }
+        Ok(issues)
+    }
+}
+
+/// `templates/dmca.en.md` → (`templates/dmca`, `en`)。言語の無い名前はそのまま（言語は空）。
+fn split_lang(rel: &str) -> (String, String) {
+    let stem = rel.strip_suffix(".md").unwrap_or(rel);
+    if let Some(dir_end) = stem.rfind('/') {
+        if stem.starts_with("terms/") && dir_end == 5 {
+            return ("terms".to_string(), stem[6..].to_string());
+        }
+    }
+    match stem.rsplit_once('.') {
+        Some((n, l)) if ["ja", "zh", "en"].contains(&l) => (n.to_string(), l.to_string()),
+        _ => (stem.to_string(), String::new()),
+    }
+}
+
+/// `{名前}` の集合（core-guidance の `placeholders`）。
+pub fn placeholder_names(body: &str) -> BTreeSet<String> {
+    core_guidance::drafter::placeholders(body)
+        .into_iter()
+        .collect()
+}
+
+/// ja・zh・en のどれかを持つ物は3つとも空でない文字列でなければならない。欠けた場所を返す。
+pub fn text3_gaps(v: &Value, path: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    match v {
+        Value::Object(m) => {
+            let langs = ["ja", "zh", "en"];
+            if langs.iter().any(|l| m.contains_key(*l)) {
+                let ok = langs.iter().all(|l| {
+                    m.get(*l)
+                        .and_then(|x| x.as_str())
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false)
+                });
+                if !ok {
+                    out.push(if path.is_empty() {
+                        "(root)".to_string()
+                    } else {
+                        path.to_string()
+                    });
+                }
+            }
+            for (k, x) in m {
+                out.extend(text3_gaps(x, &format!("{path}/{k}")));
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                out.extend(text3_gaps(x, &format!("{path}[{i}]")));
+            }
+        }
+        _ => {}
+    }
+    out
+}

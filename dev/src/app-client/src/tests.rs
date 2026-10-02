@@ -478,65 +478,6 @@ fn deep_link_path_must_be_under_downloads_or_watch_folder() {
 }
 
 #[test]
-fn minisign_sign_verify_and_tamper() {
-    let key = signing_key();
-    let pk = minisign::public_key_of(&key, KEY_ID);
-    let text = pk.to_tauri_string();
-    let parsed = minisign::PublicKey::parse(&text).unwrap();
-    assert_eq!(parsed, pk);
-    let content = b"distributable bytes";
-    let sig = minisign::sign(&key, KEY_ID, content, "timestamp:1 file:app.AppImage");
-    let s = minisign::SignatureBox::parse(&sig).unwrap();
-    assert!(s.prehashed);
-    assert_eq!(s.trusted_comment, "timestamp:1 file:app.AppImage");
-    minisign::verify(&pk, &s, content).unwrap();
-    assert_eq!(
-        minisign::verify(&pk, &s, b"tampered")
-            .unwrap_err()
-            .number_text(),
-        "UPD-003"
-    );
-    let other = minisign::public_key_of(&signing_key(), KEY_ID);
-    assert_eq!(
-        minisign::verify(&other, &s, content)
-            .unwrap_err()
-            .number_text(),
-        "UPD-003"
-    );
-    let wrong_id = minisign::public_key_of(&key, [9; 8]);
-    assert_eq!(
-        minisign::verify(&wrong_id, &s, content)
-            .unwrap_err()
-            .number_text(),
-        "UPD-003"
-    );
-    // trusted comment を書き換えると全体の署名が合わない
-    let mut s2 = s.clone();
-    s2.trusted_comment = "timestamp:2".into();
-    assert_eq!(
-        minisign::verify(&pk, &s2, content)
-            .unwrap_err()
-            .number_text(),
-        "UPD-003"
-    );
-    // 生の本文の署名（Ed）も受ける
-    let raw_sig = key.sign(content);
-    let mut s3 = s.clone();
-    s3.prehashed = false;
-    s3.signature = raw_sig;
-    let mut g = raw_sig.to_bytes().to_vec();
-    g.extend_from_slice(s3.trusted_comment.as_bytes());
-    s3.global_signature = key.sign(&g);
-    minisign::verify(&pk, &s3, content).unwrap();
-    assert_eq!(
-        minisign::SignatureBox::parse("not base64 !!")
-            .unwrap_err()
-            .number_text(),
-        "UPD-003"
-    );
-}
-
-#[test]
 fn updater_offline_check_and_staged_flow() {
     let f = fx();
     let u = Updater::new(&f.app);

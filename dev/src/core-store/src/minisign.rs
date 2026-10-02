@@ -1,4 +1,4 @@
-//! 更新の電子署名（minisign。tauri-plugin-updater と同じ形。段1設計 7）。
+//! 更新の電子署名の形（minisign。tauri-plugin-updater・`tauri signer` と同じ形。B-034）。検証は app-client、署名は app-operator。
 //! 公開鍵：base64 の中に「untrusted comment」の行と、base64（`Ed` ‖ 鍵の番号8 ‖ 公開鍵32）の行。
 //! 署名：base64 の中に、untrusted comment、base64（`Ed`／`ED` ‖ 鍵の番号8 ‖ 署名64）、`trusted comment: …`、base64（全体の署名64）。
 //! `ED` は BLAKE2b-512 の前ハッシュ（minisign 0.8 以降の既定）、`Ed` は生の本文。
@@ -7,7 +7,11 @@ use base64::Engine as _;
 use core_common::error::Event;
 use ed25519_dalek::{Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
 
-use crate::upd;
+use core_common::error::Category;
+
+fn upd(n: u16) -> Event {
+    Event::new(Category::UPD, n)
+}
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 

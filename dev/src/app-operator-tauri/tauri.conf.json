@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "nrsd-operator",
+  "version": "0.1.0",
+  "identifier": "jp.nrsd.c2pa4cosplayer.operator",
+  "build": {
+    "frontendDist": "../../../ui/operator-dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
+    },
+    "windows": [
+      {
+        "title": "c2pa4cosplayer operator",
+        "width": 1100,
+        "height": 760
+      }
+    ]
+  },
+  "bundle": {
+    "active": false
+  },
+  "plugins": {}
+}

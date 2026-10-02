@@ -30,6 +30,12 @@ classDiagram
     +canonicalize(json) Bytes  %% RFC 8785. Component (serde_json_canonicalizer)
     +canonicalize_ref(json) Bytes  %% own minimal implementation. CI checks that both agree and the RFC test vectors
   }
+  class Minisign {
+    +PublicKey::parse(text) PublicKey  %% the same form as tauri's pubkey (base64 of the whole key file)
+    +SignatureBox::parse(text) SignatureBox  %% Ed (raw) and ED (BLAKE2b-512 prehash)
+    +verify(pk, sig, content) Result  %% key id, content and trusted comment (UPD-003)
+    +sign(secret, key_id, content, trusted_comment) String  %% app-operator and tests
+  }
   class Jws {
     +Header protected  %% alg: ES256, x5c (signing certificate and personal root), sigT (JAdES)
     +Bytes signature  %% detached. The body is the JCS output
@@ -165,6 +171,7 @@ classDiagram
 |B-026|`RunMarker`|app-client|Chapter 8, 2.1|
 |B-027|`SafeArchive`|work, backup, case, app-client|Chapter 1, 10.2|
 |B-028|`Retention::sweep` (at start), `sweep_assets(unreferenced)` (at backup consolidation; core-backup passes the candidates from core-work's `assets_gc_candidates`)|app-client, backup|Chapter 1, 8.4; Chapter 8, 6.1|
+|B-034|`Minisign` (the form of the update signature; verification in app-client, signing in app-operator)|app-client, app-operator|Chapter 9, 4.1 and 4.3; DD-9-4|
 |B-033|`Jcs`, `Jws` (the form of record signatures; the `signatures` of authorizations and the WACZ signature have the same form)|identity, case, sign, rights|Chapter 1, 8.3|
 |B-029|`WorkIndex`|case, sign|Chapter 8, 2.1|
 |B-030|`SessionLock`|work|Chapter 1, 10.2|

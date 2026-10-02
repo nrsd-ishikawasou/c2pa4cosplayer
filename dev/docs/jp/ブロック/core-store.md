@@ -30,6 +30,12 @@ classDiagram
     +canonicalize(json) Bytes  %% RFC 8785。部品（serde_json_canonicalizer）
     +canonicalize_ref(json) Bytes  %% 自前の最小の実装。CI で両者の一致と RFC の試験ベクトル
   }
+  class Minisign {
+    +PublicKey::parse(text) PublicKey  %% tauri の pubkey と同じ形（ファイルの全文の base64）
+    +SignatureBox::parse(text) SignatureBox  %% Ed（生）と ED（BLAKE2b-512 の前ハッシュ）
+    +verify(pk, sig, content) Result  %% 鍵の番号・本文・trusted comment の3つ（UPD-003）
+    +sign(secret, key_id, content, trusted_comment) String  %% app-operator と試験
+  }
   class Jws {
     +Header protected  %% alg: ES256、x5c（署名用と個人のルート）、sigT（JAdES）
     +Bytes signature  %% detached。本文は JCS の出力
@@ -166,6 +172,7 @@ classDiagram
 |B-027|`SafeArchive`|work・backup・case・app-client|第1章 10.2|
 |B-028|`Retention::sweep`（起動の時）、`sweep_assets(unreferenced)`（控えのまとめ直しの時。候補は core-backup が core-work の `assets_gc_candidates` から渡す）|app-client・backup|第1章 8.4、第8章 6.1|
 |B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形）|identity・case・sign・rights|第1章 8.3|
+|B-034|`Minisign`（更新の電子署名の形。検証は app-client、署名は app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
 |B-029|`WorkIndex`|case・sign|第8章 2.1|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`|work・backup・sign|第8章 6.1|

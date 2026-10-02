@@ -6,7 +6,7 @@ pub mod events;
 pub mod guard;
 pub mod jobs;
 pub mod kit;
-pub mod minisign;
+pub use core_store::minisign;
 pub mod notices;
 pub mod osbridge;
 pub mod startup;

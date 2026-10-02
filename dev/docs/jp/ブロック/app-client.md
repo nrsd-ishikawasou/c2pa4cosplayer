@@ -192,7 +192,7 @@ classDiagram
 - 命令と型は境界の一覧（本ページの表と各ブロックの橋）から生成する（第1章 6.2、第11章 8.1。P-13）。
 
 ## 算法（trait の後ろ）
-- 本ブロックは算法を持たない。CPU の確かめ（第11章 3.1）と単一起動（tauri-plugin-single-instance）は部品の呼び出し。更新の電子署名の検証は minisign（`Ed` と前ハッシュの `ED`。tauri-plugin-updater と同じ形）を本ブロックが持ち、OS のコード署名の検証は `CodeSignVerifier`（B-341）。
+- 本ブロックは算法を持たない。CPU の確かめ（第11章 3.1）と単一起動（tauri-plugin-single-instance）は部品の呼び出し。更新の電子署名の検証は core-store の `Minisign`（B-034）を呼び、OS のコード署名の検証は `CodeSignVerifier`（B-341）。
 - crate は2つ：`app-client`（library。本ページの型を全部持つ。tauri に依らず試せる）と `app-tauri`（binary。`dev/src/app-tauri`。plugin の登録、`#[tauri::command]` の包み、`EventSink`・`OsBridge` の実装。webkit2gtk のある機械で組む）。
 
 ## データ設計（このブロックが形を持つ記録）

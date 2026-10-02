@@ -1,0 +1,53 @@
+# 第11章 7.1 の app-operator の行（library＋CLI。画面の殻は dev/src/app-operator-tauri。段1設計 1）。
+[package]
+name = "app-operator"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "app_operator"
+
+[[bin]]
+name = "nrsd-operator"
+path = "src/main.rs"
+
+[features]
+# ハードウェアトークン（yubikey の PIV）。pcsclite のある機械でだけ組む（段1設計 6）。
+piv = ["dep:yubikey", "dep:der"]
+
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-net = { path = "../core-net" }
+core-hash = { path = "../core-hash" }
+core-ref = { path = "../core-ref" }
+core-guidance = { path = "../core-guidance" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+tough = { version = "0.24", default-features = false }
+tokio = { version = "1", features = ["rt"] }
+jiff = "0.2"
+aws-lc-rs = "1"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+blake2 = "0.11"
+scrypt = { version = "0.11", default-features = false }
+getrandom = "0.4"
+zeroize = "1"
+base64 = "0.23"
+sha2 = "0.11"
+tar = "0.4"
+flate2 = "1"
+url = "2"
+semver = "1"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+yubikey = { version = "0.8", optional = true }
+der = { version = "0.7", optional = true }
+
+[dev-dependencies]
+# tauri-cli 2.12 と同じ部品。鍵のファイルと署名の形の突き合わせ（段1設計 13）。
+minisign = "0.9"

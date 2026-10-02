@@ -192,7 +192,7 @@ classDiagram
 - The commands and types are generated from the list of boundaries (the table on this page and each block's bridges) (Chapter 1, 6.2; Chapter 11, 8.1; P-13).
 
 ## Algorithms (behind traits)
-- This block holds no algorithms. The CPU check (Chapter 11, 3.1) and the single instance (tauri-plugin-single-instance) are calls to components. Verification of the update signature is minisign (`Ed` and the prehashed `ED`; the same form as tauri-plugin-updater) held by this block; verification of the OS code signature is `CodeSignVerifier` (B-341).
+- This block holds no algorithms. The CPU check (Chapter 11, 3.1) and the single instance (tauri-plugin-single-instance) are calls to components. Verification of the update signature calls core-store's `Minisign` (B-034); verification of the OS code signature is `CodeSignVerifier` (B-341).
 - Two crates: `app-client` (library; holds every type on this page; testable without tauri) and `app-tauri` (binary; `dev/src/app-tauri`; plugin registration, the `#[tauri::command]` wrappers, the `EventSink` and `OsBridge` implementations; built on a machine that has webkit2gtk).
 
 ## Data design (records whose form this block holds)

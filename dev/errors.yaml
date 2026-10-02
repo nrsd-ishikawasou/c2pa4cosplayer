@@ -1055,3 +1055,75 @@ entries:
     effect: なし
     message_key: err.INP-021
     test: app_client::tests::wipe_requires_confirm_word_and_removes_dirs
+  - number: REF-013
+    kind: normal
+    category: REF
+    condition: 参照情報の原稿（reference/src）の形が合わない（YAML が読めない、表が schema に合わない、ja・zh・en の欄が欠ける、Markdown の前書きに version・kind が無い、差し込みの名前が言語で違う、terms の版が合わない、置き場に合わないファイル、無い行・無い欄の編集）
+    detection: Editor::validate・edit_table・edit_text、Workspace::sources
+    handling: 包みを作らない。場所と理由の一覧を示す（M-01）
+    effect: なし
+    message_key: err.REF-013
+    test: app_operator::tests::validate_reports_each_kind_of_issue
+  - number: REF-014
+    kind: normal
+    category: REF
+    condition: 手元の写しの場所が設定に無い、または reference/src が無い・site に書けない
+    detection: OperatorConfig::clone_dir、Workspace::open、BundleBuilder、IanaBootstrap::accept
+    handling: 設定（clone の場所）を促す
+    effect: なし
+    message_key: err.REF-014
+    test: app_operator::tests::validate_reports_each_kind_of_issue
+  - number: REF-015
+    kind: normal
+    category: REF
+    condition: TUF のメタデータを署名できない（root が既にある・無い、役割の鍵に合わない鍵で署名しようとした、公開鍵だけの鍵で署名しようとした、トークンが開けない）
+    detection: TufRepo の各署名、PublicOnly::sign、PivSigner
+    handling: 署名せず、役割と鍵の組を示す
+    effect: なし
+    message_key: err.REF-015
+    test: app_operator::tests::tuf_chain_signed_here_verifies_with_core_ref
+  - number: REF-016
+    kind: normal
+    category: REF
+    condition: 公開リポジトリへのコミット・push・引き込みの要求（git・gh）が失敗した（変更が無い場合を含む）
+    detection: Publisher::commit_and_pr
+    handling: 止めて git の出力を記録に残す
+    effect: なし
+    message_key: err.REF-016
+    test: app_operator::tests::git_commit_in_clone
+  - number: UPD-006
+    kind: normal
+    category: UPD
+    condition: 鍵のファイル（minisign の形。更新の電子署名・TUF のオフライン・オンラインの鍵）が読めない、形が違う、または合言葉が違う（検査値が合わない）
+    detection: KeyFile::load・from_tauri_string
+    handling: 鍵を使わない。合言葉の入れ直しを促す
+    effect: なし
+    message_key: err.UPD-006
+    test: app_operator::tests::key_file_matches_minisign_and_tauri_form
+  - number: UPD-007
+    kind: normal
+    category: UPD
+    condition: USB の持ち出しの manifest-sha256.txt と release/ の中身が合わない（欠け・余り・ハッシュ違い）、または写す物が無い
+    detection: Publisher::verify_usb・export_usb
+    handling: 公開しない。USB を消して持ち出し直す
+    effect: なし
+    message_key: err.UPD-007
+    test: app_operator::tests::usb_export_verify_and_clear
+  - number: UPD-008
+    kind: normal
+    category: UPD
+    condition: 運営者の PC に移した配布物の SHA-256 が CI の SHA256SUMS と合わない・無い、または .app.tar.gz を作れない
+    detection: ReleaseSigner::verify_hashes・make_app_tar_gz・sign_update
+    handling: 署名しない（第9章 6.1 の4）
+    effect: なし
+    message_key: err.UPD-008
+    test: app_operator::tests::verify_hashes_app_tar_and_update_json
+  - number: UPD-009
+    kind: normal
+    category: UPD
+    condition: 配布物の名前または版に tab・改行が含まれ、更新の電子署名の注記（trusted comment）に入れられない
+    detection: ReleaseSigner::trusted_comment
+    handling: 署名しない。名前を直す
+    effect: なし
+    message_key: err.UPD-009
+    test: app_operator::tests::key_file_matches_minisign_and_tauri_form
