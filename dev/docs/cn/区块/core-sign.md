@@ -9,7 +9,7 @@
 - 下层：[core-common](core-common.md)、[core-store](core-store.md)（`Chain`、`AtomicFile`、`WorkIndex`、`Space`）、[core-net](core-net.md)（`post_timestamp`、`Scheduler`）、[core-hash](core-hash.md)、[core-image](core-image.md)、[core-identity](core-identity.md)（`current`、`with_signing_key`、`PastRoots`、`Grants::is_revoked`、`skeleton`、`expected_notice_code`）、[core-mark](core-mark.md)、[core-render](core-render.md)（`composite`）、[core-rights](core-rights.md)（`EnclosureBuilder::build`、`RightsText::rights_fields`、`EnclosureVerifier::verify`）、[core-work](core-work.md)（`export_plan`、`render_export`、`mark_exported`、`parallelism`）。
 - 与外部的边界B-332（TSA。经core-net）。
 - 授权书撤销的确认（第2章 5.4“批量导出开始时”）由app-client在开始时以`Grants::is_revoked`进行1次，本区块不按照片确认。
-- `InsertContext`（插入）由本区块加上作品的识别编号后传给core-work。TSA的一览`tsa.json`由调用方从参考信息传入（本区块不依赖core-ref）。
+- `InsertContext`（插入）由本区块加上作品的识别编号后传给core-work。TSA的一览`tsa.json`由调用方从参考信息传入（本区块不依赖core-ref。把`TsaEntry`复制为`TsaCredential`）。权利记载的值（`RightsFields`）也由调用方以core-rights生成1次放入`ExportEnv`。
 
 ## 类图
 ```mermaid
@@ -85,19 +85,36 @@ classDiagram
     Tampered  %% ⑤篡改的编号 → 不处理
   }
   class Exporter {
-    +export_one(session, item: ExportItem, scope, tsa_set: [TsaEntry], enclosure: Option~Enclosure~) Result~WorkData, Event~  %% 8.1的第1〜14段
-    +cleanup_after_crash() Report
-    +queue() ExportQueue
+    +export_one(env: ExportEnv, queue: ExportQueue, session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1的第1〜14段。失败带有段与事象
+    +cleanup_after_crash(queue: ExportQueue) [Path]
+  }
+  class ExportEnv {
+    +Paths paths
+    +Chain chain
+    +WorkIndex work_index
+    +IdentityStore identity
+    +Keystore keystore
+    +Watermark watermark
+    +ColorEngine color
+    +Fonts fonts
+    +KeepFields keep
+    +Option~Http~ http
+    +[TsaCredential] tsa_set  %% 调用方复制tsa.json的行（id・url・roots・order・auth）
+    +Option~RightsFields~ rights_fields  %% 调用方以core-rights生成1次
+    +[Hash] known_roots  %% 授权书・共同权利文书的发行者的个人根证书
   }
   class ExportQueue {
-    +[(Uuid session, PresetId)] items
-    +push(...)
-    +pop_next() Option~...~
+    +[QueueItem] items  %% session、preset
+    +[Path] temps  %% 临时名称（创建前写入）
+    +push(session, preset)
+    +pop_next() Option~QueueItem~
+    +add_temp(path)
+    +remove_temp(path)
   }
   class Inspector {
-    +inspect(path) Inspection  %% 验证的编号、签名者、期望的声明码、是否自身的根证书、素材、水印、PDQ
+    +inspect(path, identity: Option~IdentityStore~, watermark: Option~Watermark~, known_roots: [Hash], own_handle: Option~String~) Inspection  %% 验证的编号、签名者、期望的声明码、是否自身的根证书、素材、水印、PDQ
     +status_word_key(code) String
-    +verify_readback(temp_path, expected: WorkData) Result
+    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006
   }
   class Inspection {
     +ExistingSignature existing  %% 第3章 2的表的①〜⑤（outsideValidity不停止，只标记）
@@ -111,40 +128,48 @@ classDiagram
     +bool similar_handle  %% UTS #39 skeleton的一致
   }
   class Timestamps {
-    +timestamp(hash, tsa_set: [TsaEntry]) TsResponses  %% 3个并行，取最先的1个
-    +verify_tsr(response, hash) Result
-    +attach_pending_timestamps() Report
-    +timestamp_chain_head() Result
-    +ers_update() EvidenceRecord
-    +ers_for(rows: Range) EvidenceRecord
+    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% 按order取前3个并行。通过验证的应答。没有则TSA-001
+    +verify_tsr(response: Der, message, roots_pem) TsInfo
+    +attach_pending_timestamps(http, targets: [PendingTarget], tsa_set, on_attached) AttachReport
+    +timestamp_chain_head(http, tsa_set) ChainHeads  %% 写chain-heads.json，把根的可信时间戳作为ERS的新链
+    +ers_update(http, tsa_set, today) u32  %% 对超过期限前1年的链添加更新的ATS
+    +ers_for(leaf: Hash) Option~Der~  %% 包含该叶的链的EvidenceRecord
+    +verify_record(record: Der, leaf, roots_pem) [TsInfo]
   }
   class TsaStrategy {
     <<trait>>
-    +pick(tsa_set) [TsaEntry]
+    +pick(tsa_set) [TsaCredential]
   }
   class Rfc3161 {
     <<module>>
-    +request(hash, nonce) Der
-    +verify(response: Der, hash, roots) TsInfo  %% der・x509-cert・cms
+    +request(message, nonce) Der  %% SHA-256、certReq为真
+    +verify(response: Der, message, nonce: Option, roots_pem) TsInfo  %% der・x509-cert・spki。SignedData的形式也自制
+    +verify_token(token: ContentInfo, message, nonce, roots_pem) TsInfo
   }
   class Ers {
     <<module>>
-    +archive_timestamp(hashes) EvidenceRecord  %% RFC 4998
-    +renew(record, new_ts) EvidenceRecord
+    +archive_timestamp(leaves, leaf, token: Der) ArchiveTimeStamp  %% RFC 4998（带部分树）
+    +renewal(prev: ArchiveTimeStamp, token: Der) ArchiveTimeStamp
+    +record(chains) EvidenceRecord
+    +verify_chain(chain, leaf, roots_pem) [TsInfo]
   }
   class ManifestBuilder {
-    +build(photo: Image, ctx, ingredients, redactions, rights: NrsdRights) ManifestDefinition  %% 3.1的断言、3.4的操作（allActionsIncluded真）、3.8的涂黑、cawg.identity（摄影者cawg.creator、Coser jp.nrsd.subject、经授权者cawg.publisher）、claim_generator、title为可移植的名称
-    +sign_with_timestamp(def, bytes, tsa_set) Bytes  %% 向c2pa的Signer的可信时间戳入口传入Rfc3161（3.5的sigTst2）
+    +build(input: ManifestInput) Builder  %% 3.1的断言、3.4的操作（allActionsIncluded真）、3.8的涂黑、claim_generator、title为可移植的名称。cawg.identity来自NrsdSigner的dynamic_assertions（摄影者cawg.creator、Coser jp.nrsd.subject、经授权者cawg.publisher）
+    +sign_with_timestamp(builder, signer: NrsdSigner, format, bytes) (output, manifest)  %% 向c2pa的Signer的send_timestamp_request传入Rfc3161（3.5的sigTst2）
+    +redaction_uris(original) [String]
   }
   class Works {
-    +works(query) [WorkData]
+    +works(query: Query) [WorkView]  %% 识别编号・原图的SHA-256・拍摄名称・期间
     +work(id) WorkData
-    +correct(id, correction: Correction)
+    +correct(id, changed: [Changed], app_version)  %% kind: correction的行
+    +record_timestamps(id, responses: [TsResponse])  %% kind: timestamp的行
+    +pending() [(id, output_sha256)]
     +record_published(id, published: Published)
     +link_original(id, path) Result
     +pending_timestamps_count() u32
     +verify_originals() [OriginalIssue]
-    +record_original_version(id, sha256, path)
+    +record_original_version(id, sha256, path, kind)
+    +paired_raw(photo) Option~Path~  %% 同一基名的RAW（第2章 4.2）
     +find_original(sha256, roots: [Path]) Option~Path~
   }
   class OriginalIssue {
@@ -153,7 +178,7 @@ classDiagram
     +Path recorded_path
   }
   class Naming {
-    +plan_names(session, items) [(Path temp, Path final)]  %% 10.1、3个OS的检查、连号。嵌套的文件夹在输出中复制同样的嵌套（第3章 9）。文件夹的冲突为_2、_3
+    +plan_names(out_root, session, items, date, sanitizer: NameSanitizer) [PlannedName]  %% 10.1、3个OS的检查、连号、临时名称。文件夹的冲突为_2、_3。嵌套的文件夹由调用方以out_root区分（第3章 9）
     +write_index(folder, rows) Path  %% 00_INDEX.txt（3种语言的标题。连号・识别编号・原名称・拍摄名称）
   }
   class NameSanitizer {
@@ -162,7 +187,7 @@ classDiagram
   }
   class SizeFitter {
     <<trait>>
-    +fit(image, preset) EncodeSettings  %% 超过5MB则品质每次降2，下限80
+    +fit(image, format, settings, max_bytes, quality_floor, tiff) Fitted  %% 超过5MB则品质每次降2，下限80。下限仍超过则标记INP-018
   }
   Exporter --> WorkData
   Exporter ..> ManifestBuilder
@@ -209,10 +234,10 @@ classDiagram
 ## 数据设计（本区块持有形式的记录与输出）
 |记录|形式|栏|由来|
 |---|---|---|---|
-|`works/<年>/<批处理编号>.jsonl`＋`.sig`（`nrsd.work/1`。链）|JSON Lines|第3章 7.2的表（`WorkData`。订正`correction`・原帖子`published`为追加的行）|第3章 7.2|
-|`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（作业编号、预设）、临时名称的一览|第3章 9|
-|`state/ers.json`（`nrsd.ers/1`）|JSON|EvidenceRecord的保存与下次更新的计划|第3章 4|
-|`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|捆绑的可信时间戳的对象（各stream末端的哈希）|第3章 4、第8章 2.1|
+|`works/<年>/<批处理编号>.jsonl`＋`.sig`（`nrsd.work/1`。链）|JSON Lines|第3章 7.2的表（`WorkData`。行以`kind`区分：`work`・`correction`・`published`・`timestamp`（保留的事后附加）・`original_version`）|第3章 7.2|
+|`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（`session`、`preset`）、`temps[]`（临时名称的绝对路径）|第3章 9|
+|`state/ers.json`（`nrsd.ers/1`）|JSON|`chains[].ats[]`（`der_b64`、`leaves_hex`、`tsa_id`、`gen_time`、`tsa_not_after`）、`next_renewal`|第3章 4|
+|`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|`at`、`heads[]`（`stream`、`seq`、`last_bytes_sha256`）。叶为`last_bytes_sha256`的SHA-256|第3章 4、第8章 2.1|
 |输出：交付用的文件夹|`<日期>_<拍摄名称>_delivery/`：图片（`<拍摄名称>-<连号>-<识别编号>.<扩展名>`）、随附文件（core-rights）、`00_INDEX.txt`|第3章 10.1|第3章 10.1|
 |输出：社交平台用的文件夹|`<日期>_<拍摄名称>_sns/<预设>/<原名称>_<识别编号>.<扩展名>`|第3章 10.1|第3章 10.1|
 |清单（输出之中）|JUMBF（c2pa）|第3章 3.1的断言、3.4的操作、`sigTst2`的可信时间戳|第3章 3|

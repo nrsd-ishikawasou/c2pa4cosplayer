@@ -1,0 +1,44 @@
+[package]
+name = "core-sign"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_sign"
+
+# 第11章 7.1 の core-sign の行。c2pa は既定の機能を切る（DD-11-15）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-net = { path = "../core-net" }
+core-hash = { path = "../core-hash" }
+core-image = { path = "../core-image" }
+core-identity = { path = "../core-identity" }
+core-mark = { path = "../core-mark" }
+core-render = { path = "../core-render" }
+core-rights = { path = "../core-rights" }
+core-work = { path = "../core-work" }
+c2pa = { version = "0.91.1", default-features = false, features = ["rust_native_crypto", "file_io"] }
+der = { version = "0.8", features = ["alloc", "derive", "oid"] }
+x509-cert = { version = "0.3", features = ["pem"] }
+spki = "0.8"
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14", features = ["ecdsa"] }
+p521 = { version = "0.14", features = ["ecdsa"] }
+rsa = { version = "0.9", features = ["sha2"] }
+sha2 = "0.11"
+getrandom = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+url = { version = "2", features = ["serde"] }
+unicode-normalization = "0.1"
+base64 = "0.23"
+c2pa_raw_crypto = { version = "0.1.2", default-features = false, features = ["rust_native_crypto"] }
+tracing = "0.1"
+
+[dev-dependencies]
+rcgen = "0.14"

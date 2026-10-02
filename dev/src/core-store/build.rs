@@ -5,6 +5,12 @@ use std::{env, fs, path::PathBuf};
 fn main() {
     let dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../schemas");
     println!("cargo:rerun-if-changed={}", dir.display());
+    // フォルダーの mtime だけでは追加を拾わないことがあるので、各ファイルも挙げる。
+    if let Ok(rd) = fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            println!("cargo:rerun-if-changed={}", e.path().display());
+        }
+    }
     let mut names: Vec<String> = fs::read_dir(&dir)
         .map(|rd| {
             rd.flatten()

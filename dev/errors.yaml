@@ -695,3 +695,84 @@ entries:
     effect: なし
     message_key: err.STO-015
     test: core_work::tests::session_relink_and_remove
+  - number: SIG-004
+    kind: normal
+    category: SIG
+    condition: 他人の身元の記録（cawg.identity・jp.nrsd.rights）を持つ C2PA署名があり、その者との承認書・共同の権利の書面が無い
+    detection: 書き出しの段1で既存のマニフェストを検証し分類する（第3章 2 ④）
+    handling: その写真を処理しない。「他の人の C2PA署名があります」と理由を示す
+    effect: なし
+    message_key: err.SIG-004
+    test: core_sign::tests::export_one_end_to_end_sns_and_delivery
+  - number: SIG-005
+    kind: normal
+    category: SIG
+    condition: 既存のマニフェストに改ざんを示す番号がある（第3章 2 ⑤）
+    detection: 同上。許されない失敗の番号（signingCredential.untrusted・timeStamp.untrusted・claimSignature.outsideValidity・cawg.* を除く）
+    handling: その写真を処理しない。原本から処理し直すよう案内する
+    effect: なし
+    message_key: err.SIG-005
+    test: core_sign::tests::inspector_classifies_existing_signatures
+  - number: SIG-006
+    kind: fault
+    category: SIG
+    condition: 読み戻しの検証に通らない（C2PA署名、透かしの識別番号、権利の項目、PDQ のどれか。第3章 8.1 段13）
+    detection: 一時の名前の出力を読み戻して確かめる
+    handling: 正式の名前にせず、一時のファイルを消し、失敗の一覧に出す
+    effect: 出力は残らない。作品データの行は残る（出力の無い行として扱う）
+    message_key: err.SIG-006
+    test: core_sign::tests::export_one_end_to_end_sns_and_delivery
+  - number: SIG-007
+    kind: normal
+    category: SIG
+    condition: c2pa の部品がマニフェストの作成・署名・埋め込みに失敗した（設定・素材・形式）
+    detection: c2pa の返り値
+    handling: その写真を止め、理由を一覧に出す
+    effect: なし
+    message_key: err.SIG-007
+    test: core_sign::tests::sign_and_read_manifest_roundtrip
+  - number: TSA-001
+    kind: normal
+    category: TSA
+    condition: 全部の TSA が応じない、または応答が全部確かめに通らない
+    detection: 並行の要求の結果が空
+    handling: 時刻証明なしで C2PA署名し、作品データに「保留」を記録し、接続の時に後付けする（第3章 4）
+    effect: なし
+    message_key: err.TSA-001
+    test: core_sign::tests::fake_tsa_timestamp_and_sigtst2
+  - number: TSA-002
+    kind: normal
+    category: TSA
+    condition: 時刻証明の応答の確かめに通らない（状態、messageImprint、nonce、署名、EKU、起点への連なり）
+    detection: 自前の RFC 3161 の確かめ
+    handling: その応答を捨てる（他の TSA の応答があればそれを使う）
+    effect: なし
+    message_key: err.TSA-002
+    test: core_sign::tests::rfc3161_rejects_wrong_message_nonce_and_root
+  - number: TSA-003
+    kind: normal
+    category: TSA
+    condition: ERS の記録（state/ers.json、EvidenceRecord の DER）が読めない、または連なりの確かめに通らない
+    detection: 読み取りと RFC 4998 の再計算
+    handling: 束ねた時刻証明を新しく取り直す。確かめは失敗として示す
+    effect: なし
+    message_key: err.TSA-003
+    test: core_sign::tests::ers_hash_tree_and_record_roundtrip
+  - number: INP-017
+    kind: normal
+    category: INP
+    condition: 出力の名前が3つの OS の制約（使えない字、予約語、末尾の点・空白、長さ、大文字小文字・NFC/NFD の衝突）に当たる
+    detection: 書き出しの前に全出力の名前を机上で検査する（第3章 10.1）
+    handling: 自動で安全な形に直し、対応を作業と作品データに残す（利用者に判断を求めない）
+    effect: なし
+    message_key: err.INP-017
+    test: core_sign::tests::naming_follows_chapter3_10_1
+  - number: INP-018
+    kind: normal
+    category: INP
+    condition: 容量の上限（X の5MB 等）を、品質を下限（80）まで下げても超える
+    detection: 符号化の後の大きさ
+    handling: 知らせて出す（止めない。利用者が大きさを下げる。第4章 14.1）
+    effect: なし
+    message_key: err.INP-018
+    test: core_sign::tests::fitter_steps_quality_down_to_floor

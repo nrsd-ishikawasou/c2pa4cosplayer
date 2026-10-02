@@ -9,7 +9,7 @@
 - Below: [core-common](core-common.md), [core-store](core-store.md) (`Chain`, `AtomicFile`, `WorkIndex`, `Space`), [core-net](core-net.md) (`post_timestamp`, `Scheduler`), [core-hash](core-hash.md), [core-image](core-image.md), [core-identity](core-identity.md) (`current`, `with_signing_key`, `PastRoots`, `Grants::is_revoked`, `skeleton`, `expected_notice_code`), [core-mark](core-mark.md), [core-render](core-render.md) (`composite`), [core-rights](core-rights.md) (`EnclosureBuilder::build`, `RightsText::rights_fields`, `EnclosureVerifier::verify`), [core-work](core-work.md) (`export_plan`, `render_export`, `mark_exported`, `parallelism`).
 - Boundary with the outside B-332 (TSA; via core-net).
 - Checking revocation of authorizations (Chapter 2, 5.4 “at the start of a batch export”) is done once at the start by app-client with `Grants::is_revoked`; this block does not check per photo.
-- `InsertContext` (insertions): this block adds the work's identification number and passes it to core-work. The TSA list `tsa.json` is passed by the caller from the reference information (this block does not depend on core-ref).
+- `InsertContext` (insertions): this block adds the work's identification number and passes it to core-work. The TSA list `tsa.json` is passed by the caller from the reference information (this block does not depend on core-ref; the caller copies each `TsaEntry` into a `TsaCredential`). The rights statement values (`RightsFields`) are also made once by the caller with core-rights and put into `ExportEnv`.
 
 ## Class diagram
 ```mermaid
@@ -85,19 +85,36 @@ classDiagram
     Tampered  %% 5: a tampering code, then not processed
   }
   class Exporter {
-    +export_one(session, item: ExportItem, scope, tsa_set: [TsaEntry], enclosure: Option~Enclosure~) Result~WorkData, Event~  %% steps 1 to 14 of 8.1
-    +cleanup_after_crash() Report
-    +queue() ExportQueue
+    +export_one(env: ExportEnv, queue: ExportQueue, session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% steps 1 to 14 of 8.1; a failure carries the step and the event
+    +cleanup_after_crash(queue: ExportQueue) [Path]
+  }
+  class ExportEnv {
+    +Paths paths
+    +Chain chain
+    +WorkIndex work_index
+    +IdentityStore identity
+    +Keystore keystore
+    +Watermark watermark
+    +ColorEngine color
+    +Fonts fonts
+    +KeepFields keep
+    +Option~Http~ http
+    +[TsaCredential] tsa_set  %% the caller copies the rows of tsa.json (id, url, roots, order, auth)
+    +Option~RightsFields~ rights_fields  %% made once by the caller with core-rights
+    +[Hash] known_roots  %% personal roots of the issuers of authorizations and co-rights documents
   }
   class ExportQueue {
-    +[(Uuid session, PresetId)] items
-    +push(...)
-    +pop_next() Option~...~
+    +[QueueItem] items  %% session, preset
+    +[Path] temps  %% temporary names (written before creating)
+    +push(session, preset)
+    +pop_next() Option~QueueItem~
+    +add_temp(path)
+    +remove_temp(path)
   }
   class Inspector {
-    +inspect(path) Inspection  %% validation codes, signer, expected notice code, whether own root, ingredients, watermark, PDQ
+    +inspect(path, identity: Option~IdentityStore~, watermark: Option~Watermark~, known_roots: [Hash], own_handle: Option~String~) Inspection  %% validation codes, signer, expected notice code, whether own root, ingredients, watermark, PDQ
     +status_word_key(code) String
-    +verify_readback(temp_path, expected: WorkData) Result
+    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006
   }
   class Inspection {
     +ExistingSignature existing  %% 1 to 5 of the table in Chapter 3, 2 (outsideValidity is a mark, not a stop)
@@ -111,40 +128,48 @@ classDiagram
     +bool similar_handle  %% UTS #39 skeleton match
   }
   class Timestamps {
-    +timestamp(hash, tsa_set: [TsaEntry]) TsResponses  %% three in parallel, the first one
-    +verify_tsr(response, hash) Result
-    +attach_pending_timestamps() Report
-    +timestamp_chain_head() Result
-    +ers_update() EvidenceRecord
-    +ers_for(rows: Range) EvidenceRecord
+    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% the first three by order, in parallel; the verified responses; TSA-001 if none
+    +verify_tsr(response: Der, message, roots_pem) TsInfo
+    +attach_pending_timestamps(http, targets: [PendingTarget], tsa_set, on_attached) AttachReport
+    +timestamp_chain_head(http, tsa_set) ChainHeads  %% writes chain-heads.json and adds the root's timestamp as a new ERS chain
+    +ers_update(http, tsa_set, today) u32  %% a renewal ATS for chains past one year before expiry
+    +ers_for(leaf: Hash) Option~Der~  %% the EvidenceRecord of the chain containing that leaf
+    +verify_record(record: Der, leaf, roots_pem) [TsInfo]
   }
   class TsaStrategy {
     <<trait>>
-    +pick(tsa_set) [TsaEntry]
+    +pick(tsa_set) [TsaCredential]
   }
   class Rfc3161 {
     <<module>>
-    +request(hash, nonce) Der
-    +verify(response: Der, hash, roots) TsInfo  %% der, x509-cert, cms
+    +request(message, nonce) Der  %% SHA-256, certReq true
+    +verify(response: Der, message, nonce: Option, roots_pem) TsInfo  %% der, x509-cert, spki; the SignedData form is in-house too
+    +verify_token(token: ContentInfo, message, nonce, roots_pem) TsInfo
   }
   class Ers {
     <<module>>
-    +archive_timestamp(hashes) EvidenceRecord  %% RFC 4998
-    +renew(record, new_ts) EvidenceRecord
+    +archive_timestamp(leaves, leaf, token: Der) ArchiveTimeStamp  %% RFC 4998 (with the partial tree)
+    +renewal(prev: ArchiveTimeStamp, token: Der) ArchiveTimeStamp
+    +record(chains) EvidenceRecord
+    +verify_chain(chain, leaf, roots_pem) [TsInfo]
   }
   class ManifestBuilder {
-    +build(photo: Image, ctx, ingredients, redactions, rights: NrsdRights) ManifestDefinition  %% the assertions of 3.1, the actions of 3.4 (allActionsIncluded true), the redactions of 3.8, cawg.identity (photographer cawg.creator, cosplayer jp.nrsd.subject, authorized person cawg.publisher), claim_generator, title is the portable name
-    +sign_with_timestamp(def, bytes, tsa_set) Bytes  %% passes Rfc3161 to the timestamp entry point of c2pa's Signer (sigTst2 of 3.5)
+    +build(input: ManifestInput) Builder  %% the assertions of 3.1, the actions of 3.4 (allActionsIncluded true), the redactions of 3.8, claim_generator, title is the portable name. cawg.identity comes from NrsdSigner's dynamic_assertions (photographer cawg.creator, cosplayer jp.nrsd.subject, authorized person cawg.publisher)
+    +sign_with_timestamp(builder, signer: NrsdSigner, format, bytes) (output, manifest)  %% passes Rfc3161 to send_timestamp_request of c2pa's Signer (sigTst2 of 3.5)
+    +redaction_uris(original) [String]
   }
   class Works {
-    +works(query) [WorkData]
+    +works(query: Query) [WorkView]  %% identification number, original SHA-256, shoot name, period
     +work(id) WorkData
-    +correct(id, correction: Correction)
+    +correct(id, changed: [Changed], app_version)  %% a kind: correction row
+    +record_timestamps(id, responses: [TsResponse])  %% a kind: timestamp row
+    +pending() [(id, output_sha256)]
     +record_published(id, published: Published)
     +link_original(id, path) Result
     +pending_timestamps_count() u32
     +verify_originals() [OriginalIssue]
-    +record_original_version(id, sha256, path)
+    +record_original_version(id, sha256, path, kind)
+    +paired_raw(photo) Option~Path~  %% the RAW with the same base name (Chapter 2, 4.2)
     +find_original(sha256, roots: [Path]) Option~Path~
   }
   class OriginalIssue {
@@ -153,7 +178,7 @@ classDiagram
     +Path recorded_path
   }
   class Naming {
-    +plan_names(session, items) [(Path temp, Path final)]  %% 10.1, the checks of the three OSes, serial numbers. Nested folders are mirrored in the output (Chapter 3, 9). Folder collisions are _2, _3
+    +plan_names(out_root, session, items, date, sanitizer: NameSanitizer) [PlannedName]  %% 10.1, the checks of the three OSes, serial numbers, temporary names. Folder collisions are _2, _3. Nested folders are separated by the caller through out_root (Chapter 3, 9)
     +write_index(folder, rows) Path  %% 00_INDEX.txt (headings in three languages; serial number, identification number, original name, shoot name)
   }
   class NameSanitizer {
@@ -162,7 +187,7 @@ classDiagram
   }
   class SizeFitter {
     <<trait>>
-    +fit(image, preset) EncodeSettings  %% over 5 MB lowers quality by 2 at a time, floor 80
+    +fit(image, format, settings, max_bytes, quality_floor, tiff) Fitted  %% over 5 MB lowers quality by 2 at a time, floor 80; still over at the floor is marked INP-018
   }
   Exporter --> WorkData
   Exporter ..> ManifestBuilder
@@ -209,10 +234,10 @@ classDiagram
 ## Data design (records and outputs whose form this block holds)
 |Record|Form|Fields|Origin|
 |---|---|---|---|
-|`works/<year>/<batch number>.jsonl` + `.sig` (`nrsd.work/1`; chain)|JSON Lines|The table in Chapter 3, 7.2 (`WorkData`; the correction `correction` and the original post `published` are appended rows)|Chapter 3, 7.2|
-|`state/export-queue.json` (`nrsd.export_queue/1`)|JSON|`items[]` (work session number, preset), the list of temporary names|Chapter 3, 9|
-|`state/ers.json` (`nrsd.ers/1`)|JSON|Storage of the EvidenceRecord and the schedule of the next renewal|Chapter 3, 4|
-|`chain-heads.json` (`nrsd.chain_heads/1`)|JSON|The targets of the bundled timestamp (the head hash of each stream)|Chapter 3, 4; Chapter 8, 2.1|
+|`works/<year>/<batch number>.jsonl` + `.sig` (`nrsd.work/1`; chain)|JSON Lines|The table in Chapter 3, 7.2 (`WorkData`; rows are distinguished by `kind`: `work`, `correction`, `published`, `timestamp` (later attachment of a pending timestamp), `original_version`)|Chapter 3, 7.2|
+|`state/export-queue.json` (`nrsd.export_queue/1`)|JSON|`items[]` (`session`, `preset`), `temps[]` (absolute paths of temporary names)|Chapter 3, 9|
+|`state/ers.json` (`nrsd.ers/1`)|JSON|`chains[].ats[]` (`der_b64`, `leaves_hex`, `tsa_id`, `gen_time`, `tsa_not_after`), `next_renewal`|Chapter 3, 4|
+|`chain-heads.json` (`nrsd.chain_heads/1`)|JSON|`at`, `heads[]` (`stream`, `seq`, `last_bytes_sha256`); the leaves are the SHA-256 of `last_bytes_sha256`|Chapter 3, 4; Chapter 8, 2.1|
 |Output: delivery folder|`<date>_<shoot name>_delivery/`: images (`<shoot name>-<serial>-<identification number>.<extension>`), the Enclosed Document (core-rights), `00_INDEX.txt`|Chapter 3, 10.1|Chapter 3, 10.1|
 |Output: social media folder|`<date>_<shoot name>_sns/<preset>/<original name>_<identification number>.<extension>`|Chapter 3, 10.1|Chapter 3, 10.1|
 |Manifest (inside the output)|JUMBF (c2pa)|The assertions of Chapter 3, 3.1, the actions of 3.4, the timestamp in `sigTst2`|Chapter 3, 3|

@@ -1,0 +1,339 @@
+//! B-160・B-166：既存の C2PA署名の検証と分類、読み戻しの検証（第3章 2、10.2、8.1 段13。段1設計 9・16）。
+
+use std::path::Path;
+
+use c2pa::Reader;
+use core_common::error::Event;
+use core_common::ids::{NoticeCode, WorkId};
+use core_identity::identity::IdentityStore;
+use core_identity::validator::Validator;
+use core_mark::{Embedder, Watermark};
+use der::oid::AssociatedOid;
+use der::Decode;
+use x509_cert::ext::pkix::name::GeneralName;
+use x509_cert::ext::pkix::SubjectAltName;
+use x509_cert::Certificate;
+
+use crate::manifest::context;
+use crate::model::WorkData;
+use crate::sig;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExistingSignature {
+    None,
+    /// ①今か過去の個人のルート。
+    OwnRoot,
+    /// ②身元の記録を持たない（カメラ・現像ソフト）。
+    ToolOnly,
+    /// ③承認書・共同の権利の書面のある相手。
+    KnownParty,
+    /// ④関係のない他人の身元。
+    Stranger,
+    /// ⑤改ざんの番号。
+    Tampered,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignerInfo {
+    pub handle: String,
+    pub accounts: Vec<String>,
+    pub cert_chain_der: Vec<Vec<u8>>,
+    pub serial: String,
+    pub time: Option<String>,
+    pub root_sha256: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IngredientInfo {
+    pub title: String,
+    pub relationship: String,
+    pub has_identity: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inspection {
+    pub existing: ExistingSignature,
+    /// （番号、通ったか）。
+    pub validation_codes: Vec<(String, bool)>,
+    pub state: Option<String>,
+    pub signer: Option<SignerInfo>,
+    pub expected_notice_code: Option<NoticeCode>,
+    /// 自分の（今か過去の）ルートなら（告知コード、期間）。
+    pub own_root: Option<(String, String)>,
+    pub ingredients: Vec<IngredientInfo>,
+    pub watermark_id: Option<WorkId>,
+    pub pdq: Option<String>,
+    pub similar_handle: bool,
+    pub has_identity_assertion: bool,
+}
+
+/// 改ざんを示さない失敗の番号（第3章 2 ⑤の除外。c2pa が Valid の判定で許す物と同じ）。
+const NOT_TAMPER: [&str; 3] = [
+    "signingCredential.untrusted",
+    "timeStamp.untrusted",
+    "claimSignature.outsideValidity",
+];
+
+/// 改ざんの印でない失敗：上の3つと、CAWG の身元の記録に閉じた失敗（`cawg.*`）、OCSP の省略。
+pub fn tolerated(code: &str) -> bool {
+    NOT_TAMPER.contains(&code)
+        || code.starts_with("cawg.")
+        || code.starts_with("signingCredential.ocsp")
+}
+
+pub struct Inspector;
+
+/// PEM の連なりを DER に。
+pub fn pem_chain_to_der(pem: &str) -> Vec<Vec<u8>> {
+    Certificate::load_pem_chain(pem.as_bytes())
+        .map(|v| {
+            v.iter()
+                .filter_map(|c| der::Encode::to_der(c).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn cn_of(cert: &Certificate) -> Option<String> {
+    const CN: der::asn1::ObjectIdentifier = der::asn1::ObjectIdentifier::new_unwrap("2.5.4.3");
+    for atv in cert.tbs_certificate().subject().iter() {
+        if atv.oid == CN {
+            if let Ok(s) =
+                der::asn1::Utf8StringRef::from_der(&der::Encode::to_der(&atv.value).ok()?)
+            {
+                return Some(s.to_string());
+            }
+            if let Ok(s) =
+                der::asn1::PrintableStringRef::from_der(&der::Encode::to_der(&atv.value).ok()?)
+            {
+                return Some(s.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn san_uris(cert: &Certificate) -> Vec<String> {
+    let Some(exts) = cert.tbs_certificate().extensions() else {
+        return Vec::new();
+    };
+    exts.iter()
+        .filter(|e| e.extn_id == SubjectAltName::OID)
+        .filter_map(|e| SubjectAltName::from_der(e.extn_value.as_bytes()).ok())
+        .flat_map(|san| san.0.into_iter())
+        .filter_map(|g| match g {
+            GeneralName::UniformResourceIdentifier(u) => Some(u.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn serial_hex(cert: &Certificate) -> String {
+    crate::hex(cert.tbs_certificate().serial_number().as_bytes())
+}
+
+impl Inspector {
+    /// B-160。`identity` は自分のルートの判定、`known_roots` は承認書・共同の権利の書面の発行者の個人のルート（SHA-256）、`own_handle` は似た名前の注意。
+    pub fn inspect(
+        path: &Path,
+        identity: Option<&IdentityStore>,
+        watermark: Option<&dyn Watermark>,
+        known_roots: &[String],
+        own_handle: Option<&str>,
+    ) -> Result<Inspection, Event> {
+        let (watermark_id, pdq) = match core_image::Decoder::decode(path) {
+            Ok(img) => {
+                let wm =
+                    watermark.and_then(|w| Embedder::extract_image(w, &img, true).ok().flatten());
+                let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8())
+                    .ok()
+                    .map(|p| p.to_hex());
+                (wm, pdq)
+            }
+            Err(_) => (None, None),
+        };
+        let mut out = Inspection {
+            existing: ExistingSignature::None,
+            validation_codes: Vec::new(),
+            state: None,
+            signer: None,
+            expected_notice_code: None,
+            own_root: None,
+            ingredients: Vec::new(),
+            watermark_id,
+            pdq,
+            similar_handle: false,
+            has_identity_assertion: false,
+        };
+        let reader = match Reader::from_context(context()?).with_file(path) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::info!(error = %e, "no manifest");
+                return Ok(out);
+            }
+        };
+        out.state = Some(format!("{:?}", reader.validation_state()));
+        if let Some(results) = reader.validation_results() {
+            if let Some(active) = results.active_manifest() {
+                for s in active.success() {
+                    out.validation_codes.push((s.code().to_string(), true));
+                }
+                for s in active.informational() {
+                    out.validation_codes.push((s.code().to_string(), true));
+                }
+                for s in active.failure() {
+                    out.validation_codes.push((s.code().to_string(), false));
+                }
+            }
+        }
+        // 改ざんは許されない失敗の番号で見る（state は信頼されない TSA でも Invalid になるため使わない）。
+        let tampered = out
+            .validation_codes
+            .iter()
+            .any(|(c, ok)| !ok && !tolerated(c));
+        if let Some(m) = reader.active_manifest() {
+            out.has_identity_assertion = m.assertions().iter().any(|a| {
+                a.label().starts_with("cawg.identity") || a.label().starts_with("jp.nrsd.rights")
+            });
+            out.ingredients = m
+                .ingredients()
+                .iter()
+                .map(|i| IngredientInfo {
+                    title: i.title().unwrap_or("").to_string(),
+                    relationship: format!("{:?}", i.relationship()),
+                    has_identity: i.active_manifest().is_some(),
+                })
+                .collect();
+            if let Some(si) = m.signature_info() {
+                let chain = pem_chain_to_der(&si.cert_chain);
+                let handle = chain
+                    .first()
+                    .and_then(|d| Certificate::from_der(d).ok())
+                    .and_then(|c| cn_of(&c))
+                    .unwrap_or_else(|| si.common_name.clone().unwrap_or_default());
+                let accounts = chain
+                    .first()
+                    .and_then(|d| Certificate::from_der(d).ok())
+                    .map(|c| san_uris(&c))
+                    .unwrap_or_default();
+                let serial = chain
+                    .first()
+                    .and_then(|d| Certificate::from_der(d).ok())
+                    .map(|c| serial_hex(&c))
+                    .unwrap_or_else(|| si.cert_serial_number.clone().unwrap_or_default());
+                let root_sha256 = chain.last().map(|r| crate::sha256_hex(r));
+                out.expected_notice_code = core_identity::identity::expected_notice_code(&chain);
+                if let (Some(id), Some(root)) = (identity, chain.last()) {
+                    out.own_root = id.is_own_root(root);
+                }
+                if let Some(h) = own_handle {
+                    out.similar_handle = !handle.is_empty()
+                        && Validator::skeleton(&handle) == Validator::skeleton(h)
+                        && out.own_root.is_none();
+                }
+                out.signer = Some(SignerInfo {
+                    handle,
+                    accounts,
+                    cert_chain_der: chain,
+                    serial,
+                    time: si.time.clone(),
+                    root_sha256,
+                });
+            }
+        }
+        out.existing = if tampered {
+            ExistingSignature::Tampered
+        } else if out.own_root.is_some() {
+            ExistingSignature::OwnRoot
+        } else if !out.has_identity_assertion {
+            ExistingSignature::ToolOnly
+        } else if out
+            .signer
+            .as_ref()
+            .and_then(|s| s.root_sha256.as_ref())
+            .is_some_and(|r| known_roots.contains(r))
+        {
+            ExistingSignature::KnownParty
+        } else {
+            ExistingSignature::Stranger
+        };
+        Ok(out)
+    }
+
+    /// B-166：第3章 10.2 の表の番号を文言の鍵に。
+    pub fn status_word_key(code: &str) -> String {
+        const KNOWN: [&str; 10] = [
+            "claimSignature.validated",
+            "assertion.dataHash.match",
+            "assertion.dataHash.mismatch",
+            "claimSignature.mismatch",
+            "signingCredential.trusted",
+            "signingCredential.untrusted",
+            "claimSignature.outsideValidity",
+            "claimSignature.insideValidity",
+            "timeStamp.validated",
+            "timeStamp.untrusted",
+        ];
+        if KNOWN.contains(&code) {
+            format!("core.sign.status.{code}")
+        } else {
+            "core.sign.status.other".to_string()
+        }
+    }
+
+    /// 第3章 8.1 段13：C2PA署名、透かし（元の向き）、XMP・EXIF の権利の項目、PDQ。通らなければ SIG-006。
+    pub fn verify_readback(
+        temp_path: &Path,
+        expected: &WorkData,
+        watermark: &dyn Watermark,
+    ) -> Result<(), Event> {
+        let reader = Reader::from_context(context()?)
+            .with_file(temp_path)
+            .map_err(|e| {
+                tracing::warn!(error = %e, "readback: manifest");
+                #[cfg(test)]
+                eprintln!("readback: manifest {e}");
+                sig(6)
+            })?;
+        if let Some(results) = reader.validation_results() {
+            if let Some(active) = results.active_manifest() {
+                if active.failure().iter().any(|s| !tolerated(s.code())) {
+                    tracing::warn!(codes = ?active.failure().iter().map(|s| s.code().to_string()).collect::<Vec<_>>(), "readback: failure");
+                    #[cfg(test)]
+                    eprintln!(
+                        "readback: failure {:?}",
+                        active
+                            .failure()
+                            .iter()
+                            .map(|s| s.code().to_string())
+                            .collect::<Vec<_>>()
+                    );
+                    return Err(sig(6));
+                }
+            }
+        }
+        let img = core_image::Decoder::decode(temp_path).map_err(|_| sig(6))?;
+        let id = Embedder::extract_image(watermark, &img, false).map_err(|_| sig(6))?;
+        if id.map(|i| i.display()) != Some(expected.id.display.clone()) {
+            tracing::warn!("readback: watermark");
+            #[cfg(test)]
+            eprintln!("readback: watermark {:?}", id.map(|i| i.display()));
+            return Err(sig(6));
+        }
+        let bytes = std::fs::read(temp_path).map_err(|_| sig(6))?;
+        let (fields, _) =
+            core_image::metadata::Metadata::read_rights_metadata(&bytes).map_err(|_| sig(6))?;
+        if fields.dc_creator.is_empty() || fields.dc_rights.is_empty() {
+            tracing::warn!("readback: rights fields");
+            return Err(sig(6));
+        }
+        let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8()).map_err(|_| sig(6))?;
+        if pdq.to_hex() != expected.output.pdq {
+            tracing::warn!("readback: pdq");
+            #[cfg(test)]
+            eprintln!("readback: pdq");
+            return Err(sig(6));
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,197 @@
+//! RFC 4998 Evidence Record Syntax（第3章 4。段1設計 4）。葉は連鎖の先端のハッシュ。
+
+use core_common::error::Event;
+use der::asn1::{Any, OctetString, SetOfVec};
+use der::{Decode, Encode, Sequence};
+use sha2::{Digest, Sha256};
+use spki::AlgorithmIdentifierOwned;
+
+use crate::rfc3161::{Attribute, ContentInfo, Rfc3161, TsInfo, OID_SHA256};
+use crate::tsa;
+
+#[derive(Clone, Debug, PartialEq, Eq, Sequence)]
+pub struct ArchiveTimeStamp {
+    #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
+    pub digest_algorithm: Option<AlgorithmIdentifierOwned>,
+    #[asn1(context_specific = "1", tag_mode = "IMPLICIT", optional = "true")]
+    pub attributes: Option<SetOfVec<Attribute>>,
+    /// SEQUENCE OF PartialHashtree（PartialHashtree ::= SEQUENCE OF OCTET STRING）。
+    #[asn1(context_specific = "2", tag_mode = "IMPLICIT", optional = "true")]
+    pub reduced_hashtree: Option<Vec<PartialHashtree>>,
+    pub time_stamp: ContentInfo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Sequence)]
+pub struct EncryptionInfo {
+    pub encryption_info_type: der::asn1::ObjectIdentifier,
+    pub encryption_info_value: Any,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Sequence)]
+pub struct PartialHashtree {
+    pub hashes: Vec<OctetString>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Sequence)]
+pub struct EvidenceRecord {
+    pub version: u8,
+    pub digest_algorithms: Vec<AlgorithmIdentifierOwned>,
+    #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
+    pub crypto_infos: Option<Vec<Attribute>>,
+    #[asn1(context_specific = "1", tag_mode = "IMPLICIT", optional = "true")]
+    pub encryption_info: Option<EncryptionInfo>,
+    /// ArchiveTimeStampChain ::= SEQUENCE OF ArchiveTimeStamp。
+    pub archive_time_stamp_sequence: Vec<Vec<ArchiveTimeStamp>>,
+}
+
+/// ハッシュの木（RFC 4998 4.2）：葉を2つずつ組み、組の中は昇順に並べて連結して SHA-256。
+pub struct HashTree {
+    /// 段ごとの節（段0が葉）。
+    pub levels: Vec<Vec<Vec<u8>>>,
+}
+
+fn node_hash(mut group: Vec<Vec<u8>>) -> Vec<u8> {
+    group.sort();
+    let mut h = Sha256::new();
+    for g in &group {
+        h.update(g);
+    }
+    h.finalize().to_vec()
+}
+
+impl HashTree {
+    pub fn build(leaves: &[Vec<u8>]) -> HashTree {
+        let mut levels = vec![leaves.to_vec()];
+        while levels.last().map(|l| l.len()).unwrap_or(0) > 1 {
+            let last = levels.last().unwrap();
+            let next: Vec<Vec<u8>> = last.chunks(2).map(|c| node_hash(c.to_vec())).collect();
+            levels.push(next);
+        }
+        HashTree { levels }
+    }
+
+    pub fn root(&self) -> Vec<u8> {
+        self.levels
+            .last()
+            .and_then(|l| l.first().cloned())
+            .unwrap_or_default()
+    }
+
+    /// 葉の添字から、根までの部分木（各段の組の全部のハッシュ）。
+    pub fn reduced_for(&self, leaf: usize) -> Vec<PartialHashtree> {
+        let mut out = Vec::new();
+        let mut idx = leaf;
+        for level in &self.levels[..self.levels.len().saturating_sub(1)] {
+            let start = idx - idx % 2;
+            let group: Vec<OctetString> = level[start..(start + 2).min(level.len())]
+                .iter()
+                .map(|h| OctetString::new(h.clone()).expect("octet"))
+                .collect();
+            out.push(PartialHashtree { hashes: group });
+            idx /= 2;
+        }
+        if out.is_empty() {
+            out.push(PartialHashtree {
+                hashes: vec![OctetString::new(self.levels[0][leaf].clone()).expect("octet")],
+            });
+        }
+        out
+    }
+}
+
+/// 部分木から根を求める（最初の組にその葉のハッシュが入っている）。
+pub fn root_from_reduced(leaf: &[u8], reduced: &[PartialHashtree]) -> Option<Vec<u8>> {
+    let mut current = leaf.to_vec();
+    for (i, p) in reduced.iter().enumerate() {
+        let group: Vec<Vec<u8>> = p.hashes.iter().map(|h| h.as_bytes().to_vec()).collect();
+        if !group.contains(&current) {
+            return None;
+        }
+        if i == 0 && group.len() == 1 && reduced.len() == 1 {
+            return Some(current);
+        }
+        current = node_hash(group);
+    }
+    Some(current)
+}
+
+pub struct Ers;
+
+impl Ers {
+    fn sha256_alg() -> AlgorithmIdentifierOwned {
+        AlgorithmIdentifierOwned {
+            oid: OID_SHA256,
+            parameters: None,
+        }
+    }
+
+    /// 木の根（時刻証明の対象）。
+    pub fn root_of(leaves: &[Vec<u8>]) -> Vec<u8> {
+        HashTree::build(leaves).root()
+    }
+
+    /// 最初の ArchiveTimeStamp。`token_der` は根への時刻証明の `TimeStampToken`。
+    pub fn archive_timestamp(
+        leaves: &[Vec<u8>],
+        leaf: usize,
+        token_der: &[u8],
+    ) -> Result<ArchiveTimeStamp, Event> {
+        let tree = HashTree::build(leaves);
+        Ok(ArchiveTimeStamp {
+            digest_algorithm: Some(Self::sha256_alg()),
+            attributes: None,
+            reduced_hashtree: Some(tree.reduced_for(leaf)),
+            time_stamp: ContentInfo::from_der(token_der).map_err(|_| tsa(3))?,
+        })
+    }
+
+    /// 更新（4.3）：直前の ATS の時刻証明の DER のハッシュへの新しい時刻証明。
+    pub fn renewal(prev: &ArchiveTimeStamp, token_der: &[u8]) -> Result<ArchiveTimeStamp, Event> {
+        let _ = prev;
+        Ok(ArchiveTimeStamp {
+            digest_algorithm: Some(Self::sha256_alg()),
+            attributes: None,
+            reduced_hashtree: None,
+            time_stamp: ContentInfo::from_der(token_der).map_err(|_| tsa(3))?,
+        })
+    }
+
+    /// 更新の対象のハッシュ。
+    pub fn renewal_message(prev: &ArchiveTimeStamp) -> Result<Vec<u8>, Event> {
+        prev.time_stamp.to_der().map_err(|_| tsa(3))
+    }
+
+    pub fn record(chains: Vec<Vec<ArchiveTimeStamp>>) -> EvidenceRecord {
+        EvidenceRecord {
+            version: 1,
+            digest_algorithms: vec![Self::sha256_alg()],
+            crypto_infos: None,
+            encryption_info: None,
+            archive_time_stamp_sequence: chains,
+        }
+    }
+
+    /// 連なりの確かめ：最初の ATS は葉から根を再計算して時刻証明の対象と比べ、以後は直前の時刻証明の DER を対象として確かめる。
+    pub fn verify_chain(
+        chain: &[ArchiveTimeStamp],
+        leaf: &[u8],
+        roots_pem: &[String],
+    ) -> Result<Vec<TsInfo>, Event> {
+        let mut infos = Vec::new();
+        let mut prev: Option<&ArchiveTimeStamp> = None;
+        for ats in chain {
+            let message = match prev {
+                None => {
+                    let reduced = ats.reduced_hashtree.as_ref().ok_or_else(|| tsa(3))?;
+                    root_from_reduced(leaf, reduced).ok_or_else(|| tsa(3))?
+                }
+                Some(p) => Self::renewal_message(p)?,
+            };
+            let info = Rfc3161::verify_token(&ats.time_stamp, &message, None, roots_pem)
+                .map_err(|_| tsa(3))?;
+            infos.push(info);
+            prev = Some(ats);
+        }
+        Ok(infos)
+    }
+}

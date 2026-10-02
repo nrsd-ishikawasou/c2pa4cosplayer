@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ers/1",
+  "title": "束ねた時刻証明の ERS（第3章 4）",
+  "type": "object",
+  "required": [
+    "schema",
+    "chains"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.ers/1"
+    },
+    "chains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ats"
+        ],
+        "properties": {
+          "ats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "der_b64",
+                "leaves_hex",
+                "tsa_id",
+                "gen_time",
+                "tsa_not_after"
+              ],
+              "properties": {
+                "der_b64": {
+                  "type": "string"
+                },
+                "leaves_hex": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "tsa_id": {
+                  "type": "string"
+                },
+                "gen_time": {
+                  "type": "string"
+                },
+                "tsa_not_after": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "next_renewal": {
+      "type": "string"
+    }
+  }
+}

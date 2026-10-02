@@ -9,7 +9,7 @@
 - 下：[core-common](core-common.md)、[core-store](core-store.md)（`Chain`、`AtomicFile`、`WorkIndex`、`Space`）、[core-net](core-net.md)（`post_timestamp`、`Scheduler`）、[core-hash](core-hash.md)、[core-image](core-image.md)、[core-identity](core-identity.md)（`current`、`with_signing_key`、`PastRoots`、`Grants::is_revoked`、`skeleton`、`expected_notice_code`）、[core-mark](core-mark.md)、[core-render](core-render.md)（`composite`）、[core-rights](core-rights.md)（`EnclosureBuilder::build`、`RightsText::rights_fields`、`EnclosureVerifier::verify`）、[core-work](core-work.md)（`export_plan`、`render_export`、`mark_exported`、`parallelism`）。
 - 外部との境界 B-332（TSA。core-net 経由）。
 - 承認書の取り消しの確かめ（第2章 5.4「一括の書き出しの開始の時」）は app-client が `Grants::is_revoked` で開始の時に1回行い、本ブロックは写真ごとには確かめない。
-- `InsertContext`（差し込み）は本ブロックが作品の識別番号を足して core-work に渡す。TSA の一覧 `tsa.json` は呼ぶ側が参照情報から渡す（本ブロックは core-ref に依存しない）。
+- `InsertContext`（差し込み）は本ブロックが作品の識別番号を足して core-work に渡す。TSA の一覧 `tsa.json` は呼ぶ側が参照情報から渡す（本ブロックは core-ref に依存しない。`TsaEntry` を `TsaCredential` に写す）。権利の記載の値（`RightsFields`）も呼ぶ側が core-rights で1回作って `ExportEnv` に入れる。
 
 ## クラス図
 ```mermaid
@@ -85,19 +85,36 @@ classDiagram
     Tampered  %% ⑤改ざんの番号 → 処理しない
   }
   class Exporter {
-    +export_one(session, item: ExportItem, scope, tsa_set: [TsaEntry], enclosure: Option~Enclosure~) Result~WorkData, Event~  %% 8.1 の段1〜14
-    +cleanup_after_crash() Report
-    +queue() ExportQueue
+    +export_one(env: ExportEnv, queue: ExportQueue, session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1 の段1〜14。失敗は段と事象
+    +cleanup_after_crash(queue: ExportQueue) [Path]
+  }
+  class ExportEnv {
+    +Paths paths
+    +Chain chain
+    +WorkIndex work_index
+    +IdentityStore identity
+    +Keystore keystore
+    +Watermark watermark
+    +ColorEngine color
+    +Fonts fonts
+    +KeepFields keep
+    +Option~Http~ http
+    +[TsaCredential] tsa_set  %% tsa.json の行を呼ぶ側が写す（id・url・roots・order・auth）
+    +Option~RightsFields~ rights_fields  %% core-rights で呼ぶ側が1回作る
+    +[Hash] known_roots  %% 承認書・共同の権利の書面の発行者の個人のルート
   }
   class ExportQueue {
-    +[(Uuid session, PresetId)] items
-    +push(...)
-    +pop_next() Option~...~
+    +[QueueItem] items  %% session、preset
+    +[Path] temps  %% 一時の名前（作る前に書く）
+    +push(session, preset)
+    +pop_next() Option~QueueItem~
+    +add_temp(path)
+    +remove_temp(path)
   }
   class Inspector {
-    +inspect(path) Inspection  %% 検証の番号、署名者、期待される告知コード、自分のルートか、素材、透かし、PDQ
+    +inspect(path, identity: Option~IdentityStore~, watermark: Option~Watermark~, known_roots: [Hash], own_handle: Option~String~) Inspection  %% 検証の番号、署名者、期待される告知コード、自分のルートか、素材、透かし、PDQ
     +status_word_key(code) String
-    +verify_readback(temp_path, expected: WorkData) Result
+    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006
   }
   class Inspection {
     +ExistingSignature existing  %% 第3章 2 の表の①〜⑤（outsideValidity は止めずに印）
@@ -111,40 +128,48 @@ classDiagram
     +bool similar_handle  %% UTS #39 skeleton の一致
   }
   class Timestamps {
-    +timestamp(hash, tsa_set: [TsaEntry]) TsResponses  %% 3つに並行、最初の1つ
-    +verify_tsr(response, hash) Result
-    +attach_pending_timestamps() Report
-    +timestamp_chain_head() Result
-    +ers_update() EvidenceRecord
-    +ers_for(rows: Range) EvidenceRecord
+    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% order の先頭3つに並行。確かめに通った応答。無ければ TSA-001
+    +verify_tsr(response: Der, message, roots_pem) TsInfo
+    +attach_pending_timestamps(http, targets: [PendingTarget], tsa_set, on_attached) AttachReport
+    +timestamp_chain_head(http, tsa_set) ChainHeads  %% chain-heads.json を書き、根の時刻証明を ERS の新しい連なりに
+    +ers_update(http, tsa_set, today) u32  %% 期限の1年前を過ぎた連なりに更新の ATS
+    +ers_for(leaf: Hash) Option~Der~  %% その葉を含む連なりの EvidenceRecord
+    +verify_record(record: Der, leaf, roots_pem) [TsInfo]
   }
   class TsaStrategy {
     <<trait>>
-    +pick(tsa_set) [TsaEntry]
+    +pick(tsa_set) [TsaCredential]
   }
   class Rfc3161 {
     <<module>>
-    +request(hash, nonce) Der
-    +verify(response: Der, hash, roots) TsInfo  %% der・x509-cert・cms
+    +request(message, nonce) Der  %% SHA-256、certReq 真
+    +verify(response: Der, message, nonce: Option, roots_pem) TsInfo  %% der・x509-cert・spki。SignedData の形も自前
+    +verify_token(token: ContentInfo, message, nonce, roots_pem) TsInfo
   }
   class Ers {
     <<module>>
-    +archive_timestamp(hashes) EvidenceRecord  %% RFC 4998
-    +renew(record, new_ts) EvidenceRecord
+    +archive_timestamp(leaves, leaf, token: Der) ArchiveTimeStamp  %% RFC 4998（部分木つき）
+    +renewal(prev: ArchiveTimeStamp, token: Der) ArchiveTimeStamp
+    +record(chains) EvidenceRecord
+    +verify_chain(chain, leaf, roots_pem) [TsInfo]
   }
   class ManifestBuilder {
-    +build(photo: Image, ctx, ingredients, redactions, rights: NrsdRights) ManifestDefinition  %% 3.1 のアサーション、3.4 の操作（allActionsIncluded 真）、3.8 の墨消し、cawg.identity（撮影者 cawg.creator、コスプレイヤー jp.nrsd.subject、承認を受けた者 cawg.publisher）、claim_generator、title は可搬の名前
-    +sign_with_timestamp(def, bytes, tsa_set) Bytes  %% c2pa の Signer の時刻証明の入口に Rfc3161 を渡す（3.5 の sigTst2）
+    +build(input: ManifestInput) Builder  %% 3.1 のアサーション、3.4 の操作（allActionsIncluded 真）、3.8 の墨消し、claim_generator、title は可搬の名前。cawg.identity は NrsdSigner の dynamic_assertions（撮影者 cawg.creator、コスプレイヤー jp.nrsd.subject、承認を受けた者 cawg.publisher）
+    +sign_with_timestamp(builder, signer: NrsdSigner, format, bytes) (output, manifest)  %% c2pa の Signer の send_timestamp_request に Rfc3161 を渡す（3.5 の sigTst2）
+    +redaction_uris(original) [String]
   }
   class Works {
-    +works(query) [WorkData]
+    +works(query: Query) [WorkView]  %% 識別番号・原本の SHA-256・撮影名・期間
     +work(id) WorkData
-    +correct(id, correction: Correction)
+    +correct(id, changed: [Changed], app_version)  %% kind: correction の行
+    +record_timestamps(id, responses: [TsResponse])  %% kind: timestamp の行
+    +pending() [(id, output_sha256)]
     +record_published(id, published: Published)
     +link_original(id, path) Result
     +pending_timestamps_count() u32
     +verify_originals() [OriginalIssue]
-    +record_original_version(id, sha256, path)
+    +record_original_version(id, sha256, path, kind)
+    +paired_raw(photo) Option~Path~  %% 同じ基底の名前の RAW（第2章 4.2）
     +find_original(sha256, roots: [Path]) Option~Path~
   }
   class OriginalIssue {
@@ -153,7 +178,7 @@ classDiagram
     +Path recorded_path
   }
   class Naming {
-    +plan_names(session, items) [(Path temp, Path final)]  %% 10.1、3つの OS の検査、連番。入れ子のフォルダーは出力に同じ入れ子を写す（第3章 9）。フォルダーの衝突は _2、_3
+    +plan_names(out_root, session, items, date, sanitizer: NameSanitizer) [PlannedName]  %% 10.1、3つの OS の検査、連番、一時の名前。フォルダーの衝突は _2、_3。入れ子のフォルダーは呼ぶ側が out_root で分ける（第3章 9）
     +write_index(folder, rows) Path  %% 00_INDEX.txt（3言語の見出し。連番・識別番号・元の名前・撮影名）
   }
   class NameSanitizer {
@@ -162,7 +187,7 @@ classDiagram
   }
   class SizeFitter {
     <<trait>>
-    +fit(image, preset) EncodeSettings  %% 5MB 超は品質を2ずつ、下限80
+    +fit(image, format, settings, max_bytes, quality_floor, tiff) Fitted  %% 5MB 超は品質を2ずつ、下限80。下限でも超えれば INP-018 の印
   }
   Exporter --> WorkData
   Exporter ..> ManifestBuilder
@@ -209,10 +234,10 @@ classDiagram
 ## データ設計（このブロックが形を持つ記録と出力）
 |記録|形|欄|由来|
 |---|---|---|---|
-|`works/<年>/<一括処理の番号>.jsonl`＋`.sig`（`nrsd.work/1`。連鎖）|JSON Lines|第3章 7.2 の表（`WorkData`。訂正 `correction`・元の投稿 `published` は追記の行）|第3章 7.2|
-|`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（作業の番号、型）、一時の名前の一覧|第3章 9|
-|`state/ers.json`（`nrsd.ers/1`）|JSON|EvidenceRecord の保存と次の更新の予定|第3章 4|
-|`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|束ねた時刻証明の対象（各 stream の先端のハッシュ）|第3章 4、第8章 2.1|
+|`works/<年>/<一括処理の番号>.jsonl`＋`.sig`（`nrsd.work/1`。連鎖）|JSON Lines|第3章 7.2 の表（`WorkData`。行は `kind` で分ける：`work`・`correction`・`published`・`timestamp`（保留の後付け）・`original_version`）|第3章 7.2|
+|`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（`session`、`preset`）、`temps[]`（一時の名前の絶対パス）|第3章 9|
+|`state/ers.json`（`nrsd.ers/1`）|JSON|`chains[].ats[]`（`der_b64`、`leaves_hex`、`tsa_id`、`gen_time`、`tsa_not_after`）、`next_renewal`|第3章 4|
+|`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|`at`、`heads[]`（`stream`、`seq`、`last_bytes_sha256`）。葉は `last_bytes_sha256` の SHA-256|第3章 4、第8章 2.1|
 |出力：受け渡し用のフォルダー|`<日付>_<撮影名>_delivery/`：画像（`<撮影名>-<連番>-<識別番号>.<拡張子>`）、同封文書（core-rights）、`00_INDEX.txt`|第3章 10.1|第3章 10.1|
 |出力：SNS 用のフォルダー|`<日付>_<撮影名>_sns/<型>/<元の名前>_<識別番号>.<拡張子>`|第3章 10.1|第3章 10.1|
 |マニフェスト（出力の中）|JUMBF（c2pa）|第3章 3.1 のアサーション、3.4 の操作、`sigTst2` の時刻証明|第3章 3|

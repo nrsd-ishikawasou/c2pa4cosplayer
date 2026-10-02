@@ -1,0 +1,555 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.work/1",
+  "title": "作品データの行（第3章 7.2）",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "id",
+        "stream",
+        "original",
+        "output",
+        "manifest",
+        "rights",
+        "signer",
+        "tsa",
+        "app",
+        "created_at",
+        "batch_id"
+      ],
+      "properties": {
+        "schema": {
+          "const": "nrsd.work/1"
+        },
+        "kind": {
+          "const": "work"
+        },
+        "id": {
+          "type": "object",
+          "required": [
+            "display",
+            "hex"
+          ],
+          "properties": {
+            "display": {
+              "type": "string"
+            },
+            "hex": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            }
+          }
+        },
+        "stream": {
+          "enum": [
+            "delivery",
+            "sns"
+          ]
+        },
+        "original": {
+          "type": "object",
+          "required": [
+            "sha256",
+            "format",
+            "width",
+            "height",
+            "path"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "format": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer"
+            },
+            "height": {
+              "type": "integer"
+            },
+            "pdq": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "versions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "sha256",
+                  "path",
+                  "kind",
+                  "at"
+                ],
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "date_time_original": {
+              "type": "string"
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "sha256",
+            "format",
+            "width",
+            "height",
+            "pdq",
+            "iscc",
+            "file_name",
+            "original_name"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "format": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer"
+            },
+            "height": {
+              "type": "integer"
+            },
+            "pdq": {
+              "type": "string"
+            },
+            "iscc": {
+              "type": "string"
+            },
+            "file_name": {
+              "type": "string"
+            },
+            "original_name": {
+              "type": "string"
+            },
+            "name_fix": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            },
+            "locations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "manifest": {
+          "type": "string"
+        },
+        "rights": {
+          "type": "object",
+          "required": [
+            "scope_id",
+            "scope_version",
+            "ref_version"
+          ],
+          "properties": {
+            "scope_id": {
+              "type": "string"
+            },
+            "scope_version": {
+              "type": "integer"
+            },
+            "enclosure_hashes": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "ref_version": {
+              "type": "integer"
+            },
+            "text_file_hashes": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        "co_rights": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string"
+            },
+            "root_sha256": {
+              "type": "string"
+            },
+            "document_sha256": {
+              "type": "string"
+            }
+          }
+        },
+        "grantor": {
+          "type": "string"
+        },
+        "signer": {
+          "type": "object",
+          "required": [
+            "cert_serial",
+            "root_sha256"
+          ],
+          "properties": {
+            "cert_serial": {
+              "type": "string"
+            },
+            "root_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "tsa": {
+          "type": "object",
+          "required": [
+            "state",
+            "responses"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "attached",
+                "pending"
+              ]
+            },
+            "responses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "tsa_id",
+                  "gen_time",
+                  "response_b64"
+                ],
+                "properties": {
+                  "tsa_id": {
+                    "type": "string"
+                  },
+                  "gen_time": {
+                    "type": "string"
+                  },
+                  "response_b64": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "app": {
+          "type": "object",
+          "required": [
+            "app_version",
+            "c2pa_version",
+            "watermark_variant",
+            "watermark_model_version",
+            "color_engine",
+            "pdq_threshold"
+          ],
+          "properties": {
+            "app_version": {
+              "type": "string"
+            },
+            "c2pa_version": {
+              "type": "string"
+            },
+            "watermark_variant": {
+              "type": "string"
+            },
+            "watermark_model_version": {
+              "type": "string"
+            },
+            "color_engine": {
+              "type": "string"
+            },
+            "pdq_threshold": {
+              "type": "integer"
+            }
+          }
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "duplicate_of": {
+          "type": "string"
+        },
+        "ingredients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "relationship",
+              "classification"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "relationship": {
+                "type": "string"
+              },
+              "classification": {
+                "type": "string"
+              },
+              "signer_root_sha256": {
+                "type": "string"
+              },
+              "signer_handle": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "shoot": {
+          "type": "string"
+        },
+        "batch_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "work_id",
+        "correction"
+      ],
+      "properties": {
+        "schema": {
+          "const": "nrsd.work/1"
+        },
+        "kind": {
+          "const": "correction"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "correction": {
+          "type": "object",
+          "required": [
+            "action",
+            "when",
+            "softwareAgent",
+            "changed"
+          ],
+          "properties": {
+            "action": {
+              "const": "edited"
+            },
+            "when": {
+              "type": "string"
+            },
+            "softwareAgent": {
+              "type": "string"
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "field",
+                  "before",
+                  "after"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "work_id",
+        "published"
+      ],
+      "properties": {
+        "schema": {
+          "const": "nrsd.work/1"
+        },
+        "kind": {
+          "const": "published"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "published": {
+          "type": "object",
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "platform": {
+              "type": "string"
+            },
+            "posted_on": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "work_id",
+        "tsa"
+      ],
+      "properties": {
+        "schema": {
+          "const": "nrsd.work/1"
+        },
+        "kind": {
+          "const": "timestamp"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "tsa": {
+          "type": "object",
+          "required": [
+            "state",
+            "responses"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "attached",
+                "pending"
+              ]
+            },
+            "responses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "tsa_id",
+                  "gen_time",
+                  "response_b64"
+                ],
+                "properties": {
+                  "tsa_id": {
+                    "type": "string"
+                  },
+                  "gen_time": {
+                    "type": "string"
+                  },
+                  "response_b64": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema",
+        "kind",
+        "work_id",
+        "version"
+      ],
+      "properties": {
+        "schema": {
+          "const": "nrsd.work/1"
+        },
+        "kind": {
+          "const": "original_version"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "object",
+          "required": [
+            "sha256",
+            "path",
+            "kind",
+            "at"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "path": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

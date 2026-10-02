@@ -79,6 +79,7 @@ Word version: [03_Basic Design_Signing.docx](03_Basic%20Design_Signing.docx)
 
 - Claim signature (C2PA signature): the signing certificate (Chapter 2, 3 “Certificates”), ES256. The response of the timestamp (RFC 3161) is included in the C2PA signature (when online).
 - The specification recommends letting the creator control which provenance data are included (Research Materials “Technical Elements of Signing”, Section 1). This app uses the table above as the default, and the only thing the User can turn off is “recording of shooting date/time and model” (fields needed to assert rights cannot be turned off).
+- c2pa-rs’s verification policy (`trust.trust_config`) is given the two EKUs of Chapter 2, 3.2 as allowed. By default it allows only the emailProtection, timeStamping and OCSP EKUs, and the verification after signing fails with “certificate missing required EKU” (confirmed in the implementation on 2026-10-03).
 
 ### 3.2 Fields not recorded
 
@@ -112,6 +113,8 @@ Word version: [03_Basic Design_Signing.docx](03_Basic%20Design_Signing.docx)
 ### 3.5 Where the timestamp is placed
 
 - The timestamp is placed in the unprotected header `sigTst2` (version 2 timestamp) of the C2PA signature (COSE signature), in `tstContainer` form (C2PA technical specification 2.1 and later). The time applies to the signature value. The timestamp request and the verification of the response are done by the in-house implementation described in 4, which is passed to c2pa-rs's signing entry point (the Signer's function that sends the timestamp request), and c2pa-rs places the result in `sigTst2`.
+
+- When signing, c2pa-rs also checks the trust of the TSA whose timestamp it embeds and fails the signing if it is not trusted. The `roots` of `tsa.json` are therefore passed to c2pa-rs as its timestamp trust anchors (`trust.anchors`, `trust_kind: tsa`). How general verifiers treat it (4) does not change (2026-10-03).
 
 ### 3.6 The file's rights statement (IPTC photo metadata)
 
