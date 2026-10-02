@@ -87,6 +87,9 @@ pub struct Window {
     pub jp_art22: bool,
     #[serde(default)]
     pub notes: Option<String>,
+    /// 申出の法の国（ISO 3166-1 の2字。第7章 2.1。ひな形の種類と期限の表の国を決める）。
+    #[serde(default)]
+    pub country: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

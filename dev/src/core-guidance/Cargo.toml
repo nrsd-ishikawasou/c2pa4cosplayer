@@ -1,0 +1,21 @@
+[package]
+name = "core-guidance"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_guidance"
+
+# 第11章 7.1 の core-guidance の行。
+[dependencies]
+core-common = { path = "../core-common" }
+core-ref = { path = "../core-ref" }
+core-case = { path = "../core-case" }
+core-sign = { path = "../core-sign" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+regex = "1"
+tracing = "0.1"

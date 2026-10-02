@@ -138,6 +138,13 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z]{2}$"
                   }
                 }
               },
@@ -175,6 +182,13 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z]{2}$"
                   }
                 }
               }

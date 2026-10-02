@@ -18,25 +18,26 @@ classDiagram
     +String name
     +VenueKind kind  %% Platform | Cdn | Hosting | Generic
     +NoticeType notice  %% Copyright | Portrait
-    +Country country
-    +Method method  %% WebForm(url) | Email(addr)
+    +Option~Country~ country  %% windows的country，无则jp_art22 → JP
+    +Method method  %% WebForm(url) | Email(addr) | App | None
     +bool jp_article22  %% 按第22条方法的窗口
     +String note
     +[Url] sources
   }
   class Venues {
-    +options(case: Option~Case~, platforms, whois) [Venue]  %% 没有则为一般的手段
+    +options(case: Option~CaseView~, platforms, whois) [Venue]  %% 没有则为一般的手段。末尾总有导出（export）
+    +template_kind(venue, standing) String  %% portrait | hosting | jp_form_a | dmca | cn_notice
   }
   class Standing {
     <<enumeration>>
     CopyrightHolder
     Subject
-    Authorized
+    Agent
   }
   class Drafter {
-    +templates(kind, lang) Template  %% 前言（kind, standing, venue_kinds, version, reviewed_*）
-    +draft(case, venue, standing, user_fields) Draft
-    +consent_texts(venue, standing) [String]  %% 3.2的个人信息提示与3.2.1的按立场的确认文字
+    +templates(src: TemplateSource, kind, lang) Template  %% 前言（kind, standing, venue_kinds, version, reviewed_*）
+    +draft(src, input: DraftInput) Draft  %% case、work、venue、standing、user_fields、lang、today
+    +consent_texts(venue, standing) [String]  %% 3.2的个人信息提示与3.2.1的按立场的确认文字（文言的键）
   }
   class Field {
     +String name
@@ -57,29 +58,29 @@ classDiagram
     +due(trigger_at, rule, holidays) Date
   }
   class Deadlines {
-    +deadlines(case, filing, rules, holidays) [Deadline]
-    +ics(case) Bytes
-    +alarms_due(now, cases) [Deadline]  %% 3天前・当天
+    +deadlines(events: [DeadlineEvent], rules, holidays, calendar) [DeadlineDue]  %% events为filed・counter_notice・response与日期・国家・窗口的种类（调用方由状况的行生成）
+    +ics(case_id, deadlines, lang, app_version, now) Bytes
+    +alarms_due(today, deadlines) [(DeadlineDue, AlarmKind)]  %% 3天前・当天
   }
-  class Deadline {
+  class DeadlineDue {
     +DeadlineId id
     +Date due
     +String basis
     +Text text
     +Trigger trigger
-    +Text overdue_advice  %% 过期时的应对（向事业者询问、咨询专家。6.3）
+    +String overdue_advice_key  %% 过期时的应对（向事业者询问、咨询专家。6.3）
   }
   class LawRefs {
-    +references(country, laws) [LawRef]
+    +references(country: Option, laws) [Law]
     +further_steps(country) [Registration]  %% 第12章 3.2的表
   }
   class OperatorSteps {
-    +operator_steps(whois) [Step]  %% 第7章 5的表：CDN、ICP、放弃
+    +operator_steps(whois, platforms) [Step]  %% 第7章 5的表：CDN、ICP、放弃
   }
   Venues --> Venue
   Drafter --> Draft
   Drafter ..> Standing
-  Deadlines --> Deadline
+  Deadlines --> DeadlineDue
   Draft --> Field
   Deadlines ..> DeadlineCalendar
 ```
@@ -97,7 +98,7 @@ classDiagram
 |trait|实现|切换|由来|
 |---|---|---|---|
 |`DeadlineCalendar`|日历日加天数。工作日除去周六日与`holidays.json`中该国的节假日计算|`deadlines.json`的`unit`|第7章 6.3|
-|范本的选法|立场 × 窗口的种类 × 国家 → `templates/<种类>.<语言>.md`（被摄者为`portrait`，CDN・托管为`hosting`，第22条的窗口为`jp_form_a`）|参考信息的前言`standing`・`venue_kinds`|第7章 3.1、3.4|
+|范本的选法|立场 × 窗口的种类 × 国家 → `templates/<种类>.<语言>.md`（被摄者为`portrait`，CDN・托管为`hosting`；国家取窗口的`country`：`JP`的第22条窗口为`jp_form_a`，`US`为`dmca`，`CN`为`cn_notice`，无国家为`hosting`）|参考信息的前言`standing`・`venue_kinds`|第7章 3.1、3.4|
 
 ## 数据设计
 - 本区块在终端不持有记录。读取的形式为参考信息（第8章 3.4），写入处只有core-case的状况追记（B-186）。

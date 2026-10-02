@@ -18,25 +18,26 @@ classDiagram
     +String name
     +VenueKind kind  %% Platform | Cdn | Hosting | Generic
     +NoticeType notice  %% Copyright | Portrait
-    +Country country
-    +Method method  %% WebForm(url) | Email(addr)
+    +Option~Country~ country  %% windows の country、無ければ jp_art22 → JP
+    +Method method  %% WebForm(url) | Email(addr) | App | None
     +bool jp_article22  %% 第22条の方法による窓口
     +String note
     +[Url] sources
   }
   class Venues {
-    +options(case: Option~Case~, platforms, whois) [Venue]  %% 無ければ一般の手段
+    +options(case: Option~CaseView~, platforms, whois) [Venue]  %% 無ければ一般の手段。末尾に常に書き出し（export）
+    +template_kind(venue, standing) String  %% portrait | hosting | jp_form_a | dmca | cn_notice
   }
   class Standing {
     <<enumeration>>
     CopyrightHolder
     Subject
-    Authorized
+    Agent
   }
   class Drafter {
-    +templates(kind, lang) Template  %% 前書き（kind, standing, venue_kinds, version, reviewed_*）
-    +draft(case, venue, standing, user_fields) Draft
-    +consent_texts(venue, standing) [String]  %% 3.2 の個人情報の案内と 3.2.1 の立場ごとの確認の文
+    +templates(src: TemplateSource, kind, lang) Template  %% 前書き（kind, standing, venue_kinds, version, reviewed_*）
+    +draft(src, input: DraftInput) Draft  %% case、work、venue、standing、user_fields、lang、today
+    +consent_texts(venue, standing) [String]  %% 3.2 の個人情報の案内と 3.2.1 の立場ごとの確認の文（文言の鍵）
   }
   class Field {
     +String name
@@ -57,29 +58,29 @@ classDiagram
     +due(trigger_at, rule, holidays) Date
   }
   class Deadlines {
-    +deadlines(case, filing, rules, holidays) [Deadline]
-    +ics(case) Bytes
-    +alarms_due(now, cases) [Deadline]  %% 3日前・当日
+    +deadlines(events: [DeadlineEvent], rules, holidays, calendar) [DeadlineDue]  %% events は filed・counter_notice・response と日付・国・窓口の種類（呼ぶ側が状況の行から）
+    +ics(case_id, deadlines, lang, app_version, now) Bytes
+    +alarms_due(today, deadlines) [(DeadlineDue, AlarmKind)]  %% 3日前・当日
   }
-  class Deadline {
+  class DeadlineDue {
     +DeadlineId id
     +Date due
     +String basis
     +Text text
     +Trigger trigger
-    +Text overdue_advice  %% 過ぎた時の対応（事業者への問い合わせ、専門家への相談。6.3）
+    +String overdue_advice_key  %% 過ぎた時の対応（事業者への問い合わせ、専門家への相談。6.3）
   }
   class LawRefs {
-    +references(country, laws) [LawRef]
+    +references(country: Option, laws) [Law]
     +further_steps(country) [Registration]  %% 第12章 3.2 の表
   }
   class OperatorSteps {
-    +operator_steps(whois) [Step]  %% 第7章 5 の表：CDN、ICP、断念
+    +operator_steps(whois, platforms) [Step]  %% 第7章 5 の表：CDN、ICP、断念
   }
   Venues --> Venue
   Drafter --> Draft
   Drafter ..> Standing
-  Deadlines --> Deadline
+  Deadlines --> DeadlineDue
   Draft --> Field
   Deadlines ..> DeadlineCalendar
 ```
@@ -97,7 +98,7 @@ classDiagram
 |trait|実装|切り替え|由来|
 |---|---|---|---|
 |`DeadlineCalendar`|暦日は日数を足す。営業日は土日と `holidays.json` の国の祝日を除いて数える|`deadlines.json` の `unit`|第7章 6.3|
-|ひな形の選び方|立場 × 窓口の種類 × 国 → `templates/<種類>.<言語>.md`（被写体は `portrait`、CDN・ホスティングは `hosting`、第22条の窓口は `jp_form_a`）|参照情報の前書き `standing`・`venue_kinds`|第7章 3.1、3.4|
+|ひな形の選び方|立場 × 窓口の種類 × 国 → `templates/<種類>.<言語>.md`（被写体は `portrait`、CDN・ホスティングは `hosting`、国は窓口の `country`：`JP` の第22条の窓口は `jp_form_a`、`US` は `dmca`、`CN` は `cn_notice`、国なしは `hosting`）|参照情報の前書き `standing`・`venue_kinds`|第7章 3.1、3.4|
 
 ## データ設計
 - 本ブロックは端末に記録を持たない。読む形は参照情報（第8章 3.4）、書く先は core-case の状況の追記（B-186）だけ。

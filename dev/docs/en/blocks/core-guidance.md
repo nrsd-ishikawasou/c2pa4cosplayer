@@ -18,25 +18,26 @@ classDiagram
     +String name
     +VenueKind kind  %% Platform | Cdn | Hosting | Generic
     +NoticeType notice  %% Copyright | Portrait
-    +Country country
-    +Method method  %% WebForm(url) | Email(addr)
+    +Option~Country~ country  %% the window's country; if absent, jp_art22 → JP
+    +Method method  %% WebForm(url) | Email(addr) | App | None
     +bool jp_article22  %% contact point by the method of Article 22
     +String note
     +[Url] sources
   }
   class Venues {
-    +options(case: Option~Case~, platforms, whois) [Venue]  %% general means if none
+    +options(case: Option~CaseView~, platforms, whois) [Venue]  %% general means if none; export is always last
+    +template_kind(venue, standing) String  %% portrait | hosting | jp_form_a | dmca | cn_notice
   }
   class Standing {
     <<enumeration>>
     CopyrightHolder
     Subject
-    Authorized
+    Agent
   }
   class Drafter {
-    +templates(kind, lang) Template  %% front matter (kind, standing, venue_kinds, version, reviewed_*)
-    +draft(case, venue, standing, user_fields) Draft
-    +consent_texts(venue, standing) [String]  %% the personal information guidance of 3.2 and the per-standing confirmation texts of 3.2.1
+    +templates(src: TemplateSource, kind, lang) Template  %% front matter (kind, standing, venue_kinds, version, reviewed_*)
+    +draft(src, input: DraftInput) Draft  %% case, work, venue, standing, user_fields, lang, today
+    +consent_texts(venue, standing) [String]  %% the personal information guidance of 3.2 and the per-standing confirmation texts of 3.2.1 (message keys)
   }
   class Field {
     +String name
@@ -57,29 +58,29 @@ classDiagram
     +due(trigger_at, rule, holidays) Date
   }
   class Deadlines {
-    +deadlines(case, filing, rules, holidays) [Deadline]
-    +ics(case) Bytes
-    +alarms_due(now, cases) [Deadline]  %% 3 days before and on the day
+    +deadlines(events: [DeadlineEvent], rules, holidays, calendar) [DeadlineDue]  %% events are filed, counter_notice or response with date, country and venue kind (the caller makes them from the status rows)
+    +ics(case_id, deadlines, lang, app_version, now) Bytes
+    +alarms_due(today, deadlines) [(DeadlineDue, AlarmKind)]  %% 3 days before and on the day
   }
-  class Deadline {
+  class DeadlineDue {
     +DeadlineId id
     +Date due
     +String basis
     +Text text
     +Trigger trigger
-    +Text overdue_advice  %% what to do when past (asking the provider, consulting an expert; 6.3)
+    +String overdue_advice_key  %% what to do when past (asking the provider, consulting an expert; 6.3)
   }
   class LawRefs {
-    +references(country, laws) [LawRef]
+    +references(country: Option, laws) [Law]
     +further_steps(country) [Registration]  %% the table in Chapter 12, 3.2
   }
   class OperatorSteps {
-    +operator_steps(whois) [Step]  %% the table in Chapter 7, 5: CDN, ICP, giving up
+    +operator_steps(whois, platforms) [Step]  %% the table in Chapter 7, 5: CDN, ICP, giving up
   }
   Venues --> Venue
   Drafter --> Draft
   Drafter ..> Standing
-  Deadlines --> Deadline
+  Deadlines --> DeadlineDue
   Draft --> Field
   Deadlines ..> DeadlineCalendar
 ```
@@ -97,7 +98,7 @@ classDiagram
 |Trait|Implementation|Switching|Origin|
 |---|---|---|---|
 |`DeadlineCalendar`|Calendar days add the number of days. Business days are counted excluding weekends and the country's holidays in `holidays.json`|The `unit` of `deadlines.json`|Chapter 7, 6.3|
-|Choosing the model text|Standing × kind of contact point × country → `templates/<kind>.<language>.md` (the depicted person is `portrait`, CDN and hosting are `hosting`, an Article 22 contact point is `jp_form_a`)|The front matter `standing` and `venue_kinds` of the reference information|Chapter 7, 3.1 and 3.4|
+|Choosing the model text|Standing × kind of contact point × country → `templates/<kind>.<language>.md` (the depicted person is `portrait`, CDN and hosting are `hosting`; the country is the window's `country`: a `JP` Article 22 contact point is `jp_form_a`, `US` is `dmca`, `CN` is `cn_notice`, no country is `hosting`)|The front matter `standing` and `venue_kinds` of the reference information|Chapter 7, 3.1 and 3.4|
 
 ## Data design
 - This block holds no records on the device. What it reads is the reference information (Chapter 8, 3.4); the only thing it writes is core-case's status append (B-186).
