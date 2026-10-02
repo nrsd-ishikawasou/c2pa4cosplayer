@@ -134,6 +134,30 @@
       "size": 25332736,
       "license": "OFL-1.1",
       "license_file": "fonts/noto-color-emoji/OFL.txt"
+    },
+    {
+      "name": "font/Zen Maru Gothic Regular",
+      "kind": "font",
+      "path": "fonts/zen-maru-gothic/ZenMaruGothic-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/zenmarugothic/ZenMaruGothic-Regular.ttf",
+      "version": "google/fonts main (fetched 2026-10-04)",
+      "sha256": "a0c0b53543e0993ae2225e629c833f3d51495ad31720694ff112ce4ce11111ef",
+      "size": 3832756,
+      "license": "OFL-1.1",
+      "license_file": "fonts/zen-maru-gothic/OFL.txt",
+      "use": "screen font (Chapter 10, 2.2)"
+    },
+    {
+      "name": "font/Resource Han Rounded CN Regular",
+      "kind": "font",
+      "path": "fonts/resource-han-rounded-cn/ResourceHanRoundedCN-Regular.ttf",
+      "source": "https://github.com/CyanoHao/Resource-Han-Rounded/releases/download/v0.990/RHR-CN-0.990.7z",
+      "version": "v0.990 (RHR-CN-0.990.7z; fetched 2026-10-04)",
+      "sha256": "1c5c623f008eabef10c45135a48b01b46311f9369c28857355872cfe05f48dc0",
+      "size": 14663464,
+      "license": "OFL-1.1",
+      "license_file": "fonts/resource-han-rounded-cn/OFL.txt",
+      "use": "screen font (Chapter 10, 2.2)"
     }
   ]
 }

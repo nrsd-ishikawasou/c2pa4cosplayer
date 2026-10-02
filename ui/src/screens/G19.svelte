@@ -1,0 +1,156 @@
+<script lang="ts">
+  // G-19 鍵と告知コード（第10章 3.5、第2章 3.4・3.6・6・7）。告知コード、期限、作り直し、掲げ替え、履歴。
+  import { onMount } from 'svelte';
+  import { api, AppError } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { Change, IdentityStatus, RotateReason } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Choice from '$components/Choice.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  let { router }: ScreenProps = $props();
+  let st = $state<IdentityStatus | null>(null);
+  let history = $state<Change[]>([]);
+  let askRotate = $state(false);
+  let reason = $state<string>('suspected_leak');
+  let failure = $state<string | null>(null);
+  let copied = $state(false);
+
+  async function load() {
+    st = await api.identityStatus();
+    history = await api.identityHistory();
+  }
+  onMount(load);
+  async function rotate(v: string | null) {
+    askRotate = false;
+    if (v !== 'rotate') return;
+    failure = null;
+    try {
+      st = await api.rotateRoot(reason as RotateReason);
+      router.go('G04');
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
+  async function addPast() {
+    const f = await api.pickFiles(['jpg', 'jpeg', 'png']);
+    if (f[0]) {
+      await api
+        .addPastRootFromImage(f[0])
+        .catch((e) => (failure = e instanceof AppError ? e.number : 'AUT-000'));
+      await load();
+    }
+  }
+  const rootAge = $derived(
+    st?.epoch ? (Date.now() - new Date(st.epoch.root_created_at).getTime()) / (365.25 * 86400000) : 0,
+  );
+</script>
+
+<section aria-labelledby="g19-title">
+  <h1 id="g19-title">{t('g19.title')}</h1>
+  {#if st}
+    <div class="card">
+      <h2>{t('g04.code')}</h2>
+      <p class="code" lang="en">{st.notice_code}</p>
+      <Button
+        onclick={async () => {
+          await navigator.clipboard.writeText(st!.notice_code);
+          copied = true;
+        }}>{t('common.copy')}</Button
+      >{#if copied}<span aria-live="polite">{t('common.copied')}</span>{/if}
+      <p class="note">{t('g19.code_public')}</p>
+    </div>
+    <div class="card">
+      <h2>{t('g19.certs')}</h2>
+      <dl>
+        <dt>{t('g19.handle')}</dt>
+        <dd>{st.handle} ・ {t(`role.${st.role}`)}</dd>
+        <dt>{t('g19.accounts')}</dt>
+        <dd>{st.accounts.join(', ')}</dd>
+        <dt>{t('g19.signing_expiry')}</dt>
+        <dd>{formatDate(store.lang, st.expiry, { dateOnly: true })}</dd>
+        <dt>{t('g19.root_created')}</dt>
+        <dd>
+          {st.epoch
+            ? formatDate(store.lang, st.epoch.root_created_at, { dateOnly: true })
+            : '—'}{#if rootAge >= 19}
+            <span class="warn">{t(rootAge >= 20 ? 'notice.root_20y.text' : 'notice.root_19y.text')}</span
+            >{/if}
+        </dd>
+      </dl>
+      <div class="row">
+        <Button onclick={() => router.go('G03')}>{t('g19.edit_input')}</Button>
+        <Button variant="danger" onclick={() => (askRotate = true)}>{t('g19.rotate')}</Button>
+        <Button onclick={() => router.go('G04')}>{t('g19.repost')}</Button>
+      </div>
+    </div>
+    {#if st.past_roots.length}
+      <div class="card">
+        <h2>{t('g19.past_roots')}</h2>
+        <ul>
+          {#each st.past_roots as p (p.notice_code)}<li>
+              <span lang="en">{p.notice_code}</span> ・ {p.period_start}〜{p.period_end} ・ {t(
+                `rotate.${p.reason}`,
+              )}{p.suspected_leak ? ` ・ ${t('g19.leak')}` : ''}{p.unverifiable
+                ? ` ・ ${t('g19.unverifiable')}`
+                : ''}
+            </li>{/each}
+        </ul>
+      </div>
+    {/if}
+    <div class="card">
+      <h2>{t('g19.history')}</h2>
+      {#if history.length === 0}<p class="note">{t('g07.none')}</p>{/if}
+      <ul>
+        {#each history as h, i (i)}<li>
+            {formatDate(store.lang, h.at)} ・ {h.field}：{String(h.before ?? '')} → {String(h.after ?? '')}
+          </li>{/each}
+      </ul>
+      <Button onclick={addPast}>{t('g19.add_past_from_image')}</Button>
+    </div>
+  {/if}
+  {#if failure}<ErrorView number={failure} />{/if}
+  <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
+  <ConfirmDialog
+    open={askRotate}
+    title={t('dialog.rotate.title')}
+    body={t('dialog.rotate.body')}
+    actions={[{ value: 'rotate', label: t('dialog.rotate.rotate'), kind: 'danger' }]}
+    onchoose={rotate}
+  >
+    <Choice
+      kind="radio"
+      name="reason"
+      legend={t('g19.reason')}
+      options={[
+        { value: 'twenty_years', label: t('rotate.twenty_years') },
+        { value: 'lost_without_backup', label: t('rotate.lost_without_backup') },
+        { value: 'suspected_leak', label: t('rotate.suspected_leak') },
+      ]}
+      bind:value={reason}
+    />
+    {#if reason === 'suspected_leak'}<p class="note">{t('dialog.rotate.leak_note')}</p>{/if}
+  </ConfirmDialog>
+</section>
+
+<style>
+  .code {
+    font-family: ui-monospace, monospace;
+    font-size: var(--fs-h2);
+    user-select: all;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--sp-1) var(--sp-3);
+  }
+  dd {
+    margin: 0;
+  }
+  .warn {
+    color: var(--c-warn);
+  }
+</style>

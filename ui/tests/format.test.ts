@@ -1,0 +1,43 @@
+// 日付・数値（第10章 5）。証拠に関わる時刻は時差を添える。
+import { describe, expect, it } from 'vitest';
+import { etaParts, formatAgo, formatBytes, formatDate, formatNumber, offsetLabel } from '../src/lib/format';
+
+describe('formatDate', () => {
+  it('adds the UTC offset when asked', () => {
+    const s = formatDate('ja', '2026-10-04T03:04:05Z', { withOffset: true, timeZone: 'Asia/Tokyo' });
+    expect(s).toContain('UTC+9');
+    expect(s).toMatch(/2026/);
+    const e = formatDate('en', '2026-10-04T03:04:05Z', { withOffset: true, timeZone: 'America/New_York' });
+    expect(e).toContain('UTC-4');
+    expect(
+      formatDate('zh', '2026-10-04T03:04:05Z', { withOffset: true, timeZone: 'Asia/Kolkata' }),
+    ).toContain('UTC+5:30');
+  });
+  it('returns the input when unparsable and empty for null', () => {
+    expect(formatDate('ja', null)).toBe('');
+    expect(formatDate('ja', 'not a date')).toBe('not a date');
+  });
+  it('offset label for UTC', () => {
+    expect(offsetLabel(new Date('2026-01-01T00:00:00Z'), 'UTC')).toBe('UTC+0');
+  });
+});
+
+describe('numbers', () => {
+  it('bytes in 1024 steps', () => {
+    expect(formatBytes('en', 512)).toBe('512 B');
+    expect(formatBytes('en', 1536)).toBe('1.5 KB');
+    expect(formatBytes('en', 2 * 1024 * 1024 * 1024)).toBe('2 GB');
+  });
+  it('locale number formatting', () => {
+    expect(formatNumber('en', 12345)).toBe('12,345');
+  });
+  it('eta parts', () => {
+    expect(etaParts(125)).toEqual({ minutes: 2, seconds: 5 });
+    expect(etaParts(null)).toBeNull();
+  });
+  it('ago', () => {
+    const now = new Date('2026-10-04T12:00:00Z');
+    expect(formatAgo('en', '2026-10-04T11:30:00Z', now)).toMatch(/30 minutes ago/);
+    expect(formatAgo('en', null, now)).toBe('');
+  });
+});

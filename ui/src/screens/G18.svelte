@@ -1,0 +1,339 @@
+<script lang="ts">
+  // G-18 承認と共同の権利（第10章 3.5、第2章 5・5.5）。作る・取り込む・取り消し、相手の追加（QR・合い言葉・安全番号）。
+  import { onMount } from 'svelte';
+  import { api, AppError } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { ContactQr, GrantDocument, GrantParty, Peer } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Choice from '$components/Choice.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  import Field from '$components/Field.svelte';
+  let { router }: ScreenProps = $props();
+  let docs = $state<GrantDocument[]>([]);
+  let peers = $state<Peer[]>([]);
+  let renewals = $state<GrantDocument[]>([]);
+  let tab = $state<string>('grants');
+  let gHandle = $state('');
+  let gCode = $state('');
+  let gAll = $state(true);
+  let gShoots = $state('');
+  let gStart = $state('');
+  let gEnd = $state('');
+  let gText = $state('');
+  let coPeer = $state('');
+  let coText = $state('');
+  let qr = $state<ContactQr | null>(null);
+  let phrase = $state('');
+  let source = $state('');
+  let pendingSafety = $state<{ peer: Peer; number: string } | null>(null);
+  let revokeTarget = $state<GrantDocument | null>(null);
+  let revokeReason = $state('');
+  let removePeer = $state<Peer | null>(null);
+  let failure = $state<string | null>(null);
+  let done = $state('');
+
+  async function load() {
+    docs = await api.listGrants();
+    peers = await api.peers().catch(() => []);
+    renewals = await api.renewalsDue().catch(() => []);
+  }
+  onMount(load);
+  $effect(() => {
+    if (store.peerEvents.length) {
+      store.peerEvents = [];
+      load();
+    }
+  });
+  function docState(d: GrantDocument): string {
+    const now = new Date().toISOString().slice(0, 10);
+    if (docs.some((r) => r.kind === 'revoke' && r.target_id === d.id)) return 'revoked';
+    if (d.term && (d.term.end < now || d.term.start > now)) return 'out_of_term';
+    return 'valid';
+  }
+  async function createGrant() {
+    failure = null;
+    try {
+      const out = await api.pickFolder();
+      await api.createGrant(
+        {
+          to: { handle: gHandle, notice_code: gCode },
+          scope: {
+            all: gAll,
+            shoots: gAll
+              ? []
+              : gShoots
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+            period: null,
+          },
+          term: gStart && gEnd ? { start: gStart, end: gEnd } : null,
+          text: gText,
+          renews: null,
+        },
+        out,
+      );
+      done = t('g18.created');
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
+  async function revoke(v: string | null) {
+    if (v === 'revoke' && revokeTarget) {
+      const out = await api.pickFolder();
+      await api.createRevoke(revokeTarget.id, revokeReason, out);
+      await load();
+    }
+    revokeTarget = null;
+  }
+  async function importDoc() {
+    const f = await api.pickFiles(['json']);
+    if (!f[0]) return;
+    failure = null;
+    try {
+      const r = (await api.importGrant(f[0])) as string | Record<string, unknown>;
+      done = typeof r === 'string' ? t(`g18.import_${r.toLowerCase()}`) : t('g18.imported');
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
+  async function coRights() {
+    const p = peers.find((x) => x.id === coPeer);
+    if (!p) return;
+    const other: GrantParty = {
+      handle: p.name,
+      signing_cert: '',
+      root_cert: p.root_cert,
+      notice_code: p.notice_code,
+      role: null,
+    };
+    try {
+      const d = await api.coRightsDraft(other, { all: true, shoots: [], period: null }, null, coText, null);
+      await api.sendDocument(p.id, d);
+      done = t('g18.co_sent');
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
+  async function showQr() {
+    qr = await api.contactQr();
+    phrase = await api.contactPassphrase();
+  }
+  async function add() {
+    failure = null;
+    try {
+      const [peer, number] = await api.addContact(source);
+      pendingSafety = { peer, number };
+      source = '';
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'SYN-000';
+    }
+  }
+  async function confirm(p: Peer) {
+    await api.confirmContact(p.id);
+    pendingSafety = null;
+    await load();
+  }
+  async function safety(p: Peer) {
+    pendingSafety = { peer: p, number: await api.safetyNumber(p.id) };
+  }
+  async function doRemove(v: string | null) {
+    if (v === 'remove' && removePeer) {
+      await api.removeContact(removePeer.id);
+      await load();
+    }
+    removePeer = null;
+  }
+  async function send(d: GrantDocument, peerId: string) {
+    await api.sendDocument(peerId, d);
+    done = t('g18.sent');
+  }
+</script>
+
+<section aria-labelledby="g18-title">
+  <h1 id="g18-title">{t('g18.title')}</h1>
+  <Choice
+    kind="radio"
+    name="tab"
+    legend={t('g18.section')}
+    options={[
+      { value: 'grants', label: t('g18.tab_grants') },
+      { value: 'co', label: t('g18.tab_co') },
+      { value: 'peers', label: t('g18.tab_peers') },
+    ]}
+    bind:value={tab}
+  />
+  {#if failure}<ErrorView number={failure} />{/if}
+  {#if done}<p role="status">{done}</p>{/if}
+  {#if renewals.length}
+    <div class="card" role="status">{t('g18.renewals', { n: renewals.length })}</div>
+  {/if}
+  {#if tab === 'grants'}
+    <div class="card">
+      <h2>{t('g18.list')}</h2>
+      <ul>
+        {#each docs.filter((d) => d.kind !== 'co_rights') as d (d.id)}
+          <li class="row">
+            <span class="grow"
+              >{t(`doc_kind.${d.kind}`)} ・ {d.counterparty?.handle ?? d.issuer.handle} ・ {t(
+                `doc_state.${docState(d)}`,
+              )}
+              <span class="note"
+                >{d.term ? `${d.term.start}〜${d.term.end}` : ''} ・ {formatDate(store.lang, d.created_at, {
+                  dateOnly: true,
+                })}</span
+              ></span
+            >
+            {#if d.kind === 'grant' && docState(d) === 'valid'}<Button
+                variant="danger"
+                onclick={() => (revokeTarget = d)}>{t('g18.revoke')}</Button
+              >{/if}
+            {#each peers.filter((p) => p.state === 'confirmed') as p (p.id)}<Button
+                onclick={() => send(d, p.id)}>{t('g18.send_to', { name: p.name })}</Button
+              >{/each}
+          </li>
+        {/each}
+      </ul>
+      <Button onclick={importDoc}>{t('g18.import')}</Button>
+    </div>
+    <div class="card">
+      <h2>{t('g18.create')}</h2>
+      <Field id="g-handle" label={t('g18.to_handle')} required bind:value={gHandle} />
+      <Field id="g-code" label={t('g18.to_code')} required bind:value={gCode} lang="en" />
+      <Choice kind="switch" name="g-all" legend={t('g18.scope_all')} bind:value={gAll} />
+      {#if !gAll}<Field
+          id="g-shoots"
+          label={t('g18.scope_shoots')}
+          help={t('g18.scope_shoots_help')}
+          bind:value={gShoots}
+        />{/if}
+      <div class="row">
+        <Field id="g-start" type="date" label={t('g18.term_start')} bind:value={gStart} /><Field
+          id="g-end"
+          type="date"
+          label={t('g18.term_end')}
+          bind:value={gEnd}
+        />
+      </div>
+      <Field id="g-text" label={t('g18.conditions')} multiline bind:value={gText} />
+      <Button variant="primary" disabled={!gHandle || !gCode} onclick={createGrant}>{t('g18.create')}</Button>
+    </div>
+  {:else if tab === 'co'}
+    <div class="card">
+      <h2>{t('g18.co_list')}</h2>
+      <ul>
+        {#each docs.filter((d) => d.kind === 'co_rights') as d (d.id)}<li>
+            {d.issuer.handle} ・ {d.co_party?.handle ?? ''} ・ {d.signatures.length === 2
+              ? t('g18.co_signed')
+              : t('g18.co_pending')}
+          </li>{/each}
+      </ul>
+      <Button onclick={importDoc}>{t('g18.import')}</Button>
+      <h2>{t('g18.co_create')}</h2>
+      <p class="note">{t('g18.co_help')}</p>
+      <label class="sel"
+        >{t('g18.co_partner')}
+        <select bind:value={coPeer}
+          ><option value="">—</option>{#each peers.filter((p) => p.state === 'confirmed') as p (p.id)}<option
+              value={p.id}>{p.name}</option
+            >{/each}</select
+        >
+      </label>
+      <Field id="co-text" label={t('g18.conditions')} multiline bind:value={coText} />
+      <Button variant="primary" disabled={!coPeer} onclick={coRights}>{t('g18.co_send')}</Button>
+    </div>
+  {:else}
+    <div class="card">
+      <h2>{t('g18.peers')}</h2>
+      <p class="note">{t('g18.peers_help')}</p>
+      <ul>
+        {#each peers as p (p.id)}
+          <li class="row">
+            <span class="grow"
+              >{p.name} <span lang="en" class="note">{p.notice_code}</span> ・ {t(
+                `peer_state.${p.state}`,
+              )}</span
+            >
+            {#if p.state === 'pending'}<Button onclick={() => safety(p)}>{t('g18.show_safety')}</Button>{/if}
+            <Button variant="danger" onclick={() => (removePeer = p)}>{t('g18.remove_peer')}</Button>
+          </li>
+        {/each}
+      </ul>
+      <h3>{t('g18.add_peer')}</h3>
+      <div class="row">
+        <Button onclick={showQr}>{t('g18.show_my_qr')}</Button>
+        {#if qr}<img
+            class="qr"
+            alt={t('g18.my_qr')}
+            src={`data:image/svg+xml;utf8,${encodeURIComponent(qr.svg)}`}
+          />
+          <p lang="en">{phrase}</p>{/if}
+      </div>
+      <Field id="src" label={t('g18.source')} help={t('g18.source_help')} bind:value={source} />
+      <Button variant="primary" disabled={!source} onclick={add}>{t('common.add')}</Button>
+      {#if pendingSafety}
+        <div class="card" role="status">
+          <h3>{t('g18.safety_number')}</h3>
+          <p class="note">{t('g18.safety_help')}</p>
+          <p class="safety" lang="en">{pendingSafety.number}</p>
+          <Button variant="primary" onclick={() => confirm(pendingSafety!.peer)}
+            >{t('g18.mark_confirmed')}</Button
+          >
+        </div>
+      {/if}
+    </div>
+  {/if}
+  <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
+  <ConfirmDialog
+    open={revokeTarget !== null}
+    title={t('dialog.revoke.title')}
+    body={t('dialog.revoke.body')}
+    actions={[{ value: 'revoke', label: t('dialog.revoke.revoke'), kind: 'danger' }]}
+    onchoose={revoke}
+  >
+    <Field id="rv-reason" label={t('g18.revoke_reason')} bind:value={revokeReason} />
+  </ConfirmDialog>
+  <ConfirmDialog
+    open={removePeer !== null}
+    title={t('dialog.remove_peer.title')}
+    body={t('dialog.remove_peer.body')}
+    actions={[{ value: 'remove', label: t('dialog.remove_peer.remove'), kind: 'danger' }]}
+    onchoose={doRemove}
+  />
+</section>
+
+<style>
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+  li {
+    min-height: var(--target);
+  }
+  .qr {
+    width: 200px;
+    height: 200px;
+    background: #fff;
+  }
+  .safety {
+    font-family: ui-monospace, monospace;
+    font-size: var(--fs-h2);
+    letter-spacing: 0.1em;
+  }
+  .sel {
+    display: flex;
+    flex-direction: column;
+  }
+  select {
+    font: inherit;
+    min-height: var(--target);
+  }
+</style>

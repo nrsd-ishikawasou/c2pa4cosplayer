@@ -105,7 +105,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "safety_number"
         | "confirm_contact"
         | "remove_contact"
-        | "send_template" => B288Grants,
+        | "send_template" | "peers" => B288Grants,
         "identity_status"
         | "update_identity"
         | "rotate_root"

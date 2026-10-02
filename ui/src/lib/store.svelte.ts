@@ -1,0 +1,102 @@
+// 画面の側の状態（段1設計 2）。記録は持たない（第1章 6.1）。入力の途中の値だけ画面ごとに置く。
+
+import type { AppEvent, AppState, Lang, NoticeItem, SettingView, StartupState } from './types';
+
+export interface ProgressState {
+  op: string;
+  done: number;
+  total: number;
+  eta_secs: number | null;
+}
+
+export interface BannerItem {
+  id: number;
+  key: string;
+  number: string | null;
+  args: Record<string, string | number>;
+}
+
+let bannerSeq = 0;
+
+export class AppStore {
+  startup = $state<StartupState | null>(null);
+  lang = $state<Lang>('ja');
+  settings = $state<SettingView[]>([]);
+  notices = $state<NoticeItem[]>([]);
+  /** 画面ごとの入力の途中の値。 */
+  screens = $state<Record<string, Record<string, unknown>>>({});
+  progress = $state<ProgressState | null>(null);
+  banners = $state<BannerItem[]>([]);
+  updateReady = $state<string | null>(null);
+  saveState = $state<{ session: string; saved_at: string; ok: boolean } | null>(null);
+  /** 作業の最中（書き出し・登録・控え）は「今すぐ再起動して更新」を押せない（第10章 G-21）。 */
+  busy = $state<string | null>(null);
+  /** 落とされたファイル（画面が受け取る）。 */
+  dropped = $state<{ paths: string[]; screen: string | null } | null>(null);
+  startupPrompt = $state<'passphrase' | null>(null);
+  peerEvents = $state<AppEvent[]>([]);
+
+  get appState(): AppState {
+    return this.startup?.state ?? 'before_first_run';
+  }
+
+  setting<T = unknown>(key: string): T | undefined {
+    return this.settings.find((s) => s.key === key)?.value as T | undefined;
+  }
+
+  screen<T extends Record<string, unknown>>(id: string, init: () => T): T {
+    if (!this.screens[id]) this.screens[id] = init();
+    return this.screens[id] as T;
+  }
+
+  clearScreen(id: string) {
+    delete this.screens[id];
+  }
+
+  /** 知らせを受ける（events.on から）。 */
+  receive(e: AppEvent) {
+    switch (e.kind) {
+      case 'progress':
+        this.progress =
+          e.done >= e.total && e.total > 0
+            ? null
+            : { op: e.op, done: e.done, total: e.total, eta_secs: e.eta_secs };
+        break;
+      case 'notice': {
+        const args: Record<string, string | number> = {};
+        e.args.forEach((a, i) => {
+          args[String(i)] = 'Text' in a ? a.Text : a.Number;
+        });
+        this.banners = [...this.banners, { id: ++bannerSeq, key: e.key, number: e.number, args }];
+        break;
+      }
+      case 'save_state':
+        this.saveState = { session: e.session, saved_at: e.saved_at, ok: e.ok };
+        if (!e.ok)
+          this.banners = [
+            ...this.banners,
+            { id: ++bannerSeq, key: 'notice.save_failed', number: null, args: {} },
+          ];
+        break;
+      case 'update_ready':
+        this.updateReady = e.version;
+        break;
+      case 'startup_prompt':
+        this.startupPrompt = e.prompt;
+        break;
+      case 'dropped_files':
+        this.dropped = { paths: e.paths, screen: e.screen };
+        break;
+      case 'peer_event':
+        this.peerEvents = [...this.peerEvents, e];
+        break;
+    }
+  }
+
+  /** 帯は自動で消さない（第10章 2.6）。閉じるのは利用者。 */
+  closeBanner(id: number) {
+    this.banners = this.banners.filter((b) => b.id !== id);
+  }
+}
+
+export const store = new AppStore();

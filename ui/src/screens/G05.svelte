@@ -1,0 +1,201 @@
+<script lang="ts">
+  // G-05 控えを作る（画面の題は「バックアップ」。第10章 3.5、第8章 5.1・5.2・5.5・5.6）。
+  import { onMount } from 'svelte';
+  import { api, AppError } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { DestinationsView, Detected, Strength } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Choice from '$components/Choice.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  import Field from '$components/Field.svelte';
+  let { router }: ScreenProps = $props();
+  const readOnly = $derived(store.appState === 'below_minimum_version');
+  let view = $state<DestinationsView | null>(null);
+  let passphrase = $state('');
+  let passphrase2 = $state('');
+  let strength = $state<Strength | null>(null);
+  let includeOriginals = $state(true);
+  let askOriginals = $state(false);
+  let failure = $state<string | null>(null);
+  let recoverySecret = $state<string | null>(null);
+  let done = $state<string | null>(null);
+  let samePc = $state(false);
+
+  async function load() {
+    view = await api.backupDestinations();
+  }
+  onMount(load);
+
+  async function addDetected(d: Detected) {
+    const { path, ...kind } = d;
+    const r = await api.addDestination(kind, path);
+    if (r.recovery_secret) recoverySecret = r.recovery_secret;
+    await load();
+  }
+  async function addFolder() {
+    const p = await api.pickFolder();
+    if (!p) return;
+    samePc = true;
+    const r = await api.addDestination({ kind: 'cloud_folder', provider: 'folder' }, p);
+    if (r.recovery_secret) recoverySecret = r.recovery_secret;
+    await load();
+  }
+  async function checkStrength() {
+    strength = passphrase ? await api.checkPassphrase(passphrase) : null;
+  }
+  function label(d: Detected | DestinationsView['configured'][number]['dest']): string {
+    if (d.kind === 'removable') return `${t('g05.kind_removable')}: ${d.label}`;
+    if (d.kind === 'cloud_folder') return `${t('g05.kind_cloud')}: ${d.provider}`;
+    return `${t('g05.kind_device')}: ${d.device_id}`;
+  }
+  async function printKit() {
+    const p = await api.emergencyKit();
+    await api.openUrl(p);
+    await load();
+  }
+  async function backupNow(confirmedOriginals = false) {
+    failure = null;
+    if (!view?.configured.length) return;
+    if (passphrase !== passphrase2) {
+      failure = null;
+      strength = { accepted: false, reasons: ['weak'], score: 0, crack_time_secs: 0 };
+      return;
+    }
+    if (includeOriginals && !confirmedOriginals && !view.configured[0]!.backups.length) {
+      askOriginals = true;
+      return;
+    }
+    try {
+      store.busy = 'backup';
+      await api.setBackupOptions(includeOriginals);
+      for (const c of view.configured) await api.createBackup(c.dest.id, passphrase || null);
+      await api.setBackupSchedule(true);
+      done = new Date().toISOString();
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'BAK-000';
+    } finally {
+      store.busy = null;
+    }
+  }
+</script>
+
+<section aria-labelledby="g05-title">
+  <h1 id="g05-title">{t('g05.title')}</h1>
+  <p>{t('g05.intro')}</p>
+  <div class="card">
+    <h2>{t('g05.destinations')}</h2>
+    <p class="note">{t('g05.rule_321')}</p>
+    {#if view}
+      <ul>
+        {#each view.configured as c (c.dest.id)}
+          <li class="row">
+            <span class="grow"
+              >{label(c.dest)} <span class="note">{c.dest.path}</span>
+              {#if c.last_verified}<span class="note">
+                  ・{t('g05.last_verified', { date: formatDate(store.lang, c.last_verified) })}</span
+                >{/if}
+              {#if !c.reachable}<span class="warn"> ・{t('g05.unreachable')}</span>{/if}
+            </span>
+            <Button
+              disabled={readOnly}
+              onclick={async () => {
+                await api.removeDestination(c.dest.id);
+                await load();
+              }}>{t('common.remove')}</Button
+            >
+          </li>
+        {/each}
+      </ul>
+      <h3>{t('g05.detected')}</h3>
+      {#if view.detected.length === 0}<p class="note">{t('g05.none_detected')}</p>{/if}
+      <ul>
+        {#each view.detected as d, i (i)}
+          <li class="row">
+            <span class="grow">{label(d)} <span class="note">{d.path}</span></span><Button
+              disabled={readOnly}
+              onclick={() => addDetected(d)}>{t('common.add')}</Button
+            >
+          </li>
+        {/each}
+      </ul>
+      <Button disabled={readOnly} onclick={addFolder}>{t('g05.choose_folder')}</Button>
+      {#if samePc}<p class="warn">{t('g05.same_pc_warning')}</p>{/if}
+    {/if}
+  </div>
+  <div class="card">
+    <h2>{t('g05.kit')}</h2>
+    <p class="note">{t('g05.kit_help')}</p>
+    {#if recoverySecret}
+      <p class="warn">{t('g05.recovery_secret_once')}</p>
+      <p class="code" lang="en">{recoverySecret}</p>
+    {/if}
+    <Button disabled={!view?.has_recovery_key} onclick={printKit}>{t('g05.print_kit')}</Button>
+    {#if view?.has_kit}<span class="note">{t('g05.kit_printed')}</span>{/if}
+  </div>
+  <div class="card">
+    <h2>{t('g05.passphrase_title')}</h2>
+    <Field
+      id="bk-pp"
+      type="password"
+      label={t('g05.passphrase')}
+      help={t('g05.passphrase_help')}
+      required
+      bind:value={passphrase}
+      oninput={checkStrength}
+      error={strength && !strength.accepted ? t(`g05.weak_${strength.reasons[0] ?? 'weak'}`) : null}
+    />
+    {#if strength?.accepted}<p class="note">
+        {t('g05.crack_time', { seconds: strength.crack_time_secs })}
+      </p>{/if}
+    <Field id="bk-pp2" type="password" label={t('g05.passphrase2')} required bind:value={passphrase2} />
+    <Choice kind="switch" name="orig" legend={t('g05.include_originals')} bind:value={includeOriginals} />
+    <p class="note">{t('g05.auto_note')}</p>
+  </div>
+  {#if failure}<ErrorView number={failure} />{/if}
+  {#if done}<p role="status">{t('g05.done', { date: formatDate(store.lang, done) })}</p>{/if}
+  <div class="row">
+    <Button
+      variant="primary"
+      disabled={!view?.configured.length || passphrase.length === 0 || readOnly}
+      busy={store.busy === 'backup'}
+      onclick={() => backupNow()}>{t('g05.backup_now')}</Button
+    >
+    <Button onclick={() => router.replace(store.appState === 'before_first_run' ? 'G07' : 'G20')}
+      >{store.appState === 'before_first_run' ? t('g05.skip') : t('common.done')}</Button
+    >
+  </div>
+  <ConfirmDialog
+    open={askOriginals}
+    title={t('dialog.include_originals.title')}
+    body={t('dialog.include_originals.body')}
+    cancelLabel={t('dialog.include_originals.exclude')}
+    actions={[{ value: 'include', label: t('dialog.include_originals.include') }]}
+    onchoose={(v) => {
+      askOriginals = false;
+      if (v !== 'include') includeOriginals = false;
+      backupNow(true);
+    }}
+  />
+</section>
+
+<style>
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+  li {
+    min-height: var(--target);
+  }
+  .warn {
+    color: var(--c-warn);
+  }
+  .code {
+    font-family: ui-monospace, monospace;
+    user-select: all;
+  }
+</style>

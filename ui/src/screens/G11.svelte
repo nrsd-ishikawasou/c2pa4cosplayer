@@ -1,0 +1,164 @@
+<script lang="ts">
+  // G-11 書き出し：実行と結果（第10章 3.5、第3章 9・10・10.3、第4章 14）。確かめ、進み、結果、失敗、識別番号、残り方。
+  import { onMount } from 'svelte';
+  import { api, AppError } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import type { ExportResult, PrecheckView, PresetId, SessionView } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  import Mascot from '$components/Mascot.svelte';
+  let { router }: ScreenProps = $props();
+  const sessionId = $derived(router.params.session as string);
+  const dest = $derived(router.params.dest as string);
+  let session = $state<SessionView | null>(null);
+  let pre = $state<PrecheckView | null>(null);
+  let result = $state<ExportResult | null>(null);
+  let started = $state(false);
+  let failure = $state<string | null>(null);
+  let residual = $state<Record<string, boolean | null>>({});
+  let copied = $state(false);
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  async function init() {
+    session = await api.openSession(sessionId);
+    pre = await api.precheck(sessionId, dest);
+    for (const p of session.presets) {
+      const key = typeof p === 'string' ? p : p.Custom;
+      residual[key] = await api.platformResidual(p as PresetId).catch(() => null);
+    }
+  }
+  onMount(() => {
+    init();
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  });
+
+  async function start() {
+    failure = null;
+    try {
+      store.busy = 'export';
+      started = true;
+      await api.startExport(sessionId, dest);
+      timer = setInterval(async () => {
+        result = await api.exportResult(sessionId);
+        if (!result.running) {
+          if (timer) clearInterval(timer);
+          timer = null;
+          store.busy = null;
+        }
+      }, 1000);
+    } catch (e) {
+      store.busy = null;
+      started = false;
+      failure = e instanceof AppError ? e.number : 'SIG-000';
+    }
+  }
+  function backToFix() {
+    if (router.params.single)
+      router.go('G25', { target: { kind: 'session', id: sessionId, photo: 0 }, from: 'G11' });
+    else router.replace('G09', { ...router.params });
+  }
+  async function copyIds() {
+    if (!result) return;
+    await navigator.clipboard.writeText(result.exported.map(([, , id]) => id).join('\n'));
+    copied = true;
+  }
+  const uniqueFailures = $derived(Array.from(new Set((result?.failures ?? []).map((f) => f.number))));
+</script>
+
+<section aria-labelledby="g11-title">
+  <h1 id="g11-title">{t('g11.title')}</h1>
+  {#if pre && !started}
+    <div class="card">
+      <h2>{t('g11.precheck')}</h2>
+      {#if pre.issues.length === 0}<p>{t('g11.precheck_ok')}</p>{/if}
+      <ul>
+        {#each pre.issues as i (i)}<li>
+            {t(`g11.issue.${i}`, { n: '' }) === `g11.issue.${i}` ? i : t(`g11.issue.${i}`)}
+          </li>{/each}
+      </ul>
+      {#if pre.stop20}<p class="warn">{t('notice.root_20y.text')}</p>{/if}
+      {#if pre.grant_revoked}<p class="warn">{t('g11.grant_revoked')}</p>{/if}
+      <div class="row">
+        {#if pre.issues.length}<Button onclick={backToFix}>{t('g11.back_to_fix')}</Button>{/if}
+        <Button variant="primary" disabled={!pre.can_start} onclick={start}>{t('g11.start')}</Button>
+      </div>
+    </div>
+  {/if}
+  {#if failure}<ErrorView number={failure} withMascot />{/if}
+  {#if result}
+    {#if !result.running}
+      <Mascot
+        mood={result.failures.length ? 'troubled' : 'happy'}
+        line={result.failures.length
+          ? t('g11.done_with_failures', { ok: result.exported.length, ng: result.failures.length })
+          : t('g11.done', { n: result.exported.length })}
+      />
+      {#if result.pending_timestamps}<p class="note">
+          {t('g11.pending_timestamps', { n: result.pending_timestamps })}
+        </p>{/if}
+    {/if}
+    {#each uniqueFailures as n (n)}
+      <ErrorView number={n} />
+      <p class="note">
+        {t('g11.failed_photos', {
+          list: result.failures
+            .filter((f) => f.number === n)
+            .map((f) => f.photo + 1)
+            .join(', '),
+        })}
+      </p>
+    {/each}
+    <div class="card">
+      <h2>{t('g11.output')}</h2>
+      {#each result.output_dirs as d (d)}
+        <div class="row">
+          <span class="grow note">{d}</span><Button onclick={() => api.openOutputFolder(d)}
+            >{t('g11.open_folder')}</Button
+          >
+        </div>
+      {/each}
+      <h2>{t('g11.ids')}</h2>
+      <ul class="ids" lang="en">
+        {#each result.exported as [photo, preset, id] (`${photo}-${preset}`)}<li>
+            {id} <span class="note">({preset})</span>
+          </li>{/each}
+      </ul>
+      <Button onclick={copyIds}>{t('common.copy')}</Button>{#if copied}<span aria-live="polite"
+          >{t('common.copied')}</span
+        >{/if}
+    </div>
+    <div class="card">
+      <h2>{t('g11.residual_title')}</h2>
+      {#each Object.entries(residual) as [key, v] (key)}
+        <p>
+          {key}：{v === true
+            ? t('g11.residual_keeps')
+            : v === false
+              ? t('g11.residual_lost')
+              : t('g11.residual_unknown')}
+        </p>
+      {/each}
+    </div>
+    {#if !result.running}
+      <div class="row">
+        <Button variant="primary" onclick={() => router.replace('G07')}>{t('nav.home')}</Button>
+        <Button onclick={() => router.replace('G12')}>{t('nav.works')}</Button>
+      </div>
+    {/if}
+  {:else if started}
+    <p aria-live="polite">{t('g11.running')}</p>
+  {/if}
+</section>
+
+<style>
+  .warn {
+    color: var(--c-warn);
+  }
+  .ids {
+    font-family: ui-monospace, monospace;
+  }
+</style>

@@ -1,0 +1,177 @@
+<script lang="ts">
+  // G-13 確かめる（第10章 3.5、第3章 10.2、第2章 4.1、第5章 DD-5-4）。記録を残さない検査。
+  import { api, AppError } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { FolderVerify, Inspection, MatchResult } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  let { router }: ScreenProps = $props();
+  let path = $state('');
+  let insp = $state<Inspection | null>(null);
+  let match = $state<MatchResult | null>(null);
+  let folder = $state<FolderVerify | null>(null);
+  let failure = $state<string | null>(null);
+  const hasIdentity = $derived(store.startup?.has_identity && store.appState !== 'verify_only');
+
+  $effect(() => {
+    const d = store.dropped;
+    if (d && (d.screen === null || d.screen === 'G13') && d.paths[0]) {
+      store.dropped = null;
+      inspect(d.paths[0]);
+    }
+  });
+  async function pickImage() {
+    const f = await api.pickFiles(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp']);
+    if (f[0]) await inspect(f[0]);
+  }
+  async function pickFolder() {
+    const d = await api.pickFolder();
+    if (d) await inspect(d);
+  }
+  async function inspect(p: string) {
+    path = p;
+    failure = null;
+    insp = null;
+    match = null;
+    folder = null;
+    try {
+      if (/\.(jpe?g|png|tiff?|webp)$/i.test(p)) {
+        insp = await api.inspectImage(p);
+        match = await api.matchImage(p).catch(() => null);
+      } else {
+        folder = await api.verifyEnclosureFolder(p);
+      }
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'SIG-000';
+    }
+  }
+  const strangerWithOwnTrace = $derived(
+    insp !== null &&
+      (insp.existing === 'Stranger' || insp.existing === 'KnownParty') &&
+      (!!insp.watermark_id || (match?.work_refs.length ?? 0) > 0),
+  );
+  function accountUrl(a: string) {
+    return a.startsWith('http') ? a : `https://${a}`;
+  }
+</script>
+
+<section aria-labelledby="g13-title">
+  <h1 id="g13-title">{t('g13.title')}</h1>
+  <p class="note">{t('g13.stateless')} {t('g13.probability')}</p>
+  <div class="drop card">
+    <p>{t('g13.drop_hint')}</p>
+    <div class="row">
+      <Button onclick={pickImage}>{t('g13.choose_image')}</Button>
+      <Button onclick={pickFolder}>{t('g13.choose_folder')}</Button>
+      <span class="note">{path}</span>
+    </div>
+  </div>
+  {#if failure}<ErrorView number={failure} />{/if}
+  {#if insp}
+    <div class="card">
+      <h2>{t('g13.signature')}</h2>
+      <p><strong>{t(`existing.${insp.existing}`)}</strong></p>
+      <p class="note">{t('g13.verifier_note')}</p>
+      <ul>
+        {#each insp.validation_codes as [code, ok] (code)}
+          <li>
+            <span aria-label={ok ? t('common.ok') : t('common.ng')}>{ok ? '✓' : '✕'}</span>
+            <span lang="en">{code}</span>
+          </li>
+        {/each}
+      </ul>
+      {#if insp.signer}
+        <h2>{t('g13.signer')}</h2>
+        <dl>
+          <dt>{t('g13.handle')}</dt>
+          <dd>
+            {insp.signer.handle}{#if insp.similar_handle}
+              <span class="warn">{t('g13.similar_handle')}</span>{/if}
+          </dd>
+          <dt>{t('g13.accounts')}</dt>
+          <dd>
+            {#each insp.signer.accounts as a (a)}
+              <Button variant="link" onclick={() => api.openUrl(accountUrl(a))}>{a}</Button>
+            {/each}
+          </dd>
+          <dt>{t('g13.expected_code')}</dt>
+          <dd lang="en">{insp.expected_notice_code ?? '—'}</dd>
+          <dt>{t('g13.signed_at')}</dt>
+          <dd>{formatDate(store.lang, insp.signer.time, { withOffset: true }) || '—'}</dd>
+        </dl>
+        <p class="note">{t('g13.compare_code')}</p>
+      {/if}
+      <h2>{t('g13.watermark')}</h2>
+      <p lang="en">{insp.watermark_id ?? t('g13.no_watermark')}</p>
+      {#if match}
+        <p>{t(`match_level.${match.level}`)}</p>
+        <ul>
+          {#each match.work_refs as r (r.work_id)}<li lang="en">
+              {r.work_id} ・ {t(`match_level.${r.level}`)}
+            </li>{/each}
+        </ul>
+      {/if}
+      {#if insp.ingredients.length}
+        <h2>{t('g13.ingredients')}</h2>
+        <ul>
+          {#each insp.ingredients as g (g.title)}<li>
+              {g.title} ・ {g.relationship}{g.has_identity ? ` ・ ${t('g13.has_identity')}` : ''}
+            </li>{/each}
+        </ul>
+      {/if}
+      {#if insp.existing === 'Tampered'}<p class="warn">{t('g13.tampered')}</p>{/if}
+    </div>
+    <div class="row">
+      {#if strangerWithOwnTrace}<Button variant="primary" onclick={() => router.go('G24', { path })}
+          >{t('g13.to_clues')}</Button
+        >{/if}
+      {#if hasIdentity}
+        <Button onclick={() => router.go('G14', { image: path })}>{t('g13.register')}</Button>
+      {:else}
+        <span class="note">{t('g13.need_identity')}</span>
+        {#if store.appState === 'before_first_run'}<Button onclick={() => router.go('G03')}
+            >{t('g13.go_identity')}</Button
+          >{/if}
+      {/if}
+    </div>
+  {/if}
+  {#if folder}
+    <div class="card">
+      <h2>{t('g13.enclosure')}</h2>
+      <p>
+        {t('g13.enclosure_result', {
+          matched: folder.matched.length,
+          mismatched: folder.mismatched.length,
+          missing: folder.missing.length,
+          extra: folder.extra.length,
+        })}
+      </p>
+      {#if folder.errata}<p class="warn">{t('g13.enclosure_errata', { version: folder.errata })}</p>{/if}
+      <ul>
+        {#each folder.mismatched as m (m)}<li class="warn">✕ {m}</li>{/each}
+        {#each folder.missing as m (m)}<li class="warn">? {m}</li>{/each}
+      </ul>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .drop {
+    border: 2px dashed var(--c-border);
+    margin-bottom: var(--sp-4);
+  }
+  .warn {
+    color: var(--c-warn);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--sp-1) var(--sp-3);
+  }
+  dd {
+    margin: 0;
+  }
+</style>

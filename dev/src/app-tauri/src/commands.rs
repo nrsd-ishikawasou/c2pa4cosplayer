@@ -518,6 +518,12 @@ fn send_template(app: State<Arc<App>>, peer: Uuid, template_id: Uuid) -> R<Value
 }
 
 // B-289
+// B-288
+#[tauri::command]
+fn peers(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "peers", || Ok(c::grants::peers(&app))))
+}
+
 #[tauri::command]
 fn identity_status(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "identity_status", || c::identity_status::identity_status(&app)))
@@ -860,6 +866,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         confirm_contact,
         remove_contact,
         send_template,
+        peers,
         identity_status,
         update_identity,
         rotate_root,

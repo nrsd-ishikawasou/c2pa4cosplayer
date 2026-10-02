@@ -1,0 +1,240 @@
+<script lang="ts">
+  // G-12 作品（第10章 3.5、第3章 7・7.2、第5章 2.4・4、第6章 2.1）。一覧・検索・詳細、同封文書の再生成、訂正版、元の投稿、原本。
+  import { onMount } from 'svelte';
+  import { api } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { READ_ONLY_STATES } from '$lib/router.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { PendingCorrection } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Field from '$components/Field.svelte';
+  import VirtualList from '$components/VirtualList.svelte';
+  import Thumb from '$components/Thumb.svelte';
+  let { router }: ScreenProps = $props();
+  /** 作品データ（core-sign の WorkData の JSON）。 */
+  interface WorkData {
+    id: { display: string; hex: string };
+    original: { sha256: string; path: string; format: string };
+    output: { sha256: string; file_name: string; format: string };
+    manifest: string;
+    rights: { scope_id: string; scope_version: number; ref_version: number };
+    tsa: { state: string; responses: { tsa_id: string; gen_time: string }[] };
+    created_at: string;
+    shoot: string | null;
+    batch_id: string;
+    co_rights?: { handle: string } | null;
+  }
+  interface WorkDetail {
+    data: WorkData;
+    corrections: unknown[];
+    published: { url: string; platform?: string | null; posted_on?: string | null }[];
+  }
+  const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
+  let works = $state<WorkData[]>([]);
+  let q = $state('');
+  let shoot = $state('');
+  let from = $state('');
+  let to = $state('');
+  let detail = $state<WorkDetail | null>(null);
+  let pending = $state<PendingCorrection[]>([]);
+  let pubUrl = $state('');
+  let newShoot = $state('');
+  let urls = $state<string[]>([]);
+  let done = $state('');
+
+  const filtered = $derived(
+    q
+      ? works.filter((w) =>
+          `${w.id.display} ${w.shoot ?? ''} ${w.output.file_name}`.toLowerCase().includes(q.toLowerCase()),
+        )
+      : works,
+  );
+
+  async function load() {
+    works = (await api.listWorks(shoot || null, from || null, to || null)) as unknown as WorkData[];
+    pending = await api.correctionsPending().catch(() => []);
+    urls = await api.searchUrls().catch(() => []);
+    const id = router.params.work as string | undefined;
+    if (id) await open(id);
+  }
+  onMount(load);
+  async function open(id: string) {
+    detail = (await api.workDetail(id)) as unknown as WorkDetail | null;
+    newShoot = detail?.data.shoot ?? '';
+  }
+  async function regenerate() {
+    if (!detail) return;
+    const d = await api.pickFolder();
+    if (!d) return;
+    await api.regenerateEnclosure(detail.data.id.display, d);
+    done = t('g12.regenerated');
+  }
+  async function errata() {
+    if (!detail) return;
+    const d = await api.pickFolder();
+    if (!d) return;
+    const files = await api.errata(detail.data.id.display, d);
+    done = t('g12.errata_done', { n: files.length });
+    await load();
+  }
+  async function correct() {
+    if (!detail || newShoot === (detail.data.shoot ?? '')) return;
+    await api.correctWork(detail.data.id.display, [
+      { field: 'shoot', before: detail.data.shoot, after: newShoot },
+    ]);
+    await open(detail.data.id.display);
+  }
+  async function addPublished() {
+    if (!detail || !pubUrl) return;
+    await api.recordPublished(detail.data.id.display, {
+      url: pubUrl,
+      posted_on: new Date().toISOString().slice(0, 10),
+    });
+    pubUrl = '';
+    await open(detail.data.id.display);
+  }
+  async function linkOriginal() {
+    if (!detail) return;
+    const f = await api.pickFiles(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp']);
+    if (f[0]) {
+      await api.linkOriginal(detail.data.id.display, f[0]);
+      await open(detail.data.id.display);
+    }
+  }
+  const pendingForDetail = $derived(
+    detail ? pending.filter((p) => p.work_id === detail!.data.id.display) : [],
+  );
+</script>
+
+<section aria-labelledby="g12-title" class="layout">
+  <div class="list">
+    <h1 id="g12-title">{t('g12.title')}</h1>
+    <div class="row">
+      <Field id="q" label={t('g12.search')} bind:value={q} />
+      <Field id="shoot" label={t('g12.shoot')} bind:value={shoot} onblur={load} />
+      <Field id="from" type="date" label={t('g12.from')} bind:value={from} onblur={load} />
+      <Field id="to" type="date" label={t('g12.to')} bind:value={to} onblur={load} />
+    </div>
+    {#if pending.length}
+      <div class="card" role="status">
+        <p>{t('notice.reference_corrections.text', { n: pending.length })}</p>
+      </div>
+    {/if}
+    {#if works.length === 0}
+      <p class="note">
+        {t('g12.empty')}
+        <Button variant="link" disabled={readOnly} onclick={() => router.go('G08')}>{t('g07.export')}</Button>
+      </p>
+    {:else}
+      <VirtualList items={filtered} rowHeight={72} height={520} ariaLabel={t('g12.title')}>
+        {#snippet row(w, _i)}
+          <button
+            class="work"
+            class:active={detail?.data.id.display === w.id.display}
+            onclick={() => open(w.id.display)}
+          >
+            <Thumb path={w.original.path || null} alt={w.id.display} size={56} />
+            <span class="col">
+              <span lang="en">{w.id.display}</span>
+              <span class="note"
+                >{w.shoot ?? ''} ・ {formatDate(store.lang, w.created_at, { dateOnly: true })} ・ {t(
+                  `timestamp_state.${w.tsa.state}`,
+                )}</span
+              >
+            </span>
+          </button>
+        {/snippet}
+      </VirtualList>
+    {/if}
+  </div>
+  <aside class="detail card">
+    {#if detail}
+      {@const d = detail.data}
+      <h2 lang="en">{d.id.display}</h2>
+      <dl>
+        <dt>{t('g12.d_shoot')}</dt>
+        <dd>{d.shoot ?? '—'}</dd>
+        <dt>{t('g12.d_created')}</dt>
+        <dd>{formatDate(store.lang, d.created_at, { withOffset: true })}</dd>
+        <dt>{t('g12.d_signature')}</dt>
+        <dd lang="en">{d.manifest.slice(0, 32)}…</dd>
+        <dt>{t('g12.d_timestamp')}</dt>
+        <dd>
+          {t(`timestamp_state.${d.tsa.state}`)}{#each d.tsa.responses as r (r.tsa_id)}
+            ・ {r.tsa_id} {formatDate(store.lang, r.gen_time, { withOffset: true })}{/each}
+        </dd>
+        <dt>{t('g12.d_scope')}</dt>
+        <dd>{d.rights.scope_id} <span class="note">{t('g12.scope_fixed')}</span></dd>
+        <dt>{t('g12.d_outputs')}</dt>
+        <dd>{d.output.file_name}</dd>
+        <dt>{t('g12.d_watermark')}</dt>
+        <dd lang="en">{d.id.display}</dd>
+        <dt>{t('g12.d_original')}</dt>
+        <dd lang="en">{d.original.sha256}</dd>
+      </dl>
+      <div class="row">
+        <Button disabled={readOnly} onclick={regenerate}>{t('g12.regenerate')}</Button>
+        {#if pendingForDetail.length}<Button variant="primary" disabled={readOnly} onclick={errata}
+            >{t('g12.errata')}</Button
+          >{/if}
+        <Button onclick={linkOriginal} disabled={readOnly}>{t('g12.link_original')}</Button>
+      </div>
+      <h3>{t('g12.correct')}</h3>
+      <Field id="newshoot" label={t('g12.d_shoot')} bind:value={newShoot} />
+      <Button disabled={readOnly} onclick={correct}>{t('g12.correct_save')}</Button>
+      <h3>{t('g12.published')}</h3>
+      <ul>
+        {#each detail.published as p (p.url)}<li lang="en">{p.url}</li>{/each}
+      </ul>
+      <Field id="puburl" type="url" label={t('g12.published_url')} bind:value={pubUrl} />
+      <Button disabled={readOnly || !pubUrl} onclick={addPublished}>{t('common.add')}</Button>
+      <h3>{t('g12.search_image')}</h3>
+      <p class="note">{t('g12.search_image_help')}</p>
+      <div class="row">
+        {#each urls as u (u)}<Button onclick={() => api.openUrl(u)}>{new URL(u).host}</Button>{/each}
+      </div>
+      <Button disabled={readOnly} onclick={() => router.go('G14', { work: d.id.display })}
+        >{t('g12.register_repost')}</Button
+      >
+      {#if done}<p role="status">{done}</p>{/if}
+    {:else}
+      <p class="note">{t('g12.select')}</p>
+    {/if}
+  </aside>
+</section>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: var(--sp-4);
+  }
+  .work {
+    display: flex;
+    gap: var(--sp-3);
+    align-items: center;
+    width: 100%;
+    min-height: 64px;
+    background: none;
+    border: 2px solid transparent;
+    border-radius: var(--radius-sm);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .active {
+    border-color: var(--c-primary);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--sp-1) var(--sp-3);
+  }
+  dd {
+    margin: 0;
+    word-break: break-all;
+  }
+</style>

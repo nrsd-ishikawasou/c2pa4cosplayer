@@ -1,0 +1,86 @@
+<script lang="ts">
+  // G-24 手がかりの比較（第10章 3.5、第2章 4.4）。5つの手がかりを並べて見る。判定しない。
+  import { onMount } from 'svelte';
+  import { api } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { Clues } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  let { router }: ScreenProps = $props();
+  const path = $derived(router.params.path as string);
+  let c = $state<Clues | null>(null);
+  let done = $state('');
+  onMount(async () => {
+    c = await api.clues(path);
+  });
+  async function exportClues() {
+    const d = await api.pickFolder();
+    if (!d) return;
+    const [pdf, json] = await api.exportClues(path, d);
+    done = t('g24.exported', { pdf, json });
+  }
+  function yn(v: boolean | null | undefined): string {
+    return v === true ? t('common.yes') : v === false ? t('common.no') : t('common.unknown');
+  }
+</script>
+
+<section aria-labelledby="g24-title">
+  <h1 id="g24-title">{t('g24.title')}</h1>
+  <p class="note">{t('g24.no_judgement')} {t('g13.probability')}</p>
+  {#if c}
+    <div class="grid">
+      <div class="card">
+        <h2>1. {t('g24.watermark')}</h2>
+        <p lang="en">{c.watermark_id ?? '—'}</p>
+        <p>{t('g24.watermark_in_works')}：{yn(c.watermark_in_works)}</p>
+        <p>{t('g24.soft_binding_mismatch')}：{yn(c.soft_binding_mismatch)}</p>
+      </div>
+      <div class="card">
+        <h2>2. {t('g24.timestamp')}</h2>
+        <p>
+          {t('g24.work_timestamp')}：{formatDate(store.lang, c.work_timestamp, { withOffset: true }) || '—'}
+        </p>
+        <p>
+          {t('g24.image_signature_time')}：{formatDate(store.lang, c.image_signature_time, {
+            withOffset: true,
+          }) || '—'}
+        </p>
+      </div>
+      <div class="card">
+        <h2>3. {t('g24.ingredients')}</h2>
+        <p>{t('g24.ingredients_own')}：{yn(c.ingredients_with_own_signature)}</p>
+      </div>
+      <div class="card">
+        <h2>4. {t('g24.original')}</h2>
+        <p lang="en">{c.original_sha256 ?? '—'}</p>
+        <p>{t('g24.pdq_distance')}：{c.pdq_distance ?? '—'}</p>
+      </div>
+      <div class="card">
+        <h2>5. {t('g24.notice')}</h2>
+        <p>{t('g24.signer')}：{c.signer_handle ?? '—'}</p>
+        <p>{t('g24.expected_code')}：<span lang="en">{c.expected_notice_code ?? '—'}</span></p>
+        <p>{t('g24.own_code')}：<span lang="en">{c.own_notice_code ?? '—'}</span></p>
+        {#each c.signer_accounts as a (a)}<Button
+            variant="link"
+            onclick={() => api.openUrl(a.startsWith('http') ? a : `https://${a}`)}>{a}</Button
+          >{/each}
+      </div>
+    </div>
+  {/if}
+  {#if done}<p role="status">{done}</p>{/if}
+  <div class="row">
+    <Button onclick={exportClues}>{t('g24.export')}</Button>
+    <Button variant="primary" onclick={() => router.go('G17')}>{t('g24.means')}</Button>
+    <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
+  </div>
+</section>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--sp-3);
+  }
+</style>

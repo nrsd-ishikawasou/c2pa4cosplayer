@@ -1,0 +1,237 @@
+<script lang="ts">
+  // 殻：起動（S-01）→ ナビ・段階・帯・進み・確かめの窓 → 画面（G-01〜G-25）。
+  import { onMount } from 'svelte';
+  import { api, AppError } from '$lib/api';
+  import { connect, on } from '$lib/events';
+  import { asLang, defaultLang, LANG_ATTR } from '$lib/i18n';
+  import { Router, STEPS } from '$lib/router.svelte';
+  import { firstScreen } from '$lib/router.svelte';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { MIN_WINDOW } from '$lib/a11y';
+  import Nav from '$components/Nav.svelte';
+  import Banner from '$components/Banner.svelte';
+  import Stepper from '$components/Stepper.svelte';
+  import Progress from '$components/Progress.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  import Field from '$components/Field.svelte';
+  import Button from '$components/Button.svelte';
+  import { screens } from '$screens/index';
+
+  const router = new Router(
+    () => store.appState,
+    () => ({ termsChanged: store.startup?.terms_changed ?? false }),
+  );
+  let booted = $state(false);
+  let bootError = $state<string | null>(null);
+  let collapsed = $state(false);
+  let passphrase = $state('');
+  let passphraseError = $state<string | null>(null);
+  let crashReport = $state<{ id: string; number: string | null } | null>(null);
+
+  const Screen = $derived(screens[router.current]);
+  const step = $derived(STEPS[router.current]);
+  const work = $derived(router.current === 'G25' || router.current === 'G09');
+
+  function applyDisplaySettings() {
+    const theme = (store.setting<string>('device.display.theme') ?? 'system') as string;
+    document.documentElement.dataset.theme = theme;
+    const size = store.setting<string>('device.display.font_size') ?? 'standard';
+    const scale: Record<string, number> = { small: 0.9, standard: 1, large: 1.2, xlarge: 1.4, max: 2.0 };
+    document.documentElement.style.setProperty('--scale', String(scale[size] ?? 1));
+    const motion = store.setting<string>('device.display.reduce_motion') ?? 'system';
+    document.documentElement.dataset.reduceMotion = motion;
+  }
+
+  async function loadSettings() {
+    try {
+      store.settings = await api.getSettings();
+    } catch {
+      store.settings = [];
+    }
+    applyDisplaySettings();
+  }
+
+  async function boot() {
+    const lang = defaultLang(navigator.language);
+    try {
+      await api.webviewInfo(navigator.userAgent, navigator.languages?.join(',') ?? navigator.language, lang);
+      const s = await api.getStartupState();
+      store.startup = s;
+      store.lang = asLang(s.lang);
+      await loadSettings();
+      router.replace(firstScreen(s.state, { termsChanged: s.terms_changed, hasIdentity: s.has_identity }));
+      if (s.keystore_locked) store.startupPrompt = 'passphrase';
+      try {
+        const reports = await api.crashReports();
+        if (reports.length) crashReport = { id: reports[0]!.id, number: reports[0]!.error_number };
+      } catch {
+        /* 報告の無い環境 */
+      }
+    } catch (e) {
+      bootError = e instanceof AppError ? e.number : 'STO-000';
+    }
+    booted = true;
+  }
+
+  onMount(() => {
+    const offs = (
+      [
+        'progress',
+        'notice',
+        'save_state',
+        'update_ready',
+        'startup_prompt',
+        'dropped_files',
+        'peer_event',
+      ] as const
+    ).map((n) => on(n, (e) => store.receive(e)));
+    connect().catch(() => undefined);
+    const resize = () => (collapsed = window.innerWidth < MIN_WINDOW.width);
+    resize();
+    window.addEventListener('resize', resize);
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        router.go('G22', { from: router.current });
+      }
+    };
+    window.addEventListener('keydown', keys);
+    boot();
+    return () => {
+      offs.forEach((f) => f());
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('keydown', keys);
+    };
+  });
+
+  $effect(() => {
+    document.documentElement.lang = LANG_ATTR[store.lang];
+  });
+
+  async function unlock() {
+    try {
+      await api.unlockKeystore(passphrase);
+      passphrase = '';
+      passphraseError = null;
+      store.startupPrompt = null;
+    } catch (e) {
+      passphraseError = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
+
+  async function verifyOnly() {
+    const st = await api.verifyOnly();
+    if (store.startup) store.startup = { ...store.startup, state: st };
+    store.startupPrompt = null;
+    router.replace('G13');
+  }
+
+  async function restartForUpdate() {
+    // 入れ替えは閉じる時か利用者が押した時（第9章 DD-9-5）。窓を閉じると殻（app-tauri）の on_close が入れ替える。
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().close();
+  }
+
+  async function crashChoice(v: string | null) {
+    if (!crashReport) return;
+    if (v === 'send') {
+      const fb = await api.sendCrashReport(crashReport.id, true);
+      if (fb?.mailto) await api.openMailto(fb.to, fb.subject, fb.body);
+    } else if (v === 'discard') {
+      await api.sendCrashReport(crashReport.id, false);
+    } else if (v === 'view') {
+      router.go('G22', { crash: crashReport.id });
+      return;
+    }
+    crashReport = null;
+  }
+</script>
+
+<div class="app" class:work data-work={work ? '' : undefined} lang={LANG_ATTR[store.lang]}>
+  {#if booted && store.startup && store.appState !== 'before_first_run' && store.appState !== 'verify_only'}
+    <Nav
+      current={router.current}
+      {collapsed}
+      canOpen={(s) => router.canOpen(s)}
+      onselect={(s) => router.go(s)}
+      unread={store.notices.filter((n) => !n.read).length}
+    />
+  {/if}
+  <main id="main" tabindex="-1">
+    {#if store.updateReady}
+      <div class="update-bar" role="status">
+        <span>{t('notice.update_ready.text', { version: store.updateReady })}</span>
+        <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
+      </div>
+    {/if}
+    <Banner items={store.banners} onclose={(id) => store.closeBanner(id)} />
+    {#if store.progress}
+      <Progress
+        progress={store.progress}
+        oncancel={store.busy === 'export' ? () => api.cancelExport() : undefined}
+      />
+    {/if}
+    {#if step}<Stepper keys={step.keys} index={step.index} />{/if}
+    {#if bootError}
+      <ErrorView number={bootError} withMascot />
+    {:else if !booted}
+      <p aria-live="polite">{t('common.loading')}</p>
+    {:else}
+      <Screen {router} />
+    {/if}
+  </main>
+
+  <ConfirmDialog
+    open={store.startupPrompt === 'passphrase'}
+    title={t('dialog.passphrase.title')}
+    body={t('dialog.passphrase.body')}
+    cancelLabel={t('dialog.passphrase.verify_only')}
+    actions={[{ value: 'open', label: t('dialog.passphrase.open'), enabled: passphrase.length > 0 }]}
+    onchoose={(v) => (v === 'open' ? unlock() : verifyOnly())}
+  >
+    <Field
+      id="startup-passphrase"
+      type="password"
+      label={t('dialog.passphrase.field')}
+      bind:value={passphrase}
+      error={passphraseError ? t(`err.${passphraseError}.what`) : null}
+    />
+  </ConfirmDialog>
+
+  <ConfirmDialog
+    open={crashReport !== null}
+    title={t('dialog.crash.title')}
+    body={t('dialog.crash.body', { number: crashReport?.number ?? '' })}
+    cancelLabel={t('dialog.crash.discard')}
+    actions={[
+      { value: 'view', label: t('dialog.crash.view'), kind: 'secondary' },
+      { value: 'send', label: t('dialog.crash.send') },
+    ]}
+    onchoose={(v) => crashChoice(v ?? 'discard')}
+  />
+</div>
+
+<style>
+  .app {
+    display: flex;
+    min-height: 100vh;
+  }
+  main {
+    flex: 1;
+    padding: var(--sp-6);
+    min-width: 0;
+    overflow: auto;
+  }
+  .update-bar {
+    display: flex;
+    gap: var(--sp-3);
+    align-items: center;
+    padding: var(--sp-2) var(--sp-3);
+    border: 2px solid var(--c-accent);
+    border-radius: var(--radius-sm);
+    margin-bottom: var(--sp-3);
+    background: var(--c-surface);
+  }
+</style>

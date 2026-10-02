@@ -169,7 +169,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 
 |Component|License|Role|
 |---|---|---|
-|Svelte 5 (5.57.1), Vite (8.3.1), TypeScript (7.0.2)|MIT, MIT, Apache-2.0|Screen framework|
+|Svelte 5 (5.57.1), Vite (8.3.2), TypeScript (5.9.3; svelte-check 4.7 accepts only 5 and 6; 2026-10-04)|MIT, MIT, Apache-2.0|Screen framework|
 |intl-messageformat (FormatJS, 12.1.2)|BSD-3-Clause|Formatting ICU MessageFormat texts (screen)|
 |formatjs_icu_messageformat (Rust; 0.1.3, 2026-09-12; depends on icu 2.1)|BSD-3-Clause|Composes the fixed texts composed by the core (the `core.*` keys of Chapter 10, 5) from the same message files. The Rust port of FormatJS. [To be measured] that plural, select, and date formatting give the same output as the screen's intl-messageformat (CI composes all texts in three languages with both and compares)|
 |@tauri-apps/api (2.12.0)|Apache-2.0 OR MIT|Calling core commands|

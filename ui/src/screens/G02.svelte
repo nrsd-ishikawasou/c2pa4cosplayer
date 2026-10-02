@@ -1,0 +1,84 @@
+<script lang="ts">
+  // G-02 同意（第10章 3.5、第12章 DD-12-2・DD-12-3）。要点、全文、版と効力の日、同意して／同意せずに次へ。
+  import { onMount } from 'svelte';
+  import { api } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
+  import type { TermsView } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  let { router }: ScreenProps = $props();
+  let terms = $state<TermsView | null>(null);
+  let busy = $state(false);
+  const changed = $derived(store.startup?.terms_changed ?? false);
+
+  onMount(async () => {
+    terms = await api.getTerms();
+  });
+
+  async function decide(accepted: boolean) {
+    busy = true;
+    try {
+      const st = await api.recordConsent(terms?.version ?? '', accepted);
+      if (store.startup)
+        store.startup = {
+          ...store.startup,
+          state: st,
+          terms_changed: false,
+          consented_version: accepted ? (terms?.version ?? null) : store.startup.consented_version,
+        };
+      if (changed || store.startup?.has_identity) router.replace('G07');
+      else router.replace('G03');
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<section aria-labelledby="g02-title">
+  <h1 id="g02-title">{t('g02.title')}</h1>
+  <ul class="summary">
+    {#each [1, 2, 3, 4, 5] as i (i)}
+      <li>{t(`g02.summary_${i}`)}</li>
+    {/each}
+  </ul>
+  <p class="note">
+    {t('g02.version', { version: terms?.version ?? '-' })} ・ {t('g02.effective', {
+      date: formatDate(store.lang, terms?.effective_date, { dateOnly: true }),
+    })}
+  </p>
+  <div class="full" role="region" tabindex="0" aria-label={t('g02.full_text')}>
+    {#if terms?.text}
+      <pre>{terms.text}</pre>
+    {:else}
+      <p class="note">{t('g02.no_text')}</p>
+    {/if}
+  </div>
+  <p class="note">{t('g02.decline_note')}</p>
+  <div class="row">
+    <Button variant="primary" {busy} onclick={() => decide(true)}>{t('g02.agree')}</Button>
+    <Button {busy} onclick={() => decide(false)}>{t('g02.decline')}</Button>
+    {#if !changed}<Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>{/if}
+  </div>
+</section>
+
+<style>
+  .summary {
+    padding-left: var(--sp-6);
+  }
+  .full {
+    max-height: 320px;
+    overflow: auto;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    padding: var(--sp-3);
+    background: var(--c-surface);
+    margin-bottom: var(--sp-3);
+  }
+  pre {
+    white-space: pre-wrap;
+    font: inherit;
+    margin: 0;
+  }
+</style>

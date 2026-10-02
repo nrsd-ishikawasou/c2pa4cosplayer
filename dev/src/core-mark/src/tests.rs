@@ -312,7 +312,7 @@ fn at_most_two_inferences_run_at_once() {
     assert!((1..=MAX_CONCURRENT).contains(&seen), "{seen}");
 }
 
-/// 使う方だけ読む・5分で落とす（第4章 14.4、第3章 5）。u2netp のモデルは core-work が置く（無ければ SIG-002）。
+/// 使う方だけ読む・5分で落とす（第4章 14.4、第3章 5）。u2netp のモデルは core-work が置いた（assets/models/u2netp.onnx、4,574,861 バイト）。
 #[test]
 fn models_are_exclusive_and_released_when_idle() {
     let o = onnx();
@@ -325,10 +325,16 @@ fn models_are_exclusive_and_released_when_idle() {
     assert!(o.release_if_idle(Duration::ZERO));
     assert!(!o.usage().watermark_loaded);
     let _wm = o.watermark().unwrap();
-    let e = o.session(ModelName::U2netp).err().unwrap();
+    let _s = o.session(ModelName::U2netp).unwrap();
+    let u = o.usage();
+    assert!(u.u2netp_loaded && !u.watermark_loaded, "他方を読む前に落とす");
+    assert_eq!(u.bytes, 4574861);
+    // 透かしのモデルは watermark() でしか開かない。
+    let e = o.session(ModelName::TrustMark).err().unwrap();
     assert_eq!((e.category, e.number), (Category::SIG, 2));
-    assert!(!o.usage().watermark_loaded, "他方を読む前に落とす");
-    assert!(o.session(ModelName::TrustMark).is_err());
+    let _wm = o.watermark().unwrap();
+    let u = o.usage();
+    assert!(u.watermark_loaded && !u.u2netp_loaded, "逆向きも先に落とす");
     o.release_all();
     assert_eq!(o.usage().bytes, 0);
 }

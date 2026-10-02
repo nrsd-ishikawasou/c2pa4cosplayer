@@ -1,0 +1,210 @@
+/* 第10章 2.1〜2.5。色は名前だけ（部品に値を直書きしない）。 */
+
+@font-face {
+  font-family: 'Zen Maru Gothic';
+  src: url('/fonts/zen-maru-gothic/ZenMaruGothic-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Resource Han Rounded CN';
+  src: url('/fonts/resource-han-rounded-cn/ResourceHanRoundedCN-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  /* 明るい表示（2.3） */
+  --c-bg: #fff7fa;
+  --c-surface: #ffffff;
+  --c-text: #3b2b3a;
+  --c-muted: #614f5e;
+  --c-primary: #932c5b;
+  --c-on-primary: #ffffff;
+  --c-accent: #3b5393;
+  --c-success: #1d6042;
+  --c-warn: #754c00;
+  --c-danger: #a2221b;
+  --c-border: #9c7e95;
+  --c-on-danger: #ffffff;
+  --c-work-bg: #595959;
+  --c-work-text: #ffffff;
+  --c-focus-inner: #ffffff;
+  --c-focus-outer: #000000;
+
+  /* 文字の段階（2.5）と倍率（0.9〜2.0） */
+  --scale: 1;
+  --fs-h1: calc(24px * var(--scale));
+  --fs-h2: calc(18px * var(--scale));
+  --fs-body: calc(15px * var(--scale));
+  --fs-note: calc(13px * var(--scale));
+  --fs-button: calc(15px * var(--scale));
+  --lh: 1.6;
+
+  /* 間隔（4の段階） */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-lg: 12px;
+  --shadow: 0 1px 3px rgba(59, 43, 58, 0.16);
+  --target: 44px;
+  --nav-width: 200px;
+  --nav-width-icons: 56px;
+
+  --font-ja: 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', 'Noto Sans CJK JP', sans-serif;
+  --font-zh: 'Resource Han Rounded CN', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
+  --font-en: 'Zen Maru Gothic', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --motion: 160ms;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --c-bg: #1e1820;
+  --c-surface: #2a222d;
+  --c-text: #f7eaf2;
+  --c-muted: #cdb9c8;
+  --c-primary: #ff8cc0;
+  --c-on-primary: #2a0e1c;
+  --c-accent: #9fb4f2;
+  --c-success: #7ed3a8;
+  --c-warn: #f2c265;
+  --c-danger: #ff8a80;
+  --c-border: #8c7389;
+  --c-on-danger: #2a0e1c;
+  --c-work-bg: #3a3a3a;
+  --c-work-text: #ffffff;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --c-bg: #1e1820;
+    --c-surface: #2a222d;
+    --c-text: #f7eaf2;
+    --c-muted: #cdb9c8;
+    --c-primary: #ff8cc0;
+    --c-on-primary: #2a0e1c;
+    --c-accent: #9fb4f2;
+    --c-success: #7ed3a8;
+    --c-warn: #f2c265;
+    --c-danger: #ff8a80;
+    --c-border: #8c7389;
+    --c-on-danger: #2a0e1c;
+    --c-work-bg: #3a3a3a;
+    --c-work-text: #ffffff;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+
+:root[data-reduce-motion='true'] {
+  --motion: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-reduce-motion='system'] {
+    --motion: 0ms;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-size: var(--fs-body);
+  line-height: var(--lh);
+}
+
+body {
+  font-family: var(--font-ja);
+  font-synthesis: weight;
+}
+:lang(ja) {
+  font-family: var(--font-ja);
+}
+:lang(zh-Hans) {
+  font-family: var(--font-zh);
+}
+:lang(en) {
+  font-family: var(--font-en);
+}
+
+h1 {
+  font-size: var(--fs-h1);
+  margin: 0 0 var(--sp-4);
+}
+h2 {
+  font-size: var(--fs-h2);
+  margin: var(--sp-6) 0 var(--sp-3);
+}
+p {
+  margin: 0 0 var(--sp-3);
+}
+.note {
+  font-size: var(--fs-note);
+  color: var(--c-muted);
+}
+a {
+  color: var(--c-accent);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+/* 作業の画面（無彩色の地。2.1）。焦点の枠は白2画素＋黒1画素（work-focus） */
+[data-work] {
+  background: var(--c-work-bg);
+  color: var(--c-work-text);
+}
+[data-work] *:focus-visible {
+  outline: 2px solid var(--c-focus-inner);
+  box-shadow: 0 0 0 3px var(--c-focus-outer);
+}
+
+/* 高コントラストの設定に従う（2.7） */
+@media (forced-colors: active) {
+  *:focus-visible {
+    outline: 2px solid CanvasText;
+  }
+}
+
+.card {
+  background: var(--c-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: var(--sp-4);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.row {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.grow {
+  flex: 1 1 auto;
+}

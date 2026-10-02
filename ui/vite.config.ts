@@ -1,0 +1,22 @@
+import { defineConfig } from 'vitest/config';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+
+// 画面（P-3）。出力は ui/dist（app-tauri の frontendDist）。
+export default defineConfig({
+  plugins: [svelte()],
+  clearScreen: false,
+  server: { port: 1420, strictPort: true, fs: { allow: ['..'] } },
+  build: { target: ['es2022', 'chrome105', 'safari16'], sourcemap: false },
+  resolve: {
+    alias: {
+      $lib: '/src/lib',
+      $components: '/src/components',
+      $screens: '/src/screens',
+      $editor: '/src/editor',
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    include: ['tests/**/*.test.ts'],
+  },
+});

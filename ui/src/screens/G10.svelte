@@ -1,0 +1,157 @@
+<script lang="ts">
+  // G-10 書き出し：許可範囲（第10章 3.3・3.5、第5章 2・3・5）。P1・P2、A1〜A3、常に含む条件、同封文書の国とプレビュー。
+  import { onMount } from 'svelte';
+  import { api } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { t } from '$lib/t.svelte';
+  import type { ScopeOptions } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Choice from '$components/Choice.svelte';
+  import ScopeCard from '$editor/ScopeCard.svelte';
+  let { router }: ScreenProps = $props();
+  const sessionId = $derived(router.params.session as string);
+  let options = $state<ScopeOptions | null>(null);
+  let base = $state<string>((store.setting<string>('rights.default_scope') ?? 'P1').split('+')[0] ?? 'P1');
+  let addons = $state<string[]>([]);
+  let countries = $state<string[]>([]);
+  let preview = $state<[string, string][]>([]);
+  let previewName = $state('');
+  const scope = $derived([base, ...addons].join('+'));
+
+  onMount(async () => {
+    options = await api.getScopeOptions();
+    countries = [...(options.current_countries ?? [])];
+    await refresh();
+  });
+  async function refresh() {
+    if (!countries.length) {
+      preview = [];
+      return;
+    }
+    await api.setScope(sessionId, scope, countries);
+    preview = await api.previewEnclosure(sessionId);
+    previewName = preview[0]?.[0] ?? '';
+  }
+  async function next() {
+    await api.setScope(sessionId, scope, countries);
+    router.replace('G11', { ...router.params });
+  }
+</script>
+
+<section aria-labelledby="g10-title" class="layout">
+  <h1 id="g10-title" class="visually-hidden">{t('g10.title')}</h1>
+  <div class="main">
+    {#if options}
+      <fieldset>
+        <legend>{t('g10.base')}</legend>
+        {#each options.bases as b (b.id)}
+          <ScopeCard
+            option={b}
+            kind="radio"
+            name="base"
+            checked={base === b.id}
+            onchange={() => {
+              base = b.id;
+              refresh();
+            }}
+          />
+        {/each}
+      </fieldset>
+      <fieldset>
+        <legend>{t('g10.addons')}</legend>
+        {#each options.addons as a (a.id)}
+          <ScopeCard
+            option={a}
+            kind="checkbox"
+            name="addons"
+            checked={addons.includes(a.id)}
+            onchange={() => {
+              addons = addons.includes(a.id) ? addons.filter((x) => x !== a.id) : [...addons, a.id];
+              refresh();
+            }}
+          />
+        {/each}
+      </fieldset>
+      <div class="card">
+        <h2>{t('g10.always')}</h2>
+        <ul>
+          <li>{t('g10.always_commercial')}</li>
+          <li>{t('g10.always_no_transfer')}</li>
+          <li>{t('g10.always_no_rights_transfer')}</li>
+          <li>{t('g10.always_keep_provenance')}</li>
+        </ul>
+        <p class="note">{t('g10.cannot_change_after_sale')}</p>
+      </div>
+    {/if}
+  </div>
+  <aside class="right card">
+    <h2>{t('g10.countries')}</h2>
+    <p class="note">{t('g10.countries_help')}</p>
+    {#if options}
+      <Choice
+        kind="checkbox"
+        name="countries"
+        legend={t('g10.countries')}
+        options={options.countries.map((c) => ({ value: c, label: t(`country.${c}`) }))}
+        bind:value={countries}
+        onchange={refresh}
+      />
+    {/if}
+    <h2>{t('g10.preview')}</h2>
+    {#if preview.length}
+      <label class="sel"
+        >{t('g10.preview_file')}
+        <select bind:value={previewName}>
+          {#each preview as [name] (name)}<option value={name}>{name}</option>{/each}
+        </select>
+      </label>
+      <pre>{preview.find(([n]) => n === previewName)?.[1] ?? ''}</pre>
+    {:else}
+      <p class="note">{t('g10.no_country')}</p>
+    {/if}
+  </aside>
+  <footer class="bottom row">
+    <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
+    <div class="grow"></div>
+    <Button variant="primary" disabled={!countries.length} onclick={next}>{t('common.next')}</Button>
+  </footer>
+</section>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: var(--sp-4);
+  }
+  fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0 0 var(--sp-4);
+  }
+  legend {
+    font-weight: 700;
+    font-size: var(--fs-h2);
+  }
+  .bottom {
+    grid-column: 1 / -1;
+  }
+  pre {
+    white-space: pre-wrap;
+    font: inherit;
+    font-size: var(--fs-note);
+    max-height: 360px;
+    overflow: auto;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    padding: var(--sp-2);
+  }
+  .sel {
+    display: flex;
+    flex-direction: column;
+  }
+  select {
+    font: inherit;
+    min-height: var(--target);
+  }
+</style>

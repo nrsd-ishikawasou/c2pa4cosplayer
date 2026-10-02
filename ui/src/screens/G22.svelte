@@ -1,0 +1,123 @@
+<script lang="ts">
+  // G-22 ヘルプと指摘（第10章 3.5・6.3・9、DD-10-6）。画面ごとのヘルプ、照合の手順、指摘の文面（自分の電子メールで送る）。
+  import { onMount } from 'svelte';
+  import { api } from '$lib/api';
+  import { t } from '$lib/t.svelte';
+  import { hasKey } from '$lib/i18n';
+  import { store } from '$lib/store.svelte';
+  import type { CrashReportView, Feedback } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Choice from '$components/Choice.svelte';
+  import Field from '$components/Field.svelte';
+  let { router }: ScreenProps = $props();
+  const from = $derived((router.params.from as string | undefined) ?? 'G07');
+  let helpKey = $state('');
+  let kind = $state<string>('bug');
+  let body = $state('');
+  let attach = $state(true);
+  let fb = $state<Feedback | null>(null);
+  let copied = $state(false);
+  let crash = $state<CrashReportView | null>(null);
+
+  onMount(async () => {
+    helpKey = await api.help(from);
+    const id = router.params.crash as string | undefined;
+    if (id) crash = (await api.crashReports()).find((c) => c.id === id) ?? null;
+  });
+  async function compose() {
+    fb = await api.composeFeedback(kind, body, attach);
+  }
+  async function openMail() {
+    if (fb) await api.openMailto(fb.to, fb.subject, fb.body);
+  }
+  async function copy() {
+    if (fb) {
+      await navigator.clipboard.writeText(`${fb.to}\n${fb.subject}\n\n${fb.body}`);
+      copied = true;
+    }
+  }
+</script>
+
+<section aria-labelledby="g22-title">
+  <h1 id="g22-title">{t('g22.title')}</h1>
+  <div class="card">
+    <h2>{hasKey(store.lang, `${helpKey}.title`) ? t(`${helpKey}.title`) : t('g22.help')}</h2>
+    <p>{hasKey(store.lang, `${helpKey}.body`) ? t(`${helpKey}.body`) : t('g22.no_help')}</p>
+  </div>
+  <div class="card">
+    <h2>{t('g22.verify_howto')}</h2>
+    <ol>
+      {#each [1, 2, 3, 4] as i (i)}<li>{t(`g22.verify_step_${i}`)}</li>{/each}
+    </ol>
+    <p class="note">{t('g22.pre_app_photos')}</p>
+    <h3>{t('g22.glossary')}</h3>
+    <dl>
+      {#each ['identifier', 'notice_code', 'scope', 'enclosure', 'case', 'repost', 'manifest', 'timestamp'] as term (term)}
+        <dt>{t(`glossary.${term}.term`)}</dt>
+        <dd>{t(`glossary.${term}.def`)}</dd>
+      {/each}
+    </dl>
+  </div>
+  {#if crash}
+    <div class="card">
+      <h2>{t('g22.crash')}</h2>
+      <p class="note">
+        {crash.app_version} ・ {crash.os} ・ {crash.error_number ?? '—'} ・ {crash.last_operation}
+      </p>
+      <p class="note">{crash.dir}</p>
+    </div>
+  {/if}
+  <div class="card">
+    <h2>{t('g22.feedback')}</h2>
+    <Choice
+      kind="radio"
+      name="kind"
+      legend={t('g22.kind')}
+      options={['bug', 'confusing', 'reference_error', 'other'].map((k) => ({
+        value: k,
+        label: t(`feedback_kind.${k}`),
+      }))}
+      bind:value={kind}
+    />
+    <Field id="fb-body" label={t('g22.body')} multiline rows={6} bind:value={body} />
+    <Choice kind="switch" name="attach" legend={t('g22.attach')} bind:value={attach} />
+    <p class="note">{t('g22.attach_help')}</p>
+    <Button variant="primary" disabled={!body} onclick={compose}>{t('g22.compose')}</Button>
+    {#if fb}
+      <p class="note">
+        {t(fb.privacy_key)}
+        <Button variant="link" onclick={() => router.go('G23', { show: 'terms' })}>{t('g23.terms')}</Button>
+      </p>
+      <pre>{fb.subject}\n\n{fb.body}</pre>
+      <div class="row">
+        {#if fb.mailto}<Button variant="primary" onclick={openMail}>{t('g22.open_mail')}</Button>{:else}<span
+            class="note">{t('g22.too_long')}</span
+          >{/if}
+        <Button onclick={copy}>{t('g22.copy_all')}</Button>{#if copied}<span aria-live="polite"
+            >{t('common.copied')}</span
+          >{/if}
+      </div>
+      <p class="note">{t('g22.reply_note')}</p>
+    {/if}
+  </div>
+  <Button variant="link" onclick={() => router.back()}>{t('common.close')}</Button>
+</section>
+
+<style>
+  pre {
+    white-space: pre-wrap;
+    font: inherit;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    padding: var(--sp-3);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--sp-1) var(--sp-3);
+  }
+  dd {
+    margin: 0;
+  }
+</style>

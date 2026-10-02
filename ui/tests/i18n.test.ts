@@ -1,0 +1,124 @@
+// 文言（第10章 5・6.3、第1章 10.3）：3言語の鍵の集合、ICU の構文、台帳の全番号、設定の全鍵、画面が使う鍵。
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { MESSAGES, brokenMessages, defaultLang, errorParts, hasKey, translate } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/types';
+
+const ROOT = join(__dirname, '..', '..');
+const LANGS: Lang[] = ['ja', 'zh', 'en'];
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.(svelte|ts|rs)$/.test(e)) out.push(p);
+  }
+  return out;
+}
+
+describe('message files', () => {
+  it('have the same key set in all three languages', () => {
+    const ja = Object.keys(MESSAGES.ja).sort();
+    for (const l of ['zh', 'en'] as const) {
+      const other = Object.keys(MESSAGES[l]).sort();
+      const missing = ja.filter((k) => !other.includes(k));
+      const extra = other.filter((k) => !ja.includes(k));
+      expect({ lang: l, missing, extra }).toEqual({ lang: l, missing: [], extra: [] });
+    }
+  });
+  it('every message parses as ICU MessageFormat', () => {
+    for (const l of LANGS) expect({ lang: l, broken: brokenMessages(l) }).toEqual({ lang: l, broken: [] });
+  });
+  it('keys are lower-case letters, digits, dots, underscores and hyphens (第10章 5)', () => {
+    for (const k of Object.keys(MESSAGES.ja))
+      expect(k).toMatch(
+        /^[a-z0-9_.-]+$|^err\.[A-Z]{3}-\d{3}\.(what|safe|next)$|^settings\.[a-z_.]+\.[A-Za-z0-9_]+$|^existing\.[A-Za-z]+$|^g11\.issue\.[A-Za-z]+$|^layout_issue\.[A-Za-z]+$|^country\.[A-Z]{2}$|^timestamp_state\.[a-z_]+$|^scope\.[A-Z]\d\.[a-z]+$/,
+      );
+  });
+  it('has what/safe/next for every number in dev/errors.yaml', () => {
+    const yaml = readFileSync(join(ROOT, 'dev', 'errors.yaml'), 'utf8');
+    const numbers = [...yaml.matchAll(/^ {2}- number: ([A-Z]{3}-\d{3})/gm)].map((m) => m[1]!);
+    expect(numbers.length).toBeGreaterThan(100);
+    for (const l of LANGS) {
+      const missing = numbers.flatMap((n) =>
+        ['what', 'safe', 'next'].filter((p) => !hasKey(l, `err.${n}.${p}`)).map((p) => `${n}.${p}`),
+      );
+      expect({ lang: l, missing }).toEqual({ lang: l, missing: [] });
+    }
+  });
+  it('has label/help for every settings key of core-store (KEYS)', () => {
+    const rs = readFileSync(join(ROOT, 'dev', 'src', 'core-store', 'src', 'defaults.rs'), 'utf8');
+    const block = rs.slice(rs.indexOf('pub const KEYS'));
+    const keys = [...block.slice(0, block.indexOf('];')).matchAll(/"([a-z_.]+)"/g)].map((m) => m[1]!);
+    expect(keys.length).toBeGreaterThanOrEqual(20);
+    for (const l of LANGS) {
+      const missing = keys.flatMap((k) =>
+        ['label', 'help'].filter((p) => !hasKey(l, `settings.${k}.${p}`)).map((p) => `${k}.${p}`),
+      );
+      expect({ lang: l, missing }).toEqual({ lang: l, missing: [] });
+    }
+  });
+  it('has help title/body for every screen G-01〜G-25', () => {
+    for (let i = 1; i <= 25; i++) {
+      const g = `help.g_${String(i).padStart(2, '0')}`;
+      for (const l of LANGS) {
+        expect(hasKey(l, `${g}.title`)).toBe(true);
+        expect(hasKey(l, `${g}.body`)).toBe(true);
+      }
+    }
+  });
+  it('contains every literal key the screens use', () => {
+    const used = new Set<string>();
+    for (const f of walk(join(__dirname, '..', 'src'))) {
+      const s = readFileSync(f, 'utf8');
+      for (const m of s.matchAll(/\bt\(\s*'([^']+)'/g)) used.add(m[1]!);
+    }
+    expect(used.size).toBeGreaterThan(400);
+    const missing = [...used].filter((k) => !hasKey('ja', k));
+    expect(missing).toEqual([]);
+  });
+  it('contains the notice keys the Rust crates emit', () => {
+    const kinds = new Set<string>();
+    for (const f of walk(join(ROOT, 'dev', 'src'))) {
+      if (!f.endsWith('.rs') || f.includes('tests')) continue;
+      const rs = readFileSync(f, 'utf8');
+      for (const m of rs.matchAll(/"notice\.([a-z0-9_]+)"/g)) kinds.add(m[1]!);
+    }
+    expect(kinds.size).toBeGreaterThan(15);
+    for (const k of kinds) {
+      expect(hasKey('ja', `notice.${k}.text`)).toBe(true);
+      expect(hasKey('ja', `notice_kind.${k}`)).toBe(true);
+    }
+  });
+  it('contains the history step labels core-work emits', () => {
+    const rs =
+      readFileSync(join(ROOT, 'dev', 'src', 'core-work', 'src', 'editor.rs'), 'utf8') +
+      readFileSync(join(ROOT, 'dev', 'src', 'core-work', 'src', 'history.rs'), 'utf8');
+    const labels = new Set([...rs.matchAll(/"(core\.work\.step\.[a-z_]+)"/g)].map((m) => m[1]!));
+    expect(labels.size).toBeGreaterThan(10);
+    for (const k of labels) expect(hasKey('ja', k)).toBe(true);
+  });
+});
+
+describe('translate', () => {
+  it('formats ICU arguments and returns the key when missing', () => {
+    expect(translate('ja', 'g07.photos', { n: 3 })).toBe('3 枚');
+    expect(translate('en', 'g07.photos', { n: 3 })).toBe('3 photos');
+    expect(translate('ja', 'nope.key')).toBe('nope.key');
+  });
+  it('error parts are the four fields (第10章 DD-10-8)', () => {
+    const p = errorParts('ja', 'STO-006');
+    expect(p.number).toBe('STO-006');
+    expect(p.what.length).toBeGreaterThan(5);
+    expect(p.safe.length).toBeGreaterThan(5);
+    expect(p.next.length).toBeGreaterThan(5);
+  });
+  it('default language follows the OS language', () => {
+    expect(defaultLang('ja-JP')).toBe('ja');
+    expect(defaultLang('zh-CN')).toBe('zh');
+    expect(defaultLang('zh-Hant-TW')).toBe('zh');
+    expect(defaultLang('fr-FR')).toBe('en');
+    expect(defaultLang(undefined)).toBe('en');
+  });
+});

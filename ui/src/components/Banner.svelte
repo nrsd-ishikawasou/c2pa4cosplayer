@@ -1,0 +1,76 @@
+<script lang="ts">
+  // 知らせの帯（第10章 2.6・3.7）：閉じるまで残る。自動で消さない。
+  import { t } from '$lib/t.svelte';
+  import type { BannerItem } from '$lib/store.svelte';
+  import Icon from './Icon.svelte';
+  let {
+    items,
+    onclose,
+    onopen,
+  }: { items: BannerItem[]; onclose: (id: number) => void; onopen?: (b: BannerItem) => void } = $props();
+  function kindOf(key: string): 'warn' | 'danger' | 'info' {
+    if (key.includes('fail') || key.includes('rejected') || key.includes('broken') || key.includes('missing'))
+      return 'danger';
+    if (
+      key.includes('expired') ||
+      key.includes('unreachable') ||
+      key.includes('deadline') ||
+      key.includes('root_')
+    )
+      return 'warn';
+    return 'info';
+  }
+</script>
+
+{#each items as b (b.id)}
+  {@const kind = kindOf(b.key)}
+  <div class={`banner ${kind}`} role="status">
+    <Icon name={kind === 'danger' ? 'error' : kind === 'warn' ? 'warn' : 'info'} />
+    <span class="text">
+      {t(`${b.key}.text`, b.args)}
+      {#if b.number}<span class="num">{b.number}</span>{/if}
+    </span>
+    {#if onopen}
+      <button class="open" onclick={() => onopen(b)}>{t('common.open')}</button>
+    {/if}
+    <button class="close" aria-label={t('common.close')} onclick={() => onclose(b.id)}
+      ><Icon name="close" /></button
+    >
+  </div>
+{/each}
+
+<style>
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--c-border);
+    background: var(--c-surface);
+    margin-bottom: var(--sp-2);
+  }
+  .warn {
+    border-color: var(--c-warn);
+  }
+  .danger {
+    border-color: var(--c-danger);
+  }
+  .text {
+    flex: 1;
+  }
+  .num {
+    margin-left: var(--sp-2);
+    font-size: var(--fs-note);
+    color: var(--c-muted);
+  }
+  button {
+    min-width: var(--target);
+    min-height: var(--target);
+    background: none;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+    color: var(--c-accent);
+  }
+</style>

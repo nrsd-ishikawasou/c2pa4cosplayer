@@ -1,0 +1,380 @@
+<script lang="ts">
+  // G-20 設定（第10章 10）。項目は core-store の KEYS（値は get_settings）。端末・データ・TSA・持ち出しキット・記録の消去。
+  import { onMount } from 'svelte';
+  import { api, AppError } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { READ_ONLY_STATES } from '$lib/router.svelte';
+  import { t } from '$lib/t.svelte';
+  import { asLang } from '$lib/i18n';
+  import { formatDate } from '$lib/format';
+  import type { Device, QrView, RetentionNotice, SettingView, TsaAccount } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import Choice from '$components/Choice.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  import Field from '$components/Field.svelte';
+  let { router }: ScreenProps = $props();
+  const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
+  const GROUPS: Record<string, string[]> = {
+    display: [
+      'device.display.language',
+      'device.display.theme',
+      'device.display.font_size',
+      'device.display.reduce_motion',
+      'device.display.privacy_mask',
+    ],
+    export: [
+      'device.export.output_dir',
+      'export.default_preset',
+      'export.id_in_filename',
+      'export.ai_training',
+    ],
+    edit: ['edit.undo_steps', 'edit.show_save_state'],
+    rights: ['rights.countries', 'rights.default_scope'],
+    identity: ['identity.notice_posted', 'device.identity.os_auth'],
+    update: ['device.update.skip_on_metered'],
+    data: ['device.backup.include_originals', 'device.sync.use_relay'],
+  };
+  const CHOICES: Record<string, string[]> = {
+    'device.display.language': ['ja', 'zh', 'en'],
+    'device.display.theme': ['system', 'light', 'dark'],
+    'device.display.font_size': ['small', 'standard', 'large', 'xlarge', 'max'],
+    'device.display.reduce_motion': ['system', 'on', 'off'],
+    'export.default_preset': ['X', 'Instagram', 'Weibo', 'Xiaohongshu', 'Pixiv', 'Patreon'],
+    'rights.default_scope': ['P1', 'P2'],
+  };
+  let settings = $state<SettingView[]>([]);
+  let devices = $state<Device[]>([]);
+  let tsa = $state<TsaAccount[]>([]);
+  let linkQr = $state<QrView | null>(null);
+  let linkPhrase = $state('');
+  let linkSource = $state('');
+  let tsaForm = $state({ id: '', name: '', url: '', user: '', passphrase: '' });
+  let retention = $state<RetentionNotice | null>(null);
+  let askWipe = $state(false);
+  let wipeWord = $state('');
+  let removeDev = $state<Device | null>(null);
+  let failure = $state<string | null>(null);
+  let done = $state('');
+  let consented = $state<boolean>(store.appState !== 'no_consent');
+
+  async function load() {
+    settings = await api.getSettings();
+    store.settings = settings;
+    devices = await api.devices().catch(() => []);
+    tsa = await api.tsaAccounts().catch(() => []);
+  }
+  onMount(load);
+  function value(key: string): unknown {
+    return settings.find((s) => s.key === key)?.value;
+  }
+  async function set(key: string, v: unknown) {
+    failure = null;
+    try {
+      await api.setSetting(key, v);
+      if (key === 'device.display.language') {
+        store.lang = asLang(String(v));
+        await api.setLanguage(String(v));
+      }
+      await load();
+      if (key.startsWith('device.display.')) {
+        document.documentElement.dataset.theme = String(value('device.display.theme') ?? 'system');
+        const scale: Record<string, number> = { small: 0.9, standard: 1, large: 1.2, xlarge: 1.4, max: 2.0 };
+        document.documentElement.style.setProperty(
+          '--scale',
+          String(scale[String(value('device.display.font_size'))] ?? 1),
+        );
+        document.documentElement.dataset.reduceMotion = String(
+          value('device.display.reduce_motion') ?? 'system',
+        );
+      }
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'STO-000';
+    }
+  }
+  async function pickOutputDir() {
+    const d = await api.pickFolder();
+    if (d) await set('device.export.output_dir', d);
+  }
+  async function showLink() {
+    const [qr, phrase] = await api.deviceLinkQr();
+    linkQr = qr;
+    linkPhrase = phrase;
+  }
+  async function link() {
+    try {
+      await api.linkDevice(linkSource);
+      linkSource = '';
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'SYN-000';
+    }
+  }
+  async function kit() {
+    const d = await api.pickFolder();
+    if (!d) return;
+    const r = await api.portableKit(d);
+    done = t('g20.kit_done', { path: r.root });
+  }
+  async function importUpdate() {
+    const f = await api.pickFiles(['exe', 'AppImage', 'tar.gz', 'zip']);
+    if (!f[0]) return;
+    try {
+      const s = await api.importUpdateFile(f[0]);
+      done = t('g20.update_imported', { version: s.version });
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'UPD-000';
+    }
+  }
+  async function importReference() {
+    const f = await api.pickFiles(['zip']);
+    if (!f[0]) return;
+    try {
+      const v = await api.importReferenceFile(f[0]);
+      done = t('g20.reference_imported', { version: v });
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'REF-000';
+    }
+  }
+  async function saveTsa() {
+    await api.setTsaAccount(
+      tsaForm.id || tsaForm.name.toLowerCase().replace(/\s+/g, '-'),
+      tsaForm.name,
+      tsaForm.url,
+      tsaForm.user,
+      tsaForm.passphrase,
+    );
+    tsaForm = { id: '', name: '', url: '', user: '', passphrase: '' };
+    await load();
+  }
+  async function openWipe() {
+    retention = await api.retentionNotice();
+    wipeWord = '';
+    askWipe = true;
+  }
+  async function wipe(v: string | null) {
+    askWipe = false;
+    if (v !== 'wipe') return;
+    try {
+      await api.wipeDevice(wipeWord);
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'STO-000';
+    }
+  }
+  async function toggleConsent(v: string | string[] | boolean) {
+    const st = await api.consent(!!v);
+    consented = !!v;
+    if (store.startup) store.startup = { ...store.startup, state: st };
+  }
+  async function doRemoveDevice(v: string | null) {
+    if (v === 'remove' && removeDev) await api.removeDevice(removeDev.id);
+    removeDev = null;
+    await load();
+  }
+</script>
+
+<section aria-labelledby="g20-title">
+  <h1 id="g20-title">{t('g20.title')}</h1>
+  {#if failure}<ErrorView number={failure} />{/if}
+  {#if done}<p role="status">{done}</p>{/if}
+  {#each Object.entries(GROUPS) as [group, keys] (group)}
+    <div class="card">
+      <h2>{t(`g20.group.${group}`)}</h2>
+      {#each keys as key (key)}
+        {@const v = value(key)}
+        <div class="setting">
+          {#if CHOICES[key]}
+            <Choice
+              kind="radio"
+              name={key}
+              legend={t(`settings.${key}.label`)}
+              options={CHOICES[key]!.map((c) => ({ value: c, label: t(`settings.${key}.${c}`) }))}
+              value={String(v ?? '')}
+              disabled={readOnly}
+              onchange={(x) => set(key, x)}
+            />
+          {:else if typeof v === 'boolean'}
+            <Choice
+              kind="switch"
+              name={key}
+              legend={t(`settings.${key}.label`)}
+              value={v}
+              disabled={readOnly}
+              onchange={(x) => set(key, x)}
+            />
+          {:else if key === 'device.export.output_dir'}
+            <div class="row">
+              <span class="grow"
+                ><strong>{t(`settings.${key}.label`)}</strong>
+                <span class="note">{String(v ?? t('g08.dest_default'))}</span></span
+              ><Button disabled={readOnly} onclick={pickOutputDir}>{t('common.choose_folder')}</Button>
+            </div>
+          {:else if key === 'rights.countries'}
+            <p>
+              <strong>{t(`settings.${key}.label`)}</strong>
+              <span class="note">{Array.isArray(v) ? v.join(', ') : '—'}</span>
+            </p>
+          {:else if typeof v === 'number'}
+            <Field
+              id={key}
+              type="number"
+              label={t(`settings.${key}.label`)}
+              value={String(v)}
+              disabled={readOnly}
+              onblur={() => undefined}
+              oninput={(x) => Number(x) >= 50 && Number(x) <= 1000 && set(key, Number(x))}
+            />
+          {:else}
+            <p>
+              <strong>{t(`settings.${key}.label`)}</strong>
+              <span class="note">{typeof v === 'string' ? v : JSON.stringify(v ?? null)}</span>
+            </p>
+          {/if}
+          <p class="note">{t(`settings.${key}.help`)}</p>
+        </div>
+      {/each}
+    </div>
+  {/each}
+  <div class="card">
+    <h2>{t('g20.group.identity_links')}</h2>
+    <div class="row">
+      <Button onclick={() => router.go('G18')}>{t('g18.title')}</Button>
+      <Button onclick={() => router.go('G19')}>{t('g19.title')}</Button>
+      <Button onclick={() => router.go('G23')}>{t('g23.title')}</Button>
+    </div>
+    <h3>{t('g20.terms')}</h3>
+    <Choice
+      kind="switch"
+      name="consent"
+      legend={t('g20.consent')}
+      value={consented}
+      disabled={readOnly}
+      onchange={toggleConsent}
+    />
+    <p class="note">{t('g02.decline_note')}</p>
+  </div>
+  <div class="card">
+    <h2>{t('g20.group.tsa')}</h2>
+    <ul>
+      {#each tsa as a (a.id)}<li class="row">
+          <span class="grow">{a.name} <span class="note" lang="en">{a.url}</span></span><Button
+            variant="danger"
+            disabled={readOnly}
+            onclick={async () => {
+              await api.removeTsaAccount(a.id);
+              await load();
+            }}>{t('common.remove')}</Button
+          >
+        </li>{/each}
+    </ul>
+    <Field id="tsa-name" label={t('g20.tsa_name')} bind:value={tsaForm.name} />
+    <Field id="tsa-url" type="url" label={t('g20.tsa_url')} bind:value={tsaForm.url} />
+    <Field id="tsa-user" label={t('g20.tsa_user')} bind:value={tsaForm.user} />
+    <Field
+      id="tsa-pass"
+      type="password"
+      label={t('g20.tsa_pass')}
+      help={t('g20.tsa_pass_help')}
+      bind:value={tsaForm.passphrase}
+    />
+    <Button disabled={readOnly || !tsaForm.name || !tsaForm.url} onclick={saveTsa}>{t('common.add')}</Button>
+  </div>
+  <div class="card">
+    <h2>{t('g20.group.backup')}</h2>
+    <div class="row">
+      <Button onclick={() => router.go('G05')}>{t('g05.title')}</Button>
+      <Button onclick={() => router.go('G06')}>{t('g06.title')}</Button>
+    </div>
+    <h3>{t('g20.devices')}</h3>
+    <ul>
+      {#each devices as d (d.id)}<li class="row">
+          <span class="grow"
+            >{d.name}
+            <span class="note"
+              >{t('g20.last_synced', { date: formatDate(store.lang, d.last_synced) || '—' })}</span
+            ></span
+          ><Button variant="danger" disabled={readOnly} onclick={() => (removeDev = d)}
+            >{t('g20.remove_device')}</Button
+          >
+        </li>{/each}
+    </ul>
+    <div class="row">
+      <Button disabled={readOnly} onclick={showLink}>{t('g20.link_show')}</Button>
+      {#if linkQr}<img
+          class="qr"
+          alt={t('g20.link_qr')}
+          src={`data:image/svg+xml;utf8,${encodeURIComponent(linkQr.svg)}`}
+        />
+        <p lang="en">{linkPhrase}</p>{/if}
+    </div>
+    <Field id="linksrc" label={t('g20.link_source')} help={t('g18.source_help')} bind:value={linkSource} />
+    <Button disabled={readOnly || !linkSource} onclick={link}>{t('g20.link')}</Button>
+    <h3>{t('g20.kit')}</h3>
+    <div class="row">
+      <Button onclick={kit}>{t('g20.kit_make')}</Button>
+      <Button onclick={importUpdate}>{t('g20.import_update')}</Button>
+      <Button onclick={importReference}>{t('g20.import_reference')}</Button>
+      <Button onclick={() => api.openLogDir()}>{t('g20.open_logs')}</Button>
+    </div>
+  </div>
+  <div class="card danger-zone">
+    <h2>{t('g20.wipe')}</h2>
+    <p class="note">{t('g20.wipe_help')}</p>
+    <Button variant="danger" disabled={readOnly} onclick={openWipe}>{t('g20.wipe')}</Button>
+  </div>
+  <ConfirmDialog
+    open={askWipe}
+    title={t('dialog.wipe.title')}
+    body={t('dialog.wipe.body')}
+    actions={[
+      {
+        value: 'wipe',
+        label: t('dialog.wipe.wipe'),
+        kind: 'danger',
+        enabled: retention !== null && wipeWord === retention.confirm_word,
+      },
+    ]}
+    onchoose={wipe}
+  >
+    {#if retention}
+      {#if retention.backup_recommended}<p class="warn">{t('dialog.wipe.no_backup')}</p>{/if}
+      {#if retention.filed_cases}<p class="warn">
+          {t('dialog.wipe.filed_cases', { n: retention.filed_cases })}
+        </p>{/if}
+      <Field
+        id="wipe-word"
+        label={t('dialog.wipe.word', { word: retention.confirm_word })}
+        bind:value={wipeWord}
+      />
+    {/if}
+  </ConfirmDialog>
+  <ConfirmDialog
+    open={removeDev !== null}
+    title={t('dialog.remove_device.title')}
+    body={t('dialog.remove_device.body')}
+    actions={[{ value: 'remove', label: t('dialog.remove_device.remove'), kind: 'danger' }]}
+    onchoose={doRemoveDevice}
+  />
+</section>
+
+<style>
+  .setting {
+    margin-bottom: var(--sp-2);
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+  .qr {
+    width: 200px;
+    height: 200px;
+    background: #fff;
+  }
+  .warn {
+    color: var(--c-warn);
+  }
+  .danger-zone {
+    border: 2px solid var(--c-danger);
+  }
+</style>

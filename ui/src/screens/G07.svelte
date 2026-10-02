@@ -1,0 +1,217 @@
+<script lang="ts">
+  // G-07 ホーム（第10章 3.3・3.5）。最近の作品、途中の作業、進行中の事件、お知らせ、時刻証明の待ち、最後のバックアップ。
+  import { onMount } from 'svelte';
+  import { api } from '$lib/api';
+  import { store } from '$lib/store.svelte';
+  import { READ_ONLY_STATES, type ScreenId } from '$lib/router.svelte';
+  import { t } from '$lib/t.svelte';
+  import { formatAgo, formatDate } from '$lib/format';
+  import type { HomeSummary, SessionBrief, Stage } from '$lib/types';
+  import type { ScreenProps } from './index';
+  import Button from '$components/Button.svelte';
+  import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import Mascot from '$components/Mascot.svelte';
+  import Thumb from '$components/Thumb.svelte';
+  let { router }: ScreenProps = $props();
+  const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
+  let summary = $state<HomeSummary | null>(null);
+  let crashed = $state<SessionBrief[]>([]);
+  let deleting = $state<SessionBrief | null>(null);
+  let renaming = $state<SessionBrief | null>(null);
+  let newName = $state('');
+
+  const hour = new Date().getHours();
+  const mood = $derived(summary && !summary.last_exit_was_clean ? 'troubled' : hour < 5 ? 'sleep' : 'normal');
+
+  async function load() {
+    summary = await api.homeSummary();
+    store.notices = await api.notices().catch(() => []);
+    if (summary && !summary.last_exit_was_clean) crashed = await api.recoverAfterCrash();
+  }
+  onMount(load);
+
+  $effect(() => {
+    const d = store.dropped;
+    if (d && (d.screen === null || d.screen === 'G07') && d.paths.length) {
+      store.dropped = null;
+      router.go('G08', { paths: d.paths });
+    }
+  });
+
+  function stageScreen(s: Stage): ScreenId {
+    return s === 'photos' ? 'G08' : s === 'apply' ? 'G09' : s === 'rights' ? 'G10' : 'G11';
+  }
+  function resume(s: SessionBrief) {
+    router.go(stageScreen(s.stage), { session: s.id });
+  }
+  async function confirmDelete(v: string | null) {
+    if (v === 'delete' && deleting) {
+      await api.sessionDelete(deleting.id);
+      await load();
+    }
+    deleting = null;
+  }
+  async function rename() {
+    if (renaming && newName.trim()) {
+      await api.sessionRename(renaming.id, newName.trim());
+      await load();
+    }
+    renaming = null;
+  }
+  const empty = $derived(
+    summary !== null && summary.recent_works.length === 0 && summary.sessions_in_progress.length === 0,
+  );
+</script>
+
+<section aria-labelledby="g07-title">
+  <div class="top row">
+    <Mascot
+      {mood}
+      size={64}
+      line={t(`g07.mascot_${hour < 11 ? 'morning' : hour < 18 ? 'day' : 'evening'}`)}
+    />
+    <div class="grow"></div>
+    {#if summary}
+      <span class="note">{t('g07.pending_timestamps', { n: summary.pending_timestamps })}</span>
+      <span class="note"
+        >{summary.last_backup_at
+          ? t('g07.last_backup', { ago: formatAgo(store.lang, summary.last_backup_at) })
+          : t('g07.no_backup')}</span
+      >
+    {/if}
+  </div>
+  <h1 id="g07-title" class="visually-hidden">{t('g07.title')}</h1>
+  {#if summary && !summary.last_exit_was_clean}
+    <div class="card" role="status">
+      <p>{t('notice.unclean_exit.text')}</p>
+      {#each crashed as s (s.id)}
+        <Button onclick={() => resume(s)}>{t('g07.resume_named', { name: s.name })}</Button>
+      {/each}
+    </div>
+  {/if}
+  <div class="big row">
+    <Button variant="primary" disabled={readOnly} onclick={() => router.go('G08')}>{t('g07.export')}</Button>
+    <Button disabled={readOnly} onclick={() => router.go('G14')}>{t('g07.register')}</Button>
+    <Button disabled={readOnly} onclick={() => router.go('G25')}>{t('g07.make_signature')}</Button>
+  </div>
+  {#if empty}
+    <Mascot mood="happy" line={t('g07.empty')} />
+  {/if}
+  {#if summary}
+    <div class="grid">
+      <div class="card">
+        <h2>{t('g07.in_progress')}</h2>
+        {#if summary.sessions_in_progress.length === 0}<p class="note">{t('g07.none')}</p>{/if}
+        <ul>
+          {#each summary.sessions_in_progress as s (s.id)}
+            <li class="row">
+              <span class="grow"
+                >{s.name}
+                <span class="note"
+                  >・{t(`stage.${s.stage}`)}・{formatDate(store.lang, s.updated_at)}・{t('g07.photos', {
+                    n: s.photos,
+                  })}</span
+                ></span
+              >
+              <Button variant="primary" disabled={readOnly} onclick={() => resume(s)}
+                >{t('g07.resume')}</Button
+              >
+              <Button
+                onclick={() => {
+                  renaming = s;
+                  newName = s.name;
+                }}>{t('common.rename')}</Button
+              >
+              <Button variant="danger" disabled={readOnly} onclick={() => (deleting = s)}
+                >{t('common.delete')}</Button
+              >
+            </li>
+          {/each}
+        </ul>
+      </div>
+      <div class="card">
+        <h2>{t('g07.recent_works')}</h2>
+        {#if summary.recent_works.length === 0}<p class="note">{t('g07.none')}</p>{/if}
+        <div class="row">
+          {#each summary.recent_works.slice(0, 10) as w, i (i)}
+            <button class="thumb" onclick={() => router.go('G12', { work: w.id })}>
+              <Thumb path={(w.thumbnail as string) ?? null} alt={String(w.work_id ?? w.id ?? '')} size={96} />
+              <span class="note">{String(w.work_id ?? '')}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+      <div class="card">
+        <h2>{t('g07.cases')}</h2>
+        {#if summary.cases.length === 0}<p class="note">{t('g07.none')}</p>{/if}
+        <ul>
+          {#each summary.cases as d (d.host)}
+            <li>
+              <button class="link" onclick={() => router.go('G15', { host: d.host })}>{d.host}</button>
+              <span class="note"
+                >{t('g07.case_count', { n: d.count })}{d.priority ? ` ・${t('status.priority')}` : ''}</span
+              >
+            </li>
+          {/each}
+        </ul>
+        <h2>{t('g07.notices')}</h2>
+        <Button onclick={() => router.go('G21')}>{t('g07.unread', { n: summary.unread_notices })}</Button>
+      </div>
+    </div>
+  {/if}
+  <ConfirmDialog
+    open={deleting !== null}
+    title={t('dialog.delete_session.title')}
+    body={t('dialog.delete_session.body')}
+    actions={[{ value: 'delete', label: t('dialog.delete_session.delete'), kind: 'danger' }]}
+    onchoose={confirmDelete}
+  />
+  <ConfirmDialog
+    open={renaming !== null}
+    title={t('g07.rename_title')}
+    actions={[{ value: 'ok', label: t('common.save') }]}
+    onchoose={(v) => (v === 'ok' ? rename() : (renaming = null))}
+  >
+    <label>{t('g07.rename_label')} <input bind:value={newName} /></label>
+  </ConfirmDialog>
+</section>
+
+<style>
+  .big :global(button) {
+    min-height: 64px;
+    font-size: var(--fs-h2);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: var(--sp-4);
+    margin-top: var(--sp-4);
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  li {
+    min-height: var(--target);
+  }
+  .thumb {
+    background: none;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+  }
+  .link {
+    background: none;
+    border: 0;
+    color: var(--c-accent);
+    text-decoration: underline;
+    font: inherit;
+    cursor: pointer;
+    min-height: var(--target);
+  }
+</style>

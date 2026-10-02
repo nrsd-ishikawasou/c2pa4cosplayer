@@ -1,0 +1,37 @@
+{
+  "name": "c2pa4cosplayer-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "画面（P-3。第10章）。表示と入力だけ。処理は app-client（Tauri の命令）。",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/copy-fonts.mjs && vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.1",
+    "intl-messageformat": "12.1.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@types/node": "22.19.7",
+    "eslint": "10.11.0",
+    "eslint-plugin-svelte": "3.23.0",
+    "globals": "^17.13.0",
+    "jsdom": "30.1.1",
+    "prettier": "3.9.9",
+    "prettier-plugin-svelte": "4.1.1",
+    "svelte": "5.57.1",
+    "svelte-check": "4.7.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.71.0",
+    "vite": "8.3.2",
+    "vitest": "5.0.3"
+  }
+}

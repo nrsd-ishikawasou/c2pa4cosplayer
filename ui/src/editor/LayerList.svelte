@@ -1,0 +1,249 @@
+<script lang="ts">
+  // まとまりと層の一覧（第4章 4.2・4.3、第10章 G-25 左）。上ほど手前。並べ替えはポインターのイベント（DD-10-5）。
+  import { t } from '$lib/t.svelte';
+  import type { Block, Layer } from '$lib/types';
+  import Button from '$components/Button.svelte';
+  import Icon from '$components/Icon.svelte';
+  let {
+    blocks,
+    selectedBlock,
+    selectedLayer,
+    onselect,
+    onop,
+  }: {
+    blocks: Block[];
+    selectedBlock: string | null;
+    selectedLayer: string | null;
+    onselect: (block: string, layer: string | null) => void;
+    onop: (op: unknown) => Promise<void>;
+  } = $props();
+  let dragging: { block: string; layer: string } | null = null;
+  let over = $state<string | null>(null);
+
+  function startDrag(e: PointerEvent, b: Block, l: Layer) {
+    dragging = { block: b.id, layer: l.id };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function overLayer(l: Layer) {
+    if (dragging) over = l.id;
+  }
+  async function endDrag(b: Block) {
+    if (!dragging || !over || dragging.block !== b.id || over === dragging.layer) {
+      dragging = null;
+      over = null;
+      return;
+    }
+    const ids = b.layers.map((l) => l.id);
+    const from = ids.indexOf(dragging.layer);
+    const to = ids.indexOf(over);
+    ids.splice(from, 1);
+    ids.splice(to, 0, dragging.layer);
+    await onop({ kind: 'reorder_layers', block: b.id, order: ids });
+    dragging = null;
+    over = null;
+  }
+  async function moveKey(e: KeyboardEvent, b: Block, l: Layer) {
+    if (!(e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) return;
+    e.preventDefault();
+    const ids = b.layers.map((x) => x.id);
+    const i = ids.indexOf(l.id);
+    const j = e.key === 'ArrowUp' ? i - 1 : i + 1;
+    if (j < 0 || j >= ids.length) return;
+    ids.splice(i, 1);
+    ids.splice(j, 0, l.id);
+    await onop({ kind: 'reorder_layers', block: b.id, order: ids });
+  }
+</script>
+
+<div class="layers">
+  <div class="row">
+    <h2 class="grow">{t('g25.blocks')}</h2>
+    <Button
+      ariaLabel={t('g25.add_block')}
+      disabled={blocks.length >= 4}
+      onclick={() =>
+        onop({
+          kind: 'add_block',
+          block: {
+            id: crypto.randomUUID(),
+            name: t('g25.new_block', { n: blocks.length + 1 }),
+            anchor: 'bottom-right',
+            inset: [0.03, 0.03],
+            rotation: 0,
+            auto_place: true,
+            placement: 'single',
+            layers: [],
+            scale: 1,
+          },
+        })}><Icon name="plus" /></Button
+    >
+  </div>
+  <p class="note">{t('g25.layer_order_help')}</p>
+  {#each blocks as b (b.id)}
+    <div class="block" class:sel={selectedBlock === b.id}>
+      <button
+        class="bname"
+        onclick={() => onselect(b.id, null)}
+        aria-pressed={selectedBlock === b.id && selectedLayer === null}
+        >{b.name}
+        <span class="note"
+          >{t(`anchor.${b.anchor}`)}{b.auto_place ? '' : ` ・ ${t('g25.fixed_position')}`}</span
+        ></button
+      >
+      <ul role="list">
+        {#each b.layers as l (l.id)}
+          <li
+            class:over={over === l.id}
+            class:sel={selectedLayer === l.id}
+            onpointerover={() => overLayer(l)}
+          >
+            <button
+              class="grip"
+              aria-label={t('g25.reorder', { name: l.name })}
+              onpointerdown={(e) => startDrag(e, b, l)}
+              onpointerup={() => endDrag(b)}
+              onkeydown={(e) => moveKey(e, b, l)}>⋮⋮</button
+            >
+            <button class="lname" onclick={() => onselect(b.id, l.id)} aria-pressed={selectedLayer === l.id}>
+              <Icon name={l.kind === 'text' ? 'pencil' : 'works'} />
+              {l.name}
+            </button>
+            <button
+              class="tog"
+              aria-label={l.visible ? t('g25.hide') : t('g25.show')}
+              aria-pressed={l.visible}
+              onclick={() =>
+                onop({ kind: 'set_layer_visible', block: b.id, layer: l.id, visible: !l.visible })}
+              ><Icon name={l.visible ? 'eye' : 'eyeoff'} /></button
+            >
+            <button
+              class="tog"
+              aria-label={l.locked ? t('g25.unlock') : t('g25.lock')}
+              aria-pressed={l.locked}
+              onclick={() => onop({ kind: 'set_layer_locked', block: b.id, layer: l.id, locked: !l.locked })}
+              ><Icon name="lock" /></button
+            >
+            <input
+              class="opacity"
+              type="range"
+              min="0"
+              max="100"
+              value={Math.round(l.opacity * 100)}
+              aria-label={t('g25.opacity')}
+              onchange={(e) =>
+                onop({
+                  kind: 'set_layer_opacity',
+                  block: b.id,
+                  layer: l.id,
+                  opacity: Number((e.currentTarget as HTMLInputElement).value) / 100,
+                })}
+            />
+          </li>
+        {/each}
+      </ul>
+      <div class="row">
+        <Button
+          onclick={() =>
+            onop({
+              kind: 'add_layer',
+              block: b.id,
+              layer: {
+                id: crypto.randomUUID(),
+                name: t('g25.new_text'),
+                visible: true,
+                locked: false,
+                opacity: 1,
+                offset: [0, 0],
+                rotation: 0,
+                kind: 'text',
+                content: '{handle}',
+                style: null,
+                date_format: 'iso',
+              },
+            })}>{t('g25.add_text')}</Button
+        >
+        <Button onclick={() => onop({ kind: 'add_image_layer', block: b.id })}>{t('g25.add_image')}</Button>
+        {#if selectedLayer && b.layers.some((l) => l.id === selectedLayer)}
+          <Button onclick={() => onop({ kind: 'duplicate_layer', block: b.id, layer: selectedLayer })}
+            >{t('common.duplicate')}</Button
+          >
+          <Button
+            variant="danger"
+            onclick={() => onop({ kind: 'remove_layer', block: b.id, layer: selectedLayer })}
+            >{t('common.delete')}</Button
+          >
+        {/if}
+        <Button variant="danger" onclick={() => onop({ kind: 'remove_block', block: b.id })}
+          >{t('g25.remove_block')}</Button
+        >
+      </div>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .block {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    padding: var(--sp-2);
+    margin-bottom: var(--sp-2);
+  }
+  .block.sel {
+    border-color: var(--c-primary);
+  }
+  .bname,
+  .lname {
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-height: var(--target);
+    flex: 1;
+  }
+  .bname {
+    font-weight: 700;
+    width: 100%;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    min-height: var(--target);
+  }
+  li.sel {
+    background: var(--c-bg);
+  }
+  li.over {
+    outline: 2px dashed var(--c-accent);
+  }
+  .grip {
+    cursor: grab;
+    background: none;
+    border: 0;
+    color: var(--c-muted);
+    min-width: 32px;
+    min-height: var(--target);
+    touch-action: none;
+  }
+  .tog {
+    background: none;
+    border: 0;
+    color: inherit;
+    min-width: var(--target);
+    min-height: var(--target);
+    cursor: pointer;
+  }
+  .tog[aria-pressed='false'] {
+    color: var(--c-muted);
+  }
+  .opacity {
+    width: 64px;
+  }
+</style>

@@ -81,12 +81,12 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |bg|#FFF7FA|—|#1E1820|—|Ground|
 |surface|#FFFFFF|—|#2A222D|—|Cards, input fields|
 |text|#3B2B3A|12.5|#F7EAF2|14.9|Body text|
-|muted|#6E5A6B|6.0|#CDB9C8|9.4|Supplementary|
+|muted|#614F5E|7.2|#CDB9C8|9.4|Supplementary|
 |primary|#932C5B|7.2|#FF8CC0|8.1|Primary buttons, selection|
 |on-primary|#FFFFFF|7.6 (against primary)|#2A0E1C|8.3 (against primary)|Text on primary buttons|
 |accent|#3B5393|7.0|#9FB4F2|8.5|Links, information|
-|success|#23724F|5.6|#7ED3A8|9.8|Match, completion|
-|warn|#8A5A00|5.6|#F2C265|10.5|Caution|
+|success|#1D6042|7.1|#7ED3A8|9.8|Match, completion|
+|warn|#754C00|7.2|#F2C265|10.5|Caution|
 |danger|#A2221B|7.2|#FF8A80|7.6|Failure, irreversible operations|
 |border|#9C7E95|3.4|#8C7389|4.1|Boundaries of input fields and components (3:1 or more)|
 |on-danger|#FFFFFF|7.6 (against danger)|#2A0E1C|7.8 (against danger)|Text on buttons for dangerous operations|
@@ -95,7 +95,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |work-focus|A 2-pixel #FFFFFF frame with a 1-pixel #000000 frame outside it|7.0 (against work-bg; the inner white)|Same|11.4 (against work-bg; the inner white)|Focus frame on working screens. On bright photos the outer black is visible|
 
 - On the ground of working screens (work-bg), a focus frame in light mode's accent (#3B5393) has insufficient contrast (1.3 against light mode's work-bg #595959; dark mode's accent #9FB4F2 is sufficient at 5.6 against work-bg #3A3A3A, but both are aligned to work-focus so that the frame does not change between modes), so work-focus is used. All ratios were computed with the WCAG formula.
-- Text colors are 7:1 or more (WCAG 2.2 1.4.6). On 2026-10-01, primary, accent, danger, and work-bg were recomputed with the WCAG formula, and all text colors in light mode became 7:1 or more (values as in the table). border (3.4, 4.1) is not text, so the 3:1 criterion (1.4.11) suffices.
+- Text colors are 7:1 or more (WCAG 2.2 1.4.6). On 2026-10-01, primary, accent, danger, and work-bg were recomputed with the WCAG formula, and all text colors in light mode became 7:1 or more (values as in the table).On 2026-10-04 the implementation's test (the WCAG formula) showed that muted, success and warn in the light display were 6.0, 5.6 and 5.6 and did not reach 7:1, so they were darkened keeping the hue (#614F5E, #1D6042, #754C00; the values in the table). border (3.4, 4.1) is not text, so the 3:1 criterion (1.4.11) suffices.
 - Meaning is not conveyed by color alone: matching levels (Chapter 6, 4.1 “How the match level is shown”), case status, and success/failure are shown with marks of different shapes per level and text, in addition to color (the shapes of the marks are decided by the Lead Developer, and their meanings are written in a legend on screen).
 
 ### 2.4 Judgment
