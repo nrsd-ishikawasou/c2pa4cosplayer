@@ -659,3 +659,39 @@ entries:
     effect: なし
     message_key: err.REF-012
     test: core_rights::tests::build_fails_when_text_missing
+  - number: INP-015
+    kind: normal
+    category: INP
+    condition: まとまりが4、層の合計が20、文字の層の文字数が500を超える操作、または無い層・まとまりへの操作
+    detection: 編集の操作を当てる前に数える
+    handling: 操作を受け付けない（第4章 4.4）
+    effect: なし
+    message_key: err.INP-015
+    test: core_work::tests::template_ops_and_limits
+  - number: INP-016
+    kind: normal
+    category: INP
+    condition: テンプレートの受け渡しのファイルの中身が決まった名前（template.json、assets/<SHA-256>）・形でない、または素材のハッシュが名前と合わない
+    detection: ZIP の項目の名前と JSON Schema、SHA-256 の再計算
+    handling: 取り込まずに理由を示す（第4章 8.3、16）
+    effect: なし
+    message_key: err.INP-016
+    test: core_work::tests::templates_export_import_results
+  - number: STO-014
+    kind: normal
+    category: STO
+    condition: 作業のファイル（work.json）が JSON として読めない、または形式に合わない
+    detection: 開く時の読み取りと JSON Schema
+    handling: 知らせて、新しい控えから順に開ける版で開く（第4章 11.4）。控えも無ければ開けない
+    effect: なし（壊れたファイルは残す）
+    message_key: err.STO-014
+    test: core_work::tests::session_opens_kept_version_when_broken
+  - number: STO-015
+    kind: normal
+    category: STO
+    condition: 作業の写真が記録の場所に無い、差し替え先が読めない、またはフォルダーの中に同じ SHA-256 の写真が無い
+    detection: 作業を開く時と差し替えの時の読み取りと SHA-256
+    handling: 場所を選び直してもらう（第4章 11.6）
+    effect: なし
+    message_key: err.STO-015
+    test: core_work::tests::session_relink_and_remove

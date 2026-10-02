@@ -80,12 +80,17 @@ classDiagram
     +delete(id)
     +reorder(ids)
     +bundled_templates() [Template]
-    +export_tpl(id) Path
+    +load(id) Template
+    +save(template)  %% raises the version by one and removes the draft (Chapter 4, 8.2)
+    +export_tpl(id, out_dir) Path
     +import_tpl(path) ImportTplResult
     +draft_autosave(template)
+    +draft(id) Option~Template~
+    +drafts() [Template]  %% unconfirmed drafts (Chapter 4, 11.5)
+    +add_asset(path) Hash  %% copies an image-layer asset into assets/ (Chapter 4, 5)
     +set_sample_photo(id, kind, path)
     +save_from_session(session) Template
-    +assets_gc_candidates() [Hash]  %% assets referenced by no template or work session (Chapter 1, 8.4)
+    +assets_gc_candidates(session_refs: [Hash]) [Hash]  %% assets referenced by no template or work session (Chapter 1, 8.4); the sessions' references come from Sessions::referenced_assets
   }
   class Session {
     +Uuid id
@@ -97,8 +102,11 @@ classDiagram
     +bool id_in_filename
     +Option~PermittedScope~ rights
     +Option~Party~ coholder
-    +RefPin ref_pin
+    +Option~Uuid~ grant
+    +RefPin reference  %% the version and the text files' (path, SHA-256)
     +InsertContext inserts
+    +u32 save_seq  %% save sequence (the name of the kept version)
+    +u32 photo_count
   }
   class Photo {
     +u32 index
@@ -120,19 +128,20 @@ classDiagram
   }
   class InsertContext {
     +String handle
-    +Role role
-    +[Url] accounts
+    +Role role  %% cosplayer | photographer | authorized (this block's enumeration)
+    +[String] accounts
     +Option~Party~ grantor
     +Option~Uuid~ grant_id
     +Option~Party~ coholder
     +Option~Role~ coholder_role
     +Option~String~ shoot
-    +Date export_date
+    +String export_date  %% YYYY-MM-DD
     +Option~String~ license_short
-    +WorkId work_id  %% the sample 00000-00000-000 or the real one
+    +String work_id  %% the sample 00000-00000-000 or the real one (display form)
   }
   class Sessions {
-    +create(photos: [Path], template, purpose, ctx: InsertContext) Session
+    +create(name, photos: [Path], template, presets: [ExportPreset], id_in_filename, ctx: InsertContext) Session  %% probes the photos; unreadable ones become Unreadable
+    +probe_photo(index, path) Photo
     +open(id) Session
     +save(session)  %% keeps the previous version in versions/ and deletes old ones beyond five (Chapter 4, 11.4)
     +autosave(session)  %% 2 seconds after operations stop, when leaving the screen, when closing
@@ -144,7 +153,10 @@ classDiagram
     +remove_photo(session, photo)
     +set_insert_context(session, ctx)
     +pin_reference(session, bundle: RefBundle)
-    +precheck(session) [Issue]  %% needs fixing, missing glyphs, hard to read, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 14.5 and 16)
+    +snapshot(id) SessionSnapshot  %% the index for the list; regenerated if absent
+    +lock(id) SessionLock  %% STO-009 when not available (opened read-only)
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% needs fixing, unreadable, reposition, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 14.5 and 16)
+    +referenced_assets() [Hash]
   }
   class HistoryTarget {
     <<enumeration>>
@@ -152,25 +164,41 @@ classDiagram
     Template  %% the template editing state is separate per template
   }
   class History {
-    +undo(target: HistoryTarget)
-    +redo(target)
-    +list(target) [Step]  %% newest first, with a description
-    +goto(target, step)
-    +coalesce(op) %% Chapter 4, 10.2: a drag at mouse release, arrow keys and typing at 1 second, a batch is one step for the whole operation
+    +new(limit) History  %% setting edit.undo_steps (50 to 1,000)
+    +open(target: HistoryTarget, log: Path)  %% reads history.log; rewritten when over twice the limit
+    +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% the diff becomes one step; steps after an undo are discarded
+    +undo(target, doc: Json) Option~Step~
+    +redo(target, doc: Json) Option~Step~
+    +list(target) [(Step, bool)]  %% newest first, with a description and whether it is in effect
+    +goto(target, seq, doc: Json) bool
+    +position(target) (usize, usize)
+    %% coalesce: Chapter 4, 10.2. Consecutive steps with the same coalesce_key (move:<block>, text:<layer>, ...) within 1 second fold into the previous step; a batch is one step
   }
   class Editor {
-    +apply_edit(session, photo, op: EditOp)  %% afterwards updates PhotoStatus from the Layouter's issues (Chapter 4, 12.2)
-    +apply_bulk(session, photos, op: BulkOp)
-    +auto_place(session, photos)
-    +preview(session, photo, viewport) PreviewFrame
+    +apply_edit(ctx: RenderCtx, session, target: Target, op: EditOp, history, htarget, background: Option~Pixels8~)  %% afterwards updates PhotoStatus from the Layouter's issues (Chapter 4, 12.2); one history step
+    +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
+    +auto_place(ctx, session, photos, saliency: SaliencyModel, placer: Placer)
+    +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
+  }
+  class RenderCtx {
+    +Fonts fonts
+    +Shaper shaper
+    +ContrastRule contrast
+    +Lang lang
+    +Path assets_dir
+  }
+  class Target {
+    <<enumeration>>
+    Template  %% the session's copy (or the template in “edit the template”)
+    Photo(index)  %% per-photo adjustments
   }
   class SaliencyModel {
     <<trait>>
-    +saliency(image: Image) ProbMap  %% 320x320 (LANCZOS without keeping the aspect ratio), normalized with mean (0.485,0.456,0.406) and std (0.229,0.224,0.225), u2netp. The map is restored to the photo's aspect ratio
+    +saliency(image: Image) ProbMap  %% 320x320 (LANCZOS without keeping the aspect ratio), normalized with mean (0.485,0.456,0.406) and std (0.229,0.224,0.225), u2netp (rembg's ONNX; input input.1; the first output min-max scaled to 0..1). The map stays 320x320 and photo coordinates are stretched when reading it
   }
   class Placer {
     <<trait>>
-    +place(blocks, prob_map, photo: Size) [Anchor]  %% exhaustive over the candidates
+    +place(blocks: [(w, h, vertical, anchor)], prob_map, photo: Size) [Candidate]  %% exhaustive over the candidates (9 points plus 4 vertical positions); ties go to the candidate nearest the original anchor's factors
   }
   class TemplateSnapshot {
     +[Block] blocks  %% the work session's copy with photo.overrides and extra_layers applied, in the form needed for composition (the type is owned by core-render; passed to its Layouter)
@@ -180,18 +208,27 @@ classDiagram
     +Map~String,Option~String~~ values  %% insertion values such as {handle}. Made from InsertContext and Photo (shot_date). A missing value is None (that line is not drawn)
   }
   class Exporting {
-    +export_plan(session) [ExportItem]
+    +export_plan(session, exists: fn(WorkId) bool) [ExportItem]  %% assigns identification numbers to the photos not yet exported per preset; exists is the WorkIndex (regenerated on a clash)
     +presets() [ExportPreset]
     +mark_exported(session, photo, preset, work_id, output_hash)
     +exported(session) [ExportRecord]
-    +parallelism(photo_sizes) u32
-    +render_export(session, photo, target: Size, ctx: InsertContext) [(RgbaImage, Pos)]
+    +parallelism(photo_sizes: [(w, h, bytes_per_px)], free_memory: Option~u64~) u32  %% /proc/meminfo (Linux) when absent
+    +render_export(ctx: RenderCtx, session, photo, preset, target: Size, ictx: InsertContext, background: Option~Pixels8~) [(RgbaImage, Pos)]
+  }
+  class ExportItem {
+    +u32 photo
+    +PresetId preset
+    +WorkId work_id
+    +Option~WorkId~ duplicate_of  %% the second and later copies of the same SHA-256 (Chapter 3, 9)
+    +Option~Size~ target
+    +String out_stem  %% for SNS, <original name>_<13 characters>
   }
   class Merge {
-    +merge_remote(templates, sessions) MergeReport
+    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted, kept, both
   }
   class PreviewFrame {
-    +Option~Path~ photo_preview  %% the reduced preview (first time only; beyond the magnification, a full-size crop of the visible area)
+    +Option~Path~ photo_preview  %% the reduced preview (first time only)
+    +Option~RgbaImage~ region  %% beyond the magnification, a full-size crop of the visible area
     +[(BlockId, RgbaImage, Rect)] blocks  %% a transparent image and frame per block (binary as is via tauri::ipc::Response)
     +[Issue] issues
   }
@@ -251,13 +288,15 @@ classDiagram
 |Record|Form|Fields|Origin|
 |---|---|---|---|
 |`templates/<number>/template.json` (`nrsd.template/2`)|JSON|The table in Chapter 4, 15.1 (`Template`, `Block`, `Layer`). The enumerated values are also 15.1|Chapter 4, 15.1|
-|`templates/<number>/local.json` (`nrsd.template_local/1`)|JSON|`sample_photos{kind → path}`. Not put into the handover file|Chapter 4, 8 and 9.2|
+|`templates/<number>/local.json` (`nrsd.template_local/1`)|JSON|`sample_photos{kind → path}`, `last_used_at`, `order` (the reordered position). Not put into the handover file|Chapter 4, 8 and 9.2|
 |`templates/<number>/draft.json`|JSON|The draft before confirmation (the same form)|Chapter 4, 8.2|
 |`sessions/<number>/work.json` (the header of `nrsd.session/1`)|JSON|The fields of Chapter 4, 15.2 except `photos` and `history`|Chapter 4, 11.3 and 15.2|
 |`sessions/<number>/photos/<number>.json` (`nrsd.session_photo/1`)|JSON|The fields of `Photo`|Chapter 4, 11.3|
-|`sessions/<number>/history.log`|JSON Lines (one step per line; RFC 6902)|`patch_forward`, `patch_back`, `at`, `label`|Chapter 4, 10.3 and 11.3|
+|`sessions/<number>/history.log`|JSON Lines (one step per line; RFC 6902)|`seq`, `at`, `label`, `forward`, `back`, `coalesce_key`|Chapter 4, 10.3 and 11.3|
 |`sessions/<number>/snapshot.json` (`nrsd.session_snapshot/1`)|JSON|Index for the list (can be regenerated)|Chapter 4, 11.3|
-|`sessions/<number>/versions/`, `lock`|Copies, the OS lock|Chapter 4, 11.4 and 11.7|Chapter 4, 11.8|
-|`assets/<SHA-256>`|Image and font files|Assets brought in|Chapter 4, 5 and 6.4|
+|`sessions/<number>/versions/<save sequence>.json`, `lock`|Copies (work.json), the OS lock|Chapter 4, 11.4 and 11.7|Chapter 4, 11.8|
+|`sessions/<number>/reference/texts/`|Copies|The pinned text files (Chapter 5, 4)|Chapter 4, 11.8|
+|`templates/<number>/versions/<version>.json`|Copies|The older side kept on reconciliation|Chapter 4, 8.2|
+|`assets/<SHA-256 hex>` (no extension)|Image and font files|Assets brought in|Chapter 4, 5 and 6.4|
 |`.nrsdtpl` (handover)|ZIP|`template.json` and the images of image layers. Limits are Chapter 4, 8.3|Chapter 4, 8.3|
 - Thumbnails are made by core-image in `thumbs/`; this block passes the location (Chapter 4, 11.8).

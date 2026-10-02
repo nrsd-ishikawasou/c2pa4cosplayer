@@ -1,0 +1,346 @@
+//! 記録の形（第4章 15.1・15.2。段1設計 1・5）。`Block`・`Layer`・書式は core-render の型。
+
+use std::collections::BTreeMap;
+
+use core_common::ids::WorkId;
+use core_render::snapshot::{Block, Layer};
+use core_render::style::{Anchor, Color, ColorSpec};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::presets::{ExportPreset, PresetId};
+
+pub const SCHEMA_TEMPLATE: &str = "nrsd.template/2";
+pub const SCHEMA_TEMPLATE_LOCAL: &str = "nrsd.template_local/1";
+pub const SCHEMA_SESSION: &str = "nrsd.session/1";
+pub const SCHEMA_SESSION_PHOTO: &str = "nrsd.session_photo/1";
+pub const SCHEMA_SESSION_SNAPSHOT: &str = "nrsd.session_snapshot/1";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AssetKind {
+    Image,
+    Font,
+}
+
+/// 素材の参照（画像の層の画像、持ち込みのフォント）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssetRef {
+    pub sha256: String,
+    pub kind: AssetKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Template {
+    pub schema: String,
+    pub id: Uuid,
+    pub name: String,
+    pub version: u32,
+    pub created_at: String,
+    pub updated_at: String,
+    pub delivery_too: bool,
+    pub blocks: Vec<Block>,
+    #[serde(default)]
+    pub assets: Vec<AssetRef>,
+}
+
+impl Template {
+    /// 画像の層が参照する素材の SHA-256（重複なし）。
+    pub fn referenced_assets(&self) -> Vec<String> {
+        let mut v: Vec<String> = self
+            .blocks
+            .iter()
+            .flat_map(|b| b.layers.iter())
+            .filter_map(|l| match &l.kind {
+                core_render::snapshot::LayerKind::Image(i) => Some(i.asset.clone()),
+                _ => None,
+            })
+            .collect();
+        v.extend(self.assets.iter().map(|a| a.sha256.clone()));
+        v.sort();
+        v.dedup();
+        v
+    }
+}
+
+/// 端末ごとの設定（受け渡しのファイルに入れない。第4章 9.2）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TemplateLocal {
+    #[serde(default = "local_schema")]
+    pub schema: String,
+    /// `kind`（bright・dark・portrait・landscape）→ 見本の写真の場所。
+    #[serde(default)]
+    pub sample_photos: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_at: Option<String>,
+    /// 並べ替えた順（無ければ最近使った順）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
+}
+
+fn local_schema() -> String {
+    SCHEMA_TEMPLATE_LOCAL.to_string()
+}
+
+impl Default for TemplateLocal {
+    fn default() -> Self {
+        TemplateLocal {
+            schema: local_schema(),
+            sample_photos: BTreeMap::new(),
+            last_used_at: None,
+            order: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Role {
+    Cosplayer,
+    Photographer,
+    Authorized,
+}
+
+impl Role {
+    pub fn key(self) -> &'static str {
+        match self {
+            Role::Cosplayer => "cosplayer",
+            Role::Photographer => "photographer",
+            Role::Authorized => "authorized",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Party {
+    pub handle: String,
+    pub notice_code: String,
+}
+
+/// 差し込みの値の元（第4章 3.1）。呼ぶ側が集める。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InsertContext {
+    pub handle: String,
+    pub role: Role,
+    #[serde(default)]
+    pub accounts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grantor: Option<Party>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coholder: Option<Party>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coholder_role: Option<Role>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shoot: Option<String>,
+    /// 書き出した日（`YYYY-MM-DD`）。
+    pub export_date: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_short: Option<String>,
+    /// 見本 `00000-00000-000` または実際の番号（表示の形）。
+    pub work_id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stage {
+    Photos,
+    Apply,
+    Rights,
+    Export,
+    Exported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhotoStatus {
+    Auto,
+    Edited,
+    NeedsFix,
+    Reposition,
+    Unreadable,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BlockOverride {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inset: Option<(f32, f32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LayerOverride {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<ColorSpec>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Overrides {
+    #[serde(default)]
+    pub blocks: BTreeMap<String, BlockOverride>,
+    #[serde(default)]
+    pub layers: BTreeMap<String, LayerOverride>,
+    /// その写真だけの層（まとまりの id → 層）。
+    #[serde(default)]
+    pub extra_layers: Vec<ExtraLayer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExtraLayer {
+    pub block: String,
+    pub layer: Layer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExportRecord {
+    pub preset: PresetId,
+    pub work_id: String,
+    pub output_sha256: String,
+    pub at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Photo {
+    #[serde(default = "photo_schema")]
+    pub schema: String,
+    pub index: u32,
+    pub path: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub mtime: String,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at: Option<String>,
+    pub status: PhotoStatus,
+    #[serde(default)]
+    pub overrides: Overrides,
+    #[serde(default)]
+    pub exports: Vec<ExportRecord>,
+}
+
+fn photo_schema() -> String {
+    SCHEMA_SESSION_PHOTO.to_string()
+}
+
+impl Photo {
+    pub fn exported(&self, preset: &PresetId) -> bool {
+        self.exports.iter().any(|e| &e.preset == preset)
+    }
+}
+
+/// 作業が持つテンプレートの写し（第4章 8.2、15.2）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TemplateCopy {
+    pub source_id: Uuid,
+    pub source_version: u32,
+    pub template: Template,
+}
+
+/// 固定した参照情報（第4章 11.2、第5章 4）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefPin {
+    pub version: u32,
+    /// 文言のファイル（path、SHA-256）。
+    #[serde(default)]
+    pub files: Vec<(String, String)>,
+}
+
+/// `work.json`（ヘッダ。`photos`・`history` は別のファイル）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Session {
+    pub schema: String,
+    pub id: Uuid,
+    pub name: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub stage: Stage,
+    /// 保存の連番（版の控えの名前。段1設計 7）。
+    #[serde(default)]
+    pub save_seq: u32,
+    pub template: TemplateCopy,
+    #[serde(default)]
+    pub export_presets: Vec<ExportPreset>,
+    pub id_in_filename: bool,
+    /// 許可範囲の選択（第5章。core-rights の型）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rights: Option<core_rights::PermittedScope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coholder: Option<Party>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant: Option<Uuid>,
+    #[serde(default)]
+    pub reference: RefPin,
+    pub inserts: InsertContext,
+    /// 写真の数（`photos/` の索引。写真そのものは別のファイル）。
+    #[serde(default)]
+    pub photo_count: u32,
+    #[serde(skip)]
+    pub photos: Vec<Photo>,
+}
+
+/// `snapshot.json`：一覧の索引（作り直せる）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SessionSnapshot {
+    #[serde(default = "snapshot_schema")]
+    pub schema: String,
+    pub photos: Vec<SnapshotRow>,
+}
+
+fn snapshot_schema() -> String {
+    SCHEMA_SESSION_SNAPSHOT.to_string()
+}
+
+impl Default for SessionSnapshot {
+    fn default() -> Self {
+        SessionSnapshot {
+            schema: snapshot_schema(),
+            photos: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotRow {
+    pub index: u32,
+    pub name: String,
+    pub status: PhotoStatus,
+    pub exported: Vec<PresetId>,
+}
+
+impl SnapshotRow {
+    pub fn of(p: &Photo) -> SnapshotRow {
+        SnapshotRow {
+            index: p.index,
+            name: std::path::Path::new(&p.path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string(),
+            status: p.status,
+            exported: p.exports.iter().map(|e| e.preset.clone()).collect(),
+        }
+    }
+}
+
+/// 自動の色の値を持つ層の色（手直しの `color`）。
+pub fn color_spec(c: Option<Color>) -> ColorSpec {
+    match c {
+        Some(c) => ColorSpec::Fixed(c),
+        None => ColorSpec::Auto,
+    }
+}
+
+pub fn work_id_text(id: &WorkId) -> String {
+    id.display()
+}

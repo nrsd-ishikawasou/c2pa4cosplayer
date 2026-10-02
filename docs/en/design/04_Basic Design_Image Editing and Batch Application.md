@@ -239,7 +239,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
   5. On ties, choose the candidate closer to the anchor set in the template.
 
 - “Auto” text color and the readability check follow 3.2 “Formatting”.
-- Components: u2netp (Apache-2.0, about 4.6 MB) is converted to ONNX and run with the ONNX runtime (ort) (ort in Chapter 11, 4.1 “Rust components”). There is no official ONNX distribution.
+- Components: u2netp (weights Apache-2.0, about 4.6 MB) is bundled as is from the ONNX conversion `u2netp.onnx` that rembg (MIT) distributes in its GitHub release `v0.0.0` (4,574,861 bytes; the SHA-256 is in `assets/manifest.json`) and run with the ONNX runtime (ort) (ort in Chapter 11, 4.1 “Rust components”). There is no official ONNX distribution and NRSD does not convert it (revised 2026-10-03).
 - [To be measured] Time for auto-placement of 500 photos. Criterion: within 1 minute on the PC of Chapter 1, 14.1 “Scale and performance targets”.
 - [To be measured] Hit rate on cosplay photos (full-body shots with much background, close-ups with little background). Criterion: in User trials, no adjustment needed on 70% or more of photos.
 

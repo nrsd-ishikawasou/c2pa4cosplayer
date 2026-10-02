@@ -22,6 +22,16 @@
       "license": "MIT"
     },
     {
+      "name": "u2netp",
+      "kind": "model",
+      "path": "models/u2netp.onnx",
+      "source": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+      "version": "rembg release v0.0.0 (fetched 2026-10-03; U-2-Net u2netp converted to ONNX by rembg, opset 11)",
+      "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+      "size": 4574861,
+      "license": "Apache-2.0 (U-2-Net weights); MIT (rembg conversion)"
+    },
+    {
       "name": "onnxruntime",
       "kind": "runtime",
       "target": "x86_64-unknown-linux-gnu",

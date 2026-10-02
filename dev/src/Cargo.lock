@@ -1148,6 +1148,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "core-work"
+version = "0.1.0"
+dependencies = [
+ "core-common",
+ "core-hash",
+ "core-image",
+ "core-mark",
+ "core-ref",
+ "core-render",
+ "core-rights",
+ "core-store",
+ "serde",
+ "serde_json",
+ "time",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

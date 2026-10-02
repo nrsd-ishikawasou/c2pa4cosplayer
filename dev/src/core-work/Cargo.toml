@@ -1,0 +1,25 @@
+[package]
+name = "core-work"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_work"
+
+# 第11章 7.1 の core-work の行。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-hash = { path = "../core-hash" }
+core-image = { path = "../core-image" }
+core-render = { path = "../core-render" }
+core-mark = { path = "../core-mark" }
+core-rights = { path = "../core-rights" }
+core-ref = { path = "../core-ref" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+tracing = "0.1"

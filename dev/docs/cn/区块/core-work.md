@@ -80,12 +80,17 @@ classDiagram
     +delete(id)
     +reorder(ids)
     +bundled_templates() [Template]
-    +export_tpl(id) Path
+    +load(id) Template
+    +save(template)  %% 版本加1并删除草稿（第4章 8.2）
+    +export_tpl(id, out_dir) Path
     +import_tpl(path) ImportTplResult
     +draft_autosave(template)
+    +draft(id) Option~Template~
+    +drafts() [Template]  %% 未确定的草稿（第4章 11.5）
+    +add_asset(path) Hash  %% 把图片图层的素材复制到assets/（第4章 5）
     +set_sample_photo(id, kind, path)
     +save_from_session(session) Template
-    +assets_gc_candidates() [Hash]  %% 任何模板・作业都不引用的素材（第1章 8.4）
+    +assets_gc_candidates(session_refs: [Hash]) [Hash]  %% 任何模板・作业都不引用的素材（第1章 8.4）。作业的引用来自Sessions::referenced_assets
   }
   class Session {
     +Uuid id
@@ -97,8 +102,11 @@ classDiagram
     +bool id_in_filename
     +Option~PermittedScope~ rights
     +Option~Party~ coholder
-    +RefPin ref_pin
+    +Option~Uuid~ grant
+    +RefPin reference  %% 版本与文字文件的（path、SHA-256）
     +InsertContext inserts
+    +u32 save_seq  %% 保存的连号（版本副本的名称）
+    +u32 photo_count
   }
   class Photo {
     +u32 index
@@ -120,19 +128,20 @@ classDiagram
   }
   class InsertContext {
     +String handle
-    +Role role
-    +[Url] accounts
+    +Role role  %% cosplayer | photographer | authorized（本区块的枚举）
+    +[String] accounts
     +Option~Party~ grantor
     +Option~Uuid~ grant_id
     +Option~Party~ coholder
     +Option~Role~ coholder_role
     +Option~String~ shoot
-    +Date export_date
+    +String export_date  %% YYYY-MM-DD
     +Option~String~ license_short
-    +WorkId work_id  %% 样本00000-00000-000或实际值
+    +String work_id  %% 样本00000-00000-000或实际值（显示形式）
   }
   class Sessions {
-    +create(photos: [Path], template, purpose, ctx: InsertContext) Session
+    +create(name, photos: [Path], template, presets: [ExportPreset], id_in_filename, ctx: InsertContext) Session  %% 探测照片，读不出的为Unreadable
+    +probe_photo(index, path) Photo
     +open(id) Session
     +save(session)  %% 把前一版本留在versions/，删除超过5个的旧版本（第4章 11.4）
     +autosave(session)  %% 操作停止2秒后、切换界面时、关闭时
@@ -144,7 +153,10 @@ classDiagram
     +remove_photo(session, photo)
     +set_insert_context(session, ctx)
     +pin_reference(session, bundle: RefBundle)
-    +precheck(session) [Issue]  %% 需修改・缺字・难以阅读・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 14.5、16）
+    +snapshot(id) SessionSnapshot  %% 一览的索引。没有则重新生成
+    +lock(id) SessionLock  %% 取不到则STO-009（只读打开）
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 需修改・读不出・重新确认位置・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 14.5、16）
+    +referenced_assets() [Hash]
   }
   class HistoryTarget {
     <<enumeration>>
@@ -152,25 +164,41 @@ classDiagram
     Template  %% 修改模板的状态按模板分别
   }
   class History {
-    +undo(target: HistoryTarget)
-    +redo(target)
-    +list(target) [Step]  %% 从新到旧，说明的文字
-    +goto(target, step)
-    +coalesce(op) %% 第4章 10.2：拖动在松开鼠标时，方向键・文字的输入为1秒，批量以整个操作为1步
+    +new(limit) History  %% 设置edit.undo_steps（50〜1,000）
+    +open(target: HistoryTarget, log: Path)  %% 读history.log。超过上限2倍则重写
+    +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% 差分作为1步。撤销之后的步被丢弃
+    +undo(target, doc: Json) Option~Step~
+    +redo(target, doc: Json) Option~Step~
+    +list(target) [(Step, bool)]  %% 从新到旧，说明的文字，是否生效
+    +goto(target, seq, doc: Json) bool
+    +position(target) (usize, usize)
+    %% coalesce：第4章 10.2。同一coalesce_key（move:<区块>、text:<图层>等）在1秒内连续则并入前一步。批量为1步
   }
   class Editor {
-    +apply_edit(session, photo, op: EditOp)  %% 之后以Layouter的issues更新PhotoStatus（第4章 12.2）
-    +apply_bulk(session, photos, op: BulkOp)
-    +auto_place(session, photos)
-    +preview(session, photo, viewport) PreviewFrame
+    +apply_edit(ctx: RenderCtx, session, target: Target, op: EditOp, history, htarget, background: Option~Pixels8~)  %% 之后以Layouter的issues更新PhotoStatus（第4章 12.2）。历史记1步
+    +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
+    +auto_place(ctx, session, photos, saliency: SaliencyModel, placer: Placer)
+    +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
+  }
+  class RenderCtx {
+    +Fonts fonts
+    +Shaper shaper
+    +ContrastRule contrast
+    +Lang lang
+    +Path assets_dir
+  }
+  class Target {
+    <<enumeration>>
+    Template  %% 作业的副本（或“修改模板”的模板）
+    Photo(index)  %% 照片的修改
   }
   class SaliencyModel {
     <<trait>>
-    +saliency(image: Image) ProbMap  %% 320×320（不保持纵横比的LANCZOS），以均值(0.485,0.456,0.406)・标准差(0.229,0.224,0.225)归一化，u2netp。把地图还原为照片的纵横比
+    +saliency(image: Image) ProbMap  %% 320×320（不保持纵横比的LANCZOS），以均值(0.485,0.456,0.406)・标准差(0.229,0.224,0.225)归一化，u2netp（rembg的ONNX。输入input.1，首个输出以最小・最大归一到0〜1）。地图保持320×320，读取时拉伸照片的坐标
   }
   class Placer {
     <<trait>>
-    +place(blocks, prob_map, photo: Size) [Anchor]  %% 候选的穷举
+    +place(blocks: [(w, h, vertical, anchor)], prob_map, photo: Size) [Candidate]  %% 候选（9点＋竖排4处）的穷举。同分取距原基准点系数最近者
   }
   class TemplateSnapshot {
     +[Block] blocks  %% 把photo.overrides与extra_layers套用到作业的副本上、组合所需的形式（类型由core-render持有。传给其Layouter）
@@ -180,18 +208,27 @@ classDiagram
     +Map~String,Option~String~~ values  %% {handle}等插入的值。由InsertContext与Photo（shot_date）生成。没有的值为None（不绘制该行）
   }
   class Exporting {
-    +export_plan(session) [ExportItem]
+    +export_plan(session, exists: fn(WorkId) bool) [ExportItem]  %% 按预设为未导出的照片分配识别编号。exists为WorkIndex（重复则重新生成）
     +presets() [ExportPreset]
     +mark_exported(session, photo, preset, work_id, output_hash)
     +exported(session) [ExportRecord]
-    +parallelism(photo_sizes) u32
-    +render_export(session, photo, target: Size, ctx: InsertContext) [(RgbaImage, Pos)]
+    +parallelism(photo_sizes: [(w, h, bytes_per_px)], free_memory: Option~u64~) u32  %% 没有则读/proc/meminfo（Linux）
+    +render_export(ctx: RenderCtx, session, photo, preset, target: Size, ictx: InsertContext, background: Option~Pixels8~) [(RgbaImage, Pos)]
+  }
+  class ExportItem {
+    +u32 photo
+    +PresetId preset
+    +WorkId work_id
+    +Option~WorkId~ duplicate_of  %% 同一SHA-256的第2张及以后（第3章 9）
+    +Option~Size~ target
+    +String out_stem  %% SNS用为<原名>_<13字符>
   }
   class Merge {
-    +merge_remote(templates, sessions) MergeReport
+    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both
   }
   class PreviewFrame {
-    +Option~Path~ photo_preview  %% 缩小的预览（仅首次。超过倍率时为可见范围的原尺寸裁切）
+    +Option~Path~ photo_preview  %% 缩小的预览（仅首次）
+    +Option~RgbaImage~ region  %% 超过倍率时为可见范围的原尺寸裁切
     +[(BlockId, RgbaImage, Rect)] blocks  %% 按组的透明图片与框（以tauri::ipc::Response保持二进制）
     +[Issue] issues
   }
@@ -251,13 +288,15 @@ classDiagram
 |记录|形式|栏|由来|
 |---|---|---|---|
 |`templates/<编号>/template.json`（`nrsd.template/2`）|JSON|第4章 15.1的表（`Template`・`Block`・`Layer`）。值的枚举也在15.1|第4章 15.1|
-|`templates/<编号>/local.json`（`nrsd.template_local/1`）|JSON|`sample_photos{kind → path}`。不放入交接的文件|第4章 8、9.2|
+|`templates/<编号>/local.json`（`nrsd.template_local/1`）|JSON|`sample_photos{kind → path}`、`last_used_at`、`order`（排序后的位置）。不放入交接的文件|第4章 8、9.2|
 |`templates/<编号>/draft.json`|JSON|确定前的草稿（同一形式）|第4章 8.2|
 |`sessions/<编号>/work.json`（`nrsd.session/1`的头部）|JSON|第4章 15.2中除`photos`・`history`以外的栏|第4章 11.3、15.2|
 |`sessions/<编号>/photos/<编号>.json`（`nrsd.session_photo/1`）|JSON|`Photo`的栏|第4章 11.3|
-|`sessions/<编号>/history.log`|JSON Lines（1步1行。RFC 6902）|`patch_forward`、`patch_back`、`at`、`label`|第4章 10.3、11.3|
+|`sessions/<编号>/history.log`|JSON Lines（1步1行。RFC 6902）|`seq`、`at`、`label`、`forward`、`back`、`coalesce_key`|第4章 10.3、11.3|
 |`sessions/<编号>/snapshot.json`（`nrsd.session_snapshot/1`）|JSON|一览的索引（可重新生成）|第4章 11.3|
-|`sessions/<编号>/versions/`、`lock`|副本、OS的锁|第4章 11.4、11.7|第4章 11.8|
-|`assets/<SHA-256>`|图片・字体的文件|自带的素材|第4章 5、6.4|
+|`sessions/<编号>/versions/<保存的连号>.json`、`lock`|副本（work.json）、OS的锁|第4章 11.4、11.7|第4章 11.8|
+|`sessions/<编号>/reference/texts/`|副本|固定的文字文件（第5章 4）|第4章 11.8|
+|`templates/<编号>/versions/<版本>.json`|副本|对齐时保留较旧的一方|第4章 8.2|
+|`assets/<SHA-256的16进制>`（无扩展名）|图片・字体的文件|自带的素材|第4章 5、6.4|
 |`.nrsdtpl`（交接）|ZIP|`template.json`与图片图层的图片。上限依第4章 8.3|第4章 8.3|
 - 缩小图像由core-image在`thumbs/`生成，本区块传入存放处（第4章 11.8）。

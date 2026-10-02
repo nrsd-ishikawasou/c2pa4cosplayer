@@ -102,7 +102,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |age|0.12.1|MIT OR Apache-2.0|Encrypting backup files (passphrase, scrypt), key storage on Linux without Secret Service|Chapter 8, 5 “Backup Files”, Chapter 2, 7.5 “Storage method per OS”|
 |zeroize|Latest stable|MIT OR Apache-2.0|Erasing keys from memory after use|Chapter 2, 7.6 “Handling during use”|
 |serde, serde_json|Latest stable|MIT OR Apache-2.0|Reading and writing records|Chapter 1, 8.3 “Formats and versions”|
-|json-patch|Latest stable|MIT OR Apache-2.0|Undo differences (RFC 6902)|Chapter 4, 10.3 “Contents of the history”|
+|json-patch (candidate; not adopted)|—|MIT OR Apache-2.0|Undo differences (RFC 6902) are an own implementation of only the three operations add, remove and replace (a patch that does not apply must return false without damaging the record, and three operations suffice; 2026-10-03)|Chapter 4, 10.3 “Contents of the history”|
 |uuid|Latest stable|MIT OR Apache-2.0|Numbers (UUID v7)|Chapter 1, 8.2 “Identifier scheme”|
 |reqwest (rustls)|Latest stable|MIT OR Apache-2.0|Communication. With the default features of 0.13, the TLS trust anchors come from rustls-platform-verifier and the proxy from system-proxy (WinHTTP, the macOS system settings, environment variables; checked in the crate source on 2026-10-02)|Chapter 1, 4.2 “Communication with the outside”|
 |hickory-proto (hickory-resolver only for reading the OS DNS settings)|Latest stable|MIT OR Apache-2.0|Name resolution (DNS queries; raw responses are kept as evidence). Requests and responses are built with hickory-proto (the resolver's `Lookup` does not carry the raw response; 2026-10-02)|Chapter 1, 4.2; Chapter 6, 5|
@@ -270,7 +270,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |core-mark|Embedding and reading watermarks, loading and sharing the ONNX runtime (only the model in use is loaded, managed under a memory limit; 2026-09-30, NRSD's requirement)|trustmark, ort (load-dynamic), image, sha2|
 |core-render|Fonts, text shaping (including vertical), drawing, shadow blur, placement, compositing, PDF/A generation|harfrust, skrifa, read-fonts, tiny-skia, krilla, unicode-bidi, unicode-segmentation|
 |core-rights|Permitted Scope, Enclosed Documents (TXT, ODRL), corrected versions, sample Notice texts, rights statement texts (Chapter 5)|serde_json, uuid, url|
-|core-work|Templates, work sessions, undo history, auto-placement (ONNX execution uses core-mark), export presets, rules for merging with backups and other devices|json-patch|
+|core-work|Templates, work sessions, undo history, auto-placement (ONNX execution uses core-mark), export presets, rules for merging with backups and other devices|serde_json, uuid, time (the RFC 6902 diff is own code)|
 |core-sign|Verification of existing C2PA signatures, creating C2PA manifests and C2PA signatures, timestamps (in-house RFC 3161) and ERS, the export flow, work data, read-back verification|c2pa, der, x509-cert, cms|
 |core-case|Registration, fetching evidence (fetching without running scripts), WARC and WACZ, matching, RDAP and DNS, case records, evidence packages (BagIt), procedural deadlines (VTODO), trash|warc, icann-rdap-client (interpreting RDAP responses only; communication is in core-net), trash|
 |core-guidance|Contact points, the standing of the complainant, filling in model texts, procedural deadlines, references to each country's law (Chapter 7)|—|

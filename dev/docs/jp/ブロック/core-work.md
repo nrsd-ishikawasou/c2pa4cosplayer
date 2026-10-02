@@ -80,12 +80,17 @@ classDiagram
     +delete(id)
     +reorder(ids)
     +bundled_templates() [Template]
-    +export_tpl(id) Path
+    +load(id) Template
+    +save(template)  %% 版を1つ上げ、下書きを消す（第4章 8.2）
+    +export_tpl(id, out_dir) Path
     +import_tpl(path) ImportTplResult
     +draft_autosave(template)
+    +draft(id) Option~Template~
+    +drafts() [Template]  %% 確定していない下書き（第4章 11.5）
+    +add_asset(path) Hash  %% 画像の層の素材を assets/ に写す（第4章 5）
     +set_sample_photo(id, kind, path)
     +save_from_session(session) Template
-    +assets_gc_candidates() [Hash]  %% どのテンプレート・作業からも参照されない素材（第1章 8.4）
+    +assets_gc_candidates(session_refs: [Hash]) [Hash]  %% どのテンプレート・作業からも参照されない素材（第1章 8.4）。作業の参照は Sessions::referenced_assets
   }
   class Session {
     +Uuid id
@@ -97,8 +102,11 @@ classDiagram
     +bool id_in_filename
     +Option~PermittedScope~ rights
     +Option~Party~ coholder
-    +RefPin ref_pin
+    +Option~Uuid~ grant
+    +RefPin reference  %% 版と、文言のファイルの（path、SHA-256）
     +InsertContext inserts
+    +u32 save_seq  %% 保存の連番（版の控えの名前）
+    +u32 photo_count
   }
   class Photo {
     +u32 index
@@ -120,31 +128,35 @@ classDiagram
   }
   class InsertContext {
     +String handle
-    +Role role
-    +[Url] accounts
+    +Role role  %% cosplayer | photographer | authorized（本ブロックの列挙）
+    +[String] accounts
     +Option~Party~ grantor
     +Option~Uuid~ grant_id
     +Option~Party~ coholder
     +Option~Role~ coholder_role
     +Option~String~ shoot
-    +Date export_date
+    +String export_date  %% YYYY-MM-DD
     +Option~String~ license_short
-    +WorkId work_id  %% 見本 00000-00000-000 または実際
+    +String work_id  %% 見本 00000-00000-000 または実際（表示の形）
   }
   class Sessions {
-    +create(photos: [Path], template, purpose, ctx: InsertContext) Session
-    +open(id) Session
+    +create(name, photos: [Path], template, presets: [ExportPreset], id_in_filename, ctx: InsertContext) Session  %% 写真を probe し、読めない物は Unreadable
+    +probe_photo(index, path) Photo
+    +open(id) Session  %% work.json が壊れていれば控えの版（STO-014）
+    +snapshot(id) SessionSnapshot  %% 一覧の索引。無ければ作り直す
     +save(session)  %% 直前の版を versions/ に残し、5つを超えた古いものを消す（第4章 11.4）
-    +autosave(session)  %% 操作が止まって2秒、画面を移る時、閉じる時
+    +autosave(session, changed_photos: [u32])  %% 操作が止まって2秒、画面を移る時、閉じる時。ヘッダと変わった写真だけ
     +versions(id) [Version]
-    +recover() [Session]
-    +status(id) Stage
-    +adopt_template_version(session)
-    +relink_photo(session, photo, path_or_folder)
-    +remove_photo(session, photo)
+    +recover() [Session]  %% 最近の順
+    +status(id) Option~Stage~
+    +lock(id) SessionLock  %% 取れなければ STO-009（読むだけで開く）
+    +adopt_template_version(session, template)  %% 手直しは残し、状態を Auto に
+    +relink_photo(session, index, path_or_folder)  %% STO-015
+    +remove_photo(session, index)
     +set_insert_context(session, ctx)
-    +pin_reference(session, bundle: RefBundle)
-    +precheck(session) [Issue]  %% 要手直し・字がない・読みにくい・Instagram の縦横比・空きの見積もり（1枚の見積もり×枚数）・原本と同じフォルダー（第4章 14.5、16）
+    +pin_reference(session, bundle: RefBundle)  %% texts/ を reference/texts/ に写す
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 要手直し・読めない・位置を見直す・Instagram の縦横比・空きの見積もり（1枚の見積もり×枚数）・原本と同じフォルダー（第4章 14.5、16）
+    +referenced_assets() [Hash]
   }
   class HistoryTarget {
     <<enumeration>>
@@ -152,25 +164,41 @@ classDiagram
     Template  %% テンプレートを直す状態はテンプレートごとに別
   }
   class History {
-    +undo(target: HistoryTarget)
-    +redo(target)
-    +list(target) [Step]  %% 新しい順、説明の文
-    +goto(target, step)
-    +coalesce(op) %% 第4章 10.2：ドラッグはマウスを離した時、矢印キー・文字の入力は1秒、一括は操作全体で1段
+    +new(limit) History  %% 設定 edit.undo_steps（50〜1,000）
+    +open(target: HistoryTarget, log: Path)  %% history.log を読む。上限の2倍を超えていれば書き直す
+    +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% 差分を1段に。取り消した後の段は消える
+    +undo(target, doc: Json) Option~Step~
+    +redo(target, doc: Json) Option~Step~
+    +list(target) [(Step, bool)]  %% 新しい順、説明の文、効いているか
+    +goto(target, seq, doc: Json) bool
+    +position(target) (usize, usize)
+    %% coalesce：第4章 10.2。同じ coalesce_key（move:<まとまり>、text:<層> 等）が1秒以内に続けば前の段に畳む。一括は1段
   }
   class Editor {
-    +apply_edit(session, photo, op: EditOp)  %% 後に Layouter の issues で PhotoStatus を更新（第4章 12.2）
-    +apply_bulk(session, photos, op: BulkOp)
-    +auto_place(session, photos)
-    +preview(session, photo, viewport) PreviewFrame
+    +apply_edit(ctx: RenderCtx, session, target: Target, op: EditOp, history, htarget, background: Option~Pixels8~)  %% 後に Layouter の issues で PhotoStatus を更新（第4章 12.2）。履歴に1段
+    +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
+    +auto_place(ctx, session, photos, saliency: SaliencyModel, placer: Placer)
+    +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
+  }
+  class RenderCtx {
+    +Fonts fonts
+    +Shaper shaper
+    +ContrastRule contrast
+    +Lang lang
+    +Path assets_dir
+  }
+  class Target {
+    <<enumeration>>
+    Template  %% 作業の写し（または「テンプレートを直す」のテンプレート）
+    Photo(index)  %% 写真の手直し
   }
   class SaliencyModel {
     <<trait>>
-    +saliency(image: Image) ProbMap  %% 320×320（縦横比を保たず LANCZOS）、平均 (0.485,0.456,0.406)・標準偏差 (0.229,0.224,0.225) で正規化、u2netp。地図を写真の縦横比に戻す
+    +saliency(image: Image) ProbMap  %% 320×320（縦横比を保たず LANCZOS）、平均 (0.485,0.456,0.406)・標準偏差 (0.229,0.224,0.225) で正規化、u2netp（rembg の ONNX。入力 input.1、先頭の出力を最小・最大で 0〜1 に）。地図は 320×320 のまま持ち、読む時に写真の座標を引き延ばす
   }
   class Placer {
     <<trait>>
-    +place(blocks, prob_map, photo: Size) [Anchor]  %% 候補の総当たり
+    +place(blocks: [(w, h, vertical, anchor)], prob_map, photo: Size) [Candidate]  %% 候補（9点＋縦書き4か所）の総当たり。同点は元の基準点の係数の距離
   }
   class TemplateSnapshot {
     +[Block] blocks  %% 作業の写しに photo.overrides と extra_layers を当てた、組み立てに要る形（型は core-render が持つ。Layouter に渡す）
@@ -180,18 +208,27 @@ classDiagram
     +Map~String,Option~String~~ values  %% {handle} 等の差し込みの値。InsertContext と Photo（shot_date）から作る。無い値は None（その行を描かない）
   }
   class Exporting {
-    +export_plan(session) [ExportItem]
-    +presets() [ExportPreset]
-    +mark_exported(session, photo, preset, work_id, output_hash)
-    +exported(session) [ExportRecord]
-    +parallelism(photo_sizes) u32
-    +render_export(session, photo, target: Size, ctx: InsertContext) [(RgbaImage, Pos)]
+    +export_plan(session, exists: fn(WorkId) bool) [ExportItem]  %% 型ごとに未の写真へ識別番号を振る。exists は WorkIndex（重なれば作り直す）
+    +presets(custom: [ExportPreset]) [ExportPreset]
+    +mark_exported(session, photo, preset, work_id, output_sha256)
+    +exported(session) [(index, ExportRecord)]
+    +parallelism(photo_sizes: [(w, h, bytes_per_px)], free_memory: Option~u64~) u32  %% 無ければ /proc/meminfo（Linux）
+    +render_export(ctx: RenderCtx, session, photo, preset, target: Size, ictx: InsertContext, background: Option~Pixels8~) [(RgbaImage, Pos)]
+  }
+  class ExportItem {
+    +u32 photo
+    +PresetId preset
+    +WorkId work_id
+    +Option~WorkId~ duplicate_of  %% 同じ SHA-256 の2枚目以降（第3章 9）
+    +Option~Size~ target
+    +String out_stem  %% SNS 用は <元の名前>_<13文字>
   }
   class Merge {
-    +merge_remote(templates, sessions) MergeReport
+    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both
   }
   class PreviewFrame {
-    +Option~Path~ photo_preview  %% 縮小のプレビュー（初回だけ。倍率を超えた時は見えている範囲の原寸の切り出し）
+    +Option~Path~ photo_preview  %% 縮小のプレビュー（初回だけ）
+    +Option~RgbaImage~ region  %% 倍率を超えた時は見えている範囲の原寸の切り出し
     +[(BlockId, RgbaImage, Rect)] blocks  %% まとまりごとの透過の画像と枠（tauri::ipc::Response で2進のまま）
     +[Issue] issues
   }
@@ -251,13 +288,15 @@ classDiagram
 |記録|形|欄|由来|
 |---|---|---|---|
 |`templates/<番号>/template.json`（`nrsd.template/2`）|JSON|第4章 15.1 の表（`Template`・`Block`・`Layer`）。値の列挙も 15.1|第4章 15.1|
-|`templates/<番号>/local.json`（`nrsd.template_local/1`）|JSON|`sample_photos{kind → path}`。受け渡しのファイルに入れない|第4章 8、9.2|
+|`templates/<番号>/local.json`（`nrsd.template_local/1`）|JSON|`sample_photos{kind → path}`、`last_used_at`、`order`（並べ替えた順）。受け渡しのファイルに入れない|第4章 8、9.2|
 |`templates/<番号>/draft.json`|JSON|確定前の下書き（同じ形）|第4章 8.2|
 |`sessions/<番号>/work.json`（`nrsd.session/1` のヘッダ）|JSON|第4章 15.2 のうち `photos`・`history` を除く欄|第4章 11.3、15.2|
 |`sessions/<番号>/photos/<番号>.json`（`nrsd.session_photo/1`）|JSON|`Photo` の欄|第4章 11.3|
-|`sessions/<番号>/history.log`|JSON Lines（1段1行。RFC 6902）|`patch_forward`、`patch_back`、`at`、`label`|第4章 10.3、11.3|
+|`sessions/<番号>/history.log`|JSON Lines（1段1行。RFC 6902）|`seq`、`at`、`label`、`forward`、`back`、`coalesce_key`|第4章 10.3、11.3|
 |`sessions/<番号>/snapshot.json`（`nrsd.session_snapshot/1`）|JSON|一覧の索引（作り直せる）|第4章 11.3|
-|`sessions/<番号>/versions/`、`lock`|写し、OS の鍵|第4章 11.4、11.7|第4章 11.8|
-|`assets/<SHA-256>`|画像・フォントのファイル|持ち込みの素材|第4章 5、6.4|
+|`sessions/<番号>/versions/<保存の連番>.json`、`lock`|写し（work.json）、OS の鍵|第4章 11.4、11.7|第4章 11.8|
+|`sessions/<番号>/reference/texts/`|写し|固定した文言のファイル（第5章 4）|第4章 11.8|
+|`templates/<番号>/versions/<版>.json`|写し|揃えで古い方を残す|第4章 8.2|
+|`assets/<SHA-256 の16進>`（拡張子なし）|画像・フォントのファイル|持ち込みの素材|第4章 5、6.4|
 |`.nrsdtpl`（受け渡し）|ZIP|`template.json` と画像の層の画像。上限は第4章 8.3|第4章 8.3|
 - 縮小の画像は core-image が `thumbs/` に作り、本ブロックは置き場を渡す（第4章 11.8）。
