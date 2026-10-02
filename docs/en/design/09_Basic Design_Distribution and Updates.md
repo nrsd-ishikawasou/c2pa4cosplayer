@@ -167,7 +167,7 @@ Word version: [09_Basic Design_Distribution and Updates.docx](09_Basic%20Design_
 
 - If stopped in the middle of replacement: Windows NSIS may stop with old files left in place. If the old version starts at the next start, retry from step 2 of 4.1. If it does not start, follow the reinstall procedure in the README (records are not lost; 2.2).
 - Hijacking of the update path (R-9-3-3): the update signing key is outside the repository, so even if the Public Repository account is taken over, updates without a valid update signature are not applied. If the key itself leaks, Users are asked to manually reinstall, from the README, a version with a new key (Tauri's update public key is embedded in the app and cannot be replaced automatically; Chapter 13, H-22“If NRSD's keys (update, reference information) are stolen, fake updates or reference information may be distributed”).
-- An entrance for applying an update distributable by hand from a file is placed in G-20“Settings” (the portable kit; 5). Up to 500 MB (the same as the download limit of Chapter 1, 4.2). All of the TUF metadata (4.3), the code signature, and the update signature put in the kit are verified (2026-09-30, NRSD's requirement).
+- An entrance for applying an update distributable by hand from a file is placed in G-20“Settings” (the portable kit; 5). Up to 500 MB (the same as the download limit of Chapter 1, 4.2). All of the TUF metadata (4.3), the code signature, and the update signature put in the kit are verified (2026-09-30, NRSD's requirement). The code signature is verified with the OS API (B-341 in Chapter 1, 12); in an environment where that is unavailable, applying an update by hand is refused (2026-10-04).
 
 ## 5. Download Routes
 

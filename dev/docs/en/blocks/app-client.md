@@ -29,36 +29,77 @@ classDiagram
     MigrationFailed
     Successor  %% opened as a successor (read-only; Chapter 8, 5.3)
   }
+  class App {
+    +build(cfg: AppConfig) App  %% bundles every core part (paths, schema, keystore, identity, chain, settings, http, reach, scheduler, ref_store, consent, fetcher, timestamps, works, fonts, onnx, sync)
+    +state() AppState
+    +case_env() CaseEnv  %% builds the Env of core-case, core-backup and core-sync on the spot
+    +backup_env() BackupEnv
+    +sync_env() SyncEnv
+    +start_sync()  %% after the keystore is unlocked, starts core-sync's Node and adds PeerBundleSource to core-ref
+    +take_inbound()
+  }
+  class AppConfig {
+    +Paths paths
+    +Path assets_dir
+    +String app_version
+    +String platform  %% key of the update manifest (linux-x86_64 etc.)
+    +KeystoreKind keystore  %% Os | File | Memory
+    +bool online
+    +bool with_models
+    +[Url] sources  %% the public page and mirrors
+    +Option~Path~ bundled_reference
+    +[u8] trusted_root  %% TUF's initial root
+    +String update_pubkey  %% minisign
+    +EventSink events
+    +OsBridge os
+  }
   class Startup {
-    +run() AppState  %% serial: CPU, then single instance, then the --crash-handler child process (CrashReport::init), then update-pending, then the running mark, then settings, consent, and Terms changes, then migration, then minimum version, then signing information and keystore, then screen
-    +crash_handler_main()  %% entry point when launched with --crash-handler (minidumper server)
-    +second_instance(args)  %% photos and folders received from a second launch
+    +cpu_supported() bool  %% checks all x86-64-v3 features (Chapter 11, 3.1)
+    +run(app) StartupReport  %% serial: update-pending, logging, RunMarker, consent and terms change, migration, minimum version, signing information and keystore, state
+    +second_instance(app, args) [Path]  %% photos and folders from the second launch, as dropped_files
+    +on_close(app) bool  %% saves sessions, backup at close, clears the marker; true if an update is staged
+    +on_os_exit(app)  %% only saves sessions and places the update-pending marker
+  }
+  class StartupReport {
+    +AppState state
+    +bool last_exit_was_clean
+    +bool terms_changed
+    +bool keystore_locked
+    +bool applied_pending_update
   }
   class BackgroundJobs {
-    +schedule_all()  %% after start, schedules to core-net's Scheduler (B-044) in the background order of Chapter 1, 7. The queue is there (this block holds none). The kinds are core-net's JobKind
+    +schedule_all(app, last_exit_was_clean)  %% into core-net's Scheduler in JobKind order; every 24 hours via every; re-queued when the network returns
+    +cleanup_after_crash(app)
+    +pending_timestamps(app)
+    +ref_and_update(app)
+    +device_sync(app)
+    +alarms(app)
   }
   class Commands {
-    +startup_cmds()  %% B-280
-    +identity_cmds()  %% B-281, B-289
-    +backup_cmds()  %% B-282
-    +home_cmds()  %% B-283
-    +export_cmds()  %% B-284
-    +works_cmds()  %% B-285
-    +case_cmds()  %% B-286
-    +guidance_cmds()  %% B-287
-    +grants_and_contacts_cmds()  %% B-288
-    +settings_cmds()  %% B-290
-    +notices_help_about_cmds()  %% B-291
-    +template_edit_cmds()  %% B-292
-    +os_cmds()  %% B-293
+    +startup  %% B-280 (also verify_only)
+    +identity  %% B-281
+    +backup  %% B-282
+    +home  %% B-283
+    +export  %% B-284
+    +works  %% B-285
+    +cases  %% B-286
+    +guidance  %% B-287
+    +grants  %% B-288
+    +identity_status  %% B-289
+    +settings  %% B-290
+    +notices  %% B-291
+    +editor  %% B-292
+    +os  %% B-293
+    +guarded(app, cmd, f)  %% calls after Guard::check_state
   }
   class Guard {
-    +check_state(cmd, state) Result  %% narrows the callable commands by state
-    +validate(input) Result  %% Chapter 1, 10.6
-    +scope(path) Result  %% Tauri scopes
+    +check_state(cmd, state) Result  %% the table in ui.md (group x 8 states; read-only states refuse commands that change records; INP-019)
+    +scope(app, path) Result  %% under the app's locations, or under a picked or dropped path (INP-020)
+    +allow(app, paths)  %% pick_files, pick_folder and drop add to the scope
   }
-  class Events {
-    +emit(e: Event)
+  class EventSink {
+    <<trait>>
+    +emit(e: Event)  %% app-tauri uses AppHandle::emit; memory in tests
   }
   class Event {
     <<enumeration>>
@@ -71,39 +112,62 @@ classDiagram
     PeerEvent
   }
   class Updater {
-    +check() Option~Available~  %% at start and every 24 hours
-    +download(available) Staged  %% twice the free space, a temporary place. Passes core-net's Sources::ordered to the update component's endpoints. Not fetched on a metered connection (setting; Reachability::is_metered). The 30 minutes total and 500 MB (Chapter 1, 4.2): time via the update component's timeout; size is discarded if the measured size after fetching exceeds it (the component has no limit setting; to be measured)
-    +verify(staged) Result  %% TUF (core-ref), then the update signature
-    +apply_on(trigger: Close | Now | NextStart)
-    +import_update_file(path) Result  %% portable kit. Up to 500 MB, code signature too
+    +check() Option~Available~  %% update/latest.json in Sources order, verified with core-ref's TUF; skipped within 24 hours
+    +download(available) Staged  %% not on metered networks, twice the free space, 500MB and 30 minutes, SHA-256 and size after download (UPD-001, 002)
+    +verify(staged) Staged  %% minisign (Ed and ED) and version match (UPD-003); on success device.update.staged
+    +apply_on(trigger: Close | Now | NextStart)  %% the swap is done by app-tauri (plugin install and restart)
+    +apply_pending() bool  %% at the head of start-up, if the update-pending marker exists
+    +import_update_file(path) Staged  %% portable kit: 500MB, the kit's TUF, CodeSignVerifier, minisign (UPD-004, 005)
+  }
+  class CodeSignVerifier {
+    <<trait>>
+    +verify(artifact) Result  %% the OS API of B-341; UPD-005 where not implemented
   }
   class OsBridge {
-    +deep_link(url) Result  %% c2pa4cosplayer://import?path=…
-    +watch_folder(path)
-    +drop(paths, screen)
-    +notify(kind, text)  %% completion and deadlines only
+    <<trait>>
+    +notify(kind, text)  %% only completion and deadlines
     +open_url(url)
     +open_mailto(to, subject, body)
     +pick_files(filter) [Path]
     +pick_folder() Path
+    +restart()
+    +exit()
+  }
+  class OsBridgeOps {
+    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… only under Downloads or the watch folder (INP-020), then import_capture
+    +drop(app, paths, screen)  %% dropped_files
+    +scan_watch_folder(app) [Path]  %% every 5 seconds; seen .wacz kept in the setting device.registration.imported_wacz
+    +mailto_url(to, subject, body) Option~String~  %% up to 2,000 characters
   }
   class Wipe {
-    +retention_notice() RetentionNotice
-    +wipe_device(confirm_word) Report  %% the order of Chapter 9, 2.3
+    +retention_notice(app) RetentionNotice  %% last backup, retention period keys, confirmation word
+    +wipe_device(app, confirm_word) WipeReport  %% the order of Chapter 9, 2.3 step 4 (INP-021)
   }
   class PortableKit {
-    +portable_kit(dest) Path  %% dist/, reference/, SHA256SUMS
+    +portable_kit(app, dest) KitReport  %% README.txt, dist/<version>/<OS>/, reference/, SHA256SUMS
+    +keep_distributable(app, version, artifact, sig)  %% one version under kits/
+  }
+  class Notices {
+    +all(app) [NoticeItem]  %% everything in Chapter 10, 3.7 (terms, reference, corrections, VEX, update, backup, deadlines, free space, key expiry, pending timestamps)
+    +mark_read(app, id)
+    +deadlines_for(app, case) [DeadlineDue]
   }
   Startup --> AppState
-  Startup ..> BackgroundJobs
-
+  Startup --> StartupReport
+  App --> AppConfig
+  App ..> EventSink
+  App ..> OsBridge
   Commands ..> Guard
-  Commands ..> Events
-  Events --> Event
+  Commands ..> App
+  EventSink --> Event
   Commands ..> Updater
-  Commands ..> OsBridge
+  Updater ..> CodeSignVerifier
+  Commands ..> OsBridgeOps
+  OsBridgeOps ..> OsBridge
   Commands ..> Wipe
   Commands ..> PortableKit
+  Commands ..> Notices
+  BackgroundJobs ..> App
 ```
 
 ## Bridges (commands and notifications owned by this block; called by ui)
@@ -128,7 +192,8 @@ classDiagram
 - The commands and types are generated from the list of boundaries (the table on this page and each block's bridges) (Chapter 1, 6.2; Chapter 11, 8.1; P-13).
 
 ## Algorithms (behind traits)
-- This block holds no algorithms. The CPU check (Chapter 11, 3.1) and the single instance (tauri-plugin-single-instance) are calls to components.
+- This block holds no algorithms. The CPU check (Chapter 11, 3.1) and the single instance (tauri-plugin-single-instance) are calls to components. Verification of the update signature is minisign (`Ed` and the prehashed `ED`; the same form as tauri-plugin-updater) held by this block; verification of the OS code signature is `CodeSignVerifier` (B-341).
+- Two crates: `app-client` (library; holds every type on this page; testable without tauri) and `app-tauri` (binary; `dev/src/app-tauri`; plugin registration, the `#[tauri::command]` wrappers, the `EventSink` and `OsBridge` implementations; built on a machine that has webkit2gtk).
 
 ## Data design (records whose form this block holds)
 |Record|Form|Fields|Origin|
@@ -139,3 +204,6 @@ classDiagram
 |`identity/draft.json` (`nrsd.identity_draft/1`; written by core-identity's `Draft`)|JSON|The first-run input in progress (Chapter 2, 2.1 “even if stopped midway”)|Chapter 2, 2.1; Chapter 8, 2.1|
 |Read notices|`notices.read` in `settings.json` (device-independent; core-store's `Settings`)|Notice numbers and the date/time read|Chapter 10, 10|
 |`kits/` (cache)|Folder|Copy of the distributables for the portable kit (one version)|Chapter 9, 5|
+|Staged update|`device.update.staged` in `settings.json` (per device)|Version, location of the distributable, SHA-256, update signature, verified mark|Chapter 9, 4.1|
+|Watch folder|`device.registration.watch_folder` and `imported_wacz` in `settings.json` (per device)|Where the extension's `.wacz` lands, and the names already seen|Chapter 6, 2.2.2; Chapter 10, 8|
+|`fonts/` (data location)|Folder|Copies of imported fonts (loaded after the bundled ones at every start)|Chapter 4, 6.4|

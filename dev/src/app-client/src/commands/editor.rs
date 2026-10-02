@@ -1,0 +1,383 @@
+//! B-292：G-25 と G-09 の手直し（第4章 9・10・13）。
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use core_common::error::Event;
+use core_common::text::Lang;
+use core_render::style::Direction;
+use core_work::editor::{apply_to_template, Editor, PreviewFrame, RenderCtx, Target, Viewport};
+use core_work::history::{HistoryTarget, Step};
+use core_work::model::{Session, Template};
+use core_work::templates::{ImportTplResult, Templates};
+use core_work::EditOp;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::events::Event as Ev;
+use crate::guard::Guard;
+use crate::{inp, App};
+
+/// 編集の対象（第4章 13.1 の2つの状態）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EditTarget {
+    /// テンプレートそのもの（G-25）。
+    Template { id: Uuid },
+    /// 作業の写し（`photo` があれば写真の手直し）。
+    Session { id: Uuid, photo: Option<u32> },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PreviewOut {
+    pub photo_preview: Option<PathBuf>,
+    pub blocks: Vec<(String, u32, u32, u32, u32)>,
+    pub issues: Vec<String>,
+}
+
+pub fn templates_list(app: &App) -> Vec<Template> {
+    app.templates().list()
+}
+pub fn templates_create(app: &App) -> Result<Template, Event> {
+    app.templates().create(app.lang())
+}
+pub fn templates_duplicate(app: &App, id: &Uuid) -> Result<Template, Event> {
+    app.templates().duplicate(id)
+}
+pub fn templates_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
+    app.templates().rename(id, name)
+}
+pub fn templates_delete(app: &App, id: &Uuid) -> Result<(), Event> {
+    app.open_templates.lock().unwrap().remove(id);
+    app.templates().delete(id)
+}
+pub fn templates_reorder(app: &App, ids: &[Uuid]) -> Result<(), Event> {
+    app.templates().reorder(ids)
+}
+pub fn templates_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<PathBuf, Event> {
+    Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
+    std::fs::create_dir_all(out_dir).map_err(|_| crate::sto(6))?;
+    app.templates().export_tpl(id, out_dir)
+}
+pub fn templates_import(app: &App, path: &Path) -> ImportTplResult {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    app.templates().import_tpl(path)
+}
+
+fn ctx<'a>(app: &'a App, fonts: &'a core_render::Fonts, lang: Lang) -> RenderCtx<'a> {
+    RenderCtx {
+        fonts,
+        shaper: &core_render::HarfRustShaper,
+        contrast: &core_render::Wcag,
+        lang,
+        assets_dir: app.templates().assets_dir(),
+    }
+}
+
+fn history_log(app: &App, t: &EditTarget) -> PathBuf {
+    match t {
+        EditTarget::Template { id } => app.templates().dir_of(id).join("history.log"),
+        EditTarget::Session { id, .. } => app.sessions().dir_of(id).join("history.log"),
+    }
+}
+
+fn htarget(t: &EditTarget) -> HistoryTarget {
+    match t {
+        EditTarget::Template { id } => HistoryTarget::Template(*id),
+        EditTarget::Session { id, .. } => HistoryTarget::Session(*id),
+    }
+}
+
+/// 編集を開く：テンプレート（下書きがあればそれ）か作業。履歴を開く。
+pub fn open_edit(app: &App, target: &EditTarget) -> Result<(), Event> {
+    let templates: Templates = app.templates();
+    match target {
+        EditTarget::Template { id } => {
+            let t = templates
+                .draft(id)
+                .map(Ok)
+                .unwrap_or_else(|| templates.load(id))?;
+            app.open_templates.lock().unwrap().insert(*id, t);
+        }
+        EditTarget::Session { id, .. } => {
+            let s = app.sessions().open(id)?;
+            app.open_sessions.lock().unwrap().insert(*id, s);
+        }
+    }
+    app.history.open(htarget(target), &history_log(app, target))
+}
+
+fn with_template<T>(
+    app: &App,
+    id: &Uuid,
+    f: impl FnOnce(&mut Template) -> Result<T, Event>,
+) -> Result<T, Event> {
+    let mut open = app.open_templates.lock().unwrap();
+    if !open.contains_key(id) {
+        let t = app.templates().load(id)?;
+        open.insert(*id, t);
+    }
+    f(open.get_mut(id).ok_or_else(|| crate::sto(14))?)
+}
+
+fn with_session<T>(
+    app: &App,
+    id: &Uuid,
+    f: impl FnOnce(&mut Session) -> Result<T, Event>,
+) -> Result<T, Event> {
+    let mut open = app.open_sessions.lock().unwrap();
+    if !open.contains_key(id) {
+        let s = app.sessions().open(id)?;
+        open.insert(*id, s);
+    }
+    f(open.get_mut(id).ok_or_else(|| crate::sto(14))?)
+}
+
+/// テンプレートを見本の写真の上に置いた作業の形（プレビューと手直しの共通の土台）。
+fn session_for_template(app: &App, t: &Template, kind: &str) -> Result<Session, Event> {
+    let local = app.templates().local(&t.id);
+    let sample = local
+        .sample_photos
+        .get(kind)
+        .or_else(|| local.sample_photos.values().next())
+        .map(PathBuf::from)
+        .ok_or_else(|| inp(1))?;
+    let id = app
+        .identity
+        .current()
+        .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
+    let ctx = core_work::model::InsertContext {
+        handle: id.handle.clone(),
+        role: core_work::model::Role::Cosplayer,
+        accounts: id
+            .accounts
+            .iter()
+            .map(|a| a.url.canonical.clone())
+            .collect(),
+        grantor: None,
+        grant_id: None,
+        coholder: None,
+        coholder_role: None,
+        shoot: None,
+        export_date: crate::today().to_string(),
+        license_short: None,
+        work_id: "00000-00000-000".into(),
+    };
+    let tmp = app.paths.cache_dir().join("template-preview");
+    std::fs::create_dir_all(&tmp).map_err(|_| crate::sto(6))?;
+    let sessions = core_work::sessions::Sessions::new(&tmp, app.schema.clone());
+    sessions.create(&t.name, &[sample], t, vec![], true, ctx)
+}
+
+fn frame_out(f: PreviewFrame) -> PreviewOut {
+    PreviewOut {
+        photo_preview: f.photo_preview,
+        blocks: f
+            .blocks
+            .iter()
+            .map(|(n, _, r)| (n.clone(), r.x as u32, r.y as u32, r.w as u32, r.h as u32))
+            .collect(),
+        issues: f
+            .issues
+            .iter()
+            .map(|(n, i)| format!("{n}: {i:?}"))
+            .collect(),
+    }
+}
+
+/// B-144：プレビュー（第4章 9.4）。
+pub fn preview(
+    app: &App,
+    target: &EditTarget,
+    viewport: &Viewport,
+    sample_kind: Option<&str>,
+) -> Result<PreviewOut, Event> {
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let cache = app.paths.cache_dir().join("previews");
+    let _ = std::fs::create_dir_all(&cache);
+    match target {
+        EditTarget::Template { id } => {
+            let t = with_template(app, id, |t| Ok(t.clone()))?;
+            let s = session_for_template(app, &t, sample_kind.unwrap_or("bright"))?;
+            let photo = s.photos.first().ok_or_else(|| inp(1))?;
+            let c = ctx(app, &fonts, lang);
+            Editor::preview(&c, &s, photo, viewport, &cache, None).map(frame_out)
+        }
+        EditTarget::Session { id, photo } => with_session(app, id, |s| {
+            let idx = photo.unwrap_or(0);
+            let p = s
+                .photos
+                .iter()
+                .find(|p| p.index == idx)
+                .ok_or_else(|| inp(1))?;
+            let c = ctx(app, &fonts, lang);
+            Editor::preview(&c, s, p, viewport, &cache, None).map(frame_out)
+        }),
+    }
+}
+
+/// 編集の操作（第4章 9）。履歴に残し、2秒の自動の保存は呼ぶ側が `save_template`／作業の autosave で。
+pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Event> {
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let ht = htarget(target);
+    app.history.open(ht.clone(), &history_log(app, target))?;
+    match target {
+        EditTarget::Template { id } => with_template(app, id, |t| {
+            let before = serde_json::to_value(&*t).map_err(|_| inp(15))?;
+            apply_to_template(t, op)?;
+            let after = serde_json::to_value(&*t).map_err(|_| inp(15))?;
+            app.history.record(
+                &ht,
+                &before,
+                &after,
+                op.label_key(),
+                op.coalesce_key().as_deref(),
+            )?;
+            app.templates().draft_autosave(t)
+        }),
+        EditTarget::Session { id, photo } => with_session(app, id, |s| {
+            let c = ctx(app, &fonts, lang);
+            let t = match photo {
+                Some(p) => Target::Photo(*p),
+                None => Target::Template,
+            };
+            Editor::apply_edit(&c, s, &t, op, &app.history, &ht, None)?;
+            let changed: Vec<u32> = photo.iter().copied().collect();
+            let r = app.sessions().autosave(s, &changed);
+            app.events().emit(Ev::SaveState {
+                session: s.id.to_string(),
+                saved_at: crate::rfc3339(crate::now()),
+                ok: r.is_ok(),
+            });
+            r
+        }),
+    }
+}
+
+fn apply_doc(app: &App, target: &EditTarget, doc: serde_json::Value) -> Result<(), Event> {
+    match target {
+        EditTarget::Template { id } => with_template(app, id, |t| {
+            *t = serde_json::from_value(doc).map_err(|_| inp(15))?;
+            app.templates().draft_autosave(t)
+        }),
+        EditTarget::Session { id, .. } => with_session(app, id, |s| {
+            let photos = std::mem::take(&mut s.photos);
+            let mut n: Session = serde_json::from_value(doc).map_err(|_| inp(15))?;
+            if n.photos.is_empty() {
+                n.photos = photos;
+            }
+            *s = n;
+            app.sessions().autosave(s, &[])
+        }),
+    }
+}
+
+fn current_doc(app: &App, target: &EditTarget) -> Result<serde_json::Value, Event> {
+    match target {
+        EditTarget::Template { id } => {
+            with_template(app, id, |t| serde_json::to_value(&*t).map_err(|_| inp(15)))
+        }
+        EditTarget::Session { id, .. } => {
+            with_session(app, id, |s| serde_json::to_value(&*s).map_err(|_| inp(15)))
+        }
+    }
+}
+
+pub fn undo(app: &App, target: &EditTarget) -> Result<Option<Step>, Event> {
+    let mut doc = current_doc(app, target)?;
+    let step = app.history.undo(&htarget(target), &mut doc);
+    if step.is_some() {
+        apply_doc(app, target, doc)?;
+    }
+    Ok(step)
+}
+
+pub fn redo(app: &App, target: &EditTarget) -> Result<Option<Step>, Event> {
+    let mut doc = current_doc(app, target)?;
+    let step = app.history.redo(&htarget(target), &mut doc);
+    if step.is_some() {
+        apply_doc(app, target, doc)?;
+    }
+    Ok(step)
+}
+
+pub fn history(app: &App, target: &EditTarget) -> Vec<(Step, bool)> {
+    app.history.list(&htarget(target))
+}
+
+pub fn goto(app: &App, target: &EditTarget, seq: u64) -> Result<bool, Event> {
+    let mut doc = current_doc(app, target)?;
+    let ok = app.history.goto(&htarget(target), seq, &mut doc);
+    if ok {
+        apply_doc(app, target, doc)?;
+    }
+    Ok(ok)
+}
+
+/// 画像の層の素材（PNG・JPEG。第4章 5）。戻りは素材の SHA-256。
+pub fn import_layer_image(app: &App, path: &Path) -> Result<String, Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    app.templates().add_asset(path)
+}
+
+/// 持ち込みのフォント（TTF・OTF。第4章 6.4）：`data/fonts/` に写して読み直す。
+pub fn import_font(app: &App, path: &Path) -> Result<String, Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    let dir = app.paths.data_dir().join("fonts");
+    std::fs::create_dir_all(&dir).map_err(|_| crate::sto(6))?;
+    let dest = dir.join(crate::file_name(path));
+    std::fs::copy(path, &dest).map_err(|_| crate::sto(6))?;
+    let mut fonts = core_render::Fonts::new();
+    fonts.load_bundled(&app.assets_dir)?;
+    let mut family = String::new();
+    for e in std::fs::read_dir(&dir)
+        .map_err(|_| crate::sto(6))?
+        .flatten()
+    {
+        match fonts.load(&e.path()) {
+            Ok(id) => {
+                if e.path() == dest {
+                    family = fonts.get(id).family.clone();
+                }
+            }
+            Err(err) => {
+                if e.path() == dest {
+                    let _ = std::fs::remove_file(&dest);
+                    return Err(err);
+                }
+            }
+        }
+    }
+    *app.fonts.write().unwrap() = Arc::new(fonts);
+    Ok(family)
+}
+
+/// 字がないフォント（第4章 6.4）。
+pub fn missing_glyphs(app: &App, text: &str, family: Option<&str>, vertical: bool) -> Vec<char> {
+    let fonts = app.fonts();
+    let dir = if vertical {
+        Direction::Vertical
+    } else {
+        Direction::Horizontal
+    };
+    let mut chain = fonts.fallback_chain(dir, app.lang());
+    if let Some(f) = family.and_then(|f| fonts.by_family(f)) {
+        chain.insert(0, f);
+    }
+    fonts.missing_glyphs(text, &chain)
+}
+
+pub fn set_sample_photo(app: &App, id: &Uuid, kind: &str, path: &Path) -> Result<(), Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    app.templates().set_sample_photo(id, kind, path)
+}
+
+/// 保存（版を上げる。第4章 8.2）。
+pub fn save_template(app: &App, id: &Uuid) -> Result<Template, Event> {
+    with_template(app, id, |t| {
+        app.templates().save(t)?;
+        Ok(t.clone())
+    })
+}

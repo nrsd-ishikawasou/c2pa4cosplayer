@@ -1,0 +1,150 @@
+//! B-291：G-21〜G-23（第10章 3.7・6.3・9、第12章 6）。
+
+use std::sync::Arc;
+
+use core_common::crash::CrashReport;
+use core_common::error::Event;
+use serde::{Deserialize, Serialize};
+
+use crate::notices::{NoticeItem, Notices};
+use crate::osbridge::OsBridgeOps;
+use crate::App;
+
+/// 指摘の宛先（第10章 9。NRSD の受け口）。
+pub const FEEDBACK_TO: &str = "c2pa4cosplayer@nrsd.jp";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Feedback {
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+    /// 2,000 文字を超えれば無し（「写す」だけ）。
+    pub mailto: Option<String>,
+    /// 送る前に示す一文の鍵（第10章 9）。
+    pub privacy_key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrashReportView {
+    pub id: String,
+    pub dir: String,
+    pub app_version: String,
+    pub os: String,
+    pub error_number: Option<String>,
+    pub last_operation: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct About {
+    pub app_version: String,
+    pub identifier: String,
+    /// 自身のコード署名の発行元（B-341。未検証なら無し）。
+    pub code_signer: Option<String>,
+    pub reference_version: u32,
+    pub notice_code: Option<String>,
+    pub keys: Vec<String>,
+}
+
+pub fn notices(app: &Arc<App>) -> Vec<NoticeItem> {
+    Notices::all(app)
+}
+
+pub fn mark_read(app: &App, id: &str) -> Result<(), Event> {
+    Notices::mark_read(app, id)
+}
+
+/// 画面ごとのヘルプの鍵（文言ファイルの `help.<画面>.*`。第10章 6.3）。
+pub fn help(screen: &str) -> String {
+    format!("help.{}", screen.to_ascii_lowercase().replace('-', "_"))
+}
+
+/// 指摘の文面（第10章 9）：種類、本文、添える情報（版・OS・直近のエラーの番号。写真・記録は添えない）。
+pub fn compose_feedback(app: &App, kind: &str, body: &str, attach_info: bool) -> Feedback {
+    let subject = format!("[c2pa4cosplayer] {kind}");
+    let mut text = body.to_string();
+    if attach_info {
+        text.push_str("\n\n---\n");
+        text.push_str(&format!("app: {}\n", app.app_version));
+        text.push_str(&format!(
+            "os: {} {}\n",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ));
+        let errors = core_common::logging::recent_errors(5);
+        if !errors.is_empty() {
+            text.push_str(&format!("errors: {}\n", errors.join(", ")));
+        }
+    }
+    Feedback {
+        to: FEEDBACK_TO.into(),
+        subject: subject.clone(),
+        mailto: OsBridgeOps::mailto_url(FEEDBACK_TO, &subject, &text),
+        body: text,
+        privacy_key: "feedback.privacy".into(),
+    }
+}
+
+pub fn open_mailto(app: &App, to: &str, subject: &str, body: &str) -> Result<(), Event> {
+    if OsBridgeOps::mailto_url(to, subject, body).is_none() {
+        return Err(crate::inp(1));
+    }
+    app.os.open_mailto(to, subject, body)
+}
+
+/// 落ちた時の報告（第1章 10.3）：次の起動で尋ねる。自動では送らない。
+pub fn crash_reports() -> Vec<CrashReportView> {
+    let Some(cr) = CrashReport::try_global() else {
+        return Vec::new();
+    };
+    cr.pending()
+        .into_iter()
+        .map(|r| CrashReportView {
+            id: r.id.to_string(),
+            dir: r.dir.to_string_lossy().into_owned(),
+            app_version: r.extra.app_version,
+            os: r.extra.os,
+            error_number: r.extra.error_number,
+            last_operation: r.extra.last_operation_kind,
+        })
+        .collect()
+}
+
+/// 「送る（電子メールに添える）」は文面を作って `keep`、「送らない」は `discard`。
+pub fn send_crash_report(app: &App, id: &str, send: bool) -> Result<Option<Feedback>, Event> {
+    let cr = CrashReport::try_global().ok_or_else(|| crate::inp(1))?;
+    let uuid = uuid::Uuid::parse_str(id).map_err(|_| crate::inp(1))?;
+    if !send {
+        cr.discard(uuid);
+        return Ok(None);
+    }
+    cr.keep(uuid);
+    let body = format!("crash report: {id}\n（minidump と extra.json を添えてください / 请附上 minidump 与 extra.json / attach minidump and extra.json）");
+    Ok(Some(compose_feedback(app, "crash", &body, true)))
+}
+
+pub fn about(app: &App) -> About {
+    let id = app.identity.current();
+    About {
+        app_version: app.app_version.clone(),
+        identifier: crate::APP_IDENTIFIER.into(),
+        code_signer: None,
+        reference_version: app.ref_store.current_version(),
+        notice_code: id.as_ref().map(|i| i.notice_code.display()),
+        keys: id
+            .map(|i| vec![format!("signing:{}", i.signing_serial)])
+            .unwrap_or_default(),
+    }
+}
+
+/// ライセンスの一覧（同梱の `assets/licenses.txt`。無ければ空）。
+pub fn licenses(app: &App) -> String {
+    std::fs::read_to_string(app.assets_dir.join("licenses.txt")).unwrap_or_default()
+}
+
+/// 規約とポリシーの全文（民法第548条の3。第12章 6）。
+pub fn terms_full(app: &App) -> Option<String> {
+    app.ref_store
+        .current()
+        .and_then(|b| b.terms_text(app.lang_code()))
+        .map(|d| d.body)
+}

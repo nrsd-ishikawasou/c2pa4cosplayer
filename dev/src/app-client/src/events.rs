@@ -1,0 +1,110 @@
+//! B-294：中心から画面への知らせ（第1章 6.2）。型は本ブロックが定め、ui が購読する（依存の逆転）。
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use core_common::error::Arg;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Event {
+    /// 長い処理の進み（何枚目か、残りの見込み）。
+    Progress {
+        op: String,
+        done: u32,
+        total: u32,
+        eta_secs: Option<u64>,
+    },
+    /// お知らせ・上端の帯（文言の鍵と差し込み。番号は第1章 10.3 の形）。
+    Notice {
+        key: String,
+        number: Option<String>,
+        args: Vec<Arg>,
+    },
+    SaveState {
+        session: String,
+        saved_at: String,
+        ok: bool,
+    },
+    UpdateReady {
+        version: String,
+    },
+    /// 画面の前の確かめの窓（合言葉）。
+    StartupPrompt {
+        prompt: StartupPromptKind,
+    },
+    DroppedFiles {
+        paths: Vec<PathBuf>,
+        screen: Option<String>,
+    },
+    /// 相手の端末の出来事（core-sync の `Inbound`）。
+    PeerEvent {
+        peer: PeerEventKind,
+        detail: serde_json::Value,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartupPromptKind {
+    /// Secret Service のない Linux の合言葉（第10章 3.6）。
+    Passphrase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeerEventKind {
+    InboundDocument,
+    InboundTemplate,
+    ContactPending,
+    Linked,
+    Removed,
+    BundleOffered,
+    Synced,
+}
+
+/// 画面への送り口（app-tauri が `AppHandle::emit` で実装。試験は記憶）。
+pub trait EventSink: Send + Sync {
+    fn emit(&self, e: Event);
+}
+
+#[derive(Default)]
+pub struct MemorySink {
+    pub events: Mutex<Vec<Event>>,
+}
+
+impl MemorySink {
+    pub fn take(&self) -> Vec<Event> {
+        std::mem::take(&mut *self.events.lock().unwrap())
+    }
+}
+
+impl EventSink for MemorySink {
+    fn emit(&self, e: Event) {
+        self.events.lock().unwrap().push(e);
+    }
+}
+
+pub struct Events<'a>(pub &'a dyn EventSink);
+
+impl Events<'_> {
+    pub fn emit(&self, e: Event) {
+        self.0.emit(e);
+    }
+    pub fn progress(&self, op: &str, done: u32, total: u32, eta_secs: Option<u64>) {
+        self.emit(Event::Progress {
+            op: op.into(),
+            done,
+            total,
+            eta_secs,
+        });
+    }
+    pub fn notice(&self, key: &str, number: Option<&str>, args: Vec<Arg>) {
+        self.emit(Event::Notice {
+            key: key.into(),
+            number: number.map(|s| s.to_string()),
+            args,
+        });
+    }
+}

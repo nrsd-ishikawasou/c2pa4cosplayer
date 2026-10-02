@@ -1,0 +1,141 @@
+//! B-283：G-07（第1章 7.8・7.9、第4章 11.5）。
+
+use std::sync::Arc;
+
+use core_case::cases::{Cases, DomainSummary};
+use core_common::error::Event;
+use core_sign::works::Query;
+use core_work::model::{Session, Stage};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::notices::Notices;
+use crate::App;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SessionBrief {
+    pub id: Uuid,
+    pub name: String,
+    pub stage: Stage,
+    pub updated_at: String,
+    pub photos: u32,
+    pub exported: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HomeSummary {
+    pub recent_works: Vec<serde_json::Value>,
+    pub sessions_in_progress: Vec<SessionBrief>,
+    pub cases: Vec<DomainSummary>,
+    pub unread_notices: u32,
+    pub pending_timestamps: u32,
+    pub last_backup_at: Option<String>,
+    pub last_exit_was_clean: bool,
+}
+
+fn brief(s: &Session) -> SessionBrief {
+    SessionBrief {
+        id: s.id,
+        name: s.name.clone(),
+        stage: s.stage,
+        updated_at: s.updated_at.clone(),
+        photos: s.photo_count,
+        exported: s.photos.iter().filter(|p| !p.exports.is_empty()).count() as u32,
+    }
+}
+
+pub fn home_summary(app: &Arc<App>) -> HomeSummary {
+    let mut works = app.works.works(&Query::default());
+    works.sort_by(|a, b| b.data.created_at.cmp(&a.data.created_at));
+    works.truncate(10);
+    let sessions = app
+        .sessions()
+        .recover()
+        .iter()
+        .filter(|s| s.stage != Stage::Exported)
+        .map(brief)
+        .collect();
+    let env = app.case_env();
+    HomeSummary {
+        recent_works: works.iter().map(core_sign::works::Works::to_json).collect(),
+        sessions_in_progress: sessions,
+        cases: Cases::new(&env).list(false),
+        unread_notices: Notices::all(app).iter().filter(|n| !n.read).count() as u32,
+        pending_timestamps: app.works.pending_timestamps_count(),
+        last_backup_at: app
+            .settings
+            .get(core_backup::keys::LAST_BACKUP_AT)
+            .and_then(|v| v.as_str().map(|s| s.to_string())),
+        last_exit_was_clean: app
+            .startup_report
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|r| r.last_exit_was_clean),
+    }
+}
+
+/// 「続きから開く」の候補（最後に保存した版で開けることを確かめた作業）。
+pub fn recover_after_crash(app: &Arc<App>) -> Vec<SessionBrief> {
+    crate::jobs::BackgroundJobs::cleanup_after_crash(app);
+    app.sessions().recover().iter().map(brief).collect()
+}
+
+pub fn pending_timestamps(app: &App) -> u32 {
+    app.works.pending_timestamps_count()
+}
+
+pub fn session_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
+    let sessions = app.sessions();
+    let mut s = sessions.open(id)?;
+    s.name = name.trim().to_string();
+    sessions.save(&mut s)?;
+    if let Some(open) = app.open_sessions.lock().unwrap().get_mut(id) {
+        open.name = s.name.clone();
+    }
+    Ok(())
+}
+
+/// 作業を消す（第10章 3.6：手直しと履歴を消す。書き出した画像は消えない）。
+pub fn session_delete(app: &App, id: &Uuid) -> Result<(), Event> {
+    let sessions = app.sessions();
+    let dir = sessions.dir_of(id);
+    {
+        let _lock = sessions.lock(id)?;
+        app.open_sessions.lock().unwrap().remove(id);
+    }
+    std::fs::remove_dir_all(&dir).map_err(|_| crate::sto(6))
+}
+
+/// 最後の控えの後に記録が変わったか（データの場所のファイルの更新の日時で見る）。
+pub fn records_changed_since(app: &App, since_rfc3339: &str) -> bool {
+    let Ok(since) = time::OffsetDateTime::parse(
+        since_rfc3339,
+        &time::format_description::well_known::Rfc3339,
+    ) else {
+        return true;
+    };
+    let since: std::time::SystemTime = since.into();
+    let mut stack = vec![app.paths.data_dir().to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if name != "state" && name != "cache" {
+                    stack.push(p);
+                }
+            } else if name != "settings.json" {
+                if let Ok(m) = p.metadata().and_then(|m| m.modified()) {
+                    if m > since {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}

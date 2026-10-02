@@ -1,0 +1,377 @@
+//! 画面を出した後の裏（第1章 7 の裏の順、S-01b。段1設計 4）。待ち行列は core-net の `Scheduler`（B-044）。
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use core_backup::scheduler::Scheduler as BackupScheduler;
+use core_case::cases::Cases;
+use core_case::registrar::Registrar;
+use core_common::error::Event;
+use core_net::limits::Target;
+use core_net::scheduler::{Job, JobKind};
+use core_sign::exporter::Exporter;
+use core_sign::timestamps::Timestamps;
+use core_sync::sync::Sync as DeviceSync;
+use core_sync::transfer::Transfer;
+
+use crate::events::Event as Ev;
+use crate::notices::Notices;
+use crate::updater::Updater;
+use crate::{App, AppState, CHECK_INTERVAL_HOURS};
+
+pub struct BackgroundJobs;
+
+fn job(f: impl Fn() -> Result<(), Event> + Send + Sync + 'static) -> Job {
+    Arc::new(f)
+}
+
+impl BackgroundJobs {
+    /// 第1章 7 の裏の順に積む。読み取り専用の状態（移行の失敗・引き継ぎ）は検証だけ。
+    pub fn schedule_all(app: &Arc<App>, last_exit_was_clean: bool) {
+        let s = &app.scheduler;
+        let read_only = matches!(app.state(), AppState::MigrationFailed | AppState::Successor);
+        if !last_exit_was_clean {
+            let a = app.clone();
+            s.schedule(
+                JobKind::CleanupAfterCrash,
+                Target::Direct,
+                job(move || {
+                    Self::cleanup_after_crash(&a);
+                    Ok(())
+                }),
+            );
+        }
+        {
+            let a = app.clone();
+            s.schedule(
+                JobKind::VerifyChains,
+                Target::Direct,
+                job(move || {
+                    let r = core_store::startup::verify_all_on_startup(&a.paths, &a.chain)?;
+                    if !r.quarantined.is_empty() || !r.head_mismatch.is_empty() {
+                        a.events()
+                            .notice("notice.chain_broken", Some("STO-001"), vec![]);
+                    }
+                    Ok(())
+                }),
+            );
+        }
+        if read_only {
+            s.start();
+            return;
+        }
+        if app.online {
+            let a = app.clone();
+            s.schedule(
+                JobKind::PendingTimestamps,
+                Target::Tsa,
+                job(move || Self::pending_timestamps(&a)),
+            );
+            let a = app.clone();
+            s.schedule(
+                JobKind::ChainHeadTimestamp,
+                Target::Tsa,
+                job(move || {
+                    let http = a.http.clone();
+                    let tsa = crate::commands::cases::tsa_set(&a, false);
+                    let _ = a.timestamps.timestamp_chain_head(&http, &tsa);
+                    let _ = a.timestamps.ers_update(&http, &tsa, crate::today());
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.every(
+                Duration::from_secs(CHECK_INTERVAL_HOURS as u64 * 3600),
+                JobKind::RefAndUpdate,
+                Target::Reference,
+                job(move || Self::ref_and_update(&a)),
+            );
+        }
+        {
+            let a = app.clone();
+            s.schedule(
+                JobKind::VerifyOriginals,
+                Target::Direct,
+                job(move || {
+                    let issues = a.works.verify_originals();
+                    if !issues.is_empty() {
+                        a.events().notice(
+                            "notice.originals",
+                            None,
+                            vec![core_common::error::Arg::Number(issues.len() as i64)],
+                        );
+                    }
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.schedule(
+                JobKind::VerifyEvidence,
+                Target::Direct,
+                job(move || {
+                    let env = a.case_env();
+                    let missing = Cases::new(&env).verify_evidence_files();
+                    if !missing.is_empty() {
+                        a.events().notice(
+                            "notice.evidence_missing",
+                            Some("CAS-005"),
+                            vec![core_common::error::Arg::Number(missing.len() as i64)],
+                        );
+                    }
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.schedule(
+                JobKind::Retention,
+                Target::Direct,
+                job(move || {
+                    let _ = core_store::retention::sweep(&a.paths);
+                    if let Ok(free) = core_store::space::free_space(a.paths.data_dir()) {
+                        if free < crate::FREE_SPACE_NOTICE {
+                            a.events().notice(
+                                "notice.free_space",
+                                Some("STO-031"),
+                                vec![core_common::error::Arg::Number(free as i64)],
+                            );
+                        }
+                    }
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.every(
+                Duration::from_secs(core_backup::INTERVAL_SECS as u64),
+                JobKind::Backup,
+                Target::Direct,
+                job(move || {
+                    let env = a.backup_env();
+                    let sch = BackupScheduler::new(&env);
+                    let _ = sch.run_due(crate::now(), true);
+                    let days = sch.unreachable_days(crate::now());
+                    if days >= core_backup::UNREACHABLE_NOTICE_DAYS {
+                        a.events().notice(
+                            "notice.backup_unreachable",
+                            None,
+                            vec![core_common::error::Arg::Number(days)],
+                        );
+                    }
+                    if sch.consolidate_due(crate::now()) {
+                        let _ = sch.consolidate(&[]);
+                        for r in sch.verify_monthly(crate::now()) {
+                            if !r.ok {
+                                a.events().notice(
+                                    "notice.backup_verify_failed",
+                                    r.error.as_deref(),
+                                    vec![],
+                                );
+                            }
+                        }
+                    }
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.schedule(
+                JobKind::DeviceSync,
+                Target::Direct,
+                job(move || {
+                    Self::device_sync(&a);
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.every(
+                Duration::from_secs(24 * 3600),
+                JobKind::Alarms,
+                Target::Direct,
+                job(move || {
+                    Self::alarms(&a);
+                    Ok(())
+                }),
+            );
+            let a = app.clone();
+            s.schedule(
+                JobKind::Renewals,
+                Target::Direct,
+                job(move || {
+                    let g = core_identity::grants::Grants::new(&a.identity);
+                    let due = g.renewals_due();
+                    if !due.is_empty() {
+                        a.events().notice(
+                            "notice.grant_renewals",
+                            None,
+                            vec![core_common::error::Arg::Number(due.len() as i64)],
+                        );
+                    }
+                    Ok(())
+                }),
+            );
+        }
+        // 回線の復帰：保留の時刻証明と同期を積み直す
+        {
+            let a = app.clone();
+            app.reach.on_online(Box::new(move || {
+                let b = a.clone();
+                a.scheduler.schedule(
+                    JobKind::PendingTimestamps,
+                    Target::Tsa,
+                    job(move || BackgroundJobs::pending_timestamps(&b)),
+                );
+                let b = a.clone();
+                a.scheduler.schedule(
+                    JobKind::DeviceSync,
+                    Target::Direct,
+                    job(move || {
+                        BackgroundJobs::device_sync(&b);
+                        Ok(())
+                    }),
+                );
+            }));
+        }
+        s.start();
+    }
+
+    /// 異常終了の後始末（第1章 7.8）。
+    pub fn cleanup_after_crash(app: &Arc<App>) {
+        let temps = Exporter::cleanup_after_crash(&app.export_queue);
+        let _ = core_backup::writer::Writer::cleanup_after_crash(&app.backup_env());
+        let sessions = app.sessions().recover();
+        let env = app.case_env();
+        let refs = crate::commands::cases::case_refs(app).unwrap_or_default();
+        let works = app.works.works(&core_sign::works::Query::default());
+        let resumed = Registrar::new(&env).resume_pending(&refs, &works);
+        app.events().emit(Ev::Notice {
+            key: "notice.unclean_exit".into(),
+            number: None,
+            args: vec![
+                core_common::error::Arg::Number(sessions.len() as i64),
+                core_common::error::Arg::Number(temps.len() as i64),
+                core_common::error::Arg::Number(resumed.len() as i64),
+            ],
+        });
+    }
+
+    /// 保留の時刻証明（第1章 7.9）：作品と事件の両方。
+    pub fn pending_timestamps(app: &Arc<App>) -> Result<(), Event> {
+        let http = app.http.clone();
+        let tsa = crate::commands::cases::tsa_set(app, false);
+        if tsa.is_empty() {
+            return Ok(());
+        }
+        let mut targets: Vec<core_sign::timestamps::PendingTarget> = app
+            .works
+            .pending()
+            .into_iter()
+            .map(|(id, sha)| core_sign::timestamps::PendingTarget {
+                kind: "work".into(),
+                id,
+                message: sha.into_bytes(),
+            })
+            .collect();
+        let env = app.case_env();
+        targets.extend(Cases::new(&env).pending_timestamps());
+        let works = app.works.clone();
+        let report = Timestamps::attach_pending_timestamps(&http, &targets, &tsa, |t, resps| {
+            if t.kind == "work" {
+                works.record_timestamps(&t.id, resps)
+            } else {
+                Cases::new(&env).attach_timestamps(t, resps)
+            }
+        });
+        let remaining = app.works.pending_timestamps_count();
+        app.events().notice(
+            "notice.pending_timestamps",
+            None,
+            vec![
+                core_common::error::Arg::Number(report.attached.len() as i64),
+                core_common::error::Arg::Number(remaining as i64),
+            ],
+        );
+        Ok(())
+    }
+
+    /// 更新の案内と参照情報（第1章 7.5・7.6）。同意に依らず更新は確かめ、参照情報は同意ありの時だけ。
+    pub fn ref_and_update(app: &Arc<App>) -> Result<(), Event> {
+        let u = Updater::new(app);
+        if let Ok(Some(av)) = u.check() {
+            if let Ok(staged) = u.download(&av) {
+                if u.verify(&staged).is_ok() {
+                    app.events().emit(Ev::UpdateReady {
+                        version: av.version.to_string(),
+                    });
+                }
+            }
+        }
+        let before = app.ref_store.current_version();
+        let outcome = app.fetcher.read().unwrap().refresh();
+        match outcome {
+            core_ref::fetch::Outcome::Updated(v) => {
+                app.events().notice(
+                    "notice.reference_updated",
+                    None,
+                    vec![core_common::error::Arg::Number(v as i64)],
+                );
+                let corrections = app.ref_store.corrections_since(before);
+                if !corrections.is_empty() {
+                    app.events().notice(
+                        "notice.reference_corrections",
+                        None,
+                        vec![core_common::error::Arg::Number(corrections.len() as i64)],
+                    );
+                }
+            }
+            core_ref::fetch::Outcome::Stale(_) => {
+                if app.ref_store.reference_expired() {
+                    app.events()
+                        .notice("notice.reference_expired", Some("REF-004"), vec![]);
+                }
+            }
+            core_ref::fetch::Outcome::Rejected(e) => {
+                app.events()
+                    .notice("notice.reference_rejected", Some(&e.number_text()), vec![]);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// 端末の揃えと、相手への待ち行列（第8章 5.4、第2章 5.5）。届いた物は `Inbound` で知らせる。
+    pub fn device_sync(app: &Arc<App>) {
+        let Some(node) = app.sync_node() else {
+            return;
+        };
+        let report = DeviceSync::new(&node).sync_now();
+        let _ = Transfer::new(&node).flush();
+        for (dev, n) in &report.rows_received {
+            app.events().emit(Ev::PeerEvent {
+                peer: crate::events::PeerEventKind::Synced,
+                detail: serde_json::json!({"device": dev.display(), "rows": n}),
+            });
+        }
+        crate::commands::grants::drain_inbound(app);
+    }
+
+    /// 期限の知らせ（第7章 6.3。起動していなかった分も）。
+    pub fn alarms(app: &Arc<App>) {
+        let due = Notices::deadline_alarms(app);
+        for (d, kind) in due {
+            let text = match app.lang() {
+                core_common::text::Lang::Ja => d.text.ja.clone(),
+                core_common::text::Lang::ZhHans => d.text.zh.clone(),
+                core_common::text::Lang::En => d.text.en.clone(),
+            };
+            app.os.notify("deadline", &text);
+            app.events().emit(Ev::Notice {
+                key: match kind {
+                    core_guidance::deadlines::AlarmKind::ThreeDaysBefore => {
+                        "notice.deadline_3days".into()
+                    }
+                    core_guidance::deadlines::AlarmKind::Today => "notice.deadline_today".into(),
+                },
+                number: None,
+                args: vec![core_common::error::Arg::Text(d.id.clone())],
+            });
+        }
+    }
+}

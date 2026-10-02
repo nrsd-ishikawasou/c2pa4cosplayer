@@ -1,0 +1,310 @@
+//! B-286：G-14〜G-16（第1章 7.3、第6章 2〜8）。
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use core_case::bundle::Bundle;
+use core_case::cases::{CaseView, Cases, DomainSummary};
+use core_case::matcher::{MatchResult, Matcher};
+use core_case::model::{
+    CaseRefs, Hint, Input, PlatformInfo, RdapBootstrap, ResponseRec, ResponseResult,
+    RetentionNotice, StatusKind, StatusRow, WithdrawReason,
+};
+use core_case::registrar::{RegisterResult, Registrar};
+use core_case::status::Status;
+use core_case::wacz::{self, Imported, WaczSigner};
+use core_common::error::Event;
+use core_guidance::deadlines::{DeadlineDue, Deadlines};
+use core_sign::timestamps::TsaCredential;
+use core_sign::works::Query;
+use serde::{Deserialize, Serialize};
+
+use crate::guard::Guard;
+use crate::notices::Notices;
+use crate::{inp, App};
+
+/// 参照情報から TSA の資格（無料は常に。有料は鍵保管に資格情報がある物だけ）。
+pub fn tsa_set(app: &App, include_paid: bool) -> Vec<TsaCredential> {
+    let Ok(b) = app.bundle() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for t in b.tsa() {
+        let paid = t.kind != "free";
+        if paid && !include_paid {
+            continue;
+        }
+        let auth = if paid {
+            match app.keystore.get_secret(&format!("tsa-{}", t.id)) {
+                Ok(Some(s)) => {
+                    let text = String::from_utf8_lossy(&s).into_owned();
+                    let (u, p) = text.split_once(':').unwrap_or((text.as_str(), ""));
+                    Some((u.to_string(), p.to_string()))
+                }
+                _ => continue,
+            }
+        } else {
+            None
+        };
+        out.push(TsaCredential {
+            id: t.id,
+            url: t.url,
+            roots: t.roots,
+            order: t.order,
+            auth,
+        });
+    }
+    out
+}
+
+/// 参照情報から要る表だけ（core-case の `CaseRefs`）。
+pub fn case_refs(app: &App) -> Result<CaseRefs, Event> {
+    let b = app.bundle()?;
+    let platforms = b
+        .platforms()
+        .iter()
+        .map(|r| PlatformInfo {
+            rule: r.rule(),
+            c2pa_survives: r.c2pa_survives,
+        })
+        .collect();
+    let all = tsa_set(app, true);
+    let free: Vec<TsaCredential> = all.iter().filter(|t| t.auth.is_none()).cloned().collect();
+    let paid: Vec<TsaCredential> = all.into_iter().filter(|t| t.auth.is_some()).collect();
+    Ok(CaseRefs {
+        platforms,
+        clearurls: b.clearurls().unwrap_or_default(),
+        rdap: RdapBootstrap {
+            ipv4: b.rdap_bootstrap("ipv4").unwrap_or_default(),
+            ipv6: b.rdap_bootstrap("ipv6").unwrap_or_default(),
+            dns: b.rdap_bootstrap("dns").unwrap_or_default(),
+        },
+        tsa_free: free,
+        tsa_paid: paid,
+    })
+}
+
+pub fn normalize_url(app: &App, url: &str) -> Result<Hint, Event> {
+    let refs = case_refs(app)?;
+    Registrar::new(&app.case_env()).normalize_and_hint(url, &refs)
+}
+
+/// 第6章 4.1 の6段（透かし → PDQ → ISCC）。
+pub fn match_image(app: &App, path: &Path) -> Result<MatchResult, Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    let works = app.works.works(&Query::default());
+    Matcher::match_image(path, &works, app.watermark.as_deref())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureView {
+    pub path: PathBuf,
+    pub sha256: String,
+    pub size: u64,
+    pub browser: Option<String>,
+    pub page_ts: Vec<String>,
+    pub resources: u32,
+}
+
+/// 拡張の `.wacz`（B-182）：確かめて（compat・ZIP・ハッシュ・署名）登録の入力に渡す。
+pub fn import_capture(app: &App, path: &Path) -> Result<serde_json::Value, Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    let env = app.case_env();
+    let id = app
+        .identity
+        .current()
+        .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
+    let tsa = tsa_set(app, false);
+    let http = app.http();
+    let signer = WaczSigner {
+        keystore: &app.keystore,
+        signing_cert_der: &id.signing_cert,
+        http: http.as_deref(),
+        tsa_set: &tsa,
+        software: env.software(),
+    };
+    let work = app
+        .paths
+        .cache_dir()
+        .join("capture-check")
+        .join(uuid::Uuid::now_v7().to_string());
+    std::fs::create_dir_all(&work).map_err(|_| crate::sto(6))?;
+    let imp: Imported = wacz::import(
+        path,
+        &work,
+        &app.app_version,
+        &signer,
+        &crate::rfc3339(crate::now()),
+    )?;
+    let v = CaptureView {
+        path: path.to_path_buf(),
+        sha256: imp.sha256,
+        size: imp.size,
+        browser: imp.extension.browser.clone(),
+        page_ts: imp.extension.page_ts.clone(),
+        resources: imp.resources.len() as u32,
+    };
+    let _ = std::fs::remove_dir_all(&work);
+    serde_json::to_value(v).map_err(|_| inp(1))
+}
+
+/// 登録（第6章 2）。画面の画像・転載画像・`.wacz` のパスは利用者が選んだ物。
+pub fn register_case(app: &Arc<App>, input: &Input) -> Result<RegisterResult, Event> {
+    let mut paths: Vec<PathBuf> = input.screenshots.clone();
+    if let Some(w) = &input.wacz {
+        paths.push(w.clone());
+    }
+    Guard::allow(app, &paths);
+    let refs = case_refs(app)?;
+    let works = app.works.works(&Query::default());
+    let env = app.case_env();
+    app.events().progress("register", 0, 5, None);
+    let r = Registrar::new(&env).register(input, &refs, &works)?;
+    app.events().progress("register", 5, 5, None);
+    Ok(r)
+}
+
+/// 有料の TSA の選択肢（第3章 4.3）。
+pub fn tsa_accounts(app: &App) -> Vec<super::settings::TsaAccount> {
+    super::settings::tsa_accounts(app)
+}
+
+pub fn list_cases(app: &App, include_withdrawn: bool) -> Vec<DomainSummary> {
+    Cases::new(&app.case_env()).list(include_withdrawn)
+}
+
+pub struct CaseDetail {
+    pub view: CaseView,
+    pub deadlines: Vec<DeadlineDue>,
+    pub evidence_size: u64,
+}
+
+pub fn case_detail(app: &Arc<App>, id: &str) -> Result<CaseDetail, Event> {
+    let env = app.case_env();
+    let cases = Cases::new(&env);
+    let view = cases.case(id)?;
+    Ok(CaseDetail {
+        deadlines: case_deadlines(app, id),
+        evidence_size: cases.evidence_size(id),
+        view,
+    })
+}
+
+pub fn check_now(app: &Arc<App>, id: &str) -> Result<StatusRow, Event> {
+    let refs = case_refs(app)?;
+    app.events().progress("check", 0, 1, None);
+    let r = Status::new(&app.case_env()).check_now(id, &refs);
+    app.events().progress("check", 1, 1, None);
+    r
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatusInput {
+    /// `response`・`removed`・`reposted`。
+    pub kind: String,
+    #[serde(default)]
+    pub responded_at: Option<String>,
+    #[serde(default)]
+    pub result: Option<String>,
+    #[serde(default)]
+    pub memo: Option<String>,
+}
+
+/// 事業者の応答・削除・再掲載の記録（第6章 6.1）。
+pub fn record_status(app: &App, id: &str, input: &StatusInput) -> Result<StatusRow, Event> {
+    let kind = match input.kind.as_str() {
+        "response" => StatusKind::Response,
+        "removed" => StatusKind::Removed,
+        "reposted" => StatusKind::Reposted,
+        _ => return Err(inp(1)),
+    };
+    let response = if kind == StatusKind::Response {
+        Some(ResponseRec {
+            responded_at: input
+                .responded_at
+                .clone()
+                .unwrap_or_else(|| crate::rfc3339(crate::now())),
+            result: match input.result.as_deref() {
+                Some("accepted") => ResponseResult::Accepted,
+                Some("removed") => ResponseResult::Removed,
+                Some("rejected") => ResponseResult::Rejected,
+                Some("counter_forwarded") => ResponseResult::CounterForwarded,
+                _ => ResponseResult::Other,
+            },
+            memo: input.memo.clone(),
+        })
+    } else {
+        None
+    };
+    let row = StatusRow {
+        schema: "nrsd.status/1".into(),
+        kind,
+        at: crate::rfc3339(crate::now()),
+        filing: None,
+        response,
+        check: None,
+        timestamps: vec![],
+        reason: None,
+        evidence_hashes_sha256: None,
+        memo: input.memo.clone(),
+    };
+    let r = Status::new(&app.case_env()).append_status(id, row, None)?;
+    serde_json::from_value(r.body).map_err(|_| crate::sto(2))
+}
+
+/// 証拠一式（BagIt）。
+pub fn export_bundle(
+    app: &Arc<App>,
+    id: &str,
+    dest: &Path,
+    user_fields: &BTreeMap<String, String>,
+    include_clues: bool,
+) -> Result<PathBuf, Event> {
+    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    let env = app.case_env();
+    let works = app.works.works(&Query::default());
+    let clues = if include_clues {
+        let v = Cases::new(&env).case(id)?;
+        v.case
+            .evidence
+            .iter()
+            .find(|e| matches!(e.kind, core_case::model::EvidenceKind::Image))
+            .map(|e| Cases::new(&env).evidence_path(id, &e.file_name()))
+            .and_then(|p| super::works::clues(app, &p).ok())
+    } else {
+        None
+    };
+    let fonts = app.fonts();
+    let b = Bundle {
+        env: &env,
+        fonts: &fonts,
+    };
+    app.events().progress("bundle", 0, 1, None);
+    let r = b.export_bundle(id, dest, user_fields, &works, clues.as_ref());
+    app.events().progress("bundle", 1, 1, None);
+    r
+}
+
+pub fn withdraw_case(
+    app: &App,
+    id: &str,
+    reason: WithdrawReason,
+) -> Result<RetentionNotice, Event> {
+    Status::new(&app.case_env()).withdraw(id, reason)
+}
+
+/// この事件の期限（第7章 6.3）。
+pub fn case_deadlines(app: &Arc<App>, id: &str) -> Vec<DeadlineDue> {
+    Notices::deadlines_for(app, Some(id))
+}
+
+pub fn export_ics(app: &Arc<App>, id: &str, dest: &Path) -> Result<PathBuf, Event> {
+    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    let due = case_deadlines(app, id);
+    let bytes = Deadlines::ics(id, &due, app.lang(), &app.app_version, crate::now());
+    std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
+    let p = dest.join(format!("{id}.ics"));
+    core_common::atomic::replace_file(&p, &bytes).map_err(|_| crate::sto(6))?;
+    Ok(p)
+}

@@ -29,36 +29,77 @@ classDiagram
     MigrationFailed
     Successor  %% 作为继承打开（只读。第8章 5.3）
   }
+  class App {
+    +build(cfg: AppConfig) App  %% 捆绑全部core组件（paths・schema・keystore・identity・chain・settings・http・reach・scheduler・ref_store・consent・fetcher・timestamps・works・fonts・onnx・sync）
+    +state() AppState
+    +case_env() CaseEnv  %% 当场组装core-case・core-backup・core-sync的Env
+    +backup_env() BackupEnv
+    +sync_env() SyncEnv
+    +start_sync()  %% 密钥存储解锁后启动core-sync的Node，并把PeerBundleSource加入core-ref
+    +take_inbound()
+  }
+  class AppConfig {
+    +Paths paths
+    +Path assets_dir
+    +String app_version
+    +String platform  %% 更新公告的键（linux-x86_64等）
+    +KeystoreKind keystore  %% Os | File | Memory
+    +bool online
+    +bool with_models
+    +[Url] sources  %% 公开页面与镜像
+    +Option~Path~ bundled_reference
+    +[u8] trusted_root  %% TUF的初版root
+    +String update_pubkey  %% minisign
+    +EventSink events
+    +OsBridge os
+  }
   class Startup {
-    +run() AppState  %% 串行：CPU → 单一启动 → --crash-handler的子进程（CrashReport::init）→ update-pending → running的标记 → 设置・同意・条款的变更 → 迁移 → 最低版本 → 签名信息与密钥存储 → 界面
-    +crash_handler_main()  %% 以--crash-handler启动时的入口（minidumper的server）
-    +second_instance(args)  %% 从第2次启动接收的照片・文件夹
+    +cpu_supported() bool  %% 检查x86-64-v3的全部特性（第11章 3.1）
+    +run(app) StartupReport  %% 串行：update-pending → 日志 → RunMarker → 同意・条款变更 → 迁移 → 最低版本 → 签名信息与密钥存储 → 状态
+    +second_instance(app, args) [Path]  %% 第2次启动收到的照片・文件夹 → dropped_files
+    +on_close(app) bool  %% 保存作业、关闭时的备份、删除标记。有暂存的更新则为真
+    +on_os_exit(app)  %% 仅保存作业并放置update-pending标记
+  }
+  class StartupReport {
+    +AppState state
+    +bool last_exit_was_clean
+    +bool terms_changed
+    +bool keystore_locked
+    +bool applied_pending_update
   }
   class BackgroundJobs {
-    +schedule_all()  %% 启动后向core-net的Scheduler（B-044）按第1章 7的后台顺序schedule。队列在那里（本区块不持有）。种类为core-net的JobKind
+    +schedule_all(app, last_exit_was_clean)  %% 按JobKind的顺序放入core-net的Scheduler。每24小时用every，网络恢复时重新排队
+    +cleanup_after_crash(app)
+    +pending_timestamps(app)
+    +ref_and_update(app)
+    +device_sync(app)
+    +alarms(app)
   }
   class Commands {
-    +startup_cmds()  %% B-280
-    +identity_cmds()  %% B-281、B-289
-    +backup_cmds()  %% B-282
-    +home_cmds()  %% B-283
-    +export_cmds()  %% B-284
-    +works_cmds()  %% B-285
-    +case_cmds()  %% B-286
-    +guidance_cmds()  %% B-287
-    +grants_and_contacts_cmds()  %% B-288
-    +settings_cmds()  %% B-290
-    +notices_help_about_cmds()  %% B-291
-    +template_edit_cmds()  %% B-292
-    +os_cmds()  %% B-293
+    +startup  %% B-280（含verify_only）
+    +identity  %% B-281
+    +backup  %% B-282
+    +home  %% B-283
+    +export  %% B-284
+    +works  %% B-285
+    +cases  %% B-286
+    +guidance  %% B-287
+    +grants  %% B-288
+    +identity_status  %% B-289
+    +settings  %% B-290
+    +notices  %% B-291
+    +editor  %% B-292
+    +os  %% B-293
+    +guarded(app, cmd, f)  %% 经Guard::check_state之后调用
   }
   class Guard {
-    +check_state(cmd, state) Result  %% 按状态限定可调用的命令
-    +validate(input) Result  %% 第1章 10.6
-    +scope(path) Result  %% Tauri的scopes
+    +check_state(cmd, state) Result  %% ui.md的表（群组×8状态。只读状态拒绝改变记录的命令。INP-019）
+    +scope(app, path) Result  %% 应用的位置之下，或所选・拖放的路径之下（INP-020）
+    +allow(app, paths)  %% pick_files・pick_folder・drop加入范围
   }
-  class Events {
-    +emit(e: Event)
+  class EventSink {
+    <<trait>>
+    +emit(e: Event)  %% app-tauri用AppHandle::emit。测试为内存
   }
   class Event {
     <<enumeration>>
@@ -71,39 +112,62 @@ classDiagram
     PeerEvent
   }
   class Updater {
-    +check() Option~Available~  %% 启动时与每24小时
-    +download(available) Staged  %% 空余2倍、临时位置。把core-net的Sources::ordered传给更新组件的endpoints。按流量计费的线路不获取（设置。Reachability::is_metered）。整体30分钟・500MB（第1章 4.2）：时间以更新组件的timeout，大小在获取后实测超过则丢弃（组件没有上限的设置。需实测）
-    +verify(staged) Result  %% TUF（core-ref）→ 更新的电子签名
-    +apply_on(trigger: Close | Now | NextStart)
-    +import_update_file(path) Result  %% 随身套件。至多500MB，代码签名也核对
+    +check() Option~Available~  %% 按Sources的顺序取update/latest.json → 以core-ref的TUF验证。24小时内跳过
+    +download(available) Staged  %% 计量网络不取、空闲2倍、500MB・30分钟、取得后核对SHA-256与大小（UPD-001・002）
+    +verify(staged) Staged  %% minisign（Ed・ED）与版本一致（UPD-003）。通过则device.update.staged
+    +apply_on(trigger: Close | Now | NextStart)  %% 替换由app-tauri进行（plugin的install与restart）
+    +apply_pending() bool  %% 启动开头：若有update-pending标记
+    +import_update_file(path) Staged  %% 随身套件：500MB、套件的TUF、CodeSignVerifier、minisign（UPD-004・005）
+  }
+  class CodeSignVerifier {
+    <<trait>>
+    +verify(artifact) Result  %% B-341的OS API。未实现的环境为UPD-005
   }
   class OsBridge {
-    +deep_link(url) Result  %% c2pa4cosplayer://import?path=…
-    +watch_folder(path)
-    +drop(paths, screen)
+    <<trait>>
     +notify(kind, text)  %% 仅完成与期限
     +open_url(url)
     +open_mailto(to, subject, body)
     +pick_files(filter) [Path]
     +pick_folder() Path
+    +restart()
+    +exit()
+  }
+  class OsBridgeOps {
+    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → 仅Downloads或监视文件夹之下（INP-020）→ import_capture
+    +drop(app, paths, screen)  %% dropped_files
+    +scan_watch_folder(app) [Path]  %% 每5秒。已见的.wacz记在设置device.registration.imported_wacz
+    +mailto_url(to, subject, body) Option~String~  %% 至2,000字
   }
   class Wipe {
-    +retention_notice() RetentionNotice
-    +wipe_device(confirm_word) Report  %% 第9章 2.3的顺序
+    +retention_notice(app) RetentionNotice  %% 最后的备份、请求期间的键、确认词
+    +wipe_device(app, confirm_word) WipeReport  %% 第9章 2.3第4步的顺序（INP-021）
   }
   class PortableKit {
-    +portable_kit(dest) Path  %% dist/、reference/、SHA256SUMS
+    +portable_kit(app, dest) KitReport  %% README.txt、dist/<版本>/<OS>/、reference/、SHA256SUMS
+    +keep_distributable(app, version, artifact, sig)  %% kits/中1个版本
+  }
+  class Notices {
+    +all(app) [NoticeItem]  %% 第10章 3.7的全部（条款・参考信息・订正・VEX・更新・备份・期限・空闲・密钥期限・时间戳等待）
+    +mark_read(app, id)
+    +deadlines_for(app, case) [DeadlineDue]
   }
   Startup --> AppState
-  Startup ..> BackgroundJobs
-
+  Startup --> StartupReport
+  App --> AppConfig
+  App ..> EventSink
+  App ..> OsBridge
   Commands ..> Guard
-  Commands ..> Events
-  Events --> Event
+  Commands ..> App
+  EventSink --> Event
   Commands ..> Updater
-  Commands ..> OsBridge
+  Updater ..> CodeSignVerifier
+  Commands ..> OsBridgeOps
+  OsBridgeOps ..> OsBridge
   Commands ..> Wipe
   Commands ..> PortableKit
+  Commands ..> Notices
+  BackgroundJobs ..> App
 ```
 
 ## 桥（本区块所有的命令与通知。由ui调用）
@@ -128,7 +192,8 @@ classDiagram
 - 命令与类型从边界的一览（本页的表与各区块的桥）生成（第1章 6.2、第11章 8.1。P-13）。
 
 ## 算法（trait之后）
-- 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。
+- 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。更新电子签名的验证为minisign（`Ed`与预哈希的`ED`。与tauri-plugin-updater相同的形式）由本区块持有，OS代码签名的验证为`CodeSignVerifier`（B-341）。
+- crate有2个：`app-client`（library。持有本页的全部类型。不依赖tauri可测试）与`app-tauri`（binary。`dev/src/app-tauri`。plugin的注册、`#[tauri::command]`的包装、`EventSink`・`OsBridge`的实现。在有webkit2gtk的机器上构建）。
 
 ## 数据设计（本区块持有形式的记录）
 |记录|形式|栏|由来|
@@ -139,3 +204,6 @@ classDiagram
 |`identity/draft.json`（`nrsd.identity_draft/1`。写入者为core-identity的`Draft`）|JSON|首次输入的中途（第2章 2.1“中途停止也”）|第2章 2.1、第8章 2.1|
 |已读的通知|`settings.json`的`notices.read`（不依赖终端。core-store的`Settings`）|通知的编号与已读的日期时间|第10章 10|
 |`kits/`（缓存）|文件夹|随身套件用分发物的副本（1个版本）|第9章 5|
+|暂存的更新|`settings.json`的`device.update.staged`（按终端）|版本、分发物的位置、SHA-256、更新电子签名、已验证的标记|第9章 4.1|
+|监视文件夹|`settings.json`的`device.registration.watch_folder`・`imported_wacz`（按终端）|扩展的`.wacz`的存放处与已见的名称|第6章 2.2.2、第10章 8|
+|`fonts/`（数据位置）|文件夹|导入字体的副本（每次启动在内置字体之后读取）|第4章 6.4|

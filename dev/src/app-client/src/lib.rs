@@ -1,0 +1,484 @@
+//! app-client（殻の中心の論理）。dev/docs/jp/ブロック/app-client.md の外側。決めは claude_plan/loop/app-client/段1設計.md。
+//! Tauri の殻（plugin の登録と `#[tauri::command]` の包み）は dev/src/app-tauri（決め1）。
+
+pub mod commands;
+pub mod events;
+pub mod guard;
+pub mod jobs;
+pub mod kit;
+pub mod minisign;
+pub mod notices;
+pub mod osbridge;
+pub mod startup;
+pub mod updater;
+pub mod wipe;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+use core_backup::BackupEnv;
+use core_case::CaseEnv;
+use core_common::clock::Clock;
+use core_common::error::{Category, Event};
+use core_common::progress::Cancel;
+use core_common::text::Lang;
+use core_identity::identity::IdentityStore;
+use core_identity::keystore::{FileStore, Keystore, KeystoreStatus};
+use core_mark::onnx::Onnx;
+use core_mark::watermark::Watermark;
+use core_net::dns::Dns;
+use core_net::http::Http;
+use core_net::reach::Reachability;
+use core_net::scheduler::Scheduler;
+use core_net::sources::Sources;
+use core_ref::consent::Consent;
+use core_ref::fetch::Fetcher;
+use core_ref::store::Store;
+use core_ref::tuf::Tough;
+use core_render::fonts::Fonts;
+use core_sign::queue::ExportQueue;
+use core_sign::timestamps::Timestamps;
+use core_sign::works::Works;
+use core_store::chain::{Chain, ClockSource};
+use core_store::paths::Paths;
+use core_store::run_marker::RunMarker;
+use core_store::schema::Schema;
+use core_store::settings::Settings;
+use core_store::work_index::WorkIndex;
+use core_sync::node::Node;
+use core_sync::SyncEnv;
+use core_work::history::History;
+use core_work::model::{Session, Template};
+use core_work::sessions::Sessions;
+use core_work::templates::Templates;
+use serde::{Deserialize, Serialize};
+use url::Url;
+use uuid::Uuid;
+
+use crate::events::EventSink;
+use crate::osbridge::OsBridge;
+
+pub(crate) fn upd(n: u16) -> Event {
+    Event::new(Category::UPD, n)
+}
+pub(crate) fn inp(n: u16) -> Event {
+    Event::new(Category::INP, n)
+}
+pub(crate) fn sto(n: u16) -> Event {
+    Event::new(Category::STO, n)
+}
+
+/// アプリの識別子（第1章 9.1）。
+pub const APP_IDENTIFIER: &str = "jp.nrsd.c2pa4cosplayer";
+pub const APP_NAME: &str = "c2pa4cosplayer";
+/// 取り消しの段数の既定（第10章 10）。
+pub const HISTORY_LIMIT: usize = 200;
+/// 更新・参照情報の確かめの間隔（第1章 7.5、第9章 4.1）。
+pub const CHECK_INTERVAL_HOURS: i64 = 24;
+/// 空きの知らせの下限（第8章 6）。
+pub const FREE_SPACE_NOTICE: u64 = 1024 * 1024 * 1024;
+
+/// 設定の鍵（第10章 10）。
+pub mod keys {
+    pub const LANGUAGE: &str = "device.display.language";
+    pub const NOTICES_READ: &str = "notices.read";
+    pub const SKIP_ON_METERED: &str = "device.update.skip_on_metered";
+    pub const UPDATE_STAGED: &str = "device.update.staged";
+    pub const TSA_ACCOUNTS: &str = "device.registration.tsa_accounts";
+    pub const NOTICE_POSTED: &str = "identity.notice_posted";
+    pub const VERIFY_ONLY: &str = "device.identity.verify_only";
+}
+
+/// アプリの状態（第1章 7 の8つ）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppState {
+    BeforeFirstRun,
+    VerifyOnly,
+    NoConsent,
+    Normal,
+    Over20Years,
+    BelowMinimumVersion,
+    MigrationFailed,
+    Successor,
+}
+
+/// B-295：起動時に画面から受ける値（第1章 6.2）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebviewInfo {
+    pub user_agent: String,
+    pub accept_language: String,
+    pub lang: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeystoreKind {
+    Os,
+    File,
+    Memory,
+}
+
+/// `App::build` に渡す組み立ての値（app-tauri が集める。試験は記憶の鍵保管・HTTP 無し）。
+pub struct AppConfig {
+    pub paths: Paths,
+    pub assets_dir: PathBuf,
+    pub app_version: String,
+    /// `linux-x86_64`・`windows-x86_64`・`darwin-aarch64`（更新の案内の platform の鍵）。
+    pub platform: String,
+    pub keystore: KeystoreKind,
+    /// 偽なら通信しない（取得・時刻証明・同期の中継を使わない）。
+    pub online: bool,
+    pub with_models: bool,
+    /// 公開ページとミラー（第8章 3.1。`Sources` の既定）。
+    pub sources: Vec<Url>,
+    /// 同梱の参照情報の包み（`assets/reference`）。
+    pub bundled_reference: Option<PathBuf>,
+    /// TUF の埋め込みの初版の root。
+    pub trusted_root: Vec<u8>,
+    /// 更新の電子署名の公開鍵（minisign。tauri の `pubkey` と同じ形）。
+    pub update_pubkey: String,
+    pub device_name: String,
+    pub events: Arc<dyn EventSink>,
+    pub os: Arc<dyn OsBridge>,
+    pub lookup: Arc<dyn core_sync::lookup::AddressLookup>,
+    pub directory: Arc<dyn core_sync::codephrase::PhraseDirectory>,
+    pub sync_in_memory: bool,
+}
+
+/// 全 core の部品を束ねた物（段1設計 2）。
+pub struct App {
+    pub paths: Paths,
+    pub assets_dir: PathBuf,
+    pub app_version: String,
+    pub platform: String,
+    pub online: bool,
+    pub update_pubkey: String,
+    pub device_name: String,
+    pub schema: Arc<Schema>,
+    pub keystore: Arc<Keystore>,
+    pub identity: Arc<IdentityStore>,
+    pub chain: Arc<Chain>,
+    pub settings: Arc<Settings>,
+    pub work_index: Arc<WorkIndex>,
+    pub http: Arc<Http>,
+    pub dns: Option<Arc<Dns>>,
+    pub reach: Arc<Reachability>,
+    pub scheduler: Arc<Scheduler>,
+    pub ref_store: Arc<Store>,
+    pub consent: Arc<Consent>,
+    pub sources: Arc<Sources>,
+    pub fetcher: RwLock<Fetcher>,
+    pub timestamps: Arc<Timestamps>,
+    pub works: Arc<Works>,
+    pub export_queue: ExportQueue,
+    pub fonts: RwLock<Arc<Fonts>>,
+    pub onnx: Option<Arc<Onnx>>,
+    pub watermark: Option<Arc<dyn Watermark>>,
+    pub sync: Mutex<Option<Arc<Node>>>,
+    pub run_marker: RunMarker,
+    pub history: History,
+    pub webview: Mutex<WebviewInfo>,
+    pub state: Mutex<AppState>,
+    pub events: Arc<dyn EventSink>,
+    pub os: Arc<dyn OsBridge>,
+    pub cancel: Mutex<Cancel>,
+    /// 起動の直列の結果（`get_startup_state`）。
+    pub startup_report: Mutex<Option<startup::StartupReport>>,
+    /// 利用者が選んだ・落としたパス（`Guard::scope`）。
+    pub picked: Mutex<Vec<PathBuf>>,
+    /// 開いている作業・テンプレート（編集の命令）。
+    pub open_sessions: Mutex<HashMap<Uuid, Session>>,
+    pub open_templates: Mutex<HashMap<Uuid, Template>>,
+    /// 書き出しの失敗の一覧（`export_result`）。
+    pub export_failures: Mutex<Vec<commands::export::ExportFailureView>>,
+    pub lookup: Arc<dyn core_sync::lookup::AddressLookup>,
+    pub directory: Arc<dyn core_sync::codephrase::PhraseDirectory>,
+    pub sync_in_memory: bool,
+}
+
+impl App {
+    /// 全部を組む（起動の直列の中で `Startup::run` が呼ぶ前提の物は作らない）。
+    pub fn build(cfg: AppConfig) -> Result<Arc<App>, Event> {
+        let paths = cfg.paths.clone();
+        paths.ensure_layout().map_err(|_| sto(6))?;
+        let schema = Arc::new(Schema::new());
+        let keystore = Arc::new(match cfg.keystore {
+            KeystoreKind::Os => Keystore::os(),
+            KeystoreKind::File => Keystore::file(FileStore::new(paths.data_dir())),
+            KeystoreKind::Memory => Keystore::memory(),
+        });
+        let identity = Arc::new(IdentityStore::open(
+            paths.clone(),
+            keystore.clone(),
+            schema.clone(),
+            ClockSource::Own(Clock::open(&paths.state_dir())),
+        )?);
+        let chain = Arc::new(Chain::with_clock(
+            paths.clone(),
+            identity.signer(),
+            schema.clone(),
+            ClockSource::Own(Clock::open(&paths.state_dir())),
+        ));
+        let device = keystore.device_id()?;
+        let settings = Arc::new(Settings::open(paths.clone(), device));
+        let work_index = Arc::new(WorkIndex::open(paths.clone()));
+        let http = Arc::new(Http::new(&cfg.app_version)?);
+        let dns = if cfg.online {
+            Dns::system().ok().map(Arc::new)
+        } else {
+            None
+        };
+        let reach = Arc::new(Reachability::new());
+        let scheduler = Arc::new(Scheduler::new());
+        scheduler.attach(&reach);
+        let ref_store = Arc::new(Store::open(
+            paths.data_dir(),
+            cfg.bundled_reference.as_deref(),
+            schema.clone(),
+        ));
+        let consent = Arc::new(Consent::open(paths.data_dir(), schema.clone()));
+        let sources = Arc::new(Sources::open(&paths.state_dir(), &cfg.sources));
+        let fetcher = Fetcher::new(
+            http.clone(),
+            sources.clone(),
+            ref_store.clone(),
+            consent.clone(),
+            schema.clone(),
+            Box::new(Tough),
+            cfg.trusted_root.clone(),
+            &cfg.app_version,
+        );
+        let timestamps = Arc::new(Timestamps::new(paths.clone()));
+        let works = Arc::new(Works::new(
+            chain.clone(),
+            work_index.clone(),
+            paths.data_dir(),
+        ));
+        let export_queue = ExportQueue::new(&paths);
+        let mut fonts = Fonts::new();
+        if let Err(e) = fonts.load_bundled(&cfg.assets_dir) {
+            tracing::warn!(error_number = %e.number_text(), "bundled fonts");
+        }
+        let onnx = cfg
+            .with_models
+            .then(|| Arc::new(Onnx::new(&cfg.assets_dir)));
+        let watermark: Option<Arc<dyn Watermark>> = onnx
+            .as_ref()
+            .and_then(|o| o.watermark().ok())
+            .map(|w| w as Arc<dyn Watermark>);
+        let app = Arc::new(App {
+            paths: paths.clone(),
+            assets_dir: cfg.assets_dir,
+            app_version: cfg.app_version,
+            platform: cfg.platform,
+            online: cfg.online,
+            update_pubkey: cfg.update_pubkey,
+            device_name: cfg.device_name,
+            schema,
+            keystore: keystore.clone(),
+            identity,
+            chain,
+            settings,
+            work_index,
+            http,
+            dns,
+            reach,
+            scheduler,
+            ref_store,
+            consent,
+            sources,
+            fetcher: RwLock::new(fetcher),
+            timestamps,
+            works,
+            export_queue,
+            fonts: RwLock::new(Arc::new(fonts)),
+            onnx,
+            watermark,
+            sync: Mutex::new(None),
+            run_marker: RunMarker::new(&paths),
+            history: History::new(HISTORY_LIMIT),
+            webview: Mutex::new(WebviewInfo::default()),
+            state: Mutex::new(AppState::BeforeFirstRun),
+            events: cfg.events,
+            os: cfg.os,
+            cancel: Mutex::new(Cancel::new()),
+            startup_report: Mutex::new(None),
+            picked: Mutex::new(Vec::new()),
+            open_sessions: Mutex::new(HashMap::new()),
+            open_templates: Mutex::new(HashMap::new()),
+            export_failures: Mutex::new(Vec::new()),
+            lookup: cfg.lookup,
+            directory: cfg.directory,
+            sync_in_memory: cfg.sync_in_memory,
+        });
+        if keystore.status() != KeystoreStatus::FileLocked {
+            app.start_sync();
+        }
+        Ok(app)
+    }
+
+    pub fn state(&self) -> AppState {
+        *self.state.lock().unwrap()
+    }
+    pub fn set_state(&self, s: AppState) {
+        *self.state.lock().unwrap() = s;
+    }
+    pub fn lang(&self) -> Lang {
+        let code = self
+            .settings
+            .get(keys::LANGUAGE)
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+            .filter(|s| s != "system")
+            .unwrap_or_else(|| self.webview.lock().unwrap().lang.clone());
+        lang_of(&code)
+    }
+    pub fn lang_code(&self) -> &'static str {
+        core_guidance::lang_code(self.lang())
+    }
+    pub fn http(&self) -> Option<Arc<Http>> {
+        self.online.then(|| self.http.clone())
+    }
+    pub fn templates(&self) -> Templates {
+        Templates::new(self.paths.data_dir(), self.schema.clone())
+    }
+    pub fn sessions(&self) -> Sessions {
+        Sessions::new(self.paths.data_dir(), self.schema.clone())
+    }
+    pub fn fonts(&self) -> Arc<Fonts> {
+        self.fonts.read().unwrap().clone()
+    }
+    pub fn events(&self) -> events::Events<'_> {
+        events::Events(self.events.as_ref())
+    }
+    pub fn bundle(&self) -> Result<core_ref::bundle::RefBundle, Event> {
+        self.ref_store
+            .current()
+            .ok_or_else(|| Event::new(Category::REF, 11))
+    }
+
+    /// 承認書・共同の権利の書面の発行者の個人のルート（SHA-256）。
+    pub fn known_roots(&self) -> Vec<String> {
+        use core_identity::grants::{party_certs, Grants};
+        Grants::new(&self.identity)
+            .list()
+            .iter()
+            .filter_map(|d| party_certs(&d.issuer).ok())
+            .map(|(_, root)| core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&root)))
+            .collect()
+    }
+
+    pub fn case_env(&self) -> CaseEnv {
+        let wv = self.webview.lock().unwrap().clone();
+        CaseEnv {
+            paths: self.paths.clone(),
+            chain: self.chain.clone(),
+            identity: self.identity.clone(),
+            keystore: self.keystore.clone(),
+            http: self.http(),
+            dns: self.dns.clone(),
+            watermark: self.watermark.clone(),
+            timestamps: self.timestamps.clone(),
+            app_version: self.app_version.clone(),
+            page_user_agent: wv.user_agent,
+            page_accept_language: wv.accept_language,
+            lang: self.lang(),
+            known_roots: self.known_roots(),
+            evidence_limit: core_case::EVIDENCE_LIMIT,
+        }
+    }
+
+    pub fn backup_env(&self) -> BackupEnv {
+        BackupEnv {
+            paths: self.paths.clone(),
+            chain: self.chain.clone(),
+            schema: self.schema.clone(),
+            identity: self.identity.clone(),
+            keystore: self.keystore.clone(),
+            settings: self.settings.clone(),
+            work_index: self.work_index.clone(),
+            app_version: self.app_version.clone(),
+            assets_dir: self.assets_dir.clone(),
+        }
+    }
+
+    pub fn sync_env(self: &Arc<Self>) -> Arc<SyncEnv> {
+        let relays = self
+            .ref_store
+            .current()
+            .map(|b| b.relays().into_iter().map(|r| r.url).collect())
+            .unwrap_or_default();
+        Arc::new(SyncEnv {
+            paths: self.paths.clone(),
+            chain: self.chain.clone(),
+            schema: self.schema.clone(),
+            identity: self.identity.clone(),
+            keystore: self.keystore.clone(),
+            settings: self.settings.clone(),
+            ref_store: self.ref_store.clone(),
+            ref_export: Some({
+                let app = Arc::downgrade(self);
+                Arc::new(move || {
+                    let app = app.upgrade().ok_or_else(|| Event::new(Category::REF, 11))?;
+                    let f = app.fetcher.read().unwrap();
+                    f.export_bundle()
+                })
+            }),
+            relays,
+            device_name: self.device_name.clone(),
+            app_version: self.app_version.clone(),
+            lookup: self.lookup.clone(),
+            directory: self.directory.clone(),
+        })
+    }
+
+    /// 端末どうしの接続を起こす（鍵保管が解けた後）。相手の参照情報の包みを core-ref の元に足す。
+    pub fn start_sync(self: &Arc<Self>) {
+        if self.sync.lock().unwrap().is_some() {
+            return;
+        }
+        match Node::start(self.sync_env(), self.sync_in_memory) {
+            Ok(node) => {
+                self.fetcher.write().unwrap().add_source(Box::new(
+                    core_sync::node::PeerBundleSource(node.shared.clone()),
+                ));
+                node.publish();
+                *self.sync.lock().unwrap() = Some(node);
+            }
+            Err(e) => tracing::warn!(error_number = %e.number_text(), "sync not started"),
+        }
+    }
+    pub fn sync_node(&self) -> Option<Arc<Node>> {
+        self.sync.lock().unwrap().clone()
+    }
+}
+
+pub fn lang_of(code: &str) -> Lang {
+    let c = code.to_ascii_lowercase();
+    if c.starts_with("ja") {
+        Lang::Ja
+    } else if c.starts_with("zh") {
+        Lang::ZhHans
+    } else {
+        Lang::En
+    }
+}
+
+pub(crate) fn now() -> time::OffsetDateTime {
+    time::OffsetDateTime::now_utc()
+}
+pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
+    t.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+pub(crate) fn today() -> time::Date {
+    now().date()
+}
+pub(crate) fn file_name(p: &Path) -> String {
+    p.file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}

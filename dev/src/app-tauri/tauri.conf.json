@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "c2pa4cosplayer",
+  "version": "0.1.0",
+  "identifier": "jp.nrsd.c2pa4cosplayer",
+  "build": {
+    "frontendDist": "../../../ui/dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'"
+    },
+    "windows": [
+      {
+        "title": "c2pa4cosplayer",
+        "width": 1280,
+        "height": 800,
+        "dragDropEnabled": true
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "dmg", "appimage"],
+    "resources": ["../../../assets/**"],
+    "windows": {
+      "nsis": {
+        "languages": ["Japanese", "SimpChinese", "English"],
+        "customLanguageFiles": {
+          "Japanese": "./nsis/ja.nsh",
+          "SimpChinese": "./nsis/zh.nsh",
+          "English": "./nsis/en.nsh"
+        }
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "（内容の穴：NRSD の minisign の公開鍵。main.rs の UPDATE_PUBKEY と同じ値）",
+      "endpoints": [
+        "https://c2pa4cosplayer.nrsd.jp/update/latest.json",
+        "https://nrsd-ishikawasou.github.io/c2pa4cosplayer/update/latest.json"
+      ]
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": ["c2pa4cosplayer"]
+      }
+    }
+  }
+}

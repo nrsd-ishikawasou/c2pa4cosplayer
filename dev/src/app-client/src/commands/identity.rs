@@ -1,0 +1,147 @@
+//! B-281：G-03・G-04（第2章 2.1、第10章 3.6 の合言葉の窓）。
+
+use std::sync::Arc;
+
+use core_backup::passphrase::{PassphrasePolicy, StandardPolicy, Strength};
+use core_common::algo::WhatwgNormalizer;
+use core_common::error::Event;
+use core_identity::draft::Draft;
+use core_identity::keystore::KeystoreStatus;
+use core_identity::validator::{Input, Normalized, Validator};
+use core_rights::{NoticeLevel, NoticeText, RightsText};
+use serde::{Deserialize, Serialize};
+
+use crate::{inp, App, AppState};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldErrorView {
+    pub field: String,
+    pub number: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Validated {
+    pub ok: bool,
+    pub handle: Option<String>,
+    pub accounts: Vec<String>,
+    pub errors: Vec<FieldErrorView>,
+}
+
+fn rules(app: &App) -> Vec<core_common::url::PlatformRule> {
+    app.ref_store
+        .current()
+        .map(|b| b.platform_rules())
+        .unwrap_or_default()
+}
+
+fn normalize(app: &App, input: &Input) -> Result<Normalized, Vec<FieldErrorView>> {
+    Validator::validate_input(input, &WhatwgNormalizer, &rules(app)).map_err(|errs| {
+        errs.into_iter()
+            .map(|e| FieldErrorView {
+                field: format!("{:?}", e.field),
+                number: e.reason.number_text(),
+            })
+            .collect()
+    })
+}
+
+pub fn validate_identity_input(app: &App, input: &Input) -> Validated {
+    match normalize(app, input) {
+        Ok(n) => Validated {
+            ok: true,
+            handle: Some(n.handle),
+            accounts: n.accounts.iter().map(|a| a.url.canonical.clone()).collect(),
+            errors: vec![],
+        },
+        Err(errors) => Validated {
+            ok: false,
+            handle: None,
+            accounts: vec![],
+            errors,
+        },
+    }
+}
+
+pub fn identity_draft_save(app: &App, input: &Input) -> Result<(), Event> {
+    Draft::draft_save(app.paths.data_dir(), input)
+}
+pub fn identity_draft_load(app: &App) -> Option<Input> {
+    Draft::draft_load(app.paths.data_dir())
+}
+
+/// 初回の3段：確かめ → 鍵と証明書 → 告知コード（第2章 2.1）。通れば状態を通常（同意なし）に。
+pub fn create_identity(app: &Arc<App>, input: &Input) -> Result<serde_json::Value, Event> {
+    let n = normalize(app, input).map_err(|_| inp(1))?;
+    let id = app.identity.create(&n)?;
+    Draft::draft_clear(app.paths.data_dir());
+    app.start_sync();
+    app.set_state(if app.consent.is_consented(&app.ref_store) {
+        AppState::Normal
+    } else {
+        AppState::NoConsent
+    });
+    Ok(serde_json::json!({
+        "notice_code": id.notice_code.display(),
+        "handle": id.handle,
+        "signing_serial": id.signing_serial,
+    }))
+}
+
+pub fn keystore_status(app: &App) -> KeystoreStatus {
+    app.keystore.status()
+}
+
+/// Linux の合言葉のファイル（第2章 7.5）：強さは core-backup の規則（B-245）で確かめてから。
+pub fn set_keystore_passphrase(app: &Arc<App>, passphrase: &str) -> Result<Strength, Event> {
+    let strength = StandardPolicy::load(&app.assets_dir).check(passphrase, false);
+    if !strength.accepted {
+        return Err(Event::new(core_common::error::Category::BAK, 2));
+    }
+    app.keystore.unlock(passphrase)?;
+    app.start_sync();
+    Ok(strength)
+}
+
+pub fn unlock_keystore(app: &Arc<App>, passphrase: &str) -> Result<(), Event> {
+    app.keystore.unlock(passphrase)?;
+    app.start_sync();
+    Ok(())
+}
+
+pub fn notice_code(app: &App) -> Result<String, Event> {
+    app.identity
+        .current()
+        .map(|i| i.notice_code.display())
+        .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))
+}
+
+/// 告知の文例（短・中・長）と投稿先の上限（第5章 6、第2章 2.2）。
+pub fn notice_texts(
+    app: &App,
+    level: NoticeLevel,
+    lang: &str,
+    platform: Option<&str>,
+) -> Result<NoticeText, Event> {
+    let id = app
+        .identity
+        .current()
+        .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
+    let bundle = app.bundle()?;
+    let limit = platform.and_then(|p| {
+        bundle
+            .platforms()
+            .into_iter()
+            .find(|r| r.id == p)
+            .and_then(|r| r.profile_limit)
+    });
+    RightsText::notice_texts(
+        level,
+        lang,
+        &id.handle,
+        &id.notice_code.display(),
+        platform,
+        limit,
+        None,
+        &bundle,
+    )
+}

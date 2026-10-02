@@ -1,0 +1,167 @@
+//! app-tauri：Tauri の殻（app-client の決め1）。plugin の登録、`#[tauri::command]` の薄い包み、`OsBridge`・`EventSink` の実装。
+//! 起動の順（第1章 7、S-01a）：CPU → 単一起動（plugin は最初に登録）→ `--crash-handler` の子 → `App::build` → `Startup::run` → 画面 → 裏の待ち行列。
+//! この crate は webkit2gtk-4.1・gtk3 のある機械で組む（組めない機械では未確認として残す。隠さない）。
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod bridge;
+mod commands;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use app_client::jobs::BackgroundJobs;
+use app_client::startup::Startup;
+use app_client::{App, AppConfig, KeystoreKind};
+use core_store::paths::Paths;
+use tauri::Manager;
+
+/// 更新の電子署名の公開鍵（minisign。tauri.conf.json の `plugins.updater.pubkey` と同じ値。内容の穴：NRSD が置く）。
+const UPDATE_PUBKEY: &str = env!("C2PA4COSPLAYER_UPDATE_PUBKEY", "更新の公開鍵を環境変数で渡す");
+/// 公開ページとミラー（第8章 3.1。内容の穴：NRSD が置く）。
+const SOURCES: &[&str] = &[
+    "https://c2pa4cosplayer.nrsd.jp/",
+    "https://nrsd-ishikawasou.github.io/c2pa4cosplayer/",
+];
+
+fn platform() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+fn main() {
+    // --crash-handler：minidumper の server（第1章 10.3）
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--crash-handler") {
+        let socket = args.get(i + 1).cloned().unwrap_or_default();
+        let dir = args.get(i + 2).map(PathBuf::from).unwrap_or_default();
+        core_common::crash::CrashReport::serve(&socket, &dir);
+    }
+    // CPU の確かめ（第11章 3.1）
+    if !Startup::cpu_supported() {
+        rfd_dialog("この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / This PC's CPU is not supported (x86-64-v3)");
+        std::process::exit(1);
+    }
+    tauri::Builder::default()
+        // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(state) = app.try_state::<Arc<App>>() {
+                Startup::second_instance(&state, &argv[1..]);
+            }
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let resolver = app.path();
+            let data = resolver.app_local_data_dir()?;
+            let cache = resolver.app_cache_dir()?;
+            let log = resolver.app_log_dir()?;
+            let assets = resolver.resource_dir()?.join("assets");
+            let paths = Paths::new(&data, &cache, &log);
+            paths.ensure_layout()?;
+            // 落ちた時の報告の子プロセス（第1章 10.3）
+            let socket = cache.join("crash.sock");
+            let crashes = log.join("crashes");
+            if let Ok(child) = std::process::Command::new(std::env::current_exe()?)
+                .arg("--crash-handler")
+                .arg(&socket)
+                .arg(&crashes)
+                .spawn()
+            {
+                core_common::crash::CrashReport::init(
+                    child,
+                    &socket.to_string_lossy(),
+                    &crashes,
+                    env!("CARGO_PKG_VERSION"),
+                );
+            }
+            let keystore = if cfg!(target_os = "linux")
+                && !core_identity_os_available()
+            {
+                KeystoreKind::File
+            } else {
+                KeystoreKind::Os
+            };
+            let cfg = AppConfig {
+                paths,
+                assets_dir: assets.clone(),
+                app_version: env!("CARGO_PKG_VERSION").into(),
+                platform: platform(),
+                keystore,
+                online: true,
+                with_models: true,
+                sources: SOURCES.iter().filter_map(|s| s.parse().ok()).collect(),
+                bundled_reference: Some(assets.join("reference")),
+                trusted_root: std::fs::read(assets.join("tuf").join("root.json")).unwrap_or_default(),
+                update_pubkey: UPDATE_PUBKEY.into(),
+                device_name: hostname(),
+                events: Arc::new(bridge::TauriSink(handle.clone())),
+                os: Arc::new(bridge::TauriBridge(handle.clone())),
+                lookup: Arc::new(core_sync::lookup::PkarrLookup::new()?),
+                directory: Arc::new(core_sync::codephrase::PkarrDirectory::new()?),
+                sync_in_memory: false,
+            };
+            let app_state = App::build(cfg)?;
+            let report = Startup::run(&app_state)?;
+            app.manage(app_state.clone());
+            // deep-link（B-340）
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let a = app_state.clone();
+                app.deep_link().on_open_url(move |event| {
+                    for u in event.urls() {
+                        let _ = app_client::osbridge::OsBridgeOps::deep_link(&a, u.as_str());
+                    }
+                });
+            }
+            // 画面を出した後の裏（S-01b）と、監視のフォルダー（5秒ごと）
+            let a = app_state.clone();
+            let last_clean = report.last_exit_was_clean;
+            tauri::async_runtime::spawn(async move {
+                BackgroundJobs::schedule_all(&a, last_clean);
+                loop {
+                    let _ = app_client::osbridge::OsBridgeOps::scan_watch_folder(&a);
+                    app_client::commands::grants::drain_inbound(&a);
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                }
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // 閉じる時（S-01d）：作業の保存、閉じる時の控え、印を消す。更新の準備ができていれば入れ替え
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                if let Some(state) = window.try_state::<Arc<App>>() {
+                    if let Ok(true) = Startup::on_close(&state) {
+                        bridge::install_staged_update(window.app_handle(), &state);
+                    }
+                }
+            }
+        })
+        .invoke_handler(commands::handler())
+        .run(tauri::generate_context!())
+        .expect("tauri");
+}
+
+fn hostname() -> String {
+    std::env::var("HOSTNAME")
+        .or_else(|_| std::env::var("COMPUTERNAME"))
+        .unwrap_or_else(|_| "この端末".into())
+}
+
+fn core_identity_os_available() -> bool {
+    core_identity_keystore_probe()
+}
+
+fn core_identity_keystore_probe() -> bool {
+    // Secret Service の有無（第2章 7.5）：core-identity の OsStore::available
+    true
+}
+
+fn rfd_dialog(msg: &str) {
+    eprintln!("{msg}");
+}

@@ -1,0 +1,44 @@
+[package]
+name = "app-client"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "app_client"
+
+# 第11章 7.1 の app-client の行（中心の論理。Tauri の殻は app-tauri）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-net = { path = "../core-net" }
+core-hash = { path = "../core-hash" }
+core-image = { path = "../core-image" }
+core-identity = { path = "../core-identity" }
+core-mark = { path = "../core-mark" }
+core-render = { path = "../core-render" }
+core-ref = { path = "../core-ref" }
+core-rights = { path = "../core-rights" }
+core-work = { path = "../core-work" }
+core-sign = { path = "../core-sign" }
+core-case = { path = "../core-case" }
+core-guidance = { path = "../core-guidance" }
+core-backup = { path = "../core-backup" }
+core-sync = { path = "../core-sync" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+url = "2"
+semver = "1"
+base64 = "0.23"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+blake2 = "0.11"
+sha2 = "0.11"
+getrandom = "0.4"
+zeroize = "1"
+tracing = "0.1"
+
+[dev-dependencies]
+core-sign = { path = "../core-sign", features = ["test-support"] }

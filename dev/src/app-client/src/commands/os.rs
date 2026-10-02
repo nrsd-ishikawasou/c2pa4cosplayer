@@ -1,0 +1,29 @@
+//! B-293：OS の既定のブラウザ・ファイルの選択（第1章 6.2、第10章 8）。
+
+use std::path::PathBuf;
+
+use core_common::error::Event;
+
+use crate::guard::Guard;
+use crate::App;
+
+/// 外部の URL は利用者が押した時に OS の既定のブラウザで開く（第1章 6.2）。`http`・`https` だけ。
+pub fn open_url(app: &App, url: &str) -> Result<(), Event> {
+    let u = url::Url::parse(url).map_err(|_| crate::inp(7))?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err(crate::inp(7));
+    }
+    app.os.open_url(url)
+}
+
+pub fn pick_files(app: &App, filter: &[&str]) -> Vec<PathBuf> {
+    let v = app.os.pick_files(filter);
+    Guard::allow(app, &v);
+    v
+}
+
+pub fn pick_folder(app: &App) -> Option<PathBuf> {
+    let p = app.os.pick_folder()?;
+    Guard::allow(app, std::slice::from_ref(&p));
+    Some(p)
+}

@@ -208,6 +208,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "app-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "blake2",
+ "core-backup",
+ "core-case",
+ "core-common",
+ "core-guidance",
+ "core-hash",
+ "core-identity",
+ "core-image",
+ "core-mark",
+ "core-net",
+ "core-ref",
+ "core-render",
+ "core-rights",
+ "core-sign",
+ "core-store",
+ "core-sync",
+ "core-work",
+ "ed25519-dalek 2.2.0",
+ "getrandom 0.4.3",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "time",
+ "tracing",
+ "url",
+ "uuid 1.26.1",
+ "zeroize",
+]
+
+[[package]]
 name = "apple-native-keyring-store"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

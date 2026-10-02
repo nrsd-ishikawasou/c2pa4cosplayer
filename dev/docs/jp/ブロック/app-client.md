@@ -29,36 +29,77 @@ classDiagram
     MigrationFailed
     Successor  %% 引き継ぎとして開く（読み取り専用。第8章 5.3）
   }
+  class App {
+    +build(cfg: AppConfig) App  %% 全 core の部品を束ねる（paths・schema・keystore・identity・chain・settings・http・reach・scheduler・ref_store・consent・fetcher・timestamps・works・fonts・onnx・sync）
+    +state() AppState
+    +case_env() CaseEnv  %% core-case・core-backup・core-sync の Env をその場で組む
+    +backup_env() BackupEnv
+    +sync_env() SyncEnv
+    +start_sync()  %% 鍵保管が解けた後に core-sync の Node を起こし、PeerBundleSource を core-ref に足す
+    +take_inbound()
+  }
+  class AppConfig {
+    +Paths paths
+    +Path assets_dir
+    +String app_version
+    +String platform  %% 更新の案内の鍵（linux-x86_64 等）
+    +KeystoreKind keystore  %% Os | File | Memory
+    +bool online
+    +bool with_models
+    +[Url] sources  %% 公開ページとミラー
+    +Option~Path~ bundled_reference
+    +[u8] trusted_root  %% TUF の初版の root
+    +String update_pubkey  %% minisign
+    +EventSink events
+    +OsBridge os
+  }
   class Startup {
-    +run() AppState  %% 直列：CPU → 単一起動 → --crash-handler の子プロセス（CrashReport::init）→ update-pending → running の印 → 設定・同意・規約の変更 → 移行 → 最低限の版 → 署名の情報と鍵保管 → 画面
-    +crash_handler_main()  %% --crash-handler で起動された時の入口（minidumper の server）
-    +second_instance(args)  %% 2つ目の起動から受けた写真・フォルダー
+    +cpu_supported() bool  %% x86-64-v3 の機能を全部見る（第11章 3.1）
+    +run(app) StartupReport  %% 直列：update-pending → 記録 → RunMarker → 同意・規約の変更 → 移行 → 最低限の版 → 署名の情報と鍵保管 → 状態
+    +second_instance(app, args) [Path]  %% 2つ目の起動から受けた写真・フォルダー → dropped_files
+    +on_close(app) bool  %% 作業の保存、閉じる時の控え、印を消す。控えた更新があれば真
+    +on_os_exit(app)  %% 作業の保存と update-pending の印だけ
+  }
+  class StartupReport {
+    +AppState state
+    +bool last_exit_was_clean
+    +bool terms_changed
+    +bool keystore_locked
+    +bool applied_pending_update
   }
   class BackgroundJobs {
-    +schedule_all()  %% 起動の後に core-net の Scheduler（B-044）へ第1章 7 の裏の順で schedule する。待ち行列はそこ（本ブロックは持たない）。種類は core-net の JobKind
+    +schedule_all(app, last_exit_was_clean)  %% core-net の Scheduler へ JobKind の順。24時間ごとは every、回線の復帰で積み直す
+    +cleanup_after_crash(app)
+    +pending_timestamps(app)
+    +ref_and_update(app)
+    +device_sync(app)
+    +alarms(app)
   }
   class Commands {
-    +startup_cmds()  %% B-280
-    +identity_cmds()  %% B-281、B-289
-    +backup_cmds()  %% B-282
-    +home_cmds()  %% B-283
-    +export_cmds()  %% B-284
-    +works_cmds()  %% B-285
-    +case_cmds()  %% B-286
-    +guidance_cmds()  %% B-287
-    +grants_and_contacts_cmds()  %% B-288
-    +settings_cmds()  %% B-290
-    +notices_help_about_cmds()  %% B-291
-    +template_edit_cmds()  %% B-292
-    +os_cmds()  %% B-293
+    +startup  %% B-280（verify_only も）
+    +identity  %% B-281
+    +backup  %% B-282
+    +home  %% B-283
+    +export  %% B-284
+    +works  %% B-285
+    +cases  %% B-286
+    +guidance  %% B-287
+    +grants  %% B-288
+    +identity_status  %% B-289
+    +settings  %% B-290
+    +notices  %% B-291
+    +editor  %% B-292
+    +os  %% B-293
+    +guarded(app, cmd, f)  %% Guard::check_state を通してから呼ぶ
   }
   class Guard {
-    +check_state(cmd, state) Result  %% 状態で呼べる命令を絞る
-    +validate(input) Result  %% 第1章 10.6
-    +scope(path) Result  %% Tauri の scopes
+    +check_state(cmd, state) Result  %% ui.md の表（群 × 8状態。読み取り専用は記録を変える命令を断る。INP-019）
+    +scope(app, path) Result  %% アプリの場所の下か、選んだ・落としたパスの下（INP-020）
+    +allow(app, paths)  %% pick_files・pick_folder・drop で範囲に足す
   }
-  class Events {
-    +emit(e: Event)
+  class EventSink {
+    <<trait>>
+    +emit(e: Event)  %% app-tauri は AppHandle::emit。試験は記憶
   }
   class Event {
     <<enumeration>>
@@ -71,39 +112,62 @@ classDiagram
     PeerEvent
   }
   class Updater {
-    +check() Option~Available~  %% 起動時と24時間ごと
-    +download(available) Staged  %% 空き2倍、一時の場所。core-net の Sources::ordered を更新の部品の endpoints に渡す。従量制の回線では取らない（設定。Reachability::is_metered）。全体30分・500MB（第1章 4.2）は更新の部品の timeout で時間を、大きさは取得後の実測で超えれば捨てる（部品に上限の設定が無い。要実測）
-    +verify(staged) Result  %% TUF（core-ref）→ 更新の電子署名
-    +apply_on(trigger: Close | Now | NextStart)
-    +import_update_file(path) Result  %% 持ち出しキット。500MB まで、コード署名も
+    +check() Option~Available~  %% Sources の順に update/latest.json → core-ref の TUF で検証。24時間以内は飛ばす
+    +download(available) Staged  %% 従量制なら取らない、空き2倍、500MB・30分、取得後に SHA-256 と大きさ（UPD-001・002）
+    +verify(staged) Staged  %% minisign（Ed・ED）と版の一致（UPD-003）。通れば device.update.staged
+    +apply_on(trigger: Close | Now | NextStart)  %% 入れ替えは app-tauri（plugin の install と restart）
+    +apply_pending() bool  %% 起動の先頭：update-pending の印があれば
+    +import_update_file(path) Staged  %% 持ち出しキット：500MB、キットの TUF、CodeSignVerifier、minisign（UPD-004・005）
+  }
+  class CodeSignVerifier {
+    <<trait>>
+    +verify(artifact) Result  %% B-341 の OS の API。未実装の環境は UPD-005
   }
   class OsBridge {
-    +deep_link(url) Result  %% c2pa4cosplayer://import?path=…
-    +watch_folder(path)
-    +drop(paths, screen)
+    <<trait>>
     +notify(kind, text)  %% 完了と期限だけ
     +open_url(url)
     +open_mailto(to, subject, body)
     +pick_files(filter) [Path]
     +pick_folder() Path
+    +restart()
+    +exit()
+  }
+  class OsBridgeOps {
+    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → Downloads か監視のフォルダーの下だけ（INP-020）→ import_capture
+    +drop(app, paths, screen)  %% dropped_files
+    +scan_watch_folder(app) [Path]  %% 5秒ごと。見た .wacz は設定 device.registration.imported_wacz
+    +mailto_url(to, subject, body) Option~String~  %% 2,000 文字まで
   }
   class Wipe {
-    +retention_notice() RetentionNotice
-    +wipe_device(confirm_word) Report  %% 第9章 2.3 の順
+    +retention_notice(app) RetentionNotice  %% 最後の控え、請求の期間の鍵、確認の語
+    +wipe_device(app, confirm_word) WipeReport  %% 第9章 2.3 の4の順（INP-021）
   }
   class PortableKit {
-    +portable_kit(dest) Path  %% dist/、reference/、SHA256SUMS
+    +portable_kit(app, dest) KitReport  %% README.txt、dist/<版>/<OS>/、reference/、SHA256SUMS
+    +keep_distributable(app, version, artifact, sig)  %% kits/ に1版
+  }
+  class Notices {
+    +all(app) [NoticeItem]  %% 第10章 3.7 の全部（規約・参照情報・訂正・VEX・更新・控え・期限・空き・鍵の期限・時刻証明の待ち）
+    +mark_read(app, id)
+    +deadlines_for(app, case) [DeadlineDue]
   }
   Startup --> AppState
-  Startup ..> BackgroundJobs
-
+  Startup --> StartupReport
+  App --> AppConfig
+  App ..> EventSink
+  App ..> OsBridge
   Commands ..> Guard
-  Commands ..> Events
-  Events --> Event
+  Commands ..> App
+  EventSink --> Event
   Commands ..> Updater
-  Commands ..> OsBridge
+  Updater ..> CodeSignVerifier
+  Commands ..> OsBridgeOps
+  OsBridgeOps ..> OsBridge
   Commands ..> Wipe
   Commands ..> PortableKit
+  Commands ..> Notices
+  BackgroundJobs ..> App
 ```
 
 ## 橋（このブロックが所有する命令と知らせ。ui が呼ぶ）
@@ -128,7 +192,8 @@ classDiagram
 - 命令と型は境界の一覧（本ページの表と各ブロックの橋）から生成する（第1章 6.2、第11章 8.1。P-13）。
 
 ## 算法（trait の後ろ）
-- 本ブロックは算法を持たない。CPU の確かめ（第11章 3.1）と単一起動（tauri-plugin-single-instance）は部品の呼び出し。
+- 本ブロックは算法を持たない。CPU の確かめ（第11章 3.1）と単一起動（tauri-plugin-single-instance）は部品の呼び出し。更新の電子署名の検証は minisign（`Ed` と前ハッシュの `ED`。tauri-plugin-updater と同じ形）を本ブロックが持ち、OS のコード署名の検証は `CodeSignVerifier`（B-341）。
+- crate は2つ：`app-client`（library。本ページの型を全部持つ。tauri に依らず試せる）と `app-tauri`（binary。`dev/src/app-tauri`。plugin の登録、`#[tauri::command]` の包み、`EventSink`・`OsBridge` の実装。webkit2gtk のある機械で組む）。
 
 ## データ設計（このブロックが形を持つ記録）
 |記録|形|欄|由来|
@@ -139,3 +204,6 @@ classDiagram
 |`identity/draft.json`（`nrsd.identity_draft/1`。書くのは core-identity の `Draft`）|JSON|初回の入力の途中（第2章 2.1「途中でやめても」）|第2章 2.1、第8章 2.1|
 |既読のお知らせ|`settings.json` の `notices.read`（端末に依らない。core-store の `Settings`）|お知らせの番号と既読の日時|第10章 10|
 |`kits/`（キャッシュ）|フォルダー|持ち出しキット用の配布物の写し（1版）|第9章 5|
+|控えた更新|`settings.json` の `device.update.staged`（端末ごと）|版、配布物の場所、SHA-256、更新の電子署名、検証済みの印|第9章 4.1|
+|監視のフォルダー|`settings.json` の `device.registration.watch_folder`・`imported_wacz`（端末ごと）|拡張の `.wacz` の置き場と、見た名前|第6章 2.2.2、第10章 8|
+|`fonts/`（データの場所）|フォルダー|持ち込みのフォントの写し（起動のたびに同梱の後に読む）|第4章 6.4|

@@ -1,0 +1,305 @@
+//! B-285：G-12・G-13・G-24（第1章 7.4、第3章 7・10.2、第2章 4.4、第5章 2.4）。
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use core_case::matcher::{Clues, Matcher};
+use core_common::error::Event;
+use core_common::ids::{NoticeCode, WorkId};
+use core_render::pdf::{Archival, DocKind, PdfDocument, PdfWriter, Section};
+use core_rights::enclosure::{EnclosureBuilder, Holder, RightsRecord};
+use core_rights::{EnclosureVerifier, PermittedScope, VerifyReport};
+use core_sign::inspector::{Inspection, Inspector};
+use core_sign::model::{Changed, Published, WorkView};
+use core_sign::works::Query;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::guard::Guard;
+use crate::{inp, App};
+
+pub fn list_works(app: &App, q: &Query) -> Vec<Value> {
+    let mut v = app.works.works(q);
+    v.sort_by(|a, b| b.data.created_at.cmp(&a.data.created_at));
+    v.iter().map(core_sign::works::Works::to_json).collect()
+}
+
+pub fn work_detail(app: &App, id: &str) -> Option<Value> {
+    app.works.work(id).map(|w| {
+        serde_json::json!({
+            "data": core_sign::works::Works::to_json(&w),
+            "corrections": w.corrections,
+            "published": w.published,
+            "stream": w.stream,
+            "seq": w.seq,
+        })
+    })
+}
+
+fn unhex32(s: &str) -> Option<[u8; 32]> {
+    if s.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        out[i] = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(out)
+}
+
+/// 作品データの `rights` から再生成に要る欄（第5章 4）。
+pub fn rights_record(app: &App, w: &WorkView) -> Result<RightsRecord, Event> {
+    let id = app
+        .identity
+        .current()
+        .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
+    let hashes: Vec<(String, [u8; 32])> = w
+        .data
+        .rights
+        .enclosure_hashes
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(n, h)| unhex32(&h).map(|b| (n, b)))
+        .collect();
+    Ok(RightsRecord {
+        scope: PermittedScope::parse(&w.data.rights.scope_id)?,
+        countries: RightsRecord::countries_of(&hashes),
+        holder: Holder {
+            handle: id.handle.clone(),
+            notice_code: id.notice_code.clone(),
+            accounts: id
+                .accounts
+                .iter()
+                .filter_map(|a| url::Url::parse(&a.url.canonical).ok())
+                .collect(),
+            grantor: w
+                .data
+                .grantor
+                .as_ref()
+                .map(|g| core_rights::enclosure::Party {
+                    handle: g.clone(),
+                    notice_code: String::new(),
+                }),
+            co_rights_holder: w
+                .data
+                .co_rights
+                .as_ref()
+                .map(|c| core_rights::enclosure::Party {
+                    handle: c.handle.clone(),
+                    notice_code: String::new(),
+                }),
+        },
+        batch_id: uuid::Uuid::parse_str(&w.data.batch_id).map_err(|_| inp(1))?,
+        work_ids: vec![WorkId::parse(&w.data.id.display)?],
+        ref_version: w.data.rights.ref_version,
+        enclosure_hashes: hashes,
+    })
+}
+
+/// 同封文書の再生成（当時の版の参照情報で。違った名前は示す）。
+pub fn regenerate_enclosure(
+    app: &App,
+    id: &str,
+    dest: &Path,
+) -> Result<(PathBuf, Vec<String>), Event> {
+    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    let w = app.works.work(id).ok_or_else(|| crate::sto(14))?;
+    let record = rights_record(app, &w)?;
+    let pinned = app
+        .ref_store
+        .pinned(record.ref_version)
+        .ok_or_else(|| Event::new(core_common::error::Category::REF, 11))?;
+    let r = EnclosureBuilder::regenerate(&record, &pinned)?;
+    std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
+    for f in &r.enclosure.files {
+        core_common::atomic::replace_file(&dest.join(&f.name), &f.bytes)
+            .map_err(|_| crate::sto(6))?;
+    }
+    Ok((dest.to_path_buf(), r.differs))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingCorrection {
+    pub work_id: String,
+    pub file: String,
+    pub since: u32,
+}
+
+/// 参照情報の訂正が効く作品（第5章 2.4）。
+pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
+    let mut out = Vec::new();
+    for w in app.works.works(&Query::default()) {
+        if w.data.rights.enclosure_hashes.is_none() {
+            continue;
+        }
+        for c in app.ref_store.corrections_since(w.data.rights.ref_version) {
+            out.push(PendingCorrection {
+                work_id: w.data.id.display.clone(),
+                file: c.file,
+                since: c.since,
+            });
+        }
+    }
+    out
+}
+
+/// 訂正版の同封文書（`00_RIGHTS_ERRATA.txt` と `.sig`）。
+pub fn errata(app: &App, id: &str, dest: &Path) -> Result<Vec<String>, Event> {
+    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    let w = app.works.work(id).ok_or_else(|| crate::sto(14))?;
+    let record = rights_record(app, &w)?;
+    let old = app
+        .ref_store
+        .pinned(record.ref_version)
+        .ok_or_else(|| Event::new(core_common::error::Category::REF, 11))?;
+    let new = app.bundle()?;
+    let mut changed = Vec::new();
+    std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
+    for c in app.ref_store.corrections_since(record.ref_version) {
+        if let Some(e) = EnclosureBuilder::errata(&record, &old, &new, &c, app.chain.signer())? {
+            core_common::atomic::replace_file(&dest.join("00_RIGHTS_ERRATA.txt"), &e.text)
+                .map_err(|_| crate::sto(6))?;
+            core_common::atomic::replace_file(&dest.join("00_RIGHTS_ERRATA.txt.sig"), &e.sig)
+                .map_err(|_| crate::sto(6))?;
+            changed.extend(e.changed);
+        }
+    }
+    Ok(changed)
+}
+
+pub fn correct_work(app: &App, id: &str, changed: Vec<Changed>) -> Result<(), Event> {
+    app.works.correct(id, changed, &app.app_version)
+}
+
+pub fn record_published(app: &App, id: &str, published: Published) -> Result<(), Event> {
+    app.works.record_published(id, published)
+}
+
+pub fn link_original(app: &App, id: &str, path: &Path) -> Result<(), Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    app.works.link_original(id, path)
+}
+
+pub fn search_urls(app: &App) -> Vec<String> {
+    core_case::registrar::Registrar::new(&app.case_env()).search_urls()
+}
+
+/// G-13：C2PA署名・時刻証明・透かし・照合・手がかり（判定はしない）。
+pub fn inspect_image(app: &App, path: &Path) -> Result<Inspection, Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    let own = app.identity.current().map(|i| i.handle);
+    Inspector::inspect(
+        path,
+        Some(&app.identity),
+        app.watermark.as_deref(),
+        &app.known_roots(),
+        own.as_deref(),
+    )
+}
+
+/// 期待される告知コードの表示（第2章 4.1）。
+pub fn expected_notice_code(insp: &Inspection) -> Option<String> {
+    insp.expected_notice_code.as_ref().map(NoticeCode::display)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderVerify {
+    pub images: Vec<PathBuf>,
+    pub matched: Vec<String>,
+    pub mismatched: Vec<String>,
+    pub missing: Vec<String>,
+    pub extra: Vec<String>,
+    pub errata: Option<String>,
+}
+
+/// 受け渡しのフォルダー（画像と同封文書）の確かめ（第3章 10.2、第5章 4）。
+pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify, Event> {
+    Guard::allow(app, std::slice::from_ref(&folder.to_path_buf()));
+    let mut images = Vec::new();
+    let mut hashes: Vec<(String, [u8; 32])> = Vec::new();
+    let mut root: Option<Vec<u8>> = None;
+    for e in std::fs::read_dir(folder)
+        .map_err(|_| crate::sto(6))?
+        .flatten()
+    {
+        let p = e.path();
+        if core_image::Decoder::probe(&p).is_err() {
+            continue;
+        }
+        images.push(p.clone());
+        if let Ok(insp) = inspect_image(app, &p) {
+            if let Some(id) = insp.watermark_id {
+                if let Some(w) = app.works.work(&id.display()) {
+                    for (n, h) in w.data.rights.enclosure_hashes.clone().unwrap_or_default() {
+                        if let Some(b) = unhex32(&h) {
+                            if !hashes.iter().any(|(x, _)| x == &n) {
+                                hashes.push((n, b));
+                            }
+                        }
+                    }
+                }
+            }
+            if root.is_none() {
+                root = insp
+                    .signer
+                    .as_ref()
+                    .and_then(|s| s.cert_chain_der.last().cloned());
+            }
+        }
+    }
+    let r: VerifyReport = EnclosureVerifier::verify(folder, &hashes, root.as_ref());
+    Ok(FolderVerify {
+        images,
+        matched: r.matched,
+        mismatched: r.mismatched,
+        missing: r.missing,
+        extra: r.extra,
+        errata: r.errata.first().map(|e| format!("{e:?}")),
+    })
+}
+
+/// G-24：手がかりを並べる（第2章 4.4。判定はしない）。
+pub fn clues(app: &App, path: &Path) -> Result<Clues, Event> {
+    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    let works = app.works.works(&Query::default());
+    Matcher::clues(
+        path,
+        &works,
+        Some(&app.identity),
+        app.watermark.as_deref(),
+        &app.known_roots(),
+    )
+}
+
+/// 手がかりの一覧を PDF（PDF/A）と TXT に書き出す。
+pub fn export_clues(app: &Arc<App>, path: &Path, dest: &Path) -> Result<(PathBuf, PathBuf), Event> {
+    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    let c = clues(app, path)?;
+    std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
+    let text = serde_json::to_string_pretty(&c).map_err(|_| inp(1))?;
+    let txt = dest.join("clues.txt");
+    core_common::atomic::replace_file(&txt, text.as_bytes()).map_err(|_| crate::sto(6))?;
+    let d = crate::today();
+    let doc = PdfDocument {
+        kind: DocKind::CaseReport,
+        title: "clues".into(),
+        lang: app.lang(),
+        archival: Archival::A3u,
+        sections: std::iter::once(Section::Heading {
+            level: 1,
+            text: "clues".into(),
+        })
+        .chain(text.lines().map(|l| Section::Paragraph(l.to_string())))
+        .collect(),
+        embedded: vec![],
+        created: (d.year() as u16, u8::from(d.month()), d.day()),
+    };
+    let fonts = app.fonts();
+    let pdf = core_render::Krilla
+        .pdf_a(&fonts, &doc)
+        .map_err(|_| Event::new(core_common::error::Category::CAS, 1))?;
+    let pdf_path = dest.join("clues.pdf");
+    core_common::atomic::replace_file(&pdf_path, &pdf).map_err(|_| crate::sto(6))?;
+    Ok((pdf_path, txt))
+}

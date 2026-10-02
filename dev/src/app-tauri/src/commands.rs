@@ -1,0 +1,918 @@
+//! `#[tauri::command]` の薄い包み（B-280〜B-295）。本体は app-client の `commands::*`。状態の門を通してから呼ぶ。
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use app_client::commands::{self as c, guarded};
+use app_client::App;
+use serde_json::Value;
+use tauri::State;
+use uuid::Uuid;
+
+type R<T> = Result<T, String>;
+
+fn e(ev: core_common::error::Event) -> String {
+    ev.number_text()
+}
+
+fn v<T: serde::Serialize>(r: Result<T, core_common::error::Event>) -> R<Value> {
+    r.map_err(e)
+        .and_then(|t| serde_json::to_value(t).map_err(|x| x.to_string()))
+}
+
+// B-295
+#[tauri::command]
+fn webview_info(app: State<Arc<App>>, user_agent: String, accept_language: String, lang: String) {
+    c::startup::set_webview_info(
+        &app,
+        app_client::WebviewInfo {
+            user_agent,
+            accept_language,
+            lang,
+        },
+    );
+}
+
+// B-280
+#[tauri::command]
+fn get_startup_state(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "get_startup_state", || Ok(c::startup::get_startup_state(&app))))
+}
+#[tauri::command]
+fn set_language(app: State<Arc<App>>, code: String) -> R<()> {
+    guarded(&app, "set_language", || c::startup::set_language(&app, &code)).map_err(e)
+}
+#[tauri::command]
+fn get_terms(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "get_terms", || Ok(c::startup::get_terms(&app))))
+}
+#[tauri::command]
+fn record_consent(app: State<Arc<App>>, version: String, accepted: bool) -> R<Value> {
+    v(guarded(&app, "record_consent", || c::startup::record_consent(&app, &version, accepted)))
+}
+#[tauri::command]
+fn verify_only(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "get_startup_state", || c::startup::verify_only(&app)))
+}
+
+// B-281
+#[tauri::command]
+fn validate_identity_input(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<Value> {
+    v(guarded(&app, "validate_identity_input", || Ok(c::identity::validate_identity_input(&app, &input))))
+}
+#[tauri::command]
+fn identity_draft_save(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<()> {
+    guarded(&app, "identity_draft_save", || c::identity::identity_draft_save(&app, &input)).map_err(e)
+}
+#[tauri::command]
+fn identity_draft_load(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "identity_draft_load", || Ok(c::identity::identity_draft_load(&app))))
+}
+#[tauri::command]
+fn create_identity(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<Value> {
+    v(guarded(&app, "create_identity", || c::identity::create_identity(&app, &input)))
+}
+#[tauri::command]
+fn keystore_status(app: State<Arc<App>>) -> R<String> {
+    guarded(&app, "keystore_status", || Ok(format!("{:?}", c::identity::keystore_status(&app)))).map_err(e)
+}
+#[tauri::command]
+fn set_keystore_passphrase(app: State<Arc<App>>, passphrase: String) -> R<Value> {
+    v(guarded(&app, "set_keystore_passphrase", || c::identity::set_keystore_passphrase(&app, &passphrase)))
+}
+#[tauri::command]
+fn unlock_keystore(app: State<Arc<App>>, passphrase: String) -> R<()> {
+    guarded(&app, "unlock_keystore", || c::identity::unlock_keystore(&app, &passphrase)).map_err(e)
+}
+#[tauri::command]
+fn notice_code(app: State<Arc<App>>) -> R<String> {
+    guarded(&app, "notice_code", || c::identity::notice_code(&app)).map_err(e)
+}
+#[tauri::command]
+fn notice_texts(app: State<Arc<App>>, level: String, lang: String, platform: Option<String>) -> R<Value> {
+    let lv = match level.as_str() {
+        "short" => core_rights::NoticeLevel::Short,
+        "long" => core_rights::NoticeLevel::Long,
+        _ => core_rights::NoticeLevel::Medium,
+    };
+    guarded(&app, "notice_texts", || c::identity::notice_texts(&app, lv, &lang, platform.as_deref()))
+        .map(|t| serde_json::json!({"text": t.text, "truncated": t.truncated}))
+        .map_err(e)
+}
+
+// B-282
+#[tauri::command]
+fn backup_destinations(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "backup_destinations", || Ok(c::backup::backup_destinations(&app))))
+}
+#[tauri::command]
+fn add_destination(app: State<Arc<App>>, kind: core_backup::destinations::DestKind, path: Option<PathBuf>) -> R<Value> {
+    v(guarded(&app, "add_destination", || c::backup::add_destination(&app, kind, path.as_deref())))
+}
+#[tauri::command]
+fn remove_destination(app: State<Arc<App>>, id: String) -> R<()> {
+    guarded(&app, "remove_destination", || c::backup::remove_destination(&app, &id)).map_err(e)
+}
+#[tauri::command]
+fn check_passphrase(app: State<Arc<App>>, passphrase: String) -> R<Value> {
+    v(guarded(&app, "check_passphrase", || Ok(c::backup::check_passphrase(&app, &passphrase))))
+}
+#[tauri::command]
+fn set_backup_options(app: State<Arc<App>>, include_originals: bool) -> R<()> {
+    guarded(&app, "set_backup_options", || c::backup::set_backup_options(&app, include_originals)).map_err(e)
+}
+#[tauri::command]
+fn create_backup(app: State<Arc<App>>, dest_id: String, passphrase: Option<String>) -> R<Value> {
+    guarded(&app, "create_backup", || c::backup::create_backup(&app, &dest_id, passphrase.as_deref()))
+        .map(|f| serde_json::json!({"path": f.path, "size": f.size, "seq": f.manifest.seq}))
+        .map_err(e)
+}
+#[tauri::command]
+fn set_backup_schedule(app: State<Arc<App>>, on: bool) -> R<bool> {
+    guarded(&app, "set_backup_schedule", || Ok(c::backup::set_backup_schedule(&app, on))).map_err(e)
+}
+#[tauri::command]
+fn emergency_kit(app: State<Arc<App>>) -> R<PathBuf> {
+    guarded(&app, "emergency_kit", || c::backup::emergency_kit(&app)).map_err(e)
+}
+#[tauri::command]
+fn restore_backup(app: State<Arc<App>>, path: PathBuf, secret: c::backup::SecretInput, merge: Option<core_backup::reader::MergePolicy>) -> R<Value> {
+    v(guarded(&app, "restore_backup", || c::backup::restore_backup(&app, &path, &secret, merge)))
+}
+#[tauri::command]
+fn decode_recovery_qr(app: State<Arc<App>>, image: PathBuf) -> R<String> {
+    guarded(&app, "decode_recovery_qr", || c::backup::decode_recovery_qr(&app, &image)).map_err(e)
+}
+#[tauri::command]
+fn open_as_successor(app: State<Arc<App>>, path: PathBuf, recovery_key: String) -> R<Value> {
+    v(guarded(&app, "open_as_successor", || c::backup::open_as_successor(&app, &path, &recovery_key)))
+}
+
+// B-283
+#[tauri::command]
+fn home_summary(app: State<Arc<App>>) -> R<Value> {
+    guarded(&app, "home_summary", || {
+        let h = c::home::home_summary(&app);
+        Ok(serde_json::json!({
+            "recent_works": h.recent_works,
+            "sessions_in_progress": h.sessions_in_progress,
+            "cases": h.cases.iter().map(|d| serde_json::json!({"host": d.host, "count": d.count, "priority": d.priority, "unconfirmed": d.unconfirmed})).collect::<Vec<_>>(),
+            "unread_notices": h.unread_notices,
+            "pending_timestamps": h.pending_timestamps,
+            "last_backup_at": h.last_backup_at,
+            "last_exit_was_clean": h.last_exit_was_clean,
+        }))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn recover_after_crash(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "recover_after_crash", || Ok(c::home::recover_after_crash(&app))))
+}
+#[tauri::command]
+fn pending_timestamps(app: State<Arc<App>>) -> R<u32> {
+    guarded(&app, "pending_timestamps", || Ok(c::home::pending_timestamps(&app))).map_err(e)
+}
+#[tauri::command]
+fn session_rename(app: State<Arc<App>>, id: Uuid, name: String) -> R<()> {
+    guarded(&app, "session_rename", || c::home::session_rename(&app, &id, &name)).map_err(e)
+}
+#[tauri::command]
+fn session_delete(app: State<Arc<App>>, id: Uuid) -> R<()> {
+    guarded(&app, "session_delete", || c::home::session_delete(&app, &id)).map_err(e)
+}
+
+// B-284
+#[tauri::command]
+fn probe_photos(app: State<Arc<App>>, paths: Vec<PathBuf>) -> R<Value> {
+    v(guarded(&app, "probe_photos", || Ok(c::export::probe_photos(&app, &paths))))
+}
+#[tauri::command]
+fn create_session(app: State<Arc<App>>, input: c::export::CreateSessionInput) -> R<Value> {
+    v(guarded(&app, "create_session", || c::export::create_session(&app, &input)))
+}
+#[tauri::command]
+fn open_session(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "open_session", || c::export::open_session(&app, &id)))
+}
+#[tauri::command]
+fn list_presets(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "list_presets", || Ok(c::export::list_presets(&app))))
+}
+#[tauri::command]
+fn session_grid(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "session_grid", || Ok(c::export::session_grid(&app, &id))))
+}
+#[tauri::command]
+fn auto_place_all(app: State<Arc<App>>, id: Uuid) -> R<()> {
+    guarded(&app, "auto_place_all", || c::export::auto_place_all(&app, &id)).map_err(e)
+}
+#[tauri::command]
+fn adopt_template_version(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "adopt_template_version", || c::export::adopt_template_version(&app, &id)))
+}
+#[tauri::command]
+fn get_scope_options(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "get_scope_options", || c::export::get_scope_options(&app)))
+}
+#[tauri::command]
+fn available_countries(app: State<Arc<App>>) -> R<Vec<String>> {
+    guarded(&app, "available_countries", || Ok(c::export::available_countries(&app))).map_err(e)
+}
+#[tauri::command]
+fn set_scope(app: State<Arc<App>>, id: Uuid, scope: String, countries: Vec<String>) -> R<Value> {
+    v(guarded(&app, "set_scope", || c::export::set_scope(&app, &id, &scope, &countries)))
+}
+#[tauri::command]
+fn preview_enclosure(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "preview_enclosure", || c::export::preview_enclosure(&app, &id)))
+}
+#[tauri::command]
+fn precheck(app: State<Arc<App>>, id: Uuid, out_dir: Option<PathBuf>) -> R<Value> {
+    v(guarded(&app, "precheck", || c::export::precheck(&app, &id, out_dir.as_deref())))
+}
+#[tauri::command]
+fn start_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf) -> R<()> {
+    guarded(&app, "start_export", || c::export::start_export(&app, &id, &out_dir)).map_err(e)
+}
+#[tauri::command]
+fn cancel_export(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "cancel_export", || {
+        c::export::cancel_export(&app);
+        Ok(())
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn export_result(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "export_result", || c::export::export_result(&app, &id)))
+}
+#[tauri::command]
+fn platform_residual(app: State<Arc<App>>, preset: core_work::presets::PresetId) -> R<Option<bool>> {
+    guarded(&app, "platform_residual", || Ok(c::export::platform_residual(&app, &preset))).map_err(e)
+}
+#[tauri::command]
+fn open_output_folder(app: State<Arc<App>>, dir: PathBuf) -> R<()> {
+    guarded(&app, "open_output_folder", || c::export::open_output_folder(&app, &dir)).map_err(e)
+}
+
+// B-285
+#[tauri::command]
+fn list_works(app: State<Arc<App>>, shoot: Option<String>, from: Option<String>, to: Option<String>) -> R<Value> {
+    let q = core_sign::works::Query {
+        shoot,
+        from,
+        to,
+        ..Default::default()
+    };
+    guarded(&app, "list_works", || Ok(Value::Array(c::works::list_works(&app, &q)))).map_err(e)
+}
+#[tauri::command]
+fn work_detail(app: State<Arc<App>>, id: String) -> R<Option<Value>> {
+    guarded(&app, "work_detail", || Ok(c::works::work_detail(&app, &id))).map_err(e)
+}
+#[tauri::command]
+fn regenerate_enclosure(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Value> {
+    v(guarded(&app, "regenerate_enclosure", || c::works::regenerate_enclosure(&app, &id, &dest)))
+}
+#[tauri::command]
+fn corrections_pending(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "corrections_pending", || Ok(c::works::corrections_pending(&app))))
+}
+#[tauri::command]
+fn errata(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Vec<String>> {
+    guarded(&app, "errata", || c::works::errata(&app, &id, &dest)).map_err(e)
+}
+#[tauri::command]
+fn correct_work(app: State<Arc<App>>, id: String, changed: Vec<core_sign::model::Changed>) -> R<()> {
+    guarded(&app, "correct_work", || c::works::correct_work(&app, &id, changed)).map_err(e)
+}
+#[tauri::command]
+fn record_published(app: State<Arc<App>>, id: String, published: core_sign::model::Published) -> R<()> {
+    guarded(&app, "record_published", || c::works::record_published(&app, &id, published)).map_err(e)
+}
+#[tauri::command]
+fn link_original(app: State<Arc<App>>, id: String, path: PathBuf) -> R<()> {
+    guarded(&app, "link_original", || c::works::link_original(&app, &id, &path)).map_err(e)
+}
+#[tauri::command]
+fn search_urls(app: State<Arc<App>>) -> R<Vec<String>> {
+    guarded(&app, "search_urls", || Ok(c::works::search_urls(&app))).map_err(e)
+}
+#[tauri::command]
+fn inspect_image(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    guarded(&app, "inspect_image", || {
+        let i = c::works::inspect_image(&app, &path)?;
+        Ok(serde_json::json!({
+            "existing": format!("{:?}", i.existing),
+            "validation_codes": i.validation_codes,
+            "state": i.state,
+            "signer": i.signer.as_ref().map(|s| serde_json::json!({"handle": s.handle, "accounts": s.accounts, "serial": s.serial, "time": s.time, "root_sha256": s.root_sha256})),
+            "expected_notice_code": c::works::expected_notice_code(&i),
+            "own_root": i.own_root,
+            "watermark_id": i.watermark_id.map(|w| w.display()),
+            "pdq": i.pdq,
+            "similar_handle": i.similar_handle,
+            "has_identity_assertion": i.has_identity_assertion,
+        }))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn match_image(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    v(guarded(&app, "match_image", || c::cases::match_image(&app, &path)))
+}
+#[tauri::command]
+fn verify_enclosure_folder(app: State<Arc<App>>, folder: PathBuf) -> R<Value> {
+    v(guarded(&app, "verify_enclosure_folder", || c::works::verify_enclosure_folder(&app, &folder)))
+}
+#[tauri::command]
+fn clues(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    v(guarded(&app, "clues", || c::works::clues(&app, &path)))
+}
+#[tauri::command]
+fn export_clues(app: State<Arc<App>>, path: PathBuf, dest: PathBuf) -> R<Value> {
+    v(guarded(&app, "export_clues", || c::works::export_clues(&app, &path, &dest)))
+}
+
+// B-286
+#[tauri::command]
+fn normalize_url(app: State<Arc<App>>, url: String) -> R<Value> {
+    v(guarded(&app, "normalize_url", || c::cases::normalize_url(&app, &url)))
+}
+#[tauri::command]
+fn import_capture(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    guarded(&app, "import_capture", || c::cases::import_capture(&app, &path)).map_err(e)
+}
+#[tauri::command]
+fn register_case(app: State<Arc<App>>, input: core_case::model::Input) -> R<Value> {
+    guarded(&app, "register_case", || {
+        let r = c::cases::register_case(&app, &input)?;
+        Ok(serde_json::json!({"case": r.case, "seq": r.seq, "timestamp_pending": r.timestamp_pending, "date_confirm_needed": r.date_confirm_needed}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn tsa_accounts(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "tsa_accounts", || Ok(c::cases::tsa_accounts(&app))))
+}
+#[tauri::command]
+fn list_cases(app: State<Arc<App>>, include_withdrawn: bool) -> R<Value> {
+    guarded(&app, "list_cases", || {
+        Ok(Value::Array(
+            c::cases::list_cases(&app, include_withdrawn)
+                .iter()
+                .map(|d| serde_json::json!({"host": d.host, "count": d.count, "first_registered": d.first_registered, "last_checked": d.last_checked, "priority": d.priority, "unconfirmed": d.unconfirmed,
+                    "cases": d.cases.iter().map(|c| serde_json::json!({"case_id": c.case_id, "url": c.url, "registered_at": c.registered_at, "latest_kind": c.latest_kind, "last_checked": c.last_checked, "priority": c.priority, "unconfirmed": c.unconfirmed, "withdrawn": c.withdrawn, "timestamp_pending": c.timestamp_pending})).collect::<Vec<_>>()}))
+                .collect(),
+        ))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn case_detail(app: State<Arc<App>>, id: String) -> R<Value> {
+    guarded(&app, "case_detail", || {
+        let d = c::cases::case_detail(&app, &id)?;
+        Ok(serde_json::json!({"case": d.view.case, "status": d.view.status.iter().map(|s| s.row.clone()).collect::<Vec<_>>(), "withdrawn": d.view.withdrawn, "timestamp_pending": d.view.timestamp_pending, "last_checked": d.view.last_checked, "latest_kind": d.view.latest_kind, "chain_broken": d.view.chain_broken, "deadlines": d.deadlines, "evidence_size": d.evidence_size}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn check_now(app: State<Arc<App>>, id: String) -> R<Value> {
+    v(guarded(&app, "check_now", || c::cases::check_now(&app, &id)))
+}
+#[tauri::command]
+fn record_status(app: State<Arc<App>>, id: String, input: c::cases::StatusInput) -> R<Value> {
+    v(guarded(&app, "record_status", || c::cases::record_status(&app, &id, &input)))
+}
+#[tauri::command]
+fn export_bundle(app: State<Arc<App>>, id: String, dest: PathBuf, user_fields: BTreeMap<String, String>, include_clues: bool) -> R<PathBuf> {
+    guarded(&app, "export_bundle", || c::cases::export_bundle(&app, &id, &dest, &user_fields, include_clues)).map_err(e)
+}
+#[tauri::command]
+fn withdraw_case(app: State<Arc<App>>, id: String, reason: core_case::model::WithdrawReason) -> R<Value> {
+    guarded(&app, "withdraw_case", || {
+        let n = c::cases::withdraw_case(&app, &id, reason)?;
+        Ok(serde_json::json!({"case_id": n.case_id, "message_keys": n.message_keys, "evidence_trashed": n.evidence_trashed}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn case_deadlines(app: State<Arc<App>>, id: String) -> R<Value> {
+    v(guarded(&app, "case_deadlines", || Ok(c::cases::case_deadlines(&app, &id))))
+}
+#[tauri::command]
+fn export_ics(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<PathBuf> {
+    guarded(&app, "export_ics", || c::cases::export_ics(&app, &id, &dest)).map_err(e)
+}
+
+// B-287
+#[tauri::command]
+fn guidance_options(app: State<Arc<App>>, case_id: Option<String>) -> R<Value> {
+    guarded(&app, "guidance_options", || {
+        let o = c::guidance::guidance_options(&app, case_id.as_deref())?;
+        Ok(serde_json::json!({"venues": o.venues, "operator_steps": o.operator_steps.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(), "standing_choices": o.standing_choices}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn guidance_draft(app: State<Arc<App>>, req: c::guidance::DraftRequest) -> R<Value> {
+    guarded(&app, "guidance_draft", || {
+        let d = c::guidance::guidance_draft(&app, &req)?;
+        Ok(serde_json::json!({"draft": d.draft, "consent_texts": d.consent_texts, "attachments": d.attachments}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn record_filing(app: State<Arc<App>>, input: c::guidance::FilingInput) -> R<Value> {
+    v(guarded(&app, "record_filing", || c::guidance::record_filing(&app, &input)))
+}
+#[tauri::command]
+fn references(app: State<Arc<App>>, country: Option<String>) -> R<Value> {
+    guarded(&app, "references", || {
+        let r = c::guidance::references(&app, country.as_deref())?;
+        Ok(serde_json::json!({"laws": r.laws, "further_steps": r.further_steps.iter().map(|s| serde_json::json!({"id": s.id, "country": s.country, "basis": s.basis, "summary_key": s.summary_key, "note_key": s.note_key})).collect::<Vec<_>>()}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn operator_steps(app: State<Arc<App>>, case_id: String) -> R<Vec<String>> {
+    guarded(&app, "operator_steps", || Ok(c::guidance::operator_steps(&app, &case_id)?.iter().map(|s| format!("{s:?}")).collect())).map_err(e)
+}
+
+// B-288
+#[tauri::command]
+fn list_grants(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "list_grants", || Ok(c::grants::list_grants(&app))))
+}
+#[tauri::command]
+fn create_grant(app: State<Arc<App>>, input: c::grants::GrantInput, out_dir: Option<PathBuf>) -> R<Value> {
+    v(guarded(&app, "create_grant", || c::grants::create_grant(&app, &input, out_dir.as_deref())))
+}
+#[tauri::command]
+fn create_revoke(app: State<Arc<App>>, target_id: String, reason: String, out_dir: Option<PathBuf>) -> R<Value> {
+    v(guarded(&app, "create_revoke", || c::grants::create_revoke(&app, &target_id, &reason, out_dir.as_deref())))
+}
+#[tauri::command]
+fn co_rights_draft(app: State<Arc<App>>, other: core_identity::grants::Party, scope: core_identity::grants::Scope, term: Option<core_identity::grants::Term>, text: String, out_dir: Option<PathBuf>) -> R<Value> {
+    v(guarded(&app, "co_rights_draft", || c::grants::co_rights_draft(&app, &other, scope, term, &text, out_dir.as_deref())))
+}
+#[tauri::command]
+fn co_rights_countersign(app: State<Arc<App>>, doc: core_identity::grants::Document, out_dir: Option<PathBuf>) -> R<Value> {
+    v(guarded(&app, "co_rights_countersign", || c::grants::co_rights_countersign(&app, &doc, out_dir.as_deref())))
+}
+#[tauri::command]
+fn import_grant(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    guarded(&app, "import_grant", || {
+        use core_identity::grants::ImportResult::*;
+        Ok(match c::grants::import_grant(&app, &path)? {
+            Imported(d) => serde_json::json!({"result": "imported", "doc": d}),
+            OutOfTerm(d) => serde_json::json!({"result": "out_of_term", "doc": d}),
+            SuspectedLeakCode(d) => serde_json::json!({"result": "suspected_leak_code", "doc": d}),
+            NotForMe => serde_json::json!({"result": "not_for_me", "number": "AUT-008"}),
+            Invalid(ev) => serde_json::json!({"result": "invalid", "number": ev.number_text()}),
+        })
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn renewals_due(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "renewals_due", || Ok(c::grants::renewals_due(&app))))
+}
+#[tauri::command]
+fn send_document(app: State<Arc<App>>, peer: Uuid, doc: core_identity::grants::Document) -> R<Value> {
+    v(guarded(&app, "send_document", || c::grants::send_document(&app, &peer, &doc)))
+}
+#[tauri::command]
+fn contact_qr(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "contact_qr", || c::grants::contact_qr(&app)))
+}
+#[tauri::command]
+fn contact_passphrase(app: State<Arc<App>>) -> R<String> {
+    guarded(&app, "contact_passphrase", || c::grants::contact_passphrase(&app)).map_err(e)
+}
+#[tauri::command]
+fn add_contact(app: State<Arc<App>>, source: String) -> R<Value> {
+    guarded(&app, "add_contact", || {
+        let (p, sn) = c::grants::add_contact(&app, &source)?;
+        Ok(serde_json::json!({"peer": p, "safety_number": sn}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn safety_number(app: State<Arc<App>>, peer: Uuid) -> R<String> {
+    guarded(&app, "safety_number", || c::grants::safety_number(&app, &peer)).map_err(e)
+}
+#[tauri::command]
+fn confirm_contact(app: State<Arc<App>>, peer: Uuid) -> R<()> {
+    guarded(&app, "confirm_contact", || c::grants::confirm_contact(&app, &peer)).map_err(e)
+}
+#[tauri::command]
+fn remove_contact(app: State<Arc<App>>, peer: Uuid) -> R<()> {
+    guarded(&app, "remove_contact", || c::grants::remove_contact(&app, &peer)).map_err(e)
+}
+#[tauri::command]
+fn send_template(app: State<Arc<App>>, peer: Uuid, template_id: Uuid) -> R<Value> {
+    v(guarded(&app, "send_template", || c::grants::send_template(&app, &peer, &template_id)))
+}
+
+// B-289
+#[tauri::command]
+fn identity_status(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "identity_status", || c::identity_status::identity_status(&app)))
+}
+#[tauri::command]
+fn update_identity(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<Value> {
+    v(guarded(&app, "update_identity", || c::identity_status::update_identity(&app, &input)))
+}
+#[tauri::command]
+fn rotate_root(app: State<Arc<App>>, reason: core_identity::identity::RotateReason) -> R<Value> {
+    v(guarded(&app, "rotate_root", || c::identity_status::rotate_root(&app, reason)))
+}
+#[tauri::command]
+fn identity_history(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "identity_history", || c::identity_status::identity_history(&app)))
+}
+#[tauri::command]
+fn add_past_root_from_image(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    v(guarded(&app, "add_past_root_from_image", || c::identity_status::add_past_root_from_image(&app, &path)))
+}
+
+// B-290
+#[tauri::command]
+fn get_settings(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "get_settings", || Ok(c::settings::get_settings(&app))))
+}
+#[tauri::command]
+fn set_setting(app: State<Arc<App>>, key: String, value: Value) -> R<()> {
+    guarded(&app, "set_setting", || c::settings::set_setting(&app, &key, value)).map_err(e)
+}
+#[tauri::command]
+fn open_log_dir(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "open_log_dir", || c::settings::open_log_dir(&app)).map_err(e)
+}
+#[tauri::command]
+fn device_link_qr(app: State<Arc<App>>) -> R<Value> {
+    guarded(&app, "device_link_qr", || {
+        let (qr, phrase) = c::settings::device_link_qr(&app)?;
+        Ok(serde_json::json!({"qr": qr, "phrase": phrase}))
+    })
+    .map_err(e)
+}
+#[tauri::command]
+fn link_device(app: State<Arc<App>>, source: String) -> R<Value> {
+    v(guarded(&app, "link_device", || c::settings::link_device(&app, &source)))
+}
+#[tauri::command]
+fn devices(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "devices", || Ok(c::settings::devices(&app))))
+}
+#[tauri::command]
+fn remove_device(app: State<Arc<App>>, id: String) -> R<bool> {
+    guarded(&app, "remove_device", || c::settings::remove_device(&app, &id)).map_err(e)
+}
+#[tauri::command]
+fn portable_kit(app: State<Arc<App>>, dest: PathBuf) -> R<Value> {
+    v(guarded(&app, "portable_kit", || c::settings::portable_kit(&app, &dest)))
+}
+#[tauri::command]
+fn import_update_file(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
+    v(guarded(&app, "import_update_file", || c::settings::import_update_file(&app, &path)))
+}
+#[tauri::command]
+fn import_reference_file(app: State<Arc<App>>, path: PathBuf) -> R<u32> {
+    guarded(&app, "import_reference_file", || c::settings::import_reference_file(&app, &path)).map_err(e)
+}
+#[tauri::command]
+fn set_tsa_account(app: State<Arc<App>>, id: String, name: String, url: String, user: String, passphrase: String) -> R<()> {
+    guarded(&app, "set_tsa_account", || c::settings::set_tsa_account(&app, &id, &name, &url, &user, &passphrase)).map_err(e)
+}
+#[tauri::command]
+fn remove_tsa_account(app: State<Arc<App>>, id: String) -> R<()> {
+    guarded(&app, "remove_tsa_account", || c::settings::remove_tsa_account(&app, &id)).map_err(e)
+}
+#[tauri::command]
+fn retention_notice(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "wipe_device", || Ok(c::settings::retention_notice(&app))))
+}
+#[tauri::command]
+fn wipe_device(app: State<Arc<App>>, handle: tauri::AppHandle, confirm_word: String) -> R<Value> {
+    let r = v(guarded(&app, "wipe_device", || c::settings::wipe_device(&app, &confirm_word)))?;
+    handle.exit(0);
+    Ok(r)
+}
+#[tauri::command]
+fn consent(app: State<Arc<App>>, accept: bool) -> R<Value> {
+    v(guarded(&app, "consent", || c::settings::consent(&app, accept)))
+}
+
+// B-291
+#[tauri::command]
+fn notices(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "notices", || Ok(c::notices::notices(&app))))
+}
+#[tauri::command]
+fn mark_read(app: State<Arc<App>>, id: String) -> R<()> {
+    guarded(&app, "mark_read", || c::notices::mark_read(&app, &id)).map_err(e)
+}
+#[tauri::command]
+fn help(screen: String) -> String {
+    c::notices::help(&screen)
+}
+#[tauri::command]
+fn compose_feedback(app: State<Arc<App>>, kind: String, body: String, attach_info: bool) -> R<Value> {
+    v(guarded(&app, "compose_feedback", || Ok(c::notices::compose_feedback(&app, &kind, &body, attach_info))))
+}
+#[tauri::command]
+fn open_mailto(app: State<Arc<App>>, to: String, subject: String, body: String) -> R<()> {
+    guarded(&app, "open_mailto", || c::notices::open_mailto(&app, &to, &subject, &body)).map_err(e)
+}
+#[tauri::command]
+fn crash_reports(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "crash_reports", || Ok(c::notices::crash_reports())))
+}
+#[tauri::command]
+fn send_crash_report(app: State<Arc<App>>, id: String, send: bool) -> R<Value> {
+    v(guarded(&app, "send_crash_report", || c::notices::send_crash_report(&app, &id, send)))
+}
+#[tauri::command]
+fn about(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "about", || Ok(c::notices::about(&app))))
+}
+#[tauri::command]
+fn licenses(app: State<Arc<App>>) -> R<String> {
+    guarded(&app, "licenses", || Ok(c::notices::licenses(&app))).map_err(e)
+}
+#[tauri::command]
+fn terms_full(app: State<Arc<App>>) -> R<Option<String>> {
+    guarded(&app, "terms_full", || Ok(c::notices::terms_full(&app))).map_err(e)
+}
+
+// B-292
+#[tauri::command]
+fn templates_list(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "templates_list", || Ok(c::editor::templates_list(&app))))
+}
+#[tauri::command]
+fn templates_create(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "templates_create", || c::editor::templates_create(&app)))
+}
+#[tauri::command]
+fn templates_duplicate(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "templates_duplicate", || c::editor::templates_duplicate(&app, &id)))
+}
+#[tauri::command]
+fn templates_rename(app: State<Arc<App>>, id: Uuid, name: String) -> R<()> {
+    guarded(&app, "templates_rename", || c::editor::templates_rename(&app, &id, &name)).map_err(e)
+}
+#[tauri::command]
+fn templates_delete(app: State<Arc<App>>, id: Uuid) -> R<()> {
+    guarded(&app, "templates_delete", || c::editor::templates_delete(&app, &id)).map_err(e)
+}
+#[tauri::command]
+fn templates_reorder(app: State<Arc<App>>, ids: Vec<Uuid>) -> R<()> {
+    guarded(&app, "templates_reorder", || c::editor::templates_reorder(&app, &ids)).map_err(e)
+}
+#[tauri::command]
+fn templates_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf) -> R<PathBuf> {
+    guarded(&app, "templates_export", || c::editor::templates_export(&app, &id, &out_dir)).map_err(e)
+}
+#[tauri::command]
+fn templates_import(app: State<Arc<App>>, path: PathBuf) -> R<String> {
+    guarded(&app, "templates_import", || Ok(format!("{:?}", c::editor::templates_import(&app, &path)))).map_err(e)
+}
+#[tauri::command]
+fn open_edit(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<()> {
+    guarded(&app, "open_edit", || c::editor::open_edit(&app, &target)).map_err(e)
+}
+#[tauri::command]
+fn preview(app: State<Arc<App>>, target: c::editor::EditTarget, width: u32, height: u32, scale: f32, origin: (u32, u32), sample_kind: Option<String>) -> R<Value> {
+    let vp = core_work::Viewport {
+        width,
+        height,
+        scale,
+        origin,
+    };
+    v(guarded(&app, "preview", || c::editor::preview(&app, &target, &vp, sample_kind.as_deref())))
+}
+#[tauri::command]
+fn apply_edit(app: State<Arc<App>>, target: c::editor::EditTarget, op: Value) -> R<()> {
+    // EditOp は serde を持たないため JSON から core-work の形に組む（P-13 の生成で置き換える）
+    let op: core_work::EditOp = serde_json::from_value(op).map_err(|x| x.to_string())?;
+    guarded(&app, "apply_edit", || c::editor::apply_edit(&app, &target, &op)).map_err(e)
+}
+#[tauri::command]
+fn bulk_edit(app: State<Arc<App>>, id: Uuid, photos: Vec<u32>, op: Value) -> R<()> {
+    let op: core_work::BulkOp = serde_json::from_value(op).map_err(|x| x.to_string())?;
+    guarded(&app, "bulk_edit", || c::export::bulk_edit(&app, &id, &photos, &op)).map_err(e)
+}
+#[tauri::command]
+fn undo(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<Value> {
+    v(guarded(&app, "undo", || c::editor::undo(&app, &target)))
+}
+#[tauri::command]
+fn redo(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<Value> {
+    v(guarded(&app, "redo", || c::editor::redo(&app, &target)))
+}
+#[tauri::command]
+fn history(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<Value> {
+    v(guarded(&app, "history", || Ok(c::editor::history(&app, &target))))
+}
+#[tauri::command]
+fn goto(app: State<Arc<App>>, target: c::editor::EditTarget, seq: u64) -> R<bool> {
+    guarded(&app, "goto", || c::editor::goto(&app, &target, seq)).map_err(e)
+}
+#[tauri::command]
+fn import_layer_image(app: State<Arc<App>>, path: PathBuf) -> R<String> {
+    guarded(&app, "import_layer_image", || c::editor::import_layer_image(&app, &path)).map_err(e)
+}
+#[tauri::command]
+fn import_font(app: State<Arc<App>>, path: PathBuf) -> R<String> {
+    guarded(&app, "import_font", || c::editor::import_font(&app, &path)).map_err(e)
+}
+#[tauri::command]
+fn missing_glyphs(app: State<Arc<App>>, text: String, family: Option<String>, vertical: bool) -> R<Vec<char>> {
+    guarded(&app, "missing_glyphs", || Ok(c::editor::missing_glyphs(&app, &text, family.as_deref(), vertical))).map_err(e)
+}
+#[tauri::command]
+fn set_sample_photo(app: State<Arc<App>>, id: Uuid, kind: String, path: PathBuf) -> R<()> {
+    guarded(&app, "set_sample_photo", || c::editor::set_sample_photo(&app, &id, &kind, &path)).map_err(e)
+}
+#[tauri::command]
+fn save_template(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "save_template", || c::editor::save_template(&app, &id)))
+}
+
+// B-293
+#[tauri::command]
+fn open_url(app: State<Arc<App>>, url: String) -> R<()> {
+    guarded(&app, "open_url", || c::os::open_url(&app, &url)).map_err(e)
+}
+#[tauri::command]
+fn pick_files(app: State<Arc<App>>, filter: Vec<String>) -> R<Vec<PathBuf>> {
+    let f: Vec<&str> = filter.iter().map(|s| s.as_str()).collect();
+    guarded(&app, "pick_files", || Ok(c::os::pick_files(&app, &f))).map_err(e)
+}
+#[tauri::command]
+fn pick_folder(app: State<Arc<App>>) -> R<Option<PathBuf>> {
+    guarded(&app, "pick_folder", || Ok(c::os::pick_folder(&app))).map_err(e)
+}
+#[tauri::command]
+fn dropped(app: State<Arc<App>>, paths: Vec<PathBuf>, screen: Option<String>) {
+    app_client::osbridge::OsBridgeOps::drop(&app, &paths, screen.as_deref());
+}
+
+pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        webview_info,
+        get_startup_state,
+        set_language,
+        get_terms,
+        record_consent,
+        verify_only,
+        validate_identity_input,
+        identity_draft_save,
+        identity_draft_load,
+        create_identity,
+        keystore_status,
+        set_keystore_passphrase,
+        unlock_keystore,
+        notice_code,
+        notice_texts,
+        backup_destinations,
+        add_destination,
+        remove_destination,
+        check_passphrase,
+        set_backup_options,
+        create_backup,
+        set_backup_schedule,
+        emergency_kit,
+        restore_backup,
+        decode_recovery_qr,
+        open_as_successor,
+        home_summary,
+        recover_after_crash,
+        pending_timestamps,
+        session_rename,
+        session_delete,
+        probe_photos,
+        create_session,
+        open_session,
+        list_presets,
+        session_grid,
+        auto_place_all,
+        bulk_edit,
+        adopt_template_version,
+        get_scope_options,
+        available_countries,
+        set_scope,
+        preview_enclosure,
+        precheck,
+        start_export,
+        cancel_export,
+        export_result,
+        platform_residual,
+        open_output_folder,
+        list_works,
+        work_detail,
+        regenerate_enclosure,
+        corrections_pending,
+        errata,
+        correct_work,
+        record_published,
+        link_original,
+        search_urls,
+        inspect_image,
+        match_image,
+        verify_enclosure_folder,
+        clues,
+        export_clues,
+        normalize_url,
+        import_capture,
+        register_case,
+        tsa_accounts,
+        list_cases,
+        case_detail,
+        check_now,
+        record_status,
+        export_bundle,
+        withdraw_case,
+        case_deadlines,
+        export_ics,
+        guidance_options,
+        guidance_draft,
+        record_filing,
+        references,
+        operator_steps,
+        list_grants,
+        create_grant,
+        create_revoke,
+        co_rights_draft,
+        co_rights_countersign,
+        import_grant,
+        renewals_due,
+        send_document,
+        contact_qr,
+        contact_passphrase,
+        add_contact,
+        safety_number,
+        confirm_contact,
+        remove_contact,
+        send_template,
+        identity_status,
+        update_identity,
+        rotate_root,
+        identity_history,
+        add_past_root_from_image,
+        get_settings,
+        set_setting,
+        open_log_dir,
+        device_link_qr,
+        link_device,
+        devices,
+        remove_device,
+        portable_kit,
+        import_update_file,
+        import_reference_file,
+        set_tsa_account,
+        remove_tsa_account,
+        retention_notice,
+        wipe_device,
+        consent,
+        notices,
+        mark_read,
+        help,
+        compose_feedback,
+        open_mailto,
+        crash_reports,
+        send_crash_report,
+        about,
+        licenses,
+        terms_full,
+        templates_list,
+        templates_create,
+        templates_duplicate,
+        templates_rename,
+        templates_delete,
+        templates_reorder,
+        templates_export,
+        templates_import,
+        open_edit,
+        preview,
+        apply_edit,
+        undo,
+        redo,
+        history,
+        goto,
+        import_layer_image,
+        import_font,
+        missing_glyphs,
+        set_sample_photo,
+        save_template,
+        open_url,
+        pick_files,
+        pick_folder,
+        dropped,
+    ]
+}

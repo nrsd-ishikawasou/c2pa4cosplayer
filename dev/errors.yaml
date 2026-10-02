@@ -983,3 +983,75 @@ entries:
     effect: なし
     message_key: err.SYN-007
     test: core_sync::tests::sync_rows_files_templates_sessions_settings
+  - number: UPD-001
+    kind: normal
+    category: UPD
+    condition: 更新を取得できる状態にない（従量制の回線、一時の場所の空きが配布物の2倍に足りない、案内に届かない）
+    detection: Updater::check・download
+    handling: 次の確かめ（24時間ごと、回線の復帰）で試す。G-21 に1行（第9章 4.1 の2）
+    effect: なし
+    message_key: err.UPD-001
+    test: app_client::tests::updater_offline_check_and_staged_flow
+  - number: UPD-002
+    kind: normal
+    category: UPD
+    condition: 取得した配布物の大きさか SHA-256 が案内と合わない、または取得が途中で切れた
+    detection: Updater::download（取得後の実測）
+    handling: 捨てて次の確かめで試す（3回続けば利用者に知らせ、手動の入れ直しを案内。第9章 4.1 の2）
+    effect: なし
+    message_key: err.UPD-002
+    test: app_client::tests::updater_offline_check_and_staged_flow
+  - number: UPD-003
+    kind: normal
+    category: UPD
+    condition: 更新の電子署名（minisign）が公開鍵で検証できない、鍵の番号が違う、または版が今の版以下
+    detection: Updater::verify・minisign::verify
+    handling: 適用しない。操作の記録に残し「更新を検証できませんでした」と知らせる（第9章 4.1 の3）
+    effect: なし
+    message_key: err.UPD-003
+    test: app_client::tests::minisign_sign_verify_and_tamper
+  - number: UPD-004
+    kind: normal
+    category: UPD
+    condition: 手で適用する配布物が 500MB を超える、またはキットの形（SHA256SUMS・dist/latest.json・reference/tuf）でない
+    detection: Updater::import_update_file
+    handling: 断る（第9章 4.5）
+    effect: なし
+    message_key: err.UPD-004
+    test: app_client::tests::import_update_file_checks_size_and_kit_layout
+  - number: UPD-005
+    kind: normal
+    category: UPD
+    condition: OS のコード署名の検証（WinVerifyTrust・codesign。B-341）がこの環境で行えない
+    detection: CodeSignVerifier::verify（未実装の環境）
+    handling: 手で適用する更新を断る（第9章 4.5 の検証の1つが欠けるため）
+    effect: なし
+    message_key: err.UPD-005
+    test: app_client::tests::import_update_file_checks_size_and_kit_layout
+  - number: INP-019
+    kind: normal
+    category: INP
+    condition: 今の状態（第1章 7 の8つ）では呼べない命令
+    detection: Guard::check_state
+    handling: 画面はその入口を押せなくする（第10章 3.2、ui.md の表）。呼ばれた時は断る
+    effect: なし
+    message_key: err.INP-019
+    test: app_client::tests::guard_table_follows_screen_states
+  - number: INP-020
+    kind: normal
+    category: INP
+    condition: アプリの場所の下でも利用者が選んだ・落とした場所の下でもないパス、または `..` を含むパス（deep-link の path を含む）
+    detection: Guard::scope・OsBridgeOps::check_import_path
+    handling: 断り、ファイルの選択（pick_files）を促す（第1章 6.2、第6章 2.2.2）
+    effect: なし
+    message_key: err.INP-020
+    test: app_client::tests::deep_link_path_must_be_under_downloads_or_watch_folder
+  - number: INP-021
+    kind: normal
+    category: INP
+    condition: 「この端末の記録を消す」の確認の語が画面の言語の語と違う
+    detection: Wipe::wipe_device
+    handling: 消さない（第9章 2.3 の3）
+    effect: なし
+    message_key: err.INP-021
+    test: app_client::tests::wipe_requires_confirm_word_and_removes_dirs
