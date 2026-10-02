@@ -75,7 +75,11 @@ pub struct Output {
     pub width: u32,
     pub height: u32,
     pub pdq: String,
+    /// ISCC-CODE（3つを組んだもの）。
     pub iscc: String,
+    /// Content-Code（第6章 4.1 の照合はこれで比べる）。
+    #[serde(default)]
+    pub iscc_content: String,
     pub file_name: String,
     pub original_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

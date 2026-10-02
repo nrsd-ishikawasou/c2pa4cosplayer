@@ -433,6 +433,7 @@ impl Exporter {
                 height: image.height,
                 pdq: pdq.to_hex(),
                 iscc: iscc.composite.clone(),
+                iscc_content: iscc.content.clone(),
                 file_name: title,
                 original_name: Path::new(&photo.path)
                     .file_name()

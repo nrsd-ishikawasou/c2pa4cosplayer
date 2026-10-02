@@ -117,7 +117,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |p384, p521|0.14.0|MIT OR Apache-2.0|TSA ECDSA curves (freetsa.org uses P-384; Chapter 3, 4). 2026-10-03|Chapter 3|
 |c2pa_raw_crypto|0.1.2|MIT OR Apache-2.0|The signer re-exported by c2pa (X.509 signature of the CAWG identity assertion; Chapter 3, 3.1). 2026-10-03|Chapter 3|
 |serde_json_canonicalizer|0.3.2|MIT|JCS (RFC 8785). Its output is compared against our own minimal implementation (Chapter 1, 8.3)|Chapter 1|
-|icann-rdap-client|1.0.0|MIT OR Apache-2.0|RDAP queries (Chapter 6, 5). Bootstrap from the reference information|Chapter 6|
+|(In-house) Interpreting RDAP responses|—|—|RDAP queries (Chapter 6, 5). Bootstrap from the reference information. Only the entities, roles, vcardArray, events, status and links of RFC 9083 are read, with serde_json. icann-rdap-client 1.0.0 is not adopted because it carries reqwest and tokio (crates.io dependencies, 2026-10-03)|Chapter 6|
 |tauri-plugin-dialog, tauri-plugin-opener, tauri-plugin-notification|2.8.0, 2.7.0, 2.5.0|Apache-2.0 OR MIT|File selection, opening the default browser, mailto, and the log location, OS notifications. Official plugins only, with permissions minimal per screen and per command (Chapter 1, 6.2)|Chapter 1, Chapter 10|
 |tauri-plugin-deep-link|2 series|Apache-2.0 OR MIT|Receiving files from the browser extension “Save evidence” (the URL scheme registered with the OS; Chapter 6, 2.2.2)|Chapter 6|
 |yubikey|0.8.0|BSD-2-Clause|PIV signing in the operator tool (Chapter 8, 3.4)|Chapter 1, 19|
@@ -275,7 +275,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |core-rights|Permitted Scope, Enclosed Documents (TXT, ODRL), corrected versions, sample Notice texts, rights statement texts (Chapter 5)|serde_json, uuid, url|
 |core-work|Templates, work sessions, undo history, auto-placement (ONNX execution uses core-mark), export presets, rules for merging with backups and other devices|serde_json, uuid, time (the RFC 6902 diff is own code)|
 |core-sign|Verification of existing C2PA signatures, creating C2PA manifests and C2PA signatures, timestamps (in-house RFC 3161) and ERS, the export flow, work data, read-back verification|c2pa (c2pa_raw_crypto), der, x509-cert, spki, rsa, p256/p384/p521, base64, uuid, url, unicode-normalization|
-|core-case|Registration, fetching evidence (fetching without running scripts), WARC and WACZ, matching, RDAP and DNS, case records, evidence packages (BagIt), procedural deadlines (VTODO), trash|warc, icann-rdap-client (interpreting RDAP responses only; communication is in core-net), trash|
+|core-case|Registration, fetching evidence (fetching without running scripts), WARC and WACZ, matching, RDAP and DNS, case records, evidence packages (BagIt), trash (procedural deadlines are in core-guidance)|warc, flate2 (gzip per record), html5ever, trash, regex, p256 (WACZ signature)|
 |core-guidance|Contact points, the standing of the complainant, filling in model texts, procedural deadlines, references to each country's law (Chapter 7)|—|
 |core-ref|Obtaining the reference information package and the update manifest and TUF verification, definition of the package format, consent state, the minimum version|tough, zstd, semver, tokio, jiff, async-trait|
 |core-backup|Creating and importing backup files, merging, the emergency kit, opening as a handover|age, zxcvbn|

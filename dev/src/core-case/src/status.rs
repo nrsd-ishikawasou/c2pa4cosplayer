@@ -1,0 +1,177 @@
+//! 状況の追記（第6章 6.1）、今の状態の確かめ（6.2）、取り下げ（7）。
+
+use base64::Engine as _;
+use core_common::error::Event;
+use core_sign::timestamps::{Timestamps, TsResponse};
+use core_store::chain::Row;
+use url::Url;
+
+use crate::capture::{body_sha256, Capture};
+use crate::cases::Cases;
+use crate::html::has_images;
+use crate::model::*;
+use crate::warc::WarcFile;
+use crate::{cas, hex, now_rfc3339, rfc3339, sha256_hex, sto, CaseEnv};
+
+pub struct Status<'a> {
+    pub env: &'a CaseEnv,
+}
+
+impl<'a> Status<'a> {
+    pub fn new(env: &'a CaseEnv) -> Status<'a> {
+        Status { env }
+    }
+
+    fn own_stream(&self, id: &str) -> String {
+        format!(
+            "cases/{id}/status/{}",
+            self.env.chain.signer().device_id().display()
+        )
+    }
+
+    pub fn timestamped_row(
+        &self,
+        message: &str,
+        responses: &[TsResponse],
+        memo: Option<String>,
+    ) -> StatusRow {
+        let mut st = StatusRow::new(StatusKind::Timestamped, now_rfc3339());
+        st.evidence_hashes_sha256 = Some(message.to_string());
+        st.timestamps = responses
+            .iter()
+            .map(|r| TsRecord {
+                tsa_id: r.tsa_id.clone(),
+                gen_time: rfc3339(r.info.gen_time),
+                response_b64: base64::engine::general_purpose::STANDARD.encode(&r.response_der),
+            })
+            .collect();
+        st.memo = memo;
+        st
+    }
+
+    /// B-186：追記（取り下げ済みには追記しない。CAS-006）。`filing_copy` は `[REDACTED]` 済みの文面。
+    pub fn append_status(
+        &self,
+        id: &str,
+        mut row: StatusRow,
+        filing_copy: Option<&str>,
+    ) -> Result<Row, Event> {
+        let view = Cases::new(self.env).case(id)?;
+        if view.withdrawn && row.kind != StatusKind::Withdrawn {
+            return Err(cas(6));
+        }
+        if let Some(copy) = filing_copy {
+            let dir = self.env.case_dir(id).join("filings");
+            std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
+            let name = format!("{}.txt", uuid::Uuid::now_v7());
+            core_store::atomic::atomic_write(&dir.join(&name), copy.as_bytes())
+                .map_err(|_| sto(6))?;
+            if let Some(f) = row.filing.as_mut() {
+                f.copy_sha256 = Some(sha256_hex(copy.as_bytes()));
+            }
+        }
+        row.schema = crate::SCHEMA_STATUS.to_string();
+        self.env.chain.append(
+            &self.own_stream(id),
+            serde_json::to_value(&row).map_err(|_| sto(6))?,
+        )
+    }
+
+    /// B-185：登録した URL を1回取り、WARC を証拠に加え、`checked` の行を追記する（第6章 6.2）。
+    pub fn check_now(&self, id: &str, refs: &CaseRefs) -> Result<StatusRow, Event> {
+        let view = Cases::new(self.env).case(id)?;
+        if view.withdrawn {
+            return Err(cas(6));
+        }
+        let url_text = view
+            .case
+            .final_url
+            .clone()
+            .unwrap_or_else(|| view.case.url_normalized.clone());
+        let url =
+            Url::parse(&url_text).map_err(|_| Event::new(core_common::error::Category::INP, 7))?;
+        let n = view
+            .status
+            .iter()
+            .filter(|s| s.row.kind == StatusKind::Checked)
+            .count()
+            + 2;
+        let warc_name = format!("capture-{n}.warc.gz");
+        let dir = self.env.case_dir(id).join("evidence");
+        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
+        let tmp = dir.join(format!(".{warc_name}.tmp"));
+        let at = now_rfc3339();
+        let mut sink = WarcFile::begin(&tmp, &warc_name, &self.env.software(), &at)?;
+        let fetched = match self.env.http.as_deref() {
+            Some(http) => Capture {
+                http,
+                user_agent: self.env.page_user_agent.clone(),
+                accept_language: self.env.page_accept_language.clone(),
+            }
+            .fetch_page(&url, &mut sink)?,
+            None => crate::capture::Fetched {
+                outcome: FetchOutcome::Unreachable,
+                response: None,
+                truncated: false,
+                error: Some("NET-009".into()),
+                fetched_at: at.clone(),
+            },
+        };
+        let (path, h, _) = sink.finish()?;
+        let sha = hex(&h);
+        let final_path = dir.join(format!("{sha}.warc.gz"));
+        std::fs::rename(&path, &final_path).map_err(|_| sto(6))?;
+        let check = CheckResult {
+            outcome: fetched.outcome,
+            http_status: fetched.response.as_ref().map(|r| r.status),
+            body_sha256: fetched.response.as_ref().map(body_sha256),
+            has_images: fetched
+                .response
+                .as_ref()
+                .is_some_and(|r| has_images(&r.body)),
+            warc_sha256: sha,
+            truncated: fetched.truncated,
+        };
+        let check_json = serde_json::to_value(&check).map_err(|_| sto(6))?;
+        let message = sha256_hex(&core_store::jcs::canonicalize_ref(&check_json));
+        let mut row = StatusRow::new(StatusKind::Checked, at);
+        row.evidence_hashes_sha256 = Some(message.clone());
+        if let Some(http) = self.env.http.as_deref() {
+            let set = refs.tsa_set(&TsaChoice::Free);
+            if let Ok(resps) = Timestamps::timestamp(http, message.as_bytes(), &set) {
+                row.timestamps = self.timestamped_row(&message, &resps, None).timestamps;
+            }
+        }
+        row.check = Some(check);
+        self.append_status(id, row.clone(), None)?;
+        Ok(row)
+    }
+
+    /// B-187：取り下げ。証拠のフォルダーは OS のごみ箱へ（第6章 7）。
+    pub fn withdraw(&self, id: &str, reason: WithdrawReason) -> Result<RetentionNotice, Event> {
+        let view = Cases::new(self.env).case(id)?;
+        if view.withdrawn {
+            return Err(cas(6));
+        }
+        let mut row = StatusRow::new(StatusKind::Withdrawn, now_rfc3339());
+        row.reason = Some(reason);
+        self.append_status(id, row, None)?;
+        let ev = self.env.case_dir(id).join("evidence");
+        let trashed = ev.exists() && trash::delete(&ev).is_ok();
+        if ev.exists() && !trashed {
+            tracing::warn!(
+                case = id,
+                "evidence folder could not be moved to the OS trash"
+            );
+        }
+        Ok(RetentionNotice {
+            case_id: id.to_string(),
+            message_keys: vec![
+                "case.retention.jp_cn".into(),
+                "case.retention.us".into(),
+                "case.retention.export".into(),
+            ],
+            evidence_trashed: trashed,
+        })
+    }
+}

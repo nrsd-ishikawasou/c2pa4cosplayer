@@ -39,6 +39,11 @@ unicode-normalization = "0.1"
 base64 = "0.23"
 c2pa_raw_crypto = { version = "0.1.2", default-features = false, features = ["rust_native_crypto"] }
 tracing = "0.1"
+rcgen = { version = "0.14", optional = true }
+
+[features]
+# 上のブロックの試験のための偽の TSA（rcgen）。
+test-support = ["dep:rcgen"]
 
 [dev-dependencies]
 rcgen = "0.14"

@@ -1,0 +1,1469 @@
+//! 手順9・10：台帳 CAS-002〜006 と、第6章 2.2・2.2.1・2.2.2・3.3・4.1・4.2・5・6・7・8・3.4 の確かめ。
+//! 外との通信は手元の HTTP（127.0.0.1）と偽の TSA（core-sign の test-support）。
+
+use std::collections::BTreeMap;
+use std::io::{Read as _, Write as _};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use core_common::algo::WhatwgNormalizer;
+use core_common::clock::Clock;
+use core_common::ids::WorkId;
+use core_common::qr::Pixels8;
+use core_common::text::Lang;
+use core_common::url::{HostPattern, PathKind, PathPattern, PlatformId, PlatformRule};
+use core_identity::identity::IdentityStore;
+use core_identity::keystore::Keystore;
+use core_identity::validator::{Input as IdInput, Role, Validator};
+use core_image::encode::{EncodeSettings, Encoder};
+use core_image::{Format, Image};
+use core_mark::watermark::{ModelInfo, SoftBindingValue, Variant, Watermark};
+use core_net::http::{RawExchange, Response};
+use core_sign::model::*;
+use core_sign::testing::{fake_tsa, FakeTsa};
+use core_sign::timestamps::Timestamps;
+use core_store::archive::{zip_read, zip_write, Entry, ZipLimits};
+use core_store::chain::{Chain, ClockSource};
+use core_store::paths::Paths;
+use core_store::schema::Schema;
+use serde_json::json;
+use url::Url;
+
+use crate::bundle::Bundle;
+use crate::capture::{classify, exif_to_rfc3339, Capture};
+use crate::cases::Cases;
+use crate::html::{has_images, largest_of_srcset, pick_images};
+use crate::matcher::Matcher;
+use crate::model::*;
+use crate::registrar::Registrar;
+use crate::status::Status;
+use crate::wacz::{self, check_compat, compat_rows, read_digest, verify_signed_data, WaczSigner};
+use crate::warc::{list_records, surt, WarcFile};
+use crate::whois::{find_icp, rdap_base_for_domain, rdap_base_for_ip, Whois};
+use crate::{CaseEnv, COMPAT_YAML, EVIDENCE_LIMIT};
+
+// ---------------------------------------------------------------------------
+// 足場
+
+fn tempdir() -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-case-{}-{t}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn assets() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
+}
+
+fn paths_in(root: &Path) -> Paths {
+    let p = Paths::new(&root.join("data"), &root.join("cache"), &root.join("log"));
+    p.ensure_layout().unwrap();
+    p
+}
+
+fn rules(host: &str) -> Vec<PlatformRule> {
+    vec![PlatformRule {
+        id: PlatformId("x".into()),
+        hosts: vec![HostPattern("x.com".into()), HostPattern(host.into())],
+        paths: vec![PathPattern {
+            kind: PathKind::Post,
+            glob: "/*/status/*".into(),
+        }],
+    }]
+}
+
+fn photo_image(w: u32, h: u32, seed: u8) -> Image {
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let base = if x < w / 2 { 40 } else { 220 };
+            let n = ((x * 7 + y * 13 + seed as u32 * 31) % 17) as u8;
+            rgb.extend_from_slice(&[base + n, base.saturating_sub(n), base ^ seed]);
+        }
+    }
+    Image::new_rgb8(w, h, rgb)
+}
+
+fn jpeg_bytes(w: u32, h: u32, seed: u8) -> Vec<u8> {
+    Encoder::encode(
+        &photo_image(w, h, seed),
+        Format::Jpeg,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap()
+}
+
+fn write_jpeg(dir: &Path, name: &str, w: u32, h: u32, seed: u8) -> PathBuf {
+    let p = dir.join(name);
+    std::fs::write(&p, jpeg_bytes(w, h, seed)).unwrap();
+    p
+}
+
+fn write_png(dir: &Path, name: &str) -> PathBuf {
+    let bytes = Encoder::encode(
+        &photo_image(64, 48, 3),
+        Format::Png,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap();
+    let p = dir.join(name);
+    std::fs::write(&p, bytes).unwrap();
+    p
+}
+
+struct Ident {
+    store: Arc<IdentityStore>,
+    keystore: Arc<Keystore>,
+    paths: Paths,
+}
+
+fn identity_in(root: &Path) -> Ident {
+    let paths = paths_in(root);
+    let keystore = Arc::new(Keystore::memory());
+    let store = IdentityStore::open(
+        paths.clone(),
+        keystore.clone(),
+        Arc::new(Schema::new()),
+        ClockSource::Own(Clock::open(&paths.state_dir())),
+    )
+    .unwrap();
+    let n = Validator::validate_input(
+        &IdInput {
+            handle: "あや".into(),
+            role: Some(Role::Cosplayer),
+            accounts: vec!["https://x.com/aya".into()],
+        },
+        &WhatwgNormalizer,
+        &rules("x.com"),
+    )
+    .unwrap();
+    store.create(&n).unwrap();
+    Ident {
+        store: Arc::new(store),
+        keystore,
+        paths,
+    }
+}
+
+/// 透かし：読み出す番号を決め打ちする（モデルは使わない）。
+struct FakeWm(Mutex<Option<WorkId>>);
+
+impl Watermark for FakeWm {
+    fn embed(
+        &self,
+        pixels: &Pixels8,
+        id: WorkId,
+    ) -> Result<(Pixels8, SoftBindingValue), core_common::error::Event> {
+        Ok((pixels.clone(), SoftBindingValue::from_work_id(id)))
+    }
+    fn extract(
+        &self,
+        _pixels: &Pixels8,
+        _all: bool,
+    ) -> Result<Option<WorkId>, core_common::error::Event> {
+        Ok(*self.0.lock().unwrap())
+    }
+    fn model_info(&self) -> ModelInfo {
+        ModelInfo {
+            variant: Variant::Q,
+            model_version: "fake".into(),
+            encoder_sha256: String::new(),
+            decoder_sha256: String::new(),
+        }
+    }
+}
+
+fn env_in(
+    id: &Ident,
+    http: Option<Arc<core_net::http::Http>>,
+    watermark: Option<Arc<dyn Watermark>>,
+) -> CaseEnv {
+    let chain = Arc::new(Chain::with_clock(
+        id.paths.clone(),
+        id.store.signer(),
+        Arc::new(Schema::new()),
+        ClockSource::Own(Clock::open(&id.paths.state_dir())),
+    ));
+    CaseEnv {
+        paths: id.paths.clone(),
+        chain,
+        identity: id.store.clone(),
+        keystore: id.keystore.clone(),
+        http,
+        dns: None,
+        watermark,
+        timestamps: Arc::new(Timestamps::new(id.paths.clone())),
+        app_version: "0.1.0".into(),
+        page_user_agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36".into(),
+        page_accept_language: "ja,en;q=0.8".into(),
+        lang: Lang::Ja,
+        known_roots: vec![],
+        evidence_limit: EVIDENCE_LIMIT,
+    }
+}
+
+fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> WorkView {
+    let h = core_hash::sha256::sha256_file(original)
+        .map(|h| core_hash::sha256::hex(&h))
+        .unwrap_or_else(|_| "0".repeat(64));
+    let data = WorkData {
+        schema: "nrsd.work/1".into(),
+        id: WorkIdRecord::of(id),
+        stream: Stream::Sns,
+        original: Original {
+            sha256: h,
+            format: "jpg".into(),
+            width: 64,
+            height: 48,
+            pdq: None,
+            path: original.to_string_lossy().to_string(),
+            versions: vec![],
+            date_time_original: None,
+        },
+        output: Output {
+            sha256: "1".repeat(64),
+            format: "jpg".into(),
+            width: 64,
+            height: 48,
+            pdq: pdq.into(),
+            iscc: "ISCC:X".into(),
+            iscc_content: iscc_content.into(),
+            file_name: "a.jpg".into(),
+            original_name: "orig.jpg".into(),
+            name_fix: None,
+            locations: vec![],
+        },
+        manifest: String::new(),
+        rights: Rights {
+            scope_id: "P2+A1".into(),
+            scope_version: 1,
+            enclosure_hashes: None,
+            ref_version: 1,
+            text_file_hashes: vec![],
+        },
+        co_rights: None,
+        grantor: None,
+        signer: SignerRecord {
+            cert_serial: "01".into(),
+            root_sha256: "2".repeat(64),
+        },
+        tsa: TsaRecord {
+            state: TsaState::Attached,
+            responses: vec![TsResponseRecord {
+                tsa_id: "t".into(),
+                gen_time: "2026-09-01T00:00:00Z".into(),
+                response_b64: String::new(),
+            }],
+        },
+        app: AppInfo {
+            app_version: "0.1.0".into(),
+            c2pa_version: "x".into(),
+            watermark_variant: "Q".into(),
+            watermark_model_version: "x".into(),
+            color_engine: "moxcms".into(),
+            pdq_threshold: 31,
+        },
+        created_at: "2026-10-03T00:00:00Z".into(),
+        duplicate_of: None,
+        ingredients: vec![],
+        shoot: Some("秋".into()),
+        batch_id: "b".into(),
+    };
+    WorkView {
+        data,
+        corrections: vec![],
+        published: vec![],
+        stream: "works/2026/b".into(),
+        seq: 1,
+    }
+}
+
+/// 手元の HTTP の経路。
+#[derive(Clone)]
+struct Route {
+    path: String,
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+fn html_page(base: &str) -> Vec<u8> {
+    format!(
+        r#"<!doctype html><html><head><meta property="og:image" content="{base}/og.jpg"><title>t</title></head>
+<body><img src="/small.jpg" srcset="/small.jpg 320w, {base}/big.jpg 1280w"><img src="data:image/png;base64,AAAA">
+<footer>沪ICP备12345678号-2</footer></body></html>"#
+    )
+    .into_bytes()
+}
+
+fn rdap_ip_json(abuse: &str) -> Vec<u8> {
+    json!({
+        "objectClassName": "ip network", "handle": "NET-127", "name": "LOOPBACK", "country": "JP",
+        "startAddress": "127.0.0.0", "endAddress": "127.255.255.255",
+        "arin_originas0_originautnums": [64512],
+        "entities": [
+            {"roles": ["registrant"], "vcardArray": ["vcard", [["fn", {}, "text", "Loop Org"]]],
+             "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [["email", {}, "text", abuse], ["tel", {}, "text", "+81-0"]]]}]}
+        ]
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn rdap_domain_json(base: &str) -> Vec<u8> {
+    json!({
+        "objectClassName": "domain", "ldhName": "example.test", "status": ["active"],
+        "events": [{"eventAction": "registration", "eventDate": "2020-01-01T00:00:00Z"}, {"eventAction": "expiration", "eventDate": "2030-01-01T00:00:00Z"}],
+        "entities": [{"roles": ["registrar"], "handle": "9", "links": [{"rel": "related", "href": format!("{base}/rdap/registrar")}]}]
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn rdap_registrar_json() -> Vec<u8> {
+    json!({
+        "objectClassName": "domain", "ldhName": "example.test",
+        "entities": [{"roles": ["registrar"], "vcardArray": ["vcard", [["fn", {}, "text", "Reg Inc"]]],
+            "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [["email", {}, "text", "abuse@reg.test"]]]}]}]
+    })
+    .to_string()
+    .into_bytes()
+}
+
+/// 自分の番地を経路の本文に埋めるため、先に bind して番地を決める。
+fn reserve_base() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    base
+}
+
+fn site_routes(base: &str) -> Vec<Route> {
+    let html = || {
+        vec![(
+            "Content-Type".to_string(),
+            "text/html; charset=utf-8".to_string(),
+        )]
+    };
+    vec![
+        Route {
+            path: "/post".into(),
+            status: 200,
+            headers: html(),
+            body: html_page(base),
+        },
+        Route {
+            path: "/og.jpg".into(),
+            status: 200,
+            headers: vec![("Content-Type".into(), "image/jpeg".into())],
+            body: jpeg_bytes(96, 64, 1),
+        },
+        Route {
+            path: "/big.jpg".into(),
+            status: 200,
+            headers: vec![("Content-Type".into(), "image/jpeg".into())],
+            body: jpeg_bytes(128, 96, 2),
+        },
+        Route {
+            path: "/small.jpg".into(),
+            status: 200,
+            headers: vec![("Content-Type".into(), "image/jpeg".into())],
+            body: jpeg_bytes(32, 24, 2),
+        },
+        Route {
+            path: "/private".into(),
+            status: 302,
+            headers: vec![("Location".into(), "/login".into())],
+            body: vec![],
+        },
+        Route {
+            path: "/login".into(),
+            status: 200,
+            headers: html(),
+            body: b"<html>login</html>".to_vec(),
+        },
+        Route {
+            path: "/rdap/ip/127.0.0.1".into(),
+            status: 200,
+            headers: vec![("Content-Type".into(), "application/rdap+json".into())],
+            body: rdap_ip_json("abuse@loop.test"),
+        },
+        Route {
+            path: "/rdap/domain/example.test".into(),
+            status: 200,
+            headers: vec![("Content-Type".into(), "application/rdap+json".into())],
+            body: rdap_domain_json(base),
+        },
+        Route {
+            path: "/rdap/registrar".into(),
+            status: 200,
+            headers: vec![("Content-Type".into(), "application/rdap+json".into())],
+            body: rdap_registrar_json(),
+        },
+    ]
+}
+
+/// 経路の本文に自分の URL を埋めるため、1度 bind して番地を決めてから同じ番地で待ち受ける。
+fn serve_site() -> String {
+    let base = reserve_base();
+    let routes = site_routes(&base);
+    let listener = TcpListener::bind(base.trim_start_matches("http://")).unwrap();
+    let routes = Arc::new(routes);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut st) = stream else { break };
+            let routes = routes.clone();
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                loop {
+                    let n = st.read(&mut tmp).unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let head = String::from_utf8_lossy(&buf).to_string();
+                let path = head
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("/")
+                    .to_string();
+                let r = routes
+                    .iter()
+                    .find(|r| r.path == path)
+                    .cloned()
+                    .unwrap_or(Route {
+                        path,
+                        status: 404,
+                        headers: vec![("Content-Type".into(), "text/html".into())],
+                        body: b"<html><body>gone</body></html>".to_vec(),
+                    });
+                let mut out = format!(
+                    "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    r.status,
+                    r.body.len()
+                );
+                for (k, v) in &r.headers {
+                    out.push_str(&format!("{k}: {v}\r\n"));
+                }
+                out.push_str("\r\n");
+                let _ = st.write_all(out.as_bytes());
+                let _ = st.write_all(&r.body);
+            });
+        }
+    });
+    base
+}
+
+fn refs_for(base: &str, tsa: Option<&FakeTsa>) -> CaseRefs {
+    let host = base
+        .trim_start_matches("http://")
+        .split(':')
+        .next()
+        .unwrap()
+        .to_string();
+    CaseRefs {
+        platforms: vec![PlatformInfo {
+            rule: PlatformRule {
+                id: PlatformId("loop".into()),
+                hosts: vec![HostPattern(host)],
+                paths: vec![PathPattern {
+                    kind: PathKind::Post,
+                    glob: "/post".into(),
+                }],
+            },
+            c2pa_survives: Some(true),
+        }],
+        clearurls: Default::default(),
+        rdap: RdapBootstrap {
+            ipv4: json!({"services": [[["127.0.0.0/8"], [format!("{base}/rdap/")]], [["10.0.0.0/8"], ["https://other.test/"]]]}),
+            ipv6: json!({"services": []}),
+            dns: json!({"services": [[["test"], [format!("{base}/rdap/")]]]}),
+        },
+        tsa_free: tsa.map(|t| vec![t.credential(1)]).unwrap_or_default(),
+        tsa_paid: vec![],
+    }
+}
+
+fn input(url: &str, image: Option<PathBuf>, screenshot: Option<PathBuf>, capture: bool) -> Input {
+    Input {
+        url: url.into(),
+        image: image.map(ImageInput::File),
+        screenshots: screenshot.into_iter().collect(),
+        wacz: None,
+        capture_page: capture,
+        notes: UserNotes {
+            account: Some("thief".into()),
+            commercial: vec![CommercialKind::PaidDistribution],
+            ..Default::default()
+        },
+        tsa: TsaChoice::Free,
+        screen_opened_at: crate::now_rfc3339(),
+    }
+}
+
+fn http() -> Arc<core_net::http::Http> {
+    Arc::new(core_net::http::Http::new("0.1.0").unwrap())
+}
+
+// ---------------------------------------------------------------------------
+// WARC・HTML・WACZ（第6章 2.2・2.2.1・2.2.2）
+
+#[test]
+fn warc_records_are_gzip_members_with_cdxj() {
+    let root = tempdir();
+    let p = root.join("capture-1.warc.gz");
+    let mut w = WarcFile::begin(
+        &p,
+        "capture-1.warc.gz",
+        "c2pa4cosplayer/0.1.0",
+        "2026-10-03T00:00:00Z",
+    )
+    .unwrap();
+    let url = Url::parse("https://www.Example.com/a/b?x=1").unwrap();
+    let resp = Response {
+        status: 200,
+        body: b"<html>hi</html>".to_vec(),
+        headers: vec![("content-type".into(), "text/html; charset=utf-8".into())],
+        final_url: url.clone(),
+        ip: Some("127.0.0.1".parse().unwrap()),
+        tls_subject: None,
+        tls_issuer: None,
+        exchanges: vec![
+            RawExchange {
+                request_head: b"GET /old HTTP/1.1\r\nHost: www.example.com\r\n\r\n".to_vec(),
+                response_head: b"HTTP/1.1 301 Moved\r\nLocation: /a/b?x=1\r\n\r\n".to_vec(),
+                url: Url::parse("https://www.example.com/old").unwrap(),
+            },
+            RawExchange {
+                request_head: b"GET /a/b?x=1 HTTP/1.1\r\nHost: www.example.com\r\n\r\n".to_vec(),
+                response_head: b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n".to_vec(),
+                url: url.clone(),
+            },
+        ],
+    };
+    w.response(&resp, "2026-10-03T00:00:01Z", true).unwrap();
+    w.metadata(
+        url.as_str(),
+        &[("fetched-at".into(), "2026-10-03T00:00:01Z".into())],
+        "2026-10-03T00:00:01Z",
+    )
+    .unwrap();
+    w.resource(
+        "dns:example.com?type=A",
+        "application/dns-message",
+        vec![1, 2, 3],
+        "2026-10-03T00:00:02Z",
+    )
+    .unwrap();
+    let cdx = w.cdxj();
+    let (path, sha, size) = w.finish().unwrap();
+    assert_eq!(path, p);
+    assert_eq!(core_hash::sha256::sha256_file(&p).unwrap(), sha);
+    assert_eq!(std::fs::metadata(&p).unwrap().len(), size);
+    let recs = list_records(&p).unwrap();
+    let types: Vec<&str> = recs.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(
+        types,
+        vec!["warcinfo", "request", "response", "request", "response", "metadata", "resource"]
+    );
+    assert_eq!(recs[6].1, "dns:example.com?type=A");
+    assert_eq!(surt(&url), "com,example)/a/b?x=1");
+    let lines: Vec<&str> = cdx.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines
+        .iter()
+        .any(|l| l.starts_with("com,example)/a/b?x=1 20261003000001 {")));
+    assert!(lines
+        .iter()
+        .any(|l| l.contains("\"status\":\"200\"")
+            && l.contains("\"filename\":\"capture-1.warc.gz\"")));
+    assert!(lines.iter().any(|l| l.contains("\"status\":\"301\"")));
+}
+
+#[test]
+fn html_picks_og_image_then_img_srcset_largest() {
+    let base = Url::parse("https://site.test/p/1").unwrap();
+    let html = html_page("https://cdn.test");
+    let urls = pick_images(&html, &base, 5);
+    let s: Vec<String> = urls.iter().map(|u| u.to_string()).collect();
+    assert_eq!(
+        s,
+        vec!["https://cdn.test/og.jpg", "https://cdn.test/big.jpg"]
+    );
+    assert_eq!(
+        largest_of_srcset("/a.jpg 1x, /b.jpg 2x"),
+        Some("/b.jpg".into())
+    );
+    assert_eq!(
+        largest_of_srcset("/w.jpg 640w,/x.jpg 1920w"),
+        Some("/x.jpg".into())
+    );
+    assert!(has_images(&html));
+    assert!(!has_images(b"<html><body>text only</body></html>"));
+    assert_eq!(
+        pick_images(
+            b"<html><img src='/a.png'><img src='/a.png'><img src='/b.png'>",
+            &base,
+            1
+        )
+        .len(),
+        1
+    );
+}
+
+fn fake_extension_wacz(dir: &Path, software: &str, tamper: bool) -> PathBuf {
+    let warc = b"WARC/1.1\r\nWARC-Type: warcinfo\r\n\r\n".to_vec();
+    let pages = "{\"format\": \"json-pages-1.0\", \"id\": \"pages\", \"title\": \"All Pages\"}\n{\"url\": \"https://site.test/p\", \"ts\": \"2026-10-03T00:00:00Z\"}\n".to_string();
+    let res = |p: &str, b: &[u8]| json!({"name": p.rsplit('/').next().unwrap(), "path": p, "hash": format!("sha256:{}", crate::sha256_hex(b)), "bytes": b.len()});
+    let dp = json!({"profile": "data-package", "wacz_version": "1.1.1", "software": software, "created": "2026-10-03T00:00:00Z",
+        "resources": [res("archive/data.warc.gz", &warc), res("pages/pages.jsonl", pages.as_bytes())]});
+    let dp_bytes = serde_json::to_vec(&dp).unwrap();
+    let mut hash = format!("sha256:{}", crate::sha256_hex(&dp_bytes));
+    if tamper {
+        hash = format!("sha256:{}", "0".repeat(64));
+    }
+    let digest = json!({"path": "datapackage.json", "hash": hash, "signedData": {}});
+    let p = dir.join("ext.wacz");
+    zip_write(
+        &p,
+        &[
+            Entry {
+                path: "archive/data.warc.gz".into(),
+                bytes: warc,
+            },
+            Entry {
+                path: "pages/pages.jsonl".into(),
+                bytes: pages.into_bytes(),
+            },
+            Entry {
+                path: "datapackage.json".into(),
+                bytes: dp_bytes,
+            },
+            Entry {
+                path: "datapackage-digest.json".into(),
+                bytes: serde_json::to_vec(&digest).unwrap(),
+            },
+        ],
+        ZipLimits {
+            max_entries: 10,
+            max_total_bytes: 1 << 20,
+        },
+    )
+    .unwrap();
+    p
+}
+
+#[test]
+fn wacz_import_checks_hashes_compat_and_resigns() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let cur = id.store.current().unwrap();
+    let signer = WaczSigner {
+        keystore: &id.keystore,
+        signing_cert_der: &cur.signing_cert,
+        http: None,
+        tsa_set: &[],
+        software: "c2pa4cosplayer/0.1.0".into(),
+    };
+    let ev = root.join("evidence");
+    let ok = fake_extension_wacz(&root, "nrsd-capture/1.0 (Firefox/130)", false);
+    let imp = wacz::import(&ok, &ev, "0.1.0", &signer, "2026-10-03T00:00:00Z").unwrap();
+    assert!(imp.path.is_file());
+    assert_eq!(imp.extension.browser.as_deref(), Some("Firefox/130"));
+    assert_eq!(imp.extension.page_ts, vec!["2026-10-03T00:00:00Z"]);
+    let digest = read_digest(&imp.path).unwrap();
+    let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
+    verify_signed_data(&sd).unwrap();
+    assert!(sd.time_signature.is_none());
+    assert!(digest.get("extensionSignedData").is_none());
+    // CAS-004：ハッシュが合わない
+    std::fs::create_dir_all(root.join("bad")).unwrap();
+    std::fs::create_dir_all(root.join("new")).unwrap();
+    let bad = fake_extension_wacz(&root.join("bad"), "nrsd-capture/1.0", true);
+    assert_eq!(
+        wacz::import(&bad, &ev, "0.1.0", &signer, "2026-10-03T00:00:00Z")
+            .unwrap_err()
+            .number_text(),
+        "CAS-004"
+    );
+    // CAS-003：拡張が新しすぎる
+    let newer = fake_extension_wacz(&root.join("new"), "nrsd-capture/9.0", false);
+    assert_eq!(
+        wacz::import(&newer, &ev, "0.1.0", &signer, "2026-10-03T00:00:00Z")
+            .unwrap_err()
+            .number_text(),
+        "CAS-003"
+    );
+}
+
+#[test]
+fn compat_table_rows_and_check() {
+    let rows = compat_rows(COMPAT_YAML);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].software, "nrsd-capture");
+    assert_eq!(rows[0].wacz_version, "1.1.1");
+    assert!(check_compat("nrsd-capture/1.2.3", "1.1.1", "0.1.0", &rows).is_ok());
+    assert_eq!(
+        check_compat("nrsd-capture/2.0", "1.1.1", "0.1.0", &rows)
+            .unwrap_err()
+            .number_text(),
+        "CAS-003"
+    );
+    assert_eq!(
+        check_compat("nrsd-capture/1.0", "1.2.0", "0.1.0", &rows)
+            .unwrap_err()
+            .number_text(),
+        "CAS-003"
+    );
+    assert_eq!(
+        check_compat("other/1.0", "1.1.1", "0.1.0", &rows)
+            .unwrap_err()
+            .number_text(),
+        "CAS-004"
+    );
+    assert_eq!(
+        check_compat("nrsd-capture/1.0", "1.1.1", "0.0.9", &rows)
+            .unwrap_err()
+            .number_text(),
+        "CAS-003"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 取得の結果と画面の画像の日時（第6章 3.3・2.2.2）
+
+fn resp(status: u16, path: &str, hops: usize) -> Response {
+    let url = Url::parse(&format!("https://site.test{path}")).unwrap();
+    Response {
+        status,
+        body: vec![],
+        headers: vec![],
+        final_url: url.clone(),
+        ip: None,
+        tls_subject: None,
+        tls_issuer: None,
+        exchanges: (0..hops)
+            .map(|_| RawExchange {
+                request_head: vec![],
+                response_head: vec![],
+                url: url.clone(),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn capture_classifies_outcomes_and_reads_screenshot_date() {
+    assert_eq!(classify(&resp(200, "/p", 1), false), FetchOutcome::Ok);
+    assert_eq!(classify(&resp(404, "/p", 1), false), FetchOutcome::Gone);
+    assert_eq!(classify(&resp(410, "/p", 1), false), FetchOutcome::Gone);
+    assert_eq!(
+        classify(&resp(200, "/accounts/login", 2), false),
+        FetchOutcome::LoginRedirect
+    );
+    assert_eq!(
+        classify(&resp(200, "/accounts/login", 1), false),
+        FetchOutcome::Ok
+    );
+    assert_eq!(
+        classify(&resp(403, "/p", 1), false),
+        FetchOutcome::LoginRedirect
+    );
+    assert_eq!(classify(&resp(200, "/p", 1), true), FetchOutcome::TooLarge);
+    assert_eq!(
+        classify(&resp(503, "/p", 1), false),
+        FetchOutcome::Unreachable
+    );
+    let root = tempdir();
+    let png = write_png(&root, "shot.png");
+    let (at, src) = Capture::screenshot_date(&png);
+    assert_eq!(src, DateSource::FileMtime);
+    assert!(at.is_some());
+    assert_eq!(
+        exif_to_rfc3339("2026:10:03 12:34:56"),
+        Some("2026-10-03T12:34:56Z".into())
+    );
+    assert_eq!(exif_to_rfc3339("bad"), None);
+}
+
+// ---------------------------------------------------------------------------
+// 誰が、どこで（第6章 5）
+
+#[test]
+fn whois_bootstrap_prefixes_vcards_and_icp() {
+    let v4 = json!({"services": [[["127.0.0.0/8"], ["https://a.test/"]], [["127.0.0.0/16", "10.0.0.0/8"], ["https://b.test/"]]]});
+    assert_eq!(
+        rdap_base_for_ip(&v4, "127.0.0.1".parse().unwrap()),
+        Some("https://b.test/".into())
+    );
+    assert_eq!(
+        rdap_base_for_ip(&v4, "127.1.0.1".parse().unwrap()),
+        Some("https://a.test/".into())
+    );
+    assert_eq!(rdap_base_for_ip(&v4, "192.0.2.1".parse().unwrap()), None);
+    let v6 = json!({"services": [[["2001:db8::/32"], ["https://six.test/"]]]});
+    assert_eq!(
+        rdap_base_for_ip(&v6, "2001:db8::1".parse().unwrap()),
+        Some("https://six.test/".into())
+    );
+    let dns = json!({"services": [[["com", "net"], ["https://verisign.test/"]]]});
+    assert_eq!(
+        rdap_base_for_domain(&dns, "www.example.COM"),
+        Some("https://verisign.test/".into())
+    );
+    assert_eq!(rdap_base_for_domain(&dns, "example.jp"), None);
+    assert_eq!(
+        find_icp(&html_page("x")),
+        Some("沪ICP备12345678号-2".into())
+    );
+    assert_eq!(find_icp(b"<html>no</html>"), None);
+}
+
+#[test]
+fn whois_lookup_records_rdap_ip_and_domain_in_warc() {
+    let base = serve_site();
+    let refs = refs_for(&base, None);
+    let http = http();
+    let root = tempdir();
+    let mut sink = WarcFile::begin(
+        &root.join("w.warc.gz"),
+        "w.warc.gz",
+        "t/0",
+        "2026-10-03T00:00:00Z",
+    )
+    .unwrap();
+    let w = Whois {
+        http: Some(&http),
+        dns: None,
+        app_version: "0.1.0".into(),
+    };
+    let r = w.lookup(
+        &Url::parse(&format!("{base}/post")).unwrap(),
+        &refs.rdap,
+        Some(&html_page(&base)),
+        &mut sink,
+    );
+    assert_eq!(r.host, "127.0.0.1");
+    assert_eq!(r.ip_rdap.len(), 1);
+    assert_eq!(r.ip_rdap[0].abuse_email, vec!["abuse@loop.test"]);
+    assert_eq!(r.ip_rdap[0].org.as_deref(), Some("Loop Org"));
+    assert_eq!(r.ip_rdap[0].country.as_deref(), Some("JP"));
+    assert_eq!(r.ip_rdap[0].asn, vec![64512]);
+    assert!(r.domain_rdap.is_none());
+    assert_eq!(r.icp.as_deref(), Some("沪ICP备12345678号-2"));
+    let d = w.lookup(
+        &Url::parse("http://example.test/x").unwrap(),
+        &refs.rdap,
+        None,
+        &mut sink,
+    );
+    assert!(d.failures.iter().any(|f| f.starts_with("dns NET-009")));
+    let dom = d.domain_rdap.unwrap();
+    assert_eq!(dom.registrar.as_deref(), Some("Reg Inc"));
+    assert_eq!(dom.abuse_email, vec!["abuse@reg.test"]);
+    assert_eq!(dom.registered.as_deref(), Some("2020-01-01T00:00:00Z"));
+    assert!(dom
+        .registrar_rdap_url
+        .as_deref()
+        .unwrap()
+        .ends_with("/rdap/registrar"));
+    let (p, _, _) = sink.finish().unwrap();
+    let recs = list_records(&p).unwrap();
+    let uris: Vec<&str> = recs
+        .iter()
+        .filter(|(t, _)| t == "response")
+        .map(|(_, u)| u.as_str())
+        .collect();
+    assert_eq!(uris.len(), 3);
+    assert!(uris[0].ends_with("/rdap/ip/127.0.0.1"));
+    assert!(uris[1].ends_with("/rdap/domain/example.test"));
+    assert!(uris[2].ends_with("/rdap/registrar"));
+}
+
+// ---------------------------------------------------------------------------
+// 照合と抵触（第6章 4.1・4.2）
+
+#[test]
+fn matcher_levels_watermark_pdq_iscc_and_other_owner() {
+    let root = tempdir();
+    let a = write_jpeg(&root, "a.jpg", 64, 48, 1);
+    let b = write_jpeg(&root, "b.jpg", 64, 48, 9);
+    let img = core_image::Decoder::decode(&a).unwrap();
+    let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8())
+        .unwrap()
+        .to_hex();
+    let iscc =
+        core_hash::iscc::Iscc::compute(&img.to_pixels8(), &std::fs::read(&a).unwrap()).unwrap();
+    let id1 = WorkId::random();
+    let id2 = WorkId::random();
+    let works = vec![
+        sample_work(id1, &a, &pdq, &iscc.content),
+        sample_work(id2, &b, &"f".repeat(64), "ISCC:OTHER"),
+    ];
+    let wm = FakeWm(Mutex::new(None));
+    let m = Matcher::match_image(&a, &works, Some(&wm)).unwrap();
+    assert_eq!(m.level, MatchLevel::PdqNear);
+    assert_eq!(m.work_refs.len(), 1);
+    assert_eq!(m.work_refs[0].pdq_distance, Some(0));
+    assert_eq!(m.groups.len(), 1);
+    *wm.0.lock().unwrap() = Some(id1);
+    let m = Matcher::match_image(&a, &works, Some(&wm)).unwrap();
+    assert_eq!(m.level, MatchLevel::Watermark);
+    assert_eq!(m.watermark_id.as_deref(), Some(id1.display().as_str()));
+    *wm.0.lock().unwrap() = Some(WorkId::random());
+    let m = Matcher::match_image(&b, &works, Some(&wm)).unwrap();
+    assert_eq!(m.level, MatchLevel::OtherOwner);
+    let m = Matcher::match_image(&b, &works, None).unwrap();
+    assert_eq!(m.level, MatchLevel::Unconfirmed);
+    // ISCC だけ一致
+    let works2 = vec![sample_work(id1, &a, &"f".repeat(64), &iscc.content)];
+    let m = Matcher::match_image(&a, &works2, None).unwrap();
+    assert_eq!(m.level, MatchLevel::Iscc);
+}
+
+#[test]
+fn violations_follow_chapter5_rules() {
+    let root = tempdir();
+    let a = write_jpeg(&root, "a.jpg", 64, 48, 1);
+    let w = sample_work(WorkId::random(), &a, &"0".repeat(64), "x");
+    let paid = UserNotes {
+        commercial: vec![CommercialKind::PaidDistribution],
+        ..Default::default()
+    };
+    let v = Matcher::violations(&w, &paid, true, true, false, Some(true)).unwrap();
+    assert_eq!(
+        v,
+        vec![
+            Violation::OutOfScopePublication { a1_check: true },
+            Violation::CommercialUse,
+            Violation::RemovedProvenance
+        ]
+    );
+    let v =
+        Matcher::violations(&w, &UserNotes::default(), false, true, false, Some(false)).unwrap();
+    assert!(v.is_empty());
+    assert!(Matcher::c2pa_missing(&a));
+    assert!(!Matcher::pixels_identical(&a, &w));
+}
+
+// ---------------------------------------------------------------------------
+// 登録（第6章 2.1 の段6、3.2、第1章 7.8）
+
+#[test]
+fn register_offline_then_attach_pending_timestamp() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, Some(Arc::new(FakeWm(Mutex::new(None)))));
+    let img = write_jpeg(&root, "repost.jpg", 64, 48, 1);
+    let shot = write_png(&root, "shot.png");
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let reg = Registrar::new(&env);
+    let r = reg
+        .register(
+            &input(
+                "http://127.0.0.1:1/post?utm_source=x",
+                Some(img),
+                Some(shot),
+                true,
+            ),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    assert!(r.timestamp_pending);
+    assert_eq!(r.case.fetch_outcome, FetchOutcome::Unreachable);
+    assert_eq!(r.case.platform.as_deref(), Some("loop"));
+    let kinds: Vec<EvidenceKind> = r.case.evidence.iter().map(|e| e.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            EvidenceKind::Image,
+            EvidenceKind::Screenshot,
+            EvidenceKind::Wacz
+        ]
+    );
+    assert_eq!(r.case.evidence[1].date_source, Some(DateSource::FileMtime));
+    assert_eq!(r.case.match_level, MatchLevel::Unconfirmed);
+    assert_eq!(r.case.collection.collector_handle, "あや");
+    assert_eq!(r.case.collection.evidence_hashes.len(), 3);
+    assert!(env.case_dir(&r.case.case_id).join("case.jsonl").is_file());
+    assert!(env.case_dir(&r.case.case_id).join("case.sig").is_file());
+    assert!(!env
+        .paths
+        .state_dir()
+        .join(format!("case-{}.json", r.case.case_id))
+        .exists());
+    for e in &r.case.evidence {
+        assert!(env
+            .case_dir(&r.case.case_id)
+            .join("evidence")
+            .join(e.file_name())
+            .is_file());
+    }
+    let cases = Cases::new(&env);
+    let v = cases.case(&r.case.case_id).unwrap();
+    assert!(v.timestamp_pending);
+    assert_eq!(v.status.len(), 1);
+    assert_eq!(v.status[0].row.kind, StatusKind::Registered);
+    assert_eq!(
+        v.status[0].row.evidence_hashes_sha256.as_deref(),
+        Some(r.case.collection.evidence_hashes_sha256.as_str())
+    );
+    let pending = cases.pending_timestamps();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].kind, "case");
+    // 後付け（第3章 4、第6章 3.2）
+    let tsa = fake_tsa();
+    let http = http();
+    let set = vec![tsa.credential(1)];
+    let report = Timestamps::attach_pending_timestamps(&http, &pending, &set, |t, resps| {
+        cases.attach_timestamps(t, resps)
+    });
+    assert_eq!(report.attached, vec![r.case.case_id.clone()]);
+    let v = cases.case(&r.case.case_id).unwrap();
+    assert!(!v.timestamp_pending);
+    let ts = v
+        .status
+        .iter()
+        .find(|s| s.row.kind == StatusKind::Timestamped)
+        .unwrap();
+    assert_eq!(ts.row.timestamps.len(), 1);
+    assert!(cases.pending_timestamps().is_empty());
+    // 一覧
+    let list = cases.list(false);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].host, "127.0.0.1");
+    assert_eq!(list[0].count, 1);
+    assert!(list[0].priority);
+    assert!(list[0].unconfirmed);
+    // 同じドメインの件数（段1）
+    let h = reg
+        .normalize_and_hint("http://127.0.0.1:1/post?utm_source=y&id=2", &refs)
+        .unwrap();
+    assert_eq!(h.same_domain, 1);
+    assert_eq!(h.same_url, 0);
+    assert!(h.ip_visible);
+    assert_eq!(reg.search_urls().len(), 2);
+}
+
+#[test]
+fn register_with_page_capture_whois_and_wacz_timestamp() {
+    let base = serve_site();
+    let tsa = fake_tsa();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, Some(&tsa));
+    let img = write_jpeg(&root, "repost.jpg", 96, 64, 1);
+    let imgd = core_image::Decoder::decode(&img).unwrap();
+    let pdq = core_hash::pdq::Pdq::hash(&imgd.to_pixels8())
+        .unwrap()
+        .to_hex();
+    let w = sample_work(WorkId::random(), &img, &pdq, "x");
+    let reg = Registrar::new(&env);
+    let r = reg
+        .register(
+            &input(&format!("{base}/post"), Some(img), None, true),
+            &refs,
+            std::slice::from_ref(&w),
+        )
+        .unwrap();
+    assert!(!r.timestamp_pending);
+    assert_eq!(r.case.fetch_outcome, FetchOutcome::Ok);
+    assert_eq!(
+        r.case.final_url.as_deref(),
+        Some(format!("{base}/post").as_str())
+    );
+    assert_eq!(r.case.match_level, MatchLevel::PdqNear);
+    assert_eq!(r.case.rights_ref.as_ref().unwrap().scope_id, "P2+A1");
+    assert!(r.case.violations.contains(&Violation::CommercialUse));
+    assert!(r.case.violations.contains(&Violation::RemovedProvenance));
+    assert_eq!(r.case.icp.as_deref(), Some("沪ICP备12345678号-2"));
+    let imgs = &r.case.collection.fetched_images;
+    assert_eq!(imgs.len(), 2);
+    assert!(imgs[0].url.ends_with("/big.jpg"));
+    assert_eq!(imgs[0].width, Some(128));
+    let whois = r.case.whois.as_ref().unwrap();
+    assert_eq!(whois.ip_rdap[0].abuse_email, vec!["abuse@loop.test"]);
+    assert_eq!(r.case.collection.server_ips, vec!["127.0.0.1"]);
+    let wacz = r
+        .case
+        .evidence
+        .iter()
+        .find(|e| e.kind == EvidenceKind::Wacz)
+        .unwrap();
+    let path = env
+        .case_dir(&r.case.case_id)
+        .join("evidence")
+        .join(wacz.file_name());
+    let entries = zip_read(
+        &path,
+        ZipLimits {
+            max_entries: 100,
+            max_total_bytes: 1 << 30,
+        },
+    )
+    .unwrap();
+    let names: Vec<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+    for n in [
+        "archive/capture-1.warc.gz",
+        "indexes/index.cdx",
+        "pages/pages.jsonl",
+        "datapackage.json",
+        "datapackage-digest.json",
+    ] {
+        assert!(names.contains(&n), "{n} in {names:?}");
+    }
+    let digest = read_digest(&path).unwrap();
+    let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
+    verify_signed_data(&sd).unwrap();
+    assert!(sd.time_signature.is_some());
+    assert!(sd
+        .timestamp_cert
+        .as_deref()
+        .unwrap()
+        .starts_with("-----BEGIN CERTIFICATE-----"));
+    let warc = entries
+        .iter()
+        .find(|e| e.path == "archive/capture-1.warc.gz")
+        .unwrap();
+    let tmp = root.join("x.warc.gz");
+    std::fs::write(&tmp, &warc.bytes).unwrap();
+    let recs = list_records(&tmp).unwrap();
+    let responses: Vec<&str> = recs
+        .iter()
+        .filter(|(t, _)| t == "response")
+        .map(|(_, u)| u.as_str())
+        .collect();
+    assert!(responses.iter().any(|u| u.ends_with("/post")));
+    assert!(responses.iter().any(|u| u.ends_with("/big.jpg")));
+    assert!(responses.iter().any(|u| u.ends_with("/rdap/ip/127.0.0.1")));
+    let cdx = entries
+        .iter()
+        .find(|e| e.path == "indexes/index.cdx")
+        .unwrap();
+    assert!(String::from_utf8_lossy(&cdx.bytes).lines().count() >= 3);
+    let dp: serde_json::Value = serde_json::from_slice(
+        &entries
+            .iter()
+            .find(|e| e.path == "datapackage.json")
+            .unwrap()
+            .bytes,
+    )
+    .unwrap();
+    assert_eq!(dp["wacz_version"], "1.1.1");
+    assert_eq!(dp["profile"], "data-package");
+    for res in dp["resources"].as_array().unwrap() {
+        let e = entries
+            .iter()
+            .find(|e| e.path == res["path"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            res["hash"].as_str().unwrap(),
+            format!("sha256:{}", crate::sha256_hex(&e.bytes))
+        );
+    }
+    // 消えたページ、ログインへの転送
+    let r2 = reg
+        .register(
+            &input(&format!("{base}/gone"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    assert_eq!(r2.case.fetch_outcome, FetchOutcome::Gone);
+    let r3 = reg
+        .register(
+            &input(&format!("{base}/private"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    assert_eq!(r3.case.fetch_outcome, FetchOutcome::LoginRedirect);
+    // 「取らない」
+    let r4 = reg
+        .register(
+            &input(&format!("{base}/post"), None, None, false),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    assert_eq!(r4.case.fetch_outcome, FetchOutcome::NotFetched);
+    assert!(r4.case.page_capture_declined);
+    assert!(r4.case.whois.as_ref().unwrap().ip_rdap.len() == 1);
+}
+
+#[test]
+fn register_resumes_from_recorded_step() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, None);
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let reg = Registrar::new(&env);
+    let img = write_jpeg(&root, "repost.jpg", 64, 48, 1);
+    // 途中の印だけ残して落ちた体
+    let case_id = core_common::ids::misc::case_id();
+    let p = Progress::new(
+        &case_id,
+        input("http://127.0.0.1:1/post", Some(img), None, false),
+        crate::now_rfc3339(),
+    );
+    std::fs::write(
+        env.paths.state_dir().join(format!("case-{case_id}.json")),
+        serde_json::to_vec(&p).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reg.pending_count(), 1);
+    let results = reg.resume_pending(&refs, &[]);
+    assert_eq!(results.len(), 1);
+    let r = results.into_iter().next().unwrap().unwrap();
+    assert_eq!(r.case.case_id, case_id);
+    assert_eq!(reg.pending_count(), 0);
+    assert!(Cases::new(&env).case(&case_id).is_ok());
+}
+
+/// CAS-002：証拠の合計が上限を超える。
+#[test]
+fn register_refuses_over_evidence_limit() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let mut env = env_in(&id, None, None);
+    env.evidence_limit = 1000;
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let img = write_jpeg(&root, "repost.jpg", 64, 48, 1);
+    let e = Registrar::new(&env)
+        .register(
+            &input("http://127.0.0.1:1/post", Some(img), None, false),
+            &refs,
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(e.number_text(), "CAS-002");
+    assert!(Cases::new(&env).ids().is_empty());
+    assert_eq!(Registrar::new(&env).pending_count(), 0);
+    assert!(std::fs::read_dir(env.cases_dir())
+        .map(|rd| rd.count() == 0)
+        .unwrap_or(true));
+}
+
+// ---------------------------------------------------------------------------
+// 状況（第6章 6.1・6.2・7）、一覧（8）、証拠の有無、証拠一式（3.4）
+
+#[test]
+fn status_check_now_filing_copy_withdraw_and_bundle() {
+    let base = serve_site();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, None);
+    let reg = Registrar::new(&env);
+    let r = reg
+        .register(
+            &input(&format!("{base}/post"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    let cid = r.case.case_id.clone();
+    let st = Status::new(&env);
+    // 6.2
+    let row = st.check_now(&cid, &refs).unwrap();
+    let c = row.check.as_ref().unwrap();
+    assert_eq!(c.outcome, FetchOutcome::Ok);
+    assert!(c.has_images);
+    assert!(env
+        .case_dir(&cid)
+        .join("evidence")
+        .join(format!("{}.warc.gz", c.warc_sha256))
+        .is_file());
+    assert!(row.timestamps.is_empty());
+    let cases = Cases::new(&env);
+    let pend = cases.pending_timestamps();
+    assert_eq!(pend.len(), 2);
+    assert!(pend.iter().any(|p| p.kind == "case_check"));
+    // 6.1 申立て済み（写しは [REDACTED] 済み）
+    let mut filed = StatusRow::new(StatusKind::Filed, crate::now_rfc3339());
+    filed.filing = Some(Filing {
+        venue: "loop:copyright".into(),
+        method: FilingMethod::Form,
+        sent_at: crate::now_rfc3339(),
+        receipt_no: Some("R-1".into()),
+        standing: Standing::Subject,
+        copy_sha256: None,
+    });
+    let saved = st
+        .append_status(&cid, filed, Some("Name: [REDACTED]\nURL: x"))
+        .unwrap();
+    let body: StatusRow = serde_json::from_value(saved.body).unwrap();
+    assert_eq!(
+        body.filing.unwrap().copy_sha256.as_deref(),
+        Some(crate::sha256_hex(b"Name: [REDACTED]\nURL: x").as_str())
+    );
+    let filings: Vec<_> = std::fs::read_dir(env.case_dir(&cid).join("filings"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(filings.len(), 1);
+    let v = cases.case(&cid).unwrap();
+    assert_eq!(v.latest_kind, StatusKind::Filed);
+    assert!(v.last_checked.is_some());
+    let files = cases.evidence_files(&v);
+    assert_eq!(files.len(), 2);
+    // 証拠一式（3.4）
+    let mut fonts = core_render::Fonts::new();
+    fonts.load_bundled(&assets()).unwrap();
+    let bundle = Bundle {
+        env: &env,
+        fonts: &fonts,
+    };
+    let mut uf = BTreeMap::new();
+    uf.insert("name".to_string(), "山田".to_string());
+    let zip = bundle
+        .export_bundle(&cid, &root.join("out"), &uf, &[], None)
+        .unwrap();
+    assert!(zip
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with(&format!("evidence-{cid}-")));
+    let entries = zip_read(
+        &zip,
+        ZipLimits {
+            max_entries: 10_000,
+            max_total_bytes: 1 << 30,
+        },
+    )
+    .unwrap();
+    let bag = zip.file_stem().unwrap().to_str().unwrap().to_string();
+    let get = |n: &str| {
+        entries
+            .iter()
+            .find(|e| e.path == format!("{bag}/{n}"))
+            .unwrap_or_else(|| panic!("{n}"))
+    };
+    assert_eq!(
+        get("bagit.txt").bytes,
+        b"BagIt-Version: 1.0\nTag-File-Character-Encoding: UTF-8\n"
+    );
+    let manifest = String::from_utf8(get("manifest-sha256.txt").bytes.clone()).unwrap();
+    let data_files: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.path.starts_with(&format!("{bag}/data/")))
+        .collect();
+    assert_eq!(manifest.lines().count(), data_files.len());
+    for line in manifest.lines() {
+        let (h, p) = line.split_once("  ").unwrap();
+        let e = entries
+            .iter()
+            .find(|e| e.path == format!("{bag}/{p}"))
+            .unwrap_or_else(|| panic!("{p}"));
+        assert_eq!(h, crate::sha256_hex(&e.bytes));
+    }
+    let info = String::from_utf8(get("bag-info.txt").bytes.clone()).unwrap();
+    assert!(info.contains(&format!("External-Identifier: {cid}")));
+    assert!(info.contains("Source-Organization: あや"));
+    assert!(info.contains(&format!(
+        "Payload-Oxum: {}.{}",
+        data_files.iter().map(|e| e.bytes.len()).sum::<usize>(),
+        data_files.len()
+    )));
+    assert!(get("data/report.pdf").bytes.starts_with(b"%PDF"));
+    let report = String::from_utf8(get("data/report.txt").bytes.clone()).unwrap();
+    assert!(report.contains("山田"));
+    assert!(report.contains("ERS"));
+    assert!(get("data/verify.txt").bytes.starts_with(b"# "));
+    assert!(entries
+        .iter()
+        .any(|e| e.path == format!("{bag}/data/schemas/nrsd.case.1.json")));
+    assert!(entries
+        .iter()
+        .any(|e| e.path == format!("{bag}/data/case.jsonl")));
+    assert!(
+        entries
+            .iter()
+            .filter(|e| e.path.starts_with(&format!("{bag}/data/evidence/")))
+            .count()
+            == 2
+    );
+    assert!(entries
+        .iter()
+        .any(|e| e.path.starts_with(&format!("{bag}/data/filings/"))));
+    let tag = String::from_utf8(get("tagmanifest-sha256.txt").bytes.clone()).unwrap();
+    assert_eq!(tag.lines().count(), 3);
+    // CAS-005：証拠が無い
+    let (file, _) = &files[0];
+    std::fs::remove_file(env.case_dir(&cid).join("evidence").join(file)).unwrap();
+    let missing = cases.verify_evidence_files();
+    assert_eq!(missing.len(), 1);
+    assert_eq!(missing[0].reason, "CAS-005");
+    assert_eq!(missing[0].file, *file);
+    // 7 取り下げ → OS のごみ箱、以後の追記は CAS-006、一覧から除く
+    std::env::set_var("XDG_DATA_HOME", root.join("xdg"));
+    let notice = st.withdraw(&cid, WithdrawReason::Mistaken).unwrap();
+    assert!(notice.evidence_trashed);
+    assert!(!env.case_dir(&cid).join("evidence").exists());
+    assert_eq!(notice.message_keys.len(), 3);
+    let e = st
+        .append_status(
+            &cid,
+            StatusRow::new(StatusKind::Removed, crate::now_rfc3339()),
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(e.number_text(), "CAS-006");
+    assert_eq!(
+        st.withdraw(&cid, WithdrawReason::Other)
+            .unwrap_err()
+            .number_text(),
+        "CAS-006"
+    );
+    assert!(cases.list(false).is_empty());
+    assert_eq!(cases.list(true).len(), 1);
+    assert!(cases.verify_evidence_files().is_empty());
+    assert_eq!(cases.case("C0").unwrap_err().number_text(), "CAS-006");
+}
+
+#[test]
+fn list_orders_priority_first_and_groups_by_host() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, None);
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let reg = Registrar::new(&env);
+    let mut plain = input("http://127.0.0.2:1/a", None, None, false);
+    plain.notes = UserNotes::default();
+    reg.register(&plain, &refs, &[]).unwrap();
+    reg.register(
+        &input("http://127.0.0.1:1/b", None, None, false),
+        &refs,
+        &[],
+    )
+    .unwrap();
+    reg.register(
+        &input("http://127.0.0.1:1/c", None, None, false),
+        &refs,
+        &[],
+    )
+    .unwrap();
+    let list = Cases::new(&env).list(false);
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].host, "127.0.0.1");
+    assert_eq!(list[0].count, 2);
+    assert!(list[0].priority);
+    assert_eq!(list[1].host, "127.0.0.2");
+    assert!(!list[1].priority);
+}

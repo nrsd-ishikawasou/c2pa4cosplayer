@@ -776,3 +776,48 @@ entries:
     effect: なし
     message_key: err.INP-018
     test: core_sign::tests::fitter_steps_quality_down_to_floor
+  - number: CAS-002
+    kind: normal
+    category: CAS
+    condition: 1件の証拠の合計が 1GB（初期値）を超える（取得の前の見積もり、または取得の後の実測）
+    detection: 登録の段 intake の後と capture の後に evidence/ の合計を見る
+    handling: 取り込みを断り、写した証拠と途中の印を消し、別の事件として登録するよう示す（第6章 2.4）
+    effect: なし（事件記録は書かれない）
+    message_key: err.CAS-002
+    test: core_case::tests::register_refuses_over_evidence_limit
+  - number: CAS-003
+    kind: normal
+    category: CAS
+    condition: 拡張の .wacz の software の主の版、または wacz_version が dev/compat.yaml の表より新しい
+    detection: 取り込みの時に datapackage.json を表に当てる
+    handling: 「アプリを更新してください」と示し、取り込まない（第6章 2.2.2）
+    effect: なし
+    message_key: err.CAS-003
+    test: core_case::tests::wacz_import_checks_hashes_compat_and_resigns
+  - number: CAS-004
+    kind: normal
+    category: CAS
+    condition: 拡張の .wacz の中身が datapackage.json・datapackage-digest.json のハッシュと合わない、または形が WACZ でない
+    detection: 取り込みの時に各 resource と datapackage.json の SHA-256 を実測と突き合わせる
+    handling: 取り込まず、ファイルを選び直すよう示す
+    effect: なし
+    message_key: err.CAS-004
+    test: core_case::tests::wacz_import_checks_hashes_compat_and_resigns
+  - number: CAS-005
+    kind: normal
+    category: CAS
+    condition: 取り下げていない事件の証拠のファイルが evidence/ に無い、または SHA-256 が合わない
+    detection: 起動の時の検証（第8章 4）で事件記録と checked の行の一覧と突き合わせる
+    handling: 事件の画面に「証拠のファイルがありません」と示し、控えから戻すよう案内する（第6章 7）
+    effect: 記録は変えない
+    message_key: err.CAS-005
+    test: core_case::tests::status_check_now_filing_copy_withdraw_and_bundle
+  - number: CAS-006
+    kind: normal
+    category: CAS
+    condition: 無い事件、または取り下げ済みの事件に状況を追記しようとした
+    detection: 追記の前に事件記録と withdrawn の行を見る
+    handling: 追記せず、取り下げ済みである旨を示す
+    effect: なし
+    message_key: err.CAS-006
+    test: core_case::tests::status_check_now_filing_copy_withdraw_and_bundle

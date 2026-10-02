@@ -1,0 +1,6 @@
+# 拡張「証拠を残す」とアプリの互換（第6章 2.2.2）。1行は拡張の主の版、受けるアプリの最低の版、wacz_version、software の名前。
+# 拡張（extension/）は未作成。行は拡張の版が決まった時に NRSD が足す。
+- extension_major: 1
+  app_min: 0.1.0
+  wacz_version: 1.1.1
+  software: nrsd-capture

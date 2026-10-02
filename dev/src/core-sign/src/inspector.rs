@@ -48,6 +48,8 @@ pub struct IngredientInfo {
     pub title: String,
     pub relationship: String,
     pub has_identity: bool,
+    /// 素材の署名者の個人のルート（SHA-256）。第2章 4.4 の「素材の履歴」。
+    pub signer_root_sha256: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +67,8 @@ pub struct Inspection {
     pub pdq: Option<String>,
     pub similar_handle: bool,
     pub has_identity_assertion: bool,
+    /// マニフェストの `c2pa.soft-binding` の値（16進）。第2章 4.4 の食い違いの判定。
+    pub soft_binding_value: Option<String>,
 }
 
 /// 改ざんを示さない失敗の番号（第3章 2 ⑤の除外。c2pa が Valid の判定で許す物と同じ）。
@@ -164,6 +168,7 @@ impl Inspector {
             pdq,
             similar_handle: false,
             has_identity_assertion: false,
+            soft_binding_value: None,
         };
         let reader = match Reader::from_context(context()?).with_file(path) {
             Ok(r) => r,
@@ -195,6 +200,12 @@ impl Inspector {
             out.has_identity_assertion = m.assertions().iter().any(|a| {
                 a.label().starts_with("cawg.identity") || a.label().starts_with("jp.nrsd.rights")
             });
+            out.soft_binding_value = m
+                .assertions()
+                .iter()
+                .find(|a| a.label().starts_with("c2pa.soft-binding"))
+                .and_then(|a| a.to_assertion::<c2pa::assertions::SoftBinding>().ok())
+                .and_then(|sb| sb.blocks.first().map(|b| crate::hex(&b.value)));
             out.ingredients = m
                 .ingredients()
                 .iter()
@@ -202,6 +213,12 @@ impl Inspector {
                     title: i.title().unwrap_or("").to_string(),
                     relationship: format!("{:?}", i.relationship()),
                     has_identity: i.active_manifest().is_some(),
+                    signer_root_sha256: i
+                        .active_manifest()
+                        .and_then(|label| reader.get_manifest(label))
+                        .and_then(|im| im.signature_info().cloned())
+                        .map(|si| pem_chain_to_der(&si.cert_chain))
+                        .and_then(|chain| chain.last().map(|r| crate::sha256_hex(r))),
                 })
                 .collect();
             if let Some(si) = m.signature_info() {

@@ -9,7 +9,7 @@
 ## 依赖
 - 下层：[core-common](core-common.md)（URL的规范化、识别编号、`Clock`、错误编号）、[core-store](core-store.md)（`Chain`、`AtomicFile`、ZIP的确认、回收站、`Space`）、[core-net](core-net.md)（`Http::fetch`（`Target::RepostPage`、`Target::Rdap`。转发的各段为`Response.exchanges`）、`Dns::resolve`／`reverse`（B-045。原始应答）、`Scheduler`）、[core-hash](core-hash.md)（SHA-256、PDQ、ISCC）、[core-image](core-image.md)（获取图片的读取、屏幕图像的日期时间）、[core-identity](core-identity.md)（`with_signing_key`、声明码）、[core-mark](core-mark.md)（水印的读出）、[core-render](core-render.md)（报告的PDF/A-3u、验证手册文字的插入）、[core-rights](core-rights.md)（与许可范围的对照：第5章 2.3的规则）、[core-sign](core-sign.md)（`Inspector::inspect`、`Timestamps::timestamp`・`verify_tsr`・`ers_for`、`Works`）。
 - 参考信息（窗口的一览、平台判定的表、RDAP的引导、`tsa.json`）由调用方从[core-ref](core-ref.md)取得后传入（本区块不依赖core-ref。表的行的类型与判定为core-common的B-007）。
-- 上层：[core-guidance](core-guidance.md)（`case`、`list`、`append_status`、`whois`、`deadlines`）、[app-client](app-client.md)、[core-backup](core-backup.md)（`cases/`的列举）。
+- 上层：[core-guidance](core-guidance.md)（`case`、`list`、`append_status`、`whois`）、[app-client](app-client.md)、[core-backup](core-backup.md)（`cases/`的列举）。
 - 与外部的边界：转载页面（B-334）、RDAP・DNS（B-333）、TSA（B-332。经core-sign）、OS的回收站（B-338）、扩展（P-14。deep-link与保存文件夹的监视由app-client接收，传给`import_capture`）。
 
 ## 类图
@@ -35,7 +35,7 @@ classDiagram
   }
   class Evidence {
     +String original_name  %% 仅在一览中
-    +EvidenceKind kind  %% Warc | Wacz | Screenshot | Image | RdapWarc
+    +EvidenceKind kind  %% Wacz | Warc | Screenshot | Image
     +Hash sha256
     +u64 size
     +Provenance provenance  %% UserProvided | AppFetched | Extension
@@ -89,56 +89,56 @@ classDiagram
     +ChainLink chain
   }
   class Registrar {
-    +register(input: Input, refs: CaseRefs) Result~Case, Event~  %% 第6段。按段在state/做标记。evidence_size在获取前（估算）与获取后（实测）确认，超过1GB则拒绝
-    +CaseRefs refs  %% platforms、rdap_bootstrap、tsa（不知道core-ref的类型）
-    +normalize_and_hint(url, platforms) Hint
-    +resume_pending() [Case]
-    +accept_auto(registration) Result~Case~
-    +search_urls(work) [Url]
+    +register(input: Input, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 第6段（intake → capture → match → record → timestamp）。按段在state/做标记。证据的合计在获取前（估算）与获取后（实测）确认，超过上限则CAS-002
+    +CaseEnv env  %% paths、chain、identity、keystore、http、dns、watermark、timestamps、app_version、WebView的请求头、lang、known_roots、evidence_limit
+    +CaseRefs refs  %% platforms（规则与c2pa_survives）、clearurls、rdap（ipv4・ipv6・dns）、tsa_free・tsa_paid（TsaCredential。不知道core-ref的类型）
+    +normalize_and_hint(url, refs) Hint
+    +resume_pending(refs, works) [Result~RegisterResult~]
+    +accept_auto(input, refs, works) Result~RegisterResult, Event~
+    +search_urls() [Url]
   }
   class Capture {
-    +fetch_page(url) (WarcFile, FetchOutcome)  %% 2.2：GET，以html5ever取og:image与img（srcset的最大）前5，转发的各段记入request/response
-    +import_capture(path) Captured  %% .wacz的确认、compat.yaml、哈希、签名与timeSignature
-    +screenshot_date(path) (Rfc3339, DateSource)
+    +fetch_page(url, sink: WarcFile) Fetched  %% 2.2：GET（非2xx也保留正文，到上限截断），转发的各段记入request/response，metadata记获取时刻・最终URL・IP・TLS
+    +fetch_images(urls, sink, tmp) [FetchedImage]  %% 以html5ever取og:image与img（srcset的最大）的前5个，再按大小排序
+    +screenshot_date(path) (Option~Rfc3339~, DateSource)
   }
-  class WarcWriter {
-    +begin(path) WarcWriter
-    +warcinfo(software)
-    +request(req)
-    +response(resp)
-    +metadata(fields)
-    +resource(uri, bytes)
-    +finish() Hash
+  class WarcFile {
+    +begin(path, filename, software, date) WarcFile  %% 写warcinfo
+    +response(resp: Response, date, truncated)  %% 转发各段的request・response。每条记录1个gzip成员
+    +metadata(target, fields, date)
+    +resource(uri, content_type, bytes, date)
+    +cdxj() String  %% SURT的键、offset・length
+    +finish() (Path, Hash, u64)
   }
   class Wacz {
-    +pack(warcs, pages, screenshots) WaczFile
-    +unpack(path, limits) Unpacked
-    +sign(datapackage_digest, signer, ts) 
-    +verify(path) Verified
+    +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/・indexes/index.cdx・pages/pages.jsonl・screenshots/・datapackage.json・datapackage-digest.json
+    +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182。zip_read（200・400MB）、compat.yaml、各哈希、重新签名
+    +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256（DER）、publicKey、timeSignature、timestampCert
+    +verify_signed_data(sd) Result
   }
   class Matcher {
-    +match_image(path, works) MatchResult  %% 水印 → PDQ → ISCC。4.1的6段
-    +clues(path) Clues  %% 第2章 4.4的5项
-    +violations(work, notes, rights) [Violation]
+    +match_image(path, works: [WorkView], watermark) MatchResult  %% 水印 → PDQ（8方向、0〜15・16〜31）→ ISCC的Content-Code。4.1的6段、work_refs的顺序与groups
+    +clues(path, works, identity, watermark, known_roots) Clues  %% 第2章 4.4的5项（来自Inspector::inspect）
+    +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights的Chapter5Rules
   }
   class Whois {
-    +lookup(final_url, bootstrap) WhoisResult  %% DNS、RDAP（IP与域名）、反向查询、ICP
+    +lookup(url, bootstrap, html, sink: WarcFile) WhoisResult  %% DNS、RDAP（IP与域名。注册商的related追1次）、反向查询、ICP。全部记入WARC
   }
   class Status {
-    +append_status(id, row: StatusRow, filing_copy: Option~String~)
-    +check_now(id) StatusRow  %% 6.2
+    +append_status(id, row: StatusRow, filing_copy: Option~String~)  %% 已撤回则CAS-006。副本放入filings/<UUID v7>.txt
+    +check_now(id, refs) StatusRow  %% 6.2。capture-<连号>.warc.gz作为证据，checked的行附可信时间戳
     +withdraw(id, reason) RetentionNotice
-    +deadlines(id, rules) [VTodo]
-    +ics(id) Bytes
   }
   class Bundle {
-    +export_bundle(id, user_fields, include_clues) Path  %% BagIt、ZIP、报告TXT与PDF/A-3u、手册、ERS
+    +export_bundle(id, out_dir, user_fields, works, clues: Option~Clues~) Path  %% BagIt 1.0的ZIP、报告TXT与PDF/A-3u（嵌入manifest与ERS）、手册（日中英）、Schema、ERS
   }
   class Cases {
-    +case(id) Case
-    +list(filter) [DomainSummary]  %% 按域名、件数、最初・最后、状况、优先的标记
-    +verify_evidence_files() [Missing]
+    +case(id) CaseView
+    +list(include_withdrawn) [DomainSummary]  %% 按域名、件数、最初・最后、状况、优先的标记。优先在上，其次按最后确认日的旧序
+    +verify_evidence_files() [Missing]  %% CAS-005
     +evidence_size(id) u64  %% 1GB的上限
+    +pending_timestamps() [PendingTarget]  %% 无timestamped的案件与checked的行
+    +attach_timestamps(target, responses)  %% Timestamps::attach_pending_timestamps的on_attached
   }
   Registrar --> Case
   Registrar ..> Capture
@@ -170,7 +170,7 @@ classDiagram
 |B-187|`Status::withdraw`（返回的`RetentionNotice`由ui显示）|app-client|第6章 7|
 |B-188|`Bundle::export_bundle`|app-client|第6章 3.4|
 |B-189|`Matcher::clues`|app-client|第2章 4.4|
-|B-190|`Status::deadlines`、`ics`|app-client|第6章 6.1、第7章 6.3|
+|B-190|（空号。期限与`.ics`为core-guidance的B-202）|—|—|
 |B-191|`Registrar::accept_auto`|app-client|第6章 2.6|
 |B-192|`Registrar::search_urls`|app-client|第6章 2.1、第10章 G-12|
 |B-193|`Whois::lookup`|guidance|第6章 5、第7章 5|
@@ -187,11 +187,10 @@ classDiagram
 ## 数据设计（本区块持有形式的记录与输出）
 |记录|形式|栏|由来|
 |---|---|---|---|
-|`cases/<案件编号>/case.json`＋`.sig`（`nrsd.case/1`。链）|JSON|第6章 2.4的表（`Case`）、2.5的收集记录|第6章 2.4、2.5|
+|`cases/<案件编号>/case.jsonl`＋`case.sig`（`nrsd.case/1`。1行的链）|JSON|第6章 2.4的表（`Case`）、2.5的收集记录|第6章 2.4、2.5|
 |`cases/<案件编号>/status/<终端编号>.jsonl`＋`.sig`（`nrsd.status/1`。链）|JSON Lines|第6章 6.1（`StatusRow`。可信时间戳的应答也在此）|第6章 6.1、3.2|
 |`cases/<案件编号>/evidence/<SHA-256>.<扩展名>`|文件|WARC（`capture-<连号>.warc.gz`）、WACZ、屏幕图像、获取的图片|第6章 2.4、2.2.1|
 |`cases/<案件编号>/filings/<UUID v7>.txt`|TXT|申诉的副本（已`[REDACTED]`）|第6章 6.1|
-|`state/case-<案件编号>.json`（`nrsd.case_progress/1`）|JSON|第6段中已完成的段的标记（保全、记录、保存、可信时间戳）|第6章 2.1、第1章 7.8|
+|`state/case-<案件编号>.json`（`nrsd.case_progress/1`）|JSON|第6段中已完成的段的标记（`done`：intake・capture・match・record・timestamp）、输入、已导入的证据、案件记录的草稿|第6章 2.1、第1章 7.8|
 |输出：证据一套|`evidence-<案件编号>-<日期时间>.zip`（BagIt。`data/`、`manifest-sha256.txt`、`bag-info.txt`、`tagmanifest-sha256.txt`）|第6章 3.4的内容|第6章 3.4|
-|输出：`.ics`|VTODO|期限（第7章 6.3）|第6章 6.1|
-- `Whois`放入`case.json`的`whois`栏，原始的请求与应答作为WARC的`RdapWarc`放在`evidence/`（第6章 5）。
+- `Whois`放入`case.jsonl`的`whois`栏，原始的请求与应答作为登记WARC（WACZ内的`capture-1.warc.gz`）的记录保留（第6章 5）。

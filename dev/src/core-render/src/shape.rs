@@ -60,7 +60,7 @@ fn is_latin_like(c: char) -> bool {
 }
 
 /// 字素ごとにフォントを選び、同じフォントの連なりに切る。
-fn font_runs(
+pub(crate) fn font_runs(
     fonts: &Fonts,
     line: &str,
     chain: &[FontId],

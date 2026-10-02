@@ -142,6 +142,9 @@
             "iscc": {
               "type": "string"
             },
+            "iscc_content": {
+              "type": "string"
+            },
             "file_name": {
               "type": "string"
             },

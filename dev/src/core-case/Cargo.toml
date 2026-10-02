@@ -1,0 +1,40 @@
+[package]
+name = "core-case"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_case"
+
+# 第11章 7.1 の core-case の行（warc は DD-6-7、trash は第6章 7、html5ever は第6章 2.2）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-net = { path = "../core-net" }
+core-hash = { path = "../core-hash" }
+core-image = { path = "../core-image" }
+core-identity = { path = "../core-identity" }
+core-mark = { path = "../core-mark" }
+core-render = { path = "../core-render" }
+core-rights = { path = "../core-rights" }
+core-sign = { path = "../core-sign" }
+warc = "0.4.0"
+flate2 = "1"
+html5ever = "0.40.1"
+trash = "5.2.9"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+base64 = "0.23"
+url = "2"
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+sha2 = "0.11"
+tracing = "0.1"
+
+[dev-dependencies]
+rcgen = "0.14"
+core-sign = { path = "../core-sign", features = ["test-support"] }

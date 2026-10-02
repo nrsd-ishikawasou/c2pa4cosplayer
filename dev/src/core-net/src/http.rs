@@ -39,6 +39,14 @@ pub struct Response {
     pub exchanges: Vec<RawExchange>,
 }
 
+/// 証拠として残す取得の結果（`fetch_recorded`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    pub response: Response,
+    /// 本文を上限で切った（第6章 3.3 の「先頭の50MB」）。
+    pub truncated: bool,
+}
+
 fn net(n: u16) -> Event {
     Event::new(Category::NET, n)
 }
@@ -206,6 +214,40 @@ impl Http {
         body: Option<Vec<u8>>,
         to_file: Option<&std::path::Path>,
     ) -> Result<Response, Event> {
+        self.exchange_inner(method, limits, url, headers, body, to_file, false)
+            .await
+            .map(|r| r.response)
+    }
+
+    /// 証拠として残す取得（第6章 2.2・3.3）：2xx 以外も本文つきで返し、本文は上限で切って `truncated` を立てる。
+    pub fn fetch_recorded(
+        &self,
+        target: Target,
+        url: &Url,
+        headers: &Headers,
+    ) -> Result<Recorded, Event> {
+        self.rt.block_on(self.exchange_inner(
+            reqwest::Method::GET,
+            Limits::for_target(target),
+            url.clone(),
+            headers,
+            None,
+            None,
+            true,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn exchange_inner(
+        &self,
+        method: reqwest::Method,
+        limits: Limits,
+        url: Url,
+        headers: &Headers,
+        body: Option<Vec<u8>>,
+        to_file: Option<&std::path::Path>,
+        recorded: bool,
+    ) -> Result<Recorded, Event> {
         let client = Self::client(&limits)?;
         let started = Instant::now();
         let mut exchanges = Vec::new();
@@ -255,7 +297,19 @@ impl Http {
             let final_url = resp.url().clone();
             let code = status.as_u16();
             let mut data = Vec::new();
+            let mut truncated = false;
             match to_file {
+                // 証拠の取得：状態を問わず本文を読み、上限で切る（第6章 3.3）
+                _ if recorded => {
+                    truncated = Self::read_body_truncating(
+                        resp,
+                        limits.max_bytes,
+                        started,
+                        &limits,
+                        &mut data,
+                    )
+                    .await?;
+                }
                 // 2xx の本文だけファイルへ。一時の名前に書き切ってから置き換える（第1章 10.2）
                 Some(dest) if status.is_success() => {
                     let tmp = core_common::atomic::temp_path(dest)
@@ -285,12 +339,40 @@ impl Http {
                 tls_issuer,
                 exchanges,
             };
-            if status.is_success() {
-                return Ok(out);
+            if status.is_success() || recorded {
+                return Ok(Recorded {
+                    response: out,
+                    truncated,
+                });
             }
             tracing::info!(status = code, "http status");
             return Err(net(6));
         }
+    }
+
+    /// 上限まで読んで切る（打ち切りなら真）。
+    async fn read_body_truncating(
+        mut resp: reqwest::Response,
+        max_bytes: u64,
+        started: Instant,
+        limits: &Limits,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, Event> {
+        let mut total: u64 = 0;
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| map_err(&e, started, limits))?
+        {
+            let room = max_bytes.saturating_sub(total) as usize;
+            if chunk.len() > room {
+                out.extend_from_slice(&chunk[..room]);
+                return Ok(true);
+            }
+            out.extend_from_slice(&chunk);
+            total += chunk.len() as u64;
+        }
+        Ok(false)
     }
 
     /// GET。2xx 以外は NET-006（本文は捨てる）。

@@ -17,6 +17,9 @@ pub mod works;
 #[cfg(test)]
 mod tests;
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
+
 pub use exporter::{ExportEnv, Exporter, Stage};
 pub use inspector::{ExistingSignature, Inspection, Inspector, SignerInfo};
 pub use manifest::{ManifestBuilder, ManifestInput};

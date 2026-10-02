@@ -9,7 +9,7 @@
 ## 依存
 - 下：[core-common](core-common.md)（URL の正規化、識別番号、`Clock`、エラー番号）、[core-store](core-store.md)（`Chain`、`AtomicFile`、ZIP の確かめ、ごみ箱、`Space`）、[core-net](core-net.md)（`Http::fetch`（`Target::RepostPage`、`Target::Rdap`。転送の各段は `Response.exchanges`）、`Dns::resolve`／`reverse`（B-045。生の応答）、`Scheduler`）、[core-hash](core-hash.md)（SHA-256、PDQ、ISCC）、[core-image](core-image.md)（取得した画像の読み込み、画面の画像の日時）、[core-identity](core-identity.md)（`with_signing_key`、告知コード）、[core-mark](core-mark.md)（透かしの読み出し）、[core-render](core-render.md)（報告書の PDF/A-3u、検証の手順書の文面の差し込み）、[core-rights](core-rights.md)（許可範囲の照らし合わせ：第5章 2.3 の規則）、[core-sign](core-sign.md)（`Inspector::inspect`、`Timestamps::timestamp`・`verify_tsr`・`ers_for`、`Works`）。
 - 参照情報（窓口の一覧、プラットフォームの判定の表、RDAP のブートストラップ、`tsa.json`）は呼ぶ側が [core-ref](core-ref.md) から取って渡す（本ブロックは core-ref に依存しない。表の行の型と判定は core-common の B-007）。
-- 上：[core-guidance](core-guidance.md)（`case`、`list`、`append_status`、`whois`、`deadlines`）、[app-client](app-client.md)、[core-backup](core-backup.md)（`cases/` の列挙）。
+- 上：[core-guidance](core-guidance.md)（`case`、`list`、`append_status`、`whois`）、[app-client](app-client.md)、[core-backup](core-backup.md)（`cases/` の列挙）。
 - 外部との境界：転載ページ（B-334）、RDAP・DNS（B-333）、TSA（B-332。core-sign 経由）、OS のごみ箱（B-338）、拡張（P-14。deep-link と保存のフォルダーの監視は app-client が受け、`import_capture` に渡す）。
 
 ## クラス図
@@ -35,7 +35,7 @@ classDiagram
   }
   class Evidence {
     +String original_name  %% 一覧にだけ
-    +EvidenceKind kind  %% Warc | Wacz | Screenshot | Image | RdapWarc
+    +EvidenceKind kind  %% Wacz | Warc | Screenshot | Image
     +Hash sha256
     +u64 size
     +Provenance provenance  %% UserProvided | AppFetched | Extension
@@ -89,56 +89,56 @@ classDiagram
     +ChainLink chain
   }
   class Registrar {
-    +register(input: Input, refs: CaseRefs) Result~Case, Event~  %% 段6。段ごとに state/ に印。evidence_size を取得の前（見積もり）と後（実測）に確かめ、1GB を超えれば断る
-    +CaseRefs refs  %% platforms、rdap_bootstrap、tsa（core-ref の型を知らない）
-    +normalize_and_hint(url, platforms) Hint
-    +resume_pending() [Case]
-    +accept_auto(registration) Result~Case~
-    +search_urls(work) [Url]
+    +register(input: Input, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 段6（intake → capture → match → record → timestamp）。段ごとに state/ に印。証拠の合計を取得の前（見積もり）と後（実測）に確かめ、上限を超えれば CAS-002
+    +CaseEnv env  %% paths、chain、identity、keystore、http、dns、watermark、timestamps、app_version、WebView の見出し、lang、known_roots、evidence_limit
+    +CaseRefs refs  %% platforms（規則と c2pa_survives）、clearurls、rdap（ipv4・ipv6・dns）、tsa_free・tsa_paid（TsaCredential。core-ref の型を知らない）
+    +normalize_and_hint(url, refs) Hint
+    +resume_pending(refs, works) [Result~RegisterResult~]
+    +accept_auto(input, refs, works) Result~RegisterResult, Event~
+    +search_urls() [Url]
   }
   class Capture {
-    +fetch_page(url) (WarcFile, FetchOutcome)  %% 2.2：GET、html5ever で og:image と img（srcset の最大）上位5、転送の各段を request/response に
-    +import_capture(path) Captured  %% .wacz の確かめ、compat.yaml、ハッシュ、署名と timeSignature
-    +screenshot_date(path) (Rfc3339, DateSource)
+    +fetch_page(url, sink: WarcFile) Fetched  %% 2.2：GET（2xx 以外も本文つき、上限で打ち切り）、転送の各段を request/response に、metadata に取得の時刻・最終の URL・IP・TLS
+    +fetch_images(urls, sink, tmp) [FetchedImage]  %% html5ever で og:image と img（srcset の最大）の最初の5つを取り、大きさの順に
+    +screenshot_date(path) (Option~Rfc3339~, DateSource)
   }
-  class WarcWriter {
-    +begin(path) WarcWriter
-    +warcinfo(software)
-    +request(req)
-    +response(resp)
-    +metadata(fields)
-    +resource(uri, bytes)
-    +finish() Hash
+  class WarcFile {
+    +begin(path, filename, software, date) WarcFile  %% warcinfo を書く
+    +response(resp: Response, date, truncated)  %% 転送の各段の request・response。記録ごとに gzip のメンバー
+    +metadata(target, fields, date)
+    +resource(uri, content_type, bytes, date)
+    +cdxj() String  %% SURT の鍵、offset・length
+    +finish() (Path, Hash, u64)
   }
   class Wacz {
-    +pack(warcs, pages, screenshots) WaczFile
-    +unpack(path, limits) Unpacked
-    +sign(datapackage_digest, signer, ts) 
-    +verify(path) Verified
+    +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/・indexes/index.cdx・pages/pages.jsonl・screenshots/・datapackage.json・datapackage-digest.json
+    +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182。zip_read（200・400MB）、compat.yaml、各ハッシュ、署名の付け直し
+    +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256（DER）、publicKey、timeSignature、timestampCert
+    +verify_signed_data(sd) Result
   }
   class Matcher {
-    +match_image(path, works) MatchResult  %% 透かし → PDQ → ISCC。4.1 の6段
-    +clues(path) Clues  %% 第2章 4.4 の5つ
-    +violations(work, notes, rights) [Violation]
+    +match_image(path, works: [WorkView], watermark) MatchResult  %% 透かし → PDQ（8方向、0〜15・16〜31）→ ISCC の Content-Code。4.1 の6段、work_refs の並びと groups
+    +clues(path, works, identity, watermark, known_roots) Clues  %% 第2章 4.4 の5つ（Inspector::inspect から）
+    +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights の Chapter5Rules
   }
   class Whois {
-    +lookup(final_url, bootstrap) WhoisResult  %% DNS、RDAP（IP とドメイン）、逆引き、ICP
+    +lookup(url, bootstrap, html, sink: WarcFile) WhoisResult  %% DNS、RDAP（IP とドメイン。登録事業者の related を1回）、逆引き、ICP。全部を WARC に
   }
   class Status {
-    +append_status(id, row: StatusRow, filing_copy: Option~String~)
-    +check_now(id) StatusRow  %% 6.2
+    +append_status(id, row: StatusRow, filing_copy: Option~String~)  %% 取り下げ済みは CAS-006。写しは filings/<UUID v7>.txt
+    +check_now(id, refs) StatusRow  %% 6.2。capture-<連番>.warc.gz を証拠に、checked の行に時刻証明
     +withdraw(id, reason) RetentionNotice
-    +deadlines(id, rules) [VTodo]
-    +ics(id) Bytes
   }
   class Bundle {
-    +export_bundle(id, user_fields, include_clues) Path  %% BagIt、ZIP、報告書 TXT と PDF/A-3u、手順書、ERS
+    +export_bundle(id, out_dir, user_fields, works, clues: Option~Clues~) Path  %% BagIt 1.0 の ZIP、報告書 TXT と PDF/A-3u（manifest と ERS を埋め込む）、手順書（日中英）、Schema、ERS
   }
   class Cases {
-    +case(id) Case
-    +list(filter) [DomainSummary]  %% ドメインごと、件数、最初・最後、状況、優先の印
-    +verify_evidence_files() [Missing]
+    +case(id) CaseView
+    +list(include_withdrawn) [DomainSummary]  %% ドメインごと、件数、最初・最後、状況、優先の印。優先が上、次に最後に確かめた日の古い順
+    +verify_evidence_files() [Missing]  %% CAS-005
     +evidence_size(id) u64  %% 1GB の上限
+    +pending_timestamps() [PendingTarget]  %% timestamped の無い事件と checked の行
+    +attach_timestamps(target, responses)  %% Timestamps::attach_pending_timestamps の on_attached
   }
   Registrar --> Case
   Registrar ..> Capture
@@ -170,7 +170,7 @@ classDiagram
 |B-187|`Status::withdraw`（返す `RetentionNotice` を ui が示す）|app-client|第6章 7|
 |B-188|`Bundle::export_bundle`|app-client|第6章 3.4|
 |B-189|`Matcher::clues`|app-client|第2章 4.4|
-|B-190|`Status::deadlines`、`ics`|app-client|第6章 6.1、第7章 6.3|
+|B-190|（欠番。期限と `.ics` は core-guidance の B-202）|—|—|
 |B-191|`Registrar::accept_auto`|app-client|第6章 2.6|
 |B-192|`Registrar::search_urls`|app-client|第6章 2.1、第10章 G-12|
 |B-193|`Whois::lookup`|guidance|第6章 5、第7章 5|
@@ -187,11 +187,10 @@ classDiagram
 ## データ設計（このブロックが形を持つ記録と出力）
 |記録|形|欄|由来|
 |---|---|---|---|
-|`cases/<事件の番号>/case.json`＋`.sig`（`nrsd.case/1`。連鎖）|JSON|第6章 2.4 の表（`Case`）、2.5 の収集の記録|第6章 2.4、2.5|
+|`cases/<事件の番号>/case.jsonl`＋`case.sig`（`nrsd.case/1`。1行の連鎖）|JSON|第6章 2.4 の表（`Case`）、2.5 の収集の記録|第6章 2.4、2.5|
 |`cases/<事件の番号>/status/<端末の番号>.jsonl`＋`.sig`（`nrsd.status/1`。連鎖）|JSON Lines|第6章 6.1（`StatusRow`。時刻証明の応答もここ）|第6章 6.1、3.2|
 |`cases/<事件の番号>/evidence/<SHA-256>.<拡張子>`|ファイル|WARC（`capture-<連番>.warc.gz`）、WACZ、画面の画像、取得した画像|第6章 2.4、2.2.1|
 |`cases/<事件の番号>/filings/<UUID v7>.txt`|TXT|申立ての写し（`[REDACTED]` 済み）|第6章 6.1|
-|`state/case-<事件の番号>.json`（`nrsd.case_progress/1`）|JSON|段6の済んだ段の印（保全、記録、保存、時刻証明）|第6章 2.1、第1章 7.8|
+|`state/case-<事件の番号>.json`（`nrsd.case_progress/1`）|JSON|段6の済んだ段の印（`done`：intake・capture・match・record・timestamp）、入力、取り込んだ証拠、下書きの事件記録|第6章 2.1、第1章 7.8|
 |出力：証拠一式|`evidence-<事件の番号>-<日時>.zip`（BagIt。`data/`、`manifest-sha256.txt`、`bag-info.txt`、`tagmanifest-sha256.txt`）|第6章 3.4 の中身|第6章 3.4|
-|出力：`.ics`|VTODO|期限（第7章 6.3）|第6章 6.1|
-- `Whois` は `case.json` の `whois` 欄に入れ、生の要求と応答は WARC の `RdapWarc` として `evidence/` に置く（第6章 5）。
+- `Whois` は `case.jsonl` の `whois` 欄に入れ、生の要求と応答は登録の WARC（WACZ の中の `capture-1.warc.gz`）の記録として残す（第6章 5）。

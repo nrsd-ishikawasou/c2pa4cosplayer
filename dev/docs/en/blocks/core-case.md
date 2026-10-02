@@ -9,7 +9,7 @@
 ## Dependencies
 - Below: [core-common](core-common.md) (URL normalization, identification numbers, `Clock`, error numbers), [core-store](core-store.md) (`Chain`, `AtomicFile`, ZIP checks, trash, `Space`), [core-net](core-net.md) (`Http::fetch` (`Target::RepostPage`, `Target::Rdap`; each hop of the redirects is `Response.exchanges`), `Dns::resolve` / `reverse` (B-045; raw responses), `Scheduler`), [core-hash](core-hash.md) (SHA-256, PDQ, ISCC), [core-image](core-image.md) (loading fetched images, the date/time of screen images), [core-identity](core-identity.md) (`with_signing_key`, notice codes), [core-mark](core-mark.md) (reading the watermark), [core-render](core-render.md) (the report's PDF/A-3u, inserting the wording of the verification procedure), [core-rights](core-rights.md) (checking against the Permitted Scope: the rules of Chapter 5, 2.3), [core-sign](core-sign.md) (`Inspector::inspect`, `Timestamps::timestamp`, `verify_tsr`, `ers_for`, `Works`).
 - Reference information (the list of contact points, the platform detection table, the RDAP bootstrap, `tsa.json`) is taken from [core-ref](core-ref.md) by the caller and passed in (this block does not depend on core-ref; the row type and detection are core-common's B-007).
-- Above: [core-guidance](core-guidance.md) (`case`, `list`, `append_status`, `whois`, `deadlines`), [app-client](app-client.md), [core-backup](core-backup.md) (enumerating `cases/`).
+- Above: [core-guidance](core-guidance.md) (`case`, `list`, `append_status`, `whois`), [app-client](app-client.md), [core-backup](core-backup.md) (enumerating `cases/`).
 - Boundaries with the outside: repost pages (B-334), RDAP and DNS (B-333), TSA (B-332; via core-sign), the OS trash (B-338), the extension (P-14; the deep-link and the watching of the save folder are received by app-client and passed to `import_capture`).
 
 ## Class diagram
@@ -35,7 +35,7 @@ classDiagram
   }
   class Evidence {
     +String original_name  %% only in the list
-    +EvidenceKind kind  %% Warc | Wacz | Screenshot | Image | RdapWarc
+    +EvidenceKind kind  %% Wacz | Warc | Screenshot | Image
     +Hash sha256
     +u64 size
     +Provenance provenance  %% UserProvided | AppFetched | Extension
@@ -89,56 +89,56 @@ classDiagram
     +ChainLink chain
   }
   class Registrar {
-    +register(input: Input, refs: CaseRefs) Result~Case, Event~  %% step 6. A mark in state/ per step. evidence_size is checked before fetching (estimate) and after (measured); refused if over 1 GB
-    +CaseRefs refs  %% platforms, rdap_bootstrap, tsa (does not know core-ref's types)
-    +normalize_and_hint(url, platforms) Hint
-    +resume_pending() [Case]
-    +accept_auto(registration) Result~Case~
-    +search_urls(work) [Url]
+    +register(input: Input, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% step 6 (intake, capture, match, record, timestamp). A mark in state/ per step. The evidence total is checked before fetching (estimate) and after (measured); CAS-002 if over the limit
+    +CaseEnv env  %% paths, chain, identity, keystore, http, dns, watermark, timestamps, app_version, the WebView headers, lang, known_roots, evidence_limit
+    +CaseRefs refs  %% platforms (rule and c2pa_survives), clearurls, rdap (ipv4, ipv6, dns), tsa_free and tsa_paid (TsaCredential; does not know core-ref's types)
+    +normalize_and_hint(url, refs) Hint
+    +resume_pending(refs, works) [Result~RegisterResult~]
+    +accept_auto(input, refs, works) Result~RegisterResult, Event~
+    +search_urls() [Url]
   }
   class Capture {
-    +fetch_page(url) (WarcFile, FetchOutcome)  %% 2.2: GET, og:image and img (largest of srcset) top 5 via html5ever, each hop of the redirects into request/response
-    +import_capture(path) Captured  %% checks of the .wacz, compat.yaml, hashes, signature and timeSignature
-    +screenshot_date(path) (Rfc3339, DateSource)
+    +fetch_page(url, sink: WarcFile) Fetched  %% 2.2: GET (body kept even for non-2xx, cut at the limit), each hop of the redirects into request/response, metadata with the fetch time, final URL, IP and TLS
+    +fetch_images(urls, sink, tmp) [FetchedImage]  %% the first five of og:image and img (largest of srcset) via html5ever, then ordered by size
+    +screenshot_date(path) (Option~Rfc3339~, DateSource)
   }
-  class WarcWriter {
-    +begin(path) WarcWriter
-    +warcinfo(software)
-    +request(req)
-    +response(resp)
-    +metadata(fields)
-    +resource(uri, bytes)
-    +finish() Hash
+  class WarcFile {
+    +begin(path, filename, software, date) WarcFile  %% writes warcinfo
+    +response(resp: Response, date, truncated)  %% request and response of each hop; one gzip member per record
+    +metadata(target, fields, date)
+    +resource(uri, content_type, bytes, date)
+    +cdxj() String  %% SURT keys, offset and length
+    +finish() (Path, Hash, u64)
   }
   class Wacz {
-    +pack(warcs, pages, screenshots) WaczFile
-    +unpack(path, limits) Unpacked
-    +sign(datapackage_digest, signer, ts) 
-    +verify(path) Verified
+    +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/, indexes/index.cdx, pages/pages.jsonl, screenshots/, datapackage.json, datapackage-digest.json
+    +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182: zip_read (200, 400 MB), compat.yaml, each hash, re-signing
+    +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256 (DER), publicKey, timeSignature, timestampCert
+    +verify_signed_data(sd) Result
   }
   class Matcher {
-    +match_image(path, works) MatchResult  %% watermark, then PDQ, then ISCC. The 6 levels of 4.1
-    +clues(path) Clues  %% the five of Chapter 2, 4.4
-    +violations(work, notes, rights) [Violation]
+    +match_image(path, works: [WorkView], watermark) MatchResult  %% watermark, then PDQ (8 orientations, 0 to 15 and 16 to 31), then the ISCC Content-Code. The 6 levels of 4.1, the order of work_refs and the groups
+    +clues(path, works, identity, watermark, known_roots) Clues  %% the five of Chapter 2, 4.4 (from Inspector::inspect)
+    +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights' Chapter5Rules
   }
   class Whois {
-    +lookup(final_url, bootstrap) WhoisResult  %% DNS, RDAP (IP and domain), reverse lookup, ICP
+    +lookup(url, bootstrap, html, sink: WarcFile) WhoisResult  %% DNS, RDAP (IP and domain; the registrar's related link once), reverse lookup, ICP. Everything into the WARC
   }
   class Status {
-    +append_status(id, row: StatusRow, filing_copy: Option~String~)
-    +check_now(id) StatusRow  %% 6.2
+    +append_status(id, row: StatusRow, filing_copy: Option~String~)  %% CAS-006 once withdrawn. The copy goes to filings/<UUID v7>.txt
+    +check_now(id, refs) StatusRow  %% 6.2: capture-<n>.warc.gz as evidence, a timestamp on the checked row
     +withdraw(id, reason) RetentionNotice
-    +deadlines(id, rules) [VTodo]
-    +ics(id) Bytes
   }
   class Bundle {
-    +export_bundle(id, user_fields, include_clues) Path  %% BagIt, ZIP, the report as TXT and PDF/A-3u, the procedure document, ERS
+    +export_bundle(id, out_dir, user_fields, works, clues: Option~Clues~) Path  %% a BagIt 1.0 ZIP, the report as TXT and PDF/A-3u (manifest and ERS embedded), the procedure document (ja, zh, en), schemas, ERS
   }
   class Cases {
-    +case(id) Case
-    +list(filter) [DomainSummary]  %% per domain, count, first and last, status, priority mark
-    +verify_evidence_files() [Missing]
+    +case(id) CaseView
+    +list(include_withdrawn) [DomainSummary]  %% per domain, count, first and last, status, priority mark. Priority first, then the oldest last check
+    +verify_evidence_files() [Missing]  %% CAS-005
     +evidence_size(id) u64  %% the 1 GB limit
+    +pending_timestamps() [PendingTarget]  %% cases without a timestamped row, and checked rows
+    +attach_timestamps(target, responses)  %% the on_attached of Timestamps::attach_pending_timestamps
   }
   Registrar --> Case
   Registrar ..> Capture
@@ -170,7 +170,7 @@ classDiagram
 |B-187|`Status::withdraw` (ui shows the returned `RetentionNotice`)|app-client|Chapter 6, 7|
 |B-188|`Bundle::export_bundle`|app-client|Chapter 6, 3.4|
 |B-189|`Matcher::clues`|app-client|Chapter 2, 4.4|
-|B-190|`Status::deadlines`, `ics`|app-client|Chapter 6, 6.1; Chapter 7, 6.3|
+|B-190|(Unused. Deadlines and `.ics` are core-guidance's B-202)|—|—|
 |B-191|`Registrar::accept_auto`|app-client|Chapter 6, 2.6|
 |B-192|`Registrar::search_urls`|app-client|Chapter 6, 2.1; Chapter 10, G-12|
 |B-193|`Whois::lookup`|guidance|Chapter 6, 5; Chapter 7, 5|
@@ -187,11 +187,10 @@ classDiagram
 ## Data design (records and outputs whose form this block holds)
 |Record|Form|Fields|Origin|
 |---|---|---|---|
-|`cases/<case number>/case.json` + `.sig` (`nrsd.case/1`; chain)|JSON|The table in Chapter 6, 2.4 (`Case`), the collection record of 2.5|Chapter 6, 2.4 and 2.5|
+|`cases/<case number>/case.jsonl` + `case.sig` (`nrsd.case/1`; a one-row chain)|JSON|The table in Chapter 6, 2.4 (`Case`), the collection record of 2.5|Chapter 6, 2.4 and 2.5|
 |`cases/<case number>/status/<device number>.jsonl` + `.sig` (`nrsd.status/1`; chain)|JSON Lines|Chapter 6, 6.1 (`StatusRow`; the timestamp responses are also here)|Chapter 6, 6.1 and 3.2|
 |`cases/<case number>/evidence/<SHA-256>.<extension>`|Files|WARC (`capture-<serial>.warc.gz`), WACZ, screen images, fetched images|Chapter 6, 2.4 and 2.2.1|
 |`cases/<case number>/filings/<UUID v7>.txt`|TXT|Copy of the complaint (already `[REDACTED]`)|Chapter 6, 6.1|
-|`state/case-<case number>.json` (`nrsd.case_progress/1`)|JSON|Marks for the completed steps of step 6 (preservation, record, save, timestamp)|Chapter 6, 2.1; Chapter 1, 7.8|
+|`state/case-<case number>.json` (`nrsd.case_progress/1`)|JSON|Marks of the completed steps of step 6 (`done`: intake, capture, match, record, timestamp), the input, the evidence taken in, the draft case record|Chapter 6, 2.1; Chapter 1, 7.8|
 |Output: evidence set|`evidence-<case number>-<date/time>.zip` (BagIt: `data/`, `manifest-sha256.txt`, `bag-info.txt`, `tagmanifest-sha256.txt`)|The content of Chapter 6, 3.4|Chapter 6, 3.4|
-|Output: `.ics`|VTODO|Deadlines (Chapter 7, 6.3)|Chapter 6, 6.1|
-- `Whois` goes into the `whois` field of `case.json`; the raw request and response are placed in `evidence/` as the WARC `RdapWarc` (Chapter 6, 5).
+- `Whois` goes into the `whois` field of `case.jsonl`; the raw requests and responses are kept as records of the registration WARC (`capture-1.warc.gz` inside the WACZ) (Chapter 6, 5).

@@ -55,6 +55,49 @@ pub fn zip_write(dest: &Path, entries: &[Entry], limits: ZipLimits) -> Result<Pa
     Ok(dest.to_path_buf())
 }
 
+/// ファイルから流し書きする形（証拠一式の 1GB。第6章 3.4）。`sources` は（ZIP の中の名前、元のパス）。
+pub fn zip_write_paths(
+    dest: &Path,
+    sources: &[(String, PathBuf)],
+    limits: ZipLimits,
+) -> Result<PathBuf, Event> {
+    if sources.len() as u32 > limits.max_entries {
+        return Err(sto(8));
+    }
+    let mut total: u64 = 0;
+    for (_, p) in sources {
+        total += std::fs::metadata(p).map_err(|_| sto(7))?.len();
+        if total > limits.max_total_bytes {
+            return Err(sto(8));
+        }
+    }
+    let tmp = core_common::atomic::temp_path(dest).map_err(|_| sto(6))?;
+    let file = std::fs::File::create(&tmp).map_err(|_| sto(6))?;
+    let mut w = zip::ZipWriter::new(file);
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .large_file(true);
+    for (name, p) in sources {
+        if name.starts_with('/') || name.split('/').any(|s| s == "..") {
+            return Err(sto(7));
+        }
+        w.start_file(name, opts).map_err(|_| sto(6))?;
+        let mut f = std::fs::File::open(p).map_err(|_| sto(7))?;
+        std::io::copy(&mut f, &mut w).map_err(|_| sto(6))?;
+    }
+    let file = w.finish().map_err(|_| sto(6))?;
+    file.sync_all().map_err(|_| sto(6))?;
+    drop(file);
+    std::fs::rename(&tmp, dest).map_err(|_| sto(6))?;
+    #[cfg(unix)]
+    if let Some(dir) = dest.parent() {
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+    }
+    Ok(dest.to_path_buf())
+}
+
 /// `..`・絶対のパス・記号のリンクで中止、件数と展開の合計の上限、申告と実測の不一致で中止。
 pub fn zip_read(path: &Path, limits: ZipLimits) -> Result<Vec<Entry>, Event> {
     let file = std::fs::File::open(path).map_err(|_| sto(7))?;

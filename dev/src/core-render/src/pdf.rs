@@ -119,17 +119,51 @@ pub fn body_font(fonts: &Fonts, lang: Lang) -> Option<FontId> {
     }
 }
 
+/// 本文のフォントを先頭に、代わりの並び（第4章 6.1 の同梱の4本）。報告書には中国語の ICP 備案号や相手の名前が混ざる。
+fn body_chain(fonts: &Fonts, lang: Lang) -> Vec<FontId> {
+    let mut chain = Vec::new();
+    if let Some(f) = body_font(fonts, lang) {
+        chain.push(f);
+    }
+    for f in fonts.fallback_chain(crate::style::Direction::Horizontal, lang) {
+        if !chain.contains(&f) {
+            chain.push(f);
+        }
+    }
+    chain
+}
+
+/// どのフォントにも無い字は U+FFFD（それも無ければ `?`）に置き換える（PDF/A は .notdef を許さない）。
+fn sanitize(fonts: &Fonts, chain: &[FontId], text: &str) -> String {
+    let missing = fonts.missing_glyphs(text, chain);
+    if missing.is_empty() {
+        return text.to_string();
+    }
+    let sub = if chain
+        .first()
+        .is_some_and(|&f| fonts.has_glyph(f, '\u{FFFD}'))
+    {
+        '\u{FFFD}'
+    } else {
+        '?'
+    };
+    text.chars()
+        .map(|c| if missing.contains(&c) { sub } else { c })
+        .collect()
+}
+
 /// 字素の境で貪欲に折り返す（幅は HarfRust で測る）。
-fn wrap(fonts: &Fonts, font: FontId, text: &str, size: f32, max_w: f32) -> Vec<String> {
+fn wrap(fonts: &Fonts, chain: &[FontId], text: &str, size: f32, max_w: f32) -> Vec<String> {
     use unicode_segmentation::UnicodeSegmentation;
     let style = crate::style::TextStyle::default();
     let shaper = crate::shape::HarfRustShaper;
+    let text = sanitize(fonts, chain, text);
     let mut lines = Vec::new();
     for para in text.split('\n') {
         let mut cur = String::new();
         for g in para.graphemes(true) {
             let cand = format!("{cur}{g}");
-            let w = shaper.shape(fonts, &cand, &style, &[font], size).width;
+            let w = shaper.shape(fonts, &cand, &style, chain, size).width;
             if w > max_w && !cur.is_empty() {
                 lines.push(std::mem::take(&mut cur).trim_end().to_string());
                 cur = g.trim_start().to_string();
@@ -251,11 +285,17 @@ fn build(node: TagNode, ids: &[Option<Identifier>]) -> Option<krilla::tagging::N
 
 impl PdfWriter for Krilla {
     fn pdf_a(&self, fonts: &Fonts, doc: &PdfDocument) -> Result<Vec<u8>, Fault> {
-        let font_id =
-            body_font(fonts, doc.lang).ok_or_else(|| fault(doc.kind, "no body font".into()))?;
-        let data = fonts.get(font_id).data.clone();
-        let kfont =
-            Font::new(krilla::Data::from(data), 0).ok_or_else(|| fault(doc.kind, "font".into()))?;
+        body_font(fonts, doc.lang).ok_or_else(|| fault(doc.kind, "no body font".into()))?;
+        let chain = body_chain(fonts, doc.lang);
+        let mut kfonts: Vec<(FontId, Font)> = Vec::new();
+        for &f in &chain {
+            let data = fonts.get(f).data.clone();
+            let kf = Font::new(krilla::Data::from(data), 0)
+                .ok_or_else(|| fault(doc.kind, "font".into()))?;
+            kfonts.push((f, kf));
+        }
+        let shaper = crate::shape::HarfRustShaper;
+        let style = crate::style::TextStyle::default();
         let archival = match doc.archival {
             Archival::A2u => KArchival::A2_U,
             Archival::A3u => KArchival::A3_U,
@@ -285,7 +325,7 @@ impl PdfWriter for Krilla {
             match s {
                 Section::Heading { level, text } => {
                     let size = if *level <= 1 { H1_PT } else { H2_PT };
-                    let lines = wrap(fonts, font_id, text, size, max_w);
+                    let lines = wrap(fonts, &chain, text, size, max_w);
                     flow.need(size * LINE);
                     flow.headings
                         .push((*level, text.clone(), flow.page, flow.y));
@@ -294,7 +334,7 @@ impl PdfWriter for Krilla {
                         .push(TagNode::Group(GroupKind::H(*level, text.clone()), leaves));
                 }
                 Section::Paragraph(text) => {
-                    let lines = wrap(fonts, font_id, text, BODY_PT, max_w);
+                    let lines = wrap(fonts, &chain, text, BODY_PT, max_w);
                     let leaves = flow.lines(&lines, BODY_PT, MARGIN);
                     flow.tags.push(TagNode::Group(GroupKind::P, leaves));
                 }
@@ -305,7 +345,7 @@ impl PdfWriter for Krilla {
                     for (ri, row) in std::iter::once(header).chain(rows.iter()).enumerate() {
                         let cells: Vec<Vec<String>> = row
                             .iter()
-                            .map(|c| wrap(fonts, font_id, c, BODY_PT, cw - 4.0))
+                            .map(|c| wrap(fonts, &chain, c, BODY_PT, cw - 4.0))
                             .collect();
                         let n = cells.iter().map(|c| c.len()).max().unwrap_or(1).max(1);
                         flow.need(n as f32 * BODY_PT * LINE);
@@ -384,15 +424,28 @@ impl PdfWriter for Krilla {
                         text,
                         slot,
                     } if *op_page == p => {
+                        // 字素ごとにフォントを選び、同じフォントの連なりごとに描く（代わりのフォント）
+                        let mut missing = Vec::new();
+                        let runs = crate::shape::font_runs(fonts, text, &chain, &mut missing);
                         let id = surface.start_tagged(ContentTag::Span(SpanTag::empty()));
-                        surface.draw_text(
-                            Point::from_xy(*x, *y),
-                            kfont.clone(),
-                            *size,
-                            text,
-                            false,
-                            TextDirection::Auto,
-                        );
+                        let mut cx = *x;
+                        for (s, e, f) in runs {
+                            let piece = &text[s..e];
+                            let kf = kfonts
+                                .iter()
+                                .find(|(id, _)| *id == f)
+                                .map(|(_, k)| k.clone())
+                                .ok_or_else(|| fault(doc.kind, "font run".into()))?;
+                            surface.draw_text(
+                                Point::from_xy(cx, *y),
+                                kf,
+                                *size,
+                                piece,
+                                false,
+                                TextDirection::Auto,
+                            );
+                            cx += shaper.shape(fonts, piece, &style, &[f], *size).width;
+                        }
                         surface.end_tagged();
                         ids[*slot] = Some(id);
                     }
