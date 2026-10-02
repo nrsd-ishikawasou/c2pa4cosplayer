@@ -28,21 +28,25 @@ classDiagram
     +Uuid chain_id
     +u32 seq
     +Option~Hash~ parent_sha256
+    +bool include_originals
     +[FileEntry] files  %% path, size, sha256
   }
   class RecoveryKey {
-    +AgePublicKey public  %% 不依赖终端的设置
+    +AgePublicKey public  %% 不依赖终端的设置。私钥在OS的密钥保管与紧急套件
     +generate() (RecoveryKey, AgeSecretKey)
-    +regenerate()
+    +setup(env) (RecoveryKey, AgeSecretKey)
+    +set_passphrase(env, passphrase)
   }
   class Writer {
-    +create(dest, passphrase, kind, since) BackupFile  %% 5.2的顺序1〜5。逐次、临时名称
-    +verify_readback(file) Result
+    +create(dest, kind) BackupFile  %% 5.2的顺序1〜5。逐次、临时名称、回读。recovery.age为set_passphrase包裹之物
+    +verify_readback(file, secret_key) Manifest
+    +cleanup_after_crash(env) [Path]
   }
   class Reader {
     +open(path, secret: Passphrase | RecoveryKey) Opened  %% scrypt 2^22的上限。manifest的record_versions・app_version比自身新则催促更新并停止
-    +restore(path, secret, merge_policy) RestoreReport  %% 5.3的顺序1〜7
-    +open_as_successor(path, recovery_key) ReadOnlySession
+    +restore(path, secret, chosen: Option~MergePolicy~) RestoreReport  %% 5.3的顺序1〜7。不同的根返回BAK-007，由调用方选择
+    +restore_chain(files, secret, chosen, stop_at_gap) [RestoreReport]  %% 从full按seq的顺序。缺失为BAK-010
+    +open_as_successor(path, recovery_key) RestoreReport
   }
   class MergePolicy {
     <<enumeration>>
@@ -52,24 +56,24 @@ classDiagram
     Cancel
   }
   class Destinations {
-    +detect() [Dest]  %% Removable（GetDriveType / DiskArbitration / UDisks2）| CloudFolder（Dropbox的info.json、环境变量OneDrive、Google Drive的名称、iCloud的位置）（首次）、Device（链接后）
-    +add(dest)
+    +detect() [Dest]  %% Removable（UDisks2，不可达则sysfs。GetDriveType / DiskArbitration未实现：BAK-012）| CloudFolder（Dropbox的info.json、环境变量OneDrive、Google Drive的名称、iCloud的位置）（首次）、Device（链接后）
+    +add(kind, path) (Dest, Option~AgeSecretKey~)
     +remove(id)
-    +list() [Dest]  %% reachable, last_verified, backups
+    +list() [DestStatus]  %% reachable, last_verified, backups
   }
   class Scheduler {
     +schedule(on)  %% 每小时、关闭时
     +run_due(now, changed) [BackupFile]
-    +verify_monthly() [VerifyReport]  %% 实际恢复到临时位置（空余2倍）
-    +consolidate() BackupFile  %% 每月1次。把差分折叠为整体。此时core-work的assets_gc_candidates → core-store的Retention::sweep_assets（第1章 8.4）
-    +unreachable_days() u32  %% 7天时通知
+    +verify_monthly(now) [VerifyReport]  %% 实际恢复到临时位置（空余2倍）
+    +consolidate(unreferenced_assets) [BackupFile]  %% 每月1次。把差分折叠为整体。此时core-work的assets_gc_candidates → core-store的Retention::sweep_assets（第1章 8.4）
+    +unreachable_days(now) i64  %% 7天时通知
   }
   class PassphrasePolicy {
     <<trait>>
     +check(p, has_kit) Strength  %% too_short, common, zxcvbn, crack_time
   }
   class EmergencyKit {
-    +emergency_kit(recovery_secret, dests) Pdf  %% PDF/A-2u + PDF/UA-1、QR recovery、3种语言
+    +emergency_kit(recovery_secret, dests, fonts, app_version) Pdf  %% PDF/A-2u + PDF/UA-1、QR recovery、3种语言
   }
   Writer --> BackupFile
   BackupFile --> Manifest
@@ -102,7 +106,8 @@ classDiagram
 ## 数据设计
 |记录・输出|形式|栏|由来|
 |---|---|---|---|
-|`backup-<日期时间>-<seq>.nrsdbak`|age（外侧）＋ZIP（`manifest.json`、`keys/`、`data/`）＋用口令包裹恢复密钥的秘密密钥的附件|`Manifest`的栏|第8章 5.1、5.6|
+|`backup-<日期时间>-<seq>.nrsdbak`|ZIP（不压缩）：`payload.age`（对恢复密钥的age。内为ZIP：`manifest.json`、`keys/`、`data/`）、`recovery.age`（以口令包裹的恢复密钥的私钥）、`README.txt`|`Manifest`的栏|第8章 5.1、5.6|
 |紧急套件|PDF/A-2u＋PDF/UA-1、1页、3种语言|第8章 5.1的紧急套件的内容|第8章 5.1|
-|设置（放在core-store的`Settings`中。不依赖终端）|—|恢复密钥的公钥、存放处的一览、最后备份的日期时间、最后验证通过的日期时间（按存放处）|第8章 5.5、第10章 10|
+|设置（放在core-store的`Settings`中。不依赖终端）|—|恢复密钥的公钥、是否包含原图、存放处的一览、以口令包裹的私钥、最后备份的日期时间、最后验证通过的日期时间（按存放处）|第8章 5.5、第10章 10|
 |`state/backup-progress.json`（`nrsd.backup_progress/1`）|JSON|创建中的临时名称、恢复中的临时位置（用于中断的清理）|第8章 8、第1章 7.8|
+|`state/backup/<存放处的id>/state.json`|JSON|最后的目录及其SHA-256、本终端写入的备份一览（整合时删除）、链中已包含文件的累计（名称与SHA-256。用于判定差分，写入全量时清空）|第8章 5.5、5.6|

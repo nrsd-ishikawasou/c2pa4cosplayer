@@ -28,21 +28,25 @@ classDiagram
     +Uuid chain_id
     +u32 seq
     +Option~Hash~ parent_sha256
+    +bool include_originals
     +[FileEntry] files  %% path, size, sha256
   }
   class RecoveryKey {
-    +AgePublicKey public  %% 端末に依らない設定
+    +AgePublicKey public  %% 端末に依らない設定。秘密鍵は OS の鍵保管と緊急キット
     +generate() (RecoveryKey, AgeSecretKey)
-    +regenerate()
+    +setup(env) (RecoveryKey, AgeSecretKey)
+    +set_passphrase(env, passphrase)
   }
   class Writer {
-    +create(dest, passphrase, kind, since) BackupFile  %% 5.2 の順1〜5。逐次、一時の名前
-    +verify_readback(file) Result
+    +create(dest, kind) BackupFile  %% 5.2 の順1〜5。逐次、一時の名前、読み直し。recovery.age は set_passphrase で包んだ物
+    +verify_readback(file, secret_key) Manifest
+    +cleanup_after_crash(env) [Path]
   }
   class Reader {
     +open(path, secret: Passphrase | RecoveryKey) Opened  %% scrypt 2^22 の上限。manifest の record_versions・app_version が自分より新しければ更新を促して止める
-    +restore(path, secret, merge_policy) RestoreReport  %% 5.3 の順1〜7
-    +open_as_successor(path, recovery_key) ReadOnlySession
+    +restore(path, secret, chosen: Option~MergePolicy~) RestoreReport  %% 5.3 の順1〜7。違うルートは BAK-007 を返し、呼ぶ側が選ぶ
+    +restore_chain(files, secret, chosen, stop_at_gap) [RestoreReport]  %% full から seq の順。欠けは BAK-010
+    +open_as_successor(path, recovery_key) RestoreReport
   }
   class MergePolicy {
     <<enumeration>>
@@ -52,24 +56,24 @@ classDiagram
     Cancel
   }
   class Destinations {
-    +detect() [Dest]  %% Removable（GetDriveType / DiskArbitration / UDisks2）| CloudFolder（Dropbox の info.json、環境変数 OneDrive、Google Drive の名前、iCloud の場所）（初回）、Device（リンク後）
-    +add(dest)
+    +detect() [Dest]  %% Removable（UDisks2、届かなければ sysfs。GetDriveType / DiskArbitration は未実装 BAK-012）| CloudFolder（Dropbox の info.json、環境変数 OneDrive、Google Drive の名前、iCloud の場所）（初回）、Device（リンク後）
+    +add(kind, path) (Dest, Option~AgeSecretKey~)
     +remove(id)
-    +list() [Dest]  %% reachable, last_verified, backups
+    +list() [DestStatus]  %% reachable, last_verified, backups
   }
   class Scheduler {
     +schedule(on)  %% 1時間ごと、閉じる時
     +run_due(now, changed) [BackupFile]
-    +verify_monthly() [VerifyReport]  %% 一時の場所へ実際に戻す（空き2倍）
-    +consolidate() BackupFile  %% 月1。差分を全体に畳む。その時に core-work の assets_gc_candidates → core-store の Retention::sweep_assets（第1章 8.4）
-    +unreachable_days() u32  %% 7日で知らせ
+    +verify_monthly(now) [VerifyReport]  %% 一時の場所へ実際に戻す（空き2倍）
+    +consolidate(unreferenced_assets) [BackupFile]  %% 月1。差分を全体に畳む。その時に core-work の assets_gc_candidates → core-store の Retention::sweep_assets（第1章 8.4）
+    +unreachable_days(now) i64  %% 7日で知らせ
   }
   class PassphrasePolicy {
     <<trait>>
     +check(p, has_kit) Strength  %% too_short, common, zxcvbn, crack_time
   }
   class EmergencyKit {
-    +emergency_kit(recovery_secret, dests) Pdf  %% PDF/A-2u + PDF/UA-1、QR recovery、3言語
+    +emergency_kit(recovery_secret, dests, fonts, app_version) Pdf  %% PDF/A-2u + PDF/UA-1、QR recovery、3言語
   }
   Writer --> BackupFile
   BackupFile --> Manifest
@@ -102,7 +106,8 @@ classDiagram
 ## データ設計
 |記録・出力|形|欄|由来|
 |---|---|---|---|
-|`backup-<日時>-<seq>.nrsdbak`|age（外側）＋ZIP（`manifest.json`、`keys/`、`data/`）＋回復の鍵の秘密鍵を合言葉で包んだ添付|`Manifest` の欄|第8章 5.1、5.6|
+|`backup-<日時>-<seq>.nrsdbak`|ZIP（圧縮なし）：`payload.age`（回復の鍵への age。中は ZIP：`manifest.json`、`keys/`、`data/`）、`recovery.age`（合言葉で包んだ回復の鍵の秘密鍵）、`README.txt`|`Manifest` の欄|第8章 5.1、5.6|
 |緊急キット|PDF/A-2u＋PDF/UA-1、1枚、3言語|第8章 5.1 の緊急キットの中身|第8章 5.1|
-|設定（core-store の `Settings` に置く。端末に依らない）|—|回復の鍵の公開鍵、置き場の一覧、最後の控えの日時、最後に検証が通った日時（置き場ごと）|第8章 5.5、第10章 10|
+|設定（core-store の `Settings` に置く。端末に依らない）|—|回復の鍵の公開鍵、原本を含めるか、置き場の一覧、合言葉で包んだ秘密鍵、最後の控えの日時、最後に検証が通った日時（置き場ごと）|第8章 5.5、第10章 10|
 |`state/backup-progress.json`（`nrsd.backup_progress/1`）|JSON|作成中の一時の名前、戻し中の一時の場所（中断の掃除に使う）|第8章 8、第1章 7.8|
+|`state/backup/<置き場の id>/state.json`|JSON|最後の目録とその SHA-256、自分が書いた控えの一覧（まとめ直しで消す）、連なりに入っている物の累計（名前と SHA-256。差分の判定に使い、全体を書けば空にする）|第8章 5.5、5.6|

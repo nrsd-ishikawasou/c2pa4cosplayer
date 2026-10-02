@@ -138,7 +138,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |rustls-platform-verifier|Latest stable|MIT OR Apache-2.0|Delegating the TLS trust anchors to the OS verifier (Chapter 1, 4.2)|Chapter 1|
 |tokio|Latest stable|MIT|Asynchronous foundation (needed by reqwest, iroh, and Tauri; the core components also have synchronous entry points)|Chapter 1, 4.2, 10.5|
 |windows (Microsoft's crate)|Latest stable|MIT OR Apache-2.0|Detecting network return and metered connections (INetworkListManager, GetConnectionCost), OS user verification (IUserConsentVerifierInterop), replacement (MoveFileExW) (Chapter 1, 4.2, 10.2, Chapter 2, 7.4)|Chapter 1, Chapter 2|
-|zbus|Latest stable|MIT|D-Bus on Linux: NetworkManager (network return, metered connections; Chapter 1, 4.2), polkit (user verification; Chapter 2, 7.4)|Chapter 1, Chapter 2|
+|zbus|Latest stable|MIT|D-Bus on Linux: NetworkManager (network return, metered connections; Chapter 1, 4.2), polkit (user verification; Chapter 2, 7.4), UDisks2 (removable media; Chapter 8, 5.5; 2026-10-03)|Chapter 1, Chapter 2, Chapter 8|
 |objc2 (macOS)|Latest stable|MIT|Calling NWPathMonitor of Network.framework (Chapter 1, 4.2). Whether a dedicated wrapper crate exists is [to be confirmed]|Chapter 1|
 |fs4|Latest stable|MIT OR Apache-2.0|Obtaining free space (Chapter 8, 6.1 “Guide to device capacity”, Chapter 9, 4.4). The in-use mark of a folder is taken with Rust's standard `File::try_lock`, and fd-lock is not used (2026-10-02)|Chapter 8|
 |sysinfo|Latest stable|MIT|Obtaining the number of logical cores and free memory (Chapter 4, 14.4 “Large images and concurrent processing”; added on 2026-10-02)|Chapter 4|
@@ -278,7 +278,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |core-case|Registration, fetching evidence (fetching without running scripts), WARC and WACZ, matching, RDAP and DNS, case records, evidence packages (BagIt), trash (procedural deadlines are in core-guidance)|warc, flate2 (gzip per record), html5ever, trash, regex, p256 (WACZ signature)|
 |core-guidance|Contact points, the standing of the complainant, filling in model texts, procedural deadlines, references to each country's law (Chapter 7)|—|
 |core-ref|Obtaining the reference information package and the update manifest and TUF verification, definition of the package format, consent state, the minimum version|tough, zstd, semver, tokio, jiff, async-trait|
-|core-backup|Creating and importing backup files, merging, the emergency kit, opening as a handover|age, zxcvbn|
+|core-backup|Creating and importing backup files, merging, the emergency kit, opening as a handover|age, zxcvbn, zip, zbus (UDisks2 on Linux)|
 |core-sync|Direct connections between devices and with verified counterparties and their verification (safety numbers), aligning records, exchange of documents and reference information (Chapter 8, 5.4, 3.4, Chapter 2, 5.5; 2026-09-30, NRSD's requirement)|iroh, iroh-blobs, pkarr, spake2, argon2, ciborium|
 |app-client|The Users' app (definition and permission of commands; Chapter 1, 6.2 “Between the screen and the core”), start-up order and states, update replacement, notifications, drag and drop, the receiving point for the extension|tauri, tauri-plugin-single-instance, updater, process, dialog, opener, notification, deep-link, all of the above|
 |app-operator|Operator tool (M-01“Reference Information”, M-02“Release Signing”)|tauri, core-store, core-ref, yubikey, tauri-cli|

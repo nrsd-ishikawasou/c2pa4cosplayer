@@ -28,21 +28,25 @@ classDiagram
     +Uuid chain_id
     +u32 seq
     +Option~Hash~ parent_sha256
+    +bool include_originals
     +[FileEntry] files  %% path, size, sha256
   }
   class RecoveryKey {
-    +AgePublicKey public  %% a device-independent setting
+    +AgePublicKey public  %% a device-independent setting; the secret key is in the OS key store and the emergency kit
     +generate() (RecoveryKey, AgeSecretKey)
-    +regenerate()
+    +setup(env) (RecoveryKey, AgeSecretKey)
+    +set_passphrase(env, passphrase)
   }
   class Writer {
-    +create(dest, passphrase, kind, since) BackupFile  %% steps 1 to 5 of 5.2. Sequential, temporary name
-    +verify_readback(file) Result
+    +create(dest, kind) BackupFile  %% steps 1 to 5 of 5.2. Sequential, temporary name, read-back; recovery.age is the one wrapped by set_passphrase
+    +verify_readback(file, secret_key) Manifest
+    +cleanup_after_crash(env) [Path]
   }
   class Reader {
     +open(path, secret: Passphrase | RecoveryKey) Opened  %% scrypt limit of 2^22. If the manifest's record_versions or app_version is newer than its own, prompts to update and stops
-    +restore(path, secret, merge_policy) RestoreReport  %% steps 1 to 7 of 5.3
-    +open_as_successor(path, recovery_key) ReadOnlySession
+    +restore(path, secret, chosen: Option~MergePolicy~) RestoreReport  %% steps 1 to 7 of 5.3. A different root returns BAK-007 and the caller chooses
+    +restore_chain(files, secret, chosen, stop_at_gap) [RestoreReport]  %% from full in seq order; a gap is BAK-010
+    +open_as_successor(path, recovery_key) RestoreReport
   }
   class MergePolicy {
     <<enumeration>>
@@ -52,24 +56,24 @@ classDiagram
     Cancel
   }
   class Destinations {
-    +detect() [Dest]  %% Removable (GetDriveType / DiskArbitration / UDisks2) | CloudFolder (Dropbox's info.json, the OneDrive environment variable, Google Drive's name, iCloud's location) (first time), Device (after linking)
-    +add(dest)
+    +detect() [Dest]  %% Removable (UDisks2, sysfs if unreachable; GetDriveType / DiskArbitration are not implemented: BAK-012) | CloudFolder (Dropbox's info.json, the OneDrive environment variable, Google Drive's name, iCloud's location) (first time), Device (after linking)
+    +add(kind, path) (Dest, Option~AgeSecretKey~)
     +remove(id)
-    +list() [Dest]  %% reachable, last_verified, backups
+    +list() [DestStatus]  %% reachable, last_verified, backups
   }
   class Scheduler {
     +schedule(on)  %% hourly, on close
     +run_due(now, changed) [BackupFile]
-    +verify_monthly() [VerifyReport]  %% actually restores to a temporary place (twice the free space)
-    +consolidate() BackupFile  %% monthly. Folds the diffs into a full one. At that time, core-work's assets_gc_candidates, then core-store's Retention::sweep_assets (Chapter 1, 8.4)
-    +unreachable_days() u32  %% notified at 7 days
+    +verify_monthly(now) [VerifyReport]  %% actually restores to a temporary place (twice the free space)
+    +consolidate(unreferenced_assets) [BackupFile]  %% monthly. Folds the diffs into a full one. At that time, core-work's assets_gc_candidates, then core-store's Retention::sweep_assets (Chapter 1, 8.4)
+    +unreachable_days(now) i64  %% notified at 7 days
   }
   class PassphrasePolicy {
     <<trait>>
     +check(p, has_kit) Strength  %% too_short, common, zxcvbn, crack_time
   }
   class EmergencyKit {
-    +emergency_kit(recovery_secret, dests) Pdf  %% PDF/A-2u + PDF/UA-1, QR recovery, three languages
+    +emergency_kit(recovery_secret, dests, fonts, app_version) Pdf  %% PDF/A-2u + PDF/UA-1, QR recovery, three languages
   }
   Writer --> BackupFile
   BackupFile --> Manifest
@@ -102,7 +106,8 @@ classDiagram
 ## Data design
 |Record or output|Form|Fields|Origin|
 |---|---|---|---|
-|`backup-<date/time>-<seq>.nrsdbak`|age (outer) + ZIP (`manifest.json`, `keys/`, `data/`) + an attachment of the recovery key's secret key wrapped with the passphrase|The fields of `Manifest`|Chapter 8, 5.1 and 5.6|
+|`backup-<date/time>-<seq>.nrsdbak`|ZIP (stored): `payload.age` (age to the recovery key; inside a ZIP with `manifest.json`, `keys/`, `data/`), `recovery.age` (the recovery key's secret key wrapped with the passphrase), `README.txt`|The fields of `Manifest`|Chapter 8, 5.1 and 5.6|
 |Emergency kit|PDF/A-2u + PDF/UA-1, one page, three languages|The content of the emergency kit in Chapter 8, 5.1|Chapter 8, 5.1|
-|Settings (placed in core-store's `Settings`; device-independent)|—|The recovery key's public key, the list of locations, the date/time of the last backup, the date/time verification last passed (per location)|Chapter 8, 5.5; Chapter 10, 10|
+|Settings (placed in core-store's `Settings`; device-independent)|—|The recovery key's public key, whether originals are included, the list of locations, the passphrase-wrapped secret key, the date/time of the last backup, the date/time verification last passed (per location)|Chapter 8, 5.5; Chapter 10, 10|
 |`state/backup-progress.json` (`nrsd.backup_progress/1`)|JSON|The temporary name during creation, the temporary place during restoring (used for cleaning up after interruption)|Chapter 8, 8; Chapter 1, 7.8|
+|`state/backup/<location id>/state.json`|JSON|The last manifest and its SHA-256, the list of backups this device wrote (removed at consolidation), the cumulative set of files in the chain (name and SHA-256; used to decide the difference, cleared when a full backup is written)|Chapter 8, 5.5 and 5.6|

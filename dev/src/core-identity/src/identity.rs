@@ -157,6 +157,11 @@ impl IdentityStore {
     fn dir(&self) -> PathBuf {
         self.paths.data_dir().join("identity")
     }
+    /// 控えの取り込みの後に証明書を読み直す（core-backup。第8章 5.3 の6）。
+    pub fn reload(&self) -> Result<(), Event> {
+        self.load_certs()
+    }
+
     fn load_certs(&self) -> Result<(), Event> {
         let d = self.dir();
         let root = std::fs::read(d.join("root.der")).unwrap_or_default();

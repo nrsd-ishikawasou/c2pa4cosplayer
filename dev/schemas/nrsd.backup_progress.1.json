@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.backup_progress/1",
+  "title": "控えの作成・戻しの途中の印（state/backup-progress.json。第8章 8、第1章 7.8）",
+  "type": "object",
+  "required": ["schema", "started_at"],
+  "properties": {
+    "schema": { "const": "nrsd.backup_progress/1" },
+    "started_at": { "type": "string" },
+    "creating": {
+      "type": ["object", "null"],
+      "required": ["temp_path", "dest_id"],
+      "properties": {
+        "temp_path": { "type": "string" },
+        "dest_id": { "type": "string" },
+        "work_dir": { "type": "string" }
+      }
+    },
+    "restoring": {
+      "type": ["object", "null"],
+      "required": ["temp_dir", "source"],
+      "properties": {
+        "temp_dir": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    }
+  }
+}

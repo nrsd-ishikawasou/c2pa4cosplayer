@@ -1,0 +1,37 @@
+[package]
+name = "core-backup"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "core_backup"
+
+# 第11章 7.1 の core-backup の行（age、zxcvbn）。置き場の検出は OS の API（Linux は UDisks2 の D-Bus：zbus）。
+[dependencies]
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-hash = { path = "../core-hash" }
+core-identity = { path = "../core-identity" }
+core-image = { path = "../core-image" }
+core-render = { path = "../core-render" }
+core-work = { path = "../core-work" }
+core-sign = { path = "../core-sign" }
+age = { version = "0.12.1", features = ["armor"] }
+zxcvbn = "3.1.1"
+zip = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+sha2 = "0.11"
+zeroize = "1"
+base64 = "0.23"
+tracing = "0.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api"] }
+
+[dev-dependencies]
+rcgen = "0.14"
