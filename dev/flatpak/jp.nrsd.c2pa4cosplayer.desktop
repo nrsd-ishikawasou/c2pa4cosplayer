@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+[Desktop Entry]
+Type=Application
+Name=c2pa4cosplayer
+Name[ja]=c2pa4cosplayer
+Name[zh_CN]=c2pa4cosplayer
+Comment=Anti-repost tool for cosplay photos
+Comment[ja]=コスプレ写真の無断転載対策ツール
+Comment[zh_CN]=Cosplay 照片防盗图工具
+Exec=c2pa4cosplayer %u
+Icon=jp.nrsd.c2pa4cosplayer
+Terminal=false
+Categories=Graphics;Photography;
+MimeType=x-scheme-handler/c2pa4cosplayer;
+StartupWMClass=c2pa4cosplayer

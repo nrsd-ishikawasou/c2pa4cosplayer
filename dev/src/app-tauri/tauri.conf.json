@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "identifier": "jp.nrsd.c2pa4cosplayer",
   "build": {
+    "beforeBuildCommand": "npm --prefix ../../../ui run build",
     "frontendDist": "../../../ui/dist"
   },
   "app": {
@@ -23,16 +24,43 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg", "appimage"],
-    "resources": ["../../../assets/**"],
+    "createUpdaterArtifacts": false,
+    "publisher": "株式会社流山ソフトウェア開発",
+    "copyright": "© 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)",
+    "category": "Photography",
+    "homepage": "https://c2pa4cosplayer.nrsd.jp/",
+    "licenseFile": "../../../LICENSE",
+    "shortDescription": "Anti-repost tool for cosplay photos",
+    "longDescription": "Signs cosplay photos with C2PA, an invisible watermark and an identification number, attaches rights documents, and keeps records and evidence of reposts. Everything stays on your own computer.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../../assets/fonts": "assets/fonts",
+      "../../../assets/models": "assets/models",
+      "../../../assets/reference": "assets/reference",
+      "../../../assets/tuf": "assets/tuf",
+      "../../../assets/licenses.txt": "assets/licenses.txt"
+    },
     "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": {
+        "installMode": "currentUser",
         "languages": ["Japanese", "SimpChinese", "English"],
+        "displayLanguageSelector": false,
         "customLanguageFiles": {
           "Japanese": "./nsis/ja.nsh",
           "SimpChinese": "./nsis/zh.nsh",
           "English": "./nsis/en.nsh"
         }
       }
+    },
+    "linux": {
+      "appimage": { "bundleMediaFramework": false }
     }
   },
   "plugins": {

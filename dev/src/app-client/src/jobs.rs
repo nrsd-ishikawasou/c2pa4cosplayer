@@ -297,13 +297,16 @@ impl BackgroundJobs {
 
     /// 更新の案内と参照情報（第1章 7.5・7.6）。同意に依らず更新は確かめ、参照情報は同意ありの時だけ。
     pub fn ref_and_update(app: &Arc<App>) -> Result<(), Event> {
-        let u = Updater::new(app);
-        if let Ok(Some(av)) = u.check() {
-            if let Ok(staged) = u.download(&av) {
-                if u.verify(&staged).is_ok() {
-                    app.events().emit(Ev::UpdateReady {
-                        version: av.version.to_string(),
-                    });
+        // Flatpak の版は Flathub が更新する（第9章 2.1）。
+        if app.self_update {
+            let u = Updater::new(app);
+            if let Ok(Some(av)) = u.check() {
+                if let Ok(staged) = u.download(&av) {
+                    if u.verify(&staged).is_ok() {
+                        app.events().emit(Ev::UpdateReady {
+                            version: av.version.to_string(),
+                        });
+                    }
                 }
             }
         }

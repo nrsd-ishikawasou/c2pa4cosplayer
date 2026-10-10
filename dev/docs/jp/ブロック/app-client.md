@@ -50,6 +50,7 @@ classDiagram
     +Option~Path~ bundled_reference
     +[u8] trusted_root  %% TUF の初版の root
     +String update_pubkey  %% minisign
+    +bool self_update  %% Flatpak の版は偽（第9章 2.1。殻が FLATPAK_ID で決める）
     +EventSink events
     +OsBridge os
   }

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../../../assets/runtime/aarch64-apple-darwin": "assets/runtime/aarch64-apple-darwin"
+    },
+    "macOS": {
+      "minimumSystemVersion": "13.3",
+      "hardenedRuntime": true,
+      "entitlements": null,
+      "signingIdentity": null,
+      "providerShortName": null,
+      "dmg": {
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 180, "y": 170 },
+        "applicationFolderPosition": { "x": 480, "y": 170 }
+      }
+    }
+  }
+}

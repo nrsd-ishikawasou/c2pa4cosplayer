@@ -109,6 +109,8 @@ fn main() {
                 lookup: Arc::new(core_sync::lookup::PkarrLookup::new()?),
                 directory: Arc::new(core_sync::codephrase::PkarrDirectory::new()?),
                 sync_in_memory: false,
+                // Flatpak の砂箱では FLATPAK_ID が置かれる。更新は Flathub に任せる（第9章 2.1）
+                self_update: std::env::var_os("FLATPAK_ID").is_none(),
             };
             let app_state = App::build(cfg)?;
             let report = Startup::run(&app_state)?;

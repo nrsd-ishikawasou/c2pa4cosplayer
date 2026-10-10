@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# cargo-about の設定（DD-11-9、第9章 6.2）。accepted は第11章 5.1 の表そのまま（MPL-2.0 は個別に許可するので入れない）。
+# 使い方：cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o ../../assets/licenses.cargo.txt
+
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "IJG",
+    "OFL-1.1",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+workarounds = ["ring"]
+
+[private]
+ignore = true

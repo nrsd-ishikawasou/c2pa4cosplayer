@@ -145,6 +145,8 @@ pub struct AppConfig {
     pub trusted_root: Vec<u8>,
     /// 更新の電子署名の公開鍵（minisign。tauri の `pubkey` と同じ形）。
     pub update_pubkey: String,
+    /// 偽なら自己更新の確かめをしない（Flatpak の版。第9章 2.1。殻が `FLATPAK_ID` で決める）。
+    pub self_update: bool,
     pub device_name: String,
     pub events: Arc<dyn EventSink>,
     pub os: Arc<dyn OsBridge>,
@@ -161,6 +163,7 @@ pub struct App {
     pub platform: String,
     pub online: bool,
     pub update_pubkey: String,
+    pub self_update: bool,
     pub device_name: String,
     pub schema: Arc<Schema>,
     pub keystore: Arc<Keystore>,
@@ -281,6 +284,7 @@ impl App {
             platform: cfg.platform,
             online: cfg.online,
             update_pubkey: cfg.update_pubkey,
+            self_update: cfg.self_update,
             device_name: cfg.device_name,
             schema,
             keystore: keystore.clone(),

@@ -1,0 +1,185 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+"""P-9 配布物の試験（段1設計 11）。設定の形を見る（実機のビルドは未確認）。"""
+import importlib.util
+import json
+import re
+import subprocess
+import tempfile
+import tomllib
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+TAURI = ROOT / "dev/src/app-tauri"
+FLATPAK = ROOT / "dev/flatpak"
+APP_ID = "jp.nrsd.c2pa4cosplayer"
+# 第11章 5.1 の表（そのまま許可する物と、フォントに限る OFL）
+ACCEPTED_BY_SPEC = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1"}
+ALLOWED_FINISH_ARGS = {"--share=network", "--share=ipc", "--socket=wayland", "--socket=fallback-x11", "--device=dri"}
+
+
+def conf(name="tauri.conf.json"):
+    return json.loads((TAURI / name).read_text(encoding="utf-8"))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TauriBundle(unittest.TestCase):
+    def test_targets_and_updater_artifacts(self):
+        c = conf()
+        self.assertEqual(c["identifier"], APP_ID)
+        self.assertEqual(c["bundle"]["targets"], ["nsis", "dmg", "appimage"])
+        self.assertIs(c["bundle"]["createUpdaterArtifacts"], False, "DD-9-4：更新用は運営者ツール")
+        self.assertEqual(c["bundle"]["publisher"], "株式会社流山ソフトウェア開発")
+        self.assertEqual(len(c["plugins"]["updater"]["endpoints"]), 2)
+        self.assertIn("beforeBuildCommand", c["build"])
+
+    def test_nsis_per_user_three_languages_no_selector(self):
+        w = conf()["bundle"]["windows"]
+        self.assertEqual(w["nsis"]["installMode"], "currentUser")
+        self.assertEqual(w["nsis"]["languages"], ["Japanese", "SimpChinese", "English"])
+        self.assertIs(w["nsis"]["displayLanguageSelector"], False)
+        self.assertEqual(w["webviewInstallMode"]["type"], "downloadBootstrapper")
+        for lang, f in w["nsis"]["customLanguageFiles"].items():
+            p = TAURI / f
+            self.assertTrue(p.is_file(), f)
+            self.assertIn("deleteAppData", p.read_text(encoding="utf-8"), "DD-9-7 の欄の文")
+
+    def test_resources_map_and_one_runtime_per_os(self):
+        res = conf()["bundle"]["resources"]
+        self.assertIsInstance(res, dict)
+        for src, dst in res.items():
+            self.assertTrue(src.startswith("../../../assets/"), src)
+            self.assertTrue(dst.startswith("assets/"), dst)
+            self.assertNotIn("runtime", src, "ランタイムは OS ごとのファイルで")
+        self.assertTrue((ROOT / "assets/fonts").is_dir() and (ROOT / "assets/models").is_dir())
+        targets = {"tauri.linux.conf.json": "x86_64-unknown-linux-gnu", "tauri.windows.conf.json": "x86_64-pc-windows-msvc", "tauri.macos.conf.json": "aarch64-apple-darwin"}
+        for name, triple in targets.items():
+            r = conf(name)["bundle"]["resources"]
+            self.assertEqual(len(r), 1, name)
+            (src, dst), = r.items()
+            self.assertEqual(src, f"../../../assets/runtime/{triple}")
+            self.assertEqual(dst, f"assets/runtime/{triple}")
+
+    def test_macos_and_windows_signing_settings(self):
+        m = conf("tauri.macos.conf.json")["bundle"]["macOS"]
+        self.assertEqual(m["minimumSystemVersion"], "13.3", "第11章 3.1")
+        self.assertIs(m["hardenedRuntime"], True)
+        w = conf("tauri.windows.conf.json")["bundle"]["windows"]
+        self.assertTrue(w["signCommand"].startswith("artifact-signing-cli -e https://jpe.codesigning.azure.net"))
+        self.assertTrue(w["signCommand"].endswith(" %1"))
+
+    def test_preview_config(self):
+        p = conf("tauri.preview.conf.json")
+        self.assertRegex(p["version"], r"^\d+\.\d+\.\d+-preview\.\d+$", "第9章 5.1 の版の形")
+        for e in p["plugins"]["updater"]["endpoints"]:
+            self.assertIn("/update/preview/latest.json", e)
+        self.assertEqual(len(p["plugins"]["updater"]["endpoints"]), 2)
+
+    def test_icons_exist(self):
+        for f in conf()["bundle"]["icon"]:
+            self.assertTrue((TAURI / f).is_file(), f)
+
+
+class Flatpak(unittest.TestCase):
+    def manifest(self):
+        import yaml
+
+        return yaml.safe_load((FLATPAK / f"{APP_ID}.yml").read_text(encoding="utf-8"))
+
+    def test_manifest_shape_and_permissions(self):
+        m = self.manifest()
+        self.assertEqual(m["app-id"], APP_ID)
+        self.assertEqual(m["runtime"], "org.gnome.Platform")
+        self.assertEqual(m["command"], "c2pa4cosplayer")
+        self.assertEqual(set(m["finish-args"]), ALLOWED_FINISH_ARGS)
+        self.assertFalse(any(a.startswith("--filesystem") for a in m["finish-args"]))
+        srcs = m["modules"][0]["sources"]
+        self.assertIn("cargo-sources.json", srcs)
+        self.assertIn("node-sources.json", srcs)
+        ort = [s for s in srcs if isinstance(s, dict) and s.get("type") == "archive"][0]
+        self.assertEqual(ort["sha256"], "8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3", "REUSE.toml の runtime の注記と同じ")
+        self.assertEqual(json.loads((FLATPAK / "flathub.json").read_text())["only-arches"], ["x86_64"])
+
+    def test_metainfo_and_desktop(self):
+        root = ET.parse(FLATPAK / f"{APP_ID}.metainfo.xml").getroot()
+        self.assertEqual(root.get("type"), "desktop-application")
+        self.assertEqual(root.findtext("id"), APP_ID)
+        self.assertEqual(root.findtext("project_license"), "Apache-2.0")
+        self.assertEqual(root.findtext("launchable"), f"{APP_ID}.desktop")
+        langs = {e.get("{http://www.w3.org/XML/1998/namespace}lang") for e in root.findall("summary")}
+        self.assertEqual(langs, {None, "ja", "zh-CN"})
+        d = (FLATPAK / f"{APP_ID}.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=c2pa4cosplayer %u", d)
+        self.assertIn("MimeType=x-scheme-handler/c2pa4cosplayer;", d)
+        self.assertIn("Name[ja]=", d)
+        for s in (64, 128, 256, 512):
+            self.assertTrue((FLATPAK / "icons" / f"{s}.png").is_file())
+
+
+class Licenses(unittest.TestCase):
+    def test_about_toml_accepted_is_within_the_spec(self):
+        t = tomllib.loads((ROOT / "dev/about.toml").read_text(encoding="utf-8"))
+        self.assertTrue(set(t["accepted"]) <= ACCEPTED_BY_SPEC, set(t["accepted"]) - ACCEPTED_BY_SPEC)
+        self.assertIn("MIT", t["accepted"])
+        self.assertTrue((ROOT / "dev/about.hbs").is_file())
+
+    def test_build_licenses_merges_inputs(self):
+        bl = load("build_licenses")
+        with tempfile.TemporaryDirectory() as d:
+            ui = Path(d) / "ui"
+            (ui / "node_modules/a").mkdir(parents=True)
+            (ui / "node_modules/devonly").mkdir(parents=True)
+            (ui / "package-lock.json").write_text(json.dumps({"packages": {"": {}, "node_modules/a": {"version": "1.0.0", "license": "MIT"}, "node_modules/devonly": {"version": "2", "dev": True}}}), encoding="utf-8")
+            (ui / "node_modules/a/package.json").write_text('{"name":"a","license":"MIT"}', encoding="utf-8")
+            (ui / "node_modules/a/LICENSE").write_text("MIT text of a", encoding="utf-8")
+            pkgs = bl.npm_runtime_packages(ui)
+            self.assertEqual([p[0] for p in pkgs], ["a"])
+            assets = bl.reuse_assets(ROOT / "REUSE.toml")
+            self.assertEqual(len(assets), 14)
+            fonts = [a for a in assets if a[1] == "OFL-1.1"]
+            self.assertEqual(len(fonts), 7)
+            self.assertTrue(all("SIL OPEN FONT LICENSE" in a[3] for a in fonts), "OFL.txt の本文")
+            out = bl.build("== Rust の部品\n- x", pkgs, assets, ["libgtk-3.so.0 (LGPL-2.1)"])
+            self.assertIn("MIT text of a", out)
+            self.assertIn("font/Caveat: OFL-1.1", out)
+            self.assertIn("libgtk-3.so.0", out)
+            self.assertNotIn("devonly", out)
+
+    def test_real_ui_lock_lists_runtime_packages(self):
+        bl = load("build_licenses")
+        names = [p[0] for p in bl.npm_runtime_packages(ROOT / "ui")]
+        self.assertIn("@tauri-apps/api", names)
+        self.assertNotIn("vitest", names)
+
+
+class Scripts(unittest.TestCase):
+    def test_check_dist_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.AppImage").write_bytes(b"x" * 10)
+            r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d, "5"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("TOO LARGE", r.stdout)
+            r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0)
+
+    def test_appimage_hash_script_fails_without_cache(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run(["bash", str(ROOT / "tools/appimage_runtime_hash.sh"), d + "/none"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2)
+            (Path(d) / "linuxdeploy-x86_64.AppImage").write_bytes(b"ld")
+            r = subprocess.run(["bash", str(ROOT / "tools/appimage_runtime_hash.sh"), d], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertRegex(r.stdout, r"^[0-9a-f]{64}  linuxdeploy-x86_64\.AppImage$")
+
+
+if __name__ == "__main__":
+    unittest.main()

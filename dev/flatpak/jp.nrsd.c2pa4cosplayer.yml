@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# Flathub に出す manifest（第9章 2.1）。許可は網と表示の口だけで、--filesystem は付けない。
+# 自己更新は FLATPAK_ID を見た殻が切る。cargo-sources.json と node-sources.json は flatpak-builder-tools で作る（tools/runbooks/02）。
+# tag と commit はリリースの時に置き換える。
+app-id: jp.nrsd.c2pa4cosplayer
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: c2pa4cosplayer
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  env:
+    CARGO_HOME: /run/build/c2pa4cosplayer/cargo
+    CARGO_NET_OFFLINE: 'true'
+    npm_config_offline: 'true'
+    C2PA4COSPLAYER_UPDATE_PUBKEY: PLACEHOLDER_MINISIGN_PUBKEY
+modules:
+  - name: c2pa4cosplayer
+    buildsystem: simple
+    build-commands:
+      # 画面
+      - cd ui && npm ci --offline --cache=../flatpak-node/npm-cache && npm run build
+      # 殻（workspace の外の crate。cargo で組み、包むのは Flatpak）
+      - cargo --offline fetch --manifest-path dev/src/app-tauri/Cargo.toml --verbose
+      - cargo --offline build --release --manifest-path dev/src/app-tauri/Cargo.toml
+      - install -Dm755 dev/src/app-tauri/target/release/c2pa4cosplayer /app/bin/c2pa4cosplayer
+      # 同梱の資源（Linux の殻は /app/lib/c2pa4cosplayer の下の assets を読む）
+      - mkdir -p /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu
+      - cp -r assets/fonts assets/models assets/reference assets/tuf /app/lib/c2pa4cosplayer/assets/
+      - cp assets/licenses.txt /app/lib/c2pa4cosplayer/assets/
+      - cp onnxruntime/lib/libonnxruntime.so.1.22.0 /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu/
+      # desktop・MetaInfo・アイコン
+      - install -Dm644 dev/flatpak/jp.nrsd.c2pa4cosplayer.desktop /app/share/applications/jp.nrsd.c2pa4cosplayer.desktop
+      - install -Dm644 dev/flatpak/jp.nrsd.c2pa4cosplayer.metainfo.xml /app/share/metainfo/jp.nrsd.c2pa4cosplayer.metainfo.xml
+      - for s in 64 128 256 512; do install -Dm644 dev/flatpak/icons/$s.png /app/share/icons/hicolor/${s}x${s}/apps/jp.nrsd.c2pa4cosplayer.png; done
+    sources:
+      - type: git
+        url: https://github.com/nrsd-ishikawasou/c2pa4cosplayer.git
+        tag: v0.0.0
+        commit: 0000000000000000000000000000000000000000
+      - cargo-sources.json
+      - node-sources.json
+      # ONNX ランタイム（REUSE.toml の runtime の注記と同じ配布物とハッシュ）
+      - type: archive
+        url: https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-linux-x64-1.22.0.tgz
+        sha256: 8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3
+        dest: onnxruntime

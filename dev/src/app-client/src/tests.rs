@@ -169,6 +169,10 @@ struct Fx {
 const KEY_ID: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 fn build(app_version: &str, with_models: bool) -> Fx {
+    build_opts(app_version, with_models, true)
+}
+
+fn build_opts(app_version: &str, with_models: bool, self_update: bool) -> Fx {
     let root = tempdir();
     let sink = Arc::new(MemorySink::default());
     let os = Arc::new(RecordingBridge::default());
@@ -192,6 +196,7 @@ fn build(app_version: &str, with_models: bool) -> Fx {
         lookup: Arc::new(MemoryLookup::new()),
         directory: Arc::new(MemoryDirectory::new()),
         sync_in_memory: true,
+        self_update,
     };
     let app = App::build(cfg).unwrap();
     cmd_startup::set_webview_info(
@@ -996,5 +1001,26 @@ fn os_bridge_open_url_and_pick() {
             ..
         }
     )));
+    cleanup(f);
+}
+
+/// Flatpak の版は自己更新を切る（第9章 2.1。P-9 で足した `self_update`）。更新の確かめを呼ばず UpdateReady を出さない。
+#[test]
+fn self_update_off_skips_the_update_check() {
+    let f = build_opts("0.0.9", false, false);
+    assert!(!f.app.self_update);
+    Startup::run(&f.app).unwrap();
+    f.sink.take();
+    crate::jobs::BackgroundJobs::ref_and_update(&f.app).ok();
+    assert!(
+        !f.sink
+            .take()
+            .iter()
+            .any(|e| matches!(e, Ev::UpdateReady { .. })),
+        "自己更新が切れていれば UpdateReady は出ない"
+    );
+    let on = build("0.0.9", false);
+    assert!(on.app.self_update);
+    cleanup(on);
     cleanup(f);
 }

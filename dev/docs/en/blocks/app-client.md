@@ -50,6 +50,7 @@ classDiagram
     +Option~Path~ bundled_reference
     +[u8] trusted_root  %% TUF's initial root
     +String update_pubkey  %% minisign
+    +bool self_update  %% false for the Flatpak build (Chapter 9, 2.1; the shell decides by FLATPAK_ID)
     +EventSink events
     +OsBridge os
   }

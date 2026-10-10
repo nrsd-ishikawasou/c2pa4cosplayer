@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+<component type="desktop-application">
+  <id>jp.nrsd.c2pa4cosplayer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>c2pa4cosplayer</name>
+  <summary>Anti-repost tool for cosplay photos</summary>
+  <summary xml:lang="ja">コスプレ写真の無断転載対策ツール</summary>
+  <summary xml:lang="zh-CN">Cosplay 照片防盗图工具</summary>
+  <description>
+    <p>Signs cosplay photos with C2PA, an invisible watermark and an identification number, attaches rights documents, and keeps records and evidence of reposts. Everything stays on your own computer: no account, no server, no upload.</p>
+    <p xml:lang="ja">コスプレ写真に C2PA 署名・見えない透かし・識別番号を入れ、権利文書を添え、転載の記録と証拠を残します。すべてはあなたの PC の中で完結します。</p>
+    <p xml:lang="zh-CN">为 cosplay 照片写入 C2PA 签名、隐形水印与识别编号，附上权利文书，并保存转载的记录与证据。一切都在您自己的电脑内完成。</p>
+  </description>
+  <launchable type="desktop-id">jp.nrsd.c2pa4cosplayer.desktop</launchable>
+  <developer id="jp.nrsd">
+    <name>株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)</name>
+  </developer>
+  <url type="homepage">https://c2pa4cosplayer.nrsd.jp/</url>
+  <url type="bugtracker">https://c2pa4cosplayer.nrsd.jp/en/security</url>
+  <url type="vcs-browser">https://github.com/nrsd-ishikawasou/c2pa4cosplayer</url>
+  <content_rating type="oars-1.1" />
+  <provides>
+    <binary>c2pa4cosplayer</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-10-10">
+      <description>
+        <p>Initial version (not yet released).</p>
+      </description>
+    </release>
+  </releases>
+</component>
