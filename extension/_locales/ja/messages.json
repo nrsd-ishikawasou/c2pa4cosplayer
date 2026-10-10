@@ -1,0 +1,23 @@
+{
+  "name": {
+    "message": "証拠を残す"
+  },
+  "description": {
+    "message": "表示中のページの URL・日時・ページ全体の画面の画像・HTML と画像を、ハッシュ付きの WACZ ファイルとして保存します。サイトには何も送りません。"
+  },
+  "action_title": {
+    "message": "このページの証拠を残す"
+  },
+  "working": {
+    "message": "保存しています…"
+  },
+  "done": {
+    "message": "保存しました"
+  },
+  "too_large": {
+    "message": "ページが大きすぎます。アプリの「転載を登録」でページの記録を取ってください。"
+  },
+  "failed": {
+    "message": "保存できませんでした"
+  }
+}

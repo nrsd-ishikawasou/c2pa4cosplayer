@@ -1,0 +1,23 @@
+{
+  "name": {
+    "message": "Keep evidence"
+  },
+  "description": {
+    "message": "Saves the current page's URL, time, full-page screenshot, HTML and images as a WACZ file with hashes. Sends nothing to the site."
+  },
+  "action_title": {
+    "message": "Keep evidence of this page"
+  },
+  "working": {
+    "message": "Saving…"
+  },
+  "done": {
+    "message": "Saved"
+  },
+  "too_large": {
+    "message": "The page is too large. Record the page from the app's \"Register a repost\" instead."
+  },
+  "failed": {
+    "message": "Could not save"
+  }
+}

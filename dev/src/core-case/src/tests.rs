@@ -1471,3 +1471,54 @@ fn list_orders_priority_first_and_groups_by_host() {
     assert_eq!(list[1].host, "127.0.0.2");
     assert!(!list[1].priority);
 }
+
+/// 拡張（extension/）が Node で組み立てた .wacz を取り込める（P-14 段1設計 9 の相互の確かめ。Node が無ければ落ちる）。
+#[test]
+fn extension_wacz_from_node_imports() {
+    let root = tempdir();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let out = root.join("ext-node.wacz");
+    let st = std::process::Command::new("node")
+        .arg(repo.join("extension/tests/make_fixture.mjs"))
+        .arg(&out)
+        .status()
+        .expect("node（22 以上）が要る");
+    assert!(st.success(), "make_fixture.mjs");
+    let id = identity_in(&root);
+    let cur = id.store.current().unwrap();
+    let signer = WaczSigner {
+        keystore: &id.keystore,
+        signing_cert_der: &cur.signing_cert,
+        http: None,
+        tsa_set: &[],
+        software: "c2pa4cosplayer/0.1.0".into(),
+    };
+    let imp = wacz::import(
+        &out,
+        &root.join("evidence"),
+        "0.1.0",
+        &signer,
+        "2026-10-10T00:00:00Z",
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(imp.extension.browser.as_deref(), Some("Node/22"));
+    assert_eq!(imp.extension.wacz_version, "1.1.1");
+    assert_eq!(imp.extension.page_ts, vec!["2026-10-10T01:02:03Z"]);
+    let paths: Vec<&str> = imp.resources.iter().map(|(p, _, _)| p.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec![
+            "archive/data.warc.gz",
+            "indexes/index.cdx",
+            "pages/pages.jsonl",
+            "screenshots/page-1.png"
+        ]
+    );
+    let digest = read_digest(&imp.path).unwrap();
+    assert!(
+        digest.get("extensionSignedData").is_none(),
+        "拡張の signedData は空"
+    );
+    let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
+    verify_signed_data(&sd).unwrap();
+}

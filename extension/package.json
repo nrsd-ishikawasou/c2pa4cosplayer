@@ -1,0 +1,19 @@
+{
+  "name": "nrsd-capture",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Browser extension: keep evidence of the current page as a WACZ file (c2pa4cosplayer).",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "10.11.0",
+    "globals": "^17.13.0",
+    "prettier": "3.9.9",
+    "vitest": "5.0.3"
+  }
+}

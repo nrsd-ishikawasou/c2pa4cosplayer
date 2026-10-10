@@ -1,0 +1,23 @@
+{
+  "name": {
+    "message": "保存证据"
+  },
+  "description": {
+    "message": "将当前页面的 URL、时间、整页截图、HTML 与图片保存为带哈希的 WACZ 文件。不向网站发送任何内容。"
+  },
+  "action_title": {
+    "message": "保存此页面的证据"
+  },
+  "working": {
+    "message": "正在保存…"
+  },
+  "done": {
+    "message": "已保存"
+  },
+  "too_large": {
+    "message": "页面过大。请在应用的“登记转载”中记录页面。"
+  },
+  "failed": {
+    "message": "无法保存"
+  }
+}
