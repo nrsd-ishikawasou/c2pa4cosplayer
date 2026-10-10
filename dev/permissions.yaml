@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 画面に許す Tauri の許可の一覧（第1章 6.2「画面ごと・命令ごとに最小とし、その一覧を開発側の文書に置いて CI で設定との一致を確かめる」、第11章 8.1。P-13）。
+# 窓は main の1つ。設定は dev/src/app-tauri/capabilities/default.json。tools/tests/test_bridges.py が一致を見る。
+# 命令（generate_handler!）の一覧は dev/generated/commands.json（tools/bridges.py が橋の表から作る）。
+window: main
+capability: default
+permissions:
+  - id: core:default
+    why: 窓・イベント・自前の命令（generate_handler! の全命令）。自前の命令は capabilities で個別に絞れないので命令の集合を tools/bridges.py で照らす
+    screens: 全画面
+  - id: dialog:allow-open
+    why: ファイル・フォルダーの選択（B-293 pick_files／pick_folder。第10章 8）。保存の dialog は使わない（書き出し先はフォルダーの選択）
+    screens: 全画面
+  - id: opener:allow-open-url
+    why: 外部の URL を既定のブラウザで開く（B-293 open_url。第1章 6.2）。mailto も（B-291 open_mailto）。記録の場所を開くのは中心の open_log_dir
+    screens: 全画面
+  - id: notification:default
+    why: OS の通知（第10章 2.6、第1章 6.2 の知らせ）
+    screens: 全画面
+  - id: deep-link:default
+    why: 拡張からの c2pa4cosplayer://import（第6章 2.2.2）
+    screens: G-14
+  - id: updater:default
+    why: 更新の取得と入れ替え（第9章 4.1。Flatpak の版は self_update を切る）
+    screens: G-20、G-21
+  - id: process:allow-restart
+    why: 更新の後と引き継ぎの後の再起動（第9章 4.1）
+    screens: G-20、G-06
+  - id: window-state:default
+    why: 窓の位置と大きさの保存（第10章 2.5）
+    screens: 全画面
+# 持たない：fs（ファイルは中心が読む。第1章 6.2 の T-18）、shell、http（通信は中心。DD-11-7）、clipboard（写すのは画面の navigator.clipboard）

@@ -1,0 +1,882 @@
+{
+  "schema": "nrsd.generated.commands/1",
+  "from": "dev/docs/jp/ブロック/app-client.md 橋",
+  "commands": [
+    {
+      "name": "get_startup_state",
+      "bridge": "B-280",
+      "screens": "G-01、G-02",
+      "source": "第1章 7.1"
+    },
+    {
+      "name": "verify_only",
+      "bridge": "B-280",
+      "screens": "G-01、G-02",
+      "source": "第1章 7.1"
+    },
+    {
+      "name": "set_language",
+      "bridge": "B-280",
+      "screens": "G-01、G-02",
+      "source": "第1章 7.1"
+    },
+    {
+      "name": "get_terms",
+      "bridge": "B-280",
+      "screens": "G-01、G-02",
+      "source": "第1章 7.1"
+    },
+    {
+      "name": "record_consent",
+      "bridge": "B-280",
+      "screens": "G-01、G-02",
+      "source": "第1章 7.1"
+    },
+    {
+      "name": "validate_identity_input",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "identity_draft_save",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "identity_draft_load",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "create_identity",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "keystore_status",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "set_keystore_passphrase",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "unlock_keystore",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "notice_code",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "notice_texts",
+      "bridge": "B-281",
+      "screens": "G-03、G-04",
+      "source": "第2章 2.1"
+    },
+    {
+      "name": "backup_destinations",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "add_destination",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "remove_destination",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "check_passphrase",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "set_backup_options",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "create_backup",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "set_backup_schedule",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "emergency_kit",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "restore_backup",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "decode_recovery_qr",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "open_as_successor",
+      "bridge": "B-282",
+      "screens": "G-05、G-06",
+      "source": "第1章 7.7"
+    },
+    {
+      "name": "home_summary",
+      "bridge": "B-283",
+      "screens": "G-07",
+      "source": "第1章 7.8、7.9"
+    },
+    {
+      "name": "recover_after_crash",
+      "bridge": "B-283",
+      "screens": "G-07",
+      "source": "第1章 7.8、7.9"
+    },
+    {
+      "name": "pending_timestamps",
+      "bridge": "B-283",
+      "screens": "G-07",
+      "source": "第1章 7.8、7.9"
+    },
+    {
+      "name": "session_rename",
+      "bridge": "B-283",
+      "screens": "G-07",
+      "source": "第1章 7.8、7.9"
+    },
+    {
+      "name": "session_delete",
+      "bridge": "B-283",
+      "screens": "G-07",
+      "source": "第1章 7.8、7.9"
+    },
+    {
+      "name": "probe_photos",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "create_session",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "open_session",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "list_presets",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "session_grid",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "auto_place_all",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "bulk_edit",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "adopt_template_version",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "get_scope_options",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "available_countries",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "set_scope",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "preview_enclosure",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "precheck",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "start_export",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "cancel_export",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "export_result",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "platform_residual",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "open_output_folder",
+      "bridge": "B-284",
+      "screens": "G-08〜G-11",
+      "source": "第1章 7.2"
+    },
+    {
+      "name": "list_works",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "work_detail",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "regenerate_enclosure",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "corrections_pending",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "errata",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "correct_work",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "record_published",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "link_original",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "search_urls",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "inspect_image",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "match_image",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "verify_enclosure_folder",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "clues",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "export_clues",
+      "bridge": "B-285",
+      "screens": "G-12、G-13、G-24",
+      "source": "第1章 7.4"
+    },
+    {
+      "name": "normalize_url",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "match_image",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "import_capture",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "register_case",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "tsa_accounts",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "list_cases",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "case_detail",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "check_now",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "record_status",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "export_bundle",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "withdraw_case",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "case_deadlines",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "export_ics",
+      "bridge": "B-286",
+      "screens": "G-14〜G-16",
+      "source": "第1章 7.3、第6章 6.1"
+    },
+    {
+      "name": "guidance_options",
+      "bridge": "B-287",
+      "screens": "G-17",
+      "source": "第7章"
+    },
+    {
+      "name": "guidance_draft",
+      "bridge": "B-287",
+      "screens": "G-17",
+      "source": "第7章"
+    },
+    {
+      "name": "record_filing",
+      "bridge": "B-287",
+      "screens": "G-17",
+      "source": "第7章"
+    },
+    {
+      "name": "references",
+      "bridge": "B-287",
+      "screens": "G-17",
+      "source": "第7章"
+    },
+    {
+      "name": "operator_steps",
+      "bridge": "B-287",
+      "screens": "G-17",
+      "source": "第7章"
+    },
+    {
+      "name": "list_grants",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "create_grant",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "create_revoke",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "co_rights_draft",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "co_rights_countersign",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "import_grant",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "renewals_due",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "send_document",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "contact_qr",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "contact_passphrase",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "add_contact",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "safety_number",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "confirm_contact",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "remove_contact",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "send_template",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "peers",
+      "bridge": "B-288",
+      "screens": "G-18",
+      "source": "第2章 5"
+    },
+    {
+      "name": "identity_status",
+      "bridge": "B-289",
+      "screens": "G-19",
+      "source": "第2章 3.4、3.6"
+    },
+    {
+      "name": "update_identity",
+      "bridge": "B-289",
+      "screens": "G-19",
+      "source": "第2章 3.4、3.6"
+    },
+    {
+      "name": "rotate_root",
+      "bridge": "B-289",
+      "screens": "G-19",
+      "source": "第2章 3.4、3.6"
+    },
+    {
+      "name": "identity_history",
+      "bridge": "B-289",
+      "screens": "G-19",
+      "source": "第2章 3.4、3.6"
+    },
+    {
+      "name": "add_past_root_from_image",
+      "bridge": "B-289",
+      "screens": "G-19",
+      "source": "第2章 3.4、3.6"
+    },
+    {
+      "name": "get_settings",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "set_setting",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "open_log_dir",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "device_link_qr",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "link_device",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "devices",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "remove_device",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "portable_kit",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "import_update_file",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "import_reference_file",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "set_tsa_account",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "remove_tsa_account",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "wipe_device",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "consent",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "retention_notice",
+      "bridge": "B-290",
+      "screens": "G-20",
+      "source": "第9章 2.3、5、第10章 10"
+    },
+    {
+      "name": "notices",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "mark_read",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "help",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "compose_feedback",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "open_mailto",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "crash_reports",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "send_crash_report",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "about",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "licenses",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "terms_full",
+      "bridge": "B-291",
+      "screens": "G-21〜G-23",
+      "source": "第10章 6.3、9"
+    },
+    {
+      "name": "open_edit",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "preview",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "apply_edit",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "undo",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "redo",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "history",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "goto",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "import_layer_image",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "import_font",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "missing_glyphs",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "set_sample_photo",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "save_template",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "prefix": "templates_",
+      "bridge": "B-292",
+      "screens": "G-25",
+      "source": "第4章 9、13"
+    },
+    {
+      "name": "open_url",
+      "bridge": "B-293",
+      "screens": "全画面",
+      "source": "第1章 6.2、第10章 8"
+    },
+    {
+      "name": "pick_files",
+      "bridge": "B-293",
+      "screens": "全画面",
+      "source": "第1章 6.2、第10章 8"
+    },
+    {
+      "name": "pick_folder",
+      "bridge": "B-293",
+      "screens": "全画面",
+      "source": "第1章 6.2、第10章 8"
+    },
+    {
+      "name": "dropped",
+      "bridge": "B-293",
+      "screens": "全画面",
+      "source": "第1章 6.2、第10章 8"
+    },
+    {
+      "name": "webview_info",
+      "bridge": "B-295",
+      "screens": "—",
+      "source": "第1章 6.2"
+    }
+  ],
+  "events": [
+    "progress",
+    "notice",
+    "save_state",
+    "update_ready",
+    "startup_prompt",
+    "dropped_files",
+    "peer_event"
+  ],
+  "startup": [
+    "webview_info"
+  ]
+}

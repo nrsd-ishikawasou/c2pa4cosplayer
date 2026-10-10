@@ -174,7 +174,7 @@ classDiagram
 ## Bridges (commands and notifications owned by this block; called by ui)
 |No.|Command|Screen|Origin|
 |---|---|---|---|
-|B-280|`get_startup_state`, `set_language`, `get_terms`, `record_consent`|G-01, G-02|Chapter 1, 7.1|
+|B-280|`get_startup_state`, `verify_only`, `set_language`, `get_terms`, `record_consent`|G-01, G-02|Chapter 1, 7.1|
 |B-281|`validate_identity_input`, `identity_draft_save` / `load`, `create_identity`, `keystore_status`, `set_keystore_passphrase`, `unlock_keystore`, `notice_code`, `notice_texts(level, lang, platform)`|G-03, G-04|Chapter 2, 2.1|
 |B-282|`backup_destinations`, `add_destination`, `remove_destination`, `check_passphrase`, `set_backup_options(include_originals)`, `create_backup`, `set_backup_schedule`, `emergency_kit`, `restore_backup(path, secret, merge)`, `decode_recovery_qr(image)`, `open_as_successor`|G-05, G-06|Chapter 1, 7.7|
 |B-283|`home_summary`, `recover_after_crash`, `pending_timestamps`, `session_rename`, `session_delete`|G-07|Chapter 1, 7.8 and 7.9|
@@ -182,12 +182,12 @@ classDiagram
 |B-285|`list_works`, `work_detail`, `regenerate_enclosure`, `corrections_pending`, `errata`, `correct_work`, `record_published`, `link_original`, `search_urls`, `inspect_image`, `match_image`, `verify_enclosure_folder`, `clues`, `export_clues`|G-12, G-13, G-24|Chapter 1, 7.4|
 |B-286|`normalize_url`, `match_image`, `import_capture`, `register_case`, `tsa_accounts`, `list_cases`, `case_detail`, `check_now`, `record_status(id, kind, fields)` (provider's response, removal, reposting), `export_bundle`, `withdraw_case`, `case_deadlines`, `export_ics`|G-14 to G-16|Chapter 1, 7.3; Chapter 6, 6.1|
 |B-287|`guidance_options`, `guidance_draft`, `record_filing`, `references`, `operator_steps`|G-17|Chapter 7|
-|B-288|`list_grants`, `create_grant`, `create_revoke`, `co_rights_draft`, `co_rights_countersign`, `import_grant`, `renewals_due`, `send_document`, `contact_qr`, `contact_passphrase`, `add_contact`, `safety_number`, `confirm_contact`, `remove_contact`, `send_template`|G-18|Chapter 2, 5|
-|B-289|`identity_status`, `update_identity`, `rotate_root` (the remaking row goes to the other devices by `sync_now`), `identity_history`, `add_past_root_from_image`|G-19|Chapter 2, 3.4 and 3.6|
-|B-290|`get_settings`, `set_setting`, `open_log_dir`, `device_link_qr`, `link_device`, `devices`, `remove_device`, `portable_kit`, `import_update_file`, `import_reference_file`, `set_tsa_account` / `remove_tsa_account` (to the keystore; `settings.json` holds only the number and name), `wipe_device`, `consent`|G-20|Chapter 9, 2.3 and 5; Chapter 10, 10|
+|B-288|`list_grants`, `create_grant`, `create_revoke`, `co_rights_draft`, `co_rights_countersign`, `import_grant`, `renewals_due`, `send_document`, `contact_qr`, `contact_passphrase`, `add_contact`, `safety_number`, `confirm_contact`, `remove_contact`, `send_template`, `peers`|G-18|Chapter 2, 5|
+|B-289|`identity_status`, `update_identity`, `rotate_root` (the remaking row reaches the other devices through device sync), `identity_history`, `add_past_root_from_image`|G-19|Chapter 2, 3.4 and 3.6|
+|B-290|`get_settings`, `set_setting`, `open_log_dir`, `device_link_qr`, `link_device`, `devices`, `remove_device`, `portable_kit`, `import_update_file`, `import_reference_file`, `set_tsa_account` / `remove_tsa_account` (to the keystore; `settings.json` holds only the number and name), `wipe_device`, `consent`, `retention_notice`|G-20|Chapter 9, 2.3 and 5; Chapter 10, 10|
 |B-291|`notices` (gathers reference information, corrections, updates, backups, deadlines, free space, VEX, key expiry), `mark_read`, `help(screen)`, `compose_feedback`, `open_mailto`, `crash_reports`, `send_crash_report`, `about` (including the publisher of its own code signature), `licenses`, `terms_full`|G-21 to G-23|Chapter 10, 6.3 and 9|
 |B-292|`templates_*`, `open_edit`, `preview`, `apply_edit`, `undo`, `redo`, `history`, `goto`, `import_layer_image`, `import_font`, `missing_glyphs`, `set_sample_photo`, `save_template`|G-25|Chapter 4, 9 and 13|
-|B-293|`open_url`, `pick_files` / `pick_folder`|All screens|Chapter 1, 6.2; Chapter 10, 8|
+|B-293|`open_url`, `pick_files` / `pick_folder`, `dropped` (paths of dropped files)|All screens|Chapter 1, 6.2; Chapter 10, 8|
 |B-294|Notifications: `progress`, `notice`, `save_state`, `update_ready`, `startup_prompt`, `dropped_files`, `peer_event` (`inbound_document`, `inbound_template`, `sync_request`; from core-sync's `Endpoint::accept`) (only the CPU dialog is an OS dialog before the screen)|All screens|Chapter 1, 6.2|
 |B-295|Start-up value `webview_info { user_agent, accept_language, lang }`|—|Chapter 1, 6.2|
 - The commands and types are generated from the list of boundaries (the table on this page and each block's bridges) (Chapter 1, 6.2; Chapter 11, 8.1; P-13).

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! 試験ベクトル（B-322：同じ計算と同じ試験ベクトル。第11章 8.1）。
-//! `site/src/vectors/notice-code.json`・`certs.json` は固定の物（Rust の試験が値を確かめる）を写す。
+//! `dev/schemas/vectors/notice-code.json`・`certs.json`（P-13 の置き場。第11章 7「JSON Schema と試験ベクトル `dev/schemas/`」）は固定の物（Rust の試験が値を確かめる）を写す。
 //! `site/vectors/deed.json` は core-rights の `offer`・`Deed::deed` で作る（JavaScript の試験が同じ表を出すことを確かめる）。
 
 use std::collections::BTreeMap;
@@ -118,7 +118,7 @@ pub fn deed_vectors(src: &Sources) -> Result<Value> {
 
 pub fn write_vectors(root: &Path, src: &Sources, out: &mut Output) -> Result<()> {
     for name in ["notice-code.json", "certs.json"] {
-        let p = root.join("site/src/vectors").join(name);
+        let p = root.join("dev/schemas/vectors").join(name);
         let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         out.insert(format!("vectors/{name}"), bytes);
     }

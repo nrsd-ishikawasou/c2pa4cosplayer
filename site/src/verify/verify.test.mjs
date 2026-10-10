@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // 手順9：verify.js の試験（node --test）。既知の値（FIPS 180-4、RFC 8949 付録 A）と、組み立てた容れ物、
-// Rust が書いた試験ベクトル（site/src/vectors、site/vectors）で確かめる。
+// Rust が書いた試験ベクトル（dev/schemas/vectors、site/vectors）で確かめる。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const V = require('./verify.js');
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = join(here, '..', '..');
+const VECTORS = join(SITE, '..', 'dev', 'schemas', 'vectors');
 const te = new TextEncoder();
 
 function be32(n) {
@@ -90,7 +91,7 @@ test('cbor decodes the RFC 8949 appendix A examples', () => {
 });
 
 test('der: certificate, times before and after 2050, ecdsa signature to raw', () => {
-  const fx = JSON.parse(readFileSync(join(SITE, 'src', 'vectors', 'certs.json'), 'utf8'));
+  const fx = JSON.parse(readFileSync(join(VECTORS, 'certs.json'), 'utf8'));
   const root = V.parseCert(V.fromHex(fx.root.der));
   const leaf = V.parseCert(V.fromHex(fx.signing.der));
   assert.equal(root.cn, fx.root.cn);
@@ -106,7 +107,7 @@ test('der: certificate, times before and after 2050, ecdsa signature to raw', ()
 });
 
 test('der: self-signed root verifies with WebCrypto, leaf is signed by root', async () => {
-  const fx = JSON.parse(readFileSync(join(SITE, 'src', 'vectors', 'certs.json'), 'utf8'));
+  const fx = JSON.parse(readFileSync(join(VECTORS, 'certs.json'), 'utf8'));
   const root = V.parseCert(V.fromHex(fx.root.der));
   const leaf = V.parseCert(V.fromHex(fx.signing.der));
   const r = await V.expectedNoticeCode([leaf, root]);
@@ -118,7 +119,7 @@ test('der: self-signed root verifies with WebCrypto, leaf is signed by root', as
 });
 
 test('notice-code vectors agree with Rust', () => {
-  const vs = JSON.parse(readFileSync(join(SITE, 'src', 'vectors', 'notice-code.json'), 'utf8'));
+  const vs = JSON.parse(readFileSync(join(VECTORS, 'notice-code.json'), 'utf8'));
   assert.ok(vs.length >= 3);
   for (const v of vs) assert.equal(V.noticeCodeOfSpki(V.fromHex(v.spki_der)), v.notice_code, v.name);
 });
@@ -133,7 +134,7 @@ function fakeSign1(certsHex) {
 }
 
 test('store: x5chain from the protected header, claim v2, rights assertion', async () => {
-  const fx = JSON.parse(readFileSync(join(SITE, 'src', 'vectors', 'certs.json'), 'utf8'));
+  const fx = JSON.parse(readFileSync(join(VECTORS, 'certs.json'), 'utf8'));
   const sig = fakeSign1([fx.signing.der, fx.root.der]);
   const rights = JSON.stringify({ scope_id: 'P2+A1', enclosure_sha256: [['00_RIGHTS_README.txt', 'ab'.repeat(32)]] });
   const claim = new Uint8Array([0xa1, 0x68, ...te.encode('dc:title'), 0x61, 0x78]); // {"dc:title":"x"}

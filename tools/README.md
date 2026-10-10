@@ -42,5 +42,6 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2） | release |
 | `scorecard_fetch.py` | OpenSSF Scorecard の結果を `site/src/scorecard.json` に（第8章 3.3） | scorecard |
 | `tuf_online.sh` | snapshot・timestamp の署名し直しとミラー（04） | pages（environment `tuf-online`） |
+| `bridges.py` | 橋の表（app-client のページ）→ `dev/generated/commands.json`。画面の COMMANDS・殻の generate_handler と照らす（P-13。第1章 6.2） | ci（test：tools/tests/test_bridges.py） |
 
 - workflow の形の試験：`tools/tests/test_ci.py`（Actions のコミットの番号での固定、permissions、environment、集めの job `check`）。

@@ -377,7 +377,7 @@ fn identity(root: &Path, handle: &str) -> Ident {
     }
 }
 
-/// 固定の試験ベクトル（`site/src/vectors/`）を書く。`NRSD_WRITE_VECTORS=1` の時だけ（作り直す時の道具）。
+/// 固定の試験ベクトル（`dev/schemas/vectors/`）を書く。`NRSD_WRITE_VECTORS=1` の時だけ（作り直す時の道具）。
 #[test]
 fn write_fixed_vectors_when_asked() {
     if std::env::var_os("NRSD_WRITE_VECTORS").is_none() {
@@ -418,7 +418,7 @@ fn write_fixed_vectors_when_asked() {
     ] {
         vecs.push(json!({"name": name, "spki_der": hex(&bytes), "notice_code": NoticeCode::from_spki_der(&bytes).display()}));
     }
-    let vdir = root().join("site/src/vectors");
+    let vdir = root().join("dev/schemas/vectors");
     std::fs::create_dir_all(&vdir).unwrap();
     std::fs::write(
         vdir.join("certs.json"),
@@ -435,7 +435,7 @@ fn write_fixed_vectors_when_asked() {
 
 #[test]
 fn fixed_vectors_agree_with_core_common_and_core_identity() {
-    let vdir = root().join("site/src/vectors");
+    let vdir = root().join("dev/schemas/vectors");
     let vecs: Vec<NoticeVector> =
         serde_json::from_str(&std::fs::read_to_string(vdir.join("notice-code.json")).unwrap())
             .unwrap();
