@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 仮の絵（内容の穴。NRSD の担当開発者が描く。第10章 DD-10-1・DD-10-2、第9章 2.1、第6章 2.2.2）。
+# 1行1つ。本物に置き換えたら行を消す。空になるまで repo-check の bundled_art_is_real が赤（tools/known_red.txt）。
+ui/src/components/Mascot.svelte  # 案内役の絵（6表情）。仮の形の SVG
+ui/src/screens/G04.svelte  # 投稿先ごとの掲げ方の手順の画像（howto-image の figure は空）
+dev/src/app-tauri/icons/32x32.png  # アプリのアイコン（Windows・Linux。仮の図形）
+dev/src/app-tauri/icons/128x128.png
+dev/src/app-tauri/icons/128x128@2x.png
+dev/src/app-tauri/icons/icon.icns  # macOS
+dev/src/app-tauri/icons/icon.ico  # Windows
+dev/flatpak/icons/64.png  # Flathub
+dev/flatpak/icons/128.png
+dev/flatpak/icons/256.png
+dev/flatpak/icons/512.png
+extension/icons/16.png  # 拡張の店
+extension/icons/32.png
+extension/icons/48.png
+extension/icons/128.png

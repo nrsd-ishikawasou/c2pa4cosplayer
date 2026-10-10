@@ -42,6 +42,7 @@
     "resources": {
       "../../../assets/fonts": "assets/fonts",
       "../../../assets/models": "assets/models",
+        "../../../assets/passwords": "assets/passwords",
       "../../../assets/reference": "assets/reference",
       "../../../assets/tuf": "assets/tuf",
       "../../../assets/licenses.txt": "assets/licenses.txt"

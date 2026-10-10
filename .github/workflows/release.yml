@@ -138,6 +138,14 @@ jobs:
         env:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
 
+      # ---- ライセンスの一覧（DD-11-9、第9章 6.2）。tauri.conf.json の resources に入るのでビルドの前に作る。
+      #      AppImage の共有の部品の表記は、Linux のビルドの後に lgpl の段で足す（appimage_libs.sh の一覧）
+      - name: assets/licenses.txt
+        shell: bash
+        run: |
+          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
       - name: cargo tauri build
         shell: bash
@@ -172,16 +180,16 @@ jobs:
           tools/appimage_libs.sh "dist/$V"/*.AppImage > "dist/$V/appimage-libs.txt"
           tools/lgpl_sources.sh "dist/$V/appimage-libs.txt" "dist/$V/lgpl-sources"
           tar -C "dist/$V" -czf "dist/$V/lgpl-sources-ubuntu-22.04.tar.gz" lgpl-sources && rm -rf "dist/$V/lgpl-sources"
-      # ---- 部品表（CycloneDX。第11章 6）とライセンスの一覧（DD-11-9）
-      - name: SBOM と licenses.txt
+          # 同梱の共有の部品の表記を足した一覧（配布物の中の licenses.txt は同梱の部品を知らないので、リリースに置く方で補う）
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml --appimage-libs "dist/$V/appimage-libs.txt" -o assets/licenses.txt
+      # ---- 部品表（CycloneDX。第11章 6）
+      - name: SBOM
         shell: bash
         run: |
           V="${{ needs.version.outputs.version }}"
           ( cd dev/src && cargo cyclonedx --manifest-path app-tauri/Cargo.toml --format json --override-filename "../../dist/$V/sbom-rust-${{ matrix.name }}" )
           npm --prefix ui sbom --sbom-format cyclonedx --omit dev > "dist/$V/sbom-ui.cdx.json"
-          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o "../../dist/$V/cargo-licenses.txt" )
-          python3 tools/build_licenses.py --cargo "dist/$V/cargo-licenses.txt" --ui ui --reuse REUSE.toml \
-            $( [ "${{ matrix.name }}" = linux ] && echo "--appimage-libs dist/$V/appimage-libs.txt" ) -o "dist/$V/licenses-${{ matrix.name }}.txt"
+          cp assets/licenses.txt "dist/$V/licenses-${{ matrix.name }}.txt"
       - name: 大きさの判定（第9章 2.1。300MB 以下）
         shell: bash
         run: tools/check_dist_size.sh dist/${{ needs.version.outputs.version }}

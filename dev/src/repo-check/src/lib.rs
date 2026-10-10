@@ -141,3 +141,5 @@ mod tests;
 mod tests_reference;
 #[cfg(test)]
 mod tests_tools;
+#[cfg(test)]
+mod tests_assets;

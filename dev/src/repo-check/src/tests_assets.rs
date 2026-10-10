@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+//! 手順9：P-8 同梱の素材（残り）の試験（段1設計）。合言葉の一覧、初版の包みと TUF の root、仮の絵の一覧。
+//! 設計どおり赤（NRSD が置くまで）：`bundled_reference_and_root_exist`・`bundled_art_is_real`（tools/known_red.txt）。
+
+use crate::{read, repo_root, reuse_toml, sha256_hex};
+
+/// 第8章 5.2 の1：よく使われる合言葉の一覧は10万件、同梱、出典は素材の目録。
+#[test]
+fn passphrase_list_has_100000_entries_and_is_in_the_inventory() {
+    let p = repo_root().join("assets/passwords/common.txt");
+    let text = std::fs::read_to_string(&p).expect("assets/passwords/common.txt");
+    let n = text.lines().filter(|l| !l.trim().is_empty()).count();
+    assert_eq!(n, 100_000, "10万件");
+    assert!(text.lines().any(|l| l == "password"), "よく使われる物が入っている");
+    let reuse = reuse_toml();
+    let a = reuse
+        .annotations
+        .iter()
+        .find(|a| a.path.all().contains(&"assets/passwords/common.txt"))
+        .expect("REUSE.toml の注記");
+    assert_eq!(a.kind.as_deref(), Some("passwords"));
+    assert_eq!(a.sha256.as_deref(), Some(sha256_hex(&p).as_str()));
+    assert_eq!(a.size, Some(std::fs::metadata(&p).unwrap().len()));
+    // tauri の resources に入る（core-backup が assets_dir/passwords/common.txt を読む）
+    let conf = read("dev/src/app-tauri/tauri.conf.json");
+    assert!(conf.contains("\"../../../assets/passwords\": \"assets/passwords\""));
+}
+
+/// 第8章 3.4「同梱の包み」・第9章 4.3「root.json を内に持つ」：初版の包みと TUF の root は NRSD が運営者ツールで作る（赤のまま＝穴）。
+#[test]
+fn bundled_reference_and_root_exist() {
+    let root = repo_root();
+    assert!(root.join("assets/tuf/root.json").is_file(), "assets/tuf/root.json が無い（nrsd-operator tuf-init。NRSD）");
+    assert!(root.join("assets/reference/index.json").is_file(), "assets/reference/index.json が無い（nrsd-operator build の初版。NRSD）");
+}
+
+/// 仮の絵（assets/placeholders.txt）が無くなるまで赤（第10章 DD-10-1・DD-10-2 の本物の絵は NRSD）。
+#[test]
+fn bundled_art_is_real() {
+    let text = read("assets/placeholders.txt");
+    let rows: Vec<&str> = text
+        .lines()
+        .map(|l| l.split('#').next().unwrap().trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    for r in &rows {
+        assert!(repo_root().join(r).exists(), "{r} は一覧にあるが無い");
+    }
+    assert!(rows.is_empty(), "仮の絵が {} 件残っている：{rows:?}", rows.len());
+}

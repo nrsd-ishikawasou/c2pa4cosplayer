@@ -54,6 +54,19 @@ nrsd-version = "rembg release v0.0.0 (fetched 2026-10-03; U-2-Net u2netp convert
 nrsd-sha256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
 nrsd-size = 4574861
 
+# よく使われる合言葉の一覧（第8章 5.2 の1。10万件。SecLists の Pwdb_top-100000。P-8）
+[[annotations]]
+path = "assets/passwords/common.txt"
+SPDX-FileCopyrightText = "Copyright (c) 2018 Daniel Miessler"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "passwords"
+nrsd-name = "SecLists/Passwords/Common-Credentials/Pwdb_top-100000.txt"
+nrsd-source = "https://raw.githubusercontent.com/danielmiessler/SecLists/master/Passwords/Common-Credentials/Pwdb_top-100000.txt"
+nrsd-version = "SecLists master 27c08068f849227f2fc1c8f7f00afae365957b96 (fetched 2026-10-10)"
+nrsd-sha256 = "07f876a616f08fb2cc5c3e0ce04e4a6d1123380580472b0997baebc4e8226977"
+nrsd-size = 828498
+nrsd-use = "core-backup passphrase.rs（同梱の一覧にある合言葉は受け付けない）"
+
 [[annotations]]
 path = "assets/runtime/x86_64-unknown-linux-gnu/libonnxruntime.so.1.22.0"
 SPDX-FileCopyrightText = "Copyright (c) Microsoft Corporation"

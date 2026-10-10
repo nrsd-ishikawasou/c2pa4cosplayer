@@ -9,3 +9,6 @@ repo-check::tests::readme_links_and_images_exist  # 入れ方の画像 docs/<lan
 repo-check::tests_reference::no_unfilled_markers_in_reference_sources  # 規約の【未記入】（住所・代表者・電子メール・受信の事業者）
 repo-check::tests_reference::texts_and_templates_are_reviewed  # 文言・ひな形・規約の reviewed_by / reviewed_at（専門家の確認）
 refbuild::tests::security_txt_contact_is_filled_and_openpgp_key_exists  # security.txt の Contact と OpenPGP の鍵
+
+repo-check::tests_assets::bundled_reference_and_root_exist  # 初版の包みと TUF の root（運営者ツールと NRSD の鍵）
+repo-check::tests_assets::bundled_art_is_real  # 案内役の絵・手順の画像・アイコン（assets/placeholders.txt）
