@@ -460,3 +460,72 @@ pub mod crash {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// 第11章 4.2 の［要実測］：中心が組む定型の文（`core.*`）を Rust（formatjs_icu_messageformat）で組み、
+/// JavaScript（intl-messageformat。ui/scripts/i18n-crosscheck.mjs）と同じ出力であることを CI で比べる（tools/i18n_crosscheck.py）。
+/// `NRSD_I18N_OUT` が有ればそこに JSON（言語 → 鍵 → 文）を書く。引数の規則は両側で同じ：`{名前}` の名前が n・count・total・days・remaining・matched・items なら 3、他は x。
+pub mod i18n_crosscheck {
+    use super::*;
+    use crate::text::{init, text, Lang};
+    use std::path::Path;
+
+    fn sample_args(msg: &str) -> BTreeMap<String, String> {
+        let mut m = BTreeMap::new();
+        let mut rest = msg;
+        while let Some(i) = rest.find('{') {
+            let after = &rest[i + 1..];
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !name.is_empty() {
+                let v = if [
+                    "n",
+                    "count",
+                    "total",
+                    "days",
+                    "remaining",
+                    "matched",
+                    "items",
+                ]
+                .contains(&name.as_str())
+                {
+                    "3"
+                } else {
+                    "x"
+                };
+                m.insert(name, v.to_string());
+            }
+            rest = after;
+        }
+        m
+    }
+
+    #[test]
+    fn i18n_crosscheck_dump() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n");
+        init(&dir);
+        let mut out = serde_json::Map::new();
+        for lang in [Lang::Ja, Lang::ZhHans, Lang::En] {
+            let raw: BTreeMap<String, serde_json::Value> = serde_json::from_str(
+                &std::fs::read_to_string(dir.join(format!("{}.json", lang.file_stem()))).unwrap(),
+            )
+            .unwrap();
+            let mut per = serde_json::Map::new();
+            for (k, v) in &raw {
+                if !k.starts_with("core.") {
+                    continue;
+                }
+                let msg = v.as_str().unwrap();
+                let rendered = text(k, &sample_args(msg), lang);
+                assert_ne!(rendered, *k, "{} {k}: 鍵がそのまま返った", lang.tag());
+                per.insert(k.clone(), serde_json::Value::String(rendered));
+            }
+            assert!(per.len() >= 20, "core.* の鍵が少ない");
+            out.insert(lang.file_stem().to_string(), serde_json::Value::Object(per));
+        }
+        if let Some(p) = std::env::var_os("NRSD_I18N_OUT") {
+            std::fs::write(&p, serde_json::to_string_pretty(&out).unwrap()).unwrap();
+        }
+    }
+}

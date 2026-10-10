@@ -1,0 +1,262 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# 変更のたび（第11章 8.1）。job の名前は表の段。最後の `check` が ruleset の required status check（tools/github_settings.sh）。
+# 第三者の Actions はコミットの番号で固定（GitHub「Security hardening for GitHub Actions」）。
+name: ci
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  fmt:
+    name: fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master (toolchain from dev/src/rust-toolchain.toml)
+        with:
+          toolchain: 1.98.1
+          components: rustfmt
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: cargo fmt --manifest-path dev/src/Cargo.toml --all -- --check
+      - run: npm --prefix ui ci && npm --prefix ui exec -- prettier --check .
+      - run: npm --prefix extension ci && npm --prefix extension exec -- prettier --check .
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+          components: clippy
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: cargo clippy --manifest-path dev/src/Cargo.toml --workspace --all-targets -- -D warnings
+      - run: npm --prefix ui ci && npm --prefix ui run lint && npm --prefix ui run check
+      - run: npm --prefix extension ci && npm --prefix extension exec -- eslint .
+
+  deps:
+    name: deps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: EmbarkStudios/cargo-deny-action@b66acf5e9fe20f8aba065be86778a8a4c846f902 # v2
+        with:
+          manifest-path: dev/src/Cargo.toml
+          command: check
+          arguments: --config deny.toml
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: npm --prefix ui ci && npm --prefix ui audit --omit dev
+      - run: npm --prefix extension ci && npm --prefix extension audit --omit dev
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml
+      - run: tools/fetch_onnxruntime.sh
+      - run: npm --prefix ui ci && npm --prefix extension ci
+      # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。
+      - run: |
+          set -o pipefail
+          cargo test --manifest-path dev/src/Cargo.toml --workspace --no-fail-fast 2>&1 | tee test.log || true
+          python3 tools/known_red.py test.log
+      - run: npm --prefix ui test
+      - run: npm --prefix extension test
+      - run: python3 -m unittest discover -s tools/tests -v
+
+  site:
+    name: site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      # 入れてある site/ が源から同じに作れること（第8章 3.3）
+      - run: cargo run --manifest-path dev/src/Cargo.toml -p refbuild -- check
+
+  i18n:
+    name: i18n
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python3 tools/xliff.py roundtrip
+      - run: python3 tools/plain_language.py
+      - run: npm --prefix ui ci
+      # Rust（formatjs_icu_messageformat）と JavaScript（intl-messageformat）が同じ文を組む（第11章 4.2）
+      - run: python3 tools/i18n_crosscheck.py
+
+  pdf:
+    name: pdf
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - run: mkdir -p pdf-out && NRSD_PDF_OUT=$PWD/pdf-out cargo test --manifest-path dev/src/Cargo.toml -p core-render pdf_
+      - run: tools/verapdf_check.sh pdf-out
+
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu:22.04' || null }}
+    steps:
+      - name: Tauri の前提（Ubuntu 22.04）
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: |
+            dev/src
+            dev/src/app-tauri
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: cargo install tauri-cli --version '^2' --locked
+      - run: npm --prefix ui ci
+      - run: tools/fetch_onnxruntime.sh
+        shell: bash
+      # 配布物は作らない（--no-bundle）。配布物はリリースの時だけ（release.yml）
+      - run: cargo tauri build --no-bundle
+        working-directory: dev/src/app-tauri
+
+  reproducible:
+    name: reproducible (linux, run ${{ matrix.run }})
+    strategy:
+      matrix:
+        run: [1, 2]
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: cargo install tauri-cli --version '^2' --locked
+      - run: npm --prefix ui ci
+      - run: tools/fetch_onnxruntime.sh
+      # README の第三者の手順と同じ（第9章 3.2）：SOURCE_DATE_EPOCH はコミットの日時、経路は /src に揃える
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=--remap-path-prefix=$GITHUB_WORKSPACE=/src" >> "$GITHUB_ENV"
+      - run: cargo tauri build --no-bundle
+        working-directory: dev/src/app-tauri
+      - run: sha256sum dev/src/app-tauri/target/release/c2pa4cosplayer > sha256-${{ matrix.run }}.txt && cat sha256-${{ matrix.run }}.txt
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: reproducible-${{ matrix.run }}
+          path: sha256-${{ matrix.run }}.txt
+
+  reproducible-compare:
+    name: reproducible compare
+    needs: reproducible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          pattern: reproducible-*
+          merge-multiple: true
+      - run: |
+          cat sha256-1.txt sha256-2.txt
+          cmp <(cut -d' ' -f1 sha256-1.txt) <(cut -d' ' -f1 sha256-2.txt) && echo reproducible
+
+  check:
+    name: check
+    if: always()
+    needs: [fmt, lint, deps, test, site, i18n, pdf, build, reproducible-compare]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 全部の job が通ったか
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if echo '${{ toJSON(needs) }}' | grep -Eq '"result": *"(failure|cancelled)"'; then exit 1; fi

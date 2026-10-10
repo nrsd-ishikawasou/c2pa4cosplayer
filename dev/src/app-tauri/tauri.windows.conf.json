@@ -5,7 +5,7 @@
       "../../../assets/runtime/x86_64-pc-windows-msvc": "assets/runtime/x86_64-pc-windows-msvc"
     },
     "windows": {
-      "signCommand": "artifact-signing-cli -e https://jpe.codesigning.azure.net -a NRSD_ARTIFACT_SIGNING_ACCOUNT -c NRSD_CERTIFICATE_PROFILE -d c2pa4cosplayer %1"
+      "signCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ..\\..\\..\\tools\\sign_windows.ps1 %1"
     }
   }
 }

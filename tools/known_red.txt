@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 設計どおり赤い試験（NRSD が置く物が無い間）。1行 = <crate>::<test> # 理由。tools/known_red.py が CI の cargo test の記録と照らす。
+# 消すのは、その物が置かれて試験が通った時（known_red.py が「now green」と知らせる）。
+repo-check::tests::no_unfilled_markers_in_readme_and_security  # README・SECURITY.md の【未記入】（電子メールアドレス、Developer ID のチーム名）
+repo-check::tests::readme_links_and_images_exist  # 入れ方の画像 docs/<lang>/install/
+repo-check::tests_reference::no_unfilled_markers_in_reference_sources  # 規約の【未記入】（住所・代表者・電子メール・受信の事業者）
+repo-check::tests_reference::texts_and_templates_are_reviewed  # 文言・ひな形・規約の reviewed_by / reviewed_at（専門家の確認）
+refbuild::tests::security_txt_contact_is_filled_and_openpgp_key_exists  # security.txt の Contact と OpenPGP の鍵

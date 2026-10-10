@@ -91,7 +91,7 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {/if}
   </div>
-  <aside class="right card">
+  <section class="right card" aria-label={t('g10.right_label')}>
     <h2>{t('g10.countries')}</h2>
     <p class="note">{t('g10.countries_help')}</p>
     {#if options}
@@ -116,7 +116,7 @@ SPDX-License-Identifier: Apache-2.0
     {:else}
       <p class="note">{t('g10.no_country')}</p>
     {/if}
-  </aside>
+  </section>
   <footer class="bottom row">
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     <div class="grow"></div>

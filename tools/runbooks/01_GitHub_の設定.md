@@ -26,3 +26,10 @@ SPDX-License-Identifier: Apache-2.0
 - `gh api /repos/<owner/repo>/rulesets` で2つの規則が `active`。
 - `gh api /repos/<owner/repo>/private-vulnerability-reporting` と `/immutable-releases` が有効。
 - Security タブに「Report a vulnerability」が出る（実機で見る。P-11 の未確認）。
+
+## CI の環境（P-10。第11章 8.3）
+
+- environment `release`（`v*` のタグのリリースの CI だけが使う）：secret `AZURE_CLIENT_ID`・`AZURE_TENANT_ID`・`AZURE_SUBSCRIPTION_ID`（Artifact Signing の OIDC。Azure 側で GitHub の federated credential を `repo:<owner/repo>:environment:release` に限る）、`NRSD_ARTIFACT_SIGNING_ACCOUNT`・`NRSD_CERTIFICATE_PROFILE`、`APPLE_CERTIFICATE_P12`（base64）・`APPLE_CERTIFICATE_PASSWORD`・`APPLE_SIGNING_IDENTITY`・`APPLE_TEAM_ID`・`APPLE_API_ISSUER`・`APPLE_API_KEY`・`APPLE_API_KEY_BASE64`。deployment branches は tags `v*` だけ。
+- environment `tuf-online`（pages.yml の `tuf` job）：`NRSD_ONLINE_KEY_PASSWORD`、`OSS_BUCKET`・`OSS_ENDPOINT`・`OSS_TUF_ACCESS_KEY_ID`・`OSS_TUF_ACCESS_KEY_SECRET`（`tuf/` の接頭辞にだけ書ける鍵。03）。
+- environment `github-pages`：Pages の source を「GitHub Actions」にし、custom domain `c2pa4cosplayer.nrsd.jp`（DNS の CNAME。第8章 3.1）。
+- 更新の電子署名の鍵・参照情報の電子署名の鍵・TUF の root・targets の鍵・ミラーの配布物の鍵は CI に置かない（DD-11-13）。

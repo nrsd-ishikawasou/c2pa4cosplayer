@@ -25,6 +25,14 @@ impl Lang {
             Lang::En => "en",
         }
     }
+    /// 文言ファイルの名前（`i18n/<stem>.json`。画面と同じ `ja`・`zh`・`en`。P-10 で `tag()` と分けた：中国語の tag は `zh-Hans` だがファイルは `zh.json`）。
+    pub fn file_stem(self) -> &'static str {
+        match self {
+            Lang::Ja => "ja",
+            Lang::ZhHans => "zh",
+            Lang::En => "en",
+        }
+    }
 }
 
 type Messages = HashMap<Lang, HashMap<String, String>>;
@@ -38,7 +46,7 @@ fn store() -> &'static RwLock<Messages> {
 pub fn init(messages_dir: &Path) {
     let mut all = HashMap::new();
     for lang in [Lang::Ja, Lang::ZhHans, Lang::En] {
-        let p = messages_dir.join(format!("{}.json", lang.tag()));
+        let p = messages_dir.join(format!("{}.json", lang.file_stem()));
         let map: HashMap<String, String> = match std::fs::read_to_string(&p) {
             Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
                 tracing::warn!(file = %p.display(), error = %e, "message file");

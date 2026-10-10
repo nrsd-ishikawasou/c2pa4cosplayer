@@ -790,6 +790,14 @@ fn report(kind: DocKind, archival: Archival, lang: Lang, embedded: Vec<Embedded>
     }
 }
 
+/// CI の veraPDF（第1章 10.11、第11章 8.1。tools/verapdf_check.sh）のために、`NRSD_PDF_OUT` が有れば PDF をそこへ書く。
+fn pdf_out(name: &str, bytes: &[u8]) {
+    if let Some(dir) = std::env::var_os("NRSD_PDF_OUT") {
+        let p = std::path::Path::new(&dir).join(name);
+        std::fs::write(&p, bytes).unwrap();
+    }
+}
+
 #[test]
 fn pdf_a3u_ua_validates_with_embedded_file() {
     let e = Embedded {
@@ -806,6 +814,7 @@ fn pdf_a3u_ua_validates_with_embedded_file() {
         )
         .unwrap();
     assert!(bytes.starts_with(b"%PDF-"));
+    pdf_out("case-report-a3u-ja.pdf", &bytes);
     assert!(bytes.len() > 10_000, "フォントを埋め込む");
     let s = String::from_utf8_lossy(&bytes);
     assert!(
@@ -814,18 +823,20 @@ fn pdf_a3u_ua_validates_with_embedded_file() {
     );
     assert!(s.contains("pdfaid:part"), "PDF/A の XMP");
     // 英語・中国語も
-    Krilla
+    let en = Krilla
         .pdf_a(
             fonts(),
             &report(DocKind::EmergencyKit, Archival::A2u, Lang::En, vec![]),
         )
         .unwrap();
-    Krilla
+    pdf_out("emergency-kit-a2u-en.pdf", &en);
+    let zh = Krilla
         .pdf_a(
             fonts(),
             &report(DocKind::EmergencyKit, Archival::A2u, Lang::ZhHans, vec![]),
         )
         .unwrap();
+    pdf_out("emergency-kit-a2u-zh.pdf", &zh);
 }
 
 #[test]

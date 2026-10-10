@@ -74,7 +74,9 @@ class TauriBundle(unittest.TestCase):
         self.assertEqual(m["minimumSystemVersion"], "13.3", "第11章 3.1")
         self.assertIs(m["hardenedRuntime"], True)
         w = conf("tauri.windows.conf.json")["bundle"]["windows"]
-        self.assertTrue(w["signCommand"].startswith("artifact-signing-cli -e https://jpe.codesigning.azure.net"))
+        # SignTool ＋ Artifact Signing の dlib（tools/sign_windows.ps1。P-10 で直した。endpoint は release.yml の metadata.json）
+        self.assertTrue(w["signCommand"].startswith("powershell -NoProfile -ExecutionPolicy Bypass -File"))
+        self.assertTrue(w["signCommand"].endswith("tools\\sign_windows.ps1 %1"))
         self.assertTrue(w["signCommand"].endswith(" %1"))
 
     def test_preview_config(self):

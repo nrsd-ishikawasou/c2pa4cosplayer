@@ -155,7 +155,7 @@ SPDX-License-Identifier: Apache-2.0
       </VirtualList>
     {/if}
   </div>
-  <aside class="detail card">
+  <section class="detail card" aria-label={t('g12.detail_label')}>
     {#if detail}
       {@const d = detail.data}
       <h2 lang="en">{d.id.display}</h2>
@@ -208,7 +208,7 @@ SPDX-License-Identifier: Apache-2.0
     {:else}
       <p class="note">{t('g12.select')}</p>
     {/if}
-  </aside>
+  </section>
 </section>
 
 <style>

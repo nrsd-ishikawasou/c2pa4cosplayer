@@ -244,9 +244,10 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 
 |Place|Content|
 |---|---|
-|`crates/`|Rust components (7.1)|
-|`apps/client/`|The Users' app (Tauri)|
-|`apps/operator/`|Operator tool (Tauri; Chapter 1, 19 “Operator Tool”)|
+|`dev/src/`|The Rust workspace (the components of 7.1; `dev/src/` rather than `crates/` by the 2026-10-02 decision on where the code lives; the table was aligned with reality on 2026-10-10)|
+|`dev/src/app-tauri/`|The shell of the Users' app (Tauri; the core logic is `dev/src/app-client`)|
+|`dev/src/app-operator-tauri/`|The shell of the operator tool (Tauri; Chapter 1, 19 “Operator Tool”; the CLI and logic are `dev/src/app-operator`)|
+|`.github/workflows/`, `deny.toml`, `.github/dependabot.yml`, `CHANGELOG.md`|CI (8), cargo-deny (5.1–5.3), dependency-update notices (5.4), the change log (Chapter 9, 6.4)|
 |`ui/`|Screens (Svelte)|
 |`i18n/`|Text files (Japanese, Chinese, English)|
 |`assets/fonts/`|Bundled fonts and license documents|

@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# OpenSSF Scorecard（第11章 8.1「リポジトリの健全性」）：週1回と main への push。結果を公開し、点数と項目を公開ページの源に写す
+# 引き込みの要求を出す（第8章 3.3 の security の頁。main は ruleset で直接の push を禁じる）。
+name: scorecard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    name: scorecard
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@99c09fe975337306107572b4fdf4db224cf8e2f2 # v2.4.3
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+      - uses: github/codeql-action/upload-sarif@f3c49fd1ef3281abc41069b3dd22807a60c963f6 # v4
+        with:
+          sarif_file: results.sarif
+
+  publish:
+    name: publish to site
+    needs: scorecard
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      # 公開された結果を API から取る（頁から api.securityscorecards.dev は読まない）
+      - run: python3 tools/scorecard_fetch.py --repo "$GITHUB_REPOSITORY" -o site/src/scorecard.json
+      - run: cargo run --manifest-path dev/src/Cargo.toml -p refbuild -- build
+      - uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          branch: bot/scorecard
+          title: 'site: Scorecard の結果を更新'
+          commit-message: 'site: Scorecard の結果を更新（tools/scorecard_fetch.py）'
+          body: 'OpenSSF Scorecard の最新の結果を `site/src/scorecard.json` に写し、`refbuild build` で頁を作り直した（第8章 3.3）。'
+          add-paths: |
+            site/src/scorecard.json
+            site/**
+          delete-branch: true

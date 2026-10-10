@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# 公開ページ（第8章 3.3）と TUF の snapshot・timestamp の署名し直し（第9章 4.3、第8章 3.6、第11章 8.3）。
+# main への push、3日ごと（timestamp の期限 7 日の半分）、手動。入れてある site/ をそのまま置く（源との一致は ci.yml の site job）。
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**']
+  schedule:
+    - cron: '17 3 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  tuf:
+    name: tuf-online
+    runs-on: ubuntu-latest
+    environment: tuf-online
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      # root.json が無い間（初回の tuf-init の前）は署名し直す物が無い
+      - id: has_root
+        run: test -f site/tuf/root.json && echo "yes=true" >> "$GITHUB_OUTPUT" || echo "yes=false" >> "$GITHUB_OUTPUT"
+      - if: steps.has_root.outputs.yes == 'true'
+        run: cargo install --path dev/src/app-operator --locked
+      - if: steps.has_root.outputs.yes == 'true'
+        name: ossutil（ミラーの tuf/ にだけ書ける鍵。tools/runbooks/03）
+        run: |
+          curl -fsSL https://gosspublic.alicdn.com/ossutil/install.sh | bash
+          ossutil config -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
+        env:
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_TUF_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_TUF_ACCESS_KEY_SECRET }}
+      - if: steps.has_root.outputs.yes == 'true'
+        run: tools/tuf_online.sh "$GITHUB_WORKSPACE"
+        env:
+          NRSD_ONLINE_KEY_PASSWORD: ${{ secrets.NRSD_ONLINE_KEY_PASSWORD }}
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
+
+  deploy:
+    name: deploy
+    needs: tuf
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

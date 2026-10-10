@@ -12,6 +12,8 @@ export default defineConfig({
   server: { port: 1420, strictPort: true, fs: { allow: ['..'] } },
   build: { target: ['es2022', 'chrome105', 'safari16'], sourcemap: false },
   resolve: {
+    // vitest（jsdom）で Svelte の browser の組み立てを使う（server の組み立てでは mount が無い）
+    conditions: process.env.VITEST ? ['browser'] : undefined,
     alias: {
       $lib: '/src/lib',
       $components: '/src/components',

@@ -24,3 +24,23 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 - `fetch_onnxruntime.sh`：開発の機械に ONNX ランタイムを置く（第11章 DD-11-14）。
 - `refbuild/`：公開ページの生成（P-6。第8章 3.3）。`cargo run -p refbuild -- build` で `site/src/`・`reference/src/`・`dev/schemas/` から `site/` を作り、`-- check` で入れてある `site/` と一致するかを見る（CI）。`site/reference/`・`site/tuf/`・`site/update/` は `nrsd-operator` の物で触らない。試験は `cargo test -p refbuild`（Node 22 が要る。`site/src/verify/verify.test.mjs` も回す）。
 - 試験：`python3 -m unittest discover -s tools/tests`（repo-check の `cargo test` からも回る）。
+
+## CI が呼ぶ道具（P-10。`.github/workflows/`）
+
+| 道具 | 役目 | 呼ぶ workflow |
+|---|---|---|
+| `known_red.py`・`known_red.txt` | 設計どおり赤い試験（NRSD が置く物が無い間）だけを許す | ci（test） |
+| `xliff.py` | 文言の XLIFF 2.1 への書き出しと戻し、往復の確かめ（第10章 5） | ci（i18n） |
+| `plain_language.py` | 文言の平易さ（1文60字、専門の語の用語集、略語。第10章 2.7） | ci（i18n） |
+| `i18n_crosscheck.py` | Rust と JavaScript の ICU MessageFormat の出力の一致（第11章 4.2） | ci（i18n） |
+| `verapdf_check.sh` | core-render が書いた PDF を veraPDF（Docker）で PDF/A・PDF/UA（第1章 10.11） | ci（pdf） |
+| `reproducible_compare.sh` | 2つの成果物の署名を外して SHA-256 を比べる（第9章 3.2） | ci（reproducible）、手元 |
+| `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4） | release |
+| `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |
+| `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release |
+| `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | release |
+| `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2） | release |
+| `scorecard_fetch.py` | OpenSSF Scorecard の結果を `site/src/scorecard.json` に（第8章 3.3） | scorecard |
+| `tuf_online.sh` | snapshot・timestamp の署名し直しとミラー（04） | pages（environment `tuf-online`） |
+
+- workflow の形の試験：`tools/tests/test_ci.py`（Actions のコミットの番号での固定、permissions、environment、集めの job `check`）。

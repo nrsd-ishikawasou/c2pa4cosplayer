@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# cargo-deny（第11章 5.1〜5.3、DD-11-11）。CI の `deps` job が `cargo deny --manifest-path dev/src/Cargo.toml check` で回す。
+# allow は第11章 5.1 の表そのまま（dev/about.toml の accepted と同じ。tools/tests/test_ci.py が一致を見る）。
+
+[graph]
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = false
+
+[advisories]
+# 脆弱性は全部止める（第11章 5.3：CVSS 7 以上はリリースを止め、低い物は次の定期の更新で直す。
+# 低い物を一時に通す時は ignore に理由と期限を書く）。
+version = 2
+ignore = []
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "IJG",
+    "OFL-1.1",
+]
+# MPL-2.0 はファイル単位の公開の義務を確かめて個別に許可する（第11章 5.1）。今は無い。
+exceptions = []
+confidence-threshold = 0.8
+
+[[licenses.clarify]]
+crate = "ring"
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

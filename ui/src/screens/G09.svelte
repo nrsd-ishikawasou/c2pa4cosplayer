@@ -102,7 +102,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g09-title" class="layout">
   <h1 id="g09-title" class="visually-hidden">{t('g09.title')}</h1>
-  <aside class="left card">
+  <section class="left card" aria-label={t('g09.left_label')}>
     {#if session}
       <p>
         <strong>{session.name}</strong>
@@ -143,7 +143,7 @@ SPDX-License-Identifier: Apache-2.0
           ? t('g25.saved_at', { time: store.saveState.saved_at })
           : t('notice.save_failed.text')}
       </p>{/if}
-  </aside>
+  </section>
   <div class="center" data-work>
     <VirtualList items={shown} rowHeight={150} columns={4} height={560} ariaLabel={t('g09.grid')}>
       {#snippet row(r, _i)}
@@ -161,7 +161,7 @@ SPDX-License-Identifier: Apache-2.0
     </VirtualList>
     {#if needsFix}<p class="note">{t('g09.needs_fix_note', { n: needsFix })}</p>{/if}
   </div>
-  <aside class="right card">
+  <section class="right card" aria-label={t('g09.right_label')}>
     {#if target}
       <PreviewPane {target} />
     {:else}
@@ -208,7 +208,7 @@ SPDX-License-Identifier: Apache-2.0
       <Button onclick={() => bulk({ kind: 'clear_overrides' })}>{t('g09.clear_overrides')}</Button>
     </div>
     {#if layerVisible}<span class="note">{layerVisible.layer}</span>{/if}
-  </aside>
+  </section>
   <footer class="bottom row">
     <Button onclick={() => (askAuto = true)}>{t('g09.auto_all')}</Button>
     <div class="grow"></div>

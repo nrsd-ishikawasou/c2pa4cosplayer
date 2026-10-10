@@ -44,7 +44,7 @@ SPDX-License-Identifier: Apache-2.0
 - 再現可能ビルド：配布物は `SOURCE_DATE_EPOCH` を版のコミットの日時に固定して作り、CI は2つの環境で作って署名を外した中身の SHA-256 が一致しなければリリースを止めます。第三者が同じ配布物を作って照らす手順：
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
-  3. `cd ui && npm ci && npm run build && cd ../dev/src/app-tauri && cargo tauri build`（Rust と Node の版、OS はリリースの CI の定義 `.github/workflows/` と同じにします）
+  3. `cargo install tauri-cli --version "^2" --locked && cargo install cargo-auditable --locked`、`npm --prefix ui ci`、`cd dev/src/app-tauri && cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh`（Rust と Node の版、OS（Linux は Ubuntu 22.04 の容器）はリリースの CI の定義 `.github/workflows/release.yml` と同じにします。`RUSTFLAGS` の `--remap-path-prefix` はリポジトリの場所を `/src` に揃えます）
   4. 公式の配布物の署名を外し（Windows は `signtool remove /s`、macOS は `codesign --remove-signature`、Linux の AppImage は署名なし）、作った物と SHA-256 を照らします。
 
 ### 5. 照合の手順（この写真の署名者は誰か）
@@ -107,7 +107,7 @@ SPDX-License-Identifier: Apache-2.0
 - 可复现构建：安装包以固定为版本提交时间的 `SOURCE_DATE_EPOCH` 构建；CI 在两个环境各构建一次，若去除签名后的内容 SHA-256 不一致则停止发布。第三方自行构建并比对的步骤：
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版本>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
-  3. `cd ui && npm ci && npm run build && cd ../dev/src/app-tauri && cargo tauri build`（Rust 与 Node 的版本、操作系统与发布 CI 的定义 `.github/workflows/` 保持一致）
+  3. `cargo install tauri-cli --version "^2" --locked && cargo install cargo-auditable --locked`、`npm --prefix ui ci`、`cd dev/src/app-tauri && cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh`（Rust 与 Node 的版本、操作系统（Linux 为 Ubuntu 22.04 容器）与发布 CI 的定义 `.github/workflows/release.yml` 保持一致。`RUSTFLAGS` 的 `--remap-path-prefix` 把仓库位置统一为 `/src`）
   4. 去除官方安装包的签名（Windows 用 `signtool remove /s`，macOS 用 `codesign --remove-signature`，Linux 的 AppImage 无签名），与自行构建的结果比对 SHA-256。
 
 ### 5. 比对步骤（这张照片的签名者是谁）
@@ -170,7 +170,7 @@ The official sources are three: the GitHub Releases, the NRSD mirror listed here
 - Reproducible builds: packages are built with `SOURCE_DATE_EPOCH` fixed to the commit time of the version; CI builds twice in separate environments and stops the release if the SHA-256 of the unsigned contents differ. To rebuild and compare yourself:
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<version>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)` and `export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
-  3. `cd ui && npm ci && npm run build && cd ../dev/src/app-tauri && cargo tauri build` (use the same Rust and Node versions and OS as the release CI definition in `.github/workflows/`)
+  3. `cargo install tauri-cli --version "^2" --locked && cargo install cargo-auditable --locked`, `npm --prefix ui ci`, `cd dev/src/app-tauri && cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh` (use the same Rust and Node versions and OS as the release CI definition in `.github/workflows/release.yml`; Linux builds in an Ubuntu 22.04 container; `--remap-path-prefix` in `RUSTFLAGS` maps the repository path to `/src`)
   4. Remove the signature from the official package (`signtool remove /s` on Windows, `codesign --remove-signature` on macOS; the Linux AppImage is unsigned) and compare its SHA-256 with yours.
 
 ### 5. How to check who signed a photo

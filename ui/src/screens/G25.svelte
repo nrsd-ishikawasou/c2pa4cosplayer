@@ -213,7 +213,7 @@ SPDX-License-Identifier: Apache-2.0
       >{t('g25.history')}</Button
     >
   </header>
-  <aside class="left">
+  <section class="left" aria-label={t('g25.left_label')}>
     {#if mode === 'template'}
       <h2>{t('g25.templates')}</h2>
       <ul class="tpl">
@@ -262,13 +262,13 @@ SPDX-License-Identifier: Apache-2.0
         onop={apply}
       />
     {/if}
-  </aside>
+  </section>
   <div class="center">
     {#if target}
       <Canvas bind:this={canvas} {target} {template} bind:selected onchange={apply} onaction={action} />
     {/if}
   </div>
-  <aside class="right">
+  <section class="right" aria-label={t('g25.right_label')}>
     {#if showHistory}
       <h2>{t('g25.history')}</h2>
       <ol class="history">
@@ -305,7 +305,7 @@ SPDX-License-Identifier: Apache-2.0
         {t('g25.delivery_too')}</label
       >
     {/if}
-  </aside>
+  </section>
   <footer class="bottom row">
     {#if failure}<ErrorView number={failure} />{/if}
     <div class="grow"></div>
