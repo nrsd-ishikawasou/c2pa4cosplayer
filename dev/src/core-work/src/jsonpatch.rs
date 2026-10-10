@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! RFC 6902 の差分（第4章 10.3）。自前の最小の実装（段2設計 jsonpatch）。
 
 use serde::{Deserialize, Serialize};

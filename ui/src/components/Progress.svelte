@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 進みの表示（第10章 2.6）：何枚目か、残りの見込み、取り消し。
   import { t } from '$lib/t.svelte';

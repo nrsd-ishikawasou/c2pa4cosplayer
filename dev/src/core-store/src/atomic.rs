@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-021：保存（第1章 10.2）。本体は core-common の `atomic::replace_file`（段1設計 2）。
 
 use std::path::{Path, PathBuf};

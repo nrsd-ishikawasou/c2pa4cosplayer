@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-rights：許可範囲、同封文書、権利の記載、告知の文例（第5章、第3章 3.3・3.6、第2章 2.2）。
 //! 外側はページ core-rights.md、決めは claude_plan/loop/core-rights/段1設計.md。
 

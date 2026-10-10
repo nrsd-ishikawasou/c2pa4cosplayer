@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 画面を出した後の裏（第1章 7 の裏の順、S-01b。段1設計 4）。待ち行列は core-net の `Scheduler`（B-044）。
 
 use std::sync::Arc;

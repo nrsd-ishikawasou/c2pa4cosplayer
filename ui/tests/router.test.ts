@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 画面の収め方の表（ui.md）× 8状態、遷移（第10章 3.2）。
 import { describe, expect, it } from 'vitest';
 import { OPENABLE, READ_ONLY_STATES, Router, SCREENS, canOpen, firstScreen } from '../src/lib/router.svelte';

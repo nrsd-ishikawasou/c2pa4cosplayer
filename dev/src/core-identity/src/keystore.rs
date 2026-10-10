@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-086・B-090・B-091：鍵保管（第2章 7.1・7.5・7.6）。実体は OS の鍵保管・合言葉のファイル・記憶（試験）。
 
 use std::collections::BTreeMap;

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9・10：第7章 2・3・5・6.3、第12章 3.2 の確かめ。参照情報は手元の行で作る。
 
 use std::collections::BTreeMap;

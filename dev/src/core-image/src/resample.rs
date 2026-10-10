@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-063：縮小（第4章 14.3）。fast_image_resize の Lanczos3。透過は掛けてから縮めて戻す（既定）。
 
 use fast_image_resize::images::Image as FrImage;

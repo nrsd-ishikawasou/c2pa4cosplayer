@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 作品データの行（`nrsd.work/1`。第3章 7.2。段1設計 1）とマニフェストの `jp.nrsd.rights`（第3章 3.1）。
 
 use core_common::ids::WorkId;

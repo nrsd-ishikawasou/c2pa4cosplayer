@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-030：フォルダーの使用中の印 `lock`（第1章 10.2。OS のファイルの鍵。Rust 標準の `File::try_lock`）。
 
 use std::fs::File;

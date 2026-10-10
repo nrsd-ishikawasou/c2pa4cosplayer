@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-10 書き出し：許可範囲（第10章 3.3・3.5、第5章 2・3・5）。P1・P2、A1〜A3、常に含む条件、同封文書の国とプレビュー。
   import { onMount } from 'svelte';

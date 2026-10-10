@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 画面の一覧（第10章 3.1）。番号 → 部品。
 import type { Component } from 'svelte';
 import type { Router, ScreenId } from '$lib/router.svelte';

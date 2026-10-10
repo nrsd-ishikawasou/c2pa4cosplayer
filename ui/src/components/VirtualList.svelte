@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts" generics="T">
   // 大量の一覧（第10章 3.4）：見えている行だけ描く。
   import type { Snippet } from 'svelte';

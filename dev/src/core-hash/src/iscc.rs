@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-052：ISCC（ISO 24138:2024。第3章 6）。iscc-lib。正規化は iscc-sdk の `image_normalize` と同じ手順（PIL の L と BICUBIC）。
 
 use core_common::error::{Category, Event};

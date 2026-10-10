@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-work：テンプレート、作業、履歴、自動配置、書き出しの型（第4章）。
 //! 外側はページ core-work.md、決めは claude_plan/loop/core-work/段1設計.md。
 

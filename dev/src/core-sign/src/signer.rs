@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! c2pa の `Signer`（第3章 3.5、3.1 の cawg.identity。段1設計 10）。鍵は PKCS#8 の DER から PEM にして c2pa_raw_crypto に渡す。
 
 use std::sync::{Arc, Mutex};

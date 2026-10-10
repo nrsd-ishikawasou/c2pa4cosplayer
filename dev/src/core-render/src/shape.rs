@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-111 の内側：文字の組み立て（第4章 3.3、3.5）。HarfRust。縦書きは自作（段1設計 3・4）。
 
 use harfrust::{Direction as HbDirection, ShapeOptions, ShaperData, UnicodeBuffer};

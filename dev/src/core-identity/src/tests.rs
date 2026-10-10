@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9：テストのコード。台帳 dev/errors.yaml の test の欄と名前を合わせる。鍵保管は記憶、時計は自前。
 
 use std::path::{Path, PathBuf};
@@ -536,11 +540,12 @@ pub mod identity_tests {
         assert_eq!(st2.past_roots().len(), 1);
     }
 
-    fn at_2045() -> OffsetDateTime {
-        datetime!(2045-10-03 00:00 UTC)
+    // 作った日（今日）から数える。日付を固定すると、日が経つにつれて落ちる（2026-10-10 に露呈）。
+    fn at_19y() -> OffsetDateTime {
+        certs::add_years(OffsetDateTime::now_utc(), 19) + time::Duration::days(1)
     }
-    fn at_2046_11() -> OffsetDateTime {
-        datetime!(2046-11-01 00:00 UTC)
+    fn at_20y() -> OffsetDateTime {
+        certs::add_years(OffsetDateTime::now_utc(), 20) + time::Duration::days(1)
     }
 
     /// 19年・20年（第2章 3.4、8）と、初めて時刻証明を得た日の起点（AUT-010・011）。
@@ -549,9 +554,9 @@ pub mod identity_tests {
         let root = tempdir();
         let mut st = store_in(&root);
         let a = st.create(&normalized("花子", &[])).unwrap();
-        st.set_clock(at_2045);
+        st.set_clock(at_19y);
         assert_eq!(st.expiry_status(), ExpiryStatus::Warn19);
-        st.set_clock(at_2046_11);
+        st.set_clock(at_20y);
         assert_eq!(st.expiry_status(), ExpiryStatus::Stop20);
         st.set_clock(OffsetDateTime::now_utc);
         st.set_epoch(date!(2026 - 12 - 01)).unwrap();
@@ -572,7 +577,11 @@ pub mod identity_tests {
             st.epoch_info().unwrap().first_timestamp_date.as_deref(),
             Some("2026-12-01")
         );
-        st.set_clock(at_2045);
+        // 起点は 2026-12-01 に固定したので、その19年後の前日は固定の日でよい。
+        fn before_19y_of_epoch() -> OffsetDateTime {
+            datetime!(2045-11-30 00:00 UTC)
+        }
+        st.set_clock(before_19y_of_epoch);
         assert_eq!(st.expiry_status(), ExpiryStatus::Ok, "起点は時刻証明の日");
     }
 }

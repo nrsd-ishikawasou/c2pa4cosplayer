@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9・10：台帳 CAS-002〜006 と、第6章 2.2・2.2.1・2.2.2・3.3・4.1・4.2・5・6・7・8・3.4 の確かめ。
 //! 外との通信は手元の HTTP（127.0.0.1）と偽の TSA（core-sign の test-support）。
 

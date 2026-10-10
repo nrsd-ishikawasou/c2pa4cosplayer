@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-143〜B-145：編集・一括の手直し・自動配置・プレビュー（第4章 4.2、4.3、7.2、9.4、12.3。段1設計 4・9〜11）。
 
 use std::collections::BTreeMap;

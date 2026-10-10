@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-backup（業務）。dev/docs/jp/ブロック/core-backup.md の外側。決めは claude_plan/loop/core-backup/段1設計.md。
 //! 下は core-common・core-store・core-hash・core-identity・core-image・core-render・core-work・core-sign。
 

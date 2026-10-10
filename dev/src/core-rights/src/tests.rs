@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9：テストのコード。参照情報の包みの置き場を手元に作り、文言の原稿の形（段1設計 2〜4）を試験の値で埋める。
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 選択（第10章 2.6）：ラジオボタン・チェックボックス・切り替え。押せる大きさは44画素。
   export interface Option {

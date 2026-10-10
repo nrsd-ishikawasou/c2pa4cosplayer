@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-002：操作の記録（第1章 10.4）。tracing の JSON Lines、英語、info。
 //! 行の欄の名前（全ブロックが書く契約。段1設計 15）：`op`、`error_number`、`count`、`elapsed_ms`。
 

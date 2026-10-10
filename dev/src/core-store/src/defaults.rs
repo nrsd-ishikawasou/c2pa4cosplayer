@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 設定の既定（第10章 10 の表の固定の値。段1設計 10）。鍵は `区分.項目`、端末ごとの項目は `device.` を前に付ける（表の末尾）。
 //! 表に「端末ごと」とも「端末に依らない」とも無い項目の置き方は段2設計 settings に1行ずつ。
 

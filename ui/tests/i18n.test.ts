@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 文言（第10章 5・6.3、第1章 10.3）：3言語の鍵の集合、ICU の構文、台帳の全番号、設定の全鍵、画面が使う鍵。
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';

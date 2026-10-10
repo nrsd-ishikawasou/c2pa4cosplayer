@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-010：落ちた時の報告（第1章 10.3、第10章 9）。Breakpad と同じ形。
 //! 親（アプリ）は crash-handler で OS の例外を受け、minidumper の Client で子プロセスに頼む。
 //! 子（`--crash-handler`）は minidumper の Server で minidump を書く（段2設計 crash）。

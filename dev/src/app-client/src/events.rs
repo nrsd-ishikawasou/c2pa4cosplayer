@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-294：中心から画面への知らせ（第1章 6.2）。型は本ブロックが定め、ui が購読する（依存の逆転）。
 
 use std::path::PathBuf;

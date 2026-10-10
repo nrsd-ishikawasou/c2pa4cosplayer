@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 命令の引数・戻りの型（app-client の serde の形を写す。生成は P-13。段1設計 2）。
 // Rust の Option は `| null`、PathBuf は string、Uuid は string。
 

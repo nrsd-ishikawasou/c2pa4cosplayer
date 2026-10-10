@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-027：安全な ZIP の読み書き（第1章 10.2 の末尾、10.6）。個々の上限は呼ぶ側が渡す。
 
 use std::io::{Read, Write};

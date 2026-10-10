@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 中心の preview（写真の縮小とまとまりの枠）を重ねて見せるだけ（第4章 9.4、第1章 6.1）。G-09 の右の拡大に使う。
   import { convertFileSrc } from '@tauri-apps/api/core';

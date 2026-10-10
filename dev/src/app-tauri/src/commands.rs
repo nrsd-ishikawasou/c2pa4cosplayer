@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! `#[tauri::command]` の薄い包み（B-280〜B-295）。本体は app-client の `commands::*`。状態の門を通してから呼ぶ。
 
 use std::collections::BTreeMap;

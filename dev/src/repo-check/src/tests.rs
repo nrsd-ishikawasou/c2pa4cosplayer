@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+//! 手順9：P-11 の試験（段1設計 14）。NRSD が置くまで赤いもの：【未記入】の印、入れ方の画像。
+
+use std::collections::BTreeSet;
+use std::process::Command;
+
+use crate::{
+    glob_matches, identifiers, read, relative_links, repo_root, reuse_toml, sha256_hex,
+    tracked_files,
+};
+
+const LANGS: [(&str, &str); 3] = [("ja", "## 日本語"), ("zh", "## 中文"), ("en", "## English")];
+const ITEMS_JA: [&str; 7] = [
+    "### 1. 何ができるか",
+    "### 2. ダウンロード",
+    "### 3. 入れ方",
+    "### 4. 公式版の見分け方",
+    "### 5. 照合の手順",
+    "### 6. アプリの消し方と記録の扱い",
+    "### 7. 関与しないこと・集めないこと",
+];
+const ITEMS_ZH: [&str; 7] = [
+    "### 1. 能做什么",
+    "### 2. 下载",
+    "### 3. 安装方法",
+    "### 4. 如何辨别官方版本",
+    "### 5. 比对步骤",
+    "### 6. 卸载方法与记录的处理",
+    "### 7. 不涉及的事与不收集的信息",
+];
+const ITEMS_EN: [&str; 7] = [
+    "### 1. What it does",
+    "### 2. Download",
+    "### 3. How to install",
+    "### 4. How to tell the official build",
+    "### 5. How to check who signed a photo",
+    "### 6. Uninstalling and what happens to your records",
+    "### 7. What it does not do and does not collect",
+];
+
+fn section<'a>(md: &'a str, heading: &str) -> &'a str {
+    let start = md
+        .find(heading)
+        .unwrap_or_else(|| panic!("heading {heading}"));
+    let rest = &md[start + heading.len()..];
+    let end = rest.find("\n## ").map(|i| i + 1).unwrap_or(rest.len());
+    &rest[..end]
+}
+
+/// `reuse lint`（REUSE 3.3）。道具が無ければ落とす（飛ばさない）。
+#[test]
+fn reuse_lint_is_compliant() {
+    let bin = std::env::var("REUSE_BIN").unwrap_or_else(|_| "reuse".to_string());
+    let out = Command::new(&bin)
+        .arg("--root")
+        .arg(repo_root())
+        .args(["lint", "--lines"])
+        .output()
+        .unwrap_or_else(|e| panic!("{bin}: {e}（pip で reuse を入れ、REUSE_BIN で場所を渡す）"));
+    assert!(
+        out.status.success(),
+        "reuse lint:\n{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// README は3言語の節を持ち、各節に第9章 5 の①〜⑦が同じ順で並ぶ（段1設計 1）。
+#[test]
+fn readme_has_three_languages_with_the_seven_items_in_order() {
+    let md = read("README.md");
+    for ((_, heading), items) in LANGS.iter().zip([&ITEMS_JA, &ITEMS_ZH, &ITEMS_EN]) {
+        let sec = section(&md, heading);
+        let mut last = 0;
+        for item in items.iter() {
+            let i = sec
+                .find(item)
+                .unwrap_or_else(|| panic!("{heading}: {item}"));
+            assert!(i >= last, "{heading}: {item} の順");
+            last = i;
+        }
+    }
+}
+
+/// 2 の区画（リリースの道具が書き換える）が3言語にある（段1設計 2）。
+#[test]
+fn readme_has_the_dist_blocks() {
+    let md = read("README.md");
+    for (lang, heading) in LANGS {
+        let sec = section(&md, heading);
+        assert!(
+            sec.contains(&format!("<!-- dist:{lang}:begin -->")),
+            "{lang}"
+        );
+        assert!(sec.contains(&format!("<!-- dist:{lang}:end -->")), "{lang}");
+    }
+    assert!(
+        section(&md, "## 中文").contains("镜像"),
+        "中文の節だけミラー（第9章 5）"
+    );
+}
+
+/// README の公式の入手先の文（第9章 3.2）と Flathub の識別子、出どころの確かめ方（第11章 6）。
+#[test]
+fn readme_states_the_official_sources_and_provenance() {
+    let md = read("README.md");
+    let ja = section(&md, "## 日本語");
+    assert!(ja.contains("公式の入手先は、GitHub のリリース、ここに載せた NRSD のミラー、Flathub の3つです。他のサイトで配られているものは公式ではありません。"));
+    for (_, heading) in LANGS {
+        let sec = section(&md, heading);
+        assert!(
+            sec.contains("`jp.nrsd.c2pa4cosplayer`"),
+            "{heading}: Flathub の識別子"
+        );
+        assert!(
+            sec.contains("gh attestation verify"),
+            "{heading}: 出どころの証明"
+        );
+        assert!(
+            sec.contains("株式会社流山ソフトウェア開発"),
+            "{heading}: 発行元"
+        );
+        assert!(sec.contains("verify"), "{heading}: 確かめる頁");
+    }
+}
+
+/// README の相対リンクと画像の先が存在する（入れ方の画像は NRSD が置くまで赤）。
+#[test]
+fn readme_links_and_images_exist() {
+    let md = read("README.md");
+    let root = repo_root();
+    let missing: Vec<String> = relative_links(&md)
+        .into_iter()
+        .filter(|l| !root.join(l).exists())
+        .collect();
+    assert!(missing.is_empty(), "無い参照先: {missing:?}");
+}
+
+/// 【未記入】の印が残っていない（電子メールアドレス、Developer ID のチーム名。NRSD が置くまで赤）。
+#[test]
+fn no_unfilled_markers_in_readme_and_security() {
+    for f in ["README.md", "SECURITY.md"] {
+        let s = read(f);
+        let n = s.matches("【未記入").count();
+        assert_eq!(n, 0, "{f} に【未記入】が {n} 箇所");
+    }
+}
+
+/// NOTICE は第11章 9 の表記（製品名、著作権、developed at）だけ。
+#[test]
+fn notice_is_the_apache_form() {
+    let s = read("NOTICE");
+    assert_eq!(
+        s,
+        "c2pa4cosplayer\nCopyright © 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)\n\nThis product includes software developed at\n株式会社流山ソフトウェア開発 (https://nrsd.jp/).\n"
+    );
+    let lic = read("LICENSE");
+    assert!(lic.contains("Apache License") && lic.contains("Version 2.0, January 2004"));
+}
+
+/// SECURITY.md：3言語、非公開の報告の2経路、7日、security.txt、Scorecard の語（段1設計 11）。
+#[test]
+fn security_policy_has_the_required_parts() {
+    let s = read("SECURITY.md");
+    for (_, heading) in LANGS {
+        assert!(s.contains(heading), "{heading}");
+    }
+    assert!(s.contains("Report a vulnerability"));
+    assert!(s.contains("https://c2pa4cosplayer.nrsd.jp/.well-known/security.txt"));
+    assert!(s.contains("7 日") || s.contains("7 天") || s.contains("7 days"));
+    assert!(s.contains("7 days") && s.contains("disclos") && s.contains("vulnerab"));
+    assert!(s.contains("/ja/security") && s.contains("/zh/security") && s.contains("/en/security"));
+}
+
+/// REUSE.toml に現れるライセンスの識別子と `LICENSES/` が往復で一致する。
+#[test]
+fn licenses_dir_matches_the_identifiers_in_use() {
+    let r = reuse_toml();
+    assert_eq!(r.version, 1);
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    for a in &r.annotations {
+        for e in a.license.as_ref().map(|l| l.all()).unwrap_or_default() {
+            used.extend(identifiers(e));
+        }
+    }
+    // 見出しの札そのものをこのファイルに書くと reuse が見出しと読むので、2つに割って組む。
+    let tag = ["SPDX-License-", "Identifier:"].concat();
+    let re = regex::Regex::new(&format!(r"{tag}\s*([^\n*]+)")).unwrap();
+    for f in tracked_files() {
+        if f.starts_with("LICENSES/") || f == "REUSE.toml" {
+            continue;
+        }
+        if let Ok(s) = std::fs::read_to_string(repo_root().join(&f)) {
+            for c in re.captures_iter(&s).take(1) {
+                used.extend(identifiers(c[1].trim().trim_end_matches("-->").trim()));
+            }
+        }
+    }
+    let present: BTreeSet<String> = std::fs::read_dir(repo_root().join("LICENSES"))
+        .unwrap()
+        .map(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .trim_end_matches(".txt")
+                .to_string()
+        })
+        .collect();
+    assert_eq!(used, present);
+}
+
+/// 素材の注記の SHA-256・大きさが実ファイルと合う（第11章 6）。追跡していない物は `assets/runtime/` だけ。
+#[test]
+fn asset_annotations_match_the_files() {
+    let r = reuse_toml();
+    let tracked: BTreeSet<String> = tracked_files().into_iter().collect();
+    let mut n = 0;
+    for a in r.annotations.iter().filter(|a| a.kind.is_some()) {
+        let p = a.path.all()[0].to_string();
+        let sha = a.sha256.as_deref().expect("nrsd-sha256");
+        if tracked.contains(&p) {
+            let file = repo_root().join(&p);
+            assert_eq!(sha256_hex(&file), sha, "{p}");
+            if let Some(size) = a.size {
+                assert_eq!(std::fs::metadata(&file).unwrap().len(), size, "{p}");
+            }
+            n += 1;
+        } else {
+            assert!(p.starts_with("assets/runtime/"), "追跡していない素材 {p}");
+        }
+    }
+    assert_eq!(n, 10, "モデル3＋フォント7");
+}
+
+/// 注記の path が追跡中のファイルに1つ以上当たる（空振りの注記を残さない）。
+#[test]
+fn every_annotation_path_matches_a_tracked_file() {
+    let r = reuse_toml();
+    let tracked = tracked_files();
+    for a in &r.annotations {
+        for pat in a.path.all() {
+            if pat.starts_with("assets/runtime/") {
+                continue;
+            }
+            assert!(
+                tracked.iter().any(|f| glob_matches(pat, f)),
+                "空振り: {pat}"
+            );
+        }
+    }
+    assert!(glob_matches("**/*.json", "ui/package.json"));
+    assert!(!glob_matches("*.json", "ui/package.json"));
+    assert!(glob_matches("docs/**", "docs/jp/design/fig/a.png"));
+}

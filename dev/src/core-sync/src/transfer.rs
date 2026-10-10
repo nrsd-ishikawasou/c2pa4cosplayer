@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-262・B-263：確認済みの相手への書類・テンプレートの直接の受け渡し（第2章 5.5。段1設計 7）。届くまで待ち行列（`state/outbox/`）。
 
 use std::path::{Path, PathBuf};

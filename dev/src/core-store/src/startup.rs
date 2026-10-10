@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-032：起動の時の検証（第8章 4）。`state/last-verify.json`（`nrsd.last_verify/1`）の検証済みの行から先端まで。全件は1日1回。
 
 use std::collections::BTreeMap;

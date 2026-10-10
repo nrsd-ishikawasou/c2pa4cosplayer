@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-044：回線の復帰と従量制（第1章 4.2）。Linux は NetworkManager の D-Bus。Windows・macOS は未実装（段1設計 8。失敗する試験）。
 
 use std::sync::{Arc, Mutex};

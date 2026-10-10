@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-121・B-126：同封文書の生成・再生成・訂正版（第5章 2.4、3、4。段1設計 5〜10）。
 
 use std::collections::BTreeMap;

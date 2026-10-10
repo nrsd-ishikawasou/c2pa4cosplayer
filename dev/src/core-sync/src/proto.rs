@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 線上の形（第8章 5.4：CBOR。段1設計 3）。各メッセージは長さ（u32 BE）＋ CBOR。
 
 use core_common::error::Event;

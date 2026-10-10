@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 登録（第6章 2.1 の段1〜6、2.6、第1章 7.8 の4）。段ごとに `state/case-<番号>.json` に印を置く。
 
 use std::path::{Path, PathBuf};

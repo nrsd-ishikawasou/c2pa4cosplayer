@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-123〜B-125・B-127：権利の記載の値（第3章 3.3・3.6）、告知の文例（第5章 6）、Deed（第5章 3.1）。段1設計 3・4・12。
 
 use std::collections::BTreeMap;

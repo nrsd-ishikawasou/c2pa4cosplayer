@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-13 確かめる（第10章 3.5、第3章 10.2、第2章 4.1、第5章 DD-5-4）。記録を残さない検査。
   import { api, AppError } from '$lib/api';

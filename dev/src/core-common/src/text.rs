@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-009：中心が組む定型の文（第10章 5 の `core.<ブロック>.<名前>`）と差し込みの規則（第4章 3.1。段1設計 5）。
 
 use std::collections::{BTreeMap, HashMap};

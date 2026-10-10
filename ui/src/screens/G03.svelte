@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-03 署名の情報（第10章 3.5、第2章 2）。ハンドルネーム・（Linux の合言葉）・役割・告知先アカウント。
   import { onMount } from 'svelte';

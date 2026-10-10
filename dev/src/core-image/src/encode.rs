@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-065：符号化（第3章 8.5、第4章 14.3）。JPEG は jpeg-encoder、PNG・WebP は image、TIFF は tiff の部品でタグも書く。
 
 use std::io::Cursor;

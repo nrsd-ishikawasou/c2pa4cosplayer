@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-291：G-21〜G-23（第10章 3.7・6.3・9、第12章 6）。
 
 use std::sync::Arc;
@@ -136,9 +140,13 @@ pub fn about(app: &App) -> About {
     }
 }
 
-/// ライセンスの一覧（同梱の `assets/licenses.txt`。無ければ空）。
+/// リポジトリ最上位の `NOTICE`（第11章 9。アプリにも同じものを含めるため、ビルドの時に埋める）。
+pub const NOTICE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../NOTICE"));
+
+/// NOTICE と、ライセンスの一覧（同梱の `assets/licenses.txt`。無ければ NOTICE だけ）。
 pub fn licenses(app: &App) -> String {
-    std::fs::read_to_string(app.assets_dir.join("licenses.txt")).unwrap_or_default()
+    let list = std::fs::read_to_string(app.assets_dir.join("licenses.txt")).unwrap_or_default();
+    format!("{NOTICE}\n{list}")
 }
 
 /// 規約とポリシーの全文（民法第548条の3。第12章 6）。

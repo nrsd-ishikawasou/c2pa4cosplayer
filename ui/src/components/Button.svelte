@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 第10章 2.6：主（画面に1つ）・従（枠のみ）・危ない操作（danger。押すと確かめの窓）。
   import type { Snippet } from 'svelte';

@@ -1,0 +1,16 @@
+LicenseRef-NRSD-Test-Fixture
+
+Files marked with this identifier are verbatim copies of responses and
+certificates obtained from public services (for example, the RFC 3161
+time-stamping service at freetsa.org), kept in this repository only as
+fixed inputs for automated tests.
+
+株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+claims no copyright in these files and grants no licence to them. They
+are not part of the distributed application. Rights, if any, remain with
+the originating service.
+
+このファイルを付けた物は、自動の試験の固定の入力として写した公開サービス
+（例：freetsa.org の RFC 3161 時刻証明）の応答と証明書です。株式会社流山
+ソフトウェア開発はこれらに著作権を主張せず、ライセンスも付与しません。配布
+物には含まれません。権利があるとすれば元のサービスに残ります。

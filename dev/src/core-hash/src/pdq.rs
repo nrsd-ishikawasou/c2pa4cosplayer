@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-051：PDQ（第3章 6）。pdq-rs（本家 C++ の同梱）。縮小は呼ぶ側（受けた画素をそのまま）。
 
 use core_common::error::{Category, Event};

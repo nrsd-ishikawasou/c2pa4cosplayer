@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-046：相手ごとの時間切れと上限（第1章 4.2 の表。本ブロックの定数。1か所）。
 
 use std::time::Duration;

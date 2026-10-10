@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-112・B-113：描画と合成（第4章 3.5、5、6.3、7.4）。tiny-skia と skrifa。
 
 use std::sync::Arc;

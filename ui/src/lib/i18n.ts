@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 文言（第10章 5）。ICU MessageFormat の JSON（i18n/<lang>.json。P-4）。鍵は `<画面>.<部品>.<役割>`。段1設計 4。
 
 import IntlMessageFormat from 'intl-messageformat';

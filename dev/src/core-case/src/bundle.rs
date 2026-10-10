@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 証拠一式の書き出し（第6章 3.4）。BagIt 1.0（RFC 8493）の ZIP、報告書（TXT と PDF/A-3u）、検証の手順書、ERS。
 
 use std::collections::BTreeMap;

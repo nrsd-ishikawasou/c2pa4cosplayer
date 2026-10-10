@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-18 承認と共同の権利（第10章 3.5、第2章 5・5.5）。作る・取り込む・取り消し、相手の追加（QR・合い言葉・安全番号）。
   import { onMount } from 'svelte';

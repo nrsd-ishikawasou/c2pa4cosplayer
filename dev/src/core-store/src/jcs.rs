@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-033：JCS（RFC 8785）。部品と自前の最小の実装の二重化（第1章 8.3）。CI で一致と試験ベクトル。
 
 use core_common::error::{Category, Fault};

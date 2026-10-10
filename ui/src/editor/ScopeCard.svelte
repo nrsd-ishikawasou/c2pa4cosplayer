@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 許可範囲の札（第5章 2.2、第10章 G-10）：一文の説明と、できること・できないことの絵つきの例。
   import { t } from '$lib/t.svelte';

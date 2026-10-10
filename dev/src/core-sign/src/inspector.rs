@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-160・B-166：既存の C2PA署名の検証と分類、読み戻しの検証（第3章 2、10.2、8.1 段13。段1設計 9・16）。
 
 use std::path::Path;

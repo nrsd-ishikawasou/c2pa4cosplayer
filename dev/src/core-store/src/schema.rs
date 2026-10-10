@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-024：JSON Schema の検証と形式の版の移行（第1章 8.3、10.9、第9章 4.4）。
 
 use std::collections::{BTreeMap, HashMap};

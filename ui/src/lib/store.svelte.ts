@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 画面の側の状態（段1設計 2）。記録は持たない（第1章 6.1）。入力の途中の値だけ画面ごとに置く。
 
 import type { AppEvent, AppState, Lang, NoticeItem, SettingView, StartupState } from './types';

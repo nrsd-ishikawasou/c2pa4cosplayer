@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 状況の追記（第6章 6.1）、今の状態の確かめ（6.2）、取り下げ（7）。
 
 use base64::Engine as _;

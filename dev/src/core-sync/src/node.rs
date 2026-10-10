@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 接続の土台（段1設計 1）：iroh の `Endpoint`（秘密鍵は端末の鍵）、`Router`（本手順と iroh-blobs）、blob の置き場、受け取った物の列。
 
 use std::path::PathBuf;

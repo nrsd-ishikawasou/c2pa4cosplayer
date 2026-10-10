@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 大きい物の転送（第8章 5.4：iroh-blobs。BLAKE3 で指し、途中から再開できる）。
 
 use std::path::Path;

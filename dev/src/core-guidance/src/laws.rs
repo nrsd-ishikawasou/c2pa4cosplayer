@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 各国法の参照先（第7章 4。B-203）と、利用者の任意の登録（第12章 3.2）。
 
 use core_ref::bundle::Law;

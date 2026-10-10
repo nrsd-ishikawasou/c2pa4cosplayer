@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 案内役（第10章 2.1・2.6、DD-10-1）：初回・空の状態・完了・エラーの場面だけ。6表情。
   // 絵は NRSD の担当開発者が描く（内容の穴）。ここは置き場と代替の文だけで、仮の形を描く。

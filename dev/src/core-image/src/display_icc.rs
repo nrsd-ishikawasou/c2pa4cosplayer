@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-071：画面の ICC（第4章 14.3。Linux）。Wayland の wp_color_management_v1 → X11 の `_ICC_PROFILE` → colord → None。
 
 /// 無ければ None（sRGB のまま）。Linux 以外は None（Windows・macOS は画面の部品が sRGB を合わせる。第4章 9.4）。

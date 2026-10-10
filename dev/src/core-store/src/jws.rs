@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-023・B-033：記録の電子署名の形（第1章 8.3、第2章 DD-2-10）。JWS detached、flattened JSON（段1設計 3）。
 //! 署名は p256 の ES256（r||s の64バイト）。josekit は使わない（段2設計 jws）。
 

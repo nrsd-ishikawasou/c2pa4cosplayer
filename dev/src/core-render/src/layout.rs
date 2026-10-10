@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-111：配置（第4章 4.1、7.1、7.3、7.4）と組み立ての結果。
 
 use std::sync::Arc;

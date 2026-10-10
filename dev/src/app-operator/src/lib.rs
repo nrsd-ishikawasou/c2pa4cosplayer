@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! app-operator：運営者ツール M-01・M-02（第1章 19）。外側は dev/docs/jp/ブロック/app-operator.md、決めは claude_plan/loop/app-operator/段1設計.md。
 //! この library を CLI `nrsd-operator`（src/main.rs）と Tauri の殻（dev/src/app-operator-tauri）が呼ぶ。
 

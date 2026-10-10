@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! EXIF（TIFF の形のバイト列）の小さな読み手と書き手（第3章 3.6・8.4。段1設計 1・7）。
 //! 読むのは撮影情報の除去と色の推定に要る項目だけ。書くのは最小の IFD（Exif 3.0 の UTF-8 の型 129 を使う）。
 

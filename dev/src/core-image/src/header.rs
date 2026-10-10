@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-061・B-070：見出しの確かめ（第1章 10.6、第3章 2）。画素は読まない。
 
 use std::io::BufReader;

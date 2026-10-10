@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 知らせの帯（第10章 2.6・3.7）：閉じるまで残る。自動で消さない。
   import { t } from '$lib/t.svelte';

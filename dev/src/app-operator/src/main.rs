@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! `nrsd-operator`：運営者ツールの CLI（段1設計 1）。M-01（原稿・包み・IANA・TUF の reference）と M-02（配布物・更新の電子署名・TUF の release・USB）。
 //! 合言葉は環境変数（既定 `NRSD_KEY_PASSWORD`）で受ける。
 

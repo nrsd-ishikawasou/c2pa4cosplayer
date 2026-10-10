@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Tauri の殻（段1設計 決め1）。workspace の一員にしない：webkit2gtk-4.1・gtk3 の開発の部品がある機械で組む。
 # 組み方：cd dev/src/app-tauri && cargo tauri build（tauri-cli 2.11.5 以上。第11章 4.1）。
 [package]

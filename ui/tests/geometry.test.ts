@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 編集の操作の数（第4章 9.1・9.2、第10章 3.4）。
 import { describe, expect, it } from 'vitest';
 import {

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 編集の画面の数の扱い（第4章 9.1）。位置・大きさは写真の短辺に対する割合で持つ。
 
 /** 矢印キーの1歩（短辺の 0.1%、Shift で 1%）。 */

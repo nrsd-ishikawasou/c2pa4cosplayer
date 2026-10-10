@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9・10：台帳 SYN-001〜007 と、第8章 5.4・第2章 5.5 の確かめ。2つの端末を同じ工程で直接の番地で結ぶ（中継なし、住所と合い言葉の記録は記憶）。
 
 use std::path::{Path, PathBuf};

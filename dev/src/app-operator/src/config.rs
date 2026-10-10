@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 運営者の PC の設定（段1設計 11）：データの場所（第1章 9.1 の規則で識別子の下）の `operator.json`。
 
 use std::path::PathBuf;

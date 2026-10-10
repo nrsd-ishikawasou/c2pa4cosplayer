@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-007・B-013：URL の正規化、投稿先の判定、本アプリの URL の方式（第1章 10.10、第7章 2.1）。
 
 use std::collections::HashMap;

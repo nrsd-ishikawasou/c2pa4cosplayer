@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-141・B-148・B-150：作業（第4章 11、12.1、15.2。段1設計 5・7・15）。
 
 use std::path::{Path, PathBuf};

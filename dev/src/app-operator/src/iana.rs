@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! IANA の RDAP のブートストラップ（段1設計 5。第8章 3.4）。取得は core-net、差分は core-ref の `Writer::iana_bootstrap_diff`。
 
 use core_common::error::Event;

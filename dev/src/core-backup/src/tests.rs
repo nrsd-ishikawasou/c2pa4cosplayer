@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9・10：台帳 BAK-002〜011 と、第8章 5.1・5.2・5.3・5.5・5.6・8 の確かめ。鍵保管は記憶、置き場は一時のフォルダー。
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-020：置き場所（第1章 9.1、第8章 2.1）。3つの場所は app-client が渡す（段1設計 1）。
 
 use std::path::{Path, PathBuf};

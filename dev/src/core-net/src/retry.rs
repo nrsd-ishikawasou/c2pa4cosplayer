@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-044：再試行の時機（第1章 4.2 末尾。AWS の exponential backoff と同じ3回、以後は回線の復帰と1時間ごと）。
 
 use std::time::Duration;

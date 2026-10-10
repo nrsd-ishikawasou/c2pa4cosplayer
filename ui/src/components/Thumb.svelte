@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 縮小画像（asset:// の URL。第10章 3.4）。代替の文を必ず持つ。
   import { convertFileSrc } from '@tauri-apps/api/core';

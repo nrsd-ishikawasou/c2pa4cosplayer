@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-221・B-224・B-225・B-227：手元の包みの置き場（段1設計 2）。
 
 use std::path::{Path, PathBuf};

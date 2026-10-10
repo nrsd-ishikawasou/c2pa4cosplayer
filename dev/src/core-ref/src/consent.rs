@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-223：同意の記録（第12章 3.1、DD-12-3）。`consent.json`。
 
 use std::path::{Path, PathBuf};

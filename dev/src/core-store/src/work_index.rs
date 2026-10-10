@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-029：作品データの索引 `works/index.json`（`nrsd.work_index/1`。第8章 2.1）。連鎖から作り直せる。
 
 use std::collections::BTreeMap;

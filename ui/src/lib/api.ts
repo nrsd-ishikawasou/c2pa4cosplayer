@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 命令の包み（B-280〜B-293、B-295。名前は app-tauri の commands.rs と1対1。段1設計 2）。
 // 画面は業務の確かめを持たず、ここを通して中心を呼ぶだけ（第1章 6.1・6.2）。
 

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-20 設定（第10章 10）。項目は core-store の KEYS（値は get_settings）。端末・データ・TSA・持ち出しキット・記録の消去。
   import { onMount } from 'svelte';

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // キーの割り当て（第4章 9.2・9.3）。OS の慣習に合わせる。文字の入力中は入力のキーを優先する。
 
 export type Platform = 'mac' | 'other';

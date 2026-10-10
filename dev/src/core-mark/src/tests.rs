@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9：テストのコード。同梱の素材（assets/models、assets/runtime/<target>）を使う。無ければ落ちる（穴を隠さない）。
 
 use std::path::{Path, PathBuf};
@@ -67,7 +71,12 @@ fn id(seed: u64) -> WorkId {
 #[test]
 fn manifest_is_embedded_and_names_this_target() {
     let m = Manifest::embedded();
-    assert_eq!(m.schema, manifest::SCHEMA);
+    assert_eq!(m.version, manifest::REUSE_VERSION);
+    assert_eq!(m.items.len(), 14, "モデル3、ランタイム4、フォント7");
+    assert!(m
+        .items
+        .iter()
+        .all(|i| i.sha256.len() == 64 && !i.license.is_empty()));
     assert!(m.model("trustmark/encoder_Q").is_some());
     assert!(m.model("trustmark/decoder_Q").is_some());
     for t in [
@@ -327,7 +336,10 @@ fn models_are_exclusive_and_released_when_idle() {
     let _wm = o.watermark().unwrap();
     let _s = o.session(ModelName::U2netp).unwrap();
     let u = o.usage();
-    assert!(u.u2netp_loaded && !u.watermark_loaded, "他方を読む前に落とす");
+    assert!(
+        u.u2netp_loaded && !u.watermark_loaded,
+        "他方を読む前に落とす"
+    );
     assert_eq!(u.bytes, 4574861);
     // 透かしのモデルは watermark() でしか開かない。
     let e = o.session(ModelName::TrustMark).err().unwrap();

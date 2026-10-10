@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-041：取得先の並び（第1章 4.2）。`state/fetch-state.json`（`nrsd.fetch_state/1`）。
 
 use std::path::{Path, PathBuf};

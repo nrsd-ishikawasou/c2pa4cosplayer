@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 回復の鍵（第8章 5.1。段1設計 2・10）：X25519。公開鍵は端末に依らない設定、秘密鍵は OS の鍵保管と緊急キット。
 
 use base64::Engine as _;

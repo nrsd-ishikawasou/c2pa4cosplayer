@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-100・B-101：`Image`（8・16ビット、透過あり）への埋め込みと読み出し（第3章 5 の16ビットの扱い）。
 
 use core_common::error::Event;

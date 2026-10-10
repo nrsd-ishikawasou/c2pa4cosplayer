@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 日付・時刻・数値の表示（第10章 5）。記録は UTC の ISO 8601、表示は Intl。証拠に関わる時刻は時差を必ず添える。
 
 import { LOCALE } from './i18n';

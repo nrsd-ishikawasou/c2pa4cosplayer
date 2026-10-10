@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! マニフェストの作成と C2PA署名（第3章 3.1・3.4・3.8。段1設計 6〜8）。
 
 use std::io::Cursor;

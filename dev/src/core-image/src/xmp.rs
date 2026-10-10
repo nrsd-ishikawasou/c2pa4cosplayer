@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! XMP（RDF/XML）の組み立てと読み戻し（第3章 3.6。項目は表の6つと残す撮影の項目だけ）。
 
 use quick_xml::events::Event as XEvent;

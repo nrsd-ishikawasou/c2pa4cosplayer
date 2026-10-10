@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9：テストのコード。RFC 3161 は freetsa.org の実際の応答（tests/fixtures）を試験ベクトルにする。
 
 use std::path::{Path, PathBuf};

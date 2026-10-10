@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 試験（段1設計 13）。原稿の fixture は core-ref の試験と同じ中身を YAML にした物。
 
 use std::path::{Path, PathBuf};

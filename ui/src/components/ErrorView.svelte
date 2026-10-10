@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // エラーの型（第10章 DD-10-8・6.3）：何が起きたか／原本と記録は無事か／次にすること／番号。
   import { err, t } from '$lib/t.svelte';

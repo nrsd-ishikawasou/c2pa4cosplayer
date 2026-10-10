@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-11 書き出し：実行と結果（第10章 3.5、第3章 9・10・10.3、第4章 14）。確かめ、進み、結果、失敗、識別番号、残り方。
   import { onMount } from 'svelte';

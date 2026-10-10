@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 合い言葉（第8章 5.4。段1設計 5）：`<番号>-<偶数の語>-<奇数の語>`。Argon2id で Ed25519 の種、pkarr に10分の記録、SPAKE2（RFC 9382）で確かめる。
 
 use std::collections::HashMap;

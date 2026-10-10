@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-102・B-103：ONNX ランタイムの読み込みと共有（第3章 5、第4章 14.4、DD-11-14）。
 
 use std::collections::BTreeMap;
@@ -195,9 +199,6 @@ impl Onnx {
 
     fn verify_once(&self) -> Result<(), Fault> {
         let m = &self.0.manifest;
-        if m.schema != manifest::SCHEMA {
-            return Err(fault(3, format!("manifest schema {}", m.schema)).raise());
-        }
         let target = manifest::target_triple();
         let runtime = m
             .runtime(target)

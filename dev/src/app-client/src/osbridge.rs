@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! OS との接点（第10章 8、第1章 10.10、第6章 2.2.2。段1設計 8）：deep-link、監視のフォルダー、drop、通知、開く、選ぶ。実体は app-tauri の plugin。
 
 use std::path::{Path, PathBuf};

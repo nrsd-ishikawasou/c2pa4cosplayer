@@ -194,7 +194,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 - (2026-10-03) 0.4.0 was on crates.io and was adopted. 0.4.0 pins ort to 2.0.0-rc.10 and fixes the number of intra-op inference threads at 8 (Chapter 3, 5).
 - The minimum supported OS (3.1) follows the official shared library of the version matching ort 2.0.0-rc.10 that trustmark 0.4.0 pins (ONNX Runtime 1.22.0).
 
-- The source, version, hash, and license of assets are placed in `assets/manifest.json` (6).
+- The source, version, hash, and license of assets are placed in the asset annotations of `REUSE.toml` (6).
 - Sources: font sizes are measurements from the research for Chapter 4. The size of the ONNX runtime is from a report in microsoft/onnxruntime issues (14 MB for version 1.18).
 
 ## 5. Dependency Policy
@@ -234,7 +234,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 
 - SBOM: for each release, an SBOM in CycloneDX format is made and accompanies the distributables. Rust uses cargo-cyclonedx (made from Cargo.lock and cargo metadata), and screens are made from npm dependencies. CycloneDX 1.6 is an Ecma standard.
 - The taken-in TrustMark source (4.4 “Taking in TrustMark”) does not appear in Cargo.lock, so it appears in none of cargo-cyclonedx's SBOM, cargo-auditable, or cargo audit. It is listed in the asset manifest (below) and added to the SBOM automatically (name, source commit hash, MIT), and NRSD checks upstream (adobe/trustmark) advisories and changes quarterly.
-- Asset manifest: the source, version, hash, and license of the taken-in source (TrustMark) and of the bundled assets (fonts, models, the passphrase list, the ONNX runtime components, the AppImage runtime) are placed in one manifest in the repository (`assets/manifest.json`), from which CI adds them automatically to the SBOM and the list of licenses. The SBOM is not touched by hand (2026-09-30, NRSD's requirement).
+- Asset manifest: the source, version, hash, and license of the taken-in source (TrustMark) and of the bundled assets (fonts, models, the passphrase list, the ONNX runtime components, the AppImage runtime) are placed in one manifest in the repository (one `[[annotations]]` table per asset in `REUSE.toml`; the `nrsd-` keys hold the source, version, SHA-256, and size; merged from `assets/manifest.json` on 2026-10-10), from which CI adds them automatically to the SBOM and the list of licenses. The SBOM is not touched by hand (2026-09-30, NRSD's requirement).
 - The repository conforms to the REUSE Specification 3.3 (FSFE): `SPDX-License-Identifier` and `SPDX-FileCopyrightText` headers in every file, images, fonts, and models declared in `REUSE.toml`, license texts under SPDX names in `LICENSES/`, and `reuse lint` in CI. The asset manifest is integrated into `REUSE.toml` (2026-10-01, NRSD's requirement).
 - Embedding in executables: cargo-auditable embeds the dependency list in executables. Even after distribution, dependencies can be read from executables with cargo audit, trivy, and the like.
 - Provenance attestations: GitHub artifact attestations attach proof of which source of the Public Repository and which CI built the distributables. Users and experts can check with `gh attestation verify` (the procedure is in the README; Chapter 9).

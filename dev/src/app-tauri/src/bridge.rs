@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! `EventSink`・`OsBridge` の Tauri の実装（B-294、B-336、B-339、B-331）。
 
 use std::path::PathBuf;

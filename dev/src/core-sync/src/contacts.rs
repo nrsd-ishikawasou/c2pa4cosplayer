@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-261：相手の追加（第2章 5.5。段1設計 6）。QR か合い言葉でつなぎ、安全番号（Signal の形）を見比べて「確認済み」。
 
 use core_common::error::Event;

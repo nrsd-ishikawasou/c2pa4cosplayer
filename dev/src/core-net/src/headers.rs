@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-043：要求の見出し（第1章 4.2、第6章 DD-6-8）。Cookie・Referer は型として持てない。
 
 /// 送る見出し（名前と値）。

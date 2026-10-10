@@ -1,0 +1,188 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+# SPDX-License-Identifier: Apache-2.0
+#
+# REUSE Specification 3.3（第11章 6）。見出しを持てないファイルの注記と、同梱の素材の目録（nrsd- の鍵。読むのは core-mark と tools/fetch_onnxruntime.sh）。
+
+version = 1
+SPDX-PackageName = "c2pa4cosplayer"
+SPDX-PackageSupplier = "株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"
+SPDX-PackageDownloadLocation = "https://github.com/nrsd-ishikawasou/c2pa4cosplayer"
+
+# NRSD の物のうち、文の形の見出しを持てないもの（JSON、lock、生成される文書と図）。
+[[annotations]]
+path = ["**/*.json", "**/*.lock", "NOTICE", "ui/.prettierrc", "ui/.prettierignore", "docs/**", "dev/docs/**"]
+SPDX-FileCopyrightText = "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"
+SPDX-License-Identifier = "Apache-2.0"
+
+# 試験の固定の入力（公開サービスの応答の写し。LICENSES/LicenseRef-NRSD-Test-Fixture.txt）。
+[[annotations]]
+path = "dev/src/core-sign/tests/fixtures/**"
+SPDX-FileCopyrightText = "NOASSERTION"
+SPDX-License-Identifier = "LicenseRef-NRSD-Test-Fixture"
+
+# 同梱の素材の目録（第11章 6）。path の最初がその素材。nrsd-sha256・nrsd-size は実ファイルの値。
+[[annotations]]
+path = "assets/models/encoder_Q.onnx"
+SPDX-FileCopyrightText = "Copyright 2023 Adobe"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "model"
+nrsd-name = "trustmark/encoder_Q"
+nrsd-source = "https://cai-watermark.adobe.net/watermarking/trustmark-models/encoder_Q.onnx"
+nrsd-version = "adobe/trustmark 59bde8b41c973d2fac3be7ef89e3ac0fea2254fa (fetched 2026-10-03)"
+nrsd-sha256 = "19b3d1b25836130ffd78775a8f61539f993375d1823ef0e59ba5b8dffb4f892d"
+nrsd-size = 17312208
+
+[[annotations]]
+path = "assets/models/decoder_Q.onnx"
+SPDX-FileCopyrightText = "Copyright 2023 Adobe"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "model"
+nrsd-name = "trustmark/decoder_Q"
+nrsd-source = "https://cai-watermark.adobe.net/watermarking/trustmark-models/decoder_Q.onnx"
+nrsd-version = "adobe/trustmark 59bde8b41c973d2fac3be7ef89e3ac0fea2254fa (fetched 2026-10-03)"
+nrsd-sha256 = "ee3268f057c9dabef680e169302f5973d0589feea86189ed229a896cc3aa88df"
+nrsd-size = 47401222
+
+[[annotations]]
+path = "assets/models/u2netp.onnx"
+SPDX-FileCopyrightText = ["Copyright 2020 Daniel Gatis", "U-2-Net authors (Apache-2.0; no copyright line in the upstream LICENSE)"]
+SPDX-License-Identifier = "Apache-2.0 AND MIT"
+nrsd-kind = "model"
+nrsd-name = "u2netp"
+nrsd-source = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
+nrsd-version = "rembg release v0.0.0 (fetched 2026-10-03; U-2-Net u2netp converted to ONNX by rembg, opset 11)"
+nrsd-sha256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+nrsd-size = 4574861
+
+[[annotations]]
+path = "assets/runtime/x86_64-unknown-linux-gnu/libonnxruntime.so.1.22.0"
+SPDX-FileCopyrightText = "Copyright (c) Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "runtime"
+nrsd-name = "onnxruntime"
+nrsd-target = "x86_64-unknown-linux-gnu"
+nrsd-source = "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-linux-x64-1.22.0.tgz"
+nrsd-version = "1.22.0"
+nrsd-sha256 = "3da6146e14e7b8aaec625dde11d6114c7457c87a5f93d744897da8781e35c673"
+nrsd-size = 21042416
+nrsd-archive-sha256 = "8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3"
+nrsd-archive-member = "onnxruntime-linux-x64-1.22.0/lib/libonnxruntime.so.1.22.0"
+
+[[annotations]]
+path = "assets/runtime/x86_64-pc-windows-msvc/onnxruntime.dll"
+SPDX-FileCopyrightText = "Copyright (c) Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "runtime"
+nrsd-name = "onnxruntime"
+nrsd-target = "x86_64-pc-windows-msvc"
+nrsd-source = "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-win-x64-1.22.0.zip"
+nrsd-version = "1.22.0"
+nrsd-sha256 = "579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559"
+nrsd-archive-sha256 = "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da"
+nrsd-archive-member = "onnxruntime-win-x64-1.22.0/lib/onnxruntime.dll"
+
+[[annotations]]
+path = "assets/runtime/aarch64-pc-windows-msvc/onnxruntime.dll"
+SPDX-FileCopyrightText = "Copyright (c) Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "runtime"
+nrsd-name = "onnxruntime"
+nrsd-target = "aarch64-pc-windows-msvc"
+nrsd-source = "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-win-arm64-1.22.0.zip"
+nrsd-version = "1.22.0"
+nrsd-sha256 = "79281671a386ed1baab9dbdbb09fe55f99577011472e9526cf9d0b468bb6bcc7"
+nrsd-archive-sha256 = "7008f7ff82f8e7de563a22f2b590e08e706a1289eba606b93de2b56edfb1e04b"
+nrsd-archive-member = "onnxruntime-win-arm64-1.22.0/lib/onnxruntime.dll"
+
+[[annotations]]
+path = "assets/runtime/aarch64-apple-darwin/libonnxruntime.1.22.0.dylib"
+SPDX-FileCopyrightText = "Copyright (c) Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+nrsd-kind = "runtime"
+nrsd-name = "onnxruntime"
+nrsd-target = "aarch64-apple-darwin"
+nrsd-source = "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-osx-arm64-1.22.0.tgz"
+nrsd-version = "1.22.0"
+nrsd-sha256 = "2b885992d3d6fa4130d39ec84a80d7504ff52750027c547bb22c86165f19406a"
+nrsd-archive-sha256 = "cab6dcbd77e7ec775390e7b73a8939d45fec3379b017c7cb74f5b204c1a1cc07"
+nrsd-archive-member = "onnxruntime-osx-arm64-1.22.0/lib/libonnxruntime.1.22.0.dylib"
+
+[[annotations]]
+path = ["assets/fonts/caveat/Caveat[wght].ttf", "assets/fonts/caveat/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)"
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/Caveat"
+nrsd-source = "https://raw.githubusercontent.com/google/fonts/main/ofl/caveat/Caveat%5Bwght%5D.ttf"
+nrsd-version = "google/fonts main (fetched 2026-10-03; variable wght)"
+nrsd-sha256 = "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988"
+nrsd-size = 403648
+
+[[annotations]]
+path = ["assets/fonts/klee-one/KleeOne-Regular.ttf", "assets/fonts/klee-one/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)"
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/Klee One"
+nrsd-source = "https://raw.githubusercontent.com/google/fonts/main/ofl/kleeone/KleeOne-Regular.ttf"
+nrsd-version = "google/fonts main (fetched 2026-10-03)"
+nrsd-sha256 = "bf4063f030cc2ae6adf0a11424a1888e5c0eb4438f1f6d02f52294af868e9b3a"
+nrsd-size = 8724204
+
+[[annotations]]
+path = ["assets/fonts/yomogi/Yomogi-Regular.ttf", "assets/fonts/yomogi/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright 2020 The Yomogi Project Authors (https://github.com/satsuyako/YomogiFont), all rights reserved."
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/Yomogi"
+nrsd-source = "https://raw.githubusercontent.com/google/fonts/main/ofl/yomogi/Yomogi-Regular.ttf"
+nrsd-version = "google/fonts main (fetched 2026-10-03)"
+nrsd-sha256 = "ec280f473a03187292905618f24fdb08a6dcbf8620b52637e3b589fe745259b9"
+nrsd-size = 4045904
+
+[[annotations]]
+path = ["assets/fonts/lxgw-wenkai-lite/LXGWWenKaiLite-Regular.ttf", "assets/fonts/lxgw-wenkai-lite/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright 2021-2026 LXGW (https://github.com/lxgw/LxgwWenKai-Lite), with Reserved Font Name '霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩' and 'LXGW'. [ADDITIONAL PERMISSION] The Reserved Font Names '霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩' and 'LXGW' may continue to be used in Modified Versions recompiled from the Original Version, without modifications to the font source code; or in Modified Versions subsetted or converted to other formats (e.g., WOFF/WOFF2) solely for web font delivery, provided such Modified Versions are not made available as installable desktop fonts (e.g., on mainstream platforms like Google Fonts, or third-party non-commercial platforms recognized by the author @lxgw; other web font platforms please contact the author @lxgw for confirmation)."
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/LXGW WenKai Lite"
+nrsd-source = "https://github.com/lxgw/LxgwWenKai-Lite/releases/download/v1.522/LXGWWenKaiLite-Regular.ttf"
+nrsd-version = "v1.522 (fetched 2026-10-03)"
+nrsd-sha256 = "140c99ba4e28e817cec49bf82a0c5fcdc4fe633fb9dfda16d0ee8d59a8545f15"
+nrsd-size = 13872424
+
+[[annotations]]
+path = ["assets/fonts/noto-color-emoji/NotoColorEmoji-Regular.ttf", "assets/fonts/noto-color-emoji/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright 2021 Google Inc. All Rights Reserved."
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/Noto Color Emoji"
+nrsd-source = "https://raw.githubusercontent.com/google/fonts/main/ofl/notocoloremoji/NotoColorEmoji-Regular.ttf"
+nrsd-version = "google/fonts main (fetched 2026-10-03; COLRv1)"
+nrsd-sha256 = "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+nrsd-size = 25332736
+
+[[annotations]]
+path = ["assets/fonts/zen-maru-gothic/ZenMaruGothic-Regular.ttf", "assets/fonts/zen-maru-gothic/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright 2021 The Zen Maru Gothic Project Authors (https://github.com/googlefonts/zen-marugothic)"
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/Zen Maru Gothic Regular"
+nrsd-source = "https://raw.githubusercontent.com/google/fonts/main/ofl/zenmarugothic/ZenMaruGothic-Regular.ttf"
+nrsd-version = "google/fonts main (fetched 2026-10-04)"
+nrsd-sha256 = "a0c0b53543e0993ae2225e629c833f3d51495ad31720694ff112ce4ce11111ef"
+nrsd-size = 3832756
+nrsd-use = "screen font (Chapter 10, 2.2)"
+
+[[annotations]]
+path = ["assets/fonts/resource-han-rounded-cn/ResourceHanRoundedCN-Regular.ttf", "assets/fonts/resource-han-rounded-cn/OFL.txt"]
+SPDX-FileCopyrightText = "Copyright © 2018—2022 Cyano Hao."
+SPDX-License-Identifier = "OFL-1.1"
+nrsd-kind = "font"
+nrsd-name = "font/Resource Han Rounded CN Regular"
+nrsd-source = "https://github.com/CyanoHao/Resource-Han-Rounded/releases/download/v0.990/RHR-CN-0.990.7z"
+nrsd-version = "v0.990 (RHR-CN-0.990.7z; fetched 2026-10-04)"
+nrsd-sha256 = "1c5c623f008eabef10c45135a48b01b46311f9369c28857355872cfe05f48dc0"
+nrsd-size = 14663464
+nrsd-use = "screen font (Chapter 10, 2.2)"
+

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! エラーの台帳 `dev/errors.yaml`（第1章 10.3）から分類と番号の表を生成する。
 //! 台帳が無い間は空の表を出す（番号は `<分類>-000` だけ）。
 

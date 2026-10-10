@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手続の期限（第7章 6.3。B-202）。`deadlines.json` の規則、暦日・営業日、VTODO の `.ics`。
 
 use std::collections::BTreeMap;
@@ -72,9 +76,7 @@ pub struct StandardCalendar;
 
 fn is_holiday(d: Date, country: &str, holidays: &BTreeMap<String, Vec<String>>) -> bool {
     let key = format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day());
-    holidays
-        .get(country)
-        .is_some_and(|v| v.contains(&key))
+    holidays.get(country).is_some_and(|v| v.contains(&key))
 }
 
 impl DeadlineCalendar for StandardCalendar {

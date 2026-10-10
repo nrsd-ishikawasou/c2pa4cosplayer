@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-store の `RecordSigner` の実装（依存の逆転。第1章 8.3、DD-2-10）。
 
 use std::sync::{Arc, RwLock};

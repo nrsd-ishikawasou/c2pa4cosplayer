@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 出力の名前と構成（第3章 10.1。段1設計 11）。3つの OS の制約に合わせて自動で直す。
 
 use std::collections::HashSet;

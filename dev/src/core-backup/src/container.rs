@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 容器（段1設計 1・3）：外側の ZIP（圧縮なし）に `payload.age`（回復の鍵への age。中は ZIP）、`recovery.age`（合言葉で包んだ回復の鍵）、`README.txt`。
 
 use std::io::{Read, Write};

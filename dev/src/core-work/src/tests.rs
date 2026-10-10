@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9：テストのコード。写真と素材は core-image で作り、フォントは assets/fonts、自動配置のモデルは assets/models/u2netp.onnx を使う。
 
 use std::collections::BTreeMap;

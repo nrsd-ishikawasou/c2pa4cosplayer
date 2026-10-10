@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // キーの割り当て（第4章 9.2・9.3）。
 import { describe, expect, it } from 'vitest';
 import { actionFor, detectPlatform, isTyping, shortcutLabel } from '../src/lib/keymap';

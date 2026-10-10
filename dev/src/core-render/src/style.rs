@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 書式・置き方の型（第4章 3.2、7.1、7.4）。serde の名前は第4章 15.1 の列挙。
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-sign：C2PA署名、時刻証明と ERS、書き出しの流れ、作品データ（第3章）。
 //! 外側はページ core-sign.md、決めは claude_plan/loop/core-sign/段1設計.md。
 

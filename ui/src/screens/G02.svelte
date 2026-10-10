@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-02 同意（第10章 3.5、第12章 DD-12-2・DD-12-3）。要点、全文、版と効力の日、同意して／同意せずに次へ。
   import { onMount } from 'svelte';

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-06 控えから戻す（第10章 3.5、第8章 5.3）。ファイル（ドラッグ可）、合言葉、緊急キット、引き継ぎとして開く。
   import { api, AppError } from '$lib/api';

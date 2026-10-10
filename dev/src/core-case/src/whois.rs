@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 誰が、どこで（第6章 5）。DNS、RDAP（IP とドメイン）、逆引き、ICP 備案号。すべて WARC に残す。
 
 use std::net::IpAddr;

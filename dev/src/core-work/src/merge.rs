@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-151：別の端末・控えとの揃え（第4章 8.2。段1設計 16）。
 
 use core_common::error::Event;

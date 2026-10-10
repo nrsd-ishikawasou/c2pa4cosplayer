@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-ref：参照情報の包みと更新の案内の取得・TUF の検証（第8章 3.4、第9章 4.2・4.3、第12章 3.1）。
 //! 外側は dev/docs/jp/ブロック/core-ref.md、決めは claude_plan/loop/core-ref/段1設計.md。
 

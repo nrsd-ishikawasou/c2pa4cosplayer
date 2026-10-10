@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 書き出しの待ち行列と一時の名前（`state/export-queue.json`。第3章 9。段1設計 14）。
 
 use std::path::{Path, PathBuf};

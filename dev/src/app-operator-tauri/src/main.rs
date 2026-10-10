@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! app-operator-tauri：運営者ツールの画面の殻（M-01・M-02）。本体は app-operator の library。命令は薄い包みだけ。
 //! この crate は webkit2gtk-4.1・gtk3 のある機械で組む（組めない機械では未確認として残す）。
 

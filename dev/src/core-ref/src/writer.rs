@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-229・B-310：包みを作る側（app-operator の M-01 が使う。第8章 3.4）。委任 `reference` の署名は `BundleSigner`。
 
 use std::collections::BTreeSet;

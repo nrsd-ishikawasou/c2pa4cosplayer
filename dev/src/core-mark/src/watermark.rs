@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-100・B-101：TrustMark の埋め込みと読み出し（第3章 5、DD-3-2）。crate は代理の画像（長辺1024以下）で動かす（段1設計 5）。
 
 use std::path::Path;

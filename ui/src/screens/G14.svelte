@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-14 転載の登録（第10章 3.3・3.5、第6章 2・3.2・4、第12章 6）。URL、転載画像、画面の画像、ページの記録、証拠の入力欄、照合。
   import { onMount } from 'svelte';

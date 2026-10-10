@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-081・B-093：入力の確かめ（第2章 2.3）。UTS #39 の restriction level と skeleton。
 
 use core_common::error::{Category, Event};

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # エラーの台帳（第1章 10.3）。分類ごとに連番。退役は retired: true で残す。
 # 欄：number、kind（normal＝正常系／fault＝異常検出）、category、condition（起きる条件）、detection（検出の方法）、
 #     handling（扱い）、effect（原本と記録への影響）、message_key（文言の鍵の幹）、test（失敗するテストの名前）

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 合言葉で暗号化した鍵のファイル（段1設計 8）。minisign の秘密鍵の形で、`tauri signer generate` が作る物と同じ
 //! （tauri-cli 2.12 の helpers/updater_signature.rs：minisign の `generate_encrypted_keypair` の box を base64 にしてファイルに置く）。
 //! 中身：`Ed` ‖ `Sc` ‖ `B2` ‖ 塩32 ‖ opslimit(u64 LE) ‖ memlimit(u64 LE) ‖ (鍵の番号8 ‖ 秘密鍵64 ‖ 検査値32) xor scrypt の流れ。

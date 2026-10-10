@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-16 事件の詳細（第10章 3.3・3.5、第6章 3〜7、第7章 6.3、第12章 6）。
   import { onMount } from 'svelte';

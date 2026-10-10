@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 見やすさ（第10章 2.3・2.7）。色の名前と値、WCAG のコントラストの式。部品は直接の色の値を持たない（CSS の変数）。
 
 export const LIGHT = {

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! TUF のメタデータの署名（段1設計 7。第9章 4.3 の役割と期限）。tough の `SignedRole` で役割ごとに署名し、
 //! consistent snapshot の名前（`N.<役割>.json`、`timestamp.json`）で `site/tuf/` に置く。委任 `reference` は core-ref の Writer が署名する。
 

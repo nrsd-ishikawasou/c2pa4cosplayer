@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 控えの置き場（第8章 5.5。B-244）。検出（取り外せる媒体、Cloud の同期フォルダー）、追加・削除、一覧。
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-013・B-014：QR の符号化・復号と画素の面の共通の型（第1章 10.10、第3章 5・6）。
 
 use crate::error::{Category, Event};

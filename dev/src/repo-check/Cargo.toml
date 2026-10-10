@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "repo-check"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "repo_check"
+
+# P-11（README 等）と P-10（骨格と CI）の試験。リポジトリのファイルそのものを読む。
+[dependencies]
+toml = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+regex = "1"

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-028：保持と自動の削除（第1章 8.4、第8章 6.1）。`sessions/` と出力フォルダーには触れない。
 
 use std::path::{Path, PathBuf};

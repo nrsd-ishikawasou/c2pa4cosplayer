@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! `dev/schemas/*.json`（第1章 8.3）を全部埋め込む。各ファイルを書くのは本文を定めるブロック（段1設計 8）。
 
 use std::{env, fs, path::PathBuf};

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 入力の欄（第10章 2.6）：欄の上に名前、下に説明と誤りの文。必須は名前に「必須」と書く。
   import { t } from '$lib/t.svelte';

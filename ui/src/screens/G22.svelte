@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-22 ヘルプと指摘（第10章 3.5・6.3・9、DD-10-6）。画面ごとのヘルプ、照合の手順、指摘の文面（自分の電子メールで送る）。
   import { onMount } from 'svelte';

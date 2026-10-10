@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 合言葉の強さ（第8章 5.2 の1。B-245）。長さ、同梱の一覧、zxcvbn の方式。
 
 use std::collections::HashSet;

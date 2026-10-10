@@ -1,69 +1,203 @@
-<div align="center">
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
 
 # c2pa4cosplayer
 
-**Anti-Repost Tool for Cosplay Photos**
+[日本語](#日本語) · [中文](#中文) · [English](#english)
 
-*Put your rights on your photos. Keep everything on your own machine.*
+## 日本語
 
-[![Status](https://img.shields.io/badge/status-design%20phase-blue)](#project-status)
-[![Docs](https://img.shields.io/badge/docs-%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20English%20%7C%20%E4%B8%AD%E6%96%87-informational)](#documents)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#technology)
-[![License](https://img.shields.io/badge/license-Apache--2.0-green)](#license)
+### 1. 何ができるか
 
-</div>
+コスプレ写真を撮る人・写る人（権利者）が、売る写真・投稿する写真に自分の権利を示し、無断転載が見つかったときに対応するための PC 用アプリです。写真に C2PA 署名・見えない透かし・識別番号を入れ、許可の範囲を定めた権利文書を添え、転載を見つけたら記録と証拠を残して、相手の窓口・通知・弁護士のどれに進むかの案内と文例を出します。すべてはあなたの PC の中で完結します。アカウントもサーバーも送信もありません。
+
+### 2. ダウンロード
+
+<!-- dist:ja:begin -->
+まだリリースはありません。初版が出たら、ここに OS ごとのリンク（Windows、macOS、Linux の AppImage と Flathub）、各配布物の SHA-256、「確かめる」頁の SHA-256 を載せます。
+<!-- dist:ja:end -->
+
+### 3. 入れ方
+
+- Windows 10 / 11：インストーラ（`.exe`）を開きます。SmartScreen が「Windows によって PC が保護されました」と出したら、発行元が「株式会社流山ソフトウェア開発」であることを確かめ、［詳細情報］、次に［実行］を押します。管理者権限は要りません。
+  ![Windows の手順 1](docs/jp/install/windows-1.png) ![Windows の手順 2](docs/jp/install/windows-2.png)
+- macOS 14 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。
+  ![macOS の手順 1](docs/jp/install/macos-1.png)
+- Linux（Ubuntu 22.04 以降、Debian 12 以降）：AppImage に実行の権限を付けて起動します（`chmod +x c2pa4cosplayer*.AppImage`）。または Flathub から `jp.nrsd.c2pa4cosplayer` を入れます。
+  ![Linux の手順 1](docs/jp/install/linux-1.png)
+
+### 4. 公式版の見分け方
+
+公式の入手先は、GitHub のリリース、ここに載せた NRSD のミラー、Flathub の3つです。他のサイトで配られているものは公式ではありません。
+
+| 見るところ | 公式版の値 |
+|---|---|
+| Windows のコード署名の発行元 | 株式会社流山ソフトウェア開発（Artifact Signing の証明書） |
+| macOS の Developer ID のチーム名 | 【未記入：Apple Developer Program 登録後に記載】 |
+| 各配布物の SHA-256 | 2 の区画（リリースごとに更新） |
+| Flathub のアプリの識別子 | `jp.nrsd.c2pa4cosplayer` |
+
+- 出どころの証明：配布物は GitHub の artifact attestations 付きで、どのソース・どの CI で作られたかを `gh attestation verify <配布物> --owner nrsd-ishikawasou` で確かめられます。
+- 再現可能ビルド：配布物は `SOURCE_DATE_EPOCH` を版のコミットの日時に固定して作り、CI は2つの環境で作って署名を外した中身の SHA-256 が一致しなければリリースを止めます。第三者が同じ配布物を作って照らす手順：
+  1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版>`
+  2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
+  3. `cd ui && npm ci && npm run build && cd ../dev/src/app-tauri && cargo tauri build`（Rust と Node の版、OS はリリースの CI の定義 `.github/workflows/` と同じにします）
+  4. 公式の配布物の署名を外し（Windows は `signtool remove /s`、macOS は `codesign --remove-signature`、Linux の AppImage は署名なし）、作った物と SHA-256 を照らします。
+
+### 5. 照合の手順（この写真の署名者は誰か）
+
+1. 画像を公開ページの「確かめる」頁（`https://c2pa4cosplayer.nrsd.jp/ja/verify`）で開きます。頁は画像をブラウザの中だけで読み（どこへも送りません）、C2PA 署名の証明書の連なりから署名者のハンドルネーム・告知先アカウント・告知コードを示します。アプリの「確かめる」でも同じものが見えます。
+2. 告知先アカウント（URL）を開き、プロフィールまたは固定の投稿に同じ告知コードがあるかを自分の目で見ます。
+3. あれば「このアカウントの持ち主がこの署名鍵の持ち主である」ことの手がかりになります。なければ手がかりになりません。アプリも頁も一致・不一致を判定しません。
+
+### 6. アプリの消し方と記録の扱い
+
+| OS | アプリの消し方 | 消えずに残るもの |
+|---|---|---|
+| Windows | 「設定」の「アプリ」から、または導入の場所のアンインストーラ（アンインストーラには記録を消す欄があります。そこで消した場合も署名鍵は残ります） | `%LOCALAPPDATA%\jp.nrsd.c2pa4cosplayer` の記録と、資格情報マネージャーの署名鍵 |
+| macOS | 「アプリケーション」から `.app` をゴミ箱へ | `~/Library/Application Support/jp.nrsd.c2pa4cosplayer` の記録と、キーチェーンの署名鍵 |
+| Linux | AppImage のファイルを消す | `~/.local/share/jp.nrsd.c2pa4cosplayer` の記録と、Secret Service の署名鍵（または鍵のファイル） |
+
+記録はこの PC にしかなく、入れ直せばそのまま使えます。記録も消したいときは、アプリを消す前に「設定」の「この端末の記録を消す」を使ってください。
+
+### 7. 関与しないこと・集めないこと
+
+- コスプレの原作（作品・キャラクター）の権利には関与しません。守るのは、権利者が自分の写真に持つ権利だけです。
+- 利用者の情報を集めません。署名鍵・写真・作品のデータ・事件の記録・証拠はあなたの PC にだけあり、NRSD は受け取りません。NRSD が受け取るのは、あなたが自分で送った指摘の電子メールだけです。
+- 法的助言はしません。NRSD は法律事務所ではなく、法的な判断を保証しません。
+
+指摘・問い合わせは電子メールでお送りください：【未記入：電子メールアドレス】
+
+## 中文
+
+### 1. 能做什么
+
+这是一款供拍摄 cosplay 照片的人与被拍摄的人（权利人）使用的 PC 应用：在出售或发布的照片上表明自己的权利，并在发现未经许可的转载时作出应对。应用会在照片中写入 C2PA 签名、不可见水印与识别编号，附上写明许可范围的权利文书；发现转载后保存记录与证据，并给出该走平台窗口、通知还是律师的指引与文例。一切都在您自己的电脑内完成，没有账号、没有服务器、不会上传。
+
+### 2. 下载
+
+<!-- dist:zh:begin -->
+尚无发布。首个版本发布后，此处将列出各系统的链接（Windows、macOS、Linux 的 AppImage 与 Flathub）、各安装包的 SHA-256、「验证」页的 SHA-256，以及面向中国大陆用户的 NRSD 香港镜像直链。
+<!-- dist:zh:end -->
+
+### 3. 安装方法
+
+- Windows 10 / 11：打开安装程序（`.exe`）。若 SmartScreen 提示「Windows 已保护你的电脑」，请确认发布者为「株式会社流山ソフトウェア開発」，然后点击［更多信息］、［仍要运行］。无需管理员权限。
+  ![Windows 步骤 1](docs/cn/install/windows-1.png) ![Windows 步骤 2](docs/cn/install/windows-2.png)
+- macOS 14 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。
+  ![macOS 步骤 1](docs/cn/install/macos-1.png)
+- Linux（Ubuntu 22.04 及以上、Debian 12 及以上）：为 AppImage 添加执行权限后启动（`chmod +x c2pa4cosplayer*.AppImage`），或从 Flathub 安装 `jp.nrsd.c2pa4cosplayer`。
+  ![Linux 步骤 1](docs/cn/install/linux-1.png)
+
+### 4. 如何辨别官方版本
+
+官方获取渠道只有三个：GitHub 的 Releases、本页列出的 NRSD 镜像、Flathub。在其他网站分发的均非官方版本。
+
+| 查看位置 | 官方版本的值 |
+|---|---|
+| Windows 代码签名的发布者 | 株式会社流山ソフトウェア開発（Artifact Signing 证书） |
+| macOS Developer ID 的团队名 | 【未記入：Apple Developer Program 登録後に記載】 |
+| 各安装包的 SHA-256 | 第 2 节的区块（每次发布更新） |
+| Flathub 应用标识符 | `jp.nrsd.c2pa4cosplayer` |
+
+- 来源证明：安装包附带 GitHub artifact attestations，可用 `gh attestation verify <安装包> --owner nrsd-ishikawasou` 确认它由哪份源代码、哪个 CI 构建。
+- 可复现构建：安装包以固定为版本提交时间的 `SOURCE_DATE_EPOCH` 构建；CI 在两个环境各构建一次，若去除签名后的内容 SHA-256 不一致则停止发布。第三方自行构建并比对的步骤：
+  1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版本>`
+  2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
+  3. `cd ui && npm ci && npm run build && cd ../dev/src/app-tauri && cargo tauri build`（Rust 与 Node 的版本、操作系统与发布 CI 的定义 `.github/workflows/` 保持一致）
+  4. 去除官方安装包的签名（Windows 用 `signtool remove /s`，macOS 用 `codesign --remove-signature`，Linux 的 AppImage 无签名），与自行构建的结果比对 SHA-256。
+
+### 5. 比对步骤（这张照片的签名者是谁）
+
+1. 在公开页面的「验证」页（`https://c2pa4cosplayer.nrsd.jp/zh/verify`）打开图片。该页只在浏览器内读取图片（不会上传），并从 C2PA 签名的证书链中显示签名者的昵称、公告账号与公告码。应用内的「验证」显示相同内容。
+2. 打开公告账号（URL），亲眼确认其个人资料或置顶帖中是否有相同的公告码。
+3. 有，则是「该账号的所有者即此签名密钥的所有者」的线索；没有，则不构成线索。应用与页面都不判定一致与否。
+
+### 6. 卸载方法与记录的处理
+
+| 系统 | 卸载方法 | 不会被删除的内容 |
+|---|---|---|
+| Windows | 「设置」的「应用」，或安装位置的卸载程序（卸载程序中有删除记录的选项；在那里删除时签名密钥仍会保留） | `%LOCALAPPDATA%\jp.nrsd.c2pa4cosplayer` 的记录，以及凭据管理器中的签名密钥 |
+| macOS | 从「应用程序」把 `.app` 移到废纸篓 | `~/Library/Application Support/jp.nrsd.c2pa4cosplayer` 的记录，以及钥匙串中的签名密钥 |
+| Linux | 删除 AppImage 文件 | `~/.local/share/jp.nrsd.c2pa4cosplayer` 的记录，以及 Secret Service 中的签名密钥（或密钥文件） |
+
+记录只存在于这台电脑上，重新安装后可直接使用。若要连记录一起删除，请在卸载前使用「设置」中的「删除此设备的记录」。
+
+### 7. 不涉及的事与不收集的信息
+
+- 不涉及 cosplay 原作（作品、角色）的权利。保护的只是权利人对自己照片所拥有的权利。
+- 不收集用户信息。签名密钥、照片、作品数据、事件记录、证据只存在于您的电脑中，NRSD 不会收到。NRSD 收到的只有您自己发送的反馈邮件。
+- 不提供法律意见。NRSD 不是律师事务所，不保证任何法律判断。
+
+反馈与咨询请发送电子邮件：【未記入：電子メールアドレス】
+
+## English
+
+### 1. What it does
+
+A desktop app for the people who take and appear in cosplay photos (the rights holders): it shows their rights on the photos they sell or post, and helps them respond when a photo is reposted without permission. The app embeds a C2PA signature, an invisible watermark and an identification number in each photo, attaches a rights document stating the permitted scope, and, when a repost is found, keeps the record and evidence and points to the platform counter, a notice or a lawyer with ready-to-use wording. Everything runs on your own computer: no account, no server, no upload.
+
+### 2. Download
+
+<!-- dist:en:begin -->
+There is no release yet. Once the first version ships, this block will list the links per OS (Windows, macOS, Linux AppImage and Flathub), the SHA-256 of each package, and the SHA-256 of the "Verify" page.
+<!-- dist:en:end -->
+
+### 3. How to install
+
+- Windows 10 / 11: open the installer (`.exe`). If SmartScreen says "Windows protected your PC", check that the publisher is "株式会社流山ソフトウェア開発", then click "More info" and "Run anyway". No administrator rights are needed.
+  ![Windows step 1](docs/en/install/windows-1.png) ![Windows step 2](docs/en/install/windows-2.png)
+- macOS 14 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself.
+  ![macOS step 1](docs/en/install/macos-1.png)
+- Linux (Ubuntu 22.04 or later, Debian 12 or later): make the AppImage executable and start it (`chmod +x c2pa4cosplayer*.AppImage`), or install `jp.nrsd.c2pa4cosplayer` from Flathub.
+  ![Linux step 1](docs/en/install/linux-1.png)
+
+### 4. How to tell the official build
+
+The official sources are three: the GitHub Releases, the NRSD mirror listed here, and Flathub. Anything distributed on other sites is not official.
+
+| Where to look | Value for the official build |
+|---|---|
+| Publisher of the Windows code signature | 株式会社流山ソフトウェア開発 (Artifact Signing certificate) |
+| macOS Developer ID team name | 【未記入：Apple Developer Program 登録後に記載】 |
+| SHA-256 of each package | the block in section 2 (updated for every release) |
+| Flathub application ID | `jp.nrsd.c2pa4cosplayer` |
+
+- Provenance: packages carry GitHub artifact attestations; `gh attestation verify <package> --owner nrsd-ishikawasou` tells you which source and which CI run produced them.
+- Reproducible builds: packages are built with `SOURCE_DATE_EPOCH` fixed to the commit time of the version; CI builds twice in separate environments and stops the release if the SHA-256 of the unsigned contents differ. To rebuild and compare yourself:
+  1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<version>`
+  2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)` and `export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
+  3. `cd ui && npm ci && npm run build && cd ../dev/src/app-tauri && cargo tauri build` (use the same Rust and Node versions and OS as the release CI definition in `.github/workflows/`)
+  4. Remove the signature from the official package (`signtool remove /s` on Windows, `codesign --remove-signature` on macOS; the Linux AppImage is unsigned) and compare its SHA-256 with yours.
+
+### 5. How to check who signed a photo
+
+1. Open the image on the "Verify" page of the public site (`https://c2pa4cosplayer.nrsd.jp/en/verify`). The page reads the image inside your browser only (nothing is uploaded) and shows, from the certificate chain of the C2PA signature, the signer's handle, the Notice account and the Notice code. The app's "Verify" screen shows the same.
+2. Open the Notice account (URL) and see for yourself whether the same Notice code appears in the profile or a pinned post.
+3. If it does, that is a clue that the owner of the account owns the signing key. If not, it is no clue. Neither the app nor the page decides "match" or "mismatch".
+
+### 6. Uninstalling and what happens to your records
+
+| OS | How to remove the app | What stays |
+|---|---|---|
+| Windows | "Settings" > "Apps", or the uninstaller in the install folder (the uninstaller has an option to delete the records; the signing key stays even then) | the records in `%LOCALAPPDATA%\jp.nrsd.c2pa4cosplayer` and the signing key in Credential Manager |
+| macOS | drag the `.app` from "Applications" to the Trash | the records in `~/Library/Application Support/jp.nrsd.c2pa4cosplayer` and the signing key in Keychain |
+| Linux | delete the AppImage file | the records in `~/.local/share/jp.nrsd.c2pa4cosplayer` and the signing key in Secret Service (or the key file) |
+
+Records exist only on this computer and are reused after a reinstall. To delete them too, use "Delete this device's records" in "Settings" before removing the app.
+
+### 7. What it does not do and does not collect
+
+- It does not concern itself with the rights in the original works (titles, characters) that cosplay is based on. It protects only the rights the rights holders have in their own photographs.
+- It does not collect user information. Signing keys, photos, work data, case records and evidence exist only on your computer; NRSD never receives them. The only thing NRSD receives is the feedback email you send yourself.
+- It does not give legal advice. NRSD is not a law firm and guarantees no legal judgment.
+
+Feedback and enquiries by email: 【未記入：電子メールアドレス】
 
 ---
-
-## What this is
-
-A desktop application, currently in the design stage, that lets cosplayers and photographers (the **Rights Holders**) show their rights on the photos they sell or post, and gives them the means to respond when a photo is reposted against their will.
-
-The tool does not try to stop reposting by force. It is built for three things:
-
-| | Goal | How |
-|---|---|---|
-| 1 | **Deterrence** | Every image carries a verifiable rights statement and a Permitted Scope. Showing that the Rights Holder has both the intent and the means to act is the main value of the System. |
-| 2 | **Proof** | C2PA signatures, an invisible watermark, a perceptual hash, and a trusted timestamp are attached or recorded for each work, so that the Rights Holder can show "this is mine, and this is what I allowed." |
-| 3 | **Response** | When a repost is found, the tool records it, preserves evidence, and points the Rights Holder to the right counter (platform takedown, notice, or a lawyer) with ready-to-use wording. |
-
-## What it does
-
-1. **Sign** — The Rights Holder enters a handle name, role, and Notice accounts. The app creates a signing key and certificate on the device and signs each photo with C2PA (manifest, invisible watermark, identification number).
-2. **Edit and batch-apply** — Add a visible signature or overlay, set the Permitted Scope, and apply the same settings to a whole shoot at once. Work is saved in layers and can be resumed.
-3. **Attach rights documents** — Generate the Rights Document and Enclosed Documents that go with delivery images, in the buyer's language.
-4. **Register and preserve evidence** — When a repost is found, register it in the ledger, capture evidence, and produce a timestamped record.
-5. **Get guidance** — See which route applies (platform report, notice to the reposter, legal action) and what to prepare, with reference information maintained in the Public Repository.
-
-Everything above runs on the Rights Holder's own computer. There is no account, no server, and no upload.
-
-## What it does not do
-
-These are deliberate boundaries, not gaps:
-
-- **It does not collect anything.** Rights Holder information, signing keys, work data, the ledger, and evidence stay on the User's device. NRSD never receives them.
-- **It is not a certificate authority.** The certificate for C2PA signatures is generated on the device from the information the User enters. No identity verification, no email address.
-- **It cannot prevent impersonation.** If someone overwrites a signature, the tool lays out the clues for matching (watermark, timestamp, material history, original files, Notice) and leaves the judgment to the people involved.
-- **It does not perform matching for you.** It provides the algorithms and shows the available options.
-- **It does not give legal advice or act on anyone's behalf.** Legal research is compiled with sources, but NRSD is not a law firm and guarantees no legal judgment.
-- **It does not concern itself with the original works** (characters, franchises) that cosplay is based on. The System protects only the rights that the Rights Holders have in their own photographs.
-- **No automated detection, no sales management.** Automated detection is a separate, later design. Sales management is out of scope; fork it if you need it.
-
-## Technology
-
-Decisions made in the Basic Design (Chapter 11, "Development Base"):
-
-| Area | Choice |
-|---|---|
-| App framework | Tauri 2 (screens in HTML, CSS, TypeScript with Svelte 5; processing in Rust) |
-| Platforms | Windows, macOS, Linux (desktop) |
-| Content credentials | C2PA 2.4 via `c2pa-rs` |
-| Invisible watermark | TrustMark (Rust crate, ONNX runtime) |
-| Perceptual hash | PDQ |
-| Signing keys | ECDSA P-256, kept in the OS keystore |
-| Timestamps | RFC 3161 time-stamping authorities |
-| Distribution | GitHub Releases with code signing, SBOM, and provenance attestations; self-update |
-| Languages | Japanese, English, Chinese (others on request) |
 
 ## Documents
 
@@ -77,6 +211,7 @@ All documents live under `docs/`, one folder per language, in two formats with t
 | Basic Design, Chapters 1 to 13 | [docs/jp/design](docs/jp/design) | [docs/en/design](docs/en/design) | [docs/cn/design](docs/cn/design) |
 | Research Materials | [90 調査資料](docs/jp/design/90_調査資料.md) ([Word](docs/jp/design/90_調査資料.docx)) | [90 Research Materials](docs/en/design/90_Research%20Materials.md) ([Word](docs/en/design/90_Research%20Materials.docx)) | [90 调查资料](docs/cn/design/90_调查资料.md) ([Word](docs/cn/design/90_调查资料.docx)) |
 | Legal Research | [法務調査](docs/jp/legal/法務調査.md) ([Word](docs/jp/legal/法務調査.docx)) | [Legal Research](docs/en/legal/Legal%20Research.md) ([Word](docs/en/legal/Legal%20Research.docx)) | [法务调查](docs/cn/legal/法务调查.md) ([Word](docs/cn/legal/法务调查.docx)) |
+| Overall Implementation Design (blocks, sequences) | [dev/docs/jp](dev/docs/jp) | [dev/docs/en](dev/docs/en) | [dev/docs/cn](dev/docs/cn) |
 
 ### Basic Design chapters
 
@@ -90,7 +225,7 @@ All documents live under `docs/`, one folder per language, in two formats with t
 | 06 | Registration and Evidence Preservation | 13 | Design Verification |
 | 07 | Legal Action Guidance | | |
 
-The documents are organized in order: Draft Project Proposal, then Design Plan, then Outline Design, then Basic Design. Each later document takes the earlier one as its premise. Chapter 13 lists the known limitations of the design openly rather than claiming there are none.
+The documents are organized in order: Draft Project Proposal, then Design Plan, then Outline Design, then Basic Design, then the Overall Implementation Design. Each later document takes the earlier one as its premise. Chapter 13 lists the known limitations of the design openly rather than claiming there are none.
 
 ## Project status
 
@@ -100,17 +235,17 @@ The documents are organized in order: Draft Project Proposal, then Design Plan, 
 | Design Plan | Edition 2, draft (2026-09-29) |
 | Outline Design | Done (150 requirements) |
 | Basic Design, Chapters 1 to 13 | Done, audited, in three languages (2026-09-30) |
-| Detailed design | Not started |
-| Implementation | Not started |
+| Overall Implementation Design | Done (19 blocks, 13 sequences, three languages) |
+| Implementation, loop 1 | The 19 blocks (`dev/src`: 16 core crates, the client, the operator tool, the UI in `ui/`) are implemented with their unit tests. Repository skeleton and CI, distributables, public site, reference drafts and the browser extension are in progress |
 | Test documents | Not started |
 
 The User community will be asked to try a working preview build rather than read the documents.
 
 ## About
 
-Developed by **Nagareyama Software Development Co., Ltd. (NRSD)**, lead developer Ishikawa Sou.
+Developed by **Nagareyama Software Development Co., Ltd. (NRSD, 株式会社流山ソフトウェア開発)**, lead developer Ishikawa Sou.
 No fees, no sales, no donations. NRSD keeps the copyright but wants the software used freely.
 
 ## License
 
-This repository is licensed under the **Apache License 2.0** (see [LICENSE](LICENSE)). Copyright in the design documents and the software belongs to NRSD; the rights in the third-party standards, algorithms, and software referenced belong to their respective holders.
+This repository is licensed under the **Apache License 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). Licensing information for every file follows the REUSE Specification 3.3 ([REUSE.toml](REUSE.toml), [LICENSES/](LICENSES)). Copyright in the design documents and the software belongs to NRSD; the rights in the third-party standards, algorithms, software, models and fonts referenced or bundled belong to their respective holders.

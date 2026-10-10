@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! WARC 1.1 の書き出し（第6章 2.2.1、DD-6-7）。記録ごとに gzip のメンバー（ISO 28500 附属書 D）、CDXJ の索引。
 
 use std::io::Write;

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-01 ようこそ（第10章 3.5、6.1、第12章 6）。言語、3つの要点、原作の権利、OS の暗号化の勧め。
   import { api } from '$lib/api';

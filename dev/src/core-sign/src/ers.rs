@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! RFC 4998 Evidence Record Syntax（第3章 4。段1設計 4）。葉は連鎖の先端のハッシュ。
 
 use core_common::error::Event;

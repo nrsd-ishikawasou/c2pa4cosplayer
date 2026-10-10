@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-render：フォント、文字の組み立て、描画、配置、合成、PDF（第4章 3・6・7、第1章 10.11）。
 //! 外側は dev/docs/jp/ブロック/core-render.md、決めは claude_plan/loop/core-render/段1設計.md。
 

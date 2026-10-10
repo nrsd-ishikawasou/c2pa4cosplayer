@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-114：文字の色の「自動」と読みやすさ（第4章 3.2。WCAG の相対輝度とコントラスト比）。
 
 use core_common::qr::Pixels8;

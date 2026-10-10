@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! app-tauri：Tauri の殻（app-client の決め1）。plugin の登録、`#[tauri::command]` の薄い包み、`OsBridge`・`EventSink` の実装。
 //! 起動の順（第1章 7、S-01a）：CPU → 単一起動（plugin は最初に登録）→ `--crash-handler` の子 → `App::build` → `Startup::run` → 画面 → 裏の待ち行列。
 //! この crate は webkit2gtk-4.1・gtk3 のある機械で組む（組めない機械では未確認として残す。隠さない）。

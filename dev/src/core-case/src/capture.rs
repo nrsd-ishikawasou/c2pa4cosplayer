@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! スクリプトを実行しない取得（第6章 2.2・3.3）と画面の画像の日時（2.2.2）。
 
 use std::path::Path;

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // まとまりと層の一覧（第4章 4.2・4.3、第10章 G-25 左）。上ほど手前。並べ替えはポインターのイベント（DD-10-5）。
   import { t } from '$lib/t.svelte';

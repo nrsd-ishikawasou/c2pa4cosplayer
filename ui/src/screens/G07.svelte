@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-07 ホーム（第10章 3.3・3.5）。最近の作品、途中の作業、進行中の事件、お知らせ、時刻証明の待ち、最後のバックアップ。
   import { onMount } from 'svelte';

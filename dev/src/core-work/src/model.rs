@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 記録の形（第4章 15.1・15.2。段1設計 1・5）。`Block`・`Layer`・書式は core-render の型。
 
 use std::collections::BTreeMap;

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-15 転載（事件の一覧）（第10章 3.5、第6章 6・8、第7章 6.2）。転載サイトごと・状況ごと。商業的な利用は上。
   import { onMount } from 'svelte';

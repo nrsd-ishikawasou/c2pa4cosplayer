@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-260：端末のリンク（第8章 5.4。段1設計 4・9）。QR か合い言葉で確かめ、既存の端末が鍵を線上で渡す。
 
 use core_common::error::Event;

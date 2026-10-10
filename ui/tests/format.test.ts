@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 日付・数値（第10章 5）。証拠に関わる時刻は時差を添える。
 import { describe, expect, it } from 'vitest';
 import { etaParts, formatAgo, formatBytes, formatDate, formatNumber, offsetLabel } from '../src/lib/format';

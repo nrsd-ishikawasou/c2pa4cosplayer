@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 確かめの窓（第10章 2.6・3.6）：「はい」でなく操作の名前。既定のボタンは取り消せない側にしない（Enter で消えないため）。
   import { trapFocus } from '$lib/a11y';

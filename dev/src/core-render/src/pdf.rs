@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-115：PDF/A と PDF/UA の文書（第1章 10.11）。krilla。
 
 use std::num::NonZeroU16;

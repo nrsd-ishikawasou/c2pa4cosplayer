@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! M-01 の包みの作成（段1設計 4）：原稿 → core-ref の `Writer::write_bundle` → 前の版との違い → 予算の警告。訂正の印は `mark_errata`。
 
 use std::path::PathBuf;

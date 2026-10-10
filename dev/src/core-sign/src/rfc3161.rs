@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 自前の RFC 3161（第3章 4。段1設計 2）。der 0.8 の形で `TimeStampReq` を作り、`TimeStampResp` を確かめる。
 //! CMS の SignedData も自前（cms crate は der 0.7 のため）。
 

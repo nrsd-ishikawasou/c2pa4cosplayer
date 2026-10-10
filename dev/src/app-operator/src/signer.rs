@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-310：`BundleSigner`（core-ref）の実装。ソフトの鍵（鍵のファイル。試験・開発・オフラインの PC の TUF の鍵）と
 //! ハードウェアトークン（feature `piv`。yubikey の PIV の 9c。pcsclite の無いこの機械では未確認。段1設計 6）。
 

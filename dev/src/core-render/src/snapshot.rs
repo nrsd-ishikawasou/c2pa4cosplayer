@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 組み立てに要るテンプレートの写し（第4章 4.1、15.1）。core-work が作り、本ブロックが受ける（段1設計 1）。
 
 use std::collections::BTreeMap;

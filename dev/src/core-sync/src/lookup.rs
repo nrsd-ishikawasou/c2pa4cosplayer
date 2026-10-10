@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 住所の探し方（段1設計 2）：端末の番号（iroh の `EndpointId`）から中継の URL と直接の番地を得る。
 //! 本番は pkarr（公開の DHT）に端末の鍵で署名した `_addr` の TXT を置く。試験は記憶の表。
 

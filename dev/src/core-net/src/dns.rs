@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-045：DNS（第1章 4.2、第6章 5）。hickory-proto で要求を組み、OS の DNS サーバーへ送る。応答の生データを返す（証拠）。
 
 use std::io::{Read, Write};

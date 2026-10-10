@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 手順9・10：台帳 UPD-001〜005・INP-019〜021 と、第1章 7・9.3、第9章 2.3・4.1・4.5・5、第10章 8 の確かめ。
 //! 鍵保管は記憶、HTTP 無し、参照情報は同梱の包み（core-ref の `Writer` で作る）。
 
@@ -671,6 +675,11 @@ fn notices_aggregate_and_mark_read() {
     assert!(long.mailto.is_none(), "2,000 文字を超えれば写すだけ");
     assert_eq!(notices::about(&f.app).reference_version, 1);
     assert!(notices::terms_full(&f.app).unwrap().contains("利用規約"));
+    assert!(
+        notices::licenses(&f.app)
+            .starts_with("c2pa4cosplayer\nCopyright © 2026 株式会社流山ソフトウェア開発"),
+        "G-23 のライセンスの先頭は NOTICE（第11章 9）"
+    );
     cleanup(f);
 }
 

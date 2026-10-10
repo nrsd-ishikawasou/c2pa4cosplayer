@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 命令の門（段1設計 5）：状態で呼べる命令を絞る（ui.md の「画面の収め方」の表）、ファイルの範囲（第1章 6.2 の scopes）。
 
 use std::path::{Path, PathBuf};
@@ -105,7 +109,8 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "safety_number"
         | "confirm_contact"
         | "remove_contact"
-        | "send_template" | "peers" => B288Grants,
+        | "send_template"
+        | "peers" => B288Grants,
         "identity_status"
         | "update_identity"
         | "rotate_root"

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! M-01 の編集と確かめ（段1設計 3）。表は項目の欄で直し、Markdown は前書きを残して本文を置き換える。
 
 use std::collections::{BTreeMap, BTreeSet};

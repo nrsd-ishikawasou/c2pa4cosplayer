@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-004・B-005・B-008・B-011：識別子（第1章 8.2、8.6、第2章 2.4）。
 
 use sha2::{Digest, Sha256};

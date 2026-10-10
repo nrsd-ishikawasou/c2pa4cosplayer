@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! WACZ 1.1.1 の包みと WACZ Signing 0.1.0 の署名（第6章 2.2.1）、拡張の `.wacz` の取り込み（2.2.2）。
 
 use std::path::{Path, PathBuf};

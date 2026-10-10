@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-08 書き出し：写真と用途（第10章 3.5、第4章 12.1・14.1、第3章 7.1）。
   import { onMount } from 'svelte';

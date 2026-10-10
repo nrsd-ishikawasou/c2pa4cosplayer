@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 更新（第9章 4.1・4.5、第1章 7.6。段1設計 7）。案内の検証は core-ref（TUF）、取得は core-net、更新の電子署名は minisign、入れ替えは app-tauri。
 
 use std::collections::BTreeMap;

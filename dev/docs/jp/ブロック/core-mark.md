@@ -72,5 +72,5 @@ classDiagram
 |`Watermark`|TrustMark Q（既定）・P・C|実測で決め、版ごとに固定（出力に記録）|第3章 DD-3-2、5|
 
 ## データ設計
-- 本ブロックは記録を書かない。同梱の素材（P-8）：`assets/models/encoder_Q.onnx`・`decoder_Q.onnx`（第11章 4.3）、ONNX ランタイムの共有ライブラリ（`assets/runtime/<target triple>/`。Git には入れず、`tools/fetch_onnxruntime.sh` が公式リリースの配布物から取り出して置く）。期待する SHA-256 は `assets/manifest.json`（第11章 6）からビルド時に埋め込む。
+- 本ブロックは記録を書かない。同梱の素材（P-8）：`assets/models/encoder_Q.onnx`・`decoder_Q.onnx`（第11章 4.3）、ONNX ランタイムの共有ライブラリ（`assets/runtime/<target triple>/`。Git には入れず、`tools/fetch_onnxruntime.sh` が公式リリースの配布物から取り出して置く）。期待する SHA-256 は `REUSE.toml` の素材の注記（第11章 6。`nrsd-` の鍵）からビルド時に埋め込む。
 - 値の形：`SoftBindingValue` は埋め込んだビット列（TrustMark BCH_5 のデータ部の61ビット）。マニフェストへの記録は core-sign（第3章 3.1）。

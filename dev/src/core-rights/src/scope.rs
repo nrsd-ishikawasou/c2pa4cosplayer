@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-120・B-127：許可範囲（第5章 2.1）。短い表記は `P2+A1+A2` の形（段1設計 1）。
 
 use std::collections::BTreeSet;

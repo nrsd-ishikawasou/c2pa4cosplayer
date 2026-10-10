@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 殻：起動（S-01）→ ナビ・段階・帯・進み・確かめの窓 → 画面（G-01〜G-25）。
   import { onMount } from 'svelte';

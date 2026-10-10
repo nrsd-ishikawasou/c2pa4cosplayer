@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 左のナビ（DD-10-3）。1024×700 より小さい窓ではアイコンだけ（第10章 3.3）。開けない画面は押せない。
   import { NAV, NAV_BOTTOM, type ScreenId } from '$lib/router.svelte';

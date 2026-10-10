@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 緊急キット（第8章 5.1。B-243）：PDF/A-2u＋PDF/UA-1、1枚、3言語。回復の鍵の QR と文字、置き場、戻し方、引き継ぐ人への手順。
 
 use core_common::error::Event;

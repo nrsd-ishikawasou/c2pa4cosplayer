@@ -1,6 +1,10 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
 [workspace]
 resolver = "2"
-members = ["core-common", "core-store", "core-net", "core-hash", "core-image", "core-identity", "core-mark", "core-render", "core-ref", "core-rights", "core-work", "core-sign", "core-case", "core-guidance", "core-backup", "core-sync", "app-client", "app-operator"]
+members = ["core-common", "core-store", "core-net", "core-hash", "core-image", "core-identity", "core-mark", "core-render", "core-ref", "core-rights", "core-work", "core-sign", "core-case", "core-guidance", "core-backup", "core-sync", "app-client", "app-operator", "repo-check"]
 
 [workspace.package]
 edition = "2021"

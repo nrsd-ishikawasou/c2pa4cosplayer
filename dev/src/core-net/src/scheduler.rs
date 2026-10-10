@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-044：裏の処理の唯一の待ち行列（第1章 4.2、7、10.5）。1本のスレッドで優先の順に動く。
 
 use std::collections::BTreeMap;

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 申立ての下書き（第7章 3。B-201）。ひな形は参照情報、欄は `{field}`、利用者の欄は保存しない。
 
 use std::collections::BTreeMap;

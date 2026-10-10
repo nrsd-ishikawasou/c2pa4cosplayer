@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-040・B-042：HTTP（第1章 4.2）。転送は本ブロックが1段ずつ追い、各段を記録に残す（第6章 2.2.1）。本文は流し読みして上限で切る。
 
 use std::net::IpAddr;

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 更新の電子署名の形（minisign。tauri-plugin-updater・`tauri signer` と同じ形。B-034）。検証は app-client、署名は app-operator。
 //! 公開鍵：base64 の中に「untrusted comment」の行と、base64（`Ed` ‖ 鍵の番号8 ‖ 公開鍵32）の行。
 //! 署名：base64 の中に、untrusted comment、base64（`Ed`／`ED` ‖ 鍵の番号8 ‖ 署名64）、`trusted comment: …`、base64（全体の署名64）。

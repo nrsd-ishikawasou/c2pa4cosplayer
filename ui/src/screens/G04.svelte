@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-04 告知の掲示（第10章 3.5、6.1、第2章 2.2、第5章 6）。告知コード、文例の3段×3言語、投稿先ごとの手順、「掲げた」。
   import { onMount } from 'svelte';

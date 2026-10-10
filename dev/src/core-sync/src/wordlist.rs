@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! PGP の語表（偶数の語 256・奇数の語 256。Magic Wormhole の `_wordlist.py` と同じ並び。第8章 5.4）。
 
 /// `WORDS[i] = (偶数の語, 奇数の語)`。添字がバイトの値。

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-081：入力の下書き `identity/draft.json`（`nrsd.identity_draft/1`。第2章 2.1「途中でやめても」）。
 
 use std::path::{Path, PathBuf};

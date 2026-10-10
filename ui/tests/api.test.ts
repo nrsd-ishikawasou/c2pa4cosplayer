@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 命令の名前の集合（B-280〜B-295）が app-tauri の handler と一致すること。知らせの名前が TauriSink と一致すること。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

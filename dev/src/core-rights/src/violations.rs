@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-128：何に抵触しているかの候補（第5章 2.3、第6章 4.2。段1設計 13）。
 
 use crate::scope::{Addon, PermittedScope};

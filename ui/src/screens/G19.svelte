@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-19 鍵と告知コード（第10章 3.5、第2章 3.4・3.6・6・7）。告知コード、期限、作り直し、掲げ替え、履歴。
   import { onMount } from 'svelte';

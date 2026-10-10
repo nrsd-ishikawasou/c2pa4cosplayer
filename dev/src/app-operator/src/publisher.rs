@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 公開（段1設計 9）：USB の持ち出し（`release/` と `manifest-sha256.txt`。第1章 19）と、電子署名つきのコミット・引き込みの要求（第8章 3.5）。
 
 use std::path::{Path, PathBuf};

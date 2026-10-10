@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-022：連鎖（第1章 8.3、第8章 4）。1本の stream は1つの端末だけが書く。
 //! 置き場：`<data>/<stream>.jsonl`（本文）、`<stream>.sig`（先端）、`<stream>/quarantine/`（隔離）、`<stream>/conflict/`（揃えで中身が違った行）。
 

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-24 手がかりの比較（第10章 3.5、第2章 4.4）。5つの手がかりを並べて見る。判定しない。
   import { onMount } from 'svelte';

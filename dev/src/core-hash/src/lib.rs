@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! core-hash（業務）。dev/docs/jp/ブロック/core-hash.md の外側。下は core-common だけ。
 
 pub mod iscc;

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 持ち出しキット（第9章 5。段1設計 10）：`c2pa4cosplayer-kit/README.txt`、`dist/<版>/<OS>/`、`reference/`、`SHA256SUMS`。
 
 use std::path::{Path, PathBuf};

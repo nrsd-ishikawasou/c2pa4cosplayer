@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-221・B-229：包みの形（第8章 3.4、第1章 8.3）。各ファイルの読み方。
 
 use std::collections::BTreeMap;

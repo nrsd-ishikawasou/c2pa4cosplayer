@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! TUF の検証（第8章 3.4 の表の2、第9章 4.3）。tough に、core-net で取ったメタデータを返す `MapTransport` を渡す（段1設計 3）。
 
 use std::collections::{BTreeMap, BTreeSet};

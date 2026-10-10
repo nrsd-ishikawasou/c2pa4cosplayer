@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! M-02 リリースの電子署名（B-311。段1設計 8。第9章 4.3・6.1）：配布物のハッシュの確かめ、更新の電子署名（minisign。
 //! trusted comment は tauri-cli 2.12 と同じ `timestamp:<秒>\tfile:<名前>\tversion:<版>`）、`.app.tar.gz`、更新の案内（GitHub 用・ミラー用）。
 

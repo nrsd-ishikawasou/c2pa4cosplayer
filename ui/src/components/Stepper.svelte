@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 段階の表示（第10章 2.6）：画面の上端。段の名前と番号、今の段を強調。
   import { t } from '$lib/t.svelte';

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! 控えの作成（第8章 5.2・5.5・5.6。B-240）。差分、逐次の処理、読み直し。
 
 use std::path::{Path, PathBuf};

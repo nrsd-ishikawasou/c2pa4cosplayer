@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! app-client（殻の中心の論理）。dev/docs/jp/ブロック/app-client.md の外側。決めは claude_plan/loop/app-client/段1設計.md。
 //! Tauri の殻（plugin の登録と `#[tauri::command]` の包み）は dev/src/app-tauri（決め1）。
 

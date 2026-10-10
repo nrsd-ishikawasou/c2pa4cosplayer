@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-082：証明書（第2章 3.1・3.2・3.5）。rcgen で個人のルート（自己署名の CA）と署名用の末端の証明書を作る。
 
 use core_common::error::Event;

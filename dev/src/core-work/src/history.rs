@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-142：取り消しとやり直し（第4章 10。段1設計 8）。`history.log` は1段1行の追記。
 
 use std::collections::HashMap;

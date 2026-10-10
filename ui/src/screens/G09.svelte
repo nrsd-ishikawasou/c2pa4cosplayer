@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-09 書き出し：一括適用（第10章 3.3・3.5、第4章 12）。格子、状態の絞り込み、まとめての手直し、履歴、「可視署名を直す」。
   import { onMount } from 'svelte';

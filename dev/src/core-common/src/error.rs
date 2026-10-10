@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-001：エラーの分類と番号（第1章 10.3、8.2）。
 
 /// 台帳 `dev/errors.yaml` から build.rs が生成した表。

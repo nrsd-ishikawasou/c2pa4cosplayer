@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-12 作品（第10章 3.5、第3章 7・7.2、第5章 2.4・4、第6章 2.1）。一覧・検索・詳細、同封文書の再生成、訂正版、元の投稿、原本。
   import { onMount } from 'svelte';

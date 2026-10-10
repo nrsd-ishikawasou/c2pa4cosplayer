@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # ort-sys は load-dynamic でも download-binaries（trustmark が有効にする）があると pyke の静的部品を落とす。
 # 共有ライブラリは tools/fetch_onnxruntime.sh で置くので、ビルドの時の取得を止める（core-mark 段1設計 3）。
 [env]

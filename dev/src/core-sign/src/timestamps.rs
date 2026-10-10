@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-162〜B-165：時刻証明の取得・確かめ・保留の後付け・束ねた時刻証明と ERS（第3章 4。段1設計 3〜5）。
 
 use std::path::{Path, PathBuf};

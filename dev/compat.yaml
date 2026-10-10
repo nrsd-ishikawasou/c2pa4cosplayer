@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # 拡張「証拠を残す」とアプリの互換（第6章 2.2.2）。1行は拡張の主の版、受けるアプリの最低の版、wacz_version、software の名前。
 # 拡張（extension/）は未作成。行は拡張の版が決まった時に NRSD が足す。
 - extension_major: 1

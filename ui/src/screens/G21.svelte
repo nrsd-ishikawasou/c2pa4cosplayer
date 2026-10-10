@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // G-21 お知らせ（第10章 3.5・3.7、第12章 4.3、第9章 4.1）。一覧（未読・日付・種類）、更新の準備、規約の変更。
   import { onMount } from 'svelte';

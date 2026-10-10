@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! B-066〜B-068：撮影情報の除去と権利の記載の区画（第3章 3.6.1、8.4）。JPEG・PNG・WebP は img-parts、TIFF は encode のタグ。
 
 use core_common::error::Event;

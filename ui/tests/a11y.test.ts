@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // 見やすさ（第10章 2.3・2.7）：色の全組み合わせのコントラスト比を WCAG の式で確かめる。
 import { describe, expect, it } from 'vitest';
 import { DARK, LIGHT, MIN_TARGET_PX, MIN_WINDOW, TEXT_COLORS, contrast, luminance } from '../src/lib/a11y';

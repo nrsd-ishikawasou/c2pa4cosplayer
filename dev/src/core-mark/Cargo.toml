@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
 [package]
 name = "core-mark"
 version = "0.1.0"
@@ -18,4 +22,5 @@ image = { version = "0.25", default-features = false }
 sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml = "1"
 tracing = "0.1"

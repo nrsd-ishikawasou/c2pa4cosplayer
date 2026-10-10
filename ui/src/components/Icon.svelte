@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 印（第10章 2.3「色だけで意味を伝えない」）：形の違う印。装飾は aria-hidden、意味のある物は名前を付ける。
   let { name, label }: { name: string; label?: string } = $props();

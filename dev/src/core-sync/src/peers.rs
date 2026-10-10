@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //! `peers.json`（`nrsd.peers/1`。第8章 2.1「最上位。控えに含む・同期しない」）：リンクした端末と相手。
 
 use core_common::error::Event;

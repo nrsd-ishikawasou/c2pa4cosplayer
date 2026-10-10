@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <script lang="ts">
   // 編集の画面の中央（第4章 9.1・9.2・9.4、第10章 DD-10-5）。描画は中心の preview の結果を重ねるだけ。
   // ポインターのイベントで選ぶ・動かす・大きさ・回転。吸着の線。キーの割り当て（9.3）。数で入れる欄は Inspector。
