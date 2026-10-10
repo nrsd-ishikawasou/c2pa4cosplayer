@@ -1,0 +1,12 @@
+<!--
+SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# 04 tuf-online（第9章 4.3、第11章 8.3、第8章 3.6）
+
+- CI の環境 `tuf-online` が3日ごと（`timestamp.json` の期限は7日）と、`site/tuf/` に新しい `targets`・`reference`・`release` が置かれた時に `tools/tuf_online.sh <写し>` を呼ぶ：`nrsd-operator tuf-online`（snapshot と timestamp を online の鍵で署名し直す）→ `site/tuf/` を公開ページへ（CI の後段）とミラーの `tuf/` へ（`mirror_sync.sh tuf`）。
+- 置く秘密（`tuf-online` 環境だけ）：online の鍵のファイルの合言葉 `NRSD_ONLINE_KEY_PASSWORD`、ミラーの `tuf/` だけに書ける AccessKey（`tools/mirror_ram_policy_tuf.json`）。root・targets・更新の電子署名の鍵は CI に置かない（DD-11-13）。
+- 週1回の確かめ（00）：公開ページとミラーの `tuf/timestamp.json` の `expires` を見る。止まっていれば CI の実行の記録を見て、手元で `tools/tuf_online.sh` を回す。
+- online の鍵を替える時：`nrsd-operator tuf-rotate`（05）→ 新しい鍵の合言葉を `tuf-online` 環境の secret に置き直す。

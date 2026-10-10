@@ -7,3 +7,5 @@ CLAUDE.local.md
 dev/src/target/
 # ONNX ランタイムの共有ライブラリは tools/fetch_onnxruntime.sh で置く（assets/manifest.json のハッシュで確かめる）
 assets/runtime/*/
+__pycache__/
+*.pyc

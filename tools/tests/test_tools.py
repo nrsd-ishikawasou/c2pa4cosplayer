@@ -1,0 +1,161 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+"""P-12 の道具の試験（段1設計 5）。python3 -m unittest discover -s tools/tests で回す（repo-check からも）。"""
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+TOOLS = ROOT / "tools"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, TOOLS / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ReadmeDist(unittest.TestCase):
+    def test_rewrites_only_the_blocks(self):
+        rd = load("readme_dist")
+        text = (
+            "head\n<!-- dist:ja:begin -->\nold\n<!-- dist:ja:end -->\nmid\n"
+            "<!-- dist:zh:begin -->\nold\n<!-- dist:zh:end -->\n"
+            "<!-- dist:en:begin -->\nold\n<!-- dist:en:end -->\ntail\n"
+        )
+        rows = [("a" * 64, "app_2026.11.1_x64-setup.exe"), ("b" * 64, "app_2026.11.1_aarch64.dmg"), ("c" * 64, "app_2026.11.1_amd64.AppImage"), ("d" * 64, "SBOM.json")]
+        out = rd.rewrite(text, "2026.11.1", rows, "https://github.com/o/r/releases/download/v2026.11.1", "https://b.oss/release/2026.11.1", "e" * 64)
+        self.assertTrue(out.startswith("head\n") and out.endswith("tail\n"))
+        self.assertIn("\nmid\n", out)
+        self.assertNotIn("old", out)
+        lines_with_exe = [l for l in out.splitlines() if "app_2026.11.1_x64-setup.exe" in l]
+        self.assertEqual(len(lines_with_exe), 3 + 1)  # ja・en・zh ＋ zh のミラー
+        self.assertIn("https://b.oss/release/2026.11.1/app_2026.11.1_amd64.AppImage", out)
+        self.assertNotIn("SBOM.json", out)
+        self.assertIn("`" + "e" * 64 + "`", out)
+        ja = out[out.find("dist:ja:begin"):out.find("dist:ja:end")]
+        self.assertNotIn("b.oss", ja, "ミラーは中文の区画だけ")
+        self.assertIn("flatpak install flathub jp.nrsd.c2pa4cosplayer", ja)
+
+    def test_reads_sha256sums_and_rejects_bad_lines(self):
+        rd = load("readme_dist")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "SHA256SUMS"
+            p.write_text("a" * 64 + "  x.exe\n" + "b" * 64 + " *y.dmg\n\n", encoding="utf-8")
+            self.assertEqual(rd.read_sums(p), [("a" * 64, "x.exe"), ("b" * 64, "y.dmg")])
+            p.write_text("nothex  x.exe\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                rd.read_sums(p)
+
+    def test_real_readme_has_the_blocks(self):
+        rd = load("readme_dist")
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        out = rd.rewrite(text, "0.0.0", [("f" * 64, "x.exe")], "https://example.test/dl")
+        self.assertEqual(out.count("<!-- dist:ja:begin -->"), 1)
+
+
+class CryptoComponents(unittest.TestCase):
+    def test_selection_and_allowlist(self):
+        cc = load("crypto_components")
+        self.assertTrue(cc.crypto_like("aes-gcm"))
+        self.assertTrue(cc.crypto_like("ed25519-dalek"))
+        self.assertTrue(cc.crypto_like("age"))
+        self.assertFalse(cc.crypto_like("image"), "image は age を含むが暗号ではない")
+        self.assertFalse(cc.crypto_like("serde"))
+        found, unknown = cc.report({"aes", "serde", "mystery-cipher"}, {"aes"})
+        self.assertEqual(found, ["aes", "mystery-cipher"])
+        self.assertEqual(unknown, ["mystery-cipher"])
+
+    def test_current_lockfiles_have_no_unknown_crypto(self):
+        cc = load("crypto_components")
+        names = cc.cargo_names(ROOT / "dev/src/Cargo.lock") | cc.npm_names(ROOT / "ui/package-lock.json")
+        _, unknown = cc.report(names, cc.load_allow(TOOLS / "crypto_allowlist.txt"))
+        self.assertEqual(unknown, [], "新しい暗号の部品は第9章 6.3 で確かめて allowlist へ")
+
+
+class CheckWindows(unittest.TestCase):
+    def test_urls_and_report_with_fake_prober(self):
+        cw = load("check_windows")
+        rows = cw.load_rows(ROOT / "reference/src/platforms.yaml")
+        entries = cw.urls_of(rows)
+        self.assertGreaterEqual(len(entries), 20)
+        self.assertTrue(all(u.startswith("http") for _, _, u in entries))
+        self.assertFalse(any(u.startswith("mailto:") for _, _, u in entries))
+        kinds = {k for _, k, _ in entries}
+        self.assertEqual(kinds, {"copyright", "copyright_jp", "portrait", "source"})
+
+        def fake(url):
+            if "x.com" in url:
+                return (403, url, 0.1)
+            if "meta.com" in url:
+                return (200, url + "?r=1", 0.2)
+            return (200, url, 0.1)
+
+        text, bad = cw.report(entries, fake)
+        self.assertIn("| x | ", text)
+        self.assertTrue(all(status == 403 for _, _, _, status in bad))
+        self.assertIn("届かない・要確認", text)
+
+
+class ShellTools(unittest.TestCase):
+    def test_mirror_sync_dry_run_copies_and_verifies(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "dist" / "2026.11.1"
+            (src / "sub").mkdir(parents=True)
+            (src / "a.exe").write_bytes(b"A" * 1000)
+            (src / "sub" / "b.sig").write_text("sig", encoding="utf-8")
+            bucket = Path(d) / "bucket"
+            env = dict(os.environ, MIRROR_DRY_RUN=str(bucket))
+            r = subprocess.run(["bash", str(TOOLS / "mirror_sync.sh"), "release", str(src)], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("mirror ok: release/2026.11.1 (2 files)", r.stdout)
+            self.assertEqual((bucket / "release/2026.11.1/sub/b.sig").read_text(encoding="utf-8"), "sig")
+            r = subprocess.run(["bash", str(TOOLS / "mirror_sync.sh"), "nope", str(src)], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2)
+
+    def test_github_settings_dry_run_lists_the_calls(self):
+        r = subprocess.run(["bash", str(TOOLS / "github_settings.sh"), "--dry-run", "o/r"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for want in ["gh api -X PATCH /repos/o/r ", "/repos/o/r/immutable-releases", "/repos/o/r/private-vulnerability-reporting", "/repos/o/r/rulesets"]:
+            self.assertIn(want, r.stdout)
+        self.assertIn('"has_issues": false', r.stdout)
+        self.assertIn('"refs/tags/v*"', r.stdout)
+        self.assertEqual(r.stdout.count("/repos/o/r/rulesets"), 2)
+
+    def test_shell_syntax(self):
+        for s in ["github_settings.sh", "mirror_sync.sh", "tuf_online.sh", "quarterly.sh", "fetch_onnxruntime.sh"]:
+            r = subprocess.run(["bash", "-n", str(TOOLS / s)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, s + ": " + r.stderr)
+
+
+class Runbooks(unittest.TestCase):
+    def test_runbooks_use_existing_operator_subcommands(self):
+        import re
+
+        main_rs = (ROOT / "dev/src/app-operator/src/main.rs").read_text(encoding="utf-8")
+        enum = main_rs[main_rs.find("enum Cmd {"):main_rs.find("fn main()")]
+        variants = re.findall(r"^    ([A-Z][A-Za-z]*)\b", enum, re.M)
+        subs = {re.sub(r"(?<!^)(?=[A-Z])", "-", v).lower() for v in variants}
+        self.assertIn("tuf-release", subs)
+        used = set()
+        for md in (TOOLS / "runbooks").glob("*.md"):
+            used |= set(re.findall(r"nrsd-operator(?: --password-env \S+)? ([a-z][a-z-]*)", md.read_text(encoding="utf-8")))
+        for sh in TOOLS.glob("*.sh"):
+            used |= set(re.findall(r"nrsd-operator(?: --password-env \S+)? ([a-z][a-z-]*)", sh.read_text(encoding="utf-8")))
+        self.assertTrue(used)
+        self.assertEqual(used - subs, set(), "手順書にある副命令が CLI に無い")
+
+    def test_readme_index_lists_every_runbook(self):
+        index = (TOOLS / "README.md").read_text(encoding="utf-8")
+        for md in sorted((TOOLS / "runbooks").glob("*.md")):
+            self.assertIn(md.name, index)
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

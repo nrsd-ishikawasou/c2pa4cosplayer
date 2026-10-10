@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 公開の標準の暗号を実装する部品（第9章 6.3 の①。crypto_components.py が照らす）。2026-10-10 に Cargo.lock の全件を見て起こした。
+# RustCrypto（AES・ChaCha20-Poly1305・HMAC・HKDF・PBKDF2・scrypt・SHA-1/2/3・BLAKE2・ECDSA・P-256/P-384・RSA・PKCS・CMS・X.509）
+aes
+aes-gcm
+cbc
+chacha20
+chacha20poly1305
+cipher
+crypto-bigint
+crypto-common
+ctr
+des                 # TLS 1.2 の互換のために rustls/openssl 経由で入る。本システムは使わない
+digest
+ecdsa
+elliptic-curve
+hkdf
+hmac
+p256
+p384
+pbkdf2
+pkcs1
+pkcs8
+poly1305
+rsa
+scrypt
+sha1
+sha1_smol
+sha2
+sha3
+signature
+universal-hash
+x509-cert
+x509-parser
+rasn-cms
+# dalek（Curve25519・Ed25519・X25519）
+curve25519-dalek
+curve25519-dalek-derive
+ed25519
+ed25519-dalek
+x25519-dalek
+fiat-crypto
+# BLAKE3
+blake2
+blake3
+# age（scrypt、ChaCha20-Poly1305、X25519）
+age
+age-core
+# Argon2id、SPAKE2（RFC 9382）
+argon2
+spake2
+# TLS（rustls、aws-lc、ring、OpenSSL、OS の検証）
+rustls
+rustls-native-certs
+rustls-pki-types
+rustls-platform-verifier
+rustls-platform-verifier-android
+rustls-webpki
+tokio-rustls
+hyper-rustls
+native-tls
+openssl
+openssl-macros
+openssl-probe
+openssl-sys
+aws-lc-rs
+aws-lc-sys
+ring
+tls_codec
+tls_codec_derive
+scoped-tls          # 名前だけ（TLS = thread local storage）
+# c2pa-rs の暗号の包み（標準の ECDSA・Ed25519・SHA-2）
+c2pa_raw_crypto
+# 乱数
+rand_chacha

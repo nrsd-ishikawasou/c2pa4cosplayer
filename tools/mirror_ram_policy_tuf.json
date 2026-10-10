@@ -1,0 +1,15 @@
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["oss:PutObject", "oss:GetObject", "oss:AbortMultipartUpload"],
+      "Resource": "acs:oss:*:*:BUCKET/tuf/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["oss:ListObjects"],
+      "Resource": "acs:oss:*:*:BUCKET"
+    }
+  ]
+}

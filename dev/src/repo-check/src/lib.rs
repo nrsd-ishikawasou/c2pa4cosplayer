@@ -139,3 +139,5 @@ pub fn relative_links(md: &str) -> Vec<String> {
 mod tests;
 #[cfg(test)]
 mod tests_reference;
+#[cfg(test)]
+mod tests_tools;
