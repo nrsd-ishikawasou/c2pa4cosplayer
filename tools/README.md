@@ -22,4 +22,5 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | [09_拡張の店](runbooks/09_拡張の店.md) | 第9章 6.1 の8、第6章 2.2.2 | — |
 
 - `fetch_onnxruntime.sh`：開発の機械に ONNX ランタイムを置く（第11章 DD-11-14）。
+- `refbuild/`：公開ページの生成（P-6。第8章 3.3）。`cargo run -p refbuild -- build` で `site/src/`・`reference/src/`・`dev/schemas/` から `site/` を作り、`-- check` で入れてある `site/` と一致するかを見る（CI）。`site/reference/`・`site/tuf/`・`site/update/` は `nrsd-operator` の物で触らない。試験は `cargo test -p refbuild`（Node 22 が要る。`site/src/verify/verify.test.mjs` も回す）。
 - 試験：`python3 -m unittest discover -s tools/tests`（repo-check の `cargo test` からも回る）。

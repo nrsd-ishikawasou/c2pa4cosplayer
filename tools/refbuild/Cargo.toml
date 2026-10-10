@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "refbuild"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+# workspace の root（dev/src）の外に置く（第11章 7 の `tools/refbuild`）。
+workspace = "../../dev/src"
+
+[lib]
+name = "refbuild"
+
+[[bin]]
+name = "refbuild"
+path = "src/main.rs"
+
+# 公開ページの生成（P-6。第8章 3.3）。Markdown は pulldown-cmark。参照情報の包みは app-operator が作る。
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.11"
+uuid = { version = "1", features = ["v7"] }
+url = "2"
+core-common = { path = "../../dev/src/core-common" }
+core-ref = { path = "../../dev/src/core-ref" }
+core-rights = { path = "../../dev/src/core-rights" }
+
+[dev-dependencies]
+core-identity = { path = "../../dev/src/core-identity" }
+core-image = { path = "../../dev/src/core-image" }
+core-sign = { path = "../../dev/src/core-sign" }
+core-store = { path = "../../dev/src/core-store" }
+core-hash = { path = "../../dev/src/core-hash" }
+time = "0.3"

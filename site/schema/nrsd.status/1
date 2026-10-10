@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.status/1",
+  "title": "状況の追記の1行（第6章 6.1。時刻証明の応答もここ）",
+  "type": "object",
+  "required": ["schema", "kind", "at"],
+  "properties": {
+    "schema": { "const": "nrsd.status/1" },
+    "kind": { "enum": ["registered", "filed", "response", "removed", "reposted", "checked", "timestamped", "withdrawn"] },
+    "at": { "type": "string" },
+    "filing": {
+      "type": "object",
+      "required": ["venue", "method", "sent_at", "standing"],
+      "properties": {
+        "venue": { "type": "string" },
+        "method": { "enum": ["form", "email"] },
+        "sent_at": { "type": "string" },
+        "receipt_no": { "type": "string" },
+        "standing": { "enum": ["copyright_holder", "subject", "agent"] },
+        "copy_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["responded_at", "result"],
+      "properties": {
+        "responded_at": { "type": "string" },
+        "result": { "enum": ["accepted", "removed", "rejected", "counter_forwarded", "other"] },
+        "memo": { "type": "string" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["outcome", "has_images", "warc_sha256"],
+      "properties": {
+        "outcome": { "enum": ["ok", "gone", "login_redirect", "unreachable", "too_large", "not_fetched"] },
+        "http_status": { "type": "integer" },
+        "body_sha256": { "type": "string" },
+        "has_images": { "type": "boolean" },
+        "warc_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "truncated": { "type": "boolean" }
+      }
+    },
+    "timestamps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tsa_id", "gen_time", "response_b64"],
+        "properties": {
+          "tsa_id": { "type": "string" },
+          "gen_time": { "type": "string" },
+          "response_b64": { "type": "string" }
+        }
+      }
+    },
+    "reason": { "enum": ["mistaken", "already_licensed", "other"] },
+    "evidence_hashes_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "memo": { "type": "string" }
+  }
+}

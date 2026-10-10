@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.consent/1",
+  "title": "consent.json（第12章 3.1 の同意の記録）",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "at",
+    "declined",
+    "language"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.consent/1"
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "declined": {
+      "type": "boolean"
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

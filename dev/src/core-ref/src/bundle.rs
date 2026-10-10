@@ -220,6 +220,9 @@ pub struct MinimumVersion {
     pub app: String,
     pub reason: Text3,
     pub date: String,
+    /// 「確かめる」頁（`site/<言語>/verify.html`）の SHA-256（第8章 3.3・3.4。2026-10-10 に足した。無い版もある）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify_page_sha256: Option<Text3>,
 }
 
 /// Markdown（前書きと本文）。

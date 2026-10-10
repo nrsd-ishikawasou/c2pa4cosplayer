@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nrsd ODRL vocabulary · c2pa4cosplayer</title>
+<link rel="canonical" href="https://c2pa4cosplayer.nrsd.jp/ns/odrl/">
+<style>
+/* SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* 公開ページの見た目。外部のフォント・画像は読まない。文字 7:1、境界 3:1（第10章 2.3・2.7 と同じ考え）。 */
+:root {
+  --fg: #1b1b1f;
+  --bg: #ffffff;
+  --muted: #614f5e;
+  --line: #6b6b73;
+  --accent: #1d4ed8;
+  --ok: #1d6042;
+  --warn: #754c00;
+  --bad: #9b1c1c;
+  --panel: #f3f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f1f1f4;
+    --bg: #121216;
+    --muted: #c9b8c5;
+    --line: #9a9aa3;
+    --accent: #93b4ff;
+    --ok: #8fd4ae;
+    --warn: #f0c76a;
+    --bad: #f3a1a1;
+    --panel: #1e1e25;
+  }
+}
+html {
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 100%;
+  line-height: 1.6;
+  color: var(--fg);
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  max-width: 60rem;
+  padding: 0 1rem 3rem;
+  margin-inline: auto;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+}
+.skip:focus {
+  left: 1rem;
+  z-index: 10;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0;
+  margin-bottom: 1.5rem;
+}
+.brand {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+nav.langs {
+  margin-top: 0.5rem;
+}
+a {
+  color: var(--accent);
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 1.3rem;
+  margin-top: 2rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+  text-align: left;
+}
+th {
+  background: var(--panel);
+}
+code,
+pre {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+pre {
+  background: var(--panel);
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+dl dt {
+  font-weight: 700;
+  margin-top: 0.6rem;
+}
+dl dd {
+  margin-left: 0;
+}
+.note {
+  color: var(--muted);
+}
+.warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+.bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+.drop {
+  border: 2px dashed var(--line);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.drop.over {
+  border-color: var(--accent);
+}
+.code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 1.3rem;
+  letter-spacing: 0.05em;
+  word-break: break-all;
+}
+.level {
+  white-space: nowrap;
+}
+.level-supports {
+  color: var(--ok);
+}
+.level-does-not-support {
+  color: var(--bad);
+}
+.level-partially-supports,
+.level-not-evaluated {
+  color: var(--warn);
+}
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding-top: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+article {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main id="main">
+<h1><code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code></h1>
+<section lang="ja">
+<h2><code>nrsd:</code> の語（日本語）</h2>
+<p>同封文書 <code>00_RIGHTS.json</code>（ODRL 2.2 の Offer）で使う本システムの拡張の語です（基本設計 第5章 3.6）。接頭辞 <code>nrsd:</code> は <code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code> です。</p>
+<table><thead><tr><th>語</th><th>種類</th><th>意味</th></tr></thead><tbody>
+<tr><td><code>nrsd:commercialUse</code></td><td>操作（禁止）</td><td>商用の利用（広告、商品化、有償の配布・販売）</td></tr>
+<tr><td><code>nrsd:removeProvenance</code></td><td>操作（禁止）</td><td>照合データ（C2PA署名・不可視透かし・識別番号）を消すこと</td></tr>
+<tr><td><code>nrsd:aiTraining</code></td><td>操作</td><td>AI の学習に使うこと</td></tr>
+<tr><td><code>nrsd:aiInference</code></td><td>操作</td><td>AI の推論に使うこと</td></tr>
+<tr><td><code>nrsd:dataMining</code></td><td>操作</td><td>データマイニングに使うこと</td></tr>
+<tr><td><code>nrsd:longEdgePixels</code></td><td>制約の左辺</td><td>画像の長辺の画素数</td></tr>
+<tr><td><code>nrsd:personalDeviceStorage</code></td><td><code>purpose</code> の値</td><td>購入者本人の端末への保存</td></tr>
+<tr><td><code>nrsd:personalUse</code></td><td><code>purpose</code> の値</td><td>私的な利用</td></tr>
+<tr><td><code>nrsd:scope</code></td><td>方針の項目</td><td>許可範囲の短い表記（<code>P1</code>・<code>P2</code> と <code>A1</code>・<code>A2</code>・<code>A3</code> を <code>+</code> でつなぐ）</td></tr>
+<tr><td><code>nrsd:grantor</code></td><td>方針の項目（Party）</td><td>承認を受けた者の出力の主たる権利者（ハンドルネームと告知コード）</td></tr>
+<tr><td><code>nrsd:coRightsHolder</code></td><td>方針の項目（Party）</td><td>共同の権利者（ハンドルネームと告知コード）</td></tr>
+</tbody></table>
+<p>識別子：方針は <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;一括処理の番号&gt;</code>、権利者は <code>…/id/notice/&lt;告知コード&gt;</code>、対象は <code>…/id/work/&lt;識別番号&gt;</code>。これらは識別子であり、頁はありません。</p>
+</section>
+<section lang="zh">
+<h2><code>nrsd:</code> 词汇（中文）</h2>
+<p>随附文书 <code>00_RIGHTS.json</code>（ODRL 2.2 的 Offer）中使用的本系统扩展词汇（基本设计 第5章 3.6）。前缀 <code>nrsd:</code> 为 <code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code>。</p>
+<table><thead><tr><th>词</th><th>类型</th><th>含义</th></tr></thead><tbody>
+<tr><td><code>nrsd:commercialUse</code></td><td>操作（禁止）</td><td>商业使用（广告、商品化、有偿分发或销售）</td></tr>
+<tr><td><code>nrsd:removeProvenance</code></td><td>操作（禁止）</td><td>删除核对数据（C2PA 签名、不可见水印、识别号）</td></tr>
+<tr><td><code>nrsd:aiTraining</code></td><td>操作</td><td>用于 AI 训练</td></tr>
+<tr><td><code>nrsd:aiInference</code></td><td>操作</td><td>用于 AI 推理</td></tr>
+<tr><td><code>nrsd:dataMining</code></td><td>操作</td><td>用于数据挖掘</td></tr>
+<tr><td><code>nrsd:longEdgePixels</code></td><td>约束左操作数</td><td>图片长边的像素数</td></tr>
+<tr><td><code>nrsd:personalDeviceStorage</code></td><td><code>purpose</code> 的值</td><td>保存到购买者本人的设备</td></tr>
+<tr><td><code>nrsd:personalUse</code></td><td><code>purpose</code> 的值</td><td>私人使用</td></tr>
+<tr><td><code>nrsd:scope</code></td><td>政策项</td><td>许可范围的简写（<code>P1</code>、<code>P2</code> 与 <code>A1</code>、<code>A2</code>、<code>A3</code> 用 <code>+</code> 连接）</td></tr>
+<tr><td><code>nrsd:grantor</code></td><td>政策项（Party）</td><td>被授权者输出的主要权利人（昵称与告知码）</td></tr>
+<tr><td><code>nrsd:coRightsHolder</code></td><td>政策项（Party）</td><td>共同权利人（昵称与告知码）</td></tr>
+</tbody></table>
+<p>标识符：政策为 <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;批处理编号&gt;</code>，权利人为 <code>…/id/notice/&lt;告知码&gt;</code>，对象为 <code>…/id/work/&lt;识别号&gt;</code>。它们只是标识符，没有页面。</p>
+</section>
+<section lang="en">
+<h2>The <code>nrsd:</code> terms (English)</h2>
+<p>Extension terms of this system used in the enclosed document <code>00_RIGHTS.json</code> (an ODRL 2.2 Offer; Basic Design chapter 5, 3.6). The prefix <code>nrsd:</code> expands to <code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code>.</p>
+<table><thead><tr><th>Term</th><th>Kind</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>nrsd:commercialUse</code></td><td>action (prohibition)</td><td>Commercial use (advertising, merchandise, paid distribution or sale)</td></tr>
+<tr><td><code>nrsd:removeProvenance</code></td><td>action (prohibition)</td><td>Removing the matching data (C2PA signature, invisible watermark, identifier)</td></tr>
+<tr><td><code>nrsd:aiTraining</code></td><td>action</td><td>Use for AI training</td></tr>
+<tr><td><code>nrsd:aiInference</code></td><td>action</td><td>Use for AI inference</td></tr>
+<tr><td><code>nrsd:dataMining</code></td><td>action</td><td>Use for data mining</td></tr>
+<tr><td><code>nrsd:longEdgePixels</code></td><td>constraint left operand</td><td>Number of pixels on the long edge of the image</td></tr>
+<tr><td><code>nrsd:personalDeviceStorage</code></td><td>value of <code>purpose</code></td><td>Storage on the buyer's own device</td></tr>
+<tr><td><code>nrsd:personalUse</code></td><td>value of <code>purpose</code></td><td>Private use</td></tr>
+<tr><td><code>nrsd:scope</code></td><td>policy property</td><td>Short form of the permitted scope (<code>P1</code> or <code>P2</code> joined with <code>A1</code>, <code>A2</code>, <code>A3</code> by <code>+</code>)</td></tr>
+<tr><td><code>nrsd:grantor</code></td><td>policy property (Party)</td><td>Principal rights holder of an output made under a grant (handle name and notice code)</td></tr>
+<tr><td><code>nrsd:coRightsHolder</code></td><td>policy property (Party)</td><td>Co-rights holder (handle name and notice code)</td></tr>
+</tbody></table>
+<p>Identifiers: a policy is <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;batch id&gt;</code>, a rights holder <code>…/id/notice/&lt;notice code&gt;</code>, a work <code>…/id/work/&lt;identifier&gt;</code>. They are identifiers only; there is no page behind them.</p>
+</section>
+<p><a href="/ns/odrl/context.jsonld">context.jsonld</a></p>
+</main>
+</body>
+</html>

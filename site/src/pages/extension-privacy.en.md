@@ -1,0 +1,39 @@
+---
+title: Privacy policy of the browser extension "Keep evidence"
+---
+The extension "Keep evidence" (Chromium browsers and Firefox; id `capture@c2pa4cosplayer.nrsd.jp`) lets users of c2pa4cosplayer, the application published by NRSD, keep evidence of a reposted page on their own computer.
+
+## Information collected
+
+The extension collects no user information. Nothing is sent for analytics or advertising. The extension connects to no server (NRSD operates none).
+
+## What the file contains
+
+Only when the user presses the button, the extension packs the following about the tab shown at that moment into one file (`.wacz`, a web archive) and saves it on the user's computer through the browser's download function.
+
+- The page URL, title and time
+- An image of the whole page
+- A copy of the displayed HTML and the images shown on the page
+- Browser name and version, extension version, screen size
+
+On pages that require login, what the user sees in their logged-in state is saved as is. The file exists only on the user's computer; the user imports it into the app as evidence. The extension does not transmit the file.
+
+## What is sent to the site
+
+The requests that fetch the page's images are the same requests the page itself makes; the extension adds nothing. The extension does not identify itself as this system and sends nothing to the site.
+
+## Permissions and why
+
+- `activeTab`: to read only the tab in which the button was pressed
+- `scripting`: to collect the HTML and images inside that tab
+- `downloads`: to save the file and hand its location to the app
+
+It has no `host_permissions` and no `storage`.
+
+## Hand-over to the app
+
+After the download completes, the extension opens the URL `c2pa4cosplayer://import?path=…`, and the operating system passes the location to the app, starting it if needed.
+
+## Changes and contact
+
+Changes to this policy are shown in the repository history and on the "Outages and notices" page. The contact is the `Contact` in [`/.well-known/security.txt`](/.well-known/security.txt).

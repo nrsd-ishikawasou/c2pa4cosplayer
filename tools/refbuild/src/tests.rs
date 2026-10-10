@@ -1,0 +1,775 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+//! 手順9：P-6 公開ページの試験（段1設計 13）。生成が決定的で `check` が通ること、頁の `lang`・`hreflang`・`canonical`、
+//! security.txt、OpenACR の形と全件、schema の写し、試験ベクトルが Rust と同じこと、4形式の画像で Node の出力が Rust と同じこと。
+//! 試験ベクトルの固定物は `NRSD_WRITE_VECTORS=1 cargo test -p refbuild` で書き直せる（作り直した時は Node の試験も通す）。
+//! Node（`node`）が要る。無ければ落ちる（飛ばさない）。
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+
+use core_common::algo::WhatwgNormalizer;
+use core_common::clock::Clock;
+use core_common::ids::{NoticeCode, WorkId};
+use core_common::url::{HostPattern, PathKind, PathPattern, PlatformId, PlatformRule};
+use core_identity::identity::{expected_notice_code, IdentityStore};
+use core_identity::keystore::Keystore;
+use core_identity::signer::IdentitySigner;
+use core_identity::validator::{Input, Role, Validator};
+use core_image::encode::{EncodeSettings, Encoder};
+use core_image::{Format, Image};
+use core_sign::manifest::{cawg_metadata, ActionSpec, ManifestBuilder, ManifestInput};
+use core_sign::model::NrsdRights;
+use core_sign::signer::NrsdSigner;
+use core_store::chain::ClockSource;
+use core_store::paths::Paths;
+use core_store::schema::Schema;
+use serde_json::{json, Value};
+
+use crate::{build, check, openacr, sha256_hex, sources::Sources, vectors, LANGS};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn tempdir(tag: &str) -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let d = std::env::temp_dir().join(format!("refbuild-{tag}-{}-{t}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn text(out: &crate::Output, p: &str) -> String {
+    String::from_utf8(out.get(p).unwrap_or_else(|| panic!("{p} missing")).clone()).unwrap()
+}
+
+/// `node` を repo の最上位で動かす。
+fn node(args: &[&str]) -> std::process::Output {
+    Command::new("node")
+        .args(args)
+        .current_dir(root())
+        .output()
+        .expect("node が要る（Node 22）")
+}
+
+// ---- 生成と形
+
+#[test]
+fn build_is_deterministic_and_check_passes_after_write() {
+    let r = root();
+    let a = build(&r).unwrap();
+    let b = build(&r).unwrap();
+    assert_eq!(a, b, "同じ源から同じ出力");
+    // 書いてから check が通る（CI の形）。
+    crate::write(&r, &a).unwrap();
+    let diffs = check(&r).unwrap();
+    assert!(diffs.is_empty(), "{diffs:?}");
+}
+
+#[test]
+fn every_page_has_lang_hreflang_canonical_and_no_external_resource() {
+    let out = build(&root()).unwrap();
+    let mut n = 0;
+    for (p, bytes) in &out {
+        if !p.ends_with(".html") {
+            continue;
+        }
+        let html = String::from_utf8(bytes.clone()).unwrap();
+        let lang = p.split('/').next().unwrap();
+        if LANGS.contains(&lang) {
+            n += 1;
+            assert!(
+                html.starts_with(&format!("<!DOCTYPE html>\n<html lang=\"{lang}\">")),
+                "{p}"
+            );
+            for l in LANGS {
+                assert!(
+                    html.contains(&format!("hreflang=\"{l}\"")),
+                    "{p}: hreflang {l}"
+                );
+            }
+            assert!(html.contains("hreflang=\"x-default\""), "{p}");
+            assert!(
+                html.contains("<link rel=\"canonical\" href=\"https://c2pa4cosplayer.nrsd.jp/"),
+                "{p}"
+            );
+            assert!(html.contains("<main id=\"main\">"), "{p}");
+            assert!(html.contains("<h1>"), "{p}");
+        }
+        // 外部の資源を読まない（src= と @import、link stylesheet）
+        assert!(!html.contains("<script src="), "{p}");
+        assert!(!html.contains("<link rel=\"stylesheet\""), "{p}");
+        assert!(!html.contains("<img src=\"http"), "{p}");
+        assert!(!html.contains("@import"), "{p}");
+        assert!(
+            !html.contains("[nav.") && !html.contains("[verify.") && !html.contains("[a11y."),
+            "{p}: 文言の鍵が無い"
+        );
+    }
+    let countries = crate::pages::countries(&Sources::load(&root()).unwrap()).len();
+    assert_eq!(n, 3 * (9 + countries), "言語ごとに 9 頁（index・verify・rights/・terms/・terms/<版>・accessibility・security・notices・extension-privacy）＋ rights/<国>");
+    for p in [
+        "index.html",
+        "rights/index.html",
+        "404.html",
+        "CNAME",
+        ".nojekyll",
+        ".well-known/security.txt",
+        "schema/index.html",
+        "ns/odrl/index.html",
+        "ns/odrl/context.jsonld",
+        "verify-sha256.txt",
+        "security/vex.json",
+        "accessibility/openacr.yaml",
+        "accessibility/openacr-wcag22.yaml",
+    ] {
+        assert!(out.contains_key(p), "{p}");
+    }
+    assert!(text(&out, "index.html").contains("url=/en/"), "/ は en へ");
+    assert_eq!(text(&out, "CNAME"), "c2pa4cosplayer.nrsd.jp\n");
+}
+
+#[test]
+fn verify_page_is_one_file_with_the_same_js_and_its_hash_is_listed() {
+    let out = build(&root()).unwrap();
+    let src = Sources::load(&root()).unwrap();
+    let sums = text(&out, "verify-sha256.txt");
+    for lang in LANGS {
+        let p = format!("{lang}/verify.html");
+        let html = text(&out, &p);
+        assert!(html.contains(&src.verify_js), "{p}: verify.js を埋め込む");
+        assert!(html.contains("id=\"nrsd-config\""), "{p}");
+        assert!(html.contains("webkitdirectory"), "{p}");
+        assert!(html.contains(&src.string("verify.no_code", lang)), "{p}");
+        assert!(
+            sums.contains(&format!("{}  {p}\n", sha256_hex(out.get(&p).unwrap()))),
+            "{p} のハッシュ"
+        );
+    }
+}
+
+/// 参照情報の `minimum-version.yaml` の `verify_page_sha256` は、作った頁のハッシュと同じ（第8章 3.3・3.4。リリースの手順 02 で写す）。
+#[test]
+fn reference_minimum_version_carries_the_current_verify_page_hashes() {
+    let out = build(&root()).unwrap();
+    let y: Value = serde_yaml::from_str(
+        &std::fs::read_to_string(root().join("reference/src/minimum-version.yaml")).unwrap(),
+    )
+    .unwrap();
+    for lang in LANGS {
+        let p = format!("{lang}/verify.html");
+        assert_eq!(
+            y["verify_page_sha256"][lang].as_str().unwrap_or(""),
+            sha256_hex(out.get(&p).unwrap()),
+            "reference/src/minimum-version.yaml の {lang} が古い：site/verify-sha256.txt から写す"
+        );
+    }
+}
+
+#[test]
+fn security_txt_has_required_fields_and_expires_within_a_year() {
+    let out = build(&root()).unwrap();
+    let t = text(&out, ".well-known/security.txt");
+    assert!(t.starts_with("Contact: mailto:"));
+    assert!(t.contains("Expires: "));
+    assert!(t.contains("Encryption: https://c2pa4cosplayer.nrsd.jp/.well-known/openpgp-key.txt"));
+    assert!(t.contains("Preferred-Languages: ja, zh, en"));
+    assert!(t.contains("Canonical: https://c2pa4cosplayer.nrsd.jp/.well-known/security.txt"));
+    assert!(t.contains("Policy: https://c2pa4cosplayer.nrsd.jp/en/security"));
+    let exp = t.lines().find_map(|l| l.strip_prefix("Expires: ")).unwrap();
+    // RFC 3339（秒まで＋Z）。今より先で、1年以内（RFC 9116 2.5.5）。
+    let date = &exp[..10];
+    let today = {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let days = secs / 86400;
+        civil_from_days(days as i64)
+    };
+    let (y, m, d) = (
+        date[..4].parse::<i64>().unwrap(),
+        date[5..7].parse::<i64>().unwrap(),
+        date[8..10].parse::<i64>().unwrap(),
+    );
+    let exp_days = days_from_civil(y, m, d);
+    let today_days = days_from_civil(today.0, today.1, today.2);
+    assert!(
+        exp_days > today_days,
+        "security.txt の Expires が過ぎている：{exp}"
+    );
+    assert!(exp_days - today_days <= 366, "Expires は1年以内：{exp}");
+}
+
+/// NRSD が決めるまで赤：指摘の電子メールアドレス（第10章 9）と OpenPGP の鍵（RFC 9116 の Encryption）。
+#[test]
+fn security_txt_contact_is_filled_and_openpgp_key_exists() {
+    let out = build(&root()).unwrap();
+    let t = text(&out, ".well-known/security.txt");
+    assert!(
+        !t.contains("【未記入"),
+        "security.txt の Contact が未記入（NRSD）"
+    );
+    assert!(
+        out.contains_key(".well-known/openpgp-key.txt")
+            || root().join("site/.well-known/openpgp-key.txt").is_file(),
+        "OpenPGP の鍵が無い（NRSD）"
+    );
+}
+
+#[test]
+fn openacr_is_valid_and_covers_every_criterion_once() {
+    let src = Sources::load(&root()).unwrap();
+    let errs = openacr::validate(&src).unwrap();
+    assert!(errs.is_empty(), "{errs:?}");
+    let cat = openacr::catalog(&src).unwrap();
+    assert_eq!(cat.len(), 87, "WCAG 2.1 の78 ＋ 2.2 の9");
+    assert_eq!(cat.iter().filter(|r| r.added_in.is_some()).count(), 9);
+    assert_eq!(cat.iter().filter(|r| r.removed_in.is_some()).count(), 1);
+    // 1.4.10 は宣言した破れ（H-41）
+    let a = &src.openacr["chapters"]["success_criteria_level_aa"]["criteria"];
+    let r = a
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["num"] == "1.4.10")
+        .unwrap();
+    assert_eq!(r["components"][0]["adherence"]["level"], "does-not-support");
+    // 壊した物は落ちる
+    let mut bad = Sources::load(&root()).unwrap();
+    bad.openacr["chapters"]["success_criteria_level_a"]["criteria"][0]["components"][0]
+        ["adherence"]["level"] = json!("supports-fully");
+    assert!(openacr::validate(&bad)
+        .unwrap()
+        .iter()
+        .any(|e| e.contains("unknown level")));
+    let mut bad2 = Sources::load(&root()).unwrap();
+    bad2.openacr["chapters"]["success_criteria_level_a"]["criteria"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    assert!(openacr::validate(&bad2)
+        .unwrap()
+        .iter()
+        .any(|e| e.contains("is missing")));
+}
+
+#[test]
+fn schemas_are_copied_verbatim_under_their_id_path() {
+    let out = build(&root()).unwrap();
+    let mut n = 0;
+    for e in std::fs::read_dir(root().join("dev/schemas")).unwrap() {
+        let p = e.unwrap().path();
+        let name = p.file_name().unwrap().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".json") else {
+            continue;
+        };
+        let (nm, ver) = stem.rsplit_once('.').unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        let id = v["$id"].as_str().unwrap();
+        assert_eq!(
+            id,
+            format!("https://c2pa4cosplayer.nrsd.jp/schema/{nm}/{ver}"),
+            "{name}"
+        );
+        assert_eq!(
+            out.get(&format!("schema/{nm}/{ver}")).map(|b| b.as_slice()),
+            Some(text.as_bytes()),
+            "{name}"
+        );
+        n += 1;
+    }
+    assert!(n >= 40);
+}
+
+#[test]
+fn rights_pages_have_every_law_row_and_terms_keep_versions() {
+    let src = Sources::load(&root()).unwrap();
+    let out = build(&root()).unwrap();
+    for lang in LANGS {
+        for c in crate::pages::countries(&src) {
+            let html = text(&out, &format!("{lang}/rights/{c}.html"));
+            let rows = src.laws.iter().filter(|l| l.country == c).count();
+            assert_eq!(html.matches("<tr><td>").count(), rows, "{lang}/rights/{c}");
+            for l in src.laws.iter().filter(|l| l.country == c) {
+                assert!(
+                    html.contains(&crate::html::esc(&l.url)),
+                    "{lang}/rights/{c}: {}",
+                    l.url
+                );
+            }
+        }
+        let v = &src.terms_meta.version;
+        let t = text(&out, &format!("{lang}/terms/{v}.html"));
+        assert!(t.contains(&src.terms_meta.effective_date));
+        let idx = text(&out, &format!("{lang}/terms/index.html"));
+        assert!(idx.contains(&format!("/{lang}/terms/{v}")));
+    }
+}
+
+// ---- 試験ベクトル（B-322）
+
+#[derive(serde::Deserialize)]
+struct NoticeVector {
+    name: String,
+    spki_der: String,
+    notice_code: String,
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap())
+        .collect()
+}
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+struct Ident {
+    store: Arc<IdentityStore>,
+    keystore: Arc<Keystore>,
+}
+
+fn identity(root: &Path, handle: &str) -> Ident {
+    let paths = Paths::new(&root.join("data"), &root.join("cache"), &root.join("logs"));
+    paths.ensure_layout().unwrap();
+    let keystore = Arc::new(Keystore::memory());
+    let store = IdentityStore::open(
+        paths.clone(),
+        keystore.clone(),
+        Arc::new(Schema::new()),
+        ClockSource::Own(Clock::open(&paths.state_dir())),
+    )
+    .unwrap();
+    let rules = vec![PlatformRule {
+        id: PlatformId("x".into()),
+        hosts: vec![HostPattern("x.com".into()), HostPattern("*.x.com".into())],
+        paths: vec![PathPattern {
+            kind: PathKind::Profile,
+            glob: "/*".into(),
+        }],
+    }];
+    let n = Validator::validate_input(
+        &Input {
+            handle: handle.into(),
+            role: Some(Role::Cosplayer),
+            accounts: vec!["https://x.com/sample_cos".into()],
+        },
+        &WhatwgNormalizer,
+        &rules,
+    )
+    .unwrap();
+    store.create(&n).unwrap();
+    Ident {
+        store: Arc::new(store),
+        keystore,
+    }
+}
+
+/// 固定の試験ベクトル（`site/src/vectors/`）を書く。`NRSD_WRITE_VECTORS=1` の時だけ（作り直す時の道具）。
+#[test]
+fn write_fixed_vectors_when_asked() {
+    if std::env::var_os("NRSD_WRITE_VECTORS").is_none() {
+        return;
+    }
+    let dir = tempdir("vec");
+    let id = identity(&dir, "sample_cos");
+    let cur = id.store.current().unwrap();
+    let root_der = cur.root_cert.clone();
+    let root_info = core_identity::certs::inspect(&root_der).unwrap();
+    let leaf_info = core_identity::certs::inspect(&cur.signing_cert).unwrap();
+    let spki = core_store::jws::spki_der_of(&root_der).unwrap();
+    let rfc3339 = |t: time::OffsetDateTime| {
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+            t.year(),
+            u8::from(t.month()),
+            t.day(),
+            t.hour(),
+            t.minute(),
+            t.second()
+        )
+    };
+    let certs = json!({
+        "note": "A personal root (self-signed CA, notAfter after 2050 = GeneralizedTime) and its signing certificate, made by core-identity for the test vectors. Not a real user.",
+        "notice_code": cur.notice_code.display(),
+        "root": {"der": hex(&root_der), "spki_der": hex(&spki), "cn": root_info.subject_cn, "not_before": rfc3339(core_identity::certs::not_before()), "not_after": rfc3339(root_info.not_after), "is_ca": true},
+        "signing": {"der": hex(&cur.signing_cert), "cn": leaf_info.subject_cn, "san": leaf_info.san_uris, "not_after": rfc3339(leaf_info.not_after)},
+    });
+    let mut vecs = vec![
+        json!({"name": "root of certs.json", "spki_der": hex(&spki), "notice_code": cur.notice_code.display()}),
+    ];
+    for (name, bytes) in [
+        ("empty", Vec::new()),
+        ("abc", b"abc".to_vec()),
+        ("91 zero bytes (P-256 SPKI length)", vec![0u8; 91]),
+        ("deed vector holder", b"c2pa4cosplayer deed vector".to_vec()),
+    ] {
+        vecs.push(json!({"name": name, "spki_der": hex(&bytes), "notice_code": NoticeCode::from_spki_der(&bytes).display()}));
+    }
+    let vdir = root().join("site/src/vectors");
+    std::fs::create_dir_all(&vdir).unwrap();
+    std::fs::write(
+        vdir.join("certs.json"),
+        format!("{}\n", serde_json::to_string_pretty(&certs).unwrap()),
+    )
+    .unwrap();
+    std::fs::write(
+        vdir.join("notice-code.json"),
+        format!("{}\n", serde_json::to_string_pretty(&vecs).unwrap()),
+    )
+    .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn fixed_vectors_agree_with_core_common_and_core_identity() {
+    let vdir = root().join("site/src/vectors");
+    let vecs: Vec<NoticeVector> =
+        serde_json::from_str(&std::fs::read_to_string(vdir.join("notice-code.json")).unwrap())
+            .unwrap();
+    assert!(vecs.len() >= 3);
+    for v in &vecs {
+        assert_eq!(
+            NoticeCode::from_spki_der(&unhex(&v.spki_der)).display(),
+            v.notice_code,
+            "{}",
+            v.name
+        );
+    }
+    let certs: Value =
+        serde_json::from_str(&std::fs::read_to_string(vdir.join("certs.json")).unwrap()).unwrap();
+    let root_der = unhex(certs["root"]["der"].as_str().unwrap());
+    let leaf_der = unhex(certs["signing"]["der"].as_str().unwrap());
+    assert!(core_identity::certs::is_self_signed_ca(&root_der));
+    assert_eq!(
+        expected_notice_code(&[leaf_der.clone(), root_der.clone()])
+            .unwrap()
+            .display(),
+        certs["notice_code"]
+    );
+    assert_eq!(expected_notice_code(std::slice::from_ref(&leaf_der)), None);
+    assert_eq!(
+        hex(&core_store::jws::spki_der_of(&root_der).unwrap()),
+        certs["root"]["spki_der"]
+    );
+    let year: u32 = certs["root"]["not_after"].as_str().unwrap()[..4]
+        .parse()
+        .unwrap();
+    assert!(year >= 2050, "GeneralizedTime の期限（第13章 5）：{year}");
+}
+
+#[test]
+fn deed_vectors_cover_all_scopes_and_match_core_rights() {
+    let src = Sources::load(&root()).unwrap();
+    let v = vectors::deed_vectors(&src).unwrap();
+    let cases = v["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 16);
+    for c in cases {
+        assert_eq!(c["offer"]["nrsd:scope"], c["scope"]);
+        assert_eq!(c["offer"]["@type"], "Offer");
+        for l in LANGS {
+            assert!(
+                !c["deed"][l]["can"].as_array().unwrap().is_empty(),
+                "{} {l}",
+                c["scope"]
+            );
+            assert_eq!(c["deed"][l]["conditions"].as_array().unwrap().len(), 4);
+        }
+    }
+}
+
+// ---- Node との突き合わせ（同じ計算、同じ試験ベクトル）
+
+#[test]
+fn node_unit_tests_pass() {
+    let out = node(&["--test", "site/src/verify/verify.test.mjs"]);
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn photo(w: u32, h: u32) -> Image {
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let base = if x < w / 2 { 40 } else { 220 };
+            let n = ((x * 7 + y * 13) % 17) as u8;
+            rgb.extend_from_slice(&[base + n, base.saturating_sub(n), base]);
+        }
+    }
+    Image::new_rgb8(w, h, rgb)
+}
+
+fn rights(id: WorkId, enclosure: Option<Vec<(String, String)>>) -> NrsdRights {
+    NrsdRights {
+        work_id: id.display(),
+        iscc: "ISCC:TEST".into(),
+        original_sha256: "0".repeat(64),
+        original_px: (320, 240),
+        scope_id: "P2+A1".into(),
+        scope_version: 1,
+        enclosure_sha256: enclosure,
+        co_rights_holder: None,
+        grantor: None,
+        ref_version: 1,
+        text_file_hashes: vec![],
+        shoot: None,
+        watermark: false,
+    }
+}
+
+/// 4形式に署名した画像を Node の verify.js が読み、Rust（core-identity）と同じ告知コード・ハンドルネーム・告知先を出す（第13章 5 の2行）。
+#[test]
+fn node_reads_four_formats_and_agrees_with_rust() {
+    let dir = tempdir("img");
+    let id = identity(&dir, "あや");
+    let cur = id.store.current().unwrap();
+    let expected = expected_notice_code(&[cur.signing_cert.clone(), cur.root_cert.clone()])
+        .unwrap()
+        .display();
+    let orig = dir.join("orig.jpg");
+    std::fs::write(
+        &orig,
+        Encoder::encode(
+            &photo(320, 240),
+            Format::Jpeg,
+            &EncodeSettings::for_social(),
+            None,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let certs = vec![cur.signing_cert.clone(), cur.root_cert.clone()];
+    let wid = WorkId::from_bits(0x5555);
+    let enclosure: Vec<(String, String)> = vec![
+        ("00_RIGHTS_README.txt".into(), sha256_hex(b"README")),
+        ("00_RIGHTS_JP.txt".into(), sha256_hex(b"JP")),
+        ("00_RIGHTS.json".into(), sha256_hex(b"{}")),
+    ];
+    let mut results = BTreeMap::new();
+    for (fmt, ext) in [
+        (Format::Jpeg, "jpg"),
+        (Format::Png, "png"),
+        (Format::WebP, "webp"),
+        (Format::Tiff, "tif"),
+    ] {
+        let source = Encoder::encode(
+            &photo(320, 240),
+            fmt,
+            &EncodeSettings::for_delivery(fmt),
+            None,
+        )
+        .unwrap();
+        let input = ManifestInput {
+            format: fmt,
+            title: format!("aki-001.{ext}"),
+            app_version: "0.1.0".into(),
+            original_path: &orig,
+            original_format: Format::Jpeg,
+            actions: vec![ActionSpec::Resized],
+            soft_binding_value: wid.to_bits().to_be_bytes().to_vec(),
+            rights: rights(wid, Some(enclosure.clone())),
+            cawg_metadata: cawg_metadata(
+                &["あや".into()],
+                "© 2026 あや",
+                &[("en".into(), "Viewing and private print (P2+A1)".into())],
+                "https://c2pa4cosplayer.nrsd.jp/en/rights/",
+                "あや（https://x.com/sample_cos）",
+            ),
+            ai_allowed: false,
+            date_time_original: None,
+            thumbnail_jpeg: Vec::new(),
+            redactions: Vec::new(),
+            tsa_roots_pem: Vec::new(),
+        };
+        let mut b = ManifestBuilder::build(&input).unwrap();
+        let (signed, _) = id
+            .keystore
+            .with_signing_key(|k| {
+                let signer = NrsdSigner::new(k, certs.clone(), None, None).unwrap();
+                ManifestBuilder::sign_with_timestamp(&mut b, &signer, fmt, &source)
+            })
+            .unwrap();
+        let p = dir.join(format!("signed.{ext}"));
+        std::fs::write(&p, &signed).unwrap();
+        let out = node(&["site/src/verify/cli.mjs", "image", p.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "{ext}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            v["format"],
+            ext.replace("jpg", "jpeg").replace("tif", "tiff"),
+            "{ext}"
+        );
+        assert_eq!(v["hasManifest"], true, "{ext}");
+        assert_eq!(v["noticeCode"], expected, "{ext}: 告知コード");
+        assert_eq!(v["selfSignatureChecked"], true, "{ext}");
+        assert_eq!(v["claimVersion"], 2, "{ext}");
+        assert_eq!(v["signer"]["handle"], "あや", "{ext}");
+        assert_eq!(
+            v["signer"]["accounts"][0], "https://x.com/sample_cos",
+            "{ext}"
+        );
+        let year: u32 = v["signer"]["notAfter"].as_str().unwrap()[..4]
+            .parse()
+            .unwrap();
+        assert!(
+            year >= 2050,
+            "{ext}: notAfter {year} は GeneralizedTime（2050 年以降）のはず"
+        );
+        assert_eq!(v["rights"]["scope_id"], "P2+A1", "{ext}");
+        assert_eq!(
+            v["rights"]["enclosure_sha256"].as_array().unwrap().len(),
+            3,
+            "{ext}"
+        );
+        results.insert(ext, p);
+    }
+
+    // 同封文書の確かめ：一致・不一致・無い・余分と、正当な訂正版（core-rights と同じ判定）
+    let folder = dir.join("enclosure");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("00_RIGHTS_README.txt"), b"README").unwrap();
+    std::fs::write(folder.join("00_RIGHTS_JP.txt"), b"JP changed").unwrap();
+    std::fs::write(folder.join("00_RIGHTS_CN.txt"), b"CN").unwrap();
+    let errata = format!(
+        "c2pa4cosplayer errata\r\nreference: 1 -> 2\r\nreason: x / x / x\r\n\r\nfile: 00_RIGHTS_JP.txt\r\noriginal-sha256: {}\r\ncorrected-sha256: {}\r\n",
+        sha256_hex(b"JP"),
+        sha256_hex(b"JP changed")
+    );
+    std::fs::write(folder.join("00_RIGHTS_ERRATA.txt"), errata.as_bytes()).unwrap();
+    let jws = id
+        .keystore
+        .with_signing_key(|k| IdentitySigner::sign_with(k, &certs, errata.as_bytes()))
+        .unwrap();
+    std::fs::write(
+        folder.join("00_RIGHTS_ERRATA.txt.sig"),
+        serde_json::to_vec_pretty(&jws).unwrap(),
+    )
+    .unwrap();
+    let hashes: Vec<(String, core_common::Hash)> = enclosure
+        .iter()
+        .map(|(n, h)| {
+            let mut a = [0u8; 32];
+            a.copy_from_slice(&unhex(h));
+            (n.clone(), a)
+        })
+        .collect();
+    let rust = core_rights::EnclosureVerifier::verify(&folder, &hashes, Some(&cur.root_cert));
+    let out = node(&[
+        "site/src/verify/cli.mjs",
+        "enclosure",
+        results["jpg"].to_str().unwrap(),
+        folder.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let list = |k: &str| -> Vec<String> {
+        v[k].as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(list("matched"), rust.matched);
+    assert_eq!(list("mismatched"), rust.mismatched);
+    assert_eq!(list("missing"), rust.missing);
+    assert_eq!(list("extra"), rust.extra);
+    assert_eq!(rust.errata.len(), 1);
+    assert!(
+        matches!(rust.errata[0].1, core_rights::ErrataVerdict::Legitimate),
+        "{:?}",
+        rust.errata
+    );
+    assert_eq!(v["errata"][0]["verdict"], "legitimate", "{v}");
+
+    // 手で壊した署名は両方とも「確かめられない」
+    std::fs::write(
+        folder.join("00_RIGHTS_ERRATA.txt"),
+        errata.replace("reason: x", "reason: y").as_bytes(),
+    )
+    .unwrap();
+    let rust2 = core_rights::EnclosureVerifier::verify(&folder, &hashes, Some(&cur.root_cert));
+    assert!(matches!(
+        rust2.errata[0].1,
+        core_rights::ErrataVerdict::NotLegitimate(_)
+    ));
+    let out = node(&[
+        "site/src/verify/cli.mjs",
+        "enclosure",
+        results["jpg"].to_str().unwrap(),
+        folder.to_str().unwrap(),
+    ]);
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["errata"][0]["verdict"], "not-legitimate");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn node_deed_matches_rust_for_every_scope_and_language() {
+    let src = Sources::load(&root()).unwrap();
+    let v = vectors::deed_vectors(&src).unwrap();
+    for c in v["cases"].as_array().unwrap() {
+        for l in LANGS {
+            let p = root().join(format!("reference/src/texts/scope.{l}.md"));
+            let out = node(&[
+                "site/src/verify/cli.mjs",
+                "deed",
+                c["scope"].as_str().unwrap(),
+                p.to_str().unwrap(),
+            ]);
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let got: Value = serde_json::from_slice(&out.stdout).unwrap();
+            assert_eq!(got, c["deed"][l], "{} {l}", c["scope"]);
+        }
+    }
+}
+
+// ---- 日付の算術（RFC 9116 の Expires の確かめ用。Howard Hinnant の式）
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}

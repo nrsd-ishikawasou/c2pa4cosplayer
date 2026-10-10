@@ -1,0 +1,233 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 公開ページの文言（見出し・ボタン・表の列・「確かめる」頁の文）。3言語。verify.* と deed.* は verify.html に埋め込む。
+# 「確かめる」の言葉はアプリの G-13（i18n/ の g13.*・g22.verify_step_*）と同じにする（第8章 3.3）。
+repo.url:
+  ja: https://github.com/nrsd-ishikawasou/c2pa4cosplayer
+  zh: https://github.com/nrsd-ishikawasou/c2pa4cosplayer
+  en: https://github.com/nrsd-ishikawasou/c2pa4cosplayer
+nav.skip: {ja: 本文へ, zh: 跳到正文, en: Skip to content}
+nav.label: {ja: 頁の一覧, zh: 页面导航, en: Site navigation}
+nav.languages: {ja: 言語, zh: 语言, en: Language}
+nav.home: {ja: 説明と入手, zh: 说明与获取, en: About and download}
+nav.verify: {ja: 確かめる, zh: 验证, en: Verify}
+nav.rights: {ja: 各国の法, zh: 各国法律, en: Rights by country}
+nav.terms: {ja: 規約とポリシー, zh: 条款与政策, en: Terms and policies}
+nav.accessibility: {ja: アクセシビリティ, zh: 无障碍, en: Accessibility}
+nav.security: {ja: 脆弱性の方針, zh: 安全政策, en: Security policy}
+nav.notices: {ja: 障害とお知らせ, zh: 故障与通知, en: Outages and notices}
+nav.extension: {ja: 拡張のプライバシー, zh: 扩展的隐私, en: Extension privacy}
+nav.schema: {ja: Schema と試験ベクトル, zh: Schema 与测试向量, en: Schema and test vectors}
+nav.repository: {ja: 公開リポジトリ, zh: 公开仓库, en: Repository}
+stance.original:
+  ja: 本システムはコスプレの原作（二次創作元）の権利に関与しません。
+  zh: 本系统不涉及 cosplay 原作（二次创作来源）的权利。
+  en: This system does not deal with the rights of the original works that cosplay is based on.
+stance.not_advice:
+  ja: この頁とアプリの案内は法的助言ではありません。NRSD は法律家ではなく、判断を保証しません。
+  zh: 本页面与应用内的指引不构成法律意见。NRSD 不是法律专业人士，不对判断作出保证。
+  en: Nothing on this site or in the app is legal advice. NRSD is not a law firm and does not guarantee any judgement.
+stance.no_collection:
+  ja: NRSD は利用者の情報を集めません。この頁は何も送信せず、記録も残しません。
+  zh: NRSD 不收集用户信息。本页面不发送任何内容，也不保留记录。
+  en: NRSD collects no user information. This site sends nothing and keeps no records.
+footer.copyright:
+  ja: © 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)。ソフトは Apache-2.0。
+  zh: © 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)。软件采用 Apache-2.0。
+  en: © 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.). The software is Apache-2.0.
+index.reference_heading: {ja: 参照情報の版, zh: 参考信息的版本, en: Reference information version}
+index.reference_version:
+  ja: 現在の参照情報は版 {version}（発行 {date}）です。
+  zh: 当前参考信息为第 {version} 版（发布于 {date}）。
+  en: The current reference information is version {version} (issued {date}).
+index.reference_none:
+  ja: 参照情報はまだ公開されていません。
+  zh: 参考信息尚未发布。
+  en: No reference information has been published yet.
+country.JP: {ja: 日本, zh: 日本, en: Japan}
+country.CN: {ja: 中国, zh: 中国, en: China}
+country.US: {ja: 米国, zh: 美国, en: United States}
+area.copyright: {ja: 著作権の侵害と救済, zh: 著作权侵权与救济, en: Copyright infringement and remedies}
+area.rmi: {ja: 権利管理情報の除去, zh: 删除权利管理信息, en: Removal of rights management information}
+area.portrait: {ja: 肖像権・プライバシー, zh: 肖像权与隐私, en: Portrait rights and privacy}
+area.takedown: {ja: 削除の申立て, zh: 删除申请, en: Takedown requests}
+area.damages_period: {ja: 損害賠償の時効, zh: 损害赔偿的时效, en: Limitation period for damages}
+area.disclosure: {ja: 発信者情報の開示, zh: 发信者信息披露, en: Disclosure of sender information}
+area.registration: {ja: 著作権の登録, zh: 著作权登记, en: Copyright registration}
+area.authority: {ja: 当局の窓口, zh: 主管机关窗口, en: Government contact points}
+rights.country_title: {ja: "{country}の法の参照先", zh: "{country}的法律参考", en: "Legal references: {country}"}
+rights.intro:
+  ja: 各行の要旨は NRSD の法務調査（公開リポジトリの docs）に基づく参照先であり、法的助言ではありません。原文は出典のリンクで確かめてください。
+  zh: 各行摘要来自 NRSD 的法务调查（公开仓库的 docs），仅为参考，不构成法律意见。请通过出处链接核对原文。
+  en: Each row is a reference based on NRSD's legal research (docs in the repository), not legal advice. Check the original text at the source link.
+rights.col.area: {ja: 領域, zh: 领域, en: Area}
+rights.col.summary: {ja: 要旨, zh: 摘要, en: Summary}
+rights.col.note: {ja: 注意, zh: 注意, en: Note}
+rights.col.source: {ja: 出典, zh: 出处, en: Source}
+rights.col.l: {ja: 法務調査の番号, zh: 法务调查编号, en: Legal research no.}
+rights.open_source: {ja: 出典を開く, zh: 打开出处, en: Open source}
+rights.official: {ja: 公式の頁, zh: 官方页面, en: Official page}
+rights.unofficial: {ja: 公式ではない頁, zh: 非官方页面, en: Not an official page}
+rights.checked_at: {ja: "確かめた日 {date}", zh: "核对日期 {date}", en: "Checked {date}"}
+rights.legal_research:
+  ja: 法務調査の本文（番号 L-…）は公開リポジトリの docs/jp/legal にあります。
+  zh: 法务调查正文（编号 L-…）位于公开仓库的 docs/cn/legal。
+  en: The legal research itself (numbers L-…) is in docs/en/legal of the repository.
+rights.back: {ja: 国の一覧へ戻る, zh: 返回国家列表, en: Back to the country list}
+terms.title: {ja: "利用規約とプライバシーポリシー 版 {version}", zh: "使用条款与隐私政策 第 {version} 版", en: "Terms of use and privacy policy, version {version}"}
+terms.effective: {ja: "版 {version}。効力の発生日：{date}。", zh: "第 {version} 版。生效日期：{date}。", en: "Version {version}. Effective date: {date}."}
+terms.draft:
+  ja: この版の文面は専門家の確認を経るまで下書きです。
+  zh: 本版本的文字在专家确认之前为草稿。
+  en: The wording of this version is a draft until reviewed by professionals.
+terms.all_versions: {ja: すべての版, zh: 所有版本, en: All versions}
+terms.index_title: {ja: 利用規約とプライバシーポリシーの版, zh: 使用条款与隐私政策的版本, en: Versions of the terms and privacy policy}
+terms.index_intro:
+  ja: 過去の版は消しません（民法第548条の3の表示）。変更は効力の発生日の30日前までにここと参照情報で周知します。
+  zh: 过去的版本不会删除（日本民法第548条之3的展示）。变更会在生效日期前30天在此处与参考信息中公示。
+  en: Past versions are never removed (display under Article 548-3 of the Japanese Civil Code). Changes are announced here and in the reference information at least 30 days before they take effect.
+terms.version: {ja: "版 {version}", zh: "第 {version} 版", en: "Version {version}"}
+terms.current: {ja: 現在の版, zh: 当前版本, en: current}
+a11y.product: {ja: 対象, zh: 对象, en: Product}
+a11y.report_date: {ja: 報告の日, zh: 报告日期, en: Report date}
+a11y.last_modified: {ja: 最終更新, zh: 最后修改, en: Last modified}
+a11y.version: {ja: 報告の版, zh: 报告版本, en: Report version}
+a11y.methods: {ja: 測り方, zh: 评估方法, en: Evaluation methods}
+a11y.notes_lang:
+  ja: 達成基準ごとの備考は OpenACR の YAML（英語）をそのまま示します。
+  zh: 各成功标准的备注直接显示 OpenACR 的 YAML（英文）。
+  en: The notes for each success criterion are shown as written in the OpenACR YAML (English).
+a11y.success_criteria_level_a: {ja: 達成基準 レベル A, zh: 成功标准 A 级, en: "Success criteria, level A"}
+a11y.success_criteria_level_aa: {ja: 達成基準 レベル AA, zh: 成功标准 AA 级, en: "Success criteria, level AA"}
+a11y.success_criteria_level_aaa: {ja: 達成基準 レベル AAA, zh: 成功标准 AAA 级, en: "Success criteria, level AAA"}
+a11y.col.num: {ja: 番号, zh: 编号, en: No.}
+a11y.col.name: {ja: 達成基準, zh: 成功标准, en: Criterion}
+a11y.col.level: {ja: 判定, zh: 判定, en: Conformance}
+a11y.col.notes: {ja: 備考（方法・理由）, zh: 备注（方法、理由）, en: Remarks (method, reason)}
+a11y.level.supports: {ja: 満たす, zh: 支持, en: Supports}
+a11y.level.partially-supports: {ja: 一部満たす, zh: 部分支持, en: Partially supports}
+a11y.level.does-not-support: {ja: 満たさない, zh: 不支持, en: Does not support}
+a11y.level.not-applicable: {ja: 当たらない, zh: 不适用, en: Not applicable}
+a11y.level.not-evaluated: {ja: 未評価, zh: 未评估, en: Not evaluated}
+a11y.removed: {ja: "（WCAG {v} で除かれた）", zh: "（WCAG {v} 中已删除）", en: "(removed in WCAG {v})"}
+a11y.wcag22_heading: {ja: WCAG 2.2 で加わった達成基準, zh: WCAG 2.2 新增的成功标准, en: Success criteria added in WCAG 2.2}
+a11y.wcag22_note:
+  ja: OpenACR の目録（2.4-edition-wcag-2.1-508-en）は WCAG 2.1 までのため、2.2 で加わった達成基準は同じ形の追加の表で示します。
+  zh: OpenACR 的目录（2.4-edition-wcag-2.1-508-en）只到 WCAG 2.1，因此 2.2 新增的成功标准以同样形式的附加表显示。
+  en: The OpenACR catalog (2.4-edition-wcag-2.1-508-en) stops at WCAG 2.1, so the criteria added in 2.2 are shown in an additional table of the same form.
+security.vex_heading: {ja: 部品の脆弱性の勧告（VEX）, zh: 组件漏洞通告（VEX）, en: Component vulnerability advisories (VEX)}
+security.vex_none:
+  ja: 評価した脆弱性はまだありません。
+  zh: 目前尚无已评估的漏洞。
+  en: No vulnerabilities have been assessed yet.
+security.vex_format: {ja: OASIS CSAF 2.0 の VEX, zh: OASIS CSAF 2.0 的 VEX, en: OASIS CSAF 2.0 VEX}
+security.col.cve: {ja: 識別子, zh: 标识符, en: Identifier}
+security.col.product: {ja: 対象の版, zh: 受影响版本, en: Product}
+security.col.status: {ja: 状態, zh: 状态, en: Status}
+security.col.reason: {ja: 理由, zh: 理由, en: Reason}
+security.status.not_affected: {ja: 当たらない, zh: 不受影响, en: Not affected}
+security.status.known_affected: {ja: 当たる, zh: 受影响, en: Affected}
+security.status.fixed: {ja: 直した版あり, zh: 已修复, en: Fixed}
+security.status.under_investigation: {ja: 調査中, zh: 调查中, en: Under investigation}
+security.scorecard_heading: {ja: OpenSSF Scorecard, zh: OpenSSF Scorecard, en: OpenSSF Scorecard}
+security.scorecard_score: {ja: "点数 {score}（{date}）。", zh: "得分 {score}（{date}）。", en: "Score {score} ({date})."}
+security.scorecard_none:
+  ja: Scorecard の結果はまだありません（CI が置きます）。
+  zh: 尚无 Scorecard 结果（由 CI 放置）。
+  en: No Scorecard result yet (CI will place it here).
+security.col.check: {ja: 項目, zh: 项目, en: Check}
+security.col.score: {ja: 点, zh: 分, en: Score}
+notices.none: {ja: お知らせはありません。, zh: 暂无通知。, en: There are no notices.}
+notices.kind.info: {ja: お知らせ, zh: 通知, en: Notice}
+notices.kind.warning: {ja: 注意, zh: 注意, en: Warning}
+notices.kind.outage: {ja: 障害, zh: 故障, en: Outage}
+notices.kind.security: {ja: 安全, zh: 安全, en: Security}
+notices.kind.terms: {ja: 規約の変更, zh: 条款变更, en: Terms change}
+notices.expires: {ja: "期限 {date}", zh: "有效期至 {date}", en: "Expires {date}"}
+# ---- 「確かめる」頁（アプリの G-13 と同じ言葉）
+verify.tool: {ja: 画像を確かめる, zh: 验证图片, en: Verify an image}
+verify.stateless:
+  ja: この頁は画像をブラウザの中だけで読みます。どこへも送らず、記録も残しません。保存して手元で開いても動きます。
+  zh: 本页面只在浏览器内读取图片，不会上传，也不保留记录。保存到本地打开也能使用。
+  en: This page reads the image inside your browser only. Nothing is uploaded and no record is kept. It also works when saved and opened locally.
+verify.drop_hint:
+  ja: 画像か同封文書のフォルダーをここに落とすか、選んでください。
+  zh: 把图片或随附文书的文件夹拖到这里，或选择。
+  en: Drop an image or an enclosed-document folder here, or choose one.
+verify.choose_image: {ja: 画像を選ぶ, zh: 选择图片, en: Choose an image}
+verify.choose_folder: {ja: 同封文書のフォルダーを選ぶ, zh: 选择随附文书的文件夹, en: Choose an enclosed-document folder}
+verify.noscript:
+  ja: この頁の確かめには JavaScript が要ります（頁の中だけで動きます）。
+  zh: 本页面的验证需要 JavaScript（仅在页面内运行）。
+  en: Verification on this page needs JavaScript (it runs inside the page only).
+verify.reading: {ja: "{name} を読んでいます…", zh: "正在读取 {name}…", en: "Reading {name}…"}
+verify.unreadable: {ja: "読めませんでした：{error}", zh: "无法读取：{error}", en: "Could not read: {error}"}
+verify.not_image:
+  ja: JPEG・PNG・WebP・TIFF の画像ではありません。
+  zh: 不是 JPEG、PNG、WebP 或 TIFF 图片。
+  en: Not a JPEG, PNG, WebP or TIFF image.
+verify.no_manifest:
+  ja: この画像に C2PA署名はありません。
+  zh: 这张图片没有 C2PA 签名。
+  en: This image has no C2PA signature.
+verify.no_manifest_hint:
+  ja: 投稿先で C2PA署名が消えたか、元から付いていないかのどちらかです。手がかりは透かしと原本の照合（アプリの「確かめる」）に限られます。
+  zh: 可能是发布平台删除了 C2PA 签名，也可能原本就没有。线索仅剩水印与原件的核对（应用内的「验证」）。
+  en: Either the platform stripped the C2PA signature or it was never there. The remaining clues are the watermark and the comparison with the original (in the app's Verify screen).
+verify.signer: {ja: 署名者, zh: 签名者, en: Signer}
+verify.handle: {ja: ハンドルネーム, zh: 昵称, en: Handle name}
+verify.accounts: {ja: 告知先アカウント, zh: 告知账号, en: Notice accounts}
+verify.no_accounts: {ja: 証明書に告知先アカウントがありません。, zh: 证书中没有告知账号。, en: The certificate lists no notice account.}
+verify.expected_code: {ja: 期待される告知コード, zh: 期望的告知码, en: Expected notice code}
+verify.no_code:
+  ja: 告知コードなし（本システムの署名ではありません）
+  zh: 无告知码（不是本系统的签名）
+  en: No notice code (not a signature made by this system)
+verify.cert_period: {ja: 証明書の期間, zh: 证书期限, en: Certificate validity}
+verify.serial: {ja: 証明書の通し番号, zh: 证书序列号, en: Certificate serial}
+verify.compare_code:
+  ja: アカウントを開き、掲げられた告知コードと見比べてください。同じなら、このアカウントの持ち主がこの署名鍵の持ち主であることの手がかりになります。なければ手がかりになりません。この頁は一致・不一致を判定しません。
+  zh: 打开账号，与发布的告知码对照。一致则是该账号主人持有此签名密钥的线索；没有则不构成线索。本页面不判定一致与否。
+  en: Open the account and compare with the posted notice code. If they are the same, it is a clue that the owner of that account holds this signing key. If not, it is no clue. This page does not judge match or mismatch.
+verify.no_webcrypto:
+  ja: この環境では個人のルートの自己署名を確かめられませんでした（WebCrypto なし）。告知コードは証明書から計算した値です。
+  zh: 此环境无法核验个人根证书的自签名（无 WebCrypto）。告知码是从证书计算的值。
+  en: The self-signature of the personal root could not be checked in this environment (no WebCrypto). The notice code is computed from the certificate as is.
+verify.verifier_note:
+  ja: 一般の検証サイトでは「Valid（改ざんはないが、署名者は保証されていない）」と表示されます。画像との結び付き（改ざんの有無）はそちらで確かめてください。この頁は署名の正しさを確かめません。
+  zh: 在一般验证网站上显示为“Valid（未被篡改，但签名者未经担保）”。图片与签名的绑定（是否被篡改）请在那里核验。本页面不验证签名的正确性。
+  en: Public verification sites show "Valid (not tampered, but the signer is not vouched for)". Check the binding to the image (tampering) there. This page does not verify the signature itself.
+verify.rights: {ja: 権利の記録（jp.nrsd.rights）, zh: 权利记录（jp.nrsd.rights）, en: Rights record (jp.nrsd.rights)}
+verify.work_id: {ja: 識別番号, zh: 识别号, en: Identifier}
+verify.scope: {ja: 許可範囲, zh: 许可范围, en: Permitted scope}
+verify.grantor: {ja: 主たる権利者（承認した人）, zh: 主要权利人（授权者）, en: Principal rights holder (grantor)}
+verify.co_rights_holder: {ja: 共同の権利者, zh: 共同权利人, en: Co-rights holder}
+verify.ref_version: {ja: 参照情報の版, zh: 参考信息版本, en: Reference information version}
+verify.grantor_hint:
+  ja: この出力は承認書で作られています。主たる権利者の告知先アカウントで、承認の取り消しが告知されていないかも見てください（取り消しを知らせる中央の仕組みはありません）。
+  zh: 此输出基于授权书生成。请同时查看主要权利人的告知账号是否公告了授权撤销（没有集中通知撤销的机制）。
+  en: This output was made under a grant. Also check the principal rights holder's notice account for a revocation notice (there is no central mechanism for revocations).
+verify.enclosure_listed: {ja: "マニフェストに同封文書 {n} 件のハッシュがあります。", zh: "清单中有 {n} 份随附文书的哈希。", en: "The manifest lists hashes of {n} enclosed documents."}
+verify.enclosure_hint:
+  ja: 同封文書のフォルダー（00_RIGHTS_… のファイル）を落とすと、一致・不一致・無い・余分を示します。
+  zh: 拖入随附文书的文件夹（00_RIGHTS_… 文件）即可显示一致、不一致、缺少、多余。
+  en: Drop the enclosed-document folder (the 00_RIGHTS_… files) to see match, differ, missing and extra.
+verify.enclosure_none: {ja: この画像のマニフェストに同封文書のハッシュはありません（SNS 用の出力など）。, zh: 这张图片的清单中没有随附文书的哈希（例如社交网络用的输出）。, en: The manifest has no enclosed-document hashes (for example an output for social media).}
+verify.enclosure: {ja: 同封文書, zh: 随附文书, en: Enclosed documents}
+verify.enclosure_result: {ja: "一致 {matched}、不一致 {mismatched}、無い {missing}、余分 {extra}", zh: "一致 {matched}、不一致 {mismatched}、缺少 {missing}、多余 {extra}", en: "{matched} match, {mismatched} differ, {missing} missing, {extra} extra"}
+verify.matched: {ja: 一致, zh: 一致, en: match}
+verify.mismatched: {ja: 不一致, zh: 不一致, en: differs}
+verify.missing: {ja: 無い, zh: 缺少, en: missing}
+verify.extra: {ja: 余分（一覧にない）, zh: 多余（不在清单中）, en: extra (not in the manifest)}
+verify.errata_legitimate: {ja: 正当な訂正版, zh: 合法的订正版, en: legitimate corrected version}
+verify.errata_unsigned: {ja: 訂正版の署名がありません, zh: 订正版没有签名, en: corrected version without signature}
+verify.errata_not_legitimate: {ja: 訂正版として確かめられません, zh: 无法确认为订正版, en: could not be confirmed as a corrected version}
+verify.no_image_in_folder: {ja: 画像がありません, zh: 没有图片, en: No image}
+verify.deed_from_odrl: {ja: "00_RIGHTS.json（ODRL）の許可範囲 {scope} を人の言葉で示します。", zh: "将 00_RIGHTS.json（ODRL）的许可范围 {scope} 以文字显示。", en: "The permitted scope {scope} in 00_RIGHTS.json (ODRL), in plain words."}
+verify.odrl_unreadable: {ja: 00_RIGHTS.json を読めませんでした。, zh: 无法读取 00_RIGHTS.json。, en: Could not read 00_RIGHTS.json.}
+deed.deed_caption: {ja: 許可の範囲（できる・条件・できない）, zh: 许可范围（可以、条件、不可以）, en: "Permitted scope (can, conditions, cannot)"}
+deed.can: {ja: できる, zh: 可以, en: Can}
+deed.conditions: {ja: 条件, zh: 条件, en: Conditions}
+deed.cannot: {ja: できない, zh: 不可以, en: Cannot}

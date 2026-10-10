@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.identity_draft/1",
+  "title": "identity/draft.json（第2章 2.1 の入力の下書き）",
+  "type": "object",
+  "required": ["schema", "handle", "accounts"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.identity_draft/1" },
+    "handle": { "type": "string" },
+    "role": { "type": ["string", "null"], "enum": ["cosplayer", "photographer", "authorized", null] },
+    "accounts": { "type": "array", "items": { "type": "string" } }
+  }
+}

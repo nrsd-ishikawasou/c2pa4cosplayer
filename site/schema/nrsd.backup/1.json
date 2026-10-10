@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.backup/1",
+  "title": "控えの目録（manifest.json。第8章 5.1）",
+  "type": "object",
+  "required": [
+    "schema",
+    "created_at",
+    "app_version",
+    "record_versions",
+    "notice_code",
+    "device",
+    "kind",
+    "chain_id",
+    "seq",
+    "files"
+  ],
+  "properties": {
+    "schema": { "const": "nrsd.backup/1" },
+    "created_at": { "type": "string" },
+    "app_version": { "type": "string" },
+    "record_versions": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "notice_code": { "type": "string" },
+    "device": { "type": "string" },
+    "kind": { "enum": ["full", "diff"] },
+    "chain_id": { "type": "string" },
+    "seq": { "type": "integer", "minimum": 1 },
+    "parent_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "include_originals": { "type": "boolean" },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": { "type": "string" },
+          "size": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
+  }
+}

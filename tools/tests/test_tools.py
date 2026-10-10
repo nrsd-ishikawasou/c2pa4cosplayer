@@ -53,6 +53,24 @@ class ReadmeDist(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 rd.read_sums(p)
 
+    def test_verify_sums_give_one_hash_per_language(self):
+        rd = load("readme_dist")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "verify-sha256.txt"
+            p.write_text("1" * 64 + "  ja/verify.html\n" + "2" * 64 + "  zh/verify.html\n" + "3" * 64 + "  en/verify.html\n", encoding="utf-8")
+            sums = rd.read_verify_sums(p)
+            self.assertEqual(sums, {"ja": "1" * 64, "zh": "2" * 64, "en": "3" * 64})
+            text = "<!-- dist:ja:begin -->\n<!-- dist:ja:end -->\n<!-- dist:zh:begin -->\n<!-- dist:zh:end -->\n<!-- dist:en:begin -->\n<!-- dist:en:end -->\n"
+            out = rd.rewrite(text, "1.0.0", [("a" * 64, "x.exe")], "https://example.test/dl", None, sums)
+            ja = out[out.find("dist:ja:begin"):out.find("dist:ja:end")]
+            en = out[out.find("dist:en:begin"):out.find("dist:en:end")]
+            self.assertIn("1" * 64, ja)
+            self.assertNotIn("3" * 64, ja)
+            self.assertIn("3" * 64, en)
+            p.write_text("1" * 64 + "  ja/verify.html\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                rd.read_verify_sums(p)
+
     def test_real_readme_has_the_blocks(self):
         rd = load("readme_dist")
         text = (ROOT / "README.md").read_text(encoding="utf-8")

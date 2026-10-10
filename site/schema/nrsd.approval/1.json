@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.approval/1",
+  "title": "approvals/<端末の番号>.jsonl の行の本文（第2章 5.4 の取り込みの記録）",
+  "type": "object",
+  "required": ["schema", "doc_id", "kind", "imported_at", "result", "out_of_term"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.approval/1" },
+    "doc_id": { "type": "string" },
+    "kind": { "enum": ["grant", "revoke", "co_rights"] },
+    "imported_at": { "type": "string", "format": "date-time" },
+    "result": { "enum": ["imported", "invalid_signature", "notice_code_mismatch", "not_for_me"] },
+    "out_of_term": { "type": "boolean" }
+  }
+}

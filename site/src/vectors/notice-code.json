@@ -1,0 +1,27 @@
+[
+  {
+    "name": "root of certs.json",
+    "spki_der": "3059301306072a8648ce3d020106082a8648ce3d0301070342000480570d375e9089d66065f561df49c3b9d6805985519dedff6c01c7b6cdee21288becf9fd651c81ea80c6c7f50014327e9c00d2022ffce7d68abc310bcfd22147",
+    "notice_code": "NRSD-JH58N-353Y4-A00AS-36819"
+  },
+  {
+    "name": "empty",
+    "spki_der": "",
+    "notice_code": "NRSD-WERC8-GMRZG-E196Q-VYK49"
+  },
+  {
+    "name": "abc",
+    "spki_der": "616263",
+    "notice_code": "NRSD-Q9W1D-FWF07-7YMGA-183F5"
+  },
+  {
+    "name": "91 zero bytes (P-256 SPKI length)",
+    "spki_der": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "notice_code": "NRSD-4YAYS-4RVBC-BWKR7-5WPPV"
+  },
+  {
+    "name": "deed vector holder",
+    "spki_der": "6332706134636f73706c61796572206465656420766563746f72",
+    "notice_code": "NRSD-S7BCM-Q4SRN-5NQ1S-ERC21"
+  }
+]

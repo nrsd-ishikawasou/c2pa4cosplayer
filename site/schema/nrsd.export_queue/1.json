@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.export_queue/1",
+  "title": "書き出しの待ち行列（第3章 9）",
+  "type": "object",
+  "required": [
+    "schema",
+    "items",
+    "temps"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.export_queue/1"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "session",
+          "preset"
+        ],
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "preset": {}
+        }
+      }
+    },
+    "temps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

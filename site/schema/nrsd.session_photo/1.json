@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.session_photo/1",
+  "title": "作業の写真ごとの記録（第4章 11.3、15.2）",
+  "type": "object",
+  "required": [
+    "schema",
+    "index",
+    "path",
+    "sha256",
+    "bytes",
+    "mtime",
+    "width",
+    "height",
+    "status"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.session_photo/1"
+    },
+    "index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "path": {
+      "type": "string"
+    },
+    "sha256": {
+      "type": "string"
+    },
+    "bytes": {
+      "type": "integer"
+    },
+    "mtime": {
+      "type": "string"
+    },
+    "width": {
+      "type": "integer"
+    },
+    "height": {
+      "type": "integer"
+    },
+    "taken_at": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "auto",
+        "edited",
+        "needs-fix",
+        "reposition",
+        "unreadable"
+      ]
+    },
+    "overrides": {
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "anchor": {
+                "enum": [
+                  "top-left",
+                  "top",
+                  "top-right",
+                  "left",
+                  "center",
+                  "right",
+                  "bottom-left",
+                  "bottom",
+                  "bottom-right"
+                ]
+              },
+              "inset": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "scale": {
+                "type": "number"
+              },
+              "rotation": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "layers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "visible": {
+                "type": "boolean"
+              },
+              "color": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  {
+                    "const": "auto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "extra_layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "block",
+              "layer"
+            ],
+            "properties": {
+              "block": {
+                "type": "string"
+              },
+              "layer": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "visible",
+                  "locked",
+                  "opacity",
+                  "offset",
+                  "rotation"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "text",
+                      "image"
+                    ]
+                  },
+                  "visible": {
+                    "type": "boolean"
+                  },
+                  "locked": {
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "offset": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "rotation": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "content": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "style": {
+                    "type": "object",
+                    "required": [
+                      "fonts",
+                      "size_ratio",
+                      "color",
+                      "align",
+                      "line_height",
+                      "letter_spacing",
+                      "direction",
+                      "tcy",
+                      "rotation",
+                      "opacity"
+                    ],
+                    "properties": {
+                      "fonts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "weight": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 100,
+                        "maximum": 900
+                      },
+                      "size_ratio": {
+                        "type": "number",
+                        "minimum": 0.005,
+                        "maximum": 0.2
+                      },
+                      "color": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                          },
+                          {
+                            "const": "auto"
+                          }
+                        ]
+                      },
+                      "align": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end"
+                        ]
+                      },
+                      "line_height": {
+                        "type": "number",
+                        "minimum": 0.8,
+                        "maximum": 3.0
+                      },
+                      "letter_spacing": {
+                        "type": "number",
+                        "minimum": -0.1,
+                        "maximum": 0.5
+                      },
+                      "outline": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "width": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.3
+                          },
+                          "color": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^#[0-9A-Fa-f]{6}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "shadow": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "angle": {
+                            "type": "number"
+                          },
+                          "distance": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.5
+                          },
+                          "blur": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.5
+                          },
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                          },
+                          "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        }
+                      },
+                      "plate": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                          },
+                          "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "radius": {
+                            "type": "number"
+                          },
+                          "padding": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "direction": {
+                        "enum": [
+                          "horizontal",
+                          "vertical"
+                        ]
+                      },
+                      "tcy": {
+                        "type": "boolean"
+                      },
+                      "rotation": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "opacity": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  },
+                  "date_format": {
+                    "enum": [
+                      "iso",
+                      "ja",
+                      "en"
+                    ]
+                  },
+                  "account_url": {
+                    "type": "string"
+                  },
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "width": {
+                    "type": "number"
+                  },
+                  "recolor": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "exports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "preset",
+          "work_id",
+          "output_sha256",
+          "at"
+        ],
+        "properties": {
+          "preset": {
+            "oneOf": [
+              {
+                "enum": [
+                  "x",
+                  "instagram",
+                  "weibo",
+                  "xiaohongshu",
+                  "pixiv",
+                  "patreon",
+                  "delivery"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "custom"
+                ],
+                "properties": {
+                  "custom": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "work_id": {
+            "type": "string"
+          },
+          "output_sha256": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

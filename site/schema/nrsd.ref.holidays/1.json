@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.holidays/1",
+  "title": "holidays.json（国ごとの祝日。第7章 6.3）",
+  "type": "object",
+  "required": [
+    "schema",
+    "countries"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.ref.holidays/1"
+    },
+    "countries": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Z]{2}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    }
+  }
+}

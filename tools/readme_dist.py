@@ -8,8 +8,9 @@
   tools/readme_dist.py --version 2026.11.1 --sums dist/SHA256SUMS \
       --github-base https://github.com/nrsd-ishikawasou/c2pa4cosplayer/releases/download/v2026.11.1 \
       [--mirror-base https://<bucket>.oss-cn-hongkong.aliyuncs.com/release/2026.11.1] \
-      [--verify-sha256 <hex>] [--readme README.md]
+      [--verify-sums site/verify-sha256.txt | --verify-sha256 <hex>] [--readme README.md]
 SHA256SUMS の各行は `<hex>  <配布物の名前>`。配布物の OS は名前で決める（.exe=Windows、.dmg=macOS、.AppImage=Linux）。
+「確かめる」頁のハッシュは `refbuild build` が書く `site/verify-sha256.txt`（`<hex>  <言語>/verify.html`）から言語ごとに取る（第8章 3.3）。
 印の外は触らない。
 """
 import argparse
@@ -65,9 +66,22 @@ def block(lang, version, rows, github_base, mirror_base, verify_sha):
         for sha, name in rows:
             if os_of(name):
                 lines.append(f"- [{name}]({mirror_base.rstrip('/')}/{name}) `{sha}`")
-    if verify_sha:
-        lines += ["", t["verify"].format(h=verify_sha)]
+    h = verify_sha.get(lang) if isinstance(verify_sha, dict) else verify_sha
+    if h:
+        lines += ["", t["verify"].format(h=h)]
     return "\n".join(lines) + "\n"
+
+
+def read_verify_sums(path):
+    """`site/verify-sha256.txt` → {言語: hex}。"""
+    out = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^([0-9a-f]{64})\s+([a-z]{2})/verify\.html$", line.strip())
+        if m:
+            out[m.group(2)] = m.group(1)
+    if set(out) != {"ja", "zh", "en"}:
+        raise SystemExit(f"{path}: ja・zh・en の3行が要る")
+    return out
 
 
 def rewrite(text, version, rows, github_base, mirror_base=None, verify_sha=None):
@@ -91,11 +105,13 @@ def main(argv=None):
     p.add_argument("--github-base", required=True)
     p.add_argument("--mirror-base")
     p.add_argument("--verify-sha256")
+    p.add_argument("--verify-sums")
     p.add_argument("--readme", default="README.md")
     a = p.parse_args(argv)
     rows = read_sums(a.sums)
+    verify = read_verify_sums(a.verify_sums) if a.verify_sums else a.verify_sha256
     path = Path(a.readme)
-    path.write_text(rewrite(path.read_text(encoding="utf-8"), a.version, rows, a.github_base, a.mirror_base, a.verify_sha256), encoding="utf-8")
+    path.write_text(rewrite(path.read_text(encoding="utf-8"), a.version, rows, a.github_base, a.mirror_base, verify), encoding="utf-8")
     print(f"{a.readme}: 3 blocks rewritten for {a.version} ({len(rows)} files)")
     return 0
 

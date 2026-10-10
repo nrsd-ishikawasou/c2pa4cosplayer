@@ -1,0 +1,2048 @@
+{
+  "schema": "nrsd.vectors.deed/1",
+  "note": "ODRL offer (core-rights odrl::offer) and the Deed table (core-rights Deed::deed) for every permitted scope; verify.js must produce the same table from nrsd:scope and texts/scope.<lang>.md.",
+  "cases": [
+    {
+      "scope": "P1",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          },
+          {
+            "action": "modify"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted.",
+            "Editing is not permitted.",
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。",
+            "加工はできません。",
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。",
+            "不得加工。",
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A1",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A1",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "modify"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "Sharing on social media"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Editing is not permitted.",
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "SNS での紹介"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "加工はできません。",
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "SNS 介绍"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得加工。",
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A2",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A2",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "Personal edits"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted.",
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "個人的な加工"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。",
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "个人加工"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。",
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A1+A2",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A1+A2",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "Sharing on social media",
+            "Personal edits"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "SNS での紹介",
+            "個人的な加工"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "SNS 介绍",
+            "个人加工"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          },
+          {
+            "action": "modify"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted.",
+            "Editing is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。",
+            "加工はできません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。",
+            "不得加工。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A1+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A1+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "modify"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "Sharing on social media",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Editing is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "SNS での紹介",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "加工はできません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "SNS 介绍",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得加工。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A2+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A2+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "Personal edits",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "個人的な加工",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "个人加工",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P1+A1+A2+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P1+A1+A2+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing only",
+            "Sharing on social media",
+            "Personal edits",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": []
+        },
+        "ja": {
+          "can": [
+            "鑑賞のみ",
+            "SNS での紹介",
+            "個人的な加工",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": []
+        },
+        "zh": {
+          "can": [
+            "仅观赏",
+            "SNS 介绍",
+            "个人加工",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": []
+        }
+      }
+    },
+    {
+      "scope": "P2",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          },
+          {
+            "action": "modify"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted.",
+            "Editing is not permitted.",
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。",
+            "加工はできません。",
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。",
+            "不得加工。",
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A1",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A1",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "modify"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "Sharing on social media"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Editing is not permitted.",
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "SNS での紹介"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "加工はできません。",
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "SNS 介绍"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得加工。",
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A2",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A2",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "Personal edits"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted.",
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "個人的な加工"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。",
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "个人加工"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。",
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A1+A2",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A1+A2",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "Sharing on social media",
+            "Personal edits"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Use for AI training, inference or data mining is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "SNS での紹介",
+            "個人的な加工"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "AI の学習・推論・データマイニングには使えません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "SNS 介绍",
+            "个人加工"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得用于 AI 的学习、推理与数据挖掘。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          },
+          {
+            "action": "modify"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted.",
+            "Editing is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。",
+            "加工はできません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。",
+            "不得加工。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A1+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A1+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "modify"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "Sharing on social media",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Editing is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "SNS での紹介",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "加工はできません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "SNS 介绍",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得加工。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A2+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A2+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          },
+          {
+            "action": "distribute"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "Personal edits",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": [
+            "Posting on social media (including introductions) is not permitted."
+          ]
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "個人的な加工",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": [
+            "SNS に載せること（紹介を含む）はできません。"
+          ]
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "个人加工",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": [
+            "不得发布到 SNS（包括介绍）。"
+          ]
+        }
+      }
+    },
+    {
+      "scope": "P2+A1+A2+A3",
+      "offer": {
+        "@context": [
+          "http://www.w3.org/ns/odrl.jsonld",
+          {
+            "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+            "name": "https://schema.org/name"
+          }
+        ],
+        "@type": "Offer",
+        "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
+        "assigner": {
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
+          "name": "sample_cos"
+        },
+        "target": [
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
+          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+        ],
+        "nrsd:scope": "P2+A1+A2+A3",
+        "permission": [
+          {
+            "action": "display"
+          },
+          {
+            "action": "reproduce",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalDeviceStorage"
+              }
+            ]
+          },
+          {
+            "action": "print",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "distribute",
+            "constraint": [
+              {
+                "leftOperand": "nrsd:longEdgePixels",
+                "operator": "lteq",
+                "rightOperand": 1080
+              },
+              {
+                "leftOperand": "payAmount",
+                "operator": "eq",
+                "rightOperand": 0
+              }
+            ],
+            "duty": [
+              {
+                "action": "attribute"
+              }
+            ]
+          },
+          {
+            "action": "modify",
+            "constraint": [
+              {
+                "leftOperand": "purpose",
+                "operator": "eq",
+                "rightOperand": "nrsd:personalUse"
+              }
+            ]
+          },
+          {
+            "action": "nrsd:aiTraining"
+          },
+          {
+            "action": "nrsd:aiInference"
+          },
+          {
+            "action": "nrsd:dataMining"
+          }
+        ],
+        "prohibition": [
+          {
+            "action": "nrsd:commercialUse"
+          },
+          {
+            "action": "nrsd:removeProvenance"
+          }
+        ]
+      },
+      "deed": {
+        "en": {
+          "can": [
+            "Viewing and private printing",
+            "Sharing on social media",
+            "Personal edits",
+            "AI training and inference permitted"
+          ],
+          "conditions": [
+            "Commercial use (advertising, merchandise, paid distribution or sale) requires separate written permission from the rights holder.",
+            "No transfer, sharing or reposting to others (except within the scope of A1).",
+            "Rights (copyright and portrait rights) do not transfer with the purchase.",
+            "The provenance data (C2PA signature, invisible watermark, identification number) must not be removed."
+          ],
+          "cannot": []
+        },
+        "ja": {
+          "can": [
+            "鑑賞と私的な印刷",
+            "SNS での紹介",
+            "個人的な加工",
+            "AI の学習・推論の許可"
+          ],
+          "conditions": [
+            "商用の利用（広告、商品化、有償の配布・販売）には、別途、権利者の書面の許諾が必要です。",
+            "他人への譲渡・共有・転載はできません（A1 の範囲を除く）。",
+            "権利（著作権・肖像権）は購入によって移転しません。",
+            "照合データ（C2PA署名・不可視透かし・識別番号）を消してはなりません。"
+          ],
+          "cannot": []
+        },
+        "zh": {
+          "can": [
+            "观赏与私人打印",
+            "SNS 介绍",
+            "个人加工",
+            "允许 AI 学习与推理"
+          ],
+          "conditions": [
+            "商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。",
+            "不得向他人转让、分享或转载（A1 的范围除外）。",
+            "权利（著作权、肖像权）不因购买而转移。",
+            "不得删除比对数据（C2PA 签名、隐形水印、识别编号）。"
+          ],
+          "cannot": []
+        }
+      }
+    }
+  ]
+}

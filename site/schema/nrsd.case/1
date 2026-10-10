@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.case/1",
+  "title": "事件記録（第6章 2.4。clock・chain・created_at は連鎖の行が持つ）",
+  "type": "object",
+  "required": [
+    "schema",
+    "case_id",
+    "source",
+    "url",
+    "url_normalized",
+    "host",
+    "fetch_outcome",
+    "page_capture_declined",
+    "match_level",
+    "evidence",
+    "signer",
+    "collection"
+  ],
+  "properties": {
+    "schema": { "const": "nrsd.case/1" },
+    "case_id": { "type": "string", "pattern": "^C[0-9a-f-]{36}$" },
+    "source": { "enum": ["manual", "auto"] },
+    "url": { "type": "string" },
+    "url_normalized": { "type": "string" },
+    "host": { "type": "string" },
+    "final_url": { "type": "string" },
+    "platform": { "type": "string" },
+    "fetch_outcome": { "enum": ["ok", "gone", "login_redirect", "unreachable", "too_large", "not_fetched"] },
+    "page_capture_declined": { "type": "boolean" },
+    "match_level": { "enum": ["watermark", "pdq_near", "pdq_similar", "iscc", "other_owner", "unconfirmed"] },
+    "work_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["work_id", "original_sha256", "level", "created_at"],
+        "properties": {
+          "work_id": { "type": "string" },
+          "original_sha256": { "type": "string" },
+          "level": { "enum": ["watermark", "pdq_near", "pdq_similar", "iscc", "other_owner", "unconfirmed"] },
+          "pdq_distance": { "type": "integer", "minimum": 0 },
+          "created_at": { "type": "string" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["original_name", "kind", "sha256", "size", "provenance"],
+        "properties": {
+          "original_name": { "type": "string" },
+          "kind": { "enum": ["wacz", "warc", "screenshot", "image"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "size": { "type": "integer", "minimum": 0 },
+          "provenance": { "enum": ["user_provided", "app_fetched", "extension"] },
+          "taken_at": { "type": "string" },
+          "date_source": { "enum": ["exif", "file_mtime", "none"] },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "whois": { "type": "object" },
+    "user_notes": {
+      "type": "object",
+      "properties": {
+        "account": { "type": "string" },
+        "posted_at_shown": { "type": "string" },
+        "counts": { "type": "string" },
+        "commercial": {
+          "type": "array",
+          "items": { "enum": ["paid_distribution", "advertising", "merchandise", "ai_training", "none_or_unknown"] }
+        },
+        "other_posts": { "type": "array", "items": { "type": "string" } },
+        "free_text": { "type": "string" }
+      }
+    },
+    "rights_ref": {
+      "type": "object",
+      "required": ["work_id", "scope_id", "scope_version", "ref_version"],
+      "properties": {
+        "work_id": { "type": "string" },
+        "scope_id": { "type": "string" },
+        "scope_version": { "type": "integer" },
+        "ref_version": { "type": "integer" }
+      }
+    },
+    "violations": { "type": "array" },
+    "signer": {
+      "type": "object",
+      "required": ["cert_serial", "notice_code"],
+      "properties": {
+        "cert_serial": { "type": "string" },
+        "notice_code": { "type": "string" }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "required": [
+        "collector_handle",
+        "collector_code",
+        "started_at",
+        "finished_at",
+        "target_urls",
+        "evidence_hashes",
+        "evidence_hashes_sha256",
+        "app_version",
+        "tool_version"
+      ],
+      "properties": {
+        "collector_handle": { "type": "string" },
+        "collector_code": { "type": "string" },
+        "started_at": { "type": "string" },
+        "finished_at": { "type": "string" },
+        "target_urls": { "type": "array", "items": { "type": "string" } },
+        "server_ips": { "type": "array", "items": { "type": "string" } },
+        "dns": { "type": "object" },
+        "fetched_images": { "type": "array" },
+        "evidence_hashes": {
+          "type": "array",
+          "items": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
+        },
+        "evidence_hashes_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "app_version": { "type": "string" },
+        "tool_version": { "type": "string" },
+        "clock_skew_ms": { "type": "integer" },
+        "extension": { "type": "object" }
+      }
+    },
+    "icp": { "type": "string" }
+  }
+}

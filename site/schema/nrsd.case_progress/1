@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.case_progress/1",
+  "title": "登録の段の印（state/case-<番号>.json。第6章 2.1、第1章 7.8）",
+  "type": "object",
+  "required": ["schema", "case_id", "started_at", "input", "done"],
+  "properties": {
+    "schema": { "const": "nrsd.case_progress/1" },
+    "case_id": { "type": "string" },
+    "started_at": { "type": "string" },
+    "input": {
+      "type": "object",
+      "required": ["url", "capture_page", "tsa", "screen_opened_at"],
+      "properties": {
+        "url": { "type": "string" },
+        "capture_page": { "type": "boolean" },
+        "screen_opened_at": { "type": "string" }
+      }
+    },
+    "done": {
+      "type": "array",
+      "items": { "enum": ["intake", "capture", "match", "record", "timestamp"] }
+    },
+    "evidence": { "type": "array" },
+    "draft": { "type": "object" },
+    "extension": { "type": "object" },
+    "date_confirm_needed": { "type": "boolean" }
+  }
+}

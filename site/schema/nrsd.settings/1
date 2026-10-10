@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.settings/1",
+  "title": "settings.json（第10章 10 の設定。鍵は 区分.項目、端末ごとの項目は device. を前に付ける）",
+  "type": "object",
+  "required": ["schema", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.settings/1" },
+    "entries": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(device\\.)?[a-z_]+(\\.[a-z_]+)+$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value", "updated_at", "device"],
+        "additionalProperties": false,
+        "properties": {
+          "value": {},
+          "updated_at": { "type": "string", "format": "date-time" },
+          "device": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{8}$" }
+        }
+      }
+    }
+  }
+}

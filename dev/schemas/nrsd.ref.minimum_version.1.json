@@ -41,6 +41,30 @@
     "date": {
       "type": "string",
       "format": "date"
+    },
+    "verify_page_sha256": {
+      "description": "「確かめる」頁（site/<言語>/verify.html）の SHA-256（第8章 3.3）。無い版もある",
+      "type": "object",
+      "required": [
+        "ja",
+        "zh",
+        "en"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ja": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "zh": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "en": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
     }
   }
 }

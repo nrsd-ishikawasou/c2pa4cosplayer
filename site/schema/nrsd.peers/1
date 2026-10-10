@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.peers/1",
+  "title": "リンクした端末と確認済みの相手（peers.json。第8章 2.1、5.4、第2章 5.5）",
+  "type": "object",
+  "required": ["schema", "devices", "peers"],
+  "properties": {
+    "schema": { "const": "nrsd.peers/1" },
+    "devices": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "node", "name", "linked_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "node": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "name": { "type": "string" },
+          "linked_at": { "type": "string" },
+          "last_synced": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "peers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "notice_code", "root_sha256", "root_cert", "name", "state", "devices"],
+        "properties": {
+          "id": { "type": "string" },
+          "notice_code": { "type": "string" },
+          "root_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "root_cert": { "type": "string" },
+          "name": { "type": "string" },
+          "state": { "enum": ["pending", "confirmed"] },
+          "confirmed_at": { "type": ["string", "null"] },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "node"],
+              "properties": {
+                "id": { "type": "string" },
+                "node": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

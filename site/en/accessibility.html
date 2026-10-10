@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Accessibility · c2pa4cosplayer</title>
+<link rel="canonical" href="https://c2pa4cosplayer.nrsd.jp/en/accessibility">
+<link rel="alternate" hreflang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/accessibility">
+<link rel="alternate" hreflang="zh" href="https://c2pa4cosplayer.nrsd.jp/zh/accessibility">
+<link rel="alternate" hreflang="en" href="https://c2pa4cosplayer.nrsd.jp/en/accessibility">
+<link rel="alternate" hreflang="x-default" href="https://c2pa4cosplayer.nrsd.jp/en/accessibility">
+<style>
+/* SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* 公開ページの見た目。外部のフォント・画像は読まない。文字 7:1、境界 3:1（第10章 2.3・2.7 と同じ考え）。 */
+:root {
+  --fg: #1b1b1f;
+  --bg: #ffffff;
+  --muted: #614f5e;
+  --line: #6b6b73;
+  --accent: #1d4ed8;
+  --ok: #1d6042;
+  --warn: #754c00;
+  --bad: #9b1c1c;
+  --panel: #f3f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f1f1f4;
+    --bg: #121216;
+    --muted: #c9b8c5;
+    --line: #9a9aa3;
+    --accent: #93b4ff;
+    --ok: #8fd4ae;
+    --warn: #f0c76a;
+    --bad: #f3a1a1;
+    --panel: #1e1e25;
+  }
+}
+html {
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 100%;
+  line-height: 1.6;
+  color: var(--fg);
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  max-width: 60rem;
+  padding: 0 1rem 3rem;
+  margin-inline: auto;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+}
+.skip:focus {
+  left: 1rem;
+  z-index: 10;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0;
+  margin-bottom: 1.5rem;
+}
+.brand {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+nav.langs {
+  margin-top: 0.5rem;
+}
+a {
+  color: var(--accent);
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 1.3rem;
+  margin-top: 2rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+  text-align: left;
+}
+th {
+  background: var(--panel);
+}
+code,
+pre {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+pre {
+  background: var(--panel);
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+dl dt {
+  font-weight: 700;
+  margin-top: 0.6rem;
+}
+dl dd {
+  margin-left: 0;
+}
+.note {
+  color: var(--muted);
+}
+.warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+.bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+.drop {
+  border: 2px dashed var(--line);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.drop.over {
+  border-color: var(--accent);
+}
+.code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 1.3rem;
+  letter-spacing: 0.05em;
+  word-break: break-all;
+}
+.level {
+  white-space: nowrap;
+}
+.level-supports {
+  color: var(--ok);
+}
+.level-does-not-support {
+  color: var(--bad);
+}
+.level-partially-supports,
+.level-not-evaluated {
+  color: var(--warn);
+}
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding-top: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+article {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<p class="brand"><a href="/en/">c2pa4cosplayer</a></p>
+<nav aria-label="Site navigation"><ul><li><a href="/en/">About and download</a></li><li><a href="/en/verify">Verify</a></li><li><a href="/en/rights/">Rights by country</a></li><li><a href="/en/terms/">Terms and policies</a></li><li><a href="/en/accessibility">Accessibility</a></li><li><a href="/en/security">Security policy</a></li><li><a href="/en/notices">Outages and notices</a></li><li><a href="/en/extension-privacy">Extension privacy</a></li><li><a href="/en/../schema/">Schema and test vectors</a></li></ul></nav>
+<nav aria-label="Language" class="langs"><ul><li><a hreflang="ja" lang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/accessibility">日本語</a></li><li><a hreflang="zh" lang="zh" href="https://c2pa4cosplayer.nrsd.jp/zh/accessibility">中文</a></li><li><span aria-current="page" lang="en">English</span></li></ul></nav>
+</header>
+<main id="main">
+<h1>Accessibility</h1>
+<p>The accessibility policy of this system judges every WCAG 2.2 success criterion (A, AA and AAA) one by one as "supports (how), does not support (why), not applicable or not evaluated" and updates the judgement with every release (Basic Design chapter 10, 2.7). The format is OpenACR from the US GSA (a machine-readable conformance report, YAML and HTML). "Supports" is used only where the check named in the measurement column of chapter 10, 2.7 has actually passed.</p>
+<p>Declared gap: 1.4.10 (Reflow) is not met. The minimum window is 1024 by 700 pixels and the photo area shrinks when text is enlarged (chapter 13, H-41).</p>
+<dl>
+<dt>Product</dt><dd lang="en">c2pa4cosplayer 0.1.0</dd>
+<dt>Report date</dt><dd lang="en">2026-10-10</dd>
+<dt>Last modified</dt><dd lang="en">2026-10-10</dd>
+<dt>Report version</dt><dd lang="en">1</dd>
+<dt>Evaluation methods</dt><dd lang="en">Unit tests of the UI component library (colour contrast by the WCAG formula for every pair of design tokens; one-character shortcuts; dialog focus trap). Code review of every screen against chapter 10, 2.7. Pending: axe-core run over all screens in CI, measurement of all targets, Windows Narrator, macOS VoiceOver and Linux Orca walk-throughs, usability trial with at least one assistive-technology user.</dd>
+</dl>
+<p>The notes for each success criterion are shown as written in the OpenACR YAML (English).</p>
+<h2>Success criteria, level A</h2>
+<p>All A criteria are targets. Audio/video criteria do not apply: the application has no audio or video content.</p>
+<table>
+<thead><tr><th scope="col">No.</th><th scope="col">Criterion</th><th scope="col">Conformance</th><th scope="col">Remarks (method</th></tr></thead>
+<tbody>
+<tr><td><span lang="en">1.1.1</span></td><td><span lang="en">Non-text Content</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Every photo, guide figure, status mark and colour swatch has alternative text by design (chapter 10, 2.7 &#39;Name, role, value&#39;). Confirmed by code review; the automated check (axe-core in CI) and the screen-reader walk-throughs are pending.</span></td></tr>
+<tr><td><span lang="en">1.2.1</span></td><td><span lang="en">Audio-only and Video-only (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No audio-only or video-only content.</span></td></tr>
+<tr><td><span lang="en">1.2.2</span></td><td><span lang="en">Captions (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No synchronized media.</span></td></tr>
+<tr><td><span lang="en">1.2.3</span></td><td><span lang="en">Audio Description or Media Alternative (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No synchronized media.</span></td></tr>
+<tr><td><span lang="en">1.3.1</span></td><td><span lang="en">Info and Relationships</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Headings, lists, tables and form labels are expressed in markup (Svelte components with explicit roles and labels). Automated check pending.</span></td></tr>
+<tr><td><span lang="en">1.3.2</span></td><td><span lang="en">Meaningful Sequence</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Focus and reading order follow DOM order on every screen by design; the screen-reader walk-through is pending.</span></td></tr>
+<tr><td><span lang="en">1.3.3</span></td><td><span lang="en">Sensory Characteristics</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Instructions never rely on shape, position or colour alone; every state has a mark and a word. Walk-through pending.</span></td></tr>
+<tr><td><span lang="en">1.4.1</span></td><td><span lang="en">Use of Color</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">State, stage and success or failure are shown with a distinct mark and text in addition to colour (chapter 10, 2.7). The grey-scale and colour-vision checks of all screens are pending.</span></td></tr>
+<tr><td><span lang="en">1.4.2</span></td><td><span lang="en">Audio Control</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No audio.</span></td></tr>
+<tr><td><span lang="en">2.1.1</span></td><td><span lang="en">Keyboard</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Every function is reachable by keyboard; the image editor has numeric fields for position, size and rotation (chapter 4, 9.1). The keyboard-only pass through every screen is written as a test procedure but has not yet been run on the built application.</span></td></tr>
+<tr><td><span lang="en">2.1.2</span></td><td><span lang="en">No Keyboard Trap</span></td><td><span class="level level-partially-supports">Partially supports</span></td><td><span lang="en">Dialogs trap focus intentionally and release it on Escape or on the dialog&#39;s buttons (unit-tested in the component library). Whether no other component traps focus has not been confirmed on the built application.</span></td></tr>
+<tr><td><span lang="en">2.1.4</span></td><td><span lang="en">Character Key Shortcuts</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Single-character shortcuts are active only while the related component has focus (unit test in the UI component library).</span></td></tr>
+<tr><td><span lang="en">2.2.1</span></td><td><span lang="en">Timing Adjustable</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No operation has a time limit; long tasks can be cancelled (chapter 10, 2.7 &#39;Time limits&#39;). There is no timer in the UI code.</span></td></tr>
+<tr><td><span lang="en">2.2.2</span></td><td><span lang="en">Pause, Stop, Hide</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Nothing moves, blinks or auto-updates, and no notification disappears by itself (chapter 10, 2.6).</span></td></tr>
+<tr><td><span lang="en">2.3.1</span></td><td><span lang="en">Three Flashes or Below Threshold</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Nothing flashes.</span></td></tr>
+<tr><td><span lang="en">2.4.1</span></td><td><span lang="en">Bypass Blocks</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Every screen has the same landmark regions (navigation, main). Screen-reader confirmation pending.</span></td></tr>
+<tr><td><span lang="en">2.4.2</span></td><td><span lang="en">Page Titled</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Every screen sets the window title to the screen name. Confirmation on the three operating systems pending.</span></td></tr>
+<tr><td><span lang="en">2.4.3</span></td><td><span lang="en">Focus Order</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Focus order equals DOM order and is documented per screen; the walk-through is pending.</span></td></tr>
+<tr><td><span lang="en">2.4.4</span></td><td><span lang="en">Link Purpose (In Context)</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Links and buttons carry their purpose in their own text (no &#39;click here&#39;). Review of all wording files pending in the plain-language CI check.</span></td></tr>
+<tr><td><span lang="en">2.5.1</span></td><td><span lang="en">Pointer Gestures</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No multipoint or path-based gesture is required; editor handles also work with numeric fields.</span></td></tr>
+<tr><td><span lang="en">2.5.2</span></td><td><span lang="en">Pointer Cancellation</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Actions trigger on the up event (native buttons); custom drag handles in the editor have not been checked on the built application.</span></td></tr>
+<tr><td><span lang="en">2.5.3</span></td><td><span lang="en">Label in Name</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Accessible names start with the visible label by design. Automated check pending.</span></td></tr>
+<tr><td><span lang="en">2.5.4</span></td><td><span lang="en">Motion Actuation</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No function uses device motion.</span></td></tr>
+<tr><td><span lang="en">3.1.1</span></td><td><span lang="en">Language of Page</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">The root element carries the UI language (ja, zh or en). The CI check of lang attributes on every screen is pending.</span></td></tr>
+<tr><td><span lang="en">3.2.1</span></td><td><span lang="en">On Focus</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Receiving focus never changes context.</span></td></tr>
+<tr><td><span lang="en">3.2.2</span></td><td><span lang="en">On Input</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Changing an input never changes context; every step needs an explicit button.</span></td></tr>
+<tr><td><span lang="en">3.3.1</span></td><td><span lang="en">Error Identification</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Input errors are described in text next to the field with how to fix them (chapter 10, 2.7 &#39;Error prevention&#39;). Walk-through of all input fields pending.</span></td></tr>
+<tr><td><span lang="en">3.3.2</span></td><td><span lang="en">Labels or Instructions</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Every input has a visible label. Automated check pending.</span></td></tr>
+<tr><td><span lang="en">4.1.1</span></td><td><span lang="en">Parsing</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">(removed in WCAG 2.2) Removed in WCAG 2.2; the UI is generated by a component framework and parses as well-formed HTML.</span></td></tr>
+<tr><td><span lang="en">4.1.2</span></td><td><span lang="en">Name, Role, Value</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Every component has a name, a role and a state in the component library. The three screen-reader walk-throughs and the axe-core run are pending.</span></td></tr>
+</tbody>
+</table>
+<h2>Success criteria, level AA</h2>
+<table>
+<thead><tr><th scope="col">No.</th><th scope="col">Criterion</th><th scope="col">Conformance</th><th scope="col">Remarks (method</th></tr></thead>
+<tbody>
+<tr><td><span lang="en">1.2.4</span></td><td><span lang="en">Captions (Live)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No live media.</span></td></tr>
+<tr><td><span lang="en">1.2.5</span></td><td><span lang="en">Audio Description (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No synchronized media.</span></td></tr>
+<tr><td><span lang="en">1.3.4</span></td><td><span lang="en">Orientation</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">Desktop application; the window works in any orientation of the display.</span></td></tr>
+<tr><td><span lang="en">1.3.5</span></td><td><span lang="en">Identify Input Purpose</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">The application collects no personal data fields of the autocomplete kinds (name, address, e-mail); the handle name is a pseudonym by design.</span></td></tr>
+<tr><td><span lang="en">1.4.3</span></td><td><span lang="en">Contrast (Minimum)</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Every text colour over every background of the design tokens is 7:1 or more (the enhanced level), computed with the WCAG formula in the UI unit tests (ui/tests/a11y.test.ts).</span></td></tr>
+<tr><td><span lang="en">1.4.4</span></td><td><span lang="en">Resize text</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Text scales from 0.9 to 2.0 in the settings (chapter 10, 2.5). The screenshots of every screen at 2.0 have not yet been taken.</span></td></tr>
+<tr><td><span lang="en">1.4.5</span></td><td><span lang="en">Images of Text</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Text is never rendered as an image in the UI (the visible signature drawn on a photograph is the user&#39;s content, not UI).</span></td></tr>
+<tr><td><span lang="en">1.4.10</span></td><td><span lang="en">Reflow</span></td><td><span class="level level-does-not-support">Does not support</span></td><td><span lang="en">Declared gap H-41 (Basic Design chapter 13): the minimum window is 1024 by 700 CSS pixels and the photo area shrinks when text is enlarged; the photo canvas scrolls in two directions. Mitigation: no horizontal scrolling at the minimum window, five text sizes.</span></td></tr>
+<tr><td><span lang="en">1.4.11</span></td><td><span lang="en">Non-text Contrast</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Borders, marks and lines are 3:1 or more against their background; checked with the same unit test as 1.4.3.</span></td></tr>
+<tr><td><span lang="en">1.4.12</span></td><td><span lang="en">Text Spacing</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Line height 1.6, paragraph spacing twice the font size; letter and word spacing can be widened without clipping by design. Not yet measured on every screen.</span></td></tr>
+<tr><td><span lang="en">1.4.13</span></td><td><span lang="en">Content on Hover or Focus</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No content appears on hover; tooltips are not used. Help is opened explicitly.</span></td></tr>
+<tr><td><span lang="en">2.4.5</span></td><td><span lang="en">Multiple Ways</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Every screen is reachable from the navigation and from the search of works; the main tools are direct entries in the navigation.</span></td></tr>
+<tr><td><span lang="en">2.4.6</span></td><td><span lang="en">Headings and Labels</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Headings and labels describe their content; review by the plain-language check pending.</span></td></tr>
+<tr><td><span lang="en">2.4.7</span></td><td><span lang="en">Focus Visible</span></td><td><span class="level level-partially-supports">Partially supports</span></td><td><span lang="en">Focus ring is 2 CSS pixels or more with 3:1 contrast in the design tokens; verified for the component library, not yet for every screen.</span></td></tr>
+<tr><td><span lang="en">3.1.2</span></td><td><span lang="en">Language of Parts</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">User-entered text carries its own lang attribute (chapter 10, 5); the CI lang check is pending.</span></td></tr>
+<tr><td><span lang="en">3.2.3</span></td><td><span lang="en">Consistent Navigation</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Navigation and buttons are in the same position with the same names on every screen (single layout component).</span></td></tr>
+<tr><td><span lang="en">3.2.4</span></td><td><span lang="en">Consistent Identification</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Same function, same name and icon everywhere (component library).</span></td></tr>
+<tr><td><span lang="en">3.3.3</span></td><td><span lang="en">Error Suggestion</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Error messages state how to fix the input (the error ledger holds a &#39;next step&#39; text for every error). Walk-through pending.</span></td></tr>
+<tr><td><span lang="en">3.3.4</span></td><td><span lang="en">Error Prevention (Legal, Financial, Data)</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Irreversible actions require a confirmation dialog whose button names the action; reversible actions can be undone (chapter 10, 3.6).</span></td></tr>
+<tr><td><span lang="en">4.1.3</span></td><td><span lang="en">Status Messages</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Progress and results are announced through live regions; screen-reader confirmation pending.</span></td></tr>
+</tbody>
+</table>
+<h2>Success criteria, level AAA</h2>
+<p>AAA criteria are listed one by one; those not met are declared with the reason (chapter 10, 2.7).</p>
+<table>
+<thead><tr><th scope="col">No.</th><th scope="col">Criterion</th><th scope="col">Conformance</th><th scope="col">Remarks (method</th></tr></thead>
+<tbody>
+<tr><td><span lang="en">1.2.6</span></td><td><span lang="en">Sign Language (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No synchronized media.</span></td></tr>
+<tr><td><span lang="en">1.2.7</span></td><td><span lang="en">Extended Audio Description (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No synchronized media.</span></td></tr>
+<tr><td><span lang="en">1.2.8</span></td><td><span lang="en">Media Alternative (Prerecorded)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No synchronized media.</span></td></tr>
+<tr><td><span lang="en">1.2.9</span></td><td><span lang="en">Audio-only (Live)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No live audio.</span></td></tr>
+<tr><td><span lang="en">1.3.6</span></td><td><span lang="en">Identify Purpose</span></td><td><span class="level level-does-not-support">Does not support</span></td><td><span lang="en">Purpose of icons and regions is not marked up with a personalization vocabulary beyond ARIA landmarks and names.</span></td></tr>
+<tr><td><span lang="en">1.4.6</span></td><td><span lang="en">Contrast (Enhanced)</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">7:1 for body text and 4.5:1 for large text, computed in the UI unit tests for every token pair (chapter 10, 2.3 and 2.7).</span></td></tr>
+<tr><td><span lang="en">1.4.7</span></td><td><span lang="en">Low or No Background Audio</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No audio.</span></td></tr>
+<tr><td><span lang="en">1.4.8</span></td><td><span lang="en">Visual Presentation</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Line length, spacing and resize to 200 percent without horizontal scrolling are design rules (chapter 10, 2.5); foreground and background colours cannot be chosen freely by the user (only the OS high-contrast setting is followed). Not yet measured.</span></td></tr>
+<tr><td><span lang="en">1.4.9</span></td><td><span lang="en">Images of Text (No Exception)</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No images of text in the UI.</span></td></tr>
+<tr><td><span lang="en">2.1.3</span></td><td><span lang="en">Keyboard (No Exception)</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Same as 2.1.1 without exception; the editor&#39;s free-hand drawing has a keyboard equivalent through numeric fields.</span></td></tr>
+<tr><td><span lang="en">2.2.3</span></td><td><span lang="en">No Timing</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No timing is essential to any function.</span></td></tr>
+<tr><td><span lang="en">2.2.4</span></td><td><span lang="en">Interruptions</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No interruptions; notices wait in the notices screen and never pop up by themselves.</span></td></tr>
+<tr><td><span lang="en">2.2.5</span></td><td><span lang="en">Re-authenticating</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No session expires; the key-store prompt of the OS keeps the entered data.</span></td></tr>
+<tr><td><span lang="en">2.2.6</span></td><td><span lang="en">Timeouts</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No timeouts cause data loss; work is saved automatically (chapter 4, 11).</span></td></tr>
+<tr><td><span lang="en">2.3.2</span></td><td><span lang="en">Three Flashes</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Nothing flashes.</span></td></tr>
+<tr><td><span lang="en">2.3.3</span></td><td><span lang="en">Animation from Interactions</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">No animation from interactions; motion follows the OS and app setting (chapter 10, 2.7 &#39;Motion&#39;).</span></td></tr>
+<tr><td><span lang="en">2.4.8</span></td><td><span lang="en">Location</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">The current screen is marked in the navigation and in the window title.</span></td></tr>
+<tr><td><span lang="en">2.4.9</span></td><td><span lang="en">Link Purpose (Link Only)</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Link text alone names the target by design; review of wording files pending.</span></td></tr>
+<tr><td><span lang="en">2.4.10</span></td><td><span lang="en">Section Headings</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Every screen is organized with section headings.</span></td></tr>
+<tr><td><span lang="en">2.5.5</span></td><td><span lang="en">Target Size</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Targets are 44 by 44 CSS pixels or more by design; measured in unit tests for the component library only, the CI measurement of all screens is pending.</span></td></tr>
+<tr><td><span lang="en">2.5.6</span></td><td><span lang="en">Concurrent Input Mechanisms</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Mouse, keyboard, touch and pen can be used at the same time; nothing disables an input mechanism.</span></td></tr>
+<tr><td><span lang="en">3.1.3</span></td><td><span lang="en">Unusual Words</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Technical terms (C2PA signature, manifest, timestamp, notice code) get a one-sentence explanation on first use and a glossary entry; the CI check of wording files against the term list is pending.</span></td></tr>
+<tr><td><span lang="en">3.1.4</span></td><td><span lang="en">Abbreviations</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Abbreviations are not used in the UI wording (chapter 10, 2.7 &#39;Plain language&#39;).</span></td></tr>
+<tr><td><span lang="en">3.1.5</span></td><td><span lang="en">Reading Level</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Sentences are limited to 60 characters and lower-secondary reading level by rule; the CI sentence-length check and the usability trial are pending.</span></td></tr>
+<tr><td><span lang="en">3.1.6</span></td><td><span lang="en">Pronunciation</span></td><td><span class="level level-does-not-support">Does not support</span></td><td><span lang="en">No pronunciation aids for ambiguous words.</span></td></tr>
+<tr><td><span lang="en">3.2.5</span></td><td><span lang="en">Change on Request</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Context changes only on explicit request.</span></td></tr>
+<tr><td><span lang="en">3.3.5</span></td><td><span lang="en">Help</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Context-sensitive help is available from the same position on every screen (Help and feedback, G-22).</span></td></tr>
+<tr><td><span lang="en">3.3.6</span></td><td><span lang="en">Error Prevention (All)</span></td><td><span class="level level-supports">Supports</span></td><td><span lang="en">Every submission can be reviewed and corrected before it is applied; irreversible actions are confirmed (chapter 10, 3.6).</span></td></tr>
+</tbody>
+</table>
+<h2>Success criteria added in WCAG 2.2</h2>
+<h2>Success criteria, level A</h2>
+<table>
+<thead><tr><th scope="col">No.</th><th scope="col">Criterion</th><th scope="col">Conformance</th><th scope="col">Remarks (method</th></tr></thead>
+<tbody>
+<tr><td><span lang="en">3.2.6</span></td><td><span lang="en">Consistent Help</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">The help entry (Help and feedback, G-22) sits in the same position of the navigation on every screen by design (chapter 10, 2.7 &#39;Consistency&#39;). To be confirmed by the screen-by-screen keyboard walk-through.</span></td></tr>
+<tr><td><span lang="en">3.3.7</span></td><td><span lang="en">Redundant Entry</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Handle name, role and notice accounts are entered once and reused from the identity record; export settings are kept in templates. Walk-through of all flows pending.</span></td></tr>
+</tbody>
+</table>
+<h2>Success criteria, level AA</h2>
+<table>
+<thead><tr><th scope="col">No.</th><th scope="col">Criterion</th><th scope="col">Conformance</th><th scope="col">Remarks (method</th></tr></thead>
+<tbody>
+<tr><td><span lang="en">2.4.11</span></td><td><span lang="en">Focus Not Obscured (Minimum)</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Design rule: the focus ring is never hidden (chapter 10, 2.7 &#39;Focus&#39;). Confirmed only by code review; the keyboard walk-through of every screen with sticky headers and dialogs is pending.</span></td></tr>
+<tr><td><span lang="en">2.5.7</span></td><td><span lang="en">Dragging Movements</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Position, size and rotation in the image editor can be entered as numbers (chapter 4, 9.1) so dragging is never the only way. Confirmation on the built application pending.</span></td></tr>
+<tr><td><span lang="en">2.5.8</span></td><td><span lang="en">Target Size (Minimum)</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Rule: every target is at least 44 by 44 CSS pixels including editor handles. Measured only for the component library in unit tests; the CI measurement of all screens is pending.</span></td></tr>
+<tr><td><span lang="en">3.3.8</span></td><td><span lang="en">Accessible Authentication (Minimum)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">The application has no login of its own. The only authentication is the operating system&#39;s own prompt for the key store (Windows Hello, Touch ID, polkit), which is outside the application.</span></td></tr>
+</tbody>
+</table>
+<h2>Success criteria, level AAA</h2>
+<table>
+<thead><tr><th scope="col">No.</th><th scope="col">Criterion</th><th scope="col">Conformance</th><th scope="col">Remarks (method</th></tr></thead>
+<tbody>
+<tr><td><span lang="en">2.4.12</span></td><td><span lang="en">Focus Not Obscured (Enhanced)</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Same as 2.4.11; whether no part of the focused component is ever hidden has not been measured on every screen.</span></td></tr>
+<tr><td><span lang="en">2.4.13</span></td><td><span lang="en">Focus Appearance</span></td><td><span class="level level-not-evaluated">Not evaluated</span></td><td><span lang="en">Focus ring is 2 CSS pixels or more with contrast 3:1 or more by the design tokens (chapter 10, 2.7); the per-component measurement is pending.</span></td></tr>
+<tr><td><span lang="en">3.3.9</span></td><td><span lang="en">Accessible Authentication (Enhanced)</span></td><td><span class="level level-not-applicable">Not applicable</span></td><td><span lang="en">No authentication inside the application (see 3.3.8).</span></td></tr>
+</tbody>
+</table>
+<p>The OpenACR catalog (2.4-edition-wcag-2.1-508-en) stops at WCAG 2.1, so the criteria added in 2.2 are shown in an additional table of the same form.</p>
+<p><a href="/accessibility/openacr.yaml">openacr.yaml</a> · <a href="/accessibility/openacr-wcag22.yaml">openacr-wcag22.yaml</a></p>
+</main>
+<footer>
+<p>This system does not deal with the rights of the original works that cosplay is based on.</p>
+<p>Nothing on this site or in the app is legal advice. NRSD is not a law firm and does not guarantee any judgement.</p>
+<p>NRSD collects no user information. This site sends nothing and keeps no records.</p>
+<p><a href="https://github.com/nrsd-ishikawasou/c2pa4cosplayer">Repository</a> · <a href="/en/security">Security policy</a> · <a href="/.well-known/security.txt">security.txt</a></p>
+<p>© 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.). The software is Apache-2.0.</p>
+</footer>
+</body>
+</html>

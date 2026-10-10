@@ -1,0 +1,8 @@
+Contact: mailto:【未記入：電子メールアドレス】
+Expires: 2027-04-01T00:00:00.000Z
+Encryption: https://c2pa4cosplayer.nrsd.jp/.well-known/openpgp-key.txt
+Preferred-Languages: ja, zh, en
+Canonical: https://c2pa4cosplayer.nrsd.jp/.well-known/security.txt
+Policy: https://c2pa4cosplayer.nrsd.jp/en/security
+Policy: https://c2pa4cosplayer.nrsd.jp/ja/security
+Policy: https://c2pa4cosplayer.nrsd.jp/zh/security

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.session_snapshot/1",
+  "title": "作業の一覧の索引（第4章 11.3）",
+  "type": "object",
+  "required": [
+    "schema",
+    "photos"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.session_snapshot/1"
+    },
+    "photos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "index",
+          "name",
+          "status",
+          "exported"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "auto",
+              "edited",
+              "needs-fix",
+              "reposition",
+              "unreadable"
+            ]
+          },
+          "exported": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "x",
+                    "instagram",
+                    "weibo",
+                    "xiaohongshu",
+                    "pixiv",
+                    "patreon",
+                    "delivery"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "custom"
+                  ],
+                  "properties": {
+                    "custom": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

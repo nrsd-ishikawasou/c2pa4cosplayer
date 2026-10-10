@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>使用条款与隐私政策的版本 · c2pa4cosplayer</title>
+<link rel="canonical" href="https://c2pa4cosplayer.nrsd.jp/zh/terms/">
+<link rel="alternate" hreflang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/terms/">
+<link rel="alternate" hreflang="zh" href="https://c2pa4cosplayer.nrsd.jp/zh/terms/">
+<link rel="alternate" hreflang="en" href="https://c2pa4cosplayer.nrsd.jp/en/terms/">
+<link rel="alternate" hreflang="x-default" href="https://c2pa4cosplayer.nrsd.jp/en/terms/">
+<style>
+/* SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* 公開ページの見た目。外部のフォント・画像は読まない。文字 7:1、境界 3:1（第10章 2.3・2.7 と同じ考え）。 */
+:root {
+  --fg: #1b1b1f;
+  --bg: #ffffff;
+  --muted: #614f5e;
+  --line: #6b6b73;
+  --accent: #1d4ed8;
+  --ok: #1d6042;
+  --warn: #754c00;
+  --bad: #9b1c1c;
+  --panel: #f3f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f1f1f4;
+    --bg: #121216;
+    --muted: #c9b8c5;
+    --line: #9a9aa3;
+    --accent: #93b4ff;
+    --ok: #8fd4ae;
+    --warn: #f0c76a;
+    --bad: #f3a1a1;
+    --panel: #1e1e25;
+  }
+}
+html {
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 100%;
+  line-height: 1.6;
+  color: var(--fg);
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  max-width: 60rem;
+  padding: 0 1rem 3rem;
+  margin-inline: auto;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+}
+.skip:focus {
+  left: 1rem;
+  z-index: 10;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0;
+  margin-bottom: 1.5rem;
+}
+.brand {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+nav.langs {
+  margin-top: 0.5rem;
+}
+a {
+  color: var(--accent);
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 1.3rem;
+  margin-top: 2rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+  text-align: left;
+}
+th {
+  background: var(--panel);
+}
+code,
+pre {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+pre {
+  background: var(--panel);
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+dl dt {
+  font-weight: 700;
+  margin-top: 0.6rem;
+}
+dl dd {
+  margin-left: 0;
+}
+.note {
+  color: var(--muted);
+}
+.warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+.bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+.drop {
+  border: 2px dashed var(--line);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.drop.over {
+  border-color: var(--accent);
+}
+.code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 1.3rem;
+  letter-spacing: 0.05em;
+  word-break: break-all;
+}
+.level {
+  white-space: nowrap;
+}
+.level-supports {
+  color: var(--ok);
+}
+.level-does-not-support {
+  color: var(--bad);
+}
+.level-partially-supports,
+.level-not-evaluated {
+  color: var(--warn);
+}
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding-top: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+article {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header>
+<p class="brand"><a href="/zh/">c2pa4cosplayer</a></p>
+<nav aria-label="页面导航"><ul><li><a href="/zh/">说明与获取</a></li><li><a href="/zh/verify">验证</a></li><li><a href="/zh/rights/">各国法律</a></li><li><a href="/zh/terms/">条款与政策</a></li><li><a href="/zh/accessibility">无障碍</a></li><li><a href="/zh/security">安全政策</a></li><li><a href="/zh/notices">故障与通知</a></li><li><a href="/zh/extension-privacy">扩展的隐私</a></li><li><a href="/zh/../schema/">Schema 与测试向量</a></li></ul></nav>
+<nav aria-label="语言" class="langs"><ul><li><a hreflang="ja" lang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/terms/">日本語</a></li><li><span aria-current="page" lang="zh">中文</span></li><li><a hreflang="en" lang="en" href="https://c2pa4cosplayer.nrsd.jp/en/terms/">English</a></li></ul></nav>
+</header>
+<main id="main">
+<h1>使用条款与隐私政策的版本</h1>
+<p>过去的版本不会删除（日本民法第548条之3的展示）。变更会在生效日期前30天在此处与参考信息中公示。</p>
+<ul>
+<li><a href="/zh/terms/1">第 1 版</a> (当前版本)</li>
+</ul>
+</main>
+<footer>
+<p>本系统不涉及 cosplay 原作（二次创作来源）的权利。</p>
+<p>本页面与应用内的指引不构成法律意见。NRSD 不是法律专业人士，不对判断作出保证。</p>
+<p>NRSD 不收集用户信息。本页面不发送任何内容，也不保留记录。</p>
+<p><a href="https://github.com/nrsd-ishikawasou/c2pa4cosplayer">公开仓库</a> · <a href="/zh/security">安全政策</a> · <a href="/.well-known/security.txt">security.txt</a></p>
+<p>© 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)。软件采用 Apache-2.0。</p>
+</footer>
+</body>
+</html>

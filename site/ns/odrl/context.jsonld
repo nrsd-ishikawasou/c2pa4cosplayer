@@ -1,0 +1,6 @@
+{
+  "@context": {
+    "nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
+    "name": "https://schema.org/name"
+  }
+}

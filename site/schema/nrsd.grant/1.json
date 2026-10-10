@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.grant/1",
+  "title": "承認書・取り消し書・共同の権利の書面（第2章 5.3）",
+  "type": "object",
+  "required": ["schema", "kind", "id", "issuer", "text", "created_at"],
+  "additionalProperties": false,
+  "$defs": {
+    "notice_code": { "type": "string", "pattern": "^NRSD-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$" },
+    "date": { "type": "string", "format": "date" },
+    "term": {
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": { "start": { "$ref": "#/$defs/date" }, "end": { "$ref": "#/$defs/date" } }
+    },
+    "party": {
+      "type": "object",
+      "required": ["handle", "signing_cert", "root_cert", "notice_code"],
+      "additionalProperties": false,
+      "properties": {
+        "handle": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "signing_cert": { "type": "string" },
+        "root_cert": { "type": "string" },
+        "notice_code": { "$ref": "#/$defs/notice_code" },
+        "role": { "enum": ["cosplayer", "photographer", "authorized"] }
+      }
+    }
+  },
+  "properties": {
+    "schema": { "const": "nrsd.grant/1" },
+    "kind": { "enum": ["grant", "revoke", "co_rights"] },
+    "id": { "type": "string", "format": "uuid" },
+    "issuer": { "$ref": "#/$defs/party" },
+    "co_party": { "$ref": "#/$defs/party" },
+    "counterparty": {
+      "type": "object",
+      "required": ["handle", "notice_code"],
+      "additionalProperties": false,
+      "properties": { "handle": { "type": "string" }, "notice_code": { "$ref": "#/$defs/notice_code" } }
+    },
+    "target_id": { "type": "string", "format": "uuid" },
+    "scope": {
+      "type": "object",
+      "required": ["all"],
+      "additionalProperties": false,
+      "properties": {
+        "all": { "type": "boolean" },
+        "shoots": { "type": "array", "items": { "type": "string" } },
+        "period": { "$ref": "#/$defs/term" }
+      }
+    },
+    "term": { "$ref": "#/$defs/term" },
+    "effective_date": { "$ref": "#/$defs/date" },
+    "text": { "type": "string", "maxLength": 500 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "renews": { "type": "string", "format": "uuid" },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["protected", "signature"],
+        "properties": { "protected": { "type": "string" }, "signature": { "type": "string" } }
+      }
+    }
+  }
+}

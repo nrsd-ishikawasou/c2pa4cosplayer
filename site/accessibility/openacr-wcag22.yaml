@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# WCAG 2.2 で加わった達成基準（第10章 2.7「WCAG 2.2 で加わった達成基準は同じ形の追加の表」）。openacr.yaml と同じ形。
+# level は「確かめが通った物」だけ supports。CI・実機・スクリーンリーダーで未確認の物は not-evaluated（第10章 2.7 の測り方の列）。
+title: c2pa4cosplayer Accessibility Conformance Report (WCAG 2.2 additions)
+product:
+  name: c2pa4cosplayer
+  version: "0.1.0"
+  description: Desktop application (Windows, macOS, Linux) for cosplay photographers and cosplayers to sign, mark and verify photographs.
+author:
+  name: NRSD development
+  company_name: 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+  email: "【未記入：電子メールアドレス】"
+  website: https://c2pa4cosplayer.nrsd.jp/
+vendor:
+  name: 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+  email: "【未記入：電子メールアドレス】"
+  website: https://nrsd.jp/
+report_date: "2026-10-10"
+last_modified_date: "2026-10-10"
+version: 1
+notes: Additional table for the success criteria introduced in WCAG 2.2 (2.4.11, 2.4.12, 2.4.13, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8, 3.3.9). Same component and levels as the main report.
+evaluation_methods_used: Same as the main report (Basic Design chapter 10, 2.7).
+legal_disclaimer: The information herein is provided in good faith based on the analysis of the application at the time of the review and does not represent a legally-binding claim.
+repository: https://github.com/nrsd-ishikawasou/c2pa4cosplayer/blob/main/site/src/openacr-wcag22.yaml
+license: CC-BY-4.0
+catalog: 2.4-edition-wcag-2.1-508-en
+chapters:
+  success_criteria_level_a:
+    criteria:
+      - num: 3.2.6
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "The help entry (Help and feedback, G-22) sits in the same position of the navigation on every screen by design (chapter 10, 2.7 'Consistency'). To be confirmed by the screen-by-screen keyboard walk-through."
+      - num: 3.3.7
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "Handle name, role and notice accounts are entered once and reused from the identity record; export settings are kept in templates. Walk-through of all flows pending."
+  success_criteria_level_aa:
+    criteria:
+      - num: 2.4.11
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "Design rule: the focus ring is never hidden (chapter 10, 2.7 'Focus'). Confirmed only by code review; the keyboard walk-through of every screen with sticky headers and dialogs is pending."
+      - num: 2.5.7
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "Position, size and rotation in the image editor can be entered as numbers (chapter 4, 9.1) so dragging is never the only way. Confirmation on the built application pending."
+      - num: 2.5.8
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. Measured only for the component library in unit tests; the CI measurement of all screens is pending."
+      - num: 3.3.8
+        components:
+          - name: software
+            adherence:
+              level: not-applicable
+              notes: "The application has no login of its own. The only authentication is the operating system's own prompt for the key store (Windows Hello, Touch ID, polkit), which is outside the application."
+  success_criteria_level_aaa:
+    criteria:
+      - num: 2.4.12
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "Same as 2.4.11; whether no part of the focused component is ever hidden has not been measured on every screen."
+      - num: 2.4.13
+        components:
+          - name: software
+            adherence:
+              level: not-evaluated
+              notes: "Focus ring is 2 CSS pixels or more with contrast 3:1 or more by the design tokens (chapter 10, 2.7); the per-component measurement is pending."
+      - num: 3.3.9
+        components:
+          - name: software
+            adherence:
+              level: not-applicable
+              notes: "No authentication inside the application (see 3.3.8)."

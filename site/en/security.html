@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Vulnerability reporting policy · c2pa4cosplayer</title>
+<link rel="canonical" href="https://c2pa4cosplayer.nrsd.jp/en/security">
+<link rel="alternate" hreflang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/security">
+<link rel="alternate" hreflang="zh" href="https://c2pa4cosplayer.nrsd.jp/zh/security">
+<link rel="alternate" hreflang="en" href="https://c2pa4cosplayer.nrsd.jp/en/security">
+<link rel="alternate" hreflang="x-default" href="https://c2pa4cosplayer.nrsd.jp/en/security">
+<style>
+/* SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* 公開ページの見た目。外部のフォント・画像は読まない。文字 7:1、境界 3:1（第10章 2.3・2.7 と同じ考え）。 */
+:root {
+  --fg: #1b1b1f;
+  --bg: #ffffff;
+  --muted: #614f5e;
+  --line: #6b6b73;
+  --accent: #1d4ed8;
+  --ok: #1d6042;
+  --warn: #754c00;
+  --bad: #9b1c1c;
+  --panel: #f3f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f1f1f4;
+    --bg: #121216;
+    --muted: #c9b8c5;
+    --line: #9a9aa3;
+    --accent: #93b4ff;
+    --ok: #8fd4ae;
+    --warn: #f0c76a;
+    --bad: #f3a1a1;
+    --panel: #1e1e25;
+  }
+}
+html {
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 100%;
+  line-height: 1.6;
+  color: var(--fg);
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  max-width: 60rem;
+  padding: 0 1rem 3rem;
+  margin-inline: auto;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+}
+.skip:focus {
+  left: 1rem;
+  z-index: 10;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0;
+  margin-bottom: 1.5rem;
+}
+.brand {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+nav.langs {
+  margin-top: 0.5rem;
+}
+a {
+  color: var(--accent);
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 1.3rem;
+  margin-top: 2rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+  text-align: left;
+}
+th {
+  background: var(--panel);
+}
+code,
+pre {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+pre {
+  background: var(--panel);
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+dl dt {
+  font-weight: 700;
+  margin-top: 0.6rem;
+}
+dl dd {
+  margin-left: 0;
+}
+.note {
+  color: var(--muted);
+}
+.warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+.bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+.drop {
+  border: 2px dashed var(--line);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.drop.over {
+  border-color: var(--accent);
+}
+.code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 1.3rem;
+  letter-spacing: 0.05em;
+  word-break: break-all;
+}
+.level {
+  white-space: nowrap;
+}
+.level-supports {
+  color: var(--ok);
+}
+.level-does-not-support {
+  color: var(--bad);
+}
+.level-partially-supports,
+.level-not-evaluated {
+  color: var(--warn);
+}
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding-top: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+article {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<p class="brand"><a href="/en/">c2pa4cosplayer</a></p>
+<nav aria-label="Site navigation"><ul><li><a href="/en/">About and download</a></li><li><a href="/en/verify">Verify</a></li><li><a href="/en/rights/">Rights by country</a></li><li><a href="/en/terms/">Terms and policies</a></li><li><a href="/en/accessibility">Accessibility</a></li><li><a href="/en/security">Security policy</a></li><li><a href="/en/notices">Outages and notices</a></li><li><a href="/en/extension-privacy">Extension privacy</a></li><li><a href="/en/../schema/">Schema and test vectors</a></li></ul></nav>
+<nav aria-label="Language" class="langs"><ul><li><a hreflang="ja" lang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/security">日本語</a></li><li><a hreflang="zh" lang="zh" href="https://c2pa4cosplayer.nrsd.jp/zh/security">中文</a></li><li><span aria-current="page" lang="en">English</span></li></ul></nav>
+</header>
+<main id="main">
+<h1>Vulnerability reporting policy</h1>
+<h2>How to report</h2>
+<p>Do not post vulnerabilities in public (Issues, Discussions, social media). Send them privately through "Report a vulnerability" on the repository's Security tab (private vulnerability reporting) or by e-mail to the <code>Contact</code> in <a href="/.well-known/security.txt"><code>/.well-known/security.txt</code></a>. Please include the affected app version and OS, steps to reproduce and, if known, the impact. Do not attach photos, records or your personal information.</p>
+<h2>What NRSD does</h2>
+<ul>
+<li>Acknowledges receipt within 7 days (the target in chapter 1, 18.1).</li>
+<li>Does not disclose the issue until a fixed version is released (disclosure together with the fix).</li>
+<li>Ships every fix as a new version; old versions are not patched individually. A version with a defect that damages user records or with a vulnerability is stopped from signing and registering through the "minimum version" in the reference information, which asks users to update (chapter 9, 4.2).</li>
+<li>Publishes the impact of vulnerabilities in bundled components as VEX (OASIS CSAF 2.0) below, linked to the SBOM, and also through the reference information and the app's Notices screen (chapter 11, 5.3).</li>
+</ul>
+<h2>Key incidents</h2>
+<p>If the update signing key, the reference-information signing key or a TUF role key is compromised, this page and the Notices announce the time of the incident, the impact (which updates and reference information to distrust) and what users should do (reinstall from the README) (chapter 1, 18.3).</p>
+<h2 id="vex">Component vulnerability advisories (VEX)</h2>
+<p lang="en">c2pa4cosplayer VEX · NRSD-VEX-2026-0001 1 · 2026-10-10T00:00:00Z</p>
+<p>No vulnerabilities have been assessed yet.</p>
+<p><a href="/security/vex.json">vex.json</a> (OASIS CSAF 2.0 VEX)</p>
+<h2 id="scorecard">OpenSSF Scorecard</h2>
+<p>No Scorecard result yet (CI will place it here).</p>
+</main>
+<footer>
+<p>This system does not deal with the rights of the original works that cosplay is based on.</p>
+<p>Nothing on this site or in the app is legal advice. NRSD is not a law firm and does not guarantee any judgement.</p>
+<p>NRSD collects no user information. This site sends nothing and keeps no records.</p>
+<p><a href="https://github.com/nrsd-ishikawasou/c2pa4cosplayer">Repository</a> · <a href="/en/security">Security policy</a> · <a href="/.well-known/security.txt">security.txt</a></p>
+<p>© 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.). The software is Apache-2.0.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.history/1",
+  "title": "identity/history/<端末の番号>.jsonl の行の本文（第2章 6）",
+  "type": "object",
+  "required": ["schema", "at", "field", "before", "after", "cert_serial"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.history/1" },
+    "at": { "type": "string", "format": "date-time" },
+    "field": { "enum": ["handle", "role", "accounts", "cert", "root"] },
+    "before": {},
+    "after": {},
+    "cert_serial": { "type": "string" }
+  }
+}

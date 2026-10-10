@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.identity_profile/1",
+  "title": "identity/profile.json（第2章 2 の権利者情報。役割は証明書に入らないためここに置く）",
+  "type": "object",
+  "required": ["schema", "handle", "role", "accounts", "signing_serial"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.identity_profile/1" },
+    "handle": { "type": "string", "minLength": 1, "maxLength": 50 },
+    "role": { "enum": ["cosplayer", "photographer", "authorized"] },
+    "accounts": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["url", "platform"],
+        "properties": {
+          "url": { "type": "object" },
+          "platform": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "signing_serial": { "type": "string", "pattern": "^[0-9a-f]+$" }
+  }
+}

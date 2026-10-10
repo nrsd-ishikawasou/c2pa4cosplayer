@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.reference/1",
+  "title": "reference/<版>/index.json（第8章 3.4 の目録）",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "issued_at",
+    "files",
+    "corrections"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "nrsd.reference/1"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "size_raw",
+          "size_zstd",
+          "budget"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_./-]+$"
+          },
+          "size_raw": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size_zstd": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "budget": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "corrections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "since",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "object",
+            "required": [
+              "ja",
+              "zh",
+              "en"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ja": {
+                "type": "string"
+              },
+              "zh": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "attestation": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

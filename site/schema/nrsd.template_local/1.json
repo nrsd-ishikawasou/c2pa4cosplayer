@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.template_local/1",
+  "title": "テンプレートの端末ごとの設定（第4章 9.2）",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.template_local/1"
+    },
+    "sample_photos": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "last_used_at": {
+      "type": "string"
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

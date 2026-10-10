@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.chain_heads/1",
+  "title": "連鎖の先端の並び（第3章 4）",
+  "type": "object",
+  "required": [
+    "schema",
+    "at",
+    "heads"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.chain_heads/1"
+    },
+    "at": {
+      "type": "string"
+    },
+    "heads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "stream",
+          "seq",
+          "last_bytes_sha256"
+        ],
+        "properties": {
+          "stream": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "last_bytes_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

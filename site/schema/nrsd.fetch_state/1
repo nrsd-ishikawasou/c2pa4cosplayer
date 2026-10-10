@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.fetch_state/1",
+  "title": "state/fetch-state.json（第1章 4.2 の取得先の並びと最後の確かめ）",
+  "type": "object",
+  "required": ["schema", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.fetch_state/1" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["base", "failures"],
+        "additionalProperties": false,
+        "properties": {
+          "base": { "type": "string", "format": "uri" },
+          "failures": { "type": "integer", "minimum": 0 },
+          "last_checked": { "type": ["string", "null"], "format": "date-time" }
+        }
+      }
+    },
+    "last_ref_check": { "type": ["string", "null"], "format": "date-time" },
+    "last_update_check": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

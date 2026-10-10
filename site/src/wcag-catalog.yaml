@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# WCAG の達成基準の目録（番号・名前・水準）。OpenACR の catalog 2.4-edition-wcag-2.1-508-en（GSA）の
+# success_criteria_level_a/aa/aaa（30・20・28）と、WCAG 2.2（W3C、2024-12-12 の版）で加わった9つ。4.1.1 は 2.2 で除かれた。
+# refbuild は openacr.yaml（2.1 の表）と openacr-wcag22.yaml（追加の表）に全件が1回ずつあることを確かめる。
+criteria:
+  - {num: 1.1.1, handle: Non-text Content, level: A}
+  - {num: 1.2.1, handle: Audio-only and Video-only (Prerecorded), level: A}
+  - {num: 1.2.2, handle: Captions (Prerecorded), level: A}
+  - {num: 1.2.3, handle: Audio Description or Media Alternative (Prerecorded), level: A}
+  - {num: 1.3.1, handle: Info and Relationships, level: A}
+  - {num: 1.3.2, handle: Meaningful Sequence, level: A}
+  - {num: 1.3.3, handle: Sensory Characteristics, level: A}
+  - {num: 1.4.1, handle: Use of Color, level: A}
+  - {num: 1.4.2, handle: Audio Control, level: A}
+  - {num: 2.1.1, handle: Keyboard, level: A}
+  - {num: 2.1.2, handle: No Keyboard Trap, level: A}
+  - {num: 2.1.4, handle: Character Key Shortcuts, level: A}
+  - {num: 2.2.1, handle: Timing Adjustable, level: A}
+  - {num: 2.2.2, handle: "Pause, Stop, Hide", level: A}
+  - {num: 2.3.1, handle: Three Flashes or Below Threshold, level: A}
+  - {num: 2.4.1, handle: Bypass Blocks, level: A}
+  - {num: 2.4.2, handle: Page Titled, level: A}
+  - {num: 2.4.3, handle: Focus Order, level: A}
+  - {num: 2.4.4, handle: Link Purpose (In Context), level: A}
+  - {num: 2.5.1, handle: Pointer Gestures, level: A}
+  - {num: 2.5.2, handle: Pointer Cancellation, level: A}
+  - {num: 2.5.3, handle: Label in Name, level: A}
+  - {num: 2.5.4, handle: Motion Actuation, level: A}
+  - {num: 3.1.1, handle: Language of Page, level: A}
+  - {num: 3.2.1, handle: On Focus, level: A}
+  - {num: 3.2.2, handle: On Input, level: A}
+  - {num: 3.3.1, handle: Error Identification, level: A}
+  - {num: 3.3.2, handle: Labels or Instructions, level: A}
+  - {num: 4.1.1, handle: Parsing, level: A, removed_in: "2.2"}
+  - {num: 4.1.2, handle: "Name, Role, Value", level: A}
+  - {num: 1.2.4, handle: Captions (Live), level: AA}
+  - {num: 1.2.5, handle: Audio Description (Prerecorded), level: AA}
+  - {num: 1.3.4, handle: Orientation, level: AA}
+  - {num: 1.3.5, handle: Identify Input Purpose, level: AA}
+  - {num: 1.4.3, handle: Contrast (Minimum), level: AA}
+  - {num: 1.4.4, handle: Resize text, level: AA}
+  - {num: 1.4.5, handle: Images of Text, level: AA}
+  - {num: 1.4.10, handle: Reflow, level: AA}
+  - {num: 1.4.11, handle: Non-text Contrast, level: AA}
+  - {num: 1.4.12, handle: Text Spacing, level: AA}
+  - {num: 1.4.13, handle: Content on Hover or Focus, level: AA}
+  - {num: 2.4.5, handle: Multiple Ways, level: AA}
+  - {num: 2.4.6, handle: Headings and Labels, level: AA}
+  - {num: 2.4.7, handle: Focus Visible, level: AA}
+  - {num: 3.1.2, handle: Language of Parts, level: AA}
+  - {num: 3.2.3, handle: Consistent Navigation, level: AA}
+  - {num: 3.2.4, handle: Consistent Identification, level: AA}
+  - {num: 3.3.3, handle: Error Suggestion, level: AA}
+  - {num: 3.3.4, handle: "Error Prevention (Legal, Financial, Data)", level: AA}
+  - {num: 4.1.3, handle: Status Messages, level: AA}
+  - {num: 1.2.6, handle: Sign Language (Prerecorded), level: AAA}
+  - {num: 1.2.7, handle: Extended Audio Description (Prerecorded), level: AAA}
+  - {num: 1.2.8, handle: Media Alternative (Prerecorded), level: AAA}
+  - {num: 1.2.9, handle: Audio-only (Live), level: AAA}
+  - {num: 1.3.6, handle: Identify Purpose, level: AAA}
+  - {num: 1.4.6, handle: Contrast (Enhanced), level: AAA}
+  - {num: 1.4.7, handle: Low or No Background Audio, level: AAA}
+  - {num: 1.4.8, handle: Visual Presentation, level: AAA}
+  - {num: 1.4.9, handle: Images of Text (No Exception), level: AAA}
+  - {num: 2.1.3, handle: Keyboard (No Exception), level: AAA}
+  - {num: 2.2.3, handle: No Timing, level: AAA}
+  - {num: 2.2.4, handle: Interruptions, level: AAA}
+  - {num: 2.2.5, handle: Re-authenticating, level: AAA}
+  - {num: 2.2.6, handle: Timeouts, level: AAA}
+  - {num: 2.3.2, handle: Three Flashes, level: AAA}
+  - {num: 2.3.3, handle: Animation from Interactions, level: AAA}
+  - {num: 2.4.8, handle: Location, level: AAA}
+  - {num: 2.4.9, handle: Link Purpose (Link Only), level: AAA}
+  - {num: 2.4.10, handle: Section Headings, level: AAA}
+  - {num: 2.5.5, handle: Target Size, level: AAA}
+  - {num: 2.5.6, handle: Concurrent Input Mechanisms, level: AAA}
+  - {num: 3.1.3, handle: Unusual Words, level: AAA}
+  - {num: 3.1.4, handle: Abbreviations, level: AAA}
+  - {num: 3.1.5, handle: Reading Level, level: AAA}
+  - {num: 3.1.6, handle: Pronunciation, level: AAA}
+  - {num: 3.2.5, handle: Change on Request, level: AAA}
+  - {num: 3.3.5, handle: Help, level: AAA}
+  - {num: 3.3.6, handle: Error Prevention (All), level: AAA}
+  # WCAG 2.2 で加わった9つ（W3C「What's New in WCAG 2.2」）
+  - {num: 2.4.11, handle: Focus Not Obscured (Minimum), level: AA, added_in: "2.2"}
+  - {num: 2.4.12, handle: Focus Not Obscured (Enhanced), level: AAA, added_in: "2.2"}
+  - {num: 2.4.13, handle: Focus Appearance, level: AAA, added_in: "2.2"}
+  - {num: 2.5.7, handle: Dragging Movements, level: AA, added_in: "2.2"}
+  - {num: 2.5.8, handle: Target Size (Minimum), level: AA, added_in: "2.2"}
+  - {num: 3.2.6, handle: Consistent Help, level: A, added_in: "2.2"}
+  - {num: 3.3.7, handle: Redundant Entry, level: A, added_in: "2.2"}
+  - {num: 3.3.8, handle: Accessible Authentication (Minimum), level: AA, added_in: "2.2"}
+  - {num: 3.3.9, handle: Accessible Authentication (Enhanced), level: AAA, added_in: "2.2"}

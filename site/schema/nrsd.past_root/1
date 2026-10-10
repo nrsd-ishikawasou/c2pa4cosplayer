@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.past_root/1",
+  "title": "identity/past_roots/<SKI>.json（第2章 3.6）",
+  "type": "object",
+  "required": ["schema", "cert", "notice_code", "period_start", "period_end", "reason", "suspected_leak", "unverifiable"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.past_root/1" },
+    "cert": { "type": "string" },
+    "notice_code": { "type": "string", "pattern": "^NRSD-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$" },
+    "period_start": { "type": "string" },
+    "period_end": { "type": "string" },
+    "reason": { "enum": ["twenty_years", "lost_without_backup", "suspected_leak"] },
+    "suspected_leak": { "type": "boolean" },
+    "unverifiable": { "type": "boolean" }
+  }
+}
