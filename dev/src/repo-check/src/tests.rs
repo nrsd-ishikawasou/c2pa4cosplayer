@@ -232,7 +232,7 @@ fn asset_annotations_match_the_files() {
             assert!(p.starts_with("assets/runtime/"), "追跡していない素材 {p}");
         }
     }
-    assert_eq!(n, 10, "モデル3＋フォント7");
+    assert_eq!(n, 11, "モデル3＋フォント7＋合言葉の一覧1（P-8）");
 }
 
 /// 注記の path が追跡中のファイルに1つ以上当たる（空振りの注記を残さない）。

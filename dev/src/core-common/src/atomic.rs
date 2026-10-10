@@ -8,8 +8,12 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 
-/// 一時の名前 `~$<最終の名前>.tmp`（第1章 10.2 の1。Dropbox・OneDrive が同期しない形）。
+/// 一時の名前 `~$<最終の名前>.<pid>-<連番>.tmp`（第1章 10.2 の1。Dropbox・OneDrive が同期しない `~$` の形）。
+/// 同じファイルへ2つの書き手が同時に書くと、一時の名前が同じでは片方の rename が先に消えた一時のファイルを掴んで失敗する
+/// （core-sync の試験で露呈。2026-10-10）ので、書き手ごとに別の名前にする。掃除は `~$` で始まり `.tmp` で終わる名前を拾う（core-store）。
 pub fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let dir = path
         .parent()
         .ok_or_else(|| std::io::Error::other("no parent"))?;
@@ -18,7 +22,11 @@ pub fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
         .ok_or_else(|| std::io::Error::other("no file name"))?;
     let mut tmp_name = std::ffi::OsString::from("~$");
     tmp_name.push(name);
-    tmp_name.push(".tmp");
+    tmp_name.push(format!(
+        ".{}-{}.tmp",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
     Ok(dir.join(tmp_name))
 }
 

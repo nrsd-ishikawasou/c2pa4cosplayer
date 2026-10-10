@@ -146,7 +146,7 @@ class Licenses(unittest.TestCase):
             pkgs = bl.npm_runtime_packages(ui)
             self.assertEqual([p[0] for p in pkgs], ["a"])
             assets = bl.reuse_assets(ROOT / "REUSE.toml")
-            self.assertEqual(len(assets), 14)
+            self.assertEqual(len(assets), 15)  # モデル3、ランタイム4、フォント7、合言葉の一覧1（P-8）
             fonts = [a for a in assets if a[1] == "OFL-1.1"]
             self.assertEqual(len(fonts), 7)
             self.assertTrue(all("SIL OPEN FONT LICENSE" in a[3] for a in fonts), "OFL.txt の本文")

@@ -334,7 +334,7 @@ Figure 1-2 Data flows
 
 - All records and output files are written by the procedure of DD-1-9“Records are written fully to a temporary file and then swapped in” (no half-written, broken file is left):
 
-  1. Write under a temporary name in the same folder as the destination. The temporary name is `~$<final name>.tmp` (files beginning with `~$` are not synced by Dropbox or OneDrive, and `.tmp` is not synced by OneDrive: each company's guidance on “files that are not synced”, 2026-10-01. Google Drive has no explicit statement, so for exports into a sync folder one line is shown in G-08: “until completion, the sync software may pick up a file in progress”. Because the name is finalized only after the read-back verification (Chapter 3, 8.1, step 13), a picked-up broken file never gets the official name).
+  1. Write under a temporary name in the same folder as the destination. The temporary name is `~$<final name>.<writer id>.tmp` (the writer id is the process id and a sequence number, so that two processes writing the same file at the same time never take the same temporary name and one replacement fails; added 2026-10-10. files beginning with `~$` are not synced by Dropbox or OneDrive, and `.tmp` is not synced by OneDrive: each company's guidance on “files that are not synced”, 2026-10-01. Google Drive has no explicit statement, so for exports into a sync folder one line is shown in G-08: “until completion, the sync software may pick up a file in progress”. Because the name is finalized only after the read-back verification (Chapter 3, 8.1, step 13), a picked-up broken file never gets the official name).
 
   2. Flush the temporary file to storage (Rust's `File::sync_all`).
 

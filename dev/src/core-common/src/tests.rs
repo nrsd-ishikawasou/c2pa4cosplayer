@@ -403,6 +403,44 @@ pub mod clock {
 }
 
 pub mod atomic {
+    /// 同じファイルへ複数のスレッドが同時に書いても全部通り、最後は丸ごとどれかの中身になる（一時の名前が書き手ごとに別。2026-10-10 の core-sync の赤）。
+    #[test]
+    fn replace_file_survives_concurrent_writers() {
+        // 隣の試験と別のフォルダー（同じ名前だと向こうの掃除で消える）
+        let d = std::env::temp_dir().join(format!(
+            "c2pa4cosplayer-atomic-concurrent-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("peers.json");
+        let handles: Vec<_> = (0..8u8)
+            .map(|i| {
+                let p = p.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..200 {
+                        crate::atomic::replace_file(&p, &[i; 64]).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let b = std::fs::read(&p).unwrap();
+        assert_eq!(b.len(), 64);
+        assert!(b.iter().all(|x| *x == b[0]));
+        let left: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            left,
+            vec!["peers.json".to_string()],
+            "一時のファイルが残らない"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn replace_file_writes_whole_content_and_leaves_no_temp() {
         let dir = super::clock::tempdir();

@@ -14,7 +14,10 @@ fn passphrase_list_has_100000_entries_and_is_in_the_inventory() {
     let text = std::fs::read_to_string(&p).expect("assets/passwords/common.txt");
     let n = text.lines().filter(|l| !l.trim().is_empty()).count();
     assert_eq!(n, 100_000, "10万件");
-    assert!(text.lines().any(|l| l == "password"), "よく使われる物が入っている");
+    assert!(
+        text.lines().any(|l| l == "password"),
+        "よく使われる物が入っている"
+    );
     let reuse = reuse_toml();
     let a = reuse
         .annotations
@@ -33,8 +36,14 @@ fn passphrase_list_has_100000_entries_and_is_in_the_inventory() {
 #[test]
 fn bundled_reference_and_root_exist() {
     let root = repo_root();
-    assert!(root.join("assets/tuf/root.json").is_file(), "assets/tuf/root.json が無い（nrsd-operator tuf-init。NRSD）");
-    assert!(root.join("assets/reference/index.json").is_file(), "assets/reference/index.json が無い（nrsd-operator build の初版。NRSD）");
+    assert!(
+        root.join("assets/tuf/root.json").is_file(),
+        "assets/tuf/root.json が無い（nrsd-operator tuf-init。NRSD）"
+    );
+    assert!(
+        root.join("assets/reference/index.json").is_file(),
+        "assets/reference/index.json が無い（nrsd-operator build の初版。NRSD）"
+    );
 }
 
 /// 仮の絵（assets/placeholders.txt）が無くなるまで赤（第10章 DD-10-1・DD-10-2 の本物の絵は NRSD）。
@@ -49,5 +58,9 @@ fn bundled_art_is_real() {
     for r in &rows {
         assert!(repo_root().join(r).exists(), "{r} は一覧にあるが無い");
     }
-    assert!(rows.is_empty(), "仮の絵が {} 件残っている：{rows:?}", rows.len());
+    assert!(
+        rows.is_empty(),
+        "仮の絵が {} 件残っている：{rows:?}",
+        rows.len()
+    );
 }

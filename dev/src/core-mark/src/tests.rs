@@ -72,7 +72,11 @@ fn id(seed: u64) -> WorkId {
 fn manifest_is_embedded_and_names_this_target() {
     let m = Manifest::embedded();
     assert_eq!(m.version, manifest::REUSE_VERSION);
-    assert_eq!(m.items.len(), 14, "モデル3、ランタイム4、フォント7");
+    assert_eq!(
+        m.items.len(),
+        15,
+        "モデル3、ランタイム4、フォント7、合言葉の一覧1（P-8）"
+    );
     assert!(m
         .items
         .iter()
