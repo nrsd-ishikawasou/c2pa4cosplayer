@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 直接の接続の中継（第8章 3.4、第1章 12）。初版は iroh 1.3.0 の既定の公開の中継（src/defaults.rs の prod）。
+rows:
+- url: https://use1-1.relay.n0.iroh.link./
+  region: na-east
+  operator: number0 (n0)
+- url: https://usw1-1.relay.n0.iroh.link./
+  region: na-west
+  operator: number0 (n0)
+- url: https://euc1-1.relay.n0.iroh.link./
+  region: eu
+  operator: number0 (n0)
+- url: https://aps1-1.relay.n0.iroh.link./
+  region: ap
+  operator: number0 (n0)

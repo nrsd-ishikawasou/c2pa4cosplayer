@@ -1,0 +1,268 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 各国法の参照先（第7章 4、第12章 3.2）。summary の出典は法務調査 L-番号、URL は法務調査 4 の一覧。official は政府・裁判所・法令・公的機関の公式の頁だけ真。
+rows:
+- country: JP
+  area: copyright
+  L: L-32
+  summary:
+    ja: 無断転載は公衆送信権（送信可能化権を含む。著作権法第23条）・複製権（第21条）の侵害に当たり得る。差止め（第112条）、損害賠償（第114条の推定）、刑事罰（第119条第1項。親告罪。有償著作物等の例外）。
+    zh: 未经许可转载可能侵犯公众传送权（含可传送化权。著作权法第23条）与复制权（第21条）。可请求停止侵害（第112条）、损害赔偿（第114条的推定）、刑事处罚（第119条第1款。亲告罪，有偿著作物等除外）。
+    en: 'Unauthorized reposting may infringe the right of public transmission (incl. making transmittable; Copyright Act Art. 23) and the right of reproduction (Art. 21). Remedies: injunction (Art. 112), damages (presumption
+      in Art. 114), criminal penalties (Art. 119(1); complaint required, with exceptions for paid works).'
+  note: null
+  url: https://laws.e-gov.go.jp/api/1/lawdata/345AC0000000048
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: rmi
+  L: L-1
+  summary:
+    ja: 権利管理情報（著作権法第2条第1項第22号）を故意に除去・改変する行為はみなし侵害（第113条第8項。方式の変換に伴う技術的な制約による除去は除く）。営利目的の罰則（第120条の2第5号。親告罪）。
+    zh: 故意删除或改变权利管理信息（著作权法第2条第1款第22号）视为侵权（第113条第8款。因格式转换的技术限制而删除的除外）。营利目的的处罚（第120条之2第5号。亲告罪）。
+    en: Intentionally removing or altering rights management information (Copyright Act Art. 2(1)(xxii)) is deemed infringement (Art. 113(8); removal due to technical constraints of format conversion is excluded). Penalties
+      for commercial purposes (Art. 120-2(v); complaint required).
+  note: null
+  url: https://laws.e-gov.go.jp/api/1/lawdata/345AC0000000048
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: portrait
+  L: L-5
+  summary:
+    ja: 肖像権（みだりに撮影・公表されない人格的利益。最判平成17年11月10日の「社会生活上受忍の限度」の基準）とパブリシティ権（最判平成24年2月2日）。判例法。
+    zh: 肖像权（不被随意拍摄、公开的人格利益。最高裁判所平成17年11月10日判决的“社会生活上可容忍限度”标准）与公开权（平成24年2月2日判决）。判例法。
+    en: Portrait rights (personal interest not to be photographed or published without reason; Supreme Court, 10 Nov 2005, 'limits of tolerance in social life') and the right of publicity (Supreme Court, 2 Feb 2012). Case
+      law.
+  note: null
+  url: https://www.courts.go.jp/assets/hanrei/hanrei-pdf-81957.pdf
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: takedown
+  L: L-7
+  summary:
+    ja: 情報流通プラットフォーム対処法（2025年4月1日施行）。大規模特定電気通信役務提供者は、公表した方法（第22条）による申出に対し、遅滞なく調査し（第23条）、7日以内に判断の結果を通知する（第25条、施行規則第16条）。著作権の申出は著作権関係ガイドライン 第3版の様式Ａ。
+    zh: 信息流通平台应对法（2025年4月1日施行）。大规模特定电气通信服务提供者对于通过其公布的方式（第22条）提出的申请，应及时调查（第23条），并在7日内通知判断结果（第25条、施行规则第16条）。著作权申请使用著作权相关指南第3版的样式A。
+    en: Information Distribution Platform Act (in force 1 Apr 2025). Designated large platforms must promptly investigate requests filed through their published method (Art. 22) (Art. 23) and notify the decision within 7 days
+      (Art. 25; Rule 16). Copyright requests use Form A of the Copyright Guideline, 3rd ed.
+  note: null
+  url: https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/ihoyugai.html
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: damages_period
+  L: L-20
+  summary:
+    ja: 損害賠償の請求は、損害と加害者を知った時から3年、または侵害の時から20年（民法第724条）。
+    zh: 损害赔偿请求权自知道损害及加害人之时起3年，或自侵权之时起20年（民法第724条）。
+    en: 'Damages claims: 3 years from knowing the damage and the perpetrator, or 20 years from the infringement (Civil Code Art. 724).'
+  note: null
+  url: https://laws.e-gov.go.jp/law/129AC0000000089
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: disclosure
+  L: L-33
+  summary:
+    ja: 発信者情報の開示請求（情報流通プラットフォーム対処法 第5条）と開示命令（第8条。裁判所の非訟の手続）。転載者を特定する入口。本システムは手続を行わない。
+    zh: 发布者信息的披露请求（信息流通平台应对法第5条）与披露命令（第8条。法院的非讼程序）。是确定转载者身份的入口。本系统不代办该程序。
+    en: 'Disclosure of sender information: request (Information Distribution Platform Act Art. 5) and court disclosure order (Art. 8; non-contentious procedure). The entry point to identify the reposter. The System does not
+      perform the procedure.'
+  note: null
+  url: https://laws.e-gov.go.jp/law/413AC0000000137
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: registration
+  L: L-22
+  summary:
+    ja: 著作権の登録は任意。第一発行年月日等の登録（第76条。登録免許税 1件3,000円）と実名の登録（第75条。1件9,000円）。登録原簿は公開され、検索できる。
+    zh: 著作权登记为自愿。首次发行年月日等登记（第76条。登记许可税每件3,000日元）与实名登记（第75条。每件9,000日元）。登记簿公开，可检索。
+    en: 'Copyright registration is voluntary: registration of the date of first publication (Art. 76; fee JPY 3,000) and of the real name (Art. 75; JPY 9,000). The register is public and searchable.'
+  note:
+    ja: 実名の登録では本名が公開の登録原簿に載り、検索できる。本名を出さない方針の利用者は、第一発行年月日等の登録を先に検討する。
+    zh: 实名登记会使真实姓名载于公开的登记簿并可被检索。不公开真实姓名的用户，请先考虑首次发行年月日等登记。
+    en: Real-name registration puts your real name on the public, searchable register. If you keep your real name private, consider registering the date of first publication first.
+  url: https://www.bunka.go.jp/seisaku/chosakuken/seidokaisetsu/toroku_seido/faq.html
+  official: true
+  checked_at: '2026-10-10'
+- country: JP
+  area: authority
+  L: L-32
+  summary:
+    ja: 刑事の告訴の相談先：警察庁「サイバー事案に関する相談窓口」。名前とリンクだけを示す。
+    zh: 刑事告诉的咨询窗口：警察厅“网络事案咨询窗口”。仅提供名称与链接。
+    en: 'Where to ask about criminal complaints: National Police Agency, ''Consultation on cyber cases''. Name and link only.'
+  note: null
+  url: https://www.npa.go.jp/bureau/cyber/soudan.html
+  official: true
+  checked_at: '2026-10-10'
+- country: CN
+  area: copyright
+  L: L-32
+  summary:
+    ja: 著作权法 第52条・第53条が侵害の行為を列挙し、第54条が損害賠償を定める（故意の侵害に1倍以上5倍以下の懲罰的賠償、法定賠償は500元以上500万元以下）。
+    zh: 著作权法第52条、第53条列举侵权行为，第54条规定损害赔偿（故意侵权可处1倍以上5倍以下的惩罚性赔偿，法定赔偿500元以上500万元以下）。
+    en: Copyright Law Arts. 52 and 53 list infringing acts; Art. 54 provides damages (punitive damages of 1 to 5 times for wilful infringement; statutory damages CNY 500 to 5,000,000).
+  note: null
+  url: https://www.wipo.int/wipolex/zh/legislation/details/21065
+  official: false
+  checked_at: '2026-10-10'
+- country: CN
+  area: rmi
+  L: L-2
+  summary:
+    ja: 著作权法 第51条：権利者の許諾なく故意に権利管理情報を削除・改変することを禁じる（技術上の理由により避けられない場合を除く）。第53条・第54条の責任。
+    zh: 著作权法第51条：禁止未经权利人许可故意删除或改变权利管理信息（由于技术上的原因无法避免的除外）。第53条、第54条规定责任。
+    en: Copyright Law Art. 51 prohibits intentionally removing or altering rights management information without the right holder's permission (unless technically unavoidable). Liability under Arts. 53 and 54.
+  note: null
+  url: https://www.wipo.int/wipolex/zh/legislation/details/21065
+  official: false
+  checked_at: '2026-10-10'
+- country: CN
+  area: portrait
+  L: L-6
+  summary:
+    ja: 民法典 第1018条・第1019条：肖像権。本人の同意なく肖像を制作・使用・公開してはならない。
+    zh: 民法典第1018条、第1019条：肖像权。未经本人同意，不得制作、使用、公开其肖像。
+    en: 'Civil Code Arts. 1018 and 1019: portrait rights. A person''s likeness may not be made, used or published without consent.'
+  note: null
+  url: http://gongbao.court.gov.cn/Details/7f184078694d811fb3314f6af9accf.html
+  official: true
+  checked_at: '2026-10-10'
+- country: CN
+  area: takedown
+  L: L-8
+  summary:
+    ja: 信息网络传播权保护条例 第14条〜第17条と民法典 第1195条・第1196条：通知には権利者の氏名・連絡先・住所、侵害作品の名称とアドレス、侵害の初歩の証拠を含める。反論の声明の後、合理的な期間（電子商取引の場は15日。电子商务法 第43条）内に投訴・提訴しなければ措置は終わる。誤った通知の責任（条例 第24条、民法典 第1195条第3項）。
+    zh: 信息网络传播权保护条例第14条至第17条及民法典第1195条、第1196条：通知应包含权利人的姓名、联系方式、地址，侵权作品的名称与网络地址，以及构成侵权的初步证据。收到反通知声明后，合理期限（电子商务平台为15日。电子商务法第43条）内未投诉或起诉的，措施终止。错误通知的责任（条例第24条、民法典第1195条第3款）。
+    en: 'Regulation on Protection of the Right to Network Dissemination of Information Arts. 14-17 and Civil Code Arts. 1195-1196: a notice must include the right holder''s name, contact details and address, the name and address
+      of the infringing work, and preliminary evidence. After a counter statement, the measure ends unless a complaint or suit is filed within a reasonable period (15 days for e-commerce platforms; E-Commerce Law Art. 43).
+      Liability for wrong notices (Regulation Art. 24; Civil Code Art. 1195(3)).'
+  note: null
+  url: https://www.cac.gov.cn/2013-02/18/c_126468776.htm
+  official: true
+  checked_at: '2026-10-10'
+- country: CN
+  area: damages_period
+  L: L-20
+  summary:
+    ja: 訴訟時効は3年（民法典第188条）。最長は権利侵害の時から20年。
+    zh: 诉讼时效为3年（民法典第188条）。最长自权利受到侵害之日起20年。
+    en: The limitation period is 3 years (Civil Code Art. 188), with a maximum of 20 years from the infringement.
+  note: null
+  url: https://www.chinalegalexperts.com/news/statute-of-limitations-in-china-civil-code
+  official: false
+  checked_at: '2026-10-10'
+- country: CN
+  area: registration
+  L: L-23
+  summary:
+    ja: 作品自愿登记试行办法：登記は任意で、著作権の取得に影響しない。外国の著作者の作品の登記は国家版权局が担う。登記証は権利の帰属の初歩的な証拠として扱われる。
+    zh: 作品自愿登记试行办法：登记为自愿，不影响著作权的取得。外国作者的作品登记由国家版权局负责。登记证书被视为权利归属的初步证据。
+    en: 'Trial Measures for Voluntary Registration of Works: registration is voluntary and does not affect copyright. Works of foreign authors are registered by the National Copyright Administration. The certificate is treated
+      as preliminary evidence of ownership.'
+  note:
+    ja: 登記証の氏名の表記に注意する。
+    zh: 注意登记证书上的姓名表记。
+    en: Mind how your name appears on the certificate.
+  url: https://www.gov.cn/zhengce/1994-12/31/content_5724626.htm
+  official: true
+  checked_at: '2026-10-10'
+- country: CN
+  area: authority
+  L: L-32
+  summary:
+    ja: 著作権の行政の窓口：国家版权局「投诉指南」と「在线举报」（侵权盗版の違法行為の通報）。名前とリンクだけを示す。
+    zh: 著作权行政窗口：国家版权局“投诉指南”与“在线举报”（侵权盗版违法行为的举报）。仅提供名称与链接。
+    en: 'Administrative counters for copyright: National Copyright Administration ''Complaint guide'' and ''Online report'' (reports of piracy). Name and link only.'
+  note: null
+  url: https://www.ncac.gov.cn/bsfw/tszn/
+  official: true
+  checked_at: '2026-10-10'
+- country: CN
+  area: authority
+  L: L-32
+  summary:
+    ja: 著作権の行政の窓口：国家版权局「在线举报」（侵权盗版の違法行為の通報）。名前とリンクだけを示す。
+    zh: 著作权行政窗口：国家版权局“在线举报”（侵权盗版违法行为的举报）。仅提供名称与链接。
+    en: 'Administrative counter for copyright: National Copyright Administration ''Online report'' (reports of piracy). Name and link only.'
+  note: null
+  url: https://www.ncac.gov.cn/bsfw/zxjb/
+  official: true
+  checked_at: '2026-10-10'
+- country: US
+  area: copyright
+  L: L-32
+  summary:
+    ja: 17 U.S.C. §501（侵害）、§502（差止め）、§504（損害賠償。実損と利益、または法定損害賠償。1作品につき750〜30,000ドル、故意の侵害は150,000ドルまで）。法定損害賠償と弁護士費用は原則として登録を要する（§412）。
+    zh: 17 U.S.C. §501（侵权）、§502（禁令）、§504（损害赔偿。实际损失与利润，或法定赔偿。每件作品750至30,000美元，故意侵权最高150,000美元）。法定赔偿与律师费原则上需要登记（§412）。
+    en: '17 U.S.C. §501 (infringement), §502 (injunction), §504 (damages: actual damages and profits, or statutory damages of USD 750 to 30,000 per work, up to 150,000 for wilful infringement). Statutory damages and attorney''s
+      fees generally require registration (§412).'
+  note: null
+  url: https://www.law.cornell.edu/uscode/text/17/504
+  official: false
+  checked_at: '2026-10-10'
+- country: US
+  area: rmi
+  L: L-3
+  summary:
+    ja: 17 U.S.C. §1202：著作権管理情報を故意に除去・改変し、侵害に結び付くことを知りながら行うことを禁じる。§1203(c)(3)(B)：違反ごとに2,500〜25,000ドルの法定損害賠償。登録を要しないとした裁判例がある。
+    zh: 17 U.S.C. §1202：禁止在知道会导致侵权的情况下故意删除或改变版权管理信息。§1203(c)(3)(B)：每次违反2,500至25,000美元的法定赔偿。有判例认为无需登记。
+    en: '17 U.S.C. §1202 prohibits intentionally removing or altering copyright management information knowing it will facilitate infringement. §1203(c)(3)(B): statutory damages of USD 2,500 to 25,000 per violation. Some courts
+      hold registration is not required.'
+  note: null
+  url: https://www.law.cornell.edu/uscode/text/17/1202
+  official: false
+  checked_at: '2026-10-10'
+- country: US
+  area: takedown
+  L: L-9
+  summary:
+    ja: 17 U.S.C. §512(c)(3)(A)：DMCA 通知の6つの事項（署名、著作物の特定、侵害物の所在、連絡先、誠実な信念、正確性と権限の表明）。§512(g)：反論通知の後、10〜14営業日で戻される。§512(f)：故意の偽りの申立ての責任。
+    zh: 17 U.S.C. §512(c)(3)(A)：DMCA 通知的六项要素（签名、作品的识别、侵权材料的位置、联系方式、善意相信、准确性与授权的声明）。§512(g)：反通知后10至14个工作日内恢复。§512(f)：故意虚假陈述的责任。
+    en: '17 U.S.C. §512(c)(3)(A): the six elements of a DMCA notice (signature, identification of the work, location of the material, contact information, good-faith belief, statement of accuracy and authority). §512(g): restoration
+      10-14 business days after a counter notice. §512(f): liability for knowing misrepresentation.'
+  note: null
+  url: https://www.law.cornell.edu/uscode/text/17/512
+  official: false
+  checked_at: '2026-10-10'
+- country: US
+  area: damages_period
+  L: L-20
+  summary:
+    ja: 17 U.S.C. §507(b)：請求の発生から3年以内。多くの巡回区が「発見の時」を起点とする。
+    zh: 17 U.S.C. §507(b)：自请求权产生起3年内。多数巡回法院以“发现之时”为起算点。
+    en: '17 U.S.C. §507(b): within 3 years after the claim accrued. Most circuits apply the discovery rule.'
+  note: null
+  url: https://www.law.cornell.edu/uscode/text/17/507
+  official: false
+  checked_at: '2026-10-10'
+- country: US
+  area: registration
+  L: L-32
+  summary:
+    ja: 米国外の著作物は提訴に登録を要しない。法定損害賠償と弁護士費用には期限内の登録が要る（§412）。公表済みの写真は同じ年の750枚まで1件の集合登録。
+    zh: 美国以外的作品起诉无需登记。法定赔偿与律师费需要在期限内登记（§412）。已发表的照片同一年内最多750张可集合登记。
+    en: 'Non-U.S. works need no registration to sue. Statutory damages and attorney''s fees require timely registration (§412). Published photographs: group registration of up to 750 photos from the same year.'
+  note:
+    ja: 権利管理情報の除去（§1202）の請求は登録を要しないとした裁判例がある。
+    zh: 有判例认为删除版权管理信息（§1202）的请求无需登记。
+    en: Some courts hold that claims for removal of copyright management information (§1202) do not require registration.
+  url: https://www.copyright.gov/eco/help/group/grpph.html
+  official: true
+  checked_at: '2026-10-10'
+- country: US
+  area: authority
+  L: L-32
+  summary:
+    ja: 通報の窓口：国家知的財産権調整センター（IPR Center）「Report IP Theft」。名前とリンクだけを示す。
+    zh: 举报窗口：国家知识产权协调中心（IPR Center）“Report IP Theft”。仅提供名称与链接。
+    en: 'Reporting counter: National Intellectual Property Rights Coordination Center (IPR Center), ''Report IP Theft''. Name and link only.'
+  note: null
+  url: https://www.iprcenter.gov/referral/
+  official: true
+  checked_at: '2026-10-10'

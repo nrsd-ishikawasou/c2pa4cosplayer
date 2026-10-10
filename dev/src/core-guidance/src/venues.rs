@@ -81,20 +81,18 @@ fn window_method(w: &Window) -> Method {
 
 pub(crate) fn venues_of_row(row: &PlatformRow, kind: VenueKind) -> Vec<Venue> {
     let mut out = Vec::new();
-    for (notice, w) in [
-        (NoticeType::Copyright, &row.windows.copyright),
-        (NoticeType::Portrait, &row.windows.portrait),
+    for (notice, w, suffix) in [
+        (NoticeType::Copyright, &row.windows.copyright, "copyright"),
+        (
+            NoticeType::Copyright,
+            &row.windows.copyright_jp,
+            "copyright_jp",
+        ),
+        (NoticeType::Portrait, &row.windows.portrait, "portrait"),
     ] {
         if let Some(w) = w {
             out.push(Venue {
-                id: format!(
-                    "{}:{}",
-                    row.id,
-                    match notice {
-                        NoticeType::Copyright => "copyright",
-                        NoticeType::Portrait => "portrait",
-                    }
-                ),
+                id: format!("{}:{}", row.id, suffix),
                 name: row.name.clone(),
                 kind,
                 notice,

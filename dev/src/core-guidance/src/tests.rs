@@ -42,6 +42,7 @@ fn row(id: &str, en: &str, copyright: Option<Window>, portrait: Option<Window>) 
         c2pa_survives: Some(false),
         windows: Windows {
             copyright,
+            copyright_jp: None,
             portrait,
         },
         sources: vec!["https://src.test".into()],
@@ -331,6 +332,29 @@ fn venues_platform_cdn_hosting_icp_and_export() {
     let cv3 = case_view(Some("weibo"), MatchLevel::Watermark, None);
     let v3 = Venues::options(Some(&cv3), &p, None);
     assert_eq!(v3[0].method, Method::App);
+}
+
+/// 第22条の方法による窓口（第7章 2.1 の `copyright_jp`）は、本国の法の窓口とは別の候補になる。
+#[test]
+fn copyright_jp_window_becomes_a_second_copyright_venue() {
+    let mut r = row(
+        "x2",
+        "X2",
+        Some(win("https://x2.test/dmca", "form", false, Some("US"))),
+        None,
+    );
+    r.windows.copyright_jp = Some(win("https://x2.test/jp", "form", true, Some("JP")));
+    let v = Venues::options(
+        Some(&case_view(Some("x2"), MatchLevel::Watermark, None)),
+        std::slice::from_ref(&r),
+        None,
+    );
+    assert_eq!(v[0].id, "x2:copyright");
+    assert_eq!(v[0].country.as_deref(), Some("US"));
+    assert_eq!(v[1].id, "x2:copyright_jp");
+    assert_eq!(v[1].notice, NoticeType::Copyright);
+    assert_eq!(v[1].country.as_deref(), Some("JP"));
+    assert!(v[1].jp_article22);
 }
 
 #[test]

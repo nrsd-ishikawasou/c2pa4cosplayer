@@ -148,6 +148,51 @@
                   }
                 }
               },
+              "copyright_jp": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "url",
+                  "method",
+                  "jp_art22"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "form",
+                      "email",
+                      "app"
+                    ]
+                  },
+                  "jp_art22": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z]{2}$"
+                  }
+                },
+                "description": "第22条の方法による窓口（日本の法に基づく申出）。任意。第7章 2.1"
+              },
               "portrait": {
                 "type": [
                   "object",

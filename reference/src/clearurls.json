@@ -1,0 +1,143 @@
+{
+  "schema": "nrsd.ref.clearurls/1",
+  "providers": {
+    "global": {
+      "urlPattern": ".*",
+      "rules": [
+        "utm_[a-z_]+",
+        "fbclid",
+        "gclid",
+        "dclid",
+        "gbraid",
+        "wbraid",
+        "msclkid",
+        "mc_cid",
+        "mc_eid",
+        "yclid",
+        "twclid",
+        "ttclid",
+        "igshid",
+        "igsh",
+        "_ga",
+        "_gl",
+        "ref_src",
+        "ref_url",
+        "ref"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "x": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?(x|twitter)\\.com/",
+      "rules": [
+        "s",
+        "t",
+        "cxt",
+        "mx"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "instagram": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?(instagram\\.com|threads\\.(net|com))/",
+      "rules": [
+        "igsh",
+        "igshid",
+        "img_index",
+        "xmt"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "tiktok": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?tiktok\\.com/",
+      "rules": [
+        "_r",
+        "_t",
+        "is_from_webapp",
+        "sender_device",
+        "sender_web_id",
+        "web_id",
+        "checksum",
+        "sec_uid",
+        "share_app_id",
+        "share_item_id",
+        "share_link_id",
+        "timestamp",
+        "tt_from",
+        "u_code",
+        "user_id",
+        "utm_[a-z_]+"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "xiaohongshu": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?(xiaohongshu\\.com|xhslink\\.com)/",
+      "rules": [
+        "xsec_token",
+        "xsec_source",
+        "apptime",
+        "app_platform",
+        "app_version",
+        "share_from_user_hidden",
+        "share_id",
+        "type",
+        "author_share",
+        "xhsshare",
+        "appuid",
+        "shareRedId"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "bilibili": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?(bilibili\\.com|b23\\.tv)/",
+      "rules": [
+        "spm_id_from",
+        "vd_source",
+        "share_source",
+        "share_medium",
+        "share_plat",
+        "share_tag",
+        "share_session_id",
+        "share_from",
+        "unique_k",
+        "timestamp",
+        "from_spmid",
+        "bbid",
+        "ts",
+        "is_story_h5",
+        "mid",
+        "plat_id"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "weibo": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?weibo\\.(com|cn)/",
+      "rules": [
+        "from",
+        "weibo_id",
+        "type",
+        "luicode",
+        "lfid",
+        "featurecode",
+        "wm",
+        "sourceType",
+        "sourcetype"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    },
+    "pixiv": {
+      "urlPattern": "^https?://([a-z0-9-]+\\.)?(pixiv\\.net|fanbox\\.cc)/",
+      "rules": [
+        "utm_[a-z_]+",
+        "ref"
+      ],
+      "rawRules": [],
+      "exceptions": []
+    }
+  }
+}

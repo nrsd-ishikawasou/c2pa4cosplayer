@@ -1,0 +1,492 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 投稿先・事業者の窓口（第7章 2.1、第8章 3.4、第2章 2.2、第3章 10.3）。hosts は punycode、paths は Chrome の match pattern の読み。copyright は事業者の本国の法の窓口、copyright_jp は第22条の方法による窓口（日本の法）、portrait は肖像・プライバシー。2026-10-10。
+rows:
+- id: x
+  name:
+    ja: X
+    zh: X
+    en: X
+  hosts:
+  - x.com
+  - www.x.com
+  - mobile.x.com
+  - twitter.com
+  - www.twitter.com
+  - mobile.twitter.com
+  paths:
+  - kind: profile
+    glob: /*
+  - kind: post
+    glob: /*/status/*
+  profile_limit: 160
+  c2pa_survives: false
+  windows:
+    copyright:
+      url: https://help.x.com/en/forms
+      method: form
+      jp_art22: false
+      notes: 「お問い合わせ」から知的財産、次に著作権の報告フォーム（DMCA）
+      country: US
+    copyright_jp:
+      url: https://help.x.com/ja/forms/japan-report
+      method: form
+      jp_art22: true
+      notes: 日本の法に基づく申出。大規模特定電気通信役務提供者（2025-04-30 指定）
+      country: JP
+    portrait:
+      url: https://help.x.com/en/forms/privacy/report-content-violating-your-privacy-rights
+      method: form
+      jp_art22: false
+      notes: 私生活の侵害・本人の許可のない画像の報告。URL は 2026-10-10 に検索の結果で確認（X は自動の取得を拒む）
+      country: US
+  sources:
+  - https://help.x.com/en/rules-and-policies/copyright-policy
+  - https://help.x.com/en/forms
+  - https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/ihoyugai.html
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://x.com/hanako
+    kind: profile
+  - url: https://x.com/hanako/status/1234567890123456789
+    kind: post
+  - url: https://twitter.com/hanako/status/1
+    kind: post
+- id: instagram
+  name:
+    ja: Instagram（Threads を含む）
+    zh: Instagram（含 Threads）
+    en: Instagram (including Threads)
+  hosts:
+  - instagram.com
+  - www.instagram.com
+  - threads.net
+  - www.threads.net
+  - threads.com
+  - www.threads.com
+  paths:
+  - kind: profile
+    glob: /*
+  - kind: profile
+    glob: /*/
+  - kind: profile
+    glob: /@*
+  - kind: post
+    glob: /p/*
+  - kind: post
+    glob: /p/*/
+  - kind: post
+    glob: /reel/*
+  - kind: post
+    glob: /reel/*/
+  - kind: post
+    glob: /@*/post/*
+  profile_limit: 150
+  c2pa_survives: false
+  windows:
+    copyright:
+      url: https://help.instagram.com/contact/552695131608132
+      method: form
+      jp_art22: false
+      notes: 著作権の報告フォーム
+      country: US
+    copyright_jp:
+      url: https://help.meta.com/requests/1905988783530981/
+      method: form
+      jp_art22: true
+      notes: 日本の法に基づく申出（Instagram と Threads）。大規模特定電気通信役務提供者（2025-04-30 指定）
+      country: JP
+    portrait:
+      url: https://help.instagram.com/contact/504521742987441
+      method: form
+      jp_art22: false
+      notes: プライバシーの侵害の報告（Instagram・Threads）。URL は 2026-10-10 に検索の結果で確認（自動の取得は 400）
+      country: US
+  sources:
+  - https://help.instagram.com/277982542336146
+  - https://help.instagram.com/contact/552695131608132
+  - https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/ihoyugai.html
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://www.instagram.com/hanako/
+    kind: profile
+  - url: https://www.instagram.com/p/Cabcdef1234/
+    kind: post
+  - url: https://www.threads.net/@hanako/post/Cabc123
+    kind: post
+- id: tiktok
+  name:
+    ja: TikTok
+    zh: TikTok
+    en: TikTok
+  hosts:
+  - tiktok.com
+  - www.tiktok.com
+  - vm.tiktok.com
+  - vt.tiktok.com
+  paths:
+  - kind: profile
+    glob: /@*
+  - kind: post
+    glob: /@*/video/*
+  - kind: post
+    glob: /t/*
+  profile_limit: null
+  c2pa_survives: false
+  windows:
+    copyright:
+      url: https://www.tiktok.com/legal/report/Copyright
+      method: form
+      jp_art22: false
+      notes: アカウント不要
+      country: US
+    copyright_jp:
+      url: https://www.tiktok.com/legal/information-distribution-platform-act-jp
+      method: form
+      jp_art22: true
+      notes: 日本の法に基づく申出。大規模特定電気通信役務提供者（2025-04-30 指定）
+      country: JP
+    portrait:
+      url: https://www.tiktok.com/legal/report/privacy
+      method: form
+      jp_art22: false
+      notes: プライバシーの報告の入口（頁が開くことを 2026-10-10 に確かめた）
+      country: US
+  sources:
+  - https://www.tiktok.com/legal/report/Copyright
+  - https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/ihoyugai.html
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://www.tiktok.com/@hanako
+    kind: profile
+  - url: https://www.tiktok.com/@hanako/video/7000000000000000000
+    kind: post
+- id: patreon
+  name:
+    ja: Patreon
+    zh: Patreon
+    en: Patreon
+  hosts:
+  - patreon.com
+  - www.patreon.com
+  paths:
+  - kind: profile
+    glob: /*
+  - kind: profile
+    glob: /c/*
+  - kind: profile
+    glob: /cw/*
+  - kind: post
+    glob: /posts/*
+  profile_limit: null
+  c2pa_survives: false
+  windows:
+    copyright:
+      url: https://support.patreon.com/hc/en-us/articles/208377833
+      method: form
+      jp_art22: false
+      notes: DMCA 通知のフォーム、または copyright@patreon.com。申立人の氏名・連絡先が相手の利用者に渡され得ると明記
+      country: US
+    portrait: null
+  sources:
+  - https://support.patreon.com/hc/en-us/articles/208377833
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://www.patreon.com/hanako
+    kind: profile
+  - url: https://www.patreon.com/posts/sample-123456
+    kind: post
+- id: weibo
+  name:
+    ja: 微博
+    zh: 微博
+    en: Weibo
+  hosts:
+  - weibo.com
+  - www.weibo.com
+  - weibo.cn
+  - m.weibo.cn
+  paths:
+  - kind: profile
+    glob: /u/*
+  - kind: profile
+    glob: /*
+  - kind: post
+    glob: /*/*
+  - kind: post
+    glob: /detail/*
+  - kind: post
+    glob: /status/*
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: https://kefu.weibo.com/faqdetail?id=21692
+      method: form
+      jp_art22: false
+      notes: 投诉页面、次に侵权保护专区、次に权益投诉（知识产权纠纷）。アプリからも。受理までの日数は公式の記載を確認できず
+      country: CN
+    portrait:
+      url: https://service.account.weibo.com/rights/person
+      method: form
+      jp_art22: false
+      notes: 人身权益纠纷（肖像权・隐私权）。ログインが要る
+      country: CN
+  sources:
+  - https://kefu.weibo.com/faqdetail?id=21692
+  - https://kefu.weibo.com/faqdetail?id=20030
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://weibo.com/u/1234567890
+    kind: profile
+  - url: https://weibo.com/1234567890/Nabcdefgh
+    kind: post
+  - url: https://m.weibo.cn/detail/4000000000000000
+    kind: post
+- id: xiaohongshu
+  name:
+    ja: 小紅書
+    zh: 小红书
+    en: Xiaohongshu
+  hosts:
+  - xiaohongshu.com
+  - www.xiaohongshu.com
+  - xhslink.com
+  paths:
+  - kind: profile
+    glob: /user/profile/*
+  - kind: post
+    glob: /explore/*
+  - kind: post
+    glob: /discovery/item/*
+  - kind: post
+    glob: /a/*
+  profile_limit: 100
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: https://ipp.xiaohongshu.com/
+      method: form
+      jp_art22: false
+      notes: 权利保护中心。ノートの「举报」、次に「侵权投诉」からも。公式の手順書は確認できなかった
+      country: CN
+    portrait:
+      url: https://ipp.xiaohongshu.com/
+      method: form
+      jp_art22: false
+      notes: 自然人人身权益（肖像权侵权・隐私）
+      country: CN
+  sources:
+  - https://ipp.xiaohongshu.com/
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://www.xiaohongshu.com/user/profile/5f0000000000000000000000
+    kind: profile
+  - url: https://www.xiaohongshu.com/explore/650000000000000000000000
+    kind: post
+- id: bilibili
+  name:
+    ja: Bilibili
+    zh: 哔哩哔哩
+    en: Bilibili
+  hosts:
+  - bilibili.com
+  - www.bilibili.com
+  - space.bilibili.com
+  - t.bilibili.com
+  - b23.tv
+  paths:
+  - kind: profile
+    glob: /*
+  - kind: post
+    glob: /opus/*
+  - kind: post
+    glob: /video/*
+  - kind: post
+    glob: /read/*
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: mailto:copyright@bilibili.com
+      method: email
+      jp_art22: false
+      notes: 侵权申诉表を電子メールで
+      country: CN
+    portrait: null
+  sources:
+  - https://www.bilibili.com/html/copyright.html
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://space.bilibili.com/123456
+    kind: profile
+  - url: https://www.bilibili.com/opus/900000000000000000
+    kind: post
+  - url: https://www.bilibili.com/video/BV1xx411c7mD
+    kind: post
+- id: pixiv
+  name:
+    ja: pixiv
+    zh: pixiv
+    en: pixiv
+  hosts:
+  - pixiv.net
+  - www.pixiv.net
+  paths:
+  - kind: profile
+    glob: /users/*
+  - kind: profile
+    glob: /users/*/*
+  - kind: post
+    glob: /artworks/*
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: https://policies.pixiv.net/ja/provider.html
+      method: form
+      jp_art22: true
+      notes: 情報流通プラットフォーム対処法に関する手続きの案内・問い合わせフォーム。大規模特定電気通信役務提供者（2026-08-31 指定）。［要確認］届出の後の窓口の URL を総務省の一覧で確かめる
+      country: JP
+    portrait:
+      url: https://www.pixiv.net/support
+      method: form
+      jp_art22: false
+      notes: お問い合わせフォーム（プライバシー・肖像の侵害）
+      country: JP
+  sources:
+  - https://policies.pixiv.net/ja/provider.html
+  - https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/ihoyugai.html
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://www.pixiv.net/users/12345
+    kind: profile
+  - url: https://www.pixiv.net/artworks/123456789
+    kind: post
+- id: fanbox
+  name:
+    ja: pixivFANBOX
+    zh: pixivFANBOX
+    en: pixivFANBOX
+  hosts:
+  - fanbox.cc
+  - www.fanbox.cc
+  - '*.fanbox.cc'
+  paths:
+  - kind: profile
+    glob: /
+  - kind: profile
+    glob: /@*
+  - kind: post
+    glob: /posts/*
+  - kind: post
+    glob: /@*/posts/*
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: https://fanbox.pixiv.help/
+      method: form
+      jp_art22: false
+      notes: クリエイターページの「…」、次に報告、または問い合わせフォーム（I want to report somebody）
+      country: JP
+    portrait: null
+  sources:
+  - https://fanbox.pixiv.help/
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://hanako.fanbox.cc/
+    kind: profile
+  - url: https://hanako.fanbox.cc/posts/1234567
+    kind: post
+  - url: https://www.fanbox.cc/@hanako/posts/1234567
+    kind: post
+- id: fantia
+  name:
+    ja: Fantia
+    zh: Fantia
+    en: Fantia
+  hosts:
+  - fantia.jp
+  - www.fantia.jp
+  paths:
+  - kind: profile
+    glob: /fanclubs/*
+  - kind: post
+    glob: /posts/*
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: https://fantia.co.jp/contact/
+      method: form
+      jp_art22: false
+      notes: 運営会社の問い合わせ窓口。権利侵害の申告の専用フォームは公開情報で確認できず
+      country: JP
+    portrait: null
+  sources:
+  - https://fantia.co.jp/contact/
+  - https://fantia.jp/help/terms
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://fantia.jp/fanclubs/12345
+    kind: profile
+  - url: https://fantia.jp/posts/1234567
+    kind: post
+- id: afdian
+  name:
+    ja: 爱发电
+    zh: 爱发电
+    en: Afdian
+  hosts:
+  - afdian.com
+  - www.afdian.com
+  - afdian.net
+  - www.afdian.net
+  paths:
+  - kind: profile
+    glob: /a/*
+  - kind: post
+    glob: /p/*
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: mailto:report@afdian.com
+      method: email
+      jp_art22: false
+      notes: サイトの脚注の連絡先（建议反馈）。権利侵害の申告の専用のフォームは公開情報で確認できず
+      country: CN
+    portrait: null
+  sources:
+  - https://afdian.com/
+  - https://guide.afdian.com/
+  checked_at: '2026-10-10'
+  tests:
+  - url: https://afdian.com/a/hanako
+    kind: profile
+  - url: https://afdian.com/p/0123456789abcdef
+    kind: post
+- id: cloudflare
+  name:
+    ja: Cloudflare
+    zh: Cloudflare
+    en: Cloudflare
+  hosts: []
+  paths: []
+  profile_limit: null
+  c2pa_survives: null
+  windows:
+    copyright:
+      url: https://abuse.cloudflare.com/
+      method: form
+      jp_art22: false
+      notes: DMCA のフォーム。電子メールでの申立ては原則処理されない
+      country: US
+    portrait: null
+  sources:
+  - https://www.cloudflare.com/trust-hub/reporting-abuse/
+  checked_at: '2026-10-10'
+  tests: []

@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# お知らせ（第10章 G-21、第8章 3.4）。
+rows:
+- id: n-2026-10-001
+  date: '2026-10-10'
+  kind: info
+  title:
+    ja: 参照情報の初版
+    zh: 参考信息初版
+    en: First version of the reference information
+  body:
+    ja: 窓口・文例・各国法の参照先・同封文書の文言・規約の初版です。文言とひな形は専門家の確認を経るまで下書きです。
+    zh: 这是窗口、文例、各国法律参考、随附文书文字与条款的初版。文字与模板在专家确认前为草稿。
+    en: First version of the counters, templates, references to national law, enclosed-document wording and terms. Wording and templates are drafts until reviewed by professionals.
+  expires: null

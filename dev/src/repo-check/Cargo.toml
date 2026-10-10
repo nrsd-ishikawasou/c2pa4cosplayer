@@ -13,9 +13,21 @@ publish = false
 [lib]
 name = "repo_check"
 
-# P-11（README 等）と P-10（骨格と CI）の試験。リポジトリのファイルそのものを読む。
+# P-11（README 等）・P-7（参照情報）・P-10（骨格と CI）の試験。リポジトリのファイルそのものを読む。
 [dependencies]
 toml = "1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.11"
 regex = "1"
+url = "2"
+uuid = { version = "1", features = ["v7"] }
+serde_yaml = "0.9"
+pem = "3"
+x509-cert = "0.2"
+core-common = { path = "../core-common" }
+core-store = { path = "../core-store" }
+core-ref = { path = "../core-ref" }
+core-rights = { path = "../core-rights" }
+core-guidance = { path = "../core-guidance" }
+app-operator = { path = "../app-operator" }

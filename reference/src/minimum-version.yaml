@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 最低限の版（第9章 4.2）。初回のリリースで P-9 が年.月.連番（第9章 6.4）に改める。
+app: 0.1.0
+reason:
+  ja: 初版。
+  zh: 初版。
+  en: First version.
+date: '2026-10-10'

@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 手続の期限（第7章 6.3）。venue_kind は platform・cdn・hosting、* は何でも。
+rows:
+- id: jp_platform_7d
+  country: JP
+  venue_kind: platform
+  trigger: filed
+  days: 7
+  unit: calendar
+  basis: 情報流通プラットフォーム対処法 第23条・第25条、同法施行規則 第16条
+  text:
+    ja: 第22条の方法による窓口から申し出た場合、事業者は申出を受けた日から7日以内に判断の結果（措置を講じたか、講じない場合はその理由）を通知します。発信者の意見を聴く場合等は、7日以内にその旨を通知し、判断の後に遅滞なく結果を通知します。
+    zh: 通过第22条规定的方式提出申请时，运营者应在收到申请之日起7日内通知判断结果（是否采取措施，未采取时的理由）。需听取发布者意见等情形下，在7日内告知该情况，并在判断后及时通知结果。
+    en: When filed through the Article 22 channel, the provider notifies the result (whether it took action, and if not, why) within 7 days of receiving the request. If it asks the sender for an opinion,
+      it notifies that within 7 days and the result promptly after deciding.
+- id: jp_sender_inquiry_7d
+  country: JP
+  venue_kind: '*'
+  trigger: response
+  days: 7
+  unit: calendar
+  basis: 情報流通プラットフォーム対処法 第3条第2項第2号
+  text:
+    ja: 事業者が発信者に削除への同意を照会した場合、照会を受けた日から7日を過ぎても不同意の申出がなければ、削除した事業者は発信者への責任を負いません。
+    zh: 运营者向发布者询问是否同意删除时，自收到询问之日起超过7日仍无不同意的表示，则删除的运营者不对发布者承担责任。
+    en: When the provider asks the sender whether it consents to removal, if no objection is made within 7 days of the inquiry, the provider that removed the content is not liable to the sender.
+- id: us_dmca_restore_min_10bd
+  country: US
+  venue_kind: '*'
+  trigger: counter_notice
+  days: 10
+  unit: business
+  basis: 17 U.S.C. §512(g)(2)(C)
+  text:
+    ja: 反論通知の後、10営業日以上14営業日以内に素材が戻されます。その前に訴えを起こした旨を事業者に知らせれば戻されません。この日は戻され得る最初の日です。
+    zh: 收到反通知后，运营者在不少于10个、不超过14个工作日内恢复材料。若在此之前通知运营者已提起诉讼，则不予恢复。此日为可能恢复的最早日期。
+    en: After a counter notice, the material is restored not less than 10 and not more than 14 business days later, unless the provider is notified that you filed an action. This date is the earliest day
+      it may be restored.
+- id: us_dmca_restore_max_14bd
+  country: US
+  venue_kind: '*'
+  trigger: counter_notice
+  days: 14
+  unit: business
+  basis: 17 U.S.C. §512(g)(2)(C)
+  text:
+    ja: 反論通知の後、素材が戻される最後の日（14営業日）です。訴えを起こした旨を事業者に知らせるのはこの日までです。
+    zh: 收到反通知后恢复材料的最后一日（14个工作日）。通知运营者已提起诉讼须在此日之前。
+    en: The last day (14 business days after the counter notice) by which the material is restored. Notify the provider of a filed action before this day.
+- id: cn_ecommerce_15d
+  country: CN
+  venue_kind: platform
+  trigger: counter_notice
+  days: 15
+  unit: calendar
+  basis: 民法典 第1196条、电子商务法 第43条、信息网络传播权保护条例 第15条〜第17条
+  text:
+    ja: 事業者は反論の声明を権利者に転送し、投訴・提訴ができる旨を告げます。転送が届いた後の合理的な期間（電子商取引の場は15日）の内に、投訴または提訴した旨を事業者に知らせなければ、事業者は措置を終えます（削除した画像が戻ります）。条例と民法典の関係は専門家の確認を要します。
+    zh: 运营者将反通知声明转送权利人，并告知可以投诉或起诉。转送到达后的合理期限（电子商务平台为15日）内未通知运营者已投诉或起诉的，运营者终止措施（已删除的图片恢复）。条例与民法典的关系需专业人士确认。
+    en: The provider forwards the counter statement to the rights holder and tells them they may complain or sue. Unless the provider is notified within a reasonable period after receipt (15 days for e-commerce
+      platforms) that a complaint or suit was filed, it ends the measure (the removed image returns). The relation between the Regulation and the Civil Code needs professional confirmation.

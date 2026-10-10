@@ -8046,10 +8046,22 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 name = "repo-check"
 version = "0.1.0"
 dependencies = [
+ "app-operator",
+ "core-common",
+ "core-guidance",
+ "core-ref",
+ "core-rights",
+ "core-store",
+ "pem 3.0.6",
  "regex",
  "serde",
+ "serde_json",
+ "serde_yaml",
  "sha2 0.11.0",
  "toml 1.1.6+spec-1.1.0",
+ "url",
+ "uuid 1.26.1",
+ "x509-cert 0.2.5",
 ]
 
 [[package]]

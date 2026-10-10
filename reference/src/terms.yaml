@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 規約の版と効力の日（第12章 4.3）。効力の日は NRSD が公開の時に改める（周知の日から30日以上後）。
+version: '1'
+effective_date: '2026-10-10'

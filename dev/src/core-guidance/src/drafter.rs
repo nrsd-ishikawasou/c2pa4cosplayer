@@ -144,7 +144,8 @@ const ALIASES: &[(&str, &[&str])] = &[
     ("right", &["right", "侵害されたとする権利", "被侵害的权利"]),
 ];
 
-fn canonical(name: &str) -> Option<&'static str> {
+/// 欄の名前（3言語の別名）をアプリが埋める欄の正式の名前に。利用者の欄なら None。
+pub fn canonical(name: &str) -> Option<&'static str> {
     let n = name.trim();
     ALIASES
         .iter()

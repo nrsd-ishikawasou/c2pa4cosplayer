@@ -99,6 +99,9 @@ pub struct Window {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Windows {
     pub copyright: Option<Window>,
+    /// 第22条の方法による窓口（日本の法に基づく申出。第7章 2.1）。任意。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copyright_jp: Option<Window>,
     pub portrait: Option<Window>,
 }
 
