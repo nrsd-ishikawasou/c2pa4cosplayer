@@ -204,6 +204,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |Permission|Conditions|
 |---|---|
 |MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, IJG|Permitted as is|
+|BSL-1.0, NCSA, bzip2-1.0.6, MIT-0, Unlicense, CC0-1.0, CDLA-Permissive-2.0|Permitted as is (those that do not require attribution are still listed. 2026-10-12: added from the actual dependencies (xxhash-rust, libbz2-rs-sys, borrow-or-share, ppmd-rust, tiny-keccak, webpki-roots and others). The license-list tool counts only the three OS targets)|
 |OFL-1.1|Fonts only|
 |MPL-2.0|Permitted individually after checking the per-file disclosure obligation|
 |GPL, LGPL, AGPL|Not permitted (to keep room for NRSD's licensing decision; 9). Exception: OS-derived shared components bundled by the Linux AppImage (WebKitGTK, GTK, GLib, etc.; LGPL) are bundled with dynamic linking kept, following the terms of LGPL-2.1: ① bundle the license text and a notice that the components are used (Section 6); ② keep them in a form the User can replace (as shared libraries) (Section 6(b)); ③ make the corresponding source of the bundled components (the source packages of the distributor, Ubuntu 22.04) equally obtainable from the same place as the distributables (GitHub releases and the Hong Kong mirror) (Section 4, Section 6(d); because distributables are obtained from designated places). They are not combined with the System's source|

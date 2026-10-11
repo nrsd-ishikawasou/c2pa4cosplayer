@@ -5,6 +5,7 @@
 // 端から端の試験（L4。全体実装設計書 第17稿 6.1、第10章 2.4 の4つの流れ）。
 // 組んだ殻（release の binary）を tauri-driver（external）で動かす。Linux は webkit2gtk-driver、Windows は Edge WebDriver。
 // macOS は tauri-driver が無い（@wdio/tauri-service の Platform Support の表）ので回さない。
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -70,6 +71,12 @@ export const config: WebdriverIO.Config = {
   },
   onComplete: async () => {
     await stopSite();
+  },
+  // 殻が残ると次の起動は単一起動で1つ目へ送って終わり、WebDriver の session が作れない（AppImage は展開した子が残る）
+  afterSession: () => {
+    if (process.platform === 'win32')
+      spawnSync('taskkill', ['/IM', 'c2pa4cosplayer.exe', '/F'], { stdio: 'ignore' });
+    else spawnSync('pkill', ['-x', 'c2pa4cosplayer'], { stdio: 'ignore' });
   },
   // 落ちた試験の画面を e2e/out/ に残す（Git に入れない）
   afterTest: async (test, _ctx, result) => {

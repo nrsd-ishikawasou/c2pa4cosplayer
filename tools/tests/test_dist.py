@@ -4,6 +4,7 @@
 """P-9 配布物の試験（段1設計 11）。設定の形を見る（実機のビルドは未確認）。"""
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -17,7 +18,9 @@ TAURI = ROOT / "dev/src/app-tauri"
 FLATPAK = ROOT / "dev/flatpak"
 APP_ID = "jp.nrsd.c2pa4cosplayer"
 # 第11章 5.1 の表（そのまま許可する物と、フォントに限る OFL）
-ACCEPTED_BY_SPEC = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1"}
+# 第11章 5.1 の2行（2026-10-12 に2行目を足した）
+ACCEPTED_BY_SPEC = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1",
+                    "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0"}
 ALLOWED_FINISH_ARGS = {"--share=network", "--share=ipc", "--socket=wayland", "--socket=fallback-x11", "--device=dri"}
 
 
@@ -85,6 +88,18 @@ class TauriBundle(unittest.TestCase):
         for e in p["plugins"]["updater"]["endpoints"]:
             self.assertIn("/update/preview/latest.json", e)
         self.assertEqual(len(p["plugins"]["updater"]["endpoints"]), 2)
+
+    def test_unsigned_overlay_clears_signing(self):
+        # 署名の資格が無い時の上書き（段1設計 15）。null が鍵を消す（RFC 7396）
+        u = conf("tauri.unsigned.conf.json")
+        self.assertIsNone(u["bundle"]["windows"]["signCommand"])
+        self.assertIsNone(u["bundle"]["macOS"]["signingIdentity"])
+
+    def test_deny_and_about_share_the_spec_set(self):
+        t = tomllib.loads((ROOT / "dev/about.toml").read_text(encoding="utf-8"))
+        d = tomllib.loads((ROOT / "deny.toml").read_text(encoding="utf-8"))
+        self.assertEqual(set(t["accepted"]), set(d["licenses"]["allow"]))
+        self.assertEqual(set(t["targets"]), {"x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin"})
 
     def test_icons_exist(self):
         for f in conf()["bundle"]["icon"]:
@@ -181,6 +196,130 @@ class Scripts(unittest.TestCase):
             r = subprocess.run(["bash", str(ROOT / "tools/appimage_runtime_hash.sh"), d], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertRegex(r.stdout, r"^[0-9a-f]{64}  linuxdeploy-x86_64\.AppImage$")
+
+
+def dist_dir():
+    d = os.environ.get("C2PA4COSPLAYER_DIST")
+    return Path(d) if d else None
+
+
+def reuse_assets_sha256():
+    """REUSE.toml の素材の目録（nrsd-sha256 を持つ注記）→ {配布物の中の相対の path: sha256}。"""
+    t = tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))
+    out = {}
+    for a in t.get("annotations", []):
+        h = a.get("nrsd-sha256")
+        if not h:
+            continue
+        paths = a["path"] if isinstance(a["path"], list) else [a["path"]]
+        p = paths[0]
+        if p.startswith("assets/"):
+            out[p] = h
+    return out
+
+
+def sha256_of(path):
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+@unittest.skipUnless(dist_dir(), "C2PA4COSPLAYER_DIST（配布物のフォルダー）が無い：CI の dist job か、cargo tauri build の後に置く")
+class RealArtifacts(unittest.TestCase):
+    """配布物の実物を読む（段1設計 17。T-L5-01・02・04・05・08）。"""
+
+    # 第17稿 7.1 の表：配布物の中に要る物（resources の下）
+    REQUIRED = ["assets/fonts", "assets/models", "assets/passwords", "assets/reference/reference", "assets/tuf/root.json", "assets/licenses.txt"]
+    LIMIT = 300 * 1024 * 1024  # 第9章 2.1
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dist = dist_dir()
+        cls.files = sorted(p for p in cls.dist.iterdir() if p.suffix in (".AppImage", ".exe", ".dmg"))
+        if not cls.files:
+            raise unittest.SkipTest(f"{cls.dist} に .AppImage/.exe/.dmg が無い")
+        cls.tmp = tempfile.mkdtemp(prefix="dist-")
+
+    _roots = {}
+
+    def extracted(self, f):
+        """配布物の中の resources の根（AppImage は --appimage-extract、NSIS は 7z、DMG は CI の macOS だけ）。"""
+        if f in self._roots:
+            return self._roots[f]
+        root = self._extract(f)
+        self._roots[f] = root
+        return root
+
+    def _extract(self, f):
+        out = Path(self.tmp) / f.stem
+        out.mkdir()
+        if f.suffix == ".AppImage":
+            subprocess.run([str(f), "--appimage-extract"], cwd=out, check=True, capture_output=True, env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"})
+            return out / "squashfs-root" / "usr" / "lib" / "c2pa4cosplayer"
+        if f.suffix == ".exe":
+            subprocess.run(["7z", "x", "-y", str(f)], cwd=out, check=True, capture_output=True)
+            return out
+        if f.suffix == ".dmg":
+            mount = out / "mnt"
+            mount.mkdir()
+            subprocess.run(["hdiutil", "attach", "-nobrowse", "-mountpoint", str(mount), str(f)], check=True, capture_output=True)
+            app = next(mount.glob("*.app"))
+            return app / "Contents" / "Resources"
+        raise AssertionError(f.suffix)
+
+    def test_t_l5_02_size_within_budget(self):
+        for f in self.files:
+            self.assertLessEqual(f.stat().st_size, self.LIMIT, f"{f.name}: {f.stat().st_size} bytes")
+
+    def test_t_l5_01_contents_and_asset_hashes(self):
+        want = reuse_assets_sha256()
+        for f in self.files:
+            root = self.extracted(f)
+            for rel in self.REQUIRED:
+                self.assertTrue((root / rel).exists(), f"{f.name}: {rel} が無い")
+            # 素材の目録の SHA-256（モデル・フォント等）。ランタイムはその OS の分だけ（tauri.<os>.conf.json）
+            target = {".AppImage": "x86_64-unknown-linux-gnu", ".exe": "x86_64-pc-windows-msvc", ".dmg": "aarch64-apple-darwin"}[f.suffix]
+            for rel, h in want.items():
+                if rel.startswith("assets/runtime/") and f"/{target}/" not in f"/{rel}/":
+                    continue
+                p = root / rel
+                self.assertTrue(p.is_file(), f"{f.name}: {rel} が無い")
+                self.assertEqual(sha256_of(p), h, f"{f.name}: {rel} の SHA-256 が目録と違う")
+
+    def test_t_l5_08_license_list_bundled(self):
+        for f in self.files:
+            text = (self.extracted(f) / "assets/licenses.txt").read_text(encoding="utf-8", errors="replace")
+            self.assertIn("Apache-2.0", text)
+            self.assertGreater(len(text), 10_000, f"{f.name}: ライセンスの一覧が短い（置き物のまま？）")
+
+    def test_t_l5_04_macos_minos(self):
+        dmgs = [f for f in self.files if f.suffix == ".dmg"]
+        if not dmgs:
+            self.skipTest("DMG が無い（macOS の CI だけ）")
+        for f in dmgs:
+            res = self.extracted(f)
+            for lib in res.rglob("*.dylib"):
+                out = subprocess.run(["otool", "-l", str(lib)], capture_output=True, text=True, check=True).stdout
+                m = re.search(r"minos (\d+)\.(\d+)", out)
+                self.assertIsNotNone(m, lib.name)
+                self.assertLessEqual((int(m.group(1)), int(m.group(2))), (13, 3), f"{lib.name}: minos {m.group(0)}")
+
+    def test_t_l5_05_signatures_present(self):
+        # 資格が無い間は赤（tools/known_red.txt）。Windows は Authenticode、macOS は codesign
+        for f in self.files:
+            if f.suffix == ".exe":
+                r = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-AuthenticodeSignature '{f}').Status"], capture_output=True, text=True)
+                self.assertEqual(r.stdout.strip(), "Valid", f"{f.name}: Authenticode の署名が無い")
+            elif f.suffix == ".dmg":
+                app = next((self.extracted(f).parent.parent).glob("*.app"), None) or self.extracted(f).parent.parent
+                r = subprocess.run(["codesign", "--verify", "--strict", str(app)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, f"{f.name}: codesign が通らない")
+            else:
+                self.skipTest("AppImage は署名を持たない（更新の電子署名は minisign。第9章 3.1）")
 
 
 if __name__ == "__main__":

@@ -199,6 +199,8 @@ jobs:
         shell: bash
       # 配布物は作らない（--no-bundle）。配布物はリリースの時だけ（release.yml）
       - run: cargo tauri build --no-bundle
+        env:
+          TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
         working-directory: dev/src/app-tauri
 
   reproducible:
@@ -230,6 +232,8 @@ jobs:
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=--remap-path-prefix=$GITHUB_WORKSPACE=/src" >> "$GITHUB_ENV"
       - run: cargo tauri build --no-bundle
+        env:
+          TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
         working-directory: dev/src/app-tauri
       - run: sha256sum dev/src/app-tauri/target/release/c2pa4cosplayer > sha256-${{ matrix.run }}.txt && cat sha256-${{ matrix.run }}.txt
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

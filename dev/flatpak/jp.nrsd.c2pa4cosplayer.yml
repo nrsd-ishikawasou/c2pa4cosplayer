@@ -38,7 +38,7 @@ modules:
       - install -Dm755 dev/src/app-tauri/target/release/c2pa4cosplayer /app/bin/c2pa4cosplayer
       # 同梱の資源（Linux の殻は /app/lib/c2pa4cosplayer の下の assets を読む）
       - mkdir -p /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu
-      - cp -r assets/fonts assets/models assets/reference assets/tuf /app/lib/c2pa4cosplayer/assets/
+      - cp -r assets/fonts assets/models assets/passwords assets/reference assets/tuf /app/lib/c2pa4cosplayer/assets/
       - cp assets/licenses.txt /app/lib/c2pa4cosplayer/assets/
       - cp onnxruntime/lib/libonnxruntime.so.1.22.0 /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu/
       # desktop・MetaInfo・アイコン

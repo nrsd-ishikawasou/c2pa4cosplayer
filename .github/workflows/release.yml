@@ -152,6 +152,7 @@ jobs:
         working-directory: dev/src/app-tauri
         run: cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh --target ${{ matrix.target }}
         env:
+          TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}

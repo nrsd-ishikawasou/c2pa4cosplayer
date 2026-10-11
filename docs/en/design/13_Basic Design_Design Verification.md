@@ -396,6 +396,8 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |The size of the shared components bundled in the Linux AppImage (expected to be about 70 MB or more)|Chapter 9, 2.1 “Distributables per OS”|
 |Where macOS WKWebView data is created (a target of the erase-records operation)|Chapter 8, 2.1 “Arrangement”|
 
+- Measured (2026-10-12, the first AppImage built on the Linux development machine; unsigned, with the development reference package): the distributable is 231 MB (under 300 MB). Inside: fonts 68 MB, models 67 MB, ONNX runtime 21 MB, the passphrase list 0.8 MB, reference information 0.6 MB, the license list 0.7 MB, and the bundled shared components (WebKitGTK, GTK, GLib and others, 186 items) 234 MB after extraction. With a FUSE-free start (`APPIMAGE_EXTRACT_AND_RUN`) the four end-to-end flows passed. The two macOS rows and Windows are measured in CI.
+
 ### 5.3 Checked mid-implementation
 
 |Matter|Chapter|

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# cargo-about の設定（DD-11-9、第9章 6.2）。accepted は第11章 5.1 の表そのまま（MPL-2.0 は個別に許可するので入れない）。
+# cargo-about の設定（DD-11-9、第9章 6.2）。accepted は第11章 5.1 の表の2行（MPL-2.0 は個別に許可するので入れない）。
 # 使い方：cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o ../../assets/licenses.cargo.txt
 
 accepted = [
@@ -15,7 +15,17 @@ accepted = [
     "Unicode-3.0",
     "IJG",
     "OFL-1.1",
+    # 2026-10-12 に依存の実物から足した（第11章 5.1 の2行目）
+    "BSL-1.0",
+    "NCSA",
+    "bzip2-1.0.6",
+    "MIT-0",
+    "Unlicense",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
 ]
+# 配布物に入る3つの OS だけ（wasm 等の target 限定の部品を数えない）
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
 workarounds = ["ring"]

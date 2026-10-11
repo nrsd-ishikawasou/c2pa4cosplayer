@@ -153,7 +153,9 @@ class DenyAndDependabot(unittest.TestCase):
     def test_deny_allow_list_equals_chapter_11_5_1_and_about_toml(self):
         deny = tomllib.loads((ROOT / "deny.toml").read_text(encoding="utf-8"))
         about = tomllib.loads((ROOT / "dev" / "about.toml").read_text(encoding="utf-8"))
-        expected = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1"}
+        # 第11章 5.1 の2行（2026-10-12 に2行目を足した）
+        expected = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1",
+                    "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0"}
         self.assertEqual(set(deny["licenses"]["allow"]), expected)
         self.assertEqual(set(about["accepted"]), expected)
         self.assertEqual(deny["sources"]["allow-registry"], ["https://github.com/rust-lang/crates.io-index"])
