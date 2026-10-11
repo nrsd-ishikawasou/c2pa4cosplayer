@@ -1,0 +1,127 @@
+# Test Design Document Chapter 3: Test Specifications
+
+Anti-Repost Tool for Cosplay Photos  Edition 1 (Draft)  2026-09-29 · Ishikawa Sou  
+Nagareyama Software Development Co., Ltd. (NRSD)  
+Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20Specifications.docx)
+
+<sub>© 2026 Nagareyama Software Development Co., Ltd. (NRSD), Lead Developer: Ishikawa Sou (石川宗). Copyright in this document belongs to Nagareyama Software Development Co., Ltd. (NRSD). Rights in the third-party standards, software, commentaries on laws, and other materials referred to in this document belong to their respective holders. This is a translation of the Japanese original; where they differ, the Japanese original prevails.</sub>
+
+---
+
+## Position of this document
+
+- Bundles the test model specification (8.2), test case specification (8.3) and test procedure specification (8.4) of ISO/IEC/IEEE 29119-3:2021 per level. Test numbers are `T-<level>-<serial>` (L1 to L6), performance `T-P-`, accessibility `T-A-`, trial `T-U-`, operations `T-O-`. Each item has an objective, coverage items (sections of the test basis), inputs, expected results and judgement, environment (numbers in Chapter 4) and dependencies. The link to requirements (R-numbers) is Chapter 2.
+- L0 (unit) items are the test code of block step 9 itself and are not written here (the basis is the "received sections" of each block page and the `test` field of the error ledger).
+
+## 1. L1 sequences (app-client `tests/seq_*.rs`; no shell; environments E-1, E-2, E-5, E-6; data D-1, D-3, D-8, D-9)
+
+|No.|Objective|Coverage items (basis)|Inputs|Expected results and judgement|Depends on|
+|---|---|---|---|---|---|
+|T-L1-01|Start-up sequence and background queue run in the specified order|S-01a to d; Chapter 1 7 (all 8 states), 7.8, 9.3|Empty records; records producing each state (no consent, over 20 years, below minimum version, migration failed, successor)|`get_startup_state` returns each state. The background jobs are called in `JobKind` order (in-memory sink). Clean-up after an unclean exit runs|—|
+|T-L1-02|From first-run input to the notice and the backup|S-02; Chapter 2 2, 3, 7.1; Chapter 12 4.3; Chapter 8 5.1|Inputs (valid and invalid per field), consent and non-consent|Identity, certificates and notice code are created with the first row in the chain. Without consent, reference information is not fetched and everything else works. The emergency kit PDF passes PDF/A and UA validation|T-L1-01|
+|T-L1-03|From importing photographs to the 14 export stages|S-03a to e; Chapter 3 8.1, 9, 10; Chapter 4 12, 14; Chapter 5 3, 4|Small and medium photographs of D-1 (10 files), SNS, delivery and both; cancel; resume after interruption|Outputs have final names, one work-data row per output, `00_INDEX.txt` and the Enclosed Documents, read-back verification passes. Verifying an exported image with `inspect_image` shows the notice code (Chapter 1 14.2 item 4). Cancel stops at a photo boundary leaving no temporary files. Resume skips finished items|T-L1-02|
+|T-L1-04|Verify and clues|S-04a to c; Chapter 3 10.2; Chapter 2 4.1, 4.4; Chapter 5 3.4|Our own outputs, good and bad of D-2, files signed by others, Enclosed Document folders (matching, altered, missing)|Each field of `Inspection` is as expected (notice code, past root, revoked grant mark). Folder verification returns matching, mismatching, missing and extra|T-L1-03|
+|T-L1-05|From repost registration to the evidence bundle|S-05a to c; Chapter 6 2 to 8|Repost pages on the local HTTP server (normal, redirect to login, 404, over 50 MB), `.wacz`, screenshots, paid TSA choice|Case record and status chain, WARC and WACZ, raw RDAP and DNS responses, timestamps (pending and later attached), evidence bundle (BagIt) verifiable with bagit tools. Withdrawal moves evidence to the trash|T-L1-03|
+|T-L1-06|Action guidance|S-06; Chapter 7 3 to 6|A case (T-L1-05), the three standings, venue kinds|Text and translation; no text is returned without confirming the personal-information notice; filing record and deadlines; `.ics`|T-L1-05|
+|T-L1-07|Background processing|S-07a to f; Chapter 1 7; Chapter 3 4; Chapter 8 3.4; Chapter 9 4.1; Chapter 7 6.3|Advance `ClockSource`; reference information on the local HTTP server (new version, correction, forged, expired) and update manifests|Attaching pending timestamps, bundled timestamps and ERS, the five verification steps of reference information (table in Chapter 8 3.4), update verification (TUF and minisign), original checks, sweeping, deadline notices|T-L1-03, 05|
+|T-L1-08|Backups|S-08a to c; Chapter 8 5.1 to 5.6|Full, differential, consolidation; passphrase and recovery key; corrupted backup; backup from a newer version; backup of a different root|Create and read back; restore and chain verification passes (Chapter 1 14.2 item 3). Stops at a missing differential. A newer version prompts an update. A different root returns the choice. Successor mode is read-only|T-L1-03|
+|T-L1-09|Devices and contacts|S-09a to d; Chapter 8 5.4; Chapter 2 5.5|Two `App`s in the same process (in-memory lookup and directory)|Linking passes the keys, syncing delivers rows and files, adding a contact yields matching safety numbers, documents arrive and are imported|T-L1-02|
+|T-L1-10|Image editing and templates|S-10a to c; Chapter 4 4, 8, 9, 10, 11|Sequences of operations (apply, undo, redo, goto), importing fonts and image layers, `.nrsdtpl` exchange|History steps and coalescing, autosave, exchange round-trips to the same content|T-L1-02|
+|T-L1-11|Identity changes, root rotation, grants, errata|S-11a to c; Chapter 2 3.4, 3.6, 5; Chapter 5 2.4|Input changes, the three rotation reasons, issuing, importing, revoking and renewing grants, reference information with correction marks|Notice code unchanged or changed; past-root rows; the five checks of grant documents; errata generation and signing|T-L1-02, 07|
+|T-L1-12|Settings, wipe, portable kit, feedback|S-12a to d; Chapter 9 2.3, 5; Chapter 10 9, 10|Each setting, the wipe confirmation word, kit export, import from files|Device-independent settings merge, wipe order and the list of remaining items, kit SHA256SUMS, feedback text with recent error numbers|T-L1-02|
+|T-L1-13|Every event of the error ledger|The 125 rows of dev/errors.yaml (D-3)|Per row from its "condition"|Falls into the defined handling (stop, skip, defer, retry, alternative) and the number appears in the log. Fault rows leave no partial writes|Each T-L1|
+|T-L1-14|Power loss and crash during a save|Chapter 1 14.2 items 1 and 2, 7.8, 10.2|Records left with temporary files and `state/running` during export and save|Start-up clean-up runs, originals unchanged, records are either the old or the new version with no corruption, export resumes|T-L1-03|
+|T-L1-15|What leaves the device|Chapter 1 14.2 item 3, 4.2|Run all sequences against the local HTTP server|Requests received by the local server are within the table of Chapter 1 4.2 (only hashes to TSA, only registered URLs for repost pages, no Cookie or Referer)|T-L1-03, 05, 07|
+|T-L1-16|Freshness of generated files and fixture coverage|Overall Implementation Design 5|—|`bindings_up_to_date`; a fixture for every command|—|
+
+## 2. L2 shell commands (app-tauri `tests/ipc.rs`; environments E-1, E-2)
+
+|No.|Objective|Coverage items|Inputs|Expected results and judgement|
+|---|---|---|---|---|
+|T-L2-01|Command gate|Command groups B-280 to B-293 × 8 states (Overall Implementation Design 3)|An `App` in each state and every command|Allowed or refused as in the ui.md table (INP-019 number)|
+|T-L2-02|Failure form|Overall Implementation Design 5.3|Failing commands|Delivered as `{number, args}`|
+|T-L2-03|Notifications|The seven kinds of B-294|Operations that raise notifications|Delivered with `kind`|
+
+## 3. L3 screens (ui vitest; environments E-1, E-2; data D-5)
+
+|No.|Objective|Coverage items|Expected results and judgement|
+|---|---|---|---|
+|T-L3-01|Transitions|Table of Chapter 10 3.2; `screens.json` of 3|Every row of the table agrees with `can_open`|
+|T-L3-02|Wording|Chapter 10 5; i18n in three languages|Keys are present in all three languages and the plain-language check (P-10) passes|
+|T-L3-03|Automated accessibility check|Chapter 10 2.7 (rules judgeable in jsdom)|axe reports 0 violations on 25 screens|
+|T-L3-04|Colour contrast|Chapter 10 2.3, 2.7|All combinations meet 7:1 and 3:1|
+|T-L3-05|Screens render with generated types|Overall Implementation Design 5.7|Every screen mounts with fixtures with zero unhandled errors (exit code)|
+
+## 4. L4 end to end (ui/e2e; WebdriverIO; environments E-1 (xvfb), E-2, E-5; data D-1, D-6; target is the built distributable)
+
+|No.|Objective (flow of Chapter 10 2.4)|Coverage items|Procedure outline|Expected results and judgement|
+|---|---|---|---|---|
+|T-L4-01|First-run input and posting the notice|G-01 to G-04; the passphrase prompt on Linux|Language, consent, input, create, copy the notice code|Arrives at G-07; identity and chain exist in the data location|
+|T-L4-02|Image editing|G-25 (edit template, edit session)|Add a layer, move, save, history|Save state shows "saved"; the template version increases|
+|T-L4-03|Export|G-08 to G-11, G-13|10 photographs, SNS and delivery, timestamps left pending|Output folder and identification-number list; G-13 verifies an output showing the notice code and "valid" (Chapter 1 14.2 item 4); pending count|
+|T-L4-04|Repost registration|G-14 to G-16, G-17|Repost page on the local HTTP server, screenshot|A case on G-16, evidence list, guidance text on G-17|
+|T-L4-05|Tamper detection|Chapter 1 14.2 item 4|An output with one pixel changed into G-13|Verification reports tampering|
+
+## 5. L5 distributables (CI build, dist and pixels jobs; environments E-2, E-3)
+
+|No.|Objective|Inputs|Expected results and judgement|
+|---|---|---|---|
+|T-L5-01|Contents|Built distributables (three OSes)|Every item of the table in Overall Implementation Design 7.1 is present and its SHA-256 matches the asset inventory|
+|T-L5-02|Size|Same|300 MB or less per OS (Chapter 9 2.1)|
+|T-L5-03|AppImage start-up|Fresh Ubuntu 22.04 and 24.04 containers (no FUSE)|Starts and shows G-01 (T-L4-01 on this distributable)|
+|T-L5-04|macOS minimum|Dynamic libraries inside the DMG|`minos` is at or below the application minimum (Chapter 11 8.2)|
+|T-L5-05|Signing|Distributables|Windows signature and macOS notarization present (listed red while credentials are missing)|
+|T-L5-06|Pixel differences across three OSes|The same session exported on three OSes|Pixel values differ by at most 1 (Chapter 1 14.2 item 5). The maximum difference is recorded|
+|T-L5-07|Reproducible build|Two builds in separate environments|SHA-256 of the contents with signatures removed matches (Chapter 9 3.2)|
+|T-L5-08|SBOM, attestation, licence list|Release artefacts|SBOM, cargo-auditable embedding, attestations and the licence list are present and linked to the asset inventory (Chapter 11 6, Chapter 9 6.2)|
+
+## 6. L6 acceptance and performance (real machines; environments E-4, E-7; records in Chapter 5)
+
+|No.|Objective|Procedure outline|Judgement|Basis|
+|---|---|---|---|---|
+|T-L6-01|Fresh install|Install the distributable on a fresh minimum-OS environment|Starts and shows G-01. Warnings look as in the README images|Chapter 9 6.1 item 5 ①, 2.1|
+|T-L6-02|Update from the previous version|Install the previous version; replace on close|Starts with the new version and reads the records|Same ②, 4.1|
+|T-L6-03|Record format migration|A version whose `schema` version increased|`migration-backup/` is created and verification passes; failure opens read-only|Same ③, 4.4|
+|T-L6-04|Start-up and export|Start, export one photograph, verify on G-13|Operable within 10 seconds (T-P-01); verification passes|Same ④; Chapter 1 14.1|
+|T-L6-05|Screen readers|All operations on all screens with the standard screen reader of each of the three OSes|Success criteria of Chapter 10 2.7 (T-A-01)|Chapter 10 2.4|
+|T-L6-06|Items to confirm at the first build|The 7 rows of Chapter 13 5.2|Judgement per row (distributable size, licences, `minos`, start-up without FUSE, detection of launching from the DMG, size of bundled components, WKWebView data location)|Chapter 13 5.2|
+|T-L6-07|Items to confirm before publishing|The 6 rows of Chapter 13 5.4 (survival on posting sites and Cloud, recompression, reachability from mainland China, Weibo limit, pixiv venue)|Claude prepares test images and procedures; NRSD posts and fetches and compares SHA-256 and verification. Results are written into Chapter 3 10.3 and Chapter 8 6.2|Chapter 13 5.4|
+|T-L6-08|Real-machine-only checks|Rows of Chapter 13 5.1 that need real machines (keychain, macOS library validation, iroh on three OSes and from mainland China, extension stores, `.ics` in each calendar, OS user verification, trash)|Judgement per row|Chapter 13 5.1|
+|T-P-01|Start-up|Up to `Startup::run` (measured at L1) and perceived on real machines (L6)|Within 10 seconds (Chapter 1 14.1). CI red at 15 seconds (DT-1-6)|Chapter 1 14.1|
+|T-P-02|SNS export of 500 photographs|D-7|Within 30 minutes. CI red at 45 minutes. Record parallelism and variant|Chapter 1 14.1|
+|T-P-03|One photograph|Medium of D-1 (24 megapixels)|Within 10 seconds (Chapter 3 5)|Chapter 3 5; Chapter 1 14.1|
+|T-P-04|Thumbnails and auto-placement of 500 photographs|D-7|Estimate of Chapter 4 12.4. Record the time|Chapter 13 5.3|
+|T-P-05|Lists and grid|10,000 works; grid of 500 photographs|First display within 2 seconds; scrolling without stutter (real machine)|Chapter 10 3.4|
+|T-P-06|5 GB backup|Large D-8|Within 15 minutes|Chapter 8 5.2|
+|T-P-07|Session save|Session of 5,000 photographs|Autosave within 2 seconds; load within 2 seconds|Chapter 4 11.3|
+
+- Form of measures (ISO/IEC 25023): name, formula (time = end − start), measured object (count, pixels, size), environment (number in Chapter 4), judgement (guideline and environment multiplier).
+
+## 7. Accessibility (five steps of WCAG-EM 2; Chapter 10 2.7)
+
+|No.|Step|Content|
+|---|---|---|
+|T-A-01|Scope|WCAG 2.2 level AA (the success criteria in the table of Chapter 10 2.7). Objects are the 25 screens plus confirmation dialogs and notifications (Chapter 10 3.6, 3.7). The public page is P-6's OpenACR|
+|T-A-02|Explore and sample|The sample is all screens (25), including states (empty, processing, error)|
+|T-A-03|Evaluate|Per success criterion, apply automated (axe; T-L3-03), formula (contrast; T-L3-04), manual (keyboard order, name and role, plain language) or screen reader (T-L6-05) according to the "how measured" column of the table in Chapter 10 2.7|
+|T-A-04|Report|Results per success criterion are copied into OpenACR (site/src/openacr.yaml). Only confirmed items are marked supports (P-6)|
+
+## 8. Trial (Chapter 10 2.4; preview version; environment E-8; data D-6)
+
+|No.|Judgement|Record|
+|---|---|---|
+|T-U-01|At least 80% of participants (4 of 5) complete the first-run input and posting the notice without explanation|Number completed, number of participants|
+|T-U-02|At least 80% of those who read the Permitted Scope explanation answer correctly "whether a buyer may post it on SNS under the chosen scope"|Number correct, number of participants|
+|T-U-03|At least 80% complete a batch export of one folder and one repost registration without explanation|Same|
+|T-U-04|At least one participant uses assistive technology|Yes or no|
+|T-U-05|Hit rate of auto-placement (Chapter 13 5.5)|Record the rate and compare with the estimate of Chapter 4 7.2|
+
+- Screens and flows outside the judgement are received as revisions of the specification, and the owning block's steps are rolled back (Chapter 1 5). No personal information of participants is recorded.
+
+## 9. Operations (S-13 to S-15; app-operator tests, tools/tests, real machines)
+
+|No.|Objective|Expected results and judgement|
+|---|---|---|
+|T-O-01|Publishing reference information (S-13)|Each stage from sources to package to signing to publication passes with the tools, and the application's `refresh` fetches the new version (linked with T-L1-07). Hardware-token signing and attestation on a real machine|
+|T-O-02|Release (S-14)|Each stage from CI artefacts to signing on the operator PC to USB to publication to mirror to README. `verify-hashes`, `usb-verify` and `readme_dist.py --verify-sums` pass|
+|T-O-03|Faulty version and key incidents (S-15)|Each of the four stages of Chapter 9 6.5 and each branch of Chapter 1 18.3 is run once with subcommands, and the application does not fetch old versions or forged packages|

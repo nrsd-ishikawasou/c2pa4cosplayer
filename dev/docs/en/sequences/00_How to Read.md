@@ -19,3 +19,4 @@
 |S-10|Image editing and templates (G-25, touch-ups in G-09, handover)|[10_Editing.md](10_Editing.md)|
 |S-11|Changing, remaking, and authorizing signing information (G-18, G-19)|[11_Keys and Authorizations.md](11_Keys and Authorizations.md)|
 |S-12|Settings, erasing records, portable kit, reports (G-20 to G-23)|[12_Settings.md](12_Settings.md)|
+|S-13 to S-15|Operations: publishing reference information (M-01), release (M-02), faulty versions and key incidents|[13_Operations.md](13_Operations.md)|
