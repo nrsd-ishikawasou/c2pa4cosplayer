@@ -14,6 +14,7 @@ pub const SCHEMA_ERS: &str = "nrsd.ers/1";
 pub const SCHEMA_CHAIN_HEADS: &str = "nrsd.chain_heads/1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Stream {
     Delivery,
@@ -22,6 +23,7 @@ pub enum Stream {
 
 /// 識別番号（表示の13文字と16進）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WorkIdRecord {
     pub display: String,
     pub hex: String,
@@ -42,6 +44,7 @@ impl WorkIdRecord {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OriginalVersion {
     pub sha256: String,
     pub path: String,
@@ -51,6 +54,7 @@ pub struct OriginalVersion {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Original {
     pub sha256: String,
     pub format: String,
@@ -66,6 +70,7 @@ pub struct Original {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NameFixRecord {
     pub from: String,
     pub to: String,
@@ -73,6 +78,7 @@ pub struct NameFixRecord {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Output {
     pub sha256: String,
     pub format: String,
@@ -93,6 +99,7 @@ pub struct Output {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Rights {
     pub scope_id: String,
     pub scope_version: u32,
@@ -104,6 +111,7 @@ pub struct Rights {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CoRights {
     pub handle: String,
     pub root_sha256: String,
@@ -111,12 +119,14 @@ pub struct CoRights {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SignerRecord {
     pub cert_serial: String,
     pub root_sha256: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum TsaState {
     Attached,
@@ -124,14 +134,19 @@ pub enum TsaState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TsResponseRecord {
     pub tsa_id: String,
     pub gen_time: String,
     /// `TimeStampResp` の DER（base64）。
     pub response_b64: String,
+    /// 照合に使った信頼の起点の証明書（DER）の SHA-256（第3章 4。古い行には無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_sha256: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TsaRecord {
     pub state: TsaState,
     #[serde(default)]
@@ -139,6 +154,7 @@ pub struct TsaRecord {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AppInfo {
     pub app_version: String,
     pub c2pa_version: String,
@@ -149,6 +165,7 @@ pub struct AppInfo {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IngredientRecord {
     pub title: String,
     pub relationship: String,
@@ -162,6 +179,7 @@ pub struct IngredientRecord {
 
 /// `kind: work` の行（`kind` は `WorkRow` の印が付ける）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WorkData {
     pub schema: String,
     pub id: WorkIdRecord,
@@ -190,6 +208,7 @@ pub struct WorkData {
 
 /// 表示の訂正（`kind: correction`。XMP の ResourceEvent の形）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Correction {
     pub action: String,
     pub when: String,
@@ -199,14 +218,18 @@ pub struct Correction {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Changed {
     pub field: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Unknown))]
     pub before: Value,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Unknown))]
     pub after: Value,
 }
 
 /// 元の投稿（`kind: published`）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Published {
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -279,12 +302,14 @@ impl WorkRow {
 }
 
 /// 作品の畳んだ姿（`work` の行に追記の行を当てたもの）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WorkView {
     pub data: WorkData,
     pub corrections: Vec<Correction>,
     pub published: Vec<Published>,
     /// 連鎖の中の場所（stream、seq）。
     pub stream: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
 }

@@ -10,6 +10,7 @@
 - 与外部的边界B-332（TSA。经core-net）。
 - 授权书撤销的确认（第2章 5.4“批量导出开始时”）由app-client在开始时以`Grants::is_revoked`进行1次，本区块不按照片确认。
 - `InsertContext`（插入）由本区块加上作品的识别编号后传给core-work。TSA的一览`tsa.json`由调用方从参考信息传入（本区块不依赖core-ref。把`TsaEntry`复制为`TsaCredential`）。权利记载的值（`RightsFields`）也由调用方以core-rights生成1次放入`ExportEnv`。
+- 出现在边界的类型（`Changed`・`Published`・`Query`・`Inspection`・`WorkView`及其嵌套）在feature `specta`之下derive `specta::Type`（整体实现设计书 第17稿 5。默认关闭，不进入发布物）。64位的字段映射为core-common的`Num64`，`serde_json::Value`的字段映射为`Unknown`，识别号・告知码映射为字符串。
 
 ## 类图
 ```mermaid
@@ -52,7 +53,7 @@ classDiagram
   }
   class Tsa {
     +TsaState state  %% Attached | Pending
-    +[TsResponse] responses
+    +[TsResponse] responses  %% 各项为tsa_id・gen_time・response_b64・root_sha256（验证所用根证书的SHA-256。第3章 4。旧行没有）
   }
   class Rights {
     +ScopeId scope_id
@@ -85,7 +86,7 @@ classDiagram
     Tampered  %% ⑤篡改的编号 → 不处理
   }
   class Exporter {
-    +export_one(env: ExportEnv, queue: ExportQueue, session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1的第1〜14段。失败带有段与事象
+    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1的第1〜14段。失败带有段与事象。session只读（完成的记录由调用方以core-work的mark_exported写入）。可按照片并行调用（ExportEnv・ExportQueue为Sync）
     +cleanup_after_crash(queue: ExportQueue) [Path]
   }
   class ExportEnv {
@@ -99,7 +100,7 @@ classDiagram
     +Fonts fonts
     +KeepFields keep
     +Option~Http~ http
-    +[TsaCredential] tsa_set  %% 调用方复制tsa.json的行（id・url・roots・order・auth）
+    +[TsaCredential] tsa_set  %% 调用方复制tsa.json的行（id・url・roots・order・auth・retired）
     +Option~RightsFields~ rights_fields  %% 调用方以core-rights生成1次
     +[Hash] known_roots  %% 授权书・共同权利文书的发行者的个人根证书
   }
@@ -138,7 +139,7 @@ classDiagram
   }
   class TsaStrategy {
     <<trait>>
-    +pick(tsa_set) [TsaCredential]
+    +pick(tsa_set) [TsaCredential]  %% 不选retired的行（验证的roots中保留。第3章 4）
   }
   class Rfc3161 {
     <<module>>
@@ -214,7 +215,7 @@ classDiagram
 |编号|操作（上图）|使用方|由来|
 |---|---|---|---|
 |B-160|`Inspector::inspect`|app-client・case|第3章 10.2、第2章 4.6|
-|B-161|`Exporter::export_one`|app-client|第3章 8.1、7.2|
+|B-161|`Exporter::export_one`（`session`只读。可按照片并行调用）|app-client|第3章 8.1、7.2|
 |B-162|`Timestamps::timestamp`、`verify_tsr`（`tsa_set`由调用方从参考信息传入）|case|第3章 4|
 |B-163|`Timestamps::attach_pending_timestamps(targets, tsa_set)`（作品数据的保留与案件状况追记的保留。对象由调用方从`Works`・core-case的`Cases`收集后传入）|app-client|第3章 4、第6章 3.2|
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|

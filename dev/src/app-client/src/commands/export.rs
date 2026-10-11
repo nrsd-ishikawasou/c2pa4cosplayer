@@ -696,15 +696,7 @@ fn run_export(app: &Arc<App>, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
         } else {
             None
         };
-        match Exporter::export_one(
-            &env,
-            &app.export_queue,
-            &mut s,
-            item,
-            &planned[i],
-            &scope,
-            enc,
-        ) {
+        match Exporter::export_one(&env, &app.export_queue, &s, item, &planned[i], &scope, enc) {
             Ok(data) => {
                 Exporting::mark_exported(
                     &mut s,

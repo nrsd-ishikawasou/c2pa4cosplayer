@@ -27,7 +27,7 @@ classDiagram
     +Terms terms
     +TrackingRules clearurls
     +RdapBootstrap rdap
-    +[TsaEntry] tsa
+    +[TsaEntry] tsa  %% id・url・roots・order・auth・retired（退役的行不删除，以标记保留。第3章 4、第8章 3.4）
     +[Relay] relays
     +Holidays holidays
     +Deadlines deadlines

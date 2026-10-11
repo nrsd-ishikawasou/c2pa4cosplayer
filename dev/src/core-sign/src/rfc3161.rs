@@ -175,6 +175,8 @@ pub struct TsInfo {
     pub tsa_cert_not_after: time::OffsetDateTime,
     /// `TimeStampToken`（ContentInfo）の DER。`sigTst2` と ERS に入れる物。
     pub token_der: Vec<u8>,
+    /// 照合に通った信頼の起点の証明書（DER）の SHA-256（16進。第3章 4）。
+    pub root_sha256: String,
 }
 
 pub struct Rfc3161;
@@ -298,7 +300,8 @@ impl Rfc3161 {
             .iter()
             .filter_map(|p| Certificate::from_pem(p.as_bytes()).ok())
             .collect();
-        verify_chain(signer_cert, &certs, &roots)?;
+        let root = verify_chain(signer_cert, &certs, &roots)?;
+        let root_sha256 = crate::sha256_hex(&root.to_der().map_err(|_| tsa(2))?);
         let not_after = x509_time(&signer_cert.tbs_certificate().validity().not_after)?;
         Ok(TsInfo {
             gen_time: gt(&tst.gen_time)?,
@@ -308,6 +311,7 @@ impl Rfc3161 {
             tsa_cert: signer_cert.to_der().map_err(|_| tsa(2))?,
             tsa_cert_not_after: not_after,
             token_der: token.to_der().map_err(|_| tsa(2))?,
+            root_sha256,
         })
     }
 
@@ -480,12 +484,12 @@ fn verify_signature(
     }
 }
 
-/// 署名者 → 中間（応答の中）→ `roots` のどれか。各段で発行者の鍵による署名を確かめる。
-fn verify_chain(
+/// 署名者 → 中間（応答の中）→ `roots` のどれか。各段で発行者の鍵による署名を確かめ、照合に通った根を返す。
+fn verify_chain<'a>(
     signer: &Certificate,
     pool: &[Certificate],
-    roots: &[Certificate],
-) -> Result<(), Event> {
+    roots: &'a [Certificate],
+) -> Result<&'a Certificate, Event> {
     let mut current = signer.clone();
     for _ in 0..6 {
         let issuer_name = current.tbs_certificate().issuer().clone();
@@ -494,7 +498,7 @@ fn verify_chain(
             .find(|r| r.tbs_certificate().subject() == &issuer_name)
         {
             verify_cert_signature(&current, root)?;
-            return Ok(());
+            return Ok(root);
         }
         let next = pool
             .iter()

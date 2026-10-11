@@ -167,6 +167,7 @@ impl FakeTsa {
             roots: vec![self.root_pem.clone()],
             order,
             auth: None,
+            retired: false,
         }
     }
 }

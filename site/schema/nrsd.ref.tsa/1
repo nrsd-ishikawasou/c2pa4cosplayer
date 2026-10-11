@@ -60,6 +60,10 @@
           "order": {
             "type": "integer",
             "minimum": 0
+          },
+          "retired": {
+            "type": "boolean",
+            "description": "退役した行。新しい要求には使わず、過去の時刻証明の検証にだけ使う（第3章 4。2026-10-11）"
           }
         }
       }

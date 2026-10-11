@@ -462,6 +462,9 @@ pub struct TsRecord {
     pub gen_time: String,
     /// `TimeStampResp` の DER（base64）。
     pub response_b64: String,
+    /// 照合に使った信頼の起点の証明書（DER）の SHA-256（第3章 4。古い行には無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_sha256: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

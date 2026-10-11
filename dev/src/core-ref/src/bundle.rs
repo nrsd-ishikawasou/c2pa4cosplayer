@@ -180,6 +180,9 @@ pub struct TsaEntry {
     pub kind: String,
     pub auth: String,
     pub order: u32,
+    /// 退役した行（第3章 4。2026-10-11）。新しい要求には使わず、過去の時刻証明の検証にだけ使う。
+    #[serde(default)]
+    pub retired: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

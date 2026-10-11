@@ -10,6 +10,7 @@
 - 外部との境界 B-332（TSA。core-net 経由）。
 - 承認書の取り消しの確かめ（第2章 5.4「一括の書き出しの開始の時」）は app-client が `Grants::is_revoked` で開始の時に1回行い、本ブロックは写真ごとには確かめない。
 - `InsertContext`（差し込み）は本ブロックが作品の識別番号を足して core-work に渡す。TSA の一覧 `tsa.json` は呼ぶ側が参照情報から渡す（本ブロックは core-ref に依存しない。`TsaEntry` を `TsaCredential` に写す）。権利の記載の値（`RightsFields`）も呼ぶ側が core-rights で1回作って `ExportEnv` に入れる。
+- 境界に出る型（`Changed`・`Published`・`Query`・`Inspection`・`WorkView` とその入れ子）は feature `specta` の下で `specta::Type` を derive する（全体実装設計書 第17稿 5。既定は切り、配布物に入らない）。64ビットの欄は core-common の `Num64`、`serde_json::Value` の欄は `Unknown`、識別番号・告知コードは文字に写す。
 
 ## クラス図
 ```mermaid
@@ -52,7 +53,7 @@ classDiagram
   }
   class Tsa {
     +TsaState state  %% Attached | Pending
-    +[TsResponse] responses
+    +[TsResponse] responses  %% 各項目は tsa_id・gen_time・response_b64・root_sha256（照合に使った根の証明書の SHA-256。第3章 4。古い行には無い）
   }
   class Rights {
     +ScopeId scope_id
@@ -85,7 +86,7 @@ classDiagram
     Tampered  %% ⑤改ざんの番号 → 処理しない
   }
   class Exporter {
-    +export_one(env: ExportEnv, queue: ExportQueue, session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1 の段1〜14。失敗は段と事象
+    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1 の段1〜14。失敗は段と事象。session は読むだけ（済みの記録は呼ぶ側が core-work の mark_exported で書く）。写真ごとに並行して呼べる（ExportEnv・ExportQueue は Sync）
     +cleanup_after_crash(queue: ExportQueue) [Path]
   }
   class ExportEnv {
@@ -99,7 +100,7 @@ classDiagram
     +Fonts fonts
     +KeepFields keep
     +Option~Http~ http
-    +[TsaCredential] tsa_set  %% tsa.json の行を呼ぶ側が写す（id・url・roots・order・auth）
+    +[TsaCredential] tsa_set  %% tsa.json の行を呼ぶ側が写す（id・url・roots・order・auth・retired）
     +Option~RightsFields~ rights_fields  %% core-rights で呼ぶ側が1回作る
     +[Hash] known_roots  %% 承認書・共同の権利の書面の発行者の個人のルート
   }
@@ -138,7 +139,7 @@ classDiagram
   }
   class TsaStrategy {
     <<trait>>
-    +pick(tsa_set) [TsaCredential]
+    +pick(tsa_set) [TsaCredential]  %% retired の行は選ばない（検証の roots には残す。第3章 4）
   }
   class Rfc3161 {
     <<module>>
@@ -214,7 +215,7 @@ classDiagram
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
 |B-160|`Inspector::inspect`|app-client・case|第3章 10.2、第2章 4.6|
-|B-161|`Exporter::export_one`|app-client|第3章 8.1、7.2|
+|B-161|`Exporter::export_one`（`session` は読むだけ。写真ごとに並行して呼べる）|app-client|第3章 8.1、7.2|
 |B-162|`Timestamps::timestamp`、`verify_tsr`（`tsa_set` は呼ぶ側が参照情報から）|case|第3章 4|
 |B-163|`Timestamps::attach_pending_timestamps(targets, tsa_set)`（作品データの保留と、事件の状況の追記の保留。対象は呼ぶ側が `Works`・core-case の `Cases` から集めて渡す）|app-client|第3章 4、第6章 3.2|
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|

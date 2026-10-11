@@ -4,6 +4,7 @@
 
 //! B-160・B-166：既存の C2PA署名の検証と分類、読み戻しの検証（第3章 2、10.2、8.1 段13。段1設計 9・16）。
 
+use serde::Serialize;
 use std::path::Path;
 
 use c2pa::Reader;
@@ -22,7 +23,8 @@ use crate::manifest::context;
 use crate::model::WorkData;
 use crate::sig;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum ExistingSignature {
     None,
     /// ①今か過去の個人のルート。
@@ -37,17 +39,22 @@ pub enum ExistingSignature {
     Tampered,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SignerInfo {
     pub handle: String,
     pub accounts: Vec<String>,
+    /// 境界には出さない（画面は handle・accounts・serial・time・root_sha256 を見る。第2章 4.4）。
+    #[serde(skip)]
+    #[cfg_attr(feature = "specta", specta(skip))]
     pub cert_chain_der: Vec<Vec<u8>>,
     pub serial: String,
     pub time: Option<String>,
     pub root_sha256: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IngredientInfo {
     pub title: String,
     pub relationship: String,
@@ -56,7 +63,8 @@ pub struct IngredientInfo {
     pub signer_root_sha256: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Inspection {
     pub existing: ExistingSignature,
     /// （番号、通ったか）。

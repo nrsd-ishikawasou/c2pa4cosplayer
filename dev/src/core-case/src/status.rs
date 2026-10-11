@@ -47,6 +47,7 @@ impl<'a> Status<'a> {
                 tsa_id: r.tsa_id.clone(),
                 gen_time: rfc3339(r.info.gen_time),
                 response_b64: base64::engine::general_purpose::STANDARD.encode(&r.response_der),
+                root_sha256: Some(r.root_sha256.clone()),
             })
             .collect();
         st.memo = memo;

@@ -102,7 +102,7 @@ impl Exporter {
     pub fn export_one(
         env: &ExportEnv,
         queue: &ExportQueue,
-        session: &mut Session,
+        session: &Session,
         item: &ExportItem,
         planned: &PlannedName,
         scope: &PermittedScope,
@@ -486,6 +486,7 @@ impl Exporter {
                         gen_time: rfc3339(r.info.gen_time),
                         response_b64: base64::engine::general_purpose::STANDARD
                             .encode(&r.response_der),
+                        root_sha256: Some(r.root_sha256.clone()),
                     })
                     .collect(),
             },
@@ -542,13 +543,7 @@ impl Exporter {
         queue
             .remove_temp(&planned.temp_path)
             .map_err(|e| fail(Stage::Finalize, e))?;
-        Exporting::mark_exported(
-            session,
-            item.photo,
-            &preset_id,
-            item.work_id,
-            &data.output.sha256,
-        );
+        // 段15（撮影の記録への書き込み）は呼ぶ側（app-client）が `Exporting::mark_exported` で行う（段1設計 20。本関数は撮影を読むだけ）。
         Ok(data)
     }
 

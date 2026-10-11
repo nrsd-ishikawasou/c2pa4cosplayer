@@ -502,6 +502,10 @@ fn fake_tsa_timestamp_and_sigtst2() {
     assert_eq!(resps.len(), 1);
     assert_eq!(resps[0].tsa_id, "test1");
     assert_eq!(resps[0].info.policy, "1.2.3.4.1");
+    // 段1設計 19：照合に使った根の DER の SHA-256。
+    let root_der = crate::inspector::pem_chain_to_der(&tsa.root_pem).remove(0);
+    assert_eq!(resps[0].root_sha256, crate::sha256_hex(&root_der));
+    assert_eq!(resps[0].info.root_sha256, resps[0].root_sha256);
     assert!((resps[0].info.gen_time - crate::now()).abs() < time::Duration::minutes(5));
     Timestamps::verify_tsr(
         &resps[0].response_der,
@@ -522,11 +526,26 @@ fn fake_tsa_timestamp_and_sigtst2() {
         roots: vec![],
         order: 1,
         auth: None,
+        retired: false,
     };
     let e = Timestamps::timestamp(&http, b"hello", std::slice::from_ref(&dead))
         .err()
         .unwrap();
     assert_eq!((e.category, e.number), (Category::TSA, 1));
+    // 段1設計 18：退役した行は選ばれない（生きた TSA が退役だけなら TSA-001）。
+    let mut retired = tsa.credential(1);
+    retired.retired = true;
+    let e = Timestamps::timestamp(&http, b"hello", std::slice::from_ref(&retired))
+        .err()
+        .unwrap();
+    assert_eq!((e.category, e.number), (Category::TSA, 1));
+    // 退役した行の根でも検証は通る（根は全部で照合する）。
+    Timestamps::verify_tsr(
+        &resps[0].response_der,
+        b"hello",
+        std::slice::from_ref(&retired.roots[0]),
+    )
+    .unwrap();
     // 署名の sigTst2 に入る。
     let root = tempdir();
     let id = identity_in(&root, "あや", Role::Photographer);
@@ -996,8 +1015,22 @@ fn export_one_end_to_end_sns_and_delivery() {
         } else {
             None
         };
-        let data = Exporter::export_one(&env, &queue, &mut session, item, &planned[i], &scope, enc)
+        let data = Exporter::export_one(&env, &queue, &session, item, &planned[i], &scope, enc)
             .unwrap_or_else(|e| panic!("{:?} {:?}", e.stage, e.event));
+        // 段1設計 20：`export_one` は撮影を読むだけ。済みの記録は呼ぶ側が書く（app-client と同じ並び）。
+        let photo = session
+            .photos
+            .iter()
+            .find(|p| p.index == item.photo)
+            .unwrap();
+        assert!(!photo.exported(&item.preset));
+        core_work::Exporting::mark_exported(
+            &mut session,
+            item.photo,
+            &item.preset,
+            item.work_id,
+            &data.output.sha256,
+        );
         results.push(data);
     }
     // 出力の名前と中身。
@@ -1098,7 +1131,7 @@ fn export_one_end_to_end_sns_and_delivery() {
     .unwrap();
     let foreign = photos_dir.join("foreign.jpg");
     std::fs::write(&foreign, out).unwrap();
-    let mut s2 = sessions
+    let s2 = sessions
         .create(
             "作業2",
             &[foreign],
@@ -1111,16 +1144,46 @@ fn export_one_end_to_end_sns_and_delivery() {
     let items2 = core_work::Exporting::export_plan(&s2, &|_| false);
     let planned2 =
         Naming::plan_names(&out_root, &s2, &items2, "20261003", &OsNameSanitizer).unwrap();
-    let e = Exporter::export_one(
-        &env,
-        &queue,
-        &mut s2,
-        &items2[0],
-        &planned2[0],
-        &scope,
-        None,
-    )
-    .err()
-    .unwrap();
+    let e = Exporter::export_one(&env, &queue, &s2, &items2[0], &planned2[0], &scope, None)
+        .err()
+        .unwrap();
     assert_eq!((e.event.category, e.event.number), (Category::SIG, 4));
+}
+
+/// 段1設計 20：`ExportEnv`・`ExportQueue`・`Session` が写真ごとの並列（`std::thread::scope`）で共有できる（`Sync`）。
+#[test]
+fn export_env_is_sync_for_parallel_export() {
+    fn assert_sync<T: Sync>() {}
+    assert_sync::<crate::exporter::ExportEnv>();
+    assert_sync::<crate::ExportQueue>();
+    assert_sync::<core_work::Session>();
+}
+
+/// 段1設計 21・計画 4.2：境界に出る型が specta で TypeScript に写り、64ビットの欄は `number`、`Value` は `unknown`、識別番号は `string`。
+#[cfg(feature = "specta")]
+#[test]
+fn boundary_types_export_to_typescript() {
+    let mut types = specta::Types::default();
+    let _ = <crate::model::WorkView as specta::Type>::definition(&mut types);
+    let _ = <crate::model::Changed as specta::Type>::definition(&mut types);
+    let _ = <crate::model::Published as specta::Type>::definition(&mut types);
+    let _ = <crate::works::Query as specta::Type>::definition(&mut types);
+    let _ = <crate::inspector::Inspection as specta::Type>::definition(&mut types);
+    let ts = specta_typescript::Typescript::default()
+        .export(&types, specta_serde::PhasesFormat)
+        .unwrap();
+    assert!(ts.contains("export type WorkView"), "{ts}");
+    assert!(ts.contains("seq: number"), "{ts}");
+    // `skip_serializing_if` の欄を持つ記録の型は PhasesFormat で相ごとに割れる（統一の Format は拒む。2026-10-11 に確かめた）。
+    assert!(
+        ts.contains("export type Published = Published_Serialize | Published_Deserialize"),
+        "{ts}"
+    );
+    assert!(ts.contains("before: unknown"), "{ts}");
+    assert!(ts.contains("watermark_id: string | null"), "{ts}");
+    assert!(ts.contains("expected_notice_code: string | null"), "{ts}");
+    assert!(!ts.contains("cert_chain_der"), "{ts}");
+    assert!(ts.contains("existing: ExistingSignature"), "{ts}");
+    assert!(ts.contains("\"OwnRoot\""), "{ts}");
+    assert!(ts.contains("root_sha256: string | null"), "{ts}");
 }

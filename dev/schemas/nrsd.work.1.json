@@ -281,6 +281,11 @@
                   },
                   "response_b64": {
                     "type": "string"
+                  },
+                  "root_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$",
+                    "description": "照合に使った信頼の起点の証明書（DER）の SHA-256（第3章 4。2026-10-11。古い行には無い）"
                   }
                 }
               }
@@ -502,6 +507,11 @@
                   },
                   "response_b64": {
                     "type": "string"
+                  },
+                  "root_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$",
+                    "description": "照合に使った信頼の起点の証明書（DER）の SHA-256（第3章 4。2026-10-11。古い行には無い）"
                   }
                 }
               }

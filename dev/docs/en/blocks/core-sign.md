@@ -10,6 +10,7 @@
 - Boundary with the outside B-332 (TSA; via core-net).
 - Checking revocation of authorizations (Chapter 2, 5.4 “at the start of a batch export”) is done once at the start by app-client with `Grants::is_revoked`; this block does not check per photo.
 - `InsertContext` (insertions): this block adds the work's identification number and passes it to core-work. The TSA list `tsa.json` is passed by the caller from the reference information (this block does not depend on core-ref; the caller copies each `TsaEntry` into a `TsaCredential`). The rights statement values (`RightsFields`) are also made once by the caller with core-rights and put into `ExportEnv`.
+- The types that cross the boundary (`Changed`, `Published`, `Query`, `Inspection`, `WorkView` and what they nest) derive `specta::Type` under the feature `specta` (Overall Implementation Design, 17th draft, 5; off by default, not in the distributables). 64-bit fields map to `Num64` of core-common, `serde_json::Value` fields to `Unknown`, and identification numbers and notice codes to strings.
 
 ## Class diagram
 ```mermaid
@@ -52,7 +53,7 @@ classDiagram
   }
   class Tsa {
     +TsaState state  %% Attached | Pending
-    +[TsResponse] responses
+    +[TsResponse] responses  %% each item: tsa_id, gen_time, response_b64, root_sha256 (SHA-256 of the root certificate used for the match; Chapter 3, 4; absent in old rows)
   }
   class Rights {
     +ScopeId scope_id
@@ -85,7 +86,7 @@ classDiagram
     Tampered  %% 5: a tampering code, then not processed
   }
   class Exporter {
-    +export_one(env: ExportEnv, queue: ExportQueue, session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% steps 1 to 14 of 8.1; a failure carries the step and the event
+    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% steps 1 to 14 of 8.1; a failure carries the step and the event; session is read only (the caller records completion with mark_exported of core-work); may be called in parallel per photo (ExportEnv and ExportQueue are Sync)
     +cleanup_after_crash(queue: ExportQueue) [Path]
   }
   class ExportEnv {
@@ -99,7 +100,7 @@ classDiagram
     +Fonts fonts
     +KeepFields keep
     +Option~Http~ http
-    +[TsaCredential] tsa_set  %% the caller copies the rows of tsa.json (id, url, roots, order, auth)
+    +[TsaCredential] tsa_set  %% the caller copies the rows of tsa.json (id, url, roots, order, auth, retired)
     +Option~RightsFields~ rights_fields  %% made once by the caller with core-rights
     +[Hash] known_roots  %% personal roots of the issuers of authorizations and co-rights documents
   }
@@ -138,7 +139,7 @@ classDiagram
   }
   class TsaStrategy {
     <<trait>>
-    +pick(tsa_set) [TsaCredential]
+    +pick(tsa_set) [TsaCredential]  %% retired rows are not chosen (they stay in roots for verification; Chapter 3, 4)
   }
   class Rfc3161 {
     <<module>>
@@ -214,7 +215,7 @@ classDiagram
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
 |B-160|`Inspector::inspect`|app-client, case|Chapter 3, 10.2; Chapter 2, 4.6|
-|B-161|`Exporter::export_one`|app-client|Chapter 3, 8.1 and 7.2|
+|B-161|`Exporter::export_one` (`session` is read only; may be called in parallel per photo)|app-client|Chapter 3, 8.1 and 7.2|
 |B-162|`Timestamps::timestamp`, `verify_tsr` (the caller passes `tsa_set` from the reference information)|case|Chapter 3, 4|
 |B-163|`Timestamps::attach_pending_timestamps(targets, tsa_set)` (pending ones of work data and of case status appends. The caller gathers the targets from `Works` and core-case's `Cases` and passes them)|app-client|Chapter 3, 4; Chapter 6, 3.2|
 |B-164|`Timestamps::timestamp_chain_head`, `ers_update`|app-client|Chapter 3, 4|

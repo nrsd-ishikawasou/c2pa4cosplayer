@@ -10,6 +10,7 @@ use std::sync::Arc;
 use core_common::error::Event;
 use core_store::chain::Chain;
 use core_store::work_index::{IndexEntry, Location, WorkIndex};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::*;
@@ -30,7 +31,8 @@ pub struct OriginalIssue {
     pub recorded_path: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Query {
     pub work_id: Option<String>,
     pub original_sha256: Option<String>,
@@ -272,6 +274,7 @@ impl Works {
                 tsa_id: r.tsa_id.clone(),
                 gen_time: rfc3339(r.info.gen_time),
                 response_b64: base64::engine::general_purpose::STANDARD.encode(&r.response_der),
+                root_sha256: Some(r.root_sha256.clone()),
             });
         }
         self.append_to(

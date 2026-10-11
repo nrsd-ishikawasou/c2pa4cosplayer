@@ -121,7 +121,7 @@ fn fixture_files(extra_note: &str) -> Vec<(String, Vec<u8>)> {
     let min = serde_json::json!({"schema":"nrsd.ref.minimum_version/1","app":"0.1.0","reason":{"ja":"初版","zh":"初版","en":"first"},"date":"2026-10-03"});
     let terms = serde_json::json!({"schema":"nrsd.ref.terms/1","version":"1","effective_date":"2026-10-03"});
     let notices = serde_json::json!({"schema":"nrsd.ref.notices/1","rows":[{"id":"n1","date":"2026-10-03","kind":"info","title":{"ja":"題","zh":"题","en":"t"},"body":{"ja":extra_note,"zh":extra_note,"en":extra_note},"expires":null}]});
-    let tsa = serde_json::json!({"schema":"nrsd.ref.tsa/1","rows":[{"id":"freetsa","name":"FreeTSA","url":"https://freetsa.org/tsr","roots":["-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"],"kind":"free","auth":"none","order":2},{"id":"digicert","name":"DigiCert","url":"http://timestamp.digicert.com","roots":[],"kind":"free","auth":"none","order":1}]});
+    let tsa = serde_json::json!({"schema":"nrsd.ref.tsa/1","rows":[{"id":"freetsa","name":"FreeTSA","url":"https://freetsa.org/tsr","roots":["-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"],"kind":"free","auth":"none","order":2,"retired":true},{"id":"digicert","name":"DigiCert","url":"http://timestamp.digicert.com","roots":[],"kind":"free","auth":"none","order":1}]});
     let relays = serde_json::json!({"schema":"nrsd.ref.relays/1","rows":[{"url":"https://relay.example/","region":"ap","operator":"n0"}]});
     let deadlines = serde_json::json!({"schema":"nrsd.ref.deadlines/1","rows":[{"id":"jp7","country":"JP","venue_kind":"large_platform","trigger":"filed","days":7,"unit":"calendar","basis":"情報流通プラットフォーム対処法 第25条","text":{"ja":"7日","zh":"7天","en":"7 days"}}]});
     let laws = serde_json::json!({"schema":"nrsd.ref.laws/1","rows":[{"country":"JP","area":"copyright","L":"L-32","summary":{"ja":"要旨","zh":"要旨","en":"summary"},"note":null,"url":"https://www.npa.go.jp/bureau/cyber/soudan.html","official":true,"checked_at":"2026-10-03"}]});
@@ -536,6 +536,10 @@ fn refresh_updates_from_network_then_up_to_date() {
     assert_eq!(b.platforms().len(), 1);
     assert_eq!(b.platform_rules()[0].hosts.len(), 2);
     assert_eq!(b.tsa()[0].id, "digicert", "order で並ぶ");
+    // 第3章 4・第8章 3.4：`retired` は任意の欄（無ければ偽）。退役した行も消えずに残る。
+    assert!(!b.tsa()[0].retired);
+    assert_eq!(b.tsa()[1].id, "freetsa");
+    assert!(b.tsa()[1].retired);
     assert_eq!(b.holidays()["JP"].len(), 2);
     assert_eq!(b.minimum_version().unwrap().app, "0.1.0");
     assert_eq!(b.terms().unwrap().version, "1");

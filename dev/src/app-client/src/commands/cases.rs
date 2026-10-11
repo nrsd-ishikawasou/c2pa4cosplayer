@@ -57,6 +57,7 @@ pub fn tsa_set(app: &App, include_paid: bool) -> Vec<TsaCredential> {
             roots: t.roots,
             order: t.order,
             auth,
+            retired: t.retired,
         });
     }
     out

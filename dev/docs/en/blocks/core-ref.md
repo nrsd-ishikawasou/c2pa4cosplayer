@@ -27,7 +27,7 @@ classDiagram
     +Terms terms
     +TrackingRules clearurls
     +RdapBootstrap rdap
-    +[TsaEntry] tsa
+    +[TsaEntry] tsa  %% id, url, roots, order, auth, retired (a retired row is kept with the flag, not deleted; Chapter 3, 4 and Chapter 8, 3.4)
     +[Relay] relays
     +Holidays holidays
     +Deadlines deadlines

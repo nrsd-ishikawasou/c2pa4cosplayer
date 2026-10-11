@@ -30,6 +30,8 @@ pub struct TsaCredential {
     pub roots: Vec<String>,
     pub order: u32,
     pub auth: Option<(String, String)>,
+    /// 退役（第3章 4。2026-10-11）：新しい要求には使わず、`roots` は検証にだけ使う。
+    pub retired: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -38,6 +40,8 @@ pub struct TsResponse {
     /// `TimeStampResp` の DER。
     pub response_der: Vec<u8>,
     pub info: TsInfo,
+    /// 照合に使った信頼の起点の証明書（DER）の SHA-256（16進。第3章 4。2026-10-11）。
+    pub root_sha256: String,
 }
 
 /// 保留の対象（作品データ、または事件の状況の追記。呼ぶ側が集める）。
@@ -133,6 +137,7 @@ impl Timestamps {
         tsa_set: &[TsaCredential],
     ) -> Result<Vec<TsResponse>, Event> {
         let mut set: Vec<&TsaCredential> = tsa_set.iter().collect();
+        set.retain(|c| !c.retired);
         set.sort_by_key(|c| c.order);
         let set: Vec<&TsaCredential> = set.into_iter().take(PARALLEL).collect();
         if set.is_empty() {
@@ -157,6 +162,7 @@ impl Timestamps {
                                 TsResponse {
                                     tsa_id: cred.id.clone(),
                                     response_der: bytes,
+                                    root_sha256: info.root_sha256.clone(),
                                     info,
                                 },
                             )),

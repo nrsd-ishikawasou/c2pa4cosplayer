@@ -264,6 +264,7 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
                 tsa_id: "t".into(),
                 gen_time: "2026-09-01T00:00:00Z".into(),
                 response_b64: String::new(),
+                root_sha256: None,
             }],
         },
         app: AppInfo {
