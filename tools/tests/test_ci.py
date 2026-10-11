@@ -39,9 +39,43 @@ def steps_of(job):
 
 
 class Workflows(unittest.TestCase):
-    def test_the_five_workflows_exist_and_parse(self):
+    def test_the_six_workflows_exist_and_parse(self):
         names = set(workflows())
-        self.assertEqual(names, {"ci.yml", "release.yml", "pages.yml", "scorecard.yml", "codeql.yml"})
+        self.assertEqual(names, {"ci.yml", "release.yml", "pages.yml", "scorecard.yml", "codeql.yml", "preview.yml"})
+
+    def test_ci_has_the_test_levels_jobs(self):
+        # 第11章 8.1「試験の段」：L2 shell、L4 e2e（Linux の容器と Windows）、L5 dist、T-L5-06 pixels
+        ci = workflows()["ci.yml"]
+        jobs = ci["jobs"]
+        for j in ("shell", "e2e", "dist", "pixels", "pixels-compare"):
+            self.assertIn(j, jobs)
+        self.assertEqual(jobs["shell"]["container"], "ubuntu:22.04")
+        names = [m["name"] for m in jobs["e2e"]["strategy"]["matrix"]["include"]]
+        self.assertEqual(names, ["linux", "windows"])
+        e2e_runs = "\n".join(str(st.get("run", "")) for st in jobs["e2e"]["steps"])
+        self.assertIn("tauri-driver --version 2.0.6", e2e_runs)
+        self.assertIn("xvfb-run", e2e_runs)
+        self.assertIn("dev-bundle", e2e_runs)
+        dist_runs = "\n".join(str(st.get("run", "")) for st in jobs["dist"]["steps"])
+        self.assertIn("tauri.unsigned.conf.json", dist_runs)
+        self.assertIn("C2PA4COSPLAYER_DIST", dist_runs)
+        self.assertIn("APPIMAGE_EXTRACT_AND_RUN=1", dist_runs)
+        self.assertIn("known_red.py dist-test.log dist-e2e.log", dist_runs)
+        self.assertEqual(sorted(jobs["pixels"]["strategy"]["matrix"]["os"]), ["macos-latest", "ubuntu-latest", "windows-latest"])
+        self.assertIn("pixel_diff.py --max 1", "\n".join(str(st.get("run", "")) for st in jobs["pixels-compare"]["steps"]))
+        for j in ("shell", "e2e", "dist", "pixels-compare"):
+            self.assertIn(j, jobs["check"]["needs"])
+
+    def test_preview_builds_three_os_with_the_preview_overlay(self):
+        pv = workflows()["preview.yml"]
+        self.assertIn("version", pv[True]["workflow_dispatch"]["inputs"])
+        build = pv["jobs"]["build"]
+        self.assertEqual(build["environment"], "release")
+        self.assertEqual([m["name"] for m in build["strategy"]["matrix"]["include"]], ["windows", "macos", "linux"])
+        runs = "\n".join(str(st.get("run", "")) for st in build["steps"])
+        self.assertIn("--config tauri.preview.conf.json", runs)
+        self.assertIn("inputs.version", runs)
+        self.assertNotIn("attest", str(build.get("permissions", {})))
 
     def test_every_action_is_pinned_to_a_full_commit_with_a_version_note(self):
         """第11章 8.1「Actions の固定」：版の名前ではなくコミットの番号（完全な長さ）。横に版の注記。"""
@@ -86,8 +120,8 @@ class Workflows(unittest.TestCase):
         jobs = ci["jobs"]
         self.assertIn("check", jobs, "ruleset の required status check の名前（tools/github_settings.sh）")
         needs = set(jobs["check"]["needs"])
-        others = {j for j in jobs if j not in ("check", "reproducible")}
-        self.assertEqual(needs, others, "check は他の全部の job（reproducible は compare 経由）を待つ")
+        others = {j for j in jobs if j not in ("check", "reproducible", "pixels")}
+        self.assertEqual(needs, others, "check は他の全部の job（reproducible・pixels は compare 経由）を待つ")
         self.assertEqual(jobs["check"].get("if"), "always()")
         # 第11章 8.1 の表の段
         for j in ("fmt", "lint", "deps", "test", "site", "i18n", "pdf", "build", "reproducible"):
@@ -208,12 +242,44 @@ class I18nTools(unittest.TestCase):
         log = "     Running unittests src/lib.rs (target/debug/deps/repo_check-1234abcd)\ntest tests::x ... FAILED\ntest tests::y ... ok\n"
         self.assertEqual(kr.failures(log), {"repo-check::tests::x"})
         for line in kr.known():
-            self.assertRegex(line, r"^[a-z-]+::[a-z_:]+$", line)
+            self.assertRegex(line, r"^([a-z-]+::[a-z_:]+|unittest::[\w.]+|e2e::[\w.-]+\.e2e\.ts|vitest::\S+ > .+)$", line)
+
+    def test_known_red_parses_unittest_wdio_and_vitest_records(self):
+        # 第11章 8.1「設計どおりの赤」：3種の記録を1つの読み手で
+        kr = load("known_red")
+        log = (
+            "test_t_l5_05_signatures_present (tools.tests.test_dist.RealArtifacts.test_t_l5_05_signatures_present) ... FAIL\n"
+            "test_ok (tools.tests.test_dist.RealArtifacts.test_ok) ... ok\n"
+            "test_e (tools.tests.test_x.T.test_e) ... ERROR\n"
+            "[0-2] FAILED in undefined - file:///home/x/ui/e2e/specs/03_export.e2e.ts\n"
+            "[0-3] PASSED in undefined - file:///home/x/ui/e2e/specs/04_register.e2e.ts\n"
+            "\x1b[31m FAIL \x1b[39m tests/axe.test.ts > axe-core on every screen (jsdom) > G21 has no axe violations\n"
+        )
+        self.assertEqual(
+            kr.failures(log),
+            {
+                "unittest::tools.tests.test_dist.RealArtifacts.test_t_l5_05_signatures_present",
+                "unittest::tools.tests.test_x.T.test_e",
+                "e2e::03_export.e2e.ts",
+                "vitest::tests/axe.test.ts > axe-core on every screen (jsdom) > G21 has no axe violations",
+            },
+        )
 
     def test_known_red_lists_existing_tests_only(self):
         kr = load("known_red")
         for entry in kr.known():
             crate, test = entry.split("::", 1)
+            if crate == "unittest":
+                mod, _cls, fn = test.rsplit(".", 2)
+                src = ROOT / (mod.replace(".", "/") + ".py")
+                self.assertTrue(src.is_file() and f"def {fn}(" in src.read_text(encoding="utf-8"), f"{entry} は実在しない")
+                continue
+            if crate == "e2e":
+                self.assertTrue((ROOT / "ui/e2e/specs" / test).is_file(), f"{entry} は実在しない")
+                continue
+            if crate == "vitest":
+                self.assertTrue((ROOT / "ui" / test.split(" > ", 1)[0]).is_file(), f"{entry} は実在しない")
+                continue
             fn = test.rsplit("::", 1)[-1]
             src_dir = ROOT / "dev" / "src" / crate if crate != "refbuild" else ROOT / "tools" / "refbuild"
             found = any(f"fn {fn}(" in p.read_text(encoding="utf-8") for p in src_dir.rglob("*.rs"))

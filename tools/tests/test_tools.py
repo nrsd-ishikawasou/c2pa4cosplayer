@@ -179,3 +179,29 @@ class Runbooks(unittest.TestCase):
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
+
+
+class PixelDiff(unittest.TestCase):
+    """T-L5-06 の道具（tools/pixel_diff.py）。Pillow は CI の test の job が入れる。"""
+
+    def setUp(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow が無い")
+
+    def test_max_diff_and_limit(self):
+        from PIL import Image
+
+        pd = load("pixel_diff")
+        a = Image.new("RGB", (4, 3), (10, 20, 30))
+        b = Image.new("RGB", (4, 3), (10, 20, 30))
+        b.putpixel((1, 1), (12, 20, 30))
+        self.assertEqual(pd.max_diff(a, b), 2)
+        self.assertIsNone(pd.max_diff(a, Image.new("RGB", (3, 3))))
+        with tempfile.TemporaryDirectory() as d:
+            pa, pb = f"{d}/a.png", f"{d}/b.png"
+            a.save(pa)
+            b.save(pb)
+            self.assertEqual(pd.main(["--max", "2", pa, pb]), 0)
+            self.assertEqual(pd.main(["--max", "1", pa, pb]), 1)

@@ -95,7 +95,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
-      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml
+      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow
       - run: tools/fetch_onnxruntime.sh
       - run: npm --prefix ui ci && npm --prefix extension ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。
@@ -197,6 +197,16 @@ jobs:
       - run: npm --prefix ui ci
       - run: tools/fetch_onnxruntime.sh
         shell: bash
+      # ライセンスの一覧（DD-11-9）は resources に入るのでビルドの前に作る（release.yml と同じ段）
+      - name: assets/licenses.txt
+        shell: bash
+        run: |
+          cargo install cargo-about --locked
+          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+      # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
+      - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
+        shell: bash
       # 配布物は作らない（--no-bundle）。配布物はリリースの時だけ（release.yml）
       - run: cargo tauri build --no-bundle
         env:
@@ -254,10 +264,238 @@ jobs:
           cat sha256-1.txt sha256-2.txt
           cmp <(cut -d' ' -f1 sha256-1.txt) <(cut -d' ' -f1 sha256-2.txt) && echo reproducible
 
+  # ---- 殻（app-tauri）の試験（L2。第11章 7.1：webkit2gtk を持つ容器。WP-0 (d) の MockRuntime の窓）
+  shell:
+    name: shell
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: Tauri の前提（Ubuntu 22.04）
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip \
+            webkit2gtk-driver xvfb dpkg-dev
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: |
+            dev/src
+            dev/src/app-tauri
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: npm --prefix ui ci && npm --prefix ui run build
+      - run: tools/fetch_onnxruntime.sh
+        shell: bash
+      # ライセンスの一覧（DD-11-9）は resources に入るのでビルドの前に作る（release.yml と同じ段）
+      - name: assets/licenses.txt
+        shell: bash
+        run: |
+          cargo install cargo-about --locked
+          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+      # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
+      - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
+        shell: bash
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: cargo test --manifest-path dev/src/app-tauri/Cargo.toml --no-fail-fast 2>&1 | tee shell-test.log
+        shell: bash
+      - run: python3 tools/known_red.py shell-test.log
+
+  # ---- 端から端（L4。第10章 2.4 の4つの流れ。第11章 7.1・8.1）
+  e2e:
+    name: e2e (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+          - name: windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.name == 'linux' && 'ubuntu:22.04' || null }}
+    steps:
+      - name: Tauri の前提（Ubuntu 22.04）
+        if: matrix.name == 'linux'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip \
+            webkit2gtk-driver xvfb x11-utils xdotool
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: |
+            dev/src
+            dev/src/app-tauri
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        shell: bash
+      - run: npm --prefix ui ci && npm --prefix ui run build
+        shell: bash
+      - run: tools/fetch_onnxruntime.sh
+        shell: bash
+      # ライセンスの一覧（DD-11-9）は resources に入るのでビルドの前に作る（release.yml と同じ段）
+      - name: assets/licenses.txt
+        shell: bash
+        run: |
+          cargo install cargo-about --locked
+          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+      # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
+      - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
+        shell: bash
+      # WebDriver（第11章 4.1）：tauri-driver 2.0.6（external）。Windows の Edge WebDriver は @wdio/tauri-service が取る
+      - run: cargo install tauri-driver --version 2.0.6 --locked
+        shell: bash
+      - run: cargo build --release --manifest-path dev/src/app-tauri/Cargo.toml
+        shell: bash
+      - if: matrix.name == 'linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e 2>&1 | tee e2e.log
+        shell: bash
+      - if: matrix.name == 'windows'
+        run: npm --prefix ui run e2e 2>&1 | tee e2e.log
+        shell: bash
+      - run: python3 tools/known_red.py e2e.log
+        shell: bash
+      - if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: e2e-${{ matrix.name }}-screens
+          path: ui/e2e/out/
+          if-no-files-found: ignore
+
+  # ---- 配布物（L5。第17稿 7.3）：署名無しの AppImage を組み、実物を読む試験と AppImage での L4（T-L5-03）
+  dist:
+    name: dist (linux)
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: Tauri の前提（Ubuntu 22.04）
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip \
+            webkit2gtk-driver xvfb dpkg-dev
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: |
+            dev/src
+            dev/src/app-tauri
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        shell: bash
+      - run: pip install --disable-pip-version-check pyyaml
+      - run: npm --prefix ui ci
+      - run: tools/fetch_onnxruntime.sh
+        shell: bash
+      # ライセンスの一覧（DD-11-9）は resources に入るのでビルドの前に作る（release.yml と同じ段）
+      - name: assets/licenses.txt
+        shell: bash
+        run: |
+          cargo install cargo-about --locked
+          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+      # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
+      - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
+        shell: bash
+      - run: cargo install tauri-cli --version '^2' --locked
+      - run: cargo install tauri-driver --version 2.0.6 --locked
+      - run: cargo tauri build --config tauri.unsigned.conf.json
+        working-directory: dev/src/app-tauri
+        env:
+          TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
+      - run: |
+          mkdir -p dist && cp dev/src/app-tauri/target/release/bundle/appimage/*.AppImage dist/
+          tools/check_dist_size.sh dist
+          C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
+        shell: bash
+      - run: APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e 2>&1 | tee dist-e2e.log
+        shell: bash
+      - run: python3 tools/known_red.py dist-test.log dist-e2e.log
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: dist-linux-unsigned
+          path: dist/
+
+  # ---- 3 OS の画素の差（T-L5-06。第1章 14.2 の5）：同じ作業を書き出し、差の最大値 ≤1
+  pixels:
+    name: pixels (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: tools/fetch_onnxruntime.sh
+        shell: bash
+      - run: cargo test --manifest-path dev/src/Cargo.toml -p app-client --test seq_04
+        shell: bash
+        env:
+          NRSD_PIXELS_OUT: ${{ github.workspace }}/pixels
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: pixels-${{ matrix.os }}
+          path: pixels/
+
+  pixels-compare:
+    name: pixels compare
+    needs: pixels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: pip install --disable-pip-version-check pillow
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          pattern: pixels-*
+          path: pixels
+      - run: |
+          set -e
+          for f in $(ls pixels/pixels-ubuntu-latest); do
+            python3 tools/pixel_diff.py --max 1 pixels/pixels-ubuntu-latest/$f pixels/pixels-windows-latest/$f pixels/pixels-macos-latest/$f
+          done
+
   check:
     name: check
     if: always()
-    needs: [fmt, lint, deps, test, site, i18n, pdf, build, reproducible-compare]
+    needs: [fmt, lint, deps, test, shell, e2e, dist, pixels-compare, site, i18n, pdf, build, reproducible-compare]
     runs-on: ubuntu-latest
     steps:
       - name: 全部の job が通ったか

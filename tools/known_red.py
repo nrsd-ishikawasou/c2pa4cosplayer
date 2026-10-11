@@ -14,8 +14,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools" / "known_red.txt"
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 FAILED = re.compile(r"^test (\S+) \.\.\. FAILED$", re.M)
 RUNNING = re.compile(r"^\s+Running (?:unittests )?\S+ \((?:target/debug/deps/)?([a-z_]+)-[0-9a-f]+\)$", re.M)
+# unittest -v：`test_x (tools.tests.test_dist.RealArtifacts.test_x) ... FAIL`（ERROR も赤）
+UNITTEST = re.compile(r"^(\w+) \(([\w.]+)\) \.\.\. (?:FAIL|ERROR)$")
+# WebdriverIO の spec reporter：`[0-1] FAILED in … - file:///…/03_export.e2e.ts`
+WDIO = re.compile(r"^\[\d+-\d+\] FAILED in .* - file://.*/([\w.-]+\.e2e\.ts)$")
+# vitest：` FAIL  tests/axe.test.ts > axe-core … > G21 has no axe violations`
+VITEST = re.compile(r"^ FAIL  (\S+\.test\.ts) > (.+)$")
 
 
 def known():
@@ -28,10 +35,13 @@ def known():
 
 
 def failures(log):
-    """{crate::test}。`Running … (deps/<crate>-<hash>)` の見出しで crate を決める。"""
+    """{crate::test}。3種の記録を1つの読み手で読む（第11章 8.1「設計どおりの赤」）：
+    cargo test（`Running … (deps/<crate>-<hash>)` の見出しで crate を決める）、unittest -v（`unittest::<module.Class.test>`）、
+    WebdriverIO（`e2e::<spec>.e2e.ts`）、vitest（`vitest::<file> > <名前>`）。"""
     found = set()
     crate = "?"
     for line in log.splitlines():
+        line = ANSI.sub("", line.rstrip())
         m = RUNNING.match(line)
         if m:
             crate = m.group(1).replace("_", "-")
@@ -39,15 +49,28 @@ def failures(log):
         m = FAILED.match(line)
         if m:
             found.add(f"{crate}::{m.group(1)}")
+            continue
+        m = UNITTEST.match(line)
+        if m:
+            found.add(f"unittest::{m.group(2)}")
+            continue
+        m = WDIO.match(line)
+        if m:
+            found.add(f"e2e::{m.group(1)}")
+            continue
+        m = VITEST.match(line)
+        if m:
+            found.add(f"vitest::{m.group(1)} > {m.group(2)}")
     return found
 
 
 def main(argv=None):
     argv = argv if argv is not None else sys.argv[1:]
-    if len(argv) != 1:
+    if not argv:
         print(__doc__)
         return 2
-    log = Path(argv[0]).read_text(encoding="utf-8", errors="replace")
+    # 記録は何本でも（cargo test、unittest、vitest、WebdriverIO）
+    log = "\n".join(Path(a).read_text(encoding="utf-8", errors="replace") for a in argv)
     red = failures(log)
     allowed = known()
     unexpected = sorted(r for r in red if r not in allowed)

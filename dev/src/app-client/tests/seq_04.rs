@@ -49,7 +49,37 @@ fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
         .find(|d| d.join("00_INDEX.txt").exists())
         .unwrap()
         .clone();
+    // T-L5-06（3 OS の画素の差）：CI の pixels の job が NRSD_PIXELS_OUT に出力を集める（tools/pixel_diff.py）
+    if let Some(dir) = std::env::var_os("NRSD_PIXELS_OUT") {
+        let dir = PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // 名前は OS をまたいで同じに（識別番号は実行ごとに変わる）：<delivery|sns>_<順>.<拡張子>
+        for d in &r.output_dirs {
+            let kind = if d.join("00_INDEX.txt").exists() { "delivery" } else { "sns" };
+            let mut files = walk_images(d);
+            files.sort();
+            for (i, e) in files.iter().enumerate() {
+                let ext = e.extension().and_then(|x| x.to_str()).unwrap_or("bin");
+                std::fs::copy(e, dir.join(format!("{kind}_{i:03}.{ext}"))).unwrap();
+            }
+        }
+    }
     (p, delivery)
+}
+
+fn walk_images(d: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(d) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                out.extend(walk_images(&p));
+            } else if matches!(p.extension().and_then(|x| x.to_str()), Some("jpg" | "jpeg" | "png" | "webp")) {
+                out.push(p);
+            }
+        }
+    }
+    out
 }
 
 #[test]

@@ -1,0 +1,162 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# プレビュー版（第9章 5.1、第17稿 7.2）：手で版（年.月.連番-preview.連番）を入れて3 OS を組む。
+# release.yml の build と同じ段・同じ environment の秘密（署名）。更新の案内は tauri.preview.conf.json の別の URL。公開はしない（成果物を取って試行の参加者に渡す。手順書 02）。
+name: preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版（年.月.連番-preview.連番）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: version form
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "${{ inputs.version }}" | grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+-preview\.[0-9]+$' || { echo "版の形が違う（年.月.連番-preview.連番）"; exit 1; }
+  build:
+    needs: guard
+    name: build (${{ matrix.name }})
+    environment: release
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: macos
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: linux
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.name == 'linux' && 'ubuntu:22.04' || null }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Tauri の前提（Ubuntu 22.04。第11章 8.2）
+        if: matrix.name == 'linux'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 \
+            dpkg-dev
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: cargo install tauri-cli --version '^2' --locked
+        shell: bash
+      - run: cargo install cargo-auditable cargo-cyclonedx cargo-about --locked
+        shell: bash
+      - run: npm --prefix ui ci
+        shell: bash
+      # 同梱の部品の確かめ（DD-11-14：ONNX ランタイムの SHA-256 は fetch_onnxruntime.sh が照らす）
+      - run: tools/fetch_onnxruntime.sh
+        shell: bash
+      - name: 再現可能ビルドの環境（第9章 3.2）
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          echo "RUSTFLAGS=--remap-path-prefix=$GITHUB_WORKSPACE=/src" >> "$GITHUB_ENV"
+
+      # ---- Windows のコード署名：Artifact Signing（SignTool ＋ dlib。第9章 3.1）。認証は azure/login の OIDC
+      - if: matrix.name == 'windows'
+        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - if: matrix.name == 'windows'
+        name: SignTool と Artifact Signing の dlib
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://dist.nuget.org/win-x86-commandline/latest/nuget.exe -OutFile nuget.exe
+          .\nuget.exe install Microsoft.Windows.SDK.BuildTools -x -OutputDirectory tools-win | Out-Null
+          .\nuget.exe install Microsoft.ArtifactSigning.Client -x -OutputDirectory tools-win | Out-Null
+          $signtool = (Get-ChildItem -Recurse tools-win\Microsoft.Windows.SDK.BuildTools -Filter signtool.exe | Where-Object { $_.FullName -like '*\x64\*' } | Select-Object -First 1).FullName
+          $dlib = (Get-ChildItem -Recurse tools-win\Microsoft.ArtifactSigning.Client -Filter Azure.CodeSigning.Dlib.dll | Where-Object { $_.FullName -like '*\x64\*' } | Select-Object -First 1).FullName
+          $meta = "$PWD\tools-win\metadata.json"
+          @{ Endpoint = 'https://jpe.codesigning.azure.net'; CodeSigningAccountName = $env:NRSD_ARTIFACT_SIGNING_ACCOUNT; CertificateProfileName = $env:NRSD_CERTIFICATE_PROFILE; CorrelationId = "c2pa4cosplayer $env:GITHUB_REF_NAME"; ExcludeCredentials = @('ManagedIdentityCredential','WorkloadIdentityCredential','SharedTokenCacheCredential','VisualStudioCredential','VisualStudioCodeCredential','AzurePowerShellCredential','AzureDeveloperCliCredential','InteractiveBrowserCredential') } | ConvertTo-Json | Set-Content -Encoding utf8 $meta
+          "NRSD_SIGNTOOL=$signtool" >> $env:GITHUB_ENV
+          "NRSD_SIGN_DLIB=$dlib" >> $env:GITHUB_ENV
+          "NRSD_SIGN_METADATA=$meta" >> $env:GITHUB_ENV
+        env:
+          NRSD_ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.NRSD_ARTIFACT_SIGNING_ACCOUNT }}
+          NRSD_CERTIFICATE_PROFILE: ${{ secrets.NRSD_CERTIFICATE_PROFILE }}
+
+      # ---- macOS のコード署名と公証（Developer ID。第9章 3.1）
+      - if: matrix.name == 'macos'
+        uses: apple-actions/import-codesign-certs@d5eb0a74eba413a19c8ee15d93a538d1657da86d # v5
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      - if: matrix.name == 'macos'
+        shell: bash
+        run: |
+          echo "$APPLE_API_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+
+      # ---- ライセンスの一覧（DD-11-9、第9章 6.2）。tauri.conf.json の resources に入るのでビルドの前に作る。
+      #      AppImage の共有の部品の表記は、Linux のビルドの後に lgpl の段で足す（appimage_libs.sh の一覧）
+      - name: assets/licenses.txt
+        shell: bash
+        run: |
+          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+
+      # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
+      - name: cargo tauri build
+        shell: bash
+        working-directory: dev/src/app-tauri
+        run: |
+          cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh --target ${{ matrix.target }} \
+            --config tauri.preview.conf.json --config "{\"version\": \"${{ inputs.version }}\"}"
+        env:
+          TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+
+
+      - name: collect
+        shell: bash
+        run: |
+          V="${{ inputs.version }}"
+          mkdir -p "dist/$V"
+          B="dev/src/app-tauri/target/${{ matrix.target }}/release/bundle"
+          find "$B" -maxdepth 2 \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} "dist/$V/" \;
+          tools/check_dist_size.sh "dist/$V"
+          cp assets/licenses.txt "dist/$V/licenses-${{ matrix.name }}.txt"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: preview-${{ matrix.name }}
+          path: dist/
