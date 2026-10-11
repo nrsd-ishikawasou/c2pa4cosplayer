@@ -8,7 +8,7 @@
 
 ## Dependencies
 - Below: [core-common](core-common.md).
-- Dependency inversion: this block defines `RecordSigner`; core-identity implements it and passes it in (signing, own roots, device number).
+- Dependency inversion: this block defines `RecordSigner`; core-identity implements it and passes it in (signing, own roots, device number). Record migration functions take the same form: the block that defines the body registers them with `Schema::register_migration`, and this block only calls them in version order (Chapter 9, 4.4; 2026-10-11).
 
 ## Class diagram
 ```mermaid
@@ -141,7 +141,7 @@ classDiagram
   }
   class Startup {
     <<module>>
-    +verify_all_on_startup() ChainReport  %% from the heads. Puts the date/time in state/last-verify, at most once a day
+    +verify_all_on_startup() StartupReport  %% from the heads. Puts the date/time in state/last-verify, at most once a day. On a full run also WorkIndex::verify (Chapter 8, 4; 2026-10-11)
   }
   Chain --> Row
   Chain --> Head
@@ -176,7 +176,7 @@ classDiagram
 |B-029|`WorkIndex`|case, sign|Chapter 8, 2.1|
 |B-030|`SessionLock`|work|Chapter 1, 10.2|
 |B-031|`Space::free_space`|work, backup, sign|Chapter 8, 6.1|
-|B-032|`Startup::verify_all_on_startup`|app-client|Chapter 8, 4|
+|B-032|`Startup::verify_all_on_startup` (returns `StartupReport { chains: ChainReport, index: Option<IndexReport> }`; the index check only on a full run)|app-client|Chapter 8, 4|
 - Whose root and notice code the ones returned by `verify_embedded` are taken to be is decided by the user (core-identity B-085 and B-089).
 
 ## Algorithms (behind traits)

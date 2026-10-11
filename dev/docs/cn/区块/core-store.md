@@ -8,7 +8,7 @@
 
 ## 依赖
 - 下层：[core-common](core-common.md)。
-- 依赖的反转：`RecordSigner`由本区块定义，core-identity实现并传入（签名・自身的根证书・终端编号）。
+- 依赖的反转：`RecordSigner`由本区块定义，core-identity实现并传入（签名・自身的根证书・终端编号）。记录的迁移函数也是同样形式：规定正文的区块用`Schema::register_migration`登记，本区块只按版本顺序调用（第9章 4.4。2026-10-11）。
 
 ## 类图
 ```mermaid
@@ -141,7 +141,7 @@ classDiagram
   }
   class Startup {
     <<module>>
-    +verify_all_on_startup() ChainReport  %% 从末端开始。把日期时间放在state/last-verify，每天至多1次
+    +verify_all_on_startup() StartupReport  %% 从末端开始。把日期时间放在state/last-verify，每天至多1次。全部验证时也运行 WorkIndex::verify（第8章 4。2026-10-11）
   }
   Chain --> Row
   Chain --> Head
@@ -176,7 +176,7 @@ classDiagram
 |B-029|`WorkIndex`|case・sign|第8章 2.1|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`|work・backup・sign|第8章 6.1|
-|B-032|`Startup::verify_all_on_startup`|app-client|第8章 4|
+|B-032|`Startup::verify_all_on_startup`（返回`StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引的核对只在全部验证时）|app-client|第8章 4|
 - `verify_embedded`返回的根证书与声明码视为谁的，由使用方判断（core-identity B-085・B-089）。
 
 ## 算法（trait之后）

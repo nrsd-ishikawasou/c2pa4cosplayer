@@ -241,6 +241,7 @@ impl<'a> Scheduler<'a> {
                 ClockSource::Own(core_common::clock::Clock::open(&paths.state_dir())),
             );
             let report = core_store::startup::verify_all_on_startup(&paths, &chain)?;
+            let report = report.chains;
             if !report.quarantined.is_empty() || !report.head_mismatch.is_empty() {
                 return Err(bak(11));
             }

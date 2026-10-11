@@ -52,6 +52,16 @@ impl BackgroundJobs {
                 Target::Direct,
                 job(move || {
                     let r = core_store::startup::verify_all_on_startup(&a.paths, &a.chain)?;
+                    if let Some(i) = &r.index {
+                        if i.rebuilt {
+                            tracing::warn!(
+                                missing = i.missing.len(),
+                                stale = i.stale.len(),
+                                "work index rebuilt from chains"
+                            );
+                        }
+                    }
+                    let r = r.chains;
                     if !r.quarantined.is_empty() || !r.head_mismatch.is_empty() {
                         a.events()
                             .notice("notice.chain_broken", Some("STO-001"), vec![]);

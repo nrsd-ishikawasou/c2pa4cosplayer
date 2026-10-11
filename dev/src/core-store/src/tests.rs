@@ -482,7 +482,12 @@ pub mod startup {
         c.append("works/2026/B1", body(2)).unwrap();
         c.append("identity/history/A", body(3)).unwrap();
         let rep = verify_all_on_startup(c.paths(), &c).unwrap();
-        assert_eq!((rep.streams_checked, rep.rows_checked), (2, 3));
+        assert_eq!(
+            (rep.chains.streams_checked, rep.chains.rows_checked),
+            (2, 3)
+        );
+        // 全件の時は索引も照らす（第8章 4）。作品データの行が無いので checked 0
+        assert_eq!(rep.index.as_ref().map(|i| i.checked), Some(0));
         let lv: LastVerify = serde_json::from_str(
             &std::fs::read_to_string(c.paths().state_dir().join("last-verify.json")).unwrap(),
         )
@@ -496,7 +501,8 @@ pub mod startup {
         // 2回目：全件は1日1回なので、変わっていない stream は確かめない
         c.append("works/2026/B1", body(4)).unwrap();
         let rep = verify_all_on_startup(c.paths(), &c).unwrap();
-        assert_eq!(rep.rows_checked, 1);
+        assert_eq!(rep.chains.rows_checked, 1);
+        assert!(rep.index.is_none());
     }
 }
 
@@ -1012,6 +1018,72 @@ pub mod work_index {
         assert_eq!(idx.rebuild(&c).unwrap(), 3);
         let after: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(before, after);
+    }
+
+    /// 第8章 4（2026-10-11）：索引と連鎖が一致していれば作り直さない。
+    #[test]
+    fn index_verify_agrees_when_consistent() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let idx = WorkIndex::open(c.paths().clone());
+        let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
+        let a = WorkId::random();
+        c.append("works/2026/B1", work_body(&a, &h(1), &h(11), &h(99)))
+            .unwrap();
+        idx.add(IndexEntry {
+            work_id: a,
+            location: Location {
+                file: "works/2026/B1".into(),
+                line: 1,
+            },
+            original_sha256: h(1),
+            output_sha256: h(11),
+            text_sha256: vec![h(99)],
+        })
+        .unwrap();
+        // 照合：索引と連鎖が一致していれば作り直さない
+        let rep = idx.verify(&c).unwrap();
+        assert_eq!(
+            (rep.checked, rep.missing.len(), rep.stale.len(), rep.rebuilt),
+            (1, 0, 0, false)
+        );
+    }
+
+    /// 第8章 4（2026-10-11）：索引の行が連鎖を指さない・連鎖にあって索引に無い → 作り直す。
+    #[test]
+    fn index_mismatch_triggers_rebuild() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let idx = WorkIndex::open(c.paths().clone());
+        let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
+        let a = WorkId::random();
+        let b = WorkId::random();
+        c.append("works/2026/B1", work_body(&a, &h(1), &h(11), &h(99)))
+            .unwrap();
+        c.append("works/2026/B1", work_body(&b, &h(2), &h(12), &h(99)))
+            .unwrap();
+        // 索引には a だけ、しかも行の番号が違う（stale: b、missing: a）
+        idx.add(IndexEntry {
+            work_id: a,
+            location: Location {
+                file: "works/2026/B1".into(),
+                line: 2,
+            },
+            original_sha256: h(1),
+            output_sha256: h(11),
+            text_sha256: vec![],
+        })
+        .unwrap();
+        let rep = idx.verify(&c).unwrap();
+        assert_eq!(rep.checked, 1);
+        assert_eq!(rep.missing.len(), 1);
+        assert_eq!(rep.stale, vec![b.display_compact()]);
+        assert!(rep.rebuilt);
+        assert_eq!(idx.lookup(a).unwrap().unwrap().line, 1);
+        assert_eq!(idx.lookup(b).unwrap().unwrap().line, 2);
+        // 起動の全件の検証からも同じ結果が返る
+        let srep = crate::startup::verify_all_on_startup(c.paths(), &c).unwrap();
+        assert!(!srep.index.unwrap().rebuilt);
     }
 }
 

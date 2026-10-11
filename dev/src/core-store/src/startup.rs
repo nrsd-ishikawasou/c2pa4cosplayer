@@ -12,6 +12,7 @@ use time::{Duration, OffsetDateTime};
 
 use crate::chain::{Chain, ChainReport, GENESIS_PREV};
 use crate::paths::Paths;
+use crate::work_index::{IndexReport, WorkIndex};
 use crate::Rfc3339;
 
 pub const SCHEMA: &str = "nrsd.last_verify/1";
@@ -60,7 +61,15 @@ pub fn all_streams(root: &Path) -> Vec<String> {
     out
 }
 
-pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<ChainReport, Event> {
+/// 起動の時の検証の結果：連鎖の検証と、全件の時だけ行う作品の索引の照合（第8章 4）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StartupReport {
+    pub chains: ChainReport,
+    /// 全件の検証の時だけ `Some`。
+    pub index: Option<IndexReport>,
+}
+
+pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupReport, Event> {
     let path = paths.state_dir().join("last-verify.json");
     let mut last: LastVerify = std::fs::read_to_string(&path)
         .ok()
@@ -102,5 +111,13 @@ pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<ChainReport
         &serde_json::to_vec_pretty(&last).map_err(|_| Event::new(Category::STO, 2))?,
     )
     .map_err(|_| Event::new(Category::STO, 6))?;
-    Ok(crate::chain::merge_reports(reports))
+    let index = if full {
+        Some(WorkIndex::open(paths.clone()).verify(chain)?)
+    } else {
+        None
+    };
+    Ok(StartupReport {
+        chains: crate::chain::merge_reports(reports),
+        index,
+    })
 }

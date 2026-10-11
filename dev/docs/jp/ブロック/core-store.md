@@ -8,7 +8,7 @@
 
 ## 依存
 - 下：[core-common](core-common.md)。
-- 依存の逆転：`RecordSigner` を本ブロックが定義し、core-identity が実装して渡す（署名・自分のルート・端末の番号）。
+- 依存の逆転：`RecordSigner` を本ブロックが定義し、core-identity が実装して渡す（署名・自分のルート・端末の番号）。記録の移行の関数も同じ形で、本文を定めるブロックが `Schema::register_migration` で登録し、本ブロックは版の順に呼ぶだけ（第9章 4.4。2026-10-11）。
 
 ## クラス図
 ```mermaid
@@ -141,7 +141,7 @@ classDiagram
   }
   class Startup {
     <<module>>
-    +verify_all_on_startup() ChainReport  %% 先端から。state/last-verify に日時を置き、1日1回まで
+    +verify_all_on_startup() StartupReport  %% 先端から。state/last-verify に日時を置き、1日1回まで。全件の時は WorkIndex::verify も（第8章 4。2026-10-11）
   }
   Chain --> Row
   Chain --> Head
@@ -176,7 +176,7 @@ classDiagram
 |B-029|`WorkIndex`|case・sign|第8章 2.1|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`|work・backup・sign|第8章 6.1|
-|B-032|`Startup::verify_all_on_startup`|app-client|第8章 4|
+|B-032|`Startup::verify_all_on_startup`（戻りは `StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引の照合は全件の時だけ）|app-client|第8章 4|
 - `verify_embedded` が返すルートと告知コードを誰のものと見るかは使う側（core-identity B-085・B-089）。
 
 ## 算法（trait の後ろ）

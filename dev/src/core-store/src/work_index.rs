@@ -46,6 +46,19 @@ pub struct WorkIndex {
     lock: Mutex<()>,
 }
 
+/// 索引と連鎖の照合の結果（第8章 4。全体実装設計書 第17稿 4.1）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IndexReport {
+    /// 索引の行の数（照らした数）。
+    pub checked: u64,
+    /// 索引が指す行に同じ識別番号が無い（stream, line, 識別番号）。
+    pub missing: Vec<(String, u64, String)>,
+    /// 連鎖にあって索引に無い識別番号。
+    pub stale: Vec<String>,
+    /// 合わない物があって作り直した。
+    pub rebuilt: bool,
+}
+
 fn sto(n: u16) -> Event {
     Event::new(Category::STO, n)
 }
@@ -154,6 +167,58 @@ impl WorkIndex {
                 out.push(rel.to_string_lossy().replace('\\', "/"));
             }
         }
+    }
+    /// 索引の各行が連鎖の行を指すか、連鎖にあって索引に無い識別番号が無いかを照らし、合わなければ作り直す（第8章 4。起動の全件の検証の時）。
+    pub fn verify(&self, chain: &Chain) -> Result<IndexReport, Event> {
+        let f = self.load()?;
+        let mut rep = IndexReport::default();
+        let root = self.paths.data_dir();
+        let mut streams = Vec::new();
+        Self::streams_under(root, &root.join("works"), &mut streams);
+        // 連鎖の側：stream → (行の番号 → 識別番号)
+        let mut in_chain: BTreeMap<String, BTreeMap<u64, String>> = BTreeMap::new();
+        for s in &streams {
+            let rows = chain.read(s)?.rows;
+            for (i, row) in rows.iter().enumerate() {
+                if let Some(id) = row.body.get("id").and_then(|v| v.as_str()) {
+                    if row
+                        .body
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("work")
+                        == "work"
+                    {
+                        in_chain
+                            .entry(s.clone())
+                            .or_default()
+                            .insert(i as u64 + 1, id.to_string());
+                    }
+                }
+            }
+        }
+        for (id, loc) in &f.by_work_id {
+            rep.checked += 1;
+            let hit = in_chain
+                .get(&loc.file)
+                .and_then(|m| m.get(&loc.line))
+                .map(|x| x == id)
+                .unwrap_or(false);
+            if !hit {
+                rep.missing.push((loc.file.clone(), loc.line, id.clone()));
+            }
+        }
+        for m in in_chain.values() {
+            for id in m.values() {
+                if !f.by_work_id.contains_key(id) && !rep.stale.contains(id) {
+                    rep.stale.push(id.clone());
+                }
+            }
+        }
+        if !rep.missing.is_empty() || !rep.stale.is_empty() {
+            self.rebuild(chain)?;
+            rep.rebuilt = true;
+        }
+        Ok(rep)
     }
     /// 全連鎖から作り直す。戻りは行の数。
     pub fn rebuild(&self, chain: &Chain) -> Result<u64, Event> {
