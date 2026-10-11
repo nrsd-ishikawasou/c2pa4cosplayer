@@ -4,6 +4,9 @@
 
 # Tauri の殻（段1設計 決め1）。workspace の一員にしない：webkit2gtk-4.1・gtk3 の開発の部品がある機械で組む。
 # 組み方：cd dev/src/app-tauri && cargo tauri build（tauri-cli 2.11.5 以上。第11章 4.1）。
+# workspace の外（app-client の決め1。CI は working-directory で組む）。空の表で root の workspace から外す。
+[workspace]
+
 [package]
 name = "app-tauri"
 version = "0.1.0"
@@ -23,6 +26,12 @@ app-client = { path = "../app-client" }
 core-common = { path = "../core-common" }
 core-store = { path = "../core-store" }
 core-sync = { path = "../core-sync" }
+core-sign = { path = "../core-sign" }
+core-work = { path = "../core-work" }
+core-identity = { path = "../core-identity" }
+core-backup = { path = "../core-backup" }
+core-case = { path = "../core-case" }
+core-rights = { path = "../core-rights" }
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2.12"
@@ -36,3 +45,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
 uuid = { version = "1", features = ["serde"] }
+tokio = { version = "1", features = ["time"] }

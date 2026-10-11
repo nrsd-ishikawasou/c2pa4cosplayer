@@ -1,0 +1,98 @@
+{
+  "venues": [
+    {
+      "id": "fixed",
+      "name": {
+        "ja": "手元",
+        "zh": "本地",
+        "en": "Local"
+      },
+      "kind": "platform",
+      "notice": "copyright",
+      "country": null,
+      "method": {
+        "web_form": "http://127.0.0.1:45669/report"
+      },
+      "jp_article22": false,
+      "sources": [
+        "http://127.0.0.1:45669"
+      ]
+    },
+    {
+      "id": "fixed",
+      "name": {
+        "ja": "Loop Org",
+        "zh": "Loop Org",
+        "en": "Loop Org"
+      },
+      "kind": "hosting",
+      "notice": "copyright",
+      "country": null,
+      "method": {
+        "email": "abuse@loop.test"
+      },
+      "jp_article22": false,
+      "sources": [
+        "rdap"
+      ]
+    },
+    {
+      "id": "fixed",
+      "name": {
+        "ja": "ICP 備案の照会",
+        "zh": "ICP备案查询",
+        "en": "ICP filing lookup"
+      },
+      "kind": "generic",
+      "notice": "copyright",
+      "country": "CN",
+      "method": {
+        "web_form": "https://beian.miit.gov.cn/"
+      },
+      "jp_article22": false,
+      "note": "沪ICP备12345678号-2",
+      "sources": []
+    },
+    {
+      "id": "fixed",
+      "name": {
+        "ja": "専門家への相談の準備（証拠一式の書き出し）",
+        "zh": "咨询专家的准备（导出证据包）",
+        "en": "Preparing to consult an expert (export the evidence package)"
+      },
+      "kind": "generic",
+      "notice": "copyright",
+      "country": null,
+      "method": "none",
+      "jp_article22": false,
+      "sources": []
+    }
+  ],
+  "operator_steps": [
+    {
+      "show_whois": {
+        "ips": [],
+        "countries": [
+          "JP"
+        ],
+        "orgs": [
+          "Loop Org"
+        ],
+        "abuse_contacts": [
+          "abuse@loop.test"
+        ],
+        "registrar": null
+      }
+    },
+    {
+      "icp": {
+        "number": "沪ICP备12345678号-2"
+      }
+    }
+  ],
+  "standing_choices": [
+    "copyright_holder",
+    "subject",
+    "agent"
+  ]
+}

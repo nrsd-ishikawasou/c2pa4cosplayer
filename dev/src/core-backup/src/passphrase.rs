@@ -16,6 +16,7 @@ pub const MIN_LEN_WITH_KIT: usize = 8;
 pub const MIN_SCORE: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     TooShort,
@@ -24,12 +25,14 @@ pub enum Reason {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Strength {
     pub accepted: bool,
     pub reasons: Vec<Reason>,
     /// zxcvbn の score（0〜4）。
     pub score: u8,
     /// 解読の時間の目安（秒。offline_slow_hashing_1e4_per_second）。
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub crack_time_secs: u64,
 }
 

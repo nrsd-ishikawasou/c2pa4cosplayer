@@ -1,0 +1,17 @@
+{
+  "schema": "nrsd.session_snapshot/1",
+  "photos": [
+    {
+      "index": 0,
+      "name": "a.jpg",
+      "status": "auto",
+      "exported": []
+    },
+    {
+      "index": 1,
+      "name": "b.jpg",
+      "status": "auto",
+      "exported": []
+    }
+  ]
+}

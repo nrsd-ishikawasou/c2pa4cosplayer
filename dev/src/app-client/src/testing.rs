@@ -1,0 +1,638 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+//! 試験の足場（単体の試験と `tests/seq_*.rs` の L1 が共有。feature `test-support` の下。第17稿 2.5・6.2）。
+//! `App` を記憶の鍵保管・HTTP 無し・同梱の包み（core-ref の `Writer` で作る）で組む。
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use core_identity::validator::{IdentityInput as IdInput, Role as IdRole};
+use core_ref::writer::{BundleSigner, SignerKey, Writer};
+use core_store::paths::Paths;
+use core_sync::codephrase::MemoryDirectory;
+use core_sync::lookup::MemoryLookup;
+use ed25519_dalek::{Signer as _, SigningKey};
+use serde_json::json;
+use url::Url;
+
+use crate::commands::{identity, startup as cmd_startup};
+use crate::events::MemorySink;
+use crate::minisign;
+use crate::osbridge::RecordingBridge;
+use crate::{App, AppConfig, KeystoreKind, WebviewInfo};
+
+// ---------------------------------------------------------------------------
+// 足場
+
+pub fn tempdir() -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-app-{}-{t}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+pub fn assets() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
+}
+
+/// 参照情報の包みの署名（運営者のトークンの代わり）。
+pub struct SoftSigner(pub SigningKey);
+
+impl BundleSigner for SoftSigner {
+    fn public_key(&self) -> SignerKey {
+        SignerKey::Ed25519(self.0.verifying_key().to_bytes().to_vec())
+    }
+    fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, core_common::error::Event> {
+        Ok(self.0.sign(msg).to_bytes().to_vec())
+    }
+    fn attestation_pem(&self) -> Option<String> {
+        None
+    }
+}
+
+pub fn signing_key() -> SigningKey {
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).unwrap();
+    SigningKey::from_bytes(&seed)
+}
+
+/// 同梱の包み（core-ref の試験と同じ中身。最低限の版は 0.1.0）。
+pub fn fixture_files() -> Vec<(String, Vec<u8>)> {
+    fixture_files_with(None)
+}
+
+/// `site_base` を渡すと、投稿先の表と RDAP の起点を手元の HTTP に向ける（L1 の S-05・S-07）。
+pub fn fixture_files_with(site_base: Option<&str>) -> Vec<(String, Vec<u8>)> {
+    let platforms = json!({"schema":"nrsd.ref.platforms/1","rows":[{
+        "id":"x","name":{"ja":"X","zh":"X","en":"X"},"hosts":["x.com","twitter.com"],
+        "paths":[{"kind":"profile","glob":"/*"},{"kind":"post","glob":"/*/status/*"}],
+        "profile_limit":160,"c2pa_survives":false,
+        "windows":{"copyright":{"url":"https://help.x.com/en/forms","method":"form","jp_art22":true,"notes":null},"portrait":null},
+        "sources":["https://help.x.com"],"checked_at":"2026-10-03",
+        "tests":[{"url":"https://x.com/hanako","kind":"profile"},{"url":"https://x.com/hanako/status/1","kind":"post"}]}]});
+    let mut platforms = platforms;
+    if let Some(b) = site_base {
+        let host = b
+            .trim_start_matches("http://")
+            .split(':')
+            .next()
+            .unwrap()
+            .to_string();
+        platforms["rows"].as_array_mut().unwrap().push(json!({
+            "id":"loop","name":{"ja":"手元","zh":"本地","en":"Local"},"hosts":[host],
+            "paths":[{"kind":"post","glob":"/post"}],
+            "profile_limit":160,"c2pa_survives":true,
+            "windows":{"copyright":{"url":format!("{b}/report"),"method":"form","jp_art22":false,"notes":null},"portrait":null},
+            "sources":[b],"checked_at":"2026-10-11",
+            "tests":[{"url":format!("{b}/post"),"kind":"post"}]}));
+    }
+    let min = json!({"schema":"nrsd.ref.minimum_version/1","app":"0.1.0","reason":{"ja":"初版","zh":"初版","en":"first"},"date":"2026-10-03"});
+    let terms = json!({"schema":"nrsd.ref.terms/1","version":"1","effective_date":"2026-10-03"});
+    let notices = json!({"schema":"nrsd.ref.notices/1","rows":[{"id":"n1","date":"2026-10-03","kind":"info","title":{"ja":"題","zh":"题","en":"t"},"body":{"ja":"本文","zh":"正文","en":"body"},"expires":null}]});
+    let tsa = json!({"schema":"nrsd.ref.tsa/1","rows":[{"id":"freetsa","name":"FreeTSA","url":"https://freetsa.org/tsr","roots":["-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"],"kind":"free","auth":"none","order":2},{"id":"digicert","name":"DigiCert","url":"http://timestamp.digicert.com","roots":[],"kind":"paid","auth":"basic","order":1}]});
+    let relays = json!({"schema":"nrsd.ref.relays/1","rows":[{"url":"https://relay.example/","region":"ap","operator":"n0"}]});
+    let deadlines = json!({"schema":"nrsd.ref.deadlines/1","rows":[{"id":"jp7","country":"JP","venue_kind":"large_platform","trigger":"filed","days":7,"unit":"calendar","basis":"情報流通プラットフォーム対処法 第25条","text":{"ja":"7日","zh":"7天","en":"7 days"}}]});
+    let laws = json!({"schema":"nrsd.ref.laws/1","rows":[{"country":"JP","area":"copyright","L":"L-32","summary":{"ja":"要旨","zh":"要旨","en":"summary"},"note":null,"url":"https://www.npa.go.jp/bureau/cyber/soudan.html","official":true,"checked_at":"2026-10-03"}]});
+    let holidays = json!({"schema":"nrsd.ref.holidays/1","countries":{"JP":["2026-01-01","2026-01-12"],"US":["2026-01-01"]}});
+    let clearurls = json!({"schema":"nrsd.ref.clearurls/1","providers":{"global":{"urlPattern":".*","rules":["utm_source","utm_medium","fbclid"],"rawRules":[],"exceptions":[]}}});
+    let vex = json!({"document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX","publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},"tracking":{"id":"NRSD-VEX-2026-0001","status":"final","version":"1","current_release_date":"2026-10-03T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z"}},"vulnerabilities":[]});
+    let rdap = match site_base {
+        Some(b) => {
+            json!({"version":"1.0","publication":"2026-09-30T23:00:03Z","description":"RDAP bootstrap","services":[[["test"],[format!("{b}/rdap/")]]]})
+        }
+        None => {
+            json!({"version":"1.0","publication":"2026-09-30T23:00:03Z","description":"RDAP bootstrap file for Domain Name System registrations","services":[[["jp"],["https://rdap.jprs.jp/"]],[["com"],["https://rdap.verisign.com/com/v1/"]]]})
+        }
+    };
+    let rdap_ipv4 = match site_base {
+        Some(b) => json!({"version":"1.0","services":[[["127.0.0.0/8"],[format!("{b}/rdap/")]]]}),
+        None => json!({"version":"1.0","services":[]}),
+    };
+    let tmpl = "---\nkind: dmca\nstanding: author\nversion: 1\nreviewed_by: \nreviewed_at: \n---\nI am the copyright owner of {work description}.\n";
+    let common = "---\nversion: 1\nreviewed_by: \nreviewed_at: \n---\nこの画像の権利者は {handle}（{account}）です。\n";
+    let terms_md = "---\nversion: 1\nsummary: 要点\n---\n# 利用規約（下書き）\n";
+    let mut v: Vec<(String, Vec<u8>)> = vec![
+        (
+            "platforms.json".into(),
+            serde_json::to_vec_pretty(&platforms).unwrap(),
+        ),
+        (
+            "minimum-version.json".into(),
+            serde_json::to_vec_pretty(&min).unwrap(),
+        ),
+        (
+            "terms.json".into(),
+            serde_json::to_vec_pretty(&terms).unwrap(),
+        ),
+        (
+            "notices.json".into(),
+            serde_json::to_vec_pretty(&notices).unwrap(),
+        ),
+        ("tsa.json".into(), serde_json::to_vec_pretty(&tsa).unwrap()),
+        (
+            "relays.json".into(),
+            serde_json::to_vec_pretty(&relays).unwrap(),
+        ),
+        (
+            "deadlines.json".into(),
+            serde_json::to_vec_pretty(&deadlines).unwrap(),
+        ),
+        (
+            "laws.json".into(),
+            serde_json::to_vec_pretty(&laws).unwrap(),
+        ),
+        (
+            "holidays.json".into(),
+            serde_json::to_vec_pretty(&holidays).unwrap(),
+        ),
+        (
+            "clearurls.json".into(),
+            serde_json::to_vec_pretty(&clearurls).unwrap(),
+        ),
+        ("vex.json".into(), serde_json::to_vec_pretty(&vex).unwrap()),
+        (
+            "rdap-bootstrap/dns.json".into(),
+            serde_json::to_vec_pretty(&rdap).unwrap(),
+        ),
+        (
+            "rdap-bootstrap/ipv4.json".into(),
+            serde_json::to_vec_pretty(&rdap_ipv4).unwrap(),
+        ),
+        ("templates/dmca.en.md".into(), tmpl.as_bytes().to_vec()),
+        ("texts/common.ja.md".into(), common.as_bytes().to_vec()),
+        ("terms/ja.md".into(), terms_md.as_bytes().to_vec()),
+    ];
+    // 文言の実物（P-7 の reference/src/texts。notice・scope・country・common）。無ければ上の下書きのまま
+    for sub in ["texts", "templates"] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../reference/src")
+            .join(sub);
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.ends_with(".md") {
+                    if let Ok(bytes) = std::fs::read(e.path()) {
+                        v.retain(|(n, _)| n != &format!("{sub}/{name}"));
+                        v.push((format!("{sub}/{name}"), bytes));
+                    }
+                }
+            }
+        }
+    }
+    v.sort();
+    v
+}
+
+pub fn bundled_dir(root: &Path) -> PathBuf {
+    bundled_dir_with(root, None)
+}
+
+pub fn bundled_dir_with(root: &Path, site_base: Option<&str>) -> PathBuf {
+    let dir = root.join("bundled");
+    Writer::write_bundle(
+        &dir,
+        &fixture_files_with(site_base),
+        &[],
+        1,
+        "2026-10-03T00:00:00Z",
+        365,
+        Vec::new(),
+        Arc::new(SoftSigner(signing_key())),
+        1,
+    )
+    .unwrap();
+    dir
+}
+
+pub struct Fx {
+    pub root: PathBuf,
+    pub app: Arc<App>,
+    pub sink: Arc<MemorySink>,
+    pub os: Arc<RecordingBridge>,
+    pub update_key: SigningKey,
+}
+
+pub const KEY_ID: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+
+pub fn build(app_version: &str, with_models: bool) -> Fx {
+    build_opts(app_version, with_models, true)
+}
+
+pub fn build_opts(app_version: &str, with_models: bool, self_update: bool) -> Fx {
+    build_with(BuildOpts {
+        app_version: app_version.into(),
+        with_models,
+        self_update,
+        ..Default::default()
+    })
+}
+
+/// 組み立ての選択（L1 のシーケンスの試験が使う）。
+#[derive(Default)]
+pub struct BuildOpts {
+    pub app_version: String,
+    pub with_models: bool,
+    pub self_update: bool,
+    /// 手元の HTTP（投稿先・RDAP・参照情報）。`None` なら外に出ない（既定）。
+    pub site_base: Option<String>,
+    /// 手元の偽の TSA（core-sign の `FakeTsa`）。
+    pub tsa: Option<Vec<core_sign::timestamps::TsaCredential>>,
+    /// 2つの `App` で共有する記憶の名簿（S-09）。
+    pub lookup: Option<Arc<MemoryLookup>>,
+    pub directory: Option<Arc<MemoryDirectory>>,
+    pub device_name: Option<String>,
+    pub online: bool,
+    /// 公開ページ（手元の TUF の置き場。core-ref の `testing::build_repo` と `serve`）と、その root（S-07c）。
+    pub sources: Option<Vec<Url>>,
+    pub trusted_root: Option<Vec<u8>>,
+}
+
+pub fn build_with(o: BuildOpts) -> Fx {
+    let app_version = if o.app_version.is_empty() {
+        "0.1.0".to_string()
+    } else {
+        o.app_version
+    };
+    let with_models = o.with_models;
+    let self_update = o.self_update;
+    let root = tempdir();
+    let sink = Arc::new(MemorySink::default());
+    let os = Arc::new(RecordingBridge::default());
+    let key = signing_key();
+    let pubkey = minisign::public_key_of(&key, KEY_ID).to_tauri_string();
+    let cfg = AppConfig {
+        paths: Paths::new(&root.join("data"), &root.join("cache"), &root.join("log")),
+        assets_dir: assets(),
+        app_version,
+        platform: "linux-x86_64".into(),
+        keystore: KeystoreKind::Memory,
+        online: o.online,
+        with_models,
+        sources: o.sources.unwrap_or_else(|| {
+            o.site_base
+                .as_deref()
+                .and_then(|b| format!("{b}/site/").parse().ok())
+                .into_iter()
+                .collect()
+        }),
+        bundled_reference: Some(bundled_dir_with(&root, o.site_base.as_deref())),
+        trusted_root: o.trusted_root.unwrap_or_default(),
+        update_pubkey: pubkey,
+        device_name: o.device_name.unwrap_or_else(|| "試験の端末".into()),
+        events: sink.clone(),
+        os: os.clone(),
+        lookup: o.lookup.unwrap_or_else(|| Arc::new(MemoryLookup::new())),
+        directory: o
+            .directory
+            .unwrap_or_else(|| Arc::new(MemoryDirectory::new())),
+        sync_in_memory: true,
+        self_update,
+        tsa_override: o.tsa,
+    };
+    let app = App::build(cfg).unwrap();
+    cmd_startup::set_webview_info(
+        &app,
+        WebviewInfo {
+            user_agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36".into(),
+            accept_language: "ja,en;q=0.8".into(),
+            lang: "ja".into(),
+        },
+    );
+    Fx {
+        root,
+        app,
+        sink,
+        os,
+        update_key: key,
+    }
+}
+
+pub fn fx() -> Fx {
+    build("0.1.0", false)
+}
+
+pub fn create_identity(fx: &Fx) {
+    identity::create_identity(
+        &fx.app,
+        &IdInput {
+            handle: "あや".into(),
+            role: Some(IdRole::Cosplayer),
+            accounts: vec!["https://x.com/aya".into()],
+        },
+    )
+    .unwrap();
+}
+
+pub fn photo_jpeg(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
+    use core_image::encode::{EncodeSettings, Encoder};
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let base = if x < w / 2 { 40 } else { 220 };
+            let n = ((x * 7 + y * 13) % 17) as u8;
+            rgb.extend_from_slice(&[base + n, base.saturating_sub(n), base]);
+        }
+    }
+    let img = core_image::image::Image::new_rgb8(w, h, rgb);
+    let bytes = Encoder::encode(
+        &img,
+        core_image::Format::Jpeg,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    let p = dir.join(name);
+    std::fs::write(&p, bytes).unwrap();
+    p
+}
+
+pub fn cleanup(fx: Fx) {
+    if let Some(n) = fx.app.sync_node() {
+        n.shutdown();
+    }
+    let _ = std::fs::remove_dir_all(&fx.root);
+}
+
+// ---------------------------------------------------------------------------
+// 手元の HTTP（S-05 の転載ページと RDAP、S-07 の参照情報。core-case の試験と同じ経路）
+
+#[derive(Clone)]
+pub struct Route {
+    pub path: String,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+pub fn jpeg_bytes(w: u32, h: u32, seed: u8) -> Vec<u8> {
+    use core_image::encode::{EncodeSettings, Encoder};
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let n = ((x * 7 + y * 13 + seed as u32) % 17) as u8;
+            rgb.extend_from_slice(&[60 + n, 120 + n, 200u8.saturating_sub(n)]);
+        }
+    }
+    let img = core_image::image::Image::new_rgb8(w, h, rgb);
+    Encoder::encode(
+        &img,
+        core_image::Format::Jpeg,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap()
+}
+
+fn html_page(base: &str) -> Vec<u8> {
+    format!(
+        r#"<!doctype html><html><head><meta property="og:image" content="{base}/og.jpg"><title>t</title></head>
+<body><img src="/small.jpg" srcset="/small.jpg 320w, {base}/big.jpg 1280w"><footer>沪ICP备12345678号-2</footer></body></html>"#
+    )
+    .into_bytes()
+}
+
+/// 手元の HTTP を1つ立て、根の URL（`http://127.0.0.1:port`）を返す。経路は `site_routes` と `extra`。
+pub fn serve_site(extra: Vec<Route>) -> String {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    let l0 = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", l0.local_addr().unwrap());
+    drop(l0);
+    let html = || {
+        vec![(
+            "Content-Type".to_string(),
+            "text/html; charset=utf-8".to_string(),
+        )]
+    };
+    let jpeg = || vec![("Content-Type".to_string(), "image/jpeg".to_string())];
+    let rdap = || {
+        vec![(
+            "Content-Type".to_string(),
+            "application/rdap+json".to_string(),
+        )]
+    };
+    let mut routes = vec![
+        Route { path: "/post".into(), status: 200, headers: html(), body: html_page(&base) },
+        Route { path: "/og.jpg".into(), status: 200, headers: jpeg(), body: jpeg_bytes(96, 64, 1) },
+        Route { path: "/big.jpg".into(), status: 200, headers: jpeg(), body: jpeg_bytes(128, 96, 2) },
+        Route { path: "/small.jpg".into(), status: 200, headers: jpeg(), body: jpeg_bytes(32, 24, 2) },
+        Route { path: "/private".into(), status: 302, headers: vec![("Location".into(), "/login".into())], body: vec![] },
+        Route { path: "/login".into(), status: 200, headers: html(), body: b"<html>login</html>".to_vec() },
+        Route { path: "/rdap/ip/127.0.0.1".into(), status: 200, headers: rdap(), body: json!({
+            "objectClassName": "ip network", "handle": "NET-127", "name": "LOOPBACK", "country": "JP",
+            "startAddress": "127.0.0.0", "endAddress": "127.255.255.255",
+            "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [["fn", {}, "text", "Loop Org"]]],
+                "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [["email", {}, "text", "abuse@loop.test"]]]}]}]
+        }).to_string().into_bytes() },
+    ];
+    routes.extend(extra);
+    let listener = TcpListener::bind(base.trim_start_matches("http://")).unwrap();
+    let routes = Arc::new(routes);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut st) = stream else { break };
+            let routes = routes.clone();
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                loop {
+                    let n = st.read(&mut tmp).unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let head = String::from_utf8_lossy(&buf).to_string();
+                let path = head
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("/")
+                    .to_string();
+                let r = routes
+                    .iter()
+                    .find(|r| r.path == path)
+                    .cloned()
+                    .unwrap_or(Route {
+                        path,
+                        status: 404,
+                        headers: vec![("Content-Type".into(), "text/html".into())],
+                        body: b"<html><body>gone</body></html>".to_vec(),
+                    });
+                let mut out = format!(
+                    "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    r.status,
+                    r.body.len()
+                );
+                for (k, v) in &r.headers {
+                    out.push_str(&format!("{k}: {v}\r\n"));
+                }
+                out.push_str("\r\n");
+                let _ = st.write_all(out.as_bytes());
+                let _ = st.write_all(&r.body);
+            });
+        }
+    });
+    base
+}
+
+// ---------------------------------------------------------------------------
+// fixtures（第17稿 5.7）と閉じの確かめ（第17稿 6.2）
+
+/// 命令の戻りを `dev/generated/fixtures/<命令>.json` に書く。揺れる欄（識別番号・日時・ハッシュ・経路）は固定の値に置き換える。
+pub fn fixture<T: serde::Serialize>(command: &str, value: &T) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generated/fixtures");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v = serde_json::to_value(value).unwrap();
+    normalize(&mut v);
+    let text = serde_json::to_string_pretty(&v).unwrap() + "\n";
+    std::fs::write(dir.join(format!("{command}.json")), text).unwrap();
+}
+
+fn normalize(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if let Value::String(s) = x {
+                    let k = k.as_str();
+                    if k.ends_with("_at")
+                        || k == "at"
+                        || k == "when"
+                        || k == "created_at"
+                        || k == "gen_time"
+                        || k == "mtime"
+                        || k == "taken_at"
+                        || k == "updated_at"
+                        || k == "date"
+                    {
+                        *s = "2026-01-01T00:00:00Z".into();
+                    } else if k.ends_with("sha256")
+                        || k.ends_with("_hex")
+                        || k == "pdq"
+                        || k == "iscc"
+                        || k == "iscc_content"
+                        || k == "hash"
+                    {
+                        *s = "0".repeat(s.len().clamp(8, 64));
+                    } else if k == "id"
+                        || k.ends_with("_id")
+                        || k == "display"
+                        || k == "work_id"
+                        || k == "case_id"
+                        || k == "serial"
+                        || k == "cert_serial"
+                    {
+                        *s = "fixed".into();
+                    } else if k == "path"
+                        || k.ends_with("_path")
+                        || k.ends_with("_dir")
+                        || k == "root"
+                        || k == "sums"
+                    {
+                        *s = "/fixed/path".into();
+                    }
+                } else {
+                    normalize(x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(normalize),
+        _ => {}
+    }
+}
+
+/// 試験の終わりの共通の確かめ（第17稿 6.2）：連鎖の検証が通り、`state/` に処理中の印が無く、一時の名前が残らない。
+pub fn assert_clean(fx: &Fx) {
+    // 1日1回の印に依らず毎回全件を見る
+    let _ = std::fs::remove_file(fx.app.paths.state_dir().join("last-verify.json"));
+    let report = core_store::startup::verify_all_on_startup(&fx.app.paths, &fx.app.chain).unwrap();
+    let c = &report.chains;
+    assert!(
+        c.quarantined.is_empty() && c.broken.is_empty() && c.head_mismatch.is_empty(),
+        "連鎖の検証に通らない行 quarantined={:?} broken={:?} head={:?}",
+        c.quarantined,
+        c.broken,
+        c.head_mismatch
+    );
+    let state = fx.app.paths.state_dir();
+    if let Ok(rd) = std::fs::read_dir(&state) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            assert!(
+                !name.starts_with("case-"),
+                "登録の段の印が残っている {name}"
+            );
+        }
+    }
+    assert!(
+        fx.app.export_queue.temps().is_empty(),
+        "書き出しの一時の名前が残っている"
+    );
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().starts_with("~$"))
+                    .unwrap_or(false)
+                {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    let mut tmp = Vec::new();
+    walk(fx.app.paths.data_dir(), &mut tmp);
+    assert!(tmp.is_empty(), "一時のファイルが残っている {tmp:?}");
+}
+
+/// QR を PNG に描く（`decode_recovery_qr` の入力。1モジュール4画素、静かな領域4）。
+pub fn qr_png(dir: &Path, url: &core_common::url::AppUrl) -> PathBuf {
+    use core_image::encode::{EncodeSettings, Encoder};
+    let code = core_common::qr::encode(url).unwrap();
+    let scale = 4u32;
+    let quiet = 4u32;
+    let side = (code.width + quiet * 2) * scale;
+    let mut rgb = vec![255u8; (side * side * 3) as usize];
+    for y in 0..code.width {
+        for x in 0..code.width {
+            if code.modules[(y * code.width + x) as usize] {
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let px = (x + quiet) * scale + dx;
+                        let py = (y + quiet) * scale + dy;
+                        let i = ((py * side + px) * 3) as usize;
+                        rgb[i] = 0;
+                        rgb[i + 1] = 0;
+                        rgb[i + 2] = 0;
+                    }
+                }
+            }
+        }
+    }
+    let img = core_image::image::Image::new_rgb8(side, side, rgb);
+    let bytes = Encoder::encode(
+        &img,
+        core_image::Format::Png,
+        &EncodeSettings::for_delivery(core_image::Format::Png),
+        None,
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    let p = dir.join("qr.png");
+    std::fs::write(&p, bytes).unwrap();
+    p
+}

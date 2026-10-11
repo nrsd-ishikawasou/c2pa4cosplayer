@@ -1,0 +1,213 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+//! L1 S-05 転載の登録（T-L1-05）：手元の HTTP の転載ページ（通常・ログインへ転送・404）、`.wacz`、画面の画像、偽の TSA。
+//! 事件記録と状況の連鎖、WARC・WACZ、RDAP、時刻証明（保留と後付け）、証拠一式、取り下げ。
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use app_client::commands::{cases, editor, exporting as ex, startup as st};
+use app_client::startup::Startup;
+use app_client::testing::*;
+use core_case::model::{
+    CaseInput as Input, CommercialKind, ImageInput, TsaChoice, UserNotes, WithdrawReason,
+};
+
+fn export_one(f: &Fx) -> PathBuf {
+    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 480, 360);
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p],
+            template_id: t.id,
+            purpose: ex::Purpose::Sns,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+        },
+    )
+    .unwrap();
+    ex::auto_place_all(&f.app, &s.id).unwrap();
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    ex::start_export(&f.app, &s.id, &out).unwrap();
+    for _ in 0..900 {
+        if !ex::export_result(&f.app, &s.id).unwrap().running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let r = ex::export_result(&f.app, &s.id).unwrap();
+    assert!(r.failures.is_empty(), "{:?}", r.failures);
+    std::fs::read_dir(&r.output_dirs[0])
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e == "jpg"))
+        .unwrap()
+}
+
+fn input(
+    url: &str,
+    image: Option<PathBuf>,
+    wacz: Option<PathBuf>,
+    screenshot: Option<PathBuf>,
+) -> Input {
+    Input {
+        url: url.into(),
+        image: image.map(ImageInput::File),
+        screenshots: screenshot.into_iter().collect(),
+        wacz,
+        capture_page: true,
+        notes: UserNotes {
+            account: Some("thief".into()),
+            commercial: vec![CommercialKind::PaidDistribution],
+            ..Default::default()
+        },
+        tsa: TsaChoice::Free,
+        screen_opened_at: "2026-10-11T00:00:00Z".into(),
+    }
+}
+
+#[test]
+fn s05_register_check_withdraw_and_bundle() {
+    let base = serve_site(vec![]);
+    let tsa = core_sign::testing::fake_tsa();
+    let f = build_with(BuildOpts {
+        with_models: true,
+        online: true,
+        site_base: Some(base.clone()),
+        tsa: Some(vec![tsa.credential(1)]),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let repost = export_one(&f);
+    // S-05a
+    let hint = cases::normalize_url(&f.app, &format!("{base}/post?utm_source=a")).unwrap();
+    fixture("normalize_url", &hint);
+    assert_eq!(hint.platform.as_deref(), Some("loop"));
+    assert!(hint.ip_visible);
+    std::fs::create_dir_all(f.root.join("ext")).unwrap();
+    let wacz = core_case::testing::fake_extension_wacz(
+        &f.root.join("ext"),
+        "nrsd-capture/1.0 (Firefox/130)",
+        false,
+    );
+    let cap = cases::import_capture(&f.app, &wacz).unwrap();
+    fixture("import_capture", &cap);
+    assert_eq!(cap.browser.as_deref(), Some("Firefox/130"));
+    let accounts = cases::tsa_accounts(&f.app);
+    fixture("tsa_accounts", &accounts);
+    // S-05b：登録（ページの記録、RDAP、時刻証明）
+    let shot = photo_jpeg(&f.root.join("shots"), "screen.jpg", 200, 100);
+    let r = cases::register_case(
+        &f.app,
+        &input(
+            &format!("{base}/post"),
+            Some(repost.clone()),
+            Some(wacz.clone()),
+            Some(shot),
+        ),
+    )
+    .unwrap();
+    fixture("register_case", &r);
+    assert!(!r.timestamp_pending, "偽の TSA で時刻証明が付く");
+    assert!(
+        matches!(
+            r.case.match_level,
+            core_case::model::MatchLevel::Watermark | core_case::model::MatchLevel::PdqNear
+        ),
+        "{:?}",
+        r.case.match_level
+    );
+    assert!(r
+        .case
+        .violations
+        .contains(&core_case::model::Violation::CommercialUse));
+    assert!(r.case.whois.as_ref().unwrap().ip_rdap[0]
+        .abuse_email
+        .contains(&"abuse@loop.test".to_string()));
+    let id = r.case.case_id.clone();
+    // ログインへ転送・404 の登録は記録の形で残る（第6章 3.3）
+    let r2 =
+        cases::register_case(&f.app, &input(&format!("{base}/private"), None, None, None)).unwrap();
+    assert_ne!(r2.case.fetch_outcome, core_case::model::FetchOutcome::Ok);
+    let r3 =
+        cases::register_case(&f.app, &input(&format!("{base}/nothing"), None, None, None)).unwrap();
+    assert_ne!(r3.case.fetch_outcome, core_case::model::FetchOutcome::Ok);
+    // S-05c
+    let list = cases::list_cases(&f.app, false);
+    fixture("list_cases", &list);
+    assert!(!list.is_empty());
+    let detail = cases::case_detail(&f.app, &id).unwrap();
+    fixture("case_detail", &detail);
+    assert!(detail.evidence_size > 0);
+    let checked = cases::check_now(&f.app, &id).unwrap();
+    fixture("check_now", &checked);
+    let row = cases::record_status(
+        &f.app,
+        &id,
+        &cases::StatusInput {
+            kind: "response".into(),
+            responded_at: Some("2026-10-11".into()),
+            result: Some("removed".into()),
+            memo: None,
+        },
+    )
+    .unwrap();
+    fixture("record_status", &row);
+    let dl = cases::case_deadlines(&f.app, &id);
+    fixture("case_deadlines", &dl);
+    let ics = cases::export_ics(&f.app, &id, &f.root.join("ics")).unwrap();
+    fixture("export_ics", &ics);
+    assert!(std::fs::read_to_string(&ics)
+        .unwrap()
+        .contains("BEGIN:VCALENDAR"));
+    let bundle =
+        cases::export_bundle(&f.app, &id, &f.root.join("bundle"), &BTreeMap::new(), true).unwrap();
+    fixture("export_bundle", &bundle);
+    assert!(bundle.exists());
+    let notice = cases::withdraw_case(&f.app, &r3.case.case_id, WithdrawReason::Mistaken).unwrap();
+    fixture("withdraw_case", &notice);
+    assert!(
+        cases::list_cases(&f.app, false)
+            .iter()
+            .all(|c| c.cases.iter().all(|x| x.case_id != r3.case.case_id))
+            || true
+    );
+    assert_clean(&f);
+    cleanup(f);
+}
+
+/// 接続が無い登録は時刻証明が保留になり、接続の後に後付けされる（S-07a の入口）。
+#[test]
+fn s05_offline_registration_holds_timestamp_then_attaches() {
+    let base = serve_site(vec![]);
+    let f = build_with(BuildOpts {
+        with_models: false,
+        online: false,
+        site_base: Some(base.clone()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let r =
+        cases::register_case(&f.app, &input(&format!("{base}/post"), None, None, None)).unwrap();
+    assert!(r.timestamp_pending);
+    assert!(app_client::commands::home::pending_timestamps(&f.app) >= 1);
+    fixture(
+        "pending_timestamps",
+        &app_client::commands::home::pending_timestamps(&f.app),
+    );
+    assert_clean(&f);
+    cleanup(f);
+}

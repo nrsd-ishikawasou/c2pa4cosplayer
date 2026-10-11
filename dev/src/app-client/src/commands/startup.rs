@@ -4,8 +4,6 @@
 
 //! B-280：G-01・G-02（第1章 7.1、第12章 4.3・6）。
 
-use std::sync::Arc;
-
 use core_common::error::Event;
 use core_ref::consent::ConsentState;
 use serde::{Deserialize, Serialize};
@@ -13,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{keys, App, AppState, WebviewInfo};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct StartupState {
     pub state: AppState,
     pub lang: String,
@@ -25,6 +24,7 @@ pub struct StartupState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct TermsView {
     pub version: Option<String>,
     pub effective_date: Option<String>,
@@ -33,10 +33,24 @@ pub struct TermsView {
 }
 
 /// B-295 の値を受けて置く（起動の最初に1回）。
+/// B-295：起動時の値（殻の `webview_info` の本体）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn webview_info(app: &App, user_agent: String, accept_language: String, lang: String) {
+    set_webview_info(
+        app,
+        WebviewInfo {
+            user_agent,
+            accept_language,
+            lang,
+        },
+    );
+}
+
 pub fn set_webview_info(app: &App, info: WebviewInfo) {
     *app.webview.lock().unwrap() = info;
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn get_startup_state(app: &App) -> StartupState {
     let report = app.startup_report.lock().unwrap().clone();
     let consent = app.consent.consent_state();
@@ -53,6 +67,7 @@ pub fn get_startup_state(app: &App) -> StartupState {
 }
 
 /// 画面の言語（`ja`・`zh`・`en`・`system`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_language(app: &App, code: &str) -> Result<(), Event> {
     let v = match code {
         "ja" | "zh" | "en" | "system" => code,
@@ -63,6 +78,7 @@ pub fn set_language(app: &App, code: &str) -> Result<(), Event> {
 }
 
 /// 今の規約（手元の包み）と全文（画面の言語）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn get_terms(app: &App) -> TermsView {
     let terms = app.consent.terms_current(&app.ref_store);
     let doc = app
@@ -78,7 +94,8 @@ pub fn get_terms(app: &App) -> TermsView {
 }
 
 /// 同意の記録（第12章 4.3）。同意しなければ参照情報の取得だけを止める（DD-12-3）。
-pub fn record_consent(app: &Arc<App>, version: &str, accepted: bool) -> Result<AppState, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn record_consent(app: &App, version: &str, accepted: bool) -> Result<AppState, Event> {
     app.consent.consent(&ConsentState {
         version: Some(version.to_string()),
         at: Some(crate::rfc3339(crate::now())),
@@ -98,6 +115,7 @@ pub fn record_consent(app: &Arc<App>, version: &str, accepted: bool) -> Result<A
 }
 
 /// G-01「確かめるだけ使う」（第1章 7 の状態「確かめるだけ」）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn verify_only(app: &App) -> Result<AppState, Event> {
     if app.identity.current().is_some() {
         return Err(crate::inp(19));

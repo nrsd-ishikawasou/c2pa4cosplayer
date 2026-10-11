@@ -23,7 +23,9 @@ pub enum HistoryTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Step {
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HistoryStep {
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
     pub at: String,
     pub label: String,
@@ -33,12 +35,13 @@ pub struct Step {
     pub coalesce_key: Option<String>,
     /// 記録した時刻（畳む判定。秒）。
     #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub at_unix: i64,
 }
 
 #[derive(Default)]
 struct Track {
-    steps: Vec<Step>,
+    steps: Vec<HistoryStep>,
     /// 次に取り消す段の数（`position == steps.len()` なら全部が効いている）。
     position: usize,
     log: Option<PathBuf>,
@@ -64,13 +67,13 @@ impl History {
 
     /// `history.log` を読む（無ければ空）。行が上限の2倍を超えていれば上限の分だけに書き直す（第4章 11.3）。
     pub fn open(&self, target: HistoryTarget, log: &Path) -> Result<(), Event> {
-        let mut steps: Vec<Step> = Vec::new();
+        let mut steps: Vec<HistoryStep> = Vec::new();
         if let Ok(text) = std::fs::read_to_string(log) {
             for line in text.lines() {
                 if line.trim().is_empty() {
                     continue;
                 }
-                match serde_json::from_str::<Step>(line) {
+                match serde_json::from_str::<HistoryStep>(line) {
                     Ok(s) => steps.push(s),
                     Err(e) => {
                         tracing::warn!(error = %e, "history.log line");
@@ -95,7 +98,7 @@ impl History {
         Ok(())
     }
 
-    fn rewrite(log: &Path, steps: &[Step]) -> Result<(), Event> {
+    fn rewrite(log: &Path, steps: &[HistoryStep]) -> Result<(), Event> {
         let mut text = String::new();
         for s in steps {
             text.push_str(&serde_json::to_string(s).expect("step"));
@@ -104,7 +107,7 @@ impl History {
         core_store::atomic::atomic_write(log, text.as_bytes()).map_err(|_| sto(6))
     }
 
-    fn append(log: &Path, step: &Step) -> Result<(), Event> {
+    fn append(log: &Path, step: &HistoryStep) -> Result<(), Event> {
         use std::io::Write;
         let mut f = std::fs::OpenOptions::new()
             .create(true)
@@ -155,7 +158,7 @@ impl History {
             }
         }
         let seq = t.steps.last().map(|s| s.seq + 1).unwrap_or(1);
-        let step = Step {
+        let step = HistoryStep {
             seq,
             at: rfc3339(t_now),
             label: label.to_string(),
@@ -181,7 +184,7 @@ impl History {
     }
 
     /// 取り消す。当てた後の記録を返す（無ければ `None`）。
-    pub fn undo(&self, target: &HistoryTarget, doc: &mut Value) -> Option<Step> {
+    pub fn undo(&self, target: &HistoryTarget, doc: &mut Value) -> Option<HistoryStep> {
         let mut tracks = self.tracks.lock().unwrap();
         let t = tracks.get_mut(target)?;
         if t.position == 0 {
@@ -195,7 +198,7 @@ impl History {
         Some(step)
     }
 
-    pub fn redo(&self, target: &HistoryTarget, doc: &mut Value) -> Option<Step> {
+    pub fn redo(&self, target: &HistoryTarget, doc: &mut Value) -> Option<HistoryStep> {
         let mut tracks = self.tracks.lock().unwrap();
         let t = tracks.get_mut(target)?;
         if t.position >= t.steps.len() {
@@ -210,7 +213,7 @@ impl History {
     }
 
     /// 新しい順（説明の文）。`active` は効いている段。
-    pub fn list(&self, target: &HistoryTarget) -> Vec<(Step, bool)> {
+    pub fn list(&self, target: &HistoryTarget) -> Vec<(HistoryStep, bool)> {
         let tracks = self.tracks.lock().unwrap();
         let Some(t) = tracks.get(target) else {
             return Vec::new();

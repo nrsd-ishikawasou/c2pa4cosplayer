@@ -1,0 +1,10 @@
+{
+  "schema": "nrsd.past_root/1",
+  "cert": "MIIBZzCCAQ2gAwIBAgIQGj9U7L9QnRrY+3D/XN086DAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAbjgYLjgoQwIBcNMjAwMTAxMDAwMDAwWhgPMjA2NjEwMTExNjEwMzFaMBExDzANBgNVBAMMBuOBguOChDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABFQRgwAd065qMyh8GHP2L3qNnO4yFTVFpPz1bBK+FPRLdsLJ/ErmAE9gfQXjamtGB5ygcPUQjYLQPgHCoYnz+/2jRTBDMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUHsBeO8OlvwEtmP5n4G9QzCQP1+swEgYDVR0TAQH/BAgwBgEB/wIBADAKBggqhkjOPQQDAgNIADBFAiEAwmfNZIoCh0aXoUvLIA6IbBA5LjHNCnNzdeINDYMi/dMCIB3n5a+AkuWRdvPO4vIKNT+qh02r9v6Jflw4CtF1sCTF",
+  "notice_code": "NRSD-0RHSH-T7050-RQRK7-9E4GP",
+  "period_start": "",
+  "period_end": "",
+  "reason": "lost_without_backup",
+  "suspected_leak": false,
+  "unverifiable": true
+}

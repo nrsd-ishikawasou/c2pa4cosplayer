@@ -14,12 +14,15 @@ use crate::Rfc3339;
 
 /// 記録の行に入れる値（core-store の Row、第6章 2.4 の clock）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ClockStamp {
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub wall: Rfc3339,
     /// 分かっていた時計のずれ（符号つき。段1設計 18）。
     pub skew: Option<Duration>,
     /// 単調な番号（端末ごとの連番。`state/seq`）。
+    #[cfg_attr(feature = "specta", specta(type = crate::specta::Num64))]
     pub mono: u64,
     pub estimated: bool,
     /// 「時計が変わった」印。
@@ -89,6 +92,20 @@ pub struct Clock {
 
 static GLOBAL: OnceLock<Clock> = OnceLock::new();
 
+/// 試験のための進み（秒）。本番は常に 0。L1 の試験は1本ごとに別の実行物なので他へ漏れない（第17稿 2.5）。
+static TEST_OFFSET_SECS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// 今の日時（壁の時計＋試験の進み）。全 crate の `now()` はこれを読む（第17稿 2.5。2026-10-11）。
+pub fn now() -> OffsetDateTime {
+    OffsetDateTime::now_utc()
+        + Duration::seconds(TEST_OFFSET_SECS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// 試験のために時を進める（累積）。記録の日時・24時間の判定・期限の知らせがこれに従う（T-L1-07）。
+pub fn advance_for_test(by: Duration) {
+    TEST_OFFSET_SECS.fetch_add(by.whole_seconds(), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// ビルドの日時（build.rs が SOURCE_DATE_EPOCH、無ければビルドの時刻で埋める）。
 pub fn build_time() -> OffsetDateTime {
     let secs: i64 = env!("BUILD_TIME_UNIX").parse().expect("BUILD_TIME_UNIX");
@@ -136,18 +153,18 @@ impl Clock {
     }
 
     pub fn now_utc(&self) -> Rfc3339 {
-        OffsetDateTime::now_utc()
+        now()
     }
 
     pub fn now_estimated(&self) -> Estimated {
         let st = self.state.lock().unwrap();
         match st.skew {
             Some(d) => Estimated {
-                at: OffsetDateTime::now_utc() + d,
+                at: now() + d,
                 estimated: true,
             },
             None => Estimated {
-                at: OffsetDateTime::now_utc(),
+                at: now(),
                 estimated: false,
             },
         }
@@ -158,7 +175,7 @@ impl Clock {
         let jumped = self.detect_jump().is_some() || self.state.lock().unwrap().jumped;
         let st = self.state.lock().unwrap();
         ClockStamp {
-            wall: OffsetDateTime::now_utc(),
+            wall: now(),
             skew: st.skew,
             mono,
             estimated: st.skew.is_some(),
@@ -224,7 +241,7 @@ impl Clock {
 
     /// ビルドの日時より前、前回の記録より前。
     pub fn check_wall(&self, last_record_at: Rfc3339) -> Option<WallAnomaly> {
-        let now = OffsetDateTime::now_utc();
+        let now = now();
         if now < build_time() {
             Some(WallAnomaly::BeforeBuild)
         } else if now < last_record_at {

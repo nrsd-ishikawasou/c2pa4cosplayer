@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+//! L1 S-04 確かめる（T-L1-04）：自分の出力、他人の署名、同封文書のフォルダー（一致・改変・欠け）、手がかりの比較と書き出し。
+
+use std::path::PathBuf;
+
+use app_client::commands::{editor, exporting as ex, startup as st, works};
+use app_client::startup::Startup;
+use app_client::testing::*;
+
+fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
+    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 480, 360);
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p.clone()],
+            template_id: t.id,
+            purpose: ex::Purpose::Both,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+        },
+    )
+    .unwrap();
+    ex::auto_place_all(&f.app, &s.id).unwrap();
+    let opts = ex::get_scope_options(&f.app).unwrap();
+    ex::set_scope(&f.app, &s.id, &opts.bases[0].id, &["JP".to_string()]).unwrap();
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    ex::start_export(&f.app, &s.id, &out).unwrap();
+    for _ in 0..900 {
+        if !ex::export_result(&f.app, &s.id).unwrap().running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let r = ex::export_result(&f.app, &s.id).unwrap();
+    assert!(r.failures.is_empty(), "{:?}", r.failures);
+    let delivery = r
+        .output_dirs
+        .iter()
+        .find(|d| d.join("00_INDEX.txt").exists())
+        .unwrap()
+        .clone();
+    (p, delivery)
+}
+
+#[test]
+fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let (original, delivery) = export_one(&f);
+    // S-04a：自分の出力
+    let out_file = std::fs::read_dir(&delivery)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e == "jpg"))
+        .unwrap();
+    let insp = works::inspect_image(&f.app, &out_file).unwrap();
+    assert_eq!(
+        insp.existing,
+        core_sign::inspector::ExistingSignature::OwnRoot
+    );
+    assert!(insp.has_identity_assertion);
+    assert_eq!(
+        insp.expected_notice_code.map(|c| c.display()),
+        Some(app_client::commands::identity::notice_code(&f.app).unwrap())
+    );
+    // 署名の無いファイル（原本）
+    let plain = works::inspect_image(&f.app, &original).unwrap();
+    assert_eq!(
+        plain.existing,
+        core_sign::inspector::ExistingSignature::None
+    );
+    assert!(plain.signer.is_none());
+    // S-04b：同封文書のフォルダー（一致 → 改変 → 欠け）
+    let ok = works::verify_enclosure_folder(&f.app, &delivery).unwrap();
+    fixture("verify_enclosure_folder", &ok);
+    assert!(
+        ok.mismatched.is_empty()
+            && ok.missing.is_empty()
+            && ok.extra.is_empty()
+            && !ok.matched.is_empty(),
+        "{ok:?}"
+    );
+    let readme = delivery.join("00_RIGHTS_README.txt");
+    let bytes = std::fs::read(&readme).unwrap();
+    std::fs::write(&readme, [bytes.as_slice(), b"x"].concat()).unwrap();
+    let tampered = works::verify_enclosure_folder(&f.app, &delivery).unwrap();
+    assert!(!tampered.mismatched.is_empty(), "{tampered:?}");
+    std::fs::remove_file(&readme).unwrap();
+    let missing = works::verify_enclosure_folder(&f.app, &delivery).unwrap();
+    assert!(!missing.missing.is_empty(), "{missing:?}");
+    // S-04c：手がかり（自分の出力は自分の作品データと関わる）
+    let clues = works::clues(&f.app, &out_file).unwrap();
+    fixture("clues", &clues);
+    let (pdf, txt) = works::export_clues(&f.app, &out_file, &f.root.join("clues")).unwrap();
+    fixture("export_clues", &(pdf.clone(), txt.clone()));
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+    assert!(txt.exists());
+    let m = app_client::commands::cases::match_image(&f.app, &out_file).unwrap();
+    fixture("match_image", &m);
+    // 記録の訂正・元の投稿（第2章 4.2、第3章 7.2）
+    // 受け渡し用の作品（同封文書を持つ方。並列の書き出しでは並びが揺れるので stream で選ぶ）
+    let all = works::list_works(&f.app, &core_sign::works::Query::default());
+    let w = all
+        .iter()
+        .find(|w| w.stream == core_sign::model::Stream::Delivery)
+        .expect("受け渡し用の作品");
+    let id = w.id.display.clone();
+    works::record_published(
+        &f.app,
+        &id,
+        core_sign::model::Published {
+            url: "https://x.com/aya/status/1".into(),
+            platform: Some("x".into()),
+            posted_on: Some("2026-10-12".into()),
+        },
+    )
+    .unwrap();
+    fixture("record_published", &());
+    works::correct_work(
+        &f.app,
+        &id,
+        vec![core_sign::model::Changed {
+            field: "shoot".into(),
+            before: serde_json::json!(null),
+            after: serde_json::json!("夏"),
+        }],
+    )
+    .unwrap();
+    fixture("correct_work", &());
+    let d = works::work_detail(&f.app, &id).unwrap();
+    assert_eq!(d.published.len(), 1);
+    assert_eq!(d.corrections.len(), 1);
+    let (dir, files) = works::regenerate_enclosure(&f.app, &id, &f.root.join("regen")).unwrap();
+    fixture("regenerate_enclosure", &(dir.clone(), files.clone()));
+    // 戻りの2つ目は当時の版と違ったファイルの一覧（同じ版なら空）。再生成した同封文書は置き場にある
+    assert!(
+        dir.join("00_RIGHTS_README.txt").exists() && dir.join("00_RIGHTS.json").exists(),
+        "{dir:?} {files:?}"
+    );
+    let errata = works::errata(&f.app, &id, &f.root.join("errata"));
+    fixture("errata", &errata.clone().unwrap_or_default());
+    let past = app_client::commands::identity_status::add_past_root_from_image(&f.app, &out_file);
+    fixture("add_past_root_from_image", &past.as_ref().ok().cloned());
+    assert_clean(&f);
+    cleanup(f);
+}

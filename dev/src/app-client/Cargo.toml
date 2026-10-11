@@ -43,6 +43,23 @@ sha2 = "0.11"
 getrandom = "0.4"
 zeroize = "1"
 tracing = "0.1"
+# 境界の型の生成（第17稿 5。feature `bindings` の下だけ。配布物に入らない）
+specta = { version = "=2.0.0-rc.25", features = ["derive", "function", "uuid", "url", "time"], optional = true }
+specta-typescript = { version = "=0.0.12", optional = true }
+specta-serde = { version = "=0.0.12", optional = true }
+
+[features]
+# 生成の道具 `gen-bindings`（第17稿 5.1）。core の `specta` を全部有効にする。
+bindings = ["dep:specta", "dep:specta-typescript", "dep:specta-serde", "core-backup/specta", "core-case/specta", "core-common/specta", "core-guidance/specta", "core-hash/specta", "core-identity/specta", "core-image/specta", "core-mark/specta", "core-net/specta", "core-ref/specta", "core-render/specta", "core-rights/specta", "core-sign/specta", "core-store/specta", "core-sync/specta", "core-work/specta"]
+
+# `tests/seq_*.rs`（L1）が `app_client::testing` を使うための feature。
+test-support = ["core-sign/test-support", "core-ref/test-support", "core-case/test-support"]
+
+[[bin]]
+name = "gen-bindings"
+path = "src/bin/gen_bindings.rs"
+required-features = ["bindings"]
 
 [dev-dependencies]
 core-sign = { path = "../core-sign", features = ["test-support"] }
+app-client = { path = ".", features = ["test-support", "bindings"] }

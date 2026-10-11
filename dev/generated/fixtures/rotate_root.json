@@ -1,0 +1,27 @@
+{
+  "handle": "あや（改）",
+  "notice_code": "NRSD-WGZKR-EFD6H-TAP49-3PZ14",
+  "role": "photographer",
+  "accounts": [
+    "https://x.com/aya2"
+  ],
+  "signing_serial": "247eaba2e6b870b8b7a1dea25550016c",
+  "expiry": "ok",
+  "epoch": {
+    "schema": "nrsd.epoch/1",
+    "first_timestamp_date": null,
+    "root_created_at": "2026-01-01T00:00:00Z"
+  },
+  "past_roots": [
+    {
+      "schema": "nrsd.past_root/1",
+      "cert": "MIIBZjCCAQ2gAwIBAgIQR1Sbz05YN5YUeDAXEgE/dDAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAbjgYLjgoQwIBcNMjAwMTAxMDAwMDAwWhgPMjA2NjEwMTExNjEyMTJaMBExDzANBgNVBAMMBuOBguOChDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABFwr+GZCU3d0EgIWaT6gLHd7/+53Co2PG2AHlnRJ3UiBNWR3z7tqQ0AGechv8s8qFnE5czpt/vFjge1ls9YBPtCjRTBDMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUHyNImVzqrzsf7q+twG1wiC2r5KowEgYDVR0TAQH/BAgwBgEB/wIBADAKBggqhkjOPQQDAgNHADBEAiBJnW/Q7CVYF05w92mQ3A1cMQXmFM/7Z9QP17YCL0zojAIgA1VA7BznQgMc61pYC5HodrkXR+HwriuPJs1kqNefNfc=",
+      "notice_code": "NRSD-6Y1WN-P3192-29X3T-70VRV",
+      "period_start": "2026-10-11T16:12:12.942358495Z",
+      "period_end": "2026-10-11T16:12:13.120311049Z",
+      "reason": "twenty_years",
+      "suspected_leak": false,
+      "unverifiable": false
+    }
+  ]
+}

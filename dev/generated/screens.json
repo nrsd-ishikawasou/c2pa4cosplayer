@@ -1,0 +1,233 @@
+{
+  "schema": "nrsd.generated.screens/1",
+  "from": "app-client guard.rs の SCREEN_STATES（ui.md「画面の収め方」と1対1）。gen-bindings が書く",
+  "screens": [
+    {
+      "screen": "G-01",
+      "states": [
+        "before_first_run"
+      ]
+    },
+    {
+      "screen": "G-02",
+      "states": [
+        "before_first_run"
+      ]
+    },
+    {
+      "screen": "G-03",
+      "states": [
+        "before_first_run",
+        "normal"
+      ]
+    },
+    {
+      "screen": "G-04",
+      "states": [
+        "before_first_run",
+        "normal"
+      ]
+    },
+    {
+      "screen": "G-05",
+      "states": [
+        "before_first_run",
+        "normal",
+        "below_minimum_version"
+      ]
+    },
+    {
+      "screen": "G-06",
+      "states": [
+        "before_first_run",
+        "normal",
+        "below_minimum_version",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-07",
+      "states": [
+        "normal",
+        "no_consent",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-08",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-09",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-10",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-11",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-12",
+      "states": [
+        "normal",
+        "no_consent",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-13",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-14",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-15",
+      "states": [
+        "normal",
+        "no_consent",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-16",
+      "states": [
+        "normal",
+        "no_consent",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-17",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-18",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    },
+    {
+      "screen": "G-19",
+      "states": [
+        "normal",
+        "no_consent",
+        "over20_years"
+      ]
+    },
+    {
+      "screen": "G-20",
+      "states": [
+        "normal",
+        "no_consent",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-21",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-22",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-23",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-24",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ]
+    },
+    {
+      "screen": "G-25",
+      "states": [
+        "normal",
+        "no_consent"
+      ]
+    }
+  ]
+}

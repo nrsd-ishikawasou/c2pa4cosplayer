@@ -21,6 +21,7 @@ pub const SCHEMA_SESSION_PHOTO: &str = "nrsd.session_photo/1";
 pub const SCHEMA_SESSION_SNAPSHOT: &str = "nrsd.session_snapshot/1";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum AssetKind {
     Image,
@@ -29,6 +30,7 @@ pub enum AssetKind {
 
 /// 素材の参照（画像の層の画像、持ち込みのフォント）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AssetRef {
     pub sha256: String,
     pub kind: AssetKind,
@@ -37,6 +39,7 @@ pub struct AssetRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Template {
     pub schema: String,
     pub id: Uuid,
@@ -118,7 +121,8 @@ impl Role {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Party {
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct WorkParty {
     pub handle: String,
     pub notice_code: String,
 }
@@ -131,11 +135,11 @@ pub struct InsertContext {
     #[serde(default)]
     pub accounts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub grantor: Option<Party>,
+    pub grantor: Option<WorkParty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub coholder: Option<Party>,
+    pub coholder: Option<WorkParty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coholder_role: Option<Role>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -149,6 +153,7 @@ pub struct InsertContext {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Stage {
     Photos,
@@ -159,6 +164,7 @@ pub enum Stage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum PhotoStatus {
     Auto,
@@ -280,7 +286,7 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rights: Option<core_rights::PermittedScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub coholder: Option<Party>,
+    pub coholder: Option<WorkParty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<Uuid>,
     #[serde(default)]
@@ -295,6 +301,7 @@ pub struct Session {
 
 /// `snapshot.json`：一覧の索引（作り直せる）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SessionSnapshot {
     #[serde(default = "snapshot_schema")]
     pub schema: String,
@@ -315,6 +322,7 @@ impl Default for SessionSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SnapshotRow {
     pub index: u32,
     pub name: String,

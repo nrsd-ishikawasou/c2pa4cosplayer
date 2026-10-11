@@ -1,0 +1,16 @@
+{
+  "handle": "あや",
+  "notice_code": "NRSD-6Y1WN-P3192-29X3T-70VRV",
+  "role": "cosplayer",
+  "accounts": [
+    "https://x.com/aya"
+  ],
+  "signing_serial": "48827a96570d479554fb87a4f3eef48b",
+  "expiry": "ok",
+  "epoch": {
+    "schema": "nrsd.epoch/1",
+    "first_timestamp_date": null,
+    "root_created_at": "2026-01-01T00:00:00Z"
+  },
+  "past_roots": []
+}

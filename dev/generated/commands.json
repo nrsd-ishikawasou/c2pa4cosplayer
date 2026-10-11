@@ -1,870 +1,3521 @@
 {
-  "schema": "nrsd.generated.commands/1",
-  "from": "dev/docs/jp/ブロック/app-client.md 橋",
+  "schema": "nrsd.generated.commands/2",
+  "from": "app-client の命令の署名（specta）。gen-bindings が書く。手で直さない",
   "commands": [
     {
-      "name": "get_startup_state",
-      "bridge": "B-280",
-      "screens": "G-01、G-02",
-      "source": "第1章 7.1"
-    },
-    {
-      "name": "verify_only",
-      "bridge": "B-280",
-      "screens": "G-01、G-02",
-      "source": "第1章 7.1"
-    },
-    {
-      "name": "set_language",
-      "bridge": "B-280",
-      "screens": "G-01、G-02",
-      "source": "第1章 7.1"
-    },
-    {
-      "name": "get_terms",
-      "bridge": "B-280",
-      "screens": "G-01、G-02",
-      "source": "第1章 7.1"
-    },
-    {
-      "name": "record_consent",
-      "bridge": "B-280",
-      "screens": "G-01、G-02",
-      "source": "第1章 7.1"
-    },
-    {
-      "name": "validate_identity_input",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "identity_draft_save",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "identity_draft_load",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "create_identity",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "keystore_status",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "set_keystore_passphrase",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "unlock_keystore",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "notice_code",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
-      "name": "notice_texts",
-      "bridge": "B-281",
-      "screens": "G-03、G-04",
-      "source": "第2章 2.1"
-    },
-    {
       "name": "backup_destinations",
+      "args": [],
+      "ret": "T.app_client.commands.backup.DestinationsView",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "add_destination",
+      "args": [
+        {
+          "name": "kind",
+          "key": "kind",
+          "ts": "T.core_backup.destinations.DestKind"
+        },
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.app_client.commands.backup.AddedDestination",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "remove_destination",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "check_passphrase",
+      "args": [
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_backup.passphrase.Strength",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "set_backup_options",
+      "args": [
+        {
+          "name": "include_originals",
+          "key": "includeOriginals",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "null",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "create_backup",
+      "args": [
+        {
+          "name": "dest_id",
+          "key": "destId",
+          "ts": "string"
+        },
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_backup.writer.BackupFile",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "set_backup_schedule",
+      "args": [
+        {
+          "name": "on",
+          "key": "on",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "boolean",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "emergency_kit",
+      "args": [],
+      "ret": "string",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "restore_backup",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        },
+        {
+          "name": "secret",
+          "key": "secret",
+          "ts": "T.app_client.commands.backup.SecretInput"
+        },
+        {
+          "name": "merge",
+          "key": "merge",
+          "ts": "T.core_backup.reader.MergePolicy | null"
+        }
+      ],
+      "ret": "T.core_backup.reader.RestoreReport",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "successor"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "decode_recovery_qr",
+      "args": [
+        {
+          "name": "image",
+          "key": "image",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "successor"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "open_as_successor",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        },
+        {
+          "name": "recovery_key",
+          "key": "recoveryKey",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_backup.reader.RestoreReport",
       "bridge": "B-282",
-      "screens": "G-05、G-06",
-      "source": "第1章 7.7"
-    },
-    {
-      "name": "home_summary",
-      "bridge": "B-283",
-      "screens": "G-07",
-      "source": "第1章 7.8、7.9"
-    },
-    {
-      "name": "recover_after_crash",
-      "bridge": "B-283",
-      "screens": "G-07",
-      "source": "第1章 7.8、7.9"
-    },
-    {
-      "name": "pending_timestamps",
-      "bridge": "B-283",
-      "screens": "G-07",
-      "source": "第1章 7.8、7.9"
-    },
-    {
-      "name": "session_rename",
-      "bridge": "B-283",
-      "screens": "G-07",
-      "source": "第1章 7.8、7.9"
-    },
-    {
-      "name": "session_delete",
-      "bridge": "B-283",
-      "screens": "G-07",
-      "source": "第1章 7.8、7.9"
-    },
-    {
-      "name": "probe_photos",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "create_session",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "open_session",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "list_presets",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "session_grid",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "auto_place_all",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "bulk_edit",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "adopt_template_version",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "get_scope_options",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "available_countries",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "set_scope",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "preview_enclosure",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "precheck",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "start_export",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "cancel_export",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "export_result",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "platform_residual",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "open_output_folder",
-      "bridge": "B-284",
-      "screens": "G-08〜G-11",
-      "source": "第1章 7.2"
-    },
-    {
-      "name": "list_works",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "work_detail",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "regenerate_enclosure",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "corrections_pending",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "errata",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "correct_work",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "record_published",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "link_original",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "search_urls",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "inspect_image",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "match_image",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "verify_enclosure_folder",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "clues",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
-    },
-    {
-      "name": "export_clues",
-      "bridge": "B-285",
-      "screens": "G-12、G-13、G-24",
-      "source": "第1章 7.4"
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "successor"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
     },
     {
       "name": "normalize_url",
+      "args": [
+        {
+          "name": "url",
+          "key": "url",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_case.model.Hint",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "match_image",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_case.matcher.MatchResult_Serialize",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "import_capture",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.cases.CaptureView",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "register_case",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.core_case.model.CaseInput_Serialize"
+        }
+      ],
+      "ret": "T.core_case.registrar.RegisterResult_Serialize",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "tsa_accounts",
+      "args": [],
+      "ret": "T.app_client.commands.settings.TsaAccount[]",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "list_cases",
+      "args": [
+        {
+          "name": "include_withdrawn",
+          "key": "includeWithdrawn",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "T.core_case.cases.DomainSummary[]",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "case_detail",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.cases.CaseDetail_Serialize",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "check_now",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_case.model.StatusRow_Serialize",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "record_status",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.app_client.commands.cases.StatusInput"
+        }
+      ],
+      "ret": "T.core_case.model.StatusRow_Serialize",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "export_bundle",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "dest",
+          "key": "dest",
+          "ts": "string"
+        },
+        {
+          "name": "user_fields",
+          "key": "userFields",
+          "ts": "{ [key in string]: string }"
+        },
+        {
+          "name": "include_clues",
+          "key": "includeClues",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "string",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "withdraw_case",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "reason",
+          "key": "reason",
+          "ts": "T.core_case.model.WithdrawReason"
+        }
+      ],
+      "ret": "T.core_case.model.RetentionNotice",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "case_deadlines",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_guidance.deadlines.DeadlineDue[]",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
       "name": "export_ics",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "dest",
+          "key": "dest",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
       "bridge": "B-286",
-      "screens": "G-14〜G-16",
-      "source": "第1章 7.3、第6章 6.1"
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
     },
     {
-      "name": "guidance_options",
-      "bridge": "B-287",
-      "screens": "G-17",
-      "source": "第7章"
+      "name": "templates_list",
+      "args": [],
+      "ret": "T.core_work.model.Template_Serialize[]",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "guidance_draft",
-      "bridge": "B-287",
-      "screens": "G-17",
-      "source": "第7章"
+      "name": "templates_create",
+      "args": [],
+      "ret": "T.core_work.model.Template_Serialize",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "record_filing",
-      "bridge": "B-287",
-      "screens": "G-17",
-      "source": "第7章"
+      "name": "templates_duplicate",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_work.model.Template_Serialize",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "references",
-      "bridge": "B-287",
-      "screens": "G-17",
-      "source": "第7章"
+      "name": "templates_rename",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "name",
+          "key": "name",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "operator_steps",
-      "bridge": "B-287",
-      "screens": "G-17",
-      "source": "第7章"
+      "name": "templates_delete",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "list_grants",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
+      "name": "templates_reorder",
+      "args": [
+        {
+          "name": "ids",
+          "key": "ids",
+          "ts": "string[]"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "create_grant",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
+      "name": "templates_export",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "name": "create_revoke",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "co_rights_draft",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "co_rights_countersign",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "import_grant",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "renewals_due",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "send_document",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "contact_qr",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "contact_passphrase",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "add_contact",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "safety_number",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "confirm_contact",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "remove_contact",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "send_template",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "peers",
-      "bridge": "B-288",
-      "screens": "G-18",
-      "source": "第2章 5"
-    },
-    {
-      "name": "identity_status",
-      "bridge": "B-289",
-      "screens": "G-19",
-      "source": "第2章 3.4、3.6"
-    },
-    {
-      "name": "update_identity",
-      "bridge": "B-289",
-      "screens": "G-19",
-      "source": "第2章 3.4、3.6"
-    },
-    {
-      "name": "rotate_root",
-      "bridge": "B-289",
-      "screens": "G-19",
-      "source": "第2章 3.4、3.6"
-    },
-    {
-      "name": "identity_history",
-      "bridge": "B-289",
-      "screens": "G-19",
-      "source": "第2章 3.4、3.6"
-    },
-    {
-      "name": "add_past_root_from_image",
-      "bridge": "B-289",
-      "screens": "G-19",
-      "source": "第2章 3.4、3.6"
-    },
-    {
-      "name": "get_settings",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "set_setting",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "open_log_dir",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "device_link_qr",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "link_device",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "devices",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "remove_device",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "portable_kit",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "import_update_file",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "import_reference_file",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "set_tsa_account",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "remove_tsa_account",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "wipe_device",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "consent",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "retention_notice",
-      "bridge": "B-290",
-      "screens": "G-20",
-      "source": "第9章 2.3、5、第10章 10"
-    },
-    {
-      "name": "notices",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "mark_read",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "help",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "compose_feedback",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "open_mailto",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "crash_reports",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "send_crash_report",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "about",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "licenses",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
-    },
-    {
-      "name": "terms_full",
-      "bridge": "B-291",
-      "screens": "G-21〜G-23",
-      "source": "第10章 6.3、9"
+      "name": "templates_import",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_work.templates.ImportTplResult_Serialize",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "open_edit",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        }
+      ],
+      "ret": "null",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "preview",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        },
+        {
+          "name": "viewport",
+          "key": "viewport",
+          "ts": "T.core_work.editor.Viewport"
+        },
+        {
+          "name": "sample_kind",
+          "key": "sampleKind",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.app_client.commands.editor.PreviewOut",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "apply_edit",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        },
+        {
+          "name": "op",
+          "key": "op",
+          "ts": "T.core_work.editor.EditOp_Serialize"
+        }
+      ],
+      "ret": "null",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "undo",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        }
+      ],
+      "ret": "T.core_work.history.HistoryStep_Serialize | null",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "redo",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        }
+      ],
+      "ret": "T.core_work.history.HistoryStep_Serialize | null",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "history",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        }
+      ],
+      "ret": "([T.core_work.history.HistoryStep_Serialize, boolean])[]",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "goto",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        },
+        {
+          "name": "seq",
+          "key": "seq",
+          "ts": "number"
+        }
+      ],
+      "ret": "boolean",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "import_layer_image",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "import_font",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "missing_glyphs",
+      "args": [
+        {
+          "name": "text",
+          "key": "text",
+          "ts": "string"
+        },
+        {
+          "name": "family",
+          "key": "family",
+          "ts": "string | null"
+        },
+        {
+          "name": "vertical",
+          "key": "vertical",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "string[]",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "set_sample_photo",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "kind",
+          "key": "kind",
+          "ts": "string"
+        },
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
       "name": "save_template",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_work.model.Template_Serialize",
       "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
     },
     {
-      "prefix": "templates_",
-      "bridge": "B-292",
-      "screens": "G-25",
-      "source": "第4章 9、13"
+      "name": "probe_photos",
+      "args": [
+        {
+          "name": "paths",
+          "key": "paths",
+          "ts": "string[]"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.PhotoProbe[]",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "list_presets",
+      "args": [],
+      "ret": "T.core_work.presets.ExportPreset_Serialize[]",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "create_session",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.app_client.commands.exporting.CreateSessionInput"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.SessionView",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "open_session",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.SessionView",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "session_grid",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_work.model.SessionSnapshot",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "auto_place_all",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "bulk_edit",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "photos",
+          "key": "photos",
+          "ts": "number[]"
+        },
+        {
+          "name": "op",
+          "key": "op",
+          "ts": "T.core_work.editor.BulkOp"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "adopt_template_version",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.SessionView",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "get_scope_options",
+      "args": [],
+      "ret": "T.app_client.commands.exporting.ScopeOptions",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "available_countries",
+      "args": [],
+      "ret": "string[]",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "set_scope",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "scope",
+          "key": "scope",
+          "ts": "string"
+        },
+        {
+          "name": "countries",
+          "key": "countries",
+          "ts": "string[]"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.SessionView",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "preview_enclosure",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "([string, string])[]",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "precheck",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.PrecheckView",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "start_export",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "cancel_export",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "export_result",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.ExportResult",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "platform_residual",
+      "args": [
+        {
+          "name": "preset",
+          "key": "preset",
+          "ts": "T.core_work.presets.PresetId"
+        }
+      ],
+      "ret": "boolean | null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "open_output_folder",
+      "args": [
+        {
+          "name": "dir",
+          "key": "dir",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "list_grants",
+      "args": [],
+      "ret": "T.core_identity.grants.Document_Serialize[]",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "create_grant",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.app_client.commands.grants.GrantInput_Serialize"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_identity.grants.Document_Serialize",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "create_revoke",
+      "args": [
+        {
+          "name": "target_id",
+          "key": "targetId",
+          "ts": "string"
+        },
+        {
+          "name": "reason",
+          "key": "reason",
+          "ts": "string"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_identity.grants.Document_Serialize",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "co_rights_draft",
+      "args": [
+        {
+          "name": "other",
+          "key": "other",
+          "ts": "T.core_identity.grants.GrantParty_Serialize"
+        },
+        {
+          "name": "scope",
+          "key": "scope",
+          "ts": "T.core_identity.grants.Scope_Serialize"
+        },
+        {
+          "name": "term",
+          "key": "term",
+          "ts": "T.core_identity.grants.Term | null"
+        },
+        {
+          "name": "text",
+          "key": "text",
+          "ts": "string"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_identity.grants.Document_Serialize",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "co_rights_countersign",
+      "args": [
+        {
+          "name": "doc",
+          "key": "doc",
+          "ts": "T.core_identity.grants.Document_Serialize"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_identity.grants.Document_Serialize",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "import_grant",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_identity.grants.ImportResult_Serialize",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "renewals_due",
+      "args": [],
+      "ret": "T.core_identity.grants.Document_Serialize[]",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "send_document",
+      "args": [
+        {
+          "name": "peer",
+          "key": "peer",
+          "ts": "string"
+        },
+        {
+          "name": "doc",
+          "key": "doc",
+          "ts": "T.core_identity.grants.Document_Serialize"
+        }
+      ],
+      "ret": "T.core_sync.transfer.Queued",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "contact_qr",
+      "args": [],
+      "ret": "T.app_client.commands.grants.ContactQr",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "contact_passphrase",
+      "args": [],
+      "ret": "string",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "add_contact",
+      "args": [
+        {
+          "name": "source",
+          "key": "source",
+          "ts": "string"
+        }
+      ],
+      "ret": "[T.core_sync.peers.Peer, string]",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "safety_number",
+      "args": [
+        {
+          "name": "peer",
+          "key": "peer",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "confirm_contact",
+      "args": [
+        {
+          "name": "peer",
+          "key": "peer",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "peers",
+      "args": [],
+      "ret": "T.core_sync.peers.Peer[]",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "remove_contact",
+      "args": [
+        {
+          "name": "peer",
+          "key": "peer",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "send_template",
+      "args": [
+        {
+          "name": "peer",
+          "key": "peer",
+          "ts": "string"
+        },
+        {
+          "name": "template_id",
+          "key": "templateId",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_sync.transfer.Queued",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "guidance_options",
+      "args": [
+        {
+          "name": "case_id",
+          "key": "caseId",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.app_client.commands.guidance.GuidanceOptions_Serialize",
+      "bridge": "B-287",
+      "group": "B287Guidance",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-17"
+      ]
+    },
+    {
+      "name": "guidance_draft",
+      "args": [
+        {
+          "name": "req",
+          "key": "req",
+          "ts": "T.app_client.commands.guidance.DraftRequest"
+        }
+      ],
+      "ret": "T.app_client.commands.guidance.DraftView",
+      "bridge": "B-287",
+      "group": "B287Guidance",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-17"
+      ]
+    },
+    {
+      "name": "record_filing",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.app_client.commands.guidance.FilingInput"
+        }
+      ],
+      "ret": "T.core_guidance.deadlines.DeadlineDue[]",
+      "bridge": "B-287",
+      "group": "B287Guidance",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-17"
+      ]
+    },
+    {
+      "name": "references",
+      "args": [
+        {
+          "name": "country",
+          "key": "country",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.app_client.commands.guidance.References",
+      "bridge": "B-287",
+      "group": "B287Guidance",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-17"
+      ]
+    },
+    {
+      "name": "operator_steps",
+      "args": [
+        {
+          "name": "case_id",
+          "key": "caseId",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_guidance.operator.OperatorStep_Serialize[]",
+      "bridge": "B-287",
+      "group": "B287Guidance",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-17"
+      ]
+    },
+    {
+      "name": "home_summary",
+      "args": [],
+      "ret": "T.app_client.commands.home.HomeSummary",
+      "bridge": "B-283",
+      "group": "B283Home",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-07"
+      ]
+    },
+    {
+      "name": "recover_after_crash",
+      "args": [],
+      "ret": "T.app_client.commands.home.SessionBrief[]",
+      "bridge": "B-283",
+      "group": "B283Home",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-07"
+      ]
+    },
+    {
+      "name": "pending_timestamps",
+      "args": [],
+      "ret": "number",
+      "bridge": "B-283",
+      "group": "B283Home",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-07"
+      ]
+    },
+    {
+      "name": "session_rename",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "name",
+          "key": "name",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-283",
+      "group": "B283Home",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-07"
+      ]
+    },
+    {
+      "name": "session_delete",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-283",
+      "group": "B283Home",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-07"
+      ]
+    },
+    {
+      "name": "validate_identity_input",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.core_identity.validator.IdentityInput"
+        }
+      ],
+      "ret": "T.app_client.commands.identity.Validated",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "identity_draft_save",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.core_identity.validator.IdentityInput"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "identity_draft_load",
+      "args": [],
+      "ret": "T.core_identity.validator.IdentityInput | null",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "create_identity",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.core_identity.validator.IdentityInput"
+        }
+      ],
+      "ret": "T.app_client.commands.identity.IdentityCreated",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "keystore_status",
+      "args": [],
+      "ret": "T.core_identity.keystore.KeystoreStatus",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "set_keystore_passphrase",
+      "args": [
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_backup.passphrase.Strength",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "unlock_keystore",
+      "args": [
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "notice_code",
+      "args": [],
+      "ret": "string",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "notice_texts",
+      "args": [
+        {
+          "name": "level",
+          "key": "level",
+          "ts": "T.core_rights.rights_text.NoticeLevel"
+        },
+        {
+          "name": "lang",
+          "key": "lang",
+          "ts": "string"
+        },
+        {
+          "name": "platform",
+          "key": "platform",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_rights.rights_text.NoticeText",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "identity_status",
+      "args": [],
+      "ret": "T.app_client.commands.identity_status.IdentityStatus",
+      "bridge": "B-289",
+      "group": "B289IdentityStatus",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years"
+      ],
+      "screens": [
+        "G-19"
+      ]
+    },
+    {
+      "name": "update_identity",
+      "args": [
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.core_identity.validator.IdentityInput"
+        }
+      ],
+      "ret": "T.app_client.commands.identity_status.IdentityStatus",
+      "bridge": "B-289",
+      "group": "B289IdentityStatus",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years"
+      ],
+      "screens": [
+        "G-19"
+      ]
+    },
+    {
+      "name": "rotate_root",
+      "args": [
+        {
+          "name": "reason",
+          "key": "reason",
+          "ts": "T.core_identity.identity.RotateReason"
+        }
+      ],
+      "ret": "T.app_client.commands.identity_status.IdentityStatus",
+      "bridge": "B-289",
+      "group": "B289IdentityStatus",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years"
+      ],
+      "screens": [
+        "G-19"
+      ]
+    },
+    {
+      "name": "identity_history",
+      "args": [],
+      "ret": "T.core_identity.identity.Change[]",
+      "bridge": "B-289",
+      "group": "B289IdentityStatus",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years"
+      ],
+      "screens": [
+        "G-19"
+      ]
+    },
+    {
+      "name": "add_past_root_from_image",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_identity.identity.PastRoot",
+      "bridge": "B-289",
+      "group": "B289IdentityStatus",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years"
+      ],
+      "screens": [
+        "G-19"
+      ]
+    },
+    {
+      "name": "notices",
+      "args": [],
+      "ret": "T.app_client.notices.NoticeItem[]",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "mark_read",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "help",
+      "args": [
+        {
+          "name": "screen",
+          "key": "screen",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "compose_feedback",
+      "args": [
+        {
+          "name": "kind",
+          "key": "kind",
+          "ts": "string"
+        },
+        {
+          "name": "body",
+          "key": "body",
+          "ts": "string"
+        },
+        {
+          "name": "attach_info",
+          "key": "attachInfo",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "T.app_client.commands.notices.Feedback",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "open_mailto",
+      "args": [
+        {
+          "name": "to",
+          "key": "to",
+          "ts": "string"
+        },
+        {
+          "name": "subject",
+          "key": "subject",
+          "ts": "string"
+        },
+        {
+          "name": "body",
+          "key": "body",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "crash_reports",
+      "args": [],
+      "ret": "T.app_client.commands.notices.CrashReportView[]",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "send_crash_report",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "send",
+          "key": "send",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "T.app_client.commands.notices.Feedback | null",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "about",
+      "args": [],
+      "ret": "T.app_client.commands.notices.About",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "licenses",
+      "args": [],
+      "ret": "string",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
+      "name": "terms_full",
+      "args": [],
+      "ret": "string | null",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
     },
     {
       "name": "open_url",
+      "args": [
+        {
+          "name": "url",
+          "key": "url",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
       "bridge": "B-293",
-      "screens": "全画面",
-      "source": "第1章 6.2、第10章 8"
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
+      ]
     },
     {
       "name": "pick_files",
+      "args": [
+        {
+          "name": "filter",
+          "key": "filter",
+          "ts": "string[]"
+        }
+      ],
+      "ret": "string[]",
       "bridge": "B-293",
-      "screens": "全画面",
-      "source": "第1章 6.2、第10章 8"
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
+      ]
     },
     {
       "name": "pick_folder",
+      "args": [],
+      "ret": "string | null",
       "bridge": "B-293",
-      "screens": "全画面",
-      "source": "第1章 6.2、第10章 8"
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
+      ]
     },
     {
       "name": "dropped",
+      "args": [
+        {
+          "name": "paths",
+          "key": "paths",
+          "ts": "string[]"
+        },
+        {
+          "name": "screen",
+          "key": "screen",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "void",
       "bridge": "B-293",
-      "screens": "全画面",
-      "source": "第1章 6.2、第10章 8"
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
+      ]
+    },
+    {
+      "name": "get_settings",
+      "args": [],
+      "ret": "T.app_client.commands.settings.SettingView[]",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "set_setting",
+      "args": [
+        {
+          "name": "key",
+          "key": "key",
+          "ts": "string"
+        },
+        {
+          "name": "value",
+          "key": "value",
+          "ts": "unknown"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "open_log_dir",
+      "args": [],
+      "ret": "null",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "device_link_qr",
+      "args": [],
+      "ret": "[T.app_client.commands.settings.QrView, string]",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "link_device",
+      "args": [
+        {
+          "name": "source",
+          "key": "source",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_sync.peers.Device",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "devices",
+      "args": [],
+      "ret": "T.core_sync.peers.Device[]",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "remove_device",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "boolean",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "portable_kit",
+      "args": [
+        {
+          "name": "dest",
+          "key": "dest",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.kit.KitReport",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "import_update_file",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.updater.Staged",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "import_reference_file",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "number",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "set_tsa_account",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "name",
+          "key": "name",
+          "ts": "string"
+        },
+        {
+          "name": "url",
+          "key": "url",
+          "ts": "string"
+        },
+        {
+          "name": "user",
+          "key": "user",
+          "ts": "string"
+        },
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "remove_tsa_account",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "retention_notice",
+      "args": [],
+      "ret": "T.app_client.wipe.WipeNotice",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "wipe_device",
+      "args": [
+        {
+          "name": "confirm_word",
+          "key": "confirmWord",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.wipe.WipeReport",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "consent",
+      "args": [
+        {
+          "name": "accept",
+          "key": "accept",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "T.app_client.AppState",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
     },
     {
       "name": "webview_info",
+      "args": [
+        {
+          "name": "user_agent",
+          "key": "userAgent",
+          "ts": "string"
+        },
+        {
+          "name": "accept_language",
+          "key": "acceptLanguage",
+          "ts": "string"
+        },
+        {
+          "name": "lang",
+          "key": "lang",
+          "ts": "string"
+        }
+      ],
+      "ret": "void",
       "bridge": "B-295",
-      "screens": "—",
-      "source": "第1章 6.2"
+      "group": "B280Startup",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-01",
+        "G-02"
+      ]
+    },
+    {
+      "name": "get_startup_state",
+      "args": [],
+      "ret": "T.app_client.commands.startup.StartupState",
+      "bridge": "B-280",
+      "group": "B280Startup",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-01",
+        "G-02"
+      ]
+    },
+    {
+      "name": "set_language",
+      "args": [
+        {
+          "name": "code",
+          "key": "code",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-280",
+      "group": "B280Startup",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-01",
+        "G-02"
+      ]
+    },
+    {
+      "name": "get_terms",
+      "args": [],
+      "ret": "T.app_client.commands.startup.TermsView",
+      "bridge": "B-280",
+      "group": "B280Startup",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-01",
+        "G-02"
+      ]
+    },
+    {
+      "name": "record_consent",
+      "args": [
+        {
+          "name": "version",
+          "key": "version",
+          "ts": "string"
+        },
+        {
+          "name": "accepted",
+          "key": "accepted",
+          "ts": "boolean"
+        }
+      ],
+      "ret": "T.app_client.AppState",
+      "bridge": "B-280",
+      "group": "B280Startup",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-01",
+        "G-02"
+      ]
+    },
+    {
+      "name": "verify_only",
+      "args": [],
+      "ret": "T.app_client.AppState",
+      "bridge": "B-280",
+      "group": "B280Startup",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-01",
+        "G-02"
+      ]
+    },
+    {
+      "name": "list_works",
+      "args": [
+        {
+          "name": "q",
+          "key": "q",
+          "ts": "T.core_sign.works.Query"
+        }
+      ],
+      "ret": "T.core_sign.model.WorkData_Serialize[]",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "work_detail",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_sign.model.WorkView_Serialize | null",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "regenerate_enclosure",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "dest",
+          "key": "dest",
+          "ts": "string"
+        }
+      ],
+      "ret": "[string, string[]]",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "corrections_pending",
+      "args": [],
+      "ret": "T.app_client.commands.works.PendingCorrection[]",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "errata",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "dest",
+          "key": "dest",
+          "ts": "string"
+        }
+      ],
+      "ret": "string[]",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "correct_work",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "changed",
+          "key": "changed",
+          "ts": "T.core_sign.model.Changed[]"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "record_published",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "published",
+          "key": "published",
+          "ts": "T.core_sign.model.Published_Serialize"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "link_original",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "search_urls",
+      "args": [],
+      "ret": "string[]",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "inspect_image",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_sign.inspector.Inspection",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "verify_enclosure_folder",
+      "args": [
+        {
+          "name": "folder",
+          "key": "folder",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.works.FolderVerify",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "clues",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_case.matcher.Clues",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "export_clues",
+      "args": [
+        {
+          "name": "path",
+          "key": "path",
+          "ts": "string"
+        },
+        {
+          "name": "dest",
+          "key": "dest",
+          "ts": "string"
+        }
+      ],
+      "ret": "[string, string]",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
     }
   ],
   "events": [
@@ -876,7 +3527,5 @@
     "dropped_files",
     "peer_event"
   ],
-  "startup": [
-    "webview_info"
-  ]
+  "startup": "webview_info"
 }

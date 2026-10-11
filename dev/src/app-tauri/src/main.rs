@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! app-tauri：Tauri の殻（app-client の決め1）。plugin の登録、`#[tauri::command]` の薄い包み、`OsBridge`・`EventSink` の実装。
-//! 起動の順（第1章 7、S-01a）：CPU → 単一起動（plugin は最初に登録）→ `--crash-handler` の子 → `App::build` → `Startup::run` → 画面 → 裏の待ち行列。
+//! 起動の順（第1章 7、S-01a）：単一起動（plugin は最初に登録）→ CPU（setup の先頭。窓の前）→ `--crash-handler` の子 → `App::build` → `Startup::run` → 画面 → 裏の待ち行列。
 //! この crate は webkit2gtk-4.1・gtk3 のある機械で組む（組めない機械では未確認として残す。隠さない）。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -21,7 +21,11 @@ use core_store::paths::Paths;
 use tauri::Manager;
 
 /// 更新の電子署名の公開鍵（minisign。tauri.conf.json の `plugins.updater.pubkey` と同じ値。内容の穴：NRSD が置く）。
-const UPDATE_PUBKEY: &str = env!("C2PA4COSPLAYER_UPDATE_PUBKEY", "更新の公開鍵を環境変数で渡す");
+/// NRSD が置く物（内容の穴）。無い間は空で、更新の検証は通らない（UPD-003。known_red）。組めなくはしない。
+const UPDATE_PUBKEY: &str = match option_env!("C2PA4COSPLAYER_UPDATE_PUBKEY") {
+    Some(k) => k,
+    None => "",
+};
 /// 公開ページとミラー（第8章 3.1。内容の穴：NRSD が置く）。
 const SOURCES: &[&str] = &[
     "https://c2pa4cosplayer.nrsd.jp/",
@@ -40,11 +44,6 @@ fn main() {
         let dir = args.get(i + 2).map(PathBuf::from).unwrap_or_default();
         core_common::crash::CrashReport::serve(&socket, &dir);
     }
-    // CPU の確かめ（第11章 3.1）
-    if !Startup::cpu_supported() {
-        rfd_dialog("この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / This PC's CPU is not supported (x86-64-v3)");
-        std::process::exit(1);
-    }
     tauri::Builder::default()
         // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -60,6 +59,14 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
+            // CPU の確かめ（第11章 3.1、第1章 7。単一起動の登録の直後、窓を作る前。F-22）
+            if !Startup::cpu_supported() {
+                use tauri_plugin_dialog::DialogExt;
+                app.dialog()
+                    .message("この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / This PC's CPU is not supported (x86-64-v3)")
+                    .blocking_show();
+                std::process::exit(1);
+            }
             let handle = app.handle().clone();
             let resolver = app.path();
             let data = resolver.app_local_data_dir()?;
@@ -111,6 +118,7 @@ fn main() {
                 sync_in_memory: false,
                 // Flatpak の砂箱では FLATPAK_ID が置かれる。更新は Flathub に任せる（第9章 2.1）
                 self_update: std::env::var_os("FLATPAK_ID").is_none(),
+                tsa_override: None,
             };
             let app_state = App::build(cfg)?;
             let report = Startup::run(&app_state)?;
@@ -164,10 +172,7 @@ fn core_identity_os_available() -> bool {
 }
 
 fn core_identity_keystore_probe() -> bool {
-    // Secret Service の有無（第2章 7.5）：core-identity の OsStore::available
-    true
+    // Secret Service の有無（第2章 7.5）：core-identity の OsStore::available（段2設計 2026-10-11）
+    core_identity::keystore::OsStore::available()
 }
 
-fn rfd_dialog(msg: &str) {
-    eprintln!("{msg}");
-}

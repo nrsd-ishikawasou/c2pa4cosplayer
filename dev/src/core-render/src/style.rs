@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Anchor {
     TopLeft,
@@ -38,6 +39,7 @@ impl Anchor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Placement {
     #[default]
@@ -46,6 +48,7 @@ pub enum Placement {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Pattern {
     Grid,
@@ -55,6 +58,7 @@ pub enum Pattern {
 
 /// 敷き詰め（第4章 7.4 の表）。間隔は写真の短辺に対する割合。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Tiling {
     pub pattern: Pattern,
     pub angle: f32,
@@ -75,6 +79,7 @@ impl Default for Tiling {
 
 /// sRGB の色（DD-4-12）。serde は `#RRGGBB`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Color {
     pub r: u8,
     pub g: u8,
@@ -146,6 +151,7 @@ impl<'de> Deserialize<'de> for Color {
 
 /// 文字の色：固定、または「自動（白か黒）」。serde は `#RRGGBB` または `auto`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum ColorSpec {
     Fixed(Color),
     Auto,
@@ -172,6 +178,7 @@ impl<'de> Deserialize<'de> for ColorSpec {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Align {
     #[default]
@@ -181,6 +188,7 @@ pub enum Align {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
     #[default]
@@ -189,6 +197,7 @@ pub enum Direction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum DateFormat {
     #[default]
@@ -199,6 +208,7 @@ pub enum DateFormat {
 
 /// フォントの参照（第4章 15.1）。同梱は `sha256` を省く。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct FontRefSpec {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -207,6 +217,7 @@ pub struct FontRefSpec {
 
 /// 縁取り（外側のみ）。太さは字の大きさに対する割合。色が無ければ「文字の色の反対」。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Outline {
     pub width: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -215,6 +226,7 @@ pub struct Outline {
 
 /// 影。角度は度（0 が右、90 が下）、距離とぼかしは字の大きさに対する割合。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Shadow {
     pub angle: f32,
     pub distance: f32,
@@ -225,6 +237,7 @@ pub struct Shadow {
 
 /// 背景の板。角の丸みと内側の余白は字の大きさに対する割合。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Plate {
     pub color: Color,
     pub opacity: f32,
@@ -234,6 +247,7 @@ pub struct Plate {
 
 /// 書式（第4章 3.2 の表）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TextStyle {
     pub fonts: Vec<FontRefSpec>,
     /// CSS の太さ（100〜900）。無ければフォントの標準。
@@ -287,6 +301,7 @@ impl Default for TextStyle {
 
 /// 画像の層の塗り替え（第4章 5）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Recolor {
     #[default]

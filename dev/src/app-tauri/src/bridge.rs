@@ -17,15 +17,7 @@ pub struct TauriSink(pub AppHandle);
 
 impl EventSink for TauriSink {
     fn emit(&self, e: Event) {
-        let name = match &e {
-            Event::Progress { .. } => "progress",
-            Event::Notice { .. } => "notice",
-            Event::SaveState { .. } => "save_state",
-            Event::UpdateReady { .. } => "update_ready",
-            Event::StartupPrompt { .. } => "startup_prompt",
-            Event::DroppedFiles { .. } => "dropped_files",
-            Event::PeerEvent { .. } => "peer_event",
-        };
+        let name = e.name();
         let _ = self.0.emit(name, e);
     }
 }

@@ -1,0 +1,9 @@
+{
+  "root": "/fixed/path",
+  "dist_files": [
+    "/tmp/c2pa4cosplayer-app-3467398-1791735133301163497/usb/c2pa4cosplayer-kit/dist/0.2.0/linux-x86_64/app.AppImage.sig",
+    "/tmp/c2pa4cosplayer-app-3467398-1791735133301163497/usb/c2pa4cosplayer-kit/dist/0.2.0/linux-x86_64/app.AppImage"
+  ],
+  "reference_files": 45,
+  "sums": "/fixed/path"
+}

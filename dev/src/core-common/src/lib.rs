@@ -12,6 +12,7 @@ pub mod crash;
 pub mod error;
 pub mod ids;
 pub mod logging;
+pub mod num;
 pub mod progress;
 pub mod qr;
 pub mod secret;

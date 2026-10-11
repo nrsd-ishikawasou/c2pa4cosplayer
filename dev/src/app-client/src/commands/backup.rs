@@ -5,12 +5,11 @@
 //! B-282：G-05・G-06（第1章 7.7、第8章 5）。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use core_backup::container::Secret;
 use core_backup::destinations::{Dest, DestKind, DestStatus, Destinations, Detected};
 use core_backup::kit::EmergencyKit;
-use core_backup::manifest::Kind;
+use core_backup::manifest::BackupKind as Kind;
 use core_backup::passphrase::{PassphrasePolicy, StandardPolicy, Strength};
 use core_backup::reader::{MergePolicy, Reader, RestoreReport};
 use core_backup::recovery::{set_passphrase, RecoveryKey};
@@ -25,6 +24,7 @@ use crate::guard::Guard;
 use crate::{inp, App, AppState};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct DestinationsView {
     pub configured: Vec<DestStatus>,
     pub detected: Vec<Detected>,
@@ -33,6 +33,7 @@ pub struct DestinationsView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct AddedDestination {
     pub dest: Dest,
     /// 初めての置き場で回復の鍵を作った時だけ（緊急キットの印刷へ）。
@@ -40,12 +41,14 @@ pub struct AddedDestination {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SecretInput {
     Passphrase { value: String },
     RecoveryKey { value: String },
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn backup_destinations(app: &App) -> DestinationsView {
     let env = app.backup_env();
     let d = Destinations::new(&env);
@@ -62,6 +65,7 @@ pub fn backup_destinations(app: &App) -> DestinationsView {
 }
 
 /// 置き場を足す。`Device` は core-sync の `backup_folder(device)` の場所（段1設計 8）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn add_destination(
     app: &App,
     kind: DestKind,
@@ -92,11 +96,13 @@ pub fn add_destination(
     })
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn remove_destination(app: &App, id: &str) -> Result<(), Event> {
     Destinations::new(&app.backup_env()).remove(id)
 }
 
 /// 合言葉の強さ（第8章 5.2 の1。B-245）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn check_passphrase(app: &App, passphrase: &str) -> Strength {
     let has_kit = app
         .settings
@@ -106,6 +112,7 @@ pub fn check_passphrase(app: &App, passphrase: &str) -> Strength {
     StandardPolicy::load(&app.assets_dir).check(passphrase, has_kit)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_backup_options(app: &App, include_originals: bool) -> Result<(), Event> {
     app.settings.set(
         core_backup::keys::INCLUDE_ORIGINALS,
@@ -114,8 +121,9 @@ pub fn set_backup_options(app: &App, include_originals: bool) -> Result<(), Even
 }
 
 /// 「今すぐバックアップ」。合言葉があれば回復の鍵を包み直して添える。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn create_backup(
-    app: &Arc<App>,
+    app: &App,
     dest_id: &str,
     passphrase: Option<&str>,
 ) -> Result<BackupFile, Event> {
@@ -145,11 +153,13 @@ pub fn create_backup(
 }
 
 /// B-240：自動の控えは切れない（第10章 10）。戻りは常に真。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_backup_schedule(app: &App, on: bool) -> bool {
     Scheduler::new(&app.backup_env()).schedule(on)
 }
 
 /// 緊急キット（PDF）。キャッシュに書き、場所を返す（印刷は画面）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn emergency_kit(app: &App) -> Result<PathBuf, Event> {
     let env = app.backup_env();
     let secret = RecoveryKey::secret(&env)?;
@@ -166,8 +176,9 @@ pub fn emergency_kit(app: &App) -> Result<PathBuf, Event> {
 }
 
 /// 控えから戻す（第8章 5.3）。`merge` が無ければ core-backup の分類に従う（違うルートなら呼ぶ側が選び直す）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn restore_backup(
-    app: &Arc<App>,
+    app: &App,
     path: &Path,
     secret: &SecretInput,
     merge: Option<MergePolicy>,
@@ -183,7 +194,7 @@ pub fn restore_backup(
     app.events().progress("restore", 1, 1, None);
     if r.keys_imported {
         app.identity.reload()?;
-        app.start_sync();
+        app.arc().start_sync();
         app.set_state(if app.consent.is_consented(&app.ref_store) {
             AppState::Normal
         } else {
@@ -199,6 +210,7 @@ pub fn restore_backup(
 }
 
 /// 緊急キットの QR（画像）から回復の鍵。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn decode_recovery_qr(app: &App, image: &Path) -> Result<String, Event> {
     Guard::scope(app, image)?;
     let img = core_image::Decoder::decode(image)?;
@@ -209,8 +221,9 @@ pub fn decode_recovery_qr(app: &App, image: &Path) -> Result<String, Event> {
 }
 
 /// 引き継ぎとして開く（読み取り専用。第1章 13、第8章 5.3）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_as_successor(
-    app: &Arc<App>,
+    app: &App,
     path: &Path,
     recovery_key: &str,
 ) -> Result<RestoreReport, Event> {

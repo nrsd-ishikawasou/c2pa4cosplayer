@@ -5,7 +5,6 @@
 //! B-287：G-17（第7章）。
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use core_case::cases::Cases;
 use core_case::model::{Filing, FilingMethod, Standing, StatusKind, StatusRow};
@@ -14,7 +13,7 @@ use core_common::error::Event;
 use core_guidance::deadlines::DeadlineDue;
 use core_guidance::drafter::{Draft, DraftInput, Drafter};
 use core_guidance::laws::{LawRefs, Registration};
-use core_guidance::operator::{OperatorSteps, Step};
+use core_guidance::operator::{OperatorStep as Step, OperatorSteps};
 use core_guidance::venues::{Venue, Venues};
 use core_ref::bundle::Law;
 use core_sign::works::Query;
@@ -22,6 +21,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{inp, App};
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct GuidanceOptions {
     pub venues: Vec<Venue>,
     pub operator_steps: Vec<Step>,
@@ -29,7 +30,8 @@ pub struct GuidanceOptions {
 }
 
 /// 1〜2：立場と窓口（CDN・ホスティングは whois から）。`case` が無ければ G-24 からの一般の案内。
-pub fn guidance_options(app: &Arc<App>, case_id: Option<&str>) -> Result<GuidanceOptions, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn guidance_options(app: &App, case_id: Option<&str>) -> Result<GuidanceOptions, Event> {
     let bundle = app.bundle()?;
     let platforms = bundle.platforms();
     let env = app.case_env();
@@ -50,6 +52,7 @@ pub fn guidance_options(app: &Arc<App>, case_id: Option<&str>) -> Result<Guidanc
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct DraftRequest {
     pub case_id: Option<String>,
     pub venue_id: String,
@@ -61,6 +64,8 @@ pub struct DraftRequest {
     pub consented: bool,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct DraftView {
     pub draft: Option<Draft>,
     pub consent_texts: Vec<String>,
@@ -68,7 +73,8 @@ pub struct DraftView {
 }
 
 /// 4〜6：ひな形（原文と訳、警告、空けた欄）。チェックが無ければ確認の文言だけ返す。
-pub fn guidance_draft(app: &Arc<App>, req: &DraftRequest) -> Result<DraftView, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn guidance_draft(app: &App, req: &DraftRequest) -> Result<DraftView, Event> {
     let bundle = app.bundle()?;
     let env = app.case_env();
     let view = match &req.case_id {
@@ -119,6 +125,7 @@ pub fn guidance_draft(app: &Arc<App>, req: &DraftRequest) -> Result<DraftView, E
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct FilingInput {
     pub case_id: String,
     pub venue: String,
@@ -131,7 +138,8 @@ pub struct FilingInput {
 }
 
 /// 「申立て済み」の記録（第6章 6.1）と期限。
-pub fn record_filing(app: &Arc<App>, input: &FilingInput) -> Result<Vec<DeadlineDue>, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn record_filing(app: &App, input: &FilingInput) -> Result<Vec<DeadlineDue>, Event> {
     let row = StatusRow {
         schema: "nrsd.status/1".into(),
         kind: StatusKind::Filed,
@@ -162,12 +170,15 @@ pub fn record_filing(app: &Arc<App>, input: &FilingInput) -> Result<Vec<Deadline
     Ok(super::cases::case_deadlines(app, &input.case_id))
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct References {
     pub laws: Vec<Law>,
     pub further_steps: Vec<Registration>,
 }
 
 /// 「さらに備えるには」（第12章 3.2 の表）と法令の参照。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn references(app: &App, country: Option<&str>) -> Result<References, Event> {
     let bundle = app.bundle()?;
     Ok(References {
@@ -176,6 +187,7 @@ pub fn references(app: &App, country: Option<&str>) -> Result<References, Event>
     })
 }
 
-pub fn operator_steps(app: &Arc<App>, case_id: &str) -> Result<Vec<Step>, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn operator_steps(app: &App, case_id: &str) -> Result<Vec<Step>, Event> {
     Ok(guidance_options(app, Some(case_id))?.operator_steps)
 }

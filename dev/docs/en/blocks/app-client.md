@@ -13,7 +13,7 @@
 - Above: [ui](ui.md) (calls the commands and subscribes to the notifications; the dependency inversion is that this block defines the `Event` type).
 - The strength of the Linux keystore passphrase (Chapter 2, 7.5): because core-identity does not depend on core-backup, this block first passes it through `PassphrasePolicy::check` (B-245) before handing it to `Keystore::unlock`.
 - Boundaries with the outside: B-331 (fetching distributables; Tauri's update component), B-336 (opener: `mailto:`, URLs, `.ics`), B-339 (OS notifications), B-340 (deep-link, watching the save folder), B-341 (OS code signature verification).
-- Wiring across blocks is done by this block: passing reference information (core-ref) to core-case, core-guidance, and core-identity; putting the personal root remaking row (core-identity) onto core-sync's reconciliation; the extension's `.wacz` to core-case; the `Device` backup location from core-sync's `backup_folder` to core-backup; the `RetentionNotice` (the claim period before erasing) to ui.
+- Wiring across blocks is done by this block: passing reference information (core-ref) to core-case, core-guidance, and core-identity; putting the personal root remaking row (core-identity) onto core-sync's reconciliation; the extension's `.wacz` to core-case; the `Device` backup location from core-sync's `backup_folder` to core-backup; the `WipeNotice` (the claim period before erasing) to ui.
 
 ## Class diagram
 ```mermaid
@@ -51,11 +51,12 @@ classDiagram
     +[u8] trusted_root  %% TUF's initial root
     +String update_pubkey  %% minisign
     +bool self_update  %% false for the Flatpak build (Chapter 9, 2.1; the shell decides by FLATPAK_ID)
+    +Option~[TsaCredential]~ tsa_override  %% local TSA for tests (17th draft 2.5; none in production)
     +EventSink events
     +OsBridge os
   }
   class Startup {
-    +cpu_supported() bool  %% checks all x86-64-v3 features (Chapter 11, 3.1)
+    +cpu_supported() bool  %% checks all x86-64-v3 features (Chapter 11, 3.1); the shell calls it right after registering single-instance (top of setup, before any window) and exits with a dialog if unsupported (Chapter 1, 7)
     +run(app) StartupReport  %% serial: update-pending, logging, RunMarker, consent and terms change, migration, minimum version, signing information and keystore, state
     +second_instance(app, args) [Path]  %% photos and folders from the second launch, as dropped_files
     +on_close(app) bool  %% saves sessions, backup at close, clears the marker; true if an update is staged
@@ -141,7 +142,7 @@ classDiagram
     +mailto_url(to, subject, body) Option~String~  %% up to 2,000 characters
   }
   class Wipe {
-    +retention_notice(app) RetentionNotice  %% last backup, retention period keys, confirmation word
+    +retention_notice(app) WipeNotice  %% last backup, retention period keys, confirmation word
     +wipe_device(app, confirm_word) WipeReport  %% the order of Chapter 9, 2.3 step 4 (INP-021)
   }
   class PortableKit {
@@ -190,7 +191,8 @@ classDiagram
 |B-293|`open_url`, `pick_files` / `pick_folder`, `dropped` (paths of dropped files)|All screens|Chapter 1, 6.2; Chapter 10, 8|
 |B-294|Notifications: `progress`, `notice`, `save_state`, `update_ready`, `startup_prompt`, `dropped_files`, `peer_event` (`inbound_document`, `inbound_template`, `sync_request`; from core-sync's `Endpoint::accept`) (only the CPU dialog is an OS dialog before the screen)|All screens|Chapter 1, 6.2|
 |B-295|Start-up value `webview_info { user_agent, accept_language, lang }`|—|Chapter 1, 6.2|
-- The commands and types are generated from the list of boundaries (the table on this page and each block's bridges) (Chapter 1, 6.2; Chapter 11, 8.1; P-13).
+- Generation of commands and types (Chapter 1, 6.2; 17th draft 5.1): this block's command signatures and boundary types (Rust) are the source of truth. The binary `gen-bindings` (feature `bindings`) writes `ui/src/lib/bindings.ts`, `dev/generated/commands.json` (version 2: name, arguments, return, group, allowed states, screens) and `dev/generated/screens.json` (`SCREEN_STATES` in `guard.rs`, one to one with the table in ui.md). Freshness is checked by the test `bindings_up_to_date`, agreement with the tables by P-13's `tools/bridges.py --check`. The L1 tests (`tests/seq_01` to `seq_12.rs`) write every command's return to `dev/generated/fixtures/<command>.json` (17th draft 5.7; a command that fails by design is recorded as `{"error": {number, args}}`).
+- One long process per kind (Chapter 1, 10.5): `start_export` checks the running mark `App.export_running` and answers INP-022 while one is running. Photos run in parallel with `std::thread::scope` (as many as `Exporting::parallelism`; 17th draft 2.2).
 
 ## Algorithms (behind traits)
 - This block holds no algorithms. The CPU check (Chapter 11, 3.1) and the single instance (tauri-plugin-single-instance) are calls to components. Verification of the update signature calls core-store's `Minisign` (B-034); verification of the OS code signature is `CodeSignVerifier` (B-341).

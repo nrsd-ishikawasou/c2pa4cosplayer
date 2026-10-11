@@ -1,0 +1,10 @@
+{
+  "dest": {
+    "id": "fixed",
+    "kind": "removable",
+    "label": "USB",
+    "path": "/fixed/path",
+    "added_at": "2026-01-01T00:00:00Z"
+  },
+  "recovery_secret": "AGE-SECRET-KEY-1PFDW977MES7HC09VL4JF646LPQLMNHUCQQMSMNW46PSD3YTU7S0QRF4NWT"
+}

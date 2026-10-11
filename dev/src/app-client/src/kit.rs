@@ -19,6 +19,7 @@ pub const KIT_DIR: &str = "c2pa4cosplayer-kit";
 pub const KITS_CACHE: &str = "kits";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct KitReport {
     pub root: PathBuf,
     pub dist_files: Vec<PathBuf>,

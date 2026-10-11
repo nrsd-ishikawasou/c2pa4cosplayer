@@ -75,7 +75,7 @@ classDiagram
     +further_steps(country) [Registration]  %% 第12章 3.2的表
   }
   class OperatorSteps {
-    +operator_steps(whois, platforms) [Step]  %% 第7章 5的表：CDN、ICP、放弃
+    +operator_steps(whois, platforms) [OperatorStep]  %% 第7章 5的表：CDN、ICP、放弃
   }
   Venues --> Venue
   Drafter --> Draft

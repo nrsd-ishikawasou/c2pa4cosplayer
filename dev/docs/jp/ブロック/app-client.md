@@ -13,7 +13,7 @@
 - 上：[ui](ui.md)（命令を呼び、知らせを購読する。依存の逆転は `Event` の型を本ブロックが定める）。
 - Linux の鍵保管の合言葉（第2章 7.5）の強さは、core-identity が core-backup に依存しないため、本ブロックが先に `PassphrasePolicy::check`（B-245）を通してから `Keystore::unlock` に渡す。
 - 外部との境界：B-331（配布物の取得。Tauri の更新の部品）、B-336（opener：`mailto:`、URL、`.ics`）、B-339（OS の通知）、B-340（deep-link、保存のフォルダーの監視）、B-341（OS のコード署名の検証）。
-- ブロックをまたぐ配線は本ブロックが行う：参照情報（core-ref）を core-case・core-guidance・core-identity へ渡す、個人のルートの作り直し（core-identity）の行を core-sync の揃えに乗せる、拡張の `.wacz` を core-case へ、`Device` の控えの置き場を core-sync の `backup_folder` から core-backup へ、`RetentionNotice`（消す前の請求の期間）を ui へ。
+- ブロックをまたぐ配線は本ブロックが行う：参照情報（core-ref）を core-case・core-guidance・core-identity へ渡す、個人のルートの作り直し（core-identity）の行を core-sync の揃えに乗せる、拡張の `.wacz` を core-case へ、`Device` の控えの置き場を core-sync の `backup_folder` から core-backup へ、`WipeNotice`（消す前の請求の期間）を ui へ。
 
 ## クラス図
 ```mermaid
@@ -51,11 +51,12 @@ classDiagram
     +[u8] trusted_root  %% TUF の初版の root
     +String update_pubkey  %% minisign
     +bool self_update  %% Flatpak の版は偽（第9章 2.1。殻が FLATPAK_ID で決める）
+    +Option~[TsaCredential]~ tsa_override  %% 試験の手元の TSA（第17稿 2.5。本番は無し）
     +EventSink events
     +OsBridge os
   }
   class Startup {
-    +cpu_supported() bool  %% x86-64-v3 の機能を全部見る（第11章 3.1）
+    +cpu_supported() bool  %% x86-64-v3 の機能を全部見る（第11章 3.1）。殻は単一起動の登録の直後（setup の先頭、窓の前）に呼び、対応しなければ dialog で示して終了（第1章 7）
     +run(app) StartupReport  %% 直列：update-pending → 記録 → RunMarker → 同意・規約の変更 → 移行 → 最低限の版 → 署名の情報と鍵保管 → 状態
     +second_instance(app, args) [Path]  %% 2つ目の起動から受けた写真・フォルダー → dropped_files
     +on_close(app) bool  %% 作業の保存、閉じる時の控え、印を消す。控えた更新があれば真
@@ -141,7 +142,7 @@ classDiagram
     +mailto_url(to, subject, body) Option~String~  %% 2,000 文字まで
   }
   class Wipe {
-    +retention_notice(app) RetentionNotice  %% 最後の控え、請求の期間の鍵、確認の語
+    +retention_notice(app) WipeNotice  %% 最後の控え、請求の期間の鍵、確認の語
     +wipe_device(app, confirm_word) WipeReport  %% 第9章 2.3 の4の順（INP-021）
   }
   class PortableKit {
@@ -190,7 +191,8 @@ classDiagram
 |B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（落とされたファイルの経路）|全画面|第1章 6.2、第10章 8|
 |B-294|知らせ：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。core-sync の `Endpoint::accept` から）（CPU の窓だけは画面の前に OS の dialog）|全画面|第1章 6.2|
 |B-295|起動時の値 `webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
-- 命令と型は境界の一覧（本ページの表と各ブロックの橋）から生成する（第1章 6.2、第11章 8.1。P-13）。
+- 命令と型の生成（第1章 6.2、第17稿 5.1）：本ブロックの命令の署名と境界の型（Rust）が正。binary `gen-bindings`（feature `bindings`）が `ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名前・引数・戻り・群・許す状態・画面）・`dev/generated/screens.json`（`guard.rs` の `SCREEN_STATES`。ui.md の表と1対1）を書く。鮮度は試験 `bindings_up_to_date`、表との一致は P-13 の `tools/bridges.py --check`。L1 の試験（`tests/seq_01〜12.rs`）が全命令の戻りを `dev/generated/fixtures/<命令>.json` に書く（第17稿 5.7。設計上失敗する命令は `{"error": {number, args}}` の形）。
+- 長い処理は種類ごとに1つ（第1章 10.5）：`start_export` は動作中の印 `App.export_running` を見て、動いていれば INP-022。写真ごとの並列は `std::thread::scope`（`Exporting::parallelism` の数。第17稿 2.2）。
 
 ## 算法（trait の後ろ）
 - 本ブロックは算法を持たない。CPU の確かめ（第11章 3.1）と単一起動（tauri-plugin-single-instance）は部品の呼び出し。更新の電子署名の検証は core-store の `Minisign`（B-034）を呼び、OS のコード署名の検証は `CodeSignVerifier`（B-341）。

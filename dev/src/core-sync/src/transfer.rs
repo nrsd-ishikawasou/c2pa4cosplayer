@@ -19,21 +19,24 @@ use crate::server::{handshake_client, HelloOpts};
 use crate::{now, rfc3339, sha256_hex, sto, syn, SCHEMA_OUTBOX};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
-pub enum Kind {
+pub enum TransferKind {
     Document,
     Template,
 }
 
 /// 待ち行列の1件（`nrsd.outbox/1`）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Queued {
     pub schema: String,
     pub to: Uuid,
-    pub kind: Kind,
+    pub kind: TransferKind,
     pub sha256: String,
     pub created_at: String,
     #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(type = Option<core_common::specta::Unknown>))]
     pub body: Option<Value>,
     /// テンプレートのファイル（待ち行列の中の名前）。
     #[serde(default)]
@@ -86,7 +89,7 @@ impl<'a> Transfer<'a> {
         self.put(&Queued {
             schema: SCHEMA_OUTBOX.into(),
             to: *peer,
-            kind: Kind::Document,
+            kind: TransferKind::Document,
             sha256: sha256_hex(&bytes),
             created_at: rfc3339(now()),
             body: Some(doc.clone()),
@@ -113,7 +116,7 @@ impl<'a> Transfer<'a> {
         self.put(&Queued {
             schema: SCHEMA_OUTBOX.into(),
             to: *peer,
-            kind: Kind::Template,
+            kind: TransferKind::Template,
             sha256: sha256_hex(&bytes),
             created_at: rfc3339(now()),
             body: None,
@@ -198,7 +201,7 @@ impl<'a> Transfer<'a> {
                 let mut n = 0u32;
                 for q in items {
                     let ok = match q.kind {
-                        Kind::Document => {
+                        TransferKind::Document => {
                             let bytes = serde_json::to_vec(q.body.as_ref().unwrap_or(&Value::Null))
                                 .map_err(|_| sto(2))?;
                             match proto::call(&conn, &Msg::Doc(bytes)).await? {
@@ -212,7 +215,7 @@ impl<'a> Transfer<'a> {
                                 _ => false,
                             }
                         }
-                        Kind::Template => {
+                        TransferKind::Template => {
                             let Some(name) = &q.file else {
                                 continue;
                             };

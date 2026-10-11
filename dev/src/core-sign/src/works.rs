@@ -158,8 +158,9 @@ impl Works {
                     }
                 }
                 WorkRow::Timestamp { work_id, tsa, .. } => {
-                    if let Some(v) = views.iter_mut().find(|v| v.data.id.display == work_id) {
-                        v.data.tsa = tsa;
+                    // 同じ識別番号の行（同じ写真の重複。第3章 9）は全部に効く（2026-10-12 L1 で露見：片方が保留のまま残った）
+                    for v in views.iter_mut().filter(|v| v.data.id.display == work_id) {
+                        v.data.tsa = tsa.clone();
                     }
                 }
                 WorkRow::OriginalVersion {
@@ -296,11 +297,15 @@ impl Works {
 
     /// 保留の作品（識別番号と出力の SHA-256）。
     pub fn pending(&self) -> Vec<(String, String)> {
-        self.works(&Query::default())
-            .into_iter()
-            .filter(|v| v.data.tsa.state == TsaState::Pending)
-            .map(|v| (v.data.id.display, v.data.output.sha256))
-            .collect()
+        let mut out: Vec<(String, String)> = Vec::new();
+        for v in self.works(&Query::default()) {
+            if v.data.tsa.state == TsaState::Pending
+                && !out.iter().any(|(id, _)| *id == v.data.id.display)
+            {
+                out.push((v.data.id.display, v.data.output.sha256));
+            }
+        }
+        out
     }
 
     /// B-169：原本の新しい版（現像し直し・RAW）。
@@ -344,7 +349,17 @@ impl Works {
     pub fn verify_originals(&self) -> Vec<OriginalIssue> {
         let mut out = Vec::new();
         for v in self.works(&Query::default()) {
-            let p = Path::new(&v.data.original.path);
+            // 結び付け直した場所（`relinked` の最新）があればそこを見る（第2章 4.2。2026-10-12 L1 で露見）
+            let current = v
+                .data
+                .original
+                .versions
+                .iter()
+                .rev()
+                .find(|x| x.kind == "relinked")
+                .map(|x| x.path.clone())
+                .unwrap_or_else(|| v.data.original.path.clone());
+            let p = Path::new(&current);
             if !p.exists() {
                 out.push(OriginalIssue {
                     work_id: v.data.id.display.clone(),

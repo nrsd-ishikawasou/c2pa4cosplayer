@@ -89,7 +89,7 @@ fn sections_for(lang: Lang, secret: &str, dests: &[Dest], app_version: &str) -> 
     } else {
         s.push(Section::Table {
             header: vec![
-                t(lang, "種類", "种类", "Kind"),
+                t(lang, "種類", "种类", "BackupKind"),
                 t(lang, "場所", "位置", "Location"),
             ],
             rows: dests

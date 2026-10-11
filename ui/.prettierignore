@@ -1,3 +1,4 @@
 dist
 node_modules
 public/fonts
+src/lib/bindings.ts

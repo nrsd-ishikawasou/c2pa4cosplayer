@@ -4,6 +4,7 @@
 
 //! B-088：承認書・取り消し書・共同の権利の書面（第2章 5.1〜5.4）。
 
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use core_common::error::Event;
@@ -26,8 +27,9 @@ pub const TEXT_MAX_CHARS: usize = 500;
 pub const FILE_EXT: &str = "nrsdgrant";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
-pub enum Kind {
+pub enum GrantKind {
     Grant,
     Revoke,
     CoRights,
@@ -35,7 +37,8 @@ pub enum Kind {
 
 /// 発行者（共同の権利の書面は2人）。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Party {
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GrantParty {
     pub handle: String,
     /// DER の base64。
     pub signing_cert: String,
@@ -46,12 +49,14 @@ pub struct Party {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Counterparty {
     pub handle: String,
     pub notice_code: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Scope {
     pub all: bool,
     #[serde(default)]
@@ -62,19 +67,21 @@ pub struct Scope {
 
 /// `YYYY-MM-DD`、両端を含む暦の日。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Term {
     pub start: String,
     pub end: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Document {
     pub schema: String,
-    pub kind: Kind,
+    pub kind: GrantKind,
     pub id: String,
-    pub issuer: Party,
+    pub issuer: GrantParty,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub co_party: Option<Party>,
+    pub co_party: Option<GrantParty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counterparty: Option<Counterparty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -90,10 +97,12 @@ pub struct Document {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renews: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(type = Vec<core_common::specta::Unknown>))]
     pub signatures: Vec<Value>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum ImportResult {
     Imported(Document),
     /// あなた宛てではない（AUT-008）。
@@ -149,9 +158,9 @@ impl<'a> Grants<'a> {
             self.store.signer().keystore.device_id()?.display()
         ))
     }
-    fn me(&self) -> Result<Party, Event> {
+    fn me(&self) -> Result<GrantParty, Event> {
         let id = self.store.current().ok_or_else(|| aut(2))?;
-        Ok(Party {
+        Ok(GrantParty {
             handle: id.handle,
             signing_cert: b64(&id.signing_cert),
             root_cert: b64(&id.root_cert),
@@ -160,7 +169,7 @@ impl<'a> Grants<'a> {
         })
     }
     fn now(&self) -> OffsetDateTime {
-        OffsetDateTime::now_utc().replace_nanosecond(0).unwrap()
+        core_common::clock::now().replace_nanosecond(0).unwrap()
     }
     fn sign(&self, mut doc: Document) -> Result<Document, Event> {
         let v = serde_json::to_value(&doc).map_err(|_| aut(5))?;
@@ -206,7 +215,7 @@ impl<'a> Grants<'a> {
         date(&term.end)?;
         let doc = Document {
             schema: SCHEMA_GRANT.to_string(),
-            kind: Kind::Grant,
+            kind: GrantKind::Grant,
             id: uuid::Uuid::now_v7().to_string(),
             issuer: self.me()?,
             co_party: None,
@@ -230,7 +239,7 @@ impl<'a> Grants<'a> {
     pub fn create_revoke(&self, target_id: &str, reason: &str) -> Result<Document, Event> {
         let doc = Document {
             schema: SCHEMA_GRANT.to_string(),
-            kind: Kind::Revoke,
+            kind: GrantKind::Revoke,
             id: uuid::Uuid::now_v7().to_string(),
             issuer: self.me()?,
             co_party: None,
@@ -253,14 +262,14 @@ impl<'a> Grants<'a> {
     /// 共同の権利の書面の下書き（一方が作って署名）。
     pub fn co_rights_draft(
         &self,
-        other: &Party,
+        other: &GrantParty,
         scope: Scope,
         term: Option<Term>,
         text: &str,
     ) -> Result<Document, Event> {
         let doc = Document {
             schema: SCHEMA_GRANT.to_string(),
-            kind: Kind::CoRights,
+            kind: GrantKind::CoRights,
             id: uuid::Uuid::now_v7().to_string(),
             issuer: self.me()?,
             co_party: Some(other.clone()),
@@ -286,7 +295,7 @@ impl<'a> Grants<'a> {
             .as_ref()
             .map(|p| p.notice_code == me.notice_code && p.root_cert == me.root_cert)
             .unwrap_or(false);
-        if doc.kind != Kind::CoRights || !names_me {
+        if doc.kind != GrantKind::CoRights || !names_me {
             return Err(aut(8));
         }
         self.verify_signatures(doc)?;
@@ -346,7 +355,7 @@ impl<'a> Grants<'a> {
                 .map(|(_, leak)| *leak)
         };
         let leak_flag = match doc.kind {
-            Kind::Grant => match doc
+            GrantKind::Grant => match doc
                 .counterparty
                 .as_ref()
                 .and_then(|c| is_mine(&c.notice_code))
@@ -358,7 +367,7 @@ impl<'a> Grants<'a> {
                         .map(|_| ImportResult::NotForMe)
                 }
             },
-            Kind::Revoke => {
+            GrantKind::Revoke => {
                 let target = doc.target_id.as_deref().and_then(|t| self.by_id(t));
                 match target {
                     Some(t)
@@ -377,7 +386,7 @@ impl<'a> Grants<'a> {
                     }
                 }
             }
-            Kind::CoRights => {
+            GrantKind::CoRights => {
                 let a = is_mine(&doc.issuer.notice_code);
                 let b = doc.co_party.as_ref().and_then(|p| is_mine(&p.notice_code));
                 match a.or(b) {
@@ -465,7 +474,7 @@ impl<'a> Grants<'a> {
     pub fn is_revoked(&self, grant_id: &str) -> bool {
         self.list()
             .iter()
-            .any(|d| d.kind == Kind::Revoke && d.target_id.as_deref() == Some(grant_id))
+            .any(|d| d.kind == GrantKind::Revoke && d.target_id.as_deref() == Some(grant_id))
     }
     /// 期限の30日前に入った承認書（自分が発行したもの）。
     pub fn renewals_due(&self) -> Vec<Document> {
@@ -478,7 +487,7 @@ impl<'a> Grants<'a> {
         self.list()
             .into_iter()
             .filter(|d| {
-                d.kind == Kind::Grant && d.issuer.notice_code == me && !self.is_revoked(&d.id)
+                d.kind == GrantKind::Grant && d.issuer.notice_code == me && !self.is_revoked(&d.id)
             })
             .filter(|d| {
                 d.term
@@ -518,7 +527,7 @@ impl<'a> Grants<'a> {
         let key = shoot_key(shoot);
         self.list()
             .into_iter()
-            .filter(|d| d.kind == Kind::Grant && !self.is_revoked(&d.id))
+            .filter(|d| d.kind == GrantKind::Grant && !self.is_revoked(&d.id))
             .filter(|d| {
                 unb64(&d.issuer.root_cert)
                     .map(|r| {
@@ -555,15 +564,15 @@ impl<'a> Grants<'a> {
 
 use sha2::Digest as _;
 
-pub fn kind_name(k: Kind) -> &'static str {
+pub fn kind_name(k: GrantKind) -> &'static str {
     match k {
-        Kind::Grant => "grant",
-        Kind::Revoke => "revoke",
-        Kind::CoRights => "co_rights",
+        GrantKind::Grant => "grant",
+        GrantKind::Revoke => "revoke",
+        GrantKind::CoRights => "co_rights",
     }
 }
 
 /// 書類の発行者の証明書の DER（取り込みの後に素材として添える時）。
-pub fn party_certs(p: &Party) -> Result<(CertDer, CertDer), Event> {
+pub fn party_certs(p: &GrantParty) -> Result<(CertDer, CertDer), Event> {
     Ok((unb64(&p.signing_cert)?, unb64(&p.root_cert)?))
 }

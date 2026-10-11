@@ -50,6 +50,7 @@ impl From<Verified> for Available {
 
 /// 控えた配布物（検証済み。`device.update.staged`）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct Staged {
     pub version: String,
     pub path: PathBuf,
@@ -60,6 +61,7 @@ pub struct Staged {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum ApplyTrigger {
     Close,

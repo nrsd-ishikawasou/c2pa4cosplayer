@@ -1,0 +1,22 @@
+[
+  {
+    "show_whois": {
+      "ips": [],
+      "countries": [
+        "JP"
+      ],
+      "orgs": [
+        "Loop Org"
+      ],
+      "abuse_contacts": [
+        "abuse@loop.test"
+      ],
+      "registrar": null
+    }
+  },
+  {
+    "icp": {
+      "number": "沪ICP备12345678号-2"
+    }
+  }
+]

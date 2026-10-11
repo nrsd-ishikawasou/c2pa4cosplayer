@@ -4,6 +4,7 @@
 
 //! 事件の読み出しと一覧（第6章 8、6.2 の「最後に確かめた日」、7 の証拠の有無、第1章 7.8 の5）。
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -19,17 +20,21 @@ pub struct Cases<'a> {
     pub env: &'a CaseEnv,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StatusEntry {
     pub row: StatusRow,
     pub device: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
     pub clock: ClockStamp,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CaseView {
     pub case: Case,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
     pub device: String,
     pub clock: ClockStamp,
@@ -43,7 +48,8 @@ pub struct CaseView {
     pub chain_broken: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CaseSummary {
     pub case_id: String,
     pub url: String,
@@ -57,7 +63,8 @@ pub struct CaseSummary {
 }
 
 /// 一覧の1行（ドメインごと。第6章 8）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DomainSummary {
     pub host: String,
     pub count: u32,

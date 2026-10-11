@@ -85,13 +85,7 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::ChainHeadTimestamp,
                 Target::Tsa,
-                job(move || {
-                    let http = a.http.clone();
-                    let tsa = crate::commands::cases::tsa_set(&a, false);
-                    let _ = a.timestamps.timestamp_chain_head(&http, &tsa);
-                    let _ = a.timestamps.ers_update(&http, &tsa, crate::today());
-                    Ok(())
-                }),
+                job(move || Self::chain_head_timestamp(&a)),
             );
             let a = app.clone();
             s.every(
@@ -106,84 +100,26 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::VerifyOriginals,
                 Target::Direct,
-                job(move || {
-                    let issues = a.works.verify_originals();
-                    if !issues.is_empty() {
-                        a.events().notice(
-                            "notice.originals",
-                            None,
-                            vec![core_common::error::Arg::Number(issues.len() as i64)],
-                        );
-                    }
-                    Ok(())
-                }),
+                job(move || Self::verify_originals(&a)),
             );
             let a = app.clone();
             s.schedule(
                 JobKind::VerifyEvidence,
                 Target::Direct,
-                job(move || {
-                    let env = a.case_env();
-                    let missing = Cases::new(&env).verify_evidence_files();
-                    if !missing.is_empty() {
-                        a.events().notice(
-                            "notice.evidence_missing",
-                            Some("CAS-005"),
-                            vec![core_common::error::Arg::Number(missing.len() as i64)],
-                        );
-                    }
-                    Ok(())
-                }),
+                job(move || Self::verify_evidence(&a)),
             );
             let a = app.clone();
             s.schedule(
                 JobKind::Retention,
                 Target::Direct,
-                job(move || {
-                    let _ = core_store::retention::sweep(&a.paths);
-                    if let Ok(free) = core_store::space::free_space(a.paths.data_dir()) {
-                        if free < crate::FREE_SPACE_NOTICE {
-                            a.events().notice(
-                                "notice.free_space",
-                                Some("STO-031"),
-                                vec![core_common::error::Arg::Number(free as i64)],
-                            );
-                        }
-                    }
-                    Ok(())
-                }),
+                job(move || Self::retention(&a)),
             );
             let a = app.clone();
             s.every(
                 Duration::from_secs(core_backup::INTERVAL_SECS as u64),
                 JobKind::Backup,
                 Target::Direct,
-                job(move || {
-                    let env = a.backup_env();
-                    let sch = BackupScheduler::new(&env);
-                    let _ = sch.run_due(crate::now(), true);
-                    let days = sch.unreachable_days(crate::now());
-                    if days >= core_backup::UNREACHABLE_NOTICE_DAYS {
-                        a.events().notice(
-                            "notice.backup_unreachable",
-                            None,
-                            vec![core_common::error::Arg::Number(days)],
-                        );
-                    }
-                    if sch.consolidate_due(crate::now()) {
-                        let _ = sch.consolidate(&[]);
-                        for r in sch.verify_monthly(crate::now()) {
-                            if !r.ok {
-                                a.events().notice(
-                                    "notice.backup_verify_failed",
-                                    r.error.as_deref(),
-                                    vec![],
-                                );
-                            }
-                        }
-                    }
-                    Ok(())
-                }),
+                job(move || Self::backup_due(&a)),
             );
             let a = app.clone();
             s.schedule(
@@ -208,18 +144,7 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::Renewals,
                 Target::Direct,
-                job(move || {
-                    let g = core_identity::grants::Grants::new(&a.identity);
-                    let due = g.renewals_due();
-                    if !due.is_empty() {
-                        a.events().notice(
-                            "notice.grant_renewals",
-                            None,
-                            vec![core_common::error::Arg::Number(due.len() as i64)],
-                        );
-                    }
-                    Ok(())
-                }),
+                job(move || Self::renewals(&a)),
             );
         }
         // 回線の復帰：保留の時刻証明と同期を積み直す
@@ -244,6 +169,96 @@ impl BackgroundJobs {
             }));
         }
         s.start();
+    }
+
+    /// 束ねた時刻証明と ERS（S-07b。第3章 4）。試験から手で回せる（第17稿 6.2）。
+    pub fn chain_head_timestamp(app: &Arc<App>) -> Result<(), Event> {
+        let http = app.http.clone();
+        let tsa = crate::commands::cases::tsa_set(app, false);
+        let _ = app.timestamps.timestamp_chain_head(&http, &tsa);
+        let _ = app.timestamps.ers_update(&http, &tsa, crate::today());
+        Ok(())
+    }
+
+    /// 原本の確かめ（S-07d。第2章 4.2）。
+    pub fn verify_originals(app: &Arc<App>) -> Result<(), Event> {
+        let issues = app.works.verify_originals();
+        if !issues.is_empty() {
+            app.events().notice(
+                "notice.originals",
+                None,
+                vec![core_common::error::Arg::Number(issues.len() as i64)],
+            );
+        }
+        Ok(())
+    }
+
+    /// 証拠のファイルの有無（第6章 7）。
+    pub fn verify_evidence(app: &Arc<App>) -> Result<(), Event> {
+        let env = app.case_env();
+        let missing = Cases::new(&env).verify_evidence_files();
+        if !missing.is_empty() {
+            app.events().notice(
+                "notice.evidence_missing",
+                Some("CAS-005"),
+                vec![core_common::error::Arg::Number(missing.len() as i64)],
+            );
+        }
+        Ok(())
+    }
+
+    /// 保持の掃除と空き（第1章 8.4、S-07d）。
+    pub fn retention(app: &Arc<App>) -> Result<(), Event> {
+        let _ = core_store::retention::sweep(&app.paths);
+        if let Ok(free) = core_store::space::free_space(app.paths.data_dir()) {
+            if free < crate::FREE_SPACE_NOTICE {
+                app.events().notice(
+                    "notice.free_space",
+                    Some("STO-031"),
+                    vec![core_common::error::Arg::Number(free as i64)],
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// 自動の控え（S-07e → S-08a）、届かない置き場の知らせ、月1の確かめとまとめ直し。
+    pub fn backup_due(app: &Arc<App>) -> Result<(), Event> {
+        let env = app.backup_env();
+        let sch = BackupScheduler::new(&env);
+        let _ = sch.run_due(crate::now(), true);
+        let days = sch.unreachable_days(crate::now());
+        if days >= core_backup::UNREACHABLE_NOTICE_DAYS {
+            app.events().notice(
+                "notice.backup_unreachable",
+                None,
+                vec![core_common::error::Arg::Number(days)],
+            );
+        }
+        if sch.consolidate_due(crate::now()) {
+            let _ = sch.consolidate(&[]);
+            for r in sch.verify_monthly(crate::now()) {
+                if !r.ok {
+                    app.events()
+                        .notice("notice.backup_verify_failed", r.error.as_deref(), vec![]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 承認書の更新の提案（第2章 5.1。S-07f）。
+    pub fn renewals(app: &Arc<App>) -> Result<(), Event> {
+        let g = core_identity::grants::Grants::new(&app.identity);
+        let due = g.renewals_due();
+        if !due.is_empty() {
+            app.events().notice(
+                "notice.grant_renewals",
+                None,
+                vec![core_common::error::Arg::Number(due.len() as i64)],
+            );
+        }
+        Ok(())
     }
 
     /// 異常終了の後始末（第1章 7.8）。

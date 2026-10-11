@@ -14,6 +14,8 @@ name = "core_render"
 
 # 第11章 7.1 の core-render の行。
 [dependencies]
+# 境界の型の生成（第17稿 5）。feature の下。既定は切る。
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 core-image = { path = "../core-image" }
 harfrust = "0.13.3"
@@ -29,3 +31,6 @@ tracing = "0.1"
 
 [dev-dependencies]
 serde_json = "1"
+
+[features]
+specta = ["dep:specta", "core-common/specta", "core-image/specta"]

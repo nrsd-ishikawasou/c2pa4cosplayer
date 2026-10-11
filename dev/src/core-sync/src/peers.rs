@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::{now, rfc3339, sto, syn, SyncEnv, MAX_DEVICES, SCHEMA_PEERS};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Device {
     pub id: DeviceId,
     /// 端末の公開鍵（Ed25519。iroh の `EndpointId`）の hex。
@@ -23,6 +24,7 @@ pub struct Device {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
 pub enum PeerState {
     Pending,
@@ -30,12 +32,14 @@ pub enum PeerState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PeerDevice {
     pub id: DeviceId,
     pub node: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Peer {
     pub id: Uuid,
     pub notice_code: NoticeCode,

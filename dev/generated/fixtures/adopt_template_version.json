@@ -1,0 +1,14 @@
+{
+  "id": "fixed",
+  "name": "撮影",
+  "stage": "photos",
+  "photo_count": 2,
+  "presets": [
+    "x",
+    "delivery"
+  ],
+  "rights": null,
+  "template_id": "fixed",
+  "template_version": 1,
+  "template_newer": false
+}

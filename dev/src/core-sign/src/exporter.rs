@@ -4,6 +4,7 @@
 
 //! B-161・B-168：書き出しの流れ（第3章 8.1 の14段、9、11。段1設計 13・14）。
 
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,7 +42,8 @@ use crate::works::Works;
 use crate::{now, rfc3339, sig, sto, C2PA_VERSION};
 
 /// 第3章 8.1 の段（失敗の一覧に出す）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Stage {
     Load,
     Fingerprint,

@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::{SCHEMA_CASE, SCHEMA_PROGRESS, SCHEMA_STATUS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     Manual,
@@ -23,6 +24,7 @@ pub enum Source {
 
 /// 第6章 3.3 の表。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FetchOutcome {
     Ok,
@@ -35,6 +37,7 @@ pub enum FetchOutcome {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceKind {
     Wacz,
@@ -59,6 +62,7 @@ impl EvidenceKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Provenance {
     UserProvided,
@@ -67,6 +71,7 @@ pub enum Provenance {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum DateSource {
     Exif,
@@ -76,11 +81,13 @@ pub enum DateSource {
 
 /// 証拠のファイル1つ（第6章 2.4 の `evidence`）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Evidence {
     /// 元の名前（一覧にだけ残す）。
     pub original_name: String,
     pub kind: EvidenceKind,
     pub sha256: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub size: u64,
     pub provenance: Provenance,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +109,7 @@ impl Evidence {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum CommercialKind {
     PaidDistribution,
@@ -113,6 +121,7 @@ pub enum CommercialKind {
 
 /// 取っておくべき証拠の入力欄（第6章 2.3）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct UserNotes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -138,6 +147,7 @@ impl UserNotes {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum TsaChoice {
     Free,
@@ -145,6 +155,7 @@ pub enum TsaChoice {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum ImageInput {
     File(PathBuf),
@@ -153,7 +164,8 @@ pub enum ImageInput {
 
 /// 登録の入力（第6章 2.1 の段1〜5）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Input {
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CaseInput {
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ImageInput>,
@@ -172,6 +184,7 @@ pub struct Input {
 
 /// 第6章 2.5 の `extension`。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ExtensionInfo {
     pub software: String,
     pub wacz_version: String,
@@ -184,9 +197,11 @@ pub struct ExtensionInfo {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct FetchedImage {
     pub url: String,
     pub sha256: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub size: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
@@ -200,6 +215,7 @@ pub struct FetchedImage {
 
 /// 収集の記録（第6章 2.5。Berkeley Protocol 附属書 IV の用紙）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Collection {
     pub collector_handle: String,
     pub collector_code: String,
@@ -219,12 +235,14 @@ pub struct Collection {
     pub app_version: String,
     pub tool_version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(type = Option<core_common::specta::Num64>))]
     pub clock_skew_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extension: Option<ExtensionInfo>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DnsRecord {
     #[serde(default)]
     pub a: Vec<String>,
@@ -235,6 +253,7 @@ pub struct DnsRecord {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IpRdap {
     pub ip: String,
     pub rdap_url: String,
@@ -255,10 +274,12 @@ pub struct IpRdap {
     pub abuse_tel: Vec<String>,
     /// RIR が応答に含める場合だけ（ARIN の `arin_originas0_originautnums`）。
     #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(type = Vec<core_common::specta::Num64>))]
     pub asn: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DomainRdap {
     pub rdap_url: String,
     pub http_status: u16,
@@ -282,6 +303,7 @@ pub struct DomainRdap {
 
 /// ④の調査の結果（第6章 5）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WhoisResult {
     pub host: String,
     #[serde(default)]
@@ -299,6 +321,7 @@ pub struct WhoisResult {
 
 /// 第6章 4.1 の表。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MatchLevel {
     Watermark,
@@ -310,6 +333,7 @@ pub enum MatchLevel {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WorkRef {
     pub work_id: String,
     pub original_sha256: String,
@@ -320,6 +344,7 @@ pub struct WorkRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RightsRef {
     pub work_id: String,
     pub scope_id: String,
@@ -328,6 +353,7 @@ pub struct RightsRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Violation {
     OutOfScopePublication { a1_check: bool },
@@ -336,6 +362,7 @@ pub enum Violation {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SignerRef {
     pub cert_serial: String,
     pub notice_code: String,
@@ -343,6 +370,7 @@ pub struct SignerRef {
 
 /// 事件記録（`nrsd.case/1`。第6章 2.4）。`clock`・`chain`・`created_at` は連鎖の行（core-store の `Row`）が持つ。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Case {
     pub schema: String,
     pub case_id: String,
@@ -382,6 +410,7 @@ impl Case {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum StatusKind {
     Registered,
@@ -395,6 +424,7 @@ pub enum StatusKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FilingMethod {
     Form,
@@ -403,6 +433,7 @@ pub enum FilingMethod {
 
 /// 第7章 3.4 の立場。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
     CopyrightHolder,
@@ -411,6 +442,7 @@ pub enum Standing {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Filing {
     /// 窓口（参照情報の番号。`<platform>:<copyright|portrait>`、または `rdap:<宛先>`）。
     pub venue: String,
@@ -425,6 +457,7 @@ pub struct Filing {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum ResponseResult {
     Accepted,
@@ -435,6 +468,7 @@ pub enum ResponseResult {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ResponseRec {
     pub responded_at: String,
     pub result: ResponseResult,
@@ -444,6 +478,7 @@ pub struct ResponseRec {
 
 /// 第6章 6.2 の記録。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CheckResult {
     pub outcome: FetchOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -457,6 +492,7 @@ pub struct CheckResult {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TsRecord {
     pub tsa_id: String,
     pub gen_time: String,
@@ -468,6 +504,7 @@ pub struct TsRecord {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum WithdrawReason {
     Mistaken,
@@ -477,6 +514,7 @@ pub enum WithdrawReason {
 
 /// 状況の追記の1行（`nrsd.status/1`。第6章 6.1）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StatusRow {
     pub schema: String,
     pub kind: StatusKind,
@@ -516,6 +554,7 @@ impl StatusRow {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
     Intake,
@@ -531,7 +570,7 @@ pub struct Progress {
     pub schema: String,
     pub case_id: String,
     pub started_at: String,
-    pub input: Input,
+    pub input: CaseInput,
     #[serde(default)]
     pub done: Vec<Step>,
     #[serde(default)]
@@ -545,7 +584,7 @@ pub struct Progress {
 }
 
 impl Progress {
-    pub fn new(case_id: &str, input: Input, started_at: String) -> Progress {
+    pub fn new(case_id: &str, input: CaseInput, started_at: String) -> Progress {
         Progress {
             schema: SCHEMA_PROGRESS.to_string(),
             case_id: case_id.to_string(),
@@ -615,7 +654,8 @@ impl CaseRefs {
 }
 
 /// 登録の画面に返す（第6章 2.1 の段1）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Hint {
     pub url_normalized: String,
     pub url_as_entered: String,
@@ -629,7 +669,8 @@ pub struct Hint {
 }
 
 /// 取り下げの戻り（第1章 8.4、法務 L-20）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RetentionNotice {
     pub case_id: String,
     /// 文言の鍵（`case.retention.jp_cn`、`case.retention.us`、`case.retention.export`）。

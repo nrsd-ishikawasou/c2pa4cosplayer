@@ -39,6 +39,7 @@ struct Profile {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Epoch {
     pub schema: String,
     /// 初めて時刻証明を得た日（`YYYY-MM-DD`）。無ければ作った日を使う。
@@ -58,6 +59,7 @@ pub struct Identity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum RotateReason {
     TwentyYears,
@@ -75,6 +77,7 @@ pub enum ExpiryStatus {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PastRoot {
     pub schema: String,
     /// DER の base64。
@@ -90,10 +93,13 @@ pub struct PastRoot {
 
 /// 変更の履歴の1行（第2章 6）。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Change {
     pub at: String,
     pub field: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Unknown))]
     pub before: serde_json::Value,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Unknown))]
     pub after: serde_json::Value,
     pub cert_serial: String,
 }

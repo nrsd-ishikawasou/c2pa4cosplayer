@@ -15,6 +15,8 @@ name = "core_store"
 
 # 第11章 7.1 の core-store の行（josekit は「候補」で採らず p256 で JWS を組む。使用中の印は標準の File::try_lock、fs4 は空き容量だけ。段2設計）
 [dependencies]
+# 境界の型の生成（第17稿 5）。feature の下。既定は切る。
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -36,3 +38,6 @@ tracing = "0.1"
 
 [dev-dependencies]
 rcgen = "0.14"
+
+[features]
+specta = ["dep:specta", "core-common/specta"]

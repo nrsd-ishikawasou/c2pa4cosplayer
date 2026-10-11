@@ -1,0 +1,246 @@
+{
+  "view": {
+    "case": {
+      "schema": "nrsd.case/1",
+      "case_id": "fixed",
+      "source": "manual",
+      "url": "http://127.0.0.1:41149/post",
+      "url_normalized": "http://127.0.0.1:41149/post",
+      "host": "127.0.0.1",
+      "final_url": "http://127.0.0.1:41149/post",
+      "platform": "loop",
+      "fetch_outcome": "ok",
+      "page_capture_declined": false,
+      "match_level": "watermark",
+      "work_refs": [
+        {
+          "work_id": "fixed",
+          "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "level": "watermark",
+          "pdq_distance": 0,
+          "created_at": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "evidence": [
+        {
+          "original_name": "a_71MJYX0M2V59E.jpg",
+          "kind": "image",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "size": 85509,
+          "provenance": "user_provided",
+          "truncated": false
+        },
+        {
+          "original_name": "screen.jpg",
+          "kind": "screenshot",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "size": 5035,
+          "provenance": "user_provided",
+          "taken_at": "2026-01-01T00:00:00Z",
+          "date_source": "file_mtime",
+          "truncated": false
+        },
+        {
+          "original_name": "ext.wacz",
+          "kind": "wacz",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "size": 2413,
+          "provenance": "extension",
+          "taken_at": "2026-01-01T00:00:00Z",
+          "truncated": false
+        },
+        {
+          "original_name": "capture-1.wacz",
+          "kind": "wacz",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "size": 15511,
+          "provenance": "app_fetched",
+          "taken_at": "2026-01-01T00:00:00Z",
+          "truncated": false
+        }
+      ],
+      "whois": {
+        "host": "127.0.0.1",
+        "dns": {
+          "a": [],
+          "aaaa": [],
+          "ptr": []
+        },
+        "ip_rdap": [
+          {
+            "ip": "127.0.0.1",
+            "rdap_url": "http://127.0.0.1:41149/rdap/ip/127.0.0.1",
+            "http_status": 200,
+            "name": "LOOPBACK",
+            "handle": "NET-127",
+            "country": "JP",
+            "range": "127.0.0.0-127.255.255.255",
+            "org": "Loop Org",
+            "abuse_email": [
+              "abuse@loop.test"
+            ],
+            "abuse_tel": [],
+            "asn": []
+          }
+        ],
+        "icp": "沪ICP备12345678号-2",
+        "failures": []
+      },
+      "user_notes": {
+        "account": "thief",
+        "commercial": [
+          "paid_distribution"
+        ],
+        "other_posts": []
+      },
+      "rights_ref": {
+        "work_id": "fixed",
+        "scope_id": "fixed",
+        "scope_version": 0,
+        "ref_version": 1
+      },
+      "violations": [
+        {
+          "out_of_scope_publication": {
+            "a1_check": false
+          }
+        },
+        "commercial_use"
+      ],
+      "signer": {
+        "cert_serial": "fixed",
+        "notice_code": "NRSD-4EZJW-V8D4V-3A8CK-V6AJ3"
+      },
+      "collection": {
+        "collector_handle": "あや",
+        "collector_code": "NRSD-4EZJW-V8D4V-3A8CK-V6AJ3",
+        "started_at": "2026-01-01T00:00:00Z",
+        "finished_at": "2026-01-01T00:00:00Z",
+        "target_urls": [
+          "http://127.0.0.1:41149/post",
+          "http://127.0.0.1:41149/post"
+        ],
+        "server_ips": [
+          "127.0.0.1"
+        ],
+        "dns": {
+          "a": [],
+          "aaaa": [],
+          "ptr": []
+        },
+        "fetched_images": [
+          {
+            "url": "http://127.0.0.1:41149/big.jpg",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size": 4969,
+            "mime": "image/jpeg",
+            "width": 128,
+            "height": 96,
+            "pdq": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "url": "http://127.0.0.1:41149/og.jpg",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size": 2852,
+            "mime": "image/jpeg",
+            "width": 96,
+            "height": 64,
+            "pdq": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "evidence_hashes": [
+          [
+            "17a4043b3b68731702893486e159d3ae39877f0febe1b185a1101e7e099f3c81.wacz",
+            "17a4043b3b68731702893486e159d3ae39877f0febe1b185a1101e7e099f3c81"
+          ],
+          [
+            "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b.jpg",
+            "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b"
+          ],
+          [
+            "879a209881aae6c2377b14e951a9ee997a39eba2eb1ad872f8382f8c6ec436ca.wacz",
+            "879a209881aae6c2377b14e951a9ee997a39eba2eb1ad872f8382f8c6ec436ca"
+          ],
+          [
+            "ff5857bfb9301185ed308df1b3b4c63e72dac70c6acd04ee5207bd0b4d63b2fa.jpg",
+            "ff5857bfb9301185ed308df1b3b4c63e72dac70c6acd04ee5207bd0b4d63b2fa"
+          ]
+        ],
+        "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "app_version": "0.1.0",
+        "tool_version": "warc/0.4.0",
+        "extension": {
+          "software": "nrsd-capture/1.0 (Firefox/130)",
+          "wacz_version": "1.1.1",
+          "browser": "Firefox/130",
+          "created": "2026-10-03T00:00:00Z",
+          "page_ts": [
+            "2026-10-03T00:00:00Z"
+          ]
+        }
+      },
+      "icp": "沪ICP备12345678号-2"
+    },
+    "seq": 1,
+    "device": "E728GPN4",
+    "clock": {
+      "wall": "2026-10-11T16:10:38.875985603Z",
+      "skew": null,
+      "mono": 2,
+      "estimated": false,
+      "jumped": false
+    },
+    "status": [
+      {
+        "row": {
+          "schema": "nrsd.status/1",
+          "kind": "registered",
+          "at": "2026-01-01T00:00:00Z",
+          "timestamps": [],
+          "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "device": "E728GPN4",
+        "seq": 1,
+        "clock": {
+          "wall": "2026-10-11T16:10:38.900274099Z",
+          "skew": null,
+          "mono": 3,
+          "estimated": false,
+          "jumped": false
+        }
+      },
+      {
+        "row": {
+          "schema": "nrsd.status/1",
+          "kind": "timestamped",
+          "at": "2026-01-01T00:00:00Z",
+          "timestamps": [
+            {
+              "tsa_id": "fixed",
+              "gen_time": "2026-01-01T00:00:00Z",
+              "response_b64": "MIIErjADAgEAMIIEpQYJKoZIhvcNAQcCoIIEljCCBJICAQMxDTALBglghkgBZQMEAgEwbgYLKoZIhvcNAQkQAQSgXwRdMFsCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQgNsLHYiGMBns2ShLQNdWg5RQYXUCBv+avKYvB84w7FNUCAUIYDzIwMjYxMDExMTYxMDM4WgIJAIhwo0HC2/OfoIIDIDCCAXUwggEcoAMCAQICFA7YbnlQRqrGB5Q/xhfE52tsvxCxMAoGCCqGSM49BAMCMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwIBcNNzUwMTAxMDAwMDAwWhgPNDA5NjAxMDEwMDAwMDBaMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR9u1/3r1fj/+fUapt2C6hZ8o3aeLpxkCLxYuc8xrHEX4zjIWsfrXUgf2ACylk8Y+P7LF0v2jINxuSJtFSbNY/Io0IwQDAOBgNVHQ8BAf8EBAMCAgQwHQYDVR0OBBYEFOjoovKSuQY52x2MzrvClxb08vQtMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgOaEz3HgY1CMA7+cGVxa7H9HXOGOwvZAQZzHX/2ONUnoCIB3PTJTdRtOUJ4L83Z2LElMTCsvG/DjyZXQEUN/4IdQ0MIIBozCCAUigAwIBAgIUTochwYZVPkQrkSqupsbjYxnflAkwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAeFw03NTAxMDEwMDAwMDBaFw0yODEwMTAxNjEwMzVaMBMxETAPBgNVBAMMCFRlc3QgVFNBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9I75bX/gehwnP7e2L4NHk325UBmBS3qMmDKBt9Qab8KysCZOTWatWHtXGYW2BUiwopxLTAgB7ksvudsgpRn4kaN1MHMwHwYDVR0jBBgwFoAU6Oii8pK5BjnbHYzOu8KXFvTy9C0wDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMIMB0GA1UdDgQWBBQ/AQXd5U38I6uugxDtXntlbskTMTAMBgNVHRMBAf8EAjAAMAoGCCqGSM49BAMCA0kAMEYCIQDvwxeJVnh9varf0lNoyr1gSp5k7KE6lgInA4OXTqdmyQIhAJGoYGCnapRNRjwu70uRk/NMqVlE8yJhmQr2DJML1k2XMYHpMIHmAgEBMDAwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdAIUTochwYZVPkQrkSqupsbjYxnflAkwCwYJYIZIAWUDBAIBoE0wGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMC8GCSqGSIb3DQEJBDEiBCAEk0P+gkPIFdpwghlqGOhpNTDlyQxny9rmWkaI3RDaIzAKBggqhkjOPQQDAgRHMEUCIQCdUDviS/mYNXnDnJejDIYfM4mtbU5E+KvBviyYtOmJ2QIgXviicskPnfS2xj0S1QxOZJCKvqUibTQuicTVRWqisVc=",
+              "root_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          ],
+          "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "device": "E728GPN4",
+        "seq": 2,
+        "clock": {
+          "wall": "2026-10-11T16:10:38.959149838Z",
+          "skew": null,
+          "mono": 4,
+          "estimated": false,
+          "jumped": false
+        }
+      }
+    ],
+    "withdrawn": false,
+    "timestamp_pending": false,
+    "last_checked": null,
+    "latest_kind": "registered",
+    "chain_broken": false
+  },
+  "deadlines": [],
+  "evidence_size": 108468
+}

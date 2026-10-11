@@ -1,0 +1,34 @@
+{
+  "laws": [
+    {
+      "country": "JP",
+      "area": "copyright",
+      "L": "L-32",
+      "summary": {
+        "ja": "要旨",
+        "zh": "要旨",
+        "en": "summary"
+      },
+      "note": null,
+      "url": "https://www.npa.go.jp/bureau/cyber/soudan.html",
+      "official": true,
+      "checked_at": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "further_steps": [
+    {
+      "id": "fixed",
+      "country": "JP",
+      "basis": "L-22",
+      "summary_key": "guidance.further.jp_first_publication.summary",
+      "note_key": null
+    },
+    {
+      "id": "fixed",
+      "country": "JP",
+      "basis": "L-22",
+      "summary_key": "guidance.further.jp_real_name.summary",
+      "note_key": "guidance.further.jp_real_name.note"
+    }
+  ]
+}

@@ -144,7 +144,7 @@ fn insert_ctx() -> InsertContext {
         accounts: vec!["https://x.com/aya".into()],
         grantor: None,
         grant_id: None,
-        coholder: Some(Party {
+        coholder: Some(WorkParty {
             handle: "カメラマン".into(),
             notice_code: "NRSD-AAAAA-AAAAA-AAAAA-AAAAA".into(),
         }),
@@ -285,7 +285,7 @@ fn history_log_rewritten_when_over_twice_limit() {
     let mut text = String::new();
     for i in 0..120 {
         text.push_str(
-            &serde_json::to_string(&crate::history::Step {
+            &serde_json::to_string(&crate::history::HistoryStep {
                 seq: i,
                 at: String::new(),
                 label: String::new(),

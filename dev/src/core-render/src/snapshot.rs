@@ -44,6 +44,7 @@ pub struct TemplateSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Block {
     pub id: String,
     pub name: String,
@@ -67,6 +68,7 @@ fn one() -> f32 {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Layer {
     pub id: String,
     pub name: String,
@@ -81,6 +83,7 @@ pub struct Layer {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum LayerKind {
     Text(TextLayer),
@@ -88,6 +91,7 @@ pub enum LayerKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TextLayer {
     /// `{差し込み}` を含む。中括弧そのものは `{{` `}}`。
     pub content: String,
@@ -99,6 +103,7 @@ pub struct TextLayer {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ImageLayer {
     /// 素材の SHA-256（第4章 5）。
     pub asset: String,

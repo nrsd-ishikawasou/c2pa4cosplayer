@@ -1,0 +1,17 @@
+[
+  {
+    "id": "fixed",
+    "notice_code": "NRSD-QXYD0-SDCSQ-5GFRG-0RWXJ",
+    "root_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "root_cert": "MIIBZjCCAQ2gAwIBAgIQY9tljpIUfQVXH5Rb7CdSLTAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAbjgYLjgoQwIBcNMjAwMTAxMDAwMDAwWhgPMjA2NjEwMTExNjEyMDZaMBExDzANBgNVBAMMBuOBguOChDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAQFA1e9lppjoYV1OHpoZphd8HoxYaYjljfuD2TOS55L4Ms6hwpV45FW/1bKs6omf5auNI99asXvEirzfRwphhWjRTBDMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUkOZdSZryJKU5ezc5b2sUrgLu2OswEgYDVR0TAQH/BAgwBgEB/wIBADAKBggqhkjOPQQDAgNHADBEAiBx21z3iSBACp8doP4n0mq6gpjoOWD50w4ZtIQ0CxMH6AIgWpFjysnJHp4Tpf/KHo+t94/0sRLOIm+omxiPe9avJPo=",
+    "name": "あや",
+    "state": "pending",
+    "confirmed_at": null,
+    "devices": [
+      {
+        "id": "fixed",
+        "node": "f792e7164efb7d3a230f7a669c3432e7b18e94e43bb3fb12992a94cf1f5869f7"
+      }
+    ]
+  }
+]

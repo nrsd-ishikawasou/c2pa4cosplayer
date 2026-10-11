@@ -1,0 +1,9 @@
+{
+  "case_id": "fixed",
+  "message_keys": [
+    "case.retention.jp_cn",
+    "case.retention.us",
+    "case.retention.export"
+  ],
+  "evidence_trashed": true
+}

@@ -94,7 +94,7 @@ impl BackupEnv {
 }
 
 pub(crate) fn now() -> time::OffsetDateTime {
-    time::OffsetDateTime::now_utc()
+    core_common::clock::now()
 }
 pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
     t.replace_nanosecond(0)

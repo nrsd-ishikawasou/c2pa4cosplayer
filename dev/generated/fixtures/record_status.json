@@ -1,0 +1,10 @@
+{
+  "schema": "nrsd.status/1",
+  "kind": "response",
+  "at": "2026-01-01T00:00:00Z",
+  "response": {
+    "responded_at": "2026-01-01T00:00:00Z",
+    "result": "removed"
+  },
+  "timestamps": []
+}

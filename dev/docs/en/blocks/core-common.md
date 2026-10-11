@@ -62,6 +62,8 @@ classDiagram
   class Clock {
     +init(state_dir)  %% location of clock.json and seq. app-client passes it
     +now_utc() Rfc3339
+    +now() Rfc3339  %% wall clock plus the test advance; every crate's now() reads this (17th draft 2.5)
+    +advance_for_test(by)  %% tests only; moves 24-hour checks and deadline notices forward
     +now_estimated() Estimated  %% corrected by the skew. Marked
     +stamp() ClockStamp  %% the value put in a record row (core-store's Row, the clock of Chapter 6, 2.4)
     +set_skew(sample: Duration)  %% TSA genTime minus request time. Last 10, state/clock.json

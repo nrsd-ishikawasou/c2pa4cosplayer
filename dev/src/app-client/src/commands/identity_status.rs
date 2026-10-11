@@ -5,12 +5,11 @@
 //! B-289：G-19（第2章 3.4・3.6・6・7）。
 
 use std::path::Path;
-use std::sync::Arc;
 
 use core_common::algo::WhatwgNormalizer;
 use core_common::error::Event;
 use core_identity::identity::{Change, Epoch, ExpiryStatus, PastRoot, RotateReason};
-use core_identity::validator::{Input, Validator};
+use core_identity::validator::{IdentityInput as Input, Validator};
 use core_net::limits::Target;
 use core_net::scheduler::JobKind;
 use core_sign::inspector::Inspector;
@@ -20,6 +19,7 @@ use crate::guard::Guard;
 use crate::App;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct IdentityStatus {
     pub handle: String,
     pub notice_code: String,
@@ -31,6 +31,7 @@ pub struct IdentityStatus {
     pub past_roots: Vec<PastRoot>,
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn identity_status(app: &App) -> Result<IdentityStatus, Event> {
     let id = app
         .identity
@@ -58,6 +59,7 @@ pub fn identity_status(app: &App) -> Result<IdentityStatus, Event> {
 }
 
 /// 入力の変更（第2章 3.4）：署名用の証明書を作り直し、履歴に残す。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn update_identity(app: &App, input: &Input) -> Result<IdentityStatus, Event> {
     let rules = app
         .ref_store
@@ -71,9 +73,10 @@ pub fn update_identity(app: &App, input: &Input) -> Result<IdentityStatus, Event
 }
 
 /// 個人のルートの作り直し（第2章 3.6、7.2）。作り直しの行は次の同期で他の端末へ。
-pub fn rotate_root(app: &Arc<App>, reason: RotateReason) -> Result<IdentityStatus, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn rotate_root(app: &App, reason: RotateReason) -> Result<IdentityStatus, Event> {
     app.identity.rotate_root(reason)?;
-    let a = app.clone();
+    let a = app.arc();
     app.scheduler.schedule(
         JobKind::DeviceSync,
         Target::Direct,
@@ -85,11 +88,13 @@ pub fn rotate_root(app: &Arc<App>, reason: RotateReason) -> Result<IdentityStatu
     identity_status(app)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn identity_history(app: &App) -> Result<Vec<Change>, Event> {
     app.identity.history()
 }
 
 /// 控えにも作品データにも無い過去のルートを、自分の出力の画像から取り出す（第2章 3.6）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn add_past_root_from_image(app: &App, path: &Path) -> Result<PastRoot, Event> {
     Guard::scope(app, path)?;
     let insp = Inspector::inspect(path, Some(&app.identity), None, &[], None)?;

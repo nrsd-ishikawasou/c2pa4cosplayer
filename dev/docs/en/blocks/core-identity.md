@@ -13,7 +13,7 @@
 ## Class diagram
 ```mermaid
 classDiagram
-  class Input {
+  class IdentityInput {
     +String handle
     +Role role
     +[String] accounts
@@ -34,7 +34,7 @@ classDiagram
   }
   class Draft {
     +draft_save(input)
-    +draft_load() Option~Input~
+    +draft_load() Option~IdentityInput~
   }
   class Identity {
     +CertChain cert_chain
@@ -102,7 +102,7 @@ classDiagram
   class Grants {
     +create_grant(to: Counterparty, scope, term, text, renews) Document  %% default term 90 days, text up to 500 characters
     +create_revoke(target_id) Document
-    +co_rights_draft(other: Party, scope, term, text) Document
+    +co_rights_draft(other: GrantParty, scope, term, text) Document
     +co_rights_countersign(doc) Document
     +import(bytes) ImportResult  %% the five checks of Chapter 2, 5.4. Result and date/time go to approvals/<device>.jsonl
     +list() [Document]
@@ -113,10 +113,10 @@ classDiagram
     +by_hash(sha256) Option~Document~  %% looked up from the authorization hash in the manifest (the mark in G-13)
   }
   class Document {
-    +Kind kind
+    +GrantKind kind
     +Uuid id
-    +Party issuer
-    +Option~Party~ co_party
+    +GrantParty issuer
+    +Option~GrantParty~ co_party
     +Option~Counterparty~ counterparty
     +Option~Uuid~ target_id
     +Option~Date~ effective_date
@@ -170,7 +170,7 @@ classDiagram
 ## Data design (records whose form this block holds)
 |Record|Form|Fields|Origin|
 |---|---|---|---|
-|`identity/draft.json` (`nrsd.identity_draft/1`)|JSON|The three fields of `Input`|Chapter 2, 2.1|
+|`identity/draft.json` (`nrsd.identity_draft/1`)|JSON|The three fields of `IdentityInput`|Chapter 2, 2.1|
 |`identity/profile.json` (`nrsd.identity_profile/1`)|JSON|`handle`, `role`, `accounts` (normalized URLs), `signing_serial`|Chapter 2, 2.1; Chapter 8, 2.1|
 |Certificates in `identity/`|PEM/DER|The personal root and the signing certificate (the columns of 3.5). Keys are in the OS keystore|Chapter 2, 3 and 7.5|
 |`identity/epoch.json` (`nrsd.epoch/1`)|JSON|`first_timestamp_date`, `root_created_at`|Chapter 2, 3.4|

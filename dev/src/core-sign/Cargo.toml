@@ -45,13 +45,13 @@ c2pa_raw_crypto = { version = "0.1.2", default-features = false, features = ["ru
 tracing = "0.1"
 rcgen = { version = "0.14", optional = true }
 # 境界の型の生成（第17稿 5）。既定は切る。
-specta = { version = "=2.0.0-rc.25", features = ["derive"], optional = true }
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 
 [features]
 # 上のブロックの試験のための偽の TSA（rcgen）。
 test-support = ["dep:rcgen"]
 # 境界に出る型に `specta::Type` を derive する（app-client の `bindings` だけが有効にする）。
-specta = ["dep:specta", "core-common/specta"]
+specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-net/specta", "core-hash/specta", "core-image/specta", "core-identity/specta", "core-mark/specta", "core-render/specta", "core-rights/specta", "core-work/specta"]
 
 [dev-dependencies]
 rcgen = "0.14"

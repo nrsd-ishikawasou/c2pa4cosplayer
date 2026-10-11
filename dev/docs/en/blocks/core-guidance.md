@@ -75,7 +75,7 @@ classDiagram
     +further_steps(country) [Registration]  %% the table in Chapter 12, 3.2
   }
   class OperatorSteps {
-    +operator_steps(whois, platforms) [Step]  %% the table in Chapter 7, 5: CDN, ICP, giving up
+    +operator_steps(whois, platforms) [OperatorStep]  %% the table in Chapter 7, 5: CDN, ICP, giving up
   }
   Venues --> Venue
   Drafter --> Draft

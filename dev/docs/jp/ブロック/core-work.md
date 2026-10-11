@@ -101,7 +101,7 @@ classDiagram
     +[ExportPreset] export_presets
     +bool id_in_filename
     +Option~PermittedScope~ rights
-    +Option~Party~ coholder
+    +Option~WorkParty~ coholder
     +Option~Uuid~ grant
     +RefPin reference  %% 版と、文言のファイルの（path、SHA-256）
     +InsertContext inserts
@@ -130,9 +130,9 @@ classDiagram
     +String handle
     +Role role  %% cosplayer | photographer | authorized（本ブロックの列挙）
     +[String] accounts
-    +Option~Party~ grantor
+    +Option~WorkParty~ grantor
     +Option~Uuid~ grant_id
-    +Option~Party~ coholder
+    +Option~WorkParty~ coholder
     +Option~Role~ coholder_role
     +Option~String~ shoot
     +String export_date  %% YYYY-MM-DD
@@ -167,9 +167,9 @@ classDiagram
     +new(limit) History  %% 設定 edit.undo_steps（50〜1,000）
     +open(target: HistoryTarget, log: Path)  %% history.log を読む。上限の2倍を超えていれば書き直す
     +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% 差分を1段に。取り消した後の段は消える
-    +undo(target, doc: Json) Option~Step~
-    +redo(target, doc: Json) Option~Step~
-    +list(target) [(Step, bool)]  %% 新しい順、説明の文、効いているか
+    +undo(target, doc: Json) Option~HistoryStep~
+    +redo(target, doc: Json) Option~HistoryStep~
+    +list(target) [(HistoryStep, bool)]  %% 新しい順、説明の文、効いているか
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
     %% coalesce：第4章 10.2。同じ coalesce_key（move:<まとまり>、text:<層> 等）が1秒以内に続けば前の段に畳む。一括は1段

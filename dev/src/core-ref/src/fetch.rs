@@ -160,7 +160,7 @@ impl Fetcher {
     }
 
     fn today() -> String {
-        time::OffsetDateTime::now_utc()
+        core_common::clock::now()
             .date()
             .format(&time::format_description::well_known::Iso8601::DATE)
             .unwrap()

@@ -14,6 +14,8 @@ name = "core_backup"
 
 # 第11章 7.1 の core-backup の行（age、zxcvbn）。置き場の検出は OS の API（Linux は UDisks2 の D-Bus：zbus）。
 [dependencies]
+# 境界の型の生成（第17稿 5）。feature の下。既定は切る。
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 core-store = { path = "../core-store" }
 core-hash = { path = "../core-hash" }
@@ -39,3 +41,6 @@ zbus = { version = "5", default-features = false, features = ["blocking-api"] }
 
 [dev-dependencies]
 rcgen = "0.14"
+
+[features]
+specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-hash/specta", "core-identity/specta", "core-image/specta", "core-render/specta", "core-work/specta", "core-sign/specta"]

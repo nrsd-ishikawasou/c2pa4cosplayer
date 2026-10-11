@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 use core_common::error::Event;
 use core_common::url::AppUrl;
-use core_identity::grants::{Counterparty, Document, Grants, ImportResult, Party, Scope, Term};
+use core_identity::grants::{
+    Counterparty, Document, GrantParty as Party, Grants, ImportResult, Scope, Term,
+};
 use core_sync::codephrase::CodePhrase;
 use core_sync::contacts::{ContactSource, Contacts};
 use core_sync::node::{Inbound, Node};
@@ -27,11 +29,13 @@ fn node(app: &App) -> Result<Arc<Node>, Event> {
         .ok_or_else(|| Event::new(core_common::error::Category::SYN, 1))
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn list_grants(app: &App) -> Vec<Document> {
     Grants::new(&app.identity).list()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct GrantInput {
     pub to: Counterparty,
     pub scope: Scope,
@@ -43,6 +47,7 @@ pub struct GrantInput {
 }
 
 /// 承認書（第2章 5.1）。`.nrsdgrant` のファイルにも書ける（`out_dir`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn create_grant(
     app: &App,
     input: &GrantInput,
@@ -70,6 +75,7 @@ fn write_doc(app: &App, d: &Document, out_dir: Option<&Path>) -> Result<(), Even
     Ok(())
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn create_revoke(
     app: &App,
     target_id: &str,
@@ -81,6 +87,7 @@ pub fn create_revoke(
     Ok(d)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn co_rights_draft(
     app: &App,
     other: &Party,
@@ -94,6 +101,7 @@ pub fn co_rights_draft(
     Ok(d)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn co_rights_countersign(
     app: &App,
     doc: &Document,
@@ -105,18 +113,21 @@ pub fn co_rights_countersign(
 }
 
 /// ファイルからの取り込み（第2章 5.4 の確かめ）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_grant(app: &App, path: &Path) -> Result<ImportResult, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let bytes = std::fs::read(path).map_err(|_| crate::sto(6))?;
     Grants::new(&app.identity).import(&bytes)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn renewals_due(app: &App) -> Vec<Document> {
     Grants::new(&app.identity).renewals_due()
 }
 
 /// 確認済みの相手へ直接（届くまで待ち行列。第2章 5.5）。
-pub fn send_document(app: &Arc<App>, peer: &Uuid, doc: &Document) -> Result<Queued, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn send_document(app: &App, peer: &Uuid, doc: &Document) -> Result<Queued, Event> {
     let n = node(app)?;
     let v = serde_json::to_value(doc).map_err(|_| inp(1))?;
     let q = Transfer::new(&n).send_document(peer, &v)?;
@@ -125,11 +136,13 @@ pub fn send_document(app: &Arc<App>, peer: &Uuid, doc: &Document) -> Result<Queu
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ContactQr {
     pub url: String,
     pub svg: String,
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn contact_qr(app: &App) -> Result<ContactQr, Event> {
     let n = node(app)?;
     let url = Contacts::new(&n).contact_qr()?;
@@ -140,12 +153,14 @@ pub fn contact_qr(app: &App) -> Result<ContactQr, Event> {
     })
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn contact_passphrase(app: &App) -> Result<String, Event> {
     let n = node(app)?;
     Ok(Contacts::new(&n).contact_passphrase()?.phrase())
 }
 
 /// 読んだ側（QR の URL か合い言葉）。戻りは `Pending` の相手と安全番号。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn add_contact(app: &App, source: &str) -> Result<(Peer, String), Event> {
     let n = node(app)?;
     let src = if source.starts_with(core_common::url::APP_SCHEME) {
@@ -159,6 +174,7 @@ pub fn add_contact(app: &App, source: &str) -> Result<(Peer, String), Event> {
     Ok((peer, sn))
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn safety_number(app: &App, peer: &Uuid) -> Result<String, Event> {
     let n = node(app)?;
     let c = Contacts::new(&n);
@@ -170,24 +186,28 @@ pub fn safety_number(app: &App, peer: &Uuid) -> Result<String, Event> {
     c.safety_number(&p)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn confirm_contact(app: &App, peer: &Uuid) -> Result<(), Event> {
     let n = node(app)?;
     Contacts::new(&n).confirm(peer)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn peers(app: &App) -> Vec<Peer> {
     app.sync_node()
         .map(|n| Contacts::new(&n).peers())
         .unwrap_or_default()
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn remove_contact(app: &App, peer: &Uuid) -> Result<(), Event> {
     let n = node(app)?;
     Contacts::new(&n).remove(peer)
 }
 
 /// テンプレートを確認済みの相手へ（`.nrsdtpl`。第4章 8.3）。
-pub fn send_template(app: &Arc<App>, peer: &Uuid, template_id: &Uuid) -> Result<Queued, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn send_template(app: &App, peer: &Uuid, template_id: &Uuid) -> Result<Queued, Event> {
     let n = node(app)?;
     let out = app.paths.cache_dir().join("tpl-out");
     std::fs::create_dir_all(&out).map_err(|_| crate::sto(6))?;
@@ -199,7 +219,7 @@ pub fn send_template(app: &Arc<App>, peer: &Uuid, template_id: &Uuid) -> Result<
 }
 
 /// core-sync から受け取った物を知らせに変える（B-294 `peer_event`）。
-pub fn drain_inbound(app: &Arc<App>) {
+pub fn drain_inbound(app: &App) {
     let Some(n) = app.sync_node() else {
         return;
     };

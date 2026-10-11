@@ -19,7 +19,7 @@ use core_common::url::{HostPattern, PathKind, PathPattern, PlatformId, PlatformR
 use core_identity::identity::{expected_notice_code, IdentityStore};
 use core_identity::keystore::Keystore;
 use core_identity::signer::IdentitySigner;
-use core_identity::validator::{Input, Role, Validator};
+use core_identity::validator::{IdentityInput as Input, Role, Validator};
 use core_image::encode::{EncodeSettings, Encoder};
 use core_image::{Format, Image};
 use core_sign::manifest::{cawg_metadata, ActionSpec, ManifestBuilder, ManifestInput};

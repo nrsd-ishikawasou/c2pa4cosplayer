@@ -20,10 +20,10 @@ use time::OffsetDateTime;
 use x509_cert::Certificate;
 
 use crate::certs::{self, CertBuilder, Keys};
-use crate::grants::{Counterparty, Grants, ImportResult, Kind, Scope, Term};
+use crate::grants::{Counterparty, GrantKind, Grants, ImportResult, Scope, Term};
 use crate::identity::{expected_notice_code, ExpiryStatus, IdentityStore, RotateReason};
 use crate::keystore::{FileStore, Keystore, KeystoreStatus};
-use crate::validator::{Input, Normalized, Role, Validator};
+use crate::validator::{IdentityInput, Normalized, Role, Validator};
 
 fn tempdir() -> PathBuf {
     let t = std::time::SystemTime::now()
@@ -57,7 +57,7 @@ fn rules() -> Vec<PlatformRule> {
 
 fn normalized(handle: &str, accounts: &[&str]) -> Normalized {
     Validator::validate_input(
-        &Input {
+        &IdentityInput {
             handle: handle.into(),
             role: Some(Role::Cosplayer),
             accounts: accounts.iter().map(|s| s.to_string()).collect(),
@@ -132,7 +132,7 @@ pub mod validator {
         assert!(n.accounts[1].platform.is_none());
         assert!(!n.accounts[0].url.canonical.contains("utm"));
         let err = Validator::validate_input(
-            &Input {
+            &IdentityInput {
                 handle: "ok".into(),
                 role: Some(Role::Photographer),
                 accounts: vec!["http://x.com/a".into(), "https://x.com/b".into()],
@@ -147,7 +147,7 @@ pub mod validator {
             .map(|i| format!("https://example.org/{i}"))
             .collect();
         assert!(Validator::validate_input(
-            &Input {
+            &IdentityInput {
                 handle: "ok".into(),
                 role: Some(Role::Cosplayer),
                 accounts: many
@@ -162,7 +162,7 @@ pub mod validator {
     fn draft_round_trip_and_schema() {
         let root = tempdir();
         let paths = paths_in(&root);
-        let input = Input {
+        let input = IdentityInput {
             handle: "途中".into(),
             role: None,
             accounts: vec!["https://x.com/a".into()],
@@ -430,7 +430,8 @@ pub mod identity_tests {
     fn create_gives_identity_with_notice_code_and_clears_draft() {
         let root = tempdir();
         let st = store_in(&root);
-        crate::draft::Draft::draft_save(st.chain().paths().data_dir(), &Input::default()).unwrap();
+        crate::draft::Draft::draft_save(st.chain().paths().data_dir(), &IdentityInput::default())
+            .unwrap();
         assert!(st.current().is_none());
         let id = st
             .create(&normalized("花子", &["https://x.com/hanako"]))
@@ -633,7 +634,7 @@ pub mod grants_tests {
                 None,
             )
             .unwrap();
-        assert_eq!(doc.kind, Kind::Grant);
+        assert_eq!(doc.kind, GrantKind::Grant);
         assert_eq!(doc.signatures.len(), 1);
         let path = ra
             .join("data/approvals/docs")
@@ -772,7 +773,7 @@ pub mod grants_tests {
         let (ga, gb) = (Grants::new(&a), Grants::new(&b));
         let bid = b.current().unwrap();
         use base64::Engine as _;
-        let b_party = crate::grants::Party {
+        let b_party = crate::grants::GrantParty {
             handle: bid.handle.clone(),
             signing_cert: base64::engine::general_purpose::STANDARD.encode(&bid.signing_cert),
             root_cert: base64::engine::general_purpose::STANDARD.encode(&bid.root_cert),

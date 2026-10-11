@@ -17,11 +17,12 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::container::{self, Secret};
-use crate::manifest::{newer_than_us, Kind, Manifest};
+use crate::manifest::{newer_than_us, BackupKind, Manifest};
 use crate::writer::{clear_progress, write_progress, Progress, Restoring};
 use crate::{bak, now, rfc3339, sto, BackupEnv, SCHEMA_PROGRESS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MergePolicy {
     /// 記録がない（新しい端末）：そのまま取り込む。
@@ -57,11 +58,14 @@ impl Drop for Opened {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RestoreReport {
     pub policy: Option<MergePolicy>,
     pub rows_added: u32,
     /// 検証に通らなかった行（stream、seq）。
+    #[cfg_attr(feature = "specta", specta(type = Vec<(String, core_common::specta::Num64)>))]
     pub rows_rejected: Vec<(String, u64)>,
+    #[cfg_attr(feature = "specta", specta(type = Vec<(String, core_common::specta::Num64)>))]
     pub rows_skipped: Vec<(String, u64)>,
     pub files_copied: u32,
     pub templates: u32,
@@ -182,7 +186,7 @@ impl<'a> Reader<'a> {
         let Some(first) = opened.first() else {
             return Ok(Vec::new());
         };
-        if first.1.manifest.kind != Kind::Full {
+        if first.1.manifest.kind != BackupKind::Full {
             return Err(bak(10));
         }
         let policy = match chosen {

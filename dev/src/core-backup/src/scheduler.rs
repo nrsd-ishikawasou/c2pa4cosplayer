@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::container::{self, Secret};
 use crate::destinations::{list_backups, Dest, Destinations};
-use crate::manifest::Kind;
+use crate::manifest::BackupKind;
 use crate::recovery::RecoveryKey;
 use crate::writer::{dest_state, save_dest_state, BackupFile, Writer};
 use crate::{bak, keys, now, parse_rfc3339, rfc3339, sto, BackupEnv, INTERVAL_SECS, MONTHLY_DAYS};
@@ -76,7 +76,7 @@ impl<'a> Scheduler<'a> {
                 continue;
             }
             any_reachable = true;
-            match Writer::new(self.env).create(&d, Kind::Diff) {
+            match Writer::new(self.env).create(&d, BackupKind::Diff) {
                 Ok(f) => out.push(f),
                 Err(e) => {
                     tracing::warn!(dest = %d.id, error = %e.number_text(), "auto backup failed")
@@ -274,7 +274,7 @@ impl<'a> Scheduler<'a> {
                         .is_some_and(|(_, seq)| seq > 1)
                 })
                 .collect();
-            let f = Writer::new(self.env).create(&d, Kind::Full)?;
+            let f = Writer::new(self.env).create(&d, BackupKind::Full)?;
             for p in old_diffs {
                 let _ = std::fs::remove_file(&p);
             }

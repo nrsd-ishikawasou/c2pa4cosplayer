@@ -19,7 +19,7 @@ use core_common::text::Lang;
 use core_common::url::{HostPattern, PathKind, PathPattern, PlatformId, PlatformRule};
 use core_identity::identity::IdentityStore;
 use core_identity::keystore::Keystore;
-use core_identity::validator::{Input as IdInput, Role, Validator};
+use core_identity::validator::{IdentityInput as IdInput, Role, Validator};
 use core_image::encode::{EncodeSettings, Encoder};
 use core_image::{Format, Image};
 use core_mark::watermark::{ModelInfo, SoftBindingValue, Variant, Watermark};
@@ -27,7 +27,7 @@ use core_net::http::{RawExchange, Response};
 use core_sign::model::*;
 use core_sign::testing::{fake_tsa, FakeTsa};
 use core_sign::timestamps::Timestamps;
-use core_store::archive::{zip_read, zip_write, Entry, ZipLimits};
+use core_store::archive::{zip_read, Entry, ZipLimits};
 use core_store::chain::{Chain, ClockSource};
 use core_store::paths::Paths;
 use core_store::schema::Schema;
@@ -42,6 +42,7 @@ use crate::matcher::Matcher;
 use crate::model::*;
 use crate::registrar::Registrar;
 use crate::status::Status;
+use crate::testing::*;
 use crate::wacz::{self, check_compat, compat_rows, read_digest, verify_signed_data, WaczSigner};
 use crate::warc::{list_records, surt, WarcFile};
 use crate::whois::{find_icp, rdap_base_for_domain, rdap_base_for_ip, Whois};
@@ -502,8 +503,13 @@ fn refs_for(base: &str, tsa: Option<&FakeTsa>) -> CaseRefs {
     }
 }
 
-fn input(url: &str, image: Option<PathBuf>, screenshot: Option<PathBuf>, capture: bool) -> Input {
-    Input {
+fn input(
+    url: &str,
+    image: Option<PathBuf>,
+    screenshot: Option<PathBuf>,
+    capture: bool,
+) -> CaseInput {
+    CaseInput {
         url: url.into(),
         image: image.map(ImageInput::File),
         screenshots: screenshot.into_iter().collect(),
@@ -627,48 +633,6 @@ fn html_picks_og_image_then_img_srcset_largest() {
         .len(),
         1
     );
-}
-
-fn fake_extension_wacz(dir: &Path, software: &str, tamper: bool) -> PathBuf {
-    let warc = b"WARC/1.1\r\nWARC-Type: warcinfo\r\n\r\n".to_vec();
-    let pages = "{\"format\": \"json-pages-1.0\", \"id\": \"pages\", \"title\": \"All Pages\"}\n{\"url\": \"https://site.test/p\", \"ts\": \"2026-10-03T00:00:00Z\"}\n".to_string();
-    let res = |p: &str, b: &[u8]| json!({"name": p.rsplit('/').next().unwrap(), "path": p, "hash": format!("sha256:{}", crate::sha256_hex(b)), "bytes": b.len()});
-    let dp = json!({"profile": "data-package", "wacz_version": "1.1.1", "software": software, "created": "2026-10-03T00:00:00Z",
-        "resources": [res("archive/data.warc.gz", &warc), res("pages/pages.jsonl", pages.as_bytes())]});
-    let dp_bytes = serde_json::to_vec(&dp).unwrap();
-    let mut hash = format!("sha256:{}", crate::sha256_hex(&dp_bytes));
-    if tamper {
-        hash = format!("sha256:{}", "0".repeat(64));
-    }
-    let digest = json!({"path": "datapackage.json", "hash": hash, "signedData": {}});
-    let p = dir.join("ext.wacz");
-    zip_write(
-        &p,
-        &[
-            Entry {
-                path: "archive/data.warc.gz".into(),
-                bytes: warc,
-            },
-            Entry {
-                path: "pages/pages.jsonl".into(),
-                bytes: pages.into_bytes(),
-            },
-            Entry {
-                path: "datapackage.json".into(),
-                bytes: dp_bytes,
-            },
-            Entry {
-                path: "datapackage-digest.json".into(),
-                bytes: serde_json::to_vec(&digest).unwrap(),
-            },
-        ],
-        ZipLimits {
-            max_entries: 10,
-            max_total_bytes: 1 << 20,
-        },
-    )
-    .unwrap();
-    p
 }
 
 #[test]

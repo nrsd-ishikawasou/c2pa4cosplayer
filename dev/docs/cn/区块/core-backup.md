@@ -24,7 +24,7 @@ classDiagram
     +Map~String,u32~ record_versions
     +NoticeCode notice_code
     +DeviceId device
-    +Kind kind  %% Full | Diff
+    +BackupKind kind  %% Full | Diff
     +Uuid chain_id
     +u32 seq
     +Option~Hash~ parent_sha256

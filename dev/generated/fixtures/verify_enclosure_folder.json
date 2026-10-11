@@ -1,0 +1,18 @@
+{
+  "images": [
+    "/tmp/c2pa4cosplayer-app-3465068-1791735030211827302/out/20261011_delivery/00_RIGHTS_README.txt",
+    "/tmp/c2pa4cosplayer-app-3465068-1791735030211827302/out/20261011_delivery/00_RIGHTS.json",
+    "/tmp/c2pa4cosplayer-app-3465068-1791735030211827302/out/20261011_delivery/00_INDEX.txt",
+    "/tmp/c2pa4cosplayer-app-3465068-1791735030211827302/out/20261011_delivery/00_RIGHTS_JP.txt",
+    "/tmp/c2pa4cosplayer-app-3465068-1791735030211827302/out/20261011_delivery/001-XMNXQ97AF2SCH.jpg"
+  ],
+  "matched": [
+    "00_RIGHTS_README.txt",
+    "00_RIGHTS_JP.txt",
+    "00_RIGHTS.json"
+  ],
+  "mismatched": [],
+  "missing": [],
+  "extra": [],
+  "errata": null
+}

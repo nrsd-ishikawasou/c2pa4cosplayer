@@ -10,6 +10,7 @@ use core_ref::bundle::{PlatformRow, Text3, Window};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum VenueKind {
     Platform,
@@ -19,6 +20,7 @@ pub enum VenueKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum NoticeType {
     Copyright,
@@ -26,6 +28,7 @@ pub enum NoticeType {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
     WebForm(String),
@@ -37,6 +40,7 @@ pub enum Method {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Venue {
     /// `<platform>:<copyright|portrait>`、`rdap:<宛先>`、`icp`、`export`。
     pub id: String,

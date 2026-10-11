@@ -12,6 +12,7 @@ use crate::guard::Guard;
 use crate::App;
 
 /// 外部の URL は利用者が押した時に OS の既定のブラウザで開く（第1章 6.2）。`http`・`https` だけ。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_url(app: &App, url: &str) -> Result<(), Event> {
     let u = url::Url::parse(url).map_err(|_| crate::inp(7))?;
     if !matches!(u.scheme(), "http" | "https") {
@@ -20,14 +21,22 @@ pub fn open_url(app: &App, url: &str) -> Result<(), Event> {
     app.os.open_url(url)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn pick_files(app: &App, filter: &[&str]) -> Vec<PathBuf> {
     let v = app.os.pick_files(filter);
     Guard::allow(app, &v);
     v
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn pick_folder(app: &App) -> Option<PathBuf> {
     let p = app.os.pick_folder()?;
     Guard::allow(app, std::slice::from_ref(&p));
     Some(p)
+}
+
+/// B-293：落とされたファイル（殻の `dropped` の本体。`OsBridgeOps::drop`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn dropped(app: &App, paths: Vec<PathBuf>, screen: Option<String>) {
+    crate::osbridge::OsBridgeOps::drop(app, &paths, screen.as_deref());
 }

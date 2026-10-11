@@ -1,0 +1,16 @@
+{
+  "handle": "あや（改）",
+  "notice_code": "NRSD-6Y1WN-P3192-29X3T-70VRV",
+  "role": "photographer",
+  "accounts": [
+    "https://x.com/aya2"
+  ],
+  "signing_serial": "51573887c5c70fb56d7bc96286b7f6c3",
+  "expiry": "ok",
+  "epoch": {
+    "schema": "nrsd.epoch/1",
+    "first_timestamp_date": null,
+    "root_created_at": "2026-01-01T00:00:00Z"
+  },
+  "past_roots": []
+}

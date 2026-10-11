@@ -134,7 +134,10 @@ impl OsBridgeOps {
     }
 
     /// B-340：`c2pa4cosplayer://import?path=…`。通れば取り込み（core-case）。外れれば INP-020（画面は `pick_files` を促す）。
-    pub fn deep_link(app: &Arc<App>, url: &str) -> Result<serde_json::Value, Event> {
+    pub fn deep_link(
+        app: &Arc<App>,
+        url: &str,
+    ) -> Result<crate::commands::cases::CaptureView, Event> {
         let AppUrl::Import { path } = AppUrl::parse(url)? else {
             return Err(inp(7));
         };

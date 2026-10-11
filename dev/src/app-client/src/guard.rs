@@ -33,7 +33,8 @@ pub enum Group {
 pub fn group_of(cmd: &str) -> Option<Group> {
     use Group::*;
     let g = match cmd {
-        "get_startup_state" | "set_language" | "get_terms" | "record_consent" => B280Startup,
+        "get_startup_state" | "set_language" | "get_terms" | "record_consent" | "webview_info"
+        | "verify_only" => B280Startup,
         "validate_identity_input"
         | "identity_draft_save"
         | "identity_draft_load"
@@ -129,7 +130,8 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "set_tsa_account"
         | "remove_tsa_account"
         | "wipe_device"
-        | "consent" => B290Settings,
+        | "consent"
+        | "retention_notice" => B290Settings,
         "notices" | "mark_read" | "help" | "compose_feedback" | "open_mailto" | "crash_reports"
         | "send_crash_report" | "about" | "licenses" | "terms_full" => B291Notices,
         "templates_list"
@@ -152,7 +154,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "missing_glyphs"
         | "set_sample_photo"
         | "save_template" => B292Editor,
-        "open_url" | "pick_files" | "pick_folder" => B293Os,
+        "open_url" | "pick_files" | "pick_folder" | "dropped" => B293Os,
         _ => return None,
     };
     Some(g)
@@ -187,6 +189,204 @@ const VERIFY_SCREEN: &[&str] = &[
     "verify_enclosure_folder",
     "clues",
     "export_clues",
+];
+
+impl Group {
+    pub fn bridge(self) -> &'static str {
+        use Group::*;
+        match self {
+            B280Startup => "B-280",
+            B281Identity => "B-281",
+            B282Backup => "B-282",
+            B283Home => "B-283",
+            B284Export => "B-284",
+            B285Works => "B-285",
+            B286Cases => "B-286",
+            B287Guidance => "B-287",
+            B288Grants => "B-288",
+            B289IdentityStatus => "B-289",
+            B290Settings => "B-290",
+            B291Notices => "B-291",
+            B292Editor => "B-292",
+            B293Os => "B-293",
+        }
+    }
+    /// 群の画面（app-client.md の表の「画面」の欄）。
+    pub fn screens(self) -> &'static [&'static str] {
+        use Group::*;
+        match self {
+            B280Startup => &["G-01", "G-02"],
+            B281Identity => &["G-03", "G-04"],
+            B282Backup => &["G-05", "G-06"],
+            B283Home => &["G-07"],
+            B284Export => &["G-08", "G-09", "G-10", "G-11"],
+            B285Works => &["G-12", "G-13", "G-24"],
+            B286Cases => &["G-14", "G-15", "G-16"],
+            B287Guidance => &["G-17"],
+            B288Grants => &["G-18"],
+            B289IdentityStatus => &["G-19"],
+            B290Settings => &["G-20"],
+            B291Notices => &["G-21", "G-22", "G-23"],
+            B292Editor => &["G-25"],
+            B293Os => &["*"],
+        }
+    }
+}
+
+/// 画面 × 開ける状態（ui.md「画面の収め方」の表と1対1。`screens.json` の正。段1設計 20・22）。
+pub const SCREEN_STATES: &[(&str, &[AppState])] = {
+    use AppState::*;
+    &[
+        ("G-01", &[BeforeFirstRun]),
+        ("G-02", &[BeforeFirstRun]),
+        ("G-03", &[BeforeFirstRun, Normal]),
+        ("G-04", &[BeforeFirstRun, Normal]),
+        ("G-05", &[BeforeFirstRun, Normal, BelowMinimumVersion]),
+        (
+            "G-06",
+            &[BeforeFirstRun, Normal, BelowMinimumVersion, Successor],
+        ),
+        (
+            "G-07",
+            &[
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        ("G-08", &[Normal, NoConsent]),
+        ("G-09", &[Normal, NoConsent]),
+        ("G-10", &[Normal, NoConsent]),
+        ("G-11", &[Normal, NoConsent]),
+        (
+            "G-12",
+            &[
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        (
+            "G-13",
+            &[
+                BeforeFirstRun,
+                VerifyOnly,
+                NoConsent,
+                Normal,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        ("G-14", &[Normal, NoConsent]),
+        (
+            "G-15",
+            &[
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        (
+            "G-16",
+            &[
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        ("G-17", &[Normal, NoConsent]),
+        ("G-18", &[Normal, NoConsent]),
+        ("G-19", &[Normal, NoConsent, Over20Years]),
+        (
+            "G-20",
+            &[
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        (
+            "G-21",
+            &[
+                BeforeFirstRun,
+                VerifyOnly,
+                NoConsent,
+                Normal,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        (
+            "G-22",
+            &[
+                BeforeFirstRun,
+                VerifyOnly,
+                NoConsent,
+                Normal,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        (
+            "G-23",
+            &[
+                BeforeFirstRun,
+                VerifyOnly,
+                NoConsent,
+                Normal,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        (
+            "G-24",
+            &[
+                BeforeFirstRun,
+                VerifyOnly,
+                NoConsent,
+                Normal,
+                Over20Years,
+                BelowMinimumVersion,
+                MigrationFailed,
+                Successor,
+            ],
+        ),
+        ("G-25", &[Normal, NoConsent]),
+    ]
+};
+
+pub const ALL_STATES: [AppState; 8] = [
+    AppState::BeforeFirstRun,
+    AppState::VerifyOnly,
+    AppState::NoConsent,
+    AppState::Normal,
+    AppState::Over20Years,
+    AppState::BelowMinimumVersion,
+    AppState::MigrationFailed,
+    AppState::Successor,
 ];
 
 pub struct Guard;
@@ -291,6 +491,15 @@ impl Guard {
         } else {
             Err(inp(19))
         }
+    }
+
+    /// 命令を許す状態の一覧（`commands.json` の `states`。表は `check_state` の1つ）。
+    pub fn allowed_states(cmd: &str) -> Vec<AppState> {
+        ALL_STATES
+            .iter()
+            .copied()
+            .filter(|s| Guard::check_state(cmd, *s).is_ok())
+            .collect()
     }
 
     /// ファイルの範囲：アプリの場所の下か、利用者が選んだ・落としたパスの下だけ（INP-020）。

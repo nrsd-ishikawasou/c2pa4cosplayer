@@ -43,7 +43,7 @@ classDiagram
     +Option~DateSource~ date_source  %% Exif | FileMtime | None. Asks for confirmation if it differs from the registration date/time by 24 hours or more (2.2.2)
     +bool truncated  %% cut off at 50 MB (3.3)
   }
-  class Input {
+  class CaseInput {
     +String url
     +Option~ImageInput~ image  %% File(path) | Url (fetched in step 6)
     +Option~Path~ screenshot
@@ -89,7 +89,7 @@ classDiagram
     +ChainLink chain
   }
   class Registrar {
-    +register(input: Input, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% step 6 (intake, capture, match, record, timestamp). A mark in state/ per step. The evidence total is checked before fetching (estimate) and after (measured); CAS-002 if over the limit
+    +register(input: CaseInput, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% step 6 (intake, capture, match, record, timestamp). A mark in state/ per step. The evidence total is checked before fetching (estimate) and after (measured); CAS-002 if over the limit
     +CaseEnv env  %% paths, chain, identity, keystore, http, dns, watermark, timestamps, app_version, the WebView headers, lang, known_roots, evidence_limit
     +CaseRefs refs  %% platforms (rule and c2pa_survives), clearurls, rdap (ipv4, ipv6, dns), tsa_free and tsa_paid (TsaCredential; does not know core-ref's types)
     +normalize_and_hint(url, refs) Hint
@@ -152,8 +152,8 @@ classDiagram
   Cases --> Case
   Case --> Evidence
   Case --> Collection
-  Registrar ..> Input
-  Input --> UserNotes
+  Registrar ..> CaseInput
+  CaseInput --> UserNotes
   Capture --> FetchOutcome
 ```
 

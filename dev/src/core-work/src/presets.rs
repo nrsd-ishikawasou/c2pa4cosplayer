@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// SNS 用・自分で決めるの形式（第4章 14.1）。受け渡し用は元の形式で `None`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum OutputFormat {
     Jpeg,
@@ -25,6 +26,7 @@ impl OutputFormat {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum PresetId {
     X,
@@ -57,6 +59,7 @@ impl PresetId {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ExportPreset {
     pub id: PresetId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,6 +70,7 @@ pub struct ExportPreset {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<OutputFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(type = Option<core_common::specta::Num64>))]
     pub max_bytes: Option<u64>,
     /// 縦横比の範囲（幅/高さ の最小と最大）。
     #[serde(default, skip_serializing_if = "Option::is_none")]

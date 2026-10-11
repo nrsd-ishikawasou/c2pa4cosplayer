@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::venues::{cdn_rows, venues_of_row, Venue, VenueKind};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WhoisSummary {
     pub ips: Vec<String>,
     pub countries: Vec<String>,
@@ -20,8 +21,9 @@ pub struct WhoisSummary {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
-pub enum Step {
+pub enum OperatorStep {
     /// 1：第6章 5 の結果を示す。
     ShowWhois(WhoisSummary),
     /// 2：CDN の事業者の窓口へ（転送されることがある）。
@@ -36,15 +38,18 @@ pub struct OperatorSteps;
 
 impl OperatorSteps {
     /// B-204。
-    pub fn operator_steps(whois: Option<&WhoisResult>, platforms: &[PlatformRow]) -> Vec<Step> {
+    pub fn operator_steps(
+        whois: Option<&WhoisResult>,
+        platforms: &[PlatformRow],
+    ) -> Vec<OperatorStep> {
         let mut out = Vec::new();
         let Some(w) = whois else {
-            out.push(Step::GiveUp);
+            out.push(OperatorStep::GiveUp);
             return out;
         };
         let found = !w.ip_rdap.is_empty() || w.domain_rdap.is_some() || !w.dns.a.is_empty();
         if found {
-            out.push(Step::ShowWhois(WhoisSummary {
+            out.push(OperatorStep::ShowWhois(WhoisSummary {
                 ips: w.dns.a.iter().chain(w.dns.aaaa.iter()).cloned().collect(),
                 countries: w.ip_rdap.iter().filter_map(|r| r.country.clone()).collect(),
                 orgs: w.ip_rdap.iter().filter_map(|r| r.org.clone()).collect(),
@@ -63,13 +68,13 @@ impl OperatorSteps {
                 .iter()
                 .flat_map(|row| venues_of_row(row, VenueKind::Cdn))
                 .collect();
-            out.push(Step::Cdn { venues });
+            out.push(OperatorStep::Cdn { venues });
         }
         if let Some(n) = &w.icp {
-            out.push(Step::Icp { number: n.clone() });
+            out.push(OperatorStep::Icp { number: n.clone() });
         }
         if !found && w.icp.is_none() {
-            out.push(Step::GiveUp);
+            out.push(OperatorStep::GiveUp);
         }
         out
     }

@@ -6,13 +6,12 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use core_case::bundle::Bundle;
 use core_case::cases::{CaseView, Cases, DomainSummary};
 use core_case::matcher::{MatchResult, Matcher};
 use core_case::model::{
-    CaseRefs, Hint, Input, PlatformInfo, RdapBootstrap, ResponseRec, ResponseResult,
+    CaseInput as Input, CaseRefs, Hint, PlatformInfo, RdapBootstrap, ResponseRec, ResponseResult,
     RetentionNotice, StatusKind, StatusRow, WithdrawReason,
 };
 use core_case::registrar::{RegisterResult, Registrar};
@@ -30,6 +29,9 @@ use crate::{inp, App};
 
 /// 参照情報から TSA の資格（無料は常に。有料は鍵保管に資格情報がある物だけ）。
 pub fn tsa_set(app: &App, include_paid: bool) -> Vec<TsaCredential> {
+    if let Some(t) = &app.tsa_override {
+        return t.clone();
+    }
     let Ok(b) = app.bundle() else {
         return Vec::new();
     };
@@ -90,12 +92,14 @@ pub fn case_refs(app: &App) -> Result<CaseRefs, Event> {
     })
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn normalize_url(app: &App, url: &str) -> Result<Hint, Event> {
     let refs = case_refs(app)?;
     Registrar::new(&app.case_env()).normalize_and_hint(url, &refs)
 }
 
 /// 第6章 4.1 の6段（透かし → PDQ → ISCC）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn match_image(app: &App, path: &Path) -> Result<MatchResult, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let works = app.works.works(&Query::default());
@@ -103,9 +107,11 @@ pub fn match_image(app: &App, path: &Path) -> Result<MatchResult, Event> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct CaptureView {
     pub path: PathBuf,
     pub sha256: String,
+    #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Num64))]
     pub size: u64,
     pub browser: Option<String>,
     pub page_ts: Vec<String>,
@@ -113,7 +119,8 @@ pub struct CaptureView {
 }
 
 /// 拡張の `.wacz`（B-182）：確かめて（compat・ZIP・ハッシュ・署名）登録の入力に渡す。
-pub fn import_capture(app: &App, path: &Path) -> Result<serde_json::Value, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn import_capture(app: &App, path: &Path) -> Result<CaptureView, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let env = app.case_env();
     let id = app
@@ -151,11 +158,12 @@ pub fn import_capture(app: &App, path: &Path) -> Result<serde_json::Value, Event
         resources: imp.resources.len() as u32,
     };
     let _ = std::fs::remove_dir_all(&work);
-    serde_json::to_value(v).map_err(|_| inp(1))
+    Ok(v)
 }
 
 /// 登録（第6章 2）。画面の画像・転載画像・`.wacz` のパスは利用者が選んだ物。
-pub fn register_case(app: &Arc<App>, input: &Input) -> Result<RegisterResult, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn register_case(app: &App, input: &Input) -> Result<RegisterResult, Event> {
     let mut paths: Vec<PathBuf> = input.screenshots.clone();
     if let Some(w) = &input.wacz {
         paths.push(w.clone());
@@ -171,21 +179,27 @@ pub fn register_case(app: &Arc<App>, input: &Input) -> Result<RegisterResult, Ev
 }
 
 /// 有料の TSA の選択肢（第3章 4.3）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn tsa_accounts(app: &App) -> Vec<super::settings::TsaAccount> {
     super::settings::tsa_accounts(app)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn list_cases(app: &App, include_withdrawn: bool) -> Vec<DomainSummary> {
     Cases::new(&app.case_env()).list(include_withdrawn)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct CaseDetail {
     pub view: CaseView,
     pub deadlines: Vec<DeadlineDue>,
+    #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Num64))]
     pub evidence_size: u64,
 }
 
-pub fn case_detail(app: &Arc<App>, id: &str) -> Result<CaseDetail, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn case_detail(app: &App, id: &str) -> Result<CaseDetail, Event> {
     let env = app.case_env();
     let cases = Cases::new(&env);
     let view = cases.case(id)?;
@@ -196,7 +210,8 @@ pub fn case_detail(app: &Arc<App>, id: &str) -> Result<CaseDetail, Event> {
     })
 }
 
-pub fn check_now(app: &Arc<App>, id: &str) -> Result<StatusRow, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn check_now(app: &App, id: &str) -> Result<StatusRow, Event> {
     let refs = case_refs(app)?;
     app.events().progress("check", 0, 1, None);
     let r = Status::new(&app.case_env()).check_now(id, &refs);
@@ -205,6 +220,7 @@ pub fn check_now(app: &Arc<App>, id: &str) -> Result<StatusRow, Event> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct StatusInput {
     /// `response`・`removed`・`reposted`。
     pub kind: String,
@@ -217,6 +233,7 @@ pub struct StatusInput {
 }
 
 /// 事業者の応答・削除・再掲載の記録（第6章 6.1）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn record_status(app: &App, id: &str, input: &StatusInput) -> Result<StatusRow, Event> {
     let kind = match input.kind.as_str() {
         "response" => StatusKind::Response,
@@ -259,8 +276,9 @@ pub fn record_status(app: &App, id: &str, input: &StatusInput) -> Result<StatusR
 }
 
 /// 証拠一式（BagIt）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_bundle(
-    app: &Arc<App>,
+    app: &App,
     id: &str,
     dest: &Path,
     user_fields: &BTreeMap<String, String>,
@@ -291,6 +309,7 @@ pub fn export_bundle(
     r
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn withdraw_case(
     app: &App,
     id: &str,
@@ -300,11 +319,13 @@ pub fn withdraw_case(
 }
 
 /// この事件の期限（第7章 6.3）。
-pub fn case_deadlines(app: &Arc<App>, id: &str) -> Vec<DeadlineDue> {
-    Notices::deadlines_for(app, Some(id))
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn case_deadlines(app: &App, id: &str) -> Vec<DeadlineDue> {
+    Notices::deadlines_for(&app.arc(), Some(id))
 }
 
-pub fn export_ics(app: &Arc<App>, id: &str, dest: &Path) -> Result<PathBuf, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn export_ics(app: &App, id: &str, dest: &Path) -> Result<PathBuf, Event> {
     Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
     let due = case_deadlines(app, id);
     let bytes = Deadlines::ics(id, &due, app.lang(), &app.app_version, crate::now());

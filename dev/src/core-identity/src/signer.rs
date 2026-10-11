@@ -12,7 +12,6 @@ use core_store::jws::{CertDer, Jws, RecordSigner};
 use p256::ecdsa::SigningKey;
 use p256::pkcs8::DecodePrivateKey;
 use time::format_description::well_known::Rfc3339;
-use time::OffsetDateTime;
 
 use crate::aut;
 use crate::keystore::Keystore;
@@ -35,7 +34,7 @@ impl IdentitySigner {
         IdentitySigner { keystore, certs }
     }
     fn now_rfc3339() -> String {
-        OffsetDateTime::now_utc()
+        core_common::clock::now()
             .replace_nanosecond(0)
             .unwrap()
             .format(&Rfc3339)

@@ -14,6 +14,8 @@ name = "core_identity"
 
 # 第11章 7.1 の core-identity の行。端末の鍵は ed25519-dalek（段1設計 5）。
 [dependencies]
+# 境界の型の生成（第17稿 5）。feature の下。既定は切る。
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 core-store = { path = "../core-store" }
 rcgen = "0.14"
@@ -41,3 +43,6 @@ tracing = "0.1"
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 libloading = "0.8"
 libc = "0.2"
+
+[features]
+specta = ["dep:specta", "core-common/specta", "core-store/specta"]

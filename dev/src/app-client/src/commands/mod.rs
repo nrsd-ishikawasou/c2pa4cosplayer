@@ -8,7 +8,7 @@
 pub mod backup;
 pub mod cases;
 pub mod editor;
-pub mod export;
+pub mod exporting;
 pub mod grants;
 pub mod guidance;
 pub mod home;
@@ -29,4 +29,31 @@ use crate::App;
 pub fn guarded<T>(app: &App, cmd: &str, f: impl FnOnce() -> Result<T, Event>) -> Result<T, Event> {
     Guard::check_state(cmd, app.state())?;
     f()
+}
+
+/// 殻が画面へ返す失敗の線上の形（第1章 10.3、第17稿 5.3。段1設計 21）。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct AppError {
+    /// `SIG-012` の形。異常検出は登録済みの番号か `<分類>-000`。
+    pub number: String,
+    pub args: Vec<core_common::error::Arg>,
+}
+
+impl From<Event> for AppError {
+    fn from(e: Event) -> AppError {
+        AppError {
+            number: e.number_text(),
+            args: e.args,
+        }
+    }
+}
+
+impl From<core_common::error::Fault> for AppError {
+    fn from(f: core_common::error::Fault) -> AppError {
+        AppError {
+            number: f.number_text(),
+            args: Vec::new(),
+        }
+    }
 }

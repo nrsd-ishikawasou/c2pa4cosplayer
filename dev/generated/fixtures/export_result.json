@@ -1,0 +1,31 @@
+{
+  "exported": [
+    [
+      0,
+      "X",
+      "B39VG-TSW2P-6CQ"
+    ],
+    [
+      0,
+      "Delivery",
+      "A3NPX-X3CQY-FE1"
+    ],
+    [
+      1,
+      "X",
+      "2WFG0-0C7C0-QDD"
+    ],
+    [
+      1,
+      "Delivery",
+      "SWS21-6WVRD-BN9"
+    ]
+  ],
+  "failures": [],
+  "pending_timestamps": 4,
+  "output_dirs": [
+    "/tmp/c2pa4cosplayer-app-3464935-1791735024023321443/out/20261011_夏_sns/X",
+    "/tmp/c2pa4cosplayer-app-3464935-1791735024023321443/out/20261011_delivery"
+  ],
+  "running": false
+}

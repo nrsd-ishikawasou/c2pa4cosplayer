@@ -17,7 +17,7 @@ use time::macros::date;
 use crate::deadlines::{AlarmKind, DeadlineEvent, Deadlines, StandardCalendar, Trigger};
 use crate::drafter::{placeholders, DraftInput, Drafter, FieldKind, Warning};
 use crate::laws::LawRefs;
-use crate::operator::{OperatorSteps, Step};
+use crate::operator::{OperatorStep, OperatorSteps};
 use crate::venues::{Method, NoticeType, VenueKind, Venues};
 use crate::{lang_code, lang_of_country, Standing};
 
@@ -549,7 +549,7 @@ fn draft_form_a_choice_warnings_and_missing_template() {
     .unwrap();
     assert_eq!(d2.template_kind, "portrait");
     assert!(d2.warnings.contains(&Warning::StandingMismatch));
-    // ひな形が無い → REF-004
+    // ひな形が無い → REF-012
     let e = Drafter::draft(
         &src,
         &DraftInput {
@@ -567,7 +567,7 @@ fn draft_form_a_choice_warnings_and_missing_template() {
         },
     )
     .unwrap_err();
-    assert_eq!(e.number_text(), "REF-004");
+    assert_eq!(e.number_text(), "REF-012");
 }
 
 fn rules() -> Vec<Rule> {
@@ -706,16 +706,19 @@ fn operator_steps_follow_chapter7_table() {
     let steps = OperatorSteps::operator_steps(Some(&w), &p);
     assert_eq!(steps.len(), 3);
     assert!(
-        matches!(&steps[0], Step::ShowWhois(s) if s.abuse_contacts.len() == 2 && s.registrar.as_deref() == Some("Reg Inc"))
+        matches!(&steps[0], OperatorStep::ShowWhois(s) if s.abuse_contacts.len() == 2 && s.registrar.as_deref() == Some("Reg Inc"))
     );
     assert!(
-        matches!(&steps[1], Step::Cdn { venues } if venues.len() == 1 && venues[0].id == "cloudflare:copyright")
+        matches!(&steps[1], OperatorStep::Cdn { venues } if venues.len() == 1 && venues[0].id == "cloudflare:copyright")
     );
-    assert!(matches!(&steps[2], Step::Icp { number } if number == "京ICP备1号"));
+    assert!(matches!(&steps[2], OperatorStep::Icp { number } if number == "京ICP备1号"));
     let empty = WhoisResult::default();
     assert_eq!(
         OperatorSteps::operator_steps(Some(&empty), &p),
-        vec![Step::GiveUp]
+        vec![OperatorStep::GiveUp]
     );
-    assert_eq!(OperatorSteps::operator_steps(None, &p), vec![Step::GiveUp]);
+    assert_eq!(
+        OperatorSteps::operator_steps(None, &p),
+        vec![OperatorStep::GiveUp]
+    );
 }

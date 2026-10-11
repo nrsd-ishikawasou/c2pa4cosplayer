@@ -4,6 +4,7 @@
 
 //! B-086・B-090・B-091：鍵保管（第2章 7.1・7.5・7.6）。実体は OS の鍵保管・合言葉のファイル・記憶（試験）。
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -31,7 +32,8 @@ pub trait SecretStore: Send + Sync {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum KeystoreStatus {
     /// OS の鍵保管。
     Os,

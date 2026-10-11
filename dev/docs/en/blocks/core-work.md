@@ -101,7 +101,7 @@ classDiagram
     +[ExportPreset] export_presets
     +bool id_in_filename
     +Option~PermittedScope~ rights
-    +Option~Party~ coholder
+    +Option~WorkParty~ coholder
     +Option~Uuid~ grant
     +RefPin reference  %% the version and the text files' (path, SHA-256)
     +InsertContext inserts
@@ -130,9 +130,9 @@ classDiagram
     +String handle
     +Role role  %% cosplayer | photographer | authorized (this block's enumeration)
     +[String] accounts
-    +Option~Party~ grantor
+    +Option~WorkParty~ grantor
     +Option~Uuid~ grant_id
-    +Option~Party~ coholder
+    +Option~WorkParty~ coholder
     +Option~Role~ coholder_role
     +Option~String~ shoot
     +String export_date  %% YYYY-MM-DD
@@ -167,9 +167,9 @@ classDiagram
     +new(limit) History  %% setting edit.undo_steps (50 to 1,000)
     +open(target: HistoryTarget, log: Path)  %% reads history.log; rewritten when over twice the limit
     +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% the diff becomes one step; steps after an undo are discarded
-    +undo(target, doc: Json) Option~Step~
-    +redo(target, doc: Json) Option~Step~
-    +list(target) [(Step, bool)]  %% newest first, with a description and whether it is in effect
+    +undo(target, doc: Json) Option~HistoryStep~
+    +redo(target, doc: Json) Option~HistoryStep~
+    +list(target) [(HistoryStep, bool)]  %% newest first, with a description and whether it is in effect
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
     %% coalesce: Chapter 4, 10.2. Consecutive steps with the same coalesce_key (move:<block>, text:<layer>, ...) within 1 second fold into the previous step; a batch is one step

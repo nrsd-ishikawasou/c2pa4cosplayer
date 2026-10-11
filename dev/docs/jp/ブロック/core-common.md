@@ -62,6 +62,8 @@ classDiagram
   class Clock {
     +init(state_dir)  %% clock.json と seq の置き場。app-client が渡す
     +now_utc() Rfc3339
+    +now() Rfc3339  %% 壁＋試験の進み。全 crate の now() はこれを読む（第17稿 2.5）
+    +advance_for_test(by)  %% 試験だけ。24時間の判定や期限の知らせを進める
     +now_estimated() Estimated  %% ずれで補正。印つき
     +stamp() ClockStamp  %% 記録の行に入れる値（core-store の Row、第6章 2.4 の clock）
     +set_skew(sample: Duration)  %% TSA の genTime − 要求の時刻。直近10回、state/clock.json

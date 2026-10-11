@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// 命令の名前の集合（B-280〜B-295）が app-tauri の handler と一致すること。知らせの名前が TauriSink と一致すること。
+// 命令の名前の集合（B-280〜B-295）が app-tauri の handler と一致すること。知らせの名前が app-client の EVENT_NAMES（殻の TauriSink はそれを読む）と一致すること。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -51,8 +51,8 @@ describe('COMMANDS', () => {
 });
 
 describe('events', () => {
-  it('names match TauriSink and reach the store', () => {
-    const rs = readFileSync(join(ROOT, 'dev', 'src', 'app-tauri', 'src', 'bridge.rs'), 'utf8');
+  it('names match EVENT_NAMES and reach the store', () => {
+    const rs = readFileSync(join(ROOT, 'dev', 'src', 'app-client', 'src', 'events.rs'), 'utf8');
     for (const n of EVENT_NAMES) expect(rs).toContain(`"${n}"`);
     const got: string[] = [];
     const off = on('progress', (e) => got.push(e.kind));

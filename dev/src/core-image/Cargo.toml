@@ -14,6 +14,8 @@ name = "core_image"
 
 # 第11章 7.1 の core-image の行。EXIF は本ブロックで組む（little_exif は Exif 3.0 の UTF-8 の型を持たない。段1設計 7）。
 [dependencies]
+# 境界の型の生成（第17稿 5）。feature の下。既定は切る。
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 core-hash = { path = "../core-hash" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
@@ -34,4 +36,5 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [features]
+specta = ["dep:specta", "core-common/specta", "core-hash/specta"]
 lcms2 = ["dep:lcms2"]

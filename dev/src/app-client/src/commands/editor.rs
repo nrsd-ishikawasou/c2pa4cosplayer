@@ -11,7 +11,7 @@ use core_common::error::Event;
 use core_common::text::Lang;
 use core_render::style::Direction;
 use core_work::editor::{apply_to_template, Editor, PreviewFrame, RenderCtx, Target, Viewport};
-use core_work::history::{HistoryTarget, Step};
+use core_work::history::{HistoryStep as Step, HistoryTarget};
 use core_work::model::{Session, Template};
 use core_work::templates::{ImportTplResult, Templates};
 use core_work::EditOp;
@@ -24,6 +24,7 @@ use crate::{inp, App};
 
 /// 編集の対象（第4章 13.1 の2つの状態）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EditTarget {
     /// テンプレートそのもの（G-25）。
@@ -33,36 +34,59 @@ pub enum EditTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PreviewOut {
     pub photo_preview: Option<PathBuf>,
-    pub blocks: Vec<(String, u32, u32, u32, u32)>,
+    /// 倍率を超えた時の原寸の切り出し（PNG。キャッシュ）。
+    pub region: Option<PathBuf>,
+    pub blocks: Vec<PreviewBlock>,
     pub issues: Vec<String>,
 }
 
+/// まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct PreviewBlock {
+    pub id: String,
+    pub path: PathBuf,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_list(app: &App) -> Vec<Template> {
     app.templates().list()
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_create(app: &App) -> Result<Template, Event> {
     app.templates().create(app.lang())
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_duplicate(app: &App, id: &Uuid) -> Result<Template, Event> {
     app.templates().duplicate(id)
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
     app.templates().rename(id, name)
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_delete(app: &App, id: &Uuid) -> Result<(), Event> {
     app.open_templates.lock().unwrap().remove(id);
     app.templates().delete(id)
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_reorder(app: &App, ids: &[Uuid]) -> Result<(), Event> {
     app.templates().reorder(ids)
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<PathBuf, Event> {
     Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
     std::fs::create_dir_all(out_dir).map_err(|_| crate::sto(6))?;
     app.templates().export_tpl(id, out_dir)
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_import(app: &App, path: &Path) -> ImportTplResult {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     app.templates().import_tpl(path)
@@ -93,6 +117,7 @@ fn htarget(t: &EditTarget) -> HistoryTarget {
 }
 
 /// 編集を開く：テンプレート（下書きがあればそれ）か作業。履歴を開く。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_edit(app: &App, target: &EditTarget) -> Result<(), Event> {
     let templates: Templates = app.templates();
     match target {
@@ -173,23 +198,56 @@ fn session_for_template(app: &App, t: &Template, kind: &str) -> Result<Session, 
     sessions.create(&t.name, &[sample], t, vec![], true, ctx)
 }
 
-fn frame_out(f: PreviewFrame) -> PreviewOut {
-    PreviewOut {
+/// 透過の画像を PNG でキャッシュに書く（線上に2進を流さない。第17稿 5.5）。
+fn write_rgba_png(
+    dir: &Path,
+    name: &str,
+    img: &core_render::snapshot::RgbaImage,
+) -> Result<PathBuf, Event> {
+    use core_image::encode::{EncodeSettings, Encoder};
+    let mut image = core_image::Image::new_rgb8(img.width, img.height, Vec::new());
+    image.pixels = core_image::Pixels::Rgba8(img.rgba.clone());
+    let bytes = Encoder::encode(
+        &image,
+        core_image::Format::Png,
+        &EncodeSettings::for_delivery(core_image::Format::Png),
+        None,
+    )?;
+    let p = dir.join(format!("{name}.png"));
+    std::fs::write(&p, bytes).map_err(|_| crate::sto(6))?;
+    Ok(p)
+}
+
+fn frame_out(f: PreviewFrame, dir: &Path) -> Result<PreviewOut, Event> {
+    let mut blocks = Vec::new();
+    for (n, img, r) in &f.blocks {
+        blocks.push(PreviewBlock {
+            id: n.clone(),
+            path: write_rgba_png(dir, &format!("block-{n}"), img)?,
+            x: r.x as u32,
+            y: r.y as u32,
+            w: r.w as u32,
+            h: r.h as u32,
+        });
+    }
+    let region = match &f.region {
+        Some(img) => Some(write_rgba_png(dir, "region", img)?),
+        None => None,
+    };
+    Ok(PreviewOut {
         photo_preview: f.photo_preview,
-        blocks: f
-            .blocks
-            .iter()
-            .map(|(n, _, r)| (n.clone(), r.x as u32, r.y as u32, r.w as u32, r.h as u32))
-            .collect(),
+        region,
+        blocks,
         issues: f
             .issues
             .iter()
             .map(|(n, i)| format!("{n}: {i:?}"))
             .collect(),
-    }
+    })
 }
 
 /// B-144：プレビュー（第4章 9.4）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn preview(
     app: &App,
     target: &EditTarget,
@@ -206,7 +264,12 @@ pub fn preview(
             let s = session_for_template(app, &t, sample_kind.unwrap_or("bright"))?;
             let photo = s.photos.first().ok_or_else(|| inp(1))?;
             let c = ctx(app, &fonts, lang);
-            Editor::preview(&c, &s, photo, viewport, &cache, None).map(frame_out)
+            let dir = cache.join(format!("t-{id}"));
+            let _ = std::fs::create_dir_all(&dir);
+            frame_out(
+                Editor::preview(&c, &s, photo, viewport, &cache, None)?,
+                &dir,
+            )
         }
         EditTarget::Session { id, photo } => with_session(app, id, |s| {
             let idx = photo.unwrap_or(0);
@@ -216,12 +279,15 @@ pub fn preview(
                 .find(|p| p.index == idx)
                 .ok_or_else(|| inp(1))?;
             let c = ctx(app, &fonts, lang);
-            Editor::preview(&c, s, p, viewport, &cache, None).map(frame_out)
+            let dir = cache.join(format!("s-{id}-{idx}"));
+            let _ = std::fs::create_dir_all(&dir);
+            frame_out(Editor::preview(&c, s, p, viewport, &cache, None)?, &dir)
         }),
     }
 }
 
 /// 編集の操作（第4章 9）。履歴に残し、2秒の自動の保存は呼ぶ側が `save_template`／作業の autosave で。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Event> {
     let fonts = app.fonts();
     let lang = app.lang();
@@ -289,6 +355,7 @@ fn current_doc(app: &App, target: &EditTarget) -> Result<serde_json::Value, Even
     }
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn undo(app: &App, target: &EditTarget) -> Result<Option<Step>, Event> {
     let mut doc = current_doc(app, target)?;
     let step = app.history.undo(&htarget(target), &mut doc);
@@ -298,6 +365,7 @@ pub fn undo(app: &App, target: &EditTarget) -> Result<Option<Step>, Event> {
     Ok(step)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn redo(app: &App, target: &EditTarget) -> Result<Option<Step>, Event> {
     let mut doc = current_doc(app, target)?;
     let step = app.history.redo(&htarget(target), &mut doc);
@@ -307,11 +375,14 @@ pub fn redo(app: &App, target: &EditTarget) -> Result<Option<Step>, Event> {
     Ok(step)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn history(app: &App, target: &EditTarget) -> Vec<(Step, bool)> {
     app.history.list(&htarget(target))
 }
 
-pub fn goto(app: &App, target: &EditTarget, seq: u64) -> Result<bool, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn goto(app: &App, target: &EditTarget, seq: core_common::num::U64) -> Result<bool, Event> {
+    let seq = seq.0;
     let mut doc = current_doc(app, target)?;
     let ok = app.history.goto(&htarget(target), seq, &mut doc);
     if ok {
@@ -321,12 +392,14 @@ pub fn goto(app: &App, target: &EditTarget, seq: u64) -> Result<bool, Event> {
 }
 
 /// 画像の層の素材（PNG・JPEG。第4章 5）。戻りは素材の SHA-256。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_layer_image(app: &App, path: &Path) -> Result<String, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     app.templates().add_asset(path)
 }
 
 /// 持ち込みのフォント（TTF・OTF。第4章 6.4）：`data/fonts/` に写して読み直す。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_font(app: &App, path: &Path) -> Result<String, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let dir = app.paths.data_dir().join("fonts");
@@ -359,6 +432,7 @@ pub fn import_font(app: &App, path: &Path) -> Result<String, Event> {
 }
 
 /// 字がないフォント（第4章 6.4）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn missing_glyphs(app: &App, text: &str, family: Option<&str>, vertical: bool) -> Vec<char> {
     let fonts = app.fonts();
     let dir = if vertical {
@@ -373,12 +447,14 @@ pub fn missing_glyphs(app: &App, text: &str, family: Option<&str>, vertical: boo
     fonts.missing_glyphs(text, &chain)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_sample_photo(app: &App, id: &Uuid, kind: &str, path: &Path) -> Result<(), Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     app.templates().set_sample_photo(id, kind, path)
 }
 
 /// 保存（版を上げる。第4章 8.2）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn save_template(app: &App, id: &Uuid) -> Result<Template, Event> {
     with_template(app, id, |t| {
         app.templates().save(t)?;

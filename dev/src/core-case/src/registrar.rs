@@ -4,6 +4,7 @@
 
 //! 登録（第6章 2.1 の段1〜6、2.6、第1章 7.8 の4）。段ごとに `state/case-<番号>.json` に印を置く。
 
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use core_common::error::Event;
@@ -30,9 +31,11 @@ pub struct Registrar<'a> {
     pub env: &'a CaseEnv,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RegisterResult {
     pub case: Case,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
     pub timestamp_pending: bool,
     pub date_confirm_needed: bool,
@@ -105,7 +108,7 @@ impl<'a> Registrar<'a> {
     /// B-180：段6。
     pub fn register(
         &self,
-        input: &Input,
+        input: &CaseInput,
         refs: &CaseRefs,
         works: &[WorkView],
     ) -> Result<RegisterResult, Event> {
@@ -118,7 +121,7 @@ impl<'a> Registrar<'a> {
     /// B-191：第2段からの登録（利用者が承認した後に呼ぶ。第6章 2.6）。
     pub fn accept_auto(
         &self,
-        input: &Input,
+        input: &CaseInput,
         refs: &CaseRefs,
         works: &[WorkView],
     ) -> Result<RegisterResult, Event> {

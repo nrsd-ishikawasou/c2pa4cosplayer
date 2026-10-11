@@ -4,6 +4,7 @@
 
 //! B-143〜B-145：編集・一括の手直し・自動配置・プレビュー（第4章 4.2、4.3、7.2、9.4、12.3。段1設計 4・9〜11）。
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,7 +49,8 @@ pub enum Target {
     Photo(u32),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum EditOp {
     SetBlockPosition {
         block: String,
@@ -98,7 +100,9 @@ pub enum EditOp {
     },
     ReorderLayer {
         block: String,
+        #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
         from: usize,
+        #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
         to: usize,
     },
     SetLayerVisible {
@@ -187,7 +191,8 @@ impl EditOp {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum BulkOp {
     SetAnchor { block: String, anchor: Anchor },
     SetLayerVisible { layer: String, visible: bool },
@@ -196,7 +201,8 @@ pub enum BulkOp {
     ClearOverrides,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Viewport {
     /// 表示の大きさ（画面の画素）。
     pub width: u32,

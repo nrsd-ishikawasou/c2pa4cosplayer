@@ -13,7 +13,7 @@
 ## 类图
 ```mermaid
 classDiagram
-  class Input {
+  class IdentityInput {
     +String handle
     +Role role
     +[String] accounts
@@ -34,7 +34,7 @@ classDiagram
   }
   class Draft {
     +draft_save(input)
-    +draft_load() Option~Input~
+    +draft_load() Option~IdentityInput~
   }
   class Identity {
     +CertChain cert_chain
@@ -102,7 +102,7 @@ classDiagram
   class Grants {
     +create_grant(to: Counterparty, scope, term, text, renews) Document  %% 期限默认90天，文字至多500字
     +create_revoke(target_id) Document
-    +co_rights_draft(other: Party, scope, term, text) Document
+    +co_rights_draft(other: GrantParty, scope, term, text) Document
     +co_rights_countersign(doc) Document
     +import(bytes) ImportResult  %% 第2章 5.4的5项确认。结果与日期时间记入approvals/<终端>.jsonl
     +list() [Document]
@@ -113,10 +113,10 @@ classDiagram
     +by_hash(sha256) Option~Document~  %% 从清单中授权书的哈希查找（G-13的标记）
   }
   class Document {
-    +Kind kind
+    +GrantKind kind
     +Uuid id
-    +Party issuer
-    +Option~Party~ co_party
+    +GrantParty issuer
+    +Option~GrantParty~ co_party
     +Option~Counterparty~ counterparty
     +Option~Uuid~ target_id
     +Option~Date~ effective_date
@@ -170,7 +170,7 @@ classDiagram
 ## 数据设计（本区块持有形式的记录）
 |记录|形式|栏|由来|
 |---|---|---|---|
-|`identity/draft.json`（`nrsd.identity_draft/1`）|JSON|`Input`的3栏|第2章 2.1|
+|`identity/draft.json`（`nrsd.identity_draft/1`）|JSON|`IdentityInput`的3栏|第2章 2.1|
 |`identity/profile.json`（`nrsd.identity_profile/1`）|JSON|`handle`、`role`、`accounts`（规范化的URL）、`signing_serial`|第2章 2.1、第8章 2.1|
 |`identity/`的证书|PEM/DER|个人根证书与签名用证书（3.5的列）。密钥在OS的密钥存储|第2章 3、7.5|
 |`identity/epoch.json`（`nrsd.epoch/1`）|JSON|`first_timestamp_date`、`root_created_at`|第2章 3.4|

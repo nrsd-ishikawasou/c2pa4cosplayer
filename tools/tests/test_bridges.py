@@ -34,9 +34,10 @@ class Bridges(unittest.TestCase):
         b = load("bridges")
         self.assertEqual(b.check(), [])
         gen = json.loads((ROOT / "dev/generated/commands.json").read_text(encoding="utf-8"))
-        self.assertEqual(gen["schema"], "nrsd.generated.commands/1")
+        self.assertEqual(gen["schema"], "nrsd.generated.commands/2")
+        self.assertTrue(all(isinstance(c["args"], list) and c["ret"] and c["bridge"] and c["states"] for c in gen["commands"]))
         self.assertIn("progress", gen["events"])
-        self.assertIn("webview_info", gen["startup"])
+        self.assertEqual(gen["startup"], "webview_info")
 
     def test_permissions_yaml_equals_the_capability_file(self):
         y = yaml.safe_load((ROOT / "dev/permissions.yaml").read_text(encoding="utf-8"))

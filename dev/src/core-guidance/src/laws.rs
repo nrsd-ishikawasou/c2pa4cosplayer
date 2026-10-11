@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// 第12章 3.2 の表の1行（文は文言ファイル。鍵だけ持つ）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Registration {
     pub id: &'static str,
     pub country: &'static str,

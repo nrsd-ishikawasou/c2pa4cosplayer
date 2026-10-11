@@ -657,7 +657,7 @@ entries:
   - number: REF-012
     kind: normal
     category: REF
-    condition: 参照情報に要る文言のファイル（texts/common・country・scope・notice）が無い
+    condition: 参照情報に要る文言のファイル（texts/common・country・scope・notice）が無い。申立てのひな形（templates/）も同じ
     detection: 同封文書・告知の文例・Deed の生成で読む
     handling: 生成しない。無いファイルの名前と言語を示し、参照情報の更新か国の選び直しを促す
     effect: なし
@@ -1059,6 +1059,15 @@ entries:
     effect: なし
     message_key: err.INP-021
     test: app_client::tests::wipe_requires_confirm_word_and_removes_dirs
+  - number: INP-022
+    kind: normal
+    category: INP
+    condition: 同じ種類の長い処理（書き出し）が既に動いている時に、もう1つ始めようとした（第1章 10.5「種類ごとに1つ」）
+    detection: start_export の動作中の印（App.export_running）
+    handling: 断る。画面は書き出しの間、入口を押せなくする（G-11 の進み）
+    effect: なし
+    message_key: err.INP-022
+    test: app_client::tests::start_export_refuses_second_run_of_same_kind
   - number: REF-013
     kind: normal
     category: REF

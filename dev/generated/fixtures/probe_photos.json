@@ -1,0 +1,28 @@
+[
+  {
+    "path": "/fixed/path",
+    "ok": true,
+    "width": 640,
+    "height": 480,
+    "format": "jpeg",
+    "bytes": 60061,
+    "taken_at": null,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "existing": "None",
+    "blocked": false,
+    "error": null
+  },
+  {
+    "path": "/fixed/path",
+    "ok": true,
+    "width": 480,
+    "height": 640,
+    "format": "jpeg",
+    "bytes": 60128,
+    "taken_at": null,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "existing": "None",
+    "blocked": false,
+    "error": null
+  }
+]

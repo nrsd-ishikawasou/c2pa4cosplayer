@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use core_common::error::{Category, Event};
-use time::OffsetDateTime;
 use url::Url;
 
 use crate::Rfc3339;
@@ -103,7 +102,7 @@ impl Sources {
     }
     /// 取得が成った取得先の `last_checked` と、種類ごとの最後の確かめ。
     pub fn mark_checked(&self, base: &Url, kind: CheckKind) -> Result<(), Event> {
-        let now = OffsetDateTime::now_utc();
+        let now = core_common::clock::now();
         let mut st = self.state.lock().unwrap();
         if let Some(s) = st.sources.iter_mut().find(|s| &s.base == base) {
             s.last_checked = Some(now);
@@ -124,7 +123,7 @@ impl Sources {
     /// 24時間以内に済んでいれば飛ばす（第1章 7）。
     pub fn checked_within(&self, kind: CheckKind, within: time::Duration) -> bool {
         self.last_checked(kind)
-            .map(|t| OffsetDateTime::now_utc() - t < within)
+            .map(|t| core_common::clock::now() - t < within)
             .unwrap_or(false)
     }
 }

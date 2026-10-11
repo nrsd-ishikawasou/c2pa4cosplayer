@@ -14,21 +14,25 @@ use serde::{Deserialize, Serialize};
 use crate::SCHEMA_MANIFEST;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
-pub enum Kind {
+pub enum BackupKind {
     Full,
     Diff,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct FileEntry {
     /// ZIP の中の相対（`data/...`・`keys/...`）。
     pub path: String,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub size: u64,
     pub sha256: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Manifest {
     pub schema: String,
     pub created_at: String,
@@ -36,7 +40,7 @@ pub struct Manifest {
     pub record_versions: BTreeMap<String, u32>,
     pub notice_code: String,
     pub device: String,
-    pub kind: Kind,
+    pub kind: BackupKind,
     pub chain_id: String,
     pub seq: u32,
     #[serde(default)]
@@ -53,7 +57,7 @@ impl Manifest {
         app_version: String,
         notice_code: String,
         device: String,
-        kind: Kind,
+        kind: BackupKind,
         chain_id: String,
         seq: u32,
         parent_sha256: Option<String>,

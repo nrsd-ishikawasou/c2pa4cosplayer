@@ -13,7 +13,7 @@
 - 上层：[ui](ui.md)（调用命令，订阅通知。依赖的反转为`Event`的类型由本区块定义）。
 - Linux密钥存储口令（第2章 7.5）的强度：因core-identity不依赖core-backup，由本区块先通过`PassphrasePolicy::check`（B-245）后再传给`Keystore::unlock`。
 - 与外部的边界：B-331（分发物的获取。Tauri的更新组件）、B-336（opener：`mailto:`、URL、`.ics`）、B-339（OS的通知）、B-340（deep-link、保存文件夹的监视）、B-341（OS代码签名的验证）。
-- 跨区块的接线由本区块进行：把参考信息（core-ref）传给core-case・core-guidance・core-identity，把个人根证书重新制作（core-identity）的行放到core-sync的对齐上，把扩展的`.wacz`交给core-case，把`Device`的备份存放处从core-sync的`backup_folder`交给core-backup，把`RetentionNotice`（清除前的请求期间）交给ui。
+- 跨区块的接线由本区块进行：把参考信息（core-ref）传给core-case・core-guidance・core-identity，把个人根证书重新制作（core-identity）的行放到core-sync的对齐上，把扩展的`.wacz`交给core-case，把`Device`的备份存放处从core-sync的`backup_folder`交给core-backup，把`WipeNotice`（清除前的请求期间）交给ui。
 
 ## 类图
 ```mermaid
@@ -51,11 +51,12 @@ classDiagram
     +[u8] trusted_root  %% TUF的初版root
     +String update_pubkey  %% minisign
     +bool self_update  %% Flatpak版为假（第9章 2.1。外壳依FLATPAK_ID决定）
+    +Option~[TsaCredential]~ tsa_override  %% 测试用的本地TSA（第17稿 2.5。正式版无）
     +EventSink events
     +OsBridge os
   }
   class Startup {
-    +cpu_supported() bool  %% 检查x86-64-v3的全部特性（第11章 3.1）
+    +cpu_supported() bool  %% 检查x86-64-v3的全部特性（第11章 3.1）。外壳在登记单一启动之后立即调用（setup开头、创建窗口之前），不支持时以dialog提示并退出（第1章 7）
     +run(app) StartupReport  %% 串行：update-pending → 日志 → RunMarker → 同意・条款变更 → 迁移 → 最低版本 → 签名信息与密钥存储 → 状态
     +second_instance(app, args) [Path]  %% 第2次启动收到的照片・文件夹 → dropped_files
     +on_close(app) bool  %% 保存作业、关闭时的备份、删除标记。有暂存的更新则为真
@@ -141,7 +142,7 @@ classDiagram
     +mailto_url(to, subject, body) Option~String~  %% 至2,000字
   }
   class Wipe {
-    +retention_notice(app) RetentionNotice  %% 最后的备份、请求期间的键、确认词
+    +retention_notice(app) WipeNotice  %% 最后的备份、请求期间的键、确认词
     +wipe_device(app, confirm_word) WipeReport  %% 第9章 2.3第4步的顺序（INP-021）
   }
   class PortableKit {
@@ -190,7 +191,8 @@ classDiagram
 |B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（拖入文件的路径）|全部界面|第1章 6.2、第10章 8|
 |B-294|通知：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。来自core-sync的`Endpoint::accept`）（只有CPU的窗口是界面之前的OS dialog）|全部界面|第1章 6.2|
 |B-295|启动时的值`webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
-- 命令与类型从边界的一览（本页的表与各区块的桥）生成（第1章 6.2、第11章 8.1。P-13）。
+- 命令与类型的生成（第1章 6.2、第17稿 5.1）：以本区块的命令签名与边界的类型（Rust）为准。binary `gen-bindings`（feature `bindings`）写出`ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名称・参数・返回・组・允许的状态・界面）・`dev/generated/screens.json`（`guard.rs`的`SCREEN_STATES`。与ui.md的表1对1）。新鲜度由测试`bindings_up_to_date`、与表的一致由P-13的`tools/bridges.py --check`确认。L1的测试（`tests/seq_01〜12.rs`）把全部命令的返回写入`dev/generated/fixtures/<命令>.json`（第17稿 5.7。设计上会失败的命令为`{"error": {number, args}}`的形式）。
+- 长处理每种1个（第1章 10.5）：`start_export`查看运行中的标记`App.export_running`，若在运行则INP-022。按照片并行用`std::thread::scope`（`Exporting::parallelism`的数。第17稿 2.2）。
 
 ## 算法（trait之后）
 - 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。更新电子签名的验证调用core-store的`Minisign`（B-034），OS代码签名的验证为`CodeSignVerifier`（B-341）。

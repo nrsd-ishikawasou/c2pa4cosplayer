@@ -35,5 +35,7 @@ pub(crate) fn sha256_hex(b: &[u8]) -> String {
         .collect()
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;

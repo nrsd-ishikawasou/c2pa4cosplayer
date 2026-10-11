@@ -14,28 +14,28 @@ use serde_json::Value;
 use tauri::State;
 use uuid::Uuid;
 
-type R<T> = Result<T, String>;
+use app_client::commands::AppError;
 
-fn e(ev: core_common::error::Event) -> String {
-    ev.number_text()
+/// 失敗の線上の形は `{number, args}`（第1章 10.3、第17稿 5.3）。
+type R<T> = Result<T, AppError>;
+
+fn e(ev: core_common::error::Event) -> AppError {
+    AppError::from(ev)
 }
 
 fn v<T: serde::Serialize>(r: Result<T, core_common::error::Event>) -> R<Value> {
-    r.map_err(e)
-        .and_then(|t| serde_json::to_value(t).map_err(|x| x.to_string()))
+    r.map_err(e).and_then(|t| {
+        serde_json::to_value(t).map_err(|_| AppError {
+            number: "INP-000".into(),
+            args: Vec::new(),
+        })
+    })
 }
 
 // B-295
 #[tauri::command]
 fn webview_info(app: State<Arc<App>>, user_agent: String, accept_language: String, lang: String) {
-    c::startup::set_webview_info(
-        &app,
-        app_client::WebviewInfo {
-            user_agent,
-            accept_language,
-            lang,
-        },
-    );
+    c::startup::webview_info(&app, user_agent, accept_language, lang);
 }
 
 // B-280
@@ -62,11 +62,11 @@ fn verify_only(app: State<Arc<App>>) -> R<Value> {
 
 // B-281
 #[tauri::command]
-fn validate_identity_input(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<Value> {
+fn validate_identity_input(app: State<Arc<App>>, input: core_identity::validator::IdentityInput) -> R<Value> {
     v(guarded(&app, "validate_identity_input", || Ok(c::identity::validate_identity_input(&app, &input))))
 }
 #[tauri::command]
-fn identity_draft_save(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<()> {
+fn identity_draft_save(app: State<Arc<App>>, input: core_identity::validator::IdentityInput) -> R<()> {
     guarded(&app, "identity_draft_save", || c::identity::identity_draft_save(&app, &input)).map_err(e)
 }
 #[tauri::command]
@@ -74,7 +74,7 @@ fn identity_draft_load(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "identity_draft_load", || Ok(c::identity::identity_draft_load(&app))))
 }
 #[tauri::command]
-fn create_identity(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<Value> {
+fn create_identity(app: State<Arc<App>>, input: core_identity::validator::IdentityInput) -> R<Value> {
     v(guarded(&app, "create_identity", || c::identity::create_identity(&app, &input)))
 }
 #[tauri::command]
@@ -94,15 +94,8 @@ fn notice_code(app: State<Arc<App>>) -> R<String> {
     guarded(&app, "notice_code", || c::identity::notice_code(&app)).map_err(e)
 }
 #[tauri::command]
-fn notice_texts(app: State<Arc<App>>, level: String, lang: String, platform: Option<String>) -> R<Value> {
-    let lv = match level.as_str() {
-        "short" => core_rights::NoticeLevel::Short,
-        "long" => core_rights::NoticeLevel::Long,
-        _ => core_rights::NoticeLevel::Medium,
-    };
-    guarded(&app, "notice_texts", || c::identity::notice_texts(&app, lv, &lang, platform.as_deref()))
-        .map(|t| serde_json::json!({"text": t.text, "truncated": t.truncated}))
-        .map_err(e)
+fn notice_texts(app: State<Arc<App>>, level: core_rights::NoticeLevel, lang: String, platform: Option<String>) -> R<Value> {
+    v(guarded(&app, "notice_texts", || c::identity::notice_texts(&app, level, &lang, platform.as_deref())))
 }
 
 // B-282
@@ -190,91 +183,85 @@ fn session_delete(app: State<Arc<App>>, id: Uuid) -> R<()> {
 // B-284
 #[tauri::command]
 fn probe_photos(app: State<Arc<App>>, paths: Vec<PathBuf>) -> R<Value> {
-    v(guarded(&app, "probe_photos", || Ok(c::export::probe_photos(&app, &paths))))
+    v(guarded(&app, "probe_photos", || Ok(c::exporting::probe_photos(&app, &paths))))
 }
 #[tauri::command]
-fn create_session(app: State<Arc<App>>, input: c::export::CreateSessionInput) -> R<Value> {
-    v(guarded(&app, "create_session", || c::export::create_session(&app, &input)))
+fn create_session(app: State<Arc<App>>, input: c::exporting::CreateSessionInput) -> R<Value> {
+    v(guarded(&app, "create_session", || c::exporting::create_session(&app, &input)))
 }
 #[tauri::command]
 fn open_session(app: State<Arc<App>>, id: Uuid) -> R<Value> {
-    v(guarded(&app, "open_session", || c::export::open_session(&app, &id)))
+    v(guarded(&app, "open_session", || c::exporting::open_session(&app, &id)))
 }
 #[tauri::command]
 fn list_presets(app: State<Arc<App>>) -> R<Value> {
-    v(guarded(&app, "list_presets", || Ok(c::export::list_presets(&app))))
+    v(guarded(&app, "list_presets", || Ok(c::exporting::list_presets(&app))))
 }
 #[tauri::command]
 fn session_grid(app: State<Arc<App>>, id: Uuid) -> R<Value> {
-    v(guarded(&app, "session_grid", || Ok(c::export::session_grid(&app, &id))))
+    v(guarded(&app, "session_grid", || Ok(c::exporting::session_grid(&app, &id))))
 }
 #[tauri::command]
 fn auto_place_all(app: State<Arc<App>>, id: Uuid) -> R<()> {
-    guarded(&app, "auto_place_all", || c::export::auto_place_all(&app, &id)).map_err(e)
+    guarded(&app, "auto_place_all", || c::exporting::auto_place_all(&app, &id)).map_err(e)
 }
 #[tauri::command]
 fn adopt_template_version(app: State<Arc<App>>, id: Uuid) -> R<Value> {
-    v(guarded(&app, "adopt_template_version", || c::export::adopt_template_version(&app, &id)))
+    v(guarded(&app, "adopt_template_version", || c::exporting::adopt_template_version(&app, &id)))
 }
 #[tauri::command]
 fn get_scope_options(app: State<Arc<App>>) -> R<Value> {
-    v(guarded(&app, "get_scope_options", || c::export::get_scope_options(&app)))
+    v(guarded(&app, "get_scope_options", || c::exporting::get_scope_options(&app)))
 }
 #[tauri::command]
 fn available_countries(app: State<Arc<App>>) -> R<Vec<String>> {
-    guarded(&app, "available_countries", || Ok(c::export::available_countries(&app))).map_err(e)
+    guarded(&app, "available_countries", || Ok(c::exporting::available_countries(&app))).map_err(e)
 }
 #[tauri::command]
 fn set_scope(app: State<Arc<App>>, id: Uuid, scope: String, countries: Vec<String>) -> R<Value> {
-    v(guarded(&app, "set_scope", || c::export::set_scope(&app, &id, &scope, &countries)))
+    v(guarded(&app, "set_scope", || c::exporting::set_scope(&app, &id, &scope, &countries)))
 }
 #[tauri::command]
 fn preview_enclosure(app: State<Arc<App>>, id: Uuid) -> R<Value> {
-    v(guarded(&app, "preview_enclosure", || c::export::preview_enclosure(&app, &id)))
+    v(guarded(&app, "preview_enclosure", || c::exporting::preview_enclosure(&app, &id)))
 }
 #[tauri::command]
 fn precheck(app: State<Arc<App>>, id: Uuid, out_dir: Option<PathBuf>) -> R<Value> {
-    v(guarded(&app, "precheck", || c::export::precheck(&app, &id, out_dir.as_deref())))
+    v(guarded(&app, "precheck", || c::exporting::precheck(&app, &id, out_dir.as_deref())))
 }
 #[tauri::command]
 fn start_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf) -> R<()> {
-    guarded(&app, "start_export", || c::export::start_export(&app, &id, &out_dir)).map_err(e)
+    guarded(&app, "start_export", || c::exporting::start_export(&app, &id, &out_dir)).map_err(e)
 }
 #[tauri::command]
 fn cancel_export(app: State<Arc<App>>) -> R<()> {
     guarded(&app, "cancel_export", || {
-        c::export::cancel_export(&app);
+        c::exporting::cancel_export(&app);
         Ok(())
     })
     .map_err(e)
 }
 #[tauri::command]
 fn export_result(app: State<Arc<App>>, id: Uuid) -> R<Value> {
-    v(guarded(&app, "export_result", || c::export::export_result(&app, &id)))
+    v(guarded(&app, "export_result", || c::exporting::export_result(&app, &id)))
 }
 #[tauri::command]
 fn platform_residual(app: State<Arc<App>>, preset: core_work::presets::PresetId) -> R<Option<bool>> {
-    guarded(&app, "platform_residual", || Ok(c::export::platform_residual(&app, &preset))).map_err(e)
+    guarded(&app, "platform_residual", || Ok(c::exporting::platform_residual(&app, &preset))).map_err(e)
 }
 #[tauri::command]
 fn open_output_folder(app: State<Arc<App>>, dir: PathBuf) -> R<()> {
-    guarded(&app, "open_output_folder", || c::export::open_output_folder(&app, &dir)).map_err(e)
+    guarded(&app, "open_output_folder", || c::exporting::open_output_folder(&app, &dir)).map_err(e)
 }
 
 // B-285
 #[tauri::command]
-fn list_works(app: State<Arc<App>>, shoot: Option<String>, from: Option<String>, to: Option<String>) -> R<Value> {
-    let q = core_sign::works::Query {
-        shoot,
-        from,
-        to,
-        ..Default::default()
-    };
-    guarded(&app, "list_works", || Ok(Value::Array(c::works::list_works(&app, &q)))).map_err(e)
+fn list_works(app: State<Arc<App>>, q: core_sign::works::Query) -> R<Value> {
+    v(guarded(&app, "list_works", || Ok(c::works::list_works(&app, &q))))
 }
 #[tauri::command]
-fn work_detail(app: State<Arc<App>>, id: String) -> R<Option<Value>> {
-    guarded(&app, "work_detail", || Ok(c::works::work_detail(&app, &id))).map_err(e)
+fn work_detail(app: State<Arc<App>>, id: String) -> R<Value> {
+    v(guarded(&app, "work_detail", || Ok(c::works::work_detail(&app, &id))))
 }
 #[tauri::command]
 fn regenerate_enclosure(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Value> {
@@ -347,10 +334,10 @@ fn normalize_url(app: State<Arc<App>>, url: String) -> R<Value> {
 }
 #[tauri::command]
 fn import_capture(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
-    guarded(&app, "import_capture", || c::cases::import_capture(&app, &path)).map_err(e)
+    v(guarded(&app, "import_capture", || c::cases::import_capture(&app, &path)))
 }
 #[tauri::command]
-fn register_case(app: State<Arc<App>>, input: core_case::model::Input) -> R<Value> {
+fn register_case(app: State<Arc<App>>, input: core_case::model::CaseInput) -> R<Value> {
     guarded(&app, "register_case", || {
         let r = c::cases::register_case(&app, &input)?;
         Ok(serde_json::json!({"case": r.case, "seq": r.seq, "timestamp_pending": r.timestamp_pending, "date_confirm_needed": r.date_confirm_needed}))
@@ -459,7 +446,7 @@ fn create_revoke(app: State<Arc<App>>, target_id: String, reason: String, out_di
     v(guarded(&app, "create_revoke", || c::grants::create_revoke(&app, &target_id, &reason, out_dir.as_deref())))
 }
 #[tauri::command]
-fn co_rights_draft(app: State<Arc<App>>, other: core_identity::grants::Party, scope: core_identity::grants::Scope, term: Option<core_identity::grants::Term>, text: String, out_dir: Option<PathBuf>) -> R<Value> {
+fn co_rights_draft(app: State<Arc<App>>, other: core_identity::grants::GrantParty, scope: core_identity::grants::Scope, term: Option<core_identity::grants::Term>, text: String, out_dir: Option<PathBuf>) -> R<Value> {
     v(guarded(&app, "co_rights_draft", || c::grants::co_rights_draft(&app, &other, scope, term, &text, out_dir.as_deref())))
 }
 #[tauri::command]
@@ -533,7 +520,7 @@ fn identity_status(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "identity_status", || c::identity_status::identity_status(&app)))
 }
 #[tauri::command]
-fn update_identity(app: State<Arc<App>>, input: core_identity::validator::Input) -> R<Value> {
+fn update_identity(app: State<Arc<App>>, input: core_identity::validator::IdentityInput) -> R<Value> {
     v(guarded(&app, "update_identity", || c::identity_status::update_identity(&app, &input)))
 }
 #[tauri::command]
@@ -556,7 +543,7 @@ fn get_settings(app: State<Arc<App>>) -> R<Value> {
 }
 #[tauri::command]
 fn set_setting(app: State<Arc<App>>, key: String, value: Value) -> R<()> {
-    guarded(&app, "set_setting", || c::settings::set_setting(&app, &key, value)).map_err(e)
+    guarded(&app, "set_setting", || c::settings::set_setting(&app, &key, c::settings::JsonValue(value))).map_err(e)
 }
 #[tauri::command]
 fn open_log_dir(app: State<Arc<App>>) -> R<()> {
@@ -697,25 +684,16 @@ fn open_edit(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<()> {
     guarded(&app, "open_edit", || c::editor::open_edit(&app, &target)).map_err(e)
 }
 #[tauri::command]
-fn preview(app: State<Arc<App>>, target: c::editor::EditTarget, width: u32, height: u32, scale: f32, origin: (u32, u32), sample_kind: Option<String>) -> R<Value> {
-    let vp = core_work::Viewport {
-        width,
-        height,
-        scale,
-        origin,
-    };
-    v(guarded(&app, "preview", || c::editor::preview(&app, &target, &vp, sample_kind.as_deref())))
+fn preview(app: State<Arc<App>>, target: c::editor::EditTarget, viewport: core_work::Viewport, sample_kind: Option<String>) -> R<Value> {
+    v(guarded(&app, "preview", || c::editor::preview(&app, &target, &viewport, sample_kind.as_deref())))
 }
 #[tauri::command]
-fn apply_edit(app: State<Arc<App>>, target: c::editor::EditTarget, op: Value) -> R<()> {
-    // EditOp は serde を持たないため JSON から core-work の形に組む（P-13 の生成で置き換える）
-    let op: core_work::EditOp = serde_json::from_value(op).map_err(|x| x.to_string())?;
+fn apply_edit(app: State<Arc<App>>, target: c::editor::EditTarget, op: core_work::EditOp) -> R<()> {
     guarded(&app, "apply_edit", || c::editor::apply_edit(&app, &target, &op)).map_err(e)
 }
 #[tauri::command]
-fn bulk_edit(app: State<Arc<App>>, id: Uuid, photos: Vec<u32>, op: Value) -> R<()> {
-    let op: core_work::BulkOp = serde_json::from_value(op).map_err(|x| x.to_string())?;
-    guarded(&app, "bulk_edit", || c::export::bulk_edit(&app, &id, &photos, &op)).map_err(e)
+fn bulk_edit(app: State<Arc<App>>, id: Uuid, photos: Vec<u32>, op: core_work::BulkOp) -> R<()> {
+    guarded(&app, "bulk_edit", || c::exporting::bulk_edit(&app, &id, &photos, &op)).map_err(e)
 }
 #[tauri::command]
 fn undo(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<Value> {
@@ -731,7 +709,7 @@ fn history(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<Value> {
 }
 #[tauri::command]
 fn goto(app: State<Arc<App>>, target: c::editor::EditTarget, seq: u64) -> R<bool> {
-    guarded(&app, "goto", || c::editor::goto(&app, &target, seq)).map_err(e)
+    guarded(&app, "goto", || c::editor::goto(&app, &target, core_common::num::U64(seq))).map_err(e)
 }
 #[tauri::command]
 fn import_layer_image(app: State<Arc<App>>, path: PathBuf) -> R<String> {
@@ -770,7 +748,7 @@ fn pick_folder(app: State<Arc<App>>) -> R<Option<PathBuf>> {
 }
 #[tauri::command]
 fn dropped(app: State<Arc<App>>, paths: Vec<PathBuf>, screen: Option<String>) {
-    app_client::osbridge::OsBridgeOps::drop(&app, &paths, screen.as_deref());
+    c::os::dropped(&app, paths, screen);
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {

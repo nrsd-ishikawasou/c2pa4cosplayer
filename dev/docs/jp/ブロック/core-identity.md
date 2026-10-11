@@ -13,7 +13,7 @@
 ## クラス図
 ```mermaid
 classDiagram
-  class Input {
+  class IdentityInput {
     +String handle
     +Role role
     +[String] accounts
@@ -34,7 +34,7 @@ classDiagram
   }
   class Draft {
     +draft_save(input)
-    +draft_load() Option~Input~
+    +draft_load() Option~IdentityInput~
   }
   class Identity {
     +CertChain cert_chain
@@ -102,7 +102,7 @@ classDiagram
   class Grants {
     +create_grant(to: Counterparty, scope, term, text, renews) Document  %% 期限の既定90日、文は500文字まで
     +create_revoke(target_id) Document
-    +co_rights_draft(other: Party, scope, term, text) Document
+    +co_rights_draft(other: GrantParty, scope, term, text) Document
     +co_rights_countersign(doc) Document
     +import(bytes) ImportResult  %% 第2章 5.4 の5つの確かめ。結果と日時を approvals/<端末>.jsonl に
     +list() [Document]
@@ -113,10 +113,10 @@ classDiagram
     +by_hash(sha256) Option~Document~  %% マニフェストの承認書のハッシュから引く（G-13 の印）
   }
   class Document {
-    +Kind kind
+    +GrantKind kind
     +Uuid id
-    +Party issuer
-    +Option~Party~ co_party
+    +GrantParty issuer
+    +Option~GrantParty~ co_party
     +Option~Counterparty~ counterparty
     +Option~Uuid~ target_id
     +Option~Date~ effective_date
@@ -170,7 +170,7 @@ classDiagram
 ## データ設計（このブロックが形を持つ記録）
 |記録|形|欄|由来|
 |---|---|---|---|
-|`identity/draft.json`（`nrsd.identity_draft/1`）|JSON|`Input` の3欄|第2章 2.1|
+|`identity/draft.json`（`nrsd.identity_draft/1`）|JSON|`IdentityInput` の3欄|第2章 2.1|
 |`identity/profile.json`（`nrsd.identity_profile/1`）|JSON|`handle`、`role`、`accounts`（正規化した URL）、`signing_serial`|第2章 2.1、第8章 2.1|
 |`identity/` の証明書|PEM/DER|個人のルートと署名用の証明書（3.5 の列）。鍵は OS の鍵保管|第2章 3、7.5|
 |`identity/epoch.json`（`nrsd.epoch/1`）|JSON|`first_timestamp_date`、`root_created_at`|第2章 3.4|

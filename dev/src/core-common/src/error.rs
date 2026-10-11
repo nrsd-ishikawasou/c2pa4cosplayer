@@ -4,6 +4,8 @@
 
 //! B-001：エラーの分類と番号（第1章 10.3、8.2）。
 
+use serde::{Deserialize, Serialize};
+
 /// 台帳 `dev/errors.yaml` から build.rs が生成した表。
 pub mod ledger {
     include!(concat!(env!("OUT_DIR"), "/errors_ledger.rs"));
@@ -11,6 +13,7 @@ pub mod ledger {
 
 /// 分類（第1章 10.3 の表）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Category {
     IMG,
     SIG,
@@ -28,13 +31,15 @@ pub enum Category {
 
 /// 文言の差し込みの値（文は画面が当てる）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Arg {
     Text(String),
-    Number(i64),
+    Number(#[cfg_attr(feature = "specta", specta(type = crate::specta::Num64))] i64),
 }
 
 /// 正常系の事象（台帳の「正常系」の行）。
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[error("{category:?}-{number:03}")]
 pub struct Event {
     pub category: Category,
@@ -61,7 +66,8 @@ impl Event {
 }
 
 /// 異常検出（台帳の「異常検出」の行。未登録は `<分類>-000`）。
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[error("{category:?}-{number:03}: {detail}")]
 pub struct Fault {
     pub category: Category,

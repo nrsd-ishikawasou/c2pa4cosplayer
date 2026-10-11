@@ -48,6 +48,7 @@ pub struct Template {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FieldKind {
     Text,
@@ -55,6 +56,7 @@ pub enum FieldKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Field {
     pub name: String,
     pub kind: FieldKind,
@@ -62,6 +64,7 @@ pub struct Field {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Warning {
     /// 第6章 4.1 の弱い3つの結果（第7章 3.2.1）。
@@ -79,6 +82,7 @@ pub enum Warning {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Draft {
     /// 窓口の国の言語の本文。利用者の欄は `{欄}` のまま。
     pub text: String,
@@ -404,7 +408,8 @@ impl Drafter {
     pub fn draft(src: &dyn TemplateSource, input: &DraftInput<'_>) -> Result<Draft, Event> {
         let kind = Venues::template_kind(input.venue, input.standing);
         let send_lang = lang_of_country(input.venue.country.as_deref());
-        let t = Self::templates(src, kind, send_lang).ok_or_else(|| crate::r#ref(4))?;
+        // ひな形が無い：REF-012（参照情報に要るファイルが無い。REF-004 は版の比較の番号で誤り。2026-10-11）
+        let t = Self::templates(src, kind, send_lang).ok_or_else(|| crate::r#ref(12))?;
         let app = Self::app_values(
             input.case,
             input.work,

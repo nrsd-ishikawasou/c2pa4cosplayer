@@ -1,0 +1,146 @@
+[
+  {
+    "key": "backup.recovery_pubkey",
+    "value": null,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "device.backup.destinations",
+    "value": [],
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.backup.include_originals",
+    "value": true,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.display.font_size",
+    "value": "standard",
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.display.language",
+    "value": "system",
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.display.privacy_mask",
+    "value": false,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.display.reduce_motion",
+    "value": "system",
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.display.theme",
+    "value": "system",
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.export.output_dir",
+    "value": null,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.identity.os_auth",
+    "value": true,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.sync.use_relay",
+    "value": true,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "device.update.skip_on_metered",
+    "value": true,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
+    "key": "edit.recent_colors",
+    "value": [],
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "edit.show_save_state",
+    "value": true,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "edit.undo_steps",
+    "value": 200,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "export.ai_training",
+    "value": false,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "export.default_preset",
+    "value": "x",
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "export.id_in_filename",
+    "value": true,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "export.presets",
+    "value": [],
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "identity.notice_posted",
+    "value": false,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "notices.read",
+    "value": [],
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "rights.countries",
+    "value": [],
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "rights.default_scope",
+    "value": "P1",
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "rights.notice_text",
+    "value": null,
+    "is_default": true,
+    "device_scoped": false
+  }
+]

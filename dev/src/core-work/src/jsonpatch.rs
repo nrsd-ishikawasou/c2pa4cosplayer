@@ -8,11 +8,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum Op {
-    Add { path: String, value: Value },
-    Remove { path: String },
-    Replace { path: String, value: Value },
+    Add {
+        path: String,
+        #[cfg_attr(feature = "specta", specta(type = core_common::specta::Unknown))]
+        value: Value,
+    },
+    Remove {
+        path: String,
+    },
+    Replace {
+        path: String,
+        #[cfg_attr(feature = "specta", specta(type = core_common::specta::Unknown))]
+        value: Value,
+    },
 }
 
 fn escape(key: &str) -> String {

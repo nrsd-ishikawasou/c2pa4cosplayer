@@ -11,13 +11,15 @@ use core_common::error::Arg;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Event {
+pub enum AppEvent {
     /// 長い処理の進み（何枚目か、残りの見込み）。
     Progress {
         op: String,
         done: u32,
         total: u32,
+        #[cfg_attr(feature = "bindings", specta(type = Option<core_common::specta::Num64>))]
         eta_secs: Option<u64>,
     },
     /// お知らせ・上端の帯（文言の鍵と差し込み。番号は第1章 10.3 の形）。
@@ -45,11 +47,13 @@ pub enum Event {
     /// 相手の端末の出来事（core-sync の `Inbound`）。
     PeerEvent {
         peer: PeerEventKind,
+        #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Unknown))]
         detail: serde_json::Value,
     },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum StartupPromptKind {
     /// Secret Service のない Linux の合言葉（第10章 3.6）。
@@ -57,6 +61,7 @@ pub enum StartupPromptKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum PeerEventKind {
     InboundDocument,
@@ -66,6 +71,34 @@ pub enum PeerEventKind {
     Removed,
     BundleOffered,
     Synced,
+}
+
+/// 知らせの名前（殻の `emit` の名前と `bindings.ts` の `EVENT_NAMES`。表は1つ。段1設計 25）。
+pub const EVENT_NAMES: &[&str] = &[
+    "progress",
+    "notice",
+    "save_state",
+    "update_ready",
+    "startup_prompt",
+    "dropped_files",
+    "peer_event",
+];
+
+/// 旧名（呼ぶ側の互換）。
+pub type Event = AppEvent;
+
+impl AppEvent {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Event::Progress { .. } => "progress",
+            Event::Notice { .. } => "notice",
+            Event::SaveState { .. } => "save_state",
+            Event::UpdateReady { .. } => "update_ready",
+            Event::StartupPrompt { .. } => "startup_prompt",
+            Event::DroppedFiles { .. } => "dropped_files",
+            Event::PeerEvent { .. } => "peer_event",
+        }
+    }
 }
 
 /// 画面への送り口（app-tauri が `AppHandle::emit` で実装。試験は記憶）。

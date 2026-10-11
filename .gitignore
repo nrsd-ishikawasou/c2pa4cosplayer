@@ -9,3 +9,7 @@ dev/src/target/
 assets/runtime/*/
 __pycache__/
 *.pyc
+# app-tauri は workspace の外（自分の target）
+dev/src/app-tauri/target/
+# 配布の時に tools/build_licenses.py が作る（release.yml）
+assets/licenses.txt

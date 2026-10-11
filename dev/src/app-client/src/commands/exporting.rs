@@ -5,19 +5,19 @@
 //! B-284：G-08〜G-11（第1章 7.2、第3章 8〜11、第4章 11・12、第5章 2・3）。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use core_common::error::Event;
 use core_common::ids::WorkId;
 use core_identity::identity::ExpiryStatus;
 use core_rights::enclosure::{Enclosure, EnclosureBuilder, Holder};
 use core_rights::{Addon, Base, Deed, DeedTable, PermittedScope, RightsText};
-use core_sign::exporter::{ExportEnv, Exporter};
+use core_sign::exporter::{ExportEnv, ExportFailure, Exporter, Stage as ExportStage};
 use core_sign::inspector::{ExistingSignature, Inspector};
+use core_sign::model::WorkData;
 use core_sign::naming::{Naming, OsNameSanitizer};
 use core_work::editor::{Editor, RenderCtx};
 use core_work::exporting::Exporting;
-use core_work::model::{InsertContext, Party, Role, Session, SessionSnapshot, Stage};
+use core_work::model::{InsertContext, Role, Session, SessionSnapshot, Stage, WorkParty as Party};
 use core_work::presets::{ExportPreset, PresetId};
 use core_work::saliency::{ProbMap, SaliencyModel, SimplePlacer, U2netp};
 use core_work::sessions::Issue;
@@ -30,12 +30,14 @@ use crate::guard::Guard;
 use crate::{inp, App};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PhotoProbe {
     pub path: PathBuf,
     pub ok: bool,
     pub width: u32,
     pub height: u32,
     pub format: Option<String>,
+    #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Num64))]
     pub bytes: u64,
     pub taken_at: Option<String>,
     pub sha256: Option<String>,
@@ -46,6 +48,7 @@ pub struct PhotoProbe {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Purpose {
     Sns,
@@ -54,6 +57,7 @@ pub enum Purpose {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct CreateSessionInput {
     pub name: String,
     pub photos: Vec<PathBuf>,
@@ -73,6 +77,7 @@ pub struct CreateSessionInput {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct SessionView {
     pub id: Uuid,
     pub name: String,
@@ -86,6 +91,7 @@ pub struct SessionView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ScopeOption {
     pub id: String,
     pub deed: Vec<String>,
@@ -93,6 +99,7 @@ pub struct ScopeOption {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ScopeOptions {
     pub bases: Vec<ScopeOption>,
     pub addons: Vec<ScopeOption>,
@@ -101,6 +108,7 @@ pub struct ScopeOptions {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ExportFailureView {
     pub session: Uuid,
     pub photo: u32,
@@ -110,6 +118,7 @@ pub struct ExportFailureView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ExportResult {
     pub exported: Vec<(u32, String, String)>,
     pub failures: Vec<ExportFailureView>,
@@ -143,6 +152,7 @@ fn view(app: &App, s: &Session) -> SessionView {
 }
 
 /// 写真の確かめ（形式・大きさ・既存の C2PA署名）。同じ写真は SHA-256 で1度だけ。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
     Guard::allow(app, paths);
     let mut seen: Vec<String> = Vec::new();
@@ -210,6 +220,7 @@ pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
         .collect()
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn list_presets(app: &App) -> Vec<ExportPreset> {
     let custom: Vec<ExportPreset> = app
         .settings
@@ -257,7 +268,8 @@ fn insert_context(app: &App, input: &CreateSessionInput) -> Result<InsertContext
 }
 
 /// 作業を作る（第4章 11）。参照情報の文言を固定する（第5章 4）。
-pub fn create_session(app: &Arc<App>, input: &CreateSessionInput) -> Result<SessionView, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionView, Event> {
     Guard::allow(app, &input.photos);
     if let Some(d) = &input.dest {
         Guard::allow(app, std::slice::from_ref(d));
@@ -301,6 +313,7 @@ pub fn create_session(app: &Arc<App>, input: &CreateSessionInput) -> Result<Sess
     Ok(v)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_session(app: &App, id: &Uuid) -> Result<SessionView, Event> {
     let s = app.sessions().open(id)?;
     let v = view(app, &s);
@@ -322,6 +335,7 @@ fn with_session<T>(
     f(s)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn session_grid(app: &App, id: &Uuid) -> SessionSnapshot {
     app.sessions().snapshot(id)
 }
@@ -354,7 +368,8 @@ fn render_ctx<'a>(
 }
 
 /// 全部を自動で置き直す（第4章 7.2）。
-pub fn auto_place_all(app: &Arc<App>, id: &Uuid) -> Result<(), Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
     let fonts = app.fonts();
     let lang = app.lang();
     let saliency: Box<dyn SaliencyModel> = match &app.onnx {
@@ -378,7 +393,8 @@ pub fn auto_place_all(app: &Arc<App>, id: &Uuid) -> Result<(), Event> {
     })
 }
 
-pub fn bulk_edit(app: &Arc<App>, id: &Uuid, photos: &[u32], op: &BulkOp) -> Result<(), Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn bulk_edit(app: &App, id: &Uuid, photos: &[u32], op: &BulkOp) -> Result<(), Event> {
     let fonts = app.fonts();
     let lang = app.lang();
     let saliency: Option<Box<dyn SaliencyModel>> = app
@@ -404,6 +420,7 @@ pub fn bulk_edit(app: &Arc<App>, id: &Uuid, photos: &[u32], op: &BulkOp) -> Resu
     })
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn adopt_template_version(app: &App, id: &Uuid) -> Result<SessionView, Event> {
     let t = with_session(app, id, |s| app.templates().load(&s.template.source_id))?;
     with_session(app, id, |s| {
@@ -418,6 +435,7 @@ fn deed_of(app: &App, scope: &PermittedScope, bundle: &core_ref::bundle::RefBund
 }
 
 /// P1・P2 と A1〜A3 の「できること・できないこと」（第5章 2）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn get_scope_options(app: &App) -> Result<ScopeOptions, Event> {
     let bundle = app.bundle()?;
     let bases = [Base::P1, Base::P2]
@@ -453,6 +471,7 @@ pub fn get_scope_options(app: &App) -> Result<ScopeOptions, Event> {
 }
 
 /// 同封文書を用意している国（参照情報の `texts/country/<国>.<言語>.md`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn available_countries(app: &App) -> Vec<String> {
     let Ok(b) = app.bundle() else {
         return Vec::new();
@@ -480,6 +499,7 @@ pub fn current_countries(app: &App) -> Vec<String> {
         .unwrap_or_default()
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_scope(
     app: &App,
     id: &Uuid,
@@ -546,6 +566,7 @@ fn build_enclosure(
 }
 
 /// 同封文書の見本（名前と中身。第5章 3）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn preview_enclosure(app: &App, id: &Uuid) -> Result<Vec<(String, String)>, Event> {
     with_session(app, id, |s| {
         let scope = s.rights.clone().unwrap_or_else(PermittedScope::sns_default);
@@ -564,6 +585,7 @@ pub fn preview_enclosure(app: &App, id: &Uuid) -> Result<Vec<(String, String)>, 
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PrecheckView {
     pub issues: Vec<String>,
     pub stop20: bool,
@@ -572,6 +594,7 @@ pub struct PrecheckView {
 }
 
 /// 書き出しの前の確かめ（第4章 12.2・14.5・16、第2章 3.4・5.4）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn precheck(app: &App, id: &Uuid, out_dir: Option<&Path>) -> Result<PrecheckView, Event> {
     let free = out_dir.and_then(|d| core_store::space::free_space(d).ok());
     with_session(app, id, |s| {
@@ -625,14 +648,37 @@ fn export_env(
 }
 
 /// 一括の書き出し（第3章 8・9）。裏のスレッドで動き、進みを知らせる。続きからは済んだ分を飛ばす。
-pub fn start_export(app: &Arc<App>, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
+    // 第1章 10.5：同じ種類の長い処理は1つ（INP-022）
+    if app
+        .export_running
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .is_err()
+    {
+        return Err(inp(22));
+    }
     Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
-    let pre = precheck(app, id, Some(out_dir))?;
+    let pre = match precheck(app, id, Some(out_dir)) {
+        Ok(p) => p,
+        Err(e) => {
+            app.export_running
+                .store(false, std::sync::atomic::Ordering::Release);
+            return Err(e);
+        }
+    };
     if !pre.can_start {
+        app.export_running
+            .store(false, std::sync::atomic::Ordering::Release);
         return Err(inp(1));
     }
     *app.cancel.lock().unwrap() = core_common::progress::Cancel::new();
-    let app2 = app.clone();
+    let app2 = app.arc();
     let id = *id;
     let out = out_dir.to_path_buf();
     std::thread::spawn(move || {
@@ -640,11 +686,13 @@ pub fn start_export(app: &Arc<App>, id: &Uuid, out_dir: &Path) -> Result<(), Eve
             app2.events()
                 .notice("notice.export_failed", Some(&e.number_text()), vec![]);
         }
+        app2.export_running
+            .store(false, std::sync::atomic::Ordering::Release);
     });
     Ok(())
 }
 
-fn run_export(app: &Arc<App>, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
+fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     let sessions = app.sessions();
     let _lock = sessions.lock(id)?;
     let mut s = sessions.open(id)?;
@@ -686,43 +734,104 @@ fn run_export(app: &Arc<App>, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     let total = items.len() as u32;
     let mut failures = Vec::new();
     let mut delivery_rows: Vec<(u32, String, String, Option<String>)> = Vec::new();
-    for (i, item) in items.iter().enumerate() {
+    // 写真ごとの並列（第17稿 2.2、第4章 14.4。段1設計 28）：`parallelism` の数ずつ `std::thread::scope` で並行し、
+    // 記録への書き込み（済みの印・自動の保存・同封の行）は束の境で1本に戻す。取り消しは束の境。
+    // 1画素のバイト数は8ビットの RGBA で4、16ビットで8（第4章 14.4）。見出しだけ読む。読めなければ8
+    let sizes: Vec<(u32, u32, u32)> = s
+        .photos
+        .iter()
+        .map(|p| {
+            let b = match core_image::Decoder::probe(Path::new(&p.path)) {
+                Ok(h) if h.bit_depth <= 8 => 4,
+                _ => 8,
+            };
+            (p.width, p.height, b)
+        })
+        .collect();
+    let par = Exporting::parallelism(&sizes, None).max(1) as usize;
+    let done = std::sync::atomic::AtomicU32::new(0);
+    let mut start = 0usize;
+    while start < items.len() {
         if app.cancel.lock().unwrap().is_requested() {
             break;
         }
-        app.events().progress("export", i as u32, total, None);
-        let enc = if item.preset.is_delivery() {
-            enclosure.as_ref()
-        } else {
-            None
-        };
-        match Exporter::export_one(&env, &app.export_queue, &s, item, &planned[i], &scope, enc) {
-            Ok(data) => {
-                Exporting::mark_exported(
-                    &mut s,
-                    item.photo,
-                    &item.preset,
-                    item.work_id,
-                    &data.output.sha256,
-                );
-                if item.preset.is_delivery() {
-                    delivery_rows.push((
-                        planned[i].seq,
-                        data.id.display.clone(),
-                        data.output.original_name.clone(),
-                        s.inserts.shoot.clone(),
-                    ));
+        let end = (start + par).min(items.len());
+        let results: Vec<(usize, Result<WorkData, ExportFailure>)> = std::thread::scope(|sc| {
+            let handles: Vec<_> = (start..end)
+                .map(|k| {
+                    let item = &items[k];
+                    let planned = &planned[k];
+                    let enc = if item.preset.is_delivery() {
+                        enclosure.as_ref()
+                    } else {
+                        None
+                    };
+                    let (env, s, scope) = (&env, &s, &scope);
+                    sc.spawn(move || {
+                        let r = Exporter::export_one(
+                            env,
+                            &app.export_queue,
+                            s,
+                            item,
+                            planned,
+                            scope,
+                            enc,
+                        );
+                        (k, r)
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join().unwrap_or_else(|_| {
+                        // スレッドの panic は異常検出（SIG-000）。原本と記録は無事（段14の前で止まる）
+                        (
+                            usize::MAX,
+                            Err(ExportFailure {
+                                stage: ExportStage::Load,
+                                event: Event::new(core_common::error::Category::SIG, 0),
+                            }),
+                        )
+                    })
+                })
+                .collect()
+        });
+        for (k, r) in results {
+            let item = &items[if k == usize::MAX { start } else { k }];
+            let i = if k == usize::MAX { start } else { k };
+            // 進みは記録の書き込みの後に知らせる（`done == total` を見た側が結果を読める。2026-10-12 の競合）
+            let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            match r {
+                Ok(data) => {
+                    Exporting::mark_exported(
+                        &mut s,
+                        item.photo,
+                        &item.preset,
+                        item.work_id,
+                        &data.output.sha256,
+                    );
+                    if item.preset.is_delivery() {
+                        delivery_rows.push((
+                            planned[i].seq,
+                            data.id.display.clone(),
+                            data.output.original_name.clone(),
+                            s.inserts.shoot.clone(),
+                        ));
+                    }
+                    let _ = sessions.autosave(&mut s, &[item.photo]);
                 }
-                let _ = sessions.autosave(&mut s, &[item.photo]);
+                Err(f) => failures.push(ExportFailureView {
+                    session: *id,
+                    photo: item.photo,
+                    preset: format!("{:?}", item.preset),
+                    stage: format!("{:?}", f.stage),
+                    number: f.event.number_text(),
+                }),
             }
-            Err(f) => failures.push(ExportFailureView {
-                session: *id,
-                photo: item.photo,
-                preset: format!("{:?}", item.preset),
-                stage: format!("{:?}", f.stage),
-                number: f.event.number_text(),
-            }),
+            app.events().progress("export", n, total, None);
         }
+        start = end;
     }
     app.keystore.end_batch();
     if let Some(folder) = planned
@@ -754,10 +863,12 @@ fn run_export(app: &Arc<App>, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     Ok(())
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn cancel_export(app: &App) {
     app.cancel.lock().unwrap().request();
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
     let s = app.sessions().open(id)?;
     let exported = Exporting::exported(&s)
@@ -789,11 +900,14 @@ pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
             .collect(),
         pending_timestamps: app.works.pending_timestamps_count(),
         output_dirs: dirs,
-        running: false,
+        running: app
+            .export_running
+            .load(std::sync::atomic::Ordering::Acquire),
     })
 }
 
 /// 出力先ごとの C2PA署名の残り方（第3章 10.3）。真＝残る、偽＝消える、無し＝不明。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn platform_residual(app: &App, preset: &PresetId) -> Option<bool> {
     let pid = match preset {
         PresetId::X => "x",
@@ -813,6 +927,7 @@ pub fn platform_residual(app: &App, preset: &PresetId) -> Option<bool> {
         .and_then(|r| r.c2pa_survives)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_output_folder(app: &App, dir: &Path) -> Result<(), Event> {
     let p = Guard::scope(app, dir)?;
     app.os.open_url(&format!("file://{}", p.to_string_lossy()))

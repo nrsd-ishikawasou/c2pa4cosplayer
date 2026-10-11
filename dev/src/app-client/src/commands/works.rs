@@ -5,7 +5,6 @@
 //! B-285：G-12・G-13・G-24（第1章 7.4、第3章 7・10.2、第2章 4.4、第5章 2.4）。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use core_case::matcher::{Clues, Matcher};
 use core_common::error::Event;
@@ -14,30 +13,23 @@ use core_render::pdf::{Archival, DocKind, PdfDocument, PdfWriter, Section};
 use core_rights::enclosure::{EnclosureBuilder, Holder, RightsRecord};
 use core_rights::{EnclosureVerifier, PermittedScope, VerifyReport};
 use core_sign::inspector::{Inspection, Inspector};
-use core_sign::model::{Changed, Published, WorkView};
+use core_sign::model::{Changed, Published, WorkData, WorkView};
 use core_sign::works::Query;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::guard::Guard;
 use crate::{inp, App};
 
-pub fn list_works(app: &App, q: &Query) -> Vec<Value> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn list_works(app: &App, q: &Query) -> Vec<WorkData> {
     let mut v = app.works.works(q);
     v.sort_by(|a, b| b.data.created_at.cmp(&a.data.created_at));
-    v.iter().map(core_sign::works::Works::to_json).collect()
+    v.into_iter().map(|w| w.data).collect()
 }
 
-pub fn work_detail(app: &App, id: &str) -> Option<Value> {
-    app.works.work(id).map(|w| {
-        serde_json::json!({
-            "data": core_sign::works::Works::to_json(&w),
-            "corrections": w.corrections,
-            "published": w.published,
-            "stream": w.stream,
-            "seq": w.seq,
-        })
-    })
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn work_detail(app: &App, id: &str) -> Option<WorkView> {
+    app.works.work(id)
 }
 
 fn unhex32(s: &str) -> Option<[u8; 32]> {
@@ -102,6 +94,7 @@ pub fn rights_record(app: &App, w: &WorkView) -> Result<RightsRecord, Event> {
 }
 
 /// 同封文書の再生成（当時の版の参照情報で。違った名前は示す）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn regenerate_enclosure(
     app: &App,
     id: &str,
@@ -124,6 +117,7 @@ pub fn regenerate_enclosure(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PendingCorrection {
     pub work_id: String,
     pub file: String,
@@ -131,6 +125,7 @@ pub struct PendingCorrection {
 }
 
 /// 参照情報の訂正が効く作品（第5章 2.4）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
     let mut out = Vec::new();
     for w in app.works.works(&Query::default()) {
@@ -149,6 +144,7 @@ pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
 }
 
 /// 訂正版の同封文書（`00_RIGHTS_ERRATA.txt` と `.sig`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn errata(app: &App, id: &str, dest: &Path) -> Result<Vec<String>, Event> {
     Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
     let w = app.works.work(id).ok_or_else(|| crate::sto(14))?;
@@ -172,24 +168,29 @@ pub fn errata(app: &App, id: &str, dest: &Path) -> Result<Vec<String>, Event> {
     Ok(changed)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn correct_work(app: &App, id: &str, changed: Vec<Changed>) -> Result<(), Event> {
     app.works.correct(id, changed, &app.app_version)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn record_published(app: &App, id: &str, published: Published) -> Result<(), Event> {
     app.works.record_published(id, published)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn link_original(app: &App, id: &str, path: &Path) -> Result<(), Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     app.works.link_original(id, path)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn search_urls(app: &App) -> Vec<String> {
     core_case::registrar::Registrar::new(&app.case_env()).search_urls()
 }
 
 /// G-13：C2PA署名・時刻証明・透かし・照合・手がかり（判定はしない）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn inspect_image(app: &App, path: &Path) -> Result<Inspection, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let own = app.identity.current().map(|i| i.handle);
@@ -208,6 +209,7 @@ pub fn expected_notice_code(insp: &Inspection) -> Option<String> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct FolderVerify {
     pub images: Vec<PathBuf>,
     pub matched: Vec<String>,
@@ -218,6 +220,7 @@ pub struct FolderVerify {
 }
 
 /// 受け渡しのフォルダー（画像と同封文書）の確かめ（第3章 10.2、第5章 4）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify, Event> {
     Guard::allow(app, std::slice::from_ref(&folder.to_path_buf()));
     let mut images = Vec::new();
@@ -264,6 +267,7 @@ pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify,
 }
 
 /// G-24：手がかりを並べる（第2章 4.4。判定はしない）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn clues(app: &App, path: &Path) -> Result<Clues, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let works = app.works.works(&Query::default());
@@ -277,7 +281,8 @@ pub fn clues(app: &App, path: &Path) -> Result<Clues, Event> {
 }
 
 /// 手がかりの一覧を PDF（PDF/A）と TXT に書き出す。
-pub fn export_clues(app: &Arc<App>, path: &Path, dest: &Path) -> Result<(PathBuf, PathBuf), Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn export_clues(app: &App, path: &Path, dest: &Path) -> Result<(PathBuf, PathBuf), Event> {
     Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
     let c = clues(app, path)?;
     std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;

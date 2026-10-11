@@ -27,12 +27,14 @@ pub const PDQ_NEAR: u32 = 15;
 pub const PDQ_SIMILAR: u32 = 31;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Group {
     pub original_sha256: String,
     pub work_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MatchResult {
     pub level: MatchLevel,
     pub work_refs: Vec<WorkRef>,
@@ -47,6 +49,7 @@ pub struct MatchResult {
 
 /// 第2章 4.4 の5つの手がかり（判定はしない）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Clues {
     pub watermark_id: Option<String>,
     pub watermark_in_works: bool,

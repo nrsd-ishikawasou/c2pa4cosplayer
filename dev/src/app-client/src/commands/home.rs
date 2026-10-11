@@ -4,8 +4,6 @@
 
 //! B-283：G-07（第1章 7.8・7.9、第4章 11.5）。
 
-use std::sync::Arc;
-
 use core_case::cases::{Cases, DomainSummary};
 use core_common::error::Event;
 use core_sign::works::Query;
@@ -17,6 +15,7 @@ use crate::notices::Notices;
 use crate::App;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct SessionBrief {
     pub id: Uuid,
     pub name: String,
@@ -26,8 +25,10 @@ pub struct SessionBrief {
     pub exported: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct HomeSummary {
+    #[cfg_attr(feature = "bindings", specta(type = Vec<core_common::specta::Unknown>))]
     pub recent_works: Vec<serde_json::Value>,
     pub sessions_in_progress: Vec<SessionBrief>,
     pub cases: Vec<DomainSummary>,
@@ -48,7 +49,8 @@ fn brief(s: &Session) -> SessionBrief {
     }
 }
 
-pub fn home_summary(app: &Arc<App>) -> HomeSummary {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn home_summary(app: &App) -> HomeSummary {
     let mut works = app.works.works(&Query::default());
     works.sort_by(|a, b| b.data.created_at.cmp(&a.data.created_at));
     works.truncate(10);
@@ -64,7 +66,7 @@ pub fn home_summary(app: &Arc<App>) -> HomeSummary {
         recent_works: works.iter().map(core_sign::works::Works::to_json).collect(),
         sessions_in_progress: sessions,
         cases: Cases::new(&env).list(false),
-        unread_notices: Notices::all(app).iter().filter(|n| !n.read).count() as u32,
+        unread_notices: Notices::all(&app.arc()).iter().filter(|n| !n.read).count() as u32,
         pending_timestamps: app.works.pending_timestamps_count(),
         last_backup_at: app
             .settings
@@ -80,15 +82,23 @@ pub fn home_summary(app: &Arc<App>) -> HomeSummary {
 }
 
 /// 「続きから開く」の候補（最後に保存した版で開けることを確かめた作業）。
-pub fn recover_after_crash(app: &Arc<App>) -> Vec<SessionBrief> {
-    crate::jobs::BackgroundJobs::cleanup_after_crash(app);
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn recover_after_crash(app: &App) -> Vec<SessionBrief> {
+    crate::jobs::BackgroundJobs::cleanup_after_crash(&app.arc());
     app.sessions().recover().iter().map(brief).collect()
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn pending_timestamps(app: &App) -> u32 {
+    // 作品データの保留と、事件の状況の保留の和（S-07a の2つの対象。2026-10-11 L1 で露見）
+    let env = app.case_env();
     app.works.pending_timestamps_count()
+        + core_case::cases::Cases::new(&env)
+            .pending_timestamps()
+            .len() as u32
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn session_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
     let sessions = app.sessions();
     let mut s = sessions.open(id)?;
@@ -101,6 +111,7 @@ pub fn session_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
 }
 
 /// 作業を消す（第10章 3.6：手直しと履歴を消す。書き出した画像は消えない）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn session_delete(app: &App, id: &Uuid) -> Result<(), Event> {
     let sessions = app.sessions();
     let dir = sessions.dir_of(id);

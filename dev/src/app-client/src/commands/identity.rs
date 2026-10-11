@@ -4,26 +4,26 @@
 
 //! B-281：G-03・G-04（第2章 2.1、第10章 3.6 の合言葉の窓）。
 
-use std::sync::Arc;
-
 use core_backup::passphrase::{PassphrasePolicy, StandardPolicy, Strength};
 use core_common::algo::WhatwgNormalizer;
 use core_common::error::Event;
 use core_identity::draft::Draft;
 use core_identity::keystore::KeystoreStatus;
-use core_identity::validator::{Input, Normalized, Validator};
+use core_identity::validator::{IdentityInput as Input, Normalized, Validator};
 use core_rights::{NoticeLevel, NoticeText, RightsText};
 use serde::{Deserialize, Serialize};
 
 use crate::{inp, App, AppState};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct FieldErrorView {
     pub field: String,
     pub number: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct Validated {
     pub ok: bool,
     pub handle: Option<String>,
@@ -49,6 +49,7 @@ fn normalize(app: &App, input: &Input) -> Result<Normalized, Vec<FieldErrorView>
     })
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn validate_identity_input(app: &App, input: &Input) -> Validated {
     match normalize(app, input) {
         Ok(n) => Validated {
@@ -66,52 +67,68 @@ pub fn validate_identity_input(app: &App, input: &Input) -> Validated {
     }
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn identity_draft_save(app: &App, input: &Input) -> Result<(), Event> {
     Draft::draft_save(app.paths.data_dir(), input)
 }
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn identity_draft_load(app: &App) -> Option<Input> {
     Draft::draft_load(app.paths.data_dir())
 }
 
 /// 初回の3段：確かめ → 鍵と証明書 → 告知コード（第2章 2.1）。通れば状態を通常（同意なし）に。
-pub fn create_identity(app: &Arc<App>, input: &Input) -> Result<serde_json::Value, Event> {
+/// `create_identity` の戻り（段1設計 19）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct IdentityCreated {
+    pub notice_code: String,
+    pub handle: String,
+    pub signing_serial: String,
+}
+
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn create_identity(app: &App, input: &Input) -> Result<IdentityCreated, Event> {
     let n = normalize(app, input).map_err(|_| inp(1))?;
     let id = app.identity.create(&n)?;
     Draft::draft_clear(app.paths.data_dir());
-    app.start_sync();
+    app.arc().start_sync();
     app.set_state(if app.consent.is_consented(&app.ref_store) {
         AppState::Normal
     } else {
         AppState::NoConsent
     });
-    Ok(serde_json::json!({
-        "notice_code": id.notice_code.display(),
-        "handle": id.handle,
-        "signing_serial": id.signing_serial,
-    }))
+    Ok(IdentityCreated {
+        notice_code: id.notice_code.display(),
+        handle: id.handle,
+        signing_serial: id.signing_serial,
+    })
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn keystore_status(app: &App) -> KeystoreStatus {
     app.keystore.status()
 }
 
 /// Linux の合言葉のファイル（第2章 7.5）：強さは core-backup の規則（B-245）で確かめてから。
-pub fn set_keystore_passphrase(app: &Arc<App>, passphrase: &str) -> Result<Strength, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn set_keystore_passphrase(app: &App, passphrase: &str) -> Result<Strength, Event> {
     let strength = StandardPolicy::load(&app.assets_dir).check(passphrase, false);
     if !strength.accepted {
         return Err(Event::new(core_common::error::Category::BAK, 2));
     }
     app.keystore.unlock(passphrase)?;
-    app.start_sync();
+    app.arc().start_sync();
     Ok(strength)
 }
 
-pub fn unlock_keystore(app: &Arc<App>, passphrase: &str) -> Result<(), Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn unlock_keystore(app: &App, passphrase: &str) -> Result<(), Event> {
     app.keystore.unlock(passphrase)?;
-    app.start_sync();
+    app.arc().start_sync();
     Ok(())
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn notice_code(app: &App) -> Result<String, Event> {
     app.identity
         .current()
@@ -120,6 +137,7 @@ pub fn notice_code(app: &App) -> Result<String, Event> {
 }
 
 /// 告知の文例（短・中・長）と投稿先の上限（第5章 6、第2章 2.2）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn notice_texts(
     app: &App,
     level: NoticeLevel,

@@ -12,7 +12,7 @@ use core_common::clock::Clock;
 use core_common::url::{HostPattern, PathKind, PathPattern, PlatformId, PlatformRule};
 use core_identity::identity::IdentityStore;
 use core_identity::keystore::Keystore;
-use core_identity::validator::{Input as IdInput, Role, Validator};
+use core_identity::validator::{IdentityInput as IdInput, Role, Validator};
 use core_store::chain::{Chain, ClockSource};
 use core_store::paths::Paths;
 use core_store::schema::Schema;
@@ -25,7 +25,7 @@ use crate::destinations::{
     cloud_folders, parse_backup_name, removable_sysfs, DestKind, Destinations,
 };
 use crate::kit::EmergencyKit;
-use crate::manifest::{plan_data, Kind, Manifest};
+use crate::manifest::{plan_data, BackupKind, Manifest};
 use crate::passphrase::{PassphrasePolicy, Reason, StandardPolicy};
 use crate::reader::{MergePolicy, Reader};
 use crate::recovery::{set_passphrase, RecoveryKey};
@@ -285,15 +285,19 @@ fn writer_creates_full_then_diff_and_reads_back() {
     // 合言葉が未設定なら BAK-002
     assert_eq!(
         Writer::new(&env)
-            .create(&dest, Kind::Full)
+            .create(&dest, BackupKind::Full)
             .unwrap_err()
             .number_text(),
         "BAK-002"
     );
     set_passphrase(&env, PASS).unwrap();
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
-    assert_eq!(f1.manifest.kind, Kind::Full, "最後の目録が無ければ full");
+    let f1 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
+    assert_eq!(
+        f1.manifest.kind,
+        BackupKind::Full,
+        "最後の目録が無ければ full"
+    );
     assert_eq!(f1.manifest.seq, 1);
     assert!(f1
         .path
@@ -324,8 +328,8 @@ fn writer_creates_full_then_diff_and_reads_back() {
     assert_eq!(o.manifest, f1.manifest);
     drop(o);
     // 差分：変化が無ければ空、足せば新しい物だけ
-    let f2 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
-    assert_eq!(f2.manifest.kind, Kind::Diff);
+    let f2 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
+    assert_eq!(f2.manifest.kind, BackupKind::Diff);
     assert_eq!(f2.manifest.seq, 2);
     assert_eq!(f2.manifest.chain_id, f1.manifest.chain_id);
     assert!(f2.manifest.parent_sha256.is_some());
@@ -339,7 +343,7 @@ fn writer_creates_full_then_diff_and_reads_back() {
         f2.manifest.files
     );
     append_status(&env, 2);
-    let f3 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
+    let f3 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
     assert_eq!(f3.manifest.seq, 3);
     assert!(f3
         .manifest
@@ -399,7 +403,7 @@ fn reader_rejects_newer_app_and_tampered_content() {
         "0.1.0".into(),
         "NRSD-X".into(),
         "DEV".into(),
-        Kind::Full,
+        BackupKind::Full,
         "c".into(),
         1,
         None,
@@ -451,7 +455,7 @@ fn reader_restores_fresh_merges_same_root_and_refuses_other_root() {
     let (dest, _) = add_dest(&env, &root, "usb");
     set_passphrase(&env, PASS).unwrap();
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, Kind::Full).unwrap();
+    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
     let code = env.identity.current().unwrap().notice_code.display();
     // 新しい端末
     let root2 = tempdir();
@@ -531,11 +535,11 @@ fn restore_chain_requires_full_first_and_detects_gaps() {
     let (dest, _) = add_dest(&env, &root, "usb");
     set_passphrase(&env, PASS).unwrap();
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, Kind::Full).unwrap();
+    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
     append_status(&env, 2);
-    let f2 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
+    let f2 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
     append_status(&env, 3);
-    let f3 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
+    let f3 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
     let root2 = tempdir();
     let env2 = env_in(&root2, false);
     let reports = Reader::new(&env2)
@@ -603,7 +607,7 @@ fn successor_opens_read_only_without_keys() {
     let (dest, secret) = add_dest(&env, &root, "usb");
     let secret = secret.unwrap();
     set_passphrase(&env, PASS).unwrap();
-    let f1 = Writer::new(&env).create(&dest, Kind::Full).unwrap();
+    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
     let root2 = tempdir();
     let env2 = env_in(&root2, false);
     let r = Reader::new(&env2)
@@ -710,7 +714,7 @@ fn scheduler_run_due_unreachable_days_and_consolidate() {
     std::fs::remove_dir_all(&dest.path).unwrap();
     assert_eq!(
         Writer::new(&env)
-            .create(&dest, Kind::Diff)
+            .create(&dest, BackupKind::Diff)
             .unwrap_err()
             .number_text(),
         "BAK-009"
@@ -727,16 +731,16 @@ fn scheduler_run_due_unreachable_days_and_consolidate() {
     std::fs::create_dir_all(&dest.path).unwrap();
     assert_eq!(sch.unreachable_days(now), 0);
     // まとめ直し：差分を消して full を残す（置き場を作り直したので full から）
-    let f0 = Writer::new(&env).create(&dest, Kind::Full).unwrap();
+    let f0 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
     append_status(&env, 1);
-    let d1 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
-    assert_eq!(d1.manifest.kind, Kind::Diff);
+    let d1 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
+    assert_eq!(d1.manifest.kind, BackupKind::Diff);
     assert!(f0.path.exists());
     let before = crate::destinations::list_backups(&dest.path).len();
     assert_eq!(before, 2);
     let full = sch.consolidate(&[]).unwrap();
     assert_eq!(full.len(), 1);
-    assert_eq!(full[0].manifest.kind, Kind::Full);
+    assert_eq!(full[0].manifest.kind, BackupKind::Full);
     let after = crate::destinations::list_backups(&dest.path);
     assert_eq!(after.len(), 2, "古い full は残し、差分は消す");
     assert!(after.iter().all(|b| b.seq == 1));
@@ -752,9 +756,9 @@ fn verify_monthly_restores_in_temp_and_reports() {
     let (dest, _) = add_dest(&env, &root, "usb");
     set_passphrase(&env, PASS).unwrap();
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, Kind::Full).unwrap();
+    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
     append_status(&env, 2);
-    let _f2 = Writer::new(&env).create(&dest, Kind::Diff).unwrap();
+    let _f2 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
     let now = time::OffsetDateTime::now_utc();
     let r = Scheduler::new(&env).verify_monthly(now);
     assert_eq!(r.len(), 1);

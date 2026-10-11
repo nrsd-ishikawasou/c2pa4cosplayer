@@ -2,16 +2,11 @@
 # SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
 #
 # SPDX-License-Identifier: Apache-2.0
-"""境界の一覧（dev/docs/jp/ブロック/app-client.md の「橋」の表）から、画面が呼べる命令の一覧を生成し、
-画面（ui/src/lib/api.ts の COMMANDS）と殻（dev/src/app-tauri/src/commands.rs の generate_handler!）と照らす（第1章 6.2、第11章 8.1。P-13）。
-
-  tools/bridges.py            dev/generated/commands.json を書く
-  tools/bridges.py --check    書かずに、生成物・画面・殻の3つが同じ集合かを見る（CI。違えば 1）
-
+"""境界の一覧の照合（第1章 6.2、第11章 8.1。P-13。全体実装設計書 第17稿 5.1）。
+dev/generated/commands.json は app-client の gen-bindings（specta）が Rust の命令の署名から書く（nrsd.generated.commands/2）。本道具は書かない。
+  tools/bridges.py --check    生成物・橋の表（dev/docs/jp/ブロック/app-client.md）・画面（ui/src/lib/api.ts の COMMANDS）・殻（generate_handler!）が同じ集合か、
+                             命令ごとの橋の番号と引数の名前が一致するか、screens.json が ui.md「画面の収め方」の画面と一致するかを見る（CI。違えば 1）
 表の読み方：1行 = |B-番号|`命令`、`命令(引数)`、`a_b`／`c`（a_c の略）、`templates_*`（接頭辞）|画面|由来|。
-B-294（知らせ）と B-295（起動時の値）は命令ではなく events / startup として別に持つ。
-型（引数・返り）は表に機械で書かれていないので生成しない（ui/src/lib/types.ts と app-client の Rust の型を手で保ち、
-命令名の集合と許可の一覧だけをここで照らす。P-13 段1設計）。
 """
 import argparse
 import json
@@ -22,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "dev/docs/jp/ブロック/app-client.md"
 OUT = ROOT / "dev/generated/commands.json"
+SCREENS = ROOT / "dev/generated/screens.json"
+UI_PAGE = ROOT / "dev/docs/jp/ブロック/ui.md"
 UI_API = ROOT / "ui/src/lib/api.ts"
 HANDLER = ROOT / "dev/src/app-tauri/src/commands.rs"
 
@@ -117,24 +114,93 @@ def resolve(gen, actual):
     return covered, missing_in_table, missing_in_code + [p + "*" for p in unused_prefixes]
 
 
+def shell_args():
+    """殻の包みの引数の名前（Tauri の State・AppHandle・Window は線上の引数でない）。"""
+    t = HANDLER.read_text(encoding="utf-8")
+    out = {}
+    for m in re.finditer(r"\nfn ([a-z0-9_]+)\((.*?)\)\s*(?:->\s*[^{]+)?\{", t, re.S):
+        args = []
+        for a in re.split(r",(?![^<(]*[>)])", m.group(2)):
+            a = a.strip()
+            if not a or ":" not in a:
+                continue
+            name, ty = a.split(":", 1)
+            if any(k in ty for k in ("State<", "AppHandle", "Window", "WebviewWindow")):
+                continue
+            args.append(name.strip())
+        out[m.group(1)] = args
+    return out
+
+
+def ui_screens():
+    """ui.md「画面の収め方」の表の画面（G-01〜G-25 の行。範囲は展開）。"""
+    t = UI_PAGE.read_text(encoding="utf-8")
+    t = t[t.index("## 画面の収め方") :]
+    t = t[: t.index("\n## ", 10)]
+    screens = set()
+    for line in t.splitlines():
+        m = re.match(r"^\|(G-\d{2})(?:〜(G-\d{2}))?\|", line)
+        if not m:
+            continue
+        a = int(m.group(1)[2:])
+        b = int(m.group(2)[2:]) if m.group(2) else a
+        for i in range(a, b + 1):
+            screens.add(f"G-{i:02d}")
+    return screens
+
+
 def check(gen=None):
-    gen = gen or parse_page()
+    page = parse_page()
     problems = []
+    if not OUT.exists():
+        return ["dev/generated/commands.json が無い（cargo run -p app-client --features bindings --bin gen-bindings）"]
+    cur = json.loads(OUT.read_text(encoding="utf-8"))
+    if cur.get("schema") != "nrsd.generated.commands/2":
+        problems.append(f"commands.json の schema が違う：{cur.get('schema')}")
     ui = ui_commands()
     rs = handler_commands()
     if ui != rs:
         problems.append(f"ui の COMMANDS と殻の generate_handler が違う：ui だけ {sorted(set(ui) - set(rs))}、殻だけ {sorted(set(rs) - set(ui))}")
-    _, not_in_table, not_in_code = resolve(gen, rs)
+    gen_names = sorted(c["name"] for c in cur["commands"])
+    if gen_names != rs:
+        problems.append(f"生成物と殻の命令が違う：生成物だけ {sorted(set(gen_names) - set(rs))}、殻だけ {sorted(set(rs) - set(gen_names))}")
+    _, not_in_table, not_in_code = resolve(page, gen_names)
     for n in not_in_table:
-        problems.append(f"殻にあるが橋の表に無い：{n}")
+        problems.append(f"生成物にあるが橋の表に無い：{n}")
     for n in not_in_code:
-        problems.append(f"橋の表にあるが殻に無い：{n}")
-    if OUT.exists():
-        cur = json.loads(OUT.read_text(encoding="utf-8"))
-        if cur != gen:
-            problems.append("dev/generated/commands.json が表と違う（tools/bridges.py で作り直す）")
+        problems.append(f"橋の表にあるが生成物に無い：{n}")
+    # 橋の番号（接頭辞の行は接頭辞で引く）
+    bridge_of = {}
+    for c in page["commands"]:
+        if "name" in c:
+            bridge_of[c["name"]] = c["bridge"]
+    for c in cur["commands"]:
+        b = bridge_of.get(c["name"])
+        if b is None:
+            for pc in page["commands"]:
+                if "prefix" in pc and c["name"].startswith(pc["prefix"]):
+                    b = pc["bridge"]
+        if b is not None and b != c["bridge"]:
+            problems.append(f"橋の番号が違う：{c['name']} 生成物 {c['bridge']} 表 {b}")
+    # 殻の包みの引数の名前
+    sa = shell_args()
+    for c in cur["commands"]:
+        want = [a["name"] for a in c["args"]]
+        got = sa.get(c["name"])
+        if got is not None and got != want:
+            problems.append(f"殻の包みの引数が違う：{c['name']} 殻 {got} 生成物 {want}")
+    # 画面
+    if SCREENS.exists():
+        sj = json.loads(SCREENS.read_text(encoding="utf-8"))
+        gs = {s["screen"] for s in sj["screens"]}
+        us = ui_screens()
+        if gs != us:
+            problems.append(f"screens.json と ui.md の画面が違う：生成物だけ {sorted(gs - us)}、ui.md だけ {sorted(us - gs)}")
     else:
-        problems.append("dev/generated/commands.json が無い")
+        problems.append("dev/generated/screens.json が無い")
+    for e in ("progress", "notice", "save_state", "update_ready", "startup_prompt", "dropped_files", "peer_event"):
+        if e not in cur.get("events", []):
+            problems.append(f"知らせの名前が生成物に無い：{e}")
     return problems
 
 

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use core_common::error::Event;
 
 use crate::aut;
-use crate::validator::Input;
+use crate::validator::IdentityInput;
 
 pub const SCHEMA: &str = "nrsd.identity_draft/1";
 
@@ -17,16 +17,17 @@ pub const SCHEMA: &str = "nrsd.identity_draft/1";
 struct File {
     schema: String,
     #[serde(flatten)]
-    input: Input,
+    input: IdentityInput,
 }
 
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Draft;
 
 impl Draft {
     fn path(data_dir: &Path) -> PathBuf {
         data_dir.join("identity").join("draft.json")
     }
-    pub fn draft_save(data_dir: &Path, input: &Input) -> Result<(), Event> {
+    pub fn draft_save(data_dir: &Path, input: &IdentityInput) -> Result<(), Event> {
         let p = Self::path(data_dir);
         std::fs::create_dir_all(p.parent().unwrap()).map_err(|_| aut(1))?;
         let f = File {
@@ -36,7 +37,7 @@ impl Draft {
         core_common::atomic::replace_file(&p, &serde_json::to_vec_pretty(&f).map_err(|_| aut(1))?)
             .map_err(|_| aut(1))
     }
-    pub fn draft_load(data_dir: &Path) -> Option<Input> {
+    pub fn draft_load(data_dir: &Path) -> Option<IdentityInput> {
         let s = std::fs::read_to_string(Self::path(data_dir)).ok()?;
         serde_json::from_str::<File>(&s).ok().map(|f| f.input)
     }

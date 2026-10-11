@@ -6,262 +6,23 @@
 //! 鍵保管は記憶、HTTP 無し、参照情報は同梱の包み（core-ref の `Writer` で作る）。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use core_identity::validator::{Input as IdInput, Role as IdRole};
-use core_ref::writer::{BundleSigner, SignerKey, Writer};
-use core_store::paths::Paths;
-use core_sync::codephrase::MemoryDirectory;
-use core_sync::lookup::MemoryLookup;
-use ed25519_dalek::{Signer as _, SigningKey};
 use serde_json::json;
 
 use crate::commands::{
-    self, backup, editor, export, grants, guidance, home, identity, notices, os, settings,
+    self, backup, editor, exporting, grants, guidance, home, notices, os, settings,
     startup as cmd_startup, works,
 };
-use crate::events::{Event as Ev, MemorySink, PeerEventKind};
+use crate::events::{Event as Ev, PeerEventKind};
 use crate::guard::Guard;
 use crate::minisign;
-use crate::osbridge::{OsBridgeOps, RecordingBridge, WATCH_FOLDER_KEY};
+use crate::osbridge::{OsBridgeOps, WATCH_FOLDER_KEY};
 use crate::startup::Startup;
 use crate::updater::{ApplyTrigger, CodeSignVerifier as _, Staged, Updater};
 use crate::wipe::Wipe;
-use crate::{App, AppConfig, AppState, KeystoreKind, WebviewInfo};
+use crate::AppState;
 
-// ---------------------------------------------------------------------------
-// 足場
-
-fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-app-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-
-fn assets() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
-}
-
-/// 参照情報の包みの署名（運営者のトークンの代わり）。
-struct SoftSigner(SigningKey);
-
-impl BundleSigner for SoftSigner {
-    fn public_key(&self) -> SignerKey {
-        SignerKey::Ed25519(self.0.verifying_key().to_bytes().to_vec())
-    }
-    fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, core_common::error::Event> {
-        Ok(self.0.sign(msg).to_bytes().to_vec())
-    }
-    fn attestation_pem(&self) -> Option<String> {
-        None
-    }
-}
-
-fn signing_key() -> SigningKey {
-    let mut seed = [0u8; 32];
-    getrandom::fill(&mut seed).unwrap();
-    SigningKey::from_bytes(&seed)
-}
-
-/// 同梱の包み（core-ref の試験と同じ中身。最低限の版は 0.1.0）。
-fn fixture_files() -> Vec<(String, Vec<u8>)> {
-    let platforms = json!({"schema":"nrsd.ref.platforms/1","rows":[{
-        "id":"x","name":{"ja":"X","zh":"X","en":"X"},"hosts":["x.com","twitter.com"],
-        "paths":[{"kind":"profile","glob":"/*"},{"kind":"post","glob":"/*/status/*"}],
-        "profile_limit":160,"c2pa_survives":false,
-        "windows":{"copyright":{"url":"https://help.x.com/en/forms","method":"form","jp_art22":true,"notes":null},"portrait":null},
-        "sources":["https://help.x.com"],"checked_at":"2026-10-03",
-        "tests":[{"url":"https://x.com/hanako","kind":"profile"},{"url":"https://x.com/hanako/status/1","kind":"post"}]}]});
-    let min = json!({"schema":"nrsd.ref.minimum_version/1","app":"0.1.0","reason":{"ja":"初版","zh":"初版","en":"first"},"date":"2026-10-03"});
-    let terms = json!({"schema":"nrsd.ref.terms/1","version":"1","effective_date":"2026-10-03"});
-    let notices = json!({"schema":"nrsd.ref.notices/1","rows":[{"id":"n1","date":"2026-10-03","kind":"info","title":{"ja":"題","zh":"题","en":"t"},"body":{"ja":"本文","zh":"正文","en":"body"},"expires":null}]});
-    let tsa = json!({"schema":"nrsd.ref.tsa/1","rows":[{"id":"freetsa","name":"FreeTSA","url":"https://freetsa.org/tsr","roots":["-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"],"kind":"free","auth":"none","order":2},{"id":"digicert","name":"DigiCert","url":"http://timestamp.digicert.com","roots":[],"kind":"paid","auth":"basic","order":1}]});
-    let relays = json!({"schema":"nrsd.ref.relays/1","rows":[{"url":"https://relay.example/","region":"ap","operator":"n0"}]});
-    let deadlines = json!({"schema":"nrsd.ref.deadlines/1","rows":[{"id":"jp7","country":"JP","venue_kind":"large_platform","trigger":"filed","days":7,"unit":"calendar","basis":"情報流通プラットフォーム対処法 第25条","text":{"ja":"7日","zh":"7天","en":"7 days"}}]});
-    let laws = json!({"schema":"nrsd.ref.laws/1","rows":[{"country":"JP","area":"copyright","L":"L-32","summary":{"ja":"要旨","zh":"要旨","en":"summary"},"note":null,"url":"https://www.npa.go.jp/bureau/cyber/soudan.html","official":true,"checked_at":"2026-10-03"}]});
-    let holidays = json!({"schema":"nrsd.ref.holidays/1","countries":{"JP":["2026-01-01","2026-01-12"],"US":["2026-01-01"]}});
-    let clearurls = json!({"schema":"nrsd.ref.clearurls/1","providers":{"global":{"urlPattern":".*","rules":["utm_source","utm_medium","fbclid"],"rawRules":[],"exceptions":[]}}});
-    let vex = json!({"document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX","publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},"tracking":{"id":"NRSD-VEX-2026-0001","status":"final","version":"1","current_release_date":"2026-10-03T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z"}},"vulnerabilities":[]});
-    let rdap = json!({"version":"1.0","publication":"2026-09-30T23:00:03Z","description":"RDAP bootstrap file for Domain Name System registrations","services":[[["jp"],["https://rdap.jprs.jp/"]],[["com"],["https://rdap.verisign.com/com/v1/"]]]});
-    let tmpl = "---\nkind: dmca\nstanding: author\nversion: 1\nreviewed_by: \nreviewed_at: \n---\nI am the copyright owner of {work description}.\n";
-    let common = "---\nversion: 1\nreviewed_by: \nreviewed_at: \n---\nこの画像の権利者は {handle}（{account}）です。\n";
-    let terms_md = "---\nversion: 1\nsummary: 要点\n---\n# 利用規約（下書き）\n";
-    let mut v: Vec<(String, Vec<u8>)> = vec![
-        (
-            "platforms.json".into(),
-            serde_json::to_vec_pretty(&platforms).unwrap(),
-        ),
-        (
-            "minimum-version.json".into(),
-            serde_json::to_vec_pretty(&min).unwrap(),
-        ),
-        (
-            "terms.json".into(),
-            serde_json::to_vec_pretty(&terms).unwrap(),
-        ),
-        (
-            "notices.json".into(),
-            serde_json::to_vec_pretty(&notices).unwrap(),
-        ),
-        ("tsa.json".into(), serde_json::to_vec_pretty(&tsa).unwrap()),
-        (
-            "relays.json".into(),
-            serde_json::to_vec_pretty(&relays).unwrap(),
-        ),
-        (
-            "deadlines.json".into(),
-            serde_json::to_vec_pretty(&deadlines).unwrap(),
-        ),
-        (
-            "laws.json".into(),
-            serde_json::to_vec_pretty(&laws).unwrap(),
-        ),
-        (
-            "holidays.json".into(),
-            serde_json::to_vec_pretty(&holidays).unwrap(),
-        ),
-        (
-            "clearurls.json".into(),
-            serde_json::to_vec_pretty(&clearurls).unwrap(),
-        ),
-        ("vex.json".into(), serde_json::to_vec_pretty(&vex).unwrap()),
-        (
-            "rdap-bootstrap/dns.json".into(),
-            serde_json::to_vec_pretty(&rdap).unwrap(),
-        ),
-        ("templates/dmca.en.md".into(), tmpl.as_bytes().to_vec()),
-        ("texts/common.ja.md".into(), common.as_bytes().to_vec()),
-        ("terms/ja.md".into(), terms_md.as_bytes().to_vec()),
-    ];
-    v.sort();
-    v
-}
-
-fn bundled_dir(root: &Path) -> PathBuf {
-    let dir = root.join("bundled");
-    Writer::write_bundle(
-        &dir,
-        &fixture_files(),
-        &[],
-        1,
-        "2026-10-03T00:00:00Z",
-        365,
-        Vec::new(),
-        Arc::new(SoftSigner(signing_key())),
-        1,
-    )
-    .unwrap();
-    dir
-}
-
-struct Fx {
-    root: PathBuf,
-    app: Arc<App>,
-    sink: Arc<MemorySink>,
-    os: Arc<RecordingBridge>,
-    update_key: SigningKey,
-}
-
-const KEY_ID: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
-
-fn build(app_version: &str, with_models: bool) -> Fx {
-    build_opts(app_version, with_models, true)
-}
-
-fn build_opts(app_version: &str, with_models: bool, self_update: bool) -> Fx {
-    let root = tempdir();
-    let sink = Arc::new(MemorySink::default());
-    let os = Arc::new(RecordingBridge::default());
-    let key = signing_key();
-    let pubkey = minisign::public_key_of(&key, KEY_ID).to_tauri_string();
-    let cfg = AppConfig {
-        paths: Paths::new(&root.join("data"), &root.join("cache"), &root.join("log")),
-        assets_dir: assets(),
-        app_version: app_version.into(),
-        platform: "linux-x86_64".into(),
-        keystore: KeystoreKind::Memory,
-        online: false,
-        with_models,
-        sources: vec![],
-        bundled_reference: Some(bundled_dir(&root)),
-        trusted_root: vec![],
-        update_pubkey: pubkey,
-        device_name: "試験の端末".into(),
-        events: sink.clone(),
-        os: os.clone(),
-        lookup: Arc::new(MemoryLookup::new()),
-        directory: Arc::new(MemoryDirectory::new()),
-        sync_in_memory: true,
-        self_update,
-    };
-    let app = App::build(cfg).unwrap();
-    cmd_startup::set_webview_info(
-        &app,
-        WebviewInfo {
-            user_agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36".into(),
-            accept_language: "ja,en;q=0.8".into(),
-            lang: "ja".into(),
-        },
-    );
-    Fx {
-        root,
-        app,
-        sink,
-        os,
-        update_key: key,
-    }
-}
-
-fn fx() -> Fx {
-    build("0.1.0", false)
-}
-
-fn create_identity(fx: &Fx) {
-    identity::create_identity(
-        &fx.app,
-        &IdInput {
-            handle: "あや".into(),
-            role: Some(IdRole::Cosplayer),
-            accounts: vec!["https://x.com/aya".into()],
-        },
-    )
-    .unwrap();
-}
-
-fn photo_jpeg(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
-    use core_image::encode::{EncodeSettings, Encoder};
-    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let base = if x < w / 2 { 40 } else { 220 };
-            let n = ((x * 7 + y * 13) % 17) as u8;
-            rgb.extend_from_slice(&[base + n, base.saturating_sub(n), base]);
-        }
-    }
-    let img = core_image::image::Image::new_rgb8(w, h, rgb);
-    let bytes = Encoder::encode(
-        &img,
-        core_image::Format::Jpeg,
-        &EncodeSettings::for_social(),
-        None,
-    )
-    .unwrap();
-    std::fs::create_dir_all(dir).unwrap();
-    let p = dir.join(name);
-    std::fs::write(&p, bytes).unwrap();
-    p
-}
-
-fn cleanup(fx: Fx) {
-    if let Some(n) = fx.app.sync_node() {
-        n.shutdown();
-    }
-    let _ = std::fs::remove_dir_all(&fx.root);
-}
+use crate::testing::*;
 
 // ---------------------------------------------------------------------------
 
@@ -797,9 +558,13 @@ fn settings_tsa_account_devices_and_link_qr() {
         .iter()
         .any(|s| s.key == "device.sync.use_relay" && s.is_default));
     assert_eq!(
-        settings::set_setting(&f.app, "device.update.staged", json!(1))
-            .unwrap_err()
-            .number_text(),
+        settings::set_setting(
+            &f.app,
+            "device.update.staged",
+            settings::JsonValue(json!(1))
+        )
+        .unwrap_err()
+        .number_text(),
         "INP-001"
     );
     // 端末のリンクの QR と合い言葉（端末どうしの接続は起動済み）
@@ -870,7 +635,7 @@ fn editor_template_edit_undo_redo_and_fonts() {
     assert!(editor::undo(&f.app, &target).unwrap().is_some());
     assert!(editor::redo(&f.app, &target).unwrap().is_some());
     let first = editor::history(&f.app, &target)[0].0.seq;
-    assert!(editor::goto(&f.app, &target, first).unwrap());
+    assert!(editor::goto(&f.app, &target, core_common::num::U64(first)).unwrap());
     let saved = editor::save_template(&f.app, &t.id).unwrap();
     assert!(saved.version >= t.version);
     let dup = editor::templates_duplicate(&f.app, &t.id).unwrap();
@@ -903,17 +668,17 @@ fn export_session_flow_with_models() {
     let photos_dir = f.root.join("photos");
     let p1 = photo_jpeg(&photos_dir, "a.jpg", 640, 480);
     let p2 = photo_jpeg(&photos_dir, "b.jpg", 480, 640);
-    let probes = export::probe_photos(&f.app, &[p1.clone(), p2.clone(), p1.clone()]);
+    let probes = exporting::probe_photos(&f.app, &[p1.clone(), p2.clone(), p1.clone()]);
     assert_eq!(probes.len(), 2, "同じ写真は1度だけ");
     assert!(probes.iter().all(|p| p.ok && !p.blocked));
     let t = editor::templates_create(&f.app).unwrap();
-    let s = export::create_session(
+    let s = exporting::create_session(
         &f.app,
-        &export::CreateSessionInput {
+        &exporting::CreateSessionInput {
             name: "撮影".into(),
             photos: vec![p1.clone(), p2.clone()],
             template_id: t.id,
-            purpose: export::Purpose::Sns,
+            purpose: exporting::Purpose::Sns,
             shoot: Some("夏".into()),
             id_in_filename: true,
             presets: vec![],
@@ -925,8 +690,8 @@ fn export_session_flow_with_models() {
     .unwrap();
     assert_eq!(s.photo_count, 2);
     assert_eq!(s.presets, vec![core_work::presets::PresetId::X]);
-    assert_eq!(export::session_grid(&f.app, &s.id).photos.len(), 2);
-    export::auto_place_all(&f.app, &s.id).unwrap();
+    assert_eq!(exporting::session_grid(&f.app, &s.id).photos.len(), 2);
+    exporting::auto_place_all(&f.app, &s.id).unwrap();
     assert!(f
         .sink
         .take()
@@ -934,20 +699,28 @@ fn export_session_flow_with_models() {
         .any(|e| matches!(e, Ev::SaveState { ok: true, .. })));
     let out = f.root.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    let pre = export::precheck(&f.app, &s.id, Some(&out)).unwrap();
+    let pre = exporting::precheck(&f.app, &s.id, Some(&out)).unwrap();
     assert!(pre.can_start, "{:?}", pre.issues);
-    export::start_export(&f.app, &s.id, &out).unwrap();
-    // 裏のスレッドが終わるまで（progress の done == total）
-    let mut done = false;
+    exporting::start_export(&f.app, &s.id, &out).unwrap();
+    // 裏のスレッドが終わるまで（動作中の印が消え、進みの知らせが来ている）
+    let mut saw = false;
+    let mut finished = false;
     for _ in 0..600 {
-        if f.sink.take().iter().any(|e| matches!(e, Ev::Progress { op, done, total, .. } if op == "export" && done == total && *total > 0)) {
-            done = true;
+        if f.sink
+            .take()
+            .iter()
+            .any(|e| matches!(e, Ev::Progress { op, .. } if op == "export"))
+        {
+            saw = true;
+        }
+        if !exporting::export_result(&f.app, &s.id).unwrap().running {
+            finished = true;
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    assert!(done, "書き出しが終わる");
-    let r = export::export_result(&f.app, &s.id).unwrap();
+    assert!(finished && saw, "書き出しが終わる");
+    let r = exporting::export_result(&f.app, &s.id).unwrap();
     assert!(r.failures.is_empty(), "{:?}", r.failures);
     assert_eq!(r.exported.len(), 2);
     assert_eq!(
@@ -1022,5 +795,21 @@ fn self_update_off_skips_the_update_check() {
     let on = build("0.0.9", false);
     assert!(on.app.self_update);
     cleanup(on);
+    cleanup(f);
+}
+
+/// INP-022・第1章 10.5：書き出しは同じ種類で1つ。動作中の印が立っていればもう1つは断る。
+#[test]
+fn start_export_refuses_second_run_of_same_kind() {
+    let f = fx();
+    create_identity(&f);
+    f.app
+        .export_running
+        .store(true, std::sync::atomic::Ordering::Release);
+    let out = f.root.join("out");
+    let e = exporting::start_export(&f.app, &uuid::Uuid::now_v7(), &out)
+        .err()
+        .unwrap();
+    assert_eq!(e.number_text(), "INP-022");
     cleanup(f);
 }

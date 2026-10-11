@@ -1,0 +1,50 @@
+[
+  {
+    "id": "fixed",
+    "kind": "info",
+    "key": "notice.reference",
+    "date": "2026-01-01T00:00:00Z",
+    "number": null,
+    "detail": {
+      "title": {
+        "ja": "題",
+        "zh": "题",
+        "en": "t"
+      },
+      "body": {
+        "ja": "本文",
+        "zh": "正文",
+        "en": "body"
+      }
+    },
+    "read": false
+  },
+  {
+    "id": "fixed",
+    "kind": "vex",
+    "key": "notice.vex",
+    "date": null,
+    "number": null,
+    "detail": {
+      "document": {
+        "category": "csaf_vex",
+        "csaf_version": "2.0",
+        "title": "c2pa4cosplayer VEX",
+        "publisher": {
+          "category": "vendor",
+          "name": "NRSD",
+          "namespace": "https://c2pa4cosplayer.nrsd.jp"
+        },
+        "tracking": {
+          "id": "fixed",
+          "status": "final",
+          "version": "1",
+          "current_release_date": "2026-10-03T00:00:00Z",
+          "initial_release_date": "2026-10-03T00:00:00Z"
+        }
+      },
+      "vulnerabilities": []
+    },
+    "read": false
+  }
+]

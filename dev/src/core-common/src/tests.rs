@@ -344,6 +344,18 @@ pub mod qr {
 }
 
 pub mod clock {
+    /// 第17稿 2.5（2026-10-11）：全 crate の `now()` が読む時計はプロセスで1つで、試験の進みに従う。
+    #[test]
+    fn now_follows_test_advance() {
+        let before = crate::clock::now();
+        crate::clock::advance_for_test(time::Duration::hours(25));
+        let after = crate::clock::now();
+        assert!(after - before >= time::Duration::hours(25));
+        assert!(after - before < time::Duration::hours(26));
+        // 元に戻す（同じ実行物の他の試験のため）
+        crate::clock::advance_for_test(time::Duration::hours(-25));
+    }
+
     use crate::clock::{Clock, Jump};
     use time::{Duration, OffsetDateTime};
 

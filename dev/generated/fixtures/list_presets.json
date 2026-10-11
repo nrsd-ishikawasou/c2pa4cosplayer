@@ -1,0 +1,49 @@
+[
+  {
+    "id": "fixed",
+    "long_edge": 2048,
+    "format": "jpeg",
+    "max_bytes": 5242880,
+    "quality_floor": 80
+  },
+  {
+    "id": "fixed",
+    "width": 1080,
+    "format": "jpeg",
+    "aspect_range": [
+      0.75,
+      1.909999966621399
+    ],
+    "quality_floor": 80
+  },
+  {
+    "id": "fixed",
+    "long_edge": 2048,
+    "format": "jpeg",
+    "max_bytes": 20971519,
+    "quality_floor": 80
+  },
+  {
+    "id": "fixed",
+    "width": 1080,
+    "format": "jpeg",
+    "quality_floor": 80
+  },
+  {
+    "id": "fixed",
+    "long_edge": 2048,
+    "format": "jpeg",
+    "max_bytes": 33554432,
+    "quality_floor": 80
+  },
+  {
+    "id": "fixed",
+    "long_edge": 1920,
+    "format": "jpeg",
+    "quality_floor": 80
+  },
+  {
+    "id": "fixed",
+    "quality_floor": 80
+  }
+]

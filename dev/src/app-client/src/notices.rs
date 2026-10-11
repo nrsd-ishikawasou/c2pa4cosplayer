@@ -19,6 +19,7 @@ use crate::updater::Updater;
 use crate::{keys, App};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct NoticeItem {
     pub id: String,
     pub kind: String,
@@ -26,6 +27,7 @@ pub struct NoticeItem {
     pub key: String,
     pub date: Option<String>,
     pub number: Option<String>,
+    #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Unknown))]
     pub detail: serde_json::Value,
     pub read: bool,
 }

@@ -4,6 +4,7 @@
 
 //! B-140：テンプレートの管理・版・受け渡し（第4章 8、15.1。段1設計 5〜7・17）。
 
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -22,7 +23,8 @@ use crate::limits;
 use crate::model::*;
 use crate::{inp, now, rfc3339, sto};
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum ImportTplResult {
     Imported(Template),
     /// 同じ id で版が同じか古い。

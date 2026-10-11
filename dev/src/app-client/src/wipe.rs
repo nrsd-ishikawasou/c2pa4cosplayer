@@ -17,7 +17,8 @@ use crate::{inp, App, APP_IDENTIFIER};
 
 /// 消す前に示す物（第9章 2.3 の2）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RetentionNotice {
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct WipeNotice {
     pub last_backup_at: Option<String>,
     /// 最後の控えの後に記録が増えた、または控えが無い（先に「控えを作る」）。
     pub backup_recommended: bool,
@@ -28,6 +29,7 @@ pub struct RetentionNotice {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct WipeReport {
     pub announced_to: Vec<String>,
     pub keys_wiped: bool,
@@ -47,7 +49,7 @@ pub fn confirm_word(lang: Lang) -> &'static str {
 pub struct Wipe;
 
 impl Wipe {
-    pub fn retention_notice(app: &Arc<App>) -> RetentionNotice {
+    pub fn retention_notice(app: &Arc<App>) -> WipeNotice {
         let last = app
             .settings
             .get(core_backup::keys::LAST_BACKUP_AT)
@@ -77,7 +79,7 @@ impl Wipe {
             keys.push("case.retention.us".to_string());
             keys.push("case.retention.export".to_string());
         }
-        RetentionNotice {
+        WipeNotice {
             last_backup_at: last,
             backup_recommended: changed_since,
             retention_keys: keys,

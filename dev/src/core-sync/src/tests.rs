@@ -15,7 +15,7 @@ use core_common::url::{AppUrl, HostPattern, PathKind, PathPattern, PlatformId, P
 use core_identity::grants::{Counterparty, Grants, ImportResult, Scope};
 use core_identity::identity::IdentityStore;
 use core_identity::keystore::Keystore;
-use core_identity::validator::{Input as IdInput, Role as IdRole, Validator};
+use core_identity::validator::{IdentityInput as IdInput, Role as IdRole, Validator};
 use core_store::chain::{Chain, ClockSource};
 use core_store::paths::Paths;
 use core_store::schema::Schema;

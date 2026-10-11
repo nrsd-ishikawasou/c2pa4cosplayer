@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use time::{Date, Duration, Weekday};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
     Filed,
@@ -47,6 +48,7 @@ pub struct DeadlineEvent {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DeadlineDue {
     pub id: String,
     pub due: Date,

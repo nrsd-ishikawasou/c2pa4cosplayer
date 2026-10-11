@@ -62,6 +62,8 @@ classDiagram
   class Clock {
     +init(state_dir)  %% clock.json与seq的存放处。由app-client传入
     +now_utc() Rfc3339
+    +now() Rfc3339  %% 墙上时钟＋测试的推进。全部crate的now()读取它（第17稿 2.5）
+    +advance_for_test(by)  %% 仅测试。推进24小时的判定与期限的通知
     +now_estimated() Estimated  %% 按偏差校正。带标记
     +stamp() ClockStamp  %% 放入记录的行的值（core-store的Row、第6章 2.4的clock）
     +set_skew(sample: Duration)  %% TSA的genTime − 请求的时刻。最近10次，state/clock.json

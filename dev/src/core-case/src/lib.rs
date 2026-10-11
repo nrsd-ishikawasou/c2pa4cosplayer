@@ -17,6 +17,8 @@ pub mod wacz;
 pub mod warc;
 pub mod whois;
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 
@@ -60,7 +62,7 @@ pub const COMPAT_YAML: &str = include_str!("../../../compat.yaml");
 pub const WARC_TOOL: &str = "warc/0.4.0";
 
 pub(crate) fn now() -> time::OffsetDateTime {
-    time::OffsetDateTime::now_utc()
+    core_common::clock::now()
 }
 pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
     t.replace_nanosecond(0)

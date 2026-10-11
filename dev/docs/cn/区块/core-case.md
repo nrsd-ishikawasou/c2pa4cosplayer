@@ -43,7 +43,7 @@ classDiagram
     +Option~DateSource~ date_source  %% Exif | FileMtime | None。与登记的日期时间相差24小时以上则要求确认（2.2.2）
     +bool truncated  %% 在50MB处截断（3.3）
   }
-  class Input {
+  class CaseInput {
     +String url
     +Option~ImageInput~ image  %% File(path) | Url（获取在第6段）
     +Option~Path~ screenshot
@@ -89,7 +89,7 @@ classDiagram
     +ChainLink chain
   }
   class Registrar {
-    +register(input: Input, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 第6段（intake → capture → match → record → timestamp）。按段在state/做标记。证据的合计在获取前（估算）与获取后（实测）确认，超过上限则CAS-002
+    +register(input: CaseInput, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 第6段（intake → capture → match → record → timestamp）。按段在state/做标记。证据的合计在获取前（估算）与获取后（实测）确认，超过上限则CAS-002
     +CaseEnv env  %% paths、chain、identity、keystore、http、dns、watermark、timestamps、app_version、WebView的请求头、lang、known_roots、evidence_limit
     +CaseRefs refs  %% platforms（规则与c2pa_survives）、clearurls、rdap（ipv4・ipv6・dns）、tsa_free・tsa_paid（TsaCredential。不知道core-ref的类型）
     +normalize_and_hint(url, refs) Hint
@@ -152,8 +152,8 @@ classDiagram
   Cases --> Case
   Case --> Evidence
   Case --> Collection
-  Registrar ..> Input
-  Input --> UserNotes
+  Registrar ..> CaseInput
+  CaseInput --> UserNotes
   Capture --> FetchOutcome
 ```
 

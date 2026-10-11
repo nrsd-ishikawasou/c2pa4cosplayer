@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use core_common::error::Event;
 use core_common::ids::DeviceId;
@@ -20,24 +19,40 @@ use serde_json::Value;
 use crate::guard::Guard;
 use crate::kit::{KitReport, PortableKit};
 use crate::updater::{Staged, Updater};
-use crate::wipe::{RetentionNotice, Wipe, WipeReport};
+use crate::wipe::{Wipe, WipeNotice, WipeReport};
 use crate::{inp, keys, App, AppState};
 
+/// 設定の値（`serde_json::Value` の包み。TypeScript では `unknown`。段1設計 18）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct JsonValue(pub Value);
+
+#[cfg(feature = "bindings")]
+impl specta::Type for JsonValue {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+        <core_common::specta::Unknown as specta::Type>::definition(types)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct SettingView {
     pub key: String,
+    #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Unknown))]
     pub value: Value,
     pub is_default: bool,
     pub device_scoped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct QrView {
     pub url: String,
     pub svg: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct TsaAccount {
     pub id: String,
     pub name: String,
@@ -45,6 +60,7 @@ pub struct TsaAccount {
 }
 
 /// 第10章 10 の全項目（既定を含む）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn get_settings(app: &App) -> Vec<SettingView> {
     let set = app.settings.all();
     let mut keys: Vec<String> = set.keys().cloned().collect();
@@ -73,13 +89,16 @@ pub fn get_settings(app: &App) -> Vec<SettingView> {
         .collect()
 }
 
-pub fn set_setting(app: &App, key: &str, value: Value) -> Result<(), Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn set_setting(app: &App, key: &str, value: JsonValue) -> Result<(), Event> {
+    let value = value.0;
     if key.is_empty() || key.starts_with("device.update.staged") {
         return Err(inp(1));
     }
     app.settings.set(key, value)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_log_dir(app: &App) -> Result<(), Event> {
     let p = app.paths.log_dir().to_string_lossy().to_string();
     app.os.open_url(&format!("file://{p}"))
@@ -94,6 +113,7 @@ fn qr_view(url: &AppUrl) -> Result<QrView, Event> {
 }
 
 /// 新しい端末に出す QR（第8章 5.4）。合い言葉も返す（QR を見せ合えない時）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn device_link_qr(app: &App) -> Result<(QrView, String), Event> {
     let node = app
         .sync_node()
@@ -105,6 +125,7 @@ pub fn device_link_qr(app: &App) -> Result<(QrView, String), Event> {
 }
 
 /// 既存の端末が読む（QR の URL か合い言葉）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn link_device(app: &App, source: &str) -> Result<Device, Event> {
     let node = app
         .sync_node()
@@ -117,12 +138,14 @@ pub fn link_device(app: &App, source: &str) -> Result<Device, Event> {
     Link::new(&node).link_from(src)
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn devices(app: &App) -> Vec<Device> {
     app.sync_node()
         .map(|n| Link::new(&n).devices())
         .unwrap_or_default()
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn remove_device(app: &App, id: &str) -> Result<bool, Event> {
     let node = app
         .sync_node()
@@ -130,18 +153,21 @@ pub fn remove_device(app: &App, id: &str) -> Result<bool, Event> {
     Link::new(&node).remove_device(DeviceId::parse(id)?)
 }
 
-pub fn portable_kit(app: &Arc<App>, dest: &Path) -> Result<KitReport, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn portable_kit(app: &App, dest: &Path) -> Result<KitReport, Event> {
     Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
-    PortableKit::portable_kit(app, dest)
+    PortableKit::portable_kit(&app.arc(), dest)
 }
 
-pub fn import_update_file(app: &Arc<App>, path: &Path) -> Result<Staged, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn import_update_file(app: &App, path: &Path) -> Result<Staged, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
-    Updater::new(app).import_update_file(path)
+    Updater::new(&app.arc()).import_update_file(path)
 }
 
 /// 参照情報の包みをファイルから（TUF の検証は core-ref。timestamp 切れは印だけ）。
-pub fn import_reference_file(app: &Arc<App>, path: &Path) -> Result<u32, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn import_reference_file(app: &App, path: &Path) -> Result<u32, Event> {
     Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
     let bytes = std::fs::read(path).map_err(|_| crate::sto(6))?;
     match app.fetcher.read().unwrap().import_bundle(&bytes) {
@@ -160,6 +186,7 @@ pub fn tsa_accounts(app: &App) -> Vec<TsaAccount> {
 }
 
 /// 有料の TSA（第3章 4.3）：資格情報は鍵保管、`settings.json` には番号と名前だけ。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_tsa_account(
     app: &App,
     id: &str,
@@ -186,6 +213,7 @@ pub fn set_tsa_account(
     )
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn remove_tsa_account(app: &App, id: &str) -> Result<(), Event> {
     let _ = app.keystore.delete_secret(&format!("tsa-{id}"));
     let mut list = tsa_accounts(app);
@@ -196,17 +224,20 @@ pub fn remove_tsa_account(app: &App, id: &str) -> Result<(), Event> {
     )
 }
 
-pub fn retention_notice(app: &Arc<App>) -> RetentionNotice {
-    Wipe::retention_notice(app)
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn retention_notice(app: &App) -> WipeNotice {
+    Wipe::retention_notice(&app.arc())
 }
 
 /// 第9章 2.3。終わったら呼ぶ側が終了する。
-pub fn wipe_device(app: &Arc<App>, confirm_word: &str) -> Result<WipeReport, Event> {
-    Wipe::wipe_device(app, confirm_word)
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn wipe_device(app: &App, confirm_word: &str) -> Result<WipeReport, Event> {
+    Wipe::wipe_device(&app.arc(), confirm_word)
 }
 
 /// 同意の変更（第12章 DD-12-3）。
-pub fn consent(app: &Arc<App>, accept: bool) -> Result<AppState, Event> {
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn consent(app: &App, accept: bool) -> Result<AppState, Event> {
     let version = app
         .consent
         .terms_current(&app.ref_store)

@@ -1,0 +1,15 @@
+{
+  "photo_preview": "/tmp/c2pa4cosplayer-app-3467371-1791735130360383260/cache/previews/322650a8cd02e425954c3e0f8a063df6a207f9bd35ce5b732737b92b6520e11b-2560-srgb.jpg",
+  "region": null,
+  "blocks": [
+    {
+      "id": "fixed",
+      "path": "/fixed/path",
+      "x": 580,
+      "y": 436,
+      "w": 48,
+      "h": 32
+    }
+  ],
+  "issues": []
+}

@@ -4,8 +4,6 @@
 
 //! B-291：G-21〜G-23（第10章 3.7・6.3・9、第12章 6）。
 
-use std::sync::Arc;
-
 use core_common::crash::CrashReport;
 use core_common::error::Event;
 use serde::{Deserialize, Serialize};
@@ -18,6 +16,7 @@ use crate::App;
 pub const FEEDBACK_TO: &str = "c2pa4cosplayer@nrsd.jp";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct Feedback {
     pub to: String,
     pub subject: String,
@@ -29,6 +28,7 @@ pub struct Feedback {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct CrashReportView {
     pub id: String,
     pub dir: String,
@@ -39,6 +39,7 @@ pub struct CrashReportView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct About {
     pub app_version: String,
     pub identifier: String,
@@ -49,20 +50,24 @@ pub struct About {
     pub keys: Vec<String>,
 }
 
-pub fn notices(app: &Arc<App>) -> Vec<NoticeItem> {
-    Notices::all(app)
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn notices(app: &App) -> Vec<NoticeItem> {
+    Notices::all(&app.arc())
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn mark_read(app: &App, id: &str) -> Result<(), Event> {
     Notices::mark_read(app, id)
 }
 
 /// 画面ごとのヘルプの鍵（文言ファイルの `help.<画面>.*`。第10章 6.3）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn help(screen: &str) -> String {
     format!("help.{}", screen.to_ascii_lowercase().replace('-', "_"))
 }
 
 /// 指摘の文面（第10章 9）：種類、本文、添える情報（版・OS・直近のエラーの番号。写真・記録は添えない）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn compose_feedback(app: &App, kind: &str, body: &str, attach_info: bool) -> Feedback {
     let subject = format!("[c2pa4cosplayer] {kind}");
     let mut text = body.to_string();
@@ -88,6 +93,7 @@ pub fn compose_feedback(app: &App, kind: &str, body: &str, attach_info: bool) ->
     }
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_mailto(app: &App, to: &str, subject: &str, body: &str) -> Result<(), Event> {
     if OsBridgeOps::mailto_url(to, subject, body).is_none() {
         return Err(crate::inp(1));
@@ -96,6 +102,7 @@ pub fn open_mailto(app: &App, to: &str, subject: &str, body: &str) -> Result<(),
 }
 
 /// 落ちた時の報告（第1章 10.3）：次の起動で尋ねる。自動では送らない。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn crash_reports() -> Vec<CrashReportView> {
     let Some(cr) = CrashReport::try_global() else {
         return Vec::new();
@@ -114,6 +121,7 @@ pub fn crash_reports() -> Vec<CrashReportView> {
 }
 
 /// 「送る（電子メールに添える）」は文面を作って `keep`、「送らない」は `discard`。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn send_crash_report(app: &App, id: &str, send: bool) -> Result<Option<Feedback>, Event> {
     let cr = CrashReport::try_global().ok_or_else(|| crate::inp(1))?;
     let uuid = uuid::Uuid::parse_str(id).map_err(|_| crate::inp(1))?;
@@ -126,6 +134,7 @@ pub fn send_crash_report(app: &App, id: &str, send: bool) -> Result<Option<Feedb
     Ok(Some(compose_feedback(app, "crash", &body, true)))
 }
 
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn about(app: &App) -> About {
     let id = app.identity.current();
     About {
@@ -144,12 +153,14 @@ pub fn about(app: &App) -> About {
 pub const NOTICE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../NOTICE"));
 
 /// NOTICE と、ライセンスの一覧（同梱の `assets/licenses.txt`。無ければ NOTICE だけ）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn licenses(app: &App) -> String {
     let list = std::fs::read_to_string(app.assets_dir.join("licenses.txt")).unwrap_or_default();
     format!("{NOTICE}\n{list}")
 }
 
 /// 規約とポリシーの全文（民法第548条の3。第12章 6）。
+#[cfg_attr(feature = "bindings", specta::specta)]
 pub fn terms_full(app: &App) -> Option<String> {
     app.ref_store
         .current()

@@ -101,7 +101,7 @@ classDiagram
     +[ExportPreset] export_presets
     +bool id_in_filename
     +Option~PermittedScope~ rights
-    +Option~Party~ coholder
+    +Option~WorkParty~ coholder
     +Option~Uuid~ grant
     +RefPin reference  %% 版本与文字文件的（path、SHA-256）
     +InsertContext inserts
@@ -130,9 +130,9 @@ classDiagram
     +String handle
     +Role role  %% cosplayer | photographer | authorized（本区块的枚举）
     +[String] accounts
-    +Option~Party~ grantor
+    +Option~WorkParty~ grantor
     +Option~Uuid~ grant_id
-    +Option~Party~ coholder
+    +Option~WorkParty~ coholder
     +Option~Role~ coholder_role
     +Option~String~ shoot
     +String export_date  %% YYYY-MM-DD
@@ -167,9 +167,9 @@ classDiagram
     +new(limit) History  %% 设置edit.undo_steps（50〜1,000）
     +open(target: HistoryTarget, log: Path)  %% 读history.log。超过上限2倍则重写
     +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% 差分作为1步。撤销之后的步被丢弃
-    +undo(target, doc: Json) Option~Step~
-    +redo(target, doc: Json) Option~Step~
-    +list(target) [(Step, bool)]  %% 从新到旧，说明的文字，是否生效
+    +undo(target, doc: Json) Option~HistoryStep~
+    +redo(target, doc: Json) Option~HistoryStep~
+    +list(target) [(HistoryStep, bool)]  %% 从新到旧，说明的文字，是否生效
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
     %% coalesce：第4章 10.2。同一coalesce_key（move:<区块>、text:<图层>等）在1秒内连续则并入前一步。批量为1步

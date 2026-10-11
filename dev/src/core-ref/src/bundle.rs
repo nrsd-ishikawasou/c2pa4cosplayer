@@ -30,6 +30,7 @@ pub const REFERENCE_EXPIRY_DAYS: i64 = 120;
 pub const STALE_GRACE_DAYS: i64 = 30;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Text3 {
     pub ja: String,
     pub zh: String,
@@ -205,6 +206,7 @@ pub struct Deadline {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Law {
     pub country: String,
     pub area: String,

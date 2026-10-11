@@ -10,7 +10,6 @@ use std::sync::Mutex;
 use core_common::error::{Category, Event};
 use core_common::ids::DeviceId;
 use serde_json::Value;
-use time::OffsetDateTime;
 
 use crate::paths::Paths;
 use crate::Rfc3339;
@@ -82,7 +81,7 @@ impl Settings {
             key.to_string(),
             SettingEntry {
                 value,
-                updated_at: OffsetDateTime::now_utc(),
+                updated_at: core_common::clock::now(),
                 device: self.device,
             },
         );

@@ -16,6 +16,7 @@ use crate::recovery::RecoveryKey;
 use crate::{keys, now, rfc3339, BackupEnv, EXT};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DestKind {
     Removable {
@@ -31,6 +32,7 @@ pub enum DestKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Dest {
     pub id: String,
     #[serde(flatten)]
@@ -65,10 +67,12 @@ pub fn reachable(path: &Path) -> bool {
 
 /// 置き場にある控え（名前の形 `backup-<YYYYMMDD-HHMMSS>-<seq>.nrsdbak`）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct BackupName {
     pub path: PathBuf,
     pub stamp: String,
     pub seq: u32,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub size: u64,
 }
 
@@ -105,6 +109,7 @@ pub fn list_backups(dir: &Path) -> Vec<BackupName> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DestStatus {
     pub dest: Dest,
     pub reachable: bool,
@@ -114,6 +119,7 @@ pub struct DestStatus {
 
 /// 検出した候補（まだ追加していない）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Detected {
     #[serde(flatten)]
     pub kind: DestKind,

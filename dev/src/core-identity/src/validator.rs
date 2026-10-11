@@ -14,6 +14,7 @@ use unicode_security::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     Cosplayer,
@@ -23,7 +24,8 @@ pub enum Role {
 
 /// 利用者の入力（第2章 2.1 の3つ）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Input {
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IdentityInput {
     pub handle: String,
     pub role: Option<Role>,
     pub accounts: Vec<String>,
@@ -119,7 +121,7 @@ impl Validator {
 
     /// 3つの入力をまとめて確かめる。通らない欄を全部返す。同じ URL は1つにまとめる。
     pub fn validate_input(
-        input: &Input,
+        input: &IdentityInput,
         normalizer: &dyn UrlNormalizer,
         platforms_table: &[PlatformRule],
     ) -> Result<Normalized, Vec<FieldError>> {

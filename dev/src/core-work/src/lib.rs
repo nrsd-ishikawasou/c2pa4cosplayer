@@ -21,7 +21,7 @@ mod tests;
 
 pub use editor::{BulkOp, EditOp, Editor, PreviewFrame, RenderCtx, Target, Viewport};
 pub use exporting::{ExportItem, Exporting};
-pub use history::{History, HistoryTarget, Step};
+pub use history::{History, HistoryStep, HistoryTarget};
 pub use merge::{Merge, MergeReport};
 pub use model::*;
 pub use presets::{ExportPreset, PresetId};
@@ -61,7 +61,7 @@ pub mod limits {
 pub const SAMPLE_WORK_ID: &str = "00000-00000-000";
 
 pub(crate) fn now() -> time::OffsetDateTime {
-    time::OffsetDateTime::now_utc()
+    core_common::clock::now()
 }
 
 pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {

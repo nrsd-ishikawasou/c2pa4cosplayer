@@ -15,6 +15,8 @@ name = "core_net"
 # 第11章 7.1 の core-net の行。TLS の起点と代理サーバーは reqwest 0.13 の既定（rustls-platform-verifier、system-proxy）。
 # DNS は hickory-proto で要求を組み、OS の設定は hickory-resolver の system_conf（段1設計 6）。
 [dependencies]
+# 境界の型の生成（第17稿 5）。feature の下。既定は切る。
+specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy", "charset"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net"] }
@@ -36,3 +38,6 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 
 [dev-dependencies]
 core-store = { path = "../core-store" }
+
+[features]
+specta = ["dep:specta", "core-common/specta", "core-store/specta"]

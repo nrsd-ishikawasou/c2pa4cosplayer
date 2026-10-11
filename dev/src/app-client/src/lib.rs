@@ -5,6 +5,8 @@
 //! app-client（殻の中心の論理）。dev/docs/jp/ブロック/app-client.md の外側。決めは claude_plan/loop/app-client/段1設計.md。
 //! Tauri の殻（plugin の登録と `#[tauri::command]` の包み）は dev/src/app-tauri（決め1）。
 
+#[cfg(feature = "bindings")]
+pub mod bindings;
 pub mod commands;
 pub mod events;
 pub mod guard;
@@ -14,6 +16,8 @@ pub use core_store::minisign;
 pub mod notices;
 pub mod osbridge;
 pub mod startup;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 pub mod updater;
 pub mod wipe;
 
@@ -99,6 +103,7 @@ pub mod keys {
 
 /// アプリの状態（第1章 7 の8つ）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum AppState {
     BeforeFirstRun,
@@ -113,6 +118,7 @@ pub enum AppState {
 
 /// B-295：起動時に画面から受ける値（第1章 6.2）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct WebviewInfo {
     pub user_agent: String,
     pub accept_language: String,
@@ -153,10 +159,14 @@ pub struct AppConfig {
     pub lookup: Arc<dyn core_sync::lookup::AddressLookup>,
     pub directory: Arc<dyn core_sync::codephrase::PhraseDirectory>,
     pub sync_in_memory: bool,
+    /// 試験の手元の TSA（段1設計 23。`Some` なら参照情報の `tsa.json` の代わりにこれを使う）。
+    pub tsa_override: Option<Vec<core_sign::timestamps::TsaCredential>>,
 }
 
 /// 全 core の部品を束ねた物（段1設計 2）。
 pub struct App {
+    /// 自分の `Arc`（段1設計 16。スレッドへ渡す時に `arc()` で上げる）。
+    me: std::sync::Weak<App>,
     pub paths: Paths,
     pub assets_dir: PathBuf,
     pub app_version: String,
@@ -193,6 +203,8 @@ pub struct App {
     pub events: Arc<dyn EventSink>,
     pub os: Arc<dyn OsBridge>,
     pub cancel: Mutex<Cancel>,
+    /// 書き出しが動いている印（第1章 10.5「種類ごとに1つ」。INP-022）。
+    pub export_running: std::sync::atomic::AtomicBool,
     /// 起動の直列の結果（`get_startup_state`）。
     pub startup_report: Mutex<Option<startup::StartupReport>>,
     /// 利用者が選んだ・落としたパス（`Guard::scope`）。
@@ -201,13 +213,18 @@ pub struct App {
     pub open_sessions: Mutex<HashMap<Uuid, Session>>,
     pub open_templates: Mutex<HashMap<Uuid, Template>>,
     /// 書き出しの失敗の一覧（`export_result`）。
-    pub export_failures: Mutex<Vec<commands::export::ExportFailureView>>,
+    pub export_failures: Mutex<Vec<commands::exporting::ExportFailureView>>,
     pub lookup: Arc<dyn core_sync::lookup::AddressLookup>,
     pub directory: Arc<dyn core_sync::codephrase::PhraseDirectory>,
     pub sync_in_memory: bool,
+    pub tsa_override: Option<Vec<core_sign::timestamps::TsaCredential>>,
 }
 
 impl App {
+    /// 自分の `Arc`（段1設計 16）。
+    pub fn arc(&self) -> Arc<App> {
+        self.me.upgrade().expect("App は Arc の中にだけ在る")
+    }
     /// 全部を組む（起動の直列の中で `Startup::run` が呼ぶ前提の物は作らない）。
     pub fn build(cfg: AppConfig) -> Result<Arc<App>, Event> {
         let paths = cfg.paths.clone();
@@ -277,7 +294,8 @@ impl App {
             .as_ref()
             .and_then(|o| o.watermark().ok())
             .map(|w| w as Arc<dyn Watermark>);
-        let app = Arc::new(App {
+        let app = Arc::new_cyclic(|me| App {
+            me: me.clone(),
             paths: paths.clone(),
             assets_dir: cfg.assets_dir,
             app_version: cfg.app_version,
@@ -314,6 +332,7 @@ impl App {
             events: cfg.events,
             os: cfg.os,
             cancel: Mutex::new(Cancel::new()),
+            export_running: std::sync::atomic::AtomicBool::new(false),
             startup_report: Mutex::new(None),
             picked: Mutex::new(Vec::new()),
             open_sessions: Mutex::new(HashMap::new()),
@@ -322,6 +341,7 @@ impl App {
             lookup: cfg.lookup,
             directory: cfg.directory,
             sync_in_memory: cfg.sync_in_memory,
+            tsa_override: cfg.tsa_override,
         });
         if keystore.status() != KeystoreStatus::FileLocked {
             app.start_sync();
@@ -476,7 +496,7 @@ pub fn lang_of(code: &str) -> Lang {
 }
 
 pub(crate) fn now() -> time::OffsetDateTime {
-    time::OffsetDateTime::now_utc()
+    core_common::clock::now()
 }
 pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
     t.format(&time::format_description::well_known::Rfc3339)
@@ -489,4 +509,12 @@ pub(crate) fn file_name(p: &Path) -> String {
     p.file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// 命令の最初の引数 `&App` を型の収集から外す（第17稿 5.1。試作で確かめた）。
+#[cfg(feature = "bindings")]
+impl specta::function::FunctionArg for &App {
+    fn to_datatype(_: &mut specta::Types) -> Option<specta::datatype::DataType> {
+        None
+    }
 }

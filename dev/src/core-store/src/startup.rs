@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use core_common::error::{Category, Event};
-use time::{Duration, OffsetDateTime};
+use time::Duration;
 
 use crate::chain::{Chain, ChainReport, GENESIS_PREV};
 use crate::paths::Paths;
@@ -75,7 +75,7 @@ pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupRepo
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
-    let now = OffsetDateTime::now_utc();
+    let now = core_common::clock::now();
     let full = last
         .full_at
         .map(|t| now - t > Duration::days(1))

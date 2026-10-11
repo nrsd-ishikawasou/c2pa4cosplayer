@@ -19,6 +19,7 @@ use crate::{keys, App, AppState};
 
 /// 起動の直列の結果（画面を出す前に分かること）。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct StartupReport {
     pub state: AppState,
     pub last_exit_was_clean: bool,

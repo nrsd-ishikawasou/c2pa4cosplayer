@@ -43,7 +43,7 @@ classDiagram
     +Option~DateSource~ date_source  %% Exif | FileMtime | None。登録の日時と24時間以上違えば確かめを求める（2.2.2）
     +bool truncated  %% 50MB で打ち切った（3.3）
   }
-  class Input {
+  class CaseInput {
     +String url
     +Option~ImageInput~ image  %% File(path) | Url（取得は段6）
     +Option~Path~ screenshot
@@ -89,7 +89,7 @@ classDiagram
     +ChainLink chain
   }
   class Registrar {
-    +register(input: Input, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 段6（intake → capture → match → record → timestamp）。段ごとに state/ に印。証拠の合計を取得の前（見積もり）と後（実測）に確かめ、上限を超えれば CAS-002
+    +register(input: CaseInput, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 段6（intake → capture → match → record → timestamp）。段ごとに state/ に印。証拠の合計を取得の前（見積もり）と後（実測）に確かめ、上限を超えれば CAS-002
     +CaseEnv env  %% paths、chain、identity、keystore、http、dns、watermark、timestamps、app_version、WebView の見出し、lang、known_roots、evidence_limit
     +CaseRefs refs  %% platforms（規則と c2pa_survives）、clearurls、rdap（ipv4・ipv6・dns）、tsa_free・tsa_paid（TsaCredential。core-ref の型を知らない）
     +normalize_and_hint(url, refs) Hint
@@ -152,8 +152,8 @@ classDiagram
   Cases --> Case
   Case --> Evidence
   Case --> Collection
-  Registrar ..> Input
-  Input --> UserNotes
+  Registrar ..> CaseInput
+  CaseInput --> UserNotes
   Capture --> FetchOutcome
 ```
 

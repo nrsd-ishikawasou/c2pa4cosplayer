@@ -721,6 +721,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Code|STO-031|
 
 - Error codes take the form of Chapter 1, 10.3 “Errors” (three letters of category and three digits; e.g., `STO-031`), and the list is placed in the developer-side documents (sent with feedback). Technical details (exception strings) are written only in the operation log and not shown on screen.
+- A failure reaches the screen in the on-the-wire form of Chapter 1, 10.3 (number and insertion values), and the screen builds the four fields above from it (2026-10-11).
 - If a failure relates to the connection, what can be done offline is shown (export can continue, registration can be recorded, and fetching and timestamps can be done later) (Chapter 1, 7.9 “Offline export and later timestamps”).
 - Help: from each screen's “?”, the explanation of that screen (short text and images) is opened. Help text has three languages by the same mechanism as the screen texts and is updated with the app version. Content that changes easily, such as contact points and laws, is placed not in help but in the reference information (Chapter 7, DD-7-3“NRSD maintains contact points, texts, and references as reference information”).
 - Maintaining help: in a version that changes a screen, that screen's help is fixed in the same version (included in the checklist of the release procedure; Chapter 9, 6.1 “Procedure”).

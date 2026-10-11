@@ -4,6 +4,7 @@
 
 //! B-123〜B-125・B-127：権利の記載の値（第3章 3.3・3.6）、告知の文例（第5章 6）、Deed（第5章 3.1）。段1設計 3・4・12。
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use core_common::error::Event;
@@ -15,7 +16,8 @@ use crate::scope::{Addon, PermittedScope};
 use crate::texts;
 use crate::BASE_URL;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum NoticeLevel {
     Short,
     Medium,
@@ -32,10 +34,12 @@ impl NoticeLevel {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NoticeText {
     pub text: String,
     /// Unicode のスカラー値の数。
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub chars: usize,
     /// 投稿先の上限（第2章 2.2）に収まるか。上限が無ければ `None`。
     pub fits: Option<bool>,

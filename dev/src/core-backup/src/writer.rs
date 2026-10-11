@@ -14,14 +14,16 @@ use serde_json::Value;
 
 use crate::container;
 use crate::destinations::Dest;
-use crate::manifest::{plan_data, plan_originals, ref_versions_of, Kind, Manifest, Planned};
+use crate::manifest::{plan_data, plan_originals, ref_versions_of, BackupKind, Manifest, Planned};
 use crate::recovery::{wrapped_blob, RecoveryKey};
 use crate::{bak, keys, now, rfc3339, sha256_file_hex, sto, BackupEnv, EXT, SCHEMA_PROGRESS};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct BackupFile {
     pub path: PathBuf,
     pub manifest: Manifest,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub size: u64,
 }
 
@@ -159,7 +161,7 @@ impl<'a> Writer<'a> {
     }
 
     /// B-240：第8章 5.2 の順1〜5。`kind` が `Diff` でも最後の目録が無ければ `Full`。
-    pub fn create(&self, dest: &Dest, kind: Kind) -> Result<BackupFile, Event> {
+    pub fn create(&self, dest: &Dest, kind: BackupKind) -> Result<BackupFile, Event> {
         if !dest.reachable() {
             return Err(bak(9));
         }
@@ -169,13 +171,13 @@ impl<'a> Writer<'a> {
         let device = self.env.chain.signer().device_id().display();
         let st = dest_state(self.env, &dest.id);
         let (kind, chain_id, seq, parent) = match (&kind, &st.last_manifest) {
-            (Kind::Diff, Some(m)) => (
-                Kind::Diff,
+            (BackupKind::Diff, Some(m)) => (
+                BackupKind::Diff,
                 m.chain_id.clone(),
                 m.seq + 1,
                 st.last_manifest_sha256.clone(),
             ),
-            _ => (Kind::Full, uuid::Uuid::now_v7().to_string(), 1, None),
+            _ => (BackupKind::Full, uuid::Uuid::now_v7().to_string(), 1, None),
         };
         let include_originals = self
             .env
@@ -208,7 +210,7 @@ impl<'a> Writer<'a> {
         for p in planned {
             let size = std::fs::metadata(&p.source).map_err(|_| sto(7))?.len();
             let sha = sha256_file_hex(&p.source)?;
-            if kind == Kind::Diff && st.known.get(&p.zip_path) == Some(&sha) {
+            if kind == BackupKind::Diff && st.known.get(&p.zip_path) == Some(&sha) {
                 continue;
             }
             manifest.files.push(crate::manifest::FileEntry {
@@ -282,7 +284,7 @@ impl<'a> Writer<'a> {
             crate::hex(&core_hash::sha256::sha256_bytes(&bytes))
         };
         let mut st2 = st;
-        if kind == Kind::Full {
+        if kind == BackupKind::Full {
             st2.written.clear();
             st2.known.clear();
         }
