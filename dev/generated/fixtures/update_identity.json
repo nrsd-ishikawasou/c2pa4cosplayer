@@ -1,11 +1,11 @@
 {
   "handle": "あや（改）",
-  "notice_code": "NRSD-CXT0D-VQFQ7-W7DP0-22J9C",
+  "notice_code": "NRSD-WG8TF-BS71S-GDK55-5W3NA",
   "role": "photographer",
   "accounts": [
     "https://x.com/aya2"
   ],
-  "signing_serial": "378af4e118495e99ab73c4b5865945a1",
+  "signing_serial": "19b6575456766313a8f334b7950cfbb3",
   "expiry": "ok",
   "epoch": {
     "schema": "nrsd.epoch/1",

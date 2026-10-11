@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+// T-L3-05（画面が生成した型で描ける：命令の名前と fixtures）。
+
 // 生成物（bindings.ts）の命令の集合が app-tauri の handler と一致すること。知らせの名前が app-client の EVENT_NAMES と一致すること。
 // 失敗は線上の形 {number, args} から AppError に包まれること（第1章 10.3）。
 import { readFileSync } from 'node:fs';

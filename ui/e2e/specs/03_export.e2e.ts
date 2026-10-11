@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // 流れ3（第10章 2.4）：書き出し G-08 → G-09 → G-11、G-13 で書き出した物を確かめる。T-L4-03。
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect } from '@wdio/globals';
@@ -62,6 +62,24 @@ describe('流れ3 書き出し', () => {
     expect(outDir.startsWith(shoot)).toBe(true);
     expect(listOutputs(outDir).length).toBe(3);
     expect(existsSync(join(dataDir(), 'works', 'index.json'))).toBe(true);
+  });
+
+  // T-L4-05（改ざんの検出。第1章 14.2 の4）：出力の画素を変えた写しを G-13 へ → 改ざんと示す
+  it('G-13 で画素を変えた写しは改ざんと分かる', async () => {
+    const file = listOutputs(shoot).filter((p) => !p.startsWith(photos))[0]!;
+    const copy = join(home, 'tampered.jpg');
+    const bytes = readFileSync(file);
+    // JPEG の走査の途中（後ろ寄り）の1バイトを変える（見出しや C2PA の箱ではなく画素の側）
+    const i = Math.floor(bytes.length * 0.9);
+    bytes[i] = bytes[i]! ^ 0x55;
+    writeFileSync(copy, bytes);
+    await tid('nav-G13').click();
+    await waitScreen('G13');
+    await handFiles([copy]);
+    await tid('g13-existing').waitForExist({ timeout: 60_000 });
+    expect(await tid('g13-existing').getAttribute('data-value')).toBe('Tampered');
+    await tid('nav-G07').click();
+    await waitScreen('G07');
   });
 
   it('G-13 で書き出した写真が自分の署名と分かる', async () => {

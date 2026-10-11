@@ -2,14 +2,14 @@
   {
     "host": "127.0.0.1",
     "count": 3,
-    "first_registered": "2026-10-11T20:33:28Z",
+    "first_registered": "2026-10-11T21:52:11Z",
     "last_checked": null,
     "priority": true,
     "unconfirmed": true,
     "cases": [
       {
         "case_id": "fixed-1",
-        "url": "http://127.0.0.1:41703/nothing",
+        "url": "http://127.0.0.1:46699/nothing",
         "registered_at": "2026-01-01T00:00:00Z",
         "latest_kind": "registered",
         "last_checked": null,
@@ -20,7 +20,7 @@
       },
       {
         "case_id": "fixed-2",
-        "url": "http://127.0.0.1:41703/private",
+        "url": "http://127.0.0.1:46699/private",
         "registered_at": "2026-01-01T00:00:00Z",
         "latest_kind": "registered",
         "last_checked": null,
@@ -31,7 +31,7 @@
       },
       {
         "case_id": "fixed-3",
-        "url": "http://127.0.0.1:41703/post",
+        "url": "http://127.0.0.1:46699/post",
         "registered_at": "2026-01-01T00:00:00Z",
         "latest_kind": "registered",
         "last_checked": null,

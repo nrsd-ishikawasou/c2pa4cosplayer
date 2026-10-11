@@ -41,5 +41,5 @@ fn runbooks_have_headers_and_are_indexed() {
         assert!(index.contains(&name), "{name} が索引に無い");
         n += 1;
     }
-    assert_eq!(n, 10, "手順書は 00〜09 の10本");
+    assert_eq!(n, 11, "手順書は 00〜10 の11本");
 }

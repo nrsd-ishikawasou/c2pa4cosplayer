@@ -49,8 +49,8 @@
       "nrsd.work": 1,
       "nrsd.work_index": 1
     },
-    "notice_code": "NRSD-GX6Y9-GBD43-NZZ8S-4NJDE",
-    "device": "YTFQ99TX",
+    "notice_code": "NRSD-9XP4D-38608-H2KNB-RTM0D",
+    "device": "F8KAQ9CM",
     "kind": "full",
     "chain_id": "fixed-1",
     "seq": 1,
@@ -84,7 +84,7 @@
       },
       {
         "path": "/fixed/path",
-        "size": 1434,
+        "size": 1435,
         "sha256": "0000000000000000000000000000000000000000000000000000000000000007"
       },
       {
@@ -129,5 +129,5 @@
       }
     ]
   },
-  "size": 10138
+  "size": 10167
 }

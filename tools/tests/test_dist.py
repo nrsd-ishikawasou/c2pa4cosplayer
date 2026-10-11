@@ -272,10 +272,12 @@ class RealArtifacts(unittest.TestCase):
         raise AssertionError(f.suffix)
 
     def test_t_l5_02_size_within_budget(self):
+        # T-L5-02
         for f in self.files:
             self.assertLessEqual(f.stat().st_size, self.LIMIT, f"{f.name}: {f.stat().st_size} bytes")
 
     def test_t_l5_01_contents_and_asset_hashes(self):
+        # T-L5-01
         want = reuse_assets_sha256()
         for f in self.files:
             root = self.extracted(f)
@@ -291,12 +293,14 @@ class RealArtifacts(unittest.TestCase):
                 self.assertEqual(sha256_of(p), h, f"{f.name}: {rel} の SHA-256 が目録と違う")
 
     def test_t_l5_08_license_list_bundled(self):
+        # T-L5-08（ライセンスの一覧の分。SBOM・attestations は release.yml）
         for f in self.files:
             text = (self.extracted(f) / "assets/licenses.txt").read_text(encoding="utf-8", errors="replace")
             self.assertIn("Apache-2.0", text)
             self.assertGreater(len(text), 10_000, f"{f.name}: ライセンスの一覧が短い（置き物のまま？）")
 
     def test_t_l5_04_macos_minos(self):
+        # T-L5-04
         dmgs = [f for f in self.files if f.suffix == ".dmg"]
         if not dmgs:
             self.skipTest("DMG が無い（macOS の CI だけ）")
@@ -309,6 +313,7 @@ class RealArtifacts(unittest.TestCase):
                 self.assertLessEqual((int(m.group(1)), int(m.group(2))), (13, 3), f"{lib.name}: minos {m.group(0)}")
 
     def test_t_l5_05_signatures_present(self):
+        # T-L5-05
         # 資格が無い間は赤（tools/known_red.txt）。Windows は Authenticode、macOS は codesign
         for f in self.files:
             if f.suffix == ".exe":

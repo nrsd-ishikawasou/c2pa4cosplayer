@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // 画面の収め方の表（ui.md）× 8状態、遷移（第10章 3.2）。
+// T-L3-01（遷移）。
 import { describe, expect, it } from 'vitest';
 import {
   APP_STATES,

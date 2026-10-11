@@ -3,29 +3,29 @@
     [
       0,
       "X",
-      "MM9SW-V3RH2-K4Q"
+      "FGCGA-2CCC6-K3V"
     ],
     [
       0,
       "Delivery",
-      "GMRQA-0A5WF-YS8"
+      "Q4TJT-Z6YA4-8HH"
     ],
     [
       1,
       "X",
-      "WHF62-M2T8B-NRQ"
+      "69KKY-JWPFR-7CF"
     ],
     [
       1,
       "Delivery",
-      "94EVP-VDP3D-29E"
+      "1HXJW-ANYPQ-21C"
     ]
   ],
   "failures": [],
   "pending_timestamps": 4,
   "output_dirs": [
-    "/tmp/c2pa4cosplayer-app-3839026-1791750791604363794/out/20261011_夏_sns/X",
-    "/tmp/c2pa4cosplayer-app-3839026-1791750791604363794/out/20261011_delivery"
+    "/tmp/c2pa4cosplayer-app-4012599-1791755515881949763/out/20261011_夏_sns/X",
+    "/tmp/c2pa4cosplayer-app-4012599-1791755515881949763/out/20261011_delivery"
   ],
   "running": false
 }

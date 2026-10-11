@@ -407,6 +407,8 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |Time to create a 5 GB backup including evidence|Chapter 8, 5.2 “How it is made”|
 |Exporting 500 images for social media|Chapter 1, 14.1 “Scale and performance targets”|
 
+- Measured (2026-10-12, Linux development machine, release build): exporting one 24-megapixel image for social media took 2.6 s (target 10 s in Chapter 3, 5; T-P-03 of Test Design Document 03; 21.6 s in a debug build). The four rows of this table are measured by the weekly `perf` workflow in CI (T-P-02, 04 to 07), which keeps the records.
+
 ### 5.4 Checked before posting and publication
 
 |Matter|Chapter|

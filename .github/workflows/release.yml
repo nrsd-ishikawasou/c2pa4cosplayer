@@ -159,6 +159,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
 
       # ---- 成果物を dist/<版>/ に集める
+      # T-L5-08（部品表・証明・ライセンス）：SBOM・cargo-auditable・attestations・ライセンスの一覧は本 job の各段
       - name: collect
         shell: bash
         run: |

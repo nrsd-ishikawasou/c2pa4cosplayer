@@ -39,9 +39,9 @@ def steps_of(job):
 
 
 class Workflows(unittest.TestCase):
-    def test_the_six_workflows_exist_and_parse(self):
+    def test_the_seven_workflows_exist_and_parse(self):
         names = set(workflows())
-        self.assertEqual(names, {"ci.yml", "release.yml", "pages.yml", "scorecard.yml", "codeql.yml", "preview.yml"})
+        self.assertEqual(names, {"ci.yml", "release.yml", "pages.yml", "scorecard.yml", "codeql.yml", "preview.yml", "perf.yml"})
 
     def test_ci_has_the_test_levels_jobs(self):
         # 第11章 8.1「試験の段」：L2 shell、L4 e2e（Linux の容器と Windows）、L5 dist、T-L5-06 pixels

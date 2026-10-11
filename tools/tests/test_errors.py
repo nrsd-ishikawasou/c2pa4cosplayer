@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
 #
 # SPDX-License-Identifier: Apache-2.0
-"""エラーの台帳（dev/errors.yaml）と試験の一致（第1章 10.3「台帳とテストの存在の一致」、第11章 8.1。P-13。計画 WP-3 (5)）。
+"""T-L1-13（エラーの台帳の各事象）。
+
+エラーの台帳（dev/errors.yaml）と試験の一致（第1章 10.3「台帳とテストの存在の一致」、第11章 8.1。P-13。計画 WP-3 (5)）。
 台帳の各行の `test` は `crate::tests::（mod::）*fn` の形で、その関数が `dev/src/<crate>/src/tests.rs`（入れ子の `mod` を辿る）に
 `#[test]` 付きで在ること。試験を書けない行は `（未。理由）` の形で理由を残す（0.12：穴は隠さない）。その数を報告する。
 """

@@ -28,6 +28,7 @@ use crate::testing::*;
 
 #[test]
 fn guard_table_follows_screen_states() {
+    // T-L2-01（命令の門）
     use AppState::*;
     // 初回の前：起動・確かめる・控えから戻す・お知らせだけ
     assert!(Guard::check_state("get_startup_state", BeforeFirstRun).is_ok());
@@ -421,6 +422,7 @@ fn portable_kit_layout_from_cache_and_reference() {
 
 #[test]
 fn notices_aggregate_and_mark_read() {
+    // T-L2-03（知らせ）
     let f = fx();
     Startup::run(&f.app).unwrap();
     let all = notices::notices(&f.app);

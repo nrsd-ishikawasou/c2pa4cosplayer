@@ -213,6 +213,7 @@ jobs:
           TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
         working-directory: dev/src/app-tauri
 
+  # T-L5-07（再現可能ビルド。第9章 3.2）
   reproducible:
     name: reproducible (linux, run ${{ matrix.run }})
     strategy:

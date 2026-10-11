@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# 性能（試験設計書 03 の T-P-02〜T-P-07、第1章 14.1、第13章 5.3。計画 WP-10）。
+# 重いので変更のたびには回さず、週1回と手で起動する。Linux の runner（4 vCPU・16GB）は第1章 14.1 の「一般的な PC」に近い。
+# 時間は記録（perf: の行）に残し、上限（T-P-02 45分、T-P-03 10秒、T-P-05 2秒、T-P-06 15分、T-P-07 2秒）を外れれば赤 → 第1章 14.1 の備えへ戻す。
+name: perf
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  perf:
+    name: perf (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: dev/src
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: tools/fetch_onnxruntime.sh
+      - run: nproc && free -g && df -h /
+      # 短い物から（T-P-03・05・07）、次に長い物（T-P-02 と 04 は同じ試験、T-P-06）
+      - run: cargo test --manifest-path dev/src/Cargo.toml -p app-client --release --test perf -- --ignored --nocapture --test-threads=1 2>&1 | tee perf.log
+        shell: bash
+      - run: grep '^perf:' perf.log | tee perf-summary.txt
+        shell: bash
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: perf-summary
+          path: perf-summary.txt

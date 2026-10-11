@@ -20,6 +20,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | [07_四半期の追従](runbooks/07_四半期の追従.md) | 第7章 2.2、第12章 8、第11章 5.4 | `quarterly.sh`、`check_windows.py` |
 | [08_規約の変更](runbooks/08_規約の変更.md) | 第12章 4.3 | `nrsd-operator` |
 | [09_拡張の店](runbooks/09_拡張の店.md) | 第9章 6.1 の8、第6章 2.2.2 | — |
+| [10_試行と受け入れの記録](runbooks/10_試行と受け入れの記録.md) | 第10章 2.4、第13章 5.1・5.4・5.5、試験設計書 03・05 | — |
 
 - `fetch_onnxruntime.sh`：開発の機械に ONNX ランタイムを置く（第11章 DD-11-14）。
 - `refbuild/`：公開ページの生成（P-6。第8章 3.3）。`cargo run -p refbuild -- build` で `site/src/`・`reference/src/`・`dev/schemas/` から `site/` を作り、`-- check` で入れてある `site/` と一致するかを見る（CI）。`site/reference/`・`site/tuf/`・`site/update/` は `nrsd-operator` の物で触らない。試験は `cargo test -p refbuild`（Node 22 が要る。`site/src/verify/verify.test.mjs` も回す）。

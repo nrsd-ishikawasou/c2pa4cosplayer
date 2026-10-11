@@ -11,7 +11,7 @@
   "signer_accounts": [
     "https://x.com/aya"
   ],
-  "expected_notice_code": "NRSD-N5FCQ-WAPH5-BT9XY-MKGCZ",
-  "own_notice_code": "NRSD-N5FCQ-WAPH5-BT9XY-MKGCZ",
+  "expected_notice_code": "NRSD-9DTEF-PHNXM-APZ6H-Z5VW6",
+  "own_notice_code": "NRSD-9DTEF-PHNXM-APZ6H-Z5VW6",
   "existing": "OwnRoot"
 }

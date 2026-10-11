@@ -190,7 +190,8 @@ fn licenses_dir_matches_the_identifiers_in_use() {
     let tag = ["SPDX-License-", "Identifier:"].concat();
     let re = regex::Regex::new(&format!(r"{tag}\s*([^\n*]+)")).unwrap();
     for f in tracked_files() {
-        if f.starts_with("LICENSES/") || f == "REUSE.toml" {
+        // 生成物（fixtures 等）は本文にライセンスの一覧を含み得るので見ない
+        if f.starts_with("LICENSES/") || f == "REUSE.toml" || f.starts_with("dev/generated/") {
             continue;
         }
         if let Ok(s) = std::fs::read_to_string(repo_root().join(&f)) {

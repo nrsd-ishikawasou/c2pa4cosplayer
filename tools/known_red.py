@@ -74,7 +74,28 @@ def main(argv=None):
     red = failures(log)
     allowed = known()
     unexpected = sorted(r for r in red if r not in allowed)
-    passed_now = sorted(k for k in allowed if k not in red)
+    # 「通った」と言えるのは、その種類の記録（cargo test／unittest／e2e／vitest）が読んだ記録に含まれる時だけ
+    kinds_seen = set()
+    if RUNNING.search(log):
+        kinds_seen.add("cargo")
+    if re.search(r"^\w+ \([\w.]+\) \.\.\. (?:ok|FAIL|ERROR|skipped)", log, re.M):
+        kinds_seen.add("unittest")
+    if re.search(r"^\[\d+-\d+\] (?:PASSED|FAILED) in", log, re.M):
+        kinds_seen.add("e2e")
+    if re.search(r"^ (?:✓|×|FAIL|PASS) ", log, re.M) or "Test Files" in log:
+        kinds_seen.add("vitest")
+
+    def kind_of(entry):
+        head = entry.split("::", 1)[0]
+        return head if head in ("unittest", "e2e", "vitest") else "cargo"
+
+    # unittest は `... ok` が出た物だけ通ったと言える（skipped は通っていない）
+    unittest_ok = {f"unittest::{m.group(2)}" for m in re.finditer(r"^(\w+) \(([\w.]+)\) \.\.\. ok$", log, re.M)}
+    passed_now = sorted(
+        k
+        for k in allowed
+        if k not in red and kind_of(k) in kinds_seen and (kind_of(k) != "unittest" or k in unittest_ok)
+    )
     for r in unexpected:
         print(f"UNEXPECTED RED: {r}")
     for k in passed_now:

@@ -1,11 +1,11 @@
 {
   "handle": "あや",
-  "notice_code": "NRSD-CXT0D-VQFQ7-W7DP0-22J9C",
+  "notice_code": "NRSD-WG8TF-BS71S-GDK55-5W3NA",
   "role": "cosplayer",
   "accounts": [
     "https://x.com/aya"
   ],
-  "signing_serial": "035bc4118df79907f7d59a41faefa04b",
+  "signing_serial": "32092e5cd12c8b9c854fda7094bf15e0",
   "expiry": "ok",
   "epoch": {
     "schema": "nrsd.epoch/1",

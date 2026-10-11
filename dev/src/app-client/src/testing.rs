@@ -397,7 +397,27 @@ fn html_page(base: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// 手元の HTTP を1つ立て、根の URL（`http://127.0.0.1:port`）を返す。経路は `site_routes` と `extra`。
+/// 手元の HTTP が受けた要求（T-L1-15：端末の外へ送る物を見る）。
+#[derive(Clone, Debug)]
+pub struct SeenRequest {
+    pub method: String,
+    pub path: String,
+    pub headers: Vec<(String, String)>,
+    pub body_len: usize,
+}
+
+static SEEN: std::sync::Mutex<Vec<SeenRequest>> = std::sync::Mutex::new(Vec::new());
+
+/// これまでに手元の HTTP が受けた要求（全部の `serve_site`）。
+pub fn seen_requests() -> Vec<SeenRequest> {
+    SEEN.lock().unwrap().clone()
+}
+
+pub fn clear_seen_requests() {
+    SEEN.lock().unwrap().clear();
+}
+
+/// 手元の HTTP を1つ立て、根の URL（`http://127.0.0.1:port`）を返す。経路は `site_routes` と `extra`。受けた要求は `seen_requests`。
 pub fn serve_site(extra: Vec<Route>) -> String {
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -458,6 +478,20 @@ pub fn serve_site(extra: Vec<Route>) -> String {
                     .and_then(|l| l.split_whitespace().nth(1))
                     .unwrap_or("/")
                     .to_string();
+                {
+                    let method = head.split_whitespace().next().unwrap_or("").to_string();
+                    let headers: Vec<(String, String)> = head
+                        .lines()
+                        .skip(1)
+                        .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
+                        .collect();
+                    let body_len = headers
+                        .iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, v)| v.parse().ok())
+                        .unwrap_or(0);
+                    SEEN.lock().unwrap().push(SeenRequest { method, path: path.clone(), headers, body_len });
+                }
                 let r = routes
                     .iter()
                     .find(|r| r.path == path)
@@ -551,6 +585,10 @@ fn normalize(v: &mut serde_json::Value, ids: &mut std::collections::HashMap<Stri
                         || k == "sums"
                     {
                         *s = "/fixed/path".into();
+                    } else if s.chars().count() > 4000 {
+                        // fixtures は形の見本（第17稿 5.7）。長い本文（ライセンスの一覧等）は頭だけ残す
+                        let head: String = s.chars().take(4000).collect();
+                        *s = format!("{head}…");
                     }
                 } else {
                     normalize(x, ids);
@@ -558,6 +596,10 @@ fn normalize(v: &mut serde_json::Value, ids: &mut std::collections::HashMap<Stri
             }
         }
         Value::Array(a) => a.iter_mut().for_each(|x| normalize(x, ids)),
+        Value::String(s) if s.chars().count() > 4000 => {
+            let head: String = s.chars().take(4000).collect();
+            *s = format!("{head}…");
+        }
         _ => {}
     }
 }
