@@ -721,3 +721,38 @@ fn dev_bundle_builds_from_reference_src_and_verifies() {
     // テンプレートが包みにある（第4章 8.4 の既定。L4 の流れ2が要る）
     assert!(out.join("reference").join("1").join("templates").is_dir());
 }
+
+/// S-15 誤りのある版：案内を1つ前の版に戻し（update-json）、誤りの配布物を除いた release.json を版＋1で出す（tuf-release）。
+/// 検証器は新しい release.json に誤りの配布物のハッシュを持たない。
+#[test]
+fn s15_rollback_and_reissue_without_the_bad_artifact() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let schema = Schema::new();
+    let offline = soft(1);
+    let token = soft(2);
+    let online = soft(3);
+    let keys = RoleKeySet::standard(offline.public_key(), vec![token.public_key()], online.public_key());
+    let repo = TufRepo::new(ws.tuf_dir());
+    let root = repo.init_root(&keys, std::slice::from_ref(&offline), 365).unwrap();
+    BundleBuilder::build(&ws, &schema, token, "2026-10-04T00:00:00Z", Vec::new()).unwrap();
+    repo.sign_targets(&keys, std::slice::from_ref(&offline), 180).unwrap();
+    let dist = tempdir();
+    std::fs::write(dist.join("good.AppImage"), b"good").unwrap();
+    std::fs::write(dist.join("bad.AppImage"), b"bad").unwrap();
+    let good = ReleaseTarget::from_file(&dist.join("good.AppImage"), "2026.10.1", None).unwrap();
+    let bad = ReleaseTarget::from_file(&dist.join("bad.AppImage"), "2026.10.2", None).unwrap();
+    // 版1：良い物と、後で誤りと分かる物
+    assert_eq!(repo.sign_release(std::slice::from_ref(&offline), 180, &[good.clone(), bad]).unwrap(), 1);
+    repo.sign_online(std::slice::from_ref(&online), Expiry::default()).unwrap();
+    let loaded = Tough.verify(&root, &repo.tuf_set(), true).unwrap();
+    assert!(loaded.target("dist/bad.AppImage").is_some());
+    // 誤りが分かった：誤りの配布物を除いて版＋1
+    assert_eq!(repo.sign_release(std::slice::from_ref(&offline), 180, std::slice::from_ref(&good)).unwrap(), 2);
+    repo.sign_online(std::slice::from_ref(&online), Expiry::default()).unwrap();
+    let loaded = Tough.verify(&root, &repo.tuf_set(), true).unwrap();
+    assert!(loaded.target("dist/bad.AppImage").is_none(), "誤りの配布物のハッシュが残っている");
+    assert!(loaded.target("dist/good.AppImage").is_some());
+    // 案内は1つ前の版（良い物だけ）で作り直せる
+    let j = ReleaseSigner::make_update_json(&schema, "2026.10.1", "rollback", "2026-10-05T00:00:00Z", &[]).unwrap();
+    assert_eq!(j["version"], "2026.10.1");
+}

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """P-12 の道具の試験（段1設計 5）。python3 -m unittest discover -s tools/tests で回す（repo-check からも）。"""
 import importlib.util
+import re
 import os
 import subprocess
 import sys
@@ -155,6 +156,22 @@ class ShellTools(unittest.TestCase):
 
 
 class Runbooks(unittest.TestCase):
+    def test_sequence_steps_are_in_the_runbooks(self):
+        # S-13〜S-15（dev/docs/jp/シーケンス/13_運営.md）に出る副命令と tools/ の道具の名前が、手順書 02〜06 のどれかに出る（P-12 段1設計 8）
+        seq = (ROOT / "dev/docs/jp/シーケンス/13_運営.md").read_text(encoding="utf-8")
+        main_rs = (ROOT / "dev/src/app-operator/src/main.rs").read_text(encoding="utf-8")
+        enum = main_rs[main_rs.find("enum Cmd {"):main_rs.find("fn main()")]
+        camel = re.findall(r"^    ([A-Z][A-Za-z]+)(?: \{|,)", enum, flags=re.M)
+        subs = {re.sub(r"(?<!^)(?=[A-Z])", "-", c).lower() for c in camel}
+        tools = {p.name for p in TOOLS.glob("*.sh")} | {p.name for p in TOOLS.glob("*.py")}
+        used = {w for w in re.findall(r"[a-z][a-z0-9_.-]+", seq) if w in subs or w in tools}
+        used -= {"dev-bundle"}  # 開発・試験の道具（運営の流れではない）
+        self.assertTrue(used, "シーケンスから副命令が読めない")
+        # S-13 の原稿の段は 07（四半期）・08（規約）にあるので手順書は全部を見る
+        runbooks = "\n".join(p.read_text(encoding="utf-8") for p in (TOOLS / "runbooks").glob("0[2-9]_*.md"))
+        missing = sorted(w for w in used if w not in runbooks)
+        self.assertEqual(missing, [], "S-13〜S-15 の段の名前が手順書 02〜09 に無い")
+
     def test_runbooks_use_existing_operator_subcommands(self):
         import re
 

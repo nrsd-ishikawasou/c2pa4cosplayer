@@ -168,6 +168,14 @@ jobs:
           find "$B" -maxdepth 2 \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} "dist/$V/" \;
           if [ "${{ matrix.name }}" = macos ]; then cp -R "$B"/macos/*.app "dist/$V/"; fi
           ls -la "dist/$V"
+      # ---- 配布物の実物を読む試験（T-L5-01・02・04・05・08。tools/tests/test_dist.py の RealArtifacts。署名の試験は資格が無い間 known_red）
+      - name: real artifacts
+        shell: bash
+        run: |
+          V="${{ needs.version.outputs.version }}"
+          pip install --disable-pip-version-check pyyaml
+          C2PA4COSPLAYER_DIST="$PWD/dist/$V" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
+          python3 tools/known_red.py dist-test.log
       - name: macOS の同梱の dylib の minos がアプリの下限（13.3）以下（第11章 8.2）
         if: matrix.name == 'macos'
         shell: bash
