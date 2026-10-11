@@ -51,6 +51,7 @@ pub enum Target {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EditOp {
     SetBlockPosition {
         block: String,
@@ -147,6 +148,10 @@ pub enum EditOp {
         layer: String,
         color: ColorSpec,
     },
+    /// 受け渡し用にも入れる（テンプレートの欄。第4章 4。2026-10-12：画面に有って Rust に無かった）
+    SetDeliveryToo {
+        delivery_too: bool,
+    },
 }
 
 impl EditOp {
@@ -187,12 +192,14 @@ impl EditOp {
             EditOp::SetStyle { .. } => "core.work.step.style",
             EditOp::SetImageLayer { .. } => "core.work.step.image",
             EditOp::SetLayerColor { .. } => "core.work.step.color",
+            EditOp::SetDeliveryToo { .. } => "core.work.step.delivery_too",
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BulkOp {
     SetAnchor { block: String, anchor: Anchor },
     SetLayerVisible { layer: String, visible: bool },
@@ -246,7 +253,7 @@ fn layer_count(blocks: &[Block]) -> usize {
 }
 
 fn check_text(layer: &Layer) -> Result<(), Event> {
-    if let LayerKind::Text(t) = &layer.kind {
+    if let LayerKind::Text { text: t } = &layer.kind {
         if t.content.chars().count() > limits::MAX_TEXT_CHARS {
             return Err(inp(15));
         }
@@ -284,6 +291,7 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
         }
         EditOp::RemoveBlock { block } => blocks.retain(|b| &b.id != block),
         EditOp::RenameBlock { block, name } => block_mut(blocks, block)?.name = name.clone(),
+        EditOp::SetDeliveryToo { delivery_too } => t.delivery_too = *delivery_too,
         EditOp::SetAutoPlace { block, auto_place } => {
             block_mut(blocks, block)?.auto_place = *auto_place
         }
@@ -381,14 +389,14 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
             }
             let (_, l) = find_layer_mut(blocks, layer).ok_or_else(|| inp(15))?;
             match &mut l.kind {
-                LayerKind::Text(t) => t.content = content.clone(),
+                LayerKind::Text { text: t } => t.content = content.clone(),
                 _ => return Err(inp(15)),
             }
         }
         EditOp::SetStyle { layer, style } => {
             let (_, l) = find_layer_mut(blocks, layer).ok_or_else(|| inp(15))?;
             match &mut l.kind {
-                LayerKind::Text(t) => t.style = style.clone(),
+                LayerKind::Text { text: t } => t.style = style.clone(),
                 _ => return Err(inp(15)),
             }
         }
@@ -399,7 +407,7 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
         } => {
             let (_, l) = find_layer_mut(blocks, layer).ok_or_else(|| inp(15))?;
             match &mut l.kind {
-                LayerKind::Image(i) => {
+                LayerKind::Image { image: i } => {
                     i.width = width.max(0.001);
                     i.recolor = *recolor;
                 }
@@ -409,8 +417,8 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
         EditOp::SetLayerColor { layer, color } => {
             let (_, l) = find_layer_mut(blocks, layer).ok_or_else(|| inp(15))?;
             match &mut l.kind {
-                LayerKind::Text(t) => t.style.color = *color,
-                LayerKind::Image(i) => {
+                LayerKind::Text { text: t } => t.style.color = *color,
+                LayerKind::Image { image: i } => {
                     i.recolor = match color {
                         ColorSpec::Auto => Recolor::Auto,
                         ColorSpec::Fixed(c) => Recolor::Color(*c),
@@ -591,8 +599,8 @@ pub fn snapshot_for(
                     }
                     if let Some(c) = o.color {
                         match &mut l.kind {
-                            LayerKind::Text(t) => t.style.color = c,
-                            LayerKind::Image(i) => {
+                            LayerKind::Text { text: t } => t.style.color = c,
+                            LayerKind::Image { image: i } => {
                                 i.recolor = match c {
                                     ColorSpec::Auto => Recolor::Auto,
                                     ColorSpec::Fixed(c) => Recolor::Color(c),
@@ -611,7 +619,7 @@ pub fn snapshot_for(
     }
     for b in blocks.iter_mut() {
         for l in b.layers.iter_mut() {
-            if let LayerKind::Image(i) = &mut l.kind {
+            if let LayerKind::Image { image: i } = &mut l.kind {
                 i.image = load_asset(assets_dir, &i.asset);
             }
         }
@@ -689,7 +697,7 @@ pub fn layout_for(
 fn first_text_layer(s: &TemplateSnapshot) -> (DateFormat, Option<String>) {
     for b in &s.blocks {
         for l in &b.layers {
-            if let LayerKind::Text(t) = &l.kind {
+            if let LayerKind::Text { text: t } = &l.kind {
                 return (t.date_format, t.account_url.clone());
             }
         }
@@ -903,7 +911,7 @@ impl Editor {
                 })
                 .map(|pb| {
                     let b = &template.blocks[pb.block];
-                    let vertical = b.layers.iter().any(|l| matches!(&l.kind, LayerKind::Text(t) if t.style.direction == Direction::Vertical));
+                    let vertical = b.layers.iter().any(|l| matches!(&l.kind, LayerKind::Text { text: t } if t.style.direction == Direction::Vertical));
                     (pb.block, (pb.bounds_px.w, pb.bounds_px.h, vertical, b.anchor))
                 })
                 .collect();

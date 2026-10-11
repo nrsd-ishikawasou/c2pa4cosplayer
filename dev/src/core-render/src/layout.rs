@@ -147,7 +147,7 @@ impl Layouter {
                 let ox = layer.offset.0 * short;
                 let oy = layer.offset.1 * short;
                 match &layer.kind {
-                    LayerKind::Text(t) => {
+                    LayerKind::Text { text: t } => {
                         let filled = fill(&t.content, &inserts.values);
                         let mut chain: Vec<FontId> = Vec::new();
                         let mut font_missing = false;
@@ -215,7 +215,7 @@ impl Layouter {
                             image: None,
                         });
                     }
-                    LayerKind::Image(im) => {
+                    LayerKind::Image { image: im } => {
                         let Some(img) = &im.image else { continue };
                         let w = im.width * short;
                         let h = if img.width == 0 {
@@ -315,10 +315,10 @@ impl Layouter {
                 if let Some(im) = &mut l.image {
                     if matches!(
                         block.layers[l.layer].kind,
-                        LayerKind::Image(crate::snapshot::ImageLayer {
+                        LayerKind::Image { image: crate::snapshot::ImageLayer {
                             recolor: Recolor::Auto,
                             ..
-                        })
+                        } }
                     ) {
                         im.color = Some(auto);
                     }

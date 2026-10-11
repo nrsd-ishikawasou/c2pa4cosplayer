@@ -86,6 +86,17 @@ enum Cmd {
         #[arg(long)]
         soft_key: Option<PathBuf>,
     },
+    /// 開発・試験用の同梱の包み（固定の種の鍵。NRSD の root が無い間のプレビュー版と L4 のため）
+    DevBundle {
+        /// 置き場（殻の `assets/reference`）
+        #[arg(long)]
+        out: PathBuf,
+        /// `1.root.json` を書く先（殻の `assets/tuf/root.json`）
+        #[arg(long)]
+        root_out: Option<PathBuf>,
+        #[arg(long)]
+        issued_at: Option<String>,
+    },
     /// 訂正の印
     Errata {
         #[arg(long)]
@@ -344,6 +355,23 @@ fn run(cli: Cli) -> Result<(), Event> {
             for w in r.warnings {
                 println!("budget {}: {}/{}", w.path, w.used, w.budget);
             }
+        }
+        Cmd::DevBundle {
+            out,
+            root_out,
+            issued_at,
+        } => {
+            let root = std::env::current_dir().map_err(|_| app_operator::r#ref(14))?;
+            let root = app_operator::workspace::find_repo_root(&root)?;
+            let at = issued_at.unwrap_or_else(app_operator::now_rfc3339);
+            let r = app_operator::devbundle::write_dev_bundle(&root, &out, &at)?;
+            if let Some(p) = root_out {
+                if let Some(d) = p.parent() {
+                    std::fs::create_dir_all(d).map_err(|_| app_operator::r#ref(10))?;
+                }
+                std::fs::write(&p, &r.trusted_root).map_err(|_| app_operator::r#ref(10))?;
+            }
+            println!("dev bundle version {} at {}", r.version, r.out.display());
         }
         Cmd::Errata {
             file,

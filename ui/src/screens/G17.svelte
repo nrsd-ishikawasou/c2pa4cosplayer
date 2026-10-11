@@ -7,10 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-17 対処の案内（第10章 3.5、第7章 3・6.1・7、第12章 3.2・6）。立場 → 窓口 → 確かめ → ひな形 → 申立て済み。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { DraftView, GuidanceOptions, References, Standing, Venue } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type DraftView = T.app_client.commands.guidance.DraftView;
+  type GuidanceOptions = T.app_client.commands.guidance.GuidanceOptions;
+  type References = T.app_client.commands.guidance.References;
+  type Standing = T.core_case.model.Standing;
+  type Venue = T.core_guidance.venues.Venue;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -32,13 +38,13 @@ SPDX-License-Identifier: Apache-2.0
   let weakMatch = $state(false);
 
   onMount(async () => {
-    options = await api.guidanceOptions(caseId);
+    options = await commands.guidance_options(caseId);
     if (caseId) {
-      const d = await api.caseDetail(caseId).catch(() => null);
+      const d = await commands.case_detail(caseId).catch(() => null);
       weakMatch =
         d?.view.case.match_level === 'unconfirmed' || d?.view.case.match_level === 'other_owner' || false;
     }
-    refs = await api.references(null).catch(() => null);
+    refs = await commands.references(null).catch(() => null);
   });
   const venue = $derived(options?.venues.find((v) => v.id === venueId) ?? null);
   const venues = $derived.by(() => {
@@ -51,7 +57,7 @@ SPDX-License-Identifier: Apache-2.0
     failure = null;
     view = null;
     try {
-      view = await api.guidanceDraft({
+      view = await commands.guidance_draft({
         case_id: caseId,
         venue_id: venueId,
         standing: standing as Standing,
@@ -71,14 +77,14 @@ SPDX-License-Identifier: Apache-2.0
   async function openVenue() {
     if (!venue) return;
     if (typeof venue.method === 'object' && 'web_form' in venue.method)
-      await api.openUrl(venue.method.web_form);
+      await commands.open_url(venue.method.web_form ?? '');
     else if (typeof venue.method === 'object' && 'email' in venue.method)
-      await api.openMailto(venue.method.email, '', view?.draft?.text ?? '');
+      await commands.open_mailto(venue.method.email, '', view?.draft?.text ?? '');
   }
   async function recordFiled() {
     if (!caseId || !venue) return;
     const method = typeof venue.method === 'object' && 'email' in venue.method ? 'email' : 'form';
-    await api.recordFiling({
+    await commands.record_filing({
       case_id: caseId,
       venue: venue.id,
       method,
@@ -135,7 +141,7 @@ SPDX-License-Identifier: Apache-2.0
                 : venue.method.email}
           </p>
           {#if venue.note}<p class="note">{venue.note}</p>{/if}
-          {#each venue.sources as s (s)}<Button variant="link" onclick={() => api.openUrl(s)}
+          {#each venue.sources as s (s)}<Button variant="link" onclick={() => commands.open_url(s)}
               >{t('g17.source')}</Button
             >{/each}
         {/if}
@@ -150,12 +156,12 @@ SPDX-License-Identifier: Apache-2.0
                   ? t('g17.operator_give_up')
                   : 'show_whois' in s
                     ? t('g17.operator_whois', {
-                        countries: s.show_whois.countries.join(', '),
-                        contacts: s.show_whois.abuse_contacts.join(', '),
+                        countries: s.show_whois!.countries.join(', '),
+                        contacts: s.show_whois!.abuse_contacts.join(', '),
                       })
                     : 'cdn' in s
-                      ? t('g17.operator_cdn', { n: s.cdn.venues.length })
-                      : t('g17.operator_icp', { number: s.icp.number })}
+                      ? t('g17.operator_cdn', { n: s.cdn!.venues.length })
+                      : t('g17.operator_icp', { number: s.icp!.number })}
               </li>
             {/each}
           </ol>
@@ -226,7 +232,7 @@ SPDX-License-Identifier: Apache-2.0
           {#each refs.laws as l (l.L)}
             <li>
               {l.country} ・ {l.summary[store.lang]}
-              <Button variant="link" onclick={() => api.openUrl(l.url)}>{t('g17.source')}</Button>
+              <Button variant="link" onclick={() => commands.open_url(l.url)}>{t('g17.source')}</Button>
             </li>
           {/each}
         </ul>

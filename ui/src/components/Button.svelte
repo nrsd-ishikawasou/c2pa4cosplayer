@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0
     disabled = false,
     busy = false,
     ariaLabel,
+    testid,
     onclick,
     children,
   }: {
@@ -21,6 +22,8 @@ SPDX-License-Identifier: Apache-2.0
     disabled?: boolean;
     busy?: boolean;
     ariaLabel?: string;
+    /** 端から端の試験の名前（`<画面>-<役割>`。段1設計 21）。 */
+    testid?: string;
     onclick?: (e: MouseEvent) => void;
     children?: Snippet;
   } = $props();
@@ -32,6 +35,7 @@ SPDX-License-Identifier: Apache-2.0
   disabled={disabled || busy}
   aria-busy={busy}
   aria-label={ariaLabel}
+  data-testid={testid}
   {onclick}
 >
   {@render children?.()}

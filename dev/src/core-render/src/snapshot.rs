@@ -83,11 +83,17 @@ pub struct Layer {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum LayerKind {
-    Text(TextLayer),
-    Image(ImageLayer),
+    /// JSON は `kind: "text"` と `TextLayer` の欄が同じ段に並ぶ（flatten。2026-10-12：newtype の変種だと specta が外付けの形に誤って写すため struct の変種に）。
+    Text {
+        #[serde(flatten)]
+        text: TextLayer,
+    },
+    Image {
+        #[serde(flatten)]
+        image: ImageLayer,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,5 +132,19 @@ impl Inserts {
     pub fn set(&mut self, name: &str, value: Option<&str>) {
         self.values
             .insert(name.to_string(), value.map(str::to_string));
+    }
+}
+
+/// 線上の形：`kind` の印と `TextLayer`／`ImageLayer` の欄が同じ段に並ぶ（flatten）。specta-serde 0.0.12 は変種の中の flatten を写せないので、
+/// TypeScript の形を文字で書く（第17稿 5.1。2026-10-12）。`T` は生成物の根の名前空間。
+#[cfg(feature = "specta")]
+impl specta::Type for LayerKind {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+        // 参照先の型を集めておく（名前空間に出すため）
+        let _ = <TextLayer as specta::Type>::definition(types);
+        let _ = <ImageLayer as specta::Type>::definition(types);
+        specta::datatype::DataType::Reference(specta_typescript::define(
+            "(({ kind: \"text\" } & T.core_render.snapshot.TextLayer) | ({ kind: \"image\" } & T.core_render.snapshot.ImageLayer))",
+        ))
     }
 }

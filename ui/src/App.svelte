@@ -7,7 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 殻：起動（S-01）→ ナビ・段階・帯・進み・確かめの窓 → 画面（G-01〜G-25）。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { connect, on } from '$lib/events';
   import { asLang, defaultLang, LANG_ATTR } from '$lib/i18n';
   import { Router, STEPS } from '$lib/router.svelte';
@@ -52,7 +53,7 @@ SPDX-License-Identifier: Apache-2.0
 
   async function loadSettings() {
     try {
-      store.settings = await api.getSettings();
+      store.settings = await commands.get_settings();
     } catch {
       store.settings = [];
     }
@@ -62,15 +63,19 @@ SPDX-License-Identifier: Apache-2.0
   async function boot() {
     const lang = defaultLang(navigator.language);
     try {
-      await api.webviewInfo(navigator.userAgent, navigator.languages?.join(',') ?? navigator.language, lang);
-      const s = await api.getStartupState();
+      await commands.webview_info(
+        navigator.userAgent,
+        navigator.languages?.join(',') ?? navigator.language,
+        lang,
+      );
+      const s = await commands.get_startup_state();
       store.startup = s;
       store.lang = asLang(s.lang);
       await loadSettings();
       router.replace(firstScreen(s.state, { termsChanged: s.terms_changed, hasIdentity: s.has_identity }));
       if (s.keystore_locked) store.startupPrompt = 'passphrase';
       try {
-        const reports = await api.crashReports();
+        const reports = await commands.crash_reports();
         if (reports.length) crashReport = { id: reports[0]!.id, number: reports[0]!.error_number };
       } catch {
         /* 報告の無い環境 */
@@ -118,7 +123,7 @@ SPDX-License-Identifier: Apache-2.0
 
   async function unlock() {
     try {
-      await api.unlockKeystore(passphrase);
+      await commands.unlock_keystore(passphrase);
       passphrase = '';
       passphraseError = null;
       store.startupPrompt = null;
@@ -128,7 +133,7 @@ SPDX-License-Identifier: Apache-2.0
   }
 
   async function verifyOnly() {
-    const st = await api.verifyOnly();
+    const st = await commands.verify_only();
     if (store.startup) store.startup = { ...store.startup, state: st };
     store.startupPrompt = null;
     router.replace('G13');
@@ -143,10 +148,10 @@ SPDX-License-Identifier: Apache-2.0
   async function crashChoice(v: string | null) {
     if (!crashReport) return;
     if (v === 'send') {
-      const fb = await api.sendCrashReport(crashReport.id, true);
-      if (fb?.mailto) await api.openMailto(fb.to, fb.subject, fb.body);
+      const fb = await commands.send_crash_report(crashReport.id, true);
+      if (fb?.mailto) await commands.open_mailto(fb.to, fb.subject, fb.body);
     } else if (v === 'discard') {
-      await api.sendCrashReport(crashReport.id, false);
+      await commands.send_crash_report(crashReport.id, false);
     } else if (v === 'view') {
       router.go('G22', { crash: crashReport.id });
       return;
@@ -155,7 +160,14 @@ SPDX-License-Identifier: Apache-2.0
   }
 </script>
 
-<div class="app" class:work data-work={work ? '' : undefined} lang={LANG_ATTR[store.lang]}>
+<div
+  class="app"
+  class:work
+  data-work={work ? '' : undefined}
+  data-testid="app"
+  data-screen={router.current}
+  lang={LANG_ATTR[store.lang]}
+>
   {#if booted && store.startup && store.appState !== 'before_first_run' && store.appState !== 'verify_only'}
     <Nav
       current={router.current}
@@ -176,7 +188,7 @@ SPDX-License-Identifier: Apache-2.0
     {#if store.progress}
       <Progress
         progress={store.progress}
-        oncancel={store.busy === 'export' ? () => api.cancelExport() : undefined}
+        oncancel={store.busy === 'export' ? () => commands.cancel_export() : undefined}
       />
     {/if}
     {#if step}<Stepper keys={step.keys} index={step.index} />{/if}
@@ -199,6 +211,7 @@ SPDX-License-Identifier: Apache-2.0
   >
     <Field
       id="startup-passphrase"
+      testid="startup-passphrase"
       type="password"
       label={t('dialog.passphrase.field')}
       bind:value={passphrase}

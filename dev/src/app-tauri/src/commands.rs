@@ -121,9 +121,8 @@ fn set_backup_options(app: State<Arc<App>>, include_originals: bool) -> R<()> {
 }
 #[tauri::command]
 fn create_backup(app: State<Arc<App>>, dest_id: String, passphrase: Option<String>) -> R<Value> {
-    guarded(&app, "create_backup", || c::backup::create_backup(&app, &dest_id, passphrase.as_deref()))
-        .map(|f| serde_json::json!({"path": f.path, "size": f.size, "seq": f.manifest.seq}))
-        .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "create_backup", || c::backup::create_backup(&app, &dest_id, passphrase.as_deref())))
 }
 #[tauri::command]
 fn set_backup_schedule(app: State<Arc<App>>, on: bool) -> R<bool> {
@@ -149,19 +148,8 @@ fn open_as_successor(app: State<Arc<App>>, path: PathBuf, recovery_key: String) 
 // B-283
 #[tauri::command]
 fn home_summary(app: State<Arc<App>>) -> R<Value> {
-    guarded(&app, "home_summary", || {
-        let h = c::home::home_summary(&app);
-        Ok(serde_json::json!({
-            "recent_works": h.recent_works,
-            "sessions_in_progress": h.sessions_in_progress,
-            "cases": h.cases.iter().map(|d| serde_json::json!({"host": d.host, "count": d.count, "priority": d.priority, "unconfirmed": d.unconfirmed})).collect::<Vec<_>>(),
-            "unread_notices": h.unread_notices,
-            "pending_timestamps": h.pending_timestamps,
-            "last_backup_at": h.last_backup_at,
-            "last_exit_was_clean": h.last_exit_was_clean,
-        }))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "home_summary", || Ok(c::home::home_summary(&app))))
 }
 #[tauri::command]
 fn recover_after_crash(app: State<Arc<App>>) -> R<Value> {
@@ -293,22 +281,8 @@ fn search_urls(app: State<Arc<App>>) -> R<Vec<String>> {
 }
 #[tauri::command]
 fn inspect_image(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
-    guarded(&app, "inspect_image", || {
-        let i = c::works::inspect_image(&app, &path)?;
-        Ok(serde_json::json!({
-            "existing": format!("{:?}", i.existing),
-            "validation_codes": i.validation_codes,
-            "state": i.state,
-            "signer": i.signer.as_ref().map(|s| serde_json::json!({"handle": s.handle, "accounts": s.accounts, "serial": s.serial, "time": s.time, "root_sha256": s.root_sha256})),
-            "expected_notice_code": c::works::expected_notice_code(&i),
-            "own_root": i.own_root,
-            "watermark_id": i.watermark_id.map(|w| w.display()),
-            "pdq": i.pdq,
-            "similar_handle": i.similar_handle,
-            "has_identity_assertion": i.has_identity_assertion,
-        }))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "inspect_image", || c::works::inspect_image(&app, &path)))
 }
 #[tauri::command]
 fn match_image(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
@@ -338,11 +312,8 @@ fn import_capture(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
 }
 #[tauri::command]
 fn register_case(app: State<Arc<App>>, input: core_case::model::CaseInput) -> R<Value> {
-    guarded(&app, "register_case", || {
-        let r = c::cases::register_case(&app, &input)?;
-        Ok(serde_json::json!({"case": r.case, "seq": r.seq, "timestamp_pending": r.timestamp_pending, "date_confirm_needed": r.date_confirm_needed}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "register_case", || c::cases::register_case(&app, &input)))
 }
 #[tauri::command]
 fn tsa_accounts(app: State<Arc<App>>) -> R<Value> {
@@ -350,24 +321,13 @@ fn tsa_accounts(app: State<Arc<App>>) -> R<Value> {
 }
 #[tauri::command]
 fn list_cases(app: State<Arc<App>>, include_withdrawn: bool) -> R<Value> {
-    guarded(&app, "list_cases", || {
-        Ok(Value::Array(
-            c::cases::list_cases(&app, include_withdrawn)
-                .iter()
-                .map(|d| serde_json::json!({"host": d.host, "count": d.count, "first_registered": d.first_registered, "last_checked": d.last_checked, "priority": d.priority, "unconfirmed": d.unconfirmed,
-                    "cases": d.cases.iter().map(|c| serde_json::json!({"case_id": c.case_id, "url": c.url, "registered_at": c.registered_at, "latest_kind": c.latest_kind, "last_checked": c.last_checked, "priority": c.priority, "unconfirmed": c.unconfirmed, "withdrawn": c.withdrawn, "timestamp_pending": c.timestamp_pending})).collect::<Vec<_>>()}))
-                .collect(),
-        ))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "list_cases", || Ok(c::cases::list_cases(&app, include_withdrawn))))
 }
 #[tauri::command]
 fn case_detail(app: State<Arc<App>>, id: String) -> R<Value> {
-    guarded(&app, "case_detail", || {
-        let d = c::cases::case_detail(&app, &id)?;
-        Ok(serde_json::json!({"case": d.view.case, "status": d.view.status.iter().map(|s| s.row.clone()).collect::<Vec<_>>(), "withdrawn": d.view.withdrawn, "timestamp_pending": d.view.timestamp_pending, "last_checked": d.view.last_checked, "latest_kind": d.view.latest_kind, "chain_broken": d.view.chain_broken, "deadlines": d.deadlines, "evidence_size": d.evidence_size}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "case_detail", || c::cases::case_detail(&app, &id)))
 }
 #[tauri::command]
 fn check_now(app: State<Arc<App>>, id: String) -> R<Value> {
@@ -383,11 +343,8 @@ fn export_bundle(app: State<Arc<App>>, id: String, dest: PathBuf, user_fields: B
 }
 #[tauri::command]
 fn withdraw_case(app: State<Arc<App>>, id: String, reason: core_case::model::WithdrawReason) -> R<Value> {
-    guarded(&app, "withdraw_case", || {
-        let n = c::cases::withdraw_case(&app, &id, reason)?;
-        Ok(serde_json::json!({"case_id": n.case_id, "message_keys": n.message_keys, "evidence_trashed": n.evidence_trashed}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "withdraw_case", || c::cases::withdraw_case(&app, &id, reason)))
 }
 #[tauri::command]
 fn case_deadlines(app: State<Arc<App>>, id: String) -> R<Value> {
@@ -401,19 +358,13 @@ fn export_ics(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<PathBuf> {
 // B-287
 #[tauri::command]
 fn guidance_options(app: State<Arc<App>>, case_id: Option<String>) -> R<Value> {
-    guarded(&app, "guidance_options", || {
-        let o = c::guidance::guidance_options(&app, case_id.as_deref())?;
-        Ok(serde_json::json!({"venues": o.venues, "operator_steps": o.operator_steps.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(), "standing_choices": o.standing_choices}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "guidance_options", || c::guidance::guidance_options(&app, case_id.as_deref())))
 }
 #[tauri::command]
 fn guidance_draft(app: State<Arc<App>>, req: c::guidance::DraftRequest) -> R<Value> {
-    guarded(&app, "guidance_draft", || {
-        let d = c::guidance::guidance_draft(&app, &req)?;
-        Ok(serde_json::json!({"draft": d.draft, "consent_texts": d.consent_texts, "attachments": d.attachments}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "guidance_draft", || c::guidance::guidance_draft(&app, &req)))
 }
 #[tauri::command]
 fn record_filing(app: State<Arc<App>>, input: c::guidance::FilingInput) -> R<Value> {
@@ -421,11 +372,8 @@ fn record_filing(app: State<Arc<App>>, input: c::guidance::FilingInput) -> R<Val
 }
 #[tauri::command]
 fn references(app: State<Arc<App>>, country: Option<String>) -> R<Value> {
-    guarded(&app, "references", || {
-        let r = c::guidance::references(&app, country.as_deref())?;
-        Ok(serde_json::json!({"laws": r.laws, "further_steps": r.further_steps.iter().map(|s| serde_json::json!({"id": s.id, "country": s.country, "basis": s.basis, "summary_key": s.summary_key, "note_key": s.note_key})).collect::<Vec<_>>()}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "references", || c::guidance::references(&app, country.as_deref())))
 }
 #[tauri::command]
 fn operator_steps(app: State<Arc<App>>, case_id: String) -> R<Vec<String>> {
@@ -455,17 +403,8 @@ fn co_rights_countersign(app: State<Arc<App>>, doc: core_identity::grants::Docum
 }
 #[tauri::command]
 fn import_grant(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
-    guarded(&app, "import_grant", || {
-        use core_identity::grants::ImportResult::*;
-        Ok(match c::grants::import_grant(&app, &path)? {
-            Imported(d) => serde_json::json!({"result": "imported", "doc": d}),
-            OutOfTerm(d) => serde_json::json!({"result": "out_of_term", "doc": d}),
-            SuspectedLeakCode(d) => serde_json::json!({"result": "suspected_leak_code", "doc": d}),
-            NotForMe => serde_json::json!({"result": "not_for_me", "number": "AUT-008"}),
-            Invalid(ev) => serde_json::json!({"result": "invalid", "number": ev.number_text()}),
-        })
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "import_grant", || c::grants::import_grant(&app, &path)))
 }
 #[tauri::command]
 fn renewals_due(app: State<Arc<App>>) -> R<Value> {
@@ -485,11 +424,8 @@ fn contact_passphrase(app: State<Arc<App>>) -> R<String> {
 }
 #[tauri::command]
 fn add_contact(app: State<Arc<App>>, source: String) -> R<Value> {
-    guarded(&app, "add_contact", || {
-        let (p, sn) = c::grants::add_contact(&app, &source)?;
-        Ok(serde_json::json!({"peer": p, "safety_number": sn}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "add_contact", || c::grants::add_contact(&app, &source)))
 }
 #[tauri::command]
 fn safety_number(app: State<Arc<App>>, peer: Uuid) -> R<String> {
@@ -551,11 +487,8 @@ fn open_log_dir(app: State<Arc<App>>) -> R<()> {
 }
 #[tauri::command]
 fn device_link_qr(app: State<Arc<App>>) -> R<Value> {
-    guarded(&app, "device_link_qr", || {
-        let (qr, phrase) = c::settings::device_link_qr(&app)?;
-        Ok(serde_json::json!({"qr": qr, "phrase": phrase}))
-    })
-    .map_err(e)
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+    v(guarded(&app, "device_link_qr", || c::settings::device_link_qr(&app)))
 }
 #[tauri::command]
 fn link_device(app: State<Arc<App>>, source: String) -> R<Value> {
@@ -737,14 +670,26 @@ fn save_template(app: State<Arc<App>>, id: Uuid) -> R<Value> {
 fn open_url(app: State<Arc<App>>, url: String) -> R<()> {
     guarded(&app, "open_url", || c::os::open_url(&app, &url)).map_err(e)
 }
+// OS のファイル選択は async の命令で別のスレッドに逃がす：同期の命令は主スレッドで走り、
+// tauri-plugin-dialog の blocking_* は主スレッドでは固まる（plugin の注記。L4 の流れ3で露見。2026-10-12）
 #[tauri::command]
-fn pick_files(app: State<Arc<App>>, filter: Vec<String>) -> R<Vec<PathBuf>> {
-    let f: Vec<&str> = filter.iter().map(|s| s.as_str()).collect();
-    guarded(&app, "pick_files", || Ok(c::os::pick_files(&app, &f))).map_err(e)
+async fn pick_files(app: State<'_, Arc<App>>, filter: Vec<String>) -> R<Vec<PathBuf>> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let f: Vec<&str> = filter.iter().map(|s| s.as_str()).collect();
+        guarded(&app, "pick_files", || Ok(c::os::pick_files(&app, &f))).map_err(e)
+    })
+    .await
+    .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
 }
 #[tauri::command]
-fn pick_folder(app: State<Arc<App>>) -> R<Option<PathBuf>> {
-    guarded(&app, "pick_folder", || Ok(c::os::pick_folder(&app))).map_err(e)
+async fn pick_folder(app: State<'_, Arc<App>>) -> R<Option<PathBuf>> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        guarded(&app, "pick_folder", || Ok(c::os::pick_folder(&app))).map_err(e)
+    })
+    .await
+    .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
 }
 #[tauri::command]
 fn dropped(app: State<Arc<App>>, paths: Vec<PathBuf>, screen: Option<String>) {

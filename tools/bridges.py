@@ -19,7 +19,7 @@ PAGE = ROOT / "dev/docs/jp/ブロック/app-client.md"
 OUT = ROOT / "dev/generated/commands.json"
 SCREENS = ROOT / "dev/generated/screens.json"
 UI_PAGE = ROOT / "dev/docs/jp/ブロック/ui.md"
-UI_API = ROOT / "ui/src/lib/api.ts"
+UI_API = ROOT / "ui/src/lib/bindings.ts"
 HANDLER = ROOT / "dev/src/app-tauri/src/commands.rs"
 
 ROW = re.compile(r"^\|(B-\d{3})\|(.*?)\|(.*?)\|(.*?)\|$")
@@ -87,10 +87,10 @@ def parse_page(text=None):
 
 
 def ui_commands():
+    """生成物 bindings.ts の `commands` の鍵（app-client の gen-bindings が書く。2026-10-12 に api.ts から替えた）。"""
     t = UI_API.read_text(encoding="utf-8")
-    body = t[t.index("export const COMMANDS = [") :]
-    body = body[: body.index("]")]
-    return sorted(re.findall(r"'([a-z0-9_]+)'", body))
+    body = t[t.index("export const commands = {") :]
+    return sorted(re.findall(r"^  ([a-z0-9_]+)\(", body, flags=re.M))
 
 
 def handler_commands():
@@ -182,6 +182,14 @@ def check(gen=None):
                     b = pc["bridge"]
         if b is not None and b != c["bridge"]:
             problems.append(f"橋の番号が違う：{c['name']} 生成物 {c['bridge']} 表 {b}")
+    # 殻の包みは生成した型をそのまま返す（手で JSON を組むと生成物（commands.json・bindings.ts）と形がずれる。2026-10-12 の L4）
+    handler = HANDLER.read_text(encoding="utf-8")
+    hand = []
+    for m in re.finditer(r"#\[tauri::command\]\n(?:async )?fn (\w+)\(.*?\n\}\n", handler, flags=re.S):
+        if "serde_json::json!" in m.group(0):
+            hand.append(m.group(1))
+    if hand:
+        problems.append(f"殻の包みが JSON を手で組んでいる（生成した型をそのまま返す）：{hand}")
     # 殻の包みの引数の名前
     sa = shell_args()
     for c in cur["commands"]:

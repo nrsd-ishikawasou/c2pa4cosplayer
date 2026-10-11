@@ -18,6 +18,7 @@ use crate::BASE_URL;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
 pub enum NoticeLevel {
     Short,
     Medium,

@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0
   import { t } from '$lib/t.svelte';
   let {
     id,
+    testid,
     label,
     help = '',
     error = null,
@@ -25,6 +26,8 @@ SPDX-License-Identifier: Apache-2.0
     lang,
   }: {
     id: string;
+    /** 端から端の試験の名前（段1設計 21）。 */
+    testid?: string;
     label: string;
     help?: string;
     error?: string | null;
@@ -54,6 +57,7 @@ SPDX-License-Identifier: Apache-2.0
   >
   {#if multiline}
     <textarea
+      data-testid={testid}
       {id}
       {rows}
       {value}
@@ -66,6 +70,7 @@ SPDX-License-Identifier: Apache-2.0
       {onblur}></textarea>
   {:else}
     <input
+      data-testid={testid}
       {id}
       {type}
       {value}

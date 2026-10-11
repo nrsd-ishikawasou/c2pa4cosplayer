@@ -58,6 +58,7 @@
   "core.work.step.auto_place_flag": "Changed auto-placement",
   "core.work.step.bulk": "Fixed several at once",
   "core.work.step.color": "Changed the color",
+  "core.work.step.delivery_too": "Changed whether to include in delivery exports",
   "core.work.step.duplicate_layer": "Duplicated a layer",
   "core.work.step.image": "Changed the image",
   "core.work.step.layer_rotate": "Rotated a layer",

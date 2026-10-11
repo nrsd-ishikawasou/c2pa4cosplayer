@@ -125,7 +125,7 @@ fn text_layer(id: &str, content: &str) -> Layer {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Text(TextLayer {
+        kind: LayerKind::Text { text: TextLayer {
             content: content.into(),
             style: TextStyle {
                 fonts: default_fonts(Lang::Ja),
@@ -133,7 +133,7 @@ fn text_layer(id: &str, content: &str) -> Layer {
             },
             date_format: Default::default(),
             account_url: None,
-        }),
+        } },
     }
 }
 
@@ -359,7 +359,7 @@ fn templates_export_import_results() {
         opacity: 1.0,
         offset: (0.0, 0.05),
         rotation: 0.0,
-        kind: LayerKind::Image(image_layer(&sha, 0.1)),
+        kind: LayerKind::Image { image: image_layer(&sha, 0.1) },
     });
     fx.templates.save(&mut t).unwrap();
     let out = tempdir();
@@ -764,12 +764,12 @@ fn photo_overrides_and_snapshot_merge() {
     assert_eq!(b.anchor, Anchor::TopRight);
     assert_eq!(b.layers[0].id, "extra");
     match &b.layers[0].kind {
-        LayerKind::Text(tl) => assert_eq!(tl.content, "直した"),
+        LayerKind::Text { text: tl } => assert_eq!(tl.content, "直した"),
         _ => panic!(),
     }
     assert!(!b.layers[1].visible);
     match &b.layers[1].kind {
-        LayerKind::Text(tl) => assert_eq!(tl.style.color, ColorSpec::Fixed(Color::WHITE)),
+        LayerKind::Text { text: tl } => assert_eq!(tl.style.color, ColorSpec::Fixed(Color::WHITE)),
         _ => panic!(),
     }
     // 元のテンプレートは変わらない。
@@ -1267,4 +1267,23 @@ fn session_json_matches_schema_and_roundtrips() {
     assert_eq!(tv["blocks"][0]["layers"][0]["style"]["color"], "auto");
     let _ = BTreeMap::<String, String>::new();
     let _ = Direction::Horizontal;
+}
+
+/// 第4章 8.4・第10章 10：初回に既定の3つが並び、2度目は何も足さない。
+#[test]
+fn ensure_defaults_installs_three_once() {
+    let d = tempdir();
+    let t = Templates::new(&d, schema());
+    assert_eq!(t.ensure_defaults(Lang::Ja).unwrap(), 3);
+    let names: Vec<String> = t.list().into_iter().map(|x| x.name).collect();
+    assert_eq!(names, vec!["名前だけ", "撮影とコスプレイヤー", "名前と無断転載禁止"]);
+    assert_eq!(t.ensure_defaults(Lang::Ja).unwrap(), 0);
+    assert_eq!(t.list().len(), 3);
+    // 既定の id は端末をまたいで同じ（控えから戻した時に merge されるため）。「新しく作る」は新しい id
+    let other = Templates::new(&tempdir(), schema());
+    other.ensure_defaults(Lang::Ja).unwrap();
+    let ids = |x: &Templates| x.list().into_iter().map(|t| t.id).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(ids(&t), ids(&other));
+    let created = t.create(Lang::Ja).unwrap();
+    assert!(!ids(&other).contains(&created.id));
 }

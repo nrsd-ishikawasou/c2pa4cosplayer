@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+// 流れ3（第10章 2.4）：書き出し G-08 → G-09 → G-11、G-13 で書き出した物を確かめる。T-L4-03。
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { expect } from '@wdio/globals';
+
+import { boot, dataDir, handFiles, tid, waitScreen } from '../helpers/app.ts';
+import { PASSPHRASE } from '../helpers/user.ts';
+
+function listOutputs(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(jpe?g|png|webp)$/i.test(e.name)) out.push(p);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+describe('流れ3 書き出し', () => {
+  const home = process.env.C2PA4COSPLAYER_E2E_HOME!;
+  const shoot = join(home, 'shoot');
+  const photos = join(shoot, 'photos');
+
+  before(() => {
+    mkdirSync(photos, { recursive: true });
+    // 中身の違う3枚（同じ中身は1枚に寄せられる）
+    for (let i = 1; i <= 3; i++)
+      copyFileSync(join(import.meta.dirname, '..', 'fixtures', `photo${i}.png`), join(photos, `p${i}.png`));
+  });
+
+  it('フォルダーの写真を SNS 用に書き出し、識別番号が出る', async () => {
+    await boot(PASSPHRASE);
+    await waitScreen('G07');
+    await tid('g07-export').click();
+    await waitScreen('G08');
+    await handFiles([1, 2, 3].map((i) => join(photos, `p${i}.png`)));
+    await tid('g08-purpose-sns').click();
+    await tid('g08-next').waitForEnabled({ timeout: 60_000 });
+    // 書き出し先は選ばない：既定（写真のフォルダーの隣。第10章 10）
+    expect(await tid('g08-dest').getText()).toContain(shoot);
+    await tid('g08-next').click();
+    await waitScreen('G09', 60_000);
+    await tid('g09-next').waitForClickable({ timeout: 120_000 });
+    await tid('g09-next').click();
+    await waitScreen('G11');
+    await tid('g11-start').waitForEnabled({ timeout: 60_000 });
+    await tid('g11-start').click();
+    await tid('g11-output').waitForExist({ timeout: 240_000 });
+    const ids = await tid('g11-ids').$$('li');
+    expect(ids.length).toBe(3);
+    // 識別番号は13文字を 5-5-3 に区切った表示（第3章 7.1）
+    for (const li of ids) expect(await li.getText()).toMatch(/^[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{3}/);
+    const outDir = await tid('g11-output-dir').getText();
+    expect(outDir.startsWith(shoot)).toBe(true);
+    expect(listOutputs(outDir).length).toBe(3);
+    expect(existsSync(join(dataDir(), 'works', 'index.json'))).toBe(true);
+  });
+
+  it('G-13 で書き出した写真が自分の署名と分かる', async () => {
+    // 書き出した物だけ（写真の元のフォルダーは除く）
+    const file = listOutputs(shoot).filter((p) => !p.startsWith(photos))[0]!;
+    await tid('nav-G13').click();
+    await waitScreen('G13');
+    await handFiles([file]);
+    await tid('g13-existing').waitForExist({ timeout: 60_000 });
+    expect(await tid('g13-existing').getAttribute('data-value')).toBe('OwnRoot');
+    await tid('nav-G07').click();
+    await waitScreen('G07');
+  });
+});

@@ -7,10 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-03 署名の情報（第10章 3.5、第2章 2）。ハンドルネーム・（Linux の合言葉）・役割・告知先アカウント。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { IdentityInput, Role, Validated } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type IdentityInput = T.core_identity.validator.IdentityInput;
+  type Role = T.core_identity.validator.Role;
+  type Validated = T.app_client.commands.identity.Validated;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -41,20 +45,20 @@ SPDX-License-Identifier: Apache-2.0
     return e ? t(`err.${e.number}.what`) : null;
   }
   async function validate() {
-    validated = await api.validateIdentityInput(input());
+    validated = await commands.validate_identity_input(input());
   }
   async function saveDraft() {
-    if (!editing) await api.identityDraftSave(input()).catch(() => undefined);
+    if (!editing) await commands.identity_draft_save(input()).catch(() => undefined);
   }
   onMount(async () => {
-    needPassphrase = (await api.keystoreStatus().catch(() => 'os')) === 'file_unset';
+    needPassphrase = (await commands.keystore_status().catch(() => 'os')) === 'file_unset';
     if (editing) {
-      const st = await api.identityStatus();
+      const st = await commands.identity_status();
       handle = st.handle;
       role = st.role;
       accounts = st.accounts.length ? [...st.accounts] : [''];
     } else {
-      const d = await api.identityDraftLoad();
+      const d = await commands.identity_draft_load();
       if (d) {
         handle = d.handle;
         role = d.role ?? '';
@@ -72,7 +76,7 @@ SPDX-License-Identifier: Apache-2.0
         return;
       }
       try {
-        const s = await api.setKeystorePassphrase(passphrase);
+        const s = await commands.set_keystore_passphrase(passphrase);
         if (!s.accepted) {
           strengthError = t('g03.passphrase_weak', { seconds: s.crack_time_secs });
           return;
@@ -85,11 +89,12 @@ SPDX-License-Identifier: Apache-2.0
     creating = true;
     try {
       if (editing) {
-        await api.updateIdentity(input());
+        await commands.update_identity(input());
         router.back();
       } else {
-        await api.createIdentity(input());
-        if (store.startup) store.startup = { ...store.startup, has_identity: true };
+        await commands.create_identity(input());
+        // 中心が状態を normal に変える（identity.rs）ので起動の状態を読み直す（L4 の流れ1で露見）
+        store.startup = await commands.get_startup_state();
         router.replace('G04');
       }
     } catch (e) {
@@ -104,6 +109,7 @@ SPDX-License-Identifier: Apache-2.0
   <h1 id="g03-title">{editing ? t('g03.title_edit') : t('g03.title')}</h1>
   <Field
     id="handle"
+    testid="g03-handle"
     label={t('g03.handle.label')}
     help={t('g03.handle.help')}
     required
@@ -117,6 +123,7 @@ SPDX-License-Identifier: Apache-2.0
   {#if needPassphrase}
     <Field
       id="pp1"
+      testid="g03-pp1"
       type="password"
       label={t('g03.passphrase.label')}
       help={t('g03.passphrase.help')}
@@ -124,11 +131,19 @@ SPDX-License-Identifier: Apache-2.0
       bind:value={passphrase}
       error={strengthError}
     />
-    <Field id="pp2" type="password" label={t('g03.passphrase2.label')} required bind:value={passphrase2} />
+    <Field
+      id="pp2"
+      testid="g03-pp2"
+      type="password"
+      label={t('g03.passphrase2.label')}
+      required
+      bind:value={passphrase2}
+    />
   {/if}
   <Choice
     kind="radio"
     name="role"
+    testid="g03-role"
     legend={`${t('g03.role.label')}（${t('common.required')}）`}
     options={[
       { value: 'cosplayer', label: t('role.cosplayer') },
@@ -152,6 +167,7 @@ SPDX-License-Identifier: Apache-2.0
             id={`acc-${i}`}
             type="url"
             label={t('g03.accounts.item', { n: i + 1 })}
+            testid={`g03-account-${i + 1}`}
             bind:value={accounts[i]}
             error={fieldError(`accounts[${i}]`) ?? (i === 0 ? fieldError('accounts') : null)}
             onblur={() => {
@@ -171,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0
   </fieldset>
   {#if failure}<ErrorView number={failure} />{/if}
   <div class="row">
-    <Button variant="primary" busy={creating} onclick={create}
+    <Button variant="primary" testid="g03-create" busy={creating} onclick={create}
       >{editing ? t('g03.update') : t('g03.create')}</Button
     >
     {#if creating}<span aria-live="polite">{t('g03.creating')}</span>{/if}

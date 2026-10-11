@@ -2,18 +2,19 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// 命令の名前の集合（B-280〜B-295）が app-tauri の handler と一致すること。知らせの名前が app-client の EVENT_NAMES（殻の TauriSink はそれを読む）と一致すること。
+// 生成物（bindings.ts）の命令の集合が app-tauri の handler と一致すること。知らせの名前が app-client の EVENT_NAMES と一致すること。
+// 失敗は線上の形 {number, args} から AppError に包まれること（第1章 10.3）。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AppError, COMMANDS, api, setInvoke } from '../src/lib/api';
-import { EVENT_NAMES } from '../src/lib/types';
+import { EVENT_NAMES, commands } from '../src/lib/bindings';
+import { AppError, setInvoke, toAppError } from '../src/lib/runtime';
 import { dispatch, on } from '../src/lib/events';
 import { store } from '../src/lib/store.svelte';
 
 const ROOT = join(__dirname, '..', '..');
 
-describe('COMMANDS', () => {
+describe('commands', () => {
   it('equals the set in app-tauri commands.rs generate_handler!', () => {
     const rs = readFileSync(join(ROOT, 'dev', 'src', 'app-tauri', 'src', 'commands.rs'), 'utf8');
     const start = rs.indexOf('generate_handler![');
@@ -24,29 +25,26 @@ describe('COMMANDS', () => {
       .map((s) => s.trim())
       .filter(Boolean)
       .sort();
-    expect([...COMMANDS].sort()).toEqual(names);
+    expect(Object.keys(commands).sort()).toEqual(names);
   });
-  it('every api function calls a command in COMMANDS', async () => {
-    const seen = new Set<string>();
+  it('every generated function invokes its own command name', async () => {
+    const seen: string[] = [];
     setInvoke(async (cmd) => {
-      seen.add(cmd);
+      seen.push(cmd);
       return undefined as never;
     });
-    for (const f of Object.values(api)) {
-      try {
-        await (f as (...a: unknown[]) => Promise<unknown>)('x', 'y', 'z', 'w', 'v');
-      } catch {
-        /* 引数の形は問わない */
-      }
+    for (const [name, f] of Object.entries(commands)) {
+      await (f as (...a: unknown[]) => Promise<unknown>)();
+      expect(seen.at(-1)).toBe(name);
     }
-    for (const c of seen) expect(COMMANDS).toContain(c);
-    expect(seen.size).toBeGreaterThanOrEqual(COMMANDS.length - 1);
   });
-  it('wraps failures as AppError with the ledger number', async () => {
+  it('wraps failures as AppError with the ledger number and args', async () => {
     setInvoke(async () => {
-      throw new AppError('REF-013');
+      throw toAppError({ number: 'REF-013', args: [{ Text: 'x' }] });
     });
-    await expect(api.getTerms()).rejects.toMatchObject({ number: 'REF-013' });
+    await expect(commands.get_terms()).rejects.toMatchObject({ number: 'REF-013', args: [{ Text: 'x' }] });
+    expect(toAppError('STO-006')).toBeInstanceOf(AppError);
+    expect(toAppError(new Error('boom')).number).toBe('INP-000');
   });
 });
 

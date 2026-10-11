@@ -6,10 +6,12 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // G-06 控えから戻す（第10章 3.5、第8章 5.3）。ファイル（ドラッグ可）、合言葉、緊急キット、引き継ぎとして開く。
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { MergePolicy } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type MergePolicy = T.core_backup.reader.MergePolicy;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -34,27 +36,27 @@ SPDX-License-Identifier: Apache-2.0
   });
 
   async function pick() {
-    const f = await api.pickFiles(['nrsdbak', 'zip']);
+    const f = await commands.pick_files(['nrsdbak', 'zip']);
     if (f[0]) path = f[0];
   }
   async function readQr() {
-    const f = await api.pickFiles(['png', 'jpg', 'jpeg']);
-    if (f[0]) secret = await api.decodeRecoveryQr(f[0]);
+    const f = await commands.pick_files(['png', 'jpg', 'jpeg']);
+    if (f[0]) secret = await commands.decode_recovery_qr(f[0]);
   }
   async function restore(merge: MergePolicy | null = null) {
     failure = null;
     busy = true;
     try {
       if (mode === 'successor') {
-        result = (await api.openAsSuccessor(path, secret)) as Record<string, unknown>;
+        result = (await commands.open_as_successor(path, secret)) as Record<string, unknown>;
       } else {
         const s =
           mode === 'passphrase'
             ? { kind: 'passphrase' as const, value: secret }
             : { kind: 'recovery_key' as const, value: secret };
-        result = (await api.restoreBackup(path, s, merge)) as Record<string, unknown>;
+        result = (await commands.restore_backup(path, s, merge)) as Record<string, unknown>;
       }
-      const st = await api.getStartupState();
+      const st = await commands.get_startup_state();
       store.startup = st;
     } catch (e) {
       const n = e instanceof AppError ? e.number : 'BAK-000';

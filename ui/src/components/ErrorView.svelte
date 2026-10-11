@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
   const offline = $derived(number.startsWith('NET-'));
 </script>
 
-<div class="error-view" role="alert">
+<div class="error-view" role="alert" data-testid="error-view" data-number={number}>
   {#if withMascot}<Mascot mood="troubled" size={64} />{/if}
   <dl>
     <dt>{t('error.what')}</dt>

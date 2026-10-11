@@ -7,12 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-16 事件の詳細（第10章 3.3・3.5、第6章 3〜7、第7章 6.3、第12章 6）。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatBytes, formatDate } from '$lib/format';
-  import type { CaseDetail, StatusInput } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type CaseDetail = T.app_client.commands.cases.CaseDetail;
+  type StatusInput = T.app_client.commands.cases.StatusInput;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -32,7 +35,12 @@ SPDX-License-Identifier: Apache-2.0
   let done = $state('');
 
   async function load() {
-    d = await api.caseDetail(caseId);
+    try {
+      d = await commands.case_detail(caseId);
+    } catch (e) {
+      // 読めない事件は失敗を出す（「読み込んでいます」のままにしない。L4 で露見）
+      failure = e instanceof AppError ? e.number : 'CAS-000';
+    }
   }
   onMount(load);
   function daysLeft(due: string): number {
@@ -41,22 +49,22 @@ SPDX-License-Identifier: Apache-2.0
   async function checkNow() {
     failure = null;
     try {
-      await api.checkNow(caseId);
+      await commands.check_now(caseId);
       await load();
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
     }
   }
   async function exportBundle() {
-    const dir = await api.pickFolder();
+    const dir = await commands.pick_folder();
     if (!dir) return;
-    const p = await api.exportBundle(caseId, dir, {}, true);
+    const p = await commands.export_bundle(caseId, dir, {}, true);
     done = t('g16.bundle_done', { path: p });
   }
   async function exportIcs() {
-    const dir = await api.pickFolder();
+    const dir = await commands.pick_folder();
     if (!dir) return;
-    const p = await api.exportIcs(caseId, dir);
+    const p = await commands.export_ics(caseId, dir);
     done = t('g16.ics_done', { path: p });
   }
   async function withdraw(v: string | null) {
@@ -66,7 +74,7 @@ SPDX-License-Identifier: Apache-2.0
     }
     askWithdraw = false;
     if (v === 'withdraw') {
-      await api.withdrawCase(caseId, withdrawReason as 'mistaken' | 'already_licensed' | 'other');
+      await commands.withdraw_case(caseId, withdrawReason as 'mistaken' | 'already_licensed' | 'other');
       router.replace('G15');
     }
   }
@@ -77,7 +85,7 @@ SPDX-License-Identifier: Apache-2.0
       result: statusResult || null,
       memo: statusMemo || null,
     };
-    await api.recordStatus(caseId, input);
+    await commands.record_status(caseId, input);
     statusResult = '';
     statusMemo = '';
     await load();
@@ -91,9 +99,11 @@ SPDX-License-Identifier: Apache-2.0
   {#if d}
     {@const c = d.view.case}
     <div class="top row">
-      <h1 id="g16-title" class="grow">{t('g16.title')} <span class="note" lang="en">{c.case_id}</span></h1>
+      <h1 id="g16-title" class="grow">
+        {t('g16.title')} <span class="note" lang="en" data-testid="g16-case-id">{c.case_id}</span>
+      </h1>
       <span class="kind">{t(`status.${d.view.latest_kind}`)}</span>
-      {#if c.user_notes.commercial.some((k) => k !== 'none_or_unknown')}<span class="badge"
+      {#if (c.user_notes?.commercial ?? []).some((k) => k !== 'none_or_unknown')}<span class="badge"
           >{t('status.priority')}</span
         >{/if}
     </div>
@@ -128,7 +138,7 @@ SPDX-License-Identifier: Apache-2.0
             </li>{/each}
         </ul>
         {#if c.rights_ref}<p class="note">{t('g16.scope', { scope: c.rights_ref.scope_id })}</p>{/if}
-        {#if c.violations.length}<p>{t('g16.violations', { n: c.violations.length })}</p>{/if}
+        {#if c.violations?.length}<p>{t('g16.violations', { n: c.violations.length })}</p>{/if}
         <h2>{t('g16.who_where')}</h2>
         {#if whois}
           <ul>
@@ -224,6 +234,8 @@ SPDX-License-Identifier: Apache-2.0
         bind:value={withdrawReason}
       />
     </ConfirmDialog>
+  {:else if failure}
+    <ErrorView number={failure} />
   {:else}
     <p aria-live="polite">{t('common.loading')}</p>
   {/if}

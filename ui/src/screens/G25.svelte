@@ -7,11 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-25 画像編集（第10章 3.3・3.5、第4章 8・9・10.5・11・13.1）。「テンプレートを直す」と「作業を直す」の2つの状態。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { EditTarget, HistoryStep, Template } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type EditTarget = T.app_client.commands.editor.EditTarget;
+  type HistoryStep = T.core_work.history.HistoryStep;
+  type Template = T.core_work.model.Template;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -39,13 +43,13 @@ SPDX-License-Identifier: Apache-2.0
   const sessionSingle = $derived(mode === 'session' && sessionPhotoCount === 1);
 
   async function loadTemplates() {
-    templates = await api.templatesList();
+    templates = await commands.templates_list();
     if (!target && templates[0]) await open({ kind: 'template', id: templates[0].id });
   }
   async function open(tg: EditTarget) {
     failure = null;
     try {
-      await api.openEdit(tg);
+      await commands.open_edit(tg);
       target = tg;
       await refresh();
     } catch (e) {
@@ -54,76 +58,85 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function refresh() {
     if (!target) return;
-    templates = await api.templatesList();
+    templates = await commands.templates_list();
     template =
       target.kind === 'template'
         ? (templates.find((x) => x.id === target!.id) ?? null)
-        : (((await api.workDetail(target.id).catch(() => null)) as unknown as Template | null) ?? template);
-    history = await api.history(target);
+        : (((await commands.work_detail(target.id).catch(() => null)) as unknown as Template | null) ??
+          template);
+    history = await commands.history(target);
     canvas?.refresh();
   }
   onMount(async () => {
     if (target) await open(target);
     else await loadTemplates();
   });
-  async function apply(op: unknown) {
+  type EditOp = T.core_work.editor.EditOp_Deserialize;
+  async function apply(op: EditOp) {
     if (!target) return;
     failure = null;
     try {
-      await api.applyEdit(target, op);
+      await commands.apply_edit(target, op);
       await refresh();
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'INP-000';
     }
   }
+  /** 「この作業のすべての写真／この写真だけ」の切り替え（第4章 4.6）。対象の `photo` を付け外しして開き直す。 */
+  async function applyOrScope(op: EditOp | { kind: 'set_edit_scope'; scope: string }) {
+    if (op.kind !== 'set_edit_scope') return apply(op);
+    if (!target || target.kind !== 'session') return;
+    const photo = op.scope === 'photo' ? ((router.params.photo_index as number | undefined) ?? 0) : null;
+    await open({ kind: 'session', id: target.id, photo });
+  }
   async function action(a: string) {
     if (!target) return;
-    if (a === 'undo') await api.undo(target);
-    else if (a === 'redo') await api.redo(target);
+    if (a === 'undo') await commands.undo(target);
+    else if (a === 'redo') await commands.redo(target);
     else if (a === 'save') await save();
     else if (a === 'delete' && selectedLayer && selected[0])
-      await apply({ kind: 'remove_layer', block: selected[0], layer: selectedLayer });
+      await apply({ kind: 'remove_layer', layer: selectedLayer });
     else if (a === 'duplicate' && selectedLayer && selected[0])
-      await apply({ kind: 'duplicate_layer', block: selected[0], layer: selectedLayer });
+      await apply({ kind: 'duplicate_layer', layer: selectedLayer });
     await refresh();
   }
   async function save() {
     if (!target) return;
-    if (target.kind === 'template') template = await api.saveTemplate(target.id);
-    else await apply({ kind: 'save_to_template' });
+    if (target.kind === 'template') template = await commands.save_template(target.id);
+    else await commands.save_template(target.id);
   }
   async function goto(seq: number) {
     if (!target) return;
-    await api.goto(target, seq);
+    await commands.goto(target, seq);
     await refresh();
   }
   async function create() {
-    const tp = await api.templatesCreate();
+    const tp = await commands.templates_create();
     await open({ kind: 'template', id: tp.id });
   }
   async function rename(tp: Template) {
     const name = prompt(t('g25.rename_prompt'), tp.name);
     if (name) {
-      await api.templatesRename(tp.id, name);
+      await commands.templates_rename(tp.id, name);
       await refresh();
     }
   }
   async function del(v: string | null) {
     if (v === 'delete' && deleting) {
-      await api.templatesDelete(deleting.id);
+      await commands.templates_delete(deleting.id);
       target = null;
       await loadTemplates();
     }
     deleting = null;
   }
   async function exportTpl(tp: Template) {
-    const d = await api.pickFolder();
-    if (d) await api.templatesExport(tp.id, d);
+    const d = await commands.pick_folder();
+    if (d) await commands.templates_export(tp.id, d);
   }
   async function importTpl() {
-    const f = await api.pickFiles(['nrsdtpl']);
+    const f = await commands.pick_files(['nrsdtpl']);
     if (f[0]) {
-      await api.templatesImport(f[0]);
+      await commands.templates_import(f[0]);
       await loadTemplates();
     }
   }
@@ -133,19 +146,19 @@ SPDX-License-Identifier: Apache-2.0
   async function importFontConfirmed(v: string | null) {
     fontNotice = false;
     if (v !== 'ok') return;
-    const f = await api.pickFiles(['ttf', 'otf']);
+    const f = await commands.pick_files(['ttf', 'otf']);
     if (f[0]) {
-      const name = await api.importFont(f[0]);
+      const name = await commands.import_font(f[0]);
       fonts = [...fonts, name];
     }
   }
-  async function importImage() {
-    const f = await api.pickFiles(['png', 'jpg', 'jpeg', 'webp']);
-    if (f[0] && selected[0]) {
-      const asset = await api.importLayerImage(f[0]);
+  async function importImage(block: string | undefined = selected[0]) {
+    const f = await commands.pick_files(['png', 'jpg', 'jpeg', 'webp']);
+    if (f[0] && block) {
+      const asset = await commands.import_layer_image(f[0]);
       await apply({
         kind: 'add_layer',
-        block: selected[0],
+        block,
         layer: {
           id: crypto.randomUUID(),
           name: f[0].split(/[\\/]/).pop() ?? 'image',
@@ -164,9 +177,9 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function setSample(kind: string) {
     if (!target || target.kind !== 'template') return;
-    const f = await api.pickFiles(['jpg', 'jpeg', 'png']);
+    const f = await commands.pick_files(['jpg', 'jpeg', 'png']);
     if (f[0]) {
-      await api.setSamplePhoto(target.id, kind, f[0]);
+      await commands.set_sample_photo(target.id, kind, f[0]);
       canvas?.refresh();
     }
   }
@@ -174,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0
     const b = template?.blocks.find((x) => x.id === selected[0]);
     const l = b?.layers.find((x) => x.id === selectedLayer);
     if (l && l.kind === 'text')
-      missing = await api.missingGlyphs(
+      missing = await commands.missing_glyphs(
         l.content,
         l.style.fonts[0]?.name ?? null,
         l.style.direction === 'vertical',
@@ -190,7 +203,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g25-title" class="layout" data-work>
   <header class="top row">
-    <h1 id="g25-title" class="state">
+    <h1 id="g25-title" class="state" data-testid="g25-state">
       {mode === 'template'
         ? t('g25.state_template', { name: template?.name ?? '' })
         : t('g25.state_session', {
@@ -206,7 +219,9 @@ SPDX-License-Identifier: Apache-2.0
         : t('g25.autosave')}</span
     >
     <div class="grow"></div>
-    <Button onclick={save}>{mode === 'template' ? t('common.save') : t('g25.save_to_template')}</Button>
+    <Button testid="g25-save" onclick={save}
+      >{mode === 'template' ? t('common.save') : t('g25.save_to_template')}</Button
+    >
     <Button onclick={() => action('undo')}>{t('common.undo')}</Button>
     <Button onclick={() => action('redo')}>{t('common.redo')}</Button>
     <Button onclick={() => (showHistory = !showHistory)} ariaLabel={t('g25.history')}
@@ -227,9 +242,9 @@ SPDX-License-Identifier: Apache-2.0
         {/each}
       </ul>
       <div class="row">
-        <Button onclick={create}>{t('g25.new_template')}</Button>
+        <Button testid="g25-new-template" onclick={create}>{t('g25.new_template')}</Button>
         {#if target?.kind === 'template'}
-          <Button onclick={() => api.templatesDuplicate(target!.id).then(loadTemplates)}
+          <Button onclick={() => commands.templates_duplicate(target!.id).then(loadTemplates)}
             >{t('common.duplicate')}</Button
           >
           <Button onclick={() => exportTpl(template!)}>{t('g25.export_tpl')}</Button>
@@ -248,7 +263,7 @@ SPDX-License-Identifier: Apache-2.0
     {/if}
     <div class="row">
       <Button onclick={importFont}>{t('g25.import_font')}</Button>
-      <Button onclick={importImage} disabled={!selected[0]}>{t('g25.import_image')}</Button>
+      <Button onclick={() => importImage()} disabled={!selected[0]}>{t('g25.import_image')}</Button>
     </div>
     {#if template}
       <LayerList
@@ -260,6 +275,7 @@ SPDX-License-Identifier: Apache-2.0
           selectedLayer = l;
         }}
         onop={apply}
+        onaddimage={(b) => importImage(b)}
       />
     {/if}
   </section>
@@ -285,8 +301,12 @@ SPDX-License-Identifier: Apache-2.0
         {layer}
         {fonts}
         recentColors={recent}
-        sessionMode={mode === 'session' ? 'all' : null}
-        onop={apply}
+        sessionMode={mode === 'session'
+          ? target?.kind === 'session' && target.photo !== null
+            ? 'photo'
+            : 'all'
+          : null}
+        onop={applyOrScope}
       />
       {#if missing.length}<p class="warn" role="alert">
           {t('g25.missing_glyphs', { chars: missing.join(' ') })}

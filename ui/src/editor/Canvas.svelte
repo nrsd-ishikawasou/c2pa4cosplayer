@@ -7,8 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 編集の画面の中央（第4章 9.1・9.2・9.4、第10章 DD-10-5）。描画は中心の preview の結果を重ねるだけ。
   // ポインターのイベントで選ぶ・動かす・大きさ・回転。吸着の線。キーの割り当て（9.3）。数で入れる欄は Inspector。
-  import { convertFileSrc } from '@tauri-apps/api/core';
-  import { api } from '$lib/api';
+  import { fileSrc } from '$lib/runtime';
+  import { commands } from '$lib/bindings';
   import { t } from '$lib/t.svelte';
   import { actionFor, detectPlatform, isTyping } from '$lib/keymap';
   import {
@@ -21,7 +21,11 @@ SPDX-License-Identifier: Apache-2.0
     snapRotation,
     snapTo,
   } from '$lib/geometry';
-  import type { Block, EditTarget, PreviewOut, Template } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type Block = T.core_render.snapshot.Block;
+  type EditTarget = T.app_client.commands.editor.EditTarget;
+  type PreviewOut = T.app_client.commands.editor.PreviewOut;
+  type Template = T.core_work.model.Template;
   let {
     target,
     template,
@@ -33,7 +37,7 @@ SPDX-License-Identifier: Apache-2.0
     template: Template | null;
     selected?: string[];
     /** 変更を中心へ（apply_edit の op）。 */
-    onchange: (op: unknown) => Promise<void>;
+    onchange: (op: T.core_work.editor.EditOp_Deserialize) => Promise<void>;
     onaction?: (a: string) => void;
   } = $props();
 
@@ -65,8 +69,8 @@ SPDX-License-Identifier: Apache-2.0
     const tg = target;
     const z = zoom;
     const o = origin;
-    api
-      .preview(tg, width, height, z, o, null)
+    commands
+      .preview(tg, { width, height, scale: z, origin: o }, null)
       .then((r) => (out = r))
       .catch(() => undefined);
   });
@@ -84,8 +88,8 @@ SPDX-License-Identifier: Apache-2.0
     return template?.blocks.find((b) => b.id === id);
   }
   function rectOf(id: string): [number, number, number, number] | null {
-    const b = out?.blocks.find(([bid]) => bid === id);
-    return b ? [b[1], b[2], b[3], b[4]] : null;
+    const b = out?.blocks.find((x) => x.id === id);
+    return b ? [b.x, b.y, b.w, b.h] : null;
   }
   const shortEdge = $derived(Math.max(1, Math.min(photo.w || width, photo.h || height)));
 
@@ -116,8 +120,8 @@ SPDX-License-Identifier: Apache-2.0
     const [x, y, w, h] = drag.rect;
     if (drag.kind === 'move') {
       const others = (out?.blocks ?? [])
-        .filter(([bid]) => bid !== drag!.id)
-        .map(([, bx, by, bw, bh]) => ({ x: bx / width, y: by / height, w: bw / width, h: bh / height }));
+        .filter((x) => x.id !== drag!.id)
+        .map((x) => ({ x: x.x / width, y: x.y / height, w: x.w / width, h: x.h / height }));
       const g = guideLines(others);
       const nx = snapTo((x + dx * zoom) / width, g.x, e.altKey);
       const ny = snapTo((y + dy * zoom) / height, g.y, e.altKey);
@@ -145,7 +149,7 @@ SPDX-License-Identifier: Apache-2.0
         kind: 'set_block_position',
         block: b.id,
         anchor: b.anchor,
-        inset: [b.inset[0] + (sx * dx) / shortEdge, b.inset[1] + (sy * dy) / shortEdge],
+        inset: [(b.inset[0] ?? 0) + (sx * dx) / shortEdge, (b.inset[1] ?? 0) + (sy * dy) / shortEdge],
       });
     } else if (d.kind === 'scale') {
       const origin = { x: x, y: y };
@@ -154,7 +158,7 @@ SPDX-License-Identifier: Apache-2.0
         { x: x + w, y: y + h },
         { x: x + w + dx * zoom, y: y + h + dy * zoom },
       );
-      await onchange({ kind: 'set_block_scale', block: b.id, scale: Math.max(0.05, b.scale * s) });
+      await onchange({ kind: 'set_block_scale', block: b.id, scale: Math.max(0.05, (b.scale ?? 1) * s) });
     } else {
       const center = { x: x + w / 2, y: y + h / 2 };
       const deg = angleFromHandle(center, { x: x + w / 2 + dx * zoom, y: y - 24 + dy * zoom });
@@ -180,10 +184,13 @@ SPDX-License-Identifier: Apache-2.0
         const dir = a === 'nudge_left' || a === 'nudge_up' ? -1 : 1;
         const inset: [number, number] =
           a === 'nudge_left' || a === 'nudge_right'
-            ? [nudge(b.inset[0], (b.anchor.includes('right') ? -dir : dir) as 1 | -1, e.shiftKey), b.inset[1]]
+            ? [
+                nudge(b.inset[0] ?? 0, (b.anchor.includes('right') ? -dir : dir) as 1 | -1, e.shiftKey),
+                b.inset[1] ?? 0,
+              ]
             : [
-                b.inset[0],
-                nudge(b.inset[1], (b.anchor.includes('bottom') ? -dir : dir) as 1 | -1, e.shiftKey),
+                b.inset[0] ?? 0,
+                nudge(b.inset[1] ?? 0, (b.anchor.includes('bottom') ? -dir : dir) as 1 | -1, e.shiftKey),
               ];
         await onchange({ kind: 'set_block_position', block: b.id, anchor: b.anchor, inset });
       }
@@ -242,15 +249,12 @@ SPDX-License-Identifier: Apache-2.0
   onpointerup={pointerUp}
 >
   {#if out?.photo_preview}
-    <img
-      src={convertFileSrc(out.photo_preview)}
-      alt={t('g25.preview_alt')}
-      onload={onImgLoad}
-      draggable="false"
-    />
+    <img src={fileSrc(out.photo_preview)} alt={t('g25.preview_alt')} onload={onImgLoad} draggable="false" />
   {/if}
   {#if out && !compare}
-    {#each out.blocks as [id, x, y, w, h] (id)}
+    {#each out.blocks as blk (blk.id)}
+      {@const id = blk.id}
+      {@const [x, y, w, h] = [blk.x, blk.y, blk.w, blk.h]}
       {@const sel = selected.includes(id)}
       {@const locked = blockOf(id)?.layers.every((l) => l.locked) ?? false}
       <div
@@ -264,6 +268,7 @@ SPDX-License-Identifier: Apache-2.0
         aria-pressed={sel}
         onpointerdown={(e) => !locked && pointerDown(e, id, 'move')}
       >
+        <img class="render" src={fileSrc(blk.path)} alt="" draggable="false" />
         {#if sel && !locked}
           <div
             class="handle rotate"

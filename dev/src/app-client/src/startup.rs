@@ -66,6 +66,8 @@ impl Startup {
         let marker = RunMarker::new(paths);
         let last_clean = marker.last_exit_was_clean();
         marker.start().map_err(|_| crate::sto(6))?;
+        // 初回は第4章 8.4 の既定のテンプレートを置く（無ければ）
+        app.templates().ensure_defaults(app.lang())?;
         // 設定・同意・規約の変更（第12章 4.3）
         let consent = app.consent.consent_state();
         let terms_changed = consent

@@ -199,3 +199,9 @@ nrsd-sha256 = "1c5c623f008eabef10c45135a48b01b46311f9369c28857355872cfe05f48dc0"
 nrsd-size = 14663464
 nrsd-use = "screen font (Chapter 10, 2.2)"
 
+# 端から端の試験の写真（生成した単色の PNG。ui/e2e/fixtures）
+[[annotations]]
+path = ["ui/e2e/fixtures/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"
+SPDX-License-Identifier = "Apache-2.0"

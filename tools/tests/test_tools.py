@@ -85,6 +85,8 @@ class CryptoComponents(unittest.TestCase):
         self.assertTrue(cc.crypto_like("ed25519-dalek"))
         self.assertTrue(cc.crypto_like("age"))
         self.assertFalse(cc.crypto_like("image"), "image は age を含むが暗号ではない")
+        self.assertFalse(cc.crypto_like("events-universal"), "universal は rsa を含むが暗号ではない")
+        self.assertTrue(cc.crypto_like("rsa"))
         self.assertFalse(cc.crypto_like("serde"))
         found, unknown = cc.report({"aes", "serde", "mystery-cipher"}, {"aes"})
         self.assertEqual(found, ["aes", "mystery-cipher"])

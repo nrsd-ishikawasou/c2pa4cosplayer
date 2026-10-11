@@ -10,7 +10,7 @@
 ## 依赖
 - 下层：仅[app-client](app-client.md)（调用Tauri的命令B-280〜B-293，订阅B-294的通知，启动时传递B-295）。不直接触碰Rust的核心。不持有文件・通信・密钥・绘制的处理（第1章 6.1）。
 - 在界面中进行的处理为显示与输入的确认（栏的形式检查。业务的确认在核心）、一览的虚拟化、编辑界面中元素的拖动（绘制叠加核心的`composite`的结果。第4章 9.4）、以`Intl`显示日期・数值、文字的套用。
-- 外部：文字文件（P-4。ICU MessageFormat的JSON。B-323）、生成的命令类型与许可的一览（P-13。B-324）、随附的字体・向导的图片（P-8）。
+- 外部：文字文件（P-4。ICU MessageFormat的JSON。B-323）、生成的命令类型与许可的一览（P-13。B-324）、随附的字体・向导的图片（P-8）。测试的替身应答是`dev/generated/fixtures/`（第17稿5.7。由L1写出），端到端（L4）是`ui/e2e/`（WebdriverIO与tauri-driver。元素为`data-testid="<界面>-<角色>"`。够不到OS的文件选择窗，所以文件通过再启动一个壳并以参数传入来交付＝单一启动把它送到第一个实例的拖放文件之路）。
 - 依赖的反转：通知（`Event`）的类型由app-client定义，ui订阅。
 
 ## 类图（界面侧的结构。TypeScript的模块）
@@ -53,9 +53,16 @@ classDiagram
     G24_Clues
     G25_Editor
   }
-  class Api {
+  class Bindings {
     <<generated>>
-    +invoke(cmd, args) Promise  %% 从P-13生成。B-280〜B-293的类型
+    +commands.name(args) Promise  %% app-client的gen-bindings写出的lib/bindings.ts（第17稿5.1）。B-280〜B-293的类型在命名空间T
+    +EVENT_NAMES
+  }
+  class Runtime {
+    +setInvoke(f)  %% 测试注入中心的替身（dev/generated/fixtures）
+    +getInvoke()
+    +AppError(number, args)  %% 第1章10.3的线上形式
+    +fileSrc(path)  %% 壳内是asset的URL，壳外是原路径
   }
   class EventBus {
     +on(kind: Event, handler)  %% progress, notice, save_state, update_ready, startup_prompt, dropped_files, peer_event
@@ -134,12 +141,13 @@ classDiagram
   }
   App --> Router
   App --> Store
-  App ..> Api
+  App ..> Bindings
+  Bindings ..> Runtime
   App ..> EventBus
   Router --> ScreenId
   Components ..> Theme
   Components ..> I18n
-  EditorCanvas ..> Api
+  EditorCanvas ..> Bindings
   EditorCanvas --> EditorMode
   Dialogs ..> I18n
   Notices ..> EventBus

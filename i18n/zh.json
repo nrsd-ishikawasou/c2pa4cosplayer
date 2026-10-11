@@ -58,6 +58,7 @@
   "core.work.step.auto_place_flag": "更改了自动摆放",
   "core.work.step.bulk": "批量调整",
   "core.work.step.color": "更改了颜色",
+  "core.work.step.delivery_too": "更改了是否加入交付用",
   "core.work.step.duplicate_layer": "复制了图层",
   "core.work.step.image": "更改了图片",
   "core.work.step.layer_rotate": "旋转了图层",

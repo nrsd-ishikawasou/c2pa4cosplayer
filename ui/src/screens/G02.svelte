@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-02 同意（第10章 3.5、第12章 DD-12-2・DD-12-3）。要点、全文、版と効力の日、同意して／同意せずに次へ。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { TermsView } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type TermsView = T.app_client.commands.startup.TermsView;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   let { router }: ScreenProps = $props();
@@ -20,13 +21,13 @@ SPDX-License-Identifier: Apache-2.0
   const changed = $derived(store.startup?.terms_changed ?? false);
 
   onMount(async () => {
-    terms = await api.getTerms();
+    terms = await commands.get_terms();
   });
 
   async function decide(accepted: boolean) {
     busy = true;
     try {
-      const st = await api.recordConsent(terms?.version ?? '', accepted);
+      const st = await commands.record_consent(terms?.version ?? '', accepted);
       if (store.startup)
         store.startup = {
           ...store.startup,
@@ -63,7 +64,7 @@ SPDX-License-Identifier: Apache-2.0
   </div>
   <p class="note">{t('g02.decline_note')}</p>
   <div class="row">
-    <Button variant="primary" {busy} onclick={() => decide(true)}>{t('g02.agree')}</Button>
+    <Button variant="primary" testid="g02-agree" {busy} onclick={() => decide(true)}>{t('g02.agree')}</Button>
     <Button {busy} onclick={() => decide(false)}>{t('g02.decline')}</Button>
     {#if !changed}<Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>{/if}
   </div>

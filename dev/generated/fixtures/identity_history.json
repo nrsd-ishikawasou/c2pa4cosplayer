@@ -4,14 +4,14 @@
     "field": "handle",
     "before": "あや",
     "after": "あや（改）",
-    "cert_serial": "fixed"
+    "cert_serial": "fixed-1"
   },
   {
     "at": "2026-01-01T00:00:00Z",
     "field": "role",
     "before": "cosplayer",
     "after": "photographer",
-    "cert_serial": "fixed"
+    "cert_serial": "fixed-1"
   },
   {
     "at": "2026-01-01T00:00:00Z",
@@ -22,13 +22,13 @@
     "after": [
       "https://x.com/aya2"
     ],
-    "cert_serial": "fixed"
+    "cert_serial": "fixed-1"
   },
   {
     "at": "2026-01-01T00:00:00Z",
     "field": "cert",
-    "before": "48827a96570d479554fb87a4f3eef48b",
-    "after": "51573887c5c70fb56d7bc96286b7f6c3",
-    "cert_serial": "fixed"
+    "before": "035bc4118df79907f7d59a41faefa04b",
+    "after": "378af4e118495e99ab73c4b5865945a1",
+    "cert_serial": "fixed-1"
   }
 ]

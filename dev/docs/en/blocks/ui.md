@@ -10,7 +10,7 @@
 ## Dependencies
 - Below: [app-client](app-client.md) only (calls the Tauri commands B-280 to B-293, subscribes to the notifications B-294, passes B-295 at start). It does not touch the Rust core directly. It holds no file, communication, key, or drawing processing (Chapter 1, 6.1).
 - Processing done inside the screen: display and input checks (checking the form of fields; business checks are the core), virtualization of lists, dragging of elements on the editing screen (drawing overlays the result of the core's `composite`; Chapter 4, 9.4), display of dates and numbers by `Intl`, applying the texts.
-- Outside: message files (P-4; ICU MessageFormat JSON; B-323), the generated command types and permission list (P-13; B-324), bundled fonts and guide images (P-8).
+- Outside: message files (P-4; ICU MessageFormat JSON; B-323), the generated command types and permission list (P-13; B-324), bundled fonts and guide images (P-8). Stand-in responses for tests are `dev/generated/fixtures/` (17th draft 5.7; written by L1); end-to-end (L4) is `ui/e2e/` (WebdriverIO and tauri-driver; elements are `data-testid="<screen>-<role>"`. OS file dialogs are out of reach, so files are handed over by starting a second instance of the shell with the paths as arguments, which the single-instance plugin forwards to the first as dropped files).
 - Dependency inversion: the type of notifications (`Event`) is defined by app-client and subscribed to by ui.
 
 ## Class diagram (the structure on the screen side; TypeScript modules)
@@ -53,9 +53,16 @@ classDiagram
     G24_Clues
     G25_Editor
   }
-  class Api {
+  class Bindings {
     <<generated>>
-    +invoke(cmd, args) Promise  %% generated from P-13. The types of B-280 to B-293
+    +commands.name(args) Promise  %% lib/bindings.ts written by app-client's gen-bindings (17th draft 5.1). The types of B-280 to B-293 are in namespace T
+    +EVENT_NAMES
+  }
+  class Runtime {
+    +setInvoke(f)  %% tests inject the stand-in for the core (dev/generated/fixtures)
+    +getInvoke()
+    +AppError(number, args)  %% the on-the-wire form of Chapter 1 10.3
+    +fileSrc(path)  %% an asset URL inside the shell, the plain path outside
   }
   class EventBus {
     +on(kind: Event, handler)  %% progress, notice, save_state, update_ready, startup_prompt, dropped_files, peer_event
@@ -134,12 +141,13 @@ classDiagram
   }
   App --> Router
   App --> Store
-  App ..> Api
+  App ..> Bindings
+  Bindings ..> Runtime
   App ..> EventBus
   Router --> ScreenId
   Components ..> Theme
   Components ..> I18n
-  EditorCanvas ..> Api
+  EditorCanvas ..> Bindings
   EditorCanvas --> EditorMode
   Dialogs ..> I18n
   Notices ..> EventBus

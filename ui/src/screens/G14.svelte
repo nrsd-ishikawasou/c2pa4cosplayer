@@ -7,10 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-14 転載の登録（第10章 3.3・3.5、第6章 2・3.2・4、第12章 6）。URL、転載画像、画面の画像、ページの記録、証拠の入力欄、照合。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { CaseInput, CommercialKind, Hint, MatchResult, TsaAccount } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type CaseInput = T.core_case.model.CaseInput_Deserialize;
+  type CommercialKind = T.core_case.model.CommercialKind;
+  type Hint = T.core_case.model.Hint;
+  type MatchResult = T.core_case.matcher.MatchResult;
+  type TsaAccount = T.app_client.commands.settings.TsaAccount;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -44,7 +50,7 @@ SPDX-License-Identifier: Apache-2.0
   let busy = $state(false);
 
   onMount(async () => {
-    accounts = await api.tsaAccounts().catch(() => []);
+    accounts = await commands.tsa_accounts().catch(() => []);
     if (imageFile) await doMatch();
   });
   $effect(() => {
@@ -58,27 +64,27 @@ SPDX-License-Identifier: Apache-2.0
     }
   });
   async function onUrl() {
-    hint = url ? await api.normalizeUrl(url).catch(() => null) : null;
+    hint = url ? await commands.normalize_url(url).catch(() => null) : null;
   }
   async function pickImage() {
-    const f = await api.pickFiles(['jpg', 'jpeg', 'png', 'webp']);
+    const f = await commands.pick_files(['jpg', 'jpeg', 'png', 'webp']);
     if (f[0]) {
       imageFile = f[0];
       await doMatch();
     }
   }
   async function doMatch() {
-    match = imageFile ? await api.matchImage(imageFile).catch(() => null) : null;
+    match = imageFile ? await commands.match_image(imageFile).catch(() => null) : null;
   }
   async function pickShots() {
-    const f = await api.pickFiles(['png', 'jpg', 'jpeg']);
+    const f = await commands.pick_files(['png', 'jpg', 'jpeg']);
     screenshots = [...screenshots, ...f];
   }
   async function pickWacz() {
-    const f = await api.pickFiles(['wacz']);
+    const f = await commands.pick_files(['wacz']);
     if (f[0]) {
       try {
-        await api.importCapture(f[0]);
+        await commands.import_capture(f[0]);
         wacz = f[0];
       } catch (e) {
         failure = e instanceof AppError ? e.number : 'CAS-000';
@@ -129,7 +135,7 @@ SPDX-License-Identifier: Apache-2.0
         screen_opened_at: openedAt,
       };
       store.busy = 'register';
-      const r = await api.registerCase(input);
+      const r = await commands.register_case(input);
       router.replace('G16', { case: r.case.case_id, pending: r.timestamp_pending });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
@@ -143,15 +149,16 @@ SPDX-License-Identifier: Apache-2.0
 <section aria-labelledby="g14-title">
   <h1 id="g14-title">{t('g14.title')}</h1>
   <p class="note">{t('g13.probability')}</p>
-  <Field id="url" type="url" label={t('g14.url')} required bind:value={url} onblur={onUrl} />
-  {#if hint}
-    <p class="note" role="status">
+  <Field id="url" testid="g14-url" type="url" label={t('g14.url')} required bind:value={url} onblur={onUrl} />
+  <!-- 常に1行分の場所を取る：欄を離れた時に行が増えて下の押す物がずれ、押し始めと押し終わりの要素が変わって押せない（L4 で露見） -->
+  <p class="note hint" role="status">
+    {#if hint}
       {hint.platform ? t('g14.platform', { platform: hint.platform }) : t('g14.platform_unknown')}
       {#if hint.same_domain}・{t('g14.same_domain', { n: hint.same_domain })}{/if}
       {#if hint.mixed_script}・<span class="warn">{t('g14.mixed_script', { host: hint.host_unicode })}</span
         >{/if}
-    </p>
-  {/if}
+    {/if}
+  </p>
   <div class="grid">
     <div class="card">
       <h2>{t('g14.image')}</h2>
@@ -231,7 +238,9 @@ SPDX-License-Identifier: Apache-2.0
   {#if failure}<ErrorView number={failure} />{/if}
   <div class="row">
     {#if evidenceThin}<span class="note">{t('g14.thin_evidence')}</span>{/if}
-    <Button variant="primary" {busy} disabled={!url} onclick={register}>{t('g14.register')}</Button>
+    <Button variant="primary" testid="g14-register" {busy} disabled={!url} onclick={register}
+      >{t('g14.register')}</Button
+    >
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
   </div>
   <ConfirmDialog
@@ -250,6 +259,9 @@ SPDX-License-Identifier: Apache-2.0
 </section>
 
 <style>
+  .hint {
+    min-height: 1.6em;
+  }
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

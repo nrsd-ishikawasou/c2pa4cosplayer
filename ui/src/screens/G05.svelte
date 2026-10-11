@@ -7,11 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-05 控えを作る（画面の題は「バックアップ」。第10章 3.5、第8章 5.1・5.2・5.5・5.6）。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { DestinationsView, Detected, Strength } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type DestinationsView = T.app_client.commands.backup.DestinationsView;
+  type Detected = T.core_backup.destinations.Detected;
+  type Strength = T.core_backup.passphrase.Strength;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -32,26 +36,26 @@ SPDX-License-Identifier: Apache-2.0
   let samePc = $state(false);
 
   async function load() {
-    view = await api.backupDestinations();
+    view = await commands.backup_destinations();
   }
   onMount(load);
 
   async function addDetected(d: Detected) {
     const { path, ...kind } = d;
-    const r = await api.addDestination(kind, path);
+    const r = await commands.add_destination(kind, path);
     if (r.recovery_secret) recoverySecret = r.recovery_secret;
     await load();
   }
   async function addFolder() {
-    const p = await api.pickFolder();
+    const p = await commands.pick_folder();
     if (!p) return;
     samePc = true;
-    const r = await api.addDestination({ kind: 'cloud_folder', provider: 'folder' }, p);
+    const r = await commands.add_destination({ kind: 'cloud_folder', provider: 'folder' }, p);
     if (r.recovery_secret) recoverySecret = r.recovery_secret;
     await load();
   }
   async function checkStrength() {
-    strength = passphrase ? await api.checkPassphrase(passphrase) : null;
+    strength = passphrase ? await commands.check_passphrase(passphrase) : null;
   }
   function label(d: Detected | DestinationsView['configured'][number]['dest']): string {
     if (d.kind === 'removable') return `${t('g05.kind_removable')}: ${d.label}`;
@@ -59,8 +63,8 @@ SPDX-License-Identifier: Apache-2.0
     return `${t('g05.kind_device')}: ${d.device_id}`;
   }
   async function printKit() {
-    const p = await api.emergencyKit();
-    await api.openUrl(p);
+    const p = await commands.emergency_kit();
+    await commands.open_url(p);
     await load();
   }
   async function backupNow(confirmedOriginals = false) {
@@ -77,9 +81,9 @@ SPDX-License-Identifier: Apache-2.0
     }
     try {
       store.busy = 'backup';
-      await api.setBackupOptions(includeOriginals);
-      for (const c of view.configured) await api.createBackup(c.dest.id, passphrase || null);
-      await api.setBackupSchedule(true);
+      await commands.set_backup_options(includeOriginals);
+      for (const c of view.configured) await commands.create_backup(c.dest.id, passphrase || null);
+      await commands.set_backup_schedule(true);
       done = new Date().toISOString();
       await load();
     } catch (e) {
@@ -110,7 +114,7 @@ SPDX-License-Identifier: Apache-2.0
             <Button
               disabled={readOnly}
               onclick={async () => {
-                await api.removeDestination(c.dest.id);
+                await commands.remove_destination(c.dest.id);
                 await load();
               }}>{t('common.remove')}</Button
             >

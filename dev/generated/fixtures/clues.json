@@ -1,17 +1,17 @@
 {
-  "watermark_id": "fixed",
+  "watermark_id": "fixed-1",
   "watermark_in_works": true,
   "soft_binding_mismatch": false,
   "work_timestamp": null,
   "image_signature_time": null,
   "ingredients_with_own_signature": false,
-  "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "original_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
   "pdq_distance": 0,
   "signer_handle": "あや",
   "signer_accounts": [
     "https://x.com/aya"
   ],
-  "expected_notice_code": "NRSD-0RHSH-T7050-RQRK7-9E4GP",
-  "own_notice_code": "NRSD-0RHSH-T7050-RQRK7-9E4GP",
+  "expected_notice_code": "NRSD-E4WY0-08NS9-M2REM-NPW66",
+  "own_notice_code": "NRSD-E4WY0-08NS9-M2REM-NPW66",
   "existing": "OwnRoot"
 }

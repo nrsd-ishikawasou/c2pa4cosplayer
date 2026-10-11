@@ -7,7 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 許可範囲の札（第5章 2.2、第10章 G-10）：一文の説明と、できること・できないことの絵つきの例。
   import { t } from '$lib/t.svelte';
-  import type { ScopeOption } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type ScopeOption = T.app_client.commands.exporting.ScopeOption;
   import Icon from '$components/Icon.svelte';
   let {
     option,

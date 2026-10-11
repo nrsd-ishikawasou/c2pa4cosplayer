@@ -7,7 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-04 告知の掲示（第10章 3.5、6.1、第2章 2.2、第5章 6）。告知コード、文例の3段×3言語、投稿先ごとの手順、「掲げた」。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands, type T } from '$lib/bindings';
+  type NoticeLevel = T.core_rights.rights_text.NoticeLevel;
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import type { ScreenProps } from './index';
@@ -16,7 +17,7 @@ SPDX-License-Identifier: Apache-2.0
   let { router }: ScreenProps = $props();
   const PLATFORMS = ['x', 'instagram', 'weibo', 'xiaohongshu'];
   let code = $state('');
-  let level = $state<string>('short');
+  let level = $state<NoticeLevel>('short');
   let lang = $state<string>(store.lang);
   let text = $state('');
   let platform = $state('x');
@@ -24,11 +25,11 @@ SPDX-License-Identifier: Apache-2.0
   let copied = $state('');
 
   async function load() {
-    const r = (await api.noticeTexts(level, lang, platform)) as { text?: string } | string;
-    text = typeof r === 'string' ? r : (r?.text ?? JSON.stringify(r));
+    const r = await commands.notice_texts(level, lang, platform);
+    text = r.text;
   }
   onMount(async () => {
-    code = await api.noticeCode();
+    code = await commands.notice_code();
     await load();
   });
   async function copy(what: string, value: string) {
@@ -37,7 +38,7 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function setPosted(v: string | string[] | boolean) {
     posted = !!v;
-    await api.setSetting('identity.notice_posted', posted);
+    await commands.set_setting('identity.notice_posted', posted);
   }
 </script>
 
@@ -46,7 +47,7 @@ SPDX-License-Identifier: Apache-2.0
   <p>{t('g04.intro')}</p>
   <div class="card">
     <h2>{t('g04.code')}</h2>
-    <p class="code" lang="en">{code}</p>
+    <p class="code" lang="en" data-testid="g04-code">{code}</p>
     <Button onclick={() => copy('code', code)}>{t('common.copy')}</Button>
     {#if copied === 'code'}<span aria-live="polite">{t('common.copied')}</span>{/if}
   </div>
@@ -109,7 +110,7 @@ SPDX-License-Identifier: Apache-2.0
   <Choice kind="switch" name="posted" legend={t('g04.posted')} bind:value={posted} onchange={setPosted} />
   <div class="row">
     <Button variant="primary" onclick={() => router.replace('G05')}>{t('g04.next_backup')}</Button>
-    <Button onclick={() => router.replace('G07')}>{t('g04.skip_to_home')}</Button>
+    <Button testid="g04-skip-home" onclick={() => router.replace('G07')}>{t('g04.skip_to_home')}</Button>
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
   </div>
 </section>

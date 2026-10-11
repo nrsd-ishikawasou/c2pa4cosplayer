@@ -7,11 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-19 鍵と告知コード（第10章 3.5、第2章 3.4・3.6・6・7）。告知コード、期限、作り直し、掲げ替え、履歴。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { Change, IdentityStatus, RotateReason } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type Change = T.core_identity.identity.Change;
+  type IdentityStatus = T.app_client.commands.identity_status.IdentityStatus;
+  type RotateReason = T.core_identity.identity.RotateReason;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -26,8 +30,8 @@ SPDX-License-Identifier: Apache-2.0
   let copied = $state(false);
 
   async function load() {
-    st = await api.identityStatus();
-    history = await api.identityHistory();
+    st = await commands.identity_status();
+    history = await commands.identity_history();
   }
   onMount(load);
   async function rotate(v: string | null) {
@@ -35,17 +39,17 @@ SPDX-License-Identifier: Apache-2.0
     if (v !== 'rotate') return;
     failure = null;
     try {
-      st = await api.rotateRoot(reason as RotateReason);
+      st = await commands.rotate_root(reason as RotateReason);
       router.go('G04');
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'AUT-000';
     }
   }
   async function addPast() {
-    const f = await api.pickFiles(['jpg', 'jpeg', 'png']);
+    const f = await commands.pick_files(['jpg', 'jpeg', 'png']);
     if (f[0]) {
-      await api
-        .addPastRootFromImage(f[0])
+      await commands
+        .add_past_root_from_image(f[0])
         .catch((e) => (failure = e instanceof AppError ? e.number : 'AUT-000'));
       await load();
     }

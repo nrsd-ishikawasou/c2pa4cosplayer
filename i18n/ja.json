@@ -58,6 +58,7 @@
   "core.work.step.auto_place_flag": "自動配置の対象を変えた",
   "core.work.step.bulk": "まとめて手直しした",
   "core.work.step.color": "色を変えた",
+  "core.work.step.delivery_too": "受け渡し用にも入れるかを変えた",
   "core.work.step.duplicate_layer": "層を複製した",
   "core.work.step.image": "画像を変えた",
   "core.work.step.layer_rotate": "層を回した",

@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // G-01 ようこそ（第10章 3.5、6.1、第12章 6）。言語、3つの要点、原作の権利、OS の暗号化の勧め。
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { asLang } from '$lib/i18n';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
@@ -26,10 +26,10 @@ SPDX-License-Identifier: Apache-2.0
   async function changeLang(v: string | string[] | boolean) {
     const l = asLang(String(v));
     store.lang = l;
-    await api.setLanguage(l);
+    await commands.set_language(l);
   }
   async function verifyOnly() {
-    const st = await api.verifyOnly();
+    const st = await commands.verify_only();
     if (store.startup) store.startup = { ...store.startup, state: st };
     router.replace('G13');
   }
@@ -59,12 +59,15 @@ SPDX-License-Identifier: Apache-2.0
     <h2>{t('g01.original_title')}</h2>
     <p>{t('g01.original_line1')}</p>
     <p>{t('g01.original_line2')}</p>
-    <label class="ack"><input type="checkbox" bind:checked={acknowledged} /> {t('g01.understood')}</label>
+    <label class="ack"
+      ><input type="checkbox" data-testid="g01-understood" bind:checked={acknowledged} />
+      {t('g01.understood')}</label
+    >
   </div>
   <p class="note">{t('g01.pc_encryption')} {t(`g01.pc_encryption_${os}`)}</p>
   <p class="note">{t('g01.records_on_pc')}</p>
   <div class="row">
-    <Button variant="primary" disabled={!acknowledged} onclick={() => router.go('G02')}
+    <Button variant="primary" testid="g01-start" disabled={!acknowledged} onclick={() => router.go('G02')}
       >{t('g01.start')}</Button
     >
     <Button onclick={verifyOnly}>{t('g01.verify_only')}</Button>

@@ -7,9 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-23 このアプリについて（第10章 3.5、第9章 3、第12章 6、第11章 9）。版、コード署名、見分け方、立場、規約の全文、ライセンス、記録の場所。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { t } from '$lib/t.svelte';
-  import type { About, NoticeItem } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type About = T.app_client.commands.notices.About;
+  type NoticeItem = T.app_client.notices.NoticeItem;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   let { router }: ScreenProps = $props();
@@ -19,13 +21,13 @@ SPDX-License-Identifier: Apache-2.0
   let terms = $state('');
   let vex = $state<NoticeItem[]>([]);
   onMount(async () => {
-    about = await api.about();
-    vex = (await api.notices().catch(() => [])).filter((n) => n.kind === 'vex');
+    about = await commands.about();
+    vex = (await commands.notices().catch(() => [])).filter((n) => n.kind === 'vex');
   });
   async function open(what: string) {
     show = what;
-    if (what === 'licenses' && !licenses) licenses = await api.licenses();
-    if (what === 'terms' && !terms) terms = (await api.termsFull()) ?? t('g02.no_text');
+    if (what === 'licenses' && !licenses) licenses = await commands.licenses();
+    if (what === 'terms' && !terms) terms = (await commands.terms_full()) ?? t('g02.no_text');
   }
 </script>
 
@@ -71,8 +73,9 @@ SPDX-License-Identifier: Apache-2.0
   <div class="row">
     <Button onclick={() => open('terms')}>{t('g23.terms')}</Button>
     <Button onclick={() => open('licenses')}>{t('g23.licenses')}</Button>
-    <Button onclick={() => api.openLogDir()}>{t('g20.open_logs')}</Button>
-    <Button onclick={() => api.openUrl('https://c2pa4cosplayer.nrsd.jp/terms/')}>{t('g23.past_terms')}</Button
+    <Button onclick={() => commands.open_log_dir()}>{t('g20.open_logs')}</Button>
+    <Button onclick={() => commands.open_url('https://c2pa4cosplayer.nrsd.jp/terms/')}
+      >{t('g23.past_terms')}</Button
     >
   </div>
   {#if show === 'terms'}

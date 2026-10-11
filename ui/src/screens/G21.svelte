@@ -7,17 +7,18 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-21 お知らせ（第10章 3.5・3.7、第12章 4.3、第9章 4.1）。一覧（未読・日付・種類）、更新の準備、規約の変更。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { NoticeItem } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type NoticeItem = T.app_client.notices.NoticeItem;
   import type { ScreenId } from '$lib/router.svelte';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   let { router }: ScreenProps = $props();
   async function load() {
-    store.notices = await api.notices();
+    store.notices = await commands.notices();
   }
   onMount(load);
   const DEST: Record<string, ScreenId> = {
@@ -35,7 +36,7 @@ SPDX-License-Identifier: Apache-2.0
     update_ready: 'G21',
   };
   async function open(n: NoticeItem) {
-    await api.markRead(n.id);
+    await commands.mark_read(n.id);
     await load();
     const dest = DEST[n.kind];
     if (dest) {

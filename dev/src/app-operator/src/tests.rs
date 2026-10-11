@@ -703,3 +703,21 @@ fn config_roundtrip_under_operator_home() {
     );
     std::env::remove_var("NRSD_OPERATOR_HOME");
 }
+
+/// 開発用の包み（devbundle）：原稿から包みと TUF の連鎖を作り、core-ref の検証器と同梱の Store が読める。
+#[test]
+fn dev_bundle_builds_from_reference_src_and_verifies() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let out = tempdir().join("assets-reference");
+    let r = crate::devbundle::write_dev_bundle(&root, &out, "2026-10-12T00:00:00Z").unwrap();
+    assert_eq!(r.version, 1);
+    assert!(out.join("reference").join("1").join("index.json").exists());
+    assert!(out.join("tuf").join("1.root.json").exists());
+    let repo = TufRepo::new(out.join("tuf"));
+    let loaded = Tough.verify(&r.trusted_root, &repo.tuf_set(), true).unwrap();
+    assert!(loaded.target("reference/1/index.json").is_some());
+    let store = core_ref::store::Store::open(&tempdir(), Some(&out), Arc::new(Schema::new()));
+    assert_eq!(store.bundled_version(), 1);
+    // テンプレートが包みにある（第4章 8.4 の既定。L4 の流れ2が要る）
+    assert!(out.join("reference").join("1").join("templates").is_dir());
+}

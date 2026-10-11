@@ -7,12 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-15 転載（事件の一覧）（第10章 3.5、第6章 6・8、第7章 6.2）。転載サイトごと・状況ごと。商業的な利用は上。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { DomainSummary, StatusKind } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type DomainSummary = T.core_case.cases.DomainSummary;
+  type StatusKind = T.core_case.model.StatusKind;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -33,7 +35,7 @@ SPDX-License-Identifier: Apache-2.0
   ];
 
   async function load() {
-    domains = await api.listCases(includeWithdrawn);
+    domains = await commands.list_cases(includeWithdrawn);
   }
   onMount(load);
   const shown = $derived(

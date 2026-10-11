@@ -4,8 +4,17 @@
 
 // 画面の収め方の表（ui.md）× 8状態、遷移（第10章 3.2）。
 import { describe, expect, it } from 'vitest';
-import { OPENABLE, READ_ONLY_STATES, Router, SCREENS, canOpen, firstScreen } from '../src/lib/router.svelte';
-import { APP_STATES, type AppState } from '../src/lib/types';
+import {
+  APP_STATES,
+  OPENABLE,
+  READ_ONLY_STATES,
+  Router,
+  SCREENS,
+  canOpen,
+  firstScreen,
+} from '../src/lib/router.svelte';
+import type { T } from '../src/lib/bindings';
+type AppState = T.app_client.AppState;
 
 describe('canOpen', () => {
   it('covers every screen for every state', () => {
@@ -32,7 +41,7 @@ describe('canOpen', () => {
     expect(canOpen('G06', 'successor')).toBe(true);
     expect(canOpen('G05', 'successor')).toBe(false);
     expect(canOpen('G05', 'below_minimum_version')).toBe(true);
-    expect(canOpen('G19', 'over_20_years')).toBe(true);
+    expect(canOpen('G19', 'over20_years')).toBe(true);
     expect(canOpen('G19', 'below_minimum_version')).toBe(false);
   });
   it('verify_only reaches only the stateless screens', () => {

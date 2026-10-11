@@ -19,6 +19,7 @@ SPDX-License-Identifier: Apache-2.0
     options = [],
     value = $bindable<string | string[] | boolean>(''),
     disabled = false,
+    testid,
     onchange,
   }: {
     kind?: 'radio' | 'checkbox' | 'switch';
@@ -27,6 +28,8 @@ SPDX-License-Identifier: Apache-2.0
     options?: Option[];
     value?: string | string[] | boolean;
     disabled?: boolean;
+    /** 端から端の試験の名前（段1設計 21）。選択肢の input は `<名前>-<値>`。 */
+    testid?: string;
     onchange?: (v: string | string[] | boolean) => void;
   } = $props();
 
@@ -53,6 +56,7 @@ SPDX-License-Identifier: Apache-2.0
     <input
       type="checkbox"
       role="switch"
+      data-testid={testid}
       checked={!!value}
       {disabled}
       aria-checked={!!value}
@@ -62,7 +66,7 @@ SPDX-License-Identifier: Apache-2.0
     <span>{legend}</span>
   </label>
 {:else}
-  <fieldset {disabled}>
+  <fieldset {disabled} data-testid={testid}>
     <legend>{legend}</legend>
     {#each options as o (o.value)}
       <label class="opt">
@@ -71,6 +75,7 @@ SPDX-License-Identifier: Apache-2.0
             type="radio"
             {name}
             value={o.value}
+            data-testid={testid ? `${testid}-${o.value}` : undefined}
             checked={value === o.value}
             disabled={o.disabled}
             onchange={() => setSingle(o.value)}
@@ -80,6 +85,7 @@ SPDX-License-Identifier: Apache-2.0
             type="checkbox"
             {name}
             value={o.value}
+            data-testid={testid ? `${testid}-${o.value}` : undefined}
             checked={Array.isArray(value) && value.includes(o.value)}
             disabled={o.disabled}
             onchange={() => toggleMulti(o.value)}

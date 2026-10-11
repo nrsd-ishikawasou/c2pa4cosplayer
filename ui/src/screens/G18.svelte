@@ -7,11 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-18 承認と共同の権利（第10章 3.5、第2章 5・5.5）。作る・取り込む・取り消し、相手の追加（QR・合い言葉・安全番号）。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { ContactQr, GrantDocument, GrantParty, Peer } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type ContactQr = T.app_client.commands.grants.ContactQr;
+  type GrantDocument = T.core_identity.grants.Document;
+  type GrantParty = T.core_identity.grants.GrantParty;
+  type Peer = T.core_sync.peers.Peer;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -43,9 +48,9 @@ SPDX-License-Identifier: Apache-2.0
   let done = $state('');
 
   async function load() {
-    docs = await api.listGrants();
-    peers = await api.peers().catch(() => []);
-    renewals = await api.renewalsDue().catch(() => []);
+    docs = await commands.list_grants();
+    peers = await commands.peers().catch(() => []);
+    renewals = await commands.renewals_due().catch(() => []);
   }
   onMount(load);
   $effect(() => {
@@ -63,8 +68,8 @@ SPDX-License-Identifier: Apache-2.0
   async function createGrant() {
     failure = null;
     try {
-      const out = await api.pickFolder();
-      await api.createGrant(
+      const out = await commands.pick_folder();
+      await commands.create_grant(
         {
           to: { handle: gHandle, notice_code: gCode },
           scope: {
@@ -91,18 +96,18 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function revoke(v: string | null) {
     if (v === 'revoke' && revokeTarget) {
-      const out = await api.pickFolder();
-      await api.createRevoke(revokeTarget.id, revokeReason, out);
+      const out = await commands.pick_folder();
+      await commands.create_revoke(revokeTarget.id, revokeReason, out);
       await load();
     }
     revokeTarget = null;
   }
   async function importDoc() {
-    const f = await api.pickFiles(['json']);
+    const f = await commands.pick_files(['json']);
     if (!f[0]) return;
     failure = null;
     try {
-      const r = (await api.importGrant(f[0])) as string | Record<string, unknown>;
+      const r = (await commands.import_grant(f[0])) as string | Record<string, unknown>;
       done = typeof r === 'string' ? t(`g18.import_${r.toLowerCase()}`) : t('g18.imported');
       await load();
     } catch (e) {
@@ -120,8 +125,14 @@ SPDX-License-Identifier: Apache-2.0
       role: null,
     };
     try {
-      const d = await api.coRightsDraft(other, { all: true, shoots: [], period: null }, null, coText, null);
-      await api.sendDocument(p.id, d);
+      const d = await commands.co_rights_draft(
+        other,
+        { all: true, shoots: [], period: null },
+        null,
+        coText,
+        null,
+      );
+      await commands.send_document(p.id, d);
       done = t('g18.co_sent');
       await load();
     } catch (e) {
@@ -129,13 +140,13 @@ SPDX-License-Identifier: Apache-2.0
     }
   }
   async function showQr() {
-    qr = await api.contactQr();
-    phrase = await api.contactPassphrase();
+    qr = await commands.contact_qr();
+    phrase = await commands.contact_passphrase();
   }
   async function add() {
     failure = null;
     try {
-      const [peer, number] = await api.addContact(source);
+      const [peer, number] = await commands.add_contact(source);
       pendingSafety = { peer, number };
       source = '';
       await load();
@@ -144,22 +155,22 @@ SPDX-License-Identifier: Apache-2.0
     }
   }
   async function confirm(p: Peer) {
-    await api.confirmContact(p.id);
+    await commands.confirm_contact(p.id);
     pendingSafety = null;
     await load();
   }
   async function safety(p: Peer) {
-    pendingSafety = { peer: p, number: await api.safetyNumber(p.id) };
+    pendingSafety = { peer: p, number: await commands.safety_number(p.id) };
   }
   async function doRemove(v: string | null) {
     if (v === 'remove' && removePeer) {
-      await api.removeContact(removePeer.id);
+      await commands.remove_contact(removePeer.id);
       await load();
     }
     removePeer = null;
   }
   async function send(d: GrantDocument, peerId: string) {
-    await api.sendDocument(peerId, d);
+    await commands.send_document(peerId, d);
     done = t('g18.sent');
   }
 </script>
@@ -237,7 +248,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g18.co_list')}</h2>
       <ul>
         {#each docs.filter((d) => d.kind === 'co_rights') as d (d.id)}<li>
-            {d.issuer.handle} ・ {d.co_party?.handle ?? ''} ・ {d.signatures.length === 2
+            {d.issuer.handle} ・ {d.co_party?.handle ?? ''} ・ {(d.signatures?.length ?? 0) === 2
               ? t('g18.co_signed')
               : t('g18.co_pending')}
           </li>{/each}

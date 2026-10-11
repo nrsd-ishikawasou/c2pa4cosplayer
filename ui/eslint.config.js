@@ -18,6 +18,8 @@ export default [
     languageOptions: { parserOptions: { parser: ts.parser } },
   },
   { files: ['**/*.svelte.ts'], languageOptions: { parser: ts.parser } },
+  // 端から端の試験（WebdriverIO＋mocha。グローバルは @wdio/globals から import する）
+  { files: ['e2e/**/*.ts'], languageOptions: { globals: { ...globals.mocha, browser: 'readonly' } } },
   {
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',

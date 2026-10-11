@@ -28,8 +28,7 @@ pub struct SessionBrief {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct HomeSummary {
-    #[cfg_attr(feature = "bindings", specta(type = Vec<core_common::specta::Unknown>))]
-    pub recent_works: Vec<serde_json::Value>,
+    pub recent_works: Vec<core_sign::model::WorkData>,
     pub sessions_in_progress: Vec<SessionBrief>,
     pub cases: Vec<DomainSummary>,
     pub unread_notices: u32,
@@ -63,7 +62,7 @@ pub fn home_summary(app: &App) -> HomeSummary {
         .collect();
     let env = app.case_env();
     HomeSummary {
-        recent_works: works.iter().map(core_sign::works::Works::to_json).collect(),
+        recent_works: works.iter().map(|w| w.data.clone()).collect(),
         sessions_in_progress: sessions,
         cases: Cases::new(&env).list(false),
         unread_notices: Notices::all(&app.arc()).iter().filter(|n| !n.read).count() as u32,

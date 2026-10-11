@@ -8,7 +8,7 @@ import IntlMessageFormat from 'intl-messageformat';
 import ja from '../../../i18n/ja.json';
 import zh from '../../../i18n/zh.json';
 import en from '../../../i18n/en.json';
-import type { Lang } from './types';
+import type { Lang } from '$lib/lang';
 
 export type Messages = Record<string, string>;
 

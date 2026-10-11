@@ -493,12 +493,13 @@ pub fn fixture<T: serde::Serialize>(command: &str, value: &T) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generated/fixtures");
     std::fs::create_dir_all(&dir).unwrap();
     let mut v = serde_json::to_value(value).unwrap();
-    normalize(&mut v);
+    normalize(&mut v, &mut std::collections::HashMap::new());
     let text = serde_json::to_string_pretty(&v).unwrap() + "\n";
     std::fs::write(dir.join(format!("{command}.json")), text).unwrap();
 }
 
-fn normalize(v: &mut serde_json::Value) {
+/// 値を固定する。識別子は同じ fixture の中で出た順に `fixed-1`, `fixed-2`…（元が同じなら同じ値。画面の keyed each が重複の鍵で落ちないため）。
+fn normalize(v: &mut serde_json::Value, ids: &mut std::collections::HashMap<String, String>) {
     use serde_json::Value;
     match v {
         Value::Object(m) => {
@@ -523,7 +524,13 @@ fn normalize(v: &mut serde_json::Value) {
                         || k == "iscc_content"
                         || k == "hash"
                     {
-                        *s = "0".repeat(s.len().clamp(8, 64));
+                        // ハッシュも出た順に 0…1, 0…2（同じ元は同じ値。証拠の一覧の鍵が重複しないため）
+                        let len = s.len().clamp(8, 64);
+                        let n = ids.len() + 1;
+                        *s = ids
+                            .entry(format!("#{s}"))
+                            .or_insert_with(|| format!("{n:0>len$}"))
+                            .clone();
                     } else if k == "id"
                         || k.ends_with("_id")
                         || k == "display"
@@ -532,7 +539,11 @@ fn normalize(v: &mut serde_json::Value) {
                         || k == "serial"
                         || k == "cert_serial"
                     {
-                        *s = "fixed".into();
+                        let n = ids.len() + 1;
+                        *s = ids
+                            .entry(s.clone())
+                            .or_insert_with(|| format!("fixed-{n}"))
+                            .clone();
                     } else if k == "path"
                         || k.ends_with("_path")
                         || k.ends_with("_dir")
@@ -542,11 +553,11 @@ fn normalize(v: &mut serde_json::Value) {
                         *s = "/fixed/path".into();
                     }
                 } else {
-                    normalize(x);
+                    normalize(x, ids);
                 }
             }
         }
-        Value::Array(a) => a.iter_mut().for_each(normalize),
+        Value::Array(a) => a.iter_mut().for_each(|x| normalize(x, ids)),
         _ => {}
     }
 }

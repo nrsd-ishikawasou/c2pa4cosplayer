@@ -8,7 +8,16 @@ SPDX-License-Identifier: Apache-2.0
   // 選んだ要素の設定（第4章 3.2・7.1・7.4、第10章 G-25 右）。数で入れる欄（第4章 9.1）。
   import { t } from '$lib/t.svelte';
   import { clampRotation } from '$lib/geometry';
-  import { ANCHORS, type Block, type Color, type Layer } from '$lib/types';
+  import { ANCHORS } from '$lib/anchors';
+  import type { T } from '$lib/bindings';
+  type Block = T.core_render.snapshot.Block_Deserialize;
+  type Layer = T.core_render.snapshot.Layer;
+  type Anchor = T.core_render.style.Anchor;
+  type Placement = T.core_render.style.Placement;
+  type Align = T.core_render.style.Align;
+  type Direction = T.core_render.style.Direction;
+  type Color = string;
+  type EditOp = T.core_work.editor.EditOp_Deserialize;
   import Choice from '$components/Choice.svelte';
   import Field from '$components/Field.svelte';
   let {
@@ -26,47 +35,41 @@ SPDX-License-Identifier: Apache-2.0
     recentColors: string[];
     /** 作業を直す状態：この作業のすべての写真／この写真だけ。 */
     sessionMode?: 'all' | 'photo' | null;
-    onop: (op: unknown) => Promise<void>;
+    onop: (op: EditOp | { kind: 'set_edit_scope'; scope: string }) => Promise<void>;
     onpickColor?: () => Promise<Color | null>;
   } = $props();
   let scope = $state<string>(sessionMode ?? 'all');
-  const hex = (c: Color | null | undefined) =>
-    c ? `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('')}` : '#ffffff';
-  const fromHex = (h: string): Color => ({
-    r: parseInt(h.slice(1, 3), 16),
-    g: parseInt(h.slice(3, 5), 16),
-    b: parseInt(h.slice(5, 7), 16),
-  });
+  const hex = (c: Color | null | undefined) => c ?? '#ffffff';
+  const fromHex = (h: string): Color => h;
   const text = $derived(layer && layer.kind === 'text' ? layer : null);
   const colorMode = $derived(
     text
-      ? text.style.color === 'Auto'
+      ? text.style.color === 'auto'
         ? 'auto'
-        : hex(text.style.color.Fixed) === '#ffffff'
+        : text.style.color === '#ffffff'
           ? 'white'
-          : hex(text.style.color.Fixed) === '#000000'
+          : text.style.color === '#000000'
             ? 'black'
             : 'custom'
       : 'auto',
   );
 
-  async function style(patch: Record<string, unknown>) {
-    if (!layer) return;
+  async function style(patch: Partial<T.core_render.style.TextStyle_Deserialize>) {
+    if (!layer || !text) return;
     await onop({
-      kind: 'set_text_style',
-      block: block.id,
+      kind: 'set_style',
       layer: layer.id,
-      style: { ...(text?.style ?? {}), ...patch },
+      style: { ...text.style, ...patch },
     });
   }
   async function setColorMode(v: string | string[] | boolean) {
     const m = String(v);
-    if (m === 'auto') await style({ color: 'Auto' });
-    else if (m === 'white') await style({ color: { Fixed: { r: 255, g: 255, b: 255 } } });
-    else if (m === 'black') await style({ color: { Fixed: { r: 0, g: 0, b: 0 } } });
+    if (m === 'auto') await style({ color: 'auto' });
+    else if (m === 'white') await style({ color: '#ffffff' });
+    else if (m === 'black') await style({ color: '#000000' });
     else if (m === 'pick' && onpickColor) {
       const c = await onpickColor();
-      if (c) await style({ color: { Fixed: c } });
+      if (c) await style({ color: c });
     }
   }
 </script>
@@ -100,7 +103,7 @@ SPDX-License-Identifier: Apache-2.0
         onop({
           kind: 'set_block_position',
           block: block.id,
-          anchor: (e.currentTarget as HTMLSelectElement).value,
+          anchor: (e.currentTarget as HTMLSelectElement).value as Anchor,
           inset: block.inset,
         })}
     >
@@ -138,7 +141,7 @@ SPDX-License-Identifier: Apache-2.0
       id="bscale"
       type="number"
       label={t('g25.size')}
-      value={String(Math.round(block.scale * 100))}
+      value={String(Math.round((block.scale ?? 1) * 100))}
       oninput={(v) =>
         Number(v) > 0 && onop({ kind: 'set_block_scale', block: block.id, scale: Number(v) / 100 })}
     />
@@ -167,7 +170,13 @@ SPDX-License-Identifier: Apache-2.0
       { value: 'tile', label: t('g25.placement_tile') },
     ]}
     value={block.placement}
-    onchange={(v) => onop({ kind: 'set_placement', block: block.id, placement: String(v) })}
+    onchange={(v) =>
+      onop({
+        kind: 'set_placement',
+        block: block.id,
+        placement: String(v) as Placement,
+        tile: block.tile ?? null,
+      })}
   />
   {#if block.placement === 'tile'}
     {@const tile = block.tile ?? { pattern: 'diagonal', angle: -30, spacing: [0.25, 0.25], opacity: 0.2 }}
@@ -179,8 +188,9 @@ SPDX-License-Identifier: Apache-2.0
         value={String(tile.angle)}
         oninput={(v) =>
           onop({
-            kind: 'set_tile',
+            kind: 'set_placement',
             block: block.id,
+            placement: block.placement,
             tile: { ...tile, angle: Math.max(-45, Math.min(45, Number(v))) },
           })}
       />
@@ -191,8 +201,9 @@ SPDX-License-Identifier: Apache-2.0
         value={String(Math.round(tile.spacing[0] * 100))}
         oninput={(v) =>
           onop({
-            kind: 'set_tile',
+            kind: 'set_placement',
             block: block.id,
+            placement: block.placement,
             tile: { ...tile, spacing: [Number(v) / 100, Number(v) / 100] },
           })}
       />
@@ -202,7 +213,12 @@ SPDX-License-Identifier: Apache-2.0
         label={t('g25.tile_opacity')}
         value={String(Math.round(tile.opacity * 100))}
         oninput={(v) =>
-          onop({ kind: 'set_tile', block: block.id, tile: { ...tile, opacity: Number(v) / 100 } })}
+          onop({
+            kind: 'set_placement',
+            block: block.id,
+            placement: block.placement,
+            tile: { ...tile, opacity: Number(v) / 100 },
+          })}
       />
     </div>
   {/if}
@@ -212,7 +228,7 @@ SPDX-License-Identifier: Apache-2.0
       id="lname"
       label={t('g25.layer_name')}
       value={layer.name}
-      oninput={(v) => onop({ kind: 'rename_layer', block: block.id, layer: layer!.id, name: v })}
+      oninput={(v) => onop({ kind: 'rename_layer', layer: layer!.id, name: v })}
     />
     {#if text}
       <Field
@@ -222,7 +238,7 @@ SPDX-License-Identifier: Apache-2.0
         multiline
         rows={3}
         value={text.content}
-        oninput={(v) => onop({ kind: 'set_text', block: block.id, layer: layer!.id, content: v })}
+        oninput={(v) => onop({ kind: 'set_text', layer: layer!.id, content: v })}
       />
       <label class="sel"
         >{t('g25.font')}
@@ -274,22 +290,21 @@ SPDX-License-Identifier: Apache-2.0
         value={colorMode}
         onchange={setColorMode}
       />
-      {#if colorMode === 'custom' || text.style.color !== 'Auto'}
+      {#if colorMode === 'custom' || text.style.color !== 'auto'}
         <div class="row">
           <label
             >{t('color.hex')}
             <input
               type="color"
-              value={text.style.color === 'Auto' ? '#ffffff' : hex(text.style.color.Fixed)}
-              onchange={(e) =>
-                style({ color: { Fixed: fromHex((e.currentTarget as HTMLInputElement).value) } })}
+              value={text.style.color === 'auto' ? '#ffffff' : hex(text.style.color)}
+              onchange={(e) => style({ color: fromHex((e.currentTarget as HTMLInputElement).value) })}
             /></label
           >
           {#each recentColors as c (c)}<button
               class="swatch"
               style={`background:${c}`}
               aria-label={`${t('color.recent')} ${c}`}
-              onclick={() => style({ color: { Fixed: fromHex(c) } })}
+              onclick={() => style({ color: fromHex(c) })}
             ></button>{/each}
         </div>
       {/if}
@@ -303,7 +318,7 @@ SPDX-License-Identifier: Apache-2.0
           { value: 'end', label: t('align.end') },
         ]}
         value={text.style.align}
-        onchange={(v) => style({ align: String(v) })}
+        onchange={(v) => style({ align: String(v) as Align })}
       />
       <Choice
         kind="radio"
@@ -314,7 +329,7 @@ SPDX-License-Identifier: Apache-2.0
           { value: 'vertical', label: t('direction.vertical') },
         ]}
         value={text.style.direction}
-        onchange={(v) => style({ direction: String(v) })}
+        onchange={(v) => style({ direction: String(v) as Direction })}
       />
       <Field
         id="trot"
@@ -351,9 +366,7 @@ SPDX-License-Identifier: Apache-2.0
         value={!!text.style.shadow}
         onchange={(v) =>
           style({
-            shadow: v
-              ? { angle: 135, distance: 0.05, blur: 0.05, color: { r: 0, g: 0, b: 0 }, opacity: 0.5 }
-              : null,
+            shadow: v ? { angle: 135, distance: 0.05, blur: 0.05, color: '#000000', opacity: 0.5 } : null,
           })}
       />
       <Choice
@@ -363,7 +376,7 @@ SPDX-License-Identifier: Apache-2.0
         value={!!text.style.plate}
         onchange={(v) =>
           style({
-            plate: v ? { color: { r: 0, g: 0, b: 0 }, opacity: 0.4, radius: 0.2, padding: 0.3 } : null,
+            plate: v ? { color: '#000000', opacity: 0.4, radius: 0.2, padding: 0.3 } : null,
           })}
       />
       <Field
@@ -374,7 +387,6 @@ SPDX-License-Identifier: Apache-2.0
         oninput={(v) =>
           onop({
             kind: 'set_layer_opacity',
-            block: block.id,
             layer: layer!.id,
             opacity: Math.max(0, Math.min(1, Number(v) / 100)),
           })}
@@ -387,7 +399,12 @@ SPDX-License-Identifier: Apache-2.0
         label={t('g25.image_width')}
         value={String(Math.round(layer.width * 1000) / 10)}
         oninput={(v) =>
-          onop({ kind: 'set_image_width', block: block.id, layer: layer!.id, width: Number(v) / 100 })}
+          onop({
+            kind: 'set_image_layer',
+            layer: layer!.id,
+            width: Number(v) / 100,
+            recolor: layer!.kind === 'image' ? (layer!.recolor ?? 'none') : 'none',
+          })}
       />
       <Choice
         kind="radio"
@@ -400,7 +417,13 @@ SPDX-License-Identifier: Apache-2.0
           { value: 'auto', label: t('color.auto') },
         ]}
         value={typeof layer.recolor === 'string' ? layer.recolor : 'none'}
-        onchange={(v) => onop({ kind: 'set_recolor', block: block.id, layer: layer!.id, recolor: String(v) })}
+        onchange={(v) =>
+          onop({
+            kind: 'set_image_layer',
+            layer: layer!.id,
+            width: layer!.kind === 'image' ? (layer!.width ?? 0.2) : 0.2,
+            recolor: String(v) as T.core_render.style.Recolor,
+          })}
       />
       <p class="note">{t('g25.image_material_note')}</p>
     {/if}

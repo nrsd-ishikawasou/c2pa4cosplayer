@@ -79,7 +79,6 @@ impl Default for Tiling {
 
 /// sRGB の色（DD-4-12）。serde は `#RRGGBB`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Color {
     pub r: u8,
     pub g: u8,
@@ -151,7 +150,6 @@ impl<'de> Deserialize<'de> for Color {
 
 /// 文字の色：固定、または「自動（白か黒）」。serde は `#RRGGBB` または `auto`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum ColorSpec {
     Fixed(Color),
     Auto,
@@ -310,4 +308,18 @@ pub enum Recolor {
     Black,
     Color(Color),
     Auto,
+}
+
+/// 線上の形は手書きの serde と同じ文字（`#RRGGBB`、`auto`）なので、TypeScript でも `string`（2026-10-12）。
+#[cfg(feature = "specta")]
+impl specta::Type for Color {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+        <String as specta::Type>::definition(types)
+    }
+}
+#[cfg(feature = "specta")]
+impl specta::Type for ColorSpec {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+        <String as specta::Type>::definition(types)
+    }
 }

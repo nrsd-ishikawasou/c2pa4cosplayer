@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+// 画面の待ち方・OS の窓の操作・記録の場所（段2設計 2026-10-12）。
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { $, browser } from '@wdio/globals';
+
+import { binPath } from './bin.ts';
+
+const IDENT = 'jp.nrsd.c2pa4cosplayer';
+
+/** 殻の記録の場所（tauri の app_local_data_dir。Linux は $XDG_DATA_HOME/<identifier>、Windows は %LOCALAPPDATA%\<identifier>）。 */
+export function dataDir(): string {
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA!, IDENT);
+  return join(process.env.XDG_DATA_HOME!, IDENT);
+}
+
+export const tid = (name: string) => $(`[data-testid="${name}"]`);
+
+/** 今の画面が `screen` になるまで待つ（App の根の data-screen）。 */
+export async function waitScreen(screen: string, timeout = 30_000): Promise<void> {
+  await browser.waitUntil(
+    async () => (await $('[data-testid="app"]').getAttribute('data-screen')) === screen,
+    { timeout, timeoutMsg: `screen ${screen} did not open` },
+  );
+}
+
+export async function currentScreen(): Promise<string> {
+  return (await $('[data-testid="app"]').getAttribute('data-screen')) ?? '';
+}
+
+/** 起動の直後：Secret Service の無い Linux では合言葉の窓（第10章 3.6）が出るので開ける。 */
+export async function boot(passphrase: string): Promise<void> {
+  await $('[data-testid="app"]').waitForExist({ timeout: 90_000 });
+  // 窓は get_startup_state の後に出る。出るまで（出ないなら 6 秒）待つ
+  const prompted = await browser
+    .waitUntil(() => tid('startup-passphrase').isExisting(), { timeout: 6_000 })
+    .catch(() => false);
+  if (prompted) {
+    await tid('startup-passphrase').setValue(passphrase);
+    await tid('dialog-open').click();
+    await browser.waitUntil(async () => !(await tid('startup-passphrase').isExisting()), {
+      timeout: 30_000,
+      timeoutMsg: 'keystore did not unlock',
+    });
+  }
+}
+
+export async function waitFile(path: string, timeout = 60_000): Promise<void> {
+  await browser.waitUntil(() => existsSync(path), { timeout, timeoutMsg: `file ${path} did not appear` });
+}
+
+/**
+ * 走っているアプリにファイルを渡す：殻をもう1つ起動して path を引数に渡すと、単一起動（tauri-plugin-single-instance）が
+ * 1つ目へ argv を送り、落とされたファイル（B-295 の DroppedFiles）として今の画面に届く（第1章 7、app-client `Startup::second_instance`）。
+ * OS のファイル選択の窓を使わずに済む（WebDriver は WebView の外に届かない）。
+ */
+export async function handFiles(paths: string[]): Promise<void> {
+  const r = spawnSync(binPath(), paths, { timeout: 30_000, stdio: 'ignore' });
+  if (r.error) throw r.error;
+  await browser.pause(1500);
+}
+
+/** 頁の例外と未処理の拒否を拾い始める（調べるため）。 */
+export async function watchPageErrors(): Promise<void> {
+  await browser.execute(() => {
+    const w = window as unknown as { __e2eErrors?: string[] };
+    w.__e2eErrors = [];
+    window.addEventListener('error', (e) =>
+      w.__e2eErrors!.push(`error: ${e.message} @${e.filename}:${e.lineno}`),
+    );
+    window.addEventListener('unhandledrejection', (e) =>
+      w.__e2eErrors!.push(
+        `rejection: ${JSON.stringify(e.reason, Object.getOwnPropertyNames(e.reason ?? {})).slice(0, 300)}`,
+      ),
+    );
+  });
+}
+
+export async function pageErrors(): Promise<string[]> {
+  return browser.execute(() => (window as unknown as { __e2eErrors?: string[] }).__e2eErrors ?? []);
+}

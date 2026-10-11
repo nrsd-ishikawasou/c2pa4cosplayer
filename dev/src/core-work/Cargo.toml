@@ -26,7 +26,7 @@ core-rights = { path = "../core-rights" }
 core-ref = { path = "../core-ref" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-uuid = { version = "1", features = ["v7", "serde"] }
+uuid = { version = "1", features = ["v5", "v7", "serde"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
 tracing = "0.1"
 

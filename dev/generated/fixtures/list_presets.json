@@ -1,13 +1,13 @@
 [
   {
-    "id": "fixed",
+    "id": "fixed-1",
     "long_edge": 2048,
     "format": "jpeg",
     "max_bytes": 5242880,
     "quality_floor": 80
   },
   {
-    "id": "fixed",
+    "id": "fixed-2",
     "width": 1080,
     "format": "jpeg",
     "aspect_range": [
@@ -17,33 +17,33 @@
     "quality_floor": 80
   },
   {
-    "id": "fixed",
+    "id": "fixed-3",
     "long_edge": 2048,
     "format": "jpeg",
     "max_bytes": 20971519,
     "quality_floor": 80
   },
   {
-    "id": "fixed",
+    "id": "fixed-4",
     "width": 1080,
     "format": "jpeg",
     "quality_floor": 80
   },
   {
-    "id": "fixed",
+    "id": "fixed-5",
     "long_edge": 2048,
     "format": "jpeg",
     "max_bytes": 33554432,
     "quality_floor": 80
   },
   {
-    "id": "fixed",
+    "id": "fixed-6",
     "long_edge": 1920,
     "format": "jpeg",
     "quality_floor": 80
   },
   {
-    "id": "fixed",
+    "id": "fixed-7",
     "quality_floor": 80
   }
 ]

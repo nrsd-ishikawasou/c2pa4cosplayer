@@ -521,7 +521,7 @@ impl Sessions {
             v.extend(s.template.template.referenced_assets());
             for p in &s.photos {
                 for e in &p.overrides.extra_layers {
-                    if let core_render::snapshot::LayerKind::Image(i) = &e.layer.kind {
+                    if let core_render::snapshot::LayerKind::Image { image: i } = &e.layer.kind {
                         v.push(i.asset.clone());
                     }
                 }

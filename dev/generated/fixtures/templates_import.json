@@ -1,7 +1,7 @@
 {
   "Imported": {
     "schema": "nrsd.template/2",
-    "id": "fixed",
+    "id": "fixed-1",
     "name": "写し",
     "version": 2,
     "created_at": "2026-01-01T00:00:00Z",
@@ -9,7 +9,7 @@
     "delivery_too": false,
     "blocks": [
       {
-        "id": "fixed",
+        "id": "fixed-2",
         "name": "クレジット",
         "anchor": "bottom-right",
         "inset": [
@@ -21,7 +21,7 @@
         "placement": "single",
         "layers": [
           {
-            "id": "fixed",
+            "id": "fixed-3",
             "name": "{handle}",
             "visible": true,
             "locked": false,

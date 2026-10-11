@@ -7,12 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-07 ホーム（第10章 3.3・3.5）。最近の作品、途中の作業、進行中の事件、お知らせ、時刻証明の待ち、最後のバックアップ。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES, type ScreenId } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatAgo, formatDate } from '$lib/format';
-  import type { HomeSummary, SessionBrief, Stage } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type HomeSummary = T.app_client.commands.home.HomeSummary;
+  type SessionBrief = T.app_client.commands.home.SessionBrief;
+  type Stage = T.core_work.model.Stage;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -30,9 +33,9 @@ SPDX-License-Identifier: Apache-2.0
   const mood = $derived(summary && !summary.last_exit_was_clean ? 'troubled' : hour < 5 ? 'sleep' : 'normal');
 
   async function load() {
-    summary = await api.homeSummary();
-    store.notices = await api.notices().catch(() => []);
-    if (summary && !summary.last_exit_was_clean) crashed = await api.recoverAfterCrash();
+    summary = await commands.home_summary();
+    store.notices = await commands.notices().catch(() => []);
+    if (summary && !summary.last_exit_was_clean) crashed = await commands.recover_after_crash();
   }
   onMount(load);
 
@@ -52,14 +55,14 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function confirmDelete(v: string | null) {
     if (v === 'delete' && deleting) {
-      await api.sessionDelete(deleting.id);
+      await commands.session_delete(deleting.id);
       await load();
     }
     deleting = null;
   }
   async function rename() {
     if (renaming && newName.trim()) {
-      await api.sessionRename(renaming.id, newName.trim());
+      await commands.session_rename(renaming.id, newName.trim());
       await load();
     }
     renaming = null;
@@ -96,9 +99,15 @@ SPDX-License-Identifier: Apache-2.0
     </div>
   {/if}
   <div class="big row">
-    <Button variant="primary" disabled={readOnly} onclick={() => router.go('G08')}>{t('g07.export')}</Button>
-    <Button disabled={readOnly} onclick={() => router.go('G14')}>{t('g07.register')}</Button>
-    <Button disabled={readOnly} onclick={() => router.go('G25')}>{t('g07.make_signature')}</Button>
+    <Button variant="primary" testid="g07-export" disabled={readOnly} onclick={() => router.go('G08')}
+      >{t('g07.export')}</Button
+    >
+    <Button testid="g07-register" disabled={readOnly} onclick={() => router.go('G14')}
+      >{t('g07.register')}</Button
+    >
+    <Button testid="g07-make-signature" disabled={readOnly} onclick={() => router.go('G25')}
+      >{t('g07.make_signature')}</Button
+    >
   </div>
   {#if empty}
     <Mascot mood="happy" line={t('g07.empty')} />
@@ -140,9 +149,13 @@ SPDX-License-Identifier: Apache-2.0
         {#if summary.recent_works.length === 0}<p class="note">{t('g07.none')}</p>{/if}
         <div class="row">
           {#each summary.recent_works.slice(0, 10) as w, i (i)}
-            <button class="thumb" onclick={() => router.go('G12', { work: w.id })}>
-              <Thumb path={(w.thumbnail as string) ?? null} alt={String(w.work_id ?? w.id ?? '')} size={96} />
-              <span class="note">{String(w.work_id ?? '')}</span>
+            <button class="thumb" onclick={() => router.go('G12', { work: w.id.display })}>
+              <Thumb
+                path={w.output.locations?.[0] ? `${w.output.locations[0]}/${w.output.file_name}` : null}
+                alt={w.id.display}
+                size={96}
+              />
+              <span class="note">{w.id.display}</span>
             </button>
           {/each}
         </div>

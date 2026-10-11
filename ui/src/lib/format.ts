@@ -5,7 +5,7 @@
 // 日付・時刻・数値の表示（第10章 5）。記録は UTC の ISO 8601、表示は Intl。証拠に関わる時刻は時差を必ず添える。
 
 import { LOCALE } from './i18n';
-import type { Lang } from './types';
+import type { Lang } from '$lib/lang';
 
 /** `UTC+9`・`UTC-5:30` の形。 */
 export function offsetLabel(date: Date, timeZone?: string): string {

@@ -7,11 +7,17 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-09 書き出し：一括適用（第10章 3.3・3.5、第4章 12）。格子、状態の絞り込み、まとめての手直し、履歴、「可視署名を直す」。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { Anchor, HistoryStep, PhotoStatus, SessionView, SnapshotRow } from '$lib/types';
-  import { ANCHORS } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type BulkOp = T.core_work.editor.BulkOp;
+  type Anchor = T.core_render.style.Anchor;
+  type HistoryStep = T.core_work.history.HistoryStep;
+  type PhotoStatus = T.core_work.model.PhotoStatus;
+  type SessionView = T.app_client.commands.exporting.SessionView;
+  type SnapshotRow = T.core_work.model.SnapshotRow;
+  import { ANCHORS } from '$lib/anchors';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -39,10 +45,10 @@ SPDX-License-Identifier: Apache-2.0
   );
 
   async function load() {
-    session = await api.openSession(sessionId);
-    const snap = await api.sessionGrid(sessionId);
+    session = await commands.open_session(sessionId);
+    const snap = await commands.session_grid(sessionId);
     rows = snap.photos;
-    history = await api.history({ kind: 'session', id: sessionId, photo: null });
+    history = await commands.history({ kind: 'session', id: sessionId, photo: null });
   }
   onMount(load);
 
@@ -51,9 +57,9 @@ SPDX-License-Identifier: Apache-2.0
     else selected = [i];
     current = i;
   }
-  async function bulk(op: unknown) {
+  async function bulk(op: BulkOp) {
     if (!selected.length) return;
-    await api.bulkEdit(sessionId, selected, op);
+    await commands.bulk_edit(sessionId, selected, op);
     await load();
   }
   async function autoAll(v: string | null) {
@@ -61,30 +67,30 @@ SPDX-License-Identifier: Apache-2.0
     if (v !== 'redo') return;
     store.busy = 'autoplace';
     try {
-      await api.autoPlaceAll(sessionId);
+      await commands.auto_place_all(sessionId);
     } finally {
       store.busy = null;
       await load();
     }
   }
   async function undo() {
-    await api.undo({ kind: 'session', id: sessionId, photo: null });
+    await commands.undo({ kind: 'session', id: sessionId, photo: null });
     await load();
   }
   async function redo() {
-    await api.redo({ kind: 'session', id: sessionId, photo: null });
+    await commands.redo({ kind: 'session', id: sessionId, photo: null });
     await load();
   }
   async function goto(seq: number) {
-    await api.goto({ kind: 'session', id: sessionId, photo: null }, seq);
+    await commands.goto({ kind: 'session', id: sessionId, photo: null }, seq);
     await load();
   }
   async function adopt() {
-    session = await api.adoptTemplateVersion(sessionId);
+    session = await commands.adopt_template_version(sessionId);
     await load();
   }
   function next() {
-    const delivery = router.params.delivery === true || (session?.presets ?? []).includes('Delivery');
+    const delivery = router.params.delivery === true || (session?.presets ?? []).includes('delivery');
     router.replace(delivery ? 'G10' : 'G11', { ...router.params });
   }
   function statusIcon(s: PhotoStatus): string {
@@ -186,10 +192,7 @@ SPDX-License-Identifier: Apache-2.0
           bulk({
             kind: 'set_layer_color',
             layer: '*',
-            color:
-              color === 'auto'
-                ? 'Auto'
-                : { Fixed: color === 'white' ? { r: 255, g: 255, b: 255 } : { r: 0, g: 0, b: 0 } },
+            color: color === 'auto' ? 'auto' : color === 'white' ? '#ffffff' : '#000000',
           })}
       >
         <option value="auto">{t('color.auto')}</option>
@@ -213,7 +216,7 @@ SPDX-License-Identifier: Apache-2.0
     <Button onclick={() => (askAuto = true)}>{t('g09.auto_all')}</Button>
     <div class="grow"></div>
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
-    <Button variant="primary" onclick={next}>{t('common.next')}</Button>
+    <Button variant="primary" testid="g09-next" onclick={next}>{t('common.next')}</Button>
   </footer>
   <ConfirmDialog
     open={askAuto}

@@ -7,11 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-22 ヘルプと指摘（第10章 3.5・6.3・9、DD-10-6）。画面ごとのヘルプ、照合の手順、指摘の文面（自分の電子メールで送る）。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { t } from '$lib/t.svelte';
   import { hasKey } from '$lib/i18n';
   import { store } from '$lib/store.svelte';
-  import type { CrashReportView, Feedback } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type CrashReportView = T.app_client.commands.notices.CrashReportView;
+  type Feedback = T.app_client.commands.notices.Feedback;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -27,15 +29,15 @@ SPDX-License-Identifier: Apache-2.0
   let crash = $state<CrashReportView | null>(null);
 
   onMount(async () => {
-    helpKey = await api.help(from);
+    helpKey = await commands.help(from);
     const id = router.params.crash as string | undefined;
-    if (id) crash = (await api.crashReports()).find((c) => c.id === id) ?? null;
+    if (id) crash = (await commands.crash_reports()).find((c) => c.id === id) ?? null;
   });
   async function compose() {
-    fb = await api.composeFeedback(kind, body, attach);
+    fb = await commands.compose_feedback(kind, body, attach);
   }
   async function openMail() {
-    if (fb) await api.openMailto(fb.to, fb.subject, fb.body);
+    if (fb) await commands.open_mailto(fb.to, fb.subject, fb.body);
   }
   async function copy() {
     if (fb) {

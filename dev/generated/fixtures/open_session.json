@@ -1,5 +1,5 @@
 {
-  "id": "fixed",
+  "id": "fixed-1",
   "name": "撮影",
   "stage": "photos",
   "photo_count": 2,
@@ -8,7 +8,7 @@
     "delivery"
   ],
   "rights": null,
-  "template_id": "fixed",
+  "template_id": "fixed-2",
   "template_version": 1,
   "template_newer": false
 }

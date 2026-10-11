@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // 縮小画像（asset:// の URL。第10章 3.4）。代替の文を必ず持つ。
-  import { convertFileSrc } from '@tauri-apps/api/core';
+  import { fileSrc } from '$lib/runtime';
   let { path, alt, size = 120 }: { path: string | null; alt: string; size?: number } = $props();
-  const src = $derived(path ? convertFileSrc(path) : '');
+  const src = $derived(path ? fileSrc(path) : '');
 </script>
 
 {#if src}

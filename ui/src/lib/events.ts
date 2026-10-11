@@ -5,7 +5,8 @@
 // B-294：中心からの知らせの購読（名前は app-tauri の TauriSink の7つ。段1設計 2）。
 
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { AppEvent, EventName } from './types';
+import { EVENT_NAMES, type EventName, type T } from '$lib/bindings';
+type AppEvent = T.app_client.events.AppEvent;
 
 type Handler = (e: AppEvent) => void;
 
@@ -26,15 +27,7 @@ export function on(name: EventName, handler: Handler): () => void {
 /** Tauri の event を1回だけ結ぶ。試験では `dispatch` だけ使う。 */
 export async function connect(): Promise<void> {
   if (unlisteners.length) return;
-  for (const name of [
-    'progress',
-    'notice',
-    'save_state',
-    'update_ready',
-    'startup_prompt',
-    'dropped_files',
-    'peer_event',
-  ] as const) {
+  for (const name of EVENT_NAMES) {
     unlisteners.push(await listen<AppEvent>(name, (ev) => dispatch(ev.payload)));
   }
 }

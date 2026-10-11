@@ -32,6 +32,7 @@ SPDX-License-Identifier: Apache-2.0
           class:active={current === item.id}
           disabled={!canOpen(item.id)}
           aria-current={current === item.id ? 'page' : undefined}
+          data-testid={`nav-${item.id}`}
           aria-label={collapsed ? t(item.key) : undefined}
           title={collapsed ? t(item.key) : undefined}
           onclick={() => onselect(item.id)}

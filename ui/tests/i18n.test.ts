@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MESSAGES, brokenMessages, defaultLang, errorParts, hasKey, translate } from '../src/lib/i18n';
-import type { Lang } from '../src/lib/types';
+import type { Lang } from '../src/lib/lang';
 
 const ROOT = join(__dirname, '..', '..');
 const LANGS: Lang[] = ['ja', 'zh', 'en'];

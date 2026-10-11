@@ -7,13 +7,19 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-20 設定（第10章 10）。項目は core-store の KEYS（値は get_settings）。端末・データ・TSA・持ち出しキット・記録の消去。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { asLang } from '$lib/i18n';
   import { formatDate } from '$lib/format';
-  import type { Device, QrView, RetentionNotice, SettingView, TsaAccount } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type Device = T.core_sync.peers.Device;
+  type QrView = T.app_client.commands.settings.QrView;
+  type RetentionNotice = T.app_client.wipe.WipeNotice;
+  type SettingView = T.app_client.commands.settings.SettingView;
+  type TsaAccount = T.app_client.commands.settings.TsaAccount;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -66,10 +72,10 @@ SPDX-License-Identifier: Apache-2.0
   let consented = $state<boolean>(store.appState !== 'no_consent');
 
   async function load() {
-    settings = await api.getSettings();
+    settings = await commands.get_settings();
     store.settings = settings;
-    devices = await api.devices().catch(() => []);
-    tsa = await api.tsaAccounts().catch(() => []);
+    devices = await commands.devices().catch(() => []);
+    tsa = await commands.tsa_accounts().catch(() => []);
   }
   onMount(load);
   function value(key: string): unknown {
@@ -78,10 +84,10 @@ SPDX-License-Identifier: Apache-2.0
   async function set(key: string, v: unknown) {
     failure = null;
     try {
-      await api.setSetting(key, v);
+      await commands.set_setting(key, v);
       if (key === 'device.display.language') {
         store.lang = asLang(String(v));
-        await api.setLanguage(String(v));
+        await commands.set_language(String(v));
       }
       await load();
       if (key.startsWith('device.display.')) {
@@ -100,17 +106,17 @@ SPDX-License-Identifier: Apache-2.0
     }
   }
   async function pickOutputDir() {
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (d) await set('device.export.output_dir', d);
   }
   async function showLink() {
-    const [qr, phrase] = await api.deviceLinkQr();
+    const [qr, phrase] = await commands.device_link_qr();
     linkQr = qr;
     linkPhrase = phrase;
   }
   async function link() {
     try {
-      await api.linkDevice(linkSource);
+      await commands.link_device(linkSource);
       linkSource = '';
       await load();
     } catch (e) {
@@ -118,33 +124,33 @@ SPDX-License-Identifier: Apache-2.0
     }
   }
   async function kit() {
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (!d) return;
-    const r = await api.portableKit(d);
+    const r = await commands.portable_kit(d);
     done = t('g20.kit_done', { path: r.root });
   }
   async function importUpdate() {
-    const f = await api.pickFiles(['exe', 'AppImage', 'tar.gz', 'zip']);
+    const f = await commands.pick_files(['exe', 'AppImage', 'tar.gz', 'zip']);
     if (!f[0]) return;
     try {
-      const s = await api.importUpdateFile(f[0]);
+      const s = await commands.import_update_file(f[0]);
       done = t('g20.update_imported', { version: s.version });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'UPD-000';
     }
   }
   async function importReference() {
-    const f = await api.pickFiles(['zip']);
+    const f = await commands.pick_files(['zip']);
     if (!f[0]) return;
     try {
-      const v = await api.importReferenceFile(f[0]);
+      const v = await commands.import_reference_file(f[0]);
       done = t('g20.reference_imported', { version: v });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'REF-000';
     }
   }
   async function saveTsa() {
-    await api.setTsaAccount(
+    await commands.set_tsa_account(
       tsaForm.id || tsaForm.name.toLowerCase().replace(/\s+/g, '-'),
       tsaForm.name,
       tsaForm.url,
@@ -155,7 +161,7 @@ SPDX-License-Identifier: Apache-2.0
     await load();
   }
   async function openWipe() {
-    retention = await api.retentionNotice();
+    retention = await commands.retention_notice();
     wipeWord = '';
     askWipe = true;
   }
@@ -163,18 +169,18 @@ SPDX-License-Identifier: Apache-2.0
     askWipe = false;
     if (v !== 'wipe') return;
     try {
-      await api.wipeDevice(wipeWord);
+      await commands.wipe_device(wipeWord);
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'STO-000';
     }
   }
   async function toggleConsent(v: string | string[] | boolean) {
-    const st = await api.consent(!!v);
+    const st = await commands.consent(!!v);
     consented = !!v;
     if (store.startup) store.startup = { ...store.startup, state: st };
   }
   async function doRemoveDevice(v: string | null) {
-    if (v === 'remove' && removeDev) await api.removeDevice(removeDev.id);
+    if (v === 'remove' && removeDev) await commands.remove_device(removeDev.id);
     removeDev = null;
     await load();
   }
@@ -268,7 +274,7 @@ SPDX-License-Identifier: Apache-2.0
             variant="danger"
             disabled={readOnly}
             onclick={async () => {
-              await api.removeTsaAccount(a.id);
+              await commands.remove_tsa_account(a.id);
               await load();
             }}>{t('common.remove')}</Button
           >
@@ -321,7 +327,7 @@ SPDX-License-Identifier: Apache-2.0
       <Button onclick={kit}>{t('g20.kit_make')}</Button>
       <Button onclick={importUpdate}>{t('g20.import_update')}</Button>
       <Button onclick={importReference}>{t('g20.import_reference')}</Button>
-      <Button onclick={() => api.openLogDir()}>{t('g20.open_logs')}</Button>
+      <Button onclick={() => commands.open_log_dir()}>{t('g20.open_logs')}</Button>
     </div>
   </div>
   <div class="card danger-zone">

@@ -13,3 +13,10 @@ __pycache__/
 dev/src/app-tauri/target/
 # 配布の時に tools/build_licenses.py が作る（release.yml）
 assets/licenses.txt
+ui/e2e/out/
+# 開発用の同梱の包み（nrsd-operator dev-bundle の出力。正式版は NRSD の root）
+assets/reference/reference/
+assets/reference/tuf/
+assets/tuf/root.json
+# WebdriverIO の記録
+ui/logs/

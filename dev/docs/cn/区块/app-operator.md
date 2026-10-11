@@ -27,6 +27,7 @@ classDiagram
   class BundleBuilder {
     +build(ws, schema, signer, issued_at, corrections) BuildReport  %% 版本+1。Writer::write_bundle → diff_bundle → budget_check
     +mark_errata(ws, signer, issued_at, items) BuildReport  %% 重写同一版本的目录
+    +write_dev_bundle(repo_root, out, issued_at) DevBundle  %% 开发·测试用。用固定种子的密钥从原稿生成包与TUF链（root·targets·release·snapshot·timestamp）。NRSD的root尚无期间预览版与L4的壳的resources
   }
   class IanaBootstrap {
     +fetch(http, app_version) [(name, Json)]

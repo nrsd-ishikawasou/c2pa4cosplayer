@@ -220,6 +220,34 @@ fn unwrap_result(dt: &DataType, types: &Types) -> DataType {
 }
 
 /// 名前のある型は参照（`$s$.crate.module.Name`）、他は中身を書く。
+/// 浮動小数を `number` に寄せる。specta-typescript 0.0.12 は f32/f64 を `number | null`（NaN の置き場）に描くが、
+/// 線上は serde_json で NaN を拒むので null は来ない（第1章 6.2）。`Option<f32>` は Nullable が包むので `number | null` のまま。
+fn floats_to_number(dt: &mut DataType) {
+    use specta::datatype::Primitive;
+    match dt {
+        DataType::Primitive(p @ (Primitive::f32 | Primitive::f64)) => *p = Primitive::i32,
+        DataType::Primitive(_) | DataType::Generic(_) | DataType::Reference(_) => {}
+        DataType::List(l) => floats_to_number(&mut l.ty),
+        DataType::Map(m) => {
+            floats_to_number(m.key_ty_mut());
+            floats_to_number(m.value_ty_mut());
+        }
+        DataType::Struct(st) => fields_to_number(&mut st.fields),
+        DataType::Enum(e) => e.variants.iter_mut().for_each(|(_, v)| fields_to_number(&mut v.fields)),
+        DataType::Tuple(t) => t.elements.iter_mut().for_each(floats_to_number),
+        DataType::Nullable(inner) => floats_to_number(inner),
+        DataType::Intersection(v) => v.iter_mut().for_each(floats_to_number),
+    }
+}
+
+fn fields_to_number(f: &mut Fields) {
+    match f {
+        Fields::Unit => {}
+        Fields::Unnamed(u) => u.fields.iter_mut().filter_map(|x| x.ty.as_mut()).for_each(floats_to_number),
+        Fields::Named(n) => n.fields.iter_mut().filter_map(|(_, x)| x.ty.as_mut()).for_each(floats_to_number),
+    }
+}
+
 fn render(exp: &Typescript, types: &Types, dt: &DataType) -> Result<String, String> {
     match dt {
         DataType::Reference(r) => {
@@ -237,6 +265,11 @@ pub fn generate() -> Result<Generated, String> {
     types.register_mut::<crate::events::Event>();
     types.register_mut::<crate::commands::AppError>();
     types.register_mut::<crate::AppState>();
+    types.iter_mut(|ndt| {
+        if let Some(ty) = ndt.ty.as_mut() {
+            floats_to_number(ty);
+        }
+    });
     let fmt = PhasesFormat;
     let mapped: Types = fmt
         .map_types(&types)
@@ -263,8 +296,10 @@ pub fn generate() -> Result<Generated, String> {
                 .map_type(&mapped, dt)
                 .map_err(|e| e.to_string())?
                 .into_owned();
-            let dt = specta_serde::select_phase_datatype(&dt, &mapped, Phase::Deserialize);
-            let s = render(&exp, &mapped, &dt)?;
+            let mut dt = specta_serde::select_phase_datatype(&dt, &mapped, Phase::Deserialize);
+            floats_to_number(&mut dt);
+            // 名前のある参照は相を選んでも `_Serialize` の側に描かれる（specta-typescript 0.0.12）。引数は入力の形なので字句で `_Deserialize` に寄せる
+            let s = render(&exp, &mapped, &dt)?.replace("_Serialize", "_Deserialize");
             let key = camel(name);
             args_ts.push(format!("{key}: {s}"));
             keys.push(key.clone());
@@ -277,7 +312,8 @@ pub fn generate() -> Result<Generated, String> {
                     .map_err(|e| e.to_string())?
                     .into_owned();
                 let dt = unwrap_result(&dt, &mapped);
-                let dt = specta_serde::select_phase_datatype(&dt, &mapped, Phase::Serialize);
+                let mut dt = specta_serde::select_phase_datatype(&dt, &mapped, Phase::Deserialize);
+                floats_to_number(&mut dt);
                 render(&exp, &mapped, &dt)?
             }
             None => "void".to_string(),

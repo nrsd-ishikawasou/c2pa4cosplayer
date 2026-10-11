@@ -4,7 +4,9 @@
 
 // 画面の遷移（第10章 3.2）と、状態ごとに開ける画面（ui.md「画面の収め方」の表。段1設計 3）。
 
-import type { AppState } from './types';
+import screensJson from '../../../dev/generated/screens.json';
+import type { T } from '$lib/bindings';
+type AppState = T.app_client.AppState;
 
 export const SCREENS = [
   'G01',
@@ -35,58 +37,27 @@ export const SCREENS = [
 ] as const;
 export type ScreenId = (typeof SCREENS)[number];
 
-const ALL: AppState[] = [
+/** 画面 × 開ける状態。正は app-client の `guard.rs`（`SCREEN_STATES`）→ `dev/generated/screens.json`（第17稿 3・5.1）。 */
+export const APP_STATES = [
   'before_first_run',
   'verify_only',
   'no_consent',
   'normal',
-  'over_20_years',
+  'over20_years',
   'below_minimum_version',
   'migration_failed',
   'successor',
-];
-const WORK: AppState[] = ['normal', 'no_consent'];
-const READ: AppState[] = [
-  'normal',
-  'no_consent',
-  'over_20_years',
-  'below_minimum_version',
-  'migration_failed',
-  'successor',
-];
-
-/** 開ける状態（ページの表の「開ける状態」の列）。 */
-export const OPENABLE: Record<ScreenId, readonly AppState[]> = {
-  G01: ['before_first_run'],
-  G02: ['before_first_run'],
-  G03: ['before_first_run', 'normal'],
-  G04: ['before_first_run', 'normal'],
-  G05: ['before_first_run', 'normal', 'below_minimum_version'],
-  G06: ['before_first_run', 'normal', 'below_minimum_version', 'successor'],
-  G07: READ,
-  G08: WORK,
-  G09: WORK,
-  G10: WORK,
-  G11: WORK,
-  G12: READ,
-  G13: ALL,
-  G14: WORK,
-  G15: READ,
-  G16: READ,
-  G17: WORK,
-  G18: WORK,
-  G19: ['normal', 'no_consent', 'over_20_years'],
-  G20: READ,
-  G21: ALL,
-  G22: ALL,
-  G23: ALL,
-  G24: ALL,
-  G25: WORK,
-};
+] as const satisfies readonly AppState[];
+export const OPENABLE: Record<ScreenId, readonly AppState[]> = Object.fromEntries(
+  (screensJson as { screens: { screen: string; states: AppState[] }[] }).screens.map((s) => [
+    s.screen.replace('-', '') as ScreenId,
+    s.states,
+  ]),
+) as unknown as Record<ScreenId, readonly AppState[]>;
 
 /** 読み取り専用の状態（記録を変える入口は押せない）。 */
 export const READ_ONLY_STATES: readonly AppState[] = [
-  'over_20_years',
+  'over20_years',
   'below_minimum_version',
   'migration_failed',
   'successor',

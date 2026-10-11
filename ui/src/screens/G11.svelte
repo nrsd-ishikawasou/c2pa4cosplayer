@@ -7,10 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-11 書き出し：実行と結果（第10章 3.5、第3章 9・10・10.3、第4章 14）。確かめ、進み、結果、失敗、識別番号、残り方。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { ExportResult, PrecheckView, PresetId, SessionView } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type ExportResult = T.app_client.commands.exporting.ExportResult;
+  type PrecheckView = T.app_client.commands.exporting.PrecheckView;
+  type PresetId = T.core_work.presets.PresetId;
+  type SessionView = T.app_client.commands.exporting.SessionView;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ErrorView from '$components/ErrorView.svelte';
@@ -28,11 +33,11 @@ SPDX-License-Identifier: Apache-2.0
   let timer: ReturnType<typeof setInterval> | null = null;
 
   async function init() {
-    session = await api.openSession(sessionId);
-    pre = await api.precheck(sessionId, dest);
+    session = await commands.open_session(sessionId);
+    pre = await commands.precheck(sessionId, dest);
     for (const p of session.presets) {
-      const key = typeof p === 'string' ? p : p.Custom;
-      residual[key] = await api.platformResidual(p as PresetId).catch(() => null);
+      const key = typeof p === 'string' ? p : p.custom;
+      residual[key] = await commands.platform_residual(p as PresetId).catch(() => null);
     }
   }
   onMount(() => {
@@ -47,9 +52,9 @@ SPDX-License-Identifier: Apache-2.0
     try {
       store.busy = 'export';
       started = true;
-      await api.startExport(sessionId, dest);
+      await commands.start_export(sessionId, dest);
       timer = setInterval(async () => {
-        result = await api.exportResult(sessionId);
+        result = await commands.export_result(sessionId);
         if (!result.running) {
           if (timer) clearInterval(timer);
           timer = null;
@@ -90,12 +95,14 @@ SPDX-License-Identifier: Apache-2.0
       {#if pre.grant_revoked}<p class="warn">{t('g11.grant_revoked')}</p>{/if}
       <div class="row">
         {#if pre.issues.length}<Button onclick={backToFix}>{t('g11.back_to_fix')}</Button>{/if}
-        <Button variant="primary" disabled={!pre.can_start} onclick={start}>{t('g11.start')}</Button>
+        <Button variant="primary" testid="g11-start" disabled={!pre.can_start} onclick={start}
+          >{t('g11.start')}</Button
+        >
       </div>
     </div>
   {/if}
   {#if failure}<ErrorView number={failure} withMascot />{/if}
-  {#if result}
+  {#if result && !result.running}
     {#if !result.running}
       <Mascot
         mood={result.failures.length ? 'troubled' : 'happy'}
@@ -119,16 +126,16 @@ SPDX-License-Identifier: Apache-2.0
       </p>
     {/each}
     <div class="card">
-      <h2>{t('g11.output')}</h2>
+      <h2 data-testid="g11-output">{t('g11.output')}</h2>
       {#each result.output_dirs as d (d)}
         <div class="row">
-          <span class="grow note">{d}</span><Button onclick={() => api.openOutputFolder(d)}
-            >{t('g11.open_folder')}</Button
+          <span class="grow note" data-testid="g11-output-dir">{d}</span><Button
+            onclick={() => commands.open_output_folder(d)}>{t('g11.open_folder')}</Button
           >
         </div>
       {/each}
       <h2>{t('g11.ids')}</h2>
-      <ul class="ids" lang="en">
+      <ul class="ids" lang="en" data-testid="g11-ids">
         {#each result.exported as [photo, preset, id] (`${photo}-${preset}`)}<li>
             {id} <span class="note">({preset})</span>
           </li>{/each}

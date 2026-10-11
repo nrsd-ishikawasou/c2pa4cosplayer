@@ -7,7 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // まとまりと層の一覧（第4章 4.2・4.3、第10章 G-25 左）。上ほど手前。並べ替えはポインターのイベント（DD-10-5）。
   import { t } from '$lib/t.svelte';
-  import type { Block, Layer } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  import { defaultTextStyle } from '$lib/editorDefaults';
+  type Block = T.core_render.snapshot.Block;
+  type Layer = T.core_render.snapshot.Layer;
+  type EditOp = T.core_work.editor.EditOp_Deserialize;
   import Button from '$components/Button.svelte';
   import Icon from '$components/Icon.svelte';
   let {
@@ -16,12 +20,14 @@ SPDX-License-Identifier: Apache-2.0
     selectedLayer,
     onselect,
     onop,
+    onaddimage,
   }: {
     blocks: Block[];
     selectedBlock: string | null;
     selectedLayer: string | null;
     onselect: (block: string, layer: string | null) => void;
-    onop: (op: unknown) => Promise<void>;
+    onop: (op: EditOp) => Promise<void>;
+    onaddimage: (block: string) => Promise<void>;
   } = $props();
   let dragging: { block: string; layer: string } | null = null;
   let over = $state<string | null>(null);
@@ -42,9 +48,7 @@ SPDX-License-Identifier: Apache-2.0
     const ids = b.layers.map((l) => l.id);
     const from = ids.indexOf(dragging.layer);
     const to = ids.indexOf(over);
-    ids.splice(from, 1);
-    ids.splice(to, 0, dragging.layer);
-    await onop({ kind: 'reorder_layers', block: b.id, order: ids });
+    await onop({ kind: 'reorder_layer', block: b.id, from, to });
     dragging = null;
     over = null;
   }
@@ -55,9 +59,7 @@ SPDX-License-Identifier: Apache-2.0
     const i = ids.indexOf(l.id);
     const j = e.key === 'ArrowUp' ? i - 1 : i + 1;
     if (j < 0 || j >= ids.length) return;
-    ids.splice(i, 1);
-    ids.splice(j, 0, l.id);
-    await onop({ kind: 'reorder_layers', block: b.id, order: ids });
+    await onop({ kind: 'reorder_layer', block: b.id, from: i, to: j });
   }
 </script>
 
@@ -111,22 +113,21 @@ SPDX-License-Identifier: Apache-2.0
               onkeydown={(e) => moveKey(e, b, l)}>⋮⋮</button
             >
             <button class="lname" onclick={() => onselect(b.id, l.id)} aria-pressed={selectedLayer === l.id}>
-              <Icon name={l.kind === 'text' ? 'pencil' : 'works'} />
+              <Icon name={'text' in l ? 'pencil' : 'works'} />
               {l.name}
             </button>
             <button
               class="tog"
               aria-label={l.visible ? t('g25.hide') : t('g25.show')}
               aria-pressed={l.visible}
-              onclick={() =>
-                onop({ kind: 'set_layer_visible', block: b.id, layer: l.id, visible: !l.visible })}
+              onclick={() => onop({ kind: 'set_layer_visible', layer: l.id, visible: !l.visible })}
               ><Icon name={l.visible ? 'eye' : 'eyeoff'} /></button
             >
             <button
               class="tog"
               aria-label={l.locked ? t('g25.unlock') : t('g25.lock')}
               aria-pressed={l.locked}
-              onclick={() => onop({ kind: 'set_layer_locked', block: b.id, layer: l.id, locked: !l.locked })}
+              onclick={() => onop({ kind: 'set_layer_locked', layer: l.id, locked: !l.locked })}
               ><Icon name="lock" /></button
             >
             <input
@@ -134,12 +135,11 @@ SPDX-License-Identifier: Apache-2.0
               type="range"
               min="0"
               max="100"
-              value={Math.round(l.opacity * 100)}
+              value={Math.round((l.opacity ?? 1) * 100)}
               aria-label={t('g25.opacity')}
               onchange={(e) =>
                 onop({
                   kind: 'set_layer_opacity',
-                  block: b.id,
                   layer: l.id,
                   opacity: Number((e.currentTarget as HTMLInputElement).value) / 100,
                 })}
@@ -163,19 +163,18 @@ SPDX-License-Identifier: Apache-2.0
                 rotation: 0,
                 kind: 'text',
                 content: '{handle}',
-                style: null,
+                style: defaultTextStyle(),
                 date_format: 'iso',
               },
-            })}>{t('g25.add_text')}</Button
+            })}
+          testid="g25-add-text">{t('g25.add_text')}</Button
         >
-        <Button onclick={() => onop({ kind: 'add_image_layer', block: b.id })}>{t('g25.add_image')}</Button>
+        <Button onclick={() => onaddimage(b.id)}>{t('g25.add_image')}</Button>
         {#if selectedLayer && b.layers.some((l) => l.id === selectedLayer)}
-          <Button onclick={() => onop({ kind: 'duplicate_layer', block: b.id, layer: selectedLayer })}
+          <Button onclick={() => onop({ kind: 'duplicate_layer', layer: selectedLayer })}
             >{t('common.duplicate')}</Button
           >
-          <Button
-            variant="danger"
-            onclick={() => onop({ kind: 'remove_layer', block: b.id, layer: selectedLayer })}
+          <Button variant="danger" onclick={() => onop({ kind: 'remove_layer', layer: selectedLayer })}
             >{t('common.delete')}</Button
           >
         {/if}

@@ -1,6 +1,6 @@
 [
   {
-    "id": "fixed",
+    "id": "fixed-1",
     "kind": "info",
     "key": "notice.reference",
     "date": "2026-01-01T00:00:00Z",
@@ -20,7 +20,7 @@
     "read": false
   },
   {
-    "id": "fixed",
+    "id": "fixed-2",
     "kind": "vex",
     "key": "notice.vex",
     "date": null,
@@ -36,7 +36,7 @@
           "namespace": "https://c2pa4cosplayer.nrsd.jp"
         },
         "tracking": {
-          "id": "fixed",
+          "id": "fixed-3",
           "status": "final",
           "version": "1",
           "current_release_date": "2026-10-03T00:00:00Z",

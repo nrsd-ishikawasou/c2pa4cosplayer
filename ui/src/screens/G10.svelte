@@ -7,10 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-10 書き出し：許可範囲（第10章 3.3・3.5、第5章 2・3・5）。P1・P2、A1〜A3、常に含む条件、同封文書の国とプレビュー。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type { ScopeOptions } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type ScopeOptions = T.app_client.commands.exporting.ScopeOptions;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -26,7 +27,7 @@ SPDX-License-Identifier: Apache-2.0
   const scope = $derived([base, ...addons].join('+'));
 
   onMount(async () => {
-    options = await api.getScopeOptions();
+    options = await commands.get_scope_options();
     countries = [...(options.current_countries ?? [])];
     await refresh();
   });
@@ -35,12 +36,12 @@ SPDX-License-Identifier: Apache-2.0
       preview = [];
       return;
     }
-    await api.setScope(sessionId, scope, countries);
-    preview = await api.previewEnclosure(sessionId);
+    await commands.set_scope(sessionId, scope, countries);
+    preview = await commands.preview_enclosure(sessionId);
     previewName = preview[0]?.[0] ?? '';
   }
   async function next() {
-    await api.setScope(sessionId, scope, countries);
+    await commands.set_scope(sessionId, scope, countries);
     router.replace('G11', { ...router.params });
   }
 </script>

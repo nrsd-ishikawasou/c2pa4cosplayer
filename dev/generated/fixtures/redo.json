@@ -8,7 +8,7 @@
       "path": "/fixed/path",
       "value": [
         {
-          "id": "fixed",
+          "id": "fixed-1",
           "name": "クレジット",
           "anchor": "bottom-right",
           "inset": [
@@ -20,7 +20,7 @@
           "placement": "single",
           "layers": [
             {
-              "id": "fixed",
+              "id": "fixed-2",
               "name": "{handle}",
               "visible": true,
               "locked": false,
@@ -74,7 +74,7 @@
       "path": "/fixed/path",
       "value": [
         {
-          "id": "fixed",
+          "id": "fixed-1",
           "name": "クレジット",
           "anchor": "bottom-right",
           "inset": [
@@ -86,7 +86,7 @@
           "placement": "single",
           "layers": [
             {
-              "id": "fixed",
+              "id": "fixed-2",
               "name": "{handle}",
               "visible": true,
               "locked": false,
@@ -135,5 +135,5 @@
     }
   ],
   "coalesce_key": "scale:credit",
-  "at_unix": 1791735131
+  "at_unix": 1791750900
 }

@@ -10,7 +10,7 @@
 ## 依存
 - 下：[app-client](app-client.md) だけ（Tauri の命令 B-280〜B-293 を呼び、B-294 の知らせを購読し、B-295 を起動時に渡す）。Rust の中心へは直接触れない。ファイル・通信・鍵・描画の処理を持たない（第1章 6.1）。
 - 画面の中で行う処理は、表示と入力の確かめ（欄の形の検査。業務の確かめは中心）、一覧の仮想化、編集の画面での要素のドラッグ（描画は中心の `composite` の結果を重ねる。第4章 9.4）、`Intl` による日付・数値の表示、文言の当てはめ。
-- 外部：文言ファイル（P-4。ICU MessageFormat の JSON。B-323）、生成した命令の型と許可の一覧（P-13。B-324）、同梱のフォント・案内役の画像（P-8）。
+- 外部：文言ファイル（P-4。ICU MessageFormat の JSON。B-323）、生成した命令の型と許可の一覧（P-13。B-324）、同梱のフォント・案内役の画像（P-8）。試験の代わりの応答は `dev/generated/fixtures/`（第17稿 5.7。L1 が書く）、端から端（L4）は `ui/e2e/`（WebdriverIO と tauri-driver。要素は `data-testid="<画面>-<役割>"`。OS のファイル選択の窓には届かないので、ファイルは殻をもう1つ起動して引数で渡す＝単一起動が1つ目へ送る落とされたファイルの道）。
 - 依存の逆転：知らせ（`Event`）の型は app-client が定め、ui が購読する。
 
 ## クラス図（画面の側の構造。TypeScript のモジュール）
@@ -53,9 +53,16 @@ classDiagram
     G24_Clues
     G25_Editor
   }
-  class Api {
+  class Bindings {
     <<generated>>
-    +invoke(cmd, args) Promise  %% P-13 から生成。B-280〜B-293 の型
+    +commands.name(args) Promise  %% app-client の gen-bindings が書く lib/bindings.ts（第17稿 5.1）。B-280〜B-293 の型は名前空間 T
+    +EVENT_NAMES
+  }
+  class Runtime {
+    +setInvoke(f)  %% 試験は中心の代わり（dev/generated/fixtures）を差し込む
+    +getInvoke()
+    +AppError(number, args)  %% 第1章 10.3 の線上の形
+    +fileSrc(path)  %% 殻の中は asset の URL、外では path
   }
   class EventBus {
     +on(kind: Event, handler)  %% progress, notice, save_state, update_ready, startup_prompt, dropped_files, peer_event
@@ -134,12 +141,13 @@ classDiagram
   }
   App --> Router
   App --> Store
-  App ..> Api
+  App ..> Bindings
+  Bindings ..> Runtime
   App ..> EventBus
   Router --> ScreenId
   Components ..> Theme
   Components ..> I18n
-  EditorCanvas ..> Api
+  EditorCanvas ..> Bindings
   EditorCanvas --> EditorMode
   Dialogs ..> I18n
   Notices ..> EventBus

@@ -7,36 +7,21 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-12 作品（第10章 3.5、第3章 7・7.2、第5章 2.4・4、第6章 2.1）。一覧・検索・詳細、同封文書の再生成、訂正版、元の投稿、原本。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { PendingCorrection } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type PendingCorrection = T.app_client.commands.works.PendingCorrection;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Field from '$components/Field.svelte';
   import VirtualList from '$components/VirtualList.svelte';
   import Thumb from '$components/Thumb.svelte';
   let { router }: ScreenProps = $props();
-  /** 作品データ（core-sign の WorkData の JSON）。 */
-  interface WorkData {
-    id: { display: string; hex: string };
-    original: { sha256: string; path: string; format: string };
-    output: { sha256: string; file_name: string; format: string };
-    manifest: string;
-    rights: { scope_id: string; scope_version: number; ref_version: number };
-    tsa: { state: string; responses: { tsa_id: string; gen_time: string }[] };
-    created_at: string;
-    shoot: string | null;
-    batch_id: string;
-    co_rights?: { handle: string } | null;
-  }
-  interface WorkDetail {
-    data: WorkData;
-    corrections: unknown[];
-    published: { url: string; platform?: string | null; posted_on?: string | null }[];
-  }
+  type WorkData = T.core_sign.model.WorkData_Serialize;
+  type WorkDetail = T.core_sign.model.WorkView_Serialize;
   const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
   let works = $state<WorkData[]>([]);
   let q = $state('');
@@ -59,42 +44,48 @@ SPDX-License-Identifier: Apache-2.0
   );
 
   async function load() {
-    works = (await api.listWorks(shoot || null, from || null, to || null)) as unknown as WorkData[];
-    pending = await api.correctionsPending().catch(() => []);
-    urls = await api.searchUrls().catch(() => []);
+    works = await commands.list_works({
+      work_id: null,
+      original_sha256: null,
+      shoot: shoot || null,
+      from: from || null,
+      to: to || null,
+    });
+    pending = await commands.corrections_pending().catch(() => []);
+    urls = await commands.search_urls().catch(() => []);
     const id = router.params.work as string | undefined;
     if (id) await open(id);
   }
   onMount(load);
   async function open(id: string) {
-    detail = (await api.workDetail(id)) as unknown as WorkDetail | null;
+    detail = (await commands.work_detail(id)) as unknown as WorkDetail | null;
     newShoot = detail?.data.shoot ?? '';
   }
   async function regenerate() {
     if (!detail) return;
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (!d) return;
-    await api.regenerateEnclosure(detail.data.id.display, d);
+    await commands.regenerate_enclosure(detail.data.id.display, d);
     done = t('g12.regenerated');
   }
   async function errata() {
     if (!detail) return;
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (!d) return;
-    const files = await api.errata(detail.data.id.display, d);
+    const files = await commands.errata(detail.data.id.display, d);
     done = t('g12.errata_done', { n: files.length });
     await load();
   }
   async function correct() {
     if (!detail || newShoot === (detail.data.shoot ?? '')) return;
-    await api.correctWork(detail.data.id.display, [
+    await commands.correct_work(detail.data.id.display, [
       { field: 'shoot', before: detail.data.shoot, after: newShoot },
     ]);
     await open(detail.data.id.display);
   }
   async function addPublished() {
     if (!detail || !pubUrl) return;
-    await api.recordPublished(detail.data.id.display, {
+    await commands.record_published(detail.data.id.display, {
       url: pubUrl,
       posted_on: new Date().toISOString().slice(0, 10),
     });
@@ -103,9 +94,9 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function linkOriginal() {
     if (!detail) return;
-    const f = await api.pickFiles(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp']);
+    const f = await commands.pick_files(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp']);
     if (f[0]) {
-      await api.linkOriginal(detail.data.id.display, f[0]);
+      await commands.link_original(detail.data.id.display, f[0]);
       await open(detail.data.id.display);
     }
   }
@@ -199,7 +190,7 @@ SPDX-License-Identifier: Apache-2.0
       <h3>{t('g12.search_image')}</h3>
       <p class="note">{t('g12.search_image_help')}</p>
       <div class="row">
-        {#each urls as u (u)}<Button onclick={() => api.openUrl(u)}>{new URL(u).host}</Button>{/each}
+        {#each urls as u (u)}<Button onclick={() => commands.open_url(u)}>{new URL(u).host}</Button>{/each}
       </div>
       <Button disabled={readOnly} onclick={() => router.go('G14', { work: d.id.display })}
         >{t('g12.register_repost')}</Button

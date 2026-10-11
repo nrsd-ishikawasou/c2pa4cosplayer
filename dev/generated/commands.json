@@ -341,7 +341,7 @@
         {
           "name": "input",
           "key": "input",
-          "ts": "T.core_case.model.CaseInput_Serialize"
+          "ts": "T.core_case.model.CaseInput_Deserialize"
         }
       ],
       "ret": "T.core_case.registrar.RegisterResult_Serialize",
@@ -824,7 +824,7 @@
         {
           "name": "op",
           "key": "op",
-          "ts": "T.core_work.editor.EditOp_Serialize"
+          "ts": "T.core_work.editor.EditOp_Deserialize"
         }
       ],
       "ret": "null",
@@ -1483,7 +1483,7 @@
         {
           "name": "input",
           "key": "input",
-          "ts": "T.app_client.commands.grants.GrantInput_Serialize"
+          "ts": "T.app_client.commands.grants.GrantInput_Deserialize"
         },
         {
           "name": "out_dir",
@@ -1538,12 +1538,12 @@
         {
           "name": "other",
           "key": "other",
-          "ts": "T.core_identity.grants.GrantParty_Serialize"
+          "ts": "T.core_identity.grants.GrantParty_Deserialize"
         },
         {
           "name": "scope",
           "key": "scope",
-          "ts": "T.core_identity.grants.Scope_Serialize"
+          "ts": "T.core_identity.grants.Scope_Deserialize"
         },
         {
           "name": "term",
@@ -1578,7 +1578,7 @@
         {
           "name": "doc",
           "key": "doc",
-          "ts": "T.core_identity.grants.Document_Serialize"
+          "ts": "T.core_identity.grants.Document_Deserialize"
         },
         {
           "name": "out_dir",
@@ -1642,7 +1642,7 @@
         {
           "name": "doc",
           "key": "doc",
-          "ts": "T.core_identity.grants.Document_Serialize"
+          "ts": "T.core_identity.grants.Document_Deserialize"
         }
       ],
       "ret": "T.core_sync.transfer.Queued",
@@ -1906,7 +1906,7 @@
     {
       "name": "home_summary",
       "args": [],
-      "ret": "T.app_client.commands.home.HomeSummary",
+      "ret": "T.app_client.commands.home.HomeSummary_Serialize",
       "bridge": "B-283",
       "group": "B283Home",
       "states": [
@@ -3333,7 +3333,7 @@
         {
           "name": "published",
           "key": "published",
-          "ts": "T.core_sign.model.Published_Serialize"
+          "ts": "T.core_sign.model.Published_Deserialize"
         }
       ],
       "ret": "null",

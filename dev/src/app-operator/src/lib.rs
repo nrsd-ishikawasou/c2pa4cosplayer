@@ -7,6 +7,7 @@
 
 pub mod builder;
 pub mod config;
+pub mod devbundle;
 pub mod editor;
 pub mod iana;
 pub mod keyfile;
@@ -25,7 +26,7 @@ pub const SRC_DIR: &str = "reference/src";
 /// 公開ページの源（P-6）。包み・TUF のメタデータ・更新の案内をこの下に書く（段1設計 2）。
 pub const SITE_DIR: &str = "site";
 
-pub(crate) fn r#ref(n: u16) -> Event {
+pub fn r#ref(n: u16) -> Event {
     Event::new(Category::REF, n)
 }
 

@@ -71,7 +71,7 @@ fn text_layer(id: &str, name: &str, content: &str, lang: Lang) -> Layer {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Text(TextLayer {
+        kind: LayerKind::Text { text: TextLayer {
             content: content.to_string(),
             style: TextStyle {
                 fonts: default_fonts(lang),
@@ -79,7 +79,7 @@ fn text_layer(id: &str, name: &str, content: &str, lang: Lang) -> Layer {
             },
             date_format: Default::default(),
             account_url: None,
-        }),
+        } },
     }
 }
 
@@ -98,11 +98,22 @@ fn block(id: &str, name: &str, anchor: Anchor, layers: Vec<Layer>) -> Block {
     }
 }
 
-fn new_template(name: &str, blocks: Vec<Block>) -> Template {
-    let t = rfc3339(now());
+/// 既定のテンプレートの id は固定（URL の名前空間の v5）。控えから戻した時に同じ既定が id で merge され、重複しないため（第4章 8.2）。
+fn default_template_id(key: &str) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!("https://c2pa4cosplayer.nrsd.jp/template/{key}").as_bytes(),
+    )
+}
+
+/// 既定のテンプレートの日時も固定（同じ言語の端末どうしで JSON が同じになり、控えから戻した時に merge で同一と判る）。
+const DEFAULT_TEMPLATE_AT: &str = "2026-10-12T00:00:00Z";
+
+fn new_template(key: &str, name: &str, blocks: Vec<Block>) -> Template {
+    let t = DEFAULT_TEMPLATE_AT.to_string();
     Template {
         schema: SCHEMA_TEMPLATE.to_string(),
-        id: Uuid::now_v7(),
+        id: default_template_id(key),
         name: name.to_string(),
         version: 1,
         created_at: t.clone(),
@@ -196,9 +207,28 @@ impl Templates {
         items.into_iter().map(|(_, _, t)| t).collect()
     }
 
+    /// 初回：テンプレートが1つも無ければ第4章 8.4 の3つを置く（第10章 10「初回は『名前だけ』」）。置いた数を返す。L4 の流れ2で露見した穴（2026-10-12）。
+    pub fn ensure_defaults(&self, lang: Lang) -> Result<usize, Event> {
+        if !self.list().is_empty() {
+            return Ok(0);
+        }
+        let all = Self::bundled_templates(lang);
+        let n = all.len();
+        for (i, t) in all.into_iter().enumerate() {
+            let t = self.store_new(t)?;
+            let mut l = self.local(&t.id);
+            l.order = Some(i as u32);
+            self.save_local(&t.id, &l)?;
+        }
+        Ok(n)
+    }
+
     /// 「名前だけ」の既定から（第4章 8.4）。
     pub fn create(&self, lang: Lang) -> Result<Template, Event> {
-        let t = Self::bundled_templates(lang).remove(0);
+        let mut t = Self::bundled_templates(lang).remove(0);
+        t.id = Uuid::now_v7();
+        t.created_at = rfc3339(now());
+        t.updated_at = t.created_at.clone();
         self.store_new(t)
     }
 
@@ -223,6 +253,7 @@ impl Templates {
         let notice = "無断転載禁止 / Do not repost / 禁止转载";
         vec![
             new_template(
+                "name_only",
                 "名前だけ",
                 vec![block(
                     "credit",
@@ -232,6 +263,7 @@ impl Templates {
                 )],
             ),
             new_template(
+                "shoot_and_cosplayer",
                 "撮影とコスプレイヤー",
                 vec![block(
                     "credit",
@@ -246,6 +278,7 @@ impl Templates {
                 )],
             ),
             new_template(
+                "name_and_notice",
                 "名前と無断転載禁止",
                 vec![
                     block(

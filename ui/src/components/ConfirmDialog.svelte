@@ -75,11 +75,17 @@ SPDX-License-Identifier: Apache-2.0
       <p id="dlg-body">{body}</p>
       {@render children?.()}
       <div class="actions">
-        <button class="cancel" bind:this={cancelBtn} onclick={() => onchoose(null)}>{cancelLabel}</button>
+        <button
+          class="cancel"
+          data-testid="dialog-cancel"
+          bind:this={cancelBtn}
+          onclick={() => onchoose(null)}>{cancelLabel}</button
+        >
         {#each actions as a (a.value)}
           <Button
             variant={a.kind ?? 'primary'}
             disabled={a.enabled === false}
+            testid={`dialog-${a.value}`}
             onclick={() => onchoose(a.value)}>{a.label}</Button
           >
         {/each}

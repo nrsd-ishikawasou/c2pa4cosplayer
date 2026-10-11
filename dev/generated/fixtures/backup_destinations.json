@@ -2,7 +2,7 @@
   "configured": [
     {
       "dest": {
-        "id": "fixed",
+        "id": "fixed-1",
         "kind": "removable",
         "label": "USB",
         "path": "/fixed/path",

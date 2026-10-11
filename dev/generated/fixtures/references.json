@@ -17,14 +17,14 @@
   ],
   "further_steps": [
     {
-      "id": "fixed",
+      "id": "fixed-1",
       "country": "JP",
       "basis": "L-22",
       "summary_key": "guidance.further.jp_first_publication.summary",
       "note_key": null
     },
     {
-      "id": "fixed",
+      "id": "fixed-2",
       "country": "JP",
       "basis": "L-22",
       "summary_key": "guidance.further.jp_real_name.summary",

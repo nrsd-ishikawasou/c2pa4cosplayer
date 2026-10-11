@@ -68,12 +68,12 @@ fn text_layer(content: &str, style: TextStyle) -> Layer {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Text(TextLayer {
+        kind: LayerKind::Text { text: TextLayer {
             content: content.into(),
             style,
             date_format: Default::default(),
             account_url: None,
-        }),
+        } },
     }
 }
 
@@ -628,12 +628,12 @@ fn image_layer_is_recolored_and_scaled() {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Image(ImageLayer {
+        kind: LayerKind::Image { image: ImageLayer {
             asset: "x".into(),
             width: 0.2,
             recolor: Recolor::Black,
             image: Some(img),
-        }),
+        } },
     };
     let l = layout_of(
         &TemplateSnapshot {

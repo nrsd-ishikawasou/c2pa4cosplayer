@@ -4,7 +4,13 @@
 
 // 画面の側の状態（段1設計 2）。記録は持たない（第1章 6.1）。入力の途中の値だけ画面ごとに置く。
 
-import type { AppEvent, AppState, Lang, NoticeItem, SettingView, StartupState } from './types';
+import type { T } from '$lib/bindings';
+type AppEvent = T.app_client.events.AppEvent;
+type AppState = T.app_client.AppState;
+import type { Lang } from '$lib/lang';
+type NoticeItem = T.app_client.notices.NoticeItem;
+type SettingView = T.app_client.commands.settings.SettingView;
+type StartupState = T.app_client.commands.startup.StartupState;
 
 export interface ProgressState {
   op: string;
@@ -69,7 +75,7 @@ export class AppStore {
       case 'notice': {
         const args: Record<string, string | number> = {};
         e.args.forEach((a, i) => {
-          args[String(i)] = 'Text' in a ? a.Text : a.Number;
+          args[String(i)] = (a as { Text?: string }).Text ?? (a as { Number?: number }).Number ?? '';
         });
         this.banners = [...this.banners, { id: ++bannerSeq, key: e.key, number: e.number, args }];
         break;

@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-24 手がかりの比較（第10章 3.5、第2章 4.4）。5つの手がかりを並べて見る。判定しない。
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { Clues } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type Clues = T.core_case.matcher.Clues;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   let { router }: ScreenProps = $props();
@@ -19,12 +20,12 @@ SPDX-License-Identifier: Apache-2.0
   let c = $state<Clues | null>(null);
   let done = $state('');
   onMount(async () => {
-    c = await api.clues(path);
+    c = await commands.clues(path);
   });
   async function exportClues() {
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (!d) return;
-    const [pdf, json] = await api.exportClues(path, d);
+    const [pdf, json] = await commands.export_clues(path, d);
     done = t('g24.exported', { pdf, json });
   }
   function yn(v: boolean | null | undefined): string {
@@ -70,7 +71,7 @@ SPDX-License-Identifier: Apache-2.0
         <p>{t('g24.own_code')}：<span lang="en">{c.own_notice_code ?? '—'}</span></p>
         {#each c.signer_accounts as a (a)}<Button
             variant="link"
-            onclick={() => api.openUrl(a.startsWith('http') ? a : `https://${a}`)}>{a}</Button
+            onclick={() => commands.open_url(a.startsWith('http') ? a : `https://${a}`)}>{a}</Button
           >{/each}
       </div>
     </div>

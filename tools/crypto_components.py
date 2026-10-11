@@ -43,7 +43,8 @@ def crypto_like(name):
     # `age` は語全体で見る（image 等を拾わない）
     parts = re.split(r"[-_/@.]", n)
     for w in WORDS:
-        if w in ("age", "des", "ring", "cms", "dsa", "ctr", "cbc", "gcm", "xts", "rc4", "sm2", "sm3", "sm4", "zuc", "sha1", "md5", "ecdh"):
+        # 短い語は語全体で見る（image の age、universal の rsa 等を拾わない。2026-10-12 に rsa を足した）
+        if w in ("age", "des", "ring", "cms", "dsa", "ctr", "cbc", "gcm", "xts", "rc4", "sm2", "sm3", "sm4", "zuc", "sha1", "md5", "ecdh", "rsa"):
             if w in parts:
                 return True
         elif w in n:

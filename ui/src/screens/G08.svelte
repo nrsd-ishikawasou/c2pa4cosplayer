@@ -7,18 +7,18 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // G-08 書き出し：写真と用途（第10章 3.5、第4章 12.1・14.1、第3章 7.1）。
   import { onMount } from 'svelte';
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import type {
-    CreateSessionInput,
-    GrantDocument,
-    Party,
-    PhotoProbe,
-    PresetId,
-    Purpose,
-    Template,
-  } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type CreateSessionInput = T.app_client.commands.exporting.CreateSessionInput;
+  type GrantDocument = T.core_identity.grants.Document;
+  type Party = T.core_work.model.WorkParty;
+  type PhotoProbe = T.app_client.commands.exporting.PhotoProbe;
+  type PresetId = T.core_work.presets.PresetId;
+  type Purpose = T.app_client.commands.exporting.Purpose;
+  type Template = T.core_work.model.Template;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -43,6 +43,17 @@ SPDX-License-Identifier: Apache-2.0
   let coholders = $state<Party[]>([]);
   let coholder = $state('');
   let dest = $state('');
+  /** 書き出し先：選んだ物 → 設定の既定の出力フォルダー → 写真のフォルダーの隣（第10章 10 の表の既定。親のフォルダー）。 */
+  const effectiveDest = $derived.by(() => {
+    if (dest) return dest;
+    const configured = store.setting<string>('device.export.output_dir');
+    if (configured) return configured;
+    const first = photos[0];
+    if (!first) return '';
+    const folder = first.replace(/[\\/][^\\/]*$/, '');
+    const parent = folder.replace(/[\\/][^\\/]*$/, '');
+    return parent && parent !== folder ? parent : '';
+  });
   let error = $state<string | null>(null);
   let failure = $state<string | null>(null);
   let busy = $state(false);
@@ -62,21 +73,21 @@ SPDX-License-Identifier: Apache-2.0
     const dropped = (router.params.paths as string[] | undefined) ?? [];
     if (single) await setPhotos([single]);
     else if (dropped.length) await setPhotos(dropped);
-    templates = await api.templatesList();
+    templates = await commands.templates_list();
     templateId =
       fromTemplate ?? (store.setting<string>('export.default_template') as string) ?? templates[0]?.id ?? '';
-    const list = (await api.listPresets()) as { id: PresetId }[];
+    const list = (await commands.list_presets()) as { id: PresetId }[];
     presetList = list
-      .filter((p) => p.id !== 'Delivery')
-      .map((p) => ({ id: p.id, label: typeof p.id === 'string' ? p.id : p.id.Custom }));
+      .filter((p) => p.id !== 'delivery')
+      .map((p) => ({ id: p.id, label: typeof p.id === 'string' ? p.id : p.id.custom }));
     const def = store.setting<string>('export.default_preset');
-    presets = def ? [def] : ['X'];
-    const docs = await api.listGrants().catch(() => []);
+    presets = def ? [def] : ['x'];
+    const docs = await commands.list_grants().catch(() => []);
     grants = docs.filter((d) => d.kind === 'grant' && d.counterparty);
     coholders = docs
       .filter((d) => d.kind === 'co_rights' && d.co_party)
       .map((d) => ({ handle: d.co_party!.handle, notice_code: d.co_party!.notice_code }));
-    const st = await api.identityStatus().catch(() => null);
+    const st = await commands.identity_status().catch(() => null);
     if (st) store.screens['identity_role'] = { role: st.role };
   });
 
@@ -90,10 +101,10 @@ SPDX-License-Identifier: Apache-2.0
 
   async function setPhotos(paths: string[]) {
     photos = Array.from(new Set(paths));
-    probes = await api.probePhotos(photos);
+    probes = await commands.probe_photos(photos);
   }
   async function pickPhotos() {
-    const f = await api.pickFiles([
+    const f = await commands.pick_files([
       'jpg',
       'jpeg',
       'png',
@@ -109,11 +120,11 @@ SPDX-License-Identifier: Apache-2.0
     if (f.length) await setPhotos([...photos, ...f]);
   }
   async function pickFolder() {
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (d) await setPhotos([...photos, d]);
   }
   async function pickDest() {
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (!d) return;
     const dirs = new Set(photos.map((p) => p.replace(/[\\/][^\\/]*$/, '')));
     if (dirs.has(d)) {
@@ -125,11 +136,12 @@ SPDX-License-Identifier: Apache-2.0
   }
   function presetIds(): PresetId[] {
     return presets.map(
-      (p) => presetList.find((x) => (typeof x.id === 'string' ? x.id : x.id.Custom) === p)?.id ?? 'X',
+      (p) => presetList.find((x) => (typeof x.id === 'string' ? x.id : x.id.custom) === p)?.id ?? 'x',
     );
   }
   async function next() {
     failure = null;
+    const dest = effectiveDest;
     if (!readable || !templateId || !dest) return;
     busy = true;
     try {
@@ -145,8 +157,10 @@ SPDX-License-Identifier: Apache-2.0
         grant_id: grantId || null,
         dest,
       };
-      const s = sessionTarget ? await api.openSession(sessionTarget) : await api.createSession(input);
-      await api.setSetting('export.id_in_filename', idInFilename);
+      const s = sessionTarget
+        ? await commands.open_session(sessionTarget)
+        : await commands.create_session(input);
+      await commands.set_setting('export.id_in_filename', idInFilename);
       const delivery = purpose !== 'sns';
       if (single) router.replace(delivery ? 'G10' : 'G11', { session: s.id, dest, single: true });
       else router.replace('G09', { session: s.id, dest, delivery });
@@ -163,7 +177,7 @@ SPDX-License-Identifier: Apache-2.0
   <div class="drop card">
     <p>{t('g08.drop_hint')}</p>
     <div class="row">
-      <Button onclick={pickFolder}>{t('g08.choose_folder')}</Button>
+      <Button testid="g08-choose-folder" onclick={pickFolder}>{t('g08.choose_folder')}</Button>
       <Button onclick={pickPhotos}>{t('g08.choose_photos')}</Button>
     </div>
     {#if photos.length}
@@ -176,6 +190,7 @@ SPDX-License-Identifier: Apache-2.0
   <Choice
     kind="radio"
     name="purpose"
+    testid="g08-purpose"
     legend={t('g08.purpose')}
     options={[
       { value: 'sns', label: t('g08.purpose_sns') },
@@ -190,7 +205,7 @@ SPDX-License-Identifier: Apache-2.0
       name="presets"
       legend={t('g08.presets')}
       options={presetList.map((p) => ({
-        value: typeof p.id === 'string' ? p.id : p.id.Custom,
+        value: typeof p.id === 'string' ? p.id : p.id.custom,
         label: p.label,
       }))}
       bind:value={presets}
@@ -229,15 +244,22 @@ SPDX-License-Identifier: Apache-2.0
   </label>
   <div class="row">
     <Button onclick={pickDest}>{t('g08.dest')}</Button>
-    <span class="note">{dest || t('g08.dest_default')}</span>
+    <span class="note" data-testid="g08-dest"
+      >{dest ||
+        (effectiveDest ? `${t('g08.dest_default')}（${effectiveDest}）` : t('g08.dest_default'))}</span
+    >
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if failure}<ErrorView number={failure} />{/if}
   <div class="row">
     <Button
       variant="primary"
+      testid="g08-next"
       {busy}
-      disabled={!readable || !dest || (roleAuthorized() && !grantId) || (needsGrant === true && false)}
+      disabled={!readable ||
+        !effectiveDest ||
+        (roleAuthorized() && !grantId) ||
+        (needsGrant === true && false)}
       onclick={next}>{t('common.next')}</Button
     >
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>

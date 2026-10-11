@@ -252,8 +252,20 @@ export namespace T {
 			}
 
 			export namespace home {
-				export type HomeSummary = {
-					recent_works: unknown[],
+				export type HomeSummary = T.app_client.commands.home.HomeSummary_Serialize | T.app_client.commands.home.HomeSummary_Deserialize;
+
+				export type HomeSummary_Deserialize = {
+					recent_works: T.core_sign.model.WorkData_Deserialize[],
+					sessions_in_progress: T.app_client.commands.home.SessionBrief[],
+					cases: T.core_case.cases.DomainSummary[],
+					unread_notices: number,
+					pending_timestamps: number,
+					last_backup_at: string | null,
+					last_exit_was_clean: boolean,
+				};
+
+				export type HomeSummary_Serialize = {
+					recent_works: T.core_sign.model.WorkData_Serialize[],
 					sessions_in_progress: T.app_client.commands.home.SessionBrief[],
 					cases: T.core_case.cases.DomainSummary[],
 					unread_notices: number,
@@ -1643,15 +1655,15 @@ export namespace T {
 				name: string,
 				anchor: T.core_render.style.Anchor,
 				/**  基準点からの余白（横・縦。短辺に対する割合）。 */
-				inset: [number | null, number | null],
-				rotation: number | null,
+				inset: [number, number],
+				rotation: number,
 				auto_place: boolean,
 				placement: T.core_render.style.Placement,
 				tile?: T.core_render.style.Tiling | null,
 				/**  手前から奥の順。 */
-				layers: T.core_render.snapshot.Layer_Deserialize[],
+				layers: T.core_render.snapshot.Layer[],
 				/**  写真ごとの手直しの倍率（無ければ1）。 */
-				scale?: number | null,
+				scale?: number,
 			};
 
 			export type Block_Serialize = {
@@ -1659,62 +1671,35 @@ export namespace T {
 				name: string,
 				anchor: T.core_render.style.Anchor,
 				/**  基準点からの余白（横・縦。短辺に対する割合）。 */
-				inset: [number | null, number | null],
-				rotation: number | null,
+				inset: [number, number],
+				rotation: number,
 				auto_place: boolean,
 				placement: T.core_render.style.Placement,
 				tile?: T.core_render.style.Tiling | null,
 				/**  手前から奥の順。 */
-				layers: T.core_render.snapshot.Layer_Serialize[],
+				layers: T.core_render.snapshot.Layer[],
 				/**  写真ごとの手直しの倍率（無ければ1）。 */
-				scale: number | null,
+				scale: number,
 			};
 
 			export type ImageLayer = {
 				/**  素材の SHA-256（第4章 5）。 */
 				asset: string,
 				/**  幅（短辺に対する割合）。 */
-				width: number | null,
+				width: number,
 				recolor?: T.core_render.style.Recolor,
 			};
 
-			export type Layer = T.core_render.snapshot.Layer_Serialize | T.core_render.snapshot.Layer_Deserialize;
-
-			export type LayerKind = T.core_render.snapshot.LayerKind_Serialize | T.core_render.snapshot.LayerKind_Deserialize;
-
-			export type LayerKind_Deserialize = ({ text: {
-	kind: "text",
-} & T.core_render.snapshot.TextLayer_Deserialize }) & { image?: never } | ({ image: {
-	kind: "image",
-} & T.core_render.snapshot.ImageLayer }) & { text?: never };
-
-			export type LayerKind_Serialize = ({ text: {
-	kind: "text",
-} & T.core_render.snapshot.TextLayer_Serialize }) & { image?: never } | ({ image: {
-	kind: "image",
-} & T.core_render.snapshot.ImageLayer }) & { text?: never };
-
-			export type Layer_Deserialize = {
+			export type Layer = {
 				id: string,
 				name: string,
 				visible: boolean,
 				locked: boolean,
-				opacity: number | null,
+				opacity: number,
 				/**  まとまりの左上からの位置（短辺に対する割合）。 */
-				offset: [number | null, number | null],
-				rotation: number | null,
-			} & T.core_render.snapshot.LayerKind_Deserialize;
-
-			export type Layer_Serialize = {
-				id: string,
-				name: string,
-				visible: boolean,
-				locked: boolean,
-				opacity: number | null,
-				/**  まとまりの左上からの位置（短辺に対する割合）。 */
-				offset: [number | null, number | null],
-				rotation: number | null,
-			} & T.core_render.snapshot.LayerKind_Serialize;
+				offset: [number, number],
+				rotation: number,
+			} & (({ kind: "text" } & T.core_render.snapshot.TextLayer) | ({ kind: "image" } & T.core_render.snapshot.ImageLayer));
 
 			export type TextLayer = T.core_render.snapshot.TextLayer_Serialize | T.core_render.snapshot.TextLayer_Deserialize;
 
@@ -1740,16 +1725,6 @@ export namespace T {
 
 			export type Anchor = "top-left" | "top" | "top-right" | "left" | "center" | "right" | "bottom-left" | "bottom" | "bottom-right";
 
-			/**  sRGB の色（DD-4-12）。serde は `#RRGGBB`。 */
-			export type Color = {
-				r: number,
-				g: number,
-				b: number,
-			};
-
-			/**  文字の色：固定、または「自動（白か黒）」。serde は `#RRGGBB` または `auto`。 */
-			export type ColorSpec = { Fixed: T.core_render.style.Color } | "Auto";
-
 			export type DateFormat = "iso" | "ja" | "en";
 
 			export type Direction = "horizontal" | "vertical";
@@ -1774,14 +1749,14 @@ export namespace T {
 
 			/**  縁取り（外側のみ）。太さは字の大きさに対する割合。色が無ければ「文字の色の反対」。 */
 			export type Outline_Deserialize = {
-				width: number | null,
-				color?: T.core_render.style.Color | null,
+				width: number,
+				color?: string | null,
 			};
 
 			/**  縁取り（外側のみ）。太さは字の大きさに対する割合。色が無ければ「文字の色の反対」。 */
 			export type Outline_Serialize = {
-				width: number | null,
-				color?: T.core_render.style.Color | null,
+				width: number,
+				color?: string | null,
 			};
 
 			export type Pattern = "grid" | "diagonal";
@@ -1790,22 +1765,22 @@ export namespace T {
 
 			/**  背景の板。角の丸みと内側の余白は字の大きさに対する割合。 */
 			export type Plate = {
-				color: T.core_render.style.Color,
-				opacity: number | null,
-				radius: number | null,
-				padding: number | null,
+				color: string,
+				opacity: number,
+				radius: number,
+				padding: number,
 			};
 
 			/**  画像の層の塗り替え（第4章 5）。 */
-			export type Recolor = "none" | "white" | "black" | { color: T.core_render.style.Color } | "auto";
+			export type Recolor = "none" | "white" | "black" | { color: string } | "auto";
 
 			/**  影。角度は度（0 が右、90 が下）、距離とぼかしは字の大きさに対する割合。 */
 			export type Shadow = {
-				angle: number | null,
-				distance: number | null,
-				blur: number | null,
-				color: T.core_render.style.Color,
-				opacity: number | null,
+				angle: number,
+				distance: number,
+				blur: number,
+				color: string,
+				opacity: number,
 			};
 
 			/**  書式（第4章 3.2 の表）。 */
@@ -1816,18 +1791,18 @@ export namespace T {
 				fonts: T.core_render.style.FontRefSpec_Deserialize[],
 				/**  CSS の太さ（100〜900）。無ければフォントの標準。 */
 				weight?: number | null,
-				size_ratio: number | null,
-				color: T.core_render.style.ColorSpec,
+				size_ratio: number,
+				color: string,
 				align: T.core_render.style.Align,
-				line_height: number | null,
-				letter_spacing: number | null,
+				line_height: number,
+				letter_spacing: number,
 				outline?: T.core_render.style.Outline_Deserialize | null,
 				shadow?: T.core_render.style.Shadow | null,
 				plate?: T.core_render.style.Plate | null,
 				direction: T.core_render.style.Direction,
 				tcy?: boolean,
-				rotation: number | null,
-				opacity: number | null,
+				rotation: number,
+				opacity: number,
 			};
 
 			/**  書式（第4章 3.2 の表）。 */
@@ -1835,26 +1810,26 @@ export namespace T {
 				fonts: T.core_render.style.FontRefSpec_Serialize[],
 				/**  CSS の太さ（100〜900）。無ければフォントの標準。 */
 				weight?: number | null,
-				size_ratio: number | null,
-				color: T.core_render.style.ColorSpec,
+				size_ratio: number,
+				color: string,
 				align: T.core_render.style.Align,
-				line_height: number | null,
-				letter_spacing: number | null,
+				line_height: number,
+				letter_spacing: number,
 				outline?: T.core_render.style.Outline_Serialize | null,
 				shadow?: T.core_render.style.Shadow | null,
 				plate?: T.core_render.style.Plate | null,
 				direction: T.core_render.style.Direction,
 				tcy: boolean,
-				rotation: number | null,
-				opacity: number | null,
+				rotation: number,
+				opacity: number,
 			};
 
 			/**  敷き詰め（第4章 7.4 の表）。間隔は写真の短辺に対する割合。 */
 			export type Tiling = {
 				pattern: T.core_render.style.Pattern,
-				angle: number | null,
-				spacing: [number | null, number | null],
-				opacity: number | null,
+				angle: number,
+				spacing: [number, number],
+				opacity: number,
 			};
 		}
 	}
@@ -1862,7 +1837,7 @@ export namespace T {
 	export namespace core_rights {
 
 		export namespace rights_text {
-			export type NoticeLevel = "Short" | "Medium" | "Long";
+			export type NoticeLevel = "short" | "medium" | "long";
 
 			export type NoticeText = {
 				text: string,
@@ -2263,171 +2238,28 @@ export namespace T {
 	export namespace core_work {
 
 		export namespace editor {
-			export type BulkOp = ({ SetAnchor: {
-	block: string,
-	anchor: T.core_render.style.Anchor,
-} }) & { SetLayerColor?: never; SetLayerVisible?: never } | ({ SetLayerVisible: {
-	layer: string,
-	visible: boolean,
-} }) & { SetAnchor?: never; SetLayerColor?: never } | ({ SetLayerColor: {
-	layer: string,
-	color: T.core_render.style.ColorSpec,
-} }) & { SetAnchor?: never; SetLayerVisible?: never } | "AutoPlace" | "ClearOverrides";
+			export type BulkOp = { kind: "set_anchor"; block: string; anchor: T.core_render.style.Anchor } | { kind: "set_layer_visible"; layer: string; visible: boolean } | { kind: "set_layer_color"; layer: string; color: string } | { kind: "auto_place" } | { kind: "clear_overrides" };
 
 			export type EditOp = T.core_work.editor.EditOp_Serialize | T.core_work.editor.EditOp_Deserialize;
 
-			export type EditOp_Deserialize = ({ SetBlockPosition: {
-	block: string,
-	anchor: T.core_render.style.Anchor,
-	inset: [number | null, number | null],
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetBlockScale: {
-	block: string,
-	scale: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetBlockRotation: {
-	block: string,
-	rotation: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ AddBlock: {
-	block: T.core_render.snapshot.Block_Deserialize,
-} }) & { AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RemoveBlock: {
-	block: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RenameBlock: {
-	block: string,
-	name: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetAutoPlace: {
-	block: string,
-	auto_place: boolean,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetPlacement: {
-	block: string,
-	placement: T.core_render.style.Placement,
-	tile: T.core_render.style.Tiling | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetStyle?: never; SetText?: never } | ({ AddLayer: {
-	block: string,
-	layer: T.core_render.snapshot.Layer_Deserialize,
-} }) & { AddBlock?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ DuplicateLayer: {
-	layer: string,
-} }) & { AddBlock?: never; AddLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RemoveLayer: {
-	layer: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RenameLayer: {
-	layer: string,
-	name: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ ReorderLayer: {
-	block: string,
-	from: number,
-	to: number,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerVisible: {
-	layer: string,
-	visible: boolean,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerLocked: {
-	layer: string,
-	locked: boolean,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerOpacity: {
-	layer: string,
-	opacity: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerOffset: {
-	layer: string,
-	offset: [number | null, number | null],
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerRotation: {
-	layer: string,
-	rotation: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ MoveLayerToBlock: {
-	layer: string,
-	block: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetText: {
-	layer: string,
-	content: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never } | ({ SetStyle: {
-	layer: string,
-	style: T.core_render.style.TextStyle_Deserialize,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetText?: never } | ({ SetImageLayer: {
-	layer: string,
-	width: number | null,
-	recolor: T.core_render.style.Recolor,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | 
+			export type EditOp_Deserialize = ({ kind: "set_block_position"; block: string; anchor: T.core_render.style.Anchor; inset: [number, number] }) & { auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_block_scale"; block: string; scale: number }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_block_rotation"; block: string; rotation: number }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "add_block"; block: T.core_render.snapshot.Block_Deserialize }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "remove_block"; block: string }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "rename_block"; block: string; name: string }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_auto_place"; block: string; auto_place: boolean }) & { anchor?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_placement"; block: string; placement: T.core_render.style.Placement; tile: T.core_render.style.Tiling | null }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; recolor?: never; rotation?: never; scale?: never; style?: never; to?: never; visible?: never; width?: never } | ({ kind: "add_layer"; block: string; layer: T.core_render.snapshot.Layer }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "duplicate_layer"; layer: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "remove_layer"; layer: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "rename_layer"; layer: string; name: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "reorder_layer"; block: string; from: number; to: number }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; visible?: never; width?: never } | ({ kind: "set_layer_visible"; layer: string; visible: boolean }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; width?: never } | ({ kind: "set_layer_locked"; layer: string; locked: boolean }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_layer_opacity"; layer: string; opacity: number }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_layer_offset"; layer: string; offset: [number, number] }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_layer_rotation"; layer: string; rotation: number }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "move_layer_to_block"; layer: string; block: string }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_text"; layer: string; content: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_style"; layer: string; style: T.core_render.style.TextStyle_Deserialize }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_image_layer"; layer: string; width: number; recolor: T.core_render.style.Recolor }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never } | 
 			/**  写真の手直しの層の色（第4章 12.3 と同じ値）。 */
-({ SetLayerColor: {
-	layer: string,
-	color: T.core_render.style.ColorSpec,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never };
+({ kind: "set_layer_color"; layer: string; color: string }) & { anchor?: never; auto_place?: never; block?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | 
+			/**  受け渡し用にも入れる（テンプレートの欄。第4章 4。2026-10-12：画面に有って Rust に無かった） */
+({ kind: "set_delivery_too"; delivery_too: boolean }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never };
 
-			export type EditOp_Serialize = ({ SetBlockPosition: {
-	block: string,
-	anchor: T.core_render.style.Anchor,
-	inset: [number | null, number | null],
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetBlockScale: {
-	block: string,
-	scale: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetBlockRotation: {
-	block: string,
-	rotation: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ AddBlock: {
-	block: T.core_render.snapshot.Block_Serialize,
-} }) & { AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RemoveBlock: {
-	block: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RenameBlock: {
-	block: string,
-	name: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetAutoPlace: {
-	block: string,
-	auto_place: boolean,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetPlacement: {
-	block: string,
-	placement: T.core_render.style.Placement,
-	tile: T.core_render.style.Tiling | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetStyle?: never; SetText?: never } | ({ AddLayer: {
-	block: string,
-	layer: T.core_render.snapshot.Layer_Serialize,
-} }) & { AddBlock?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ DuplicateLayer: {
-	layer: string,
-} }) & { AddBlock?: never; AddLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RemoveLayer: {
-	layer: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ RenameLayer: {
-	layer: string,
-	name: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ ReorderLayer: {
-	block: string,
-	from: number,
-	to: number,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerVisible: {
-	layer: string,
-	visible: boolean,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerLocked: {
-	layer: string,
-	locked: boolean,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerOpacity: {
-	layer: string,
-	opacity: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerOffset: {
-	layer: string,
-	offset: [number | null, number | null],
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetLayerRotation: {
-	layer: string,
-	rotation: number | null,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ MoveLayerToBlock: {
-	layer: string,
-	block: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | ({ SetText: {
-	layer: string,
-	content: string,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never } | ({ SetStyle: {
-	layer: string,
-	style: T.core_render.style.TextStyle_Serialize,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetText?: never } | ({ SetImageLayer: {
-	layer: string,
-	width: number | null,
-	recolor: T.core_render.style.Recolor,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetLayerColor?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never } | 
+			export type EditOp_Serialize = ({ kind: "set_block_position"; block: string; anchor: T.core_render.style.Anchor; inset: [number, number] }) & { auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_block_scale"; block: string; scale: number }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_block_rotation"; block: string; rotation: number }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "add_block"; block: T.core_render.snapshot.Block_Serialize }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "remove_block"; block: string }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "rename_block"; block: string; name: string }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_auto_place"; block: string; auto_place: boolean }) & { anchor?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_placement"; block: string; placement: T.core_render.style.Placement; tile: T.core_render.style.Tiling | null }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; recolor?: never; rotation?: never; scale?: never; style?: never; to?: never; visible?: never; width?: never } | ({ kind: "add_layer"; block: string; layer: T.core_render.snapshot.Layer }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "duplicate_layer"; layer: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "remove_layer"; layer: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "rename_layer"; layer: string; name: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "reorder_layer"; block: string; from: number; to: number }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; visible?: never; width?: never } | ({ kind: "set_layer_visible"; layer: string; visible: boolean }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; width?: never } | ({ kind: "set_layer_locked"; layer: string; locked: boolean }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_layer_opacity"; layer: string; opacity: number }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_layer_offset"; layer: string; offset: [number, number] }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_layer_rotation"; layer: string; rotation: number }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "move_layer_to_block"; layer: string; block: string }) & { anchor?: never; auto_place?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_text"; layer: string; content: string }) & { anchor?: never; auto_place?: never; block?: never; color?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_style"; layer: string; style: T.core_render.style.TextStyle_Serialize }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; tile?: never; to?: never; visible?: never; width?: never } | ({ kind: "set_image_layer"; layer: string; width: number; recolor: T.core_render.style.Recolor }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never } | 
 			/**  写真の手直しの層の色（第4章 12.3 と同じ値）。 */
-({ SetLayerColor: {
-	layer: string,
-	color: T.core_render.style.ColorSpec,
-} }) & { AddBlock?: never; AddLayer?: never; DuplicateLayer?: never; MoveLayerToBlock?: never; RemoveBlock?: never; RemoveLayer?: never; RenameBlock?: never; RenameLayer?: never; ReorderLayer?: never; SetAutoPlace?: never; SetBlockPosition?: never; SetBlockRotation?: never; SetBlockScale?: never; SetImageLayer?: never; SetLayerLocked?: never; SetLayerOffset?: never; SetLayerOpacity?: never; SetLayerRotation?: never; SetLayerVisible?: never; SetPlacement?: never; SetStyle?: never; SetText?: never };
+({ kind: "set_layer_color"; layer: string; color: string }) & { anchor?: never; auto_place?: never; block?: never; content?: never; delivery_too?: never; from?: never; inset?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never } | 
+			/**  受け渡し用にも入れる（テンプレートの欄。第4章 4。2026-10-12：画面に有って Rust に無かった） */
+({ kind: "set_delivery_too"; delivery_too: boolean }) & { anchor?: never; auto_place?: never; block?: never; color?: never; content?: never; from?: never; inset?: never; layer?: never; locked?: never; name?: never; offset?: never; opacity?: never; placement?: never; recolor?: never; rotation?: never; scale?: never; style?: never; tile?: never; to?: never; visible?: never; width?: never };
 
 			export type Viewport = {
 				/**  表示の大きさ（画面の画素）。 */
 				width: number,
 				height: number,
 				/**  写真の原寸に対する倍率（1 が等倍）。 */
-				scale: number | null,
+				scale: number,
 				/**  見えている範囲の左上（写真の座標）。 */
 				origin: [number, number],
 			};
@@ -2543,7 +2375,7 @@ export namespace T {
 				format?: T.core_work.presets.OutputFormat | null,
 				max_bytes?: number | null,
 				/**  縦横比の範囲（幅/高さ の最小と最大）。 */
-				aspect_range?: [number | null, number | null] | null,
+				aspect_range?: [number, number] | null,
 				quality_floor?: number,
 			};
 
@@ -2555,7 +2387,7 @@ export namespace T {
 				format?: T.core_work.presets.OutputFormat | null,
 				max_bytes?: number | null,
 				/**  縦横比の範囲（幅/高さ の最小と最大）。 */
-				aspect_range?: [number | null, number | null] | null,
+				aspect_range?: [number, number] | null,
 				quality_floor: number,
 			};
 
@@ -2642,7 +2474,7 @@ export const commands = {
   import_capture(path: string): Promise<T.app_client.commands.cases.CaptureView> {
     return getInvoke()<T.app_client.commands.cases.CaptureView>('import_capture', { path });
   },
-  register_case(input: T.core_case.model.CaseInput_Serialize): Promise<T.core_case.registrar.RegisterResult_Serialize> {
+  register_case(input: T.core_case.model.CaseInput_Deserialize): Promise<T.core_case.registrar.RegisterResult_Serialize> {
     return getInvoke()<T.core_case.registrar.RegisterResult_Serialize>('register_case', { input });
   },
   tsa_accounts(): Promise<T.app_client.commands.settings.TsaAccount[]> {
@@ -2702,7 +2534,7 @@ export const commands = {
   preview(target: T.app_client.commands.editor.EditTarget, viewport: T.core_work.editor.Viewport, sampleKind: string | null): Promise<T.app_client.commands.editor.PreviewOut> {
     return getInvoke()<T.app_client.commands.editor.PreviewOut>('preview', { target, viewport, sampleKind });
   },
-  apply_edit(target: T.app_client.commands.editor.EditTarget, op: T.core_work.editor.EditOp_Serialize): Promise<null> {
+  apply_edit(target: T.app_client.commands.editor.EditTarget, op: T.core_work.editor.EditOp_Deserialize): Promise<null> {
     return getInvoke()<null>('apply_edit', { target, op });
   },
   undo(target: T.app_client.commands.editor.EditTarget): Promise<T.core_work.history.HistoryStep_Serialize | null> {
@@ -2789,16 +2621,16 @@ export const commands = {
   list_grants(): Promise<T.core_identity.grants.Document_Serialize[]> {
     return getInvoke()<T.core_identity.grants.Document_Serialize[]>('list_grants', {});
   },
-  create_grant(input: T.app_client.commands.grants.GrantInput_Serialize, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
+  create_grant(input: T.app_client.commands.grants.GrantInput_Deserialize, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
     return getInvoke()<T.core_identity.grants.Document_Serialize>('create_grant', { input, outDir });
   },
   create_revoke(targetId: string, reason: string, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
     return getInvoke()<T.core_identity.grants.Document_Serialize>('create_revoke', { targetId, reason, outDir });
   },
-  co_rights_draft(other: T.core_identity.grants.GrantParty_Serialize, scope: T.core_identity.grants.Scope_Serialize, term: T.core_identity.grants.Term | null, text: string, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
+  co_rights_draft(other: T.core_identity.grants.GrantParty_Deserialize, scope: T.core_identity.grants.Scope_Deserialize, term: T.core_identity.grants.Term | null, text: string, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
     return getInvoke()<T.core_identity.grants.Document_Serialize>('co_rights_draft', { other, scope, term, text, outDir });
   },
-  co_rights_countersign(doc: T.core_identity.grants.Document_Serialize, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
+  co_rights_countersign(doc: T.core_identity.grants.Document_Deserialize, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
     return getInvoke()<T.core_identity.grants.Document_Serialize>('co_rights_countersign', { doc, outDir });
   },
   import_grant(path: string): Promise<T.core_identity.grants.ImportResult_Serialize> {
@@ -2807,7 +2639,7 @@ export const commands = {
   renewals_due(): Promise<T.core_identity.grants.Document_Serialize[]> {
     return getInvoke()<T.core_identity.grants.Document_Serialize[]>('renewals_due', {});
   },
-  send_document(peer: string, doc: T.core_identity.grants.Document_Serialize): Promise<T.core_sync.transfer.Queued> {
+  send_document(peer: string, doc: T.core_identity.grants.Document_Deserialize): Promise<T.core_sync.transfer.Queued> {
     return getInvoke()<T.core_sync.transfer.Queued>('send_document', { peer, doc });
   },
   contact_qr(): Promise<T.app_client.commands.grants.ContactQr> {
@@ -2849,8 +2681,8 @@ export const commands = {
   operator_steps(caseId: string): Promise<T.core_guidance.operator.OperatorStep_Serialize[]> {
     return getInvoke()<T.core_guidance.operator.OperatorStep_Serialize[]>('operator_steps', { caseId });
   },
-  home_summary(): Promise<T.app_client.commands.home.HomeSummary> {
-    return getInvoke()<T.app_client.commands.home.HomeSummary>('home_summary', {});
+  home_summary(): Promise<T.app_client.commands.home.HomeSummary_Serialize> {
+    return getInvoke()<T.app_client.commands.home.HomeSummary_Serialize>('home_summary', {});
   },
   recover_after_crash(): Promise<T.app_client.commands.home.SessionBrief[]> {
     return getInvoke()<T.app_client.commands.home.SessionBrief[]>('recover_after_crash', {});
@@ -3029,7 +2861,7 @@ export const commands = {
   correct_work(id: string, changed: T.core_sign.model.Changed[]): Promise<null> {
     return getInvoke()<null>('correct_work', { id, changed });
   },
-  record_published(id: string, published: T.core_sign.model.Published_Serialize): Promise<null> {
+  record_published(id: string, published: T.core_sign.model.Published_Deserialize): Promise<null> {
     return getInvoke()<null>('record_published', { id, published });
   },
   link_original(id: string, path: string): Promise<null> {

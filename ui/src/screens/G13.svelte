@@ -6,11 +6,15 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // G-13 確かめる（第10章 3.5、第3章 10.2、第2章 4.1、第5章 DD-5-4）。記録を残さない検査。
-  import { api, AppError } from '$lib/api';
+  import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
-  import type { FolderVerify, Inspection, MatchResult } from '$lib/types';
+  import type { T } from '$lib/bindings';
+  type FolderVerify = T.app_client.commands.works.FolderVerify;
+  type Inspection = T.core_sign.inspector.Inspection;
+  type MatchResult = T.core_case.matcher.MatchResult;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ErrorView from '$components/ErrorView.svelte';
@@ -30,11 +34,11 @@ SPDX-License-Identifier: Apache-2.0
     }
   });
   async function pickImage() {
-    const f = await api.pickFiles(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp']);
+    const f = await commands.pick_files(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp']);
     if (f[0]) await inspect(f[0]);
   }
   async function pickFolder() {
-    const d = await api.pickFolder();
+    const d = await commands.pick_folder();
     if (d) await inspect(d);
   }
   async function inspect(p: string) {
@@ -45,10 +49,10 @@ SPDX-License-Identifier: Apache-2.0
     folder = null;
     try {
       if (/\.(jpe?g|png|tiff?|webp)$/i.test(p)) {
-        insp = await api.inspectImage(p);
-        match = await api.matchImage(p).catch(() => null);
+        insp = await commands.inspect_image(p);
+        match = await commands.match_image(p).catch(() => null);
       } else {
-        folder = await api.verifyEnclosureFolder(p);
+        folder = await commands.verify_enclosure_folder(p);
       }
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'SIG-000';
@@ -70,7 +74,7 @@ SPDX-License-Identifier: Apache-2.0
   <div class="drop card">
     <p>{t('g13.drop_hint')}</p>
     <div class="row">
-      <Button onclick={pickImage}>{t('g13.choose_image')}</Button>
+      <Button testid="g13-choose-image" onclick={pickImage}>{t('g13.choose_image')}</Button>
       <Button onclick={pickFolder}>{t('g13.choose_folder')}</Button>
       <span class="note">{path}</span>
     </div>
@@ -79,10 +83,14 @@ SPDX-License-Identifier: Apache-2.0
   {#if insp}
     <div class="card">
       <h2>{t('g13.signature')}</h2>
-      <p><strong>{t(`existing.${insp.existing}`)}</strong></p>
+      <p>
+        <strong data-testid="g13-existing" data-value={insp.existing}>{t(`existing.${insp.existing}`)}</strong
+        >
+      </p>
       <p class="note">{t('g13.verifier_note')}</p>
       <ul>
-        {#each insp.validation_codes as [code, ok] (code)}
+        <!-- 同じ検証コードが複数回出る（c2pa の検証の記録）ので鍵は順番 -->
+        {#each insp.validation_codes as [code, ok], i (i)}
           <li>
             <span aria-label={ok ? t('common.ok') : t('common.ng')}>{ok ? '✓' : '✕'}</span>
             <span lang="en">{code}</span>
@@ -100,7 +108,7 @@ SPDX-License-Identifier: Apache-2.0
           <dt>{t('g13.accounts')}</dt>
           <dd>
             {#each insp.signer.accounts as a (a)}
-              <Button variant="link" onclick={() => api.openUrl(accountUrl(a))}>{a}</Button>
+              <Button variant="link" onclick={() => commands.open_url(accountUrl(a))}>{a}</Button>
             {/each}
           </dd>
           <dt>{t('g13.expected_code')}</dt>

@@ -61,7 +61,7 @@ impl Template {
             .iter()
             .flat_map(|b| b.layers.iter())
             .filter_map(|l| match &l.kind {
-                core_render::snapshot::LayerKind::Image(i) => Some(i.asset.clone()),
+                core_render::snapshot::LayerKind::Image { image: i } => Some(i.asset.clone()),
                 _ => None,
             })
             .collect();

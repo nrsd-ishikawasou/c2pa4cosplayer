@@ -200,7 +200,7 @@
 |Models (TrustMark Q encoder and decoder, u2netp)|`resources/assets/models/`|Same|About 70 MB|`assets/models`|
 |ONNX runtime shared library|`resources/assets/runtime/<target triple>/`|`Onnx::verify_runtime` checks the SHA-256|About 21 MB (Linux)|`tools/fetch_onnxruntime.sh` (not in Git)|
 |Password list|`resources/assets/passwords/`|core-backup|A few MB|`assets/passwords`|
-|Initial reference information package and TUF root|`resources/assets/reference/`, `resources/assets/tuf/root.json`|`AppConfig.bundled_reference`, `trusted_root`|Under 1 MB|Operator tool (P-8; NRSD's key)|
+|Initial reference information package and TUF root|`resources/assets/reference/`, `resources/assets/tuf/root.json`|`AppConfig.bundled_reference`, `trusted_root`|Under 1 MB|Operator tool (P-8; NRSD's key). While NRSD's root does not exist, preview builds and L4 are built with the output of `nrsd-operator dev-bundle` (fixed-seed keys; app-operator) (2026-10-12)|
 |Licence list|`resources/assets/licenses.txt`|G-23|A few MB|`tools/build_licenses.py` (cargo-about, npm)|
 |Icons|OS format|—|Small|`assets/` (placeholder artwork; NRSD)|
 |(Linux only) Shared components such as WebKitGTK, GTK and GLib and the AppImage runtime|Inside the AppImage|—|70 MB or more (to be measured)|tauri-bundler (linuxdeploy). The LGPL source bundle is placed in the release|

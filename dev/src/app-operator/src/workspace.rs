@@ -191,3 +191,15 @@ pub fn list_files(dir: &Path) -> Vec<String> {
     v.sort();
     v
 }
+
+/// `reference/src` を持つ最も近い親（リポジトリの根）。無ければ REF-014。
+pub fn find_repo_root(start: &Path) -> Result<PathBuf, Event> {
+    let mut d = Some(start);
+    while let Some(p) = d {
+        if p.join(SRC_DIR).is_dir() {
+            return Ok(p.to_path_buf());
+        }
+        d = p.parent();
+    }
+    Err(r#ref(14))
+}
