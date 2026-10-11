@@ -608,7 +608,7 @@ entries:
     handling: 更新を適用しない
     effect: なし
     message_key: err.REF-008
-    test: core_ref::tests::update_manifest_is_verified_against_release_targets
+    test: core_ref::tests::refresh_requires_consent_but_update_check_does_not
   - number: REF-009
     kind: normal
     category: REF
@@ -1013,7 +1013,7 @@ entries:
     handling: 適用しない。操作の記録に残し「更新を検証できませんでした」と知らせる（第9章 4.1 の3）
     effect: なし
     message_key: err.UPD-003
-    test: app_client::tests::minisign_sign_verify_and_tamper
+    test: core_store::tests::minisign_sign_verify_and_tamper
   - number: UPD-004
     kind: normal
     category: UPD
