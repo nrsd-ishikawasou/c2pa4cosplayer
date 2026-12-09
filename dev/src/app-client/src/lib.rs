@@ -233,7 +233,8 @@ impl App {
         paths.ensure_layout().map_err(|_| sto(6))?;
         let schema = Arc::new(Schema::new());
         // core-store より下の持ち主の移行の関数は app-client が登録する（第9章 4.4。core-store の段1設計 決め18）。
-        // 起動の順（移行を時計・設定・身元より先に）は app-client の通しで直す（進捗.md の app-client の (10)）。
+        // 移行より前に記録を書かない起動の順（第1章 7。今は ensure_defaults が先に書く）は app-client の通しで直す
+        // （core-store の段1設計 決め33）。
         schema.register_migration(
             "nrsd.clock",
             1,
