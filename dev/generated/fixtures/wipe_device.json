@@ -2,9 +2,9 @@
   "announced_to": [],
   "keys_wiped": true,
   "removed": [
-    "/tmp/c2pa4cosplayer-app-4014096-1791755625535589690/data",
-    "/tmp/c2pa4cosplayer-app-4014096-1791755625535589690/cache",
-    "/tmp/c2pa4cosplayer-app-4014096-1791755625535589690/log"
+    "/tmp/c2pa4cosplayer-app-3153407-1796805796948730822/data",
+    "/tmp/c2pa4cosplayer-app-3153407-1796805796948730822/cache",
+    "/tmp/c2pa4cosplayer-app-3153407-1796805796948730822/log"
   ],
   "failed": []
 }

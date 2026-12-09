@@ -163,7 +163,7 @@ classDiagram
 |编号|操作（上图）|使用方|由来|
 |---|---|---|---|
 |B-020|`Paths`|全部写入者、app-client|第1章 9.1、第8章 2.1|
-|B-021|`AtomicFile`|全部写入者|第1章 10.2|
+|B-021|`AtomicFile`（输出的确定`rename_final`、启动时的善后清理`sweep_temps`。替换步骤的本体为core-common的B-017。记录的写入规则为整体实现设计书 4.2。2026-12-09）|全部写入者|第1章 10.2、7.8|
 |B-022|`Chain`（追加・读取・验证・末端・隔离・对齐・JSON内的签名）|sign・case・identity・sync・backup・rights|第1章 8.3、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定义。实现在core-identity）|identity|第1章 8.3|
 |B-024|`Schema`|全部写入者|第1章 8.3、10.9、第9章 4.4|
@@ -195,7 +195,7 @@ classDiagram
 |冲突`<stream>/conflict/`|同步时`device`、`seq`相同而内容不同的行原样|—|第1章 8.3“两者都保留并显示差异”|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10的表的`区分.项目` → `{value, updated_at, device}`。按终端的项目带`device.`前缀|第10章 10|
 |`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{识别编号 → file, line}`、`by_sha256{哈希 → [识别编号]}`、`by_text_sha256{文字文件的哈希 → [识别编号]}`|第8章 2.1|
-|`state/running`、`state/seq`、`state/last-verify`|标记、整数、日期时间|`seq`由core-common的`Clock::monotonic_seq`写入（存放处由app-client经`Clock::init(state_dir)`传入）|第8章 2.1|
+|`state/running`、`state/seq`、`state/last-verify`|标记、整数、日期时间|`seq`由core-common的`Clock::monotonic_seq`写入（存放处由app-client经`Clock::open(state_dir, ..)`传入。时钟每个App一个）|第8章 2.1|
 |`migration-backup/<原版本>/`|原文件的副本|—|第9章 4.4|
 |`state/`的其他文件|JSON・标记|栏见持有者的页面（common・net・sign・app-client）|第8章 2.1|
 - 上限的初始值见第1章 8.4与第8章 6.1。

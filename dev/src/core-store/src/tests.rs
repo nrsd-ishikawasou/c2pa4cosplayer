@@ -100,7 +100,7 @@ fn body(n: i64) -> Value {
 
 fn chain_for(root: &Path, signer: Arc<dyn RecordSigner>, schema: Arc<Schema>) -> Chain {
     let paths = paths_in(root);
-    let clock = Clock::open(&paths.state_dir());
+    let clock = Clock::open_for_test(&paths.state_dir());
     Chain::with_clock(paths, signer, schema, ClockSource::Own(clock))
 }
 

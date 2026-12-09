@@ -13,7 +13,18 @@
       "backups": []
     }
   ],
-  "detected": [],
+  "detected": [
+    {
+      "kind": "removable",
+      "label": "Ext HDDxfs2",
+      "path": "/fixed/path"
+    },
+    {
+      "kind": "removable",
+      "label": "Ext HDDxfs",
+      "path": "/fixed/path"
+    }
+  ],
   "has_recovery_key": true,
   "has_kit": false
 }

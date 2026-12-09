@@ -1631,6 +1631,7 @@ dependencies = [
  "formatjs_icu_messageformat",
  "getrandom 0.4.3",
  "idna",
+ "libc",
  "minidump-writer",
  "minidumper",
  "qrcode",
@@ -1652,6 +1653,7 @@ dependencies = [
  "unicode-security",
  "url",
  "uuid 1.26.1",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

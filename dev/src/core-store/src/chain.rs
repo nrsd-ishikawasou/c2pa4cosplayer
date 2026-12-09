@@ -149,16 +149,18 @@ impl MergePolicy for DefaultMerge {
     }
 }
 
-/// 時計の実体（試験では自分のものを差す）。
+/// 時計の実体。アプリは App ごとに1つの時計を `Shared` で身元と連鎖に配る（core-common の段1設計 決め31）。
+/// `Own` は試験と、使い捨ての写しの確かめ（core-backup）だけ。
 pub enum ClockSource {
-    Global,
+    Shared(Arc<Clock>),
     Own(Clock),
 }
 
 impl ClockSource {
-    fn stamp(&self) -> ClockStamp {
+    /// 単調な番号を残せなければ STO-006 で、その行は書かない（core-common の段1設計 22）。
+    fn stamp(&self) -> Result<ClockStamp, Event> {
         match self {
-            ClockSource::Global => Clock::global().stamp(),
+            ClockSource::Shared(c) => c.stamp(),
             ClockSource::Own(c) => c.stamp(),
         }
     }
@@ -188,9 +190,6 @@ fn sto(n: u16) -> Event {
 type RawLine = (Vec<u8>, Option<Row>);
 
 impl Chain {
-    pub fn new(paths: Paths, signer: Arc<dyn RecordSigner>, schema: Arc<Schema>) -> Chain {
-        Chain::with_clock(paths, signer, schema, ClockSource::Global)
-    }
     pub fn with_clock(
         paths: Paths,
         signer: Arc<dyn RecordSigner>,
@@ -298,7 +297,7 @@ impl Chain {
             prev: st.last_sha256.clone(),
             seq: st.seq + 1,
             device: own,
-            clock: self.clock.stamp(),
+            clock: self.clock.stamp()?,
             body,
             sig: Jws {
                 protected: String::new(),

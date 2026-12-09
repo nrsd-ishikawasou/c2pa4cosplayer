@@ -61,5 +61,6 @@ path = "src/bin/gen_bindings.rs"
 required-features = ["bindings"]
 
 [dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
 core-sign = { path = "../core-sign", features = ["test-support"] }
 app-client = { path = ".", features = ["test-support", "bindings"] }

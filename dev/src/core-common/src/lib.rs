@@ -15,6 +15,7 @@ pub mod logging;
 pub mod num;
 pub mod progress;
 pub mod qr;
+pub mod record_check;
 pub mod secret;
 #[cfg(feature = "specta")]
 pub mod specta;

@@ -6,8 +6,9 @@
 //! 親（アプリ）は crash-handler で OS の例外を受け、minidumper の Client で子プロセスに頼む。
 //! 子（`--crash-handler`）は minidumper の Server で minidump を書く（段2設計 crash）。
 
+use std::cell::UnsafeCell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use minidumper::{Client, LoopAction, MinidumpBinary, Server, ServerHandler, SocketName};
@@ -56,14 +57,102 @@ pub struct CrashReport {
 static GLOBAL: OnceLock<CrashReport> = OnceLock::new();
 static HANDLER: OnceLock<crash_handler::CrashHandler> = OnceLock::new();
 
+/// 落ちた時に送る中身の大きさの上限。超える分は操作の名を切る（段2設計 2026-12-09 の crash）。
+pub(crate) const PREBUILT_CAP: usize = 4096;
+
+/// 落ちた時に子へ送る中身を前もって組んで置く2つの箱（段2設計 A17・M5）。
+/// OS の例外の closure は今の箱を読むだけで、記憶の確保もロックもしない（minidumper の send_message も確保しない）。
+pub(crate) struct Prebuilt {
+    bufs: [UnsafeCell<[u8; PREBUILT_CAP]>; 2],
+    lens: [AtomicUsize; 2],
+    active: AtomicUsize,
+    writer: Mutex<()>,
+}
+
+// SAFETY: 書く側は `writer` の Mutex で1つずつ、使っていない方の箱にだけ書き、書き終えてから `active` を切り替える。
+// 読む側は `active` の箱だけを読む。読む間に2度切り替わる時だけ中身が崩れ得る（落ちる間際の報告の付随の情報に限る）。
+unsafe impl Sync for Prebuilt {}
+
+impl Prebuilt {
+    pub(crate) const fn new() -> Prebuilt {
+        Prebuilt {
+            bufs: [
+                UnsafeCell::new([0; PREBUILT_CAP]),
+                UnsafeCell::new([0; PREBUILT_CAP]),
+            ],
+            lens: [AtomicUsize::new(0), AtomicUsize::new(0)],
+            active: AtomicUsize::new(0),
+            writer: Mutex::new(()),
+        }
+    }
+    /// 普通のスレッドから。入らなければ false で、前の中身を残す。
+    pub(crate) fn write(&self, bytes: &[u8]) -> bool {
+        if bytes.len() > PREBUILT_CAP {
+            return false;
+        }
+        let _g = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        let idx = 1 - self.active.load(Ordering::Acquire);
+        // SAFETY: 使っていない方の箱で、書く側は Mutex で1つ。読む側は active の箱しか読まない。
+        // 長さは PREBUILT_CAP 以下を上で確かめた。配列全体への参照は作らない。
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                self.bufs[idx].get().cast::<u8>(),
+                bytes.len(),
+            )
+        };
+        self.lens[idx].store(bytes.len(), Ordering::Release);
+        self.active.store(idx, Ordering::Release);
+        true
+    }
+    /// 例外の closure から。確保もロックもしない。
+    pub(crate) fn read(&self) -> &[u8] {
+        let idx = self.active.load(Ordering::Acquire);
+        let len = self.lens[idx].load(Ordering::Acquire);
+        // SAFETY: active の箱は書き終えた物（書く側は切り替えの前に書き終える）で、len は PREBUILT_CAP 以下。
+        unsafe { std::slice::from_raw_parts(self.bufs[idx].get().cast::<u8>().cast_const(), len) }
+    }
+}
+
+static PREBUILT: Prebuilt = Prebuilt::new();
+
+/// 落ちた時の中身（extra、報告のフォルダー、プロセスの番号）を組む。上限を超えれば操作の名を切る。
+pub(crate) fn crash_message(app_version: &str, last_op: &str, crash_dir: &Path) -> Vec<u8> {
+    let build = |op: &str| {
+        serde_json::to_vec(&Message {
+            extra: CrashExtra {
+                app_version: app_version.to_string(),
+                os: std::env::consts::OS.to_string(),
+                error_number: None,
+                last_operation_kind: op.to_string(),
+            },
+            dir: crash_dir.to_path_buf(),
+            pid: std::process::id(),
+        })
+        .unwrap_or_default()
+    };
+    let bytes = build(last_op);
+    if bytes.len() <= PREBUILT_CAP {
+        return bytes;
+    }
+    let short: String = last_op.chars().take(64).collect();
+    let bytes = build(&short);
+    if bytes.len() <= PREBUILT_CAP {
+        return bytes;
+    }
+    build("")
+}
+
 struct OnCrash;
 
 unsafe impl crash_handler::CrashEvent for OnCrash {
     fn on_crash(&self, ctx: &crash_handler::CrashContext) -> crash_handler::CrashEventResult {
         if let Some(cr) = GLOBAL.get() {
             if let Some(c) = &cr.client {
-                let msg = cr.message(None, cr.crash_dir.clone());
-                let _ = c.send_message(MSG_CRASH, serde_json::to_vec(&msg).unwrap_or_default());
+                let bytes = PREBUILT.read();
+                if !bytes.is_empty() {
+                    let _ = c.send_message(MSG_CRASH, bytes);
+                }
                 let _ = c.request_dump(ctx);
             }
         }
@@ -99,6 +188,8 @@ impl CrashReport {
             .lock()
             .ok()
             .and_then(|c| c.as_ref().map(|c| c.id()));
+        // 例外の受け手を付ける前に、落ちた時の中身を箱に置く（A17）。
+        PREBUILT.write(&crash_message(app_version, "", &cr.crash_dir));
         let _ = GLOBAL.set(cr);
         if let Ok(h) = crash_handler::CrashHandler::attach(Box::new(OnCrash)) {
             // Linux の Yama（ptrace_scope=1）で子が親を読めるようにする（段2設計 crash）。
@@ -172,8 +263,10 @@ impl CrashReport {
     /// OS の例外は crash-handler が受ける（`OnCrash`）。手で呼ぶのは試験だけ。
     pub fn on_crash(&self) {
         if let Some(c) = &self.client {
-            let msg = self.message(None, self.crash_dir.clone());
-            let _ = c.send_message(MSG_CRASH, serde_json::to_vec(&msg).unwrap_or_default());
+            let bytes = PREBUILT.read();
+            if !bytes.is_empty() {
+                let _ = c.send_message(MSG_CRASH, bytes);
+            }
         }
     }
     pub fn pending(&self) -> Vec<Report> {
@@ -209,10 +302,12 @@ impl CrashReport {
     pub fn keep(&self, id: uuid::Uuid) {
         let _ = std::fs::write(self.crashes_dir.join(id.to_string()).join(KEEP_MARK), b"");
     }
+    /// 直前の操作の種類。落ちた時の中身の箱も組み直す（例外の中では組まない。A17）。
     pub fn set_last_operation(&self, kind: &str) {
         if let Ok(mut s) = self.last_op.lock() {
             *s = kind.to_string();
         }
+        PREBUILT.write(&crash_message(&self.app_version, kind, &self.crash_dir));
     }
 }
 

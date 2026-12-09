@@ -176,6 +176,8 @@ pub struct App {
     pub self_update: bool,
     pub device_name: String,
     pub schema: Arc<Schema>,
+    /// App ごとに1つの時計（core-common の段1設計 決め31）。身元・連鎖・時刻証明・起動の下限に同じ1つを配る。
+    pub clock: Arc<Clock>,
     pub keystore: Arc<Keystore>,
     pub identity: Arc<IdentityStore>,
     pub chain: Arc<Chain>,
@@ -235,17 +237,23 @@ impl App {
             KeystoreKind::File => Keystore::file(FileStore::new(paths.data_dir())),
             KeystoreKind::Memory => Keystore::memory(),
         });
+        // 時計は1つだけ開き、身元と連鎖に配る（2つ開くと同じ state/seq を別々に進め、単調な番号が重なる。I1）。
+        let clock = Arc::new(Clock::open(
+            &paths.state_dir(),
+            schema.clone(),
+            Box::new(core_common::clock::OsMonotonic),
+        ));
         let identity = Arc::new(IdentityStore::open(
             paths.clone(),
             keystore.clone(),
             schema.clone(),
-            ClockSource::Own(Clock::open(&paths.state_dir())),
+            ClockSource::Shared(clock.clone()),
         )?);
         let chain = Arc::new(Chain::with_clock(
             paths.clone(),
             identity.signer(),
             schema.clone(),
-            ClockSource::Own(Clock::open(&paths.state_dir())),
+            ClockSource::Shared(clock.clone()),
         ));
         let device = keystore.device_id()?;
         let settings = Arc::new(Settings::open(paths.clone(), device));
@@ -305,6 +313,7 @@ impl App {
             self_update: cfg.self_update,
             device_name: cfg.device_name,
             schema,
+            clock,
             keystore: keystore.clone(),
             identity,
             chain,

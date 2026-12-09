@@ -1,9 +1,9 @@
 {
   "schema": "nrsd.outbox/1",
-  "to": "01a12cf5-0fe8-721a-a003-eab751c87b76",
+  "to": "01a259f8-76e5-7013-ae64-b6910c1fb727",
   "kind": "template",
   "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
   "created_at": "2026-01-01T00:00:00Z",
   "body": null,
-  "file": "名前だけ-01a12cf5.nrsdtpl"
+  "file": "名前だけ-01a259f8.nrsdtpl"
 }

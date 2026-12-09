@@ -136,7 +136,7 @@ fn identity_in(root: &Path) -> Ident {
         paths.clone(),
         keystore.clone(),
         Arc::new(Schema::new()),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     )
     .unwrap();
     let n = Validator::validate_input(
@@ -194,7 +194,7 @@ fn env_in(
         id.paths.clone(),
         id.store.signer(),
         Arc::new(Schema::new()),
-        ClockSource::Own(Clock::open(&id.paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
     CaseEnv {
         paths: id.paths.clone(),

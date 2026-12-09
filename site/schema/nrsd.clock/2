@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.clock/2",
+  "title": "state/clock.json（第1章 10.7 の時計のずれ。1回の時刻証明の応答の全部を1つの回とし、直近10回）",
+  "type": "object",
+  "required": ["schema", "rounds"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.clock/2" },
+    "rounds": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["requested_at", "received_at", "responses", "skew_ms"],
+        "additionalProperties": false,
+        "properties": {
+          "requested_at": { "type": "string", "format": "date-time" },
+          "received_at": { "type": "string", "format": "date-time" },
+          "responses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["tsa", "gen_time", "accuracy_ms"],
+              "additionalProperties": false,
+              "properties": {
+                "tsa": { "type": "string" },
+                "gen_time": { "type": "string", "format": "date-time" },
+                "accuracy_ms": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            }
+          },
+          "skew_ms": { "type": ["integer", "null"] }
+        }
+      }
+    }
+  }
+}

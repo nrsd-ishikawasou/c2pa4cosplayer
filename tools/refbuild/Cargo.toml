@@ -33,6 +33,7 @@ core-ref = { path = "../../dev/src/core-ref" }
 core-rights = { path = "../../dev/src/core-rights" }
 
 [dev-dependencies]
+core-common = { path = "../../dev/src/core-common", features = ["test-support"] }  # Clock::open_for_test（2026-12-09）
 core-identity = { path = "../../dev/src/core-identity" }
 core-image = { path = "../../dev/src/core-image" }
 core-sign = { path = "../../dev/src/core-sign" }

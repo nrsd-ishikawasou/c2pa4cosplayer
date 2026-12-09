@@ -238,7 +238,12 @@ impl<'a> Scheduler<'a> {
                 paths.clone(),
                 self.env.identity.signer(),
                 self.env.schema.clone(),
-                ClockSource::Own(core_common::clock::Clock::open(&paths.state_dir())),
+                // 控えを一時のフォルダーに戻して確かめる使い捨ての写しの時計（アプリの state/seq とは別）。
+                ClockSource::Own(core_common::clock::Clock::open(
+                    &paths.state_dir(),
+                    self.env.schema.clone(),
+                    Box::new(core_common::clock::OsMonotonic),
+                )),
             );
             let report = core_store::startup::verify_all_on_startup(&paths, &chain)?;
             let report = report.chains;

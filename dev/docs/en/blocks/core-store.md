@@ -163,7 +163,7 @@ classDiagram
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
 |B-020|`Paths`|all writers, app-client|Chapter 1, 9.1; Chapter 8, 2.1|
-|B-021|`AtomicFile`|all writers|Chapter 1, 10.2|
+|B-021|`AtomicFile` (finalizing outputs `rename_final`, cleanup at startup `sweep_temps`. The body of the replacement procedure is core-common's B-017. The rule for writing records is Overall Implementation Design 4.2. 2026-12-09)|all writers|Chapter 1, 10.2 and 7.8|
 |B-022|`Chain` (append, read, verify, head, quarantine, reconcile, signatures inside JSON)|sign, case, identity, sync, backup, rights|Chapter 1, 8.3; Chapter 8, 4; Chapter 2, DD-2-10|
 |B-023|`RecordSigner` (definition; implemented by core-identity)|identity|Chapter 1, 8.3|
 |B-024|`Schema`|all writers|Chapter 1, 8.3 and 10.9; Chapter 9, 4.4|
@@ -195,7 +195,7 @@ classDiagram
 |Conflict `<stream>/conflict/`|A row with the same `device` and `seq` but different content, as received during reconciliation|—|Chapter 1, 8.3 “keep both and show the difference”|
 |`settings.json` (`nrsd.settings/1`)|JSON|`category.item` of the table in Chapter 10, 10 → `{value, updated_at, device}`. Per-device items have the `device.` prefix|Chapter 10, 10|
 |`works/index.json` (`nrsd.work_index/1`)|JSON|`by_work_id{identification number → file, line}`, `by_sha256{hash → [identification number]}`, `by_text_sha256{hash of the wording file → [identification number]}`|Chapter 8, 2.1|
-|`state/running`, `state/seq`, `state/last-verify`|Mark, integer, date/time|`seq` is written by core-common's `Clock::monotonic_seq` (app-client passes the location via `Clock::init(state_dir)`)|Chapter 8, 2.1|
+|`state/running`, `state/seq`, `state/last-verify`|Mark, integer, date/time|`seq` is written by core-common's `Clock::monotonic_seq` (app-client passes the location via `Clock::open(state_dir, ..)`; one clock per App)|Chapter 8, 2.1|
 |`migration-backup/<original version>/`|Copies of the original files|—|Chapter 9, 4.4|
 |Other files in `state/`|JSON, marks|Fields are on the owner's page (common, net, sign, app-client)|Chapter 8, 2.1|
 - Initial values of the limits are in Chapter 1, 8.4 and Chapter 8, 6.1.

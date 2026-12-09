@@ -99,7 +99,7 @@ fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
         paths.clone(),
         keystore.clone(),
         schema.clone(),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     )
     .unwrap();
     if let Some(h) = handle {
@@ -120,7 +120,7 @@ fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
         paths.clone(),
         store.signer(),
         schema.clone(),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
     let device = keystore.device_id().unwrap();
     let settings = Arc::new(Settings::open(paths.clone(), device));

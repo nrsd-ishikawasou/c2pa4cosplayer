@@ -11,7 +11,7 @@
       "nrsd.case": 1,
       "nrsd.case_progress": 1,
       "nrsd.chain_heads": 1,
-      "nrsd.clock": 1,
+      "nrsd.clock": 2,
       "nrsd.consent": 1,
       "nrsd.epoch": 1,
       "nrsd.ers": 1,
@@ -49,8 +49,8 @@
       "nrsd.work": 1,
       "nrsd.work_index": 1
     },
-    "notice_code": "NRSD-9XP4D-38608-H2KNB-RTM0D",
-    "device": "F8KAQ9CM",
+    "notice_code": "NRSD-DTQJ0-YAAYK-56NM5-MWQJ2",
+    "device": "2Z9GB66B",
     "kind": "full",
     "chain_id": "fixed-1",
     "seq": 1,
@@ -59,7 +59,7 @@
     "files": [
       {
         "path": "/fixed/path",
-        "size": 133,
+        "size": 132,
         "sha256": "0000000000000000000000000000000000000000000000000000000000000002"
       },
       {
@@ -79,12 +79,12 @@
       },
       {
         "path": "/fixed/path",
-        "size": 455,
+        "size": 456,
         "sha256": "0000000000000000000000000000000000000000000000000000000000000006"
       },
       {
         "path": "/fixed/path",
-        "size": 1435,
+        "size": 1434,
         "sha256": "0000000000000000000000000000000000000000000000000000000000000007"
       },
       {
@@ -129,5 +129,5 @@
       }
     ]
   },
-  "size": 10167
+  "size": 10146
 }

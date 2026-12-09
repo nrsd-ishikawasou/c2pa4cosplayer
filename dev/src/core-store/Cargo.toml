@@ -37,6 +37,7 @@ thiserror = "2"
 tracing = "0.1"
 
 [dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
 rcgen = "0.14"
 
 [features]

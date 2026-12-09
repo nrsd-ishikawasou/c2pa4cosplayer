@@ -70,7 +70,7 @@ fn normalized(handle: &str, accounts: &[&str]) -> Normalized {
 
 fn store_in(root: &Path) -> IdentityStore {
     let paths = paths_in(root);
-    let clock = Clock::open(&paths.state_dir());
+    let clock = Clock::open_for_test(&paths.state_dir());
     IdentityStore::open(
         paths,
         Arc::new(Keystore::memory()),

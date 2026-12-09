@@ -280,7 +280,8 @@
     "T-P-01",
     "T-L1-07",
     "T-L1-13",
-    "T-L1-01"
+    "T-L1-01",
+    "T-L1-17"
    ],
    "where": {
     "T-P-01": [
@@ -295,6 +296,10 @@
     ],
     "T-L1-01": [
      "dev/src/app-client/tests/seq_01.rs"
+    ],
+    "T-L1-17": [
+     "dev/src/core-common/src/logging.rs",
+     "dev/src/core-common/src/tests.rs"
     ]
    }
   },

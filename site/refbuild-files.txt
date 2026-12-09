@@ -47,6 +47,8 @@ schema/nrsd.chain_heads/1
 schema/nrsd.chain_heads/1.json
 schema/nrsd.clock/1
 schema/nrsd.clock/1.json
+schema/nrsd.clock/2
+schema/nrsd.clock/2.json
 schema/nrsd.consent/1
 schema/nrsd.consent/1.json
 schema/nrsd.epoch/1

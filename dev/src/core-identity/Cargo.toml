@@ -46,3 +46,6 @@ libc = "0.2"
 
 [features]
 specta = ["dep:specta", "core-common/specta", "core-store/specta"]
+
+[dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）

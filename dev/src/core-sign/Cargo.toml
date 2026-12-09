@@ -54,6 +54,7 @@ test-support = ["dep:rcgen"]
 specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-net/specta", "core-hash/specta", "core-image/specta", "core-identity/specta", "core-mark/specta", "core-render/specta", "core-rights/specta", "core-work/specta"]
 
 [dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
 rcgen = "0.14"
 specta-typescript = "=0.0.12"
 specta-serde = "=0.0.12"

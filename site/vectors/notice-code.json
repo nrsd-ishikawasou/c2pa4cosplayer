@@ -23,5 +23,10 @@
     "name": "deed vector holder",
     "spki_der": "6332706134636f73706c61796572206465656420766563746f72",
     "notice_code": "NRSD-S7BCM-Q4SRN-5NQ1S-ERC21"
+  },
+  {
+    "name": "RFC 6979 A.2.5 P-256 test key (spec chapter 2 section 2.4 sample)",
+    "spki_der": "3059301306072a8648ce3d020106082a8648ce3d0301070342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "notice_code": "NRSD-B9X7H-K54M3-T21PD-WCAXP"
   }
 ]

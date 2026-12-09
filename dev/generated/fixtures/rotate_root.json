@@ -1,11 +1,11 @@
 {
   "handle": "あや（改）",
-  "notice_code": "NRSD-3MD4N-1DM81-QD1W8-A1QN0",
+  "notice_code": "NRSD-E6EB7-NA1PV-T94JK-G57CC",
   "role": "photographer",
   "accounts": [
     "https://x.com/aya2"
   ],
-  "signing_serial": "349c1307cfe7c7b4f0de865647127928",
+  "signing_serial": "2cf162a08c6c80152b6a574b096ea9a9",
   "expiry": "ok",
   "epoch": {
     "schema": "nrsd.epoch/1",
@@ -15,10 +15,10 @@
   "past_roots": [
     {
       "schema": "nrsd.past_root/1",
-      "cert": "MIIBaDCCAQ2gAwIBAgIQOIq76UWvDCq1iC5XPFEqTTAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAbjgYLjgoQwIBcNMjAwMTAxMDAwMDAwWhgPMjA2NjEwMTEyMTUzNDVaMBExDzANBgNVBAMMBuOBguOChDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABMp8Nyp7UCi9n93x/FXIu5E7zsGpfD7UPLpcDjA7etFa53wYc9pTkytnD7a1I2wO4eafyYfEwFHk+niNTno6GqajRTBDMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUBzzQgGmuAMh/ugxsMb5bpSvVcz0wEgYDVR0TAQH/BAgwBgEB/wIBADAKBggqhkjOPQQDAgNJADBGAiEAx5pgm2Y63mjMOIj0ptY6oWth2QYZ5ta5YIg+5UrojuMCIQCD88aNf/dnkhYZ943Z8FqQHgCsrz2EAL8XSwXFa1k+fw==",
-      "notice_code": "NRSD-WG8TF-BS71S-GDK55-5W3NA",
-      "period_start": "2026-10-11T21:53:45.236488875Z",
-      "period_end": "2026-10-11T21:53:45.364928113Z",
+      "cert": "MIIBZzCCAQ2gAwIBAgIQFRq0DA3v/lGWcQJ/W9YtqzAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAbjgYLjgoQwIBcNMjAwMTAxMDAwMDAwWhgPMjA2NjEyMDkwODQzMTZaMBExDzANBgNVBAMMBuOBguOChDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABPfcJ7FaFVESApcM0V4IIaiVE2CiIs00l0ay9vw16AFA5xJtoF0MUyEbUA68Pn/Wm82bHnRl/YCy/o+ScxTT6i2jRTBDMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQU6nVvx0xc9TJC4AwVx5sfUXG0OTkwEgYDVR0TAQH/BAgwBgEB/wIBADAKBggqhkjOPQQDAgNIADBFAiEA1xKj1bzsXodkq1mjaJU786PoQDEbT2PnUrumNF8F5PECICKjsK6LdCr3MmxCTbMmblKshvS48RPxT022E9TxTQyo",
+      "notice_code": "NRSD-H9RYP-ABGKP-FPN4M-0GYS7",
+      "period_start": "2026-12-09T08:43:16.301995356Z",
+      "period_end": "2026-12-09T08:43:16.596064349Z",
       "reason": "twenty_years",
       "suspected_leak": false,
       "unverifiable": false

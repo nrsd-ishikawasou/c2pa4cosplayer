@@ -3,10 +3,10 @@
     "schema": "nrsd.case/1",
     "case_id": "fixed-1",
     "source": "manual",
-    "url": "http://127.0.0.1:46699/post",
-    "url_normalized": "http://127.0.0.1:46699/post",
+    "url": "http://127.0.0.1:42645/post",
+    "url_normalized": "http://127.0.0.1:42645/post",
     "host": "127.0.0.1",
-    "final_url": "http://127.0.0.1:46699/post",
+    "final_url": "http://127.0.0.1:42645/post",
     "platform": "loop",
     "fetch_outcome": "ok",
     "page_capture_declined": false,
@@ -22,10 +22,10 @@
     ],
     "evidence": [
       {
-        "original_name": "a_RN9AFT02TZ12J.jpg",
+        "original_name": "a_M7JSVQ1Q8ZPBR.jpg",
         "kind": "image",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000004",
-        "size": 85514,
+        "size": 85586,
         "provenance": "user_provided",
         "truncated": false
       },
@@ -43,7 +43,7 @@
         "original_name": "ext.wacz",
         "kind": "wacz",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000006",
-        "size": 2696,
+        "size": 2440,
         "provenance": "extension",
         "taken_at": "2026-01-01T00:00:00Z",
         "truncated": false
@@ -52,7 +52,7 @@
         "original_name": "capture-1.wacz",
         "kind": "wacz",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-        "size": 15809,
+        "size": 15597,
         "provenance": "app_fetched",
         "taken_at": "2026-01-01T00:00:00Z",
         "truncated": false
@@ -68,7 +68,7 @@
       "ip_rdap": [
         {
           "ip": "127.0.0.1",
-          "rdap_url": "http://127.0.0.1:46699/rdap/ip/127.0.0.1",
+          "rdap_url": "http://127.0.0.1:42645/rdap/ip/127.0.0.1",
           "http_status": 200,
           "name": "LOOPBACK",
           "handle": "NET-127",
@@ -108,16 +108,16 @@
     ],
     "signer": {
       "cert_serial": "fixed-9",
-      "notice_code": "NRSD-T78YE-JJ7BM-FT05R-2SFH8"
+      "notice_code": "NRSD-YC9HR-465A9-9YF1J-P26AT"
     },
     "collection": {
       "collector_handle": "あや",
-      "collector_code": "NRSD-T78YE-JJ7BM-FT05R-2SFH8",
+      "collector_code": "NRSD-YC9HR-465A9-9YF1J-P26AT",
       "started_at": "2026-01-01T00:00:00Z",
       "finished_at": "2026-01-01T00:00:00Z",
       "target_urls": [
-        "http://127.0.0.1:46699/post",
-        "http://127.0.0.1:46699/post"
+        "http://127.0.0.1:42645/post",
+        "http://127.0.0.1:42645/post"
       ],
       "server_ips": [
         "127.0.0.1"
@@ -129,7 +129,7 @@
       },
       "fetched_images": [
         {
-          "url": "http://127.0.0.1:46699/big.jpg",
+          "url": "http://127.0.0.1:42645/big.jpg",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000010",
           "size": 4969,
           "mime": "image/jpeg",
@@ -138,7 +138,7 @@
           "pdq": "0000000000000000000000000000000000000000000000000000000000000011"
         },
         {
-          "url": "http://127.0.0.1:46699/og.jpg",
+          "url": "http://127.0.0.1:42645/og.jpg",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000012",
           "size": 2852,
           "mime": "image/jpeg",
@@ -153,16 +153,16 @@
           "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b"
         ],
         [
-          "9593ec1f66ee375337ce0a441c3b0f0170bf0b799a49b3f1a8bffbe088c3e67b.wacz",
-          "9593ec1f66ee375337ce0a441c3b0f0170bf0b799a49b3f1a8bffbe088c3e67b"
+          "5f0a2dbf3cf6c89bce2eb4cb70a6c1db9be6c8cfa6e4b5b5db7326cd321e261b.wacz",
+          "5f0a2dbf3cf6c89bce2eb4cb70a6c1db9be6c8cfa6e4b5b5db7326cd321e261b"
         ],
         [
-          "c5868e46e77865f0e41405b6d138a2b18a9d1bbe5de7c11b472ac0beeb2473ac.jpg",
-          "c5868e46e77865f0e41405b6d138a2b18a9d1bbe5de7c11b472ac0beeb2473ac"
+          "77567de1fc1bded14120171d976ac635371b398d12196e1d8d3902e5adf083a7.wacz",
+          "77567de1fc1bded14120171d976ac635371b398d12196e1d8d3902e5adf083a7"
         ],
         [
-          "e9db2c3166362df7ecc2f32d77e07e878db02e1039e63715bb203246e75736a2.wacz",
-          "e9db2c3166362df7ecc2f32d77e07e878db02e1039e63715bb203246e75736a2"
+          "ce6ab8e5bb8c43cf7651f4661da020cbae123e6580338ad78d8dd624569441f2.jpg",
+          "ce6ab8e5bb8c43cf7651f4661da020cbae123e6580338ad78d8dd624569441f2"
         ]
       ],
       "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014",

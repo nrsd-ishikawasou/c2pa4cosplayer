@@ -297,3 +297,19 @@ impl Default for Schema {
         Schema::new()
     }
 }
+
+/// core-common の B-018（記録の検証の受け口。依存の逆転）の実装。core-store より下で書く記録
+/// （core-common の `state/clock.json` 等）を、埋め込んだ形で確かめる（全体実装設計書 4.2。2026-12-09）。
+impl core_common::record_check::RecordCheck for Schema {
+    fn validate(&self, schema_id: &str, json: &Value) -> Result<(), Event> {
+        Schema::validate(self, schema_id, json)
+    }
+    fn latest(&self, name: &str) -> Option<u32> {
+        embedded::SCHEMAS
+            .iter()
+            .filter_map(|(n, _)| n.rsplit_once('/'))
+            .filter(|(n, _)| *n == name)
+            .filter_map(|(_, v)| v.parse::<u32>().ok())
+            .max()
+    }
+}

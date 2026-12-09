@@ -62,7 +62,11 @@ impl Startup {
         // update-pending があれば、検証済みの配布物で入れ替える（第9章 4.1）
         let applied = Updater::new(app).apply_pending()?;
         core_common::logging::init_logging(paths.log_dir(), &app.app_version);
-        core_common::clock::Clock::init(&paths.state_dir());
+        // 時計は App::build が1つ開いた物（検証の受け口は core-store の Schema。B-018）。新しい版の clock.json を
+        // 画面へ出して更新を促すのと、連鎖の最大で raise_floor するのは app-client の通しで（今は記録に残すだけ）。
+        if app.clock.report().newer_clock_file {
+            tracing::warn!(op = "clock_file", "state/clock.json が知らない新しい版");
+        }
         let marker = RunMarker::new(paths);
         let last_clean = marker.last_exit_was_clean();
         marker.start().map_err(|_| crate::sto(6))?;

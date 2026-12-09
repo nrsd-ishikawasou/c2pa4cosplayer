@@ -349,7 +349,7 @@ fn identity(root: &Path, handle: &str) -> Ident {
         paths.clone(),
         keystore.clone(),
         Arc::new(Schema::new()),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     )
     .unwrap();
     let rules = vec![PlatformRule {

@@ -11,11 +11,11 @@
       "notice": "copyright",
       "country": null,
       "method": {
-        "web_form": "http://127.0.0.1:43435/report"
+        "web_form": "http://127.0.0.1:44471/report"
       },
       "jp_article22": false,
       "sources": [
-        "http://127.0.0.1:43435"
+        "http://127.0.0.1:44471"
       ]
     },
     {

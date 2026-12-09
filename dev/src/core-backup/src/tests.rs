@@ -71,7 +71,7 @@ fn env_in(root: &Path, with_identity: bool) -> BackupEnv {
         paths.clone(),
         keystore.clone(),
         schema.clone(),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     )
     .unwrap();
     if with_identity {
@@ -92,7 +92,7 @@ fn env_in(root: &Path, with_identity: bool) -> BackupEnv {
         paths.clone(),
         store.signer(),
         schema.clone(),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
     let device = {
         use core_store::jws::RecordSigner as _;

@@ -1265,7 +1265,7 @@ export namespace T {
 				/**  単調な番号（端末ごとの連番。`state/seq`）。 */
 				mono: number,
 				estimated: boolean,
-				/**  「時計が変わった」印。 */
+				/**  「時計が変わった」印（飛び、ビルドの日時・前回の記録より前。段1設計 2・21）。 */
 				jumped: boolean,
 			};
 
@@ -1277,7 +1277,7 @@ export namespace T {
 				/**  単調な番号（端末ごとの連番。`state/seq`）。 */
 				mono: number,
 				estimated: boolean,
-				/**  「時計が変わった」印。 */
+				/**  「時計が変わった」印（飛び、ビルドの日時・前回の記録より前。段1設計 2・21）。 */
 				jumped: boolean,
 			};
 		}

@@ -234,7 +234,7 @@ fn identity_in(root: &Path, handle: &str, role: Role) -> Ident {
         paths.clone(),
         keystore.clone(),
         Arc::new(Schema::new()),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     )
     .unwrap();
     let n = Validator::validate_input(
@@ -598,7 +598,7 @@ fn chain_head_ers_update_and_extract() {
         id.paths.clone(),
         id.store.signer(),
         schema,
-        ClockSource::Own(Clock::open(&id.paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
     let works = Works::new(
         chain,
@@ -832,7 +832,7 @@ fn works_rows_fold_and_originals() {
         id.paths.clone(),
         id.store.signer(),
         schema,
-        ClockSource::Own(Clock::open(&id.paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
     let index = Arc::new(WorkIndex::open(id.paths.clone()));
     let works = Works::new(chain, index.clone(), id.paths.data_dir());
@@ -932,7 +932,7 @@ fn export_one_end_to_end_sns_and_delivery() {
         paths.clone(),
         id.store.signer(),
         schema.clone(),
-        ClockSource::Own(Clock::open(&paths.state_dir())),
+        ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
     let index = Arc::new(WorkIndex::open(paths.clone()));
     let onnx = core_mark::Onnx::new(&assets());

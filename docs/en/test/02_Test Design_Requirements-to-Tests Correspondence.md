@@ -34,7 +34,7 @@ Word version: [02_Test Design_Requirements-to-Tests Correspondence.docx](02_Test
 |R-1-6-1|In case of device loss or failure, Users can export records and import them on another device.|Chapter 1 13|T-L1-08, T-P-06; L0: app-client|
 |R-1-6-2|One person can use multiple devices.|Chapter 1 13|T-L1-09; L0: app-client|
 |R-1-6-3|Transfer and termination of rights (including revocation of authorization) can be handled.|Chapter 1 13|T-L1-11; L0: app-client|
-|R-1-7-1|Scale and performance targets, handling of failures, records (operation logs), version compatibility, and handling of time are common to all chapters.|Chapter 1 10 14|T-P-01〜07, T-L1-07, T-L1-13, T-L1-01; L0: app-client, core-common, core-store|
+|R-1-7-1|Scale and performance targets, handling of failures, records (operation logs), version compatibility, and handling of time are common to all chapters.|Chapter 1 10 14|T-P-01〜07, T-L1-07, T-L1-13, T-L1-01, T-L1-17; L0: app-client, core-common, core-store|
 |R-1-7-2|The screen language and the country of Rights Documents are handled separately.|Chapter 1 10.8|T-L1-12; L0: core-store|
 |R-1-8-1|NRSD's points of involvement, operating structure, and contact during failures are determined.|Chapter 1 18|document (argument in Chapter 13 1 to 3); L0: Operator tools and procedures|
 |R-1-8-2|Operating costs and who bears them are determined.|Chapter 1 18|document (argument in Chapter 13 1 to 3); L0: Operator tools and procedures|

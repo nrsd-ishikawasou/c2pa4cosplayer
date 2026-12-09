@@ -21,7 +21,7 @@ pub mod ids {
     #[test]
     fn work_id_display_matches_spec_example() {
         let id = WorkId::from_bits(0x1604F408204C92C5);
-        assert_eq!(crc4::g704(id.to_bits()), 4);
+        assert_eq!(crc4::check61(id.to_bits()), 4);
         assert_eq!(id.display(), "P0KT0-G82CJ-B2M");
         assert_eq!(id.display_compact(), "P0KT0G82CJB2M");
         assert_eq!(WorkId::parse("P0KT0-G82CJ-B2M").unwrap(), id);
@@ -118,6 +118,40 @@ pub mod ids {
         );
         // NFC：結合文字の「が」が1文字になる
         assert_eq!(misc::sanitize_filename("か\u{3099}"), "が");
+    }
+}
+
+pub mod vectors {
+    use super::*;
+
+    fn hex_decode(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// 試験ベクトル dev/schemas/vectors/notice-code.json の全件（試験の設計書 第4章 D-4）。
+    /// 第2章 2.4 の見本の値（RFC 6979 付録 A.2.5 の P-256 の試験の鍵）の行を含む（段1設計 23）。
+    #[test]
+    fn notice_code_vectors_match_file() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/vectors/notice-code.json");
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        let mut saw_spec_sample = false;
+        for row in &rows {
+            let der = hex_decode(row["spki_der"].as_str().unwrap());
+            let want = row["notice_code"].as_str().unwrap();
+            assert_eq!(
+                NoticeCode::from_spki_der(&der).display(),
+                want,
+                "{}",
+                row["name"]
+            );
+            saw_spec_sample |= want == "NRSD-B9X7H-K54M3-T21PD-WCAXP";
+        }
+        assert!(saw_spec_sample, "第2章 2.4 の見本の値の行が無い");
     }
 }
 
@@ -356,55 +390,342 @@ pub mod clock {
         crate::clock::advance_for_test(time::Duration::hours(-25));
     }
 
-    use crate::clock::{Clock, Jump};
+    use std::sync::{Arc, Mutex};
+
+    use crate::clock::{
+        Clock, Jump, MonotonicSource, OsMonotonic, Round, SkewEstimator, TsaTime, WallAnomaly,
+        CLOCK_FILE_VERSION,
+    };
+    use crate::error::{Category, Event};
+    use crate::record_check::RecordCheck;
     use time::{Duration, OffsetDateTime};
+
+    /// 差し込みの単調な時計（段2設計：休止と飛びを試験で作る）。
+    #[derive(Clone)]
+    struct FakeMono(Arc<Mutex<Duration>>);
+    impl FakeMono {
+        fn new() -> FakeMono {
+            FakeMono(Arc::new(Mutex::new(Duration::hours(1))))
+        }
+        fn add(&self, d: Duration) {
+            *self.0.lock().unwrap() += d;
+        }
+    }
+    impl MonotonicSource for FakeMono {
+        fn now(&self) -> Option<Duration> {
+            Some(*self.0.lock().unwrap())
+        }
+    }
+
+    /// 形を全部拒む受け口（読まない・書かないの道）。
+    struct RejectAll;
+    impl RecordCheck for RejectAll {
+        fn validate(&self, _: &str, _: &serde_json::Value) -> Result<(), Event> {
+            Err(Event::new(Category::STO, 2))
+        }
+        fn latest(&self, _: &str) -> Option<u32> {
+            Some(CLOCK_FILE_VERSION)
+        }
+    }
+
+    /// `nrsd.clock` を知らない受け口（設定の誤り。段2設計 M1）。
+    struct UnknownName;
+    impl RecordCheck for UnknownName {
+        fn validate(&self, _: &str, _: &serde_json::Value) -> Result<(), Event> {
+            Ok(())
+        }
+        fn latest(&self, _: &str) -> Option<u32> {
+            None
+        }
+    }
+
+    fn open_with(dir: &std::path::Path, mono: FakeMono) -> Clock {
+        Clock::open(
+            dir,
+            Arc::new(crate::record_check::TestCheck::default()),
+            Box::new(mono),
+        )
+    }
+
+    fn resp(tsa: &str, gen: OffsetDateTime, acc_ms: Option<i64>) -> TsaTime {
+        TsaTime {
+            tsa: tsa.into(),
+            gen_time: gen,
+            accuracy: acc_ms.map(Duration::milliseconds),
+        }
+    }
+
+    fn one_round(req: OffsetDateTime, gen_offset: Duration) -> Round {
+        Round {
+            requested_at: req,
+            received_at: req + Duration::milliseconds(100),
+            responses: vec![resp("a", req + gen_offset, Some(0))],
+        }
+    }
 
     #[test]
     fn seq_is_monotonic_and_persisted() {
         let dir = tempdir();
-        let c = Clock::open(&dir);
-        let a = c.monotonic_seq();
-        let b = c.monotonic_seq();
+        let c = Clock::open_for_test(&dir);
+        let a = c.monotonic_seq().unwrap();
+        let b = c.monotonic_seq().unwrap();
         assert!(b > a);
-        let c2 = Clock::open(&dir);
-        assert!(c2.monotonic_seq() > b);
+        let c2 = Clock::open_for_test(&dir);
+        assert!(c2.monotonic_seq().unwrap() > b);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 3つの TSA のうち1つの時計が狂っている：RFC 5905 11.2.1 の選択で捨て、残りの genTime の中央値 − 要求の時刻。
     #[test]
-    fn skew_median_ignores_outlier_and_persists() {
+    fn skew_round_majority() {
         let dir = tempdir();
-        let c = Clock::open(&dir);
-        let t0 = OffsetDateTime::now_utc();
-        for s in [2, 3, 2, 300, 3] {
-            c.set_skew(t0, t0 + Duration::seconds(s), "tsa");
-        }
-        let e = c.now_estimated();
-        assert!(e.estimated);
-        let skew = c.stamp().skew.unwrap();
-        assert!(
-            skew >= Duration::seconds(2) && skew <= Duration::seconds(3),
-            "{skew}"
-        );
-        assert!(std::fs::read_to_string(dir.join("clock.json"))
-            .unwrap()
-            .contains("nrsd.clock/1"));
+        let c = Clock::open_for_test(&dir);
+        let req = OffsetDateTime::now_utc();
+        c.record_round(&Round {
+            requested_at: req,
+            received_at: req + Duration::milliseconds(300),
+            responses: vec![
+                resp("a", req + Duration::seconds(5), Some(1000)),
+                resp("b", req + Duration::milliseconds(5200), Some(1000)),
+                resp("c", req + Duration::seconds(600), Some(1000)),
+            ],
+        });
+        // 区間 a [3.7, 6]・b [3.9, 6.2]・c [598.7, 601]。偽1つで交わり [3.9, 6]、残るのは a・b、中央値 5.1 秒。
+        assert_eq!(c.stamp().unwrap().skew, Some(Duration::milliseconds(5100)));
+        let f = std::fs::read_to_string(dir.join("clock.json")).unwrap();
+        assert!(f.contains("nrsd.clock/2"), "{f}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 2つの TSA が交わらない：過半が無く、その回のずれは無い。
     #[test]
-    fn check_wall_before_build_or_record() {
+    fn skew_round_no_majority() {
         let dir = tempdir();
-        let c = Clock::open(&dir);
+        let c = Clock::open_for_test(&dir);
+        let req = OffsetDateTime::now_utc();
+        c.record_round(&Round {
+            requested_at: req,
+            received_at: req + Duration::milliseconds(100),
+            responses: vec![
+                resp("a", req + Duration::seconds(5), Some(1000)),
+                resp("b", req + Duration::seconds(60), Some(1000)),
+            ],
+        });
+        assert_eq!(c.stamp().unwrap().skew, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 使うのは値の有る最新の回のずれ（第1章 10.7）。値の無い回はその前を残す。読み直しても同じ。
+    #[test]
+    fn skew_uses_latest_round() {
+        let dir = tempdir();
+        let c = Clock::open_for_test(&dir);
+        let req = OffsetDateTime::now_utc();
+        c.record_round(&one_round(req, Duration::seconds(-3600)));
+        c.record_round(&one_round(req, Duration::seconds(2)));
+        assert_eq!(c.stamp().unwrap().skew, Some(Duration::seconds(2)));
+        c.record_round(&Round {
+            requested_at: req,
+            received_at: req + Duration::milliseconds(100),
+            responses: vec![
+                resp("a", req, Some(0)),
+                resp("b", req + Duration::seconds(9), Some(0)),
+            ],
+        });
+        assert_eq!(c.stamp().unwrap().skew, Some(Duration::seconds(2)));
+        let c2 = Clock::open_for_test(&dir);
+        assert_eq!(c2.stamp().unwrap().skew, Some(Duration::seconds(2)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// accuracy の無い応答は1秒（RFC 3161 2.4.2、RFC 3628）。0.4 秒ずれた2つは、0 なら交わらず、1秒なら交わる。
+    #[test]
+    fn accuracy_absent_is_one_second() {
+        let est = crate::algo::NtpSelection;
+        let req = OffsetDateTime::now_utc();
+        let mk = |acc: Option<i64>| Round {
+            requested_at: req,
+            received_at: req + Duration::milliseconds(10),
+            responses: vec![
+                resp("a", req + Duration::seconds(10), acc),
+                resp("b", req + Duration::milliseconds(10400), acc),
+            ],
+        };
+        assert_eq!(est.estimate(&mk(Some(0))), None);
+        assert_eq!(est.estimate(&mk(None)), Some(Duration::milliseconds(10200)));
+    }
+
+    /// 版1の clock.json は捨てて学び直す（段2設計）。
+    #[test]
+    fn clock_file_v1_is_discarded() {
+        let dir = tempdir();
+        std::fs::write(
+            dir.join("clock.json"),
+            r#"{"schema":"nrsd.clock/1","samples":[]}"#,
+        )
+        .unwrap();
+        let c = Clock::open_for_test(&dir);
+        assert!(!c.report().newer_clock_file);
+        assert_eq!(c.stamp().unwrap().skew, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 知らない新しい版は読むだけで書き換えず、報告で知らせる（第1章 8.3）。覚えたずれは記憶にはある。
+    #[test]
+    fn clock_file_newer_is_read_only() {
+        let dir = tempdir();
+        let newer = r#"{"schema":"nrsd.clock/3","rounds":[],"future":1}"#;
+        std::fs::write(dir.join("clock.json"), newer).unwrap();
+        let c = Clock::open_for_test(&dir);
+        assert!(c.report().newer_clock_file);
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
         assert_eq!(
-            c.check_wall(OffsetDateTime::now_utc() - Duration::days(1)),
+            std::fs::read_to_string(dir.join("clock.json")).unwrap(),
+            newer
+        );
+        assert!(c.stamp().unwrap().skew.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 受け口が形を拒む：読まずに空から。自分の出力も拒まれれば書かない（異常検出は記録に）。
+    #[test]
+    fn clock_file_invalid_starts_empty() {
+        let dir = tempdir();
+        let text = r#"{"schema":"nrsd.clock/2","rounds":[{"requested_at":"2026-01-01T00:00:00Z","received_at":"2026-01-01T00:00:01Z","responses":[],"skew_ms":5000}]}"#;
+        std::fs::write(dir.join("clock.json"), text).unwrap();
+        let c = Clock::open(&dir, Arc::new(RejectAll), Box::new(OsMonotonic));
+        assert_eq!(c.stamp().unwrap().skew, None);
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("clock.json")).unwrap(),
+            text
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 受け口が nrsd.clock を知らない：設定の誤りとして書かない（段2設計 M1）。
+    #[test]
+    fn clock_check_without_name_is_read_only() {
+        let dir = tempdir();
+        let c = Clock::open(&dir, Arc::new(UnknownName), Box::new(OsMonotonic));
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
+        assert!(!dir.join("clock.json").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 休止：壁と休止を含む単調な時計が同じだけ進む → 飛びでない（段1設計 21）。
+    #[test]
+    fn jump_suspend_is_not_jump() {
+        let dir = tempdir();
+        let mono = FakeMono::new();
+        let c = open_with(&dir, mono.clone());
+        let t0 = OffsetDateTime::now_utc();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        mono.add(OffsetDateTime::now_utc() - t0);
+        assert_eq!(c.detect_jump(), None);
+        assert!(!c.stamp().unwrap().jumped);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 単調な時計が1秒進んだのに壁はほぼ進まない（壁が1秒戻った）→ 巻き戻り。以後の stamp にも印。
+    #[test]
+    fn jump_backward_step() {
+        let dir = tempdir();
+        let mono = FakeMono::new();
+        let c = open_with(&dir, mono.clone());
+        mono.add(Duration::seconds(1));
+        assert!(
+            matches!(c.detect_jump(), Some(Jump::Backward(d)) if d > Duration::milliseconds(900))
+        );
+        assert!(c.stamp().unwrap().jumped);
+        assert!(c.stamp().unwrap().jumped);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 壁が1秒先へ飛んだ（差し込みの単調な時計を1秒戻して作る）→ 前への飛び。
+    #[test]
+    fn jump_forward_step() {
+        let dir = tempdir();
+        let mono = FakeMono::new();
+        let c = open_with(&dir, mono.clone());
+        mono.add(Duration::seconds(-1));
+        assert!(
+            matches!(c.detect_jump(), Some(Jump::Forward(d)) if d > Duration::milliseconds(900))
+        );
+        assert!(c.stamp().unwrap().jumped);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// STEPT（125 ms）と PHI の内の差は飛びでない。
+    #[test]
+    fn jump_within_phi_is_not_jump() {
+        let dir = tempdir();
+        let mono = FakeMono::new();
+        let c = open_with(&dir, mono.clone());
+        mono.add(Duration::milliseconds(100));
+        assert_eq!(c.detect_jump(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 番号を残せなければ STO-006 で、記憶の番号は進まない（段1設計 22）。
+    #[test]
+    fn stamp_fails_when_seq_unwritable() {
+        let dir = tempdir();
+        let c = Clock::open_for_test(&dir);
+        let a = c.monotonic_seq().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(c.stamp().unwrap_err().number_text(), "STO-006");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(c.monotonic_seq().unwrap(), a + 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 下限は上げるだけで下げない。`state/seq` にも残る（段1設計 22）。
+    #[test]
+    fn raise_floor_never_lowers() {
+        let dir = tempdir();
+        let c = Clock::open_for_test(&dir);
+        c.raise_floor(100, None);
+        assert_eq!(c.monotonic_seq().unwrap(), 101);
+        c.raise_floor(5, None);
+        assert_eq!(c.monotonic_seq().unwrap(), 102);
+        let c2 = Clock::open_for_test(&dir);
+        assert_eq!(c2.monotonic_seq().unwrap(), 103);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 前回の記録（raise_floor で受けた連鎖の最新）より前の壁の時計：以後の stamp に「時計が変わった」（第1章 10.7）。
+    #[test]
+    fn anomaly_before_last_wall() {
+        let dir = tempdir();
+        let c = Clock::open_for_test(&dir);
+        assert!(!c.stamp().unwrap().jumped);
+        c.raise_floor(0, Some(OffsetDateTime::now_utc() + Duration::days(1000)));
+        assert!(c.stamp().unwrap().jumped);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ビルドの日時より前、前回の記録より前の判定（第1章 10.7）。
+    #[test]
+    fn anomaly_kinds_before_build_and_last() {
+        use crate::clock::wall_anomaly;
+        let build = OffsetDateTime::now_utc();
+        assert_eq!(
+            wall_anomaly(build - Duration::days(1), None, build),
+            Some(WallAnomaly::BeforeBuild)
+        );
+        assert_eq!(
+            wall_anomaly(
+                build + Duration::days(1),
+                Some(build + Duration::days(2)),
+                build
+            ),
+            Some(WallAnomaly::BeforeLastRecord)
+        );
+        assert_eq!(
+            wall_anomaly(build + Duration::days(1), Some(build), build),
             None
         );
-        assert!(c
-            .check_wall(OffsetDateTime::now_utc() + Duration::days(1))
-            .is_some());
-        assert!(c.detect_jump().is_none() || matches!(c.detect_jump(), Some(Jump::Forward(_))));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     pub(super) fn tempdir() -> std::path::PathBuf {
@@ -478,6 +799,24 @@ pub mod logging {
         );
         assert_eq!(crate::logging::url_for_log("garbage?x=1"), "garbage");
     }
+
+    /// T-14 の確かめの道具（試験の設計書 T-L1-17）：ログのファイルだけを行ごとに探す。
+    #[test]
+    fn find_in_logs_hits() {
+        let dir = super::clock::tempdir();
+        std::fs::write(
+            dir.join("app.log"),
+            "{\"a\":1}\n{\"msg\":\"CANARY-HANDLE\"}\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("app.log.1"), "nothing\n").unwrap();
+        std::fs::write(dir.join("other.txt"), "CANARY-HANDLE\n").unwrap();
+        let hits = crate::logging::find_in_logs(&dir, &["CANARY-HANDLE", "CANARY-PASS"]);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].line, 2);
+        assert_eq!(hits[0].needle, "CANARY-HANDLE");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 pub mod crash {
@@ -486,6 +825,28 @@ pub mod crash {
     #[test]
     fn live_dump_is_implemented() {
         panic!("dump_live is not implemented on this OS");
+    }
+
+    /// 落ちた時の中身は前もって組んで箱に置き、読むだけで送れる（段2設計 A17・M5）。
+    #[test]
+    fn crash_extra_prebuilt() {
+        use crate::crash::{crash_message, Prebuilt, PREBUILT_CAP};
+        let dir = std::path::Path::new("/tmp/x");
+        let p = Prebuilt::new();
+        assert!(p.read().is_empty());
+        let a = crash_message("1.0", "export", dir);
+        assert!(p.write(&a));
+        assert_eq!(p.read(), &a[..]);
+        let v: serde_json::Value = serde_json::from_slice(p.read()).unwrap();
+        assert_eq!(v["extra"]["last_operation_kind"], "export");
+        assert_eq!(v["extra"]["app_version"], "1.0");
+        let b = crash_message("1.0", "import", dir);
+        assert!(p.write(&b));
+        assert_eq!(p.read(), &b[..]);
+        let long = "x".repeat(PREBUILT_CAP * 2);
+        assert!(crash_message("1.0", &long, dir).len() <= PREBUILT_CAP);
+        assert!(!p.write(&vec![0u8; PREBUILT_CAP + 1]));
+        assert_eq!(p.read(), &b[..], "入らない物は書かず、前の中身を残す");
     }
 
     #[test]

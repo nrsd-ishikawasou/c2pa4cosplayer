@@ -66,8 +66,9 @@ impl Event {
 }
 
 /// 異常検出（台帳の「異常検出」の行。未登録は `<分類>-000`）。
-#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
+/// 境界に出さない（段1設計 29）：`detail`・`location` は記録と落ちた時の報告にだけ書く。
+/// 線上は全体実装設計書 5.3 の `{number, args}` で、app-client が作る。直列化の derive は持たない。
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{category:?}-{number:03}: {detail}")]
 pub struct Fault {
     pub category: Category,

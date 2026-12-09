@@ -45,6 +45,17 @@ specta-typescript = { version = "=0.0.12", optional = true }
 
 [features]
 specta = ["dep:specta", "dep:specta-typescript"]
+# 試験だけの口（`clock::advance_for_test`、`Clock::open_for_test`、`logging::find_in_logs`、試験用の `RecordCheck`）。
+# 本番の殻は入れない（段1設計 25。2026-12-09）。他の crate は dev-dependencies で入れる。
+test-support = []
+
+# 休止を含む単調な時計（Linux は CLOCK_BOOTTIME、macOS は CLOCK_MONOTONIC。段2設計 2026-12-09）
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# 置き換えの MoveFileExW と書き切りの指定（第1章 10.2 の3）、休止を含む単調な時計 QueryInterruptTime
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
 
 [build-dependencies]
 serde = { version = "1", features = ["derive"] }

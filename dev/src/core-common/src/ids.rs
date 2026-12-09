@@ -43,7 +43,7 @@ impl WorkId {
         }
         let crc = (n & 0xF) as u8;
         let bits = ((n >> 4) as u64) & BITS61_MASK;
-        if crc4::g704(bits) != crc {
+        if crc4::check61(bits) != crc {
             return Err(inp(2));
         }
         Ok(WorkId(bits))
@@ -55,7 +55,7 @@ impl WorkId {
     }
     /// 区切り無しの13文字（ファイル名用。第3章 7.1）。
     pub fn display_compact(&self) -> String {
-        let n: u128 = ((self.0 as u128) << 4) | crc4::g704(self.0) as u128;
+        let n: u128 = ((self.0 as u128) << 4) | crc4::check61(self.0) as u128;
         (0..13)
             .rev()
             .map(|i| base32::ALPHABET[((n >> (i * 5)) & 31) as usize] as char)
@@ -194,8 +194,9 @@ pub mod base32 {
 }
 
 /// CRC-4（生成多項式 x^4+x+1、初期値0、反転なし、XOR なし。61ビットを上位から。第1章 8.2）。
+/// reveng の一覧の CRC-4/G-704 は入出力の反転ありで別の物なので、その名を使わない（段1設計 26）。
 pub mod crc4 {
-    pub fn g704(bits61: u64) -> u8 {
+    pub fn check61(bits61: u64) -> u8 {
         let mut crc = 0u8;
         for i in (0..61).rev() {
             let bit = ((bits61 >> i) & 1) as u8;
@@ -213,9 +214,7 @@ pub mod crc4 {
 pub mod misc {
     use unicode_normalization::UnicodeNormalization;
 
-    pub fn new_id_v7() -> uuid::Uuid {
-        uuid::Uuid::now_v7()
-    }
+    // UUID v7 そのものは各 crate が uuid の crate の `Uuid::now_v7`（RFC 9562）を直に使う（B-008。2026-12-09）。
     /// 事件の番号：`C` に続けて UUID v7。
     pub fn case_id() -> String {
         format!("C{}", uuid::Uuid::now_v7())

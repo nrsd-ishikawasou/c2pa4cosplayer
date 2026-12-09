@@ -163,7 +163,7 @@ classDiagram
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
 |B-020|`Paths`|書き手の全部、app-client|第1章 9.1、第8章 2.1|
-|B-021|`AtomicFile`|書き手の全部|第1章 10.2|
+|B-021|`AtomicFile`（出力の確定 `rename_final`、起動の時の後始末 `sweep_temps`。置き換えの手順の本体は core-common の B-017。記録の書き込みの決まりは全体実装設計書 4.2。2026-12-09）|書き手の全部|第1章 10.2、7.8|
 |B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名）|sign・case・identity・sync・backup・rights|第1章 8.3、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定義。実装は core-identity）|identity|第1章 8.3|
 |B-024|`Schema`|書き手の全部|第1章 8.3、10.9、第9章 4.4|
@@ -195,7 +195,7 @@ classDiagram
 |衝突 `<stream>/conflict/`|揃えで `device`・`seq` が同じで中身が違った行のまま|—|第1章 8.3「両方を残して違いを示す」|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10 の表の `区分.項目` → `{value, updated_at, device}`。端末ごとの項目は `device.` の接頭辞|第10章 10|
 |`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{識別番号 → file, line}`、`by_sha256{ハッシュ → [識別番号]}`、`by_text_sha256{文言のファイルのハッシュ → [識別番号]}`|第8章 2.1|
-|`state/running`、`state/seq`、`state/last-verify`|印、整数、日時|`seq` は core-common の `Clock::monotonic_seq` が書く（置き場は app-client が `Clock::init(state_dir)` で渡す）|第8章 2.1|
+|`state/running`、`state/seq`、`state/last-verify`|印、整数、日時|`seq` は core-common の `Clock::monotonic_seq` が書く（置き場は app-client が `Clock::open(state_dir, ..)` で渡す。時計は App ごとに1つ）|第8章 2.1|
 |`migration-backup/<元の版>/`|元のファイルの写し|—|第9章 4.4|
 |`state/` の他のファイル|JSON・印|欄は持ち主の頁（common・net・sign・app-client）|第8章 2.1|
 - 上限の初期値は第1章 8.4 と第8章 6.1。

@@ -33,6 +33,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L1-14|Power loss and crash during a save|Chapter 1 14.2 items 1 and 2, 7.8, 10.2|Records left with temporary files and `state/running` during export and save|Start-up clean-up runs, originals unchanged, records are either the old or the new version with no corruption, export resumes|T-L1-03|
 |T-L1-15|What leaves the device|Chapter 1 14.2 item 3, 4.2|Run all sequences against the local HTTP server|Requests received by the local server are within the table of Chapter 1 4.2 (only hashes to TSA, only registered URLs for repost pages, no Cookie or Referer)|T-L1-03, 05, 07|
 |T-L1-16|Freshness of generated files and fixture coverage|Overall Implementation Design 5|—|`bindings_up_to_date`; a fixture for every command|—|
+|T-L1-17|Secrets and personal information do not appear in the logs|Chapter 1 10.4 “not written”, Chapter 13 3.1 T-14|Run all sequences with the markers of D-10 in their inputs|At the end of each sequence, search `logs/` in the record location with core-common's `logging::find_in_logs`; no marker is found. For photo locations only the file name appears|T-L1-02, 03, 05, 08|
 
 ## 2. L2 shell commands (app-tauri `tests/ipc.rs`; environments E-1, E-2)
 

@@ -338,7 +338,7 @@ Figure 1-2 Data flows
 
   2. Flush the temporary file to storage (Rust's `File::sync_all`).
 
-  3. Replace the name. On Windows this is done with `MoveFileExW` with the replace-existing and write-through flags (`MOVEFILE_REPLACE_EXISTING`, `MOVEFILE_WRITE_THROUGH`). On macOS and Linux, with `rename`.
+  3. Replace the name. On Windows this is done with `MoveFileExW` with the replace-existing and write-through flags (`MOVEFILE_REPLACE_EXISTING`, `MOVEFILE_WRITE_THROUGH`). When this fails with `ERROR_ACCESS_DENIED` (a read-only attribute, the destination being open in another process, and the like), the replacement is done, as Rust's `std::fs::rename` does, with `FileRenameInfoEx` of `SetFileInformationByHandle` (`FILE_RENAME_FLAG_REPLACE_IF_EXISTS` and `FILE_RENAME_FLAG_POSIX_SEMANTICS`) (this path has no write-through flag, but the temporary file was already written through in step 2; added on 2026-12-09 after checking the source of the std of Rust 1.98.1, which this software uses: `rename` in `library/std/src/sys/fs/windows.rs`). On macOS and Linux, with `rename`.
 
   4. On macOS and Linux, also flush the folder to storage (`fsync`).
 

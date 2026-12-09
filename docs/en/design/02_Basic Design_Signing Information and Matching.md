@@ -82,7 +82,7 @@ Word version: [02_Basic Design_Signing Information and Matching.docx](02_Basic%2
 5. Prefix `NRSD-` and split the 20 characters with `-` every 5 characters (form: `NRSD-XXXXX-XXXXX-XXXXX-XXXXX`, 28 characters).
 - When reading, lowercase is read as uppercase, I and L as 1, and O as 0 (the Crockford Base32 rules).
 - Reason for 100 bits: the probability of accidental collision is about 2⁻⁴⁸ even with 100 million Users (n²/2¹⁰¹), which can be ignored. Longer codes use more profile characters (2.2).
-- Sample value: at implementation, a value computed from a fixed test key is published in this document and the test documents.
+- Sample value: for the P-256 test key of RFC 6979 Appendix A.2.5 (private value `C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721`; the public key matches Ux and Uy in that appendix), the SHA-256 of the DER of the SubjectPublicKeyInfo (91 bytes) is `5a7a78cca4a0f420d9bc62bb669c3c2759e39f723d3ae10dcbe0f0815a07ecd4`, and the notice code is `NRSD-B9X7H-K54M3-T21PD-WCAXP`. Computed on 2026-12-09 with Python's cryptography 41.0.7 and hashlib; the same computation was confirmed to agree with the existing five entries of `dev/schemas/vectors/notice-code.json`. The same value is placed in the test vectors (test design document, Chapter 4, D-4), and the core-common tests check every entry.
 
 ## 3. Certificates
 

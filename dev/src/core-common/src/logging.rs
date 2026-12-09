@@ -176,3 +176,51 @@ pub fn url_for_log(url: &str) -> String {
         Err(_) => url.split(['?', '#']).next().unwrap_or("").to_string(),
     }
 }
+
+/// ログに見つかった目印（試験の設計書 T-L1-17）。
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hit {
+    pub file: std::path::PathBuf,
+    /// 1から数えた行。
+    pub line: usize,
+    pub needle: String,
+}
+
+/// T-14 の確かめ（第1章 10.4 の「書かないこと」。段1設計 24）：`dir`（記録の場所の `logs/`）の
+/// `app.log` と切り替えた古いファイルを行ごとに読み、目印を含む行を返す。L1 の各シーケンスの終わりに呼ぶ。
+#[cfg(any(test, feature = "test-support"))]
+pub fn find_in_logs(dir: &Path, needles: &[&str]) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return hits;
+    };
+    let mut files: Vec<std::path::PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(FILE_NAME))
+        })
+        .collect();
+    files.sort();
+    for f in files {
+        let Ok(bytes) = std::fs::read(&f) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        for (i, line) in text.lines().enumerate() {
+            for n in needles {
+                if !n.is_empty() && line.contains(n) {
+                    hits.push(Hit {
+                        file: f.clone(),
+                        line: i + 1,
+                        needle: (*n).to_string(),
+                    });
+                }
+            }
+        }
+    }
+    hits
+}
