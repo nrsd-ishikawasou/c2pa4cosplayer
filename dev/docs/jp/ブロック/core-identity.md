@@ -109,6 +109,7 @@ classDiagram
     +active_for(root_fp, shoot, date) [Document]  %% 撮影の名前は NFC・前後の空白を除き大文字小文字を区別しない完全一致、期限は暦の日で両端を含む（第2章 5.3）
     +is_revoked(grant_id) bool
     +by_hash(sha256) Option~Document~  %% マニフェストの承認書のハッシュから引く（G-13 の印）
+    +bytes_of(id) Option~Bytes~  %% 書類のファイルのバイト（書き出しが要旨のハッシュと素材に使う。第2章 5.1）
   }
   class Document {
     +GrantKind kind

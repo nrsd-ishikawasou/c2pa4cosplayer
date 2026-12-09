@@ -62,6 +62,9 @@ pub struct Original {
     pub height: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdq: Option<String>,
+    /// PDQ の画質の点 0〜100（第3章 6。照合は50未満を使わない。段1設計 決め31）。古い行には無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdq_quality: Option<u8>,
     pub path: String,
     #[serde(default)]
     pub versions: Vec<OriginalVersion>,
@@ -85,11 +88,15 @@ pub struct Output {
     pub width: u32,
     pub height: u32,
     pub pdq: String,
-    /// ISCC-CODE（3つを組んだもの）。
-    pub iscc: String,
+    /// PDQ の画質の点 0〜100（段1設計 決め31）。古い行には無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdq_quality: Option<u8>,
+    /// ISCC-CODE（3つを組んだもの）。部品の誤りの時は無し（台帳 IMG-002。段1設計 決め32）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iscc: Option<String>,
     /// Content-Code（第6章 4.1 の照合はこれで比べる）。
-    #[serde(default)]
-    pub iscc_content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iscc_content: Option<String>,
     pub file_name: String,
     pub original_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -238,11 +245,26 @@ pub struct Published {
     pub posted_on: Option<String>,
 }
 
+/// 承認書の要旨（第2章 5.1「主たる権利者のハンドルネームと告知コード、範囲、期限、承認書のハッシュ」。段1設計 決め23）。
+/// ハッシュは書類のファイルの SHA-256（core-identity の `Grants::by_hash` と同じ）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrantSummary {
+    pub handle: String,
+    pub notice_code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<core_identity::grants::Scope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term: Option<core_identity::grants::Term>,
+    pub sha256: String,
+}
+
 /// マニフェストの `jp.nrsd.rights`（第3章 3.1）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NrsdRights {
     pub work_id: String,
-    pub iscc: String,
+    /// 部品の誤りの時は無し（段1設計 決め32）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iscc: Option<String>,
     pub original_sha256: String,
     pub original_px: (u32, u32),
     pub scope_id: String,
@@ -251,8 +273,14 @@ pub struct NrsdRights {
     pub enclosure_sha256: Option<Vec<(String, String)>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub co_rights_holder: Option<String>,
+    /// 共同の権利の書面のハッシュ（第2章 5.1。段1設計 決め23）。書面が無ければ共同の権利者も記名しない。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub co_rights_document_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<String>,
+    /// 承認を受けた者の出力の承認書の要旨（第2章 5.1。段1設計 決め23）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant: Option<GrantSummary>,
     pub ref_version: u32,
     #[serde(default)]
     pub text_file_hashes: Vec<(String, String)>,

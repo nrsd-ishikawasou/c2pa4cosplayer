@@ -10,6 +10,7 @@ use core_common::error::Event;
 use core_store::chain::{Chain, ClockSource};
 use core_store::paths::Paths;
 use core_store::space::free_space;
+use core_store::work_index::WorkIndex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -234,7 +235,7 @@ impl<'a> Scheduler<'a> {
                 let _ = std::fs::remove_dir_all(&x);
             }
             let paths = Paths::new(&data, &root.join("cache"), &root.join("log"));
-            let chain = Chain::with_clock(
+            let chain = std::sync::Arc::new(Chain::with_clock(
                 paths.clone(),
                 self.env.identity.signer(),
                 self.env.schema.clone(),
@@ -244,8 +245,10 @@ impl<'a> Scheduler<'a> {
                     self.env.schema.clone(),
                     Box::new(core_common::clock::OsMonotonic),
                 )),
-            );
-            let report = core_store::startup::verify_all_on_startup(&paths, &chain)?;
+            ));
+            // 索引も使い捨ての写しの物（アプリの索引の記憶に触れない。core-store の段1設計 決め45）
+            let index = WorkIndex::open(chain.clone());
+            let report = core_store::startup::verify_all_on_startup(&paths, &chain, &index)?;
             let report = report.chains;
             if !report.quarantined.is_empty() || !report.head_mismatch.is_empty() {
                 return Err(bak(11));

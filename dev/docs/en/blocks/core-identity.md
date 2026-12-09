@@ -109,6 +109,7 @@ classDiagram
     +active_for(root_fp, shoot, date) [Document]  %% the shoot name is an exact, case-insensitive match after NFC and trimming; the term is in calendar days, both ends inclusive (Chapter 2, 5.3)
     +is_revoked(grant_id) bool
     +by_hash(sha256) Option~Document~  %% looked up from the authorization hash in the manifest (the mark in G-13)
+    +bytes_of(id) Option~Bytes~  %% the bytes of the document file (export uses them for the summary hash and the ingredient; Chapter 2, 5.1)
   }
   class Document {
     +GrantKind kind

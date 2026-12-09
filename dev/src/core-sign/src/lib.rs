@@ -63,9 +63,6 @@ pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
     t.format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default()
 }
-pub(crate) fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
 pub(crate) fn sha256_hex(b: &[u8]) -> String {
     core_common::hash::hex(&core_common::hash::sha256(b))
 }

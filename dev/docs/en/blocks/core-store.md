@@ -151,12 +151,15 @@ classDiagram
     +sweep_assets(unreferenced: [Hash]) [Removed]  %% only at backup consolidation (Chapter 1, 8.4). core-backup collects the candidates from core-work
   }
   class WorkIndex {
-    +add(entry)  %% called by core-sign after appending work data
-    +lookup(work_id) Location
+    +open(chain) WorkIndex  %% on first use, reads the copy into memory and folds in the streams whose size changed from the chain
+    +add(entry)  %% called by core-sign after appending work data; changes only memory
+    +lookup(work_id) Location  %% the row is the chain row's seq
     +lookup_by_hash(sha256) [WorkId]
     +lookup_by_text_hash(sha256) [WorkId]  %% from the wording files used (listing corrected versions; Chapter 5, 2.4)
-    +verify(chain) IndexReport  %% checked against the chains on a full verification (Overall Implementation Design 4.1)
-    +rebuild()
+    +flush()  %% reads the added streams again from the chain and writes the copy (app-client, at the end of an export batch)
+    +invalidate()  %% drops memory (app-client, after a restore and after receiving rows by sync)
+    +verify() IndexReport  %% checked against the chains on a full verification (Overall Implementation Design 4.1); does not hold the lock while reading the chains
+    +rebuild() u64
   }
   class SessionLock {
     +acquire(dir) Lock  %% released by the OS on drop (Chapter 1, 10.2; no is_stale)
@@ -168,7 +171,7 @@ classDiagram
   }
   class Startup {
     <<module>>
-    +verify_all_on_startup() StartupReport  %% from the heads. Puts the date/time in state/last-verify, at most once a day. On a full run also WorkIndex::verify (Chapter 8, 4; 2026-10-11)
+    +verify_all_on_startup(paths, chain, index) StartupReport  %% index is the caller's index (the backup check passes the temporary copy's). From the heads. Puts the date/time in state/last-verify, at most once a day. On a full run also WorkIndex::verify (Chapter 8, 4; 2026-10-11)
   }
   Chain --> Row
   Chain --> Head
@@ -183,8 +186,7 @@ classDiagram
   Schema --> RecordRead
   Settings --> SettingEntry
   Settings ..> Schema
-  WorkIndex ..> Chain
-  WorkIndex ..> Schema
+  WorkIndex --> Chain
   Startup ..> Chain
   Startup ..> WorkIndex
   Retention ..> Paths
@@ -205,10 +207,10 @@ classDiagram
 |B-028|`Retention::sweep` (at start; the cleanup of leftover temporary files is also in it), `sweep_assets(unreferenced)` (at backup consolidation; core-backup passes the candidates from core-work's `assets_gc_candidates`)|app-client, backup|Chapter 1, 8.4; Chapter 8, 6.1|
 |B-033|`Jcs`, `Jws` (the form of record signatures; the `signatures` of authorizations and the WACZ signature have the same form; certificate helpers `x5c_der`, `spki_der_of`, `cert_signed_by`)|identity, case, sign, rights, sync, app-client|Chapter 1, 8.3|
 |B-034|`Minisign` (the form of the update signature; verification in app-client, signing in app-operator)|app-client, app-operator|Chapter 9, 4.1 and 4.3; DD-9-4|
-|B-029|`WorkIndex`|case, sign, app-client (`lookup_by_text_hash` is used when listing corrected versions; it has no caller now, to be checked in the app-client and core-case audits)|Chapter 8, 2.1; Chapter 5, 2.4|
+|B-029|`WorkIndex` (`open(chain)`; app-client calls `flush` and `invalidate`)|case, sign, app-client (`lookup_by_text_hash` is used when listing corrected versions; it has no caller now, to be checked in the app-client and core-case audits)|Chapter 8, 2.1; Chapter 5, 2.4|
 |B-030|`SessionLock`|work|Chapter 1, 10.2|
 |B-031|`Space::free_space`, `Space::low` (the free-space threshold and its check of Chapter 8, 6.1 are here; app-client gives the notice)|backup, app-client|Chapter 8, 6.1|
-|B-032|`Startup::verify_all_on_startup` (returns `StartupReport { chains: ChainReport, index: Option<IndexReport> }`; the index check only on a full run)|app-client|Chapter 8, 4|
+|B-032|`Startup::verify_all_on_startup(paths, chain, index)` (returns `StartupReport { chains: ChainReport, index: Option<IndexReport> }`; the index check only on a full run)|app-client, backup (the backup check)|Chapter 8, 4|
 - Whose root and notice code the ones returned by `verify_embedded` are taken to be is decided by the user (core-identity B-085 and B-089).
 
 ## Algorithms (behind traits)
@@ -226,7 +228,7 @@ classDiagram
 |Quarantine `<stream>/quarantine/`|The original row as is|—|Chapter 1, 8.3|
 |Conflict `<stream>/conflict/`|A row with the same `device` and `seq` but different content, as received during reconciliation|—|Chapter 1, 8.3 “keep both and show the difference”|
 |`settings.json` (`nrsd.settings/1`)|JSON|`category.item` of the table in Chapter 10, 10 → `{value, updated_at, device}`. Per-device items have the `device.` prefix|Chapter 10, 10|
-|`works/index.json` (`nrsd.work_index/1`)|JSON|`by_work_id{identification number → file, line}`, `by_sha256{hash → [identification number]}`, `by_text_sha256{hash of the wording file → [identification number]}`|Chapter 8, 2.1|
+|`works/index.json` (`nrsd.work_index/1`)|JSON|`by_work_id{identification number → file, line (seq)}`, `by_sha256{hash → [identification number]}`, `by_text_sha256{hash of the wording file → [identification number]}`, `streams{stream → size of the .jsonl when it was folded in}`|Chapter 8, 2.1|
 |`state/running`, `state/seq`, `state/last-verify.json` (`nrsd.last_verify/1`)|Mark, integer, JSON (the date/time of the full verification and the verified row per stream)|`seq` is written by core-common's `Clock::monotonic_seq` (app-client passes the location via `Clock::open(state_dir, ..)`; one clock per App)|Chapter 8, 2.1|
 |`state/last-version`|String|The last app version that completed migration (the `<original version>` in the copy's name)|Chapter 9, 4.4|
 |`migration-backup/<original version>/`|Copies of the original files of one migration run (at their relative paths from data) and the completion marker `done`|A copy without the marker is an interrupted migration (restored at the next start)|Chapter 9, 4.4|

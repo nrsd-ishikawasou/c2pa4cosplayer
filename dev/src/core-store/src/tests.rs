@@ -550,11 +550,16 @@ pub mod startup {
     #[test]
     fn startup_verification_is_incremental() {
         let root = tempdir();
-        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let c = Arc::new(chain_for(
+            &root,
+            Arc::new(TestSigner::new(1)),
+            test_schema(),
+        ));
+        let idx = crate::work_index::WorkIndex::open(c.clone());
         c.append("works/2026/B1", body(1)).unwrap();
         c.append("works/2026/B1", body(2)).unwrap();
         c.append("identity/history/A", body(3)).unwrap();
-        let rep = verify_all_on_startup(c.paths(), &c).unwrap();
+        let rep = verify_all_on_startup(c.paths(), &c, &idx).unwrap();
         assert_eq!(
             (rep.chains.streams_checked, rep.chains.rows_checked),
             (2, 3)
@@ -573,7 +578,7 @@ pub mod startup {
             .unwrap();
         // 2回目：全件は1日1回なので、変わっていない stream は確かめない
         c.append("works/2026/B1", body(4)).unwrap();
-        let rep = verify_all_on_startup(c.paths(), &c).unwrap();
+        let rep = verify_all_on_startup(c.paths(), &c, &idx).unwrap();
         assert_eq!(rep.chains.rows_checked, 1);
         assert!(rep.index.is_none());
     }
@@ -756,7 +761,7 @@ pub mod schema {
         std::fs::create_dir_all(index.parent().unwrap()).unwrap();
         std::fs::write(
             &index,
-            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{}}"#,
+            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{},"streams":{}}"#,
         )
         .unwrap();
         s.register_migration(
@@ -1436,71 +1441,85 @@ pub mod work_index {
     use crate::work_index::{IndexEntry, Location, WorkIndex};
     use core_common::ids::WorkId;
 
+    const B1: &str = "works/2026/B1";
+
     fn work_body(id: &WorkId, orig: &str, out: &str, text: &str) -> Value {
         json!({"schema": TEST_SCHEMA, "n": 1, "id": id.display_compact(), "original": {"sha256": orig}, "output": {"sha256": out}, "rights": {"text_file_hashes": [["common.ja.md", text]]}})
+    }
+
+    fn h(n: u8) -> String {
+        [n; 32].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn read_json(p: &Path) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+    }
+
+    /// 連鎖と、その連鎖で開いた索引。
+    fn opened(root: &Path) -> (Arc<Chain>, WorkIndex) {
+        let c = Arc::new(chain_for(
+            root,
+            Arc::new(TestSigner::new(1)),
+            test_schema(),
+        ));
+        let idx = WorkIndex::open(c.clone());
+        (c, idx)
+    }
+
+    /// 書き出しと同じ順（連鎖に足してから `add`。行の番号は `seq`）。出力のハッシュは `h(100 + n)`。
+    fn append_and_add(c: &Chain, idx: &WorkIndex, stream: &str, id: WorkId, n: u8) -> u64 {
+        let row = c
+            .append(stream, work_body(&id, &h(n), &h(100 + n), &h(99)))
+            .unwrap();
+        idx.add(IndexEntry {
+            work_id: id,
+            location: Location {
+                file: stream.into(),
+                line: row.seq,
+            },
+            original_sha256: h(n),
+            output_sha256: h(100 + n),
+            text_sha256: vec![h(99)],
+        })
+        .unwrap();
+        row.seq
     }
 
     #[test]
     fn add_lookup_and_rebuild_agree() {
         let root = tempdir();
-        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
-        let idx = WorkIndex::open(c.paths().clone(), c.schema_arc());
+        let (c, idx) = opened(&root);
         let ids: Vec<WorkId> = (0..3).map(|_| WorkId::random()).collect();
-        let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
         for (i, id) in ids.iter().enumerate() {
-            c.append(
-                "works/2026/B1",
-                work_body(id, &h(i as u8), &h(10 + i as u8), &h(99)),
-            )
-            .unwrap();
-            idx.add(IndexEntry {
-                work_id: *id,
-                location: Location {
-                    file: "works/2026/B1".into(),
-                    line: i as u64 + 1,
-                },
-                original_sha256: h(i as u8),
-                output_sha256: h(10 + i as u8),
-                text_sha256: vec![h(99)],
-            })
-            .unwrap();
+            append_and_add(&c, &idx, B1, *id, i as u8);
         }
+        // 最初の `add` の読み込みが畳み込んだ1行目だけが写しにある。後の `add` は写しを書かない（決め44）
         let file = c.paths().data_dir().join("works/index.json");
-        let before: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(read_json(&file)["by_work_id"].as_object().unwrap().len(), 1);
+        idx.flush().unwrap();
+        let before = read_json(&file);
         Schema::new()
             .validate(crate::work_index::SCHEMA, &before)
             .unwrap();
+        let len = std::fs::metadata(c.paths().data_dir().join(format!("{B1}.jsonl")))
+            .unwrap()
+            .len();
+        assert_eq!(before["streams"][B1], json!(len));
         assert_eq!(idx.lookup(ids[1]).unwrap().unwrap().line, 2);
-        assert_eq!(idx.lookup_by_hash(&h(11)).unwrap(), vec![ids[1]]);
+        assert_eq!(idx.lookup_by_hash(&h(101)).unwrap(), vec![ids[1]]);
         assert_eq!(idx.lookup_by_text_hash(&h(99)).unwrap().len(), 3);
-        assert_eq!(idx.rebuild(&c).unwrap(), 3);
-        let after: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert_eq!(before, after);
+        assert_eq!(idx.rebuild().unwrap(), 3);
+        assert_eq!(before, read_json(&file));
     }
 
     /// 第8章 4（2026-10-11）：索引と連鎖が一致していれば作り直さない。
     #[test]
     fn index_verify_agrees_when_consistent() {
         let root = tempdir();
-        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
-        let idx = WorkIndex::open(c.paths().clone(), c.schema_arc());
-        let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
-        let a = WorkId::random();
-        c.append("works/2026/B1", work_body(&a, &h(1), &h(11), &h(99)))
-            .unwrap();
-        idx.add(IndexEntry {
-            work_id: a,
-            location: Location {
-                file: "works/2026/B1".into(),
-                line: 1,
-            },
-            original_sha256: h(1),
-            output_sha256: h(11),
-            text_sha256: vec![h(99)],
-        })
-        .unwrap();
+        let (c, idx) = opened(&root);
+        append_and_add(&c, &idx, B1, WorkId::random(), 1);
         // 照合：索引と連鎖が一致していれば作り直さない
-        let rep = idx.verify(&c).unwrap();
+        let rep = idx.verify().unwrap();
         assert_eq!(
             (rep.checked, rep.missing.len(), rep.stale.len(), rep.rebuilt),
             (1, 0, 0, false)
@@ -1511,20 +1530,15 @@ pub mod work_index {
     #[test]
     fn index_mismatch_triggers_rebuild() {
         let root = tempdir();
-        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
-        let idx = WorkIndex::open(c.paths().clone(), c.schema_arc());
-        let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
+        let (c, idx) = opened(&root);
         let a = WorkId::random();
         let b = WorkId::random();
-        c.append("works/2026/B1", work_body(&a, &h(1), &h(11), &h(99)))
-            .unwrap();
-        c.append("works/2026/B1", work_body(&b, &h(2), &h(12), &h(99)))
-            .unwrap();
-        // 索引には a だけ、しかも行の番号が違う（stale: b、missing: a）
+        c.append(B1, work_body(&a, &h(1), &h(11), &h(99))).unwrap();
+        // 索引には a だけ、しかも行の番号が違う（stale: b、missing: a）。b は `add` を通らずに足された行
         idx.add(IndexEntry {
             work_id: a,
             location: Location {
-                file: "works/2026/B1".into(),
+                file: B1.into(),
                 line: 2,
             },
             original_sha256: h(1),
@@ -1532,7 +1546,8 @@ pub mod work_index {
             text_sha256: vec![],
         })
         .unwrap();
-        let rep = idx.verify(&c).unwrap();
+        c.append(B1, work_body(&b, &h(2), &h(12), &h(99))).unwrap();
+        let rep = idx.verify().unwrap();
         assert_eq!(rep.checked, 1);
         assert_eq!(rep.missing.len(), 1);
         assert_eq!(rep.stale, vec![b.display_compact()]);
@@ -1540,8 +1555,189 @@ pub mod work_index {
         assert_eq!(idx.lookup(a).unwrap().unwrap().line, 1);
         assert_eq!(idx.lookup(b).unwrap().unwrap().line, 2);
         // 起動の全件の検証からも同じ結果が返る
-        let srep = crate::startup::verify_all_on_startup(c.paths(), &c).unwrap();
+        let srep = crate::startup::verify_all_on_startup(c.paths(), &c, &idx).unwrap();
         assert!(!srep.index.unwrap().rebuilt);
+    }
+
+    /// 段1設計 決め43（WI5）：索引の行の番号は連鎖の行の `seq`。途中の行を隔離して作り直しても、3行目は `seq` の3を指す
+    /// （stream の中の位置の2でない。`add` は `seq` を入れるので、位置で作ると照合が合わない）。
+    #[test]
+    fn index_line_is_the_row_seq_after_quarantine() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let ids: Vec<WorkId> = (0..3).map(|_| WorkId::random()).collect();
+        for (i, id) in ids.iter().enumerate() {
+            let n = i as u8;
+            c.append(B1, work_body(id, &h(n), &h(10 + n), &h(99)))
+                .unwrap();
+        }
+        c.quarantine(B1, 2).unwrap();
+        idx.rebuild().unwrap();
+        assert!(idx.lookup(ids[1]).unwrap().is_none());
+        assert_eq!(idx.lookup(ids[2]).unwrap().unwrap().line, 3);
+    }
+
+    /// core-sign の段1設計 決め40（CS19）：索引が2万件（第10章 3.4 の「作品1万件」の倍）の時の `add` 1回の時間。
+    /// `add` は書き出しの写真ごとに1回、鎖で1つずつ流れる。判定の基準は段1設計 決め40（読み込みの後の1回が100ミリ秒以下）。
+    #[test]
+    fn add_time_with_twenty_thousand_entries() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let hash = |i: u64, k: u8| format!("{i:062x}{k:02x}");
+        let texts: Vec<String> = (0..3u64).map(|t| hash(t, 0xee)).collect();
+        let n = 20_000u64;
+        let ids: Vec<String> = (1..=n)
+            .map(|i| WorkId::from_bits(i).display_compact())
+            .collect();
+        let mut by_work_id = serde_json::Map::new();
+        let mut by_sha256 = serde_json::Map::new();
+        for (i, id) in ids.iter().enumerate() {
+            let i = i as u64;
+            by_work_id.insert(
+                id.clone(),
+                json!({"file": format!("works/2026/B{}", i / 500), "line": i % 500 + 1}),
+            );
+            by_sha256.insert(hash(i, 0), json!([id]));
+            by_sha256.insert(hash(i, 1), json!([id]));
+        }
+        let by_text: serde_json::Map<String, Value> =
+            texts.iter().map(|t| (t.clone(), json!(ids))).collect();
+        let file = c.paths().data_dir().join("works").join("index.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        // 2万件の写し。行が指す stream のファイルは無く `streams` にも無いので、畳み込みは触らない（決め36）
+        let value = json!({"schema": crate::work_index::SCHEMA, "by_work_id": by_work_id, "by_sha256": by_sha256, "by_text_sha256": by_text, "streams": {}});
+        c.schema()
+            .write_record(&file, crate::work_index::SCHEMA, &value)
+            .unwrap();
+        // 読み込み（写しを読む。プロセスで1回）
+        let started = std::time::Instant::now();
+        assert!(idx.lookup(WorkId::from_bits(1)).unwrap().is_some());
+        let load = started.elapsed();
+        // 読み込みの後に本物の連鎖へ3行を足し、書き出しと同じく1行ずつ `add` を測る
+        let stream = "works/2026/B40";
+        let mut took = Vec::new();
+        for k in 0..3u64 {
+            let id = WorkId::from_bits(n + 1 + k);
+            let texts_json: Vec<Value> = texts.iter().map(|t| json!(["t.md", t])).collect();
+            let body = json!({"schema": TEST_SCHEMA, "n": 1, "id": id.display_compact(), "original": {"sha256": hash(n + k, 0)}, "output": {"sha256": hash(n + k, 1)}, "rights": {"text_file_hashes": texts_json}});
+            let seq = c.append(stream, body).unwrap().seq;
+            let started = std::time::Instant::now();
+            idx.add(IndexEntry {
+                work_id: id,
+                location: Location {
+                    file: stream.into(),
+                    line: seq,
+                },
+                original_sha256: hash(n + k, 0),
+                output_sha256: hash(n + k, 1),
+                text_sha256: texts.clone(),
+            })
+            .unwrap();
+            took.push(started.elapsed());
+        }
+        took.sort();
+        // 写しを書く（一括の終わりに1回）
+        let started = std::time::Instant::now();
+        idx.flush().unwrap();
+        let flushed = started.elapsed();
+        eprintln!("WorkIndex with {n} entries: load {load:?}, add {took:?}, flush {flushed:?}");
+        assert!(
+            took[1] <= std::time::Duration::from_millis(100),
+            "add の中央 {:?}",
+            took[1]
+        );
+        assert_eq!(
+            idx.lookup(WorkId::from_bits(n + 1)).unwrap().unwrap().line,
+            1
+        );
+        assert_eq!(read_json(&file)["by_work_id"].as_object().unwrap().len(), 20_003);
+    }
+
+    /// 決め44：`flush` の前に止まっても、次に開いた時に大きさの変わった stream を連鎖から畳み込む。
+    #[test]
+    fn unflushed_adds_are_folded_on_next_open() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::random();
+        let b = WorkId::random();
+        append_and_add(&c, &idx, B1, a, 1);
+        idx.flush().unwrap();
+        append_and_add(&c, &idx, B1, b, 2);
+        drop(idx);
+        let again = WorkIndex::open(c.clone());
+        assert_eq!(again.lookup(a).unwrap().unwrap().line, 1);
+        assert_eq!(again.lookup(b).unwrap().unwrap().line, 2);
+    }
+
+    /// 決め36：大きさの記録が今と同じ stream は読み直さない（写しのまま）。行が足されて大きくなれば読み直す。
+    #[test]
+    fn flushed_streams_are_not_reread_until_they_grow() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::random();
+        append_and_add(&c, &idx, B1, a, 1);
+        idx.flush().unwrap();
+        let file = c.paths().data_dir().join("works/index.json");
+        let mut v = read_json(&file);
+        v["by_work_id"][a.display_compact()]["line"] = json!(7);
+        c.schema()
+            .write_record(&file, crate::work_index::SCHEMA, &v)
+            .unwrap();
+        assert_eq!(WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line, 7);
+        c.append(B1, work_body(&WorkId::random(), &h(2), &h(102), &h(99)))
+            .unwrap();
+        assert_eq!(WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line, 1);
+    }
+
+    /// 決め36・43：隔離で stream が縮めば、次に開いた時に読み直す（隔離した行は消え、残りは `seq` のまま）。
+    #[test]
+    fn quarantine_shrinks_and_refolds() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let ids: Vec<WorkId> = (0..3).map(|_| WorkId::random()).collect();
+        for (i, id) in ids.iter().enumerate() {
+            append_and_add(&c, &idx, B1, *id, i as u8);
+        }
+        idx.flush().unwrap();
+        c.quarantine(B1, 2).unwrap();
+        let again = WorkIndex::open(c.clone());
+        assert!(again.lookup(ids[1]).unwrap().is_none());
+        assert!(again.lookup_by_hash(&h(101)).unwrap().is_empty());
+        assert_eq!(again.lookup(ids[2]).unwrap().unwrap().line, 3);
+    }
+
+    /// 決め42：別の書き手（同期の取り込み・復元）が連鎖に足した行は、`invalidate` の後の畳み込みで記憶に入る。
+    #[test]
+    fn invalidate_refolds_rows_added_by_others() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::random();
+        append_and_add(&c, &idx, B1, a, 1);
+        let other = WorkId::random();
+        c.append("works/2026/B2", work_body(&other, &h(3), &h(103), &h(99)))
+            .unwrap();
+        assert!(idx.lookup(other).unwrap().is_none());
+        idx.invalidate();
+        assert_eq!(idx.lookup(other).unwrap().unwrap().file, "works/2026/B2");
+        assert_eq!(idx.lookup(a).unwrap().unwrap().line, 1);
+    }
+
+    /// 決め41：`streams` の無い古い写し（開発の機械に残る物）は読み口が形で退け（`.bad`）、連鎖から畳み込む。
+    #[test]
+    fn snapshot_without_streams_is_refolded() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::random();
+        c.append(B1, work_body(&a, &h(1), &h(101), &h(99))).unwrap();
+        let file = c.paths().data_dir().join("works/index.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(idx.lookup(a).unwrap().unwrap().line, 1);
+        assert!(read_json(&file)["streams"].get(B1).is_some());
     }
 }
 

@@ -472,6 +472,14 @@ impl<'a> Grants<'a> {
             self.store.read_rec(&p, SCHEMA_GRANT)
         })
     }
+    /// 書類のファイルのバイト（`by_hash` が SHA-256 を取るのと同じ物）。書き出しがマニフェストに要旨のハッシュを載せ、
+    /// 承認書を素材として添えるのに使う（第2章 5.1。core-sign の段1設計 決め23）。
+    pub fn bytes_of(&self, id: &str) -> Option<Vec<u8>> {
+        self.doc_paths().into_iter().find_map(|p| {
+            let d = self.store.read_rec::<Document>(&p, SCHEMA_GRANT)?;
+            (d.id == id).then(|| std::fs::read(&p).ok()).flatten()
+        })
+    }
     pub fn is_revoked(&self, grant_id: &str) -> bool {
         revoked_ids(&self.list()).contains(grant_id)
     }

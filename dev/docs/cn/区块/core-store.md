@@ -151,12 +151,15 @@ classDiagram
     +sweep_assets(unreferenced: [Hash]) [Removed]  %% 仅在备份归并时（第1章 8.4）。候选由core-backup从core-work收集
   }
   class WorkIndex {
-    +add(entry)  %% 追加作品数据后由core-sign调用
-    +lookup(work_id) Location
+    +open(chain) WorkIndex  %% 首次使用时把副本读入内存，并从链折叠大小有变化的stream
+    +add(entry)  %% 追加作品数据后由core-sign调用。只改变内存
+    +lookup(work_id) Location  %% 行为链的行的seq
     +lookup_by_hash(sha256) [WorkId]
     +lookup_by_text_hash(sha256) [WorkId]  %% 从所用的文字文件（订正版的列举。第5章 2.4）
-    +verify(chain) IndexReport  %% 全部验证时与链核对（整体实现设计书 4.1）
-    +rebuild()
+    +flush()  %% 从链重读追加过的stream并写入副本（导出批处理结束时由app-client调用）
+    +invalidate()  %% 丢弃内存（恢复后与经同步收到行后由app-client调用）
+    +verify() IndexReport  %% 全部验证时与链核对（整体实现设计书 4.1）。读链期间不持有锁
+    +rebuild() u64
   }
   class SessionLock {
     +acquire(dir) Lock  %% 释放时由操作系统解锁（第1章 10.2。不持有is_stale）
@@ -168,7 +171,7 @@ classDiagram
   }
   class Startup {
     <<module>>
-    +verify_all_on_startup() StartupReport  %% 从末端开始。把日期时间放在state/last-verify，每天至多1次。全部验证时也运行 WorkIndex::verify（第8章 4。2026-10-11）
+    +verify_all_on_startup(paths, chain, index) StartupReport  %% index为调用方的索引（备份的确认传入临时副本的索引）。从末端开始。把日期时间放在state/last-verify，每天至多1次。全部验证时也运行 WorkIndex::verify（第8章 4。2026-10-11）
   }
   Chain --> Row
   Chain --> Head
@@ -183,8 +186,7 @@ classDiagram
   Schema --> RecordRead
   Settings --> SettingEntry
   Settings ..> Schema
-  WorkIndex ..> Chain
-  WorkIndex ..> Schema
+  WorkIndex --> Chain
   Startup ..> Chain
   Startup ..> WorkIndex
   Retention ..> Paths
@@ -205,10 +207,10 @@ classDiagram
 |B-028|`Retention::sweep`（启动时。残留的临时文件的清理也在其中）、`sweep_assets(unreferenced)`（备份归并时。候选由core-backup从core-work的`assets_gc_candidates`传入）|app-client・backup|第1章 8.4、第8章 6.1|
 |B-033|`Jcs`、`Jws`（记录电子签名的形式。授权书的`signatures`・WACZ的签名也是同一形式。证书的辅助`x5c_der`・`spki_der_of`・`cert_signed_by`）|identity・case・sign・rights・sync、app-client|第1章 8.3|
 |B-034|`Minisign`（更新电子签名的形式。验证在app-client，签名在app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
-|B-029|`WorkIndex`|case・sign、app-client（`lookup_by_text_hash`在列举订正版时使用。现在没有调用方，在app-client・core-case的审计中确认）|第8章 2.1、第5章 2.4|
+|B-029|`WorkIndex`（`open(chain)`。调用`flush`・`invalidate`的是app-client）|case・sign、app-client（`lookup_by_text_hash`在列举订正版时使用。现在没有调用方，在app-client・core-case的审计中确认）|第8章 2.1、第5章 2.4|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`、`Space::low`（第8章 6.1的空闲阈值与判定在此。通知由app-client）|backup、app-client|第8章 6.1|
-|B-032|`Startup::verify_all_on_startup`（返回`StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引的核对只在全部验证时）|app-client|第8章 4|
+|B-032|`Startup::verify_all_on_startup(paths, chain, index)`（返回`StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引的核对只在全部验证时）|app-client、backup（备份的确认）|第8章 4|
 - `verify_embedded`返回的根证书与声明码视为谁的，由使用方判断（core-identity B-085・B-089）。
 
 ## 算法（trait之后）
@@ -226,7 +228,7 @@ classDiagram
 |隔离`<stream>/quarantine/`|原行原样|—|第1章 8.3|
 |冲突`<stream>/conflict/`|同步时`device`、`seq`相同而内容不同的行原样|—|第1章 8.3“两者都保留并显示差异”|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10的表的`区分.项目` → `{value, updated_at, device}`。按终端的项目带`device.`前缀|第10章 10|
-|`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{识别编号 → file, line}`、`by_sha256{哈希 → [识别编号]}`、`by_text_sha256{文字文件的哈希 → [识别编号]}`|第8章 2.1|
+|`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{识别编号 → file, line（seq）}`、`by_sha256{哈希 → [识别编号]}`、`by_text_sha256{文字文件的哈希 → [识别编号]}`、`streams{stream → 折叠时点的.jsonl的大小}`|第8章 2.1|
 |`state/running`、`state/seq`、`state/last-verify.json`（`nrsd.last_verify/1`）|标记、整数、JSON（全部验证的日期时间与按stream的已验证行）|`seq`由core-common的`Clock::monotonic_seq`写入（存放处由app-client经`Clock::open(state_dir, ..)`传入。时钟每个App一个）|第8章 2.1|
 |`state/last-version`|字符串|完成迁移的最后的应用版本（副本名称中的`<原版本>`）|第9章 4.4|
 |`migration-backup/<原版本>/`|1次迁移的原文件的副本（保持自data的相对路径）与完成标记`done`|没有标记的是中途崩溃的迁移（下次启动时还原）|第9章 4.4|

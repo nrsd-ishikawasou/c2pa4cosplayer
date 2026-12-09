@@ -6,7 +6,7 @@
 
 use base64::Engine as _;
 use core_common::error::Event;
-use core_sign::timestamps::{Timestamps, TsResponse};
+use core_sign::timestamps::TsResponse;
 use core_store::chain::Row;
 use url::Url;
 
@@ -143,7 +143,11 @@ impl<'a> Status<'a> {
         row.evidence_hashes_sha256 = Some(message.clone());
         if let Some(http) = self.env.http.as_deref() {
             let set = refs.tsa_set(&TsaChoice::Free);
-            if let Ok(resps) = Timestamps::timestamp(http, message.as_bytes(), &set) {
+            if let Ok(resps) = self
+                .env
+                .timestamps
+                .timestamp(http, message.as_bytes(), &set)
+            {
                 row.timestamps = self.timestamped_row(&message, &resps, None).timestamps;
             }
         }

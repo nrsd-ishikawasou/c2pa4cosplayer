@@ -121,9 +121,18 @@ export namespace T {
 					number: string,
 				};
 
+				/**  処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）。`key` は文言の鍵。 */
+				export type ExportNoteView = {
+					session: string,
+					photo: number,
+					preset: string,
+					key: string,
+				};
+
 				export type ExportResult = {
 					exported: ([number, string, string])[],
 					failures: T.app_client.commands.exporting.ExportFailureView[],
+					notes: T.app_client.commands.exporting.ExportNoteView[],
 					pending_timestamps: number,
 					output_dirs: string[],
 					running: boolean,
@@ -1919,6 +1928,8 @@ export namespace T {
 				existing: T.core_sign.inspector.ExistingSignature,
 				/**  （番号、通ったか）。 */
 				validation_codes: ([string, boolean])[],
+				/**  番号ごとの言葉の鍵（第3章 10.2 の表。`status_word_key`。段1設計 決め33）。画面は鍵で言葉を出し番号を添える。 */
+				status_words: { [key in string]: string },
 				state: string | null,
 				signer: T.core_sign.inspector.SignerInfo | null,
 				expected_notice_code: string | null,
@@ -1931,6 +1942,11 @@ export namespace T {
 				has_identity_assertion: boolean,
 				/**  マニフェストの `c2pa.soft-binding` の値（16進）。第2章 4.4 の食い違いの判定。 */
 				soft_binding_value: string | null,
+				/**
+				 *  自分の出した（または取り込んだ）承認書による出力なら、その承認書の番号（`jp.nrsd.rights.grant.sha256` を
+				 *  core-identity の `Grants::by_hash` で引く。第2章 5.1。段1設計 決め23）。G-13 が示す。
+				 */
+				own_grant: string | null,
 			};
 
 			export type SignerInfo = {
@@ -2014,6 +2030,8 @@ export namespace T {
 				width: number,
 				height: number,
 				pdq?: string | null,
+				/**  PDQ の画質の点 0〜100（第3章 6。照合は50未満を使わない。段1設計 決め31）。古い行には無い。 */
+				pdq_quality?: number | null,
 				path: string,
 				versions?: T.core_sign.model.OriginalVersion[],
 				date_time_original?: string | null,
@@ -2025,6 +2043,8 @@ export namespace T {
 				width: number,
 				height: number,
 				pdq?: string | null,
+				/**  PDQ の画質の点 0〜100（第3章 6。照合は50未満を使わない。段1設計 決め31）。古い行には無い。 */
+				pdq_quality?: number | null,
 				path: string,
 				versions: T.core_sign.model.OriginalVersion[],
 				date_time_original?: string | null,
@@ -2038,10 +2058,12 @@ export namespace T {
 				width: number,
 				height: number,
 				pdq: string,
-				/**  ISCC-CODE（3つを組んだもの）。 */
-				iscc: string,
+				/**  PDQ の画質の点 0〜100（段1設計 決め31）。古い行には無い。 */
+				pdq_quality?: number | null,
+				/**  ISCC-CODE（3つを組んだもの）。部品の誤りの時は無し（台帳 IMG-002。段1設計 決め32）。 */
+				iscc?: string | null,
 				/**  Content-Code（第6章 4.1 の照合はこれで比べる）。 */
-				iscc_content?: string,
+				iscc_content?: string | null,
 				file_name: string,
 				original_name: string,
 				name_fix?: T.core_sign.model.NameFixRecord | null,
@@ -2054,10 +2076,12 @@ export namespace T {
 				width: number,
 				height: number,
 				pdq: string,
-				/**  ISCC-CODE（3つを組んだもの）。 */
-				iscc: string,
+				/**  PDQ の画質の点 0〜100（段1設計 決め31）。古い行には無い。 */
+				pdq_quality?: number | null,
+				/**  ISCC-CODE（3つを組んだもの）。部品の誤りの時は無し（台帳 IMG-002。段1設計 決め32）。 */
+				iscc?: string | null,
 				/**  Content-Code（第6章 4.1 の照合はこれで比べる）。 */
-				iscc_content: string,
+				iscc_content?: string | null,
 				file_name: string,
 				original_name: string,
 				name_fix?: T.core_sign.model.NameFixRecord | null,

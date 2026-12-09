@@ -100,7 +100,7 @@ fn env_in(root: &Path, with_identity: bool) -> BackupEnv {
     };
     BackupEnv {
         settings: Arc::new(Settings::open(paths.clone(), device, schema.clone())),
-        work_index: Arc::new(WorkIndex::open(paths.clone(), schema.clone())),
+        work_index: Arc::new(WorkIndex::open(chain.clone())),
         paths,
         chain,
         schema,

@@ -216,6 +216,8 @@ pub struct App {
     pub open_templates: Mutex<HashMap<Uuid, Template>>,
     /// 書き出しの失敗の一覧（`export_result`）。
     pub export_failures: Mutex<Vec<commands::exporting::ExportFailureView>>,
+    /// 書き出しの処理の一覧の知らせ（core-sign の段2設計 B1）。
+    pub export_notes: Mutex<Vec<commands::exporting::ExportNoteView>>,
     pub lookup: Arc<dyn core_sync::lookup::AddressLookup>,
     pub directory: Arc<dyn core_sync::codephrase::PhraseDirectory>,
     pub sync_in_memory: bool,
@@ -266,7 +268,8 @@ impl App {
         ));
         let device = keystore.device_id()?;
         let settings = Arc::new(Settings::open(paths.clone(), device, schema.clone()));
-        let work_index = Arc::new(WorkIndex::open(paths.clone(), schema.clone()));
+        // 索引は連鎖の畳み込み（core-store の段1設計 決め42）
+        let work_index = Arc::new(WorkIndex::open(chain.clone()));
         let http = Arc::new(Http::new(&cfg.app_version)?);
         let dns = if cfg.online {
             Dns::system().ok().map(Arc::new)
@@ -297,13 +300,19 @@ impl App {
             cfg.trusted_root.clone(),
             &cfg.app_version,
         );
-        let timestamps = Arc::new(Timestamps::new(paths.clone()));
+        // 時刻証明の応答で時計のずれを学ぶ（第1章 10.7。core-sign の段1設計 決め25）
+        let timestamps = Arc::new(Timestamps::new(
+            paths.clone(),
+            clock.clone(),
+            schema.clone(),
+        ));
         let works = Arc::new(Works::new(
             chain.clone(),
             work_index.clone(),
             paths.data_dir(),
         ));
-        let export_queue = ExportQueue::new(&paths);
+        // 待ち行列も記録の書き口で（core-sign の段1設計 決め29）
+        let export_queue = ExportQueue::new(&paths, schema.clone());
         let mut fonts = Fonts::new();
         if let Err(e) = fonts.load_bundled(&cfg.assets_dir) {
             tracing::warn!(error_number = %e.number_text(), "bundled fonts");
@@ -360,6 +369,7 @@ impl App {
             open_sessions: Mutex::new(HashMap::new()),
             open_templates: Mutex::new(HashMap::new()),
             export_failures: Mutex::new(Vec::new()),
+            export_notes: Mutex::new(Vec::new()),
             lookup: cfg.lookup,
             directory: cfg.directory,
             sync_in_memory: cfg.sync_in_memory,

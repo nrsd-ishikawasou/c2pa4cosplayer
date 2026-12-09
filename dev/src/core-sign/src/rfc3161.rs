@@ -167,6 +167,8 @@ pub struct TstInfo {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TsInfo {
     pub gen_time: time::OffsetDateTime,
+    /// TSTInfo の accuracy（RFC 3161 2.4.2）。時計のずれの学びに渡す（段1設計 決め25）。
+    pub accuracy: Option<time::Duration>,
     pub serial_hex: String,
     pub policy: String,
     pub hash_alg: String,
@@ -303,9 +305,16 @@ impl Rfc3161 {
         let root = verify_chain(signer_cert, &certs, &roots)?;
         let root_sha256 = crate::sha256_hex(&root.to_der().map_err(|_| tsa(2))?);
         let not_after = x509_time(&signer_cert.tbs_certificate().validity().not_after)?;
+        // RFC 3161 2.4.2：欠けた欄は0。accuracy が無ければ無し（core-common の `TsaTime.accuracy`）
+        let accuracy = tst.accuracy.as_ref().map(|a| {
+            time::Duration::seconds(i64::from(a.seconds.unwrap_or(0)))
+                + time::Duration::milliseconds(i64::from(a.millis.unwrap_or(0)))
+                + time::Duration::microseconds(i64::from(a.micros.unwrap_or(0)))
+        });
         Ok(TsInfo {
             gen_time: gt(&tst.gen_time)?,
-            serial_hex: crate::hex(tst.serial_number.as_bytes()),
+            accuracy,
+            serial_hex: core_common::hash::hex(tst.serial_number.as_bytes()),
             policy: tst.policy.to_string(),
             hash_alg: hash_oid.to_string(),
             tsa_cert: signer_cert.to_der().map_err(|_| tsa(2))?,
@@ -334,8 +343,9 @@ impl Rfc3161 {
     }
 }
 
+/// 正の数の DER の INTEGER の中身（X.690 8.3.2：先頭の 0x00 は次のバイトの上位ビットが立つ時だけ）。
 fn positive(n: &[u8; 8]) -> Vec<u8> {
-    let mut v = n.to_vec();
+    let mut v = strip_leading_zero(n).to_vec();
     if v[0] & 0x80 != 0 {
         v.insert(0, 0);
     }

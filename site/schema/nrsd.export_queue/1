@@ -24,7 +24,10 @@
           "session": {
             "type": "string"
           },
-          "preset": {}
+          "preset": {},
+          "batch_id": {
+            "type": "string"
+          }
         }
       }
     },

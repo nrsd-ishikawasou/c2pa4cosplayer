@@ -40,6 +40,8 @@ pub fn pkcs8_der_to_pem(der: &[u8]) -> String {
 pub struct TsHook<'a> {
     pub http: &'a Http,
     pub tsa_set: Vec<TsaCredential>,
+    /// 時計を持つ時刻証明の口（段1設計 決め25）。
+    pub timestamps: &'a Timestamps,
 }
 
 pub struct NrsdSigner<'a> {
@@ -116,7 +118,7 @@ impl Signer for NrsdSigner<'_> {
     }
     fn send_timestamp_request(&self, message: &[u8]) -> Option<c2pa::Result<Vec<u8>>> {
         let hook = self.ts.as_ref()?;
-        match Timestamps::timestamp(hook.http, message, &hook.tsa_set) {
+        match hook.timestamps.timestamp(hook.http, message, &hook.tsa_set) {
             Ok(resps) => {
                 let first = resps[0].response_der.clone();
                 *self.responses.lock().unwrap() = resps;

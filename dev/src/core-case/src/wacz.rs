@@ -55,6 +55,8 @@ pub struct WaczSigner<'a> {
     pub signing_cert_der: &'a [u8],
     pub http: Option<&'a Http>,
     pub tsa_set: &'a [TsaCredential],
+    /// 時計を持つ時刻証明の口（core-sign の段1設計 決め25）。
+    pub timestamps: &'a Timestamps,
     pub software: String,
 }
 
@@ -83,7 +85,10 @@ impl WaczSigner<'_> {
         let public_key = b64(&core_store::jws::spki_der_of(self.signing_cert_der)?);
         let (time_signature, timestamp_cert) = match self.http {
             Some(http) if !self.tsa_set.is_empty() => {
-                match Timestamps::timestamp(http, signature.as_bytes(), self.tsa_set) {
+                match self
+                    .timestamps
+                    .timestamp(http, signature.as_bytes(), self.tsa_set)
+                {
                     Ok(resps) => {
                         let r = &resps[0];
                         (

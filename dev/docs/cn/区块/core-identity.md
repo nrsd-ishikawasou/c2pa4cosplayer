@@ -109,6 +109,7 @@ classDiagram
     +active_for(root_fp, shoot, date) [Document]  %% 拍摄名称为NFC・去除前后空白后不区分大小写的完全一致，期限按日历日且含两端（第2章 5.3）
     +is_revoked(grant_id) bool
     +by_hash(sha256) Option~Document~  %% 从清单中授权书的哈希查找（G-13的标记）
+    +bytes_of(id) Option~Bytes~  %% 书面文件的字节（导出用于要旨的哈希与素材。第2章 5.1）
   }
   class Document {
     +GrantKind kind

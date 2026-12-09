@@ -12,6 +12,7 @@ use core_common::error::Event;
 use core_net::http::Http;
 use core_store::chain::Head;
 use core_store::paths::Paths;
+use core_store::schema::Schema;
 use der::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -118,6 +119,10 @@ pub struct AttachReport {
 
 pub struct Timestamps {
     paths: Paths,
+    /// 1回の時刻証明の応答の全部を渡してずれを学ぶ（第1章 10.7。段1設計 決め25）。
+    clock: std::sync::Arc<core_common::clock::Clock>,
+    /// `ers.json`・`chain-heads.json` の読み口・書き口（B-024。段1設計 決め29）。
+    schema: std::sync::Arc<Schema>,
 }
 
 /// 更新の猶予（TSA の証明書の期限の1年前。第3章 4）。
@@ -126,12 +131,22 @@ const RENEWAL_LEAD_DAYS: i64 = 365;
 const PARALLEL: usize = 3;
 
 impl Timestamps {
-    pub fn new(paths: Paths) -> Timestamps {
-        Timestamps { paths }
+    pub fn new(
+        paths: Paths,
+        clock: std::sync::Arc<core_common::clock::Clock>,
+        schema: std::sync::Arc<Schema>,
+    ) -> Timestamps {
+        Timestamps {
+            paths,
+            clock,
+            schema,
+        }
     }
 
     /// B-162：`order` の先頭3つに並行して求め、確かめに通った応答を届いた順に返す。1つも無ければ TSA-001。
+    /// 応答が1つでもあれば、その回を時計に記録する（決め25）。
     pub fn timestamp(
+        &self,
         http: &Http,
         message: &[u8],
         tsa_set: &[TsaCredential],
@@ -143,6 +158,7 @@ impl Timestamps {
         if set.is_empty() {
             return Err(tsa(1));
         }
+        let requested_at = now();
         let results: Mutex<Vec<(usize, TsResponse)>> = Mutex::new(Vec::new());
         std::thread::scope(|s| {
             for (i, cred) in set.iter().enumerate() {
@@ -177,26 +193,31 @@ impl Timestamps {
                 });
             }
         });
+        let received_at = now();
         let mut v = results.into_inner().unwrap();
         v.sort_by_key(|(i, _)| *i);
         let v: Vec<TsResponse> = v.into_iter().map(|(_, r)| r).collect();
         if v.is_empty() {
             return Err(tsa(1));
         }
+        self.clock.record_round(&core_common::clock::Round {
+            requested_at,
+            received_at,
+            responses: v
+                .iter()
+                .map(|r| core_common::clock::TsaTime {
+                    tsa: r.tsa_id.clone(),
+                    gen_time: r.info.gen_time,
+                    accuracy: r.info.accuracy,
+                })
+                .collect(),
+        });
         Ok(v)
-    }
-
-    /// B-162：応答の確かめ（照合・証拠一式の検証で使う）。
-    pub fn verify_tsr(
-        response_der: &[u8],
-        message: &[u8],
-        roots_pem: &[String],
-    ) -> Result<TsInfo, Event> {
-        Rfc3161::verify(response_der, message, None, roots_pem)
     }
 
     /// B-163：保留の対象に時刻証明を取り、`on_attached` で記録する（作品データの行の追記は core-sign の `Works`、事件は core-case）。
     pub fn attach_pending_timestamps(
+        &self,
         http: &Http,
         targets: &[PendingTarget],
         tsa_set: &[TsaCredential],
@@ -204,7 +225,7 @@ impl Timestamps {
     ) -> AttachReport {
         let mut report = AttachReport::default();
         for t in targets {
-            match Self::timestamp(http, &t.message, tsa_set) {
+            match self.timestamp(http, &t.message, tsa_set) {
                 Ok(resps) => match on_attached(t, &resps) {
                     Ok(()) => report.attached.push(t.id.clone()),
                     Err(_) => report.failed.push(t.id.clone()),
@@ -246,16 +267,26 @@ impl Timestamps {
         }
     }
 
+    /// 記録の読み口で（B-024。段1設計 決め29）。読めない記録は読み口が `.bad` に退け、台帳の TSA-003 で知らせる。
     pub fn load_ers(&self) -> Result<ErsFile, Event> {
-        match std::fs::read_to_string(self.ers_file()) {
-            Ok(t) => serde_json::from_str(&t).map_err(|_| tsa(3)),
-            Err(_) => Ok(ErsFile::default()),
+        match self.schema.read_record(&self.ers_file(), "nrsd.ers") {
+            Ok(Some(r)) => serde_json::from_value(r.value).map_err(|_| tsa(3)),
+            Ok(None) => Ok(ErsFile::default()),
+            Err(_) => Err(tsa(3)),
         }
     }
 
     fn save_ers(&self, f: &ErsFile) -> Result<(), Event> {
-        let bytes = serde_json::to_vec_pretty(f).expect("ers");
-        core_store::atomic::atomic_write(&self.ers_file(), &bytes).map_err(|_| sto(6))
+        Self::write(&self.schema, &self.ers_file(), SCHEMA_ERS, f)
+    }
+
+    /// 記録の書き口（書く前に形を確かめる。B-024）。
+    fn write(schema: &Schema, path: &Path, id: &str, v: &impl Serialize) -> Result<(), Event> {
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p).map_err(|_| sto(6))?;
+        }
+        let value = serde_json::to_value(v).map_err(|_| sto(6))?;
+        schema.write_record(path, id, &value)
     }
 
     fn next_renewal_of(f: &ErsFile) -> Option<String> {
@@ -284,14 +315,13 @@ impl Timestamps {
         tsa_set: &[TsaCredential],
     ) -> Result<ChainHeads, Event> {
         let heads = self.collect_heads();
-        let bytes = serde_json::to_vec_pretty(&heads).expect("heads");
-        core_store::atomic::atomic_write(&self.heads_file(), &bytes).map_err(|_| sto(6))?;
+        Self::write(&self.schema, &self.heads_file(), SCHEMA_CHAIN_HEADS, &heads)?;
         let leaves = heads.leaves();
         if leaves.is_empty() {
             return Ok(heads);
         }
         let root = Ers::root_of(&leaves);
-        let resp = Self::timestamp(http, &root, tsa_set)?;
+        let resp = self.timestamp(http, &root, tsa_set)?;
         let first = &resp[0];
         let ats = Ers::archive_timestamp(&leaves, 0, &first.info.token_der)?;
         let mut f = self.load_ers()?;
@@ -299,7 +329,7 @@ impl Timestamps {
             ats: vec![AtsRecord {
                 der_b64: base64::engine::general_purpose::STANDARD
                     .encode(ats.to_der().map_err(|_| tsa(3))?),
-                leaves_hex: leaves.iter().map(|l| crate::hex(l)).collect(),
+                leaves_hex: leaves.iter().map(|l| core_common::hash::hex(l)).collect(),
                 tsa_id: first.tsa_id.clone(),
                 gen_time: rfc3339(first.info.gen_time),
                 tsa_not_after: rfc3339(first.info.tsa_cert_not_after),
@@ -336,7 +366,7 @@ impl Timestamps {
                 .map_err(|_| tsa(3))?;
             let prev = ArchiveTimeStamp::from_der(&prev_der).map_err(|_| tsa(3))?;
             let message = Ers::renewal_message(&prev)?;
-            let resp = Self::timestamp(http, &message, tsa_set)?;
+            let resp = self.timestamp(http, &message, tsa_set)?;
             let first = &resp[0];
             let ats = Ers::renewal(&prev, &first.info.token_der)?;
             chain.ats.push(AtsRecord {
@@ -357,7 +387,7 @@ impl Timestamps {
     /// B-165：その葉（連鎖の先端のハッシュ）を含む連なりの EvidenceRecord（DER）。無ければ `None`。
     pub fn ers_for(&self, leaf: &[u8]) -> Result<Option<Vec<u8>>, Event> {
         let f = self.load_ers()?;
-        let leaf_hex = crate::hex(leaf);
+        let leaf_hex = core_common::hash::hex(leaf);
         for chain in &f.chains {
             let Some(first) = chain.ats.first() else {
                 continue;

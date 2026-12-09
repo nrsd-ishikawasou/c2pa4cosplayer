@@ -68,7 +68,9 @@ fn s07ab_pending_timestamps_attach_and_chain_head_ers() {
     BackgroundJobs::pending_timestamps(&f.app.arc()).unwrap();
     let evs = f.sink.take();
     let _ = std::fs::remove_file(f.app.paths.state_dir().join("last-verify.json"));
-    let rep = core_store::startup::verify_all_on_startup(&f.app.paths, &f.app.chain).unwrap();
+    let rep =
+        core_store::startup::verify_all_on_startup(&f.app.paths, &f.app.chain, &f.app.work_index)
+            .unwrap();
     let states: Vec<(String, String)> =
         works::list_works(&f.app, &core_sign::works::Query::default())
             .iter()

@@ -40,8 +40,10 @@ describe('message files', () => {
   });
   it('keys are lower-case letters, digits, dots, underscores and hyphens (第10章 5)', () => {
     for (const k of Object.keys(MESSAGES.ja))
+      // 外の識別子をそのままの綴りで鍵に持つ物は例外（C2PA の検証の状態の番号 `core.sign.status.<番号>` は
+      // 第3章 10.2 の表の番号。core-sign の段2設計 項11）
       expect(k).toMatch(
-        /^[a-z0-9_.-]+$|^err\.[A-Z]{3}-\d{3}\.(what|safe|next)$|^settings\.[a-z_.]+\.[A-Za-z0-9_]+$|^existing\.[A-Za-z]+$|^g11\.issue\.[A-Za-z]+$|^layout_issue\.[A-Za-z]+$|^country\.[A-Z]{2}$|^timestamp_state\.[a-z_]+$|^scope\.[A-Z]\d\.[a-z]+$/,
+        /^[a-z0-9_.-]+$|^err\.[A-Z]{3}-\d{3}\.(what|safe|next)$|^settings\.[a-z_.]+\.[A-Za-z0-9_]+$|^existing\.[A-Za-z]+$|^g11\.issue\.[A-Za-z]+$|^layout_issue\.[A-Za-z]+$|^country\.[A-Z]{2}$|^timestamp_state\.[a-z_]+$|^scope\.[A-Z]\d\.[a-z]+$|^core\.sign\.status\.[A-Za-z.]+$/,
       );
   });
   it('has what/safe/next for every number in dev/errors.yaml', () => {

@@ -266,14 +266,16 @@ fn signer_for<'a>(id: &Ident, role: Option<&str>, ts: Option<TsHook<'a>>) -> Nrs
 fn nrsd_rights(id: WorkId) -> NrsdRights {
     NrsdRights {
         work_id: id.display(),
-        iscc: "ISCC:TEST".into(),
+        iscc: Some("ISCC:TEST".into()),
         original_sha256: "0".repeat(64),
         original_px: (640, 480),
         scope_id: "P1".into(),
         scope_version: 1,
         enclosure_sha256: None,
         co_rights_holder: None,
+        co_rights_document_sha256: None,
         grantor: None,
+        grant: None,
         ref_version: 1,
         text_file_hashes: vec![],
         shoot: Some("秋の撮影".into()),
@@ -306,6 +308,7 @@ fn manifest_input<'a>(
         date_time_original: None,
         thumbnail_jpeg: Vec::new(),
         redactions: Vec::new(),
+        grant_doc: None,
         tsa_roots_pem: Vec::new(),
     }
 }
@@ -321,7 +324,7 @@ fn sign_and_read_manifest_roundtrip() {
     let id = identity_in(&root, "あや", Role::Cosplayer);
     let photo = write_jpeg(&root, "orig.jpg", 640, 480);
     let wid = WorkId::from_bits(0x1604F408204C92C5);
-    let input = manifest_input(
+    let mut input = manifest_input(
         &photo,
         wid,
         vec![
@@ -332,6 +335,9 @@ fn sign_and_read_manifest_roundtrip() {
             ActionSpec::Transcoded,
         ],
     );
+    // 決め23：承認書を素材として添える（関係 inputTo、本文は data）
+    let grant_json = br#"{"schema":"nrsd.grant/1","id":"g1"}"#.to_vec();
+    input.grant_doc = Some(("g1.json".into(), grant_json.clone()));
     let mut b = ManifestBuilder::build(&input).unwrap();
     let signer = signer_for(&id, Some("jp.nrsd.subject"), None);
     let source = std::fs::read(&photo).unwrap();
@@ -345,6 +351,16 @@ fn sign_and_read_manifest_roundtrip() {
         .unwrap();
     assert_ne!(reader.validation_state(), c2pa::ValidationState::Invalid);
     let m = reader.active_manifest().unwrap();
+    let g = m
+        .ingredients()
+        .iter()
+        .find(|i| i.title() == Some("g1.json"))
+        .expect("承認書の素材");
+    assert_eq!(g.relationship(), &c2pa::Relationship::InputTo);
+    let r = g.data_ref().expect("本文");
+    let mut got = std::io::Cursor::new(Vec::new());
+    reader.resource_to_stream(&r.identifier, &mut got).unwrap();
+    assert_eq!(got.into_inner(), grant_json);
     let labels: Vec<String> = m
         .assertions()
         .iter()
@@ -373,7 +389,8 @@ fn sign_and_read_manifest_roundtrip() {
         "{names:?}"
     );
     assert_eq!(actions.all_actions_included, Some(true));
-    assert_eq!(m.ingredients().len(), 1);
+    // 原本（parentOf）と承認書（inputTo）
+    assert_eq!(m.ingredients().len(), 2);
     assert_eq!(m.title(), Some("aki-001-X.jpg"));
     // 署名者：期待される告知コードが自分の告知コード。
     let cur = id.store.current().unwrap();
@@ -404,6 +421,13 @@ fn sign_and_read_manifest_roundtrip() {
             .any(|(c, _)| c == "signingCredential.untrusted"),
         "{:?}",
         insp.validation_codes
+    );
+    // 決め33：番号ごとの言葉の鍵（第3章 10.2）
+    assert_eq!(
+        insp.status_words
+            .get("signingCredential.untrusted")
+            .map(String::as_str),
+        Some("core.sign.status.signingCredential.untrusted")
     );
     assert!(insp.has_identity_assertion);
 }
@@ -498,8 +522,19 @@ fn fake_tsa_timestamp_and_sigtst2() {
     let tsa = fake_tsa();
     let http = Http::new("0.1.0-test").unwrap();
     let set = vec![tsa.credential(1)];
-    let resps = Timestamps::timestamp(&http, b"hello", &set).unwrap();
+    let state = tempdir();
+    let clock = Arc::new(Clock::open_for_test(&state));
+    let ts = Timestamps::new(paths_in(&tempdir()), clock.clone(), Arc::new(Schema::new()));
+    let resps = ts.timestamp(&http, b"hello", &set).unwrap();
     assert_eq!(resps.len(), 1);
+    // 決め25：1回の時刻証明の応答の全部を時計に渡す（第1章 10.7）
+    let file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(state.join("clock.json")).unwrap()).unwrap();
+    assert_eq!(
+        file["rounds"].as_array().map(|a| a.len()),
+        Some(1),
+        "{file}"
+    );
     assert_eq!(resps[0].tsa_id, "test1");
     assert_eq!(resps[0].info.policy, "1.2.3.4.1");
     // 段1設計 19：照合に使った根の DER の SHA-256。
@@ -507,15 +542,18 @@ fn fake_tsa_timestamp_and_sigtst2() {
     assert_eq!(resps[0].root_sha256, crate::sha256_hex(&root_der));
     assert_eq!(resps[0].info.root_sha256, resps[0].root_sha256);
     assert!((resps[0].info.gen_time - crate::now()).abs() < time::Duration::minutes(5));
-    Timestamps::verify_tsr(
+    // 応答の確かめ（B-162 から外した `verify_tsr` の代わりに中身の `Rfc3161::verify`。段1設計 決め39）
+    Rfc3161::verify(
         &resps[0].response_der,
         b"hello",
+        None,
         std::slice::from_ref(&tsa.root_pem),
     )
     .unwrap();
-    assert!(Timestamps::verify_tsr(
+    assert!(Rfc3161::verify(
         &resps[0].response_der,
         b"other",
+        None,
         std::slice::from_ref(&tsa.root_pem)
     )
     .is_err());
@@ -528,21 +566,24 @@ fn fake_tsa_timestamp_and_sigtst2() {
         auth: None,
         retired: false,
     };
-    let e = Timestamps::timestamp(&http, b"hello", std::slice::from_ref(&dead))
+    let e = ts
+        .timestamp(&http, b"hello", std::slice::from_ref(&dead))
         .err()
         .unwrap();
     assert_eq!((e.category, e.number), (Category::TSA, 1));
     // 段1設計 18：退役した行は選ばれない（生きた TSA が退役だけなら TSA-001）。
     let mut retired = tsa.credential(1);
     retired.retired = true;
-    let e = Timestamps::timestamp(&http, b"hello", std::slice::from_ref(&retired))
+    let e = ts
+        .timestamp(&http, b"hello", std::slice::from_ref(&retired))
         .err()
         .unwrap();
     assert_eq!((e.category, e.number), (Category::TSA, 1));
     // 退役した行の根でも検証は通る（根は全部で照合する）。
-    Timestamps::verify_tsr(
+    Rfc3161::verify(
         &resps[0].response_der,
         b"hello",
+        None,
         std::slice::from_ref(&retired.roots[0]),
     )
     .unwrap();
@@ -556,6 +597,7 @@ fn fake_tsa_timestamp_and_sigtst2() {
     let hook = TsHook {
         http: &http,
         tsa_set: vec![tsa.credential(1), dead],
+        timestamps: &ts,
     };
     let signer = signer_for(&id, Some("cawg.creator"), Some(hook));
     let src = std::fs::read(&photo).unwrap();
@@ -577,7 +619,7 @@ fn fake_tsa_timestamp_and_sigtst2() {
         message: b"abc".to_vec(),
     }];
     let mut got = 0;
-    let report = Timestamps::attach_pending_timestamps(&http, &targets, &set, |_, r| {
+    let report = ts.attach_pending_timestamps(&http, &targets, &set, |_, r| {
         got = r.len();
         Ok(())
     });
@@ -601,8 +643,8 @@ fn chain_head_ers_update_and_extract() {
         ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
     let works = Works::new(
-        chain,
-        Arc::new(WorkIndex::open(id.paths.clone(), schema)),
+        chain.clone(),
+        Arc::new(WorkIndex::open(chain)),
         id.paths.data_dir(),
     );
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
@@ -616,7 +658,11 @@ fn chain_head_ers_update_and_extract() {
             2026,
         )
         .unwrap();
-    let ts = Timestamps::new(id.paths.clone());
+    let ts = Timestamps::new(
+        id.paths.clone(),
+        Arc::new(Clock::open_for_test(&id.paths.data_dir().join("state"))),
+        Arc::new(Schema::new()),
+    );
     let heads = ts.timestamp_chain_head(&http, &set).unwrap();
     assert!(
         heads
@@ -660,6 +706,8 @@ fn chain_head_ers_update_and_extract() {
 
 #[test]
 fn naming_follows_chapter3_10_1() {
+    // `00_INDEX.txt` の見出しは文言ファイルから（決め28）
+    init_messages();
     assert_eq!(shoot_ascii("秋の撮影 2026-A"), "2026-A");
     assert_eq!(
         Naming::delivery_folder("20261003", Some("秋の撮影")),
@@ -734,10 +782,11 @@ fn fitter_steps_quality_down_to_floor() {
 fn queue_and_cleanup_after_crash() {
     let root = tempdir();
     let paths = paths_in(&root);
-    let q = ExportQueue::new(&paths);
+    let q = ExportQueue::new(&paths, Arc::new(Schema::new()));
     let sid = uuid::Uuid::now_v7();
-    q.push(sid, core_work::PresetId::X).unwrap();
-    q.push(sid, core_work::PresetId::X).unwrap();
+    let batch = uuid::Uuid::now_v7();
+    q.push(sid, core_work::PresetId::X, batch).unwrap();
+    q.push(sid, core_work::PresetId::X, batch).unwrap();
     assert_eq!(q.items().len(), 1);
     let temp = root.join("~$a.jpg.tmp");
     std::fs::write(&temp, b"half").unwrap();
@@ -772,6 +821,7 @@ fn sample_work(id: WorkId, original: &Path, batch: &str) -> WorkData {
             width: 640,
             height: 480,
             pdq: None,
+            pdq_quality: None,
             path: original.to_string_lossy().to_string(),
             versions: vec![],
             date_time_original: None,
@@ -782,8 +832,9 @@ fn sample_work(id: WorkId, original: &Path, batch: &str) -> WorkData {
             width: 640,
             height: 480,
             pdq: "0".repeat(64),
-            iscc: "ISCC:X".into(),
-            iscc_content: "ISCC:X".into(),
+            pdq_quality: Some(100),
+            iscc: Some("ISCC:X".into()),
+            iscc_content: Some("ISCC:X".into()),
             file_name: "a.jpg".into(),
             original_name: "orig.jpg".into(),
             name_fix: None,
@@ -834,7 +885,7 @@ fn works_rows_fold_and_originals() {
         schema.clone(),
         ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
-    let index = Arc::new(WorkIndex::open(id.paths.clone(), schema));
+    let index = Arc::new(WorkIndex::open(chain.clone()));
     let works = Works::new(chain, index.clone(), id.paths.data_dir());
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
     let wid = WorkId::from_bits(77);
@@ -922,10 +973,8 @@ fn works_rows_fold_and_originals() {
 
 // ---- 書き出しの流れ（端から端）
 
-#[test]
-fn export_one_end_to_end_sns_and_delivery() {
-    let root = tempdir();
-    let id = identity_in(&root, "あや", Role::Cosplayer);
+/// 書き出しの環境（接続なし・時刻証明は保留）。戻りは（環境、連鎖、索引、形）。
+fn export_env(id: &Ident) -> (ExportEnv, Arc<Chain>, Arc<WorkIndex>, Arc<Schema>) {
     let paths = id.paths.clone();
     let schema = Arc::new(Schema::new());
     let chain = Arc::new(Chain::with_clock(
@@ -934,7 +983,7 @@ fn export_one_end_to_end_sns_and_delivery() {
         schema.clone(),
         ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
-    let index = Arc::new(WorkIndex::open(paths.clone(), schema.clone()));
+    let index = Arc::new(WorkIndex::open(chain.clone()));
     let onnx = core_mark::Onnx::new(&assets());
     let watermark: Arc<dyn core_mark::Watermark> = onnx.watermark().unwrap();
     let mut fonts = core_render::Fonts::new();
@@ -954,21 +1003,23 @@ fn export_one_end_to_end_sns_and_delivery() {
         pdq_threshold: 31,
         http: None,
         tsa_set: vec![],
+        timestamps: Arc::new(Timestamps::new(
+            paths.clone(),
+            Arc::new(Clock::open_for_test(&paths.state_dir().join("ts-clock"))),
+            schema.clone(),
+        )),
+        batch_id: uuid::Uuid::now_v7(),
         lang: Lang::Ja,
         rights_fields: None,
         known_roots: vec![],
         assets_dir: paths.data_dir().join("assets"),
     };
-    // 作業（core-work）。同じ写真の写しを1枚足して duplicate_of を見る。
-    let photos_dir = root.join("photos");
-    std::fs::create_dir_all(&photos_dir).unwrap();
-    let p1 = write_jpeg(&photos_dir, "IMG_0001.jpg", 800, 600);
-    let p2 = photos_dir.join("IMG_0002.jpg");
-    std::fs::copy(&p1, &p2).unwrap();
-    let templates = core_work::Templates::new(paths.data_dir(), schema.clone());
-    let sessions = core_work::Sessions::new(paths.data_dir(), schema.clone());
-    let t = templates.create(Lang::Ja).unwrap();
-    let ctx = core_work::InsertContext {
+    (env, chain, index, schema)
+}
+
+/// 作業の差し込みの値（あや、撮影の名前 aki）。
+fn insert_ctx() -> core_work::InsertContext {
+    core_work::InsertContext {
         handle: "あや".into(),
         role: core_work::Role::Cosplayer,
         accounts: vec!["https://x.com/aya".into()],
@@ -980,22 +1031,12 @@ fn export_one_end_to_end_sns_and_delivery() {
         export_date: "2026-10-03".into(),
         license_short: None,
         work_id: core_work::SAMPLE_WORK_ID.into(),
-    };
-    let presets = vec![
-        core_work::ExportPreset::builtin()[0].clone(),
-        core_work::ExportPreset::builtin()[6].clone(),
-    ];
-    let mut session = sessions
-        .create("作業", &[p1.clone(), p2.clone()], &t, presets, true, ctx)
-        .unwrap();
-    let items = core_work::Exporting::export_plan(&session, &|_| false);
-    assert_eq!(items.len(), 4);
-    let out_root = root.join("out");
-    let planned =
-        Naming::plan_names(&out_root, &session, &items, "20261003", &OsNameSanitizer).unwrap();
-    let queue = ExportQueue::new(&paths);
-    let scope = core_rights::PermittedScope::parse("P2+A1").unwrap();
-    let enclosure = core_rights::Enclosure {
+    }
+}
+
+/// 受け渡し用の同封（説明のファイル1つ）。
+fn test_enclosure() -> core_rights::Enclosure {
+    core_rights::Enclosure {
         files: vec![core_rights::EnclosureFile {
             name: "00_RIGHTS_README.txt".into(),
             bytes: b"readme".to_vec(),
@@ -1007,7 +1048,58 @@ fn export_one_end_to_end_sns_and_delivery() {
         text_file_hashes: vec![],
         ref_version: 1,
         scope_version: 3,
-    };
+    }
+}
+
+#[test]
+fn export_one_end_to_end_sns_and_delivery() {
+    let root = tempdir();
+    let id = identity_in(&root, "あや", Role::Cosplayer);
+    let paths = id.paths.clone();
+    let (env, chain, index, schema) = export_env(&id);
+    // 作業（core-work）。同じ写真の写しを1枚足して duplicate_of を見る。
+    let photos_dir = root.join("photos");
+    std::fs::create_dir_all(&photos_dir).unwrap();
+    let p1 = write_jpeg(&photos_dir, "IMG_0001.jpg", 800, 600);
+    // Z2：撮影日時と機種を持つ原本
+    let with_exif = core_image::metadata::Metadata::write_rights_metadata(
+        &std::fs::read(&p1).unwrap(),
+        &Default::default(),
+        &core_image::exif::CaptureFields {
+            date_time_original: Some("2026:09:20 10:00:00".into()),
+            make: Some("Canon".into()),
+            model: Some("EOS R5".into()),
+        },
+    )
+    .unwrap();
+    std::fs::write(&p1, with_exif).unwrap();
+    let p2 = photos_dir.join("IMG_0002.jpg");
+    std::fs::copy(&p1, &p2).unwrap();
+    let templates = core_work::Templates::new(paths.data_dir(), schema.clone());
+    let sessions = core_work::Sessions::new(paths.data_dir(), schema.clone());
+    let t = templates.create(Lang::Ja).unwrap();
+    let presets = vec![
+        core_work::ExportPreset::builtin()[0].clone(),
+        core_work::ExportPreset::builtin()[6].clone(),
+    ];
+    let mut session = sessions
+        .create(
+            "作業",
+            &[p1.clone(), p2.clone()],
+            &t,
+            presets,
+            true,
+            insert_ctx(),
+        )
+        .unwrap();
+    let items = core_work::Exporting::export_plan(&session, &|_| false);
+    assert_eq!(items.len(), 4);
+    let out_root = root.join("out");
+    let planned =
+        Naming::plan_names(&out_root, &session, &items, "20261003", &OsNameSanitizer).unwrap();
+    let queue = ExportQueue::new(&paths, schema.clone());
+    let scope = core_rights::PermittedScope::parse("P2+A1").unwrap();
+    let enclosure = test_enclosure();
     let mut results = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let enc = if item.preset.is_delivery() {
@@ -1015,8 +1107,14 @@ fn export_one_end_to_end_sns_and_delivery() {
         } else {
             None
         };
-        let data = Exporter::export_one(&env, &queue, &session, item, &planned[i], &scope, enc)
+        let exported = Exporter::export_one(&env, &queue, &session, item, &planned[i], &scope, enc)
             .unwrap_or_else(|e| panic!("{:?} {:?}", e.stage, e.event));
+        // B1：原本は機種などを持つが位置は持たない（試験の原本）。読めない ICC も無い
+        assert!(!exported
+            .notes
+            .iter()
+            .any(|n| n.key == "core.sign.note.icc_unusable"));
+        let data = exported.data;
         // 段1設計 20：`export_one` は撮影を読むだけ。済みの記録は呼ぶ側が書く（app-client と同じ並び）。
         let photo = session
             .photos
@@ -1082,6 +1180,12 @@ fn export_one_end_to_end_sns_and_delivery() {
         insp.pdq.as_deref(),
         Some(results[x_item].output.pdq.as_str())
     );
+    // 決め30：作品の連鎖の名前は書き出しの1回ごとの ID（作業の番号でない。第1章 8.3）
+    assert_eq!(results[x_item].batch_id, env.batch_id.to_string());
+    assert_ne!(results[x_item].batch_id, session.id.to_string());
+    // 決め31：PDQ の画質の点も記録する（第3章 6 の「画質の点が50未満…は照合に使わず」のため）
+    assert!(results[x_item].output.pdq_quality.is_some());
+    assert!(results[x_item].original.pdq_quality.is_some());
     let rights: NrsdRights = serde_json::from_value(serde_json::json!({}))
         .unwrap_or_else(|_| nrsd_rights(WorkId::from_bits(0)));
     let _ = rights;
@@ -1104,9 +1208,26 @@ fn export_one_end_to_end_sns_and_delivery() {
     assert!(m.thumbnail().is_some());
     // 権利の記載（XMP・EXIF）が出力にある。
     let bytes = std::fs::read(x_path).unwrap();
-    let (fields, _) = core_image::metadata::Metadata::read_rights_metadata(&bytes).unwrap();
+    let (fields, capture) = core_image::metadata::Metadata::read_rights_metadata(&bytes).unwrap();
     assert_eq!(fields.dc_creator, vec!["あや"]);
     assert_eq!(fields.exif_artist, "あや");
+    // Z2：第3章 8.4 の「残す（利用者が切れる）：撮影日時、カメラ・レンズの機種名」は原本から出力へ残る（既定は残す）
+    // XMP（`xmp:CreateDate` は ISO 8601）と EXIF（`YYYY:MM:DD HH:MM:SS`）の両方に残る
+    assert_eq!(
+        capture.date_time_original.as_deref(),
+        Some("2026-09-20T10:00:00")
+    );
+    let found = core_image::metadata::find(&bytes).unwrap();
+    let ex = found
+        .exif
+        .as_deref()
+        .and_then(core_image::exif::parse)
+        .expect("EXIF");
+    assert_eq!(
+        ex.capture.date_time_original.as_deref(),
+        Some("2026:09:20 10:00:00")
+    );
+    assert_eq!(ex.capture.model.as_deref(), Some("EOS R5"));
     // 作業に書き出しの済みが残る。
     assert!(session.photos[0].exported(&core_work::PresetId::X));
     assert!(session.photos[0].exported(&core_work::PresetId::Delivery));
@@ -1186,4 +1307,319 @@ fn boundary_types_export_to_typescript() {
     assert!(ts.contains("existing: ExistingSignature"), "{ts}");
     assert!(ts.contains("\"OwnRoot\""), "{ts}");
     assert!(ts.contains("root_sha256: string | null"), "{ts}");
+}
+
+// ---- 2026-12-10 の通し（段1設計 決め22〜40、段2設計 項1〜14・B1〜B4）
+
+fn init_messages() {
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
+}
+
+/// 決め27：名前の文字の段は B-011（第1章 8.6）。DEL と C1 の制御の文字も `_`。
+#[test]
+fn names_replace_characters_like_b011() {
+    let raw = "a\u{7f}b\u{85}c.jpg";
+    let (fixed, _) = OsNameSanitizer.fix(raw);
+    assert_eq!(fixed, core_common::ids::misc::sanitize_filename(raw));
+    assert_eq!(fixed, "a_b_c.jpg");
+}
+
+/// 決め28：`00_INDEX.txt` の3言語の見出しは文言ファイルの鍵から（第11章 DD-11-8）。
+#[test]
+fn index_header_comes_from_messages() {
+    init_messages();
+    let dir = tempdir();
+    let p =
+        Naming::write_index(&dir, &[(1, "ABCDE-FGHJK-MNP".into(), "a.jpg".into(), None)]).unwrap();
+    let text = std::fs::read_to_string(p).unwrap();
+    let lines: Vec<&str> = text.split("\r\n").collect();
+    let header =
+        |lang| core_common::text::text("core.sign.index.header", &Default::default(), lang);
+    assert_eq!(lines[0], header(Lang::Ja));
+    assert_eq!(lines[1], header(Lang::ZhHans));
+    assert_eq!(lines[2], header(Lang::En));
+    assert_ne!(lines[0], "core.sign.index.header", "鍵が文言ファイルにある");
+}
+
+/// 決め37：段14 で正式の名前が既にあって断られたら、一時のファイルと待ち行列の行を残さない（第3章 11）。
+#[test]
+fn finalize_refusal_removes_the_temp_file() {
+    let root = tempdir();
+    let paths = paths_in(&root);
+    let q = ExportQueue::new(&paths, Arc::new(Schema::new()));
+    let temp = root.join("~$a.jpg.tmp");
+    let fin = root.join("a.jpg");
+    std::fs::write(&temp, b"new").unwrap();
+    std::fs::write(&fin, b"someone else").unwrap();
+    q.add_temp(&temp).unwrap();
+    let e = Exporter::finalize(&temp, &fin, &q).expect_err("既にある");
+    assert_eq!((e.category, e.number), (Category::STO, 11));
+    assert!(!temp.exists());
+    assert!(q.temps().is_empty());
+    assert_eq!(std::fs::read(&fin).unwrap(), b"someone else");
+}
+
+/// 実装の途中で見つけた物：先頭が 0x00 で次が 0x80 未満の nonce も、DER の INTEGER を冗長にしない（X.690 8.3.2。
+/// 乱数の nonce の約 1/512 の要求で `fake_tsa_timestamp_and_sigtst2` が時々落ちていた）。
+#[test]
+fn nonce_with_leading_zero_is_canonical_der() {
+    for nonce in [
+        [0u8, 1, 2, 3, 4, 5, 6, 7],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0x80, 0, 0, 0, 0, 0, 0, 1],
+    ] {
+        let der = Rfc3161::request(b"message", &nonce).unwrap();
+        assert!(TimeStampReq::from_der(&der).is_ok(), "{nonce:?}");
+    }
+}
+
+/// 決め29・30：待ち行列は B-024 の書き口（読めない記録は退ける）で、項目に一括処理の ID を持つ（再開は同じ ID）。
+#[test]
+fn queue_uses_record_gateway_and_keeps_batch_id() {
+    let root = tempdir();
+    let paths = paths_in(&root);
+    let file = paths.state_dir().join("export-queue.json");
+    std::fs::create_dir_all(paths.state_dir()).unwrap();
+    std::fs::write(&file, b"{not json").unwrap();
+    let q = ExportQueue::new(&paths, Arc::new(Schema::new()));
+    assert!(q.items().is_empty());
+    assert!(!file.exists(), "読めない記録は退ける（STO-002）");
+    let batch = uuid::Uuid::now_v7();
+    q.push(uuid::Uuid::now_v7(), core_work::PresetId::X, batch)
+        .unwrap();
+    assert_eq!(q.items()[0].batch_id, Some(batch));
+}
+
+/// 決め23・B2：作業の承認書が無い（見つからない）と SIG-008。共同の権利者は書面が無ければ記名しない（第2章 5.1・5.4）。
+#[test]
+fn rights_documents_refuse_missing_grant_and_skip_coholder_without_document() {
+    let root = tempdir();
+    let id = identity_in(&root, "あや", Role::Cosplayer);
+    let schema = Arc::new(Schema::new());
+    let photos = root.join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    let p = write_jpeg(&photos, "IMG_0001.jpg", 320, 240);
+    let templates = core_work::Templates::new(id.paths.data_dir(), schema.clone());
+    let sessions = core_work::Sessions::new(id.paths.data_dir(), schema.clone());
+    let t = templates.create(Lang::Ja).unwrap();
+    let ctx = core_work::InsertContext {
+        handle: "あや".into(),
+        role: core_work::Role::Cosplayer,
+        accounts: vec!["https://x.com/aya".into()],
+        grantor: None,
+        grant_id: None,
+        coholder: None,
+        coholder_role: None,
+        shoot: Some("aki".into()),
+        export_date: "2026-10-03".into(),
+        license_short: None,
+        work_id: core_work::SAMPLE_WORK_ID.into(),
+    };
+    let mut s = sessions
+        .create("作業", &[p], &t, vec![], true, ctx)
+        .unwrap();
+    let cap = core_image::exif::CaptureFields::default();
+    s.coholder = Some(core_work::WorkParty {
+        handle: "けい".into(),
+        notice_code: "NRSD-00000-00000-00000-00000".into(),
+    });
+    let docs = Exporter::rights_documents(&id.store, &s, &cap).unwrap();
+    assert!(
+        docs.co_rights.is_none(),
+        "書面の無い共同の権利者は記名しない"
+    );
+    assert!(docs.grant.is_none());
+    s.grant = Some(uuid::Uuid::now_v7());
+    let e = Exporter::rights_documents(&id.store, &s, &cap)
+        .err()
+        .expect("無い承認書");
+    assert_eq!((e.category, e.number), (Category::SIG, 8));
+}
+
+/// 決め33：第3章 10.2 の表の10個の番号の言葉が文言ファイル（3言語）にある。
+#[test]
+fn status_words_are_in_messages() {
+    init_messages();
+    for code in [
+        "claimSignature.validated",
+        "assertion.dataHash.match",
+        "assertion.dataHash.mismatch",
+        "claimSignature.mismatch",
+        "signingCredential.trusted",
+        "signingCredential.untrusted",
+        "claimSignature.outsideValidity",
+        "claimSignature.insideValidity",
+        "timeStamp.validated",
+        "timeStamp.untrusted",
+    ] {
+        let key = Inspector::status_word_key(code);
+        for lang in [Lang::Ja, Lang::ZhHans, Lang::En] {
+            let w = core_common::text::text(&key, &Default::default(), lang);
+            assert_ne!(w, key, "{code} {lang:?}");
+        }
+    }
+}
+
+/// 決め24・B1：除去の結果と読めない ICC は処理の一覧の知らせ（誤りの `Event` でない）。鍵は文言ファイル（3言語）にある。
+#[test]
+fn export_notes_from_strip_report_and_color() {
+    use core_image::metadata::{Removed, StripReport};
+    init_messages();
+    let report = StripReport {
+        removed: vec![Removed::Gps, Removed::Serials],
+    };
+    let color = core_common::error::Event::new(Category::IMG, 9);
+    let notes = crate::exporter::notes_of(&report, Some(&color));
+    let keys: Vec<&str> = notes.iter().map(|n| n.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        vec![
+            "core.sign.note.location_removed",
+            "core.sign.note.device_removed",
+            "core.sign.note.icc_unusable"
+        ]
+    );
+    for k in keys {
+        assert_ne!(core_common::text::text(k, &Default::default(), Lang::Ja), k);
+    }
+    assert!(crate::exporter::notes_of(&StripReport::default(), None).is_empty());
+}
+
+/// 決め32：ISCC の誤りでは写真を止めず「なし」で続ける（台帳 IMG-002）。
+#[test]
+fn iscc_failure_is_none_not_a_stop() {
+    let bad = core_common::qr::Pixels8 {
+        width: 0,
+        height: 0,
+        rgb: vec![],
+    };
+    assert!(Exporter::output_iscc(&bad, b"bytes").is_none());
+}
+
+/// 段1設計 決め34（CS13）：c2pa の部品が失敗する道は SIG-007（台帳の条件「マニフェストの作成・署名・埋め込みに失敗した
+/// （設定・素材・形式）」。扱いは「その写真を止め、理由を一覧に出す」）。素材（原本が読めない）、形式（JPEG と言って PNG の
+/// バイトを渡す）、署名の鍵（鍵のバイトが壊れている）。設定は c2pa 0.91.1 が `trust.anchors` の起点を確かめずに足すので
+/// 外から失敗させられない（settings/mod.rs の `merge_legacy_trust_anchors` が確かめるのは古い形の欄だけ）。
+#[test]
+fn c2pa_failures_are_sig007() {
+    let root = tempdir();
+    let id = identity_in(&root, "あや", Role::Cosplayer);
+    let p = write_jpeg(&root, "orig.jpg", 64, 48);
+    let sig7 = |e: core_common::error::Event| (e.category, e.number) == (Category::SIG, 7);
+    // 素材：原本が無い
+    let missing = root.join("missing.jpg");
+    let e = ManifestBuilder::build(&manifest_input(&missing, WorkId::from_bits(1), vec![]))
+        .err()
+        .unwrap();
+    assert!(sig7(e));
+    // 形式：JPEG と言って PNG のバイトを渡す
+    let png = Encoder::encode(
+        &photo_image(64, 48),
+        Format::Png,
+        &EncodeSettings::for_delivery(Format::Png),
+        None,
+    )
+    .unwrap();
+    let mut b = ManifestBuilder::build(&manifest_input(&p, WorkId::from_bits(1), vec![])).unwrap();
+    let s = signer_for(&id, Some("cawg.creator"), None);
+    let e = ManifestBuilder::sign_with_timestamp(&mut b, &s, Format::Jpeg, &png)
+        .err()
+        .unwrap();
+    assert!(sig7(e));
+    // 署名の鍵：鍵のバイトが壊れている
+    let e = NrsdSigner::new(b"not a key", vec![], Some("cawg.creator"), None)
+        .err()
+        .unwrap();
+    assert!(sig7(e));
+}
+
+/// 段1設計 決め35（CS14）：4つの形式（第3章 3.6.1・3.7）の原本と、16ビットの PNG・TIFF の原本を、SNS 用（JPEG）と
+/// 受け渡し用（原本と同じ形式。8.5）で書き出す。書き出しの中の読み戻しの検証（段13：C2PA署名・透かし・XMP の権利・PDQ）が
+/// 通り、出力に XMP と EXIF（TIFF はタグ 700・315）の権利が残り、受け渡し用は原本のビット数のまま。
+#[test]
+fn export_four_formats_and_sixteen_bit() {
+    let root = tempdir();
+    let id = identity_in(&root, "あや", Role::Cosplayer);
+    let paths = id.paths.clone();
+    let (env, _chain, _index, schema) = export_env(&id);
+    let rgb16 = |w: u32, h: u32| -> Image {
+        let mut img = photo_image(w, h);
+        let core_image::Pixels::Rgb8(v) = &img.pixels else {
+            unreachable!()
+        };
+        img.pixels = core_image::Pixels::Rgb16(v.iter().map(|&x| x as u16 * 257).collect());
+        img
+    };
+    let originals: Vec<(&str, Format, Image)> = vec![
+        ("a.jpg", Format::Jpeg, photo_image(800, 600)),
+        ("b.png", Format::Png, photo_image(800, 600)),
+        ("c.webp", Format::WebP, photo_image(800, 600)),
+        ("d.tif", Format::Tiff, photo_image(800, 600)),
+        ("e16.png", Format::Png, rgb16(800, 600)),
+        ("f16.tif", Format::Tiff, rgb16(800, 600)),
+    ];
+    let photos_dir = root.join("photos");
+    std::fs::create_dir_all(&photos_dir).unwrap();
+    let mut files = Vec::new();
+    for (name, format, img) in &originals {
+        let bytes =
+            Encoder::encode(img, *format, &EncodeSettings::for_delivery(*format), None).unwrap();
+        let p = photos_dir.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        files.push(p);
+    }
+    let templates = core_work::Templates::new(paths.data_dir(), schema.clone());
+    let sessions = core_work::Sessions::new(paths.data_dir(), schema.clone());
+    let t = templates.create(Lang::Ja).unwrap();
+    let presets = vec![
+        core_work::ExportPreset::builtin()[0].clone(),
+        core_work::ExportPreset::builtin()[6].clone(),
+    ];
+    let session = sessions
+        .create("形式", &files, &t, presets, true, insert_ctx())
+        .unwrap();
+    let items = core_work::Exporting::export_plan(&session, &|_| false);
+    assert_eq!(items.len(), 12);
+    let planned = Naming::plan_names(
+        &root.join("out"),
+        &session,
+        &items,
+        "20261003",
+        &OsNameSanitizer,
+    )
+    .unwrap();
+    let queue = ExportQueue::new(&paths, schema.clone());
+    let scope = core_rights::PermittedScope::parse("P2+A1").unwrap();
+    let enclosure = test_enclosure();
+    for (i, item) in items.iter().enumerate() {
+        let photo = session
+            .photos
+            .iter()
+            .find(|p| p.index == item.photo)
+            .unwrap();
+        let name = Path::new(&photo.path)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let (_, format, img) = originals.iter().find(|(n, _, _)| *n == name).unwrap();
+        let what = format!("{name} {:?}", item.preset);
+        let enc = item.preset.is_delivery().then_some(&enclosure);
+        let exported = Exporter::export_one(&env, &queue, &session, item, &planned[i], &scope, enc)
+            .unwrap_or_else(|e| panic!("{what}: {:?} {:?}", e.stage, e.event));
+        let out = &planned[i].final_path;
+        let bytes = std::fs::read(out).unwrap();
+        let (fields, _) = core_image::metadata::Metadata::read_rights_metadata(&bytes)
+            .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(fields.dc_creator, vec!["あや"], "{what}");
+        assert_eq!(fields.exif_artist, "あや", "{what}");
+        let decoded = core_image::Decoder::decode(out).unwrap();
+        if item.preset.is_delivery() {
+            assert_eq!(exported.data.output.format, format.extension(), "{what}");
+            assert_eq!(decoded.bit_depth(), img.bit_depth(), "{what}");
+        } else {
+            assert_eq!(exported.data.output.format, "jpg", "{what}");
+            assert_eq!(decoded.bit_depth(), 8, "{what}");
+        }
+    }
 }

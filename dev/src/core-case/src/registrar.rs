@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use core_common::error::Event;
 use core_common::url::{platforms, UrlKind, UrlNormalizer};
 use core_sign::model::WorkView;
-use core_sign::timestamps::Timestamps;
 use url::Url;
 
 use crate::capture::Capture;
@@ -226,6 +225,7 @@ impl<'a> Registrar<'a> {
             signing_cert_der: signing_cert,
             http: self.env.http.as_deref(),
             tsa_set,
+            timestamps: &self.env.timestamps,
             software: self.env.software(),
         }
     }
@@ -581,7 +581,8 @@ impl<'a> Registrar<'a> {
         let mut pending = true;
         if !p.is_done(Step::Timestamp) {
             if let Some(http) = self.env.http.as_deref() {
-                if let Ok(resps) = Timestamps::timestamp(
+                // 時計を持つ口で（core-sign の段1設計 決め25）
+                if let Ok(resps) = self.env.timestamps.timestamp(
                     http,
                     draft.collection.evidence_hashes_sha256.as_bytes(),
                     &tsa_set,

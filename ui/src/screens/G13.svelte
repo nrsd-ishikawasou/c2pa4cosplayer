@@ -93,7 +93,9 @@ SPDX-License-Identifier: Apache-2.0
         {#each insp.validation_codes as [code, ok], i (i)}
           <li>
             <span aria-label={ok ? t('common.ok') : t('common.ng')}>{ok ? '✓' : '✕'}</span>
-            <span lang="en">{code}</span>
+            <!-- 第3章 10.2：番号は言葉で示し、番号を添える（core-sign の段1設計 決め33） -->
+            {t(insp.status_words[code] ?? 'core.sign.status.other')}
+            <span class="note" lang="en">{code}</span>
           </li>
         {/each}
       </ul>
@@ -137,6 +139,8 @@ SPDX-License-Identifier: Apache-2.0
         </ul>
       {/if}
       {#if insp.existing === 'Tampered'}<p class="warn">{t('g13.tampered')}</p>{/if}
+      <!-- 第2章 5.1：手元の承認書による出力（core-sign の段1設計 決め23） -->
+      {#if insp.own_grant}<p class="note" data-testid="g13-own-grant">{t('g13.own_grant')}</p>{/if}
     </div>
     <div class="row">
       {#if strangerWithOwnTrace}<Button variant="primary" onclick={() => router.go('G24', { path })}

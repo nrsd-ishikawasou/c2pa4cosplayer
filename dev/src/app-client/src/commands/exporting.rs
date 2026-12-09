@@ -13,7 +13,6 @@ use core_rights::enclosure::{Enclosure, EnclosureBuilder, Holder};
 use core_rights::{Addon, Base, Deed, DeedTable, PermittedScope, RightsText};
 use core_sign::exporter::{ExportEnv, ExportFailure, Exporter, Stage as ExportStage};
 use core_sign::inspector::{ExistingSignature, Inspector};
-use core_sign::model::WorkData;
 use core_sign::naming::{Naming, OsNameSanitizer};
 use core_work::editor::{Editor, RenderCtx};
 use core_work::exporting::Exporting;
@@ -117,11 +116,22 @@ pub struct ExportFailureView {
     pub number: String,
 }
 
+/// 処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）。`key` は文言の鍵。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct ExportNoteView {
+    pub session: Uuid,
+    pub photo: u32,
+    pub preset: String,
+    pub key: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ExportResult {
     pub exported: Vec<(u32, String, String)>,
     pub failures: Vec<ExportFailureView>,
+    pub notes: Vec<ExportNoteView>,
     pub pending_timestamps: u32,
     pub output_dirs: Vec<PathBuf>,
     pub running: bool,
@@ -659,6 +669,9 @@ fn export_env(
         pdq_threshold: 31,
         http: app.http(),
         tsa_set: super::cases::tsa_set(app, true),
+        timestamps: app.timestamps.clone(),
+        // 一括処理の ID は書き出しの1回ごとに作る（core-sign の段1設計 決め30。再開で同じ ID を使うのは待ち行列の配線の時）
+        batch_id: uuid::Uuid::now_v7(),
         lang,
         rights_fields,
         known_roots: app.known_roots(),
@@ -704,6 +717,11 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
         if let Err(e) = run_export(&app2, &id, &out) {
             app2.events()
                 .notice("notice.export_failed", Some(&e.number_text()), vec![]);
+        }
+        // 一括の終わり：作品の索引の写しを書く（core-store の段1設計 決め44）。書けなくても次に開く時に連鎖から
+        // 畳み込むので、一括を失敗にしない
+        if let Err(e) = app2.work_index.flush() {
+            tracing::warn!(error_number = %e.number_text(), "works/index.json を書かずに続ける");
         }
         app2.export_running
             .store(false, std::sync::atomic::Ordering::Release);
@@ -752,6 +770,7 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     app.keystore.begin_batch()?;
     let total = items.len() as u32;
     let mut failures = Vec::new();
+    let mut notes: Vec<ExportNoteView> = Vec::new();
     let mut delivery_rows: Vec<(u32, String, String, Option<String>)> = Vec::new();
     // 写真ごとの並列（第17稿 2.2、第4章 14.4。段1設計 28）：`parallelism` の数ずつ `std::thread::scope` で並行し、
     // 記録への書き込み（済みの印・自動の保存・同封の行）は束の境で1本に戻す。取り消しは束の境。
@@ -775,54 +794,65 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
             break;
         }
         let end = (start + par).min(items.len());
-        let results: Vec<(usize, Result<WorkData, ExportFailure>)> = std::thread::scope(|sc| {
-            let handles: Vec<_> = (start..end)
-                .map(|k| {
-                    let item = &items[k];
-                    let planned = &planned[k];
-                    let enc = if item.preset.is_delivery() {
-                        enclosure.as_ref()
-                    } else {
-                        None
-                    };
-                    let (env, s, scope) = (&env, &s, &scope);
-                    sc.spawn(move || {
-                        let r = Exporter::export_one(
-                            env,
-                            &app.export_queue,
-                            s,
-                            item,
-                            planned,
-                            scope,
-                            enc,
-                        );
-                        (k, r)
+        let results: Vec<(usize, Result<core_sign::exporter::Exported, ExportFailure>)> =
+            std::thread::scope(|sc| {
+                let handles: Vec<_> = (start..end)
+                    .map(|k| {
+                        let item = &items[k];
+                        let planned = &planned[k];
+                        let enc = if item.preset.is_delivery() {
+                            enclosure.as_ref()
+                        } else {
+                            None
+                        };
+                        let (env, s, scope) = (&env, &s, &scope);
+                        sc.spawn(move || {
+                            let r = Exporter::export_one(
+                                env,
+                                &app.export_queue,
+                                s,
+                                item,
+                                planned,
+                                scope,
+                                enc,
+                            );
+                            (k, r)
+                        })
                     })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| {
-                    h.join().unwrap_or_else(|_| {
-                        // スレッドの panic は異常検出（SIG-000）。原本と記録は無事（段14の前で止まる）
-                        (
-                            usize::MAX,
-                            Err(ExportFailure {
-                                stage: ExportStage::Load,
-                                event: Event::new(core_common::error::Category::SIG, 0),
-                            }),
-                        )
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| {
+                        h.join().unwrap_or_else(|_| {
+                            // スレッドの panic は異常検出（SIG-000）。原本と記録は無事（段14の前で止まる）
+                            (
+                                usize::MAX,
+                                Err(ExportFailure {
+                                    stage: ExportStage::Load,
+                                    event: Event::new(core_common::error::Category::SIG, 0),
+                                }),
+                            )
+                        })
                     })
-                })
-                .collect()
-        });
+                    .collect()
+            });
         for (k, r) in results {
             let item = &items[if k == usize::MAX { start } else { k }];
             let i = if k == usize::MAX { start } else { k };
             // 進みは記録の書き込みの後に知らせる（`done == total` を見た側が結果を読める。2026-10-12 の競合）
             let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             match r {
-                Ok(data) => {
+                Ok(exported) => {
+                    // 処理の一覧の知らせ（core-sign の段2設計 B1）
+                    for n in &exported.notes {
+                        notes.push(ExportNoteView {
+                            session: *id,
+                            photo: item.photo,
+                            preset: format!("{:?}", item.preset),
+                            key: n.key.clone(),
+                        });
+                    }
+                    let data = exported.data;
                     Exporting::mark_exported(
                         &mut s,
                         item.photo,
@@ -877,6 +907,7 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     sessions.save(&mut s)?;
     app.open_sessions.lock().unwrap().insert(*id, s);
     *app.export_failures.lock().unwrap() = failures;
+    *app.export_notes.lock().unwrap() = notes;
     app.events().progress("export", total, total, None);
     app.os.notify("export", "export.done");
     Ok(())
@@ -915,6 +946,14 @@ pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
             .unwrap()
             .iter()
             .filter(|f| &f.session == id)
+            .cloned()
+            .collect(),
+        notes: app
+            .export_notes
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|n| &n.session == id)
             .cloned()
             .collect(),
         pending_timestamps: app.works.pending_timestamps_count(),

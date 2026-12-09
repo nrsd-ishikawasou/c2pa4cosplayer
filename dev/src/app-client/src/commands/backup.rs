@@ -191,6 +191,8 @@ pub fn restore_backup(
     };
     app.events().progress("restore", 0, 1, None);
     let r = Reader::new(&env).restore(path, &s, merge)?;
+    // 戻した連鎖の行は作品の索引の記憶に無い。捨てて次に使う時に畳み込む（core-store の段1設計 決め42）
+    app.work_index.invalidate();
     app.events().progress("restore", 1, 1, None);
     if r.keys_imported {
         app.identity.reload()?;

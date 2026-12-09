@@ -54,6 +54,8 @@ pub struct ManifestInput<'a> {
     pub date_time_original: Option<String>,
     pub thumbnail_jpeg: Vec<u8>,
     pub redactions: Vec<String>,
+    /// 承認を受けた者の出力に添える承認書（書類のファイルの名前とバイト。第2章 5.1。段1設計 決め23）。
+    pub grant_doc: Option<(String, Vec<u8>)>,
     /// `tsa.json` の起点（PEM）。時刻証明を付ける時だけ。
     pub tsa_roots_pem: Vec<String>,
 }
@@ -168,6 +170,27 @@ impl ManifestBuilder {
             tracing::warn!(error = %e, "ingredient");
             sig(7)
         })?;
+        // 承認書を素材として添える（第2章 5.1。段1設計 決め23、段2設計 項2）：関係 inputTo、形式 application/json、本文は
+        // 素材の data（c2pa 0.91.1 の builder.rs の試験の prompt の素材と同じ形）
+        if let Some((name, bytes)) = &input.grant_doc {
+            const ID: &str = "nrsd-grant.json";
+            b.add_resource(ID, std::io::Cursor::new(bytes.clone()))
+                .map_err(|e| {
+                    tracing::warn!(error = %e, "grant resource");
+                    sig(7)
+                })?;
+            let ing = c2pa::Ingredient::from_json(
+                &json!({
+                    "title": name,
+                    "format": "application/json",
+                    "relationship": "inputTo",
+                    "data": {"format": "application/json", "identifier": ID}
+                })
+                .to_string(),
+            )
+            .map_err(|_| sig(7))?;
+            b.add_ingredient(ing);
+        }
         if !input.redactions.is_empty() {
             b.definition.redactions = Some(input.redactions.clone());
         }

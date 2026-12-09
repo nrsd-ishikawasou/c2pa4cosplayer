@@ -134,6 +134,7 @@ pub fn import_capture(app: &App, path: &Path) -> Result<CaptureView, Event> {
         signing_cert_der: &id.signing_cert,
         http: http.as_deref(),
         tsa_set: &tsa,
+        timestamps: &app.timestamps,
         software: env.software(),
     };
     let work = app

@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use core_common::error::Event;
+use core_common::text::Lang;
 use core_work::{ExportItem, PresetId, Session};
 use unicode_normalization::UnicodeNormalization;
 
@@ -51,18 +52,8 @@ impl NameSanitizer for OsNameSanitizer {
     fn fix(&self, name: &str) -> (String, Option<NameFix>) {
         let mut reasons = Vec::new();
         let mut s: String = name.nfc().collect();
-        let bad: String = s
-            .chars()
-            .map(|c| {
-                if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-                    || (c as u32) < 32
-                {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
+        // 文字の段は B-011（第1章 8.6。段1設計 決め27）。本ブロックは末尾・予約語・長さを持つ
+        let bad = core_common::ids::misc::sanitize_filename(&s);
         if bad != s {
             reasons.push("invalid-char");
             s = bad;
@@ -254,10 +245,16 @@ impl Naming {
         folder: &Path,
         rows: &[(u32, String, String, Option<String>)],
     ) -> Result<PathBuf, Event> {
+        // 見出しは文言ファイルの鍵から3言語で（第11章 DD-11-8。段1設計 決め28）
         let mut text = String::new();
-        text.push_str("連番\t識別番号\t元のファイル名\t撮影名\r\n");
-        text.push_str("序号\t识别编号\t原文件名\t拍摄名\r\n");
-        text.push_str("No.\tIdentification number\tOriginal file name\tShoot\r\n");
+        for lang in [Lang::Ja, Lang::ZhHans, Lang::En] {
+            text.push_str(&core_common::text::text(
+                "core.sign.index.header",
+                &Default::default(),
+                lang,
+            ));
+            text.push_str("\r\n");
+        }
         for (seq, id, orig, shoot) in rows {
             text.push_str(&format!(
                 "{seq:03}\t{id}\t{orig}\t{}\r\n",
@@ -266,7 +263,8 @@ impl Naming {
         }
         let p = folder.join("00_INDEX.txt");
         std::fs::create_dir_all(folder).map_err(|_| sto(6))?;
-        core_store::atomic::atomic_write(&p, text.as_bytes()).map_err(|_| sto(6))?;
+        // 記録でないファイルは B-017（core-store の決め17）
+        core_common::atomic::replace_file(&p, text.as_bytes()).map_err(|_| sto(6))?;
         Ok(p)
     }
 }

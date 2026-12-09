@@ -14,7 +14,6 @@ use core_common::error::Event;
 use core_net::limits::Target;
 use core_net::scheduler::{Job, JobKind};
 use core_sign::exporter::Exporter;
-use core_sign::timestamps::Timestamps;
 use core_sync::sync::Sync as DeviceSync;
 use core_sync::transfer::Transfer;
 
@@ -51,7 +50,11 @@ impl BackgroundJobs {
                 JobKind::VerifyChains,
                 Target::Direct,
                 job(move || {
-                    let r = core_store::startup::verify_all_on_startup(&a.paths, &a.chain)?;
+                    let r = core_store::startup::verify_all_on_startup(
+                        &a.paths,
+                        &a.chain,
+                        &a.work_index,
+                    )?;
                     if let Some(i) = &r.index {
                         if i.rebuilt {
                             tracing::warn!(
@@ -301,13 +304,15 @@ impl BackgroundJobs {
         let env = app.case_env();
         targets.extend(Cases::new(&env).pending_timestamps());
         let works = app.works.clone();
-        let report = Timestamps::attach_pending_timestamps(&http, &targets, &tsa, |t, resps| {
-            if t.kind == "work" {
-                works.record_timestamps(&t.id, resps)
-            } else {
-                Cases::new(&env).attach_timestamps(t, resps)
-            }
-        });
+        let report = app
+            .timestamps
+            .attach_pending_timestamps(&http, &targets, &tsa, |t, resps| {
+                if t.kind == "work" {
+                    works.record_timestamps(&t.id, resps)
+                } else {
+                    Cases::new(&env).attach_timestamps(t, resps)
+                }
+            });
         let remaining = app.works.pending_timestamps_count();
         app.events().notice(
             "notice.pending_timestamps",
@@ -375,6 +380,10 @@ impl BackgroundJobs {
         };
         let report = DeviceSync::new(&node).sync_now();
         let _ = Transfer::new(&node).flush();
+        // 受けた行は作品の索引の記憶に無い。捨てて次に使う時に畳み込む（core-store の段1設計 決め42）
+        if !report.rows_received.is_empty() {
+            app.work_index.invalidate();
+        }
         for (dev, n) in &report.rows_received {
             app.events().emit(Ev::PeerEvent {
                 peer: crate::events::PeerEventKind::Synced,

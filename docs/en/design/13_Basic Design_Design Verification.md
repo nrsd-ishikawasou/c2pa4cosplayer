@@ -334,8 +334,8 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |That the macOS Keychain can read keys without a confirmation dialog even after updating an app signed by the same developer|Chapter 2, 7.5 “Storage method per OS”|
 |That the adopted c2pa-rs version can write `c2pa.watermarked.bound` and `relatedAssertions`|Chapter 3, 3.4 “Recording of actions”|
 |The adopted c2pa-rs version's list of exempt actions and list of validation status codes|Chapter 3, 3.4 “Recording of actions”, 10.2 “Checking by the User”|
-|Embedding and verification with 16-bit TIFF|Chapter 3, 3.7 “Embedding per format”|
-|That when c2pa-rs embeds after XMP and EXIF are written, the segments remain and verification passes (four formats)|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
+|Embedding and verification with 16-bit TIFF (verified on 2026-12-10: it works; the same test as the next row)|Chapter 3, 3.7 “Embedding per format”|
+|That when c2pa-rs embeds after XMP and EXIF are written, the segments remain and verification passes (four formats; verified on 2026-12-10 with c2pa-rs 0.91.1: it works; core-sign test `export_four_formats_and_sixteen_bit`)|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
 |TrustMark's CPU processing time, and the time at 100 million pixels|Chapter 1, 14.1 “Scale and performance targets”, Chapter 3, 5 “Invisible Watermark”|
 |Agreement between the PDQ component and the original reference implementation (checked on 2026-10-02; pdq-rs was adopted; the remaining difference is the JPEG decoder)|Chapter 11, DD-11-4“PDQ uses pdqhash”|
 |Vertical glyphs (the three bundled fonts with vertical glyphs)|Chapter 4, 3.3 “Vertical writing”|

@@ -616,7 +616,9 @@ fn normalize(v: &mut serde_json::Value, ids: &mut std::collections::HashMap<Stri
 pub fn assert_clean(fx: &Fx) {
     // 1日1回の印に依らず毎回全件を見る
     let _ = std::fs::remove_file(fx.app.paths.state_dir().join("last-verify.json"));
-    let report = core_store::startup::verify_all_on_startup(&fx.app.paths, &fx.app.chain).unwrap();
+    let report =
+        core_store::startup::verify_all_on_startup(&fx.app.paths, &fx.app.chain, &fx.app.work_index)
+            .unwrap();
     let c = &report.chains;
     assert!(
         c.quarantined.is_empty() && c.broken.is_empty() && c.head_mismatch.is_empty(),

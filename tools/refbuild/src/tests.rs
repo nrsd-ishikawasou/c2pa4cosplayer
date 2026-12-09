@@ -518,14 +518,16 @@ fn photo(w: u32, h: u32) -> Image {
 fn rights(id: WorkId, enclosure: Option<Vec<(String, String)>>) -> NrsdRights {
     NrsdRights {
         work_id: id.display(),
-        iscc: "ISCC:TEST".into(),
+        iscc: Some("ISCC:TEST".into()),
         original_sha256: "0".repeat(64),
         original_px: (320, 240),
         scope_id: "P2+A1".into(),
         scope_version: 1,
         enclosure_sha256: enclosure,
         co_rights_holder: None,
+        co_rights_document_sha256: None,
         grantor: None,
+        grant: None,
         ref_version: 1,
         text_file_hashes: vec![],
         shoot: None,
@@ -595,6 +597,7 @@ fn node_reads_four_formats_and_agrees_with_rust() {
             date_time_original: None,
             thumbnail_jpeg: Vec::new(),
             redactions: Vec::new(),
+            grant_doc: None,
             tsa_roots_pem: Vec::new(),
         };
         let mut b = ManifestBuilder::build(&input).unwrap();

@@ -751,9 +751,6 @@ impl Chain {
     pub fn schema(&self) -> &Schema {
         &self.schema
     }
-    pub(crate) fn schema_arc(&self) -> Arc<Schema> {
-        self.schema.clone()
-    }
 }
 
 /// ファイルの末尾から最後に解ける行。末尾 64 KiB から読み、行が収まらなければ倍にして先頭まで広げる（段2設計）。
@@ -794,8 +791,14 @@ fn last_row(path: &Path) -> Result<Option<Row>, Event> {
 /// 連鎖のファイル（`<stream>.jsonl`）を全部挙げる（`state/`・`migration-backup/`・隔離・衝突のフォルダーを除く）。
 /// 起動の時の検証、時刻証明の束ね（core-sign）、同期（core-sync）、`own_tip` が使う。
 pub fn all_streams(root: &Path) -> Vec<String> {
+    streams_in(root, root)
+}
+
+/// `dir` の下の連鎖のファイルだけを挙げる（名前は `root` からの相対。除くフォルダーは `all_streams` と同じ）。
+/// 作品の索引は `works/` の下だけを歩く（データの場所の全部を歩かない。段1設計 決め44 の畳み込み）。
+pub fn streams_in(root: &Path, dir: &Path) -> Vec<String> {
     let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
+    let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else {
             continue;

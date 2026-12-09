@@ -70,6 +70,17 @@
       false
     ]
   ],
+  "status_words": {
+    "assertion.dataHash.match": "core.sign.status.assertion.dataHash.match",
+    "assertion.hashedURI.match": "core.sign.status.other",
+    "cawg.identity.well-formed": "core.sign.status.other",
+    "cawg.x509.credential.untrusted": "core.sign.status.other",
+    "cawg.x509.signature.validated": "core.sign.status.other",
+    "claimSignature.insideValidity": "core.sign.status.claimSignature.insideValidity",
+    "claimSignature.validated": "core.sign.status.claimSignature.validated",
+    "signingCredential.ocsp.skipped": "core.sign.status.other",
+    "signingCredential.untrusted": "core.sign.status.signingCredential.untrusted"
+  },
   "state": "Valid",
   "signer": {
     "handle": "あや",
@@ -97,5 +108,6 @@
   "pdq": "0000000000000000000000000000000000000000000000000000000000000004",
   "similar_handle": false,
   "has_identity_assertion": true,
-  "soft_binding_value": "177f5e5a76dddbd7"
+  "soft_binding_value": "177f5e5a76dddbd7",
+  "own_grant": null
 }

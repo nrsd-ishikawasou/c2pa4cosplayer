@@ -761,7 +761,16 @@ entries:
     handling: その写真を止め、理由を一覧に出す
     effect: なし
     message_key: err.SIG-007
-    test: core_sign::tests::sign_and_read_manifest_roundtrip
+    test: core_sign::tests::c2pa_failures_are_sig007
+  - number: SIG-008
+    kind: normal
+    category: SIG
+    condition: 作業の承認書が見つからない、取り消された、または範囲（撮影の名前・期間）と期限が写真の撮影日（無ければ書き出しの日）と作業の撮影の名前に合わない（第2章 5.4「合わない承認書では書き出せない」）
+    detection: Exporter::rights_documents（core-identity の Grants::active_for）
+    handling: その1枚を止め、理由を一覧に出す。他は続ける（core-sign の段1設計 決め23）
+    effect: なし
+    message_key: err.SIG-008
+    test: core_sign::tests::rights_documents_refuse_missing_grant_and_skip_coholder_without_document
   - number: TSA-001
     kind: normal
     category: TSA

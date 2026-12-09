@@ -78,6 +78,8 @@ SPDX-License-Identifier: Apache-2.0
     copied = true;
   }
   const uniqueFailures = $derived(Array.from(new Set((result?.failures ?? []).map((f) => f.number))));
+  // 処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）
+  const uniqueNotes = $derived(Array.from(new Set((result?.notes ?? []).map((n) => n.key))));
 </script>
 
 <section aria-labelledby="g11-title">
@@ -121,6 +123,17 @@ SPDX-License-Identifier: Apache-2.0
           list: result.failures
             .filter((f) => f.number === n)
             .map((f) => f.photo + 1)
+            .join(', '),
+        })}
+      </p>
+    {/each}
+    {#each uniqueNotes as k (k)}
+      <p class="note" data-testid="g11-note">
+        {t('g11.note_photos', {
+          note: t(k),
+          list: (result.notes ?? [])
+            .filter((x) => x.key === k)
+            .map((x) => x.photo + 1)
             .join(', '),
         })}
       </p>

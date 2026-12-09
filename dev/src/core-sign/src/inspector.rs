@@ -69,6 +69,8 @@ pub struct Inspection {
     pub existing: ExistingSignature,
     /// （番号、通ったか）。
     pub validation_codes: Vec<(String, bool)>,
+    /// 番号ごとの言葉の鍵（第3章 10.2 の表。`status_word_key`。段1設計 決め33）。画面は鍵で言葉を出し番号を添える。
+    pub status_words: std::collections::BTreeMap<String, String>,
     pub state: Option<String>,
     pub signer: Option<SignerInfo>,
     pub expected_notice_code: Option<NoticeCode>,
@@ -81,6 +83,9 @@ pub struct Inspection {
     pub has_identity_assertion: bool,
     /// マニフェストの `c2pa.soft-binding` の値（16進）。第2章 4.4 の食い違いの判定。
     pub soft_binding_value: Option<String>,
+    /// 自分の出した（または取り込んだ）承認書による出力なら、その承認書の番号（`jp.nrsd.rights.grant.sha256` を
+    /// core-identity の `Grants::by_hash` で引く。第2章 5.1。段1設計 決め23）。G-13 が示す。
+    pub own_grant: Option<String>,
 }
 
 /// 改ざんを示さない失敗の番号（第3章 2 ⑤の除外。c2pa が Valid の判定で許す物と同じ）。
@@ -145,7 +150,7 @@ fn san_uris(cert: &Certificate) -> Vec<String> {
 }
 
 fn serial_hex(cert: &Certificate) -> String {
-    crate::hex(cert.tbs_certificate().serial_number().as_bytes())
+    core_common::hash::hex(cert.tbs_certificate().serial_number().as_bytes())
 }
 
 impl Inspector {
@@ -171,6 +176,7 @@ impl Inspector {
         let mut out = Inspection {
             existing: ExistingSignature::None,
             validation_codes: Vec::new(),
+            status_words: Default::default(),
             state: None,
             signer: None,
             expected_notice_code: None,
@@ -181,6 +187,7 @@ impl Inspector {
             similar_handle: false,
             has_identity_assertion: false,
             soft_binding_value: None,
+            own_grant: None,
         };
         let reader = match Reader::from_context(context()?).with_file(path) {
             Ok(r) => r,
@@ -203,6 +210,9 @@ impl Inspector {
                 }
             }
         }
+        for (c, _) in &out.validation_codes {
+            out.status_words.insert(c.clone(), Self::status_word_key(c));
+        }
         // 改ざんは許されない失敗の番号で見る（state は信頼されない TSA でも Invalid になるため使わない）。
         let tampered = out
             .validation_codes
@@ -217,7 +227,17 @@ impl Inspector {
                 .iter()
                 .find(|a| a.label().starts_with("c2pa.soft-binding"))
                 .and_then(|a| a.to_assertion::<c2pa::assertions::SoftBinding>().ok())
-                .and_then(|sb| sb.blocks.first().map(|b| crate::hex(&b.value)));
+                .and_then(|sb| sb.blocks.first().map(|b| core_common::hash::hex(&b.value)));
+            out.own_grant = m
+                .find_assertion::<crate::model::NrsdRights>("jp.nrsd.rights")
+                .ok()
+                .and_then(|r| r.grant)
+                .and_then(|g| {
+                    let ids = identity?;
+                    core_identity::grants::Grants::new(ids)
+                        .by_hash(&g.sha256)
+                        .map(|d| d.id)
+                });
             out.ingredients = m
                 .ingredients()
                 .iter()

@@ -127,6 +127,7 @@ sequenceDiagram
     SG->>ST: AtomicFile::atomic_write(temporary name ~$…tmp) (step 11; B-021)
     SG->>CM: hash::sha256_file (step 12; B-003)
     SG->>ST: Chain::append(works, WorkData) (step 12; B-022)
+    SG->>ST: WorkIndex::add (B-029; changes only the index in memory and does not write the copy)
     SG->>SG: Inspector::verify_readback (step 13; C2PA verification, watermark B-101, rights items B-068, PDQ)
     alt fails
       SG->>ST: deletes the temporary file, Event (anomaly detection)
@@ -140,6 +141,7 @@ sequenceDiagram
   alt delivery
     AC->>SG: Naming (00_INDEX.txt, placing the Enclosed Document; Chapter 3, 10.1)
   end
+  AC->>ST: WorkIndex::flush (B-029; writes the index copy at the end of the batch; a failure does not fail the batch)
   UI->>AC: export_result (B-284; the list of failures and reasons, Chapter 3, 11)
   UI->>AC: platform_residual(preset) (the one line of Chapter 3, 10.3)
   UI->>AC: open_output_folder

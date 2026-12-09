@@ -78,12 +78,69 @@ pub struct ExportEnv {
     pub pdq_threshold: u32,
     pub http: Option<Arc<Http>>,
     pub tsa_set: Vec<TsaCredential>,
+    /// 時刻証明の口（時計を持つ。段1設計 決め25）。
+    pub timestamps: Arc<crate::timestamps::Timestamps>,
+    /// 一括処理の ID（書き出しを始めた端末が1回ごとに作る UUID v7。作品の連鎖の名前。第1章 8.3、第3章 7.2。
+    /// 段1設計 決め30）。
+    pub batch_id: uuid::Uuid,
     pub lang: Lang,
     /// 権利の記載の値（core-rights の `rights_fields`。許可範囲は一括で1つなので呼ぶ側が1回作る）。
     pub rights_fields: Option<core_rights::RightsFields>,
     /// 承認書・共同の権利の書面の発行者の個人のルート（SHA-256）。素材の③の判定。
     pub known_roots: Vec<String>,
     pub assets_dir: PathBuf,
+}
+
+/// 処理の一覧に出す知らせ（第3章 2 の色の行、8.4「除去の結果を処理の一覧で示す」。段1設計 決め24、段2設計 B1）。
+/// 誤りではないので `Event` にしない。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportNote {
+    /// 文言の鍵（`core.sign.note.*`）。
+    pub key: String,
+}
+
+/// 書き出しに使う承認書と共同の権利の書面（`Exporter::rights_documents`）。
+pub(crate) struct RightsDocs {
+    pub grant: Option<GrantSummary>,
+    /// 素材として添える承認書（名前とファイルのバイト）。
+    pub grant_doc: Option<(String, Vec<u8>)>,
+    pub co_rights: Option<CoRights>,
+}
+
+/// 書き出した1枚：作品データと処理の一覧の知らせ。
+#[derive(Clone, Debug)]
+pub struct Exported {
+    pub data: WorkData,
+    pub notes: Vec<ExportNote>,
+}
+
+/// 除去の結果と色の知らせから、処理の一覧の知らせを作る（位置、機器の番号・所有者・メーカーの領域、読めない ICC）。
+pub(crate) fn notes_of(
+    strip: &core_image::metadata::StripReport,
+    color: Option<&Event>,
+) -> Vec<ExportNote> {
+    use core_image::metadata::Removed;
+    let note = |k: &str| ExportNote { key: k.into() };
+    let mut v = Vec::new();
+    if strip
+        .removed
+        .iter()
+        .any(|r| matches!(r, Removed::Gps | Removed::PlaceNames))
+    {
+        v.push(note("core.sign.note.location_removed"));
+    }
+    if strip.removed.iter().any(|r| {
+        matches!(
+            r,
+            Removed::Serials | Removed::OwnerName | Removed::MakerNote
+        )
+    }) {
+        v.push(note("core.sign.note.device_removed"));
+    }
+    if color.is_some() {
+        v.push(note("core.sign.note.icc_unusable"));
+    }
+    v
 }
 
 #[derive(Clone, Debug)]
@@ -98,6 +155,15 @@ fn year_of(iso: &str) -> i32 {
     iso.get(..4).and_then(|y| y.parse().ok()).unwrap_or(2026)
 }
 
+/// EXIF の DateTimeOriginal（`YYYY:MM:DD HH:MM:SS`）の日。
+pub(crate) fn exif_day(s: &str) -> Option<time::Date> {
+    let mut it = s.get(..10)?.split(':');
+    let y: i32 = it.next()?.parse().ok()?;
+    let m: u8 = it.next()?.parse().ok()?;
+    let d: u8 = it.next()?.parse().ok()?;
+    time::Date::from_calendar_date(y, time::Month::try_from(m).ok()?, d).ok()
+}
+
 impl Exporter {
     /// B-161：1枚の書き出し（第3章 8.1 段1〜14）。`enclosure` は受け渡し用（先に作る）。
     #[allow(clippy::too_many_arguments)]
@@ -109,7 +175,7 @@ impl Exporter {
         planned: &PlannedName,
         scope: &PermittedScope,
         enclosure: Option<&Enclosure>,
-    ) -> Result<WorkData, ExportFailure> {
+    ) -> Result<Exported, ExportFailure> {
         let fail = |stage: Stage, event: Event| ExportFailure { stage, event };
         let identity = env.identity.current().ok_or_else(|| {
             fail(
@@ -149,6 +215,16 @@ impl Exporter {
             )
         })?;
         let mut image = Decoder::decode(&original_path).map_err(|e| fail(Stage::Load, e))?;
+        // 読めない ICC を sRGB とみなした知らせ（第3章 2 の色の行。IMG-009。処理の一覧へ）
+        let color_note = image.color_notice();
+        // 承認書と共同の権利の書面（第2章 5.1・5.4、第3章 3.1・7.2。段1設計 決め23、段2設計 項2・B2）。合わない承認書は
+        // 重い段の前に止める（SIG-008）
+        let RightsDocs {
+            grant: grant_summary,
+            grant_doc,
+            co_rights,
+        } = Self::rights_documents(&env.identity, session, &image.capture)
+            .map_err(|e| fail(Stage::Load, e))?;
         let mut actions: Vec<ActionSpec> = Vec::new();
         if image.orientation_applied {
             actions.push(ActionSpec::Orientation);
@@ -158,9 +234,7 @@ impl Exporter {
         let original_sha = core_common::hash::sha256_file(&original_path)
             .map_err(|_| fail(Stage::Fingerprint, sto(15)))?;
         let original_sha_hex = core_common::hash::hex(&original_sha);
-        let original_pdq = core_hash::pdq::Pdq::hash(&image.to_pixels8())
-            .ok()
-            .map(|p| p.to_hex());
+        let original_pdq = core_hash::pdq::Pdq::hash(&image.to_pixels8()).ok();
         let (ow, oh) = (image.width, image.height);
 
         // 段3：縮小と色（SNS 用）。
@@ -299,15 +373,19 @@ impl Exporter {
         actions.push(ActionSpec::Transcoded);
         let mut bytes = fitted.bytes;
         if format != Format::Tiff {
-            // 段5：撮影情報の除去、そして権利の記載（第3章 3.6）。
-            let (stripped, _report, capture) = Metadata::strip_capture_metadata(&bytes, env.keep)
-                .map_err(|e| fail(Stage::StripMetadata, e))?;
-            bytes = Metadata::write_rights_metadata(&stripped, &img_fields, &capture)
+            // 段5：撮影情報の除去と権利の記載（第3章 3.6・8.4）。出力は画素から書き直したので撮影の項目を持たない。
+            // 残す項目は原本から（`keep_fields`）。前は出力のバイトから取っていて、撮影日時と機種が残らなかった（段2設計 Z2）
+            bytes = Metadata::write_rights_metadata(&bytes, &img_fields, &keep_fields)
                 .map_err(|e| fail(Stage::Encode, e))?;
         }
+        // 除いた項目は原本の区画から求めて処理の一覧へ（8.4。段2設計 B1）。区画を読めない形式は報告なし
+        let strip_report = std::fs::read(&original_path)
+            .ok()
+            .and_then(|b| Metadata::strip_capture_metadata(&b, env.keep).ok())
+            .map(|(_, r, _)| r)
+            .unwrap_or_default();
         actions.push(ActionSpec::EditedMetadata);
-        let iscc = core_hash::iscc::Iscc::compute(&pixels8, &bytes)
-            .map_err(|e| fail(Stage::OutputHash, e))?;
+        let iscc = Self::output_iscc(&pixels8, &bytes);
 
         // 段9：マニフェスト。
         let redactions = if matches!(insp.existing, ExistingSignature::None) {
@@ -327,14 +405,17 @@ impl Exporter {
         });
         let nrsd = NrsdRights {
             work_id: item.work_id.display(),
-            iscc: iscc.composite.clone(),
+            iscc: iscc.as_ref().map(|c| c.composite.clone()),
             original_sha256: original_sha_hex.clone(),
             original_px: (ow, oh),
             scope_id: scope.short(),
             scope_version: enclosure.map(|e| e.scope_version).unwrap_or(0),
             enclosure_sha256: enclosure_hashes.clone(),
-            co_rights_holder: session.coholder.as_ref().map(|p| p.handle.clone()),
+            // 書面が無ければ記名しない（第2章 5.1「書面は作れない…記名せず」。段2設計 B2）
+            co_rights_holder: co_rights.as_ref().map(|c| c.handle.clone()),
+            co_rights_document_sha256: co_rights.as_ref().map(|c| c.document_sha256.clone()),
             grantor: session.inserts.grantor.as_ref().map(|p| p.handle.clone()),
+            grant: grant_summary.clone(),
             ref_version: session.reference.version,
             text_file_hashes: text_hashes.clone(),
             shoot: session.inserts.shoot.clone(),
@@ -367,6 +448,7 @@ impl Exporter {
             date_time_original: keep_fields.date_time_original.clone(),
             thumbnail_jpeg: thumb,
             redactions,
+            grant_doc: grant_doc.clone(),
             tsa_roots_pem: env.tsa_set.iter().flat_map(|c| c.roots.clone()).collect(),
         };
         let mut builder = ManifestBuilder::build(&input).map_err(|e| fail(Stage::Manifest, e))?;
@@ -377,6 +459,7 @@ impl Exporter {
         let hook = env.http.as_ref().map(|h| TsHook {
             http: h.as_ref(),
             tsa_set: env.tsa_set.clone(),
+            timestamps: env.timestamps.as_ref(),
         });
         let (output, manifest, ts_responses, pending) = env
             .keystore
@@ -417,7 +500,8 @@ impl Exporter {
                 format: original_format.extension().to_string(),
                 width: ow,
                 height: oh,
-                pdq: original_pdq,
+                pdq: original_pdq.as_ref().map(|p| p.to_hex()),
+                pdq_quality: original_pdq.as_ref().map(|p| p.quality),
                 path: photo.path.clone(),
                 versions: Works::paired_raw(&original_path)
                     .and_then(|raw| {
@@ -438,8 +522,9 @@ impl Exporter {
                 width: image.width,
                 height: image.height,
                 pdq: pdq.to_hex(),
-                iscc: iscc.composite.clone(),
-                iscc_content: iscc.content.clone(),
+                pdq_quality: Some(pdq.quality),
+                iscc: iscc.as_ref().map(|c| c.composite.clone()),
+                iscc_content: iscc.as_ref().map(|c| c.content.clone()),
                 file_name: title,
                 original_name: Path::new(&photo.path)
                     .file_name()
@@ -465,11 +550,8 @@ impl Exporter {
                 ref_version: session.reference.version,
                 text_file_hashes: text_hashes,
             },
-            co_rights: session.coholder.as_ref().map(|p| CoRights {
-                handle: p.handle.clone(),
-                root_sha256: p.notice_code.clone(),
-                document_sha256: String::new(),
-            }),
+            // 第3章 7.2：共同の権利者のハンドルネームと個人のルートの指紋、共同の権利の書面のハッシュ（段1設計 決め23）
+            co_rights: co_rights.clone(),
             grantor: session.inserts.grantor.as_ref().map(|p| p.handle.clone()),
             signer: SignerRecord {
                 cert_serial: identity.signing_serial.clone(),
@@ -517,7 +599,7 @@ impl Exporter {
                 }],
             },
             shoot: session.inserts.shoot.clone(),
-            batch_id: session.id.to_string(),
+            batch_id: env.batch_id.to_string(),
         };
         let works = Works::new(
             env.chain.clone(),
@@ -540,13 +622,122 @@ impl Exporter {
         }
 
         // 段14：名前の確定。
-        core_store::atomic::rename_final(&planned.temp_path, &planned.final_path)
-            .map_err(|e| fail(Stage::Finalize, e))?;
-        queue
-            .remove_temp(&planned.temp_path)
+        Self::finalize(&planned.temp_path, &planned.final_path, queue)
             .map_err(|e| fail(Stage::Finalize, e))?;
         // 段15（撮影の記録への書き込み）は呼ぶ側（app-client）が `Exporting::mark_exported` で行う（段1設計 20。本関数は撮影を読むだけ）。
-        Ok(data)
+        Ok(Exported {
+            data,
+            notes: notes_of(&strip_report, color_note.as_ref()),
+        })
+    }
+
+    /// 承認書の要旨と共同の権利の書面（第2章 5.1・5.4。段1設計 決め23、段2設計 項2・B2）。承認書が写真の撮影日・作業の
+    /// 撮影の名前に合わない、取り消された、見つからなければ SIG-008（撮影日が無い写真は書き出しの日で見る）。共同の権利の
+    /// 書面は、相手の告知コードが作業の共同の権利者と同じで、取り消されておらず、両者の署名がそろった物（無ければ無し）。
+    pub(crate) fn rights_documents(
+        identity: &IdentityStore,
+        session: &Session,
+        capture: &core_image::exif::CaptureFields,
+    ) -> Result<RightsDocs, Event> {
+        use core_identity::grants::{GrantKind, Grants};
+        let grants = Grants::new(identity);
+        let sha = |b: &[u8]| core_common::hash::hex(&core_common::hash::sha256(b));
+        // 個人のルートの指紋（core-identity の `active_for` と同じ：base64 の DER の SHA-256）
+        let root_fp = |b64: &str| {
+            base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .ok()
+                .map(|d| sha(&d))
+        };
+        let mut grant_doc = None;
+        let grant = match session.grant {
+            None => None,
+            Some(g) => {
+                let id = g.to_string();
+                let doc = grants.by_id(&id).ok_or_else(|| sig(8))?;
+                let bytes = grants.bytes_of(&id).ok_or_else(|| sig(8))?;
+                let issuer = root_fp(&doc.issuer.root_cert).ok_or_else(|| sig(8))?;
+                let day = capture
+                    .date_time_original
+                    .as_deref()
+                    .and_then(exif_day)
+                    .unwrap_or_else(|| now().date());
+                let shoot = session.inserts.shoot.clone().unwrap_or_default();
+                if !grants
+                    .active_for(&issuer, &shoot, day)
+                    .iter()
+                    .any(|d| d.id == id)
+                {
+                    return Err(sig(8));
+                }
+                let summary = GrantSummary {
+                    handle: doc.issuer.handle.clone(),
+                    notice_code: doc.issuer.notice_code.clone(),
+                    scope: doc.scope.clone(),
+                    term: doc.term.clone(),
+                    sha256: sha(&bytes),
+                };
+                grant_doc = Some((format!("{id}.json"), bytes));
+                Some(summary)
+            }
+        };
+        let co = session.coholder.as_ref().and_then(|p| {
+            grants
+                .list()
+                .into_iter()
+                .filter(|d| {
+                    d.kind == GrantKind::CoRights
+                        && d.signatures.len() >= 2
+                        && !grants.is_revoked(&d.id)
+                })
+                .find_map(|d| {
+                    let partner = [Some(&d.issuer), d.co_party.as_ref()]
+                        .into_iter()
+                        .flatten()
+                        .find(|x| x.notice_code == p.notice_code)?
+                        .clone();
+                    Some(CoRights {
+                        handle: partner.handle.clone(),
+                        root_sha256: root_fp(&partner.root_cert)?,
+                        document_sha256: sha(&grants.bytes_of(&d.id)?),
+                    })
+                })
+        });
+        Ok(RightsDocs {
+            grant,
+            grant_doc,
+            co_rights: co,
+        })
+    }
+
+    /// 段14：名前の確定（第3章 8.1、11。段1設計 決め37）。断られたら一時のファイルと待ち行列の行を消してから断る
+    /// （消せなくても断りの理由は元のまま）。
+    pub(crate) fn finalize(
+        temp: &Path,
+        final_path: &Path,
+        queue: &ExportQueue,
+    ) -> Result<(), Event> {
+        if let Err(e) = core_store::atomic::rename_final(temp, final_path) {
+            let _ = std::fs::remove_file(temp);
+            let _ = queue.remove_temp(temp);
+            return Err(e);
+        }
+        queue.remove_temp(temp)
+    }
+
+    /// 段7：出力の ISCC。部品の誤りでは写真を止めず「なし」で続ける（台帳 IMG-002。異常検出の記録は core-hash の
+    /// 決め15。段1設計 決め32）。
+    pub(crate) fn output_iscc(
+        pixels: &core_common::qr::Pixels8,
+        bytes: &[u8],
+    ) -> Option<core_hash::iscc::IsccCode> {
+        match core_hash::iscc::Iscc::compute(pixels, bytes) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                tracing::warn!(error_number = %e.number_text(), "iscc: none");
+                None
+            }
+        }
     }
 
     /// B-168：異常終了の後、待ち行列に載る一時の名前だけを消す（第3章 9）。

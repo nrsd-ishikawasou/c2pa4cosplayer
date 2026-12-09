@@ -2,7 +2,7 @@
 
 ## Sections taken
 - [Chapter 2, 4.2 Originals](../../../../docs/en/design/02_Basic Design_Signing Information and Matching.md#42-original), [4.6 Exporting an image that carries someone else's C2PA signature](../../../../docs/en/design/02_Basic Design_Signing Information and Matching.md#46-exporting-images-that-carry-someone-elses-c2pa-signature)
-- Chapter 3: [1 List of design decisions](../../../../docs/en/design/03_Basic Design_Signing.md#1-list-of-design-decisions), [3.1 Items recorded](../../../../docs/en/design/03_Basic Design_Signing.md#31-fields-recorded), [3.2 Items not recorded](../../../../docs/en/design/03_Basic Design_Signing.md#32-fields-not-recorded), [3.4 Record of operations](../../../../docs/en/design/03_Basic Design_Signing.md#34-recording-of-actions), [3.5 Where the timestamp goes](../../../../docs/en/design/03_Basic Design_Signing.md#35-where-the-timestamp-is-placed), [3.7 Embedding per format](../../../../docs/en/design/03_Basic Design_Signing.md#37-embedding-per-format), [3.8 Redacting ingredient manifests](../../../../docs/en/design/03_Basic Design_Signing.md#38-redaction-of-ingredient-manifests), [4 Timestamps](../../../../docs/en/design/03_Basic Design_Signing.md#4-trusted-timestamps), [7.1 Identification number](../../../../docs/en/design/03_Basic Design_Signing.md#71-identification-number), [7.2 Items of work data](../../../../docs/en/design/03_Basic Design_Signing.md#72-work-data-fields-decision-on-o-10recording-format-of-work-data), [8.1 Order](../../../../docs/en/design/03_Basic Design_Signing.md#81-order), [8.2 Differences between streams](../../../../docs/en/design/03_Basic Design_Signing.md#82-differences-between-streams), [9 Batch processing](../../../../docs/en/design/03_Basic Design_Signing.md#9-batch-processing), [10.1 Names and structure](../../../../docs/en/design/03_Basic Design_Signing.md#101-names-and-structure), [10.2 Checking by the User](../../../../docs/en/design/03_Basic Design_Signing.md#102-checking-by-the-user), [11 Handling of failures](../../../../docs/en/design/03_Basic Design_Signing.md#11-handling-failures)
+- Chapter 3: [1 List of design decisions](../../../../docs/en/design/03_Basic Design_Signing.md#1-list-of-design-decisions), [2 Input](../../../../docs/en/design/03_Basic Design_Signing.md#2-input), [3.1 Items recorded](../../../../docs/en/design/03_Basic Design_Signing.md#31-fields-recorded), [3.2 Items not recorded](../../../../docs/en/design/03_Basic Design_Signing.md#32-fields-not-recorded), [3.3 Language of rights statements](../../../../docs/en/design/03_Basic Design_Signing.md#33-language-of-rights-statements), [3.4 Record of operations](../../../../docs/en/design/03_Basic Design_Signing.md#34-recording-of-actions), [3.5 Where the timestamp goes](../../../../docs/en/design/03_Basic Design_Signing.md#35-where-the-timestamp-is-placed), [3.6 The file's rights statement](../../../../docs/en/design/03_Basic Design_Signing.md#36-the-files-rights-statement-iptc-photo-metadata), [3.7 Embedding per format](../../../../docs/en/design/03_Basic Design_Signing.md#37-embedding-per-format), [3.8 Redacting ingredient manifests](../../../../docs/en/design/03_Basic Design_Signing.md#38-redaction-of-ingredient-manifests), [4 Timestamps](../../../../docs/en/design/03_Basic Design_Signing.md#4-trusted-timestamps), [5 Invisible watermark](../../../../docs/en/design/03_Basic Design_Signing.md#5-invisible-watermark), [6 Matching hash](../../../../docs/en/design/03_Basic Design_Signing.md#6-matching-hash), [7.1 Identification number](../../../../docs/en/design/03_Basic Design_Signing.md#71-identification-number), [7.2 Items of work data](../../../../docs/en/design/03_Basic Design_Signing.md#72-work-data-fields-decision-on-o-10recording-format-of-work-data), [8.1 Order](../../../../docs/en/design/03_Basic Design_Signing.md#81-order), [8.2 Differences between streams](../../../../docs/en/design/03_Basic Design_Signing.md#82-differences-between-streams), [8.3 The Original is not changed](../../../../docs/en/design/03_Basic Design_Signing.md#83-the-original-is-not-changed), [8.4 Removal of shooting information](../../../../docs/en/design/03_Basic Design_Signing.md#84-removal-of-shooting-information), [8.5 Quality of delivery export](../../../../docs/en/design/03_Basic Design_Signing.md#85-quality-of-delivery-export), [9 Batch processing](../../../../docs/en/design/03_Basic Design_Signing.md#9-batch-processing), [10.1 Names and structure](../../../../docs/en/design/03_Basic Design_Signing.md#101-names-and-structure), [10.2 Checking by the User](../../../../docs/en/design/03_Basic Design_Signing.md#102-checking-by-the-user), [11 Handling of failures](../../../../docs/en/design/03_Basic Design_Signing.md#11-handling-failures)
 - Roles and external components: [Chapter 11, 7.1](../../../../docs/en/design/11_Basic Design_Development Base.md#71-how-the-rust-components-are-divided)
 
 ## Dependencies
@@ -70,8 +70,10 @@ classDiagram
     +ScopeId scope_id
     +u32 scope_version
     +Option~Hash~ enclosure_sha256
-    +Option~String~ co_rights_holder
+    +Option~String~ co_rights_holder  %% named only when there is a joint rights document
+    +Option~Hash~ co_rights_document_sha256  %% SHA-256 of the joint rights document file (Chapter 2, 5.1)
     +Option~String~ grantor
+    +Option~GrantSummary~ grant  %% summary of the authorization (Chapter 2, 5.1); the authorization is attached as an ingredient (inputTo)
     +u32 ref_version
     +[(String, Hash)] text_file_hashes
     +Option~String~ shoot  %% shoot name (the original file name is not included)
@@ -86,7 +88,7 @@ classDiagram
     Tampered  %% 5: a tampering code, then not processed
   }
   class Exporter {
-    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% steps 1 to 14 of 8.1; a failure carries the step and the event; session is read only (the caller records completion with mark_exported of core-work); may be called in parallel per photo (ExportEnv and ExportQueue are Sync)
+    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~Exported, ExportFailure~  %% Exported is the work data and the notes for the processing list (Chapter 3, 2 and 8.4); SIG-008 if the authorization does not fit (Chapter 2, 5.4); steps 1 to 14 of 8.1; a failure carries the step and the event; session is read only (the caller records completion with mark_exported of core-work); may be called in parallel per photo (ExportEnv and ExportQueue are Sync)
     +cleanup_after_crash(queue: ExportQueue) [Path]
   }
   class ExportEnv {
@@ -101,13 +103,16 @@ classDiagram
     +KeepFields keep
     +Option~Http~ http
     +[TsaCredential] tsa_set  %% the caller copies the rows of tsa.json (id, url, roots, order, auth, retired)
+    +Timestamps timestamps  %% the timestamping entry that holds the clock
+    +Uuid batch_id  %% the batch ID (one per export run; the name of the work chain; Chapter 1, 8.3)
     +Option~RightsFields~ rights_fields  %% made once by the caller with core-rights
     +[Hash] known_roots  %% personal roots of the issuers of authorizations and co-rights documents
   }
   class ExportQueue {
-    +[QueueItem] items  %% session, preset
+    +[QueueItem] items  %% session, preset, batch_id
     +[Path] temps  %% temporary names (written before creating)
-    +push(session, preset)
+    +new(paths, schema) ExportQueue  %% through the record gateway (B-024)
+    +push(session, preset, batch_id)
     +pop_next() Option~QueueItem~
     +add_temp(path)
     +remove_temp(path)
@@ -120,6 +125,8 @@ classDiagram
   class Inspection {
     +ExistingSignature existing  %% 1 to 5 of the table in Chapter 3, 2 (outsideValidity is a mark, not a stop)
     +[StatusCode] validation_codes
+    +Map status_words  %% code to word key (Chapter 3, 10.2)
+    +Option~String~ own_grant  %% the authorization ID when the output was made under one stored here
     +Option~SignerInfo~ signer
     +Option~NoticeCode~ expected_notice_code
     +Option~Period~ own_root
@@ -129,8 +136,8 @@ classDiagram
     +bool similar_handle  %% UTS #39 skeleton match
   }
   class Timestamps {
-    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% the first three by order, in parallel; the verified responses; TSA-001 if none
-    +verify_tsr(response: Der, message, roots_pem) TsInfo
+    +new(paths, clock: Clock, schema) Timestamps  %% ers.json and chain-heads.json go through the record gateway (B-024)
+    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% the first three by order, in parallel; the verified responses; TSA-001 if none; all responses go to the clock (Chapter 1, 10.7)
     +attach_pending_timestamps(http, targets: [PendingTarget], tsa_set, on_attached) AttachReport
     +timestamp_chain_head(http, tsa_set) ChainHeads  %% writes chain-heads.json and adds the root's timestamp as a new ERS chain
     +ers_update(http, tsa_set, today) u32  %% a renewal ATS for chains past one year before expiry
@@ -169,7 +176,7 @@ classDiagram
     +link_original(id, path) Result
     +pending_timestamps_count() u32
     +verify_originals() [OriginalIssue]
-    +record_original_version(id, sha256, path, kind)
+    +link_original(id, path)  %% recorded as a new version of the Original when the SHA-256 matches
     +paired_raw(photo) Option~Path~  %% the RAW with the same base name (Chapter 2, 4.2)
     +find_original(sha256, roots: [Path]) Option~Path~
   }
@@ -216,14 +223,14 @@ classDiagram
 |---|---|---|---|
 |B-160|`Inspector::inspect`|app-client, case|Chapter 3, 10.2; Chapter 2, 4.6|
 |B-161|`Exporter::export_one` (`session` is read only; may be called in parallel per photo)|app-client|Chapter 3, 8.1 and 7.2|
-|B-162|`Timestamps::timestamp`, `verify_tsr` (the caller passes `tsa_set` from the reference information)|case|Chapter 3, 4|
+|B-162|`Timestamps::timestamp` (the caller passes `tsa_set` from the reference information)|case|Chapter 3, 4 and Chapter 1, 10.7|
 |B-163|`Timestamps::attach_pending_timestamps(targets, tsa_set)` (pending ones of work data and of case status appends. The caller gathers the targets from `Works` and core-case's `Cases` and passes them)|app-client|Chapter 3, 4; Chapter 6, 3.2|
 |B-164|`Timestamps::timestamp_chain_head`, `ers_update`|app-client|Chapter 3, 4|
 |B-165|`Timestamps::ers_for`|case|Chapter 3, 4|
 |B-166|`Inspector::status_word_key`|app-client|Chapter 3, 10.2|
 |B-167|`Works` (search, details, corrections, original post, linking Originals, pending count)|app-client, backup|Chapter 3, 7.2; Chapter 2, 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|Chapter 3, 9|
-|B-169|`Works::verify_originals`, `record_original_version`, `find_original`|app-client, case, backup|Chapter 2, 4.2|
+|B-169|`Works::verify_originals`, `link_original`, `find_original`|app-client, case, backup|Chapter 2, 4.2|
 
 ## Algorithms (behind traits)
 |Trait|Implementation|Switching|Origin|
@@ -236,7 +243,7 @@ classDiagram
 |Record|Form|Fields|Origin|
 |---|---|---|---|
 |`works/<year>/<batch number>.jsonl` + `.sig` (`nrsd.work/1`; chain)|JSON Lines|The table in Chapter 3, 7.2 (`WorkData`; rows are distinguished by `kind`: `work`, `correction`, `published`, `timestamp` (later attachment of a pending timestamp), `original_version`)|Chapter 3, 7.2|
-|`state/export-queue.json` (`nrsd.export_queue/1`)|JSON|`items[]` (`session`, `preset`), `temps[]` (absolute paths of temporary names)|Chapter 3, 9|
+|`state/export-queue.json` (`nrsd.export_queue/1`)|JSON|`items[]` (`session`, `preset`, `batch_id` (the same batch ID on resuming)), `temps[]` (absolute paths of temporary names)|Chapter 3, 9|
 |`state/ers.json` (`nrsd.ers/1`)|JSON|`chains[].ats[]` (`der_b64`, `leaves_hex`, `tsa_id`, `gen_time`, `tsa_not_after`), `next_renewal`|Chapter 3, 4|
 |`chain-heads.json` (`nrsd.chain_heads/1`)|JSON|`at`, `heads[]` (`stream`, `seq`, `last_bytes_sha256`); the leaves are the SHA-256 of `last_bytes_sha256`|Chapter 3, 4; Chapter 8, 2.1|
 |Output: delivery folder|`<date>_<shoot name>_delivery/`: images (`<shoot name>-<serial>-<identification number>.<extension>`), the Enclosed Document (core-rights), `00_INDEX.txt`|Chapter 3, 10.1|Chapter 3, 10.1|

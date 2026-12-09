@@ -204,7 +204,11 @@ fn env_in(
         http,
         dns: None,
         watermark,
-        timestamps: Arc::new(Timestamps::new(id.paths.clone())),
+        timestamps: Arc::new(Timestamps::new(
+            id.paths.clone(),
+            Arc::new(Clock::open_for_test(&id.paths.state_dir().join("ts-clock"))),
+            Arc::new(core_store::schema::Schema::new()),
+        )),
         app_version: "0.1.0".into(),
         page_user_agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36".into(),
         page_accept_language: "ja,en;q=0.8".into(),
@@ -228,6 +232,7 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
             width: 64,
             height: 48,
             pdq: None,
+            pdq_quality: None,
             path: original.to_string_lossy().to_string(),
             versions: vec![],
             date_time_original: None,
@@ -238,8 +243,9 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
             width: 64,
             height: 48,
             pdq: pdq.into(),
-            iscc: "ISCC:X".into(),
-            iscc_content: iscc_content.into(),
+            pdq_quality: Some(100),
+            iscc: Some("ISCC:X".into()),
+            iscc_content: Some(iscc_content.into()),
             file_name: "a.jpg".into(),
             original_name: "orig.jpg".into(),
             name_fix: None,
@@ -640,11 +646,17 @@ fn wacz_import_checks_hashes_compat_and_resigns() {
     let root = tempdir();
     let id = identity_in(&root);
     let cur = id.store.current().unwrap();
+    let tsx = Timestamps::new(
+        id.paths.clone(),
+        Arc::new(Clock::open_for_test(&root.join("ts-clock"))),
+        Arc::new(core_store::schema::Schema::new()),
+    );
     let signer = WaczSigner {
         keystore: &id.keystore,
         signing_cert_der: &cur.signing_cert,
         http: None,
         tsa_set: &[],
+        timestamps: &tsx,
         software: "c2pa4cosplayer/0.1.0".into(),
     };
     let ev = root.join("evidence");
@@ -998,9 +1010,11 @@ fn register_offline_then_attach_pending_timestamp() {
     let tsa = fake_tsa();
     let http = http();
     let set = vec![tsa.credential(1)];
-    let report = Timestamps::attach_pending_timestamps(&http, &pending, &set, |t, resps| {
-        cases.attach_timestamps(t, resps)
-    });
+    let report = env
+        .timestamps
+        .attach_pending_timestamps(&http, &pending, &set, |t, resps| {
+            cases.attach_timestamps(t, resps)
+        });
     assert_eq!(report.attached, vec![r.case.case_id.clone()]);
     let v = cases.case(&r.case.case_id).unwrap();
     assert!(!v.timestamp_pending);
@@ -1451,11 +1465,17 @@ fn extension_wacz_from_node_imports() {
     assert!(st.success(), "make_fixture.mjs");
     let id = identity_in(&root);
     let cur = id.store.current().unwrap();
+    let tsx = Timestamps::new(
+        id.paths.clone(),
+        Arc::new(Clock::open_for_test(&root.join("ts-clock"))),
+        Arc::new(core_store::schema::Schema::new()),
+    );
     let signer = WaczSigner {
         keystore: &id.keystore,
         signing_cert_der: &cur.signing_cert,
         http: None,
         tsa_set: &[],
+        timestamps: &tsx,
         software: "c2pa4cosplayer/0.1.0".into(),
     };
     let imp = wacz::import(

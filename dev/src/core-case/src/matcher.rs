@@ -100,8 +100,13 @@ impl Matcher {
             let id = work_id_text(w);
             let by_wm = wm_id.as_deref() == Some(id.as_str());
             let dist = Self::min_distance(&orient, &w.data.output.pdq);
-            let iscc_match = !w.data.output.iscc_content.is_empty()
-                && w.data.output.iscc_content == iscc.content;
+            // 記録に ISCC が無い作品（部品の誤り。core-sign の段1設計 決め32）は ISCC で合わせない
+            let iscc_match = w
+                .data
+                .output
+                .iscc_content
+                .as_deref()
+                .is_some_and(|c| !c.is_empty() && c == iscc.content);
             let lv = if by_wm {
                 Some(MatchLevel::Watermark)
             } else if dist.is_some_and(|d| d <= PDQ_NEAR) {

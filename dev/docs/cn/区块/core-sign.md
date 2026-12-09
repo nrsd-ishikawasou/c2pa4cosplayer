@@ -2,7 +2,7 @@
 
 ## 承担的节
 - [第2章 4.2 原图](../../../../docs/cn/design/02_基本设计书_签名信息与比对.md#42-原图)、[4.6 导出带有他人C2PA签名的图片时](../../../../docs/cn/design/02_基本设计书_签名信息与比对.md#46-导出带有他人c2pa签名的图片时)
-- 第3章：[1 设计上的决定的一览](../../../../docs/cn/design/03_基本设计书_签名处理.md#1-设计决定的一览)、[3.1 记录的项目](../../../../docs/cn/design/03_基本设计书_签名处理.md#31-记录的项目)、[3.2 不记录的项目](../../../../docs/cn/design/03_基本设计书_签名处理.md#32-不记录的项目)、[3.4 操作的记录](../../../../docs/cn/design/03_基本设计书_签名处理.md#34-操作的记录)、[3.5 可信时间戳的存放处](../../../../docs/cn/design/03_基本设计书_签名处理.md#35-可信时间戳的放置处)、[3.7 按格式的嵌入](../../../../docs/cn/design/03_基本设计书_签名处理.md#37-各格式的嵌入)、[3.8 素材清单的涂黑](../../../../docs/cn/design/03_基本设计书_签名处理.md#38-素材清单的涂黑)、[4 可信时间戳](../../../../docs/cn/design/03_基本设计书_签名处理.md#4-可信时间戳)、[7.1 识别编号](../../../../docs/cn/design/03_基本设计书_签名处理.md#71-识别编号)、[7.2 作品数据的项目](../../../../docs/cn/design/03_基本设计书_签名处理.md#72-作品数据的项目o-10作品数据的记录格式的决定)、[8.1 顺序](../../../../docs/cn/design/03_基本设计书_签名处理.md#81-顺序)、[8.2 系统的差异](../../../../docs/cn/design/03_基本设计书_签名处理.md#82-系统的差异)、[9 批处理](../../../../docs/cn/design/03_基本设计书_签名处理.md#9-批量处理)、[10.1 名称与构成](../../../../docs/cn/design/03_基本设计书_签名处理.md#101-名称与构成)、[10.2 使用者的确认](../../../../docs/cn/design/03_基本设计书_签名处理.md#102-使用者的确认)、[11 失败的处理](../../../../docs/cn/design/03_基本设计书_签名处理.md#11-失败的处理)
+- 第3章：[1 设计上的决定的一览](../../../../docs/cn/design/03_基本设计书_签名处理.md#1-设计决定的一览)、[2 输入](../../../../docs/cn/design/03_基本设计书_签名处理.md#2-输入)、[3.1 记录的项目](../../../../docs/cn/design/03_基本设计书_签名处理.md#31-记录的项目)、[3.2 不记录的项目](../../../../docs/cn/design/03_基本设计书_签名处理.md#32-不记录的项目)、[3.3 权利标示的语言](../../../../docs/cn/design/03_基本设计书_签名处理.md#33-权利标示的语言)、[3.4 操作的记录](../../../../docs/cn/design/03_基本设计书_签名处理.md#34-操作的记录)、[3.5 可信时间戳的存放处](../../../../docs/cn/design/03_基本设计书_签名处理.md#35-可信时间戳的放置处)、[3.6 文件的权利记载](../../../../docs/cn/design/03_基本设计书_签名处理.md#36-文件的权利记载iptc的照片元数据)、[3.7 按格式的嵌入](../../../../docs/cn/design/03_基本设计书_签名处理.md#37-各格式的嵌入)、[3.8 素材清单的涂黑](../../../../docs/cn/design/03_基本设计书_签名处理.md#38-素材清单的涂黑)、[4 可信时间戳](../../../../docs/cn/design/03_基本设计书_签名处理.md#4-可信时间戳)、[5 隐形水印](../../../../docs/cn/design/03_基本设计书_签名处理.md#5-隐形水印)、[6 比对用哈希](../../../../docs/cn/design/03_基本设计书_签名处理.md#6-比对用哈希)、[7.1 识别编号](../../../../docs/cn/design/03_基本设计书_签名处理.md#71-识别编号)、[7.2 作品数据的项目](../../../../docs/cn/design/03_基本设计书_签名处理.md#72-作品数据的项目o-10作品数据的记录格式的决定)、[8.1 顺序](../../../../docs/cn/design/03_基本设计书_签名处理.md#81-顺序)、[8.2 系统的差异](../../../../docs/cn/design/03_基本设计书_签名处理.md#82-系统的差异)、[8.3 不改变原图](../../../../docs/cn/design/03_基本设计书_签名处理.md#83-不改变原图)、[8.4 删除拍摄信息](../../../../docs/cn/design/03_基本设计书_签名处理.md#84-删除拍摄信息)、[8.5 交付用导出的质量](../../../../docs/cn/design/03_基本设计书_签名处理.md#85-交付用导出的质量)、[9 批处理](../../../../docs/cn/design/03_基本设计书_签名处理.md#9-批量处理)、[10.1 名称与构成](../../../../docs/cn/design/03_基本设计书_签名处理.md#101-名称与构成)、[10.2 使用者的确认](../../../../docs/cn/design/03_基本设计书_签名处理.md#102-使用者的确认)、[11 失败的处理](../../../../docs/cn/design/03_基本设计书_签名处理.md#11-失败的处理)
 - 职责与外部的组件：[第11章 7.1](../../../../docs/cn/design/11_基本设计书_开发基础.md#71-rust组件的划分)
 
 ## 依赖
@@ -70,8 +70,10 @@ classDiagram
     +ScopeId scope_id
     +u32 scope_version
     +Option~Hash~ enclosure_sha256
-    +Option~String~ co_rights_holder
+    +Option~String~ co_rights_holder  %% 仅当有共同权利书面时署名
+    +Option~Hash~ co_rights_document_sha256  %% 共同权利书面文件的SHA-256（第2章 5.1）
     +Option~String~ grantor
+    +Option~GrantSummary~ grant  %% 授权书的要旨（第2章 5.1）。授权书作为素材（inputTo）附上
     +u32 ref_version
     +[(String, Hash)] text_file_hashes
     +Option~String~ shoot  %% 拍摄名称（不放入原文件名）
@@ -86,7 +88,7 @@ classDiagram
     Tampered  %% ⑤篡改的编号 → 不处理
   }
   class Exporter {
-    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~WorkData, ExportFailure~  %% 8.1的第1〜14段。失败带有段与事象。session只读（完成的记录由调用方以core-work的mark_exported写入）。可按照片并行调用（ExportEnv・ExportQueue为Sync）
+    +export_one(env: ExportEnv, queue: ExportQueue, session: Session, item: ExportItem, planned: PlannedName, scope: PermittedScope, enclosure: Option~Enclosure~) Result~Exported, ExportFailure~  %% Exported为作品数据与处理列表的通知（第3章 2・8.4）。授权书不符则SIG-008（第2章 5.4）。8.1的第1〜14段。失败带有段与事象。session只读（完成的记录由调用方以core-work的mark_exported写入）。可按照片并行调用（ExportEnv・ExportQueue为Sync）
     +cleanup_after_crash(queue: ExportQueue) [Path]
   }
   class ExportEnv {
@@ -101,13 +103,16 @@ classDiagram
     +KeepFields keep
     +Option~Http~ http
     +[TsaCredential] tsa_set  %% 调用方复制tsa.json的行（id・url・roots・order・auth・retired）
+    +Timestamps timestamps  %% 持有时钟的时间戳入口
+    +Uuid batch_id  %% 批处理的ID（每次导出一个。作品链的名称。第1章 8.3）
     +Option~RightsFields~ rights_fields  %% 调用方以core-rights生成1次
     +[Hash] known_roots  %% 授权书・共同权利文书的发行者的个人根证书
   }
   class ExportQueue {
-    +[QueueItem] items  %% session、preset
+    +[QueueItem] items  %% session、preset、batch_id
     +[Path] temps  %% 临时名称（创建前写入）
-    +push(session, preset)
+    +new(paths, schema) ExportQueue  %% 通过记录的写入口（B-024）
+    +push(session, preset, batch_id)
     +pop_next() Option~QueueItem~
     +add_temp(path)
     +remove_temp(path)
@@ -120,6 +125,8 @@ classDiagram
   class Inspection {
     +ExistingSignature existing  %% 第3章 2的表的①〜⑤（outsideValidity不停止，只标记）
     +[StatusCode] validation_codes
+    +Map status_words  %% 编号→文字的键（第3章 10.2）
+    +Option~String~ own_grant  %% 依据本机授权书的输出则为其编号
     +Option~SignerInfo~ signer
     +Option~NoticeCode~ expected_notice_code
     +Option~Period~ own_root
@@ -129,8 +136,8 @@ classDiagram
     +bool similar_handle  %% UTS #39 skeleton的一致
   }
   class Timestamps {
-    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% 按order取前3个并行。通过验证的应答。没有则TSA-001
-    +verify_tsr(response: Der, message, roots_pem) TsInfo
+    +new(paths, clock: Clock, schema) Timestamps  %% ers.json・chain-heads.json通过记录的写入口（B-024）
+    +timestamp(http, message, tsa_set: [TsaCredential]) [TsResponse]  %% 按order取前3个并行。通过验证的应答。没有则TSA-001。全部应答交给时钟（第1章 10.7）
     +attach_pending_timestamps(http, targets: [PendingTarget], tsa_set, on_attached) AttachReport
     +timestamp_chain_head(http, tsa_set) ChainHeads  %% 写chain-heads.json，把根的可信时间戳作为ERS的新链
     +ers_update(http, tsa_set, today) u32  %% 对超过期限前1年的链添加更新的ATS
@@ -169,7 +176,7 @@ classDiagram
     +link_original(id, path) Result
     +pending_timestamps_count() u32
     +verify_originals() [OriginalIssue]
-    +record_original_version(id, sha256, path, kind)
+    +link_original(id, path)  %% SHA-256一致则作为原图的新版本记录
     +paired_raw(photo) Option~Path~  %% 同一基名的RAW（第2章 4.2）
     +find_original(sha256, roots: [Path]) Option~Path~
   }
@@ -216,14 +223,14 @@ classDiagram
 |---|---|---|---|
 |B-160|`Inspector::inspect`|app-client・case|第3章 10.2、第2章 4.6|
 |B-161|`Exporter::export_one`（`session`只读。可按照片并行调用）|app-client|第3章 8.1、7.2|
-|B-162|`Timestamps::timestamp`、`verify_tsr`（`tsa_set`由调用方从参考信息传入）|case|第3章 4|
+|B-162|`Timestamps::timestamp`（`tsa_set`由调用方从参考信息传入）|case|第3章 4、第1章 10.7|
 |B-163|`Timestamps::attach_pending_timestamps(targets, tsa_set)`（作品数据的保留与案件状况追记的保留。对象由调用方从`Works`・core-case的`Cases`收集后传入）|app-client|第3章 4、第6章 3.2|
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|
 |B-165|`Timestamps::ers_for`|case|第3章 4|
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
 |B-167|`Works`（检索・详情・订正・原帖子・原图的关联・保留的数量）|app-client・backup|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
-|B-169|`Works::verify_originals`、`record_original_version`、`find_original`|app-client・case・backup|第2章 4.2|
+|B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
 
 ## 算法（trait之后）
 |trait|实现|切换|由来|
@@ -236,7 +243,7 @@ classDiagram
 |记录|形式|栏|由来|
 |---|---|---|---|
 |`works/<年>/<批处理编号>.jsonl`＋`.sig`（`nrsd.work/1`。链）|JSON Lines|第3章 7.2的表（`WorkData`。行以`kind`区分：`work`・`correction`・`published`・`timestamp`（保留的事后附加）・`original_version`）|第3章 7.2|
-|`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（`session`、`preset`）、`temps[]`（临时名称的绝对路径）|第3章 9|
+|`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（`session`、`preset`、`batch_id`（恢复时用同一批处理的ID））、`temps[]`（临时名称的绝对路径）|第3章 9|
 |`state/ers.json`（`nrsd.ers/1`）|JSON|`chains[].ats[]`（`der_b64`、`leaves_hex`、`tsa_id`、`gen_time`、`tsa_not_after`）、`next_renewal`|第3章 4|
 |`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|`at`、`heads[]`（`stream`、`seq`、`last_bytes_sha256`）。叶为`last_bytes_sha256`的SHA-256|第3章 4、第8章 2.1|
 |输出：交付用的文件夹|`<日期>_<拍摄名称>_delivery/`：图片（`<拍摄名称>-<连号>-<识别编号>.<扩展名>`）、随附文件（core-rights）、`00_INDEX.txt`|第3章 10.1|第3章 10.1|

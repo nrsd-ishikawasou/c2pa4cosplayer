@@ -40,7 +40,12 @@ pub struct StartupReport {
     pub index: Option<IndexReport>,
 }
 
-pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupReport, Event> {
+/// `index` は呼び手が持つ索引（app-client はアプリの索引、控えの確かめは一時の写しの索引。段1設計 決め45）。
+pub fn verify_all_on_startup(
+    paths: &Paths,
+    chain: &Chain,
+    index: &WorkIndex,
+) -> Result<StartupReport, Event> {
     let path = paths.state_dir().join("last-verify.json");
     // 読み口（段1設計 17）：無い・読めない（`.bad` に退いた）・新しい版で読めない時は全件から
     let mut last: LastVerify = match chain.schema().read_record(&path, NAME) {
@@ -84,7 +89,7 @@ pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupRepo
         tracing::warn!(error_number = %e.number_text(), "state/last-verify.json を書かずに続ける");
     }
     let index = if full {
-        Some(WorkIndex::open(paths.clone(), chain.schema_arc()).verify(chain)?)
+        Some(index.verify()?)
     } else {
         None
     };
