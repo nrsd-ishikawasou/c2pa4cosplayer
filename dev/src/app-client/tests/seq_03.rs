@@ -12,8 +12,9 @@ use app_client::startup::Startup;
 use app_client::testing::*;
 use core_work::presets::PresetId;
 
-/// 裏のスレッドが終わるまで（動作中の印が消えるまで）。進みの知らせも1度は来る。
-fn wait_export(f: &Fx, id: &uuid::Uuid) {
+/// 裏のスレッドが終わるまで（動作中の印が消えるまで）。`expect_progress` なら進みの知らせも1度は来る
+/// （残りが無い再開は全部を飛ばして知らせを出さずに終わる。2026-12-10 の workspace の試験で時機の競り合いとして露呈）。
+fn wait_export(f: &Fx, id: &uuid::Uuid, expect_progress: bool) {
     let mut saw_progress = false;
     for _ in 0..900 {
         if f.sink
@@ -24,7 +25,7 @@ fn wait_export(f: &Fx, id: &uuid::Uuid) {
             saw_progress = true;
         }
         if !ex::export_result(&f.app, id).unwrap().running {
-            assert!(saw_progress, "進みの知らせが来る");
+            assert!(saw_progress || !expect_progress, "進みの知らせが来る");
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
@@ -111,7 +112,7 @@ fn s03_export_sns_and_delivery_then_inspect() {
     assert!(pre.can_start, "{:?}", pre.issues);
     ex::start_export(&f.app, &s.id, &out).unwrap();
     fixture("start_export", &());
-    wait_export(&f, &s.id);
+    wait_export(&f, &s.id, true);
     let r = ex::export_result(&f.app, &s.id).unwrap();
     fixture("export_result", &r);
     assert!(r.failures.is_empty(), "{:?}", r.failures);
@@ -202,7 +203,8 @@ fn s03e_cancel_then_resume_skips_done() {
     fixture("home_summary", &sum);
     f.sink.take();
     ex::start_export(&f.app, &s.id, &out).unwrap();
-    wait_export(&f, &s.id);
+    // 取り消しが最初の束の後に効いた時は残りが無く、再開は進みの知らせを出さずに終わる
+    wait_export(&f, &s.id, done1 < 4);
     let r2 = ex::export_result(&f.app, &s.id).unwrap();
     assert!(r2.failures.is_empty(), "{:?}", r2.failures);
     assert_eq!(r2.exported.len(), 4);
