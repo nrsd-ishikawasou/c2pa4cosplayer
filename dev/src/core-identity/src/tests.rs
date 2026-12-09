@@ -161,24 +161,24 @@ pub mod validator {
     #[test]
     fn draft_round_trip_and_schema() {
         let root = tempdir();
-        let paths = paths_in(&root);
+        let st = store_in(&root);
         let input = IdentityInput {
             handle: "途中".into(),
             role: None,
             accounts: vec!["https://x.com/a".into()],
         };
-        crate::draft::Draft::draft_save(paths.data_dir(), &input).unwrap();
-        let v: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(paths.data_dir().join("identity/draft.json")).unwrap(),
-        )
-        .unwrap();
+        st.draft_save(&input).unwrap();
+        let file = st.chain().paths().data_dir().join("identity/draft.json");
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         Schema::new().validate(crate::draft::SCHEMA, &v).unwrap();
-        assert_eq!(
-            crate::draft::Draft::draft_load(paths.data_dir()),
-            Some(input)
-        );
-        crate::draft::Draft::draft_clear(paths.data_dir());
-        assert!(crate::draft::Draft::draft_load(paths.data_dir()).is_none());
+        assert_eq!(st.draft_load(), Some(input));
+        st.draft_clear();
+        assert!(st.draft_load().is_none());
+        // 読めない下書きは `.bad` に退けて無いものとする（段1設計 決め13）
+        std::fs::write(&file, b"{").unwrap();
+        assert!(st.draft_load().is_none());
+        assert!(file.with_file_name("draft.json.bad").exists());
     }
 }
 
@@ -378,6 +378,22 @@ pub mod keystore_tests {
         assert_eq!(ks.with_signing_key(|k| Ok(k.to_vec())).unwrap(), b"sign");
     }
 
+    /// 重なった一括（書き出しと事件の登録）：後の方の終わりで先の方の保持を消さない（第2章 7.6。段2設計 V4）。
+    #[test]
+    fn overlapping_batches_keep_the_first_hold() {
+        let ks = Keystore::memory();
+        ks.set_signing_key(b"a").unwrap();
+        ks.begin_batch().unwrap();
+        ks.set_signing_key(b"b").unwrap();
+        ks.begin_batch().unwrap();
+        ks.end_batch();
+        assert_eq!(ks.with_signing_key(|k| Ok(k.to_vec())).unwrap(), b"a");
+        ks.end_batch();
+        assert_eq!(ks.with_signing_key(|k| Ok(k.to_vec())).unwrap(), b"b");
+        ks.end_batch(); // 保持が無い時は何もしない
+        assert_eq!(ks.with_signing_key(|k| Ok(k.to_vec())).unwrap(), b"b");
+    }
+
     /// 合言葉のファイル（Secret Service の無い Linux。AUT-004）。
     #[test]
     fn file_store_uses_age_and_rejects_wrong_passphrase() {
@@ -385,10 +401,27 @@ pub mod keystore_tests {
         let fs = FileStore::new(&root);
         assert!(is(&fs.unlock_err_probe(), Category::AUT, 4));
         let ks = Keystore::file(fs);
-        assert_eq!(ks.status(), KeystoreStatus::FileLocked);
+        // ファイルがまだ無い：初回は合言葉を決める（段1設計 決め17。G03 の `file_unset`）
+        assert_eq!(ks.status(), KeystoreStatus::FileUnset);
+        assert_eq!(
+            serde_json::to_value(ks.status()).unwrap(),
+            serde_json::json!("file_unset")
+        );
         assert!(is(&ks.set_root_key(b"x").unwrap_err(), Category::AUT, 4));
-        ks.unlock("correct horse battery staple!").unwrap();
+        assert!(
+            is(
+                &ks.unlock("correct horse battery staple!").unwrap_err(),
+                Category::AUT,
+                2
+            ),
+            "無いファイルは解除できない（鍵がない）"
+        );
+        ks.create("correct horse battery staple!").unwrap();
         assert_eq!(ks.status(), KeystoreStatus::FileUnlocked);
+        assert!(
+            !root.join("identity/key.age").exists(),
+            "最初の鍵の書き込みまでファイルを作らない"
+        );
         assert!(is(
             &Keystore::memory().unlock("x").unwrap_err(),
             Category::AUT,
@@ -399,7 +432,17 @@ pub mod keystore_tests {
         assert!(bytes.starts_with(b"age-encryption.org/v1"));
         assert!(!bytes.windows(10).any(|w| w == b"root-pkcs8"));
         let again = FileStore::new(&root);
+        assert_eq!(
+            Keystore::file(FileStore::new(&root)).status(),
+            KeystoreStatus::FileLocked
+        );
         assert!(is(&again.unlock("wrong").unwrap_err(), Category::AUT, 4));
+        // 有るファイルに `create` しても上書きしない（違う合言葉は AUT-004）
+        assert!(is(
+            &again.create("another passphrase!!").unwrap_err(),
+            Category::AUT,
+            4
+        ));
         again.unlock("correct horse battery staple!").unwrap();
         assert_eq!(again.get_raw("root-key").unwrap().as_slice(), b"root-pkcs8");
         again.lock();
@@ -430,8 +473,7 @@ pub mod identity_tests {
     fn create_gives_identity_with_notice_code_and_clears_draft() {
         let root = tempdir();
         let st = store_in(&root);
-        crate::draft::Draft::draft_save(st.chain().paths().data_dir(), &IdentityInput::default())
-            .unwrap();
+        st.draft_save(&IdentityInput::default()).unwrap();
         assert!(st.current().is_none());
         let id = st
             .create(&normalized("花子", &["https://x.com/hanako"]))
@@ -440,7 +482,7 @@ pub mod identity_tests {
         assert!(id.notice_code.display().starts_with("NRSD-"));
         assert_eq!(id.notice_code.display().len(), 28);
         assert_eq!(id.accounts.len(), 1);
-        assert!(crate::draft::Draft::draft_load(st.chain().paths().data_dir()).is_none());
+        assert!(st.draft_load().is_none());
         assert_eq!(
             expected_notice_code(&[id.signing_cert.clone(), id.root_cert.clone()]),
             Some(id.notice_code.clone())
@@ -585,6 +627,330 @@ pub mod identity_tests {
         st.set_clock(before_19y_of_epoch);
         assert_eq!(st.expiry_status(), ExpiryStatus::Ok, "起点は時刻証明の日");
     }
+
+    // 2026-12-09 の通しの段2設計（V1〜V6、T3、決め16〜18）。V1・V2・V3・T3・決め16 の5つは、直す前のコードで落ちることを確かめた。
+
+    /// プロフィールが読めなくても、前の鍵・証明書が残っていれば作らない（AUT-012。段2設計 V2）。
+    #[test]
+    fn create_refuses_when_previous_identity_remains() {
+        let root = tempdir();
+        let st = store_in(&root);
+        let a = st.create(&normalized("花子", &[])).unwrap();
+        let d = st.chain().paths().data_dir().join("identity");
+        std::fs::write(d.join("profile.json"), b"{").unwrap();
+        assert!(st.current().is_none(), "読めないプロフィールは無いもの");
+        assert!(d.join("profile.json.bad").exists());
+        let e = st.create(&normalized("別の人", &[])).unwrap_err();
+        assert!(is(&e, Category::AUT, 12), "{e:?}");
+        assert_eq!(std::fs::read(d.join("root.der")).unwrap(), a.root_cert);
+        let rk = st
+            .signer()
+            .keystore
+            .get_secret(crate::ITEM_ROOT_KEY)
+            .unwrap();
+        assert!(rk.is_some(), "今の鍵を上書きも削除もしない");
+    }
+
+    /// 過去のルートが書けなければ作り直さない（第2章 3.6。段2設計 V3）。
+    #[test]
+    fn rotate_failure_on_past_roots_keeps_old_root() {
+        let root = tempdir();
+        let st = store_in(&root);
+        let a = st.create(&normalized("花子", &[])).unwrap();
+        let d = st.chain().paths().data_dir().join("identity");
+        std::fs::remove_dir_all(d.join("past_roots")).unwrap();
+        std::fs::write(d.join("past_roots"), b"not a dir").unwrap();
+        let e = st.rotate_root(RotateReason::TwentyYears).unwrap_err();
+        assert!(is(&e, Category::STO, 6), "{e:?}");
+        assert_eq!(
+            std::fs::read(d.join("root.der")).unwrap(),
+            a.root_cert,
+            "切り替わらない"
+        );
+        assert!(
+            st.history().unwrap().iter().all(|c| c.field != "root"),
+            "行は積まない"
+        );
+    }
+
+    /// `fail` の間は端末の鍵の他の書き込みを AUT-001 で断る鍵保管。
+    struct Flaky {
+        inner: crate::keystore::MemoryStore,
+        fail: Arc<std::sync::atomic::AtomicBool>,
+    }
+    impl crate::keystore::SecretStore for Flaky {
+        fn get(&self, n: &str) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, Event> {
+            self.inner.get(n)
+        }
+        fn set(&self, n: &str, v: &[u8]) -> Result<(), Event> {
+            if self.fail.load(std::sync::atomic::Ordering::SeqCst) && n != crate::ITEM_DEVICE_KEY {
+                return Err(Event::new(Category::AUT, 1));
+            }
+            self.inner.set(n, v)
+        }
+        fn delete(&self, n: &str) -> Result<(), Event> {
+            self.inner.delete(n)
+        }
+        fn names(&self) -> Result<Vec<String>, Event> {
+            self.inner.names()
+        }
+    }
+
+    /// 鍵保管の書き込みを断る実体で開く。
+    fn flaky_store(root: &Path) -> (IdentityStore, Arc<std::sync::atomic::AtomicBool>) {
+        let paths = paths_in(root);
+        let clock = Clock::open_for_test(&paths.state_dir());
+        let fail = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ks = Keystore::with_store(
+            Box::new(Flaky {
+                inner: Default::default(),
+                fail: fail.clone(),
+            }),
+            KeystoreStatus::Memory,
+        );
+        let st = IdentityStore::open(
+            paths,
+            Arc::new(ks),
+            Arc::new(Schema::new()),
+            ClockSource::Own(clock),
+        )
+        .unwrap();
+        (st, fail)
+    }
+
+    /// 鍵保管が断れば作り直しを前に戻し、`root` の行を積まない（段2設計 V3・内側5）。
+    #[test]
+    fn rotate_failure_on_keystore_rolls_back() {
+        let root = tempdir();
+        let (st, fail) = flaky_store(&root);
+        let a = st.create(&normalized("花子", &[])).unwrap();
+        fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let e = st.rotate_root(RotateReason::TwentyYears).unwrap_err();
+        assert!(is(&e, Category::AUT, 1), "{e:?}");
+        fail.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(st.current().unwrap().notice_code, a.notice_code);
+        assert!(
+            st.history().unwrap().iter().all(|c| c.field != "root"),
+            "行は積まない"
+        );
+        assert!(st.past_roots().is_empty(), "書いた過去のルートは消す（T2）");
+        // 戻した後も今の鍵と連なりで署名でき、作り直しもできる
+        let jws = st.signer().sign(b"p").unwrap();
+        core_store::jws::verify(&jws, b"p").unwrap();
+        let b = st.rotate_root(RotateReason::TwentyYears).unwrap();
+        assert_ne!(a.notice_code, b.notice_code);
+    }
+
+    /// 鍵保管に書けない初回は AUT-001。作りかけを消し、もう一度作れる（台帳 AUT-001。段2設計 内側4）。
+    #[test]
+    fn create_keystore_failure_is_aut_001_and_rolls_back() {
+        let root = tempdir();
+        let (st, fail) = flaky_store(&root);
+        fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let e = st.create(&normalized("花子", &[])).unwrap_err();
+        assert!(is(&e, Category::AUT, 1), "{e:?}");
+        fail.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(!st.signer().keystore.has_keys().unwrap());
+        let d = st.chain().paths().data_dir().join("identity");
+        assert!(!d.join("root.der").exists());
+        // 証明書の書き込みの失敗（STO-006）でも鍵を消して戻す
+        std::fs::remove_dir_all(&d).unwrap();
+        std::fs::write(&d, b"not a dir").unwrap();
+        let e = st.create(&normalized("花子", &[])).unwrap_err();
+        assert!(is(&e, Category::STO, 6), "{e:?}");
+        assert!(st
+            .signer()
+            .keystore
+            .get_secret(crate::ITEM_ROOT_KEY)
+            .unwrap()
+            .is_none());
+        std::fs::remove_file(&d).unwrap();
+        st.create(&normalized("花子", &[])).unwrap();
+    }
+
+    /// 証明書の書き込みの失敗は STO-006 で、行は積まない（段2設計 V1・内側5）。
+    #[test]
+    fn der_write_failure_is_sto_006_without_rows() {
+        let root = tempdir();
+        let st = store_in(&root);
+        st.create(&normalized("花子", &[])).unwrap();
+        let d = st.chain().paths().data_dir().join("identity");
+        std::fs::remove_file(d.join("signing.der")).unwrap();
+        std::fs::create_dir(d.join("signing.der")).unwrap();
+        let e = st.update_profile(&normalized("花子2", &[])).unwrap_err();
+        assert!(is(&e, Category::STO, 6), "{e:?}");
+        assert!(st.history().unwrap().is_empty(), "行は積まない");
+    }
+
+    /// epoch.json が読めなくても、個人のルートの notAfter の40年前から数える（段2設計 T3・内側13）。
+    #[test]
+    fn unreadable_epoch_counts_from_root() {
+        let root = tempdir();
+        let mut st = store_in(&root);
+        st.create(&normalized("花子", &[])).unwrap();
+        let file = st.chain().paths().data_dir().join("identity/epoch.json");
+        std::fs::write(&file, b"{").unwrap();
+        st.set_clock(at_20y);
+        assert_eq!(st.expiry_status(), ExpiryStatus::Stop20);
+        st.set_clock(at_19y);
+        assert_eq!(st.expiry_status(), ExpiryStatus::Warn19);
+        // 初めての時刻証明は epoch.json が無くても記録して延ばせる
+        st.set_clock(OffsetDateTime::now_utc);
+        st.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        assert_eq!(
+            st.epoch_info().unwrap().first_timestamp_date.as_deref(),
+            Some("2026-12-01")
+        );
+    }
+
+    /// 読み取り専用（第9章 4.4）にする：記録の移行を失敗させる（core-store の試験と同じ道）。
+    /// `identity/epoch.json`（`nrsd.epoch/1`）が要る。
+    pub(super) fn make_read_only(st: &IdentityStore) {
+        let schema = st.chain().schema();
+        schema.register_migration(
+            "nrsd.epoch",
+            1,
+            2,
+            Box::new(|v| Ok(serde_json::json!({"schema": "nrsd.epoch/2", "broken": v}))),
+        );
+        let e = schema.migrate_all(st.chain().paths(), "0.0.0").unwrap_err();
+        assert!(is(&e, Category::STO, 13), "{e:?}");
+        assert!(!schema.writable());
+    }
+    /// フォルダーの下のファイルの名とバイト列（書かなかったことの確かめ）。
+    pub(super) fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut out = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    out.push((p.clone(), std::fs::read(&p).unwrap()));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// 読み取り専用の間は、作る・直す・作り直す・時刻証明の起点・過去のルート・下書きを STO-013 で断り、何も書かない
+    /// （段1設計 決め16。第9章 4.4）。
+    #[test]
+    fn read_only_refuses_every_identity_write() {
+        let root = tempdir();
+        let st = store_in(&root);
+        st.create(&normalized("花子", &[])).unwrap();
+        make_read_only(&st);
+        let data = st.chain().paths().data_dir().to_path_buf();
+        let before = snapshot(&data);
+        let sto13 = |r: Result<(), Event>| {
+            let e = r.unwrap_err();
+            assert!(is(&e, Category::STO, 13), "{e:?}");
+        };
+        sto13(st.update_profile(&normalized("花子2", &[])).map(|_| ()));
+        sto13(st.rotate_root(RotateReason::TwentyYears).map(|_| ()));
+        sto13(st.set_epoch(date!(2026 - 12 - 01)));
+        sto13(st.draft_save(&IdentityInput::default()));
+        use base64::Engine as _;
+        sto13(st.add_past_root(&crate::identity::PastRoot {
+            schema: crate::identity::SCHEMA_PAST_ROOT.into(),
+            cert: base64::engine::general_purpose::STANDARD.encode(cert_without_ski()),
+            notice_code: "NRSD-00000-00000-00000-00000".into(),
+            period_start: "2026-01-01T00:00:00Z".into(),
+            period_end: "2026-02-01T00:00:00Z".into(),
+            reason: RotateReason::LostWithoutBackup,
+            suspected_leak: false,
+            unverifiable: true,
+        }));
+        assert_eq!(snapshot(&data), before, "何も書かない");
+        // 初回の作成も（epoch.json だけを置いた別の場所で）
+        let root2 = tempdir();
+        let st2 = store_in(&root2);
+        let d2 = st2.chain().paths().data_dir().join("identity");
+        std::fs::write(
+            d2.join("epoch.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "schema": "nrsd.epoch/1",
+                "first_timestamp_date": null,
+                "root_created_at": "2026-01-01T00:00:00Z"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        make_read_only(&st2);
+        sto13(st2.create(&normalized("花子", &[])).map(|_| ()));
+        assert!(!d2.join("root.der").exists());
+        assert!(!st2.signer().keystore.has_keys().unwrap());
+    }
+
+    /// SKI の拡張の無い証明書（rcgen は `IsCa::NoCa` の時に SKI を書かない）。
+    pub(super) fn cert_without_ski() -> Vec<u8> {
+        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let mut p = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        p.is_ca = rcgen::IsCa::NoCa;
+        p.self_signed(&kp).unwrap().der().to_vec()
+    }
+
+    /// SKI の無い過去のルートは方法1の SKI を名にし、2つ入れても重ならない（段2設計 V6）。
+    #[test]
+    fn past_roots_without_ski_do_not_overwrite_each_other() {
+        let root = tempdir();
+        let st = store_in(&root);
+        use base64::Engine as _;
+        for i in 0..2 {
+            let der = cert_without_ski();
+            assert!(certs::inspect(&der).unwrap().ski.is_none());
+            st.add_past_root(&crate::identity::PastRoot {
+                schema: crate::identity::SCHEMA_PAST_ROOT.into(),
+                cert: base64::engine::general_purpose::STANDARD.encode(&der),
+                notice_code: "NRSD-00000-00000-00000-00000".into(),
+                period_start: format!("2026-0{}-01T00:00:00Z", i + 1),
+                period_end: "2026-03-01T00:00:00Z".into(),
+                reason: RotateReason::LostWithoutBackup,
+                suspected_leak: false,
+                unverifiable: true,
+            })
+            .unwrap();
+        }
+        assert_eq!(st.past_roots().len(), 2);
+    }
+
+    /// 一括の間に作り直しても、連鎖の行は一括の始めの鍵と連なりで署名され検証に通る（第2章 7.6。段2設計 V4・T1）。
+    #[test]
+    fn batch_keeps_key_and_chain_across_rotation() {
+        use base64::Engine as _;
+        let root = tempdir();
+        let st = store_in(&root);
+        let a = st.create(&normalized("花子", &[])).unwrap();
+        let ks = st.signer().keystore.clone();
+        ks.begin_batch().unwrap();
+        let b = st.rotate_root(RotateReason::TwentyYears).unwrap();
+        let x5c_root = |jws: &core_store::jws::Jws| {
+            let h = core_store::jws::verify(jws, b"p").unwrap();
+            base64::engine::general_purpose::STANDARD
+                .decode(&h.x5c[1])
+                .unwrap()
+        };
+        assert_eq!(x5c_root(&st.signer().sign(b"p").unwrap()), a.root_cert);
+        ks.end_batch();
+        assert_eq!(x5c_root(&st.signer().sign(b"p").unwrap()), b.root_cert);
+        // 作り直しの `root` の行は、切り替える前の鍵と連なり
+        let stream = format!("identity/history/{}", st.signer().device_id().display());
+        let row = st.chain().read(&stream).unwrap().rows.pop().unwrap();
+        assert_eq!(row.body["field"], "root");
+        let hdr = row.sig.header().unwrap();
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(&hdr.x5c[1])
+                .unwrap(),
+            a.root_cert
+        );
+    }
 }
 
 pub mod grants_tests {
@@ -609,11 +975,7 @@ pub mod grants_tests {
         }
     }
     fn root_sha(st: &IdentityStore) -> String {
-        use sha2::Digest;
-        sha2::Sha256::digest(&st.current().unwrap().root_cert)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
+        core_common::hash::hex(&core_common::hash::sha256(&st.current().unwrap().root_cert))
     }
 
     #[test]
@@ -726,11 +1088,57 @@ pub mod grants_tests {
     }
 
     fn core_hash_hex(bytes: &[u8]) -> String {
-        use sha2::Digest;
-        sha2::Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
+        core_common::hash::hex(&core_common::hash::sha256(bytes))
+    }
+
+    /// 発行した側と取り込んだ側の書類のファイルは同じバイト列で、どちらもハッシュから引ける（第2章 5.1 の承認書の
+    /// ハッシュ。段1設計 決め18）。
+    #[test]
+    fn issued_and_imported_files_are_the_same_bytes() {
+        let (ra, a, rb, b) = two();
+        let all = Scope {
+            all: true,
+            ..Default::default()
+        };
+        let doc = Grants::new(&a)
+            .create_grant(&to(&b), all, None, "文", None)
+            .unwrap();
+        let name = format!("grant-{}.nrsdgrant", doc.id);
+        let issued = std::fs::read(ra.join("data/approvals/docs").join(&name)).unwrap();
+        assert!(matches!(
+            Grants::new(&b).import(&issued).unwrap(),
+            ImportResult::Imported(_)
+        ));
+        let imported = std::fs::read(rb.join("data/approvals/docs").join(&name)).unwrap();
+        assert_eq!(issued, imported);
+        let h = core_hash_hex(&issued);
+        assert_eq!(Grants::new(&a).by_hash(&h).unwrap().id, doc.id);
+        assert_eq!(Grants::new(&b).by_hash(&h).unwrap().id, doc.id);
+    }
+
+    /// 読み取り専用の間は書類を作らず取り込まず、何も書かない（段1設計 決め16）。
+    #[test]
+    fn read_only_refuses_grant_writes() {
+        let (ra, a, _rb, b) = two();
+        let all = || Scope {
+            all: true,
+            ..Default::default()
+        };
+        let from_b = Grants::new(&b)
+            .create_grant(&to(&a), all(), None, "文", None)
+            .unwrap();
+        let bytes = serde_json::to_vec(&from_b).unwrap();
+        super::identity_tests::make_read_only(&a);
+        let data = ra.join("data");
+        let before = super::identity_tests::snapshot(&data);
+        let ga = Grants::new(&a);
+        let e = ga
+            .create_grant(&to(&b), all(), None, "x", None)
+            .unwrap_err();
+        assert!(is(&e, Category::STO, 13), "{e:?}");
+        let e = ga.import(&bytes).unwrap_err();
+        assert!(is(&e, Category::STO, 13), "{e:?}");
+        assert_eq!(super::identity_tests::snapshot(&data), before);
     }
 
     /// 期限の30日前に更新の書類を自動で作る（第2章 5.1）。

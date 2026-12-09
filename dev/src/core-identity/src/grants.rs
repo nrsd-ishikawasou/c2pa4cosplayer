@@ -5,9 +5,11 @@
 //! B-088：承認書・取り消し書・共同の権利の書面（第2章 5.1〜5.4）。
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use core_common::error::Event;
+use core_common::hash;
 use core_common::ids::NoticeCode;
 use core_store::jws::CertDer;
 use serde_json::{json, Value};
@@ -19,12 +21,12 @@ use crate::aut;
 use crate::identity::IdentityStore;
 use crate::validator::Role;
 
-pub const SCHEMA_GRANT: &str = "nrsd.grant/1";
-pub const SCHEMA_APPROVAL: &str = "nrsd.approval/1";
-pub const DEFAULT_TERM_DAYS: i64 = 90;
-pub const RENEW_BEFORE_DAYS: i64 = 30;
-pub const TEXT_MAX_CHARS: usize = 500;
-pub const FILE_EXT: &str = "nrsdgrant";
+pub(crate) const SCHEMA_GRANT: &str = "nrsd.grant/1";
+pub(crate) const SCHEMA_APPROVAL: &str = "nrsd.approval/1";
+pub(crate) const DEFAULT_TERM_DAYS: i64 = 90;
+pub(crate) const RENEW_BEFORE_DAYS: i64 = 30;
+pub(crate) const TEXT_MAX_CHARS: usize = 500;
+pub(crate) const FILE_EXT: &str = "nrsdgrant";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -132,7 +134,7 @@ fn fmt_date(d: Date) -> String {
     d.format(&Iso8601::DATE).unwrap()
 }
 /// 撮影の名前の比べ方（第2章 5.3）：NFC、前後の空白、大文字小文字を区別しない。
-pub fn shoot_key(s: &str) -> String {
+pub(crate) fn shoot_key(s: &str) -> String {
     s.nfc().collect::<String>().trim().to_lowercase()
 }
 
@@ -188,12 +190,12 @@ impl<'a> Grants<'a> {
         let v = serde_json::to_value(doc).map_err(|_| aut(5))?;
         self.store.chain().schema().validate(SCHEMA_GRANT, &v)
     }
+    /// 書類を置く（記録の書き口。段1設計 決め13）。読み取り専用は STO-013、書けなければ STO-006。
     fn save(&self, doc: &Document) -> Result<PathBuf, Event> {
-        let d = self.docs_dir();
-        std::fs::create_dir_all(&d).map_err(|_| aut(1))?;
-        let p = d.join(format!("{}-{}.{FILE_EXT}", kind_name(doc.kind), doc.id));
-        core_common::atomic::replace_file(&p, &serde_json::to_vec_pretty(doc).map_err(|_| aut(1))?)
-            .map_err(|_| aut(1))?;
+        let p = self
+            .docs_dir()
+            .join(format!("{}-{}.{FILE_EXT}", kind_name(doc.kind), doc.id));
+        self.store.write_rec(&p, SCHEMA_GRANT, doc)?;
         Ok(p)
     }
 
@@ -437,15 +439,22 @@ impl<'a> Grants<'a> {
         }
     }
 
-    pub fn list(&self) -> Vec<Document> {
+    /// 書類のファイル（拡張子 `.nrsdgrant`。`.bad` に退けた物は入らない）。
+    fn doc_paths(&self) -> Vec<PathBuf> {
         let Ok(rd) = std::fs::read_dir(self.docs_dir()) else {
             return Vec::new();
         };
-        let mut v: Vec<Document> = rd
-            .flatten()
-            .filter(|e| e.path().extension().map(|x| x == FILE_EXT).unwrap_or(false))
-            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-            .filter_map(|s| serde_json::from_str(&s).ok())
+        rd.flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == FILE_EXT))
+            .collect()
+    }
+    /// 取り込んだ・作った書類（記録の読み口。読めない物は core-store が `.bad` に退ける）。
+    pub fn list(&self) -> Vec<Document> {
+        let mut v: Vec<Document> = self
+            .doc_paths()
+            .iter()
+            .filter_map(|p| self.store.read_rec(p, SCHEMA_GRANT))
             .collect();
         v.sort_by(|a, b| a.created_at.cmp(&b.created_at));
         v
@@ -453,30 +462,20 @@ impl<'a> Grants<'a> {
     pub fn by_id(&self, id: &str) -> Option<Document> {
         self.list().into_iter().find(|d| d.id == id)
     }
-    /// マニフェストに載せる承認書のハッシュ（ファイルの SHA-256）から引く。
+    /// マニフェストに載せる承認書のハッシュ（ファイルの SHA-256。core-common の B-003）から引く。
     pub fn by_hash(&self, sha256_hex: &str) -> Option<Document> {
-        let Ok(rd) = std::fs::read_dir(self.docs_dir()) else {
-            return None;
-        };
-        for e in rd.flatten() {
-            if let Ok(bytes) = std::fs::read(e.path()) {
-                let h: String = sha2::Sha256::digest(&bytes)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
-                if h == sha256_hex {
-                    return serde_json::from_slice(&bytes).ok();
-                }
+        self.doc_paths().into_iter().find_map(|p| {
+            let bytes = std::fs::read(&p).ok()?;
+            if hash::hex(&hash::sha256(&bytes)) != sha256_hex {
+                return None;
             }
-        }
-        None
+            self.store.read_rec(&p, SCHEMA_GRANT)
+        })
     }
     pub fn is_revoked(&self, grant_id: &str) -> bool {
-        self.list()
-            .iter()
-            .any(|d| d.kind == GrantKind::Revoke && d.target_id.as_deref() == Some(grant_id))
+        revoked_ids(&self.list()).contains(grant_id)
     }
-    /// 期限の30日前に入った承認書（自分が発行したもの）。
+    /// 期限の30日前に入った承認書（自分が発行したもの）。一覧は1度だけ読む（段2設計の内側14）。
     pub fn renewals_due(&self) -> Vec<Document> {
         let today = self.now().date();
         let me = self
@@ -484,10 +483,15 @@ impl<'a> Grants<'a> {
             .current()
             .map(|i| i.notice_code.display())
             .unwrap_or_default();
-        self.list()
-            .into_iter()
+        let all = self.list();
+        let revoked = revoked_ids(&all);
+        let renewed: HashSet<&str> = all.iter().filter_map(|n| n.renews.as_deref()).collect();
+        all.iter()
             .filter(|d| {
-                d.kind == GrantKind::Grant && d.issuer.notice_code == me && !self.is_revoked(&d.id)
+                d.kind == GrantKind::Grant
+                    && d.issuer.notice_code == me
+                    && !revoked.contains(d.id.as_str())
+                    && !renewed.contains(d.id.as_str())
             })
             .filter(|d| {
                 d.term
@@ -496,12 +500,7 @@ impl<'a> Grants<'a> {
                     .map(|end| end - Duration::days(RENEW_BEFORE_DAYS) <= today && today <= end)
                     .unwrap_or(false)
             })
-            .filter(|d| {
-                !self
-                    .list()
-                    .iter()
-                    .any(|n| n.renews.as_deref() == Some(&d.id))
-            })
+            .cloned()
             .collect()
     }
     /// 30日前に `renews` つきの新しい承認書を自動で作る（第2章 5.1）。送るのは app-client。
@@ -525,18 +524,13 @@ impl<'a> Grants<'a> {
     /// 発行者の個人のルート（SHA-256 の16進）・撮影の名前・撮影日に合う、取り消されていない承認書。
     pub fn active_for(&self, issuer_root_sha256: &str, shoot: &str, day: Date) -> Vec<Document> {
         let key = shoot_key(shoot);
-        self.list()
-            .into_iter()
-            .filter(|d| d.kind == GrantKind::Grant && !self.is_revoked(&d.id))
+        let all = self.list();
+        let revoked = revoked_ids(&all);
+        all.into_iter()
+            .filter(|d| d.kind == GrantKind::Grant && !revoked.contains(d.id.as_str()))
             .filter(|d| {
                 unb64(&d.issuer.root_cert)
-                    .map(|r| {
-                        sha2::Sha256::digest(&r)
-                            .iter()
-                            .map(|b| format!("{b:02x}"))
-                            .collect::<String>()
-                            == issuer_root_sha256
-                    })
+                    .map(|r| hash::hex(&hash::sha256(&r)) == issuer_root_sha256)
                     .unwrap_or(false)
             })
             .filter(|d| {
@@ -562,9 +556,15 @@ impl<'a> Grants<'a> {
     }
 }
 
-use sha2::Digest as _;
+/// 取り消し書が対象にした `id`。
+fn revoked_ids(all: &[Document]) -> HashSet<String> {
+    all.iter()
+        .filter(|d| d.kind == GrantKind::Revoke)
+        .filter_map(|d| d.target_id.clone())
+        .collect()
+}
 
-pub fn kind_name(k: GrantKind) -> &'static str {
+pub(crate) fn kind_name(k: GrantKind) -> &'static str {
     match k {
         GrantKind::Grant => "grant",
         GrantKind::Revoke => "revoke",

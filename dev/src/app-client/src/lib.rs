@@ -365,7 +365,12 @@ impl App {
             sync_in_memory: cfg.sync_in_memory,
             tsa_override: cfg.tsa_override,
         });
-        if keystore.status() != KeystoreStatus::FileLocked {
+        // 合言葉のファイルを解除するまで（まだ無い間も）端末の鍵を読めないので、同期は解除・作成の後に始める
+        // （core-identity の段2設計 T5）。
+        if !matches!(
+            keystore.status(),
+            KeystoreStatus::FileLocked | KeystoreStatus::FileUnset
+        ) {
             app.start_sync();
         }
         Ok(app)

@@ -383,7 +383,7 @@ entries:
     handling: 理由を示し、先へ進めない（第2章 8）
     effect: なし
     message_key: err.AUT-001
-    test: （未。OS の鍵保管が書き込みを拒む状態を試験の中に作れない。合言葉のファイルの解除前の書き込みは core_identity::tests::keystore_tests::file_store_uses_age_and_rejects_wrong_passphrase で AUT-004）
+    test: core_identity::tests::identity_tests::create_keystore_failure_is_aut_001_and_rolls_back
   - number: AUT-002
     kind: normal
     category: AUT
@@ -460,7 +460,7 @@ entries:
     kind: normal
     category: AUT
     condition: 個人のルートの起点から20年が過ぎた
-    detection: epoch.json の起点と今日
+    detection: epoch.json の起点と今日（epoch.json が無い・読めない時は個人のルートの notAfter の40年前を起点とする）
     handling: C2PA署名を止め、作り直しを示す（第2章 8）
     effect: なし
     message_key: err.AUT-010
@@ -474,6 +474,15 @@ entries:
     effect: なし
     message_key: err.AUT-011
     test: core_identity::tests::identity_tests::expiry_follows_epoch_and_set_epoch_extends_root
+  - number: AUT-012
+    kind: normal
+    category: AUT
+    condition: 署名の情報を作る時に、前の個人のルート・署名用の証明書・プロフィール・鍵保管の鍵のどれかが残っている（プロフィールが無い・読めない等）
+    detection: 作る前に identity/ のファイルと鍵保管の項目を見る
+    handling: 作らずに理由を示し、控えからの戻しか「この端末の記録を消す」を案内する。今の鍵を上書きしない（第2章 8）
+    effect: なし
+    message_key: err.AUT-012
+    test: core_identity::tests::identity_tests::create_refuses_when_previous_identity_remains
   - number: SIG-001
     kind: normal
     category: SIG

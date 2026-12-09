@@ -30,11 +30,6 @@ classDiagram
   class Validator {
     +validate_input(input, normalizer: UrlNormalizer, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% detection is core-common's Platforms::detect
     +skeleton(name) String
-    +restriction_level(name) Level
-  }
-  class Draft {
-    +draft_save(input)
-    +draft_load() Option~IdentityInput~
   }
   class Identity {
     +CertChain cert_chain
@@ -46,7 +41,9 @@ classDiagram
   }
   class IdentityStore {
     +current() Identity
-    +create(n: Normalized) Identity
+    +draft_save(input)
+    +draft_load() Option~IdentityInput~
+    +create(n: Normalized) Identity  %% not created while earlier keys, certificates or records remain (AUT-012)
     +update_profile(n: Normalized) Identity
     +rotate_root(reason: RotateReason) Identity
     +history() [Change]
@@ -81,10 +78,10 @@ classDiagram
   }
   class Keystore {
     +status() KeystoreStatus
+    +create(passphrase)  %% starts a new passphrase file (status file_unset)
     +unlock(passphrase)
     +with_signing_key(f)
-    +with_root_key(f)
-    +begin_batch()
+    +begin_batch()  %% copies the key and chain at the start; overlapping batches are counted (Chapter 2, 7.6)
     +end_batch()
     +export_keys() Secret~Pkcs8~
     +import_keys(Secret~Pkcs8~)
@@ -150,7 +147,7 @@ classDiagram
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
 |B-080|`IdentityStore::current`|sign, case, backup, sync, app-client|Chapter 2, 2 and 3|
-|B-081|`Validator::validate_input`, `Draft`|app-client|Chapter 2, 2.3|
+|B-081|`Validator::validate_input`, `IdentityStore::draft_save` and `draft_load`|app-client|Chapter 2, 2.3|
 |B-082|`IdentityStore::create` (makes the three: personal root, signing certificate, device key)|app-client|Chapter 2, 3 and 7.1|
 |B-083|`IdentityStore::update_profile`, `history`|app-client|Chapter 2, 3.4 and 6|
 |B-084|`IdentityStore::rotate_root`|app-client|Chapter 2, 3.6, 6, and 7.2|
@@ -159,10 +156,10 @@ classDiagram
 |B-087|`IdentityStore::expiry_status`, `set_epoch`|app-client, sign|Chapter 2, 3.4 and 8|
 |B-088|`Grants`|app-client, sync, sign|Chapter 2, 5 and 5.3|
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign, case, P-6 (the same computation)|Chapter 2, 4.1 and DD-2-9|
-|B-090|`Keystore` (status, unlock, device key, secret items, wipe)|app-client, sync|Chapter 2, 7.5 and 8|
+|B-090|`Keystore` (status, creating and unlocking the passphrase file, device key, secret items, wipe)|app-client, sync|Chapter 2, 7.5 and 8|
 |B-091|`Keystore::export_keys` / `import_keys`|backup, sync (handed over the wire when linking a device)|Chapter 2, 7.1; Chapter 8, 5.4|
 |B-092|`OsAuth::os_user_verify`, `verify_with_password`|backup, sync, app-client|Chapter 2, 7.4|
-|B-093|`Validator::skeleton`, `restriction_level`|sign|Chapter 2, 2.3 and 4.1|
+|B-093|`Validator::skeleton`|sign|Chapter 2, 4.1|
 
 ## Algorithms
 - There are no switchable algorithms. The certificate items (3.5), the notice code computation (core-common), and UTS #39 (unicode-security) are fixed.

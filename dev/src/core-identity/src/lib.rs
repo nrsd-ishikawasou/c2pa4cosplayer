@@ -18,12 +18,15 @@ use core_common::error::{Category, Event};
 pub(crate) fn aut(n: u16) -> Event {
     Event::new(Category::AUT, n)
 }
+pub(crate) fn sto(n: u16) -> Event {
+    Event::new(Category::STO, n)
+}
 
 /// 鍵保管の項目の名前（第2章 7.5）。
-pub const KEYSTORE_SERVICE: &str = "jp.nrsd.c2pa4cosplayer";
-pub const ITEM_ROOT_KEY: &str = "root-key";
-pub const ITEM_SIGNING_KEY: &str = "signing-key";
-pub const ITEM_DEVICE_KEY: &str = "device-key";
+pub(crate) const KEYSTORE_SERVICE: &str = "jp.nrsd.c2pa4cosplayer";
+pub(crate) const ITEM_ROOT_KEY: &str = "root-key";
+pub(crate) const ITEM_SIGNING_KEY: &str = "signing-key";
+pub(crate) const ITEM_DEVICE_KEY: &str = "device-key";
 
 #[cfg(test)]
 mod tests;

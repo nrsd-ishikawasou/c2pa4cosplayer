@@ -19,9 +19,9 @@ use crate::aut;
 pub type CertDer = Vec<u8>;
 
 /// 1.3.6.1.4.1.62558.2.1（c2pa-kp-claimSigning）。
-pub const OID_C2PA_CLAIM_SIGNING: &[u64] = &[1, 3, 6, 1, 4, 1, 62558, 2, 1];
+pub(crate) const OID_C2PA_CLAIM_SIGNING: &[u64] = &[1, 3, 6, 1, 4, 1, 62558, 2, 1];
 /// 1.3.6.1.5.5.7.3.36（id-kp-documentSigning）。
-pub const OID_DOCUMENT_SIGNING: &[u64] = &[1, 3, 6, 1, 5, 5, 7, 3, 36];
+pub(crate) const OID_DOCUMENT_SIGNING: &[u64] = &[1, 3, 6, 1, 5, 5, 7, 3, 36];
 
 /// 固定の notBefore（第2章 3.1）。
 pub fn not_before() -> OffsetDateTime {
@@ -33,7 +33,7 @@ pub fn not_before() -> OffsetDateTime {
 }
 
 /// 初めて時刻証明を得る前の notAfter：2060-01-01 と「今の40年後」の遅い方。
-pub fn provisional_not_after(now: OffsetDateTime) -> OffsetDateTime {
+pub(crate) fn provisional_not_after(now: OffsetDateTime) -> OffsetDateTime {
     let fixed = PrimitiveDateTime::new(
         Date::from_calendar_date(2060, Month::January, 1).unwrap(),
         Time::MIDNIGHT,
@@ -48,7 +48,7 @@ pub fn provisional_not_after(now: OffsetDateTime) -> OffsetDateTime {
 }
 
 /// 年を足す（2月29日は2月28日に）。
-pub fn add_years(t: OffsetDateTime, years: i32) -> OffsetDateTime {
+pub(crate) fn add_years(t: OffsetDateTime, years: i32) -> OffsetDateTime {
     let y = t.year() + years;
     let d = Date::from_calendar_date(y, t.month(), t.day())
         .or_else(|_| Date::from_calendar_date(y, t.month(), 28))
@@ -57,7 +57,7 @@ pub fn add_years(t: OffsetDateTime, years: i32) -> OffsetDateTime {
 }
 
 /// 128ビットの乱数、最上位ビットを0にして正の数（第2章 3.5）。
-pub fn random_serial() -> [u8; 16] {
+pub(crate) fn random_serial() -> [u8; 16] {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("OS の乱数");
     b[0] &= 0x7F;
@@ -65,7 +65,7 @@ pub fn random_serial() -> [u8; 16] {
 }
 
 /// RFC 5280 の方法1：公開鍵の BIT STRING の SHA-1。
-pub fn subject_key_identifier(public_key_raw: &[u8]) -> Vec<u8> {
+pub(crate) fn subject_key_identifier(public_key_raw: &[u8]) -> Vec<u8> {
     Sha1::digest(public_key_raw).to_vec()
 }
 
@@ -88,7 +88,8 @@ impl Keys {
         )
         .map_err(|_| aut(2))
     }
-    pub fn public_key_raw(&self) -> Result<Vec<u8>, Event> {
+    #[cfg(test)]
+    pub(crate) fn public_key_raw(&self) -> Result<Vec<u8>, Event> {
         Ok(self.key_pair()?.public_key_raw().to_vec())
     }
 }
@@ -99,7 +100,7 @@ fn cn(handle: &str) -> DistinguishedName {
     dn
 }
 
-pub struct CertBuilder;
+pub(crate) struct CertBuilder;
 
 impl CertBuilder {
     fn root_params(handle: &str, not_after: OffsetDateTime, ski: Vec<u8>) -> CertificateParams {
@@ -183,7 +184,7 @@ impl CertBuilder {
 }
 
 /// x509-cert の Time を OffsetDateTime に。
-pub fn x509_time(t: &x509_cert::time::Time) -> Result<OffsetDateTime, Event> {
+pub(crate) fn x509_time(t: &x509_cert::time::Time) -> Result<OffsetDateTime, Event> {
     let secs = t.to_unix_duration().as_secs();
     OffsetDateTime::from_unix_timestamp(secs as i64).map_err(|_| aut(2))
 }
@@ -255,6 +256,17 @@ pub fn inspect(der_bytes: &[u8]) -> Result<CertInfo, Event> {
         spki_der,
         ski,
     })
+}
+
+/// 証明書の SKI。拡張が無ければ RFC 5280 の方法1（公開鍵の BIT STRING の SHA-1）で計算する（段2設計 V6）。
+pub(crate) fn ski_of(der_bytes: &[u8]) -> Result<Vec<u8>, Event> {
+    let info = inspect(der_bytes)?;
+    if let Some(s) = info.ski {
+        return Ok(s);
+    }
+    let spki =
+        x509_cert::spki::SubjectPublicKeyInfoOwned::from_der(&info.spki_der).map_err(|_| aut(2))?;
+    Ok(subject_key_identifier(spki.subject_public_key.raw_bytes()))
 }
 
 /// 自己署名の CA か（発行者＝主体、cA 真）。

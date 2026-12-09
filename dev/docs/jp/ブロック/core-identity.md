@@ -30,11 +30,6 @@ classDiagram
   class Validator {
     +validate_input(input, normalizer: UrlNormalizer, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% 判定は core-common の Platforms::detect
     +skeleton(name) String
-    +restriction_level(name) Level
-  }
-  class Draft {
-    +draft_save(input)
-    +draft_load() Option~IdentityInput~
   }
   class Identity {
     +CertChain cert_chain
@@ -46,7 +41,9 @@ classDiagram
   }
   class IdentityStore {
     +current() Identity
-    +create(n: Normalized) Identity
+    +draft_save(input)
+    +draft_load() Option~IdentityInput~
+    +create(n: Normalized) Identity  %% 前の鍵・証明書・記録が残っていれば作らない（AUT-012）
     +update_profile(n: Normalized) Identity
     +rotate_root(reason: RotateReason) Identity
     +history() [Change]
@@ -81,10 +78,10 @@ classDiagram
   }
   class Keystore {
     +status() KeystoreStatus
+    +create(passphrase)  %% 合言葉のファイルを新しく始める（状態 file_unset の時）
     +unlock(passphrase)
     +with_signing_key(f)
-    +with_root_key(f)
-    +begin_batch()
+    +begin_batch()  %% 開始の時の鍵と連なりを写す。重なった一括は数える（第2章 7.6）
     +end_batch()
     +export_keys() Secret~Pkcs8~
     +import_keys(Secret~Pkcs8~)
@@ -150,7 +147,7 @@ classDiagram
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
 |B-080|`IdentityStore::current`|sign・case・backup・sync・app-client|第2章 2、3|
-|B-081|`Validator::validate_input`、`Draft`|app-client|第2章 2.3|
+|B-081|`Validator::validate_input`、`IdentityStore::draft_save`・`draft_load`|app-client|第2章 2.3|
 |B-082|`IdentityStore::create`（個人のルート・署名用の証明書・端末の鍵の3つを作る）|app-client|第2章 3、7.1|
 |B-083|`IdentityStore::update_profile`、`history`|app-client|第2章 3.4、6|
 |B-084|`IdentityStore::rotate_root`|app-client|第2章 3.6、6、7.2|
@@ -159,10 +156,10 @@ classDiagram
 |B-087|`IdentityStore::expiry_status`、`set_epoch`|app-client・sign|第2章 3.4、8|
 |B-088|`Grants`|app-client・sync・sign|第2章 5、5.3|
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign・case・P-6（同じ計算）|第2章 4.1、DD-2-9|
-|B-090|`Keystore`（状態、解除、端末の鍵、秘密の項目、消去）|app-client・sync|第2章 7.5、8|
+|B-090|`Keystore`（状態、合言葉のファイルの作成と解除、端末の鍵、秘密の項目、消去）|app-client・sync|第2章 7.5、8|
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（端末のリンクで線上で渡す）|第2章 7.1、第8章 5.4|
 |B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
-|B-093|`Validator::skeleton`、`restriction_level`|sign|第2章 2.3、4.1|
+|B-093|`Validator::skeleton`|sign|第2章 4.1|
 
 ## 算法
 - 切り替える算法は無い。証明書の各項目（3.5）、告知コードの計算（core-common）、UTS #39（unicode-security）は固定。

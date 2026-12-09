@@ -330,6 +330,7 @@ Figure 2-1 Matching clues
 |---|---|---|
 |Cannot write to the keystore (first run)|Show the reason and do not proceed|Check the OS keystore. On Linux, install Secret Service or choose passphrase-protected storage|
 |Cannot read from the keystore|Do not start signing and show the reason (a `SIG` number of Chapter 1, 10.3 “Errors”)|Check, or restore from a backup|
+|When creating the Signing Information, an earlier personal root, signing certificate, key, or Signing Information record (`identity/profile.json`) remains (including when the record cannot be read)|Do not create it, and show the reason. The current keys are not overwritten (AUT-012)|Restore from a backup, or create it again after “Erase this device's records” (Chapter 9, 2.3)|
 |19 years have passed since the personal root was created|At start, prompt the User to remake it within a year (export is not stopped)|Remake it in one operation; the new notice code is shown|
 |20 years have passed since the personal root was created|Stop C2PA signing and do not start export. Show the reason (“Images signed with this key cannot keep 20 years of validity from signing”) and remaking (DD-2-11“Certificate validity is long enough that every image is shown valid for 20 years from signing”)|Remake it in one operation. The User is guided to keep the old code in the Notice (3.6)|
 |An imported document fails the check|Do not import and show the reason (5.4)|Check with the counterparty|

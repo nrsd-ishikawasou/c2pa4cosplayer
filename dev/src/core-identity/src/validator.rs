@@ -58,9 +58,9 @@ pub struct FieldError {
     pub reason: Event,
 }
 
-pub const HANDLE_MAX_CHARS: usize = 50;
-pub const ACCOUNT_MAX_CHARS: usize = 500;
-pub const ACCOUNTS_MAX: usize = 10;
+pub(crate) const HANDLE_MAX_CHARS: usize = 50;
+pub(crate) const ACCOUNT_MAX_CHARS: usize = 500;
+pub(crate) const ACCOUNTS_MAX: usize = 10;
 
 fn inp(n: u16) -> Event {
     Event::new(Category::INP, n)
@@ -82,7 +82,7 @@ pub struct Validator;
 
 impl Validator {
     /// ハンドルネーム：NFC、前後の空白を除く、1〜50文字、禁じる文字、Highly Restrictive まで（INP-010）。
-    pub fn normalize_handle(raw: &str) -> Result<String, Event> {
+    pub(crate) fn normalize_handle(raw: &str) -> Result<String, Event> {
         let h: String = raw.nfc().collect::<String>().trim().to_string();
         let n = h.chars().count();
         if n == 0 || n > HANDLE_MAX_CHARS || h.chars().any(forbidden_char) {
@@ -103,7 +103,7 @@ impl Validator {
     }
 
     /// 告知先アカウント：`https://`、500文字まで、正規化（第1章 10.10）、投稿先の判定（INP-011）。
-    pub fn normalize_account(
+    pub(crate) fn normalize_account(
         raw: &str,
         normalizer: &dyn UrlNormalizer,
         platforms_table: &[PlatformRule],
@@ -183,13 +183,5 @@ impl Validator {
     /// UTS #39 の skeleton（見分けにくい文字を代表の文字に。第2章 4.1）。
     pub fn skeleton(name: &str) -> String {
         uts39_skeleton(name).collect()
-    }
-
-    pub fn restriction_level(name: &str) -> RestrictionLevel {
-        let letters: String = name
-            .chars()
-            .filter(|c| GeneralSecurityProfile::identifier_allowed(*c))
-            .collect();
-        letters.as_str().detect_restriction_level()
     }
 }

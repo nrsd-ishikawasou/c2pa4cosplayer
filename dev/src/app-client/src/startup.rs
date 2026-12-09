@@ -101,6 +101,16 @@ impl Startup {
             }
         }
         let mut keystore_locked = false;
+        // 合言葉のファイルが有って解除が要る時は合言葉を求める。初回の前でも、作りかけの鍵がファイルにあれば解除しないと
+        // 作れない（core-identity の段2設計 V5）。引き継ぎと確かめるだけの状態は署名しないので求めない。
+        let mut ask_passphrase = || {
+            if app.keystore.status() == KeystoreStatus::FileLocked {
+                keystore_locked = true;
+                app.events().emit(Ev::StartupPrompt {
+                    prompt: StartupPromptKind::Passphrase,
+                });
+            }
+        };
         if state.is_none() {
             state = Some(if Reader::is_successor(&app.backup_env()) {
                 AppState::Successor
@@ -113,15 +123,11 @@ impl Startup {
                 {
                     AppState::VerifyOnly
                 } else {
+                    ask_passphrase();
                     AppState::BeforeFirstRun
                 }
             } else {
-                if app.keystore.status() == KeystoreStatus::FileLocked {
-                    keystore_locked = true;
-                    app.events().emit(Ev::StartupPrompt {
-                        prompt: StartupPromptKind::Passphrase,
-                    });
-                }
+                ask_passphrase();
                 match app.identity.expiry_status() {
                     ExpiryStatus::Stop20 => AppState::Over20Years,
                     _ if !app.consent.is_consented(&app.ref_store) => AppState::NoConsent,

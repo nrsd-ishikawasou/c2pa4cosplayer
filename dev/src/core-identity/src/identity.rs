@@ -4,29 +4,33 @@
 
 //! B-080・B-082〜B-085・B-087・B-089：署名の情報（第2章 2〜4、6、7）。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use core_common::error::Event;
+use core_common::hash::hex;
 use core_common::ids::NoticeCode;
 use core_store::chain::{Chain, ClockSource};
 use core_store::jws::CertDer;
 use core_store::paths::Paths;
 use core_store::schema::Schema;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::json;
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
+use zeroize::Zeroizing;
 
-use crate::aut;
 use crate::certs::{self, CertBuilder, Keys};
 use crate::keystore::Keystore;
 use crate::signer::{CertState, IdentitySigner};
 use crate::validator::{Account, Normalized, Role};
+use crate::{aut, sto, ITEM_ROOT_KEY, ITEM_SIGNING_KEY};
 
-pub const SCHEMA_PROFILE: &str = "nrsd.identity_profile/1";
-pub const SCHEMA_EPOCH: &str = "nrsd.epoch/1";
-pub const SCHEMA_HISTORY: &str = "nrsd.history/1";
-pub const SCHEMA_PAST_ROOT: &str = "nrsd.past_root/1";
+pub(crate) const SCHEMA_PROFILE: &str = "nrsd.identity_profile/1";
+pub(crate) const SCHEMA_EPOCH: &str = "nrsd.epoch/1";
+pub(crate) const SCHEMA_HISTORY: &str = "nrsd.history/1";
+pub(crate) const SCHEMA_PAST_ROOT: &str = "nrsd.past_root/1";
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Profile {
@@ -104,9 +108,6 @@ pub struct Change {
     pub cert_serial: String,
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
 fn b64(b: &[u8]) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::STANDARD.encode(b)
@@ -116,6 +117,17 @@ fn unb64(s: &str) -> Result<Vec<u8>, Event> {
     base64::engine::general_purpose::STANDARD
         .decode(s)
         .map_err(|_| aut(2))
+}
+/// 書き口の名と版（`nrsd.x/1`）から、読み口の引数の名（`nrsd.x`）。
+fn bare(schema_id: &str) -> &str {
+    schema_id.split('/').next().unwrap_or(schema_id)
+}
+fn remove_quiet(path: &Path) {
+    if let Err(e) = std::fs::remove_file(path) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!(path = %path.display(), error = %e, "消せない");
+        }
+    }
 }
 
 pub struct IdentityStore {
@@ -137,6 +149,7 @@ impl IdentityStore {
         clock_source: ClockSource,
     ) -> Result<IdentityStore, Event> {
         let certs = Arc::new(RwLock::new(CertState::default()));
+        keystore.attach_certs(certs.clone());
         let signer = Arc::new(IdentitySigner::new(keystore.clone(), certs.clone()));
         let chain = Chain::with_clock(paths.clone(), signer.clone(), schema.clone(), clock_source);
         let st = IdentityStore {
@@ -164,7 +177,7 @@ impl IdentityStore {
     pub fn chain(&self) -> &Chain {
         &self.chain
     }
-    fn dir(&self) -> PathBuf {
+    pub(crate) fn dir(&self) -> PathBuf {
         self.paths.data_dir().join("identity")
     }
     /// 控えの取り込みの後に証明書を読み直す（core-backup。第8章 5.3 の6）。
@@ -189,32 +202,67 @@ impl IdentityStore {
         };
         Ok(())
     }
-    fn write_file(&self, name: &str, bytes: &[u8]) -> Result<(), Event> {
+
+    /// 記録の読み口（段1設計 決め13。core-store の B-024）。無い・読めない（core-store が `.bad` に退けて STO-002）・
+    /// 読めない入出力は None。自分より新しい版は型に読めた時だけ使う。
+    pub(crate) fn read_rec<T: DeserializeOwned>(&self, path: &Path, schema_id: &str) -> Option<T> {
+        match self.schema.read_record(path, bare(schema_id)) {
+            Ok(Some(r)) => match serde_json::from_value(r.value) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), newer = r.newer, error = %e, "記録を型に読めない");
+                    None
+                }
+            },
+            Ok(None) => None,
+            Err(e) => {
+                tracing::warn!(path = %path.display(), error = ?e, "記録を読めない");
+                None
+            }
+        }
+    }
+    /// 記録の書き口（段1設計 決め13）。読み取り専用は STO-013、形が合わない・置く先が新しい版は STO-002・005、
+    /// 書けなければ STO-006（core-store の `write_record`）。
+    pub(crate) fn write_rec<T: Serialize>(
+        &self,
+        path: &Path,
+        schema_id: &str,
+        value: &T,
+    ) -> Result<(), Event> {
+        let v = serde_json::to_value(value).map_err(|_| sto(2))?;
+        self.schema.write_record(path, schema_id, &v)
+    }
+    /// 書く前の確かめ（段1設計 決め16。第9章 4.4 の読み取り専用）。
+    fn ensure_writable(&self) -> Result<(), Event> {
+        if self.schema.writable() {
+            Ok(())
+        } else {
+            Err(sto(13))
+        }
+    }
+    /// 証明書の DER（記録でない。B-017）。読み取り専用は STO-013、書けなければ STO-006（段2設計 V1）。
+    /// 空のバイト列は「無かった」として消す（戻しの時）。
+    fn write_der(&self, name: &str, bytes: &[u8]) -> Result<(), Event> {
+        self.ensure_writable()?;
         let d = self.dir();
-        std::fs::create_dir_all(&d).map_err(|_| aut(1))?;
-        core_common::atomic::replace_file(&d.join(name), bytes).map_err(|_| aut(1))
+        if bytes.is_empty() {
+            remove_quiet(&d.join(name));
+            return Ok(());
+        }
+        std::fs::create_dir_all(&d).map_err(|_| sto(6))?;
+        core_common::atomic::replace_file(&d.join(name), bytes).map_err(|_| sto(6))
     }
     fn profile(&self) -> Option<Profile> {
-        serde_json::from_str(&std::fs::read_to_string(self.dir().join("profile.json")).ok()?).ok()
+        self.read_rec(&self.dir().join("profile.json"), SCHEMA_PROFILE)
     }
     fn save_profile(&self, p: &Profile) -> Result<(), Event> {
-        let v = serde_json::to_value(p).map_err(|_| aut(1))?;
-        self.schema.validate(SCHEMA_PROFILE, &v)?;
-        self.write_file(
-            "profile.json",
-            &serde_json::to_vec_pretty(&v).map_err(|_| aut(1))?,
-        )
+        self.write_rec(&self.dir().join("profile.json"), SCHEMA_PROFILE, p)
     }
     fn epoch(&self) -> Option<Epoch> {
-        serde_json::from_str(&std::fs::read_to_string(self.dir().join("epoch.json")).ok()?).ok()
+        self.read_rec(&self.dir().join("epoch.json"), SCHEMA_EPOCH)
     }
     fn save_epoch(&self, e: &Epoch) -> Result<(), Event> {
-        let v = serde_json::to_value(e).map_err(|_| aut(1))?;
-        self.schema.validate(SCHEMA_EPOCH, &v)?;
-        self.write_file(
-            "epoch.json",
-            &serde_json::to_vec_pretty(&v).map_err(|_| aut(1))?,
-        )
+        self.write_rec(&self.dir().join("epoch.json"), SCHEMA_EPOCH, e)
     }
     fn history_stream(&self) -> Result<String, Event> {
         Ok(format!(
@@ -240,6 +288,27 @@ impl IdentityStore {
         self.chain.append(&self.history_stream()?, row).map(|_| ())
     }
 
+    /// 途中の失敗の戻し（段2設計の内側5）。戻しにも失敗した時は記録し、元の誤りは呼ぶ側が返す。
+    fn restore(&self, ders: &[(&str, &[u8])], profile: &Profile, epoch: Option<&Option<Epoch>>) {
+        for (name, bytes) in ders {
+            if let Err(e) = self.write_der(name, bytes) {
+                tracing::error!(file = name, error = ?e, "途中の失敗の戻しで証明書を戻せない");
+            }
+        }
+        if let Err(e) = self.save_profile(profile) {
+            tracing::error!(error = ?e, "途中の失敗の戻しでプロフィールを戻せない");
+        }
+        match epoch {
+            Some(Some(ep)) => {
+                if let Err(e) = self.save_epoch(ep) {
+                    tracing::error!(error = ?e, "途中の失敗の戻しで epoch を戻せない");
+                }
+            }
+            Some(None) => remove_quiet(&self.dir().join("epoch.json")),
+            None => {}
+        }
+    }
+
     /// 今の署名の情報。無ければ None（初回の前）。
     pub fn current(&self) -> Option<Identity> {
         let p = self.profile()?;
@@ -263,10 +332,24 @@ impl IdentityStore {
         accounts.iter().map(|a| a.url.canonical.clone()).collect()
     }
 
-    /// 初回：個人のルート・署名用の証明書・端末の鍵を作る（第2章 2.1 の段2、7.1）。
+    /// 前の物（段2設計の内側4）：プロフィール・個人のルートと署名用の証明書・鍵保管の2つの鍵のどれかが残っている。
+    fn has_remnants(&self) -> Result<bool, Event> {
+        let d = self.dir();
+        if ["profile.json", "root.der", "signing.der"]
+            .iter()
+            .any(|f| d.join(f).exists())
+        {
+            return Ok(true);
+        }
+        self.keystore.has_any_key()
+    }
+
+    /// 初回：個人のルート・署名用の証明書・端末の鍵を作る（第2章 2.1 の段2、7.1）。前の物が残っていれば作らない
+    /// （AUT-012。今の鍵を上書きしない）。途中で失敗したら、この呼び出しが書いた物を消して元の誤りを返す。
     pub fn create(&self, n: &Normalized) -> Result<Identity, Event> {
-        if self.current().is_some() {
-            return Err(aut(1));
+        self.ensure_writable()?;
+        if self.has_remnants()? {
+            return Err(aut(12));
         }
         let root_keys = Keys::generate();
         let signing_keys = Keys::generate();
@@ -279,30 +362,52 @@ impl IdentityStore {
             &n.handle,
             &Self::account_urls(&n.accounts),
         )?;
-        self.keystore.set_root_key(&root_keys.pkcs8)?;
-        self.keystore.set_signing_key(&signing_keys.pkcs8)?;
-        self.keystore.device_key()?;
-        self.write_file("root.der", &root)?;
-        self.write_file("signing.der", &signing)?;
         let serial = hex(&certs::inspect(&signing)?.serial);
-        self.save_profile(&Profile {
-            schema: SCHEMA_PROFILE.to_string(),
-            handle: n.handle.clone(),
-            role: n.role,
-            accounts: n.accounts.clone(),
-            signing_serial: serial,
-        })?;
-        self.save_epoch(&Epoch {
-            schema: SCHEMA_EPOCH.to_string(),
-            first_timestamp_date: None,
-            root_created_at: now.format(&Rfc3339).unwrap(),
-        })?;
-        crate::draft::Draft::draft_clear(self.paths.data_dir());
+        self.keystore.device_key()?;
+        let mut wrote: Vec<&'static str> = Vec::new();
+        let r = (|| -> Result<(), Event> {
+            self.keystore.set_root_key(&root_keys.pkcs8)?;
+            wrote.push(ITEM_ROOT_KEY);
+            self.keystore.set_signing_key(&signing_keys.pkcs8)?;
+            wrote.push(ITEM_SIGNING_KEY);
+            for (name, bytes) in [("root.der", &root), ("signing.der", &signing)] {
+                self.write_der(name, bytes)?;
+                wrote.push(name);
+            }
+            self.save_profile(&Profile {
+                schema: SCHEMA_PROFILE.to_string(),
+                handle: n.handle.clone(),
+                role: n.role,
+                accounts: n.accounts.clone(),
+                signing_serial: serial,
+            })?;
+            wrote.push("profile.json");
+            self.save_epoch(&Epoch {
+                schema: SCHEMA_EPOCH.to_string(),
+                first_timestamp_date: None,
+                root_created_at: now.format(&Rfc3339).unwrap(),
+            })
+        })();
+        if let Err(e) = r {
+            for w in wrote {
+                let undone = if w == ITEM_ROOT_KEY || w == ITEM_SIGNING_KEY {
+                    self.keystore.store().delete(w)
+                } else {
+                    remove_quiet(&self.dir().join(w));
+                    Ok(())
+                };
+                if let Err(err) = undone {
+                    tracing::error!(item = w, error = ?err, "作りかけの鍵を消せない");
+                }
+            }
+            return Err(e);
+        }
+        self.draft_clear();
         self.load_certs()?;
-        self.current().ok_or_else(|| aut(1))
+        self.current().ok_or_else(|| sto(2))
     }
 
-    /// 署名用の証明書だけ作り直す（鍵は同じ、通し番号は新しく）。履歴に変えた欄と `cert` の行。
+    /// 署名用の証明書だけ作り直す（鍵は同じ、通し番号は新しく）。
     fn reissue_signing(&self, handle: &str, accounts: &[Account]) -> Result<CertDer, Event> {
         let root = self.certs.read().unwrap().root_cert.clone();
         let signing = self.keystore.with_root_key(|rk| {
@@ -319,42 +424,52 @@ impl IdentityStore {
         Ok(signing)
     }
 
+    /// ハンドルネーム・役割・告知先の変更（第2章 3.4、6）。証明書とプロフィールを先に書き、変えた欄ごとの行と `cert` の行を
+    /// 最後に積む（行は前の証明書で署名。段2設計の内側5）。
     pub fn update_profile(&self, n: &Normalized) -> Result<Identity, Event> {
+        self.ensure_writable()?;
         let old = self.profile().ok_or_else(|| aut(2))?;
+        let old_signing = self.certs.read().unwrap().signing_cert.clone();
         let signing = self.reissue_signing(&n.handle, &n.accounts)?;
         let new_serial = hex(&certs::inspect(&signing)?.serial);
-        if old.handle != n.handle {
+        let r = (|| -> Result<(), Event> {
+            self.write_der("signing.der", &signing)?;
+            self.save_profile(&Profile {
+                schema: SCHEMA_PROFILE.to_string(),
+                handle: n.handle.clone(),
+                role: n.role,
+                accounts: n.accounts.clone(),
+                signing_serial: new_serial.clone(),
+            })?;
+            if old.handle != n.handle {
+                self.append_history(
+                    "handle",
+                    json!(old.handle),
+                    json!(n.handle),
+                    &old.signing_serial,
+                )?;
+            }
+            if old.role != n.role {
+                self.append_history("role", json!(old.role), json!(n.role), &old.signing_serial)?;
+            }
+            let (oa, na) = (
+                Self::account_urls(&old.accounts),
+                Self::account_urls(&n.accounts),
+            );
+            if oa != na {
+                self.append_history("accounts", json!(oa), json!(na), &old.signing_serial)?;
+            }
             self.append_history(
-                "handle",
-                json!(old.handle),
-                json!(n.handle),
+                "cert",
+                json!(old.signing_serial),
+                json!(new_serial),
                 &old.signing_serial,
-            )?;
+            )
+        })();
+        if let Err(e) = r {
+            self.restore(&[("signing.der", old_signing.as_slice())], &old, None);
+            return Err(e);
         }
-        if old.role != n.role {
-            self.append_history("role", json!(old.role), json!(n.role), &old.signing_serial)?;
-        }
-        let (oa, na) = (
-            Self::account_urls(&old.accounts),
-            Self::account_urls(&n.accounts),
-        );
-        if oa != na {
-            self.append_history("accounts", json!(oa), json!(na), &old.signing_serial)?;
-        }
-        self.append_history(
-            "cert",
-            json!(old.signing_serial),
-            json!(new_serial),
-            &old.signing_serial,
-        )?;
-        self.write_file("signing.der", &signing)?;
-        self.save_profile(&Profile {
-            schema: SCHEMA_PROFILE.to_string(),
-            handle: n.handle.clone(),
-            role: n.role,
-            accounts: n.accounts.clone(),
-            signing_serial: new_serial,
-        })?;
         self.load_certs()?;
         self.current().ok_or_else(|| aut(2))
     }
@@ -375,26 +490,25 @@ impl IdentityStore {
         };
         let mut v: Vec<PastRoot> = rd
             .flatten()
-            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-            .filter_map(|s| serde_json::from_str(&s).ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .filter_map(|p| self.read_rec(&p, SCHEMA_PAST_ROOT))
             .collect();
         v.sort_by(|a, b| a.period_start.cmp(&b.period_start));
         v
     }
+    /// 過去のルートの置き場：`past_roots/<SKI の16進>.json`。SKI の拡張が無い証明書は RFC 5280 の方法1で計算する
+    /// （段2設計 V6）。
+    fn past_root_path(&self, p: &PastRoot) -> Result<PathBuf, Event> {
+        let ski = certs::ski_of(&unb64(&p.cert)?)?;
+        Ok(self
+            .dir()
+            .join("past_roots")
+            .join(format!("{}.json", hex(&ski))))
+    }
     pub fn add_past_root(&self, p: &PastRoot) -> Result<(), Event> {
-        let v = serde_json::to_value(p).map_err(|_| aut(1))?;
-        self.schema.validate(SCHEMA_PAST_ROOT, &v)?;
-        let ski = certs::inspect(&unb64(&p.cert)?)?
-            .ski
-            .map(|s| hex(&s))
-            .unwrap_or_else(|| "unknown".into());
-        let d = self.dir().join("past_roots");
-        std::fs::create_dir_all(&d).map_err(|_| aut(1))?;
-        core_common::atomic::replace_file(
-            &d.join(format!("{ski}.json")),
-            &serde_json::to_vec_pretty(&v).map_err(|_| aut(1))?,
-        )
-        .map_err(|_| aut(1))?;
+        let path = self.past_root_path(p)?;
+        self.write_rec(&path, SCHEMA_PAST_ROOT, p)?;
         self.load_certs()
     }
     /// 今か過去の自分のルートか（期間つき）。
@@ -411,7 +525,7 @@ impl IdentityStore {
             .map(|p| (p.period_start, p.period_end))
     }
     /// 今と過去の告知コード（漏れの疑いの印つき）。
-    pub fn own_notice_codes(&self) -> Vec<(NoticeCode, bool)> {
+    pub(crate) fn own_notice_codes(&self) -> Vec<(NoticeCode, bool)> {
         let mut v = Vec::new();
         if let Some(id) = self.current() {
             v.push((id.notice_code, false));
@@ -424,11 +538,14 @@ impl IdentityStore {
         v
     }
 
-    /// 個人のルートの作り直し（第2章 3.6、7.2）。`root` の行は古い鍵で署名してから切り替える。
+    /// 個人のルートの作り直し（第2章 3.6、7.2）。過去のルート → 固定（切り替える前の鍵と連なり）→ 証明書・鍵・
+    /// プロフィール・epoch → `root` の行（固定で署名）→ 読み直しの順（段2設計の内側5）。途中で失敗したら前に戻す。
     pub fn rotate_root(&self, reason: RotateReason) -> Result<Identity, Event> {
+        self.ensure_writable()?;
         let old = self.current().ok_or_else(|| aut(2))?;
         let old_profile = self.profile().ok_or_else(|| aut(2))?;
-        let epoch = self.epoch().unwrap_or_default();
+        let old_epoch = self.epoch();
+        let period_start = self.root_created_at(old_epoch.as_ref());
         let now = self.now();
         let root_keys = Keys::generate();
         let signing_keys = Keys::generate();
@@ -441,43 +558,108 @@ impl IdentityStore {
             &Self::account_urls(&old.accounts),
         )?;
         let new_serial = hex(&certs::inspect(&signing)?.serial);
-        // 古い鍵で履歴の行（「漏れの疑い」も行は積む。自動で伝えないのは core-sync の判断）
-        self.append_history(
-            "root",
-            json!(b64(&old.root_cert)),
-            json!({"cert": b64(&root), "reason": reason, "at": now.format(&Rfc3339).unwrap()}),
-            &old_profile.signing_serial,
-        )?;
+        // 切り替える前の鍵（戻しと固定。一括の保持でなく鍵保管の今の鍵）
+        let old_root_key = self
+            .keystore
+            .get_secret(ITEM_ROOT_KEY)?
+            .ok_or_else(|| aut(2))?;
+        let old_signing_key = self
+            .keystore
+            .get_secret(ITEM_SIGNING_KEY)?
+            .ok_or_else(|| aut(2))?;
         let past = PastRoot {
             schema: SCHEMA_PAST_ROOT.to_string(),
             cert: b64(&old.root_cert),
             notice_code: old.notice_code.display(),
-            period_start: epoch.root_created_at.clone(),
+            period_start,
             period_end: now.format(&Rfc3339).unwrap(),
             reason,
             suspected_leak: reason == RotateReason::SuspectedLeak,
             unverifiable: false,
         };
-        self.keystore.set_root_key(&root_keys.pkcs8)?;
-        self.keystore.set_signing_key(&signing_keys.pkcs8)?;
-        self.write_file("root.der", &root)?;
-        self.write_file("signing.der", &signing)?;
-        self.save_profile(&Profile {
-            signing_serial: new_serial,
-            ..old_profile
-        })?;
-        self.save_epoch(&Epoch {
-            schema: SCHEMA_EPOCH.to_string(),
-            first_timestamp_date: None,
-            root_created_at: now.format(&Rfc3339).unwrap(),
-        })?;
-        self.add_past_root(&past)?;
+        let past_path = self.past_root_path(&past)?;
+        let past_existed = past_path.exists();
+        self.write_rec(&past_path, SCHEMA_PAST_ROOT, &past)?;
+        // 固定は関数を抜ける時（読み直しの後）に外れる
+        let _pinned = self.keystore.pin(
+            Zeroizing::new(old_signing_key.to_vec()),
+            vec![old.signing_cert.clone(), old.root_cert.clone()],
+        );
+        let r = (|| -> Result<(), Event> {
+            self.write_der("root.der", &root)?;
+            self.write_der("signing.der", &signing)?;
+            self.keystore.set_root_key(&root_keys.pkcs8)?;
+            self.keystore.set_signing_key(&signing_keys.pkcs8)?;
+            self.save_profile(&Profile {
+                signing_serial: new_serial.clone(),
+                ..old_profile.clone()
+            })?;
+            self.save_epoch(&Epoch {
+                schema: SCHEMA_EPOCH.to_string(),
+                first_timestamp_date: None,
+                root_created_at: now.format(&Rfc3339).unwrap(),
+            })?;
+            // 「漏れの疑い」も行は積む。自動で伝えないのは core-sync の判断
+            self.append_history(
+                "root",
+                json!(b64(&old.root_cert)),
+                json!({"cert": b64(&root), "reason": reason, "at": now.format(&Rfc3339).unwrap()}),
+                &old_profile.signing_serial,
+            )
+        })();
+        if let Err(e) = r {
+            for (item, key) in [
+                (ITEM_ROOT_KEY, &old_root_key),
+                (ITEM_SIGNING_KEY, &old_signing_key),
+            ] {
+                if let Err(err) = self.keystore.store().set(item, key) {
+                    tracing::error!(item, error = ?err, "途中の失敗の戻しで鍵を戻せない");
+                }
+            }
+            self.restore(
+                &[
+                    ("root.der", old.root_cert.as_slice()),
+                    ("signing.der", old.signing_cert.as_slice()),
+                ],
+                &old_profile,
+                Some(&old_epoch),
+            );
+            if !past_existed {
+                remove_quiet(&past_path);
+            }
+            let _ = self.load_certs();
+            return Err(e);
+        }
+        self.load_certs()?;
         self.current().ok_or_else(|| aut(2))
     }
 
-    /// 起点（初めて時刻証明を得た日、無ければ作った日）。
+    /// 作った日時（epoch.json、無ければ個人のルートから。段2設計の内側13）。
+    fn root_created_at(&self, epoch: Option<&Epoch>) -> String {
+        match epoch {
+            Some(e) => e.root_created_at.clone(),
+            None => self
+                .derived_start()
+                .and_then(|t| t.format(&Rfc3339).ok())
+                .unwrap_or_default(),
+        }
+    }
+    /// epoch.json が無い・読めない時の起点（段2設計の内側13）：個人のルートの notAfter の40年前（第2章 3.1 の作り方。
+    /// 仮の期限なら作った日、延ばした後なら初めて時刻証明を得た日に戻る）。
+    fn derived_start(&self) -> Option<OffsetDateTime> {
+        let root = self.certs.read().unwrap().root_cert.clone();
+        if root.is_empty() {
+            return None;
+        }
+        let not_after = certs::inspect(&root).ok()?.not_after;
+        Some(certs::add_years(not_after, -40))
+    }
+
+    /// 起点（初めて時刻証明を得た日、無ければ作った日。epoch.json が無ければ個人のルートから）。
     fn epoch_start(&self) -> Option<OffsetDateTime> {
-        let e = self.epoch()?;
+        let Some(e) = self.epoch() else {
+            return self.derived_start();
+        };
         if let Some(d) = &e.first_timestamp_date {
             let date = Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok()?;
             return Some(date.midnight().assume_utc());
@@ -501,12 +683,21 @@ impl IdentityStore {
     }
 
     /// 初めて時刻証明を得た日を記録し、個人のルートの notAfter をその40年後に延ばし、署名用の証明書も作り直す（第2章 3.1）。
+    /// 証明書・プロフィール・epoch を先に書き、`cert` の行を最後に積む（段2設計の内側5）。
     pub fn set_epoch(&self, first_timestamp: Date) -> Result<(), Event> {
-        let mut epoch = self.epoch().ok_or_else(|| aut(2))?;
-        if epoch.first_timestamp_date.is_some() {
-            return Ok(());
-        }
+        self.ensure_writable()?;
+        let old_epoch = self.epoch();
+        let mut epoch = match &old_epoch {
+            Some(e) if e.first_timestamp_date.is_some() => return Ok(()),
+            Some(e) => e.clone(),
+            None => Epoch {
+                schema: SCHEMA_EPOCH.to_string(),
+                first_timestamp_date: None,
+                root_created_at: self.root_created_at(None),
+            },
+        };
         let old_profile = self.profile().ok_or_else(|| aut(2))?;
+        let old_certs = self.certs.read().unwrap().clone();
         let handle = old_profile.handle.clone();
         let new_not_after = certs::add_years(first_timestamp.midnight().assume_utc(), 40);
         let root = self.keystore.with_root_key(|rk| {
@@ -524,24 +715,37 @@ impl IdentityStore {
             })
         })?;
         let new_serial = hex(&certs::inspect(&signing)?.serial);
-        self.append_history(
-            "cert",
-            json!(old_profile.signing_serial),
-            json!(new_serial),
-            &old_profile.signing_serial,
-        )?;
-        self.write_file("root.der", &root)?;
-        self.write_file("signing.der", &signing)?;
-        self.save_profile(&Profile {
-            signing_serial: new_serial,
-            ..old_profile
-        })?;
         epoch.first_timestamp_date = Some(
             first_timestamp
                 .format(&time::format_description::well_known::Iso8601::DATE)
-                .map_err(|_| aut(1))?,
+                .map_err(|_| sto(2))?,
         );
-        self.save_epoch(&epoch)?;
+        let r = (|| -> Result<(), Event> {
+            self.write_der("root.der", &root)?;
+            self.write_der("signing.der", &signing)?;
+            self.save_profile(&Profile {
+                signing_serial: new_serial.clone(),
+                ..old_profile.clone()
+            })?;
+            self.save_epoch(&epoch)?;
+            self.append_history(
+                "cert",
+                json!(old_profile.signing_serial),
+                json!(new_serial),
+                &old_profile.signing_serial,
+            )
+        })();
+        if let Err(e) = r {
+            self.restore(
+                &[
+                    ("root.der", old_certs.root_cert.as_slice()),
+                    ("signing.der", old_certs.signing_cert.as_slice()),
+                ],
+                &old_profile,
+                Some(&old_epoch),
+            );
+            return Err(e);
+        }
         self.load_certs()
     }
 

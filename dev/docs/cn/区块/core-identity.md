@@ -30,11 +30,6 @@ classDiagram
   class Validator {
     +validate_input(input, normalizer: UrlNormalizer, platforms: [PlatformRule]) Result~Normalized, [FieldError]~  %% 判定为core-common的Platforms::detect
     +skeleton(name) String
-    +restriction_level(name) Level
-  }
-  class Draft {
-    +draft_save(input)
-    +draft_load() Option~IdentityInput~
   }
   class Identity {
     +CertChain cert_chain
@@ -46,7 +41,9 @@ classDiagram
   }
   class IdentityStore {
     +current() Identity
-    +create(n: Normalized) Identity
+    +draft_save(input)
+    +draft_load() Option~IdentityInput~
+    +create(n: Normalized) Identity  %% 之前的密钥、证书或记录仍存在时不生成（AUT-012）
     +update_profile(n: Normalized) Identity
     +rotate_root(reason: RotateReason) Identity
     +history() [Change]
@@ -81,10 +78,10 @@ classDiagram
   }
   class Keystore {
     +status() KeystoreStatus
+    +create(passphrase)  %% 新建口令文件（状态 file_unset 时）
     +unlock(passphrase)
     +with_signing_key(f)
-    +with_root_key(f)
-    +begin_batch()
+    +begin_batch()  %% 复制开始时的密钥与证书链。重叠的批次计数（第2章 7.6）
     +end_batch()
     +export_keys() Secret~Pkcs8~
     +import_keys(Secret~Pkcs8~)
@@ -150,7 +147,7 @@ classDiagram
 |编号|操作（上图）|使用方|由来|
 |---|---|---|---|
 |B-080|`IdentityStore::current`|sign・case・backup・sync・app-client|第2章 2、3|
-|B-081|`Validator::validate_input`、`Draft`|app-client|第2章 2.3|
+|B-081|`Validator::validate_input`、`IdentityStore::draft_save`・`draft_load`|app-client|第2章 2.3|
 |B-082|`IdentityStore::create`（制作个人根证书・签名用证书・终端密钥3者）|app-client|第2章 3、7.1|
 |B-083|`IdentityStore::update_profile`、`history`|app-client|第2章 3.4、6|
 |B-084|`IdentityStore::rotate_root`|app-client|第2章 3.6、6、7.2|
@@ -159,10 +156,10 @@ classDiagram
 |B-087|`IdentityStore::expiry_status`、`set_epoch`|app-client・sign|第2章 3.4、8|
 |B-088|`Grants`|app-client・sync・sign|第2章 5、5.3|
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign・case・P-6（同一计算）|第2章 4.1、DD-2-9|
-|B-090|`Keystore`（状态、解锁、终端密钥、秘密项目、清除）|app-client・sync|第2章 7.5、8|
+|B-090|`Keystore`（状态、口令文件的新建与解锁、终端密钥、秘密项目、清除）|app-client・sync|第2章 7.5、8|
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（终端链接时经线路交付）|第2章 7.1、第8章 5.4|
 |B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
-|B-093|`Validator::skeleton`、`restriction_level`|sign|第2章 2.3、4.1|
+|B-093|`Validator::skeleton`|sign|第2章 4.1|
 
 ## 算法
 - 没有可切换的算法。证书的各项目（3.5）、声明码的计算（core-common）、UTS #39（unicode-security）为固定。

@@ -3,15 +3,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! B-081：入力の下書き `identity/draft.json`（`nrsd.identity_draft/1`。第2章 2.1「途中でやめても」）。
+//! 記録の読み口・書き口を通す（段1設計 決め13）ため、`IdentityStore` の口にする（段2設計の内側2）。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use core_common::error::Event;
 
-use crate::aut;
+use crate::identity::IdentityStore;
 use crate::validator::IdentityInput;
 
-pub const SCHEMA: &str = "nrsd.identity_draft/1";
+pub(crate) const SCHEMA: &str = "nrsd.identity_draft/1";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct File {
@@ -20,29 +21,32 @@ struct File {
     input: IdentityInput,
 }
 
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct Draft;
-
-impl Draft {
-    fn path(data_dir: &Path) -> PathBuf {
-        data_dir.join("identity").join("draft.json")
+impl IdentityStore {
+    fn draft_path(&self) -> PathBuf {
+        self.dir().join("draft.json")
     }
-    pub fn draft_save(data_dir: &Path, input: &IdentityInput) -> Result<(), Event> {
-        let p = Self::path(data_dir);
-        std::fs::create_dir_all(p.parent().unwrap()).map_err(|_| aut(1))?;
-        let f = File {
-            schema: SCHEMA.to_string(),
-            input: input.clone(),
-        };
-        core_common::atomic::replace_file(&p, &serde_json::to_vec_pretty(&f).map_err(|_| aut(1))?)
-            .map_err(|_| aut(1))
+    /// 下書きを置く。読み取り専用の間は STO-013、書けなければ STO-006。
+    pub fn draft_save(&self, input: &IdentityInput) -> Result<(), Event> {
+        self.write_rec(
+            &self.draft_path(),
+            SCHEMA,
+            &File {
+                schema: SCHEMA.to_string(),
+                input: input.clone(),
+            },
+        )
     }
-    pub fn draft_load(data_dir: &Path) -> Option<IdentityInput> {
-        let s = std::fs::read_to_string(Self::path(data_dir)).ok()?;
-        serde_json::from_str::<File>(&s).ok().map(|f| f.input)
+    /// 下書き。無い・読めない（`.bad` に退けた）時は None。
+    pub fn draft_load(&self) -> Option<IdentityInput> {
+        self.read_rec::<File>(&self.draft_path(), SCHEMA)
+            .map(|f| f.input)
     }
     /// 署名の情報ができたら消す。
-    pub fn draft_clear(data_dir: &Path) {
-        let _ = std::fs::remove_file(Self::path(data_dir));
+    pub fn draft_clear(&self) {
+        if let Err(e) = std::fs::remove_file(self.draft_path()) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(error = %e, "下書きを消せない");
+            }
+        }
     }
 }

@@ -8,17 +8,19 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, RwLock};
 
 use core_common::error::Event;
 use core_common::ids::DeviceId;
 use core_common::secret::Secret;
+use core_store::jws::CertDer;
 use zeroize::Zeroizing;
 
+use crate::signer::CertState;
 use crate::{aut, ITEM_DEVICE_KEY, ITEM_ROOT_KEY, ITEM_SIGNING_KEY, KEYSTORE_SERVICE};
 
 /// 保管の実体。値は秘密のバイト列。
-pub trait SecretStore: Send + Sync {
+pub(crate) trait SecretStore: Send + Sync {
     fn get(&self, name: &str) -> Result<Option<Zeroizing<Vec<u8>>>, Event>;
     fn set(&self, name: &str, value: &[u8]) -> Result<(), Event>;
     fn delete(&self, name: &str) -> Result<(), Event>;
@@ -27,16 +29,20 @@ pub trait SecretStore: Send + Sync {
     fn unlock(&self, _passphrase: &str) -> Result<(), Event> {
         Err(aut(4))
     }
-    fn is_unlocked(&self) -> bool {
-        true
+    /// 合言葉のファイルを新しく始める（段1設計 決め17）。合言葉のファイル以外は始める物が無い（AUT-004）。
+    fn create(&self, _passphrase: &str) -> Result<(), Event> {
+        Err(aut(4))
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
 pub enum KeystoreStatus {
     /// OS の鍵保管。
     Os,
+    /// 合言葉のファイル（まだ無い。初回に合言葉を決める）。
+    FileUnset,
     /// 合言葉のファイル（解除済み）。
     FileUnlocked,
     /// 合言葉のファイル（解除が要る）。
@@ -133,18 +139,24 @@ impl FileStore {
     pub fn exists(&self) -> bool {
         self.path.exists()
     }
-    pub fn is_unlocked(&self) -> bool {
+    pub(crate) fn is_unlocked(&self) -> bool {
         self.passphrase.lock().unwrap().is_some()
     }
-    /// 合言葉で開く（無ければ空で始める）。合言葉が違えば AUT-004。
+    /// 合言葉で開く。ファイルが無ければ AUT-002（鍵がない。新しく始めるのは `create`）、合言葉が違えば AUT-004。
     pub fn unlock(&self, passphrase: &str) -> Result<(), Event> {
-        let map = if self.path.exists() {
-            let bytes = std::fs::read(&self.path).map_err(|_| aut(2))?;
-            Self::decrypt(&bytes, passphrase)?
-        } else {
-            BTreeMap::new()
-        };
+        let bytes = std::fs::read(&self.path).map_err(|_| aut(2))?;
+        let map = Self::decrypt(&bytes, passphrase)?;
         *self.cache.lock().unwrap() = map;
+        *self.passphrase.lock().unwrap() = Some(Secret::new(passphrase.to_string()));
+        Ok(())
+    }
+    /// 新しく始める（段1設計 決め17。合言葉の強さは呼ぶ側が先に確かめる）。ファイルが有れば `unlock` と同じで上書きしない。
+    /// 無ければ合言葉を記憶に置くだけで、ファイルは最初の鍵の書き込みで作る（途中でやめても空のファイルを残さない）。
+    pub fn create(&self, passphrase: &str) -> Result<(), Event> {
+        if self.path.exists() {
+            return self.unlock(passphrase);
+        }
+        self.cache.lock().unwrap().clear();
         *self.passphrase.lock().unwrap() = Some(Secret::new(passphrase.to_string()));
         Ok(())
     }
@@ -239,14 +251,14 @@ impl SecretStore for FileStore {
     fn unlock(&self, passphrase: &str) -> Result<(), Event> {
         FileStore::unlock(self, passphrase)
     }
-    fn is_unlocked(&self) -> bool {
-        FileStore::is_unlocked(self)
+    fn create(&self, passphrase: &str) -> Result<(), Event> {
+        FileStore::create(self, passphrase)
     }
 }
 
 /// 試験の記憶の保管。
 #[derive(Default)]
-pub struct MemoryStore {
+pub(crate) struct MemoryStore {
     map: Mutex<BTreeMap<String, Zeroizing<Vec<u8>>>>,
 }
 
@@ -276,26 +288,57 @@ pub struct Pkcs8Pair {
     pub signing: Zeroizing<Vec<u8>>,
 }
 
+/// 一括の保持（第2章 7.6）：開始の時の署名用の鍵と連なり（`x5c`）の写しと、重なった一括の数（段2設計の内側6）。
+struct Held {
+    key: Zeroizing<Vec<u8>>,
+    x5c: Option<Vec<CertDer>>,
+    count: usize,
+}
+
+/// 連鎖の行の署名に使う保持の鍵と、連なりの写し（無ければ今の証明書を使う）。
+pub(crate) type HeldPair = (Zeroizing<Vec<u8>>, Option<Vec<CertDer>>);
+
+/// 固定を外す見張り（`Keystore::pin` の戻り）。
+pub(crate) struct PinGuard<'a>(&'a Keystore);
+
+impl Drop for PinGuard<'_> {
+    fn drop(&mut self) {
+        self.0.unpin();
+    }
+}
+
+/// 作り直しの間だけ置く固定：切り替える前の鍵と連なり（段2設計の内側5・6）。
+struct Pinned {
+    key: Zeroizing<Vec<u8>>,
+    x5c: Vec<CertDer>,
+}
+
 pub struct Keystore {
     store: Box<dyn SecretStore>,
     status: Mutex<KeystoreStatus>,
-    /// 一括の書き出しの間だけ保持する署名用の鍵（第2章 7.6）。
-    batch: Mutex<Option<Zeroizing<Vec<u8>>>>,
+    batch: Mutex<Option<Held>>,
+    pin: Mutex<Option<Pinned>>,
+    /// 一括が連なりを写す今の証明書（`IdentityStore::open` が渡す）。
+    certs: Mutex<Option<Arc<RwLock<CertState>>>>,
 }
 
 impl Keystore {
-    pub fn with_store(store: Box<dyn SecretStore>, status: KeystoreStatus) -> Keystore {
+    pub(crate) fn with_store(store: Box<dyn SecretStore>, status: KeystoreStatus) -> Keystore {
         Keystore {
             store,
             status: Mutex::new(status),
             batch: Mutex::new(None),
+            pin: Mutex::new(None),
+            certs: Mutex::new(None),
         }
     }
     pub fn os() -> Keystore {
         Keystore::with_store(Box::new(OsStore), KeystoreStatus::Os)
     }
     pub fn file(store: FileStore) -> Keystore {
-        let status = if store.is_unlocked() {
+        let status = if !store.exists() {
+            KeystoreStatus::FileUnset
+        } else if store.is_unlocked() {
             KeystoreStatus::FileUnlocked
         } else {
             KeystoreStatus::FileLocked
@@ -308,52 +351,116 @@ impl Keystore {
     pub fn status(&self) -> KeystoreStatus {
         *self.status.lock().unwrap()
     }
-    /// 合言葉のファイルの解除（B-090）。合言葉が違えば AUT-004。
+    /// 合言葉のファイルの解除（B-090）。ファイルが無ければ AUT-002、合言葉が違えば AUT-004。
     pub fn unlock(&self, passphrase: &str) -> Result<(), Event> {
         self.store.unlock(passphrase)?;
-        let mut s = self.status.lock().unwrap();
-        if *s == KeystoreStatus::FileLocked {
-            *s = KeystoreStatus::FileUnlocked;
-        }
+        self.mark_unlocked();
         Ok(())
     }
+    /// 合言葉のファイルを新しく始める（B-090。段1設計 決め17）。合言葉の強さは呼ぶ側が先に確かめる。
+    pub fn create(&self, passphrase: &str) -> Result<(), Event> {
+        self.store.create(passphrase)?;
+        self.mark_unlocked();
+        Ok(())
+    }
+    fn mark_unlocked(&self) {
+        let mut s = self.status.lock().unwrap();
+        if matches!(*s, KeystoreStatus::FileLocked | KeystoreStatus::FileUnset) {
+            *s = KeystoreStatus::FileUnlocked;
+        }
+    }
+    pub(crate) fn attach_certs(&self, certs: Arc<RwLock<CertState>>) {
+        *self.certs.lock().unwrap() = Some(certs);
+    }
 
-    pub fn store(&self) -> &dyn SecretStore {
+    pub(crate) fn store(&self) -> &dyn SecretStore {
         self.store.as_ref()
     }
 
-    /// 署名用の鍵を読んで `f` に渡し、使い終えたら消す。一括の間は保持したものを使う。
+    /// 署名用の鍵を読んで `f` に渡し、使い終えたら消す。取る順は一括の保持 → 作り直しの固定 → 鍵保管
+    /// （連なりは呼ぶ側の写し。段2設計の内側6）。
     pub fn with_signing_key<T>(
         &self,
         f: impl FnOnce(&[u8]) -> Result<T, Event>,
     ) -> Result<T, Event> {
-        if let Some(k) = self.batch.lock().unwrap().as_ref() {
-            return f(k);
+        let held = self.batch.lock().unwrap().as_ref().map(|h| h.key.clone());
+        let held = held.or_else(|| self.pin.lock().unwrap().as_ref().map(|p| p.key.clone()));
+        if let Some(k) = held {
+            return f(&k);
         }
         let k = self.store.get(ITEM_SIGNING_KEY)?.ok_or_else(|| aut(2))?;
         f(&k)
     }
-    pub fn with_root_key<T>(&self, f: impl FnOnce(&[u8]) -> Result<T, Event>) -> Result<T, Event> {
+    /// 連鎖の行の署名の鍵と連なり（`IdentitySigner`）。取る順は固定 → 一括（連なりの写しが無ければ None）。
+    pub(crate) fn held_for_record(&self) -> Option<HeldPair> {
+        if let Some(p) = self.pin.lock().unwrap().as_ref() {
+            return Some((p.key.clone(), Some(p.x5c.clone())));
+        }
+        self.batch
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|h| (h.key.clone(), h.x5c.clone()))
+    }
+    /// 固定を置く。戻りの見張りが落ちる時に外す（作り直しの途中で抜けても固定を残さない）。
+    pub(crate) fn pin(&self, key: Zeroizing<Vec<u8>>, x5c: Vec<CertDer>) -> PinGuard<'_> {
+        *self.pin.lock().unwrap() = Some(Pinned { key, x5c });
+        PinGuard(self)
+    }
+    fn unpin(&self) {
+        *self.pin.lock().unwrap() = None;
+    }
+    pub(crate) fn with_root_key<T>(
+        &self,
+        f: impl FnOnce(&[u8]) -> Result<T, Event>,
+    ) -> Result<T, Event> {
         let k = self.store.get(ITEM_ROOT_KEY)?.ok_or_else(|| aut(2))?;
         f(&k)
     }
+    /// 一括の始め（第2章 7.6）。保持が無ければ今の鍵と連なりを写して数1、有れば数を足すだけ。
     pub fn begin_batch(&self) -> Result<(), Event> {
-        let k = self.store.get(ITEM_SIGNING_KEY)?.ok_or_else(|| aut(2))?;
-        *self.batch.lock().unwrap() = Some(k);
+        if let Some(h) = self.batch.lock().unwrap().as_mut() {
+            h.count += 1;
+            return Ok(());
+        }
+        // 鍵保管と証明書は一括の錠の外で読む（`IdentitySigner::sign` は証明書の錠を持たずに一括の錠を取る）
+        let key = self.store.get(ITEM_SIGNING_KEY)?.ok_or_else(|| aut(2))?;
+        let certs = self.certs.lock().unwrap().clone();
+        let x5c = certs.and_then(|c| {
+            let c = c.read().unwrap();
+            (!c.signing_cert.is_empty() && !c.root_cert.is_empty())
+                .then(|| vec![c.signing_cert.clone(), c.root_cert.clone()])
+        });
+        let mut b = self.batch.lock().unwrap();
+        match b.as_mut() {
+            Some(h) => h.count += 1,
+            None => *b = Some(Held { key, x5c, count: 1 }),
+        }
         Ok(())
     }
+    /// 一括の終わり。数を引き、0 で保持を消す。保持が無い時は何もしない。
     pub fn end_batch(&self) {
-        *self.batch.lock().unwrap() = None;
+        let mut b = self.batch.lock().unwrap();
+        if let Some(h) = b.as_mut() {
+            h.count = h.count.saturating_sub(1);
+            if h.count == 0 {
+                *b = None;
+            }
+        }
     }
 
-    pub fn set_root_key(&self, pkcs8: &[u8]) -> Result<(), Event> {
+    pub(crate) fn set_root_key(&self, pkcs8: &[u8]) -> Result<(), Event> {
         self.store.set(ITEM_ROOT_KEY, pkcs8)
     }
-    pub fn set_signing_key(&self, pkcs8: &[u8]) -> Result<(), Event> {
+    pub(crate) fn set_signing_key(&self, pkcs8: &[u8]) -> Result<(), Event> {
         self.store.set(ITEM_SIGNING_KEY, pkcs8)
     }
     pub fn has_keys(&self) -> Result<bool, Event> {
         Ok(self.store.get(ITEM_ROOT_KEY)?.is_some() && self.store.get(ITEM_SIGNING_KEY)?.is_some())
+    }
+    /// 個人のルートの鍵か署名用の鍵のどちらかがある（`create` の前の物。段2設計の内側4）。
+    pub(crate) fn has_any_key(&self) -> Result<bool, Event> {
+        Ok(self.store.get(ITEM_ROOT_KEY)?.is_some() || self.store.get(ITEM_SIGNING_KEY)?.is_some())
     }
 
     pub fn export_keys(&self) -> Result<Pkcs8Pair, Event> {
@@ -397,7 +504,8 @@ impl Keystore {
 
     /// 「この端末の記録を消す」（第9章 2.3）：鍵を全部消す。
     pub fn wipe_keys(&self) -> Result<(), Event> {
-        self.end_batch();
+        *self.batch.lock().unwrap() = None;
+        self.unpin();
         for n in self.store.names()? {
             self.store.delete(&n)?;
         }

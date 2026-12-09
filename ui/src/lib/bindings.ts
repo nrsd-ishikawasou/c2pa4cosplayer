@@ -1602,13 +1602,15 @@ export namespace T {
 		export namespace keystore {
 			export type KeystoreStatus = 
 			/**  OS の鍵保管。 */
-"Os" | 
+"os" | 
+			/**  合言葉のファイル（まだ無い。初回に合言葉を決める）。 */
+"file_unset" | 
 			/**  合言葉のファイル（解除済み）。 */
-"FileUnlocked" | 
+"file_unlocked" | 
 			/**  合言葉のファイル（解除が要る）。 */
-"FileLocked" | 
+"file_locked" | 
 			/**  試験の記憶。 */
-"Memory";
+"memory";
 		}
 
 		export namespace validator {

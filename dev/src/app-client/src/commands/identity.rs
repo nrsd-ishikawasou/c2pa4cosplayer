@@ -7,7 +7,6 @@
 use core_backup::passphrase::{PassphrasePolicy, StandardPolicy, Strength};
 use core_common::algo::WhatwgNormalizer;
 use core_common::error::Event;
-use core_identity::draft::Draft;
 use core_identity::keystore::KeystoreStatus;
 use core_identity::validator::{IdentityInput as Input, Normalized, Validator};
 use core_rights::{NoticeLevel, NoticeText, RightsText};
@@ -69,11 +68,11 @@ pub fn validate_identity_input(app: &App, input: &Input) -> Validated {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn identity_draft_save(app: &App, input: &Input) -> Result<(), Event> {
-    Draft::draft_save(app.paths.data_dir(), input)
+    app.identity.draft_save(input)
 }
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn identity_draft_load(app: &App) -> Option<Input> {
-    Draft::draft_load(app.paths.data_dir())
+    app.identity.draft_load()
 }
 
 /// 初回の3段：確かめ → 鍵と証明書 → 告知コード（第2章 2.1）。通れば状態を通常（同意なし）に。
@@ -90,7 +89,7 @@ pub struct IdentityCreated {
 pub fn create_identity(app: &App, input: &Input) -> Result<IdentityCreated, Event> {
     let n = normalize(app, input).map_err(|_| inp(1))?;
     let id = app.identity.create(&n)?;
-    Draft::draft_clear(app.paths.data_dir());
+    app.identity.draft_clear();
     app.arc().start_sync();
     app.set_state(if app.consent.is_consented(&app.ref_store) {
         AppState::Normal
@@ -109,14 +108,15 @@ pub fn keystore_status(app: &App) -> KeystoreStatus {
     app.keystore.status()
 }
 
-/// Linux の合言葉のファイル（第2章 7.5）：強さは core-backup の規則（B-245）で確かめてから。
+/// Linux の合言葉のファイルを新しく始める（第2章 7.5。core-identity の段1設計 決め17）：強さは core-backup の規則
+/// （B-245）で確かめてから。既にあるファイルは上書きせず、解除と同じになる。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_keystore_passphrase(app: &App, passphrase: &str) -> Result<Strength, Event> {
     let strength = StandardPolicy::load(&app.assets_dir).check(passphrase, false);
     if !strength.accepted {
         return Err(Event::new(core_common::error::Category::BAK, 2));
     }
-    app.keystore.unlock(passphrase)?;
+    app.keystore.create(passphrase)?;
     app.arc().start_sync();
     Ok(strength)
 }

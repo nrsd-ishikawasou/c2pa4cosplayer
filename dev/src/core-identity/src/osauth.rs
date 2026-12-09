@@ -7,9 +7,9 @@
 use core_common::error::Event;
 
 /// polkit の action（`/usr/share/polkit-1/actions` に置く）。
-pub const POLKIT_ACTION: &str = "jp.nrsd.c2pa4cosplayer.verify";
+pub(crate) const POLKIT_ACTION: &str = "jp.nrsd.c2pa4cosplayer.verify";
 /// PAM のサービス名（第2章 7.4）。
-pub const PAM_SERVICE: &str = "login";
+pub(crate) const PAM_SERVICE: &str = "login";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthOutcome {

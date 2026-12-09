@@ -18,19 +18,19 @@ use crate::keystore::Keystore;
 
 /// 今の証明書（署名用、個人のルート）と過去のルート。
 #[derive(Clone, Debug, Default)]
-pub struct CertState {
-    pub signing_cert: CertDer,
-    pub root_cert: CertDer,
-    pub past_roots: Vec<CertDer>,
+pub(crate) struct CertState {
+    pub(crate) signing_cert: CertDer,
+    pub(crate) root_cert: CertDer,
+    pub(crate) past_roots: Vec<CertDer>,
 }
 
 pub struct IdentitySigner {
-    pub keystore: Arc<Keystore>,
-    pub certs: Arc<RwLock<CertState>>,
+    pub(crate) keystore: Arc<Keystore>,
+    pub(crate) certs: Arc<RwLock<CertState>>,
 }
 
 impl IdentitySigner {
-    pub fn new(keystore: Arc<Keystore>, certs: Arc<RwLock<CertState>>) -> IdentitySigner {
+    pub(crate) fn new(keystore: Arc<Keystore>, certs: Arc<RwLock<CertState>>) -> IdentitySigner {
         IdentitySigner { keystore, certs }
     }
     fn now_rfc3339() -> String {
@@ -48,14 +48,29 @@ impl IdentitySigner {
 }
 
 impl RecordSigner for IdentitySigner {
+    /// 鍵と連なりは対で取る：作り直しの固定 → 一括の写し → 鍵保管と今の証明書（段2設計の内側6）。
     fn sign(&self, payload: &[u8]) -> Result<Jws, Event> {
-        let certs = self.certs.read().unwrap();
-        if certs.signing_cert.is_empty() || certs.root_cert.is_empty() {
-            return Err(aut(2));
+        let live_x5c = || {
+            let c = self.certs.read().unwrap();
+            if c.signing_cert.is_empty() || c.root_cert.is_empty() {
+                return Err(aut(2));
+            }
+            Ok(vec![c.signing_cert.clone(), c.root_cert.clone()])
+        };
+        if let Some((key, x5c)) = self.keystore.held_for_record() {
+            let x5c = match x5c {
+                Some(v) => v,
+                None => live_x5c()?,
+            };
+            return Self::sign_with(&key, &x5c, payload);
         }
-        let x5c = vec![certs.signing_cert.clone(), certs.root_cert.clone()];
-        self.keystore
-            .with_signing_key(|k| Self::sign_with(k, &x5c, payload))
+        let x5c = live_x5c()?;
+        let key = self
+            .keystore
+            .store()
+            .get(crate::ITEM_SIGNING_KEY)?
+            .ok_or_else(|| aut(2))?;
+        Self::sign_with(&key, &x5c, payload)
     }
     fn own_roots(&self) -> Vec<CertDer> {
         let c = self.certs.read().unwrap();
