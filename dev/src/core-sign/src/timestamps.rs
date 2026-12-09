@@ -72,7 +72,7 @@ impl ChainHeads {
     pub fn leaves(&self) -> Vec<Vec<u8>> {
         self.heads
             .iter()
-            .map(|h| core_hash::sha256::sha256_bytes(h.last_bytes_sha256.as_bytes()).to_vec())
+            .map(|h| core_common::hash::sha256(h.last_bytes_sha256.as_bytes()).to_vec())
             .collect()
     }
 }

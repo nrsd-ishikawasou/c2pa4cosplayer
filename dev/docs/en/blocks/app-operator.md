@@ -5,7 +5,7 @@
 - Read-only: Chapter 8, 3.4 (the form of the package; owned by core-ref), 3.5 (the rules of the main branch), Chapter 9, 4.3 (TUF metadata), 6.1 (release procedure), DD-9-4 (where keys are kept), Chapter 11, 7 (`reference/`, `site/`, `tools/`), 7.1.
 
 ## Dependencies
-- Lower blocks used: core-common, core-store (`AtomicFile`, `Minisign` B-034), core-hash, core-net (fetching the IANA bootstrap; the M-01 PC only), [core-ref](core-ref.md) (`Writer::write_bundle`, `diff_bundle`, `iana_bootstrap_diff`, `budget_check`, `mark_errata`, the `BundleSigner` trait, `SignerAdapter`, TUF verification), core-guidance (`placeholders`; checking the insertions in the sources).
+- Lower blocks used: core-common (B-003 for SHA-256), core-store (`AtomicFile`, `Minisign` B-034), core-net (fetching the IANA bootstrap; the M-01 PC only), [core-ref](core-ref.md) (`Writer::write_bundle`, `diff_bundle`, `iana_bootstrap_diff`, `budget_check`, `mark_errata`, the `BundleSigner` trait, `SignerAdapter`, TUF verification), core-guidance (`placeholders`; checking the insertions in the sources).
 - Dependency inversion: `BundleSigner` is defined by core-ref and implemented by this block (`SoftSigner`: a key file; `PivSigner`: YubiKey PIV, the PIN at every signature).
 - Outside: git and gh (signed commits and pull requests), the hardware token (pcsclite), USB (M-02 never goes on the network). tauri-cli is not used (this block applies the update signature in the same form).
 - Above: none. Two crates: `app-operator` (the library and the CLI `nrsd-operator`) and `app-operator-tauri` (the screen shell; identifier `jp.nrsd.c2pa4cosplayer.operator`; outside the workspace).
@@ -89,7 +89,7 @@ classDiagram
 |B-311|`ReleaseSigner` (the update signature through core-store's `Minisign`, `.app.tar.gz`, the update manifest)|core-store|Chapter 9, 4.3 and 6.1|
 
 ## Algorithms
-- This block holds no algorithms. The form of the package and TUF verification are core-ref; hashes are core-hash; the KDF of the key file is minisign's definition (scrypt; parameters from libsodium's pickparams) used as is.
+- This block holds no algorithms. The form of the package and TUF verification are core-ref; hashes are core-common's B-003; the KDF of the key file is minisign's definition (scrypt; parameters from libsodium's pickparams) used as is.
 
 ## Data design
 |Record or output|Form|Fields|Origin|

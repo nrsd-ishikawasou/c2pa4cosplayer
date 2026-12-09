@@ -155,9 +155,9 @@ impl Exporter {
         }
 
         // 段2：原本の指紋。
-        let original_sha = core_hash::sha256::sha256_file(&original_path)
+        let original_sha = core_common::hash::sha256_file(&original_path)
             .map_err(|_| fail(Stage::Fingerprint, sto(15)))?;
-        let original_sha_hex = core_hash::sha256::hex(&original_sha);
+        let original_sha_hex = core_common::hash::hex(&original_sha);
         let original_pdq = core_hash::pdq::Pdq::hash(&image.to_pixels8())
             .ok()
             .map(|p| p.to_hex());
@@ -322,7 +322,7 @@ impl Exporter {
         let enclosure_hashes = enclosure.map(|e| {
             e.hashes
                 .iter()
-                .map(|(n, h)| (n.clone(), core_hash::sha256::hex(h)))
+                .map(|(n, h)| (n.clone(), core_common::hash::hex(h)))
                 .collect::<Vec<_>>()
         });
         let nrsd = NrsdRights {
@@ -399,7 +399,7 @@ impl Exporter {
         write_sync(&planned.temp_path, &output).map_err(|e| fail(Stage::WriteTemp, e))?;
 
         // 段12：出力の SHA-256・PDQ と作品データ。
-        let output_sha = core_hash::sha256::sha256_bytes(&output);
+        let output_sha = core_common::hash::sha256(&output);
         let pdq = Decoder::decode(&planned.temp_path)
             .and_then(|img| core_hash::pdq::Pdq::hash(&img.to_pixels8()))
             .map_err(|e| fail(Stage::OutputHash, e))?;
@@ -421,9 +421,9 @@ impl Exporter {
                 path: photo.path.clone(),
                 versions: Works::paired_raw(&original_path)
                     .and_then(|raw| {
-                        let h = core_hash::sha256::sha256_file(&raw).ok()?;
+                        let h = core_common::hash::sha256_file(&raw).ok()?;
                         Some(vec![OriginalVersion {
-                            sha256: core_hash::sha256::hex(&h),
+                            sha256: core_common::hash::hex(&h),
                             path: raw.to_string_lossy().to_string(),
                             kind: "raw".into(),
                             at: created_at.clone(),
@@ -433,7 +433,7 @@ impl Exporter {
                 date_time_original: image.capture.date_time_original.clone(),
             },
             output: Output {
-                sha256: core_hash::sha256::hex(&output_sha),
+                sha256: core_common::hash::hex(&output_sha),
                 format: format.extension().to_string(),
                 width: image.width,
                 height: image.height,

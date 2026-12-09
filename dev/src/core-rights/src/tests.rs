@@ -450,7 +450,7 @@ fn errata_lists_changed_files_and_is_signed() {
     assert_eq!(er.changed, vec!["00_RIGHTS_JP.txt"]);
     let text = String::from_utf8(er.text.clone()).unwrap();
     assert!(text.starts_with("c2pa4cosplayer errata\r\nreference: 1 -> 2\r\nreason: 窓口の訂正 / 窗口订正 / Contact fix\r\n"));
-    let jp_hash = core_hash::sha256::hex(&enc.hashes[1].1);
+    let jp_hash = core_common::hash::hex(&enc.hashes[1].1);
     assert!(text.contains(&format!(
         "file: 00_RIGHTS_JP.txt\r\noriginal-sha256: {jp_hash}\r\ncorrected-sha256: "
     )));

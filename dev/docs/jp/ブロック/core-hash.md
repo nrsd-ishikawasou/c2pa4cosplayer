@@ -10,23 +10,19 @@
 ## クラス図
 ```mermaid
 classDiagram
-  class Sha256 {
-    <<module>>
-    +sha256_file(path) Hash
-    +sha256_bytes(bytes) Hash
-  }
   class Pdq {
-    +hash(pixels: &Pixels) PdqHash  %% 元の向き
-    +hash_all_orientations(pixels) [PdqHash; 8]
+    +hash(pixels: &Pixels) Result~PdqHash, Event~  %% 元の向き。5画素未満の辺は IMG-001
+    +hash_all_orientations(pixels) Result~[PdqHash; 8], Event~  %% 本家の dihedral の8通り
     +distance(a, b) u32  %% ハミング
-    +quality(pixels) u8  %% 0〜100
   }
   class PdqHash {
     +[u8; 32] bits
-    +u8 quality
+    +u8 quality  %% 0〜100
+    +to_hex() String  %% 16進64文字（本家と同じ並び。作品データの欄）
+    +from_hex(hex, quality) Option~PdqHash~
   }
   class Iscc {
-    +compute(pixels, bytes) IsccCode
+    +compute(pixels, bytes) Result~IsccCode, Event~  %% iscc-lib の誤りは IMG-002（本ブロックで異常検出として記録）
     +content_match(a, b) bool  %% Content-Code の完全な一致
   }
   class IsccCode {
@@ -35,13 +31,6 @@ classDiagram
     +String instance
     +String composite  %% 3つを組んだ ISCC-CODE
   }
-  class PerceptualHash {
-    <<trait>>
-    +fingerprint(pixels) Fingerprint
-    +similarity(a, b) Similarity
-  }
-  Pdq ..|> PerceptualHash
-  Iscc ..|> PerceptualHash
   Pdq --> PdqHash
   Iscc --> IsccCode
 ```
@@ -49,16 +38,14 @@ classDiagram
 ## 橋（このブロックが所有する操作）
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
-|B-050|`Sha256`|sign・case・work・backup・rights・image・app-client（SHA256SUMS）|第3章 2|
+|B-050|（欠番。SHA-256 とその16進は core-common の B-003。2026-12-09）|—|—|
 |B-051|`Pdq`|sign・case|第3章 6、第6章 4|
 |B-052|`Iscc`|sign・case|第3章 6|
 - しきい値（距離15・31、画質50）は本ブロックが持たない。判定は core-case の `MatchPolicy`。
 - `Pixels` は core-common の `Pixels8`（B-014）。core-image の `Image` から作り、呼ぶ側が渡す（core-hash は core-image に依存しない）。
 
 ## 算法（trait の後ろ）
-|trait|実装|切り替え|由来|
-|---|---|---|---|
-|`PerceptualHash`|PDQ（pdq-rs。本家の C++ の同梱。pdqhash は画質の値が合わず退けた）、ISCC（iscc-lib。正規化は iscc-sdk と同じ PIL の L と bicubic を本ブロックが持つ）|両方を常に計算|第3章 6、第11章 DD-11-4|
+- なし（全体実装設計書 9.1 の選択が無い）：PDQ（pdq-rs。本家の C++ の同梱。pdqhash は画質の値が合わず退けた。第11章 DD-11-4）と ISCC（iscc-lib。正規化は iscc-sdk と同じ PIL の L と bicubic を本ブロックが持つ）は切り替えず両方を計算し、しきい値と判定は core-case の `MatchPolicy`。
 
 ## データ設計
 - 本ブロックは記録を書かない。値の形：PDQ は256ビット（16進64文字）と画質の点、ISCC は ISO 24138 の文字列3つ。記録先は作品データ（第3章 7.2。core-sign の頁）と事件記録（第6章 2.4。core-case の頁）。

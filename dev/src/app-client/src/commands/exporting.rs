@@ -179,9 +179,9 @@ pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
                     })
                 }
             };
-            let sha = core_hash::sha256::sha256_file(p)
+            let sha = core_common::hash::sha256_file(p)
                 .ok()
-                .map(|h| core_hash::sha256::hex(&h));
+                .map(|h| core_common::hash::hex(&h));
             if let Some(s) = &sha {
                 if seen.contains(s) {
                     return None;

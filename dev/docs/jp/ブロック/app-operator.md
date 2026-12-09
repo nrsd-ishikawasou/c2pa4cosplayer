@@ -5,7 +5,7 @@
 - 読むだけ：第8章 3.4（包みの形。所有は core-ref）、3.5（主の枝の規則）、第9章 4.3（TUF のメタデータ）、6.1（リリースの手順）、DD-9-4（鍵の置き場）、第11章 7（`reference/`、`site/`、`tools/`）、7.1。
 
 ## 依存
-- 使う下のブロック：core-common、core-store（`AtomicFile`、`Minisign` B-034）、core-hash、core-net（IANA のブートストラップの取得。M-01 の PC だけ）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner` の trait、`SignerAdapter`、TUF の検証）、core-guidance（`placeholders`。原稿の差し込みの確かめ）。
+- 使う下のブロック：core-common（SHA-256 の B-003）、core-store（`AtomicFile`、`Minisign` B-034）、core-net（IANA のブートストラップの取得。M-01 の PC だけ）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner` の trait、`SignerAdapter`、TUF の検証）、core-guidance（`placeholders`。原稿の差し込みの確かめ）。
 - 依存の逆転：`BundleSigner` は core-ref が定義し、本ブロックが実装する（`SoftSigner`：鍵のファイル、`PivSigner`：yubikey の PIV。署名のたびに PIN）。
 - 外部：git・gh（電子署名つきのコミットと引き込みの要求）、ハードウェアトークン（pcsclite）、USB（M-02 は網に出ない）。tauri-cli は使わない（更新の電子署名は本ブロックが同じ形で付ける）。
 - 上：なし。crate の分け方は第11章 7.1 の app-operator の行（library・CLI `nrsd-operator` と画面の殻 `app-operator-tauri`。殻は識別子 `jp.nrsd.c2pa4cosplayer.operator` で workspace の外）。
@@ -89,7 +89,7 @@ classDiagram
 |B-311|`ReleaseSigner`（更新の電子署名は core-store の `Minisign`、`.app.tar.gz`、更新の案内）|core-store|第9章 4.3、6.1|
 
 ## 算法
-- 本ブロックは算法を持たない。包みの形・TUF の検証は core-ref、ハッシュは core-hash、鍵のファイルの KDF は minisign の定義（scrypt。係数は libsodium の pickparams）をそのまま使う。
+- 本ブロックは算法を持たない。包みの形・TUF の検証は core-ref、ハッシュは core-common の B-003、鍵のファイルの KDF は minisign の定義（scrypt。係数は libsodium の pickparams）をそのまま使う。
 
 ## データ設計
 |記録・出力|形|欄|由来|

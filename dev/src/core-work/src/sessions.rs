@@ -148,8 +148,8 @@ impl Sessions {
             .and_then(|m| m.modified().ok())
             .map(|t| rfc3339(time::OffsetDateTime::from(t)))
             .unwrap_or_default();
-        let sha = core_hash::sha256::sha256_file(p)
-            .map(|h| core_hash::sha256::hex(&h))
+        let sha = core_common::hash::sha256_file(p)
+            .map(|h| core_common::hash::hex(&h))
             .unwrap_or_default();
         let (w, h, status, taken_at) = match probe(p) {
             Ok(hd) if hd.kind == core_image::InputKind::Decodable => (
@@ -433,7 +433,7 @@ impl Sessions {
             core_store::atomic::atomic_write(&dest, &b).map_err(|_| sto(6))?;
             files.push((
                 f.path.clone(),
-                core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&b)),
+                core_common::hash::hex(&core_common::hash::sha256(&b)),
             ));
         }
         s.reference = RefPin {
@@ -548,8 +548,8 @@ fn find_by_hash(dir: &Path, sha256_hex: &str) -> Option<PathBuf> {
             if let Some(f) = find_by_hash(&p, sha256_hex) {
                 return Some(f);
             }
-        } else if let Ok(h) = core_hash::sha256::sha256_file(&p) {
-            if core_hash::sha256::hex(&h) == sha256_hex {
+        } else if let Ok(h) = core_common::hash::sha256_file(&p) {
+            if core_common::hash::hex(&h) == sha256_hex {
                 return Some(p);
             }
         }

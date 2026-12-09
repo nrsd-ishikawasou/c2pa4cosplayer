@@ -18,7 +18,6 @@ name = "core_hash"
 # 境界の型の生成（第17稿 5）。feature の下。既定は切る。
 specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
-sha2 = "0.11"
 pdq-rs = "1.0.0"
 image = { version = "0.25", default-features = false }
 iscc-lib = { version = "0.6.0", default-features = false }

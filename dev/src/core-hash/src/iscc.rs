@@ -4,10 +4,8 @@
 
 //! B-052：ISCC（ISO 24138:2024。第3章 6）。iscc-lib。正規化は iscc-sdk の `image_normalize` と同じ手順（PIL の L と BICUBIC）。
 
-use core_common::error::{Category, Event};
+use core_common::error::{Category, Event, Fault};
 use core_common::qr::Pixels8;
-
-use crate::{Fingerprint, PerceptualHash, Similarity};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsccCode {
@@ -20,14 +18,26 @@ pub struct IsccCode {
 }
 
 /// 64ビット（ISO 24138 の既定）。
-pub const BITS: u32 = 64;
+const BITS: u32 = 64;
 
 fn hsh(n: u16) -> Event {
     Event::new(Category::IMG, n)
 }
 
+/// iscc-lib が符号を作れなかった：台帳 IMG-002（異常検出）。検出した所で記録してから `Event` を返す（段1設計 決め15）。
+pub(crate) fn lib_fault(what: &str, e: impl std::fmt::Display) -> Event {
+    Fault {
+        category: Category::IMG,
+        number: 2,
+        detail: format!("iscc-lib の {what}: {e}"),
+        location: None,
+    }
+    .raise();
+    hsh(2)
+}
+
 /// PIL の `convert("L")`：L = R*299/1000 + G*587/1000 + B*114/1000（整数の係数 19595・38470・7471、丸めは +0x8000 >> 16）。
-pub fn to_gray(pixels: &Pixels8) -> Vec<u8> {
+pub(crate) fn to_gray(pixels: &Pixels8) -> Vec<u8> {
     pixels
         .rgb
         .as_chunks::<3>()
@@ -102,7 +112,7 @@ fn convolve(k: &[i32], sample: impl Fn(usize) -> u8) -> u8 {
 }
 
 /// 灰色の面を `w × h` に縮める（横→縦の順。PIL と同じ）。
-pub fn resize_gray(gray: &[u8], width: u32, height: u32, out_w: u32, out_h: u32) -> Vec<u8> {
+pub(crate) fn resize_gray(gray: &[u8], width: u32, height: u32, out_w: u32, out_h: u32) -> Vec<u8> {
     let cx = coeffs(width, out_w);
     let mut tmp = vec![0u8; (out_w * height) as usize];
     for y in 0..height as usize {
@@ -122,7 +132,7 @@ pub fn resize_gray(gray: &[u8], width: u32, height: u32, out_w: u32, out_h: u32)
 }
 
 /// 32×32 の灰色（1024画素）。EXIF の向き・透明の白埋め・縁の切り落としは core-image の事柄。
-pub fn normalize(pixels: &Pixels8) -> Result<[u8; 1024], Event> {
+pub(crate) fn normalize(pixels: &Pixels8) -> Result<[u8; 1024], Event> {
     if pixels.width == 0
         || pixels.height == 0
         || pixels.rgb.len() != (pixels.width * pixels.height * 3) as usize
@@ -145,18 +155,18 @@ impl Iscc {
         Self::compute_from_normalized(&norm, bytes)
     }
 
-    pub fn compute_from_normalized(gray32: &[u8; 1024], bytes: &[u8]) -> Result<IsccCode, Event> {
+    fn compute_from_normalized(gray32: &[u8; 1024], bytes: &[u8]) -> Result<IsccCode, Event> {
         let content = iscc_lib::gen_image_code_v0(gray32, BITS)
-            .map_err(|_| hsh(2))?
+            .map_err(|e| lib_fault("Content-Code", e))?
             .iscc;
         let data = iscc_lib::gen_data_code_v0(bytes, BITS)
-            .map_err(|_| hsh(2))?
+            .map_err(|e| lib_fault("Data-Code", e))?
             .iscc;
         let instance = iscc_lib::gen_instance_code_v0(bytes, BITS)
-            .map_err(|_| hsh(2))?
+            .map_err(|e| lib_fault("Instance-Code", e))?
             .iscc;
         let composite = iscc_lib::gen_iscc_code_v0(&[&content, &data, &instance], false)
-            .map_err(|_| hsh(2))?
+            .map_err(|e| lib_fault("ISCC-CODE", e))?
             .iscc;
         Ok(IsccCode {
             content,
@@ -169,27 +179,5 @@ impl Iscc {
     /// Content-Code の完全な一致（第6章 4.1）。
     pub fn content_match(a: &IsccCode, b: &IsccCode) -> bool {
         a.content == b.content
-    }
-
-    /// ISO の適合の試験ベクトル（iscc-lib 同梱）を全部通すか。
-    pub fn conformance_selftest() -> bool {
-        iscc_lib::conformance_selftest()
-    }
-}
-
-impl PerceptualHash for Iscc {
-    fn fingerprint(&self, pixels: &Pixels8) -> Result<Fingerprint, Event> {
-        let norm = normalize(pixels)?;
-        Ok(Fingerprint::Iscc(
-            iscc_lib::gen_image_code_v0(&norm, BITS)
-                .map_err(|_| hsh(2))?
-                .iscc,
-        ))
-    }
-    fn similarity(&self, a: &Fingerprint, b: &Fingerprint) -> Option<Similarity> {
-        match (a, b) {
-            (Fingerprint::Iscc(x), Fingerprint::Iscc(y)) => Some(Similarity::Match(x == y)),
-            _ => None,
-        }
     }
 }

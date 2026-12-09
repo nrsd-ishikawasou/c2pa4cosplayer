@@ -33,7 +33,7 @@ sequenceDiagram
   participant CS as core-case
   participant NT as core-net
   participant IM as core-image
-  participant HS as core-hash
+  participant CM as core-common
   participant MK as core-mark
   participant RT as core-rights
   participant SG as core-sign
@@ -53,7 +53,7 @@ sequenceDiagram
   end
   CS->>CS: Whois::lookup(final_url, bootstrap) (B-193; DNS, RDAP IP and domain, reverse lookup, ICP)
   CS->>NT: Dns::resolve / reverse (B-045; raw responses into the WARC), Http::fetch(Rdap, …) (B-040; raw request and response into the WARC)
-  CS->>HS: Sha256::sha256_file (per evidence file)
+  CS->>CM: hash::sha256_file (per evidence file; B-003)
   CS->>CS: Wacz::pack, then evidence/<SHA-256>.<extension>
   CS->>RT: ViolationRules::violations(scope, facts) (B-128; the Permitted Scope of the matched work)
   CS->>CS: Collection (the form of Chapter 6, 2.5)

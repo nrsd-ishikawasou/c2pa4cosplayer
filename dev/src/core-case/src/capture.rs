@@ -226,5 +226,5 @@ pub fn exif_to_rfc3339(d: &str) -> Option<String> {
 
 /// 本文のハッシュ（記録用）。
 pub fn body_sha256(resp: &Response) -> String {
-    hex(&core_hash::sha256::sha256_bytes(&resp.body))
+    hex(&core_common::hash::sha256(&resp.body))
 }

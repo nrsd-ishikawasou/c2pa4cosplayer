@@ -5,7 +5,7 @@
 - 只读：第8章 3.4（信息包的形式。所有为core-ref）、3.5（主分支的规则）、第9章 4.3（TUF的元数据）、6.1（发布的步骤）、DD-9-4（密钥的存放处）、第11章 7（`reference/`、`site/`、`tools/`）、7.1。
 
 ## 依赖
-- 使用的下层区块：core-common、core-store（`AtomicFile`、`Minisign` B-034）、core-hash、core-net（IANA引导的获取。仅M-01的PC）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner`的trait、`SignerAdapter`、TUF的验证）、core-guidance（`placeholders`。原稿的插入的确认）。
+- 使用的下层区块：core-common（SHA-256的B-003）、core-store（`AtomicFile`、`Minisign` B-034）、core-net（IANA引导的获取。仅M-01的PC）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner`的trait、`SignerAdapter`、TUF的验证）、core-guidance（`placeholders`。原稿的插入的确认）。
 - 依赖的反转：`BundleSigner`由core-ref定义，本区块实现（`SoftSigner`：密钥文件，`PivSigner`：yubikey的PIV。每次签名输入PIN）。
 - 外部：git・gh（带电子签名的提交与拉取请求）、硬件令牌（pcsclite）、USB（M-02不联网）。不使用tauri-cli（更新的电子签名由本区块以相同形式附加）。
 - 上层：无。crate有2个：`app-operator`（library与CLI `nrsd-operator`）与`app-operator-tauri`（界面的外壳。标识符`jp.nrsd.c2pa4cosplayer.operator`。workspace之外）。
@@ -89,7 +89,7 @@ classDiagram
 |B-311|`ReleaseSigner`（更新的电子签名为core-store的`Minisign`、`.app.tar.gz`、更新清单）|core-store|第9章 4.3、6.1|
 
 ## 算法
-- 本区块不持有算法。信息包的形式・TUF的验证为core-ref，哈希为core-hash，密钥文件的KDF原样使用minisign的定义（scrypt。系数为libsodium的pickparams）。
+- 本区块不持有算法。信息包的形式・TUF的验证为core-ref，哈希为core-common的B-003，密钥文件的KDF原样使用minisign的定义（scrypt。系数为libsodium的pickparams）。
 
 ## 数据设计
 |记录・输出|形式|栏|由来|

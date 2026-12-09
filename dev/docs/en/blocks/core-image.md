@@ -7,7 +7,7 @@
 - Roles and external components: [Chapter 11, 7.1](../../../../docs/en/design/11_Basic Design_Development Base.md#71-how-the-rust-components-are-divided)
 
 ## Dependencies
-- Below: [core-common](core-common.md), [core-hash](core-hash.md) (SHA-256 in thumbnail names).
+- Below: [core-common](core-common.md) (SHA-256 in thumbnail names; B-003).
 - Handling of images that already carry a C2PA signature (the rows of the table in Chapter 3, 2) is core-sign (manifest verification is c2pa). This block handles only pixels, ICC, orientation, and segments.
 
 ## Class diagram

@@ -46,11 +46,11 @@ sequenceDiagram
   participant AC as app-client
   participant RF as core-ref
   participant ST as core-store
-  participant HS as core-hash
+  participant CM as core-common
   UI->>AC: portable_kit(dest) (B-290)
   AC->>AC: the distributables in kits/ (if none, fetched by B-331 and verified by TUF and the update signature)
   AC->>RF: Fetcher::export_bundle (B-226; the package and TUF metadata)
-  AC->>HS: Sha256 (SHA256SUMS)
+  AC->>CM: hash::sha256_file (SHA256SUMS; B-003)
   AC->>ST: AtomicFile (README.txt in three languages, dist/, reference/)
   UI->>AC: import_reference_file(path) (B-290), then RF Fetcher::import_bundle (B-226; TUF; an expired timestamp is only a mark)
   UI->>AC: import_update_file(path) (B-290)

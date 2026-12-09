@@ -109,7 +109,7 @@ pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 pub(crate) fn sha256_file_hex(p: &Path) -> Result<String, Event> {
-    core_hash::sha256::sha256_file(p)
+    core_common::hash::sha256_file(p)
         .map(|h| hex(&h))
         .map_err(|_| sto(7))
 }

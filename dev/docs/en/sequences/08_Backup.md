@@ -10,7 +10,7 @@ sequenceDiagram
   participant ID as core-identity
   participant ST as core-store
   participant SG as core-sign
-  participant HS as core-hash
+  participant CM as core-common
   participant UI as ui
   AC->>AC: ensures no export or registration is in progress (Chapter 8, 5.2 step 2)
   AC->>BK: Scheduler::run_due(now, changed) / Writer::create(dest, passphrase, kind, since) (B-240)

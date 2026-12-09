@@ -8,7 +8,7 @@ sequenceDiagram
   participant UI as ui
   participant AC as app-client
   participant IM as core-image
-  participant HS as core-hash
+  participant CM as core-common
   participant SG as core-sign
   participant ID as core-identity
   participant WK as core-work
@@ -17,7 +17,7 @@ sequenceDiagram
   UI->>AC: probe_photos(paths) (B-284)
   loop per photo
     AC->>IM: Decoder::probe(path) (B-061; format, size, limits)
-    AC->>HS: Sha256::sha256_file (B-050; the same photo only once)
+    AC->>CM: hash::sha256_file (B-003; the same photo only once)
     AC->>SG: Inspector::inspect(path) (B-160; an existing C2PA signature: if it is someone else's identity record, export is not possible; Chapter 2, 4.6)
   end
   UI->>AC: list_presets (B-284), then WK Exporting::presets (B-146)
@@ -107,7 +107,8 @@ sequenceDiagram
     AC->>SG: Exporter::export_one(session, item, scope) (B-161)
     SG->>SG: step 1: the identification number is the item.work_id assigned by export_plan (Chapter 3, 9). The collision check at assignment is ST WorkIndex::lookup (B-029)
     SG->>IM: Decoder::decode (B-062; orientation normalized)
-    SG->>HS: Sha256 / Pdq::hash (step 2; B-050, B-051)
+    SG->>CM: hash::sha256_file (step 2; B-003)
+    SG->>HS: Pdq::hash (step 2; B-051)
     SG->>IM: Resampler::resize / ColorEngine::to_srgb (step 3; social media; B-063, B-064)
     SG->>WK: Exporting::render_export(session, photo, size, ctx) (step 4; B-152)
     WK->>RD: Layouter::layout / Renderer::render_block (B-111, B-112)
@@ -124,7 +125,7 @@ sequenceDiagram
     SG->>NT: Http::post_timestamp x3 (in parallel; B-042; app-client passes tsa.json)
     SG->>SG: Rfc3161::verify, then the first one into sigTst2, the rest into the tsa field
     SG->>ST: AtomicFile::atomic_write(temporary name ~$…tmp) (step 11; B-021)
-    SG->>HS: Sha256::sha256_file (step 12)
+    SG->>CM: hash::sha256_file (step 12; B-003)
     SG->>ST: Chain::append(works, WorkData) (step 12; B-022)
     SG->>SG: Inspector::verify_readback (step 13; C2PA verification, watermark B-101, rights items B-068, PDQ)
     alt fails

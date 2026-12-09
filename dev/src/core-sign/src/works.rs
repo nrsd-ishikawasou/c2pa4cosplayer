@@ -335,8 +335,8 @@ impl Works {
     /// B-167：原本を結び付ける（SHA-256 が記録と一致する時だけ）。合わなければ STO-015。
     pub fn link_original(&self, id: &str, path: &Path) -> Result<(), Event> {
         let v = self.work(id).ok_or_else(|| sto(2))?;
-        let h = core_hash::sha256::sha256_file(path).map_err(|_| sto(15))?;
-        let hex = core_hash::sha256::hex(&h);
+        let h = core_common::hash::sha256_file(path).map_err(|_| sto(15))?;
+        let hex = core_common::hash::hex(&h);
         if hex == v.data.original.sha256 || v.data.original.versions.iter().any(|x| x.sha256 == hex)
         {
             self.record_original_version(id, &hex, path, "relinked")
@@ -368,8 +368,8 @@ impl Works {
                 });
                 continue;
             }
-            match core_hash::sha256::sha256_file(p) {
-                Ok(h) if core_hash::sha256::hex(&h) == v.data.original.sha256 => {}
+            match core_common::hash::sha256_file(p) {
+                Ok(h) if core_common::hash::hex(&h) == v.data.original.sha256 => {}
                 Ok(_) => out.push(OriginalIssue {
                     work_id: v.data.id.display.clone(),
                     kind: IssueKind::Changed,
@@ -426,8 +426,8 @@ fn find_in(dir: &Path, sha256_hex: &str) -> Option<PathBuf> {
             if let Some(f) = find_in(&p, sha256_hex) {
                 return Some(f);
             }
-        } else if let Ok(h) = core_hash::sha256::sha256_file(&p) {
-            if core_hash::sha256::hex(&h) == sha256_hex {
+        } else if let Ok(h) = core_common::hash::sha256_file(&p) {
+            if core_common::hash::hex(&h) == sha256_hex {
                 return Some(p);
             }
         }

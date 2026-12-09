@@ -24,55 +24,14 @@ fn pattern(w: u32, h: u32) -> Pixels8 {
     }
 }
 
+/// 参照の画素と比べる SHA-256 の16進（core-common の B-003。値の試験は core-common が持つ）。
 fn sha_hex(bytes: &[u8]) -> String {
-    crate::sha256::hex(&crate::sha256::sha256_bytes(bytes))
-}
-
-pub mod sha256 {
-    use super::*;
-
-    /// FIPS 180-4 の既知の値。
-    #[test]
-    fn known_vectors_and_file_streaming() {
-        assert_eq!(
-            sha_hex(b""),
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
-        assert_eq!(
-            sha_hex(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        let dir = std::env::temp_dir().join(format!("c2pa4cosplayer-hash-{}", getrandom_u64()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join("big.bin");
-        let data = vec![0xa5u8; 3 * 1024 * 1024 + 7];
-        std::fs::write(&p, &data).unwrap();
-        assert_eq!(
-            crate::sha256::sha256_file(&p).unwrap(),
-            crate::sha256::sha256_bytes(&data)
-        );
-    }
-
-    fn getrandom_u64() -> u64 {
-        let mut b = [0u8; 8];
-        getrandom_fill(&mut b);
-        u64::from_le_bytes(b)
-    }
-    fn getrandom_fill(b: &mut [u8]) {
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        for (i, x) in b.iter_mut().enumerate() {
-            *x = (t >> (i * 8)) as u8 ^ (std::process::id() as u8);
-        }
-    }
+    core_common::hash::hex(&core_common::hash::sha256(bytes))
 }
 
 pub mod pdq {
     use super::*;
-    use crate::pdq::{Pdq, PdqHash, ORIENTATIONS};
-    use crate::{Fingerprint, PerceptualHash, Similarity};
+    use crate::pdq::{Pdq, PdqHash};
 
     #[test]
     fn hash_is_deterministic_and_has_quality() {
@@ -84,7 +43,6 @@ pub mod pdq {
         assert!(a.quality <= 100);
         assert_eq!(PdqHash::from_hex(&a.to_hex(), a.quality).unwrap(), a);
         assert_eq!(Pdq::distance(&a, &b), 0);
-        assert_eq!(Pdq::quality(&px).unwrap(), a.quality);
     }
 
     /// 本家の dihedral：回した画素の指紋は、元の画素から出した8方向の指紋と一致する。
@@ -92,7 +50,6 @@ pub mod pdq {
     fn dihedral_matches_rotated_pixels() {
         let px = pattern(90, 60);
         let all = Pdq::hash_all_orientations(&px).unwrap();
-        assert_eq!(ORIENTATIONS.len(), 8);
         assert_eq!(all[0], Pdq::hash(&px).unwrap());
         let r180 = {
             let mut rgb = px.rgb.clone();
@@ -130,18 +87,6 @@ pub mod pdq {
         };
         assert_eq!(Pdq::hash(&bad).unwrap_err().number, 1);
     }
-
-    #[test]
-    fn trait_gives_distance() {
-        let p = Pdq;
-        let a = p.fingerprint(&pattern(64, 64)).unwrap();
-        let b = p.fingerprint(&pattern(64, 65)).unwrap();
-        assert!(matches!(
-            p.similarity(&a, &b),
-            Some(Similarity::Distance(_))
-        ));
-        assert!(p.similarity(&a, &Fingerprint::Iscc("x".into())).is_none());
-    }
 }
 
 pub mod iscc {
@@ -173,7 +118,17 @@ pub mod iscc {
     /// ISO 24138 の適合の試験ベクトル（iscc-lib 同梱）。
     #[test]
     fn iso_conformance_vectors_pass() {
-        assert!(Iscc::conformance_selftest());
+        assert!(iscc_lib::conformance_selftest());
+    }
+
+    /// IMG-002：iscc-lib の誤り（ここでは組の符号に単位の符号を1つだけ渡す本物の誤り）は異常検出として記録し、
+    /// 番号 IMG-002 を返す（台帳。段1設計 決め15）。
+    #[test]
+    fn lib_error_is_img_002() {
+        let c = Iscc::compute(&pattern(64, 64), b"x").unwrap();
+        let err = iscc_lib::gen_iscc_code_v0(&[&c.content], false).unwrap_err();
+        let e = crate::iscc::lib_fault("ISCC-CODE", err);
+        assert_eq!((e.category, e.number), (Category::IMG, 2));
     }
 
     #[test]

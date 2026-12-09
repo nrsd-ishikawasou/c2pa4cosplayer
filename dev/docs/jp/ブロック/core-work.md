@@ -6,7 +6,7 @@
 - 役割と外部の部品：[第11章 7.1](../../../../docs/jp/design/11_基本設計書_開発基盤.md#71-rust-の部品の分け方)
 
 ## 依存
-- 下：[core-common](core-common.md)、[core-store](core-store.md)（`AtomicFile`、`SessionLock`、`SafeArchive`、`Space`、`Schema`、`Settings`）、[core-hash](core-hash.md)、[core-image](core-image.md)（`probe`・`decode`・`Thumbs`・`validate_image`・`DisplayIcc`・`ColorEngine`）、[core-render](core-render.md)（`Fonts`・`Layouter`・`Renderer`・`ContrastRule`）、[core-mark](core-mark.md)（`Onnx::session`：u2netp の推論）、[core-rights](core-rights.md)（`license_short`、`PermittedScope`）、[core-ref](core-ref.md)（`pinned`）。
+- 下：[core-common](core-common.md)（SHA-256 の B-003）、[core-store](core-store.md)（`AtomicFile`、`SessionLock`、`SafeArchive`、`Space`、`Schema`、`Settings`）、[core-image](core-image.md)（`probe`・`decode`・`Thumbs`・`validate_image`・`DisplayIcc`・`ColorEngine`）、[core-render](core-render.md)（`Fonts`・`Layouter`・`Renderer`・`ContrastRule`）、[core-mark](core-mark.md)（`Onnx::session`：u2netp の推論）、[core-rights](core-rights.md)（`license_short`、`PermittedScope`）、[core-ref](core-ref.md)（`pinned`）。
 - core-identity に依存しない：差し込みの値 `InsertContext` は呼ぶ側（app-client・core-sign）が集めて渡す。
 - 控え・別の端末との揃えは本ブロックの `merge_remote` が規則を持ち、core-backup・core-sync が呼ぶ。
 

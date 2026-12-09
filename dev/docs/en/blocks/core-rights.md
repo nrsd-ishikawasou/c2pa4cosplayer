@@ -7,7 +7,7 @@
 - Roles and external components: [Chapter 11, 7.1](../../../../docs/en/design/11_Basic Design_Development Base.md#71-how-the-rust-components-are-divided)
 
 ## Dependencies
-- Below: [core-common](core-common.md) (`Text::text`, `NoticeCode`, `WorkId`), [core-store](core-store.md) (`RecordSigner::sign` and `jws::verify`: signing and checking corrected versions), [core-hash](core-hash.md) (SHA-256 of the Enclosed Document), [core-ref](core-ref.md) (texts `texts/`, example texts, the posting site table, the `pinned` version).
+- Below: [core-common](core-common.md) (`Text::text`, `NoticeCode`, `WorkId`, B-003 for the SHA-256 of the Enclosed Document), [core-store](core-store.md) (`RecordSigner::sign` and `jws::verify`: signing and checking corrected versions), [core-ref](core-ref.md) (texts `texts/`, example texts, the posting site table, the `pinned` version).
 - Does not depend on settings: the countries and languages to enclose are read from the settings and passed by the caller (core-sign, app-client).
 - Corrected versions: listing the affected works is app-client (from core-sign's work data and core-ref's `corrections_since`), generation is this block, signing is core-store's `RecordSigner::sign` (a detached JWS over the TXT bytes; the `RecordSigner` is core-identity).
 

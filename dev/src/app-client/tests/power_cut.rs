@@ -18,7 +18,7 @@ fn power_cut_during_export_is_cleaned_up_and_resumable() {
     st::record_consent(&f.app, "1", true).unwrap();
     let dir = f.root.join("photos");
     let p = photo_jpeg(&dir, "a.jpg", 320, 240);
-    let sha_before = core_hash::sha256::hex(&core_hash::sha256::sha256_file(&p).unwrap());
+    let sha_before = core_common::hash::hex(&core_common::hash::sha256_file(&p).unwrap());
     let t = editor::templates_create(&f.app).unwrap();
     let s = ex::create_session(
         &f.app,
@@ -59,7 +59,7 @@ fn power_cut_during_export_is_cleaned_up_and_resumable() {
     assert!(!temp.exists(), "待ち行列の一時の名前は消える");
     assert!(f.app.export_queue.temps().is_empty());
     assert_eq!(
-        core_hash::sha256::hex(&core_hash::sha256::sha256_file(&p).unwrap()),
+        core_common::hash::hex(&core_common::hash::sha256_file(&p).unwrap()),
         sha_before,
         "原本は変わらない"
     );

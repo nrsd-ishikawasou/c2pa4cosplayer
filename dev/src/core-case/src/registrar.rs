@@ -190,7 +190,7 @@ impl<'a> Registrar<'a> {
         kind: EvidenceKind,
         provenance: Provenance,
     ) -> Result<Evidence, Event> {
-        let h = core_hash::sha256::sha256_file(src).map_err(|_| sto(7))?;
+        let h = core_common::hash::sha256_file(src).map_err(|_| sto(7))?;
         let size = std::fs::metadata(src).map_err(|_| sto(7))?.len();
         let original_name = src
             .file_name()

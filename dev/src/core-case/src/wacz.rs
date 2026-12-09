@@ -168,7 +168,7 @@ pub fn pack(
     let mut resources: Vec<Value> = Vec::new();
     let mut res_list: Vec<(String, String, u64)> = Vec::new();
     // archive
-    let warc_bytes_sha = core_hash::sha256::sha256_file(&parts.warc_path).map_err(|_| sto(7))?;
+    let warc_bytes_sha = core_common::hash::sha256_file(&parts.warc_path).map_err(|_| sto(7))?;
     let warc_len = std::fs::metadata(&parts.warc_path)
         .map_err(|_| sto(7))?
         .len();
@@ -209,7 +209,7 @@ pub fn pack(
     sources.push(("pages/pages.jsonl".into(), pp));
     // screenshots
     for (name, p) in &parts.screenshots {
-        let h = core_hash::sha256::sha256_file(p).map_err(|_| sto(7))?;
+        let h = core_common::hash::sha256_file(p).map_err(|_| sto(7))?;
         let len = std::fs::metadata(p).map_err(|_| sto(7))?.len();
         let path = format!("screenshots/{name}");
         resources.push(json!({"name": name, "path": path, "hash": format!("sha256:{}", crate::hex(&h)), "bytes": len}));
@@ -251,7 +251,7 @@ pub fn pack(
             max_total_bytes: crate::EVIDENCE_LIMIT,
         },
     )?;
-    let sha = crate::hex(&core_hash::sha256::sha256_file(&tmp_out).map_err(|_| sto(7))?);
+    let sha = crate::hex(&core_common::hash::sha256_file(&tmp_out).map_err(|_| sto(7))?);
     let size = std::fs::metadata(&tmp_out).map_err(|_| sto(7))?.len();
     let final_path = evidence_dir.join(format!("{sha}.wacz"));
     std::fs::rename(&tmp_out, &final_path).map_err(|_| sto(6))?;
@@ -469,7 +469,7 @@ pub fn import(
             max_total_bytes: WACZ_MAX_BYTES + 1024 * 1024,
         },
     )?;
-    let sha = crate::hex(&core_hash::sha256::sha256_file(&tmp_out).map_err(|_| sto(7))?);
+    let sha = crate::hex(&core_common::hash::sha256_file(&tmp_out).map_err(|_| sto(7))?);
     let size = std::fs::metadata(&tmp_out).map_err(|_| sto(7))?.len();
     let final_path = evidence_dir.join(format!("{sha}.wacz"));
     std::fs::rename(&tmp_out, &final_path).map_err(|_| sto(6))?;

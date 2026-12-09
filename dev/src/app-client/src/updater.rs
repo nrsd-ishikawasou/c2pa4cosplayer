@@ -199,8 +199,8 @@ impl<'a> Updater<'a> {
             let _ = std::fs::remove_file(&staged.path);
             return Err(upd(2));
         }
-        let h = core_hash::sha256::sha256_file(&staged.path).map_err(|_| upd(2))?;
-        if core_hash::sha256::hex(&h) != staged.sha256.to_ascii_lowercase() {
+        let h = core_common::hash::sha256_file(&staged.path).map_err(|_| upd(2))?;
+        if core_common::hash::hex(&h) != staged.sha256.to_ascii_lowercase() {
             let _ = std::fs::remove_file(&staged.path);
             return Err(upd(2));
         }

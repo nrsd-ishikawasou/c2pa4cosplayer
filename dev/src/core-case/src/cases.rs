@@ -273,7 +273,7 @@ impl<'a> Cases<'a> {
                     });
                     continue;
                 }
-                if let Ok(h) = core_hash::sha256::sha256_file(&p) {
+                if let Ok(h) = core_common::hash::sha256_file(&p) {
                     if crate::hex(&h) != sha {
                         out.push(Missing {
                             case_id: id.clone(),

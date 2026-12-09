@@ -759,8 +759,8 @@ fn queue_and_cleanup_after_crash() {
 }
 
 fn sample_work(id: WorkId, original: &Path, batch: &str) -> WorkData {
-    let h = core_hash::sha256::sha256_file(original)
-        .map(|h| core_hash::sha256::hex(&h))
+    let h = core_common::hash::sha256_file(original)
+        .map(|h| core_common::hash::hex(&h))
         .unwrap_or_else(|_| "0".repeat(64));
     WorkData {
         schema: SCHEMA_WORK.into(),
@@ -906,7 +906,7 @@ fn works_rows_fold_and_originals() {
     let issues = works.verify_originals();
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0].kind, IssueKind::Missing);
-    let sha = core_hash::sha256::hex(&core_hash::sha256::sha256_file(&moved).unwrap());
+    let sha = core_common::hash::hex(&core_common::hash::sha256_file(&moved).unwrap());
     assert_eq!(
         Works::find_original(&sha, std::slice::from_ref(&root)),
         Some(moved.clone())
@@ -1002,7 +1002,7 @@ fn export_one_end_to_end_sns_and_delivery() {
         }],
         hashes: vec![(
             "00_RIGHTS_README.txt".into(),
-            core_hash::sha256::sha256_bytes(b"readme"),
+            core_common::hash::sha256(b"readme"),
         )],
         text_file_hashes: vec![],
         ref_version: 1,

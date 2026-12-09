@@ -218,7 +218,7 @@ impl<'a> Reader<'a> {
                 path,
             )?);
             let bytes = serde_json::to_vec_pretty(m).map_err(|_| sto(6))?;
-            prev_sha = Some(crate::hex(&core_hash::sha256::sha256_bytes(&bytes)));
+            prev_sha = Some(crate::hex(&core_common::hash::sha256(&bytes)));
         }
         if reports.len() != opened.len() {
             // 欠けの手前までで戻した

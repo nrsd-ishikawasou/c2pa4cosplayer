@@ -260,7 +260,7 @@ fn updater_offline_check_and_staged_flow() {
     let content = b"new version bytes".to_vec();
     let path = dir.join("0.2.0-app.AppImage");
     std::fs::write(&path, &content).unwrap();
-    let sha = core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&content));
+    let sha = core_common::hash::hex(&core_common::hash::sha256(&content));
     let sig = minisign::sign(
         &f.update_key,
         KEY_ID,
@@ -414,7 +414,7 @@ fn portable_kit_layout_from_cache_and_reference() {
     for l in sums.lines() {
         let (h, name) = l.split_once("  ").unwrap();
         let p = r.root.join(name);
-        let actual = core_hash::sha256::hex(&core_hash::sha256::sha256_file(&p).unwrap());
+        let actual = core_common::hash::hex(&core_common::hash::sha256_file(&p).unwrap());
         assert_eq!(h, actual, "{name}");
     }
     cleanup(f);

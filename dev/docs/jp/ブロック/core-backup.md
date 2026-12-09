@@ -6,7 +6,7 @@
 - 読むだけ：第8章 2.1「配置」の「控えに含む」の列（何を入れるか）、5.4 の揃え方（統合は core-work の `Merge` と core-store の `Chain` による）。
 
 ## 依存
-- 下：[core-common](core-common.md)（`Qr`・`AppUrl::Recovery`、`Clock`、エラー番号）、[core-store](core-store.md)（`Chain`（揃え・検証）、`AtomicFile`、ZIP の確かめ、`Space`、`Settings`（回復の鍵の公開鍵、最後の控えの日時、置き場）、`Retention::sweep_assets`）、[core-hash](core-hash.md)（SHA-256）、[core-identity](core-identity.md)（`current`、`export_keys`／`import_keys`、`os_user_verify`）、[core-render](core-render.md)（緊急キットの PDF/A-2u＋PDF/UA-1）、[core-work](core-work.md)（`Merge::merge_remote`（テンプレート・作業の統合）、`Templates::assets_gc_candidates`）、[core-sign](core-sign.md)（`Works`：原本の差分の見積もり）。
+- 下：[core-common](core-common.md)（`Qr`・`AppUrl::Recovery`、`Clock`、エラー番号、SHA-256 の B-003）、[core-store](core-store.md)（`Chain`（揃え・検証）、`AtomicFile`、ZIP の確かめ、`Space`、`Settings`（回復の鍵の公開鍵、最後の控えの日時、置き場）、`Retention::sweep_assets`）、[core-identity](core-identity.md)（`current`、`export_keys`／`import_keys`、`os_user_verify`）、[core-render](core-render.md)（緊急キットの PDF/A-2u＋PDF/UA-1）、[core-work](core-work.md)（`Merge::merge_remote`（テンプレート・作業の統合）、`Templates::assets_gc_candidates`）、[core-sign](core-sign.md)（`Works`：原本の差分の見積もり）。
 - 上：[app-client](app-client.md)（G-05、G-07 ホームの「最後のバックアップ」、G-20 設定、起動時の `run_due`、閉じる時）。`Device` の置き場は [core-sync](core-sync.md) の `backup_folder` を app-client がつなぐ（本ブロックは core-sync に依存しない）。
 - 外部：OS の取り外せる媒体の検出と Cloud の同期フォルダーの既定の場所（第8章 5.5。OS の API を直接呼ぶのは本ブロック）。
 

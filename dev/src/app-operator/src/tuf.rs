@@ -106,7 +106,7 @@ impl ReleaseTarget {
         Ok(ReleaseTarget {
             name,
             length: bytes.len() as u64,
-            sha256: core_hash::sha256::sha256_bytes(&bytes).to_vec(),
+            sha256: core_common::hash::sha256(&bytes).to_vec(),
             version: version.to_string(),
             minimum_version: minimum_version.map(str::to_string),
         })
@@ -140,7 +140,7 @@ fn nz(v: u64) -> NonZeroU64 {
 }
 
 fn sha(b: &[u8]) -> Vec<u8> {
-    core_hash::sha256::sha256_bytes(b).to_vec()
+    core_common::hash::sha256(b).to_vec()
 }
 
 fn sources(signers: &[Arc<dyn BundleSigner>]) -> Vec<Box<dyn KeySource>> {

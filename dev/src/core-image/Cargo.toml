@@ -17,7 +17,6 @@ name = "core_image"
 # 境界の型の生成（第17稿 5）。feature の下。既定は切る。
 specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
-core-hash = { path = "../core-hash" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
 fast_image_resize = "6.1"
 moxcms = "0.9"
@@ -36,5 +35,5 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [features]
-specta = ["dep:specta", "core-common/specta", "core-hash/specta"]
+specta = ["dep:specta", "core-common/specta"]
 lcms2 = ["dep:lcms2"]

@@ -281,7 +281,7 @@ impl<'a> Writer<'a> {
         let size = std::fs::metadata(&final_path).map_err(|_| sto(7))?.len();
         let manifest_sha = {
             let bytes = serde_json::to_vec_pretty(&manifest).map_err(|_| sto(6))?;
-            crate::hex(&core_hash::sha256::sha256_bytes(&bytes))
+            crate::hex(&core_common::hash::sha256(&bytes))
         };
         let mut st2 = st;
         if kind == BackupKind::Full {

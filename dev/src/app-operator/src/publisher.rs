@@ -40,10 +40,10 @@ impl Publisher {
                 std::fs::create_dir_all(d).map_err(|_| upd(7))?;
             }
             std::fs::copy(src.join(&rel), &to).map_err(|_| upd(7))?;
-            let h = core_hash::sha256::sha256_file(&to).map_err(|_| upd(7))?;
+            let h = core_common::hash::sha256_file(&to).map_err(|_| upd(7))?;
             lines.push(format!(
                 "{}  {RELEASE_DIR}/{rel}",
-                core_hash::sha256::hex(&h)
+                core_common::hash::hex(&h)
             ));
         }
         if lines.is_empty() {
@@ -60,8 +60,8 @@ impl Publisher {
         let mut listed = Vec::new();
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let (hex, rel) = line.split_once("  ").ok_or_else(|| upd(7))?;
-            let h = core_hash::sha256::sha256_file(&dest.join(rel)).map_err(|_| upd(7))?;
-            if core_hash::sha256::hex(&h) != hex {
+            let h = core_common::hash::sha256_file(&dest.join(rel)).map_err(|_| upd(7))?;
+            if core_common::hash::hex(&h) != hex {
                 return Err(upd(7));
             }
             listed.push(rel.to_string());

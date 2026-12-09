@@ -417,7 +417,7 @@ impl App {
             .list()
             .iter()
             .filter_map(|d| party_certs(&d.issuer).ok())
-            .map(|(_, root)| core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&root)))
+            .map(|(_, root)| core_common::hash::hex(&core_common::hash::sha256(&root)))
             .collect()
     }
 

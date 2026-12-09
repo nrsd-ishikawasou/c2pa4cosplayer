@@ -7,7 +7,7 @@
 - 役割と外部の部品：[第11章 7.1](../../../../docs/jp/design/11_基本設計書_開発基盤.md#71-rust-の部品の分け方)
 
 ## 依存
-- 下：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：訂正版の署名と確かめ）、[core-hash](core-hash.md)（同封文書の SHA-256）、[core-ref](core-ref.md)（文言 `texts/`、文例、投稿先の表、`pinned` の版）。
+- 下：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`、同封文書の SHA-256 の B-003）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：訂正版の署名と確かめ）、[core-ref](core-ref.md)（文言 `texts/`、文例、投稿先の表、`pinned` の版）。
 - 設定に依存しない：同封する国・言語は呼ぶ側（core-sign・app-client）が設定から読んで渡す。
 - 訂正版：影響する作品の列挙は app-client（core-sign の作品データと core-ref の `corrections_since` から）、生成は本ブロック、署名は core-store の `RecordSigner::sign`（TXT のバイト列への JWS detached。`RecordSigner` は core-identity）。
 

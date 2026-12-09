@@ -7,7 +7,7 @@
 - 职责与外部的组件：[第11章 7.1](../../../../docs/cn/design/11_基本设计书_开发基础.md#71-rust组件的划分)
 
 ## 依赖
-- 下层：[core-common](core-common.md)、[core-hash](core-hash.md)（缩小图像的名称用SHA-256）。
+- 下层：[core-common](core-common.md)（缩小图像的名称用SHA-256。B-003）。
 - 已有C2PA签名的图片的处理（第3章 2的表的行）为core-sign（清单的验证为c2pa）。本区块只处理像素・ICC・方向・区段。
 
 ## 类图

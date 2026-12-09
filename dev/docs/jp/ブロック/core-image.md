@@ -7,7 +7,7 @@
 - 役割と外部の部品：[第11章 7.1](../../../../docs/jp/design/11_基本設計書_開発基盤.md#71-rust-の部品の分け方)
 
 ## 依存
-- 下：[core-common](core-common.md)、[core-hash](core-hash.md)（縮小の画像の名前に SHA-256）。
+- 下：[core-common](core-common.md)（縮小の画像の名前に SHA-256。B-003）。
 - 既に C2PA署名がある画像の扱い（第3章 2 の表の行）は core-sign（マニフェストの検証は c2pa）。本ブロックは画素・ICC・向き・区画だけ。
 
 ## クラス図

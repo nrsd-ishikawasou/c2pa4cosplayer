@@ -6,7 +6,7 @@
 - Roles and external components: [Chapter 11, 7.1](../../../../docs/en/design/11_Basic Design_Development Base.md#71-how-the-rust-components-are-divided)
 
 ## Dependencies
-- Below: [core-common](core-common.md), [core-store](core-store.md) (`AtomicFile`, `SessionLock`, `SafeArchive`, `Space`, `Schema`, `Settings`), [core-hash](core-hash.md), [core-image](core-image.md) (`probe`, `decode`, `Thumbs`, `validate_image`, `DisplayIcc`, `ColorEngine`), [core-render](core-render.md) (`Fonts`, `Layouter`, `Renderer`, `ContrastRule`), [core-mark](core-mark.md) (`Onnx::session`: u2netp inference), [core-rights](core-rights.md) (`license_short`, `PermittedScope`), [core-ref](core-ref.md) (`pinned`).
+- Below: [core-common](core-common.md) (B-003 for SHA-256), [core-store](core-store.md) (`AtomicFile`, `SessionLock`, `SafeArchive`, `Space`, `Schema`, `Settings`), [core-image](core-image.md) (`probe`, `decode`, `Thumbs`, `validate_image`, `DisplayIcc`, `ColorEngine`), [core-render](core-render.md) (`Fonts`, `Layouter`, `Renderer`, `ContrastRule`), [core-mark](core-mark.md) (`Onnx::session`: u2netp inference), [core-rights](core-rights.md) (`license_short`, `PermittedScope`), [core-ref](core-ref.md) (`pinned`).
 - Does not depend on core-identity: the insertion values `InsertContext` are gathered and passed by the caller (app-client, core-sign).
 - Reconciliation with backups and other devices: this block's `merge_remote` holds the rules; core-backup and core-sync call it.
 

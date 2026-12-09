@@ -594,7 +594,7 @@ pub mod thumbs {
         let cache = dir.join("thumbs");
         let (img, path) = Thumbs::thumbnail(&p, 512, &cache).unwrap();
         assert_eq!((img.width, img.height), (1024, 512));
-        let sha = core_hash::sha256::hex(&core_hash::sha256::sha256_file(&p).unwrap());
+        let sha = core_common::hash::hex(&core_common::hash::sha256_file(&p).unwrap());
         assert_eq!(
             path.file_name().unwrap().to_str().unwrap(),
             format!("{sha}.jpg")

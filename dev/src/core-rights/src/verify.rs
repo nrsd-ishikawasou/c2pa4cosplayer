@@ -52,9 +52,7 @@ impl EnclosureVerifier {
         names.sort();
         for (name, h) in manifest_hashes {
             match std::fs::read(folder.join(name)) {
-                Ok(b) if core_hash::sha256::sha256_bytes(&b) == *h => {
-                    report.matched.push(name.clone())
-                }
+                Ok(b) if core_common::hash::sha256(&b) == *h => report.matched.push(name.clone()),
                 Ok(_) => report.mismatched.push(name.clone()),
                 Err(_) => report.missing.push(name.clone()),
             }
@@ -106,7 +104,7 @@ impl EnclosureVerifier {
         for (file, hex) in &parsed.originals {
             let ok = manifest_hashes
                 .iter()
-                .any(|(n, h)| n == file && core_hash::sha256::hex(h) == *hex);
+                .any(|(n, h)| n == file && core_common::hash::hex(h) == *hex);
             if !ok {
                 reasons.push(format!("original {file}"));
             }

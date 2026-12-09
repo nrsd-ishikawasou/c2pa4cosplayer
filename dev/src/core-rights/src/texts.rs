@@ -36,7 +36,7 @@ pub fn load(bundle: &RefBundle, name: &str, lang: &str) -> Result<TextFile, Even
     let doc = core_ref::bundle::parse_front_matter(&String::from_utf8_lossy(&bytes));
     Ok(TextFile {
         path,
-        sha256: core_hash::sha256::sha256_bytes(&bytes),
+        sha256: core_common::hash::sha256(&bytes),
         doc,
     })
 }

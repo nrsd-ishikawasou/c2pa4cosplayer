@@ -7,8 +7,6 @@
 use core_common::error::{Category, Event};
 use core_common::qr::Pixels8;
 
-use crate::{Fingerprint, PerceptualHash, Similarity};
-
 /// 256ビットと画質（0〜100）。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PdqHash {
@@ -29,18 +27,6 @@ impl PdqHash {
         })
     }
 }
-
-/// 本家の dihedral の順。
-pub const ORIENTATIONS: [&str; 8] = [
-    "original",
-    "rotate-90",
-    "rotate-180",
-    "rotate-270",
-    "flipx",
-    "flipy",
-    "flip-plus-1",
-    "flip-minus-1",
-];
 
 pub struct Pdq;
 
@@ -65,7 +51,8 @@ impl Pdq {
         })
     }
 
-    /// 8方向（`ORIENTATIONS` の順）。本家の dihedral の計算（1回の DCT から）。
+    /// 8方向。本家の dihedral の計算（1回の DCT から）と呼び名の順：original、rotate-90、rotate-180、rotate-270、
+    /// flipx、flipy、flip-plus-1、flip-minus-1（第3章 6 の8通りと同じ集まり。照合は距離の最小を採るので順に依らない）。
     pub fn hash_all_orientations(pixels: &Pixels8) -> Result<[PdqHash; 8], Event> {
         let img = to_image(pixels)?;
         let (d, q) =
@@ -94,23 +81,5 @@ impl Pdq {
             .zip(b.bits.iter())
             .map(|(x, y)| (x ^ y).count_ones())
             .sum()
-    }
-
-    pub fn quality(pixels: &Pixels8) -> Result<u8, Event> {
-        Ok(Self::hash(pixels)?.quality)
-    }
-}
-
-impl PerceptualHash for Pdq {
-    fn fingerprint(&self, pixels: &Pixels8) -> Result<Fingerprint, Event> {
-        Ok(Fingerprint::Pdq(Pdq::hash(pixels)?))
-    }
-    fn similarity(&self, a: &Fingerprint, b: &Fingerprint) -> Option<Similarity> {
-        match (a, b) {
-            (Fingerprint::Pdq(x), Fingerprint::Pdq(y)) => {
-                Some(Similarity::Distance(Pdq::distance(x, y)))
-            }
-            _ => None,
-        }
     }
 }

@@ -29,8 +29,8 @@ impl ReleaseSigner {
         {
             let (hex, name) = line.split_once(char::is_whitespace).ok_or_else(|| upd(8))?;
             let name = name.trim().trim_start_matches('*');
-            let actual = core_hash::sha256::sha256_file(&dir.join(name)).map_err(|_| upd(8))?;
-            if core_hash::sha256::hex(&actual) != hex.to_ascii_lowercase() {
+            let actual = core_common::hash::sha256_file(&dir.join(name)).map_err(|_| upd(8))?;
+            if core_common::hash::hex(&actual) != hex.to_ascii_lowercase() {
                 return Err(upd(8));
             }
             names.push(name.to_string());

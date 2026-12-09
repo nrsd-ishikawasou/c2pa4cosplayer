@@ -307,11 +307,11 @@ entries:
     kind: fault
     category: IMG
     condition: ISCC の部品が符号を作れなかった
-    detection: iscc-lib の戻り値
+    detection: iscc-lib の戻り値（core-hash が検出した所で異常検出として記録する）
     handling: 異常検出として記録し、その写真の ISCC は「なし」
     effect: なし
     message_key: err.IMG-002
-    test: core_hash::tests::iscc::codes_have_iscc_prefix_and_match_rule
+    test: core_hash::tests::iscc::lib_error_is_img_002
   - number: IMG-003
     kind: normal
     category: IMG

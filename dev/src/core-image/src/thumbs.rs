@@ -47,8 +47,8 @@ impl Thumbs {
         short_side: u32,
         cache_dir: &Path,
     ) -> Result<(Image, PathBuf), Event> {
-        let hash = core_hash::sha256::sha256_file(path).map_err(|_| img(5))?;
-        let dest = cache_dir.join(format!("{}.jpg", core_hash::sha256::hex(&hash)));
+        let hash = core_common::hash::sha256_file(path).map_err(|_| img(5))?;
+        let dest = cache_dir.join(format!("{}.jpg", core_common::hash::hex(&hash)));
         let image = Decoder::decode(path)?;
         let size = Size::fit_short(image.width, image.height, short_side);
         let small = Lanczos3.resize(&image, size);
@@ -67,13 +67,13 @@ impl Thumbs {
         cache_dir: &Path,
         display_icc: Option<&[u8]>,
     ) -> Result<PathBuf, Event> {
-        let hash = core_hash::sha256::sha256_file(path).map_err(|_| img(5))?;
+        let hash = core_common::hash::sha256_file(path).map_err(|_| img(5))?;
         let suffix = display_icc
-            .map(|i| core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(i))[..8].to_string())
+            .map(|i| core_common::hash::hex(&core_common::hash::sha256(i))[..8].to_string())
             .unwrap_or_else(|| "srgb".to_string());
         let dest = cache_dir.join(format!(
             "{}-{long_side}-{suffix}.jpg",
-            core_hash::sha256::hex(&hash)
+            core_common::hash::hex(&hash)
         ));
         if dest.exists() {
             return Ok(dest);

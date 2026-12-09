@@ -6,7 +6,7 @@
 - 只读：第8章 2.1“配置”的“包含在备份中”列（放入什么）、5.4的对齐方法（整合由core-work的`Merge`与core-store的`Chain`进行）。
 
 ## 依赖
-- 下层：[core-common](core-common.md)（`Qr`・`AppUrl::Recovery`、`Clock`、错误编号）、[core-store](core-store.md)（`Chain`（对齐・验证）、`AtomicFile`、ZIP的确认、`Space`、`Settings`（恢复密钥的公钥、最后备份的日期时间、存放处）、`Retention::sweep_assets`）、[core-hash](core-hash.md)（SHA-256）、[core-identity](core-identity.md)（`current`、`export_keys`／`import_keys`、`os_user_verify`）、[core-render](core-render.md)（紧急套件的PDF/A-2u＋PDF/UA-1）、[core-work](core-work.md)（`Merge::merge_remote`（模板・作业的整合）、`Templates::assets_gc_candidates`）、[core-sign](core-sign.md)（`Works`：原图差分的估算）。
+- 下层：[core-common](core-common.md)（`Qr`・`AppUrl::Recovery`、`Clock`、错误编号、SHA-256的B-003）、[core-store](core-store.md)（`Chain`（对齐・验证）、`AtomicFile`、ZIP的确认、`Space`、`Settings`（恢复密钥的公钥、最后备份的日期时间、存放处）、`Retention::sweep_assets`）、[core-identity](core-identity.md)（`current`、`export_keys`／`import_keys`、`os_user_verify`）、[core-render](core-render.md)（紧急套件的PDF/A-2u＋PDF/UA-1）、[core-work](core-work.md)（`Merge::merge_remote`（模板・作业的整合）、`Templates::assets_gc_candidates`）、[core-sign](core-sign.md)（`Works`：原图差分的估算）。
 - 上层：[app-client](app-client.md)（G-05、G-07主页的“最后的备份”、G-20设置、启动时的`run_due`、关闭时）。`Device`的存放处由app-client以[core-sync](core-sync.md)的`backup_folder`连接（本区块不依赖core-sync）。
 - 外部：OS的可移除介质的检测与Cloud同步文件夹的默认位置（第8章 5.5。直接调用OS的API的是本区块）。
 

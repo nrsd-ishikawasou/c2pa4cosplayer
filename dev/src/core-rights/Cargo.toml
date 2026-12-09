@@ -18,7 +18,6 @@ name = "core_rights"
 specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 core-store = { path = "../core-store" }
-core-hash = { path = "../core-hash" }
 core-ref = { path = "../core-ref" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -31,4 +30,4 @@ rcgen = "0.14"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
 
 [features]
-specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-hash/specta", "core-ref/specta"]
+specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-ref/specta"]

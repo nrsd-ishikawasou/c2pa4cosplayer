@@ -514,8 +514,8 @@ fn verify_hashes_app_tar_and_update_json() {
     std::fs::write(dir.join("b.AppImage"), b"bbb").unwrap();
     let sums = format!(
         "{}  a.exe\n{}  b.AppImage\n",
-        core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(b"aaa")),
-        core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(b"bbb"))
+        core_common::hash::hex(&core_common::hash::sha256(b"aaa")),
+        core_common::hash::hex(&core_common::hash::sha256(b"bbb"))
     );
     assert_eq!(
         ReleaseSigner::verify_hashes(&dir, &sums).unwrap(),

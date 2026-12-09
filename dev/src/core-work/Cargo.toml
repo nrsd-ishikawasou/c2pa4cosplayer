@@ -18,7 +18,6 @@ name = "core_work"
 specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 core-common = { path = "../core-common" }
 core-store = { path = "../core-store" }
-core-hash = { path = "../core-hash" }
 core-image = { path = "../core-image" }
 core-render = { path = "../core-render" }
 core-mark = { path = "../core-mark" }
@@ -31,4 +30,4 @@ time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"
 tracing = "0.1"
 
 [features]
-specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-hash/specta", "core-image/specta", "core-render/specta", "core-mark/specta", "core-rights/specta", "core-ref/specta"]
+specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-image/specta", "core-render/specta", "core-mark/specta", "core-rights/specta", "core-ref/specta"]

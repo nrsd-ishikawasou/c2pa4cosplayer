@@ -7,7 +7,7 @@
 - 职责与外部的组件：[第11章 7.1](../../../../docs/cn/design/11_基本设计书_开发基础.md#71-rust组件的划分)
 
 ## 依赖
-- 下层：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：订正版的签名与确认）、[core-hash](core-hash.md)（随附文件的SHA-256）、[core-ref](core-ref.md)（文字`texts/`、例文、发布网站的表、`pinned`的版本）。
+- 下层：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`、随附文件的SHA-256的B-003）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：订正版的签名与确认）、[core-ref](core-ref.md)（文字`texts/`、例文、发布网站的表、`pinned`的版本）。
 - 不依赖设置：随附的国家・语言由调用方（core-sign・app-client）从设置读取后传入。
 - 订正版：受影响作品的列举为app-client（从core-sign的作品数据与core-ref的`corrections_since`），生成为本区块，签名为core-store的`RecordSigner::sign`（对TXT字节串的JWS detached。`RecordSigner`为core-identity）。
 

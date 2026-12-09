@@ -232,24 +232,24 @@
 |Block|Layer|Lower blocks depended on|
 |---|---|---|
 |core-common|foundation|—|
-|core-store|foundation|core-common|
-|core-net|foundation|core-common|
-|core-hash|business|core-common|
-|core-image|business|core-common, core-hash|
-|core-identity|business|core-common, core-store|
-|core-mark|business|core-common, core-image|
-|core-render|business|core-common, core-image|
-|core-ref|business|core-common, core-store, core-net|
-|core-rights|business|core-common, core-store, core-hash, core-ref|
-|core-work|business|core-common, core-store, core-hash, core-image, core-render, core-mark, core-rights, core-ref|
-|core-sign|business|core-common, core-store, core-net, core-hash, core-image, core-identity, core-mark, core-render, core-rights, core-work|
-|core-case|business|core-common, core-store, core-net, core-hash, core-image, core-mark, core-render, core-sign, core-rights, core-identity, core-ref|
-|core-guidance|business|core-common, core-ref, core-case|
-|core-backup|business|core-common, core-store, core-hash, core-identity, core-render, core-work, core-sign|
-|core-sync|business|core-common, core-store, core-net, core-identity, core-ref, core-work|
-|app-client|shell|core-common, core-store, core-net, core-hash, core-image, core-identity, core-mark, core-render, core-sign, core-rights, core-work, core-case, core-guidance, core-ref, core-backup, core-sync|
-|app-operator|shell|core-common, core-store, core-ref|
-|ui|screens|app-client|
+|core-store|foundation|`core-common`|
+|core-net|foundation|`core-common`|
+|core-hash|business|`core-common`|
+|core-image|business|`core-common`|
+|core-identity|business|`core-common`, `core-store`|
+|core-mark|business|`core-common`, `core-image`|
+|core-render|business|`core-common`, `core-image`|
+|core-ref|business|`core-common`, `core-store`, `core-net`|
+|core-rights|business|`core-common`, `core-store`, `core-ref`|
+|core-work|business|`core-common`, `core-store`, `core-image`, `core-render`, `core-mark`, `core-rights`, `core-ref`|
+|core-sign|business|`core-common`, `core-store`, `core-net`, `core-hash`, `core-image`, `core-identity`, `core-mark`, `core-render`, `core-rights`, `core-work`|
+|core-case|business|`core-common`, `core-store`, `core-net`, `core-hash`, `core-image`, `core-mark`, `core-render`, `core-sign`, `core-rights`, `core-identity`, `core-ref`|
+|core-guidance|business|`core-common`, `core-ref`, `core-case`|
+|core-backup|business|`core-common`, `core-store`, `core-identity`, `core-render`, `core-work`, `core-sign`|
+|core-sync|business|`core-common`, `core-store`, `core-net`, `core-identity`, `core-ref`, `core-work`|
+|app-client|shell|`core-common`, `core-store`, `core-net`, `core-image`, `core-identity`, `core-mark`, `core-render`, `core-sign`, `core-rights`, `core-work`, `core-case`, `core-guidance`, `core-ref`, `core-backup`, `core-sync`|
+|app-operator|shell|`core-common`, `core-store`, `core-net`, `core-ref`, `core-guidance`|
+|ui|screens|`app-client`|
 - Dependency inversions (the lower block defines, the upper implements; not counted as edges): `RecordSigner` (defined by core-store, implemented by core-identity; the device ID is also passed here), `BundleSource` (defined by core-ref, implemented by core-sync), `BundleSigner` (defined by core-ref, implemented by app-operator), screen events (emitted by app-client, subscribed by ui), record migration functions (core-store receives registrations, each owner implements; how they are registered is in Chapter 9, 4.4; 4.3; added 2026-10-10), the record-validation hook `RecordCheck` (defined by core-common, implemented by core-store, passed by app-client; validation, latest version, and whether writing is allowed; 4.2; added 2026-12-09).
 - Only app-client and app-operator depend on tauri. The shells are app-tauri (outside the workspace; built on a machine with webkit2gtk) and app-operator-tauri. The idea of moving the shell's command wrappers into a separate crate inside the workspace to run MockRuntime tests on this machine was rejected because tauri requires webkit2gtk and gtk on Linux (the facts at the start of this document).
 - Correspondence with the 12 blocks of Design Plan 4.2 "System blocks":

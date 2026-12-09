@@ -95,7 +95,7 @@ impl ColorEngine for Moxcms {
     }
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event> {
         let dst = moxcms::ColorProfile::new_from_slice(icc).map_err(|_| img(7))?;
-        let id = core_hash::sha256::sha256_bytes(icc);
+        let id = core_common::hash::sha256(icc);
         Self::convert(
             image,
             image.icc.as_deref(),
@@ -179,7 +179,7 @@ impl ColorEngine for Lcms2 {
     }
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event> {
         let dst = lcms2::Profile::new_icc(icc).map_err(|_| img(7))?;
-        let id = core_hash::sha256::sha256_bytes(icc);
+        let id = core_common::hash::sha256(icc);
         Self::convert(
             image,
             &dst,

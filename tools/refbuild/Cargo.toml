@@ -38,5 +38,4 @@ core-identity = { path = "../../dev/src/core-identity" }
 core-image = { path = "../../dev/src/core-image" }
 core-sign = { path = "../../dev/src/core-sign" }
 core-store = { path = "../../dev/src/core-store" }
-core-hash = { path = "../../dev/src/core-hash" }
 time = "0.3"

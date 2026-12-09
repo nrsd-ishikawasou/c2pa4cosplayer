@@ -231,7 +231,7 @@ impl EnclosureBuilder {
 
         let hashes = files
             .iter()
-            .map(|f| (f.name.clone(), core_hash::sha256::sha256_bytes(&f.bytes)))
+            .map(|f| (f.name.clone(), core_common::hash::sha256(&f.bytes)))
             .collect();
         let mut text_file_hashes: Vec<(String, Hash)> =
             used.into_iter().map(|t| (t.path, t.sha256)).collect();
@@ -312,11 +312,11 @@ impl EnclosureBuilder {
             out.push_str(&format!("file: {}\n", f.name));
             out.push_str(&format!(
                 "original-sha256: {}\n",
-                core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&o.bytes))
+                core_common::hash::hex(&core_common::hash::sha256(&o.bytes))
             ));
             out.push_str(&format!(
                 "corrected-sha256: {}\n",
-                core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&f.bytes))
+                core_common::hash::hex(&core_common::hash::sha256(&f.bytes))
             ));
             let a = String::from_utf8_lossy(&o.bytes);
             let b = String::from_utf8_lossy(&f.bytes);

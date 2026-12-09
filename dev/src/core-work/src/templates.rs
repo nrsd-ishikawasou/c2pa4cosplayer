@@ -385,7 +385,7 @@ impl Templates {
             limits::IMAGE_MAX_SIDE,
         )?;
         let bytes = std::fs::read(path).map_err(|_| sto(6))?;
-        let hex = core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&bytes));
+        let hex = core_common::hash::hex(&core_common::hash::sha256(&bytes));
         let dest = self.assets_dir().join(&hex);
         if !dest.exists() {
             std::fs::create_dir_all(self.assets_dir()).map_err(|_| sto(6))?;
@@ -472,7 +472,7 @@ impl Templates {
                 if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
                     return Err(inp(16));
                 }
-                if core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&e.bytes)) != sha {
+                if core_common::hash::hex(&core_common::hash::sha256(&e.bytes)) != sha {
                     return Err(inp(16));
                 }
                 assets.push((sha.to_string(), e.bytes));

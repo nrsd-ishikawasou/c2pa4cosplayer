@@ -25,7 +25,6 @@ piv = ["dep:yubikey", "dep:der"]
 core-common = { path = "../core-common" }
 core-store = { path = "../core-store" }
 core-net = { path = "../core-net" }
-core-hash = { path = "../core-hash" }
 core-ref = { path = "../core-ref" }
 core-guidance = { path = "../core-guidance" }
 serde = { version = "1", features = ["derive"] }

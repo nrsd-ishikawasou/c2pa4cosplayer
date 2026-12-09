@@ -215,8 +215,8 @@ fn env_in(
 }
 
 fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> WorkView {
-    let h = core_hash::sha256::sha256_file(original)
-        .map(|h| core_hash::sha256::hex(&h))
+    let h = core_common::hash::sha256_file(original)
+        .map(|h| core_common::hash::hex(&h))
         .unwrap_or_else(|_| "0".repeat(64));
     let data = WorkData {
         schema: "nrsd.work/1".into(),
@@ -582,7 +582,7 @@ fn warc_records_are_gzip_members_with_cdxj() {
     let cdx = w.cdxj();
     let (path, sha, size) = w.finish().unwrap();
     assert_eq!(path, p);
-    assert_eq!(core_hash::sha256::sha256_file(&p).unwrap(), sha);
+    assert_eq!(core_common::hash::sha256_file(&p).unwrap(), sha);
     assert_eq!(std::fs::metadata(&p).unwrap().len(), size);
     let recs = list_records(&p).unwrap();
     let types: Vec<&str> = recs.iter().map(|(t, _)| t.as_str()).collect();

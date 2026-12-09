@@ -125,7 +125,7 @@ impl PortableKit {
                     "dist/{version}/{}",
                     rel.to_string_lossy().replace('\\', "/")
                 ),
-                core_hash::sha256::hex(&core_hash::sha256::sha256_file(&to).map_err(|_| sto(6))?),
+                core_common::hash::hex(&core_common::hash::sha256_file(&to).map_err(|_| sto(6))?),
             ));
             dist_files.push(to);
         }
@@ -150,13 +150,13 @@ impl PortableKit {
             std::fs::write(&p, &e.bytes).map_err(|_| sto(6))?;
             sums.push((
                 format!("reference/{}", e.path),
-                core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(&e.bytes)),
+                core_common::hash::hex(&core_common::hash::sha256(&e.bytes)),
             ));
             n += 1;
         }
         sums.push((
             "README.txt".into(),
-            core_hash::sha256::hex(&core_hash::sha256::sha256_bytes(README.as_bytes())),
+            core_common::hash::hex(&core_common::hash::sha256(README.as_bytes())),
         ));
         let mut text = String::new();
         for (name, h) in &sums {

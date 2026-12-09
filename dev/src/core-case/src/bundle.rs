@@ -542,7 +542,7 @@ impl Bundle<'_> {
                         for loc in &w.data.output.locations {
                             let p = Path::new(loc).join(name);
                             if p.exists() {
-                                if let Ok(h) = core_hash::sha256::sha256_file(&p) {
+                                if let Ok(h) = core_common::hash::sha256_file(&p) {
                                     if hex(&h) == *sha {
                                         self.copy_into(&p, &data, &format!("enclosure/{name}"))?;
                                     }
@@ -586,7 +586,7 @@ impl Bundle<'_> {
         }
         for s in &streams {
             if let Ok(h) = self.env.chain.head(s) {
-                let leaf = core_hash::sha256::sha256_bytes(hex(&h).as_bytes());
+                let leaf = core_common::hash::sha256(hex(&h).as_bytes());
                 if let Ok(Some(der)) = self.env.timestamps.ers_for(&leaf) {
                     let name = format!("ers/{}.ers", hex(&leaf));
                     self.write_into(&data, &name, &der)?;
@@ -624,7 +624,7 @@ impl Bundle<'_> {
         let mut manifest = String::new();
         let mut oxum_bytes: u64 = 0;
         for (rel, p) in &files {
-            let h = core_hash::sha256::sha256_file(p).map_err(|_| sto(7))?;
+            let h = core_common::hash::sha256_file(p).map_err(|_| sto(7))?;
             oxum_bytes += std::fs::metadata(p).map_err(|_| sto(7))?.len();
             manifest.push_str(&format!("{}  data/{}\n", hex(&h), rel));
         }
@@ -666,7 +666,7 @@ impl Bundle<'_> {
             Event::new(core_common::error::Category::CAS, 1)
         })?;
         self.write_into(&data, "report.pdf", &pdf)?;
-        let h = core_hash::sha256::sha256_bytes(&pdf);
+        let h = core_common::hash::sha256(&pdf);
         oxum_bytes += pdf.len() as u64;
         manifest.push_str(&format!("{}  data/report.pdf\n", hex(&h)));
         let count = files.len() + 1;
