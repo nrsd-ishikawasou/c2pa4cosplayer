@@ -17,11 +17,11 @@ use crate::onnx::Slots;
 use crate::sig;
 
 /// 代理の画像の長辺（段1設計 5）。
-pub const PROXY_LONG_SIDE: u32 = 1024;
+pub(crate) const PROXY_LONG_SIDE: u32 = 1024;
 /// 埋め込みの強さ（crate の既定）。
-pub const STRENGTH: f32 = 0.95;
-pub const DATA_BITS: usize = 61;
-pub const MODEL_VERSION: &str = "trustmark 0.4.0";
+pub(crate) const STRENGTH: f32 = 0.95;
+pub(crate) const DATA_BITS: usize = 61;
+pub(crate) const MODEL_VERSION: &str = "trustmark 0.4.0";
 /// C2PA のソフトバインディングの一覧の名前（第3章 3.1）。
 pub const SOFT_BINDING_ALG: &str = "com.adobe.trustmark.Q";
 
@@ -63,7 +63,7 @@ impl SoftBindingValue {
 }
 
 /// 61ビットを上位から '0'/'1' に（段1設計 8）。
-pub fn work_id_bits(id: WorkId) -> String {
+pub(crate) fn work_id_bits(id: WorkId) -> String {
     let v = id.to_bits();
     (0..DATA_BITS)
         .map(|i| {
@@ -76,7 +76,7 @@ pub fn work_id_bits(id: WorkId) -> String {
         .collect()
 }
 
-pub fn work_id_from_bits(s: &str) -> Option<WorkId> {
+pub(crate) fn work_id_from_bits(s: &str) -> Option<WorkId> {
     if s.len() != DATA_BITS {
         return None;
     }

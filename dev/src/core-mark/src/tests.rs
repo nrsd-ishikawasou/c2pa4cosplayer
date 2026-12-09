@@ -159,6 +159,29 @@ fn verify_runtime_detects_a_replaced_model() {
     );
 }
 
+/// 自動配置のモデル（u2netp）も起動の照合に入る（DD-11-14「同梱の ONNX ランタイムとモデル」。段1設計 決め17）。
+#[test]
+fn verify_runtime_detects_a_replaced_u2netp() {
+    let d = tempdir();
+    copy_assets(&d);
+    let p = d.join("models/u2netp.onnx");
+    let mut bytes = std::fs::read(&p).unwrap();
+    let mid = bytes.len() / 2;
+    bytes[mid] ^= 0x01;
+    std::fs::write(&p, bytes).unwrap();
+    let f = Onnx::new(&d).verify_runtime().unwrap_err();
+    assert_eq!((f.category, f.number), (Category::SIG, 3));
+    assert!(f.detail.contains("u2netp"), "{}", f.detail);
+    assert_eq!(
+        Onnx::new(&d)
+            .session(ModelName::U2netp)
+            .err()
+            .unwrap()
+            .number,
+        3
+    );
+}
+
 #[test]
 fn verify_runtime_fails_without_the_runtime_file() {
     let d = tempdir();
@@ -246,9 +269,18 @@ fn embedder_keeps_16bit_and_alpha() {
         .collect();
     let mut img = Image::new_rgb8(p.width, p.height, p.rgb.clone());
     img.pixels = Pixels::Rgba16(rgba16.clone());
+    img.icc = Some(vec![1, 2, 3]);
+    img.orientation_applied = true;
     let (out, value) = Embedder::embed_image(wm.as_ref(), &img, w).unwrap();
     assert_eq!(out.bit_depth(), 16);
     assert_eq!(value.work_id(), Some(w));
+    // 画素の他の欄はそのまま写る（欄ごとに組む。段1設計 決め16）
+    assert_eq!((out.width, out.height), (img.width, img.height));
+    assert_eq!(out.icc, img.icc);
+    assert_eq!(out.icc_source, img.icc_source);
+    assert!(out.orientation_applied);
+    assert_eq!(out.color_converted, img.color_converted);
+    assert_eq!(format!("{:?}", out.capture), format!("{:?}", img.capture));
     let Pixels::Rgba16(v) = &out.pixels else {
         panic!("16ビットのまま")
     };

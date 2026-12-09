@@ -37,7 +37,7 @@ classDiagram
   class Onnx {
     +watermark() Arc~TrustMark~  %% encoder and decoder (the crate loads both). Releases u2netp first if it is held
     +session(model: ModelName) Session  %% u2netp. Shared loading, memory limit, released after 5 minutes
-    +verify_runtime() Result~(), Fault~  %% check against the bundled SHA-256
+    +verify_runtime() Result~(), Fault~  %% checks the three bundled models and the runtime against their SHA-256 (also at the start of watermark and session)
     +release_if_idle(idle: Duration) bool
     +usage() Usage
   }
@@ -62,9 +62,9 @@ classDiagram
 |B-100|`Embedder::embed_image`, `Watermark::model_info`|sign|Chapter 3, 5|
 |B-101|`Embedder::extract_image` (matching reads 8 orientations; read-back only the original orientation)|sign, case|Chapter 3, 5; Chapter 6, 4|
 |B-102|`Onnx::session`|work, app-client (lazy loading at start)|Chapter 3, 5|
-|B-103|`Onnx::verify_runtime`|app-client|Chapter 3, 5 and DD-11-14|
+|B-103|`Onnx::verify_runtime`|app-client (through `watermark()` at start)|Chapter 3, 5 and DD-11-14|
 - The watermark variant and model version are recorded in the `app` of the output's work data and case records (core-sign and core-case copy them from `model_info()`).
-- `Onnx::session(model)` does not hold the watermark and auto-placement models at the same time (loads the one in use and releases the other; Chapter 4, 14.4). The ONNX runtime is loaded dynamically (ort's `load-dynamic`). If `verify_runtime` does not match, it is a `Fault` (anomaly detection) and no output without a watermark is produced (Chapter 3, 5).
+- `Onnx::session(model)` does not hold the watermark and auto-placement models at the same time (loads the one in use and releases the other; Chapter 4, 14.4). The ONNX runtime is loaded dynamically (ort's `load-dynamic`). If `verify_runtime` does not match, it is a `Fault` (anomaly detection) and no output without a watermark is produced (Chapter 3, 5). The `Arc` returned by `watermark()` and `session()` is held only for one operation (one export batch, one match, one placement); holding it longer defeats the five-minute release and the exclusive holding of models (Chapter 4, 14.4).
 
 ## Algorithms (behind traits)
 |Trait|Implementation|Switching|Origin|

@@ -6,10 +6,10 @@
 
 use serde::Deserialize;
 
-pub const REUSE_TOML: &str =
+pub(crate) const REUSE_TOML: &str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../REUSE.toml"));
 /// REUSE.toml の schema の版（REUSE Specification 3.3）。
-pub const REUSE_VERSION: u64 = 1;
+pub(crate) const REUSE_VERSION: u64 = 1;
 const ASSETS_PREFIX: &str = "assets/";
 
 #[derive(Deserialize)]
@@ -138,7 +138,7 @@ impl Manifest {
 }
 
 /// 今の OS と CPU の target triple（第11章 3.1 の4つ）。
-pub fn target_triple() -> &'static str {
+pub(crate) fn target_triple() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
         ("windows", "x86_64") => "x86_64-pc-windows-msvc",

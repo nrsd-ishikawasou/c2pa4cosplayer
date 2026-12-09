@@ -12,7 +12,7 @@ use core_image::{Image, Pixels};
 use crate::watermark::{SoftBindingValue, Watermark};
 
 /// 16ビットの残差の倍率（第3章 5）。
-pub const RESIDUAL_SCALE_16: i32 = 257;
+pub(crate) const RESIDUAL_SCALE_16: i32 = 257;
 
 pub struct Embedder;
 
@@ -53,10 +53,17 @@ impl Embedder {
                 Pixels::Rgba16(out)
             }
         };
+        // 欄ごとに写し、画素は写さない（`..image.clone()` は画素まで写してから捨てる。段1設計 決め16）
         Ok((
             Image {
                 pixels,
-                ..image.clone()
+                width: image.width,
+                height: image.height,
+                icc: image.icc.clone(),
+                icc_source: image.icc_source,
+                capture: image.capture.clone(),
+                orientation_applied: image.orientation_applied,
+                color_converted: image.color_converted,
             },
             value,
         ))

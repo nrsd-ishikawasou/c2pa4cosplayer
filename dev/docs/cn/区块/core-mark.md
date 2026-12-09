@@ -37,7 +37,7 @@ classDiagram
   class Onnx {
     +watermark() Arc~TrustMark~  %% 编码器与解码器（crate一并加载）。若持有u2netp则先释放
     +session(model: ModelName) Session  %% u2netp。加载的共享、内存的上限、5分钟后释放
-    +verify_runtime() Result~(), Fault~  %% 随附的SHA-256的核对
+    +verify_runtime() Result~(), Fault~  %% 核对随附的3个模型与运行时的SHA-256（watermark・session开始时也核对）
     +release_if_idle(idle: Duration) bool
     +usage() Usage
   }
@@ -62,9 +62,9 @@ classDiagram
 |B-100|`Embedder::embed_image`、`Watermark::model_info`|sign|第3章 5|
 |B-101|`Embedder::extract_image`（比对为8个方向，回读仅原方向）|sign・case|第3章 5、第6章 4|
 |B-102|`Onnx::session`|work・app-client（启动时的延迟加载）|第3章 5|
-|B-103|`Onnx::verify_runtime`|app-client|第3章 5、DD-11-14|
+|B-103|`Onnx::verify_runtime`|app-client（启动时通过`watermark()`）|第3章 5、DD-11-14|
 - 水印的variant与模型的版本记录在输出的作品数据・案件记录的`app`中（core-sign・core-case从`model_info()`复制）。
-- `Onnx::session(model)`不同时持有水印与自动布局的模型（加载使用的一方，释放另一方。第4章 14.4）。ONNX运行时动态加载（ort的`load-dynamic`）。`verify_runtime`不一致则为`Fault`（异常检测），不输出没有水印的内容（第3章 5）。
+- `Onnx::session(model)`不同时持有水印与自动布局的模型（加载使用的一方，释放另一方。第4章 14.4）。ONNX运行时动态加载（ort的`load-dynamic`）。`verify_runtime`不一致则为`Fault`（异常检测），不输出没有水印的内容（第3章 5）。`watermark()`・`session()`返回的`Arc`只在1次处理（1次批量导出、1次比对、1次配置）期间持有（一直持有会使5分钟的释放与模型的互斥失效。第4章 14.4）。
 
 ## 算法（trait之后）
 |trait|实现|切换|由来|

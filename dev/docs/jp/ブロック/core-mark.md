@@ -37,7 +37,7 @@ classDiagram
   class Onnx {
     +watermark() Arc~TrustMark~  %% 符号器と復号器（crate が一緒に読む）。u2netp を持っていれば先に落とす
     +session(model: ModelName) Session  %% u2netp。読み込みの共有、記憶の上限、5分で解放
-    +verify_runtime() Result~(), Fault~  %% 同梱の SHA-256 の照合
+    +verify_runtime() Result~(), Fault~  %% 同梱のモデル3本とランタイムの SHA-256 の照合（watermark・session の初めにも）
     +release_if_idle(idle: Duration) bool
     +usage() Usage
   }
@@ -62,9 +62,9 @@ classDiagram
 |B-100|`Embedder::embed_image`、`Watermark::model_info`|sign|第3章 5|
 |B-101|`Embedder::extract_image`（照合は8方向、読み戻しは元の向きだけ）|sign・case|第3章 5、第6章 4|
 |B-102|`Onnx::session`|work・app-client（起動の時の遅延の読み込み）|第3章 5|
-|B-103|`Onnx::verify_runtime`|app-client|第3章 5、DD-11-14|
+|B-103|`Onnx::verify_runtime`|app-client（起動の時の `watermark()` を通して）|第3章 5、DD-11-14|
 - 透かしの variant とモデルの版は出力の作品データ・事件記録の `app` に記録する（core-sign・core-case が `model_info()` から写す）。
-- `Onnx::session(model)` は透かしと自動配置のモデルを同時に持たない（使う方を読み、他方を解放する。第4章 14.4）。ONNX ランタイムは動的に読み込む（ort の `load-dynamic`）。`verify_runtime` が合わなければ `Fault`（異常検出）で、透かしのない出力はしない（第3章 5）。
+- `Onnx::session(model)` は透かしと自動配置のモデルを同時に持たない（使う方を読み、他方を解放する。第4章 14.4）。ONNX ランタイムは動的に読み込む（ort の `load-dynamic`）。`verify_runtime` が合わなければ `Fault`（異常検出）で、透かしのない出力はしない（第3章 5）。`watermark()`・`session()` が返す `Arc` は1つの処理（書き出しの一括、照合の1回、配置の1回）の間だけ持つ（持ち続けると5分の解放とモデルの排他が効かない。第4章 14.4）。
 
 ## 算法（trait の後ろ）
 |trait|実装|切り替え|由来|

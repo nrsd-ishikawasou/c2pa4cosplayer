@@ -4,25 +4,23 @@
 
 //! B-102・B-103：ONNX ランタイムの読み込みと共有（第3章 5、第4章 14.4、DD-11-14）。
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use core_common::error::{Category, Event, Fault};
-use sha2::{Digest, Sha256};
 
 use crate::manifest::{self, Manifest};
 use crate::sig;
 use crate::watermark::TrustMark;
 
 /// 同時の推論の上限（第3章 5）。
-pub const MAX_CONCURRENT: usize = 2;
+pub(crate) const MAX_CONCURRENT: usize = 2;
 /// 最後の使用からモデルを落とすまで（第3章 5）。
-pub const IDLE_RELEASE: Duration = Duration::from_secs(5 * 60);
+pub(crate) const IDLE_RELEASE: Duration = Duration::from_secs(5 * 60);
 const REAPER_TICK: Duration = Duration::from_secs(30);
 /// u2netp の intra-op のスレッド数の上限（第3章 5。TrustMark は crate が8に固定）。
-pub const INTRA_THREADS_MAX: usize = 4;
+pub(crate) const INTRA_THREADS_MAX: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelName {
@@ -41,7 +39,7 @@ impl ModelName {
 }
 
 /// 同時の推論の数を抑える札（透かしと自動配置で共有）。
-pub struct Slots {
+pub(crate) struct Slots {
     free: Mutex<usize>,
     cv: Condvar,
     #[cfg(test)]
@@ -75,7 +73,7 @@ impl Slots {
     }
 }
 
-pub struct SlotGuard(Arc<Slots>);
+pub(crate) struct SlotGuard(Arc<Slots>);
 
 impl Drop for SlotGuard {
     fn drop(&mut self) {
@@ -197,26 +195,27 @@ impl Onnx {
         self.0.verified.get_or_init(|| self.verify_once()).clone()
     }
 
+    /// 照らす物は目録の全部のモデル（透かしと自動配置）と今の target のランタイム（DD-11-14。段1設計 決め17）。
     fn verify_once(&self) -> Result<(), Fault> {
         let m = &self.0.manifest;
         let target = manifest::target_triple();
         let runtime = m
             .runtime(target)
             .ok_or_else(|| fault(3, format!("no runtime for {target}")).raise())?;
-        let mut expected: Vec<&manifest::Item> = vec![runtime];
-        for f in ModelName::TrustMark.files() {
-            let item = m
-                .items
-                .iter()
-                .find(|i| i.kind == "model" && i.path == *f)
-                .ok_or_else(|| fault(3, format!("no manifest item for {f}")).raise())?;
-            expected.push(item);
+        // 読む側が要るファイル（透かしの2本、u2netp）は目録に無ければそれも差し替えとして扱う
+        for model in [ModelName::TrustMark, ModelName::U2netp] {
+            for f in model.files() {
+                if !m.items.iter().any(|i| i.kind == "model" && i.path == *f) {
+                    return Err(fault(3, format!("no manifest item for {f}")).raise());
+                }
+            }
         }
+        let expected = std::iter::once(runtime).chain(m.items.iter().filter(|i| i.kind == "model"));
         for item in expected {
             let path = self.0.assets_dir.join(&item.path);
-            let got = sha256_file(&path)
+            let got = core_common::hash::sha256_file(&path)
                 .map_err(|_| fault(3, format!("cannot read {}", path.display())).raise())?;
-            if got != item.sha256.to_ascii_lowercase() {
+            if core_common::hash::hex(&got) != item.sha256 {
                 return Err(fault(3, format!("sha256 mismatch {}", item.path)).raise());
             }
         }
@@ -343,7 +342,7 @@ impl Onnx {
     }
 
     /// 最後の使用から `idle` 以上たっていればモデルを落とす。落としたら真。
-    pub fn release_if_idle(&self, idle: Duration) -> bool {
+    pub(crate) fn release_if_idle(&self, idle: Duration) -> bool {
         let mut st = self.0.state.lock().unwrap();
         let loaded = st.watermark.is_some() || st.u2netp.is_some();
         let since = st.last_used.map(|t| t.elapsed()).unwrap_or(Duration::ZERO);
@@ -355,7 +354,8 @@ impl Onnx {
         }
         false
     }
-    pub fn release_all(&self) {
+    #[cfg(test)]
+    pub(crate) fn release_all(&self) {
         let mut st = self.0.state.lock().unwrap();
         st.watermark = None;
         st.u2netp = None;
@@ -377,16 +377,6 @@ impl Onnx {
             idle: st.last_used.map(|t| t.elapsed()),
         }
     }
-
-    /// 目録の SHA-256 の一覧（名前 → 値）。`ModelInfo` と試験が使う。
-    pub fn expected_hashes(&self) -> BTreeMap<String, String> {
-        self.0
-            .manifest
-            .items
-            .iter()
-            .map(|i| (i.path.clone(), i.sha256.clone()))
-            .collect()
-    }
 }
 
 fn fault(n: u16, detail: String) -> Fault {
@@ -396,19 +386,4 @@ fn fault(n: u16, detail: String) -> Fault {
         detail,
         location: None,
     }
-}
-
-pub fn sha256_file(path: &Path) -> std::io::Result<String> {
-    use std::io::Read;
-    let mut f = std::fs::File::open(path)?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
-    }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
