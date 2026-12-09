@@ -5,20 +5,20 @@
 //! B-032：起動の時の検証（第8章 4）。`state/last-verify.json`（`nrsd.last_verify/1`）の検証済みの行から先端まで。全件は1日1回。
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
-use core_common::error::{Category, Event};
+use core_common::error::Event;
 use time::Duration;
 
-use crate::chain::{Chain, ChainReport, GENESIS_PREV};
+use crate::chain::{all_streams, Chain, ChainReport, GENESIS_PREV};
 use crate::paths::Paths;
 use crate::work_index::{IndexReport, WorkIndex};
 use crate::Rfc3339;
 
 pub const SCHEMA: &str = "nrsd.last_verify/1";
+const NAME: &str = "nrsd.last_verify";
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LastVerify {
+pub(crate) struct LastVerify {
     pub schema: String,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub full_at: Option<Rfc3339>,
@@ -27,38 +27,9 @@ pub struct LastVerify {
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct VerifiedHead {
+pub(crate) struct VerifiedHead {
     pub seq: u64,
     pub sha256: String,
-}
-
-/// 連鎖のファイル（`<stream>.jsonl`）を全部挙げる（`state/`・`migration-backup/`・隔離・衝突のフォルダーを除く）。
-pub fn all_streams(root: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            let name = e.file_name().to_string_lossy().into_owned();
-            if p.is_dir() {
-                if p.parent() == Some(root) && (name == "state" || name == "migration-backup") {
-                    continue;
-                }
-                if name == "quarantine" || name == "conflict" {
-                    continue;
-                }
-                stack.push(p);
-            } else if name.ends_with(".jsonl") {
-                let rel = p.strip_prefix(root).unwrap().with_extension("");
-                out.push(rel.to_string_lossy().replace('\\', "/"));
-            }
-        }
-    }
-    out.sort();
-    out
 }
 
 /// 起動の時の検証の結果：連鎖の検証と、全件の時だけ行う作品の索引の照合（第8章 4）。
@@ -71,10 +42,11 @@ pub struct StartupReport {
 
 pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupReport, Event> {
     let path = paths.state_dir().join("last-verify.json");
-    let mut last: LastVerify = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+    // 読み口（段1設計 17）：無い・読めない（`.bad` に退いた）・新しい版で読めない時は全件から
+    let mut last: LastVerify = match chain.schema().read_record(&path, NAME) {
+        Ok(Some(r)) => serde_json::from_value(r.value).unwrap_or_default(),
+        Ok(None) | Err(_) => LastVerify::default(),
+    };
     let now = core_common::clock::now();
     let full = last
         .full_at
@@ -97,7 +69,7 @@ pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupRepo
             s,
             VerifiedHead {
                 seq,
-                sha256: head.iter().map(|b| format!("{b:02x}")).collect(),
+                sha256: core_common::hash::hex(&head),
             },
         );
     }
@@ -105,14 +77,14 @@ pub fn verify_all_on_startup(paths: &Paths, chain: &Chain) -> Result<StartupRepo
         last.full_at = Some(now);
     }
     last.schema = SCHEMA.to_string();
-    std::fs::create_dir_all(paths.state_dir()).map_err(|_| Event::new(Category::STO, 6))?;
-    crate::atomic::atomic_write(
-        &path,
-        &serde_json::to_vec_pretty(&last).map_err(|_| Event::new(Category::STO, 2))?,
-    )
-    .map_err(|_| Event::new(Category::STO, 6))?;
+    // 書き口：移行の失敗の後（STO-013）や新しい版の上（STO-005）は書かずに続ける（次の起動でもう一度確かめるだけ）
+    let value = serde_json::to_value(&last)
+        .map_err(|_| Event::new(core_common::error::Category::STO, 2))?;
+    if let Err(e) = chain.schema().write_record(&path, SCHEMA, &value) {
+        tracing::warn!(error_number = %e.number_text(), "state/last-verify.json を書かずに続ける");
+    }
     let index = if full {
-        Some(WorkIndex::open(paths.clone()).verify(chain)?)
+        Some(WorkIndex::open(paths.clone(), chain.schema_arc()).verify(chain)?)
     } else {
         None
     };

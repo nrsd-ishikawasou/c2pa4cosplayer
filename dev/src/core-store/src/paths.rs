@@ -14,7 +14,7 @@ pub struct Paths {
 }
 
 /// 第8章 2.1 の表の、アプリのデータの場所の下のフォルダー。
-pub const DATA_DIRS: &[&str] = &[
+pub(crate) const DATA_DIRS: &[&str] = &[
     "identity",
     "identity/past_roots",
     "identity/history",
@@ -31,7 +31,7 @@ pub const DATA_DIRS: &[&str] = &[
     "crashes",
     "migration-backup",
 ];
-pub const CACHE_DIRS: &[&str] = &["thumbs", "kits"];
+pub(crate) const CACHE_DIRS: &[&str] = &["thumbs", "kits"];
 
 impl Paths {
     pub fn new(data_dir: &Path, cache_dir: &Path, log_dir: &Path) -> Paths {
@@ -63,21 +63,5 @@ impl Paths {
             std::fs::create_dir_all(self.cache.join(d))?;
         }
         std::fs::create_dir_all(&self.log)
-    }
-    /// Windows の長いパスの接頭 `\\?\`（第3章 10.1）。他の OS はそのまま。
-    pub fn long(path: &Path) -> PathBuf {
-        #[cfg(windows)]
-        {
-            let s = path.to_string_lossy();
-            if s.starts_with("\\\\?\\") || !path.is_absolute() {
-                return path.to_path_buf();
-            }
-            if let Some(rest) = s.strip_prefix("\\\\") {
-                return PathBuf::from(format!("\\\\?\\UNC\\{rest}"));
-            }
-            return PathBuf::from(format!("\\\\?\\{s}"));
-        }
-        #[cfg(not(windows))]
-        path.to_path_buf()
     }
 }

@@ -61,7 +61,8 @@ classDiagram
   }
   class Clock {
     +open(state_dir, check: RecordCheck, mono: MonotonicSource) Clock  %% App ごとに1つ（Arc）。app-client が開き、身元・連鎖・時刻証明・起動に同じ1つを配る。プロセスの global は持たない
-    +report() InitReport  %% 知らない新しい版の clock.json なら知らせ、app-client が更新を促す（第1章 8.3）
+    +report() InitReport  %% 知らない新しい版の clock.json なら知らせ、app-client が更新を促す（第1章 8.3）。移行の済んでいない古い版も知らせる
+    +migrate_clock_1_to_2(json) Result~Json, Event~  %% 移行の関数（純粋。第9章 4.4 の登録で使う）
     +now_utc() Rfc3339
     +now() Rfc3339  %% 壁＋試験の進み。全 crate の now() はこれを読む（第17稿 2.5）
     +advance_for_test(by)  %% feature test-support の下だけ。24時間の判定や期限の知らせを進める
@@ -86,10 +87,19 @@ classDiagram
     <<trait>>
     +validate(schema_id, json) Result~(), Event~  %% 第1章 8.3。core-store の Schema が実装
     +latest(name) Option~u32~  %% 知っている最新の版。新しい版の記録は書き換えない
+    +writable() bool  %% 偽なら移行の失敗の後の読み取り専用。時計は clock.json と seq を書かない
+  }
+  class Hashing {
+    <<module>>
+    +sha256(bytes) Hash  %% module hash
+    +sha256_file(path) Result~Hash~  %% 流し読み（大きな証拠を記憶に載せない）
+    +hex(bytes) String  %% 小文字の16進
   }
   class Atomic {
     <<module>>
     +replace_file(path, bytes) Result  %% 第1章 10.2 の1〜4。Windows は WRITE_THROUGH も付ける
+    +rename_noreplace(from, to) Result  %% 既にあれば AlreadyExists（core-store の rename_final もこれ）
+    +set_aside(path) Result~Path~  %% 第1章 8.3 の .bad（重なれば .bad.2…）
     +temp_path(path) Path  %% 第1章 10.2 の1の一時の名前（書き手の番号つき）
   }
   class UrlKind {
@@ -216,7 +226,7 @@ classDiagram
 |---|---|---|---|
 |B-001|`Event`・`Fault`・`Category`|全部|第1章 10.3|
 |B-002|`Logging`、`Secret<T>`|全部|第1章 10.4|
-|B-003|`Hash`（SHA-256 の32バイト）、`Rfc3339`（`time::OffsetDateTime`）|hash・case・backup・rights・net ほか|第1章 8.3、10.7|
+|B-003|`Hash`（SHA-256 の32バイト）と `hash::sha256`・`sha256_file`・`hex`（2026-12-09。第11章 7.1。各 crate の自前の16進の関数はそれぞれの監査で寄せる）、`Rfc3339`（`time::OffsetDateTime`）|全部|第1章 8.3、10.7、第11章 7.1|
 |B-004|`WorkId`、`DeviceId`（形と表示。値は core-identity が B-023 で作る）、`Base32`|sign・work・case・mark・rights・store・identity・sync・app-client|第1章 8.2、第2章 2.4|
 |B-005|`NoticeCode`|identity・sign・sync・rights・store・app-client|第2章 2.4|
 |B-006|`Clock`、`ClockStamp`（記録の行の `clock`。書くのは core-store）、`record_round`（core-sign が時刻証明の1回ごとに渡す）、`raise_floor`（app-client が起動の時に）、`clock::now()`（全部）|全部|第1章 10.7、8.3|
@@ -228,8 +238,8 @@ classDiagram
 |B-012|`Progress`、`Cancel`|app-client・backup・case（第1章 10.5 は全ブロックで共通とする。書き出し・自動配置の区切りと取り消しを誰が持つかは core-sign・core-work の監査で確かめる）|第1章 10.5|
 |B-013|`Qr`、`AppUrl`（QR の中身と OS の URL の方式の4種）|backup・sync・app-client|第1章 10.10|
 |B-014|`Pixels8`（画素の面の共通の型。core-hash・core-mark は core-image に依存せずこれを受ける）|hash・mark・image・render・work|第3章 5、6|
-|B-017|`Atomic::replace_file`・`temp_path`（置き換えの手順そのもの）|書き手の全部（core-store の B-021 もこれの上に重ねる）|第1章 10.2 の1〜4|
-|B-018|`RecordCheck`（定義。実装は core-store の `Schema`、`Clock::open` へ渡すのは app-client）|store（実装）、net（使う）|第1章 8.3、全体実装設計書 4.2|
+|B-017|`Atomic::replace_file`・`temp_path`（置き換えの手順そのもの）、`rename_noreplace`（上書きしない置き換え）、`set_aside`（読めない記録を退ける。2026-12-09）|書き手の全部（core-store の B-021 もこれの上に重ねる）|第1章 10.2 の1〜4|
+|B-018|`RecordCheck`（定義。形・最新の版・書いてよいか。実装は core-store の `Schema`、`Clock::open` へ渡すのは app-client）|store（実装）、net（使う）|第1章 8.3、第9章 4.4、全体実装設計書 4.2|
 |B-019|境界の型の写し：`num::U64`、feature `specta` の `Num64`・`Unknown`、`Event`・`Category`・`Arg`・`ClockStamp`・ids の `specta::Type`（`Fault` は境界に出さない。線上は全体実装設計書 5.3 の形で、`detail`・`location` は記録と落ちた時の報告にだけ書く）|app-client・app-tauri（U64）、derive を持つ core の全部|全体実装設計書 5.1・5.5|
 - `Ids::sanitize_filename` は NFC に正規化してから OS で使えない文字を `_` にする（第1章 8.6）。出力の名前の規則（第3章 10.1）は core-sign の `NameSanitizer` が上に重ねる。
 - `CrashReport` の子プロセス（`--crash-handler`）は app-client が起動の最初に立て、`init` に渡す（第1章 10.3）。
@@ -249,7 +259,7 @@ classDiagram
 |---|---|---|---|
 |操作の記録（ログ）|記録の場所の `logs/`（10MB で切り替え、合計50MB。90日の削除は core-store の `Retention::sweep`）|JSON Lines（tracing）|[第1章 10.4](../../../../docs/jp/design/01_基本設計書_全体構成.md#104-操作の記録ログ)|
 |落ちた時の報告|`crashes/<UUID v7>/`：`minidump.dmp`、`extra.json`（`CrashExtra` の4欄）|Breakpad と同じ形|[第1章 10.3](../../../../docs/jp/design/01_基本設計書_全体構成.md#103-エラー)|
-|時計のずれの標本|`state/clock.json`（`nrsd.clock/2`）：`rounds[]`（`requested_at`、`received_at`、`responses[]`（`tsa`、`gen_time`、`accuracy_ms`）、`skew_ms`。直近10回）。読む時と書く前に `RecordCheck` で確かめ、知っている版より新しければ書き換えない。`nrsd.clock/1` は読む時に捨てて学び直す|JSON|[第1章 10.7](../../../../docs/jp/design/01_基本設計書_全体構成.md#107-時刻)、[第8章 2.1](../../../../docs/jp/design/08_基本設計書_リポジトリとデータ管理.md#21-配置)|
+|時計のずれの標本|`state/clock.json`（`nrsd.clock/2`）：`rounds[]`（`requested_at`、`received_at`、`responses[]`（`tsa`、`gen_time`、`accuracy_ms`）、`skew_ms`。直近10回）。読む時と書く前に `RecordCheck` で確かめ、知っている版より新しければ書き換えない。`nrsd.clock/1` からは `migrate_clock_1_to_2` で移す（版1の標本は受け取りの時刻が無く区間を作れないので回には移さない。2026-12-09）。形の合わない版2は `set_aside` で `.bad` に移して空から（第1章 8.3）|JSON|[第1章 10.7](../../../../docs/jp/design/01_基本設計書_全体構成.md#107-時刻)、[第8章 2.1](../../../../docs/jp/design/08_基本設計書_リポジトリとデータ管理.md#21-配置)|
 |単調な番号|`state/seq`|10進の数字1つ（JSON でない。第8章 2.1 の `state/` の行）。番号を出すたびに B-017 で置き換え、残せなければ番号を出さない|[第1章 8.3](../../../../docs/jp/design/01_基本設計書_全体構成.md#83-形式と版)、[10.7](../../../../docs/jp/design/01_基本設計書_全体構成.md#107-時刻)|
 |エラーの台帳（型の生成元）|`dev/errors.yaml`（P-13）。`Category` と番号はビルド時にここから生成|YAML|第1章 10.3（上の行と同じ節）|
 - 記録の中の値の形：識別番号は13文字の表示、告知コードは28文字、端末の番号は8文字、時刻は RFC 3339 UTC（推定の時刻は `estimated: true` の印）。

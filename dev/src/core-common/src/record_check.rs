@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! B-018：記録の検証の受け口（依存の逆転。段1設計 20）。
-//! 本ブロックが定め、core-store が `Schema` で実装し、app-client が `Clock::init` に渡す。
+//! 本ブロックが定め、core-store が `Schema` で実装し、app-client が `Clock::open` に渡す。
 //! core-store より下で書く記録（本ブロックの `state/clock.json`、core-net の `state/fetch-state.json`）を
 //! 第1章 8.3 のとおり読み書きのたびに確かめるため（全体実装設計書 4.2）。
 
@@ -16,6 +16,9 @@ pub trait RecordCheck: Send + Sync {
     fn validate(&self, schema_id: &str, json: &Value) -> Result<(), Event>;
     /// 名（`nrsd.clock` の形）について知っている最新の版。知らなければ None。
     fn latest(&self, name: &str) -> Option<u32>;
+    /// 書いてよいか。偽は記録の形式の移行の失敗の後の読み取り専用（第9章 4.4。段1設計 33）。
+    /// 既定の実装は置かない（実装する側が必ず決める）。
+    fn writable(&self) -> bool;
 }
 
 /// 試験用：`schema` の欄の名と版だけを見る（形の中身は core-store の試験と L1 が見る）。
@@ -24,6 +27,8 @@ pub trait RecordCheck: Send + Sync {
 pub struct TestCheck {
     /// 知っている名と最新の版。
     pub known: Vec<(String, u32)>,
+    /// 偽で移行の失敗の後の読み取り専用を試す。
+    pub writable: bool,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -31,6 +36,7 @@ impl Default for TestCheck {
     fn default() -> Self {
         TestCheck {
             known: vec![("nrsd.clock".to_string(), crate::clock::CLOCK_FILE_VERSION)],
+            writable: true,
         }
     }
 }
@@ -51,5 +57,8 @@ impl RecordCheck for TestCheck {
     }
     fn latest(&self, name: &str) -> Option<u32> {
         self.known.iter().find(|(n, _)| n == name).map(|(_, v)| *v)
+    }
+    fn writable(&self) -> bool {
+        self.writable
     }
 }

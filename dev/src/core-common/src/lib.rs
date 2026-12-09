@@ -10,6 +10,7 @@ pub mod atomic;
 pub mod clock;
 pub mod crash;
 pub mod error;
+pub mod hash;
 pub mod ids;
 pub mod logging;
 pub mod num;

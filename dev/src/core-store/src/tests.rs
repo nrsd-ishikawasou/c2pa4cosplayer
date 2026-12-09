@@ -28,6 +28,11 @@ fn tempdir() -> PathBuf {
     d
 }
 
+/// 保存したバイト列の SHA-256 の16進（core-common の B-003）。
+fn sha_hex(b: &[u8]) -> String {
+    core_common::hash::hex(&core_common::hash::sha256(b))
+}
+
 fn paths_in(root: &Path) -> Paths {
     let p = Paths::new(&root.join("data"), &root.join("cache"), &root.join("logs"));
     p.ensure_layout().unwrap();
@@ -214,10 +219,7 @@ pub mod chain {
         assert_eq!(read.rows.len(), 3);
         assert_eq!(read.broken_after, None);
         assert_eq!(read.rows[0].prev, GENESIS_PREV);
-        assert_eq!(
-            read.rows[1].prev,
-            crate::jws::sha256_hex(&read.rows[0].stored_bytes())
-        );
+        assert_eq!(read.rows[1].prev, sha_hex(&read.rows[0].stored_bytes()));
         c.check_head(STREAM).unwrap();
         let rep = c.verify(STREAM).unwrap();
         assert_eq!(rep.rows_checked, 3);
@@ -409,7 +411,7 @@ pub mod chain {
         let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
         c.append(STREAM, body(1)).unwrap();
         let r2 = c.append(STREAM, body(2)).unwrap();
-        let sha2 = crate::jws::sha256_hex(&r2.stored_bytes());
+        let sha2 = sha_hex(&r2.stored_bytes());
         assert_eq!(c.verify_from(STREAM, 2, &sha2).unwrap().rows_checked, 0);
         c.append(STREAM, body(3)).unwrap();
         let rep = c.verify_from(STREAM, 2, &sha2).unwrap();
@@ -462,11 +464,82 @@ pub mod chain {
                 Ok(v)
             }),
         );
+        // 移した本文は最新の形で確かめる（段1設計 26）
+        schema.register_extra(
+            "nrsd.test/2",
+            &json!({"type":"object","required":["schema","m"]}),
+        );
         let read = c.read(STREAM).unwrap();
         assert_eq!(read.rows[0].body["schema"], json!("nrsd.test/2"));
         assert_eq!(read.rows[0].body["m"], json!(true));
         assert_eq!(lines(&root), before);
         assert!(c.verify(STREAM).unwrap().quarantined.is_empty());
+    }
+
+    /// 本文の形が合わない行（署名は通る）：読む時は外して印（ファイルは動かさない）、起動の時の検証で隔離（段1設計 26）。
+    #[test]
+    fn invalid_body_is_dropped_on_read_and_quarantined_on_verify() {
+        let root = tempdir();
+        let schema = test_schema();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), schema.clone());
+        c.append(STREAM, body(1)).unwrap();
+        c.append(STREAM, body(2)).unwrap();
+        // 形を厳しくする：n は 1 だけ（2行目が合わなくなる）
+        schema.register_extra(
+            TEST_SCHEMA,
+            &json!({"type":"object","required":["schema","n"],"properties":{"n":{"const":1}}}),
+        );
+        let read = c.read(STREAM).unwrap();
+        assert_eq!(read.rows.len(), 1);
+        assert_eq!(read.broken_after, Some(2));
+        assert_eq!(lines(&root).len(), 2);
+        let rep = c.verify(STREAM).unwrap();
+        assert_eq!(rep.quarantined, vec![(STREAM.to_string(), 2)]);
+        assert_eq!(lines(&root).len(), 1);
+    }
+
+    /// 新しい版の本文の行：確かめずに残して印、その stream には足さない（STO-005）。古い版の本文の追記は STO-002（段1設計 17・26）。
+    #[test]
+    fn newer_body_rows_and_old_version_append() {
+        let root = tempdir();
+        let newer_schema = test_schema();
+        newer_schema.register_extra("nrsd.test/9", &json!({"type":"object"}));
+        let writer = chain_for(&root, Arc::new(TestSigner::new(1)), newer_schema);
+        writer
+            .append(STREAM, json!({"schema":"nrsd.test/9","n":1}))
+            .unwrap();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let read = c.read(STREAM).unwrap();
+        assert!(read.newer);
+        assert_eq!(read.rows.len(), 1);
+        assert_eq!(read.broken_after, None);
+        assert!(err_is(&c.append(STREAM, body(2)).unwrap_err(), 5));
+        let s2 = test_schema();
+        s2.register_extra("nrsd.test/2", &json!({"type":"object"}));
+        let c2 = chain_for(&root, Arc::new(TestSigner::new(1)), s2);
+        assert!(err_is(
+            &c2.append("cases/C2/status/A", body(1)).unwrap_err(),
+            2
+        ));
+    }
+
+    /// その端末の最後の行（段1設計 21・32）：単調な番号が最大の行。別の端末の stream は見ない。
+    #[test]
+    fn own_tip_takes_max_mono_of_the_device() {
+        let root = tempdir();
+        let s1 = Arc::new(TestSigner::new(1));
+        let c = chain_for(&root, s1.clone(), test_schema());
+        c.append("cases/C1/status/A", body(1)).unwrap();
+        c.append("cases/C2/status/A", body(2)).unwrap();
+        let last = c.append("cases/C1/status/A", body(3)).unwrap();
+        let other = chain_for(&root, Arc::new(TestSigner::new(2)), test_schema());
+        for i in 0..5 {
+            other.append("cases/C3/status/B", body(i)).unwrap();
+        }
+        let tip = c.own_tip(&s1.device_id()).unwrap().unwrap();
+        assert_eq!(tip.mono, last.clock.mono);
+        assert_eq!(tip.wall, last.clock.wall);
+        assert_eq!(c.own_tip(&DeviceId::from_pubkey(&[9; 32])).unwrap(), None);
     }
 }
 
@@ -563,19 +636,19 @@ pub mod schema {
                 Ok(v)
             }),
         );
-        let rep = s.migrate_all(&paths).unwrap();
+        let rep = s.migrate_all(&paths, "1.0.0").unwrap();
         assert_eq!(rep.files, 1);
         assert_eq!(rep.migrated, vec![("nrsd.settings".to_string(), 1, 2)]);
         let after: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(after["schema"], json!("nrsd.settings/2"));
+        // 前に動いた版の記録が無いので写しは `unknown/`。済みの印と、移行を終えた版（段1設計 19）
+        let dir = Schema::migration_backup(&paths).join("unknown");
+        assert_eq!(rep.backup_dir.as_deref(), Some(dir.as_path()));
+        assert_eq!(std::fs::read(dir.join("settings.json")).unwrap(), original);
+        assert!(dir.join("done").is_file());
         assert_eq!(
-            std::fs::read(
-                Schema::migration_backup(&paths)
-                    .join("1")
-                    .join("settings.json")
-            )
-            .unwrap(),
-            original
+            std::fs::read_to_string(paths.state_dir().join("last-version")).unwrap(),
+            "1.0.0"
         );
         assert_eq!(
             std::fs::read_to_string(&chain_file).unwrap(),
@@ -590,7 +663,7 @@ pub mod schema {
         let paths = paths_in(&root);
         let file = paths.data_dir().join("settings.json");
         std::fs::write(&file, b"{\"schema\":\"nrsd.settings/9\",\"entries\":{}}").unwrap();
-        let rep = Schema::new().migrate_all(&paths).unwrap();
+        let rep = Schema::new().migrate_all(&paths, "1.0.0").unwrap();
         assert_eq!(rep.newer, vec![file.clone()]);
         assert_eq!(
             std::fs::read(&file).unwrap(),
@@ -598,7 +671,7 @@ pub mod schema {
         );
     }
 
-    /// 移行の前の空きの確かめ（STO-006）。
+    /// 移行の前の空きの確かめ（STO-006）。移す物がある時だけ測り、足りなければ何も写さずに読み取り専用。
     #[test]
     fn migration_needs_twice_the_space() {
         let root = tempdir();
@@ -608,10 +681,28 @@ pub mod schema {
             serde_json::to_vec(&settings_v1()).unwrap(),
         )
         .unwrap();
+        let s = Schema::new();
+        s.register_extra("nrsd.settings/2", &json!({"type":"object"}));
+        s.register_migration(
+            "nrsd.settings",
+            1,
+            2,
+            Box::new(|mut v| {
+                v["schema"] = json!("nrsd.settings/2");
+                Ok(v)
+            }),
+        );
         assert!(err_is(
-            &Schema::new().migrate_all_with(&paths, 10).unwrap_err(),
+            &s.migrate_all_with(&paths, "1.0.0", 10).unwrap_err(),
             6
         ));
+        assert!(!s.writable());
+        assert_eq!(
+            std::fs::read_dir(Schema::migration_backup(&paths))
+                .unwrap()
+                .count(),
+            0
+        );
     }
 
     /// ③の検証に通らなければ写しに戻す（STO-013）。
@@ -629,8 +720,320 @@ pub mod schema {
             2,
             Box::new(|v| Ok(json!({"schema":"nrsd.settings/2","broken":v}))),
         );
-        assert!(err_is(&s.migrate_all(&paths).unwrap_err(), 13));
+        assert!(err_is(&s.migrate_all(&paths, "1.0.0").unwrap_err(), 13));
         assert_eq!(std::fs::read(&file).unwrap(), original);
+        // その回の写しは戻した後に消え、以後は読み取り専用（第9章 4.4）
+        assert!(!Schema::migration_backup(&paths).join("unknown").exists());
+        assert!(!s.writable());
+    }
+
+    /// 失敗した移行の戻しは、その回に写した物だけを戻す（成功した前回の写しは第9章 4.4 の④で30日残るが、
+    /// 戻しの対象ではない）。2026-12-09 の段1設計の敵対的監査 S7 の再現。
+    #[test]
+    fn rollback_restores_only_this_run() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let settings = paths.data_dir().join("settings.json");
+        std::fs::write(&settings, serde_json::to_vec(&settings_v1()).unwrap()).unwrap();
+        let s = Schema::new();
+        s.register_extra(
+            "nrsd.settings/2",
+            &json!({"type":"object","required":["schema","entries"]}),
+        );
+        s.register_migration(
+            "nrsd.settings",
+            1,
+            2,
+            Box::new(|mut v| {
+                v["schema"] = json!("nrsd.settings/2");
+                Ok(v)
+            }),
+        );
+        s.migrate_all(&paths, "1.0.0").unwrap();
+        let migrated = std::fs::read(&settings).unwrap();
+        // 次の更新：別の記録の移行が③で落ちる
+        let index = paths.data_dir().join("works/index.json");
+        std::fs::create_dir_all(index.parent().unwrap()).unwrap();
+        std::fs::write(
+            &index,
+            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{}}"#,
+        )
+        .unwrap();
+        s.register_migration(
+            "nrsd.work_index",
+            1,
+            2,
+            Box::new(|v| Ok(json!({"schema":"nrsd.work_index/2","broken":v}))),
+        );
+        assert!(err_is(&s.migrate_all(&paths, "1.1.0").unwrap_err(), 13));
+        assert_eq!(std::fs::read(&settings).unwrap(), migrated);
+    }
+
+    /// 設定の版1→2の試験の移行（`v2` の欄を足す）と、版2の形。
+    fn settings_1_to_2(s: &Schema) {
+        s.register_extra(
+            "nrsd.settings/2",
+            &json!({"type":"object","required":["schema","entries","v2"]}),
+        );
+        s.register_migration(
+            "nrsd.settings",
+            1,
+            2,
+            Box::new(|mut v| {
+                v["schema"] = json!("nrsd.settings/2");
+                v["v2"] = json!(true);
+                Ok(v)
+            }),
+        );
+    }
+
+    /// 読み口（段1設計 17・25）：無い、正しい、新しい版、読めない物の退け、名の違い、古い版を記憶の上で上げる。
+    #[test]
+    fn read_record_cases() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let p = paths.data_dir().join("settings.json");
+        let s = Schema::new();
+        assert_eq!(s.read_record(&p, "nrsd.settings").unwrap(), None);
+        std::fs::write(&p, serde_json::to_vec(&settings_v1()).unwrap()).unwrap();
+        let r = s.read_record(&p, "nrsd.settings").unwrap().unwrap();
+        assert_eq!((r.from, r.newer), (1, false));
+        // 新しい版：確かめずに印
+        std::fs::write(&p, br#"{"schema":"nrsd.settings/9","x":1}"#).unwrap();
+        let r = s.read_record(&p, "nrsd.settings").unwrap().unwrap();
+        assert_eq!((r.from, r.newer), (9, true));
+        // JSON でない：`.bad` に退けて STO-002
+        std::fs::write(&p, b"{broken").unwrap();
+        assert!(err_is(&s.read_record(&p, "nrsd.settings").unwrap_err(), 2));
+        assert_eq!(
+            std::fs::read(paths.data_dir().join("settings.json.bad")).unwrap(),
+            b"{broken"
+        );
+        assert!(!p.exists());
+        // 名が違う：退ける
+        std::fs::write(
+            &p,
+            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{}}"#,
+        )
+        .unwrap();
+        assert!(err_is(&s.read_record(&p, "nrsd.settings").unwrap_err(), 2));
+        assert!(paths.data_dir().join("settings.json.bad.2").exists());
+        // 古い版：記憶の上だけ上げる（ファイルはそのまま）
+        settings_1_to_2(&s);
+        let v1 = serde_json::to_vec(&settings_v1()).unwrap();
+        std::fs::write(&p, &v1).unwrap();
+        let r = s.read_record(&p, "nrsd.settings").unwrap().unwrap();
+        assert_eq!((r.from, r.newer), (1, false));
+        assert_eq!(r.value["schema"], json!("nrsd.settings/2"));
+        assert_eq!(std::fs::read(&p).unwrap(), v1);
+    }
+
+    /// 書き口（段1設計 17・25）：最新の版だけ、`schema` の食い違い、形、新しい版の上、読めない物は退けてから。
+    #[test]
+    fn write_record_cases() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let p = paths.data_dir().join("settings.json");
+        let s = Schema::new();
+        let v1 = settings_v1();
+        assert!(err_is(
+            &s.write_record(&p, "nrsd.settings/1", &json!({"schema":"nrsd.settings/1"}))
+                .unwrap_err(),
+            2
+        ));
+        assert!(err_is(
+            &s.write_record(&p, "nrsd.work_index/1", &v1).unwrap_err(),
+            2
+        ));
+        // 新しい版の上には書かない
+        let newer = br#"{"schema":"nrsd.settings/9","entries":{}}"#;
+        std::fs::write(&p, newer).unwrap();
+        assert!(err_is(
+            &s.write_record(&p, "nrsd.settings/1", &v1).unwrap_err(),
+            5
+        ));
+        assert_eq!(std::fs::read(&p).unwrap(), newer);
+        // 読めない物は退けてから書く
+        std::fs::write(&p, b"{broken").unwrap();
+        s.write_record(&p, "nrsd.settings/1", &v1).unwrap();
+        assert_eq!(
+            std::fs::read(paths.data_dir().join("settings.json.bad")).unwrap(),
+            b"{broken"
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&std::fs::read(&p).unwrap()).unwrap(),
+            v1
+        );
+        // 古い版は書かない（版2を登録した後の版1）
+        settings_1_to_2(&s);
+        assert!(err_is(
+            &s.write_record(&p, "nrsd.settings/1", &v1).unwrap_err(),
+            2
+        ));
+    }
+
+    /// 登録の漏れ（段1設計 28）：埋め込んだ時計の版1→2は、core-common の関数を登録するまで漏れ。
+    #[test]
+    fn missing_migrations_until_clock_is_registered() {
+        let s = Schema::new();
+        assert!(s
+            .missing_migrations()
+            .contains(&("nrsd.clock".to_string(), 1)));
+        s.register_migration(
+            "nrsd.clock",
+            1,
+            2,
+            Box::new(core_common::clock::migrate_clock_1_to_2),
+        );
+        assert_eq!(s.missing_migrations(), Vec::<(String, u32)>::new());
+    }
+
+    /// `state/` も移す（段1設計 18）：版1の時計を core-common の関数で版2へ。結果は埋め込んだ版2の形に通る。
+    #[test]
+    fn migrate_all_moves_state_clock_v1() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        std::fs::create_dir_all(paths.state_dir()).unwrap();
+        let clock = paths.state_dir().join("clock.json");
+        let v1 = br#"{"schema":"nrsd.clock/1","samples":[{"requested_at":"2026-01-01T00:00:00Z","gen_time":"2026-01-01T00:00:05Z","tsa":"a"}]}"#;
+        std::fs::write(&clock, v1).unwrap();
+        let s = Schema::new();
+        s.register_migration(
+            "nrsd.clock",
+            1,
+            2,
+            Box::new(core_common::clock::migrate_clock_1_to_2),
+        );
+        let rep = s.migrate_all(&paths, "1.0.0").unwrap();
+        assert_eq!(rep.migrated, vec![("nrsd.clock".to_string(), 1, 2)]);
+        let after: Value = serde_json::from_slice(&std::fs::read(&clock).unwrap()).unwrap();
+        assert_eq!(after, json!({"schema":"nrsd.clock/2","rounds":[]}));
+        assert_eq!(
+            std::fs::read(rep.backup_dir.unwrap().join("state/clock.json")).unwrap(),
+            v1
+        );
+    }
+
+    /// 登録の漏れは何も写さずに止め、以後は読み取り専用（段1設計 18・19）。書き口も連鎖の追記も断る。
+    #[test]
+    fn missing_registration_stops_and_turns_read_only() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        std::fs::create_dir_all(paths.state_dir()).unwrap();
+        let clock = paths.state_dir().join("clock.json");
+        std::fs::write(&clock, br#"{"schema":"nrsd.clock/1","samples":[]}"#).unwrap();
+        let s = test_schema();
+        assert!(err_is(&s.migrate_all(&paths, "1.0.0").unwrap_err(), 13));
+        assert_eq!(
+            std::fs::read(&clock).unwrap(),
+            br#"{"schema":"nrsd.clock/1","samples":[]}"#
+        );
+        assert_eq!(
+            std::fs::read_dir(Schema::migration_backup(&paths))
+                .unwrap()
+                .count(),
+            0
+        );
+        assert!(!s.writable());
+        assert!(err_is(
+            &s.write_record(
+                &paths.data_dir().join("settings.json"),
+                "nrsd.settings/1",
+                &settings_v1()
+            )
+            .unwrap_err(),
+            13
+        ));
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), s.clone());
+        assert!(err_is(
+            &c.append("cases/C1/status/A", body(1)).unwrap_err(),
+            13
+        ));
+        // 読めない物も、読み取り専用の間は退けない
+        std::fs::write(paths.data_dir().join("settings.json"), b"{broken").unwrap();
+        assert!(s
+            .read_record(&paths.data_dir().join("settings.json"), "nrsd.settings")
+            .is_err());
+        assert!(paths.data_dir().join("settings.json").exists());
+    }
+
+    /// 途中で落ちた移行（済みの印の無い写し）は、次の移行の初めに元へ戻してから移し直す（段1設計 19）。
+    #[test]
+    fn interrupted_run_is_restored_then_redone() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let p = paths.data_dir().join("settings.json");
+        let v1 = serde_json::to_vec(&settings_v1()).unwrap();
+        // 写しを取って半分移した所で止まった形
+        let crashed = Schema::migration_backup(&paths).join("0.9.0");
+        std::fs::create_dir_all(&crashed).unwrap();
+        std::fs::write(crashed.join("settings.json"), &v1).unwrap();
+        std::fs::write(&p, br#"{"schema":"nrsd.settings/2","half":true}"#).unwrap();
+        std::fs::create_dir_all(paths.state_dir()).unwrap();
+        std::fs::write(paths.state_dir().join("last-version"), "0.9.0").unwrap();
+        let s = Schema::new();
+        settings_1_to_2(&s);
+        let rep = s.migrate_all(&paths, "1.0.0").unwrap();
+        assert_eq!(rep.restored, 1);
+        let after: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        assert_eq!(after["v2"], json!(true));
+        assert!(after.get("half").is_none());
+        // 新しい写しは前の版の名前で、済みの印つき
+        let dir = rep.backup_dir.unwrap();
+        assert_eq!(dir, Schema::migration_backup(&paths).join("0.9.0"));
+        assert!(dir.join("done").is_file());
+        assert_eq!(std::fs::read(dir.join("settings.json")).unwrap(), v1);
+    }
+
+    /// 古い版の形に合わない記録は移さずに退けて続ける（段1設計 30）。
+    #[test]
+    fn broken_old_record_is_set_aside() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let p = paths.data_dir().join("settings.json");
+        std::fs::write(&p, br#"{"schema":"nrsd.settings/1"}"#).unwrap();
+        let s = Schema::new();
+        settings_1_to_2(&s);
+        let rep = s.migrate_all(&paths, "1.0.0").unwrap();
+        assert_eq!(
+            rep.set_aside,
+            vec![paths.data_dir().join("settings.json.bad")]
+        );
+        assert!(!p.exists());
+        assert!(s.writable());
+    }
+
+    /// 写しの名前は前に動いた版。同じ名前の済んだ写しがあれば `-2`（段1設計 19）。中に署名のある JSON は触らない（決め27）。
+    #[test]
+    fn backup_label_and_signed_json() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        std::fs::create_dir_all(paths.state_dir()).unwrap();
+        std::fs::write(paths.state_dir().join("last-version"), "1.0.0\n").unwrap();
+        let done = Schema::migration_backup(&paths).join("1.0.0");
+        std::fs::create_dir_all(&done).unwrap();
+        std::fs::write(done.join("done"), b"").unwrap();
+        std::fs::write(
+            paths.data_dir().join("settings.json"),
+            serde_json::to_vec(&settings_v1()).unwrap(),
+        )
+        .unwrap();
+        let signed = paths.data_dir().join("signed.json");
+        let signed_bytes = br#"{"schema":"nrsd.settings/1","entries":{},"signatures":[]}"#;
+        std::fs::write(&signed, signed_bytes).unwrap();
+        let s = Schema::new();
+        settings_1_to_2(&s);
+        let rep = s.migrate_all(&paths, "1.1.0").unwrap();
+        assert_eq!(
+            rep.backup_dir.unwrap(),
+            Schema::migration_backup(&paths).join("1.0.0-2")
+        );
+        assert_eq!(rep.files, 1);
+        assert_eq!(std::fs::read(&signed).unwrap(), signed_bytes);
+        assert_eq!(
+            std::fs::read_to_string(paths.state_dir().join("last-version")).unwrap(),
+            "1.1.0"
+        );
     }
 }
 
@@ -654,7 +1057,11 @@ pub mod settings {
     fn set_persists_and_validates_against_schema() {
         let root = tempdir();
         let paths = paths_in(&root);
-        let s = Settings::open(paths.clone(), DeviceId::from_pubkey(&[1; 32]));
+        let s = Settings::open(
+            paths.clone(),
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
         assert_eq!(s.get("export.default_preset"), Some(json!("x")));
         s.set("export.default_preset", json!("instagram")).unwrap();
         let v: Value = serde_json::from_str(
@@ -662,25 +1069,67 @@ pub mod settings {
         )
         .unwrap();
         Schema::new().validate(crate::settings::SCHEMA, &v).unwrap();
-        let again = Settings::open(paths, DeviceId::from_pubkey(&[1; 32]));
+        let again = Settings::open(
+            paths,
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
         assert_eq!(again.get("export.default_preset"), Some(json!("instagram")));
     }
 
-    /// 読めなければ既定で続ける（STO-010）。
+    /// 自分より新しい版の記録は書き換えずに読むだけ（第1章 8.3）。2026-12-09 の段1設計の敵対的監査 S8 の再現。
+    /// 書き口が STO-005 で断り、記憶の値も変えない（段2設計）。
+    #[test]
+    fn newer_settings_file_is_not_overwritten() {
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let newer = r#"{"schema":"nrsd.settings/2","entries":{},"added_in_2":true}"#;
+        std::fs::write(paths.data_dir().join("settings.json"), newer).unwrap();
+        let s = Settings::open(
+            paths.clone(),
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
+        assert!(err_is(
+            &s.set("export.default_preset", json!("instagram"))
+                .unwrap_err(),
+            5
+        ));
+        assert_eq!(s.get("export.default_preset"), Some(json!("x")));
+        assert_eq!(
+            std::fs::read_to_string(paths.data_dir().join("settings.json")).unwrap(),
+            newer
+        );
+    }
+
+    /// 読めなければ `settings.json.bad` に退けて既定で続ける（STO-010。第1章 8.3）。
     #[test]
     fn unreadable_file_falls_back_to_defaults() {
         let root = tempdir();
         let paths = paths_in(&root);
         std::fs::write(paths.data_dir().join("settings.json"), b"{not json").unwrap();
-        let s = Settings::open(paths, DeviceId::from_pubkey(&[1; 32]));
+        let s = Settings::open(
+            paths.clone(),
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
         assert_eq!(s.get("edit.undo_steps"), Some(json!(200)));
         assert!(s.all().is_empty());
+        assert_eq!(
+            std::fs::read(paths.data_dir().join("settings.json.bad")).unwrap(),
+            b"{not json"
+        );
+        assert!(!paths.data_dir().join("settings.json").exists());
     }
 
     #[test]
     fn merge_remote_takes_newer_non_device_entries() {
         let root = tempdir();
-        let s = Settings::open(paths_in(&root), DeviceId::from_pubkey(&[1; 32]));
+        let s = Settings::open(
+            paths_in(&root),
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
         s.set("export.default_preset", json!("x")).unwrap();
         s.set("device.display.theme", json!("dark")).unwrap();
         let remote_dev = DeviceId::from_pubkey(&[2; 32]);
@@ -898,8 +1347,10 @@ pub mod misc {
         }
         assert!(paths.cache_dir().join("thumbs").is_dir() && paths.log_dir().is_dir());
         assert!(crate::space::free_space(&paths.data_dir().join("not/yet/there")).unwrap() > 0);
-        #[cfg(not(windows))]
-        assert_eq!(Paths::long(Path::new("/a/b")), PathBuf::from("/a/b"));
+        // 第8章 6.1 の空き1GB（1024³）を下回った時だけ知らせる（段1設計 23）
+        let gib = crate::space::LOW_SPACE;
+        assert_eq!(crate::space::low_with(gib - 1), Some(gib - 1));
+        assert_eq!(crate::space::low_with(gib), None);
     }
 }
 
@@ -930,9 +1381,15 @@ pub mod retention {
         std::fs::create_dir_all(&thumbs).unwrap();
         old_file(&thumbs.join("old.jpg"), 2);
         std::fs::write(thumbs.join("new.jpg"), b"xx").unwrap();
-        let mb = paths.data_dir().join("migration-backup/1");
+        // 移行の写し：済みの印から31日の物は消し、印の無い物（途中で止まった移行）は日数によらず残す（段1設計 19）
+        let mb = paths.data_dir().join("migration-backup/1.0.0");
         std::fs::create_dir_all(&mb).unwrap();
-        let f = std::fs::File::open(&mb).unwrap();
+        std::fs::write(mb.join("done"), b"").unwrap();
+        old_file(&mb.join("done"), 31);
+        let interrupted = paths.data_dir().join("migration-backup/1.1.0");
+        std::fs::create_dir_all(&interrupted).unwrap();
+        std::fs::write(interrupted.join("settings.json"), b"{}").unwrap();
+        let f = std::fs::File::open(&interrupted).unwrap();
         f.set_modified(SystemTime::now() - Duration::from_secs(31 * 86400))
             .unwrap();
         std::fs::write(paths.data_dir().join("~$settings.json.tmp"), b"").unwrap();
@@ -952,6 +1409,7 @@ pub mod retention {
         assert_eq!(count(Reason::ThumbCache), 1);
         assert!(thumbs.join("new.jpg").exists());
         assert_eq!(count(Reason::MigrationBackup), 1);
+        assert!(!mb.exists() && interrupted.join("settings.json").exists());
         assert_eq!(count(Reason::TempFile), 1);
         assert!(paths
             .data_dir()
@@ -986,7 +1444,7 @@ pub mod work_index {
     fn add_lookup_and_rebuild_agree() {
         let root = tempdir();
         let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
-        let idx = WorkIndex::open(c.paths().clone());
+        let idx = WorkIndex::open(c.paths().clone(), c.schema_arc());
         let ids: Vec<WorkId> = (0..3).map(|_| WorkId::random()).collect();
         let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
         for (i, id) in ids.iter().enumerate() {
@@ -1025,7 +1483,7 @@ pub mod work_index {
     fn index_verify_agrees_when_consistent() {
         let root = tempdir();
         let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
-        let idx = WorkIndex::open(c.paths().clone());
+        let idx = WorkIndex::open(c.paths().clone(), c.schema_arc());
         let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
         let a = WorkId::random();
         c.append("works/2026/B1", work_body(&a, &h(1), &h(11), &h(99)))
@@ -1054,7 +1512,7 @@ pub mod work_index {
     fn index_mismatch_triggers_rebuild() {
         let root = tempdir();
         let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
-        let idx = WorkIndex::open(c.paths().clone());
+        let idx = WorkIndex::open(c.paths().clone(), c.schema_arc());
         let h = |n: u8| -> String { [n; 32].iter().map(|b| format!("{b:02x}")).collect() };
         let a = WorkId::random();
         let b = WorkId::random();

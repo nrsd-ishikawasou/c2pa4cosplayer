@@ -99,10 +99,10 @@ entries:
   - number: STO-002
     kind: normal
     category: STO
-    condition: 記録の形が JSON Schema に合わない、または JWS の見出しの形が違う
-    detection: 読み書きのたびに schema で検証し、JWS の alg と x5c を見る
-    handling: 書く時は書かない。読む時はその記録を使わず知らせる
-    effect: 原本は変えない
+    condition: 記録の形が JSON Schema に合わない（JSON として読めない、古い版の形に合わない、名が違うを含む）、または JWS の見出しの形が違う
+    detection: 読み書きのたびに schema で検証し（core-store の記録の読み口・書き口、連鎖の行）、JWS の alg と x5c を見る
+    handling: 書く時は書かない。読む時はその記録を同じフォルダーの <名前>.bad に退けて無いものとして続け、知らせる（第1章 8.3。読み取り専用の間は退けない）。連鎖の行は外して「切れた」印、起動の時の検証で隔離する
+    effect: 元の中身は .bad か隔離のフォルダーに残す
     message_key: err.STO-002
     test: core_store::tests::chain::append_rejects_body_off_schema
   - number: STO-003
@@ -127,8 +127,8 @@ entries:
     kind: normal
     category: STO
     condition: 自分より新しい版の schema の記録がある
-    detection: 移行の時に schema の版を知っている最新の版と比べる
-    handling: 書き換えずに読むだけにし、更新を促す（第1章 8.3）
+    detection: 移行の時、記録の読み口・書き口と連鎖の追記の時に、schema の版を知っている最新の版と比べる
+    handling: 書き換えずに読むだけにし（その上には書かず、その連鎖には足さない）、更新を促す（第1章 8.3）
     effect: なし
     message_key: err.STO-005
     test: core_store::tests::schema::newer_version_is_reported_not_rewritten
@@ -172,16 +172,16 @@ entries:
     kind: normal
     category: STO
     condition: settings.json が読めない
-    detection: 起動の時に settings.json を解く
+    detection: 起動の時に記録の読み口で settings.json を読む
     handling: 既定で続け、記録に残す
-    effect: 次の保存で書き直す
+    effect: 元の中身は settings.json.bad に残り、次の保存で新しく書く
     message_key: err.STO-010
     test: core_store::tests::settings::unreadable_file_falls_back_to_defaults
   - number: STO-011
     kind: normal
     category: STO
     condition: 一時のファイルを正式の名前にする先に既にファイルがある
-    detection: rename_final の前に exists を見る
+    detection: OS の上書きしない置き換え（Linux は renameat2 の RENAME_NOREPLACE、macOS は renamex_np の RENAME_EXCL、どちらも使えなければ hard link、Windows は置き換えの指定の無い MoveFileExW）が既にあると返す
     handling: 上書きしない。名前に番号を足す規則は core-sign（第3章 10.1）
     effect: 一時のファイルは残る（呼ぶ側が名前を変えて再試行）
     message_key: err.STO-011
@@ -198,9 +198,9 @@ entries:
   - number: STO-013
     kind: normal
     category: STO
-    condition: 記録の形式の移行の後の検証（形・版）に通らなかった
-    detection: 書き換えた各ファイルを読み直して schema で検証する
-    handling: 写しに戻し、「更新の後の準備に失敗しました。記録は元のままです」と示して読み取り専用で起動する（第9章 4.4）
+    condition: 記録の形式の移行に失敗した（移行の後の検証（形・版）に通らない、移行の関数が断る、登録した移行が最新の版に届かない）、またはその後の読み取り専用の間に記録を書こうとした
+    detection: 移行の前に登録の連なりを確かめ、書き換えた各ファイルを読み直して schema で検証する。記録の書き口・連鎖の追記・時計の番号は読み取り専用かを見る
+    handling: その回の写しだけを戻し、「更新の後の準備に失敗しました。記録は元のままです」と示して読み取り専用で起動する（第9章 4.4）。読み取り専用の間の書き込みは断る
     effect: 記録は元のまま
     message_key: err.STO-013
     test: core_store::tests::schema::failed_migration_rolls_back

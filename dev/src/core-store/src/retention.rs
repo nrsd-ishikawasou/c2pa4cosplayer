@@ -111,7 +111,7 @@ pub fn sweep(paths: &Paths) -> Vec<Removed> {
     sweep_with(paths, Limits::default())
 }
 
-pub fn sweep_with(paths: &Paths, limits: Limits) -> Vec<Removed> {
+pub(crate) fn sweep_with(paths: &Paths, limits: Limits) -> Vec<Removed> {
     let mut removed = Vec::new();
     // 操作の記録
     for p in entries(paths.log_dir()) {
@@ -162,10 +162,12 @@ pub fn sweep_with(paths: &Paths, limits: Limits) -> Vec<Removed> {
             }
         }
     }
-    // 移行の写し
+    // 移行の写し：済みの印のある物だけを、印の日時から数えて（印の無い物は途中で止まった移行で、
+    // 次の移行の初めに元へ戻すので消さない。段1設計 19）
     for p in entries(&paths.data_dir().join("migration-backup")) {
         if p.is_dir()
-            && older_than(&p, limits.migration_backup_days)
+            && p.join("done").is_file()
+            && older_than(&p.join("done"), limits.migration_backup_days)
             && std::fs::remove_dir_all(&p).is_ok()
         {
             removed.push(Removed {
@@ -189,7 +191,7 @@ pub fn sweep_with(paths: &Paths, limits: Limits) -> Vec<Removed> {
 pub fn sweep_assets(paths: &Paths, unreferenced: &[Hash]) -> Vec<Removed> {
     let mut removed = Vec::new();
     for h in unreferenced {
-        let name: String = h.iter().map(|b| format!("{b:02x}")).collect();
+        let name = core_common::hash::hex(h);
         let p = paths.data_dir().join("assets").join(name);
         if p.is_file() && std::fs::remove_file(&p).is_ok() {
             removed.push(Removed {

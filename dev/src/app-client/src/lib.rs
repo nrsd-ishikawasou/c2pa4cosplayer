@@ -232,6 +232,14 @@ impl App {
         let paths = cfg.paths.clone();
         paths.ensure_layout().map_err(|_| sto(6))?;
         let schema = Arc::new(Schema::new());
+        // core-store より下の持ち主の移行の関数は app-client が登録する（第9章 4.4。core-store の段1設計 決め18）。
+        // 起動の順（移行を時計・設定・身元より先に）は app-client の通しで直す（進捗.md の app-client の (10)）。
+        schema.register_migration(
+            "nrsd.clock",
+            1,
+            2,
+            Box::new(core_common::clock::migrate_clock_1_to_2),
+        );
         let keystore = Arc::new(match cfg.keystore {
             KeystoreKind::Os => Keystore::os(),
             KeystoreKind::File => Keystore::file(FileStore::new(paths.data_dir())),
@@ -256,8 +264,8 @@ impl App {
             ClockSource::Shared(clock.clone()),
         ));
         let device = keystore.device_id()?;
-        let settings = Arc::new(Settings::open(paths.clone(), device));
-        let work_index = Arc::new(WorkIndex::open(paths.clone()));
+        let settings = Arc::new(Settings::open(paths.clone(), device, schema.clone()));
+        let work_index = Arc::new(WorkIndex::open(paths.clone(), schema.clone()));
         let http = Arc::new(Http::new(&cfg.app_version)?);
         let dns = if cfg.online {
             Dns::system().ok().map(Arc::new)

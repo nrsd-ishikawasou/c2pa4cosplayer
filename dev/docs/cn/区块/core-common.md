@@ -61,7 +61,8 @@ classDiagram
   }
   class Clock {
     +open(state_dir, check: RecordCheck, mono: MonotonicSource) Clock  %% 每个App一个（Arc）。由app-client打开，把同一个交给身份、链、时间戳与启动。不持有进程全局
-    +report() InitReport  %% 遇到未知的新版本的clock.json时通知，app-client提示更新（第1章 8.3）
+    +report() InitReport  %% 遇到未知的新版本的clock.json时通知，app-client提示更新（第1章 8.3）。尚未迁移的旧版本也通知
+    +migrate_clock_1_to_2(json) Result~Json, Event~  %% 迁移函数（纯函数。用于第9章 4.4的登记）
     +now_utc() Rfc3339
     +now() Rfc3339  %% 墙上时钟＋测试的推进。全部crate的now()读取它（第17稿 2.5）
     +advance_for_test(by)  %% 仅在feature test-support之下。推进24小时的判定与期限的通知
@@ -86,10 +87,19 @@ classDiagram
     <<trait>>
     +validate(schema_id, json) Result~(), Event~  %% 第1章 8.3。由core-store的Schema实现
     +latest(name) Option~u32~  %% 已知的最新版本。不改写新版本的记录
+    +writable() bool  %% 为假则是迁移失败后的只读。时钟不写clock.json与seq
+  }
+  class Hashing {
+    <<module>>
+    +sha256(bytes) Hash  %% module hash
+    +sha256_file(path) Result~Hash~  %% 流式读取（不把大的证据载入内存）
+    +hex(bytes) String  %% 小写的十六进制
   }
   class Atomic {
     <<module>>
     +replace_file(path, bytes) Result  %% 第1章 10.2的1〜4。Windows也附加直写的指定
+    +rename_noreplace(from, to) Result  %% 已存在则AlreadyExists（core-store的rename_final也用它）
+    +set_aside(path) Result~Path~  %% 第1章 8.3的.bad（重名时为.bad.2…）
     +temp_path(path) Path  %% 第1章 10.2的1的临时名称（带写入者的编号）
   }
   class UrlKind {
@@ -216,7 +226,7 @@ classDiagram
 |---|---|---|---|
 |B-001|`Event`・`Fault`・`Category`|全部|第1章 10.3|
 |B-002|`Logging`、`Secret<T>`|全部|第1章 10.4|
-|B-003|`Hash`（SHA-256的32字节）、`Rfc3339`（`time::OffsetDateTime`）|hash・case・backup・rights・net等|第1章 8.3、10.7|
+|B-003|`Hash`（SHA-256的32字节）与`hash::sha256`・`sha256_file`・`hex`（2026-12-09。第11章 7.1。各crate自制的十六进制函数在各自的审计中归并于此）、`Rfc3339`（`time::OffsetDateTime`）|全部|第1章 8.3、10.7、第11章 7.1|
 |B-004|`WorkId`、`DeviceId`（形式与显示。值由core-identity在B-023生成）、`Base32`|sign・work・case・mark・rights・store・identity・sync・app-client|第1章 8.2、第2章 2.4|
 |B-005|`NoticeCode`|identity・sign・sync・rights・store・app-client|第2章 2.4|
 |B-006|`Clock`、`ClockStamp`（记录的行的`clock`。由core-store写入）、`record_round`（core-sign按每次时间戳请求传入）、`raise_floor`（app-client在启动时）、`clock::now()`（全部）|全部|第1章 10.7、8.3|
@@ -228,8 +238,8 @@ classDiagram
 |B-012|`Progress`、`Cancel`|app-client・backup・case（第1章 10.5规定全部区块共通。导出・自动配置的分界与取消由谁持有，在core-sign・core-work的审计中确认）|第1章 10.5|
 |B-013|`Qr`、`AppUrl`（QR的内容与OS的URL方案的4种）|backup・sync・app-client|第1章 10.10|
 |B-014|`Pixels8`（像素面的共通类型。core-hash・core-mark不依赖core-image而接收此类型）|hash・mark・image・render・work|第3章 5、6|
-|B-017|`Atomic::replace_file`・`temp_path`（替换的步骤本身）|全部写入者（core-store的B-021也叠加在其上）|第1章 10.2的1〜4|
-|B-018|`RecordCheck`（定义。由core-store的`Schema`实现，app-client传给`Clock::open`）|store（实现）、net（使用）|第1章 8.3、整体实现设计书 4.2|
+|B-017|`Atomic::replace_file`・`temp_path`（替换的步骤本身）、`rename_noreplace`（不覆盖的替换）、`set_aside`（移开无法读取的记录。2026-12-09）|全部写入者（core-store的B-021也叠加在其上）|第1章 10.2的1〜4|
+|B-018|`RecordCheck`（定义。形式・最新版本・是否可写。由core-store的`Schema`实现，app-client传给`Clock::open`）|store（实现）、net（使用）|第1章 8.3、第9章 4.4、整体实现设计书 4.2|
 |B-019|边界类型的映射：`num::U64`、feature `specta`的`Num64`・`Unknown`、`Event`・`Category`・`Arg`・`ClockStamp`・ids的`specta::Type`（`Fault`不出现在边界。线上为整体实现设计书 5.3的形式，`detail`・`location`只写入日志与崩溃时的报告）|app-client・app-tauri（U64）、持有derive的全部core|整体实现设计书 5.1・5.5|
 - `Ids::sanitize_filename`规范化为NFC后，把OS中不能使用的字符换为`_`（第1章 8.6）。输出名称的规则（第3章 10.1）由core-sign的`NameSanitizer`叠加在其上。
 - `CrashReport`的子进程（`--crash-handler`）由app-client在启动之初建立并传给`init`（第1章 10.3）。
@@ -249,7 +259,7 @@ classDiagram
 |---|---|---|---|
 |操作的记录（日志）|记录位置的`logs/`（10MB切换，合计50MB。90日的删除为core-store的`Retention::sweep`）|JSON Lines（tracing）|[第1章 10.4](../../../../docs/cn/design/01_基本设计书_整体结构.md#104-操作日志)|
 |崩溃时的报告|`crashes/<UUID v7>/`：`minidump.dmp`、`extra.json`（`CrashExtra`的4栏）|与Breakpad相同的形式|[第1章 10.3](../../../../docs/cn/design/01_基本设计书_整体结构.md#103-错误)|
-|时钟偏差的样本|`state/clock.json`（`nrsd.clock/2`）：`rounds[]`（`requested_at`、`received_at`、`responses[]`（`tsa`、`gen_time`、`accuracy_ms`）、`skew_ms`。最近10次）。读取时与写入前以`RecordCheck`确认，若为比已知更新的版本则不改写。`nrsd.clock/1`在读取时舍弃并重新学习|JSON|[第1章 10.7](../../../../docs/cn/design/01_基本设计书_整体结构.md#107-时间)、[第8章 2.1](../../../../docs/cn/design/08_基本设计书_仓库与数据管理.md#21-配置)|
+|时钟偏差的样本|`state/clock.json`（`nrsd.clock/2`）：`rounds[]`（`requested_at`、`received_at`、`responses[]`（`tsa`、`gen_time`、`accuracy_ms`）、`skew_ms`。最近10次）。读取时与写入前以`RecordCheck`确认，若为比已知更新的版本则不改写。`nrsd.clock/1`以`migrate_clock_1_to_2`迁移（版本1的样本没有接收时刻，无法构成区间，因此不移入回合。2026-12-09）。不符合形式的版本2以`set_aside`移开到`.bad`，从空开始学习（第1章 8.3）|JSON|[第1章 10.7](../../../../docs/cn/design/01_基本设计书_整体结构.md#107-时间)、[第8章 2.1](../../../../docs/cn/design/08_基本设计书_仓库与数据管理.md#21-配置)|
 |单调的编号|`state/seq`|1个十进制数（不是JSON。第8章 2.1的`state/`行）。每次发出编号时经B-017替换，不能保留时不发出编号|[第1章 8.3](../../../../docs/cn/design/01_基本设计书_整体结构.md#83-格式与版本)、[10.7](../../../../docs/cn/design/01_基本设计书_整体结构.md#107-时间)|
 |错误的台账（类型的生成源）|`dev/errors.yaml`（P-13）。`Category`与编号在构建时由此生成|YAML|第1章 10.3（与上一行同节）|
 - 记录中的值的形式：识别编号为13个字符的显示形式，声明码为28个字符，终端编号为8个字符，时刻为RFC 3339 UTC（推定的时刻带`estimated: true`标记）。

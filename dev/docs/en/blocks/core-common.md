@@ -61,7 +61,8 @@ classDiagram
   }
   class Clock {
     +open(state_dir, check: RecordCheck, mono: MonotonicSource) Clock  %% one per App (Arc). app-client opens it and hands the same one to identity, the chains, timestamping, and startup. No process-global
-    +report() InitReport  %% reports a clock.json of an unknown newer version; app-client prompts an update (Chapter 1, 8.3)
+    +report() InitReport  %% reports a clock.json of an unknown newer version; app-client prompts an update (Chapter 1, 8.3). Also reports an older version not yet migrated
+    +migrate_clock_1_to_2(json) Result~Json, Event~  %% migration function (pure; used by the registration of Chapter 9, 4.4)
     +now_utc() Rfc3339
     +now() Rfc3339  %% wall clock plus the test advance; every crate's now() reads this (17th draft 2.5)
     +advance_for_test(by)  %% only under feature test-support; moves 24-hour checks and deadline notices forward
@@ -86,10 +87,19 @@ classDiagram
     <<trait>>
     +validate(schema_id, json) Result~(), Event~  %% Chapter 1, 8.3. Implemented by core-store's Schema
     +latest(name) Option~u32~  %% the newest version known. Records of a newer version are not rewritten
+    +writable() bool  %% false means read-only after a failed migration. The clock writes neither clock.json nor seq
+  }
+  class Hashing {
+    <<module>>
+    +sha256(bytes) Hash  %% module hash
+    +sha256_file(path) Result~Hash~  %% streamed (large evidence is not loaded into memory)
+    +hex(bytes) String  %% lowercase hexadecimal
   }
   class Atomic {
     <<module>>
     +replace_file(path, bytes) Result  %% Chapter 1, 10.2 steps 1 to 4. On Windows the write-through flag is also given
+    +rename_noreplace(from, to) Result  %% AlreadyExists if it exists (core-store's rename_final also uses this)
+    +set_aside(path) Result~Path~  %% the .bad of Chapter 1, 8.3 (.bad.2… on collision)
     +temp_path(path) Path  %% the temporary name of Chapter 1, 10.2 step 1 (with the writer number)
   }
   class UrlKind {
@@ -216,7 +226,7 @@ classDiagram
 |---|---|---|---|
 |B-001|`Event`, `Fault`, `Category`|all|Chapter 1, 10.3|
 |B-002|`Logging`, `Secret<T>`|all|Chapter 1, 10.4|
-|B-003|`Hash` (the 32 bytes of SHA-256), `Rfc3339` (`time::OffsetDateTime`)|hash, case, backup, rights, net, and others|Chapter 1, 8.3 and 10.7|
+|B-003|`Hash` (the 32 bytes of SHA-256) and `hash::sha256`, `sha256_file`, `hex` (2026-12-09; Chapter 11, 7.1; each crate's own hex functions are moved here in that crate's audit), `Rfc3339` (`time::OffsetDateTime`)|all|Chapter 1, 8.3 and 10.7; Chapter 11, 7.1|
 |B-004|`WorkId`, `DeviceId` (form and display; the value is made by core-identity in B-023), `Base32`|sign, work, case, mark, rights, store, identity, sync, app-client|Chapter 1, 8.2; Chapter 2, 2.4|
 |B-005|`NoticeCode`|identity, sign, sync, rights, store, app-client|Chapter 2, 2.4|
 |B-006|`Clock`, `ClockStamp` (the `clock` of a record row; core-store writes it), `record_round` (core-sign passes it for each timestamping round), `raise_floor` (app-client at startup), `clock::now()` (all)|all|Chapter 1, 10.7 and 8.3|
@@ -228,8 +238,8 @@ classDiagram
 |B-012|`Progress`, `Cancel`|app-client, backup, case (Chapter 1, 10.5 makes them common to all blocks; who holds the boundaries and cancellation of exporting and automatic placement is checked in the audits of core-sign and core-work)|Chapter 1, 10.5|
 |B-013|`Qr`, `AppUrl` (the content of QR codes and the four kinds of the OS URL scheme)|backup, sync, app-client|Chapter 1, 10.10|
 |B-014|`Pixels8` (the common pixel-plane type. core-hash and core-mark receive this without depending on core-image)|hash, mark, image, render, work|Chapter 3, 5 and 6|
-|B-017|`Atomic::replace_file`, `temp_path` (the replacement procedure itself)|every writer (core-store's B-021 is also layered on this)|Chapter 1, 10.2 steps 1 to 4|
-|B-018|`RecordCheck` (definition. Implemented by core-store's `Schema`; app-client passes it to `Clock::open`)|store (implements), net (uses)|Chapter 1, 8.3; Overall Implementation Design 4.2|
+|B-017|`Atomic::replace_file`, `temp_path` (the replacement procedure itself), `rename_noreplace` (no-replace rename), `set_aside` (moving an unreadable record aside; 2026-12-09)|every writer (core-store's B-021 is also layered on this)|Chapter 1, 10.2 steps 1 to 4|
+|B-018|`RecordCheck` (definition. Form, latest version, and whether writing is allowed. Implemented by core-store's `Schema`; app-client passes it to `Clock::open`)|store (implements), net (uses)|Chapter 1, 8.3; Chapter 9, 4.4; Overall Implementation Design 4.2|
 |B-019|Boundary-type mappings: `num::U64`, `Num64` and `Unknown` of feature `specta`, `specta::Type` of `Event`, `Category`, `Arg`, `ClockStamp`, and the ids (`Fault` does not cross the boundary. On the wire it takes the form of Overall Implementation Design 5.3, and `detail` and `location` are written only to the log and crash reports)|app-client, app-tauri (U64), every core crate with the derive|Overall Implementation Design 5.1 and 5.5|
 - `Ids::sanitize_filename` normalizes to NFC and then replaces characters unusable on the OS with `_` (Chapter 1, 8.6). The rules for output names (Chapter 3, 10.1) are layered on top by core-sign's `NameSanitizer`.
 - The `CrashReport` child process (`--crash-handler`) is launched by app-client at the very start and passed to `init` (Chapter 1, 10.3).
@@ -249,7 +259,7 @@ classDiagram
 |---|---|---|---|
 |Operation log|`logs/` in the record location (rotated at 10 MB, 50 MB total. Deletion after 90 days is core-store's `Retention::sweep`)|JSON Lines (tracing)|[Chapter 1, 10.4](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#104-operation-log)|
 |Crash report|`crashes/<UUID v7>/`: `minidump.dmp`, `extra.json` (the four fields of `CrashExtra`)|The same form as Breakpad|[Chapter 1, 10.3](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#103-errors)|
-|Clock skew samples|`state/clock.json` (`nrsd.clock/2`): `rounds[]` (`requested_at`, `received_at`, `responses[]` (`tsa`, `gen_time`, `accuracy_ms`), `skew_ms`; the last 10 rounds). Checked with `RecordCheck` when read and before writing; not rewritten when it is a newer version than known. `nrsd.clock/1` is discarded on reading and learned again|JSON|[Chapter 1, 10.7](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#107-time), [Chapter 8, 2.1](../../../../docs/en/design/08_Basic Design_Repository and Data Management.md#21-arrangement)|
+|Clock skew samples|`state/clock.json` (`nrsd.clock/2`): `rounds[]` (`requested_at`, `received_at`, `responses[]` (`tsa`, `gen_time`, `accuracy_ms`), `skew_ms`; the last 10 rounds). Checked with `RecordCheck` when read and before writing; not rewritten when it is a newer version than known. `nrsd.clock/1` is migrated with `migrate_clock_1_to_2` (version 1 samples have no receive time and cannot form intervals, so they are not carried into rounds; 2026-12-09). A version 2 file that does not match its form is moved aside to `.bad` with `set_aside` and learning starts from empty (Chapter 1, 8.3)|JSON|[Chapter 1, 10.7](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#107-time), [Chapter 8, 2.1](../../../../docs/en/design/08_Basic Design_Repository and Data Management.md#21-arrangement)|
 |Monotonic number|`state/seq`|One decimal number (not JSON; the `state/` row of Chapter 8, 2.1). Replaced through B-017 each time a number is issued; if it cannot be kept, no number is issued|[Chapter 1, 8.3](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#83-formats-and-versions), [10.7](../../../../docs/en/design/01_Basic Design_Overall Architecture.md#107-time)|
 |Error ledger (source of the generated types)|`dev/errors.yaml` (P-13). `Category` and the numbers are generated from here at build time|YAML|Chapter 1, 10.3 (the same section as the row above)|
 - Form of values inside records: identification numbers as the 13-character display, notice codes as 28 characters, device numbers as 8 characters, times as RFC 3339 UTC (estimated times carry the mark `estimated: true`).

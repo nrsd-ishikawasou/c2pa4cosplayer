@@ -426,6 +426,9 @@ pub mod clock {
         fn latest(&self, _: &str) -> Option<u32> {
             Some(CLOCK_FILE_VERSION)
         }
+        fn writable(&self) -> bool {
+            true
+        }
     }
 
     /// `nrsd.clock` を知らない受け口（設定の誤り。段2設計 M1）。
@@ -436,6 +439,9 @@ pub mod clock {
         }
         fn latest(&self, _: &str) -> Option<u32> {
             None
+        }
+        fn writable(&self) -> bool {
+            true
         }
     }
 
@@ -555,18 +561,43 @@ pub mod clock {
         assert_eq!(est.estimate(&mk(None)), Some(Duration::milliseconds(10200)));
     }
 
-    /// 版1の clock.json は捨てて学び直す（段2設計）。
+    /// 版1→2の移行の関数：標本は回に移さない（受け取りの時刻が無い）。版1の形でなければ STO-002（段1設計 32）。
     #[test]
-    fn clock_file_v1_is_discarded() {
+    fn migrate_clock_1_to_2_drops_samples() {
+        use crate::clock::migrate_clock_1_to_2;
+        use serde_json::json;
+        let v1 = json!({"schema": "nrsd.clock/1", "samples": [
+            {"requested_at": "2026-01-01T00:00:00Z", "gen_time": "2026-01-01T00:00:05Z", "tsa": "a"}
+        ]});
+        assert_eq!(
+            migrate_clock_1_to_2(v1).unwrap(),
+            json!({"schema": "nrsd.clock/2", "rounds": []})
+        );
+        for bad in [
+            json!({"schema": "nrsd.clock/2", "rounds": []}),
+            json!({"schema": "nrsd.clock/1"}),
+            json!({"schema": "nrsd.clock/1", "samples": {}}),
+        ] {
+            assert_eq!(
+                migrate_clock_1_to_2(bad).unwrap_err().number_text(),
+                "STO-002"
+            );
+        }
+    }
+
+    /// 版1は移行（第9章 4.4）が済むまで書き換えない。古い版の印を出し、ずれは記憶の上で学ぶ（段1設計 32）。
+    #[test]
+    fn clock_file_v1_is_kept_until_migrated() {
         let dir = tempdir();
-        std::fs::write(
-            dir.join("clock.json"),
-            r#"{"schema":"nrsd.clock/1","samples":[]}"#,
-        )
-        .unwrap();
+        let v1 = r#"{"schema":"nrsd.clock/1","samples":[]}"#;
+        std::fs::write(dir.join("clock.json"), v1).unwrap();
         let c = Clock::open_for_test(&dir);
+        assert!(c.report().older_clock_file);
         assert!(!c.report().newer_clock_file);
         assert_eq!(c.stamp().unwrap().skew, None);
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
+        assert_eq!(std::fs::read_to_string(dir.join("clock.json")).unwrap(), v1);
+        assert!(c.stamp().unwrap().skew.is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -587,19 +618,57 @@ pub mod clock {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 受け口が形を拒む：読まずに空から。自分の出力も拒まれれば書かない（異常検出は記録に）。
+    /// 受け口が形を拒む：`clock.json.bad` に退けて空から（第1章 8.3。段1設計 35）。自分の出力も拒まれれば書かない
+    /// （異常検出は記録に）。
     #[test]
-    fn clock_file_invalid_starts_empty() {
+    fn clock_file_invalid_is_set_aside() {
         let dir = tempdir();
         let text = r#"{"schema":"nrsd.clock/2","rounds":[{"requested_at":"2026-01-01T00:00:00Z","received_at":"2026-01-01T00:00:01Z","responses":[],"skew_ms":5000}]}"#;
         std::fs::write(dir.join("clock.json"), text).unwrap();
         let c = Clock::open(&dir, Arc::new(RejectAll), Box::new(OsMonotonic));
         assert_eq!(c.stamp().unwrap().skew, None);
-        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
         assert_eq!(
-            std::fs::read_to_string(dir.join("clock.json")).unwrap(),
+            std::fs::read_to_string(dir.join("clock.json.bad")).unwrap(),
             text
         );
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
+        assert!(!dir.join("clock.json").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// JSON でない clock.json も退け、次の回から版2を書き直す。
+    #[test]
+    fn clock_file_not_json_is_set_aside_then_rewritten() {
+        let dir = tempdir();
+        std::fs::write(dir.join("clock.json"), "{not json").unwrap();
+        let c = Clock::open_for_test(&dir);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("clock.json.bad")).unwrap(),
+            "{not json"
+        );
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
+        let f = std::fs::read_to_string(dir.join("clock.json")).unwrap();
+        assert!(f.contains("nrsd.clock/2"), "{f}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 移行の失敗の後の読み取り専用：番号を出さず（STO-013）、`state/seq` も `clock.json` も書かない。
+    /// 下限とずれは記憶の上だけで進める（段1設計 33）。
+    #[test]
+    fn not_writable_blocks_seq_and_clock_file() {
+        let dir = tempdir();
+        let check = crate::record_check::TestCheck {
+            writable: false,
+            ..Default::default()
+        };
+        let c = Clock::open(&dir, Arc::new(check), Box::new(OsMonotonic));
+        assert_eq!(c.stamp().unwrap_err().number_text(), "STO-013");
+        assert_eq!(c.monotonic_seq().unwrap_err().number_text(), "STO-013");
+        c.raise_floor(7, None);
+        assert!(!dir.join("seq").exists());
+        c.record_round(&one_round(OffsetDateTime::now_utc(), Duration::seconds(1)));
+        assert!(!dir.join("clock.json").exists());
+        assert!(c.now_estimated().estimated);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -783,6 +852,117 @@ pub mod atomic {
         assert_eq!(std::fs::read(&p).unwrap(), b"two");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 上書きしない置き換え：置く先があれば AlreadyExists で、元も置く先も変わらない（段1設計 35）。
+    #[test]
+    fn rename_noreplace_refuses_existing() {
+        let dir = super::clock::tempdir();
+        let (from, to) = (dir.join("from"), dir.join("to"));
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        let e = crate::atomic::rename_noreplace(&from, &to).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&from).unwrap(), b"new");
+        assert_eq!(std::fs::read(&to).unwrap(), b"old");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_noreplace_moves() {
+        let dir = super::clock::tempdir();
+        let (from, to) = (dir.join("from"), dir.join("to"));
+        std::fs::write(&from, b"new").unwrap();
+        crate::atomic::rename_noreplace(&from, &to).unwrap();
+        assert!(!from.exists());
+        assert_eq!(std::fs::read(&to).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 長いパスの接頭（第3章 10.1。段1設計 36）：ドライブ・UNC・既に接頭つき・機器のパス。
+    #[test]
+    fn verbatim_prefix() {
+        let v = |s: &str| {
+            String::from_utf16(&crate::atomic::verbatim_wide(
+                &s.encode_utf16().collect::<Vec<u16>>(),
+            ))
+            .unwrap()
+        };
+        assert_eq!(v(r"C:\Users\a\b.json"), r"\\?\C:\Users\a\b.json");
+        assert_eq!(v(r"\\server\share\x.jpg"), r"\\?\UNC\server\share\x.jpg");
+        assert_eq!(v(r"\\?\C:\x"), r"\\?\C:\x");
+        assert_eq!(v(r"\\.\pipe\x"), r"\\.\pipe\x");
+    }
+
+    /// 読めない記録を退ける：`.bad`、次は `.bad.2`。中身は元のまま（第1章 8.3）。
+    #[test]
+    fn set_aside_numbers() {
+        let dir = super::clock::tempdir();
+        let p = dir.join("settings.json");
+        std::fs::write(&p, b"{broken 1").unwrap();
+        assert_eq!(
+            crate::atomic::set_aside(&p).unwrap(),
+            dir.join("settings.json.bad")
+        );
+        std::fs::write(&p, b"{broken 2").unwrap();
+        assert_eq!(
+            crate::atomic::set_aside(&p).unwrap(),
+            dir.join("settings.json.bad.2")
+        );
+        assert!(!p.exists());
+        assert_eq!(
+            std::fs::read(dir.join("settings.json.bad")).unwrap(),
+            b"{broken 1"
+        );
+        assert_eq!(
+            std::fs::read(dir.join("settings.json.bad.2")).unwrap(),
+            b"{broken 2"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+pub mod hash {
+    use crate::hash::{hex, sha256, sha256_file};
+
+    /// FIPS 180-2 の付録の例（`abc`、448ビットの文）と空の文字列。
+    #[test]
+    fn sha256_known_vectors() {
+        assert_eq!(
+            hex(&sha256(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            hex(&sha256(
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+            )),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(
+            hex(&sha256(b"")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+
+    /// 64 KiB の区切りをまたぐ大きさで、流し読みとまとめての値が同じ。無いファイルは NotFound。
+    #[test]
+    fn sha256_file_matches_bytes() {
+        let dir = super::clock::tempdir();
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let p = dir.join("evidence.bin");
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(sha256_file(&p).unwrap(), sha256(&bytes));
+        assert_eq!(
+            sha256_file(&dir.join("none")).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hex_lowercase() {
+        assert_eq!(hex(&[0x00, 0x0f, 0xab, 0xff]), "000fabff");
+        assert_eq!(hex(&[]), "");
     }
 }
 

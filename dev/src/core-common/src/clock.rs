@@ -121,10 +121,47 @@ impl MonotonicSource for OsMonotonic {
     }
 }
 
-/// 起動の時の報告（段1設計 20）。新しい版の `clock.json` は書き換えず、app-client が更新を促す（第1章 8.3）。
+/// 起動の時の報告（段1設計 20・32）。新しい版の `clock.json` は書き換えず、app-client が更新を促す（第1章 8.3）。
+/// 古い版は移行（第9章 4.4）が済んでいない印で、その起動の間は書かない。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InitReport {
     pub newer_clock_file: bool,
+    pub older_clock_file: bool,
+}
+
+/// `state/clock.json` の版1→2の移行の関数（段1設計 32。純粋）。app-client が core-store の
+/// `Schema::register_migration("nrsd.clock", 1, 2, ..)` で登録する。版1の標本（`requested_at`・`gen_time`・`tsa`）は
+/// 受け取りの時刻を持たず、RFC 5905 の区間（algo の `NtpSelection`）を作れないので、版2の回には移さない。
+pub fn migrate_clock_1_to_2(v: Value) -> Result<Value, Event> {
+    let bad = || Event::new(Category::STO, 2);
+    if v.get("schema").and_then(Value::as_str) != Some("nrsd.clock/1") {
+        return Err(bad());
+    }
+    if !v.get("samples").is_some_and(Value::is_array) {
+        return Err(bad());
+    }
+    // 版の数字は字句で（後で版3にしても、この関数は版2を返す）。
+    Ok(serde_json::json!({"schema": "nrsd.clock/2", "rounds": []}))
+}
+
+/// `read_file` の結果。
+struct FileRead {
+    rounds: Vec<RoundRec>,
+    /// `clock.json` を書かない（新しい版、古い版、受け口の誤り、読み出しの失敗、退けられなかった）。
+    read_only: bool,
+    newer: bool,
+    older: bool,
+}
+
+impl FileRead {
+    fn empty(read_only: bool) -> FileRead {
+        FileRead {
+            rounds: Vec::new(),
+            read_only,
+            newer: false,
+            older: false,
+        }
+    }
 }
 
 const FILE_NAME: &str = "nrsd.clock";
@@ -248,7 +285,12 @@ impl Clock {
         check: Arc<dyn RecordCheck>,
         mono: Box<dyn MonotonicSource>,
     ) -> Clock {
-        let (rounds, read_only, newer) = Self::read_file(state_dir, check.as_ref());
+        let FileRead {
+            rounds,
+            read_only,
+            newer,
+            older,
+        } = Self::read_file(state_dir, check.as_ref());
         let seq = Self::read_seq(state_dir);
         let skew = latest_skew(&rounds);
         let jump_ref = match mono.now() {
@@ -264,6 +306,7 @@ impl Clock {
             mono,
             report: InitReport {
                 newer_clock_file: newer,
+                older_clock_file: older,
             },
             state: Mutex::new(State {
                 rounds,
@@ -309,9 +352,30 @@ impl Clock {
         }
     }
 
-    /// `state/clock.json` を読む（段2設計：受け口の版の確かめ → 新しい版は読むだけ → 版1は捨てる → 版2は検証）。
-    /// 戻りは（回の記録、書かないか、新しい版か）。
-    fn read_file(state_dir: &Path, check: &dyn RecordCheck) -> (Vec<RoundRec>, bool, bool) {
+    /// 読めない `clock.json` を `.bad` に退ける（第1章 8.3。段1設計 35）。書けない・退けられないなら書かない。
+    fn set_aside_unreadable(path: &Path, check: &dyn RecordCheck, why: &str) -> FileRead {
+        if !check.writable() {
+            tracing::warn!(
+                op = "clock_file",
+                why,
+                "読めない。読み取り専用の間は退けずに書かない"
+            );
+            return FileRead::empty(true);
+        }
+        match crate::atomic::set_aside(path) {
+            Ok(to) => {
+                tracing::warn!(op = "clock_file", why, to = %to.display(), "読めないので退けて空から学び直す");
+                FileRead::empty(false)
+            }
+            Err(e) => {
+                tracing::warn!(op = "clock_file", why, error = %e, "退けられない。書かない");
+                FileRead::empty(true)
+            }
+        }
+    }
+
+    /// `state/clock.json` を読む（段2設計 2回目：受け口の版 → 読み出し → JSON → 名と版 → 新しい版・古い版 → 版2の形）。
+    fn read_file(state_dir: &Path, check: &dyn RecordCheck) -> FileRead {
         match check.latest(FILE_NAME) {
             Some(v) if v >= CLOCK_FILE_VERSION => {}
             _ => {
@@ -321,24 +385,22 @@ impl Clock {
                     "検証の受け口が nrsd.clock の今の版を知らない"
                 )
                 .raise();
-                return (Vec::new(), true, false);
+                return FileRead::empty(true);
             }
         }
-        let text = match std::fs::read_to_string(state_dir.join("clock.json")) {
+        let path = state_dir.join("clock.json");
+        let text = match std::fs::read_to_string(&path) {
             Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return FileRead::empty(false),
             Err(e) => {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    tracing::warn!(op = "clock_file", error = %e, "read");
-                }
-                return (Vec::new(), false, false);
+                // 鍵が掛かっている等。中身を消さないため、この起動の間は書かない。
+                tracing::warn!(op = "clock_file", error = %e, "read。書かない");
+                return FileRead::empty(true);
             }
         };
         let value: Value = match serde_json::from_str(&text) {
             Ok(v) => v,
-            Err(e) => {
-                tracing::warn!(op = "clock_file", error = %e, "parse");
-                return (Vec::new(), false, false);
-            }
+            Err(_) => return Self::set_aside_unreadable(&path, check, "JSON でない"),
         };
         let version = value
             .get("schema")
@@ -347,8 +409,7 @@ impl Clock {
             .filter(|(name, _)| *name == FILE_NAME)
             .and_then(|(_, v)| v.parse::<u32>().ok());
         let Some(version) = version else {
-            tracing::warn!(op = "clock_file", "schema の欄が nrsd.clock でない");
-            return (Vec::new(), false, false);
+            return Self::set_aside_unreadable(&path, check, "schema の欄が nrsd.clock でない");
         };
         if version > CLOCK_FILE_VERSION {
             tracing::warn!(
@@ -356,16 +417,29 @@ impl Clock {
                 version,
                 "知らない新しい版。読むだけにして書かない"
             );
-            return (Vec::new(), true, true);
+            return FileRead {
+                newer: true,
+                ..FileRead::empty(true)
+            };
         }
         if version < CLOCK_FILE_VERSION {
-            tracing::info!(op = "clock_file", version, "古い版は捨てて学び直す");
-            return (Vec::new(), false, false);
+            // 移行（第9章 4.4。core-store の migrate_all）が済んでいない。写しを取る前に書き換えないよう、
+            // この起動の間は書かない。版1は移行の関数で記憶の上だけ上げる（回は空。段1設計 32）。
+            if version == 1 {
+                if let Err(e) = migrate_clock_1_to_2(value) {
+                    tracing::warn!(op = "clock_file", error = %e.number_text(), "版1の形でない。移行に任せる");
+                }
+            }
+            tracing::info!(op = "clock_file", version, "古い版。移行の前なので書かない");
+            return FileRead {
+                older: true,
+                ..FileRead::empty(true)
+            };
         }
         let schema_id = format!("{FILE_NAME}/{CLOCK_FILE_VERSION}");
         if let Err(e) = check.validate(&schema_id, &value) {
-            tracing::warn!(op = "clock_file", error = %e.number_text(), "形が合わない。空から学び直す");
-            return (Vec::new(), false, false);
+            tracing::warn!(op = "clock_file", error = %e.number_text(), "形が合わない");
+            return Self::set_aside_unreadable(&path, check, "版2の形に合わない");
         }
         match serde_json::from_value::<ClockFile>(value) {
             Ok(mut f) => {
@@ -373,11 +447,16 @@ impl Clock {
                     let drop = f.rounds.len() - ROUNDS_KEEP;
                     f.rounds.drain(..drop);
                 }
-                (f.rounds, false, false)
+                FileRead {
+                    rounds: f.rounds,
+                    ..FileRead::empty(false)
+                }
             }
             Err(e) => {
-                tracing::warn!(op = "clock_file", error = %e, "decode");
-                (Vec::new(), false, false)
+                // 形の検証に通って struct に読めない：本ブロックの形と struct の食い違い（異常検出）。消さない。
+                crate::fault_here!(Category::STO, "clock.json が形に通ったのに読めない").raise();
+                tracing::warn!(op = "clock_file", error = %e, "decode。書かない");
+                FileRead::empty(true)
             }
         }
     }
@@ -401,7 +480,8 @@ impl Clock {
     }
 
     /// 記録の行に入れる値。①飛びの確かめ ②ビルドの日時・前回の記録より前 ③番号 ④前回の記録を進める ⑤値。
-    /// 全部を1回のロックの中で（M3）。番号を残せなければ STO-006 で、呼び手はその行を書かない（段1設計 22）。
+    /// 全部を1回のロックの中で（M3）。番号を残せなければ STO-006、読み取り専用なら STO-013 で、
+    /// 呼び手はその行を書かない（段1設計 22・33）。
     pub fn stamp(&self) -> Result<ClockStamp, Event> {
         let mut st = self.lock();
         let _ = self.detect_jump_locked(&mut st);
@@ -452,7 +532,8 @@ impl Clock {
             st.rounds.drain(..drop);
         }
         st.skew = skew.or_else(|| latest_skew(&st.rounds));
-        if st.read_only {
+        // 新しい版・古い版・読めなかった物の上には書かない。移行の失敗の後の読み取り専用でも書かない（段1設計 33）。
+        if st.read_only || !self.check.writable() {
             return;
         }
         let file = ClockFile {
@@ -477,13 +558,17 @@ impl Clock {
         }
     }
 
-    /// 単調な番号（端末ごとの連番）。`state/seq` に書けてから進める。書けなければ STO-006（段1設計 22）。
+    /// 単調な番号（端末ごとの連番）。`state/seq` に書けてから進める。書けなければ STO-006（段1設計 22）、
+    /// 移行の失敗の後の読み取り専用なら STO-013（番号を進めない。段1設計 33）。
     pub fn monotonic_seq(&self) -> Result<u64, Event> {
         let mut st = self.lock();
         self.next_seq_locked(&mut st)
     }
 
     fn next_seq_locked(&self, st: &mut State) -> Result<u64, Event> {
+        if !self.check.writable() {
+            return Err(Event::new(Category::STO, 13));
+        }
         let next = st.seq + 1;
         crate::atomic::replace_file(&self.state_dir.join("seq"), next.to_string().as_bytes())
             .map_err(|e| {
@@ -495,15 +580,18 @@ impl Clock {
     }
 
     /// 毎回の起動で、連鎖に行を書く前に app-client が連鎖のこの端末の最大の番号と最新の壁の時刻を渡す。
-    /// 番号と前回の記録を戻さない（`state/` は控えに含まれない。段1設計 22）。
+    /// 番号と前回の記録を戻さない（`state/` は控えに含まれない。段1設計 22）。読み取り専用の間は記憶だけ（段1設計 33）。
     pub fn raise_floor(&self, seq: u64, last_wall: Option<Rfc3339>) {
         let mut st = self.lock();
         if seq > st.seq {
             st.seq = seq;
-            if let Err(e) =
-                crate::atomic::replace_file(&self.state_dir.join("seq"), seq.to_string().as_bytes())
-            {
-                tracing::warn!(op = "seq", error = %e, "raise_floor の write");
+            if self.check.writable() {
+                if let Err(e) = crate::atomic::replace_file(
+                    &self.state_dir.join("seq"),
+                    seq.to_string().as_bytes(),
+                ) {
+                    tracing::warn!(op = "seq", error = %e, "raise_floor の write");
+                }
             }
         }
         if let Some(w) = last_wall {

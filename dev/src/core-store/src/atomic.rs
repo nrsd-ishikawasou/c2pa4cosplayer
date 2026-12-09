@@ -2,24 +2,28 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! B-021：保存（第1章 10.2）。本体は core-common の `atomic::replace_file`（段1設計 2）。
+//! B-021：出力の確定（第1章 10.2）。置き換えの手順と上書きしない置き換えの本体は core-common の B-017。
 
 use std::path::{Path, PathBuf};
 
 use core_common::error::{Category, Event};
 
+/// 検証の無い置き換え。橋から外した（記録は B-024 の書き口、記録でないファイルは core-common の B-017。
+/// 段1設計 17）。今の呼び手がそれぞれの監査で移るまで残す。
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     core_common::atomic::replace_file(path, bytes)
 }
 
-/// 一時の名前で書いたものを正式の名前に。既にあれば上書きしない（STO-011。番号を足す規則は core-sign）。
+/// 一時の名前で書いたものを正式の名前に。既にあれば上書きせず STO-011（番号を足す規則は core-sign）。
+/// 「既にあるか」を見てから rename するのでなく、OS の上書きしない置き換えで保証する（段1設計 20）。
 pub fn rename_final(temp: &Path, final_path: &Path) -> Result<(), Event> {
-    if final_path.exists() {
-        return Err(Event::new(Category::STO, 11));
-    }
-    std::fs::rename(temp, final_path).map_err(|e| {
-        tracing::warn!(error = %e, "rename_final");
-        Event::new(Category::STO, 6)
+    core_common::atomic::rename_noreplace(temp, final_path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            Event::new(Category::STO, 11)
+        } else {
+            tracing::warn!(error = %e, "rename_final");
+            Event::new(Category::STO, 6)
+        }
     })
 }
 
@@ -28,8 +32,8 @@ fn is_temp_name(name: &std::ffi::OsStr) -> bool {
     s.starts_with("~$") && s.ends_with(".tmp")
 }
 
-/// 起動の時に残った `~$*.tmp` を消す（第1章 8.4、7.8）。`exclude` の下（出力フォルダー）は触らない。
-pub fn sweep_temps(root: &Path, exclude: &[PathBuf]) -> Vec<PathBuf> {
+/// 起動の時に残った `~$*.tmp` を消す（第1章 8.4、7.8）。`exclude` の下（出力フォルダー）は触らない。Retention の中から。
+pub(crate) fn sweep_temps(root: &Path, exclude: &[PathBuf]) -> Vec<PathBuf> {
     let mut removed = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

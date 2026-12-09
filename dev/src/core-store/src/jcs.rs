@@ -93,7 +93,7 @@ fn write_number(n: &serde_json::Number, out: &mut String) {
 
 /// Rust の最短の往復表記を ES6（Number.prototype.toString）の形に直す：
 /// 1e21 以上と 1e-6 未満は指数（`1e+21`、`1e-7`）、それ以外は固定。最短の桁が2つある時は偶数の方（RFC 8785 付録 B「round to even」）。
-pub fn es6_number(f: f64) -> String {
+pub(crate) fn es6_number(f: f64) -> String {
     if f == 0.0 {
         return "0".to_string();
     }

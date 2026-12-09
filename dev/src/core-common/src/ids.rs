@@ -4,8 +4,6 @@
 
 //! B-004・B-005・B-008・B-011：識別子（第1章 8.2、8.6、第2章 2.4）。
 
-use sha2::{Digest, Sha256};
-
 use crate::error::{Category, Event};
 
 fn inp(number: u16) -> Event {
@@ -73,8 +71,7 @@ pub struct NoticeCode([u8; 13]); // 100ビット（末尾の4ビットは0）
 impl NoticeCode {
     /// 個人のルートの公開鍵（SubjectPublicKeyInfo の DER）から。
     pub fn from_spki_der(der: &[u8]) -> NoticeCode {
-        let h = Sha256::digest(der);
-        let h: &[u8] = h.as_ref();
+        let h = crate::hash::sha256(der);
         let mut b = [0u8; 13];
         b.copy_from_slice(&h[..13]);
         b[12] &= 0xF0;
@@ -111,8 +108,7 @@ pub struct DeviceId(u64);
 
 impl DeviceId {
     pub fn from_pubkey(ed25519_pubkey: &[u8; 32]) -> DeviceId {
-        let h = Sha256::digest(ed25519_pubkey);
-        let h: &[u8] = h.as_ref();
+        let h = crate::hash::sha256(ed25519_pubkey);
         let mut v: u64 = 0;
         for b in &h[..5] {
             v = (v << 8) | *b as u64;

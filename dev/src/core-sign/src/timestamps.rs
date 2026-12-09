@@ -226,7 +226,7 @@ impl Timestamps {
     pub fn collect_heads(&self) -> ChainHeads {
         let root = self.paths.data_dir();
         let mut heads = Vec::new();
-        for stream in core_store::startup::all_streams(root) {
+        for stream in core_store::chain::all_streams(root) {
             let p = root.join(format!("{stream}.sig"));
             if let Ok(text) = std::fs::read_to_string(&p) {
                 if let Ok(h) = serde_json::from_str::<Head>(&text) {

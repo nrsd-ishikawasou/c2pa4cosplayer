@@ -2,19 +2,22 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! B-025：設定（第10章 10、第1章 10.8）。`settings.json`（`nrsd.settings/1`）。
+//! B-025：設定（第10章 10、第1章 10.8）。`settings.json`（`nrsd.settings/1`）。読み書きは B-024 の読み口・書き口
+//! （段1設計 17：新しい版の上には書かない、読めない物は `.bad` に退ける、移行の失敗の後は書かない）。
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use core_common::error::{Category, Event};
 use core_common::ids::DeviceId;
 use serde_json::Value;
 
 use crate::paths::Paths;
+use crate::schema::Schema;
 use crate::Rfc3339;
 
 pub const SCHEMA: &str = "nrsd.settings/1";
+const NAME: &str = "nrsd.settings";
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SettingEntry {
@@ -33,26 +36,36 @@ struct File {
 pub struct Settings {
     paths: Paths,
     device: DeviceId,
+    schema: Arc<Schema>,
     entries: Mutex<BTreeMap<String, SettingEntry>>,
 }
 
 impl Settings {
-    /// 読めなければ STO-010 を記録して空で続ける（既定で動く）。
-    pub fn open(paths: Paths, device: DeviceId) -> Settings {
+    /// 読めなければ（`.bad` に退いた）STO-010 を記録して空で続ける（既定で動く）。新しい版は読めるだけ読み、書き口が断る。
+    pub fn open(paths: Paths, device: DeviceId, schema: Arc<Schema>) -> Settings {
         let path = paths.data_dir().join("settings.json");
-        let entries = match std::fs::read_to_string(&path) {
-            Ok(s) => match serde_json::from_str::<File>(&s) {
-                Ok(f) => f.entries,
-                Err(e) => {
-                    tracing::warn!(error_number = "STO-010", error = %e, "settings.json");
+        let entries = match schema.read_record(&path, NAME) {
+            Ok(Some(r)) => match r.value.get("entries").cloned().map(serde_json::from_value) {
+                Some(Ok(e)) => e,
+                _ => {
+                    tracing::warn!(
+                        error_number = "STO-010",
+                        newer = r.newer,
+                        "settings.json の項目を読めない"
+                    );
                     BTreeMap::new()
                 }
             },
-            Err(_) => BTreeMap::new(),
+            Ok(None) => BTreeMap::new(),
+            Err(e) => {
+                tracing::warn!(error_number = "STO-010", cause = %e.number_text(), "settings.json");
+                BTreeMap::new()
+            }
         };
         Settings {
             paths,
             device,
+            schema,
             entries: Mutex::new(entries),
         }
     }
@@ -61,9 +74,9 @@ impl Settings {
             schema: SCHEMA.to_string(),
             entries: entries.clone(),
         };
-        let bytes = serde_json::to_vec_pretty(&f).map_err(|_| Event::new(Category::STO, 2))?;
-        crate::atomic::atomic_write(&self.paths.data_dir().join("settings.json"), &bytes)
-            .map_err(|_| Event::new(Category::STO, 6))
+        let value = serde_json::to_value(&f).map_err(|_| Event::new(Category::STO, 2))?;
+        self.schema
+            .write_record(&self.paths.data_dir().join("settings.json"), SCHEMA, &value)
     }
     /// 無ければ既定（`defaults`）。
     pub fn get(&self, key: &str) -> Option<Value> {
@@ -74,10 +87,11 @@ impl Settings {
             .map(|e| e.value.clone())
             .or_else(|| crate::defaults::default_for(key))
     }
-    /// `updated_at` と `device` を付けて保存。
+    /// `updated_at` と `device` を付けて保存。保存が通ってから記憶を変える（断られた時に食い違わない）。
     pub fn set(&self, key: &str, value: Value) -> Result<(), Event> {
         let mut entries = self.entries.lock().unwrap();
-        entries.insert(
+        let mut next = entries.clone();
+        next.insert(
             key.to_string(),
             SettingEntry {
                 value,
@@ -85,7 +99,9 @@ impl Settings {
                 device: self.device,
             },
         );
-        self.save(&entries)
+        self.save(&next)?;
+        *entries = next;
+        Ok(())
     }
     pub fn is_device_scoped(key: &str) -> bool {
         crate::defaults::is_device_scoped(key)
@@ -93,22 +109,24 @@ impl Settings {
     /// 端末に依らない項目は新しい方（第10章 10）。端末ごとの項目は今の端末のものを残す。戻りは採った数。
     pub fn merge_remote(&self, remote: BTreeMap<String, SettingEntry>) -> Result<u32, Event> {
         let mut entries = self.entries.lock().unwrap();
+        let mut next = entries.clone();
         let mut taken = 0;
         for (k, e) in remote {
             if Settings::is_device_scoped(&k) {
                 continue;
             }
-            let newer = entries
+            let newer = next
                 .get(&k)
                 .map(|l| e.updated_at > l.updated_at)
                 .unwrap_or(true);
             if newer {
-                entries.insert(k, e);
+                next.insert(k, e);
                 taken += 1;
             }
         }
         if taken > 0 {
-            self.save(&entries)?;
+            self.save(&next)?;
+            *entries = next;
         }
         Ok(taken)
     }

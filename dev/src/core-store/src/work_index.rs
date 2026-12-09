@@ -3,18 +3,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! B-029：作品データの索引 `works/index.json`（`nrsd.work_index/1`。第8章 2.1）。連鎖から作り直せる。
+//! 読み書きは B-024 の読み口・書き口（段1設計 17）。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use core_common::error::{Category, Event};
 use core_common::ids::WorkId;
 
 use crate::chain::Chain;
 use crate::paths::Paths;
+use crate::schema::Schema;
 
 pub const SCHEMA: &str = "nrsd.work_index/1";
+const NAME: &str = "nrsd.work_index";
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Location {
@@ -43,6 +46,7 @@ struct File {
 
 pub struct WorkIndex {
     paths: Paths,
+    schema: Arc<Schema>,
     lock: Mutex<()>,
 }
 
@@ -64,30 +68,33 @@ fn sto(n: u16) -> Event {
 }
 
 impl WorkIndex {
-    pub fn open(paths: Paths) -> WorkIndex {
+    pub fn open(paths: Paths, schema: Arc<Schema>) -> WorkIndex {
         WorkIndex {
             paths,
+            schema,
             lock: Mutex::new(()),
         }
     }
     fn path(&self) -> PathBuf {
         self.paths.data_dir().join("works").join("index.json")
     }
+    /// 無い・読めない（`.bad` に退いた）なら空（連鎖から作り直せる。全件の検証の時に照らして作り直す）。
+    /// 新しい版は読めれば読み、書き口が断る。
     fn load(&self) -> Result<File, Event> {
-        match std::fs::read_to_string(self.path()) {
-            Ok(s) => serde_json::from_str(&s).map_err(|_| sto(2)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(File {
-                schema: SCHEMA.to_string(),
-                ..Default::default()
-            }),
-            Err(_) => Err(sto(2)),
+        let empty = || File {
+            schema: SCHEMA.to_string(),
+            ..Default::default()
+        };
+        match self.schema.read_record(&self.path(), NAME) {
+            Ok(Some(r)) => Ok(serde_json::from_value(r.value).unwrap_or_else(|_| empty())),
+            Ok(None) => Ok(empty()),
+            Err(e) if e.category == Category::STO && e.number == 2 => Ok(empty()),
+            Err(e) => Err(e),
         }
     }
     fn save(&self, f: &File) -> Result<(), Event> {
-        let p = self.path();
-        std::fs::create_dir_all(p.parent().unwrap()).map_err(|_| sto(6))?;
-        crate::atomic::atomic_write(&p, &serde_json::to_vec(f).map_err(|_| sto(2))?)
-            .map_err(|_| sto(6))
+        let value = serde_json::to_value(f).map_err(|_| sto(2))?;
+        self.schema.write_record(&self.path(), SCHEMA, &value)
     }
     fn parse_ids(v: Option<&Vec<String>>) -> Vec<WorkId> {
         v.map(|l| l.iter().filter_map(|s| WorkId::parse(s).ok()).collect())

@@ -81,7 +81,7 @@ impl Startup {
             .is_some();
         // 記録の形式の移行（第9章 4.4）
         let mut state = None;
-        let migrated = match app.schema.migrate_all(paths) {
+        let migrated = match app.schema.migrate_all(paths, &app.app_version) {
             Ok(r) => r.files,
             Err(e) => {
                 tracing::warn!(error_number = %e.number_text(), "migration failed");

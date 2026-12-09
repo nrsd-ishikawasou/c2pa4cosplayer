@@ -30,8 +30,7 @@ ed25519-dalek = { version = "2", features = ["rand_core"] }
 blake2 = "0.11"
 zip = "8"
 fs4 = "1"
-sha2 = "0.11"
-time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
+time ={ version = "0.3", features = ["formatting", "parsing", "serde"] }
 uuid = { version = "1", features = ["v7"] }
 thiserror = "2"
 tracing = "0.1"

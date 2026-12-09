@@ -99,8 +99,8 @@ fn env_in(root: &Path, with_identity: bool) -> BackupEnv {
         store.signer().device_id()
     };
     BackupEnv {
-        settings: Arc::new(Settings::open(paths.clone(), device)),
-        work_index: Arc::new(WorkIndex::open(paths.clone())),
+        settings: Arc::new(Settings::open(paths.clone(), device, schema.clone())),
+        work_index: Arc::new(WorkIndex::open(paths.clone(), schema.clone())),
         paths,
         chain,
         schema,

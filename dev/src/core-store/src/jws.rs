@@ -12,7 +12,6 @@ use core_common::ids::DeviceId;
 use der::{Decode, Encode};
 use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
-use sha2::{Digest, Sha256};
 use x509_cert::Certificate;
 
 /// 保護された見出し。
@@ -88,7 +87,7 @@ pub trait RecordSigner: Send + Sync {
 }
 
 /// DER の証明書から公開鍵（P-256）。
-pub fn verifying_key_of(cert_der: &[u8]) -> Result<VerifyingKey, Event> {
+pub(crate) fn verifying_key_of(cert_der: &[u8]) -> Result<VerifyingKey, Event> {
     let cert = Certificate::from_der(cert_der).map_err(|_| bad_form())?;
     let point = cert
         .tbs_certificate()
@@ -145,9 +144,4 @@ pub fn spki_der_of(cert_der: &[u8]) -> Result<Vec<u8>, Event> {
         .subject_public_key_info()
         .to_der()
         .map_err(|_| bad_form())
-}
-
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let h = Sha256::digest(bytes);
-    h.iter().map(|b| format!("{b:02x}")).collect()
 }

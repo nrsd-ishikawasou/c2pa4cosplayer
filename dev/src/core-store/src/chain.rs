@@ -6,20 +6,27 @@
 //! 置き場：`<data>/<stream>.jsonl`（本文）、`<stream>.sig`（先端）、`<stream>/quarantine/`（隔離）、`<stream>/conflict/`（揃えで中身が違った行）。
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use core_common::clock::{Clock, ClockStamp};
 use core_common::error::{Category, Event};
+use core_common::hash::{hex, sha256};
 use core_common::ids::{DeviceId, NoticeCode};
 use serde_json::Value;
 
 use crate::jws::{self, CertDer, Jws, RecordSigner};
 use crate::paths::Paths;
 use crate::schema::Schema;
-use crate::Hash;
+use crate::{Hash, Rfc3339};
 
-pub const GENESIS_PREV: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+pub(crate) const GENESIS_PREV: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// 保存したバイト列の SHA-256 の16進（前の行の `prev`、先端の記録）。
+fn sha_hex(bytes: &[u8]) -> String {
+    hex(&sha256(bytes))
+}
 
 /// 連鎖の1行（第1章 8.3 の行の形）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -64,8 +71,28 @@ impl Head {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChainRead {
     pub rows: Vec<Row>,
-    /// 「連鎖が切れた」印（prev が合わない、または隔離された最初の行の seq）。以後の行も読める。
+    /// 「連鎖が切れた」印（prev が合わない、署名か本文の形が不正で外した最初の行の seq）。以後の行も読める。
     pub broken_after: Option<u64>,
+    /// 自分より新しい版の本文の行がある（確かめずに残した。その stream には足さない。段1設計 26）。
+    pub newer: bool,
+}
+
+/// その端末の最後の行（app-client が `Clock::raise_floor` へ渡す。段1設計 21・32）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnTip {
+    /// 端末ごとの単調な番号（`Row.clock.mono`）。行の `seq` は stream の中の番号で別物。
+    pub mono: u64,
+    pub wall: Rfc3339,
+}
+
+/// 行の本文の確かめ（段1設計 26）。
+enum Body {
+    /// 最新の版の形に通った（古い版は上げた後の値）。
+    Ok(Value),
+    /// 自分より新しい版。確かめずに残す。
+    Newer,
+    /// 版が無い・名を知らない・移行できない・形が合わない。
+    Invalid,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -258,9 +285,54 @@ impl Chain {
                 st.seq = r.seq;
                 st.device = Some(r.device);
             }
-            st.last_sha256 = jws::sha256_hex(bytes);
+            st.last_sha256 = sha_hex(bytes);
         }
         st
+    }
+
+    /// 本文の版と形（段1設計 26）：古い版は登録の移行で上げてから最新の形で確かめる。
+    fn check_body(&self, body: &Value) -> Body {
+        let Some((name, from)) = Schema::version_of(body) else {
+            return Body::Invalid;
+        };
+        let Some(latest) = self.schema.latest_known(&name) else {
+            return Body::Invalid;
+        };
+        if from > latest {
+            return Body::Newer;
+        }
+        let v = if from < latest {
+            match self.schema.migrate_value(body.clone()) {
+                Ok(Some((nv, (_, _, to)))) if to == latest => nv,
+                Ok(_) => return Body::Invalid,
+                Err(e) => {
+                    // 署名の通る行を移行の関数が断った：関数の誤り（異常検出を記録し、その行は外す）
+                    core_common::fault_here!(Category::STO, "連鎖の本文の移行の関数が断った")
+                        .raise();
+                    tracing::warn!(error_number = %e.number_text(), name, from, "row migration");
+                    return Body::Invalid;
+                }
+            }
+        } else {
+            body.clone()
+        };
+        if self
+            .schema
+            .validate(&format!("{name}/{latest}"), &v)
+            .is_err()
+        {
+            return Body::Invalid;
+        }
+        Body::Ok(v)
+    }
+
+    /// 本文が自分より新しい版か。
+    fn is_newer_body(&self, body: &Value) -> bool {
+        Schema::version_of(body).is_some_and(|(n, v)| {
+            self.schema
+                .latest_known(&n)
+                .is_some_and(|latest| v > latest)
+        })
     }
 
     fn load_state(&self, stream: &str) -> Result<StreamState, Event> {
@@ -278,16 +350,30 @@ impl Chain {
             out.extend_from_slice(l);
             out.push(b'\n');
         }
-        crate::atomic::atomic_write(&path, &out).map_err(|_| sto(6))
+        core_common::atomic::replace_file(&path, &out).map_err(|_| sto(6))
     }
 
-    /// 1行追記し、`.sig` を書き直す。本文は `schema` の検証を通す。別の端末の stream には書かない（STO-012）。
+    /// 1行追記し、`.sig` を書き直す。移行の失敗の後は断る（STO-013）。本文は最新の版で、`schema` の検証を通す
+    /// （古い版を書かない。STO-002）。新しい版の行を含む stream には足さない（STO-005）。別の端末の stream には書かない
+    /// （STO-012）。
     pub fn append(&self, stream: &str, body: Value) -> Result<Row, Event> {
+        if !self.schema.writable() {
+            return Err(sto(13));
+        }
         let (name, ver) = Schema::version_of(&body).ok_or_else(|| sto(2))?;
+        if self.schema.latest_known(&name) != Some(ver) {
+            return Err(sto(2));
+        }
         self.schema.validate(&format!("{name}/{ver}"), &body)?;
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
         let lines = self.raw_lines(&self.file(stream))?;
+        if lines
+            .iter()
+            .any(|(_, r)| r.as_ref().is_some_and(|r| self.is_newer_body(&r.body)))
+        {
+            return Err(sto(5));
+        }
         let mut st = Self::state_of(&lines);
         let own = self.signer.device_id();
         if st.device.is_some_and(|d| d != own) {
@@ -310,7 +396,7 @@ impl Chain {
         all.push(bytes.clone());
         self.write_lines(stream, &all)?;
         st.seq = row.seq;
-        st.last_sha256 = jws::sha256_hex(&bytes);
+        st.last_sha256 = sha_hex(&bytes);
         st.device = Some(own);
         self.write_head_locked(stream, &st)?;
         *guard = Some(st);
@@ -324,7 +410,7 @@ impl Chain {
             last_bytes_sha256: st.last_sha256.clone(),
             sig,
         };
-        crate::atomic::atomic_write(
+        core_common::atomic::replace_file(
             &self.head_file(stream),
             &serde_json::to_vec(&head).expect("head"),
         )
@@ -337,18 +423,30 @@ impl Chain {
         let lines = self.raw_lines(&self.file(stream))?;
         let mut rows = Vec::new();
         let mut broken_after = None;
+        let mut newer = false;
         let mut prev = GENESIS_PREV.to_string();
         for (bytes, row) in lines {
             match row {
-                Some(mut r) if Self::check_sig(&r).is_ok() => {
-                    if r.prev != prev {
+                Some(mut r) if Self::check_sig(&r).is_ok() => match self.check_body(&r.body) {
+                    Body::Ok(v) => {
+                        if r.prev != prev {
+                            broken_after.get_or_insert(r.seq);
+                        }
+                        r.body = v;
+                        rows.push(r);
+                    }
+                    Body::Newer => {
+                        if r.prev != prev {
+                            broken_after.get_or_insert(r.seq);
+                        }
+                        newer = true;
+                        rows.push(r);
+                    }
+                    // 本文の形が不正：署名の不正と同じく外して印（ファイルは動かさない。段1設計 26）
+                    Body::Invalid => {
                         broken_after.get_or_insert(r.seq);
                     }
-                    if let Some((nv, _)) = self.schema.migrate_value(r.body.clone())? {
-                        r.body = nv;
-                    }
-                    rows.push(r);
-                }
+                },
                 Some(r) => {
                     broken_after.get_or_insert(r.seq);
                 }
@@ -356,9 +454,13 @@ impl Chain {
                     broken_after.get_or_insert(rows.last().map(|r: &Row| r.seq + 1).unwrap_or(1));
                 }
             }
-            prev = jws::sha256_hex(&bytes);
+            prev = sha_hex(&bytes);
         }
-        Ok(ChainRead { rows, broken_after })
+        Ok(ChainRead {
+            rows,
+            broken_after,
+            newer,
+        })
     }
 
     /// 複数の連鎖（別の端末の写しを含む）を1本に並べる（段1設計 6）。
@@ -387,8 +489,9 @@ impl Chain {
     }
 
     /// 検証済みの行（`from_seq` とその保存したバイト列の SHA-256）から先端までを確かめる（第8章 4）。
-    /// 検証済みの行が見つからなければ全件。署名・形の不正な行は `<stream>/quarantine/` に移し、prev の不一致は印だけ付けて残す。
-    pub fn verify_from(
+    /// 検証済みの行が見つからなければ全件。署名・本文の形の不正な行は `<stream>/quarantine/` に移し（段1設計 26）、
+    /// prev の不一致は印だけ付けて残す。新しい版の本文の行は確かめずに残す。読み取り専用の間は移さず報告だけ。
+    pub(crate) fn verify_from(
         &self,
         stream: &str,
         from_seq: u64,
@@ -407,8 +510,7 @@ impl Chain {
             lines
                 .iter()
                 .position(|(b, r)| {
-                    r.as_ref().is_some_and(|r| r.seq == from_seq)
-                        && jws::sha256_hex(b) == from_sha256
+                    r.as_ref().is_some_and(|r| r.seq == from_seq) && sha_hex(b) == from_sha256
                 })
                 .map(|i| i + 1)
                 .unwrap_or(0)
@@ -426,7 +528,10 @@ impl Chain {
         for (bytes, row) in lines.iter().skip(start) {
             report.rows_checked += 1;
             match row {
-                Some(r) if Self::check_sig(r).is_ok() => {
+                Some(r)
+                    if Self::check_sig(r).is_ok()
+                        && !matches!(self.check_body(&r.body), Body::Invalid) =>
+                {
                     if r.prev != prev {
                         report.broken.push((stream.to_string(), r.seq));
                     }
@@ -438,14 +543,14 @@ impl Chain {
                     report.quarantined.push((stream.to_string(), seq));
                 }
             }
-            prev = jws::sha256_hex(bytes);
+            prev = sha_hex(bytes);
         }
-        if !quarantined.is_empty() {
+        if !quarantined.is_empty() && self.schema.writable() {
             let qdir = self.quarantine_dir(stream);
             std::fs::create_dir_all(&qdir).map_err(|_| sto(6))?;
             for (seq, bytes) in &quarantined {
-                std::fs::write(
-                    qdir.join(format!("{seq}-{}.json", uuid::Uuid::now_v7())),
+                core_common::atomic::replace_file(
+                    &qdir.join(format!("{seq}-{}.json", uuid::Uuid::now_v7())),
                     bytes,
                 )
                 .map_err(|_| sto(6))?;
@@ -460,7 +565,11 @@ impl Chain {
         Ok(report)
     }
 
+    /// 1行を隔離する（core-sync が呼ぶ）。移行の失敗の後は断る（STO-013。段2設計 M1）。
     pub fn quarantine(&self, stream: &str, seq: u64) -> Result<(), Event> {
+        if !self.schema.writable() {
+            return Err(sto(13));
+        }
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
         let lines = self.raw_lines(&self.file(stream))?;
@@ -469,8 +578,8 @@ impl Chain {
         let mut keep = Vec::new();
         for (bytes, row) in lines {
             if row.as_ref().is_some_and(|r| r.seq == seq) {
-                std::fs::write(
-                    qdir.join(format!("{seq}-{}.json", uuid::Uuid::now_v7())),
+                core_common::atomic::replace_file(
+                    &qdir.join(format!("{seq}-{}.json", uuid::Uuid::now_v7())),
                     &bytes,
                 )
                 .map_err(|_| sto(6))?;
@@ -483,15 +592,6 @@ impl Chain {
         self.write_head_locked(stream, &st)?;
         *guard = Some(st);
         Ok(())
-    }
-
-    pub fn write_head(&self, stream: &str) -> Result<Head, Event> {
-        let lock = self.lock_for(stream);
-        let mut guard = lock.lock().unwrap();
-        let st = self.load_state(stream)?;
-        let head = self.write_head_locked(stream, &st)?;
-        *guard = Some(st);
-        Ok(head)
     }
 
     fn check_head_bytes(&self, stream: &str, lines: &[RawLine]) -> Result<(), Event> {
@@ -507,15 +607,20 @@ impl Chain {
         Ok(())
     }
 
-    /// `.sig` の先端と末尾の行の一致（切り落としの検出。STO-004）。
-    pub fn check_head(&self, stream: &str) -> Result<(), Event> {
+    /// `.sig` の先端と末尾の行の一致（切り落としの検出。STO-004）。本体は `verify_from` の中で見る。
+    #[cfg(test)]
+    pub(crate) fn check_head(&self, stream: &str) -> Result<(), Event> {
         let lines = self.raw_lines(&self.file(stream))?;
         self.check_head_bytes(stream, &lines)
     }
 
     /// 別の端末・控えから来た行を、その端末の stream に揃える（第8章 5.3・5.4）。
     /// 同じ `device`・`seq` は1つ。中身が違えば `<stream>/conflict/` に残して示す。先端に続かない行は足さない。
+    /// 移行の失敗の後は断る（STO-013。段2設計 M1）。
     pub fn merge_rows(&self, stream: &str, mut rows: Vec<Row>) -> Result<MergeReport, Event> {
+        if !self.schema.writable() {
+            return Err(sto(13));
+        }
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
         let lines = self.raw_lines(&self.file(stream))?;
@@ -537,9 +642,9 @@ impl Chain {
                 if self.policy.resolve(local, &r) == Resolution::KeepBoth {
                     let cdir = self.conflict_dir(stream);
                     std::fs::create_dir_all(&cdir).map_err(|_| sto(6))?;
-                    std::fs::write(
-                        cdir.join(format!("{}-{}.json", r.seq, uuid::Uuid::now_v7())),
-                        r.stored_bytes(),
+                    core_common::atomic::replace_file(
+                        &cdir.join(format!("{}-{}.json", r.seq, uuid::Uuid::now_v7())),
+                        &r.stored_bytes(),
                     )
                     .map_err(|_| sto(6))?;
                     report.conflicts.push(Conflict {
@@ -556,7 +661,7 @@ impl Chain {
             }
             let bytes = r.stored_bytes();
             st.seq = r.seq;
-            st.last_sha256 = jws::sha256_hex(&bytes);
+            st.last_sha256 = sha_hex(&bytes);
             st.device = Some(r.device);
             keep.push(bytes);
             report.added += 1;
@@ -615,6 +720,28 @@ impl Chain {
         Ok(first.unwrap())
     }
 
+    /// その端末の最後の行（段1設計 21・32）：全 stream の末尾から最後に解ける行を読み、その端末の行のうち
+    /// 単調な番号（`clock.mono`）が最大の行の（番号、壁の時刻）。1本の stream は1つの端末だけが書き、番号は
+    /// 増える一方なので、各 stream の末尾の行がその stream の最大。
+    pub fn own_tip(&self, device: &DeviceId) -> Result<Option<OwnTip>, Event> {
+        let mut best: Option<OwnTip> = None;
+        for s in all_streams(self.paths.data_dir()) {
+            let Some(r) = last_row(&self.file(&s))? else {
+                continue;
+            };
+            if r.device != *device {
+                continue;
+            }
+            if best.as_ref().is_none_or(|b| r.clock.mono > b.mono) {
+                best = Some(OwnTip {
+                    mono: r.clock.mono,
+                    wall: r.clock.wall,
+                });
+            }
+        }
+        Ok(best)
+    }
+
     pub fn signer(&self) -> &dyn RecordSigner {
         self.signer.as_ref()
     }
@@ -624,10 +751,78 @@ impl Chain {
     pub fn schema(&self) -> &Schema {
         &self.schema
     }
+    pub(crate) fn schema_arc(&self) -> Arc<Schema> {
+        self.schema.clone()
+    }
+}
+
+/// ファイルの末尾から最後に解ける行。末尾 64 KiB から読み、行が収まらなければ倍にして先頭まで広げる（段2設計）。
+fn last_row(path: &Path) -> Result<Option<Row>, Event> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(sto(6)),
+    };
+    let len = f.metadata().map_err(|_| sto(6))?.len();
+    let mut window: u64 = 64 * 1024;
+    loop {
+        let start = len.saturating_sub(window);
+        f.seek(SeekFrom::Start(start)).map_err(|_| sto(6))?;
+        let mut buf = Vec::new();
+        f.read_to_end(&mut buf).map_err(|_| sto(6))?;
+        let mut lines: Vec<&[u8]> = buf
+            .split(|b| *b == b'\n')
+            .filter(|l| !l.is_empty())
+            .collect();
+        // 窓の始めが行の途中なら最初の切れ端は捨てる（行の境目なら1行捨てるが、次の窓で読む）
+        if start > 0 && !lines.is_empty() {
+            lines.remove(0);
+        }
+        for l in lines.iter().rev() {
+            if let Ok(r) = serde_json::from_slice::<Row>(l) {
+                return Ok(Some(r));
+            }
+        }
+        if start == 0 {
+            return Ok(None);
+        }
+        window = window.saturating_mul(2);
+    }
+}
+
+/// 連鎖のファイル（`<stream>.jsonl`）を全部挙げる（`state/`・`migration-backup/`・隔離・衝突のフォルダーを除く）。
+/// 起動の時の検証、時刻証明の束ね（core-sign）、同期（core-sync）、`own_tip` が使う。
+pub fn all_streams(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if p.parent() == Some(root) && (name == "state" || name == "migration-backup") {
+                    continue;
+                }
+                if name == "quarantine" || name == "conflict" {
+                    continue;
+                }
+                stack.push(p);
+            } else if name.ends_with(".jsonl") {
+                let rel = p.strip_prefix(root).unwrap().with_extension("");
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 /// 複数の stream の報告を1つに。
-pub fn merge_reports(reports: Vec<ChainReport>) -> ChainReport {
+pub(crate) fn merge_reports(reports: Vec<ChainReport>) -> ChainReport {
     let mut out = ChainReport::default();
     for r in reports {
         out.absorb(r);

@@ -597,12 +597,12 @@ fn chain_head_ers_update_and_extract() {
     let chain = Arc::new(Chain::with_clock(
         id.paths.clone(),
         id.store.signer(),
-        schema,
+        schema.clone(),
         ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
     let works = Works::new(
         chain,
-        Arc::new(WorkIndex::open(id.paths.clone())),
+        Arc::new(WorkIndex::open(id.paths.clone(), schema)),
         id.paths.data_dir(),
     );
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
@@ -831,10 +831,10 @@ fn works_rows_fold_and_originals() {
     let chain = Arc::new(Chain::with_clock(
         id.paths.clone(),
         id.store.signer(),
-        schema,
+        schema.clone(),
         ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
-    let index = Arc::new(WorkIndex::open(id.paths.clone()));
+    let index = Arc::new(WorkIndex::open(id.paths.clone(), schema));
     let works = Works::new(chain, index.clone(), id.paths.data_dir());
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
     let wid = WorkId::from_bits(77);
@@ -934,7 +934,7 @@ fn export_one_end_to_end_sns_and_delivery() {
         schema.clone(),
         ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
-    let index = Arc::new(WorkIndex::open(paths.clone()));
+    let index = Arc::new(WorkIndex::open(paths.clone(), schema.clone()));
     let onnx = core_mark::Onnx::new(&assets());
     let watermark: Arc<dyn core_mark::Watermark> = onnx.watermark().unwrap();
     let mut fonts = core_render::Fonts::new();

@@ -123,7 +123,7 @@ fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
         ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
     let device = keystore.device_id().unwrap();
-    let settings = Arc::new(Settings::open(paths.clone(), device));
+    let settings = Arc::new(Settings::open(paths.clone(), device, schema.clone()));
     settings.set(keys::USE_RELAY, json!(false)).unwrap();
     let ref_store = Arc::new(core_ref::store::Store::open(
         paths.data_dir(),

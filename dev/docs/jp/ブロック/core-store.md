@@ -7,8 +7,8 @@
 - 役割と外部の部品：[第11章 7.1](../../../../docs/jp/design/11_基本設計書_開発基盤.md#71-rust-の部品の分け方)
 
 ## 依存
-- 下：[core-common](core-common.md)。
-- 依存の逆転：`RecordSigner` を本ブロックが定義し、core-identity が実装して渡す（署名・自分のルート・端末の番号）。記録の移行の関数も同じ形で、本文を定めるブロックが `Schema::register_migration` で登録し、本ブロックは版の順に呼ぶだけ（第9章 4.4。2026-10-11）。
+- 下：[core-common](core-common.md)（置き換え B-017、SHA-256 と16進 B-003、時計 B-006、エラー番号）。
+- 依存の逆転：`RecordSigner` を本ブロックが定義し、core-identity が実装して渡す（署名・自分のルート・端末の番号）。記録の移行の関数も同じ形で、本文を定めるブロックが `Schema::register_migration` で登録し、本ブロックは版の順に呼ぶだけ（第9章 4.4。2026-10-11）。逆向きに、core-common が定義する記録の検証の受け口 `RecordCheck`（B-018）を本ブロックの `Schema` が実装する（2026-12-09）。
 
 ## クラス図
 ```mermaid
@@ -17,13 +17,12 @@ classDiagram
     +data_dir() Path
     +cache_dir() Path
     +log_dir() Path
+    +state_dir() Path  %% data の下の state/
     +ensure_layout()  %% 第8章 2.1 のフォルダーを作る
   }
   class AtomicFile {
     <<module>>
-    +atomic_write(path, bytes) Result  %% ~$<名前>.tmp → sync_all → MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH) / rename → フォルダーの fsync
-    +rename_final(temp, final) Result
-    +sweep_temps(root) [Path]  %% 起動の時に残った ~$*.tmp を消す（第1章 8.4、7.8）。出力フォルダーは対象外（core-sign）
+    +rename_final(temp, final) Result  %% 既にあれば STO-011。OS の上書きしない置き換え（Linux は RENAME_NOREPLACE、macOS は RENAME_EXCL、使えなければ hard link、Windows は REPLACE_EXISTING 無しの MoveFileExW と WRITE_THROUGH。core-common B-017）
   }
   class Jcs {
     <<module>>
@@ -39,6 +38,9 @@ classDiagram
   class Jws {
     +Header protected  %% alg: ES256、x5c（署名用と個人のルート）、sigT（JAdES）
     +Bytes signature  %% detached。本文は JCS の出力
+    +x5c_der(jws) [Cert]  %% 見出しの証明書の連なり
+    +spki_der_of(cert) Bytes  %% 証明書の公開鍵（告知コードの元）
+    +cert_signed_by(cert, issuer) bool  %% 署名用が個人のルートから発行されたか
   }
   class RecordSigner {
     <<trait>>
@@ -49,20 +51,30 @@ classDiagram
   class ChainRead {
     +[Row] rows
     +Option~u64~ broken_after  %% 「連鎖が切れた」印（prev が合わない、または隔離した最初の行の seq。以後の行も読める）
+    +bool newer  %% 自分より新しい版の本文の行がある（確かめずに残す。その stream には足さない）
   }
   class Chain {
-    +append(stream, body: Json) Row
-    +read(stream) ChainRead
+    +with_clock(paths, signer, schema, clock: ClockSource) Chain
+    +append(stream, body: Json) Row  %% 移行の失敗の後は断る（STO-013）。時計の番号を残せなければ書かない
+    +read(stream) ChainRead  %% 古い版の本文は登録の移行で読む時に直し、最新の形で確かめる（合わなければ隔離）
     +head(stream) Hash
-    +verify(stream) ChainReport
-    +verify_from(stream, seq, sha256) ChainReport  %% 検証済みの行から先端まで（第8章 4）。隔離は署名・形の不正だけ、prev の不一致は印
+    +verify(stream) ChainReport  %% 起動の時は先端から（第8章 4。Startup の中で検証済みの行から先だけ）。隔離は署名・形の不正だけ、prev の不一致は印
     +read_merged(streams: [stream]) [Row]  %% 別の端末の写しを含む複数の連鎖を時計と単調な番号で1本に
-    +quarantine(row)
-    +write_head(stream)
-    +check_head(stream) Result
+    +all_streams() [stream]
+    +own_tip(device) Option~OwnTip~  %% その端末の行で単調な番号（clock.mono）が最大の行（app-client が Clock::raise_floor へ）
+    +quarantine(stream, seq)
     +merge_rows(stream, rows: [Row]) MergeReport  %% 別の端末の行はその端末の stream へ。先端に続かない行は足さない
     +sign_embedded(json) Json
     +verify_embedded(json) EmbeddedSigner
+  }
+  class ClockSource {
+    <<enum>>
+    Shared(Arc~Clock~)  %% App ごとに1つの時計（core-common B-006）
+    Own(Clock)  %% 試験と道具
+  }
+  class OwnTip {
+    +u64 mono  %% 端末ごとの単調な番号（行の seq は stream の中の番号で別物）
+    +Rfc3339 wall
   }
   class Row {
     +Hash prev
@@ -71,6 +83,7 @@ classDiagram
     +ClockStamp clock  %% core-common B-006
     +Json body
     +Jws sig
+    +stored_bytes() Bytes  %% 保存したバイト列（同期で送る）
   }
   class Head {
     +u64 seq
@@ -90,13 +103,20 @@ classDiagram
     +resolve(local: Row, remote: Row) Resolution
   }
   class Schema {
-    +validate(schema_id, json) Result
+    +read_record(path, name) Option~RecordRead~  %% 記録の読み口（全体実装設計書 4.2）。古い版は記憶の上で最新へ、読めない物は .bad へ退けて STO-002
+    +write_record(path, schema_id, json) Result  %% 記録の書き口。最新の版だけ、形の検証、新しい版の上には書かない（STO-005）、移行の失敗の後は断る
+    +RecordCheck  %% core-common B-018 の実装（形の確かめ・最新の版・書いてよいか）
     +version_of(json) Version
-    +migrate_all() MigrationReport  %% 第9章 4.4 の①〜④：空きの確かめ → migration-backup/ へ写す → 移行 → 検証（形・版）。書き換えるのは署名のない .json だけ。連鎖の行は Chain::read が読む時に直す
-    +rollback(from_backup) Result  %% 失敗の時。以後は読み取り専用
-    +migration_backup() Path
+    +register_migration(name, from, to, f)  %% 持ち主が登録（第9章 4.4）
+    +missing_migrations() [(name, from)]  %% 最新まで届かない古い版。app-client の試験が空を見る
+    +migrate_all(paths, app_version) MigrationReport  %% 第9章 4.4：途中で落ちた写しを戻す → 登録の漏れの確かめ → 古い版の形の確かめ（合わない物は .bad へ） → 空き → 1回ごとの写し → 移行 → 検証 → 済みの印と state/last-version。失敗はその回の写しだけ戻し、以後は読み取り専用
     +schema_json(schema_id) bytes
     +list() [SchemaId]
+  }
+  class RecordRead {
+    +Json value
+    +u32 from  %% 読んだ時の版
+    +bool newer  %% 自分より新しい版。読むだけ
   }
   class SettingEntry {
     +Value value
@@ -106,8 +126,11 @@ classDiagram
   class Settings {
     +get(key) Value
     +set(key, value)  %% updated_at と device を付けて保存
+    +all() Map  %% 保存された項目の全部（控え・同期・設定の画面）
     +is_device_scoped(key) bool  %% device. の接頭辞
     +merge_remote(entries: [SettingEntry])  %% 端末に依らない項目は新しい方（第10章 10）
+    +KEYS [key]  %% defaults の表の鍵の全部
+    +default_for(key) Value  %% 第10章 10 の表の固定の既定
   }
   class RunMarker {
     +start()
@@ -116,6 +139,7 @@ classDiagram
   }
   class SafeArchive {
     +zip_write(entries, limits) Path
+    +zip_write_paths(files, limits) Path  %% 記憶に載せずファイルから流し込む
     +zip_read(path, limits) [Entry]
   }
   class ZipLimits {
@@ -123,13 +147,15 @@ classDiagram
     +u64 max_total_bytes
   }
   class Retention {
-    +sweep() [Removed]  %% 起動の時：ログ90日、落ちた時の報告10件・30日、縮小の画像1GB超、移行の写し30日、残った一時のファイル（AtomicFile::sweep_temps）
+    +sweep() [Removed]  %% 起動の時：ログ90日、落ちた時の報告10件・30日、縮小の画像1GB超、移行の写し（済みの印から30日。印の無い物は消さない）、残った一時のファイル（~$*.tmp。sessions/ と出力フォルダーは対象外）
     +sweep_assets(unreferenced: [Hash]) [Removed]  %% 控えのまとめ直しの時だけ（第1章 8.4）。候補は core-backup が core-work から集める
   }
   class WorkIndex {
+    +add(entry)  %% 作品データを追記した後に core-sign が呼ぶ
     +lookup(work_id) Location
     +lookup_by_hash(sha256) [WorkId]
     +lookup_by_text_hash(sha256) [WorkId]  %% 使った文言のファイルから（訂正版の列挙。第5章 2.4）
+    +verify(chain) IndexReport  %% 全件の検証の時に連鎖と照らす（全体実装設計書 4.1）
     +rebuild()
   }
   class SessionLock {
@@ -138,6 +164,7 @@ classDiagram
   class Space {
     <<module>>
     +free_space(path) u64
+    +low(paths) Option~u64~  %% 第8章 6.1 の空き1GB を下回れば空きのバイト数（知らせは app-client）
   }
   class Startup {
     <<module>>
@@ -146,15 +173,20 @@ classDiagram
   Chain --> Row
   Chain --> Head
   Chain --> ChainRead
+  Chain --> ClockSource
+  Chain --> OwnTip
   Chain ..> RecordSigner
   Chain ..> Jcs
   Chain ..> Jws
   Chain ..> MergePolicy
-  Chain ..> AtomicFile
   Chain ..> Schema
+  Schema --> RecordRead
   Settings --> SettingEntry
-  Settings ..> AtomicFile
+  Settings ..> Schema
   WorkIndex ..> Chain
+  WorkIndex ..> Schema
+  Startup ..> Chain
+  Startup ..> WorkIndex
   Retention ..> Paths
   SafeArchive ..> ZipLimits
 ```
@@ -163,19 +195,19 @@ classDiagram
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
 |B-020|`Paths`|書き手の全部、app-client|第1章 9.1、第8章 2.1|
-|B-021|`AtomicFile`（出力の確定 `rename_final`、起動の時の後始末 `sweep_temps`。置き換えの手順の本体は core-common の B-017。記録の書き込みの決まりは全体実装設計書 4.2。2026-12-09）|書き手の全部|第1章 10.2、7.8|
-|B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名）|sign・case・identity・sync・backup・rights|第1章 8.3、第8章 4、第2章 DD-2-10|
+|B-021|`AtomicFile::rename_final`（出力の確定。既にあれば上書きしない。2026-12-09）。記録を検証せずに置き換える `atomic_write` は橋から外した：記録は B-024 の書き口、記録でないファイルは core-common の B-017。今の呼び手（app-operator・backup・case・sign・sync・work）はそれぞれの監査で移す|sign|第1章 10.2|
+|B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名、全 stream の列挙 `all_streams`、その端末の最後の行 `own_tip`。時計は `ClockSource` で受ける）|sign・case・identity・sync・backup・rights、app-client（`own_tip` を `Clock::raise_floor` へ）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定義。実装は core-identity）|identity|第1章 8.3|
-|B-024|`Schema`|書き手の全部|第1章 8.3、10.9、第9章 4.4|
-|B-025|`Settings`|読み手の全部|第10章 10、第1章 10.8|
+|B-024|`Schema`（記録の読み口・書き口 `read_record`・`write_record`、移行の登録と実行、`RecordCheck` の実装）|記録の読み手と書き手の全部、app-client（登録と `migrate_all`）|第1章 8.3、10.9、第9章 4.4、全体実装設計書 4.2・4.3|
+|B-025|`Settings`（`defaults` の鍵と既定を含む）|読み手の全部|第10章 10、第1章 10.8|
 |B-026|`RunMarker`|app-client|第8章 2.1|
-|B-027|`SafeArchive`|work・backup・case・app-client|第1章 10.2|
-|B-028|`Retention::sweep`（起動の時）、`sweep_assets(unreferenced)`（控えのまとめ直しの時。候補は core-backup が core-work の `assets_gc_candidates` から渡す）|app-client・backup|第1章 8.4、第8章 6.1|
-|B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形）|identity・case・sign・rights|第1章 8.3|
+|B-027|`SafeArchive`|work・backup・case・sync・ref・app-client|第1章 10.2|
+|B-028|`Retention::sweep`（起動の時。残った一時のファイルの掃除もこの中）、`sweep_assets(unreferenced)`（控えのまとめ直しの時。候補は core-backup が core-work の `assets_gc_candidates` から渡す）|app-client・backup|第1章 8.4、第8章 6.1|
+|B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形。証明書の補助 `x5c_der`・`spki_der_of`・`cert_signed_by`）|identity・case・sign・rights・sync、app-client|第1章 8.3|
 |B-034|`Minisign`（更新の電子署名の形。検証は app-client、署名は app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
-|B-029|`WorkIndex`|case・sign|第8章 2.1|
+|B-029|`WorkIndex`|case・sign、app-client（`lookup_by_text_hash` は訂正版の列挙で使う側。今は呼び手が無く、app-client・core-case の監査で確かめる）|第8章 2.1、第5章 2.4|
 |B-030|`SessionLock`|work|第1章 10.2|
-|B-031|`Space::free_space`|work・backup・sign|第8章 6.1|
+|B-031|`Space::free_space`、`Space::low`（第8章 6.1 の空きのしきい値と判定はここ。知らせは app-client）|backup、app-client|第8章 6.1|
 |B-032|`Startup::verify_all_on_startup`（戻りは `StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引の照合は全件の時だけ）|app-client|第8章 4|
 - `verify_embedded` が返すルートと告知コードを誰のものと見るかは使う側（core-identity B-085・B-089）。
 
@@ -195,8 +227,10 @@ classDiagram
 |衝突 `<stream>/conflict/`|揃えで `device`・`seq` が同じで中身が違った行のまま|—|第1章 8.3「両方を残して違いを示す」|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10 の表の `区分.項目` → `{value, updated_at, device}`。端末ごとの項目は `device.` の接頭辞|第10章 10|
 |`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{識別番号 → file, line}`、`by_sha256{ハッシュ → [識別番号]}`、`by_text_sha256{文言のファイルのハッシュ → [識別番号]}`|第8章 2.1|
-|`state/running`、`state/seq`、`state/last-verify`|印、整数、日時|`seq` は core-common の `Clock::monotonic_seq` が書く（置き場は app-client が `Clock::open(state_dir, ..)` で渡す。時計は App ごとに1つ）|第8章 2.1|
-|`migration-backup/<元の版>/`|元のファイルの写し|—|第9章 4.4|
+|`state/running`、`state/seq`、`state/last-verify.json`（`nrsd.last_verify/1`）|印、整数、JSON（全件の検証の日時と stream ごとの検証済みの行）|`seq` は core-common の `Clock::monotonic_seq` が書く（置き場は app-client が `Clock::open(state_dir, ..)` で渡す。時計は App ごとに1つ）|第8章 2.1|
+|`state/last-version`|文字列|移行を終えた最後のアプリの版（写しの名前の `<元の版>`）|第9章 4.4|
+|`migration-backup/<元の版>/`|1回の移行の元のファイルの写し（data からの相対のパスのまま）と済みの印 `done`|印の無い物は途中で落ちた移行（次の起動で元に戻す）|第9章 4.4|
+|`<記録の名前>.bad`|読めなかった記録のまま（同じフォルダー。重なれば `.bad.2`…）|—|全体実装設計書 4.2|
 |`state/` の他のファイル|JSON・印|欄は持ち主の頁（common・net・sign・app-client）|第8章 2.1|
 - 上限の初期値は第1章 8.4 と第8章 6.1。
 - 作業の版の控え（5つを超えた古いもの。第1章 8.4、第4章 11.4）は `sessions/` の中の事柄なので core-work の `Sessions` が消す。本ブロックの `sweep` は `sessions/` に触れない。
