@@ -133,6 +133,7 @@ classDiagram
     +[IngredientInfo] ingredients
     +Option~WorkId~ watermark_id
     +Option~PdqHash~ pdq
+    +Option~u8~ pdq_quality  %% the PDQ quality score (clues use it for the below-50 rule of Chapter 3, 6)
     +bool similar_handle  %% UTS #39 skeleton match
   }
   class Timestamps {

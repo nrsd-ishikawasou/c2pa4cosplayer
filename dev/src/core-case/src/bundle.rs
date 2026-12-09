@@ -21,47 +21,100 @@ use core_store::schema::Schema;
 use crate::cases::{CaseView, Cases};
 use crate::matcher::Clues;
 use crate::model::*;
-use crate::{hex, now, rfc3339, sha256_hex, sto, CaseEnv, APP_NAME, EVIDENCE_LIMIT};
+use crate::{now, rfc3339, sto, CaseEnv, APP_NAME, EVIDENCE_LIMIT};
+use core_common::hash::{hex, sha256};
 
 pub struct Bundle<'a> {
     pub env: &'a CaseEnv,
     pub fonts: &'a Fonts,
 }
 
-fn t(lang: Lang, ja: &str, zh: &str, en: &str) -> String {
-    match lang {
-        Lang::Ja => ja,
-        Lang::ZhHans => zh,
-        Lang::En => en,
-    }
-    .to_string()
+/// 報告書の文（第10章 5 の定型の文の鍵 `core.case.report.<名>`。段1設計 決め25）。
+fn t(lang: Lang, name: &str) -> String {
+    core_common::text::text(&format!("core.case.report.{name}"), &BTreeMap::new(), lang)
 }
 
-/// 検証の手順書（日・中・英。第6章 3.4）。
-pub const VERIFY_TEXT: &str = r#"# 検証の手順 / 验证步骤 / Verification steps
+/// 検証の手順書の行の部品：言語に依らない字句（コマンド等）か、日・中・英を「 / 」で並べる文言の鍵
+/// （`core.case.verify.<名>`。段1設計 決め25）。
+enum V {
+    Lit(&'static str),
+    Key(&'static str),
+}
 
-## 1. ハッシュ / 哈希 / Hashes
-- Linux: sha256sum -c manifest-sha256.txt
-- macOS: shasum -a 256 -c manifest-sha256.txt
-- Windows: certutil -hashfile <file> SHA256 （manifest-sha256.txt の各行と比べる / 与 manifest-sha256.txt 各行比较 / compare with each line of manifest-sha256.txt）
+/// 検証の手順書（第6章 3.4。日・中・英を1つのファイルに並べる）。
+const VERIFY_LINES: &[&[V]] = &[
+    &[V::Lit("# "), V::Key("title")],
+    &[],
+    &[V::Lit("## 1. "), V::Key("hashes")],
+    &[V::Lit("- Linux: sha256sum -c manifest-sha256.txt")],
+    &[V::Lit("- macOS: shasum -a 256 -c manifest-sha256.txt")],
+    &[
+        V::Lit("- Windows: certutil -hashfile <file> SHA256 （"),
+        V::Key("windows_compare"),
+        V::Lit("）"),
+    ],
+    &[],
+    &[V::Lit("## 2. "), V::Key("timestamps")],
+    &[V::Lit("- "), V::Key("ts_decode")],
+    &[V::Lit("- "), V::Key("ts_data")],
+    &[
+        V::Lit("- openssl ts -verify -data data.txt -in response.tsr -token_in -CAfile <TSA root PEM> （"),
+        V::Key("ts_token_in"),
+        V::Lit("）"),
+    ],
+    &[
+        V::Lit("- openssl ts -reply -in response.tsr -text （"),
+        V::Key("ts_gentime"),
+        V::Lit("）"),
+    ],
+    &[],
+    &[V::Lit("## 3. "), V::Key("chain")],
+    &[V::Lit("- "), V::Key("chain_rows")],
+    &[V::Lit("- "), V::Key("chain_sig")],
+    &[V::Lit("- case.sig / <device>.sig "), V::Key("chain_heads")],
+    &[],
+    &[V::Lit("## 4. "), V::Key("schema")],
+    &[
+        V::Lit("- "),
+        V::Key("schema_validate"),
+        V::Lit(" — check-jsonschema --schemafile schemas/nrsd.case.1.json <body.json>"),
+    ],
+    &[],
+    &[V::Lit("## 5. ERS (RFC 4998) / EvidenceRecord")],
+    &[
+        V::Lit("- "),
+        V::Key("ers_desc"),
+        V::Lit(" — openssl asn1parse -inform DER -in <file>"),
+    ],
+];
 
-## 2. 時刻証明 / 可信时间戳 / RFC 3161 timestamps
-- status/*.jsonl の timestamped の行の response_b64 を base64 で戻して response.tsr に保存する / 将 status/*.jsonl 中 timestamped 行的 response_b64 以 base64 解码保存为 response.tsr / Decode response_b64 of a timestamped row in status/*.jsonl into response.tsr
-- 対象の文字列（evidence_hashes_sha256 の値）を data.txt に保存する / 将 evidence_hashes_sha256 的值保存为 data.txt / Save the evidence_hashes_sha256 string as data.txt
-- openssl ts -verify -data data.txt -in response.tsr -token_in -CAfile <TSA root PEM> （token_in は TimeStampToken だけの時 / 仅为 TimeStampToken 时加 token_in / use -token_in only for a bare TimeStampToken）
-- openssl ts -reply -in response.tsr -text （genTime を見る / 查看 genTime / shows genTime）
+/// 手順書の本文（行ごとに部品をつなぎ、文言の鍵は日・中・英を「 / 」で並べる）。
+pub(crate) fn verify_text() -> String {
+    let none = BTreeMap::new();
+    let mut out = String::new();
+    for line in VERIFY_LINES {
+        for part in *line {
+            match part {
+                V::Lit(s) => out.push_str(s),
+                V::Key(k) => {
+                    let key = format!("core.case.verify.{k}");
+                    let texts: Vec<String> = [Lang::Ja, Lang::ZhHans, Lang::En]
+                        .into_iter()
+                        .map(|l| core_common::text::text(&key, &none, l))
+                        .collect();
+                    out.push_str(&texts.join(" / "));
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
 
-## 3. 記録の電子署名と連鎖 / 记录的电子签名与链 / Record signatures and the chain
-- 各行は JSON（prev, seq, device, clock, body, sig）。prev は前の行のバイト列の SHA-256、最初の行は 64 個の 0 / 每行为 JSON；prev 为上一行字节的 SHA-256，首行为 64 个 0 / Each line is JSON; prev is the SHA-256 of the previous line's bytes, the first row has 64 zeros
-- sig は JWS（RFC 7515）の detached。本文は sig を除いた JSON を RFC 8785（JCS）で正規化したもの。保護された見出しの x5c に署名用の証明書と個人のルート / sig 为 detached JWS（RFC 7515），正文为去掉 sig 后按 RFC 8785（JCS）规范化的 JSON；x5c 含签名用证书与个人根证书 / sig is a detached JWS (RFC 7515) over the JCS (RFC 8785) form of the JSON without sig; x5c holds the signing certificate and the personal root
-- case.sig / <device>.sig は先端の記録（seq、last_bytes_sha256、sig） / 为末端记录 / are the head records (seq, last_bytes_sha256, sig)
-
-## 4. 形（JSON Schema）/ 结构 / Schema
-- schemas/ の JSON Schema（2020-12）で body を検証する。例: check-jsonschema --schemafile schemas/nrsd.case.1.json <body.json> / 用 schemas/ 中的 JSON Schema 验证 body / Validate body with the schemas in schemas/
-
-## 5. ERS（RFC 4998）/ EvidenceRecord
-- ers/*.ers は EvidenceRecord（DER）。葉は <stream>.sig の last_bytes_sha256 の文字列の SHA-256。openssl asn1parse -inform DER -in <file> で構造を見る / ers/*.ers 为 EvidenceRecord（DER）；叶为 .sig 中 last_bytes_sha256 字符串的 SHA-256 / ers/*.ers are EvidenceRecords (DER); the leaf is the SHA-256 of the last_bytes_sha256 string in the .sig file
-"#;
+/// 行の時計の記録のずれ（第1章 10.7。段1設計 決め34）をミリ秒で。
+fn skew_ms(c: &core_common::clock::ClockStamp) -> Option<i64> {
+    c.skew.map(|d| d.whole_milliseconds() as i64)
+}
 
 impl Bundle<'_> {
     fn copy_into(&self, src: &Path, data: &Path, rel: &str) -> Result<(), Event> {
@@ -92,12 +145,7 @@ impl Bundle<'_> {
         let c = &v.case;
         let mut s = vec![Section::Heading {
             level: 1,
-            text: t(
-                lang,
-                "証拠一式の報告書",
-                "证据包报告",
-                "Evidence package report",
-            ),
+            text: t(lang, "title"),
         }];
         let ts = v
             .status
@@ -105,52 +153,40 @@ impl Bundle<'_> {
             .find(|s| s.row.kind == StatusKind::Timestamped && s.row.memo.is_none());
         s.push(Section::Heading {
             level: 2,
-            text: t(lang, "登録の概要", "登记概要", "Registration"),
+            text: t(lang, "registration"),
         });
+        // 時計のずれ（第6章 2.5、第1章 10.7）：事件記録の行と、時刻証明の行の時計の記録から（段1設計 決め34）
+        let skew_text = |ms: Option<i64>| {
+            ms.map(|m| format!("{m:+} ms"))
+                .unwrap_or_else(|| t(lang, "unknown"))
+        };
         s.push(Section::Table {
-            header: vec![
-                t(lang, "項目", "项目", "Item"),
-                t(lang, "値", "值", "Value"),
-            ],
+            header: vec![t(lang, "col_item"), t(lang, "col_value")],
             rows: vec![
+                vec![t(lang, "case_number"), c.case_id.clone()],
+                vec![t(lang, "url_as_entered"), c.url.clone()],
+                vec![t(lang, "url_canonical"), c.url_normalized.clone()],
                 vec![
-                    t(lang, "事件の番号", "案件编号", "Case number"),
-                    c.case_id.clone(),
-                ],
-                vec![
-                    t(lang, "URL（入力のまま）", "URL（原样）", "URL (as entered)"),
-                    c.url.clone(),
-                ],
-                vec![
-                    t(
-                        lang,
-                        "URL（正規の形）",
-                        "URL（规范形式）",
-                        "URL (canonical)",
-                    ),
-                    c.url_normalized.clone(),
-                ],
-                vec![
-                    t(lang, "最終の URL", "最终 URL", "Final URL"),
+                    t(lang, "final_url"),
                     c.final_url.clone().unwrap_or_default(),
                 ],
                 vec![
-                    t(lang, "投稿先", "平台", "Platform"),
+                    t(lang, "platform"),
                     c.platform
                         .clone()
-                        .unwrap_or_else(|| t(lang, "一般のサイト", "一般网站", "General site")),
+                        .unwrap_or_else(|| t(lang, "general_site")),
                 ],
+                vec![t(lang, "registered_at"), rfc3339(v.clock.wall)],
                 vec![
-                    t(
-                        lang,
-                        "登録の日時（端末の時計）",
-                        "登记日期（终端时钟）",
-                        "Registered (device clock)",
+                    t(lang, "clock_skew"),
+                    format!(
+                        "{} / {}",
+                        skew_text(skew_ms(&v.clock)),
+                        skew_text(ts.and_then(|s| skew_ms(&s.clock)))
                     ),
-                    rfc3339(v.clock.wall),
                 ],
                 vec![
-                    t(lang, "時刻証明", "可信时间戳", "Timestamp"),
+                    t(lang, "timestamp"),
                     ts.map(|s| {
                         s.row
                             .timestamps
@@ -159,38 +195,15 @@ impl Bundle<'_> {
                             .collect::<Vec<_>>()
                             .join("; ")
                     })
-                    .unwrap_or_else(|| {
-                        t(
-                            lang,
-                            "未取得（保留）",
-                            "未取得（保留）",
-                            "not yet (pending)",
-                        )
-                    }),
+                    .unwrap_or_else(|| t(lang, "timestamp_pending")),
                 ],
-                vec![
-                    t(lang, "ページの記録", "页面记录", "Page capture"),
-                    format!("{:?}", c.fetch_outcome),
-                ],
-                vec![
-                    t(
-                        lang,
-                        "署名者（告知コード）",
-                        "签名者（告知码）",
-                        "Signer (notice code)",
-                    ),
-                    c.signer.notice_code.clone(),
-                ],
+                vec![t(lang, "page_capture"), format!("{:?}", c.fetch_outcome)],
+                vec![t(lang, "signer"), c.signer.notice_code.clone()],
             ],
         });
         s.push(Section::Heading {
             level: 2,
-            text: t(
-                lang,
-                "後日示すべき事項との対応",
-                "与日后应证明事项的对应",
-                "Items to show later",
-            ),
+            text: t(lang, "items_to_show"),
         });
         let work_lines: Vec<String> = c
             .work_refs
@@ -208,52 +221,37 @@ impl Bundle<'_> {
             .collect();
         s.push(Section::Table {
             header: vec![
-                t(lang, "番号", "编号", "No."),
-                t(lang, "事項", "事项", "Item"),
-                t(
-                    lang,
-                    "本一式で残すもの",
-                    "本包中保留的内容",
-                    "Kept in this package",
-                ),
+                t(lang, "col_no"),
+                t(lang, "col_matter"),
+                t(lang, "col_kept"),
             ],
             rows: vec![
                 vec![
                     "①".into(),
-                    t(lang, "自らの作品であること", "是自己的作品", "Own work"),
+                    t(lang, "item_own_work"),
                     if work_lines.is_empty() {
-                        t(lang, "照合なし", "无匹配", "no match")
+                        t(lang, "no_match")
                     } else {
                         format!("works/: {}", work_lines.join(", "))
                     },
                 ],
                 vec![
                     "②".into(),
-                    t(
-                        lang,
-                        "いつ、どこで公開されていたか",
-                        "何时何地公开",
-                        "When and where published",
-                    ),
+                    t(lang, "item_when_where"),
                     format!(
                         "evidence/ ({} {}), collection.json",
                         c.evidence.len(),
-                        t(lang, "件", "项", "files")
+                        t(lang, "files_unit")
                     ),
                 ],
                 vec![
                     "③".into(),
-                    t(lang, "同一の画像であること", "为同一图像", "Same image"),
+                    t(lang, "item_same_image"),
                     format!("{:?}", c.match_level),
                 ],
                 vec![
                     "④".into(),
-                    t(
-                        lang,
-                        "誰が、どこで公開したか",
-                        "谁在何处公开",
-                        "Who published where",
-                    ),
+                    t(lang, "item_who_where"),
                     c.whois
                         .as_ref()
                         .map(|w| {
@@ -283,12 +281,7 @@ impl Bundle<'_> {
                 ],
                 vec![
                     "⑤".into(),
-                    t(
-                        lang,
-                        "許可範囲の外の利用であること",
-                        "超出许可范围的使用",
-                        "Use outside the permitted scope",
-                    ),
+                    t(lang, "item_out_of_scope"),
                     format!(
                         "{} / {:?}",
                         c.rights_ref
@@ -304,7 +297,7 @@ impl Bundle<'_> {
             if let Some(d) = &w.domain_rdap {
                 s.push(Section::Paragraph(format!(
                     "{}: {} / {} / {} / {}",
-                    t(lang, "ドメインの登録", "域名登记", "Domain registration"),
+                    t(lang, "domain_registration"),
                     d.ldh_name.clone().unwrap_or_default(),
                     d.registrar.clone().unwrap_or_default(),
                     d.abuse_email.join(","),
@@ -317,14 +310,14 @@ impl Bundle<'_> {
         }
         s.push(Section::Heading {
             level: 2,
-            text: t(lang, "証拠のファイル", "证据文件", "Evidence files"),
+            text: t(lang, "evidence_files"),
         });
         s.push(Section::Table {
             header: vec![
-                t(lang, "ファイル", "文件", "File"),
-                t(lang, "種類", "类型", "Kind"),
+                t(lang, "col_file"),
+                t(lang, "col_kind"),
                 "SHA-256".into(),
-                t(lang, "取得", "来源", "Provenance"),
+                t(lang, "col_provenance"),
             ],
             rows: c
                 .evidence
@@ -341,13 +334,13 @@ impl Bundle<'_> {
         });
         s.push(Section::Heading {
             level: 2,
-            text: t(lang, "状況の履歴", "状况记录", "Status history"),
+            text: t(lang, "status_history"),
         });
         s.push(Section::Table {
             header: vec![
-                t(lang, "日時", "日期", "At"),
-                t(lang, "状況", "状况", "Status"),
-                t(lang, "端末", "终端", "Device"),
+                t(lang, "col_at"),
+                t(lang, "col_status"),
+                t(lang, "col_device"),
             ],
             rows: v
                 .status
@@ -363,28 +356,15 @@ impl Bundle<'_> {
         });
         s.push(Section::Heading {
             level: 2,
-            text: t(
-                lang,
-                "利用者が書き足す欄",
-                "由用户填写的栏",
-                "Fields filled in by the user",
-            ),
+            text: t(lang, "user_fields"),
         });
         let keys = [
-            ("name", t(lang, "氏名", "姓名", "Name")),
-            (
-                "collector_ip",
-                t(
-                    lang,
-                    "収集の端末の IP アドレス",
-                    "采集终端的 IP 地址",
-                    "Collector's IP address",
-                ),
-            ),
-            ("note", t(lang, "備考", "备注", "Note")),
+            ("name", t(lang, "field_name")),
+            ("collector_ip", t(lang, "field_collector_ip")),
+            ("note", t(lang, "field_note")),
         ];
         s.push(Section::Table {
-            header: vec![t(lang, "欄", "栏", "Field"), t(lang, "値", "值", "Value")],
+            header: vec![t(lang, "col_field"), t(lang, "col_value")],
             rows: keys
                 .iter()
                 .map(|(k, label)| {
@@ -401,33 +381,25 @@ impl Bundle<'_> {
         if let Some(cl) = clues {
             s.push(Section::Heading {
                 level: 2,
-                text: t(lang, "手がかりの比較", "线索比较", "Clues"),
+                text: t(lang, "clues"),
             });
             s.push(Section::Table {
-                header: vec![
-                    t(lang, "手がかり", "线索", "Clue"),
-                    t(lang, "値", "值", "Value"),
-                ],
+                header: vec![t(lang, "col_clue"), t(lang, "col_value")],
                 rows: vec![
                     vec![
-                        t(lang, "不可視透かし", "不可见水印", "Invisible watermark"),
+                        t(lang, "clue_watermark"),
                         format!(
                             "{} ({})",
                             cl.watermark_id.clone().unwrap_or_default(),
                             if cl.watermark_in_works {
-                                t(lang, "作品データにあり", "作品数据中存在", "in work data")
+                                t(lang, "in_work_data")
                             } else {
-                                t(
-                                    lang,
-                                    "作品データになし",
-                                    "作品数据中不存在",
-                                    "not in work data",
-                                )
+                                t(lang, "not_in_work_data")
                             }
                         ),
                     ],
                     vec![
-                        t(lang, "時刻証明", "可信时间戳", "Timestamps"),
+                        t(lang, "clue_timestamps"),
                         format!(
                             "{} / {}",
                             cl.work_timestamp.clone().unwrap_or_default(),
@@ -435,19 +407,24 @@ impl Bundle<'_> {
                         ),
                     ],
                     vec![
-                        t(lang, "素材の履歴", "素材历史", "Ingredients"),
+                        t(lang, "clue_ingredients"),
                         cl.ingredients_with_own_signature.to_string(),
                     ],
                     vec![
-                        t(lang, "原本", "原图", "Original"),
+                        t(lang, "clue_original"),
                         format!(
                             "{} / PDQ {}",
                             cl.original_sha256.clone().unwrap_or_default(),
-                            cl.pdq_distance.map(|d| d.to_string()).unwrap_or_default()
+                            if cl.pdq_unusable {
+                                // 第3章 6 の画質の点（段1設計 決め37）
+                                t(lang, "pdq_unusable")
+                            } else {
+                                cl.pdq_distance.map(|d| d.to_string()).unwrap_or_default()
+                            }
                         ),
                     ],
                     vec![
-                        t(lang, "告知", "告知", "Notice"),
+                        t(lang, "clue_notice"),
                         format!(
                             "{} / {} / {}",
                             cl.signer_accounts.join(" "),
@@ -554,13 +531,22 @@ impl Bundle<'_> {
                 }
             }
         }
-        // 収集の記録、手順書、Schema、連鎖の先端、ERS
+        // 収集の記録、手順書、Schema、連鎖の先端、ERS。収集の記録には行の時計のずれを添える（第6章 2.5。段1設計 決め34）
+        let mut collection = serde_json::to_value(&v.case.collection).map_err(|_| sto(6))?;
+        let ts_row = v
+            .status
+            .iter()
+            .find(|s| s.row.kind == StatusKind::Timestamped && s.row.memo.is_none());
+        collection["clock_skew"] = serde_json::json!({
+            "case_row_ms": skew_ms(&v.clock),
+            "timestamped_row_ms": ts_row.and_then(|s| skew_ms(&s.clock)),
+        });
         self.write_into(
             &data,
             "collection.json",
-            &serde_json::to_vec_pretty(&v.case.collection).map_err(|_| sto(6))?,
+            &serde_json::to_vec_pretty(&collection).map_err(|_| sto(6))?,
         )?;
-        self.write_into(&data, "verify.txt", VERIFY_TEXT.as_bytes())?;
+        self.write_into(&data, "verify.txt", verify_text().as_bytes())?;
         for sid in ["nrsd.case/1", "nrsd.status/1", "nrsd.work/1"] {
             if let Some(json) = Schema::schema_json(sid) {
                 self.write_into(
@@ -605,12 +591,7 @@ impl Bundle<'_> {
         let lang = self.env.lang;
         let mut sections = self.report_sections(&v, works, user_fields, clues, lang);
         if ers_files.is_empty() {
-            sections.push(Section::Paragraph(t(
-                lang,
-                "束ねた時刻証明（ERS）は未取得。",
-                "捆绑的可信时间戳（ERS）尚未取得。",
-                "The bundled timestamp (ERS) has not been obtained yet.",
-            )));
+            sections.push(Section::Paragraph(t(lang, "ers_missing")));
         }
         self.write_into(
             &data,
@@ -648,12 +629,7 @@ impl Bundle<'_> {
         let date = stamp.date();
         let doc = PdfDocument {
             kind: DocKind::CaseReport,
-            title: t(
-                lang,
-                "証拠一式の報告書",
-                "证据包报告",
-                "Evidence package report",
-            ),
+            title: t(lang, "title"),
             lang,
             archival: Archival::A3u,
             sections,
@@ -682,9 +658,9 @@ impl Bundle<'_> {
         std::fs::write(work.join("manifest-sha256.txt"), &manifest).map_err(|_| sto(6))?;
         let tag = format!(
             "{}  bagit.txt\n{}  bag-info.txt\n{}  manifest-sha256.txt\n",
-            sha256_hex(bagit.as_bytes()),
-            sha256_hex(bag_info.as_bytes()),
-            sha256_hex(manifest.as_bytes())
+            hex(&sha256(bagit.as_bytes())),
+            hex(&sha256(bag_info.as_bytes())),
+            hex(&sha256(manifest.as_bytes()))
         );
         std::fs::write(work.join("tagmanifest-sha256.txt"), &tag).map_err(|_| sto(6))?;
         // ZIP（中は bag のフォルダー1つ。RFC 8493 の 4）

@@ -14,7 +14,8 @@ use url::Url;
 
 use crate::model::{DateSource, FetchOutcome, FetchedImage};
 use crate::warc::WarcFile;
-use crate::{hex, now_rfc3339, rfc3339, sha256_hex, sto};
+use crate::{now_rfc3339, rfc3339, sto};
+use core_common::hash::{hex, sha256};
 
 /// 取得の結果（応答は記録のために残す）。
 #[derive(Clone, Debug)]
@@ -73,7 +74,7 @@ impl Capture<'_> {
     }
 
     /// ページを1回取り、要求と応答（転送の各段）を WARC に残す。
-    pub fn fetch_page(&self, url: &Url, sink: &mut WarcFile) -> Result<Fetched, Event> {
+    pub(crate) fn fetch_page(&self, url: &Url, sink: &mut WarcFile) -> Result<Fetched, Event> {
         let at = now_rfc3339();
         match self
             .http
@@ -128,7 +129,7 @@ impl Capture<'_> {
     }
 
     /// 主な画像を同じ方法で取る（読めない物はハッシュだけ）。`tmp_dir` は復号のための一時の置き場。
-    pub fn fetch_images(
+    pub(crate) fn fetch_images(
         &self,
         urls: &[Url],
         sink: &mut WarcFile,
@@ -155,7 +156,7 @@ impl Capture<'_> {
                 .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_string());
             let mut fi = FetchedImage {
                 url: u.to_string(),
-                sha256: sha256_hex(&r.response.body),
+                sha256: hex(&sha256(&r.response.body)),
                 size: r.response.body.len() as u64,
                 mime,
                 width: None,
@@ -186,7 +187,7 @@ impl Capture<'_> {
     }
 
     /// 画面の画像の撮った日時（第6章 2.2.2）。
-    pub fn screenshot_date(path: &Path) -> (Option<String>, DateSource) {
+    pub(crate) fn screenshot_date(path: &Path) -> (Option<String>, DateSource) {
         if let Ok(bytes) = std::fs::read(path) {
             if let Ok(found) = core_image::metadata::find(&bytes) {
                 if let Some(exif) = found.exif.as_deref().and_then(core_image::exif::parse) {
@@ -209,7 +210,7 @@ impl Capture<'_> {
 }
 
 /// `YYYY:MM:DD HH:MM:SS` → `YYYY-MM-DDTHH:MM:SSZ`（EXIF に時差は無いので UTC として扱う）。
-pub fn exif_to_rfc3339(d: &str) -> Option<String> {
+pub(crate) fn exif_to_rfc3339(d: &str) -> Option<String> {
     let d = d.trim();
     if d.len() < 19 {
         return None;
@@ -225,6 +226,6 @@ pub fn exif_to_rfc3339(d: &str) -> Option<String> {
 }
 
 /// 本文のハッシュ（記録用）。
-pub fn body_sha256(resp: &Response) -> String {
-    hex(&core_common::hash::sha256(&resp.body))
+pub(crate) fn body_sha256(resp: &Response) -> String {
+    hex(&sha256(&resp.body))
 }

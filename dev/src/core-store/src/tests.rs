@@ -398,8 +398,9 @@ pub mod chain {
                 "cases/C1/status/B".to_string(),
             ])
             .unwrap();
-        assert_eq!(merged.len(), 3);
-        for w in merged.windows(2) {
+        assert_eq!(merged.rows.len(), 3);
+        assert!(!merged.broken);
+        for w in merged.rows.windows(2) {
             assert!(w[0].clock.wall <= w[1].clock.wall);
         }
     }

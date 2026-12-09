@@ -122,23 +122,23 @@ impl<'a> Cases<'a> {
         let read = self.env.chain.read(&format!("cases/{id}/case"))?;
         let row = read.rows.first().ok_or_else(|| cas(6))?;
         let case: Case = serde_json::from_value(row.body.clone()).map_err(|_| sto(2))?;
-        let mut status: Vec<StatusEntry> = Vec::new();
-        let mut broken = read.broken_after.is_some();
-        for s in self.status_streams(id) {
-            let r = self.env.chain.read(&s)?;
-            broken |= r.broken_after.is_some();
-            for row in r.rows {
-                if let Ok(body) = serde_json::from_value::<StatusRow>(row.body.clone()) {
-                    status.push(StatusEntry {
+        // 端末ごとの stream を第1章 8.3 の並べ方で1本に（core-store の `read_merged`。段1設計 決め29）
+        let merged = self.env.chain.read_merged(&self.status_streams(id))?;
+        let broken = read.broken_after.is_some() || merged.broken;
+        let status: Vec<StatusEntry> = merged
+            .rows
+            .into_iter()
+            .filter_map(|row| {
+                serde_json::from_value::<StatusRow>(row.body.clone())
+                    .ok()
+                    .map(|body| StatusEntry {
                         row: body,
                         device: row.device.display(),
                         seq: row.seq,
-                        clock: row.clock.clone(),
-                    });
-                }
-            }
-        }
-        status.sort_by(|a, b| a.clock.wall.cmp(&b.clock.wall).then(a.seq.cmp(&b.seq)));
+                        clock: row.clock,
+                    })
+            })
+            .collect();
         let withdrawn = status.iter().any(|s| s.row.kind == StatusKind::Withdrawn);
         let timestamp_pending = !status
             .iter()
@@ -236,7 +236,7 @@ impl<'a> Cases<'a> {
     }
 
     /// 事件が指す証拠のファイル（事件記録の一覧と、`checked` の WARC）。
-    pub fn evidence_files(&self, v: &CaseView) -> Vec<(String, String)> {
+    pub(crate) fn evidence_files(&self, v: &CaseView) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = v
             .case
             .evidence
@@ -274,7 +274,7 @@ impl<'a> Cases<'a> {
                     continue;
                 }
                 if let Ok(h) = core_common::hash::sha256_file(&p) {
-                    if crate::hex(&h) != sha {
+                    if core_common::hash::hex(&h) != sha {
                         out.push(Missing {
                             case_id: id.clone(),
                             file,

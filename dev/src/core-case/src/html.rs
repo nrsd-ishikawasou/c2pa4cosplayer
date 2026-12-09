@@ -42,7 +42,7 @@ fn attr<'a>(attrs: &'a [Attribute], name: &str) -> Option<&'a str> {
 }
 
 /// `srcset` の記述子（`w`・`x`）が最大の候補。
-pub fn largest_of_srcset(srcset: &str) -> Option<String> {
+pub(crate) fn largest_of_srcset(srcset: &str) -> Option<String> {
     let mut best: Option<(f64, String)> = None;
     for cand in srcset.split(',') {
         let cand = cand.trim();
@@ -158,7 +158,7 @@ impl Picker {
 }
 
 /// `og:image` → `img` の順、重複を除き、相対は `base` で解決して最初の `limit` 件。
-pub fn pick_images(html: &[u8], base: &Url, limit: usize) -> Vec<Url> {
+pub(crate) fn pick_images(html: &[u8], base: &Url, limit: usize) -> Vec<Url> {
     let picker = html5ever::parse_document(Picker::new(), ParseOpts::default())
         .from_utf8()
         .read_from(&mut Cursor::new(html))
@@ -191,7 +191,7 @@ pub fn pick_images(html: &[u8], base: &Url, limit: usize) -> Vec<Url> {
 }
 
 /// 画像があるか（第6章 6.2 の「画像の有無」）。
-pub fn has_images(html: &[u8]) -> bool {
+pub(crate) fn has_images(html: &[u8]) -> bool {
     let picker = html5ever::parse_document(Picker::new(), ParseOpts::default())
         .from_utf8()
         .read_from(&mut Cursor::new(html))

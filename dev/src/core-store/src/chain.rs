@@ -77,6 +77,14 @@ pub struct ChainRead {
     pub newer: bool,
 }
 
+/// 複数の stream を第1章 8.3 の並べ方（`MergePolicy::order`）で1本にした読み（`read_merged`）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct MergedRead {
+    pub rows: Vec<Row>,
+    /// どれかの stream に「連鎖が切れた」印がある。
+    pub broken: bool,
+}
+
 /// その端末の最後の行（app-client が `Clock::raise_floor` へ渡す。段1設計 21・32）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct OwnTip {
@@ -464,13 +472,17 @@ impl Chain {
     }
 
     /// 複数の連鎖（別の端末の写しを含む）を1本に並べる（段1設計 6）。
-    pub fn read_merged(&self, streams: &[String]) -> Result<Vec<Row>, Event> {
-        let mut all = Vec::new();
+    /// 事件の状況の追記のように端末ごとの stream を1本に並べて読む（core-case の段1設計 決め29）。
+    pub fn read_merged(&self, streams: &[String]) -> Result<MergedRead, Event> {
+        let mut rows = Vec::new();
+        let mut broken = false;
         for s in streams {
-            all.extend(self.read(s)?.rows);
+            let r = self.read(s)?;
+            broken |= r.broken_after.is_some();
+            rows.extend(r.rows);
         }
-        all.sort_by(|a, b| self.policy.order(a, b));
-        Ok(all)
+        rows.sort_by(|a, b| self.policy.order(a, b));
+        Ok(MergedRead { rows, broken })
     }
 
     pub fn head(&self, stream: &str) -> Result<Hash, Event> {

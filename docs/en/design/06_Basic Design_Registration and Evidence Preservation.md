@@ -151,7 +151,7 @@ Word version: [06_Basic Design_Registration and Evidence Preservation.docx](06_B
 |IP address|IP address of the responding server and DNS results (5)|
 |List of hashes of the collection package, and the hash of that list|List of SHA-256 per evidence file, and the SHA-256 of the list (the target of the timestamp in 3.2)|
 
-- Also recorded: the app version, the version of the fetching tool, and the device clock offset. The clock offset is recorded as the difference between the time in the timestamp response and the device clock (Berkeley Protocol paragraph 155(g) calls for synchronizing the device clock; the System does not correct the device clock but records the offset).
+- Also recorded: the app version, the version of the fetching tool, and the device clock offset. The clock offset is recorded as the difference between the time in the timestamp response and the device clock (Berkeley Protocol paragraph 155(g) calls for synchronizing the device clock; the System does not correct the device clock but records the offset). The offset is held in the clock record of each row of the case record and the status additions (Chapter 1, 10.7), and the collection record in the evidence package (`collection.json`) adds the offsets of the case record row and the timestamp row (2026-12-10).
 - When captured with the extension, the extension's version, the browser's name and version, and the date/time the extension recorded are also written in the collection record.
 
 ### 2.6 Intake from Phase 2

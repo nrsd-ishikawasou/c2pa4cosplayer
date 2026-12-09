@@ -11,7 +11,7 @@ use core_sign::timestamps::TsaCredential;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{SCHEMA_CASE, SCHEMA_PROGRESS, SCHEMA_STATUS};
+use crate::{SCHEMA_PROGRESS, SCHEMA_STATUS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -139,7 +139,7 @@ pub struct UserNotes {
 
 impl UserNotes {
     /// 第7章 6.2 の「優先」の印。
-    pub fn is_commercial(&self) -> bool {
+    pub(crate) fn is_commercial(&self) -> bool {
         self.commercial
             .iter()
             .any(|c| *c != CommercialKind::NoneOrUnknown)
@@ -234,9 +234,8 @@ pub struct Collection {
     pub evidence_hashes_sha256: String,
     pub app_version: String,
     pub tool_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "specta", specta(type = Option<core_common::specta::Num64>))]
-    pub clock_skew_ms: Option<i64>,
+    // 時計のずれは行の時計の記録（`clock.skew`）が持つ（第1章 10.7。段1設計 決め34）。証拠一式の
+    // `collection.json` は事件記録の行と時刻証明の行のずれを添える。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extension: Option<ExtensionInfo>,
 }
@@ -401,12 +400,6 @@ pub struct Case {
     pub collection: Collection,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icp: Option<String>,
-}
-
-impl Case {
-    pub fn schema_ok(&self) -> bool {
-        self.schema == SCHEMA_CASE
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -597,7 +590,7 @@ impl Progress {
             date_confirm_needed: false,
         }
     }
-    pub fn is_done(&self, s: Step) -> bool {
+    pub(crate) fn is_done(&self, s: Step) -> bool {
         self.done.contains(&s)
     }
 }
@@ -643,7 +636,7 @@ impl CaseRefs {
         }
         set
     }
-    pub fn survival(&self, platform: Option<&str>) -> Option<bool> {
+    pub(crate) fn survival(&self, platform: Option<&str>) -> Option<bool> {
         platform.and_then(|id| {
             self.platforms
                 .iter()

@@ -124,6 +124,7 @@ SPDX-License-Identifier: Apache-2.0
       <p lang="en">{insp.watermark_id ?? t('g13.no_watermark')}</p>
       {#if match}
         <p>{t(`match_level.${match.level}`)}</p>
+        {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
         <ul>
           {#each match.work_refs as r (r.work_id)}<li lang="en">
               {r.work_id} ・ {t(`match_level.${r.level}`)}

@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::model::ExtensionInfo;
-use crate::{cas, sha256_hex, sto, COMPAT_YAML, WACZ_MAX_BYTES, WACZ_MAX_ENTRIES};
+use crate::{cas, sto, COMPAT_YAML, WACZ_MAX_BYTES, WACZ_MAX_ENTRIES};
+use core_common::hash::{hex, sha256};
 
 pub const WACZ_VERSION: &str = "1.1.1";
 pub const SIGNING_VERSION: &str = "0.1.0";
@@ -115,7 +116,8 @@ impl WaczSigner<'_> {
 }
 
 /// 署名の確かめ（公開鍵は `publicKey`）。
-pub fn verify_signed_data(sd: &SignedData) -> Result<(), Event> {
+#[cfg(test)]
+pub(crate) fn verify_signed_data(sd: &SignedData) -> Result<(), Event> {
     use p256::ecdsa::signature::Verifier as _;
     let spki = base64::engine::general_purpose::STANDARD
         .decode(&sd.public_key)
@@ -157,7 +159,7 @@ pub struct Packed {
 
 fn resource(path: &str, bytes: &[u8]) -> Value {
     let name = path.rsplit('/').next().unwrap_or(path);
-    json!({"name": name, "path": path, "hash": format!("sha256:{}", sha256_hex(bytes)), "bytes": bytes.len()})
+    json!({"name": name, "path": path, "hash": format!("sha256:{}", hex(&sha256(bytes))), "bytes": bytes.len()})
 }
 
 /// 第6章 2.2.1 の WACZ を `evidence/` に作る。`work_dir` は一時の置き場（中を消す）。
@@ -178,8 +180,8 @@ pub fn pack(
         .map_err(|_| sto(7))?
         .len();
     let archive_path = format!("archive/{}", parts.warc_name);
-    resources.push(json!({"name": parts.warc_name, "path": archive_path, "hash": format!("sha256:{}", crate::hex(&warc_bytes_sha)), "bytes": warc_len}));
-    res_list.push((archive_path.clone(), crate::hex(&warc_bytes_sha), warc_len));
+    resources.push(json!({"name": parts.warc_name, "path": archive_path, "hash": format!("sha256:{}", hex(&warc_bytes_sha)), "bytes": warc_len}));
+    res_list.push((archive_path.clone(), hex(&warc_bytes_sha), warc_len));
     sources.push((archive_path, parts.warc_path.clone()));
     // indexes
     let idx = work_dir.join("index.cdx");
@@ -187,7 +189,7 @@ pub fn pack(
     resources.push(resource("indexes/index.cdx", parts.cdxj.as_bytes()));
     res_list.push((
         "indexes/index.cdx".into(),
-        sha256_hex(parts.cdxj.as_bytes()),
+        hex(&sha256(parts.cdxj.as_bytes())),
         parts.cdxj.len() as u64,
     ));
     sources.push(("indexes/index.cdx".into(), idx));
@@ -208,7 +210,7 @@ pub fn pack(
     resources.push(resource("pages/pages.jsonl", pages.as_bytes()));
     res_list.push((
         "pages/pages.jsonl".into(),
-        sha256_hex(pages.as_bytes()),
+        hex(&sha256(pages.as_bytes())),
         pages.len() as u64,
     ));
     sources.push(("pages/pages.jsonl".into(), pp));
@@ -217,8 +219,8 @@ pub fn pack(
         let h = core_common::hash::sha256_file(p).map_err(|_| sto(7))?;
         let len = std::fs::metadata(p).map_err(|_| sto(7))?.len();
         let path = format!("screenshots/{name}");
-        resources.push(json!({"name": name, "path": path, "hash": format!("sha256:{}", crate::hex(&h)), "bytes": len}));
-        res_list.push((path.clone(), crate::hex(&h), len));
+        resources.push(json!({"name": name, "path": path, "hash": format!("sha256:{}", hex(&h)), "bytes": len}));
+        res_list.push((path.clone(), hex(&h), len));
         sources.push((path, p.clone()));
     }
     let dp = json!({
@@ -236,7 +238,7 @@ pub fn pack(
     let dp_path = work_dir.join("datapackage.json");
     std::fs::write(&dp_path, &dp_bytes).map_err(|_| sto(6))?;
     sources.push(("datapackage.json".into(), dp_path));
-    let hash = format!("sha256:{}", sha256_hex(&dp_bytes));
+    let hash = format!("sha256:{}", hex(&sha256(&dp_bytes)));
     let sd = signer.sign(&hash, &parts.created)?;
     let digest = json!({"path": "datapackage.json", "hash": hash, "signedData": sd});
     let dg_path = work_dir.join("datapackage-digest.json");
@@ -256,7 +258,7 @@ pub fn pack(
             max_total_bytes: crate::EVIDENCE_LIMIT,
         },
     )?;
-    let sha = crate::hex(&core_common::hash::sha256_file(&tmp_out).map_err(|_| sto(7))?);
+    let sha = hex(&core_common::hash::sha256_file(&tmp_out).map_err(|_| sto(7))?);
     let size = std::fs::metadata(&tmp_out).map_err(|_| sto(7))?.len();
     let final_path = evidence_dir.join(format!("{sha}.wacz"));
     std::fs::rename(&tmp_out, &final_path).map_err(|_| sto(6))?;
@@ -279,7 +281,7 @@ pub struct CompatRow {
 }
 
 /// 小さな YAML（`- key: value` の列挙）を読む。
-pub fn compat_rows(text: &str) -> Vec<CompatRow> {
+pub(crate) fn compat_rows(text: &str) -> Vec<CompatRow> {
     let mut rows = Vec::new();
     let mut cur: Option<CompatRow> = None;
     for line in text.lines() {
@@ -335,7 +337,7 @@ fn semver_le(a: &str, b: &str) -> bool {
 }
 
 /// `software`（`nrsd-capture/<版>[ (<ブラウザー>)]`）と `wacz_version` を表に当てる。通れば（拡張の主の版、ブラウザー）。
-pub fn check_compat(
+pub(crate) fn check_compat(
     software: &str,
     wacz_version: &str,
     app_version: &str,
@@ -398,7 +400,7 @@ pub fn import(
     let dp: Value = serde_json::from_slice(&dp_entry.bytes).map_err(|_| cas(4))?;
     let digest_entry = find("datapackage-digest.json").ok_or_else(|| cas(4))?;
     let digest: Value = serde_json::from_slice(&digest_entry.bytes).map_err(|_| cas(4))?;
-    let dp_hash = format!("sha256:{}", sha256_hex(&dp_entry.bytes));
+    let dp_hash = format!("sha256:{}", hex(&sha256(&dp_entry.bytes)));
     if digest.get("hash").and_then(|h| h.as_str()) != Some(dp_hash.as_str()) {
         return Err(cas(4));
     }
@@ -429,7 +431,7 @@ pub fn import(
             .and_then(|h| h.as_str())
             .ok_or_else(|| cas(4))?;
         let e = find(p).ok_or_else(|| cas(4))?;
-        let actual = format!("sha256:{}", sha256_hex(&e.bytes));
+        let actual = format!("sha256:{}", hex(&sha256(&e.bytes)));
         if actual != h {
             return Err(cas(4));
         }
@@ -474,7 +476,7 @@ pub fn import(
             max_total_bytes: WACZ_MAX_BYTES + 1024 * 1024,
         },
     )?;
-    let sha = crate::hex(&core_common::hash::sha256_file(&tmp_out).map_err(|_| sto(7))?);
+    let sha = hex(&core_common::hash::sha256_file(&tmp_out).map_err(|_| sto(7))?);
     let size = std::fs::metadata(&tmp_out).map_err(|_| sto(7))?.len();
     let final_path = evidence_dir.join(format!("{sha}.wacz"));
     std::fs::rename(&tmp_out, &final_path).map_err(|_| sto(6))?;
@@ -497,7 +499,8 @@ pub fn import(
 }
 
 /// 包みの中の `datapackage-digest.json` を読む（試験と確かめ）。
-pub fn read_digest(path: &Path) -> Result<Value, Event> {
+#[cfg(test)]
+pub(crate) fn read_digest(path: &Path) -> Result<Value, Event> {
     let entries = zip_read(
         path,
         ZipLimits {

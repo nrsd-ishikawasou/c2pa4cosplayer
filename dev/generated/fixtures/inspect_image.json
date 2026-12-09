@@ -106,6 +106,7 @@
   ],
   "watermark_id": "fixed-3",
   "pdq": "0000000000000000000000000000000000000000000000000000000000000004",
+  "pdq_quality": 50,
   "similar_handle": false,
   "has_identity_assertion": true,
   "soft_binding_value": "177f5e5a76dddbd7",

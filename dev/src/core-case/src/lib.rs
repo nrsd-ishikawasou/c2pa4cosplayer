@@ -73,12 +73,6 @@ pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
 pub(crate) fn now_rfc3339() -> String {
     rfc3339(now())
 }
-pub(crate) fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-pub(crate) fn sha256_hex(b: &[u8]) -> String {
-    hex(&core_common::hash::sha256(b))
-}
 pub(crate) fn parse_rfc3339(s: &str) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
 }
@@ -106,10 +100,10 @@ pub struct CaseEnv {
 }
 
 impl CaseEnv {
-    pub fn cases_dir(&self) -> std::path::PathBuf {
+    pub(crate) fn cases_dir(&self) -> std::path::PathBuf {
         self.paths.data_dir().join("cases")
     }
-    pub fn case_dir(&self, id: &str) -> std::path::PathBuf {
+    pub(crate) fn case_dir(&self, id: &str) -> std::path::PathBuf {
         self.cases_dir().join(id)
     }
     pub fn software(&self) -> String {

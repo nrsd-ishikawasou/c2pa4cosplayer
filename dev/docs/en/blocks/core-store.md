@@ -59,7 +59,7 @@ classDiagram
     +read(stream) ChainRead  %% bodies of an older version are converted by the registered migrations when read and checked against the latest form (quarantined if they do not match)
     +head(stream) Hash
     +verify(stream) ChainReport  %% at startup from the heads (Chapter 8, 4; only from the verified row inside Startup). Only bad signatures or forms are quarantined; a prev mismatch is a mark
-    +read_merged(streams: [stream]) [Row]  %% several chains, including copies from other devices, in one sequence by clock and monotonic number
+    +read_merged(streams: [stream]) MergedRead  %% several chains, including copies from other devices, in one sequence by clock and monotonic number; the ordered rows and whether any stream is marked broken (the status rows of a case; core-case)
     +all_streams() [stream]
     +own_tip(device) Option~OwnTip~  %% the row of that device with the largest monotonic number (clock.mono) (app-client passes it to Clock::raise_floor)
     +quarantine(stream, seq)

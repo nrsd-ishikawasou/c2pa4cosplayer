@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use core_common::algo::WhatwgNormalizer;
 use core_common::clock::Clock;
+use core_common::hash::{hex, sha256};
 use core_common::ids::WorkId;
 use core_common::qr::Pixels8;
 use core_common::text::Lang;
@@ -50,6 +51,11 @@ use crate::{CaseEnv, COMPAT_YAML, EVIDENCE_LIMIT};
 
 // ---------------------------------------------------------------------------
 // 足場
+
+/// 文言のファイル（i18n）を読み込む（報告書と手順書の文を鍵から引く。段1設計 決め25）。
+fn init_messages() {
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
+}
 
 fn tempdir() -> PathBuf {
     let t = std::time::SystemTime::now()
@@ -880,12 +886,21 @@ fn whois_lookup_records_rdap_ip_and_domain_in_warc() {
 #[test]
 fn matcher_levels_watermark_pdq_iscc_and_other_owner() {
     let root = tempdir();
-    let a = write_jpeg(&root, "a.jpg", 64, 48, 1);
+    // PDQ の段を見るので、画質の点が下限以上の画像（第3章 6。段1設計 決め30）
+    let a = root.join("a.jpg");
+    let a_bytes = Encoder::encode(
+        &textured(96, 72),
+        Format::Jpeg,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap();
+    std::fs::write(&a, a_bytes).unwrap();
     let b = write_jpeg(&root, "b.jpg", 64, 48, 9);
     let img = core_image::Decoder::decode(&a).unwrap();
-    let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8())
-        .unwrap()
-        .to_hex();
+    let a_pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8()).unwrap();
+    assert!(a_pdq.quality >= crate::matcher::PDQ_QUALITY_MIN, "{}", a_pdq.quality);
+    let pdq = a_pdq.to_hex();
     let iscc =
         core_hash::iscc::Iscc::compute(&img.to_pixels8(), &std::fs::read(&a).unwrap()).unwrap();
     let id1 = WorkId::random();
@@ -913,6 +928,71 @@ fn matcher_levels_watermark_pdq_iscc_and_other_owner() {
     let works2 = vec![sample_work(id1, &a, &"f".repeat(64), &iscc.content)];
     let m = Matcher::match_image(&a, &works2, None).unwrap();
     assert_eq!(m.level, MatchLevel::Iscc);
+}
+
+/// 縁の多い画像（PDQ の画質の点が高い）。
+fn textured(w: u32, h: u32) -> Image {
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let v = (((x / 4 + y / 4) % 2) * 200 + (x * 7 + y * 3) % 50) as u8;
+            rgb.extend_from_slice(&[v, v.wrapping_add(30), 255 - v]);
+        }
+    }
+    Image::new_rgb8(w, h, rgb)
+}
+
+/// 段1設計 決め30（CC6）：第3章 6 の画質の点が50未満の画像は PDQ で照合しない。一色の転載の画像（点0）は、同じ PDQ の
+/// 作品があっても PDQ で一致させない（前は「ほぼ一致」になった）。点の記録が50未満の作品も PDQ の比べから外し、
+/// 点の記録が無い作品は外さない（core-hash の K5）。
+#[test]
+fn low_quality_pdq_is_not_used_for_matching() {
+    let root = tempdir();
+    let png = |img: &Image, name: &str| {
+        let p = root.join(name);
+        let b = Encoder::encode(img, Format::Png, &EncodeSettings::for_delivery(Format::Png), None)
+            .unwrap();
+        std::fs::write(&p, b).unwrap();
+        p
+    };
+    let flat = Image::new_rgb8(64, 64, vec![128u8; 64 * 64 * 3]);
+    let fp = png(&flat, "flat.png");
+    let fq = core_hash::pdq::Pdq::hash(&flat.to_pixels8()).unwrap();
+    assert!(fq.quality < 50, "{}", fq.quality);
+    let w = sample_work(WorkId::from_bits(9), &fp, &fq.to_hex(), "");
+    let m = Matcher::match_image(&fp, std::slice::from_ref(&w), None).unwrap();
+    assert_eq!(m.level, MatchLevel::Unconfirmed);
+    assert!(m.pdq_unusable);
+    // 手がかりも同じ決まり（決め37）：確かめた画像の点が低いので距離を出さない
+    let c = Matcher::clues(&fp, &[w], None, None, &[]).unwrap();
+    assert!(c.pdq_unusable);
+    assert_eq!(c.pdq_distance, None);
+    // 作品の側
+    let tex = textured(96, 96);
+    let tp = png(&tex, "tex.png");
+    let tq = core_hash::pdq::Pdq::hash(&tex.to_pixels8()).unwrap();
+    assert!(tq.quality >= 50, "{}", tq.quality);
+    let mut low = sample_work(WorkId::from_bits(10), &tp, &tq.to_hex(), "");
+    low.data.output.pdq_quality = Some(10);
+    assert_eq!(
+        Matcher::match_image(&tp, &[low], None).unwrap().level,
+        MatchLevel::Unconfirmed
+    );
+    let unknown = sample_work(WorkId::from_bits(11), &tp, &tq.to_hex(), "");
+    let m = Matcher::match_image(&tp, &[unknown], None).unwrap();
+    assert_eq!(m.level, MatchLevel::PdqNear);
+    assert!(!m.pdq_unusable);
+}
+
+/// 段1設計 決め31（CC7）：ISCC の部品の誤りで照合を止めない（台帳 IMG-002 の扱い：その画像の ISCC は無しとして続ける）。
+#[test]
+fn iscc_failure_does_not_stop_matching() {
+    let bad = Pixels8 {
+        width: 0,
+        height: 0,
+        rgb: vec![],
+    };
+    assert!(crate::matcher::repost_iscc(&bad, b"bytes").is_none());
 }
 
 #[test]
@@ -1050,7 +1130,16 @@ fn register_with_page_capture_whois_and_wacz_timestamp() {
     let id = identity_in(&root);
     let env = env_in(&id, Some(http()), None);
     let refs = refs_for(&base, Some(&tsa));
-    let img = write_jpeg(&root, "repost.jpg", 96, 64, 1);
+    // PDQ で一致させるので、画質の点が下限以上の画像（第3章 6。段1設計 決め30）
+    let img = root.join("repost.jpg");
+    let img_bytes = Encoder::encode(
+        &textured(96, 64),
+        Format::Jpeg,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap();
+    std::fs::write(&img, img_bytes).unwrap();
     let imgd = core_image::Decoder::decode(&img).unwrap();
     let pdq = core_hash::pdq::Pdq::hash(&imgd.to_pixels8())
         .unwrap()
@@ -1075,6 +1164,20 @@ fn register_with_page_capture_whois_and_wacz_timestamp() {
     assert!(r.case.violations.contains(&Violation::CommercialUse));
     assert!(r.case.violations.contains(&Violation::RemovedProvenance));
     assert_eq!(r.case.icp.as_deref(), Some("沪ICP备12345678号-2"));
+    // 段1設計 決め32：事件の形は whois・抵触・DNS・取得した画像・拡張の欄の中身まで確かめる
+    let schema = Schema::new();
+    let mut v = serde_json::to_value(&r.case).unwrap();
+    schema.validate(crate::SCHEMA_CASE, &v).unwrap();
+    let mut broken = v.clone();
+    broken["violations"] = json!(["bogus"]);
+    assert!(schema.validate(crate::SCHEMA_CASE, &broken).is_err());
+    let mut broken = v.clone();
+    broken["whois"]["ip_rdap"] = json!([{"ip": "192.0.2.1"}]);
+    assert!(schema.validate(crate::SCHEMA_CASE, &broken).is_err());
+    v["collection"]["extension"] = json!({"software": "nrsd-capture/1.0.0 (Firefox 140)", "wacz_version": "1.1.1", "browser": "Firefox 140", "page_ts": ["2026-10-03T00:00:00Z"]});
+    schema.validate(crate::SCHEMA_CASE, &v).unwrap();
+    v["collection"]["extension"] = json!({"wacz_version": "1.1.1"});
+    assert!(schema.validate(crate::SCHEMA_CASE, &v).is_err());
     let imgs = &r.case.collection.fetched_images;
     assert_eq!(imgs.len(), 2);
     assert!(imgs[0].url.ends_with("/big.jpg"));
@@ -1156,7 +1259,7 @@ fn register_with_page_capture_whois_and_wacz_timestamp() {
             .unwrap();
         assert_eq!(
             res["hash"].as_str().unwrap(),
-            format!("sha256:{}", crate::sha256_hex(&e.bytes))
+            format!("sha256:{}", hex(&sha256(&e.bytes)))
         );
     }
     // 消えたページ、ログインへの転送
@@ -1218,6 +1321,58 @@ fn register_resumes_from_recorded_step() {
     assert!(Cases::new(&env).case(&case_id).is_ok());
 }
 
+/// 段1設計 決め26・36（CC2・CD1）：段の印は記録の読み口・書き口を通る。形の合わない印は読み口が `.bad` に退け、
+/// 再開しない（前は黙って飛ばし、壊れた印が残っていた）。
+#[test]
+fn progress_goes_through_the_record_gateway() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, None);
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let bad = env.paths.state_dir().join("case-X.json");
+    std::fs::write(&bad, br#"{"schema":"nrsd.case_progress/1"}"#).unwrap();
+    assert!(Registrar::new(&env).resume_pending(&refs, &[]).is_empty());
+    assert!(!bad.exists());
+    assert!(env.paths.state_dir().join("case-X.json.bad").exists());
+}
+
+/// 段1設計 決め35（CC11）：「今の状態を確かめる」も証拠の合計の上限を見る（第6章 2.4 の上限の和は再取得を含む）。
+/// 超える見込みなら取得せず CAS-002 で、状況の行も WARC も増えない（前は上限を見ずに加えていた）。
+#[test]
+fn check_now_refuses_over_evidence_limit() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, None);
+    let img = write_jpeg(&root, "repost.jpg", 64, 48, 1);
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let r = Registrar::new(&env)
+        .register(
+            &input("http://127.0.0.1:1/post", Some(img), None, false),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    let cid = r.case.case_id.clone();
+    let mut small = env_in(&id, None, None);
+    small.evidence_limit = Cases::new(&env).evidence_size(&cid) + 1;
+    let rows_before = Cases::new(&env).case(&cid).unwrap().status.len();
+    let files_before = std::fs::read_dir(env.case_dir(&cid).join("evidence"))
+        .unwrap()
+        .count();
+    let e = Status::new(&small).check_now(&cid, &refs).unwrap_err();
+    assert_eq!((e.category, e.number), (core_common::error::Category::CAS, 2));
+    assert_eq!(
+        Cases::new(&env).case(&cid).unwrap().status.len(),
+        rows_before
+    );
+    assert_eq!(
+        std::fs::read_dir(env.case_dir(&cid).join("evidence"))
+            .unwrap()
+            .count(),
+        files_before
+    );
+}
+
 /// CAS-002：証拠の合計が上限を超える。
 #[test]
 fn register_refuses_over_evidence_limit() {
@@ -1247,6 +1402,7 @@ fn register_refuses_over_evidence_limit() {
 
 #[test]
 fn status_check_now_filing_copy_withdraw_and_bundle() {
+    init_messages();
     let base = serve_site();
     let root = tempdir();
     let id = identity_in(&root);
@@ -1293,7 +1449,7 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     let body: StatusRow = serde_json::from_value(saved.body).unwrap();
     assert_eq!(
         body.filing.unwrap().copy_sha256.as_deref(),
-        Some(crate::sha256_hex(b"Name: [REDACTED]\nURL: x").as_str())
+        Some(hex(&sha256(b"Name: [REDACTED]\nURL: x")).as_str())
     );
     let filings: Vec<_> = std::fs::read_dir(env.case_dir(&cid).join("filings"))
         .unwrap()
@@ -1354,7 +1510,7 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
             .iter()
             .find(|e| e.path == format!("{bag}/{p}"))
             .unwrap_or_else(|| panic!("{p}"));
-        assert_eq!(h, crate::sha256_hex(&e.bytes));
+        assert_eq!(h, hex(&sha256(&e.bytes)));
     }
     let info = String::from_utf8(get("bag-info.txt").bytes.clone()).unwrap();
     assert!(info.contains(&format!("External-Identifier: {cid}")));
@@ -1369,6 +1525,28 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     assert!(report.contains("山田"));
     assert!(report.contains("ERS"));
     assert!(get("data/verify.txt").bytes.starts_with(b"# "));
+    // 段1設計 決め25：報告書と手順書の文は文言のファイルの鍵から（引けない鍵は鍵の字句のまま出るので、残っていないことを見る）
+    let verify = String::from_utf8(get("data/verify.txt").bytes.clone()).unwrap();
+    assert!(!report.contains("core.case.") && !verify.contains("core.case."));
+    assert!(verify.starts_with("# 検証の手順 / 验证步骤 / Verification steps\n"));
+    assert!(verify.contains("certutil -hashfile <file> SHA256"));
+    let rows: Vec<String> = [Lang::Ja, Lang::ZhHans, Lang::En]
+        .into_iter()
+        .map(|l| core_common::text::text("core.case.verify.chain_rows", &BTreeMap::new(), l))
+        .collect();
+    assert!(rows[2].contains("the bytes of the previous line"));
+    assert!(verify.contains(&format!("- {}\n", rows.join(" / "))));
+    // 決め34：時計のずれは行の時計の記録から。報告書の行と、収集の記録の添え
+    let none = BTreeMap::new();
+    assert!(report.contains(&core_common::text::text(
+        "core.case.report.clock_skew",
+        &none,
+        Lang::Ja
+    )));
+    let collection: serde_json::Value =
+        serde_json::from_slice(&get("data/collection.json").bytes).unwrap();
+    assert!(collection.get("clock_skew").is_some());
+    assert!(collection.get("clock_skew_ms").is_none());
     assert!(entries
         .iter()
         .any(|e| e.path == format!("{bag}/data/schemas/nrsd.case.1.json")));

@@ -109,11 +109,11 @@ sequenceDiagram
   alt outside
     AC->>UI: prompts pick_files
   else
-    AC->>CS: Capture::import_capture (B-182)
+    AC->>CS: wacz::import (B-182)
     AC->>UI: route(G-14, captured)
   end
   OS->>AC: .wacz in the watched folder (only while running; unimported ones are picked up at start)
-  AC->>CS: Capture::import_capture
+  AC->>CS: wacz::import
 ```
 
 ## S-01d Closing and OS shutdown (Chapter 9, 4.1)

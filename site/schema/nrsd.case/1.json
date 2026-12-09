@@ -60,7 +60,7 @@
         }
       }
     },
-    "whois": { "type": "object" },
+    "whois": { "$ref": "#/$defs/whois" },
     "user_notes": {
       "type": "object",
       "properties": {
@@ -85,7 +85,7 @@
         "ref_version": { "type": "integer" }
       }
     },
-    "violations": { "type": "array" },
+    "violations": { "type": "array", "items": { "$ref": "#/$defs/violation" } },
     "signer": {
       "type": "object",
       "required": ["cert_serial", "notice_code"],
@@ -114,8 +114,8 @@
         "finished_at": { "type": "string" },
         "target_urls": { "type": "array", "items": { "type": "string" } },
         "server_ips": { "type": "array", "items": { "type": "string" } },
-        "dns": { "type": "object" },
-        "fetched_images": { "type": "array" },
+        "dns": { "$ref": "#/$defs/dns" },
+        "fetched_images": { "type": "array", "items": { "$ref": "#/$defs/fetched_image" } },
         "evidence_hashes": {
           "type": "array",
           "items": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
@@ -123,10 +123,113 @@
         "evidence_hashes_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "app_version": { "type": "string" },
         "tool_version": { "type": "string" },
-        "clock_skew_ms": { "type": "integer" },
-        "extension": { "type": "object" }
+        "extension": { "$ref": "#/$defs/extension" }
       }
     },
     "icp": { "type": "string" }
+  },
+  "$defs": {
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "dns": {
+      "type": "object",
+      "properties": {
+        "a": { "$ref": "#/$defs/strings" },
+        "aaaa": { "$ref": "#/$defs/strings" },
+        "ptr": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [{ "type": "string" }, { "$ref": "#/$defs/strings" }],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "ip_rdap": {
+      "type": "object",
+      "required": ["ip", "rdap_url", "http_status"],
+      "properties": {
+        "ip": { "type": "string" },
+        "rdap_url": { "type": "string" },
+        "http_status": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string" },
+        "handle": { "type": "string" },
+        "country": { "type": "string" },
+        "range": { "type": "string" },
+        "org": { "type": "string" },
+        "abuse_email": { "$ref": "#/$defs/strings" },
+        "abuse_tel": { "$ref": "#/$defs/strings" },
+        "asn": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "domain_rdap": {
+      "type": "object",
+      "required": ["rdap_url", "http_status"],
+      "properties": {
+        "rdap_url": { "type": "string" },
+        "http_status": { "type": "integer", "minimum": 0 },
+        "ldh_name": { "type": "string" },
+        "registrar": { "type": "string" },
+        "registrar_rdap_url": { "type": "string" },
+        "abuse_email": { "$ref": "#/$defs/strings" },
+        "abuse_tel": { "$ref": "#/$defs/strings" },
+        "registered": { "type": "string" },
+        "expires": { "type": "string" },
+        "status": { "$ref": "#/$defs/strings" }
+      }
+    },
+    "whois": {
+      "type": "object",
+      "required": ["host"],
+      "properties": {
+        "host": { "type": "string" },
+        "dns": { "$ref": "#/$defs/dns" },
+        "ip_rdap": { "type": "array", "items": { "$ref": "#/$defs/ip_rdap" } },
+        "domain_rdap": { "$ref": "#/$defs/domain_rdap" },
+        "icp": { "type": "string" },
+        "failures": { "$ref": "#/$defs/strings" }
+      }
+    },
+    "violation": {
+      "oneOf": [
+        { "enum": ["commercial_use", "removed_provenance"] },
+        {
+          "type": "object",
+          "required": ["out_of_scope_publication"],
+          "properties": {
+            "out_of_scope_publication": {
+              "type": "object",
+              "required": ["a1_check"],
+              "properties": { "a1_check": { "type": "boolean" } }
+            }
+          }
+        }
+      ]
+    },
+    "fetched_image": {
+      "type": "object",
+      "required": ["url", "sha256", "size"],
+      "properties": {
+        "url": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "mime": { "type": "string" },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 },
+        "pdq": { "type": "string" }
+      }
+    },
+    "extension": {
+      "type": "object",
+      "required": ["software", "wacz_version"],
+      "properties": {
+        "software": { "type": "string" },
+        "wacz_version": { "type": "string" },
+        "browser": { "type": "string" },
+        "created": { "type": "string" },
+        "page_ts": { "$ref": "#/$defs/strings" }
+      }
+    }
   }
 }

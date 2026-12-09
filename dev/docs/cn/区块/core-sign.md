@@ -133,6 +133,7 @@ classDiagram
     +[IngredientInfo] ingredients
     +Option~WorkId~ watermark_id
     +Option~PdqHash~ pdq
+    +Option~u8~ pdq_quality  %% PDQ的画质分（线索用于第3章 6的低于50的规则）
     +bool similar_handle  %% UTS #39 skeleton的一致
   }
   class Timestamps {

@@ -133,6 +133,7 @@ classDiagram
     +[IngredientInfo] ingredients
     +Option~WorkId~ watermark_id
     +Option~PdqHash~ pdq
+    +Option~u8~ pdq_quality  %% PDQ の画質の点（手がかりが第3章 6 の50未満の決まりに使う）
     +bool similar_handle  %% UTS #39 skeleton の一致
   }
   class Timestamps {

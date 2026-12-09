@@ -8,7 +8,8 @@ use std::path::Path;
 
 use core_common::error::Event;
 use core_common::ids::WorkId;
-use core_hash::iscc::Iscc;
+use core_common::qr::Pixels8;
+use core_hash::iscc::{Iscc, IsccCode};
 use core_hash::pdq::{Pdq, PdqHash};
 use core_identity::identity::IdentityStore;
 use core_mark::embedder::Embedder;
@@ -25,6 +26,18 @@ use crate::model::{MatchLevel, UserNotes, Violation, WorkRef};
 /// 一致度のしきい値（第6章 4.1。初期値の定数）。
 pub const PDQ_NEAR: u32 = 15;
 pub const PDQ_SIMILAR: u32 = 31;
+/// 照合に使う PDQ の画質の点の下限（第3章 6。初期値の定数。段1設計 決め30）。
+pub const PDQ_QUALITY_MIN: u8 = 50;
+
+/// 画質の点が照合に使える（点が無い記録は使える物とみなす。core-hash の段1設計 K5）。
+fn pdq_usable(quality: Option<u8>) -> bool {
+    quality.is_none_or(|q| q >= PDQ_QUALITY_MIN)
+}
+
+/// 転載の画像の ISCC。部品の誤りでは無しにして照合を続ける（台帳 IMG-002。異常検出の記録は core-hash。段1設計 決め31）。
+pub(crate) fn repost_iscc(pixels: &Pixels8, bytes: &[u8]) -> Option<IsccCode> {
+    Iscc::compute(pixels, bytes).ok()
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -42,7 +55,11 @@ pub struct MatchResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watermark_id: Option<String>,
     pub pdq: String,
-    pub iscc: String,
+    /// 転載の画像の PDQ の画質の点が下限より低く、PDQ では照合しなかった（照合に向かない画像。第3章 6）。
+    pub pdq_unusable: bool,
+    /// 転載の画像の ISCC の Content-Code（部品の誤りの時は無し）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iscc: Option<String>,
     pub width: u32,
     pub height: u32,
 }
@@ -60,6 +77,8 @@ pub struct Clues {
     pub ingredients_with_own_signature: bool,
     pub original_sha256: Option<String>,
     pub pdq_distance: Option<u32>,
+    /// 確かめた画像か作品の PDQ の画質の点が下限より低く、距離を出さなかった（第3章 6）。
+    pub pdq_unusable: bool,
     pub signer_handle: Option<String>,
     pub signer_accounts: Vec<String>,
     pub expected_notice_code: Option<String>,
@@ -93,20 +112,24 @@ impl Matcher {
             .map(|id| id.display());
         let orient = Pdq::hash_all_orientations(&pixels)?;
         let pdq_hex = orient[0].to_hex();
-        let iscc = Iscc::compute(&pixels, &bytes)?;
+        // 8方向とも同じ画質の点（core-hash の `hash_all_orientations`）
+        let pdq_unusable = !pdq_usable(Some(orient[0].quality));
+        let iscc = repost_iscc(&pixels, &bytes);
         let mut refs: Vec<WorkRef> = Vec::new();
         let mut level = MatchLevel::Unconfirmed;
         for w in works {
             let id = work_id_text(w);
             let by_wm = wm_id.as_deref() == Some(id.as_str());
-            let dist = Self::min_distance(&orient, &w.data.output.pdq);
+            let dist = if pdq_unusable || !pdq_usable(w.data.output.pdq_quality) {
+                None
+            } else {
+                Self::min_distance(&orient, &w.data.output.pdq)
+            };
             // 記録に ISCC が無い作品（部品の誤り。core-sign の段1設計 決め32）は ISCC で合わせない
-            let iscc_match = w
-                .data
-                .output
-                .iscc_content
-                .as_deref()
-                .is_some_and(|c| !c.is_empty() && c == iscc.content);
+            let iscc_match = match (&iscc, w.data.output.iscc_content.as_deref()) {
+                (Some(code), Some(c)) => !c.is_empty() && c == code.content,
+                _ => false,
+            };
             let lv = if by_wm {
                 Some(MatchLevel::Watermark)
             } else if dist.is_some_and(|d| d <= PDQ_NEAR) {
@@ -170,7 +193,8 @@ impl Matcher {
             groups,
             watermark_id: wm_id,
             pdq: pdq_hex,
-            iscc: iscc.content,
+            pdq_unusable,
+            iscc: iscc.map(|c| c.content),
             width: img.width,
             height: img.height,
         })
@@ -203,8 +227,11 @@ impl Matcher {
         let own_roots: Vec<String> = identity
             .map(|i| i.signer().own_roots_sha256())
             .unwrap_or_default();
+        // 第3章 6：どちらかの画質の点が下限より低ければ距離を出さない（段1設計 決め37）
+        let pdq_unusable = !pdq_usable(insp.pdq_quality)
+            || matched.is_some_and(|w| !pdq_usable(w.data.output.pdq_quality));
         let pdq_distance = match (&insp.pdq, matched) {
-            (Some(p), Some(w)) => match (
+            (Some(p), Some(w)) if !pdq_unusable => match (
                 PdqHash::from_hex(p, 100),
                 PdqHash::from_hex(&w.data.output.pdq, 100),
             ) {
@@ -227,6 +254,7 @@ impl Matcher {
             }),
             original_sha256: matched.map(|w| w.data.original.sha256.clone()),
             pdq_distance,
+            pdq_unusable,
             signer_handle: insp.signer.as_ref().map(|s| s.handle.clone()),
             signer_accounts: insp
                 .signer
@@ -276,7 +304,7 @@ impl Matcher {
     }
 
     /// 転載の画像が、照合した作品の出力（`output.locations` に残っていれば）と画素まで同じか。無ければ偽。
-    pub fn pixels_identical(repost: &Path, work: &WorkView) -> bool {
+    pub(crate) fn pixels_identical(repost: &Path, work: &WorkView) -> bool {
         let Ok(a) = core_image::Decoder::decode(repost) else {
             return false;
         };
@@ -295,7 +323,7 @@ impl Matcher {
     }
 
     /// 転載の画像に C2PA署名が無いか（第5章 2.3 の「照合データの除去」の材料）。
-    pub fn c2pa_missing(path: &Path) -> bool {
+    pub(crate) fn c2pa_missing(path: &Path) -> bool {
         Inspector::inspect(path, None, None, &[], None)
             .map(|i| i.existing == ExistingSignature::None)
             .unwrap_or(true)
@@ -310,7 +338,9 @@ pub trait WatermarkHex {
 impl WatermarkHex for Inspection {
     fn watermark_id_hex(&self) -> Option<String> {
         self.watermark_id
-            .map(|id| crate::hex(&core_mark::watermark::SoftBindingValue::from_work_id(id).bits))
+            .map(|id| {
+                core_common::hash::hex(&core_mark::watermark::SoftBindingValue::from_work_id(id).bits)
+            })
     }
 }
 
@@ -324,7 +354,7 @@ impl OwnRootsHex for core_identity::signer::IdentitySigner {
         use core_store::jws::RecordSigner as _;
         self.own_roots()
             .iter()
-            .map(|r| crate::sha256_hex(r))
+            .map(|r| core_common::hash::hex(&core_common::hash::sha256(r)))
             .collect()
     }
 }

@@ -59,7 +59,7 @@ classDiagram
     +read(stream) ChainRead  %% 旧版本的正文在读取时由登记的迁移转换，并以最新的形式确认（不符则隔离）
     +head(stream) Hash
     +verify(stream) ChainReport  %% 启动时从末端开始（第8章 4。在Startup中只从已验证的行之后）。只隔离签名、形式不正的行，prev不符仅加标记
-    +read_merged(streams: [stream]) [Row]  %% 把含其他终端副本的多条链按时钟与单调编号排成1条
+    +read_merged(streams: [stream]) MergedRead  %% 把含其他终端副本的多条链按时钟与单调编号排成1条。排好的行与有无“链断开”标记（案件的状况行。core-case）
     +all_streams() [stream]
     +own_tip(device) Option~OwnTip~  %% 该终端的行中单调编号（clock.mono）最大的行（app-client传给Clock::raise_floor）
     +quarantine(stream, seq)

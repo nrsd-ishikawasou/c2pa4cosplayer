@@ -51,7 +51,7 @@ fn in_prefix(ip: IpAddr, cidr: &str) -> Option<u8> {
 }
 
 /// IANA の `services`（[[接頭辞], [URL]]）から最長一致の窓口の URL。
-pub fn rdap_base_for_ip(bootstrap: &Value, ip: IpAddr) -> Option<String> {
+pub(crate) fn rdap_base_for_ip(bootstrap: &Value, ip: IpAddr) -> Option<String> {
     let mut best: Option<(u8, String)> = None;
     for svc in bootstrap.get("services")?.as_array()? {
         let keys = svc.get(0)?.as_array()?;
@@ -70,7 +70,7 @@ pub fn rdap_base_for_ip(bootstrap: &Value, ip: IpAddr) -> Option<String> {
 }
 
 /// TLD の窓口の URL。
-pub fn rdap_base_for_domain(bootstrap: &Value, host: &str) -> Option<String> {
+pub(crate) fn rdap_base_for_domain(bootstrap: &Value, host: &str) -> Option<String> {
     let tld = host.rsplit('.').next()?.to_ascii_lowercase();
     for svc in bootstrap.get("services")?.as_array()? {
         let keys = svc.get(0)?.as_array()?;
@@ -352,7 +352,7 @@ impl Whois<'_> {
 }
 
 /// ページの末尾（後ろ 64KB）から ICP 備案号（第6章 5）。
-pub fn find_icp(html: &[u8]) -> Option<String> {
+pub(crate) fn find_icp(html: &[u8]) -> Option<String> {
     let start = html.len().saturating_sub(64 * 1024);
     let tail = String::from_utf8_lossy(&html[start..]);
     let re = regex::Regex::new(

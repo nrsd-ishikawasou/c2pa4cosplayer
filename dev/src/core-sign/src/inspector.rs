@@ -79,6 +79,8 @@ pub struct Inspection {
     pub ingredients: Vec<IngredientInfo>,
     pub watermark_id: Option<WorkId>,
     pub pdq: Option<String>,
+    /// `pdq` の画質の点（0〜100。第3章 6 の「50未満は照合に使わず」を手がかりが見る。core-case の段2設計 DA2）。
+    pub pdq_quality: Option<u8>,
     pub similar_handle: bool,
     pub has_identity_assertion: bool,
     /// マニフェストの `c2pa.soft-binding` の値（16進）。第2章 4.4 の食い違いの判定。
@@ -166,13 +168,12 @@ impl Inspector {
             Ok(img) => {
                 let wm =
                     watermark.and_then(|w| Embedder::extract_image(w, &img, true).ok().flatten());
-                let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8())
-                    .ok()
-                    .map(|p| p.to_hex());
-                (wm, pdq)
+                (wm, core_hash::pdq::Pdq::hash(&img.to_pixels8()).ok())
             }
             Err(_) => (None, None),
         };
+        let pdq_quality = pdq.as_ref().map(|p| p.quality);
+        let pdq = pdq.map(|p| p.to_hex());
         let mut out = Inspection {
             existing: ExistingSignature::None,
             validation_codes: Vec::new(),
@@ -184,6 +185,7 @@ impl Inspector {
             ingredients: Vec::new(),
             watermark_id,
             pdq,
+            pdq_quality,
             similar_handle: false,
             has_identity_assertion: false,
             soft_binding_value: None,

@@ -6,17 +6,18 @@
 
 use std::path::{Path, PathBuf};
 
+use core_common::hash::{hex, sha256};
 use core_store::archive::{zip_write, Entry, ZipLimits};
 use serde_json::json;
 
 pub fn fake_extension_wacz(dir: &Path, software: &str, tamper: bool) -> PathBuf {
     let warc = b"WARC/1.1\r\nWARC-Type: warcinfo\r\n\r\n".to_vec();
     let pages = "{\"format\": \"json-pages-1.0\", \"id\": \"pages\", \"title\": \"All Pages\"}\n{\"url\": \"https://site.test/p\", \"ts\": \"2026-10-03T00:00:00Z\"}\n".to_string();
-    let res = |p: &str, b: &[u8]| json!({"name": p.rsplit('/').next().unwrap(), "path": p, "hash": format!("sha256:{}", crate::sha256_hex(b)), "bytes": b.len()});
+    let res = |p: &str, b: &[u8]| json!({"name": p.rsplit('/').next().unwrap(), "path": p, "hash": format!("sha256:{}", hex(&sha256(b))), "bytes": b.len()});
     let dp = json!({"profile": "data-package", "wacz_version": "1.1.1", "software": software, "created": "2026-10-03T00:00:00Z",
         "resources": [res("archive/data.warc.gz", &warc), res("pages/pages.jsonl", pages.as_bytes())]});
     let dp_bytes = serde_json::to_vec(&dp).unwrap();
-    let mut hash = format!("sha256:{}", crate::sha256_hex(&dp_bytes));
+    let mut hash = format!("sha256:{}", hex(&sha256(&dp_bytes)));
     if tamper {
         hash = format!("sha256:{}", "0".repeat(64));
     }

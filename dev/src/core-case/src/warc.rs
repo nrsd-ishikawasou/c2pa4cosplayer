@@ -15,7 +15,8 @@ use flate2::Compression;
 use url::Url;
 use warc::{BufferedBody, Record, RecordType, WarcHeader, WarcWriter};
 
-use crate::{hex, sha256_hex, sto};
+use crate::sto;
+use core_common::hash::{hex, sha256};
 
 /// CDXJ の1行の材料（response の記録）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +47,7 @@ fn record(
     body: Vec<u8>,
     headers: &[(WarcHeader, String)],
 ) -> Result<Record<BufferedBody>, Event> {
-    let digest = format!("sha256:{}", sha256_hex(&body));
+    let digest = format!("sha256:{}", hex(&sha256(&body)));
     let mut r = Record::<BufferedBody>::with_body(body);
     r.set_warc_type(ty);
     r.set_header(WarcHeader::Date, date).map_err(|_| sto(6))?;
@@ -66,7 +67,7 @@ fn record(
 }
 
 /// 14桁の時刻（CDXJ）。
-pub fn ts14(rfc3339: &str) -> String {
+pub(crate) fn ts14(rfc3339: &str) -> String {
     rfc3339
         .chars()
         .filter(|c| c.is_ascii_digit())
@@ -75,7 +76,7 @@ pub fn ts14(rfc3339: &str) -> String {
 }
 
 /// SURT（Sort-friendly URI Reordering Transform）。`com,example)/path?q`。
-pub fn surt(url: &Url) -> String {
+pub(crate) fn surt(url: &Url) -> String {
     let host = url.host_str().unwrap_or("").to_ascii_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
     let mut parts: Vec<&str> = host.split('.').collect();
@@ -172,7 +173,7 @@ impl WarcFile {
         let req_id = req.warc_id().to_string();
         self.write_record(&req)?;
         let mut resp_body = ex.response_head.clone();
-        let payload_digest = body.map(|b| format!("sha256:{}", sha256_hex(b)));
+        let payload_digest = body.map(|b| format!("sha256:{}", hex(&sha256(b))));
         if let Some(b) = body {
             resp_body.extend_from_slice(b);
         }
@@ -332,7 +333,8 @@ fn status_of_head(head: &[u8]) -> u16 {
 }
 
 /// 試験と取り込みの確かめ：gzip のメンバーを順に解いて記録の見出しを返す（`WARC-Type`、`WARC-Target-URI`）。
-pub fn list_records(path: &Path) -> Result<Vec<(String, String)>, Event> {
+#[cfg(test)]
+pub(crate) fn list_records(path: &Path) -> Result<Vec<(String, String)>, Event> {
     use std::io::Read as _;
     let bytes = std::fs::read(path).map_err(|_| sto(7))?;
     let mut out = Vec::new();
@@ -367,8 +369,4 @@ pub fn list_records(path: &Path) -> Result<Vec<(String, String)>, Event> {
         pos += consumed;
     }
     Ok(out)
-}
-
-pub fn hex_hash(h: &Hash) -> String {
-    hex(h)
 }

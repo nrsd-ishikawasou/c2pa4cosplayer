@@ -19,7 +19,7 @@ sequenceDiagram
   UI->>AC: match_image(path) (step 2; B-286)
   AC->>CS: Matcher::match_image(path, works) (B-183; the 6 levels of Chapter 6, 4.1 with the same materials as S-04a)
   UI->>AC: import_capture(path) (step 3; the extension's .wacz)
-  AC->>CS: Capture::import_capture(path) (B-182; compat, ZIP checks, each hash, signature and timeSignature)
+  AC->>CS: wacz::import(path) (B-182; compat, ZIP checks, each hash, signature and timeSignature)
   UI->>AC: adds a screen image, then CS Capture::screenshot_date (date/time taken / file date/time)
   UI->>AC: tsa_accounts (B-286; choice of a paid TSA)
   Note over UI: step 5 input fields (as far as known)

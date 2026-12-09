@@ -6,7 +6,8 @@
   "image_signature_time": null,
   "ingredients_with_own_signature": false,
   "original_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
-  "pdq_distance": 0,
+  "pdq_distance": null,
+  "pdq_unusable": true,
   "signer_handle": "あや",
   "signer_accounts": [
     "https://x.com/aya"

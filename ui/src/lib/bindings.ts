@@ -710,6 +710,8 @@ export namespace T {
 				ingredients_with_own_signature: boolean,
 				original_sha256: string | null,
 				pdq_distance: number | null,
+				/**  確かめた画像か作品の PDQ の画質の点が下限より低く、距離を出さなかった（第3章 6）。 */
+				pdq_unusable: boolean,
 				signer_handle: string | null,
 				signer_accounts: string[],
 				expected_notice_code: string | null,
@@ -730,7 +732,10 @@ export namespace T {
 				groups: T.core_case.matcher.Group[],
 				watermark_id?: string | null,
 				pdq: string,
-				iscc: string,
+				/**  転載の画像の PDQ の画質の点が下限より低く、PDQ では照合しなかった（照合に向かない画像。第3章 6）。 */
+				pdq_unusable: boolean,
+				/**  転載の画像の ISCC の Content-Code（部品の誤りの時は無し）。 */
+				iscc?: string | null,
 				width: number,
 				height: number,
 			};
@@ -741,7 +746,10 @@ export namespace T {
 				groups: T.core_case.matcher.Group[],
 				watermark_id?: string | null,
 				pdq: string,
-				iscc: string,
+				/**  転載の画像の PDQ の画質の点が下限より低く、PDQ では照合しなかった（照合に向かない画像。第3章 6）。 */
+				pdq_unusable: boolean,
+				/**  転載の画像の ISCC の Content-Code（部品の誤りの時は無し）。 */
+				iscc?: string | null,
 				width: number,
 				height: number,
 			};
@@ -874,7 +882,6 @@ export namespace T {
 				evidence_hashes_sha256: string,
 				app_version: string,
 				tool_version: string,
-				clock_skew_ms?: number | null,
 				extension?: T.core_case.model.ExtensionInfo_Deserialize | null,
 			};
 
@@ -894,7 +901,6 @@ export namespace T {
 				evidence_hashes_sha256: string,
 				app_version: string,
 				tool_version: string,
-				clock_skew_ms?: number | null,
 				extension?: T.core_case.model.ExtensionInfo_Serialize | null,
 			};
 
@@ -1938,6 +1944,8 @@ export namespace T {
 				ingredients: T.core_sign.inspector.IngredientInfo[],
 				watermark_id: string | null,
 				pdq: string | null,
+				/**  `pdq` の画質の点（0〜100。第3章 6 の「50未満は照合に使わず」を手がかりが見る。core-case の段2設計 DA2）。 */
+				pdq_quality: number | null,
 				similar_handle: boolean,
 				has_identity_assertion: boolean,
 				/**  マニフェストの `c2pa.soft-binding` の値（16進）。第2章 4.4 の食い違いの判定。 */

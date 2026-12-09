@@ -181,6 +181,7 @@ SPDX-License-Identifier: Apache-2.0
       {/if}
       {#if match}
         <p><strong>{t(`match_level.${match.level}`)}</strong></p>
+        {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
         <ul>
           {#each match.work_refs as r (r.work_id)}<li lang="en">
               {r.work_id}{r.pdq_distance != null ? ` ・ ${t('g14.pdq_distance', { d: r.pdq_distance })}` : ''}

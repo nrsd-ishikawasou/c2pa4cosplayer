@@ -72,7 +72,6 @@ classDiagram
     +Hash evidence_hashes_sha256  %% 可信时间戳的对象
     +String app_version
     +String tool_version
-    +Option~Duration~ clock_skew
     +Option~ExtensionInfo~ extension  %% 版本、浏览器的名称与版本、记录的日期时间
   }
   class FetchOutcome {
@@ -114,11 +113,10 @@ classDiagram
     +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/・indexes/index.cdx・pages/pages.jsonl・screenshots/・datapackage.json・datapackage-digest.json
     +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182。zip_read（200・400MB）、compat.yaml、各哈希、重新签名
     +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256（DER）、publicKey、timeSignature、timestampCert
-    +verify_signed_data(sd) Result
   }
   class Matcher {
-    +match_image(path, works: [WorkView], watermark) MatchResult  %% 水印 → PDQ（8方向、0〜15・16〜31）→ ISCC的Content-Code。4.1的6段、work_refs的顺序与groups
-    +clues(path, works, identity, watermark, known_roots) Clues  %% 第2章 4.4的5项（来自Inspector::inspect）
+    +match_image(path, works: [WorkView], watermark) MatchResult  %% 水印 → PDQ（8方向、0〜15・16〜31）→ ISCC的Content-Code。4.1的6段、work_refs的顺序与groups。画质分低于50的图像与作品不用PDQ比较，设pdq_unusable（第3章 6）。ISCC部件出错时作为无继续
+    +clues(path, works, identity, watermark, known_roots) Clues  %% 第2章 4.4的5项（来自Inspector::inspect）。PDQ的距离也适用同样的画质规则
     +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights的Chapter5Rules
   }
   class Whois {
@@ -162,7 +160,7 @@ classDiagram
 |---|---|---|---|
 |B-180|`Registrar::register`|app-client|第6章 2.1、2.4|
 |B-181|`Registrar::normalize_and_hint`|app-client|第6章 2.1、第2章 2.3|
-|B-182|`Capture::import_capture`|app-client|第6章 2.2.2、第1章 4.1|
+|B-182|`wacz::import`|app-client|第6章 2.2.2、第1章 4.1|
 |B-183|`Matcher::match_image`|app-client|第6章 4.1|
 |B-184|`Cases::case`、`list`|app-client・guidance|第6章 8、第10章 G-15|
 |B-185|`Status::check_now`|app-client|第6章 6.2|

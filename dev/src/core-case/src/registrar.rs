@@ -22,9 +22,10 @@ use crate::wacz::{self, WaczParts, WaczSigner};
 use crate::warc::WarcFile;
 use crate::whois::Whois;
 use crate::{
-    cas, hex, now_rfc3339, parse_rfc3339, sha256_hex, sto, CaseEnv, IMAGE_PICK, PAGE_LIMIT,
-    SCHEMA_CASE, SCREENSHOT_DATE_GAP_SECS, WARC_TOOL,
+    cas, now_rfc3339, parse_rfc3339, sto, CaseEnv, IMAGE_PICK, PAGE_LIMIT, SCHEMA_CASE,
+    SCREENSHOT_DATE_GAP_SECS, WARC_TOOL,
 };
+use core_common::hash::{hex, sha256};
 
 pub struct Registrar<'a> {
     pub env: &'a CaseEnv,
@@ -40,6 +41,9 @@ pub struct RegisterResult {
     pub date_confirm_needed: bool,
 }
 
+/// 段の印の記録の名（`SCHEMA_PROGRESS` の版を除いた物。読み口が版を見る）。
+const PROGRESS_NAME: &str = "nrsd.case_progress";
+
 /// 画像検索の頁（第6章 2.1 の（前））。写真は送らない。
 pub const SEARCH_URLS: [&str; 2] = ["https://lens.google.com/", "https://tineye.com/search"];
 
@@ -52,18 +56,15 @@ impl<'a> Registrar<'a> {
         self.env.paths.state_dir().join(format!("case-{id}.json"))
     }
 
+    /// 段の印は記録の書き口（B-024。形の確かめ・版・読み取り専用は書き口が持つ。段1設計 決め26）。
     fn save_progress(&self, p: &Progress) -> Result<(), Event> {
         let v = serde_json::to_value(p).map_err(|_| sto(6))?;
-        self.env
-            .chain
-            .schema()
-            .validate(crate::SCHEMA_PROGRESS, &v)?;
         std::fs::create_dir_all(self.env.paths.state_dir()).map_err(|_| sto(6))?;
-        core_store::atomic::atomic_write(
+        self.env.chain.schema().write_record(
             &self.progress_path(&p.case_id),
-            &serde_json::to_vec_pretty(&v).map_err(|_| sto(6))?,
+            crate::SCHEMA_PROGRESS,
+            &v,
         )
-        .map_err(|_| sto(6))
     }
 
     /// B-192。
@@ -151,10 +152,11 @@ impl<'a> Registrar<'a> {
             .collect();
         files.sort();
         for f in files {
-            let Ok(bytes) = std::fs::read(&f) else {
+            // 記録の読み口（段1設計 決め36）：形の合わない印は `.bad` に退いて飛ばす
+            let Ok(Some(r)) = self.env.chain.schema().read_record(&f, PROGRESS_NAME) else {
                 continue;
             };
-            let Ok(mut p) = serde_json::from_slice::<Progress>(&bytes) else {
+            let Ok(mut p) = serde_json::from_value::<Progress>(r.value) else {
                 continue;
             };
             let source = p.draft.as_ref().map(|d| d.source).unwrap_or(Source::Manual);
@@ -492,7 +494,6 @@ impl<'a> Registrar<'a> {
                     evidence_hashes_sha256: String::new(),
                     app_version: self.env.app_version.clone(),
                     tool_version: WARC_TOOL.to_string(),
-                    clock_skew_ms: None,
                     extension: p.extension.clone(),
                 },
                 icp,
@@ -556,7 +557,7 @@ impl<'a> Registrar<'a> {
             let list_json = serde_json::to_vec(&hashes.iter().map(|(_, h)| h).collect::<Vec<_>>())
                 .map_err(|_| sto(6))?;
             draft.collection.evidence_hashes = hashes;
-            draft.collection.evidence_hashes_sha256 = sha256_hex(&list_json);
+            draft.collection.evidence_hashes_sha256 = hex(&sha256(&list_json));
             draft.collection.finished_at = now_rfc3339();
             let body = serde_json::to_value(&*draft).map_err(|_| sto(6))?;
             self.env.keystore.begin_batch()?;

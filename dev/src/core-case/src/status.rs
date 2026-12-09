@@ -15,7 +15,8 @@ use crate::cases::Cases;
 use crate::html::has_images;
 use crate::model::*;
 use crate::warc::WarcFile;
-use crate::{cas, hex, now_rfc3339, rfc3339, sha256_hex, sto, CaseEnv};
+use crate::{cas, now_rfc3339, rfc3339, sto, CaseEnv, PAGE_LIMIT};
+use core_common::hash::{hex, sha256};
 
 pub struct Status<'a> {
     pub env: &'a CaseEnv,
@@ -33,7 +34,7 @@ impl<'a> Status<'a> {
         )
     }
 
-    pub fn timestamped_row(
+    pub(crate) fn timestamped_row(
         &self,
         message: &str,
         responses: &[TsResponse],
@@ -69,10 +70,11 @@ impl<'a> Status<'a> {
             let dir = self.env.case_dir(id).join("filings");
             std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
             let name = format!("{}.txt", uuid::Uuid::now_v7());
-            core_store::atomic::atomic_write(&dir.join(&name), copy.as_bytes())
+            // 記録でないテキストは core-common の B-017（段1設計 決め27）
+            core_common::atomic::replace_file(&dir.join(&name), copy.as_bytes())
                 .map_err(|_| sto(6))?;
             if let Some(f) = row.filing.as_mut() {
-                f.copy_sha256 = Some(sha256_hex(copy.as_bytes()));
+                f.copy_sha256 = Some(hex(&sha256(copy.as_bytes())));
             }
         }
         row.schema = crate::SCHEMA_STATUS.to_string();
@@ -102,6 +104,11 @@ impl<'a> Status<'a> {
             .count()
             + 2;
         let warc_name = format!("capture-{n}.warc.gz");
+        // 証拠の合計の上限（第6章 2.4 の和は再取得を含む。段1設計 決め35）：取得の前に見積もり、後に実測で確かめる
+        let before = Cases::new(self.env).evidence_size(id);
+        if before + PAGE_LIMIT > self.env.evidence_limit {
+            return Err(cas(2));
+        }
         let dir = self.env.case_dir(id).join("evidence");
         std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
         let tmp = dir.join(format!(".{warc_name}.tmp"));
@@ -122,7 +129,11 @@ impl<'a> Status<'a> {
                 fetched_at: at.clone(),
             },
         };
-        let (path, h, _) = sink.finish()?;
+        let (path, h, len) = sink.finish()?;
+        if before + len > self.env.evidence_limit {
+            let _ = std::fs::remove_file(&path);
+            return Err(cas(2));
+        }
         let sha = hex(&h);
         let final_path = dir.join(format!("{sha}.warc.gz"));
         std::fs::rename(&path, &final_path).map_err(|_| sto(6))?;
@@ -138,7 +149,7 @@ impl<'a> Status<'a> {
             truncated: fetched.truncated,
         };
         let check_json = serde_json::to_value(&check).map_err(|_| sto(6))?;
-        let message = sha256_hex(&core_store::jcs::canonicalize_ref(&check_json));
+        let message = hex(&sha256(&core_store::jcs::canonicalize_ref(&check_json)));
         let mut row = StatusRow::new(StatusKind::Checked, at);
         row.evidence_hashes_sha256 = Some(message.clone());
         if let Some(http) = self.env.http.as_deref() {

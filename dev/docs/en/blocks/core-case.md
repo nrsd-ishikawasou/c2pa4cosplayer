@@ -72,7 +72,6 @@ classDiagram
     +Hash evidence_hashes_sha256  %% the target of the timestamp
     +String app_version
     +String tool_version
-    +Option~Duration~ clock_skew
     +Option~ExtensionInfo~ extension  %% version, browser name and version, date/time recorded
   }
   class FetchOutcome {
@@ -114,11 +113,10 @@ classDiagram
     +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/, indexes/index.cdx, pages/pages.jsonl, screenshots/, datapackage.json, datapackage-digest.json
     +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182: zip_read (200, 400 MB), compat.yaml, each hash, re-signing
     +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256 (DER), publicKey, timeSignature, timestampCert
-    +verify_signed_data(sd) Result
   }
   class Matcher {
-    +match_image(path, works: [WorkView], watermark) MatchResult  %% watermark, then PDQ (8 orientations, 0 to 15 and 16 to 31), then the ISCC Content-Code. The 6 levels of 4.1, the order of work_refs and the groups
-    +clues(path, works, identity, watermark, known_roots) Clues  %% the five of Chapter 2, 4.4 (from Inspector::inspect)
+    +match_image(path, works: [WorkView], watermark) MatchResult  %% watermark, then PDQ (8 orientations, 0 to 15 and 16 to 31), then the ISCC Content-Code. The 6 levels of 4.1, the order of work_refs and the groups. Images and works with a quality score below 50 are not compared by PDQ, and pdq_unusable is set (Chapter 3, 6). On an ISCC component error, matching continues without ISCC
+    +clues(path, works, identity, watermark, known_roots) Clues  %% the five of Chapter 2, 4.4 (from Inspector::inspect). The same quality rule applies to the PDQ distance
     +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights' Chapter5Rules
   }
   class Whois {
@@ -162,7 +160,7 @@ classDiagram
 |---|---|---|---|
 |B-180|`Registrar::register`|app-client|Chapter 6, 2.1 and 2.4|
 |B-181|`Registrar::normalize_and_hint`|app-client|Chapter 6, 2.1; Chapter 2, 2.3|
-|B-182|`Capture::import_capture`|app-client|Chapter 6, 2.2.2; Chapter 1, 4.1|
+|B-182|`wacz::import`|app-client|Chapter 6, 2.2.2; Chapter 1, 4.1|
 |B-183|`Matcher::match_image`|app-client|Chapter 6, 4.1|
 |B-184|`Cases::case`, `list`|app-client, guidance|Chapter 6, 8; Chapter 10, G-15|
 |B-185|`Status::check_now`|app-client|Chapter 6, 6.2|
