@@ -9,7 +9,7 @@
 ## Dependencies
 - Below: [core-common](core-common.md) (`Text::text`, `NoticeCode`, `WorkId`, B-003 for the SHA-256 of the Enclosed Document), [core-store](core-store.md) (`RecordSigner::sign` and `jws::verify`: signing and checking corrected versions), [core-ref](core-ref.md) (texts `texts/`, example texts, the posting site table, the `pinned` version).
 - Does not depend on settings: the countries and languages to enclose are read from the settings and passed by the caller (core-sign, app-client).
-- Corrected versions: listing the affected works is app-client (from core-sign's work data and core-ref's `corrections_since`), generation is this block, signing is core-store's `RecordSigner::sign` (a detached JWS over the TXT bytes; the `RecordSigner` is core-identity).
+- Corrected versions: listing the affected works is app-client (from core-sign's work data and core-ref's `corrections_since`), generation is this block, signing is core-store's `RecordSigner::sign` (a detached JWS over the TXT bytes; the `RecordSigner` is core-identity). Making and collecting the remaking statements is core-identity (`rotate_root`, `root_transitions`); choosing the path to attach and following it in the check is this block (Chapter 5, 2.4 and 3.4).
 
 ## Class diagram
 ```mermaid
@@ -28,7 +28,23 @@ classDiagram
   class EnclosureBuilder {
     +build(scope, countries: [Country], holder: Holder, batch_id: Uuid, work_ids: [WorkId], ref_pinned: RefBundle) Enclosure
     +regenerate(record: RightsRecord, pinned: RefBundle) Regenerated  %% rebuilt with the version of that time; names whose hash differs from the record go in differs
-    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner) Option~Errata~  %% none when no enclosed file changed
+    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner, transitions: [Transition]) Option~Errata~  %% none when no enclosed file changed. transitions are the remaking statements from the work's root to the current root
+  }
+  class Transition {
+    +String payload  %% base64url of the body (JCS) of nrsd.root_transition/1
+    +String protected
+    +String signature
+  }
+  class Hop {
+    +String old_code
+    +String new_code
+    +TransitionReason reason  %% twenty_years | lost_without_backup | suspected_leak
+    +String at
+  }
+  class TransitionPath {
+    <<module>>
+    +transition_path(from_root_sha256: Hash, to_root: CertDer, pool: [Transition]) Option~[Transition]~  %% the shortest path, breadth first (limit 16)
+    +follow(image_root, target_root, transitions) Result~[Hop]~  %% the following of Chapter 5, 3.4 (inside the crate)
   }
   class RightsRecord {
     +PermittedScope scope
@@ -41,7 +57,7 @@ classDiagram
   }
   class Errata {
     +Bytes text  %% 00_RIGHTS_ERRATA.txt
-    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig (JSON of the detached JWS)
+    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig (JSON of the detached JWS, plus transitions after a remaking)
     +[String] changed
   }
   class Holder {
@@ -56,7 +72,7 @@ classDiagram
     +offer(scope, batch_id, holder, work_ids) JsonLd  %% the correspondence of Chapter 5, 3.6
   }
   class EnclosureVerifier {
-    +verify(folder: Path, manifest_hashes: [(String, Hash)], image_root: Option~CertDer~) VerifyReport  %% match, mismatch, missing, extra; legitimacy of ERRATA (signature, match with the image's root, original hashes)
+    +verify(folder: Path, manifest_hashes: [(String, Hash)], image_root: Option~CertDer~) VerifyReport  %% match, mismatch, missing, extra; legitimacy of ERRATA (signature, match with the image's root or following the remaking statements, original hashes)
   }
   class Deed {
     <<module>>
@@ -86,6 +102,9 @@ classDiagram
   EnclosureVerifier --> VerifyReport
   ViolationRules ..> RepostFacts
   ViolationRules ..> PermittedScope
+  EnclosureVerifier ..> TransitionPath
+  EnclosureBuilder ..> Transition
+  TransitionPath --> Hop
 ```
 
 ## Bridges (operations owned by this block)
@@ -93,11 +112,11 @@ classDiagram
 |---|---|---|---|
 |B-120|`PermittedScope`|work, sign, case, app-client|Chapter 5, 2.1|
 |B-121|`EnclosureBuilder::build`|sign|Chapter 5, 3, 4, and 3.1|
-|B-122|`EnclosureVerifier::verify`|sign, app-client|Chapter 5, 3.4|
+|B-122|`EnclosureVerifier::verify`|app-client (G-13), P-6 (the public page; the same rules in JS)|Chapter 5, 3.4|
 |B-123|`RightsText::notice_texts` (the posting site limit comes from the table column)|app-client|Chapter 5, 6|
 |B-124|`RightsText::rights_fields`|sign|Chapter 3, 3.3 and 3.6|
 |B-125|`Deed::deed`|app-client, P-6 (the same table)|Chapter 5, 3.1|
-|B-126|`EnclosureBuilder::regenerate`, `errata`|app-client|Chapter 5, 2.4 and 4|
+|B-126|`EnclosureBuilder::regenerate`, `errata`, `transition_path` (the path of statements attached to a corrected version)|app-client|Chapter 5, 2.4 and 4|
 |B-127|`RightsText::license_short`|work|Chapter 5, 2.1|
 |B-128|`ViolationRules::violations`|case|Chapter 5, 2.3|
 
@@ -112,7 +131,7 @@ classDiagram
 |`00_RIGHTS_README.txt`|TXT (UTF-8, no BOM, CRLF). Japanese, Chinese, English|The 10 items of Chapter 5, 3.2|Chapter 5, 3.1 and 3.2|
 |`00_RIGHTS_<country>.txt`|TXT|The per-country part (the texts are the reference information's `texts/`; P-7)|Chapter 5, 3.1 and 3.3|
 |`00_RIGHTS.json`|ODRL 2.2 JSON-LD (Offer)|The table and example of Chapter 5, 3.6 (`@context` is the two contexts odrl.jsonld and that of `nrsd:` and `name`). The URIs of `uid`, `assigner`, and `target` are `https://c2pa4cosplayer.nrsd.jp/id/…`|Chapter 5, 3.6|
-|`00_RIGHTS_ERRATA.txt` + `.sig`|TXT (CRLF), JSON of the detached JWS (`protected`, `signature`)|Line 1 `c2pa4cosplayer errata`, `reference: <old version> -> <corrected version>`, `reason:`, and for each changed file `file:`, `original-sha256:`, `corrected-sha256:` with a line diff (` `, `-`, `+`). The signature is over the bytes of the text|Chapter 5, 2.4 and 3.4|
+|`00_RIGHTS_ERRATA.txt` + `.sig`|TXT (CRLF), JSON of the detached JWS (`protected`, `signature`; after a remaking also `transitions`: the list of remaking statements from the image's root to the signature's root)|Line 1 `c2pa4cosplayer errata`, `reference: <old version> -> <corrected version>`, `reason:`, and for each changed file `file:`, `original-sha256:`, `corrected-sha256:` with a line diff (` `, `-`, `+`). The signature is over the bytes of the text|Chapter 5, 2.4 and 3.4|
 |`RightsFields` (XMP and EXIF values)|core-image's type|The fields of the table in Chapter 3, 3.6|Chapter 3, 3.6|
 - The Permitted Scope is recorded in the work data's `rights` (core-sign's page) and in the manifest's `jp.nrsd.rights`, `cawg.metadata`, and `cawg.training-mining` (Chapter 3, 3.1).
 - The body of the Enclosed Document is made by filling the insertions `{handle}`, `{account}`, `{scope}`, `{url}`, `{coholder}`, and `{grantor}` in the reference information's `texts/common.<language>.md` and `texts/country.<country>.<language>.md` (Chapter 5, 4); the Permitted Scope descriptions and the Deed come from `texts/scope.<language>.md`, the sample Notice texts from `texts/notice.<language>.md` (Chapter 5, 4 and 6.1); the language codes are `ja`, `zh`, `en` (the rules are the same as Chapter 4, 3.1; this block does not use core-work's insertion rules but places the same rules on core-common's `Text` side).

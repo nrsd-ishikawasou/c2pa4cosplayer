@@ -3276,7 +3276,7 @@
           "ts": "string"
         }
       ],
-      "ret": "string[]",
+      "ret": "T.app_client.commands.works.ErrataMade",
       "bridge": "B-285",
       "group": "B285Works",
       "states": [

@@ -583,6 +583,69 @@ pub mod identity_tests {
         assert_eq!(st2.past_roots().len(), 1);
     }
 
+    /// 決め19：作り直しの宣言（第2章 3.6）。古い鍵の連なりで本文を含む JWS、本文は前後のルート、端末の番号を
+    /// 含まない。2回作り直すと全端末の履歴から2つ。
+    #[test]
+    fn rotate_root_writes_a_transition_statement_signed_by_the_old_key() {
+        use base64::Engine as _;
+        let url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let b64s = base64::engine::general_purpose::STANDARD;
+        let root = tempdir();
+        let st = store_in(&root);
+        let a = st.create(&normalized("花子", &[])).unwrap();
+        assert!(st.root_transitions().is_empty());
+        let b = st.rotate_root(RotateReason::TwentyYears).unwrap();
+        let ts = st.root_transitions();
+        assert_eq!(ts.len(), 1);
+        let payload = url.decode(ts[0]["payload"].as_str().unwrap()).unwrap();
+        let jws = core_store::jws::Jws {
+            protected: ts[0]["protected"].as_str().unwrap().to_string(),
+            signature: ts[0]["signature"].as_str().unwrap().to_string(),
+        };
+        let header = core_store::jws::verify(&jws, &payload).unwrap();
+        let x5c = core_store::jws::x5c_der(&header).unwrap();
+        assert_eq!(x5c[0], a.signing_cert, "古い署名用の証明書");
+        assert_eq!(x5c[1], a.root_cert, "古いルート");
+        let body: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        Schema::new()
+            .validate(crate::identity::SCHEMA_ROOT_TRANSITION, &body)
+            .unwrap();
+        assert_eq!(
+            payload,
+            core_store::jcs::canonicalize(&body).unwrap(),
+            "本文は JCS（第1章 8.3）"
+        );
+        assert_eq!(
+            b64s.decode(body["before"].as_str().unwrap()).unwrap(),
+            a.root_cert
+        );
+        assert_eq!(
+            b64s.decode(body["after"].as_str().unwrap()).unwrap(),
+            b.root_cert
+        );
+        assert_eq!(body["reason"], "twenty_years");
+        let text = String::from_utf8(payload).unwrap();
+        assert!(
+            !text.contains(&st.signer().device_id().display()) && !text.contains("device"),
+            "端末の番号を含まない（第13章 T-26）"
+        );
+        let c = st.rotate_root(RotateReason::SuspectedLeak).unwrap();
+        let ts = st.root_transitions();
+        assert_eq!(ts.len(), 2);
+        let last: serde_json::Value =
+            serde_json::from_slice(&url.decode(ts[1]["payload"].as_str().unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(
+            b64s.decode(last["before"].as_str().unwrap()).unwrap(),
+            b.root_cert
+        );
+        assert_eq!(
+            b64s.decode(last["after"].as_str().unwrap()).unwrap(),
+            c.root_cert
+        );
+        assert_eq!(last["reason"], "suspected_leak");
+    }
+
     // 作った日（今日）から数える。日付を固定すると、日が経つにつれて落ちる（2026-10-10 に露呈）。
     fn at_19y() -> OffsetDateTime {
         certs::add_years(OffsetDateTime::now_utc(), 19) + time::Duration::days(1)

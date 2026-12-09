@@ -33,6 +33,7 @@ sequenceDiagram
   AC->>ID: IdentityStore::rotate_root(reason) (B-084)
   ID->>ID: CertBuilder::root / signing (new)
   ID->>ID: PastRoots::add_past_root(old, period, reason) (public key only; the secret key is deleted)
+  ID->>ST: Jws (signs the remaking statement nrsd.root_transition/1 with the old key and puts it in the after of the root row; it does not contain the device number) (B-033)
   ID->>ST: Chain::append(identity/history, field=root; signed with the old key, the chain up to the old root) (B-022)
   ID->>ID: Keystore (replaced with the new keys)
   alt 20 years / loss
@@ -69,7 +70,9 @@ sequenceDiagram
   AC->>RF: Store::corrections_since(version) (B-227)
   AC->>SG: Works::works(query=the wording files and versions used) (B-167)
   UI->>AC: errata(work_ids) (B-285)
-  AC->>RT: EnclosureBuilder::errata(work_ids, correction) (B-126; 00_RIGHTS_ERRATA.txt and .sig)
+  AC->>ID: IdentityStore::root_transitions (B-084; the statements in the root rows of all devices)
+  AC->>RT: transition_path(the work's signer.root_sha256, the current root, statements) (B-126; if there is none, the UI is told it cannot be followed)
+  AC->>RT: EnclosureBuilder::errata(work_ids, correction, transitions) (B-126; 00_RIGHTS_ERRATA.txt and .sig)
   AC->>SG: Works::correct(id, correction) (B-167; the appended correction row)
   UI->>AC: regenerate_enclosure(work_id) (B-285), then RT EnclosureBuilder::regenerate (B-126; the version at the time, Store::pinned B-225)
 ```

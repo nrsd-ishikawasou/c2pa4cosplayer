@@ -260,8 +260,8 @@ fn corrections_pending(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "corrections_pending", || Ok(c::works::corrections_pending(&app))))
 }
 #[tauri::command]
-fn errata(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Vec<String>> {
-    guarded(&app, "errata", || c::works::errata(&app, &id, &dest)).map_err(e)
+fn errata(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Value> {
+    v(guarded(&app, "errata", || c::works::errata(&app, &id, &dest)))
 }
 #[tauri::command]
 fn correct_work(app: State<Arc<App>>, id: String, changed: Vec<core_sign::model::Changed>) -> R<()> {

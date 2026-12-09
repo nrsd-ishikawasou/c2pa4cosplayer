@@ -45,8 +45,9 @@ classDiagram
     +draft_load() Option~IdentityInput~
     +create(n: Normalized) Identity  %% 之前的密钥、证书或记录仍存在时不生成（AUT-012）
     +update_profile(n: Normalized) Identity
-    +rotate_root(reason: RotateReason) Identity
+    +rotate_root(reason: RotateReason) Identity  %% 以即将删除的密钥生成重新生成宣告（nrsd.root_transition/1）并放入root行
     +history() [Change]
+    +root_transitions() [Json]  %% 从所有终端的history的root行收集重新生成宣告（订正版。第5章 2.4）
     +expiry_status() ExpiryStatus  %% 从epoch.json（首次获得可信时间戳之日，没有则为创建日）起19年・20年
     +set_epoch(first_timestamp: Date)  %% 仅首次。extend_root（notAfter延至40年后）→ 签名用证书也以同一密钥重新制作 → 履历中记cert行（第2章 3.1）
   }
@@ -150,7 +151,7 @@ classDiagram
 |B-081|`Validator::validate_input`、`IdentityStore::draft_save`・`draft_load`|app-client|第2章 2.3|
 |B-082|`IdentityStore::create`（制作个人根证书・签名用证书・终端密钥3者）|app-client|第2章 3、7.1|
 |B-083|`IdentityStore::update_profile`、`history`|app-client|第2章 3.4、6|
-|B-084|`IdentityStore::rotate_root`|app-client|第2章 3.6、6、7.2|
+|B-084|`IdentityStore::rotate_root`、`root_transitions`|app-client|第2章 3.6、6、7.2、第5章 2.4|
 |B-085|`PastRoots`|sign・store・app-client|第2章 3.6|
 |B-086|`Keystore::with_signing_key`、`begin_batch`／`end_batch`|sign・case・store（`RecordSigner`的实现之内）|第2章 7.4、7.6|
 |B-087|`IdentityStore::expiry_status`、`set_epoch`|app-client・sign|第2章 3.4、8|
@@ -171,7 +172,7 @@ classDiagram
 |`identity/profile.json`（`nrsd.identity_profile/1`）|JSON|`handle`、`role`、`accounts`（规范化的URL）、`signing_serial`|第2章 2.1、第8章 2.1|
 |`identity/`的证书|PEM/DER|个人根证书与签名用证书（3.5的列）。密钥在OS的密钥存储|第2章 3、7.5|
 |`identity/epoch.json`（`nrsd.epoch/1`）|JSON|`first_timestamp_date`、`root_created_at`|第2章 3.4|
-|`identity/history/<终端编号>.jsonl`＋`.sig`（`nrsd.history/1`。链）|JSON Lines|第2章 6的5栏。`root`行持有新根证书的证书・理由・日期时间，以旧密钥签名|第2章 6、3.6|
+|`identity/history/<终端编号>.jsonl`＋`.sig`（`nrsd.history/1`。链）|JSON Lines|第2章 6的5栏。`root`行持有新根证书的证书・理由・日期时间与重新生成宣告（`after.transition`），以旧密钥签名|第2章 6、3.6|
 |`identity/past_roots/<SKI>.json`（`nrsd.past_root/1`）|JSON|`PastRoot`的6栏|第2章 3.6|
 |`approvals/<终端编号>.jsonl`＋`.sig`（导入的行。链）|JSON Lines|`doc_id`、`kind`、`imported_at`、`result`、`out_of_term`|第2章 5.4|
 |`approvals/docs/<kind>-<id>.nrsdgrant`（`nrsd.grant/1`）|JSON|`Document`的栏（第2章 5.3的表）|第2章 5.3|

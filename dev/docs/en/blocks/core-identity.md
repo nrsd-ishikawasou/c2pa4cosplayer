@@ -45,8 +45,9 @@ classDiagram
     +draft_load() Option~IdentityInput~
     +create(n: Normalized) Identity  %% not created while earlier keys, certificates or records remain (AUT-012)
     +update_profile(n: Normalized) Identity
-    +rotate_root(reason: RotateReason) Identity
+    +rotate_root(reason: RotateReason) Identity  %% with the key about to be erased, makes a remaking statement (nrsd.root_transition/1) and puts it in the root row
     +history() [Change]
+    +root_transitions() [Json]  %% collects the remaking statements from the root rows of the history of all devices (corrected versions, Chapter 5, 2.4)
     +expiry_status() ExpiryStatus  %% 19 and 20 years from epoch.json (the day the first timestamp was obtained, or the creation day if none)
     +set_epoch(first_timestamp: Date)  %% first time only. extend_root (notAfter to 40 years later), then remake the signing certificate with the same key, then a cert row in the history (Chapter 2, 3.1)
   }
@@ -150,7 +151,7 @@ classDiagram
 |B-081|`Validator::validate_input`, `IdentityStore::draft_save` and `draft_load`|app-client|Chapter 2, 2.3|
 |B-082|`IdentityStore::create` (makes the three: personal root, signing certificate, device key)|app-client|Chapter 2, 3 and 7.1|
 |B-083|`IdentityStore::update_profile`, `history`|app-client|Chapter 2, 3.4 and 6|
-|B-084|`IdentityStore::rotate_root`|app-client|Chapter 2, 3.6, 6, and 7.2|
+|B-084|`IdentityStore::rotate_root`, `root_transitions`|app-client|Chapter 2, 3.6, 6, and 7.2; Chapter 5, 2.4|
 |B-085|`PastRoots`|sign, store, app-client|Chapter 2, 3.6|
 |B-086|`Keystore::with_signing_key`, `begin_batch` / `end_batch`|sign, case, store (inside the `RecordSigner` implementation)|Chapter 2, 7.4 and 7.6|
 |B-087|`IdentityStore::expiry_status`, `set_epoch`|app-client, sign|Chapter 2, 3.4 and 8|
@@ -171,7 +172,7 @@ classDiagram
 |`identity/profile.json` (`nrsd.identity_profile/1`)|JSON|`handle`, `role`, `accounts` (normalized URLs), `signing_serial`|Chapter 2, 2.1; Chapter 8, 2.1|
 |Certificates in `identity/`|PEM/DER|The personal root and the signing certificate (the columns of 3.5). Keys are in the OS keystore|Chapter 2, 3 and 7.5|
 |`identity/epoch.json` (`nrsd.epoch/1`)|JSON|`first_timestamp_date`, `root_created_at`|Chapter 2, 3.4|
-|`identity/history/<device number>.jsonl` + `.sig` (`nrsd.history/1`; chain)|JSON Lines|The five fields of Chapter 2, 6. A `root` row holds the new root certificate, reason, and date/time, signed with the old key|Chapter 2, 6 and 3.6|
+|`identity/history/<device number>.jsonl` + `.sig` (`nrsd.history/1`; chain)|JSON Lines|The five fields of Chapter 2, 6. A `root` row holds the new root certificate, reason, date/time, and the remaking statement (`after.transition`), signed with the old key|Chapter 2, 6 and 3.6|
 |`identity/past_roots/<SKI>.json` (`nrsd.past_root/1`)|JSON|The six fields of `PastRoot`|Chapter 2, 3.6|
 |`approvals/<device number>.jsonl` + `.sig` (import rows; chain)|JSON Lines|`doc_id`, `kind`, `imported_at`, `result`, `out_of_term`|Chapter 2, 5.4|
 |`approvals/docs/<kind>-<id>.nrsdgrant` (`nrsd.grant/1`)|JSON|The fields of `Document` (the table in Chapter 2, 5.3)|Chapter 2, 5.3|

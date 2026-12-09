@@ -20,6 +20,7 @@ use crate::enclosure::{
 };
 use crate::rights_text::{Deed, NoticeLevel, RightsText};
 use crate::scope::{Addon, Base, PermittedScope};
+use crate::transition::{transition_path, Hop, Transition, TransitionReason};
 use crate::verify::{EnclosureVerifier, ErrataVerdict};
 use crate::violations::{
     Chapter5Rules, PlatformC2paSurvival, RepostFacts, ViolationCandidate, ViolationRules,
@@ -444,7 +445,7 @@ fn errata_lists_changed_files_and_is_signed() {
             en: "Contact fix".into(),
         },
     };
-    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer)
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer, &[])
         .unwrap()
         .unwrap();
     assert_eq!(er.changed, vec!["00_RIGHTS_JP.txt"]);
@@ -457,10 +458,17 @@ fn errata_lists_changed_files_and_is_signed() {
     assert!(text.contains("-日本の法の要旨。あや\r\n+日本の法の要旨（訂正）。あや\r\n"));
     let jws: Jws = serde_json::from_slice(&er.sig).unwrap();
     core_store::jws::verify(&jws, &er.text).unwrap();
+    // 宣言が無い時の `.sig` は今までと同じバイト列（段2設計 5。ES256 は RFC 6979 で同じ入力から同じ署名）。
+    assert_eq!(
+        er.sig,
+        serde_json::to_vec_pretty(&signer.sign(&er.text).unwrap()).unwrap()
+    );
     // 変わらなければ無し。
-    assert!(EnclosureBuilder::errata(&rec, &b1, &b1, &corr, &signer)
-        .unwrap()
-        .is_none());
+    assert!(
+        EnclosureBuilder::errata(&rec, &b1, &b1, &corr, &signer, &[])
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -519,7 +527,7 @@ fn verify_judges_errata() {
         since: 1,
         reason: Text3::default(),
     };
-    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer)
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer, &[])
         .unwrap()
         .unwrap();
     let out = tempdir();
@@ -529,7 +537,7 @@ fn verify_judges_errata() {
     let r = EnclosureVerifier::verify(&out, &enc.hashes, Some(signer.root()));
     assert_eq!(
         r.errata,
-        vec![(ERRATA.to_string(), ErrataVerdict::Legitimate)]
+        vec![(ERRATA.to_string(), ErrataVerdict::Legitimate(vec![]))]
     );
     assert!(r.extra.is_empty());
     // 別の署名者（画像のルートと違う）。
@@ -556,6 +564,202 @@ fn verify_judges_errata() {
     std::fs::remove_file(out.join(ERRATA_SIG)).unwrap();
     let r = EnclosureVerifier::verify(&out, &enc.hashes, Some(signer.root()));
     assert_eq!(r.errata[0].1, ErrataVerdict::Unsigned);
+}
+
+/// 作り直しの宣言の本文（第2章 3.6。core-identity の `sign_transition` と同じ形）を `before` の鍵で作る。
+fn statement_with(
+    key: &SigningKey,
+    x5c: &[CertDer],
+    before: &CertDer,
+    after: &CertDer,
+    reason: &str,
+) -> Transition {
+    use base64::Engine as _;
+    let b64s = base64::engine::general_purpose::STANDARD;
+    let body = serde_json::json!({
+        "schema": "nrsd.root_transition/1",
+        "before": b64s.encode(before),
+        "after": b64s.encode(after),
+        "reason": reason,
+        "at": "2046-10-01T00:00:00Z",
+    });
+    core_store::schema::Schema::new()
+        .validate("nrsd.root_transition/1", &body)
+        .unwrap();
+    let payload = core_store::jcs::canonicalize(&body).unwrap();
+    let jws = Jws::sign_es256(key, x5c, "2046-10-01T00:00:00Z", &payload);
+    Transition {
+        payload: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
+        protected: jws.protected,
+        signature: jws.signature,
+    }
+}
+
+fn statement(old: &TestSigner, new_root: &CertDer, reason: &str) -> Transition {
+    statement_with(&old.key, &old.x5c, old.root(), new_root, reason)
+}
+
+fn code(cert: &[u8]) -> String {
+    NoticeCode::from_spki_der(&core_store::jws::spki_der_of(cert).unwrap()).display()
+}
+
+/// 決め15（第5章 3.4）：作り直しの後に作った訂正版は、添えた宣言で画像のルートからたどれれば正当。
+#[test]
+fn errata_after_root_rotation_follows_the_statements() {
+    let fx = Fixture::new();
+    let b1 = fx.bundle(1, &[]);
+    let b2 = fx.bundle(
+        2,
+        &[(
+            "texts/common.en.md",
+            "---\nversion: 3\n---\nThe rights holder is {handle}.\n",
+        )],
+    );
+    let batch = Uuid::now_v7();
+    let scope = PermittedScope::new(Base::P1, &[]);
+    let enc = EnclosureBuilder::build(&scope, &[], &holder(), &batch, &works(), &b1).unwrap();
+    let rec = record(&enc, scope, batch);
+    let corr = Correction {
+        file: "texts/common.en.md".into(),
+        since: 1,
+        reason: Text3::default(),
+    };
+    // s1：画像を署名した時、s2：20年の作り直しの後、s3：漏れの疑いの作り直しの後
+    let (s1, s2, s3) = (TestSigner::new(), TestSigner::new(), TestSigner::new());
+    let t12 = statement(&s1, s2.root(), "twenty_years");
+    let t23 = statement(&s2, s3.root(), "suspected_leak");
+    let out = tempdir();
+    write_all(&out, &enc);
+    let put = |signer: &TestSigner, ts: &[Transition]| {
+        let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, signer, ts)
+            .unwrap()
+            .unwrap();
+        std::fs::write(out.join(ERRATA), &er.text).unwrap();
+        std::fs::write(out.join(ERRATA_SIG), &er.sig).unwrap();
+        EnclosureVerifier::verify(&out, &enc.hashes, Some(s1.root())).errata[0]
+            .1
+            .clone()
+    };
+    let not = |r: &str| ErrataVerdict::NotLegitimate(vec![r.to_string()]);
+    // 宣言が無ければ今までどおりルートの不一致（直す前の判定）
+    assert_eq!(put(&s2, &[]), not("root"));
+    assert_eq!(
+        put(&s2, std::slice::from_ref(&t12)),
+        ErrataVerdict::Legitimate(vec![Hop {
+            old_code: code(s1.root()),
+            new_code: code(s2.root()),
+            reason: TransitionReason::TwentyYears,
+            at: "2046-10-01T00:00:00Z".into(),
+        }])
+    );
+    match put(&s3, &[t12.clone(), t23.clone()]) {
+        ErrataVerdict::Legitimate(h) => {
+            assert_eq!(h.len(), 2);
+            assert_eq!(
+                (h[1].old_code.clone(), h[1].new_code.clone()),
+                (code(s2.root()), code(s3.root()))
+            );
+            assert_eq!(
+                h[1].reason,
+                TransitionReason::SuspectedLeak,
+                "漏れの疑いを示す"
+            );
+        }
+        v => panic!("{v:?}"),
+    }
+    assert_eq!(
+        put(&s3, &[t23.clone(), t12.clone()]),
+        not("transition 0 root"),
+        "順が逆"
+    );
+    assert_eq!(
+        put(&s3, std::slice::from_ref(&t12)),
+        not("root"),
+        "途中が欠けた"
+    );
+    // 宣言の本文を書き換えると署名が通らない
+    let mut bad = t12.clone();
+    {
+        use base64::Engine as _;
+        let url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let p = String::from_utf8(url.decode(&bad.payload).unwrap()).unwrap();
+        bad.payload = url.encode(p.replace("twenty_years", "suspected_leak"));
+    }
+    assert_eq!(put(&s2, &[bad]), not("transition 0"));
+    // 他人の鍵で、利用者の古いルートを x5c に名乗った宣言は、署名用の証明書がそのルートから出ていない
+    let thief = TestSigner::new();
+    let forged = statement_with(
+        &thief.key,
+        &[thief.x5c[0].clone(), s1.root().clone()],
+        s1.root(),
+        thief.root(),
+        "twenty_years",
+    );
+    assert_eq!(put(&thief, &[forged]), not("transition 0"));
+    // 上限（16）を超える
+    assert_eq!(put(&s2, &vec![t12.clone(); 17]), not("transitions"));
+    // 形の崩れた `transitions`（実装の監査 I1。公開ページの JS と同じ理由）：配列でなければ `.sig` ごと読めず、
+    // ルートが一致していても `signature`。壊れた要素は `transition <番号>`
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &s1, &[])
+        .unwrap()
+        .unwrap();
+    std::fs::write(out.join(ERRATA), &er.text).unwrap();
+    let raw = |signer: &TestSigner, transitions: serde_json::Value| {
+        let mut sig = serde_json::to_value(signer.sign(&er.text).unwrap()).unwrap();
+        sig["transitions"] = transitions;
+        std::fs::write(out.join(ERRATA_SIG), serde_json::to_vec(&sig).unwrap()).unwrap();
+        EnclosureVerifier::verify(&out, &enc.hashes, Some(s1.root())).errata[0]
+            .1
+            .clone()
+    };
+    assert_eq!(raw(&s1, serde_json::json!("x")), not("signature"));
+    assert_eq!(
+        raw(&s1, serde_json::json!([])),
+        ErrataVerdict::Legitimate(vec![])
+    );
+    let er2 = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &s2, &[])
+        .unwrap()
+        .unwrap();
+    assert_eq!(er2.text, er.text);
+    assert_eq!(
+        raw(&s2, serde_json::json!([{ "payload": "x" }])),
+        not("transition 0")
+    );
+    assert_eq!(raw(&s2, serde_json::json!(null)), not("signature"));
+}
+
+/// 段2設計 4：全端末の履歴から集めた宣言（他人の物や重なりを含む）から、作品のルートから今のルートまでの道を選ぶ。
+#[test]
+fn transition_path_picks_the_route_from_a_pool() {
+    let (s1, s2, s3) = (TestSigner::new(), TestSigner::new(), TestSigner::new());
+    let (x, y) = (TestSigner::new(), TestSigner::new());
+    let t12 = statement(&s1, s2.root(), "twenty_years");
+    let t23 = statement(&s2, s3.root(), "suspected_leak");
+    let txy = statement(&x, y.root(), "twenty_years");
+    let h = |c: &CertDer| core_common::hash::sha256(c);
+    let pool = vec![t23.clone(), txy.clone(), t12.clone(), t12.clone()];
+    assert_eq!(
+        transition_path(&h(s1.root()), s3.root(), &pool),
+        Some(vec![t12.clone(), t23.clone()])
+    );
+    assert_eq!(
+        transition_path(&h(s2.root()), s3.root(), &pool),
+        Some(vec![t23.clone()])
+    );
+    assert_eq!(
+        transition_path(&h(s3.root()), s3.root(), &pool),
+        Some(vec![])
+    );
+    assert_eq!(
+        transition_path(&h(s1.root()), y.root(), &pool),
+        None,
+        "他人の宣言へはつながらない"
+    );
+    assert_eq!(
+        transition_path(&h(s1.root()), s3.root(), std::slice::from_ref(&t23)),
+        None,
+        "途中が無い"
+    );
 }
 
 #[test]

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::scope::PermittedScope;
 use crate::texts::{self, crlf, TextFile};
+use crate::transition::Transition;
 use crate::{inp, odrl, BASE_URL, LANGS};
 
 pub const README: &str = "00_RIGHTS_README.txt";
@@ -99,9 +100,29 @@ pub struct Regenerated {
 pub struct Errata {
     /// `00_RIGHTS_ERRATA.txt` の中身（CRLF）。
     pub text: Vec<u8>,
-    /// `00_RIGHTS_ERRATA.txt.sig` の中身（JWS detached の JSON）。
+    /// `00_RIGHTS_ERRATA.txt.sig` の中身（JWS detached の JSON。作り直しを経た時は `transitions` も）。
     pub sig: Vec<u8>,
     pub changed: Vec<String>,
+}
+
+/// `00_RIGHTS_ERRATA.txt.sig` の形（第5章 3.4。段2設計 5）：JWS の `protected`・`signature` と、画像のルートから
+/// 署名のルートまでの作り直しの宣言の列（RFC 7515 7.2.1 の、定めの無い member。空なら書かない）。
+#[derive(serde::Serialize)]
+pub(crate) struct ErrataSig {
+    #[serde(flatten)]
+    pub jws: Jws,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transitions: Vec<Transition>,
+}
+
+/// 確かめる側の読み：`transitions` が配列でなければ `.sig` ごと読めない（理由 `signature`）。要素はたどる時に
+/// 1つずつ確かめる（壊れた要素は `transition <番号>`。公開ページの JS と同じ理由。実装の監査 I1）。
+#[derive(serde::Deserialize)]
+pub(crate) struct ErrataSigIn {
+    #[serde(flatten)]
+    pub jws: Jws,
+    #[serde(default)]
+    pub transitions: Vec<serde_json::Value>,
 }
 
 pub struct EnclosureBuilder;
@@ -271,13 +292,15 @@ impl EnclosureBuilder {
         Ok(Regenerated { enclosure, differs })
     }
 
-    /// B-126：訂正版（第5章 2.4、3.4。段1設計 10）。変わった同封ファイルが無ければ `None`。
+    /// B-126：訂正版（第5章 2.4、3.4。段1設計 10）。変わった同封ファイルが無ければ `None`。`transitions` は作品の
+    /// C2PA署名のルートから `signer` のルートまでの作り直しの宣言（`transition_path` の戻り。無ければ空）。
     pub fn errata(
         record: &RightsRecord,
         old: &RefBundle,
         new: &RefBundle,
         correction: &Correction,
         signer: &dyn RecordSigner,
+        transitions: &[Transition],
     ) -> Result<Option<Errata>, Event> {
         let before = Self::regenerate(record, old)?.enclosure;
         let after = Self::build(
@@ -330,7 +353,11 @@ impl EnclosureBuilder {
         }
         let text = crlf(&out).into_bytes();
         let jws: Jws = signer.sign(&text)?;
-        let sig = serde_json::to_vec_pretty(&jws).expect("jws");
+        let sig = serde_json::to_vec_pretty(&ErrataSig {
+            jws,
+            transitions: transitions.to_vec(),
+        })
+        .expect("jws");
         Ok(Some(Errata { text, sig, changed }))
     }
 }

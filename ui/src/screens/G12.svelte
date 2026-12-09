@@ -34,6 +34,8 @@ SPDX-License-Identifier: Apache-2.0
   let newShoot = $state('');
   let urls = $state<string[]>([]);
   let done = $state('');
+  // 訂正版に作り直しの宣言を添えられなかった（第5章 2.4）
+  let untraceable = $state(false);
 
   const filtered = $derived(
     q
@@ -60,6 +62,7 @@ SPDX-License-Identifier: Apache-2.0
   async function open(id: string) {
     detail = (await commands.work_detail(id)) as unknown as WorkDetail | null;
     newShoot = detail?.data.shoot ?? '';
+    untraceable = false;
   }
   async function regenerate() {
     if (!detail) return;
@@ -72,8 +75,9 @@ SPDX-License-Identifier: Apache-2.0
     if (!detail) return;
     const d = await commands.pick_folder();
     if (!d) return;
-    const files = await commands.errata(detail.data.id.display, d);
-    done = t('g12.errata_done', { n: files.length });
+    const made = await commands.errata(detail.data.id.display, d);
+    done = t('g12.errata_done', { n: made.files.length });
+    untraceable = made.untraceable;
     await load();
   }
   async function correct() {
@@ -196,6 +200,7 @@ SPDX-License-Identifier: Apache-2.0
         >{t('g12.register_repost')}</Button
       >
       {#if done}<p role="status">{done}</p>{/if}
+      {#if untraceable}<p class="warn" role="status">{t('g12.errata_untraceable')}</p>{/if}
     {:else}
       <p class="note">{t('g12.select')}</p>
     {/if}

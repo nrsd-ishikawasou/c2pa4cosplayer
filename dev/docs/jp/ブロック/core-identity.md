@@ -45,8 +45,9 @@ classDiagram
     +draft_load() Option~IdentityInput~
     +create(n: Normalized) Identity  %% 前の鍵・証明書・記録が残っていれば作らない（AUT-012）
     +update_profile(n: Normalized) Identity
-    +rotate_root(reason: RotateReason) Identity
+    +rotate_root(reason: RotateReason) Identity  %% 消す前の鍵で作り直しの宣言（nrsd.root_transition/1）を作り root の行に入れる
     +history() [Change]
+    +root_transitions() [Json]  %% 全端末の history の root の行から作り直しの宣言を集める（訂正版。第5章 2.4）
     +expiry_status() ExpiryStatus  %% epoch.json（初めて時刻証明を得た日、無ければ作った日）から19年・20年
     +set_epoch(first_timestamp: Date)  %% 初回だけ。extend_root（notAfter を40年後に）→ 署名用の証明書も同じ鍵で作り直す → 履歴に cert の行（第2章 3.1）
   }
@@ -150,7 +151,7 @@ classDiagram
 |B-081|`Validator::validate_input`、`IdentityStore::draft_save`・`draft_load`|app-client|第2章 2.3|
 |B-082|`IdentityStore::create`（個人のルート・署名用の証明書・端末の鍵の3つを作る）|app-client|第2章 3、7.1|
 |B-083|`IdentityStore::update_profile`、`history`|app-client|第2章 3.4、6|
-|B-084|`IdentityStore::rotate_root`|app-client|第2章 3.6、6、7.2|
+|B-084|`IdentityStore::rotate_root`、`root_transitions`|app-client|第2章 3.6、6、7.2、第5章 2.4|
 |B-085|`PastRoots`|sign・store・app-client|第2章 3.6|
 |B-086|`Keystore::with_signing_key`、`begin_batch`／`end_batch`|sign・case・store（`RecordSigner` の実装の中）|第2章 7.4、7.6|
 |B-087|`IdentityStore::expiry_status`、`set_epoch`|app-client・sign|第2章 3.4、8|
@@ -171,7 +172,7 @@ classDiagram
 |`identity/profile.json`（`nrsd.identity_profile/1`）|JSON|`handle`、`role`、`accounts`（正規化した URL）、`signing_serial`|第2章 2.1、第8章 2.1|
 |`identity/` の証明書|PEM/DER|個人のルートと署名用の証明書（3.5 の列）。鍵は OS の鍵保管|第2章 3、7.5|
 |`identity/epoch.json`（`nrsd.epoch/1`）|JSON|`first_timestamp_date`、`root_created_at`|第2章 3.4|
-|`identity/history/<端末の番号>.jsonl`＋`.sig`（`nrsd.history/1`。連鎖）|JSON Lines|第2章 6 の5欄。`root` の行は新しいルートの証明書・理由・日時を持ち、古い鍵で署名|第2章 6、3.6|
+|`identity/history/<端末の番号>.jsonl`＋`.sig`（`nrsd.history/1`。連鎖）|JSON Lines|第2章 6 の5欄。`root` の行は新しいルートの証明書・理由・日時と作り直しの宣言（`after.transition`）を持ち、古い鍵で署名|第2章 6、3.6|
 |`identity/past_roots/<SKI>.json`（`nrsd.past_root/1`）|JSON|`PastRoot` の6欄|第2章 3.6|
 |`approvals/<端末の番号>.jsonl`＋`.sig`（取り込みの行。連鎖）|JSON Lines|`doc_id`、`kind`、`imported_at`、`result`、`out_of_term`|第2章 5.4|
 |`approvals/docs/<kind>-<id>.nrsdgrant`（`nrsd.grant/1`）|JSON|`Document` の欄（第2章 5.3 の表）|第2章 5.3|

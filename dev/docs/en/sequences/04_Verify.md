@@ -40,8 +40,11 @@ sequenceDiagram
   UI->>AC: verify_enclosure_folder(folder) (B-285)
   AC->>SG: Inspector::inspect(the images in the folder) ("No images" if none)
   AC->>RT: EnclosureVerifier::verify(folder, manifest_hashes) (B-122)
-  RT->>ST: Chain::verify_embedded(00_RIGHTS_ERRATA.txt.sig) (B-022; whether the root matches the image's x5chain)
-  AC-->>UI: VerifyReport (match, mismatch, missing, extra; legitimacy of ERRATA)
+  RT->>ST: Jws::verify(00_RIGHTS_ERRATA.txt.sig) (B-033; whether the root matches the image's x5chain)
+  opt the root differs (a corrected version after a remaking)
+    RT->>ST: Jws::verify(the remaking statements in transitions, in order from the image's root) (B-033; Chapter 5, 3.4)
+  end
+  AC-->>UI: FolderVerify (match, mismatch, missing, extra; the judgement of each corrected version and the remakings passed)
 ```
 
 ## S-04c Clue comparison (G-24)

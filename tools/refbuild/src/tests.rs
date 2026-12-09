@@ -699,7 +699,7 @@ fn node_reads_four_formats_and_agrees_with_rust() {
     assert_eq!(list("extra"), rust.extra);
     assert_eq!(rust.errata.len(), 1);
     assert!(
-        matches!(rust.errata[0].1, core_rights::ErrataVerdict::Legitimate),
+        matches!(&rust.errata[0].1, core_rights::ErrataVerdict::Legitimate(h) if h.is_empty()),
         "{:?}",
         rust.errata
     );
@@ -724,6 +724,110 @@ fn node_reads_four_formats_and_agrees_with_rust() {
     ]);
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["errata"][0]["verdict"], "not-legitimate");
+
+    // 形の崩れた `transitions`（core-rights の実装の監査 I1）：Rust と JS の理由が同じ
+    std::fs::write(folder.join("00_RIGHTS_ERRATA.txt"), errata.as_bytes()).unwrap();
+    let both = |signed_by: &[Vec<u8>], transitions: Value| -> (Vec<String>, Value) {
+        let jws = id
+            .keystore
+            .with_signing_key(|k| IdentitySigner::sign_with(k, signed_by, errata.as_bytes()))
+            .unwrap();
+        let mut sig = serde_json::to_value(&jws).unwrap();
+        sig["transitions"] = transitions;
+        std::fs::write(
+            folder.join("00_RIGHTS_ERRATA.txt.sig"),
+            serde_json::to_vec(&sig).unwrap(),
+        )
+        .unwrap();
+        let rust = core_rights::EnclosureVerifier::verify(&folder, &hashes, Some(&cur.root_cert));
+        let reasons = match &rust.errata[0].1 {
+            core_rights::ErrataVerdict::NotLegitimate(r) => r.clone(),
+            other => panic!("{other:?}"),
+        };
+        let out = node(&[
+            "site/src/verify/cli.mjs",
+            "enclosure",
+            results["jpg"].to_str().unwrap(),
+            folder.to_str().unwrap(),
+        ]);
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        (reasons, v["errata"][0]["reasons"].clone())
+    };
+    // 配列でなければ、ルートが一致していても両方とも signature
+    let (r, j) = both(&certs, serde_json::json!("x"));
+    assert_eq!(r, vec!["signature".to_string()]);
+    assert_eq!(j, serde_json::json!(["signature"]));
+
+    // 作り直しを経た訂正版（第5章 3.4、第2章 3.6）：画像は作り直す前のルート。訂正版は作り直した後の鍵で署名する。
+    // 宣言が無ければ両方とも root、全端末の履歴から選んだ宣言を添えれば両方とも正当で、経た作り直しが同じ
+    let rotated = id
+        .store
+        .rotate_root(core_identity::identity::RotateReason::TwentyYears)
+        .unwrap();
+    let pool: Vec<core_rights::Transition> = id
+        .store
+        .root_transitions()
+        .into_iter()
+        .map(|t| serde_json::from_value(t).unwrap())
+        .collect();
+    let path = core_rights::transition_path(
+        &core_common::hash::sha256(&cur.root_cert),
+        &rotated.root_cert,
+        &pool,
+    )
+    .unwrap();
+    assert_eq!(path.len(), 1);
+    let new_certs = vec![rotated.signing_cert.clone(), rotated.root_cert.clone()];
+    std::fs::write(folder.join("00_RIGHTS_ERRATA.txt"), errata.as_bytes()).unwrap();
+    for (ts, expect) in [(Vec::new(), "not-legitimate"), (path, "legitimate")] {
+        let jws = id
+            .keystore
+            .with_signing_key(|k| IdentitySigner::sign_with(k, &new_certs, errata.as_bytes()))
+            .unwrap();
+        let mut sig = serde_json::to_value(&jws).unwrap();
+        if !ts.is_empty() {
+            sig["transitions"] = serde_json::to_value(&ts).unwrap();
+        }
+        std::fs::write(
+            folder.join("00_RIGHTS_ERRATA.txt.sig"),
+            serde_json::to_vec_pretty(&sig).unwrap(),
+        )
+        .unwrap();
+        let rust = core_rights::EnclosureVerifier::verify(&folder, &hashes, Some(&cur.root_cert));
+        let out = node(&[
+            "site/src/verify/cli.mjs",
+            "enclosure",
+            results["jpg"].to_str().unwrap(),
+            folder.to_str().unwrap(),
+        ]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let e = &v["errata"][0];
+        assert_eq!(e["verdict"], expect, "{v}");
+        match &rust.errata[0].1 {
+            core_rights::ErrataVerdict::Legitimate(h) if expect == "legitimate" => {
+                assert_eq!(h.len(), 1);
+                assert_eq!(e["hops"][0]["old_code"], h[0].old_code.as_str());
+                assert_eq!(e["hops"][0]["new_code"], h[0].new_code.as_str());
+                assert_eq!(e["hops"][0]["at"], h[0].at.as_str());
+                assert_eq!(e["hops"][0]["reason"], "twenty_years");
+                assert_eq!(h[0].old_code, expected, "旧コードは画像の告知コード");
+            }
+            core_rights::ErrataVerdict::NotLegitimate(r) if expect == "not-legitimate" => {
+                assert_eq!(r, &vec!["root".to_string()]);
+                assert_eq!(e["reasons"], serde_json::json!(["root"]));
+            }
+            other => panic!("{expect}: {other:?}"),
+        }
+    }
+    // 壊れた要素は両方とも transition 0
+    let (r, j) = both(&new_certs, serde_json::json!([{ "payload": "x" }]));
+    assert_eq!(r, vec!["transition 0".to_string()]);
+    assert_eq!(j, serde_json::json!(["transition 0"]));
     let _ = std::fs::remove_dir_all(dir);
 }
 

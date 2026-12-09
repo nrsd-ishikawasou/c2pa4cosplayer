@@ -224,6 +224,12 @@ verify.extra: {ja: 余分（一覧にない）, zh: 多余（不在清单中）,
 verify.errata_legitimate: {ja: 正当な訂正版, zh: 合法的订正版, en: legitimate corrected version}
 verify.errata_unsigned: {ja: 訂正版の署名がありません, zh: 订正版没有签名, en: corrected version without signature}
 verify.errata_not_legitimate: {ja: 訂正版として確かめられません, zh: 无法确认为订正版, en: could not be confirmed as a corrected version}
+verify.errata_via: {ja: 鍵の作り直しを経た, zh: 经过密钥的重新生成, en: via key remaking}
+verify.errata_hop: {ja: "{old} → {new}（{reason}、{date}）", zh: "{old} → {new}（{reason}，{date}）", en: "{old} → {new} ({reason}, {date})"}
+verify.errata_leak: {ja: 鍵の漏れの疑いによる作り直しを経ています。漏れた古い鍵でも訂正版は作れるため、告知の旧コードの日付と照らしてください。, zh: 经过因密钥泄露嫌疑的重新生成。泄露的旧密钥也能制作订正版，请对照告知中旧码的日期。, en: "It passes through a remaking for a suspected key leak. A leaked old key can also make corrected versions, so check against the date of the old code in the Notice."}
+verify.rotate_twenty_years: {ja: 20年が過ぎた, zh: 已满 20 年, en: 20 years have passed}
+verify.rotate_lost_without_backup: {ja: 紛失（控えなし）, zh: 丢失（无备份）, en: Lost (no backup)}
+verify.rotate_suspected_leak: {ja: 漏れの疑い, zh: 疑似泄露, en: Suspected leak}
 verify.no_image_in_folder: {ja: 画像がありません, zh: 没有图片, en: No image}
 verify.deed_from_odrl: {ja: "00_RIGHTS.json（ODRL）の許可範囲 {scope} を人の言葉で示します。", zh: "将 00_RIGHTS.json（ODRL）的许可范围 {scope} 以文字显示。", en: "The permitted scope {scope} in 00_RIGHTS.json (ODRL), in plain words."}
 verify.odrl_unreadable: {ja: 00_RIGHTS.json を読めませんでした。, zh: 无法读取 00_RIGHTS.json。, en: Could not read 00_RIGHTS.json.}

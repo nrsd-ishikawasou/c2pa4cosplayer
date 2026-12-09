@@ -767,9 +767,72 @@
     if (chainOk === false) return { ok: false, certs, reason: 'chain' };
     return { ok: true, certs, sigT: header.sigT };
   }
+  // ---- 作り直しの宣言のたどり（第5章 3.4、第2章 3.6。core-rights の transition と同じ規則と理由）
+  const TRANSITION_SCHEMA = 'nrsd.root_transition/1';
+  const MAX_TRANSITIONS = 16;
+  const TRANSITION_REASONS = ['twenty_years', 'lost_without_backup', 'suspected_leak'];
+  const B64_STD = /^[A-Za-z0-9+/]+={0,2}$/;
+  const B64_URL = /^[A-Za-z0-9_-]+$/;
+  /** 1つの宣言：本文への署名と連なり、`x5c[1]` と本文の `before` が同じ、本文が形に合う。戻り：{before, after, hop} か null */
+  async function openTransition(t) {
+    if (!t || typeof t.payload !== 'string' || typeof t.protected !== 'string' || typeof t.signature !== 'string') return null;
+    if (!B64_URL.test(t.payload)) return null;
+    const payload = b64decode(t.payload);
+    if (b64encode(payload, true) !== t.payload) return null; // 正規の形だけ（Rust の base64 と同じ）
+    const v = await verifyJws(te.encode(JSON.stringify({ protected: t.protected, signature: t.signature })), payload);
+    if (v.ok !== true) return null;
+    let body;
+    try {
+      body = JSON.parse(td.decode(payload));
+    } catch (e) {
+      void e;
+      return null;
+    }
+    if (!body || typeof body !== 'object' || Object.keys(body).sort().join(',') !== 'after,at,before,reason,schema') return null;
+    if (body.schema !== TRANSITION_SCHEMA || !TRANSITION_REASONS.includes(body.reason) || typeof body.at !== 'string') return null;
+    if (typeof body.before !== 'string' || typeof body.after !== 'string' || !B64_STD.test(body.before) || !B64_STD.test(body.after)) return null;
+    const before = b64decode(body.before);
+    const after = b64decode(body.after);
+    if (!eq(v.certs[1].der, before)) return null;
+    let oldCode, newCode;
+    try {
+      oldCode = noticeCodeOfSpki(parseCert(before).spki);
+      newCode = noticeCodeOfSpki(parseCert(after).spki);
+    } catch (e) {
+      void e;
+      return null;
+    }
+    return { before, after, hop: { old_code: oldCode, new_code: newCode, reason: body.reason, at: body.at } };
+  }
+  /** 画像のルートから宣言を順にたどり、`targetRootDer` に着けば経た作り直し。戻り：{ok:true, hops} か {ok:false, reason} */
+  async function followTransitions(imageRootDer, targetRootDer, list) {
+    if (list.length > MAX_TRANSITIONS) return { ok: false, reason: 'transitions' };
+    let cur = imageRootDer;
+    const hops = [];
+    for (let i = 0; i < list.length; i++) {
+      const o = await openTransition(list[i]);
+      if (!o) return { ok: false, reason: 'transition ' + i };
+      if (!eq(o.before, cur)) return { ok: false, reason: 'transition ' + i + ' root' };
+      cur = o.after;
+      hops.push(o.hop);
+    }
+    return eq(cur, targetRootDer) ? { ok: true, hops } : { ok: false, reason: 'root' };
+  }
+  /** `.sig` の `transitions`：無ければ []、配列でなければ null（`.sig` ごと読めない扱い。core-rights の ErrataSigIn と同じ） */
+  function transitionsOf(sigBytes) {
+    try {
+      const j = JSON.parse(td.decode(sigBytes));
+      if (!j || typeof j !== 'object' || !('transitions' in j)) return [];
+      return Array.isArray(j.transitions) ? j.transitions : null;
+    } catch (e) {
+      void e;
+      return null;
+    }
+  }
+
   /**
    * files: [{name, bytes}]（フォルダーの中の `00_RIGHTS*`）。manifestHashes: [[name, hex]]。imageRootDer: 画像の個人のルート（DER）か null。
-   * 戻り：{matched, mismatched, missing, extra, errata:[{name, verdict:'legitimate'|'unsigned'|'not-legitimate', reasons}]}
+   * 戻り：{matched, mismatched, missing, extra, errata:[{name, verdict:'legitimate'|'unsigned'|'not-legitimate', reasons, hops}]}
    */
   async function verifyEnclosure(files, manifestHashes, imageRootDer) {
     const rep = { matched: [], mismatched: [], missing: [], extra: [], errata: [] };
@@ -789,21 +852,27 @@
         const text = byName.get(name);
         const sig = byName.get(name + '.sig');
         if (!sig) {
-          rep.errata.push({ name, verdict: 'unsigned', reasons: [] });
+          rep.errata.push({ name, verdict: 'unsigned', reasons: [], hops: [] });
           continue;
         }
         const reasons = [];
+        let hops = [];
         const v = await verifyJws(sig, text);
-        if (v.ok === false) reasons.push('signature');
+        const ts = transitionsOf(sig);
+        if (v.ok === false || ts === null) reasons.push('signature');
         else if (v.ok === null) reasons.push('no-webcrypto');
         else if (!imageRootDer) reasons.push('no image root');
-        else if (!eq(v.certs[1].der, imageRootDer)) reasons.push('root');
+        else if (!eq(v.certs[1].der, imageRootDer)) {
+          const f = await followTransitions(imageRootDer, v.certs[1].der, ts);
+          if (f.ok) hops = f.hops;
+          else reasons.push(f.reason);
+        }
         const parsed = parseErrata(td.decode(text));
         if (!parsed.originals.length) reasons.push('no original hash');
         for (const [file, hx] of parsed.originals) {
           if (!manifestHashes.some(([n, h]) => n === file && h === hx)) reasons.push('original ' + file);
         }
-        rep.errata.push({ name, verdict: reasons.length ? 'not-legitimate' : 'legitimate', reasons });
+        rep.errata.push({ name, verdict: reasons.length ? 'not-legitimate' : 'legitimate', reasons, hops: reasons.length ? [] : hops });
       } else rep.extra.push(name);
     }
     return rep;
@@ -901,6 +970,8 @@
     inspectImage,
     parseErrata,
     verifyJws,
+    openTransition,
+    followTransitions,
     verifyEnclosure,
     sections,
     nameAndBody,

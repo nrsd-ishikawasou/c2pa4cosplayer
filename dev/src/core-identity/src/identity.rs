@@ -31,6 +31,8 @@ pub(crate) const SCHEMA_PROFILE: &str = "nrsd.identity_profile/1";
 pub(crate) const SCHEMA_EPOCH: &str = "nrsd.epoch/1";
 pub(crate) const SCHEMA_HISTORY: &str = "nrsd.history/1";
 pub(crate) const SCHEMA_PAST_ROOT: &str = "nrsd.past_root/1";
+/// 作り直しの宣言の本文（第2章 3.6、第1章 8.3。段1設計 決め19）。
+pub(crate) const SCHEMA_ROOT_TRANSITION: &str = "nrsd.root_transition/1";
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Profile {
@@ -585,7 +587,10 @@ impl IdentityStore {
             Zeroizing::new(old_signing_key.to_vec()),
             vec![old.signing_cert.clone(), old.root_cert.clone()],
         );
+        let at = now.format(&Rfc3339).unwrap();
         let r = (|| -> Result<(), Event> {
+            // 宣言は固定した古い鍵で、切り替える前に署名する（失敗すれば何も変えずに戻る）
+            let transition = self.sign_transition(&old.root_cert, &root, reason, &at)?;
             self.write_der("root.der", &root)?;
             self.write_der("signing.der", &signing)?;
             self.keystore.set_root_key(&root_keys.pkcs8)?;
@@ -603,7 +608,7 @@ impl IdentityStore {
             self.append_history(
                 "root",
                 json!(b64(&old.root_cert)),
-                json!({"cert": b64(&root), "reason": reason, "at": now.format(&Rfc3339).unwrap()}),
+                json!({"cert": b64(&root), "reason": reason, "at": at, "transition": transition}),
                 &old_profile.signing_serial,
             )
         })();
@@ -632,6 +637,53 @@ impl IdentityStore {
         }
         self.load_certs()?;
         self.current().ok_or_else(|| aut(2))
+    }
+
+    /// 作り直しの宣言（第2章 3.6。段1設計 決め19）：本文の JCS に今の記録の署名者（固定した古い鍵と連なり）で
+    /// 署名し、本文を `payload` に含めた flattened の JSON（第1章 8.3、RFC 7515 7.2.2）にする。
+    fn sign_transition(
+        &self,
+        before: &[u8],
+        after: &[u8],
+        reason: RotateReason,
+        at: &str,
+    ) -> Result<serde_json::Value, Event> {
+        use base64::Engine as _;
+        let body = json!({
+            "schema": SCHEMA_ROOT_TRANSITION,
+            "before": b64(before),
+            "after": b64(after),
+            "reason": reason,
+            "at": at,
+        });
+        self.chain
+            .schema()
+            .validate(SCHEMA_ROOT_TRANSITION, &body)?;
+        let payload = core_store::jcs::canonicalize(&body).map_err(|_| sto(2))?;
+        let jws = self.chain.signer().sign(&payload)?;
+        Ok(json!({
+            "payload": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
+            "protected": jws.protected,
+            "signature": jws.signature,
+        }))
+    }
+
+    /// 全端末の変更の履歴（`identity/history/<端末の番号>`）から作り直しの宣言を集める（第5章 2.4。段1設計
+    /// 決め19）。署名の通る `root` の行の `after.transition` だけ。読めない stream は飛ばす。
+    pub fn root_transitions(&self) -> Vec<serde_json::Value> {
+        core_store::chain::all_streams(self.chain.paths().data_dir())
+            .into_iter()
+            .filter(|s| s.starts_with("identity/history/"))
+            .filter_map(|s| self.chain.read(&s).ok())
+            .flat_map(|r| r.rows)
+            .filter(|row| row.body.get("field").and_then(|f| f.as_str()) == Some("root"))
+            .filter_map(|row| {
+                row.body
+                    .get("after")
+                    .and_then(|a| a.get("transition"))
+                    .cloned()
+            })
+            .collect()
     }
 
     /// 作った日時（epoch.json、無ければ個人のルートから。段2設計の内側13）。

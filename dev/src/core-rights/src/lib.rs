@@ -10,6 +10,7 @@ pub mod odrl;
 pub mod rights_text;
 pub mod scope;
 pub mod texts;
+pub mod transition;
 pub mod verify;
 pub mod violations;
 
@@ -21,6 +22,7 @@ pub use enclosure::{
 };
 pub use rights_text::{Deed, DeedTable, NoticeLevel, NoticeText, RightsFields, RightsText};
 pub use scope::{Addon, Base, PermittedScope};
+pub use transition::{transition_path, Hop, Transition, TransitionReason};
 pub use verify::{EnclosureVerifier, ErrataVerdict, VerifyReport};
 pub use violations::{PlatformC2paSurvival, RepostFacts, ViolationCandidate, ViolationRules};
 

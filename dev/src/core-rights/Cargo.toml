@@ -21,6 +21,7 @@ core-store = { path = "../core-store" }
 core-ref = { path = "../core-ref" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.23"
 uuid = { version = "1", features = ["v7"] }
 url = { version = "2", features = ["serde"] }
 tracing = "0.1"

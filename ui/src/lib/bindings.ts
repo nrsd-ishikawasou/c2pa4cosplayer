@@ -393,13 +393,38 @@ export namespace T {
 			}
 
 			export namespace works {
+				/**  訂正版の判定（第5章 3.4）。 */
+				export type ErrataJudgement = "legitimate" | "not_legitimate" | "unsigned";
+
+				/**  訂正版を作った結果（第5章 2.4）。 */
+				export type ErrataMade = {
+					/**  訂正した同封ファイルの名前。 */
+					files: string[],
+					/**
+					 *  作品を書き出した後に個人のルートを作り直していて、今のルートまでの作り直しの宣言が手元に無く添えられなかった
+					 *  （購入者の確かめで正当と示されない。第5章 2.4、第13章 H-43）。
+					 */
+					untraceable: boolean,
+				};
+
+				/**  訂正版1つの判定と、正当でない理由・経た作り直し（第5章 3.4）。 */
+				export type ErrataView = {
+					name: string,
+					judgement: T.app_client.commands.works.ErrataJudgement,
+					/**  正当でない理由（`signature`・`root`・`transition <番号>`・`no image root`・`original <名前>` 等）。 */
+					reasons: string[],
+					/**  経た作り直し（正当で、作り直しを経た時だけ）。 */
+					hops: T.core_rights.transition.Hop[],
+				};
+
 				export type FolderVerify = {
 					images: string[],
 					matched: string[],
 					mismatched: string[],
 					missing: string[],
 					extra: string[],
-					errata: string | null,
+					/**  一覧に無い `00_RIGHTS_ERRATA*` ごとの判定（第5章 3.4）。 */
+					errata: T.app_client.commands.works.ErrataView[],
 				};
 
 				export type PendingCorrection = {
@@ -1849,6 +1874,22 @@ export namespace T {
 				fits: boolean | null,
 			};
 		}
+
+		export namespace transition {
+			/**  経た作り直し1つ（G-13 と公開ページの示し方。第5章 3.4）。 */
+			export type Hop = {
+				/**  前の個人のルートの告知コード。 */
+				old_code: string,
+				/**  次の個人のルートの告知コード。 */
+				new_code: string,
+				reason: T.core_rights.transition.TransitionReason,
+				/**  作り直した日時（RFC 3339）。 */
+				at: string,
+			};
+
+			/**  作り直しの理由（`nrsd.root_transition/1` の `reason`）。 */
+			export type TransitionReason = "twenty_years" | "lost_without_backup" | "suspected_leak";
+		}
 	}
 
 	export namespace core_sign {
@@ -2857,8 +2898,8 @@ export const commands = {
   corrections_pending(): Promise<T.app_client.commands.works.PendingCorrection[]> {
     return getInvoke()<T.app_client.commands.works.PendingCorrection[]>('corrections_pending', {});
   },
-  errata(id: string, dest: string): Promise<string[]> {
-    return getInvoke()<string[]>('errata', { id, dest });
+  errata(id: string, dest: string): Promise<T.app_client.commands.works.ErrataMade> {
+    return getInvoke()<T.app_client.commands.works.ErrataMade>('errata', { id, dest });
   },
   correct_work(id: string, changed: T.core_sign.model.Changed[]): Promise<null> {
     return getInvoke()<null>('correct_work', { id, changed });

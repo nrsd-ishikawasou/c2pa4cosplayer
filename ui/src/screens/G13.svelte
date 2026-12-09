@@ -163,7 +163,36 @@ SPDX-License-Identifier: Apache-2.0
           extra: folder.extra.length,
         })}
       </p>
-      {#if folder.errata}<p class="warn">{t('g13.enclosure_errata', { version: folder.errata })}</p>{/if}
+      {#each folder.errata as er (er.name)}
+        {#if er.judgement === 'legitimate'}
+          <p>
+            {t(er.hops.length ? 'g13.errata_legitimate_via' : 'g13.errata_legitimate', { name: er.name })}
+          </p>
+          {#if er.hops.length}
+            <ul>
+              {#each er.hops as h, i (i)}
+                <li class={h.reason === 'suspected_leak' ? 'warn' : ''}>
+                  {t('g13.errata_hop', {
+                    old: h.old_code,
+                    new: h.new_code,
+                    reason: t(`rotate.${h.reason}`),
+                    date: formatDate(store.lang, h.at, { dateOnly: true }),
+                  })}
+                </li>
+              {/each}
+            </ul>
+            {#if er.hops.some((h) => h.reason === 'suspected_leak')}<p class="warn">
+                {t('g13.errata_hop_leak')}
+              </p>{/if}
+          {/if}
+        {:else if er.judgement === 'unsigned'}
+          <p class="warn">{t('g13.errata_unsigned', { name: er.name })}</p>
+        {:else}
+          <p class="warn">
+            {t('g13.errata_not_legitimate', { name: er.name, reasons: er.reasons.join(', ') })}
+          </p>
+        {/if}
+      {/each}
       <ul>
         {#each folder.mismatched as m (m)}<li class="warn">✕ {m}</li>{/each}
         {#each folder.missing as m (m)}<li class="warn">? {m}</li>{/each}

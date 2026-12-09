@@ -166,7 +166,19 @@
     for (const e of rep.errata) {
       const word = e.verdict === 'legitimate' ? S('errata_legitimate') : e.verdict === 'unsigned' ? S('errata_unsigned') : S('errata_not_legitimate');
       const cls = e.verdict === 'legitimate' ? 'ok' : 'bad';
-      list.append(el('li', { class: cls, lang: 'en' }, [e.name + ' · ' + word + (e.reasons.length ? ' (' + e.reasons.join(', ') + ')' : '')]));
+      const hops = e.hops || [];
+      const via = hops.length ? ' (' + S('errata_via') + ')' : '';
+      list.append(el('li', { class: cls, lang: 'en' }, [e.name + ' · ' + word + via + (e.reasons.length ? ' (' + e.reasons.join(', ') + ')' : '')]));
+      // 経た作り直し（第5章 3.4）：旧コード → 新コード、理由、日付。漏れの疑いは目立たせる
+      for (const h of hops) {
+        const line = S('errata_hop')
+          .replace('{old}', h.old_code)
+          .replace('{new}', h.new_code)
+          .replace('{reason}', S('rotate_' + h.reason))
+          .replace('{date}', String(h.at).slice(0, 10));
+        list.append(el('li', { class: h.reason === 'suspected_leak' ? 'bad' : 'ok' }, [line]));
+      }
+      if (hops.some((h) => h.reason === 'suspected_leak')) list.append(el('li', { class: 'bad' }, [S('errata_leak')]));
     }
     sec.append(list);
     const odrl = files.find((f) => f.name === '00_RIGHTS.json');

@@ -233,5 +233,5 @@ test('enclosure: match, mismatch, missing, extra and an unsigned errata', async 
   assert.deepEqual(rep.mismatched, ['00_RIGHTS_JP.txt']);
   assert.deepEqual(rep.missing, ['00_RIGHTS.json']);
   assert.deepEqual(rep.extra, ['00_RIGHTS_US.txt']);
-  assert.deepEqual(rep.errata, [{ name: '00_RIGHTS_ERRATA.txt', verdict: 'unsigned', reasons: [] }]);
+  assert.deepEqual(rep.errata, [{ name: '00_RIGHTS_ERRATA.txt', verdict: 'unsigned', reasons: [], hops: [] }]);
 });

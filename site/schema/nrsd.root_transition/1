@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.root_transition/1",
+  "title": "作り直しの宣言の本文（第2章 3.6。変更の履歴の root の行と、訂正版の .sig の transitions の中に、本文を含む JWS として入る）",
+  "type": "object",
+  "required": ["schema", "before", "after", "reason", "at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.root_transition/1" },
+    "before": { "type": "string", "contentEncoding": "base64", "pattern": "^[A-Za-z0-9+/]+={0,2}$", "description": "前の個人のルートの証明書（DER）" },
+    "after": { "type": "string", "contentEncoding": "base64", "pattern": "^[A-Za-z0-9+/]+={0,2}$", "description": "次の個人のルートの証明書（DER）" },
+    "reason": { "enum": ["twenty_years", "lost_without_backup", "suspected_leak"] },
+    "at": { "type": "string", "format": "date-time" }
+  }
+}

@@ -7,14 +7,16 @@
 use std::path::Path;
 
 use core_common::Hash;
-use core_store::jws::{self, CertDer, Jws};
+use core_store::jws::{self, CertDer};
 
-use crate::enclosure::{parse_errata, PREFIX};
+use crate::enclosure::{parse_errata, ErrataSigIn, PREFIX};
+use crate::transition::{follow, Hop};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ErrataVerdict {
-    /// 署名が正しく、個人のルートが画像の `x5chain` のルートと一致し、元のハッシュが一覧にある。
-    Legitimate,
+    /// 署名が正しく、個人のルートが画像の `x5chain` のルートと一致し（作り直しを経た時は宣言のたどりで着き）、
+    /// 元のハッシュが一覧にある。中身は経た作り直し（無ければ空。第5章 3.4）。
+    Legitimate(Vec<Hop>),
     /// 理由つき。
     NotLegitimate(Vec<String>),
     Unsigned,
@@ -87,15 +89,24 @@ impl EnclosureVerifier {
             return ErrataVerdict::Unsigned;
         };
         let mut reasons = Vec::new();
-        let jws: Option<Jws> = serde_json::from_slice(&sig).ok();
-        let header = jws.as_ref().and_then(|j| jws::verify(j, &text).ok());
-        match &header {
-            None => reasons.push("signature".to_string()),
-            Some(h) => match (jws::x5c_der(h).ok(), image_root) {
+        let mut hops = Vec::new();
+        let parsed: Option<ErrataSigIn> = serde_json::from_slice(&sig).ok();
+        let header = parsed
+            .as_ref()
+            .and_then(|s| jws::verify(&s.jws, &text).ok());
+        match (&header, &parsed) {
+            (Some(h), Some(s)) => match (jws::x5c_der(h).ok(), image_root) {
                 (Some(certs), Some(root)) if certs.len() >= 2 && &certs[1] == root => {}
+                (Some(certs), Some(root)) if certs.len() >= 2 => {
+                    match follow(root, &certs[1], &s.transitions) {
+                        Ok(h) => hops = h,
+                        Err(r) => reasons.push(r),
+                    }
+                }
                 (_, None) => reasons.push("no image root".to_string()),
                 _ => reasons.push("root".to_string()),
             },
+            _ => reasons.push("signature".to_string()),
         }
         let parsed = parse_errata(&String::from_utf8_lossy(&text));
         if parsed.originals.is_empty() {
@@ -110,7 +121,7 @@ impl EnclosureVerifier {
             }
         }
         if reasons.is_empty() {
-            ErrataVerdict::Legitimate
+            ErrataVerdict::Legitimate(hops)
         } else {
             ErrataVerdict::NotLegitimate(reasons)
         }

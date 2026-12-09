@@ -11,7 +11,10 @@ use core_common::error::Event;
 use core_common::ids::{NoticeCode, WorkId};
 use core_render::pdf::{Archival, DocKind, PdfDocument, PdfWriter, Section};
 use core_rights::enclosure::{EnclosureBuilder, Holder, RightsRecord};
-use core_rights::{EnclosureVerifier, PermittedScope, VerifyReport};
+use core_rights::{
+    transition_path, EnclosureVerifier, ErrataVerdict, Hop, PermittedScope, Transition,
+    VerifyReport,
+};
 use core_sign::inspector::{Inspection, Inspector};
 use core_sign::model::{Changed, Published, WorkData, WorkView};
 use core_sign::works::Query;
@@ -143,12 +146,38 @@ pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
     out
 }
 
-/// 訂正版の同封文書（`00_RIGHTS_ERRATA.txt` と `.sig`）。
+/// 訂正版を作った結果（第5章 2.4）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct ErrataMade {
+    /// 訂正した同封ファイルの名前。
+    pub files: Vec<String>,
+    /// 作品を書き出した後に個人のルートを作り直していて、今のルートまでの作り直しの宣言が手元に無く添えられなかった
+    /// （購入者の確かめで正当と示されない。第5章 2.4、第13章 H-43）。
+    pub untraceable: bool,
+}
+
+/// 訂正版の同封文書（`00_RIGHTS_ERRATA.txt` と `.sig`）。作り直しを経ていれば、作品の C2PA署名のルートから今の
+/// ルートまでの作り直しの宣言を、全端末の変更の履歴から選んで添える（第5章 2.4、第2章 3.6）。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn errata(app: &App, id: &str, dest: &Path) -> Result<Vec<String>, Event> {
+pub fn errata(app: &App, id: &str, dest: &Path) -> Result<ErrataMade, Event> {
     Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
     let w = app.works.work(id).ok_or_else(|| crate::sto(14))?;
     let record = rights_record(app, &w)?;
+    let current = app
+        .identity
+        .current()
+        .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
+    let pool: Vec<Transition> = app
+        .identity
+        .root_transitions()
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect();
+    let path = unhex32(&w.data.signer.root_sha256)
+        .and_then(|from| transition_path(&from, &current.root_cert, &pool));
+    let untraceable = path.is_none();
+    let transitions = path.unwrap_or_default();
     let old = app
         .ref_store
         .pinned(record.ref_version)
@@ -157,7 +186,9 @@ pub fn errata(app: &App, id: &str, dest: &Path) -> Result<Vec<String>, Event> {
     let mut changed = Vec::new();
     std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
     for c in app.ref_store.corrections_since(record.ref_version) {
-        if let Some(e) = EnclosureBuilder::errata(&record, &old, &new, &c, app.chain.signer())? {
+        if let Some(e) =
+            EnclosureBuilder::errata(&record, &old, &new, &c, app.chain.signer(), &transitions)?
+        {
             core_common::atomic::replace_file(&dest.join("00_RIGHTS_ERRATA.txt"), &e.text)
                 .map_err(|_| crate::sto(6))?;
             core_common::atomic::replace_file(&dest.join("00_RIGHTS_ERRATA.txt.sig"), &e.sig)
@@ -165,7 +196,10 @@ pub fn errata(app: &App, id: &str, dest: &Path) -> Result<Vec<String>, Event> {
             changed.extend(e.changed);
         }
     }
-    Ok(changed)
+    Ok(ErrataMade {
+        untraceable: untraceable && !changed.is_empty(),
+        files: changed,
+    })
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -216,7 +250,46 @@ pub struct FolderVerify {
     pub mismatched: Vec<String>,
     pub missing: Vec<String>,
     pub extra: Vec<String>,
-    pub errata: Option<String>,
+    /// 一覧に無い `00_RIGHTS_ERRATA*` ごとの判定（第5章 3.4）。
+    pub errata: Vec<ErrataView>,
+}
+
+/// 訂正版の判定（第5章 3.4）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ErrataJudgement {
+    Legitimate,
+    NotLegitimate,
+    Unsigned,
+}
+
+/// 訂正版1つの判定と、正当でない理由・経た作り直し（第5章 3.4）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct ErrataView {
+    pub name: String,
+    pub judgement: ErrataJudgement,
+    /// 正当でない理由（`signature`・`root`・`transition <番号>`・`no image root`・`original <名前>` 等）。
+    pub reasons: Vec<String>,
+    /// 経た作り直し（正当で、作り直しを経た時だけ）。
+    pub hops: Vec<Hop>,
+}
+
+impl ErrataView {
+    fn of(name: String, v: ErrataVerdict) -> ErrataView {
+        let (judgement, reasons, hops) = match v {
+            ErrataVerdict::Legitimate(h) => (ErrataJudgement::Legitimate, Vec::new(), h),
+            ErrataVerdict::NotLegitimate(r) => (ErrataJudgement::NotLegitimate, r, Vec::new()),
+            ErrataVerdict::Unsigned => (ErrataJudgement::Unsigned, Vec::new(), Vec::new()),
+        };
+        ErrataView {
+            name,
+            judgement,
+            reasons,
+            hops,
+        }
+    }
 }
 
 /// 受け渡しのフォルダー（画像と同封文書）の確かめ（第3章 10.2、第5章 4）。
@@ -262,7 +335,11 @@ pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify,
         mismatched: r.mismatched,
         missing: r.missing,
         extra: r.extra,
-        errata: r.errata.first().map(|e| format!("{e:?}")),
+        errata: r
+            .errata
+            .into_iter()
+            .map(|(n, v)| ErrataView::of(n, v))
+            .collect(),
     })
 }
 
