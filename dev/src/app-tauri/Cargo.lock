@@ -1876,12 +1876,15 @@ name = "core-net"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "core-common",
  "der 0.8.2",
+ "dispatch2",
  "getrandom 0.4.3",
  "hickory-proto",
  "hickory-resolver",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1889,6 +1892,8 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "windows",
+ "windows-core",
  "x509-cert",
  "zbus",
 ]

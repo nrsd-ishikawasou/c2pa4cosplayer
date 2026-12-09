@@ -244,11 +244,11 @@ entries:
     kind: normal
     category: NET
     condition: TLS の検証に失敗した（OS の検証器が証明書を認めない）
-    detection: 接続の誤りの原因が証明書・ハンドシェイク
+    detection: 送信の誤りの原因の連なりに rustls の誤り（証明書の検証・ハンドシェイク）がある（io::Error に包まれた物は中も見る。文言では見分けない）
     handling: 取得先の並びの次へ。利用者には「安全に接続できません」
     effect: なし
     message_key: err.NET-005
-    test: （未。TLS のサーバーを試験の中に立てる部品が無い。段2設計の未確認）
+    test: core_net::tests::http::fetch_reports_tls_failure
   - number: NET-006
     kind: normal
     category: NET
@@ -280,16 +280,16 @@ entries:
     kind: normal
     category: NET
     condition: 回線がない（OS が切断と言っている）
-    detection: Reachability の状態
-    handling: 待ち行列で回線の復帰を待つ
+    detection: 待ち行列が網を要する処理（保留の時刻証明、連鎖の先端の時刻証明、参照情報と更新、端末の揃え）を走らせる前に Reachability の状態を見る（回線待ちから1時間の刻みで戻した試みは見ない）
+    handling: 走らせずに回線待ちに置き、回線の復帰の事象か1時間の刻みで戻す（同じ刻みの処理は重ねない）
     effect: なし
     message_key: err.NET-009
-    test: core_net::tests::reach::online_callbacks_fire_on_transition_only
+    test: core_net::tests::scheduler::offline_holds_network_jobs
   - number: NET-010
     kind: fault
     category: NET
-    condition: OS の網の API（NetworkManager、DNS の設定、実行器）が読めない・作れない
-    detection: D-Bus・設定の読み取り・実行器の生成の戻り値
+    condition: OS の網の API（NetworkManager、INetworkListManager・GetConnectionCost、NWPathMonitor、DNS の設定、実行器）が読めない・作れない
+    detection: D-Bus・COM と WinRT・Network の枠組み・設定の読み取り・実行器の生成の戻り値（網の状態を聞けない事の記録は Reachability ごとに1度）
     handling: 回線ありとみなして進む（記録に残す）
     effect: なし
     message_key: err.NET-010

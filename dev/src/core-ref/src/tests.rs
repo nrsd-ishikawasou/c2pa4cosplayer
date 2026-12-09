@@ -58,7 +58,7 @@ fn app(bases: &[Url], root: &[u8], consented: bool) -> App {
             })
             .unwrap();
     }
-    let sources = Arc::new(Sources::open(&state, bases));
+    let sources = Arc::new(Sources::open(&state, bases, schema.clone()));
     let http = Arc::new(Http::new("0.1.0-test").unwrap());
     let fetcher = Fetcher::new(
         http,

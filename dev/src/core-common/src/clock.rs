@@ -12,7 +12,7 @@ use serde_json::Value;
 use time::{Duration, OffsetDateTime};
 
 use crate::error::{Category, Event};
-use crate::record_check::RecordCheck;
+use crate::record_check::{LowerRead, RecordCheck};
 use crate::Rfc3339;
 
 /// 記録の行に入れる値（core-store の Row、第6章 2.4 の clock）。
@@ -144,26 +144,6 @@ pub fn migrate_clock_1_to_2(v: Value) -> Result<Value, Event> {
     Ok(serde_json::json!({"schema": "nrsd.clock/2", "rounds": []}))
 }
 
-/// `read_file` の結果。
-struct FileRead {
-    rounds: Vec<RoundRec>,
-    /// `clock.json` を書かない（新しい版、古い版、受け口の誤り、読み出しの失敗、退けられなかった）。
-    read_only: bool,
-    newer: bool,
-    older: bool,
-}
-
-impl FileRead {
-    fn empty(read_only: bool) -> FileRead {
-        FileRead {
-            rounds: Vec::new(),
-            read_only,
-            newer: false,
-            older: false,
-        }
-    }
-}
-
 const FILE_NAME: &str = "nrsd.clock";
 /// `state/clock.json` の形の版（`dev/schemas/nrsd.clock.2.json`）。
 pub const CLOCK_FILE_VERSION: u32 = 2;
@@ -285,12 +265,15 @@ impl Clock {
         check: Arc<dyn RecordCheck>,
         mono: Box<dyn MonotonicSource>,
     ) -> Clock {
-        let FileRead {
+        let (
             rounds,
-            read_only,
-            newer,
-            older,
-        } = Self::read_file(state_dir, check.as_ref());
+            LowerRead {
+                read_only,
+                newer,
+                older,
+                ..
+            },
+        ) = Self::read_file(state_dir, check.as_ref());
         let seq = Self::read_seq(state_dir);
         let skew = latest_skew(&rounds);
         let jump_ref = match mono.now() {
@@ -352,111 +335,49 @@ impl Clock {
         }
     }
 
-    /// 読めない `clock.json` を `.bad` に退ける（第1章 8.3。段1設計 35）。書けない・退けられないなら書かない。
-    fn set_aside_unreadable(path: &Path, check: &dyn RecordCheck, why: &str) -> FileRead {
-        if !check.writable() {
-            tracing::warn!(
-                op = "clock_file",
-                why,
-                "読めない。読み取り専用の間は退けずに書かない"
-            );
-            return FileRead::empty(true);
-        }
-        match crate::atomic::set_aside(path) {
-            Ok(to) => {
-                tracing::warn!(op = "clock_file", why, to = %to.display(), "読めないので退けて空から学び直す");
-                FileRead::empty(false)
-            }
-            Err(e) => {
-                tracing::warn!(op = "clock_file", why, error = %e, "退けられない。書かない");
-                FileRead::empty(true)
-            }
-        }
-    }
-
-    /// `state/clock.json` を読む（段2設計 2回目：受け口の版 → 読み出し → JSON → 名と版 → 新しい版・古い版 → 版2の形）。
-    fn read_file(state_dir: &Path, check: &dyn RecordCheck) -> FileRead {
-        match check.latest(FILE_NAME) {
-            Some(v) if v >= CLOCK_FILE_VERSION => {}
-            _ => {
-                // 受け口が本ブロックの書く版を知らない：設定の誤り（M1）。書けば毎回検証に落ちるので書かない。
-                crate::fault_here!(
-                    Category::STO,
-                    "検証の受け口が nrsd.clock の今の版を知らない"
-                )
-                .raise();
-                return FileRead::empty(true);
-            }
-        }
-        let path = state_dir.join("clock.json");
-        let text = match std::fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return FileRead::empty(false),
-            Err(e) => {
-                // 鍵が掛かっている等。中身を消さないため、この起動の間は書かない。
-                tracing::warn!(op = "clock_file", error = %e, "read。書かない");
-                return FileRead::empty(true);
-            }
-        };
-        let value: Value = match serde_json::from_str(&text) {
-            Ok(v) => v,
-            Err(_) => return Self::set_aside_unreadable(&path, check, "JSON でない"),
-        };
-        let version = value
-            .get("schema")
-            .and_then(Value::as_str)
-            .and_then(|s| s.rsplit_once('/'))
-            .filter(|(name, _)| *name == FILE_NAME)
-            .and_then(|(_, v)| v.parse::<u32>().ok());
-        let Some(version) = version else {
-            return Self::set_aside_unreadable(&path, check, "schema の欄が nrsd.clock でない");
-        };
-        if version > CLOCK_FILE_VERSION {
-            tracing::warn!(
-                op = "clock_file",
-                version,
-                "知らない新しい版。読むだけにして書かない"
-            );
-            return FileRead {
-                newer: true,
-                ..FileRead::empty(true)
-            };
-        }
-        if version < CLOCK_FILE_VERSION {
-            // 移行（第9章 4.4。core-store の migrate_all）が済んでいない。写しを取る前に書き換えないよう、
-            // この起動の間は書かない。版1は移行の関数で記憶の上だけ上げる（回は空。段1設計 32）。
-            if version == 1 {
-                if let Err(e) = migrate_clock_1_to_2(value) {
-                    tracing::warn!(op = "clock_file", error = %e.number_text(), "版1の形でない。移行に任せる");
+    /// `state/clock.json` を読む。場合分け（受け口の版、読み出し、退け、新しい版・古い版、形）は core-store より下の
+    /// 記録の読み口 `record_check::read_lower`（段1設計 37）。戻りは（回、読んだ結果）。
+    fn read_file(state_dir: &Path, check: &dyn RecordCheck) -> (Vec<RoundRec>, LowerRead) {
+        let r = crate::record_check::read_lower(
+            &state_dir.join("clock.json"),
+            FILE_NAME,
+            CLOCK_FILE_VERSION,
+            check,
+        );
+        if r.older {
+            // 移行（第9章 4.4。core-store の migrate_all）が済んでいない。版1は移行の関数で記憶の上だけ上げる
+            // （回は空。段1設計 32）。読み口が書かない印を付けているので、写しを取る前に書き換えない。
+            if let Some(v) = r.value.clone() {
+                if v.get("schema").and_then(Value::as_str) == Some("nrsd.clock/1") {
+                    if let Err(e) = migrate_clock_1_to_2(v) {
+                        tracing::warn!(op = "clock_file", error = %e.number_text(), "版1の形でない。移行に任せる");
+                    }
                 }
             }
-            tracing::info!(op = "clock_file", version, "古い版。移行の前なので書かない");
-            return FileRead {
-                older: true,
-                ..FileRead::empty(true)
-            };
+            return (Vec::new(), r);
         }
-        let schema_id = format!("{FILE_NAME}/{CLOCK_FILE_VERSION}");
-        if let Err(e) = check.validate(&schema_id, &value) {
-            tracing::warn!(op = "clock_file", error = %e.number_text(), "形が合わない");
-            return Self::set_aside_unreadable(&path, check, "版2の形に合わない");
-        }
+        let Some(value) = r.value.clone().filter(|_| !r.newer) else {
+            return (Vec::new(), r);
+        };
         match serde_json::from_value::<ClockFile>(value) {
             Ok(mut f) => {
                 if f.rounds.len() > ROUNDS_KEEP {
                     let drop = f.rounds.len() - ROUNDS_KEEP;
                     f.rounds.drain(..drop);
                 }
-                FileRead {
-                    rounds: f.rounds,
-                    ..FileRead::empty(false)
-                }
+                (f.rounds, r)
             }
             Err(e) => {
                 // 形の検証に通って struct に読めない：本ブロックの形と struct の食い違い（異常検出）。消さない。
                 crate::fault_here!(Category::STO, "clock.json が形に通ったのに読めない").raise();
                 tracing::warn!(op = "clock_file", error = %e, "decode。書かない");
-                FileRead::empty(true)
+                (
+                    Vec::new(),
+                    LowerRead {
+                        read_only: true,
+                        ..r
+                    },
+                )
             }
         }
     }
@@ -547,14 +468,15 @@ impl Clock {
                 return;
             }
         };
-        if self.check.validate(&file.schema, &value).is_err() {
-            // 自分の出力の形の誤り（異常検出）。書かない。覚えたずれは記憶に残る。
-            crate::fault_here!(Category::STO, "clock.json の形が nrsd.clock/2 に合わない").raise();
-            return;
-        }
-        let bytes = serde_json::to_vec_pretty(&value).unwrap_or_default();
-        if let Err(e) = crate::atomic::replace_file(&self.state_dir.join("clock.json"), &bytes) {
-            tracing::warn!(op = "clock_file", error = %e, "write");
+        // 書き口（段1設計 37）：自分の出力の形の誤りは異常検出で書かない、置く先が新しい版なら書かない。
+        // 覚えたずれは記憶に残る。
+        if let Err(e) = crate::record_check::write_lower(
+            &self.state_dir.join("clock.json"),
+            &file.schema,
+            &value,
+            self.check.as_ref(),
+        ) {
+            tracing::warn!(op = "clock_file", error_number = %e.number_text(), "write");
         }
     }
 

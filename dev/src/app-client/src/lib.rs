@@ -282,7 +282,11 @@ impl App {
             schema.clone(),
         ));
         let consent = Arc::new(Consent::open(paths.data_dir(), schema.clone()));
-        let sources = Arc::new(Sources::open(&paths.state_dir(), &cfg.sources));
+        let sources = Arc::new(Sources::open(
+            &paths.state_dir(),
+            &cfg.sources,
+            schema.clone(),
+        ));
         let fetcher = Fetcher::new(
             http.clone(),
             sources.clone(),

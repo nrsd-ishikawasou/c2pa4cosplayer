@@ -89,6 +89,11 @@ classDiagram
     +latest(name) Option~u32~  %% 已知的最新版本。不改写新版本的记录
     +writable() bool  %% 为假则是迁移失败后的只读。时钟不写clock.json与seq
   }
+  class LowerRecords {
+    <<module>>
+    +read_lower(path, name, current, check) LowerRead  %% core-store之下的记录的读取入口（时钟、core-net的获取状态）
+    +write_lower(path, schema_id, json, check) Result  %% 同样的写入入口
+  }
   class Hashing {
     <<module>>
     +sha256(bytes) Hash  %% module hash
@@ -239,7 +244,7 @@ classDiagram
 |B-013|`Qr`、`AppUrl`（QR的内容与OS的URL方案的4种）|backup・sync・app-client|第1章 10.10|
 |B-014|`Pixels8`（像素面的共通类型。core-hash・core-mark不依赖core-image而接收此类型）|hash・mark・image・render・work|第3章 5、6|
 |B-017|`Atomic::replace_file`・`temp_path`（替换的步骤本身）、`rename_noreplace`（不覆盖的替换）、`set_aside`（移开无法读取的记录。2026-12-09）|全部写入者（core-store的B-021也叠加在其上）|第1章 10.2的1〜4|
-|B-018|`RecordCheck`（定义。形式・最新版本・是否可写。由core-store的`Schema`实现，app-client传给`Clock::open`）|store（实现）、net（使用）|第1章 8.3、第9章 4.4、整体实现设计书 4.2|
+|B-018|`RecordCheck`（定义。形式・最新版本・是否可写。由core-store的`Schema`实现，app-client传给`Clock::open`）。core-store之下的记录的读取入口・写入入口`read_lower`・`write_lower`（2026-12-09）|store（实现）、net（使用）|第1章 8.3、第9章 4.4、整体实现设计书 4.2|
 |B-019|边界类型的映射：`num::U64`、feature `specta`的`Num64`・`Unknown`、`Event`・`Category`・`Arg`・`ClockStamp`・ids的`specta::Type`（`Fault`不出现在边界。线上为整体实现设计书 5.3的形式，`detail`・`location`只写入日志与崩溃时的报告）|app-client・app-tauri（U64）、持有derive的全部core|整体实现设计书 5.1・5.5|
 - `Ids::sanitize_filename`规范化为NFC后，把OS中不能使用的字符换为`_`（第1章 8.6）。输出名称的规则（第3章 10.1）由core-sign的`NameSanitizer`叠加在其上。
 - `CrashReport`的子进程（`--crash-handler`）由app-client在启动之初建立并传给`init`（第1章 10.3）。

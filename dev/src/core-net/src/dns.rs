@@ -53,7 +53,7 @@ impl Dns {
         }
         Ok(Dns::with_servers(servers))
     }
-    pub fn with_servers(servers: Vec<SocketAddr>) -> Dns {
+    pub(crate) fn with_servers(servers: Vec<SocketAddr>) -> Dns {
         let l = Limits::for_target(Target::Dns);
         Dns {
             servers,
@@ -61,7 +61,8 @@ impl Dns {
             total: l.total,
         }
     }
-    pub fn with_timeouts(mut self, per_server: Duration, total: Duration) -> Dns {
+    #[cfg(test)]
+    pub(crate) fn with_timeouts(mut self, per_server: Duration, total: Duration) -> Dns {
         self.per_server = per_server;
         self.total = total;
         self

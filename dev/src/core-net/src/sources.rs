@@ -5,14 +5,17 @@
 //! B-041：取得先の並び（第1章 4.2）。`state/fetch-state.json`（`nrsd.fetch_state/1`）。
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use core_common::error::{Category, Event};
+use core_common::record_check::{read_lower, write_lower, RecordCheck};
 use url::Url;
 
 use crate::Rfc3339;
 
 pub const SCHEMA: &str = "nrsd.fetch_state/1";
+const NAME: &str = "nrsd.fetch_state";
+const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Source {
@@ -29,17 +32,21 @@ pub enum CheckKind {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct FetchState {
-    pub schema: String,
-    pub sources: Vec<Source>,
+pub(crate) struct FetchState {
+    schema: String,
+    sources: Vec<Source>,
     #[serde(default, with = "time::serde::rfc3339::option")]
-    pub last_ref_check: Option<Rfc3339>,
+    last_ref_check: Option<Rfc3339>,
     #[serde(default, with = "time::serde::rfc3339::option")]
-    pub last_update_check: Option<Rfc3339>,
+    last_update_check: Option<Rfc3339>,
 }
 
 pub struct Sources {
     path: PathBuf,
+    check: Arc<dyn RecordCheck>,
+    /// この起動の間は書かない理由の番号（新しい版 STO-005、古い版 STO-013、読み出し・退けの失敗と形の食い違い
+    /// STO-006）。記憶の並びは使い続ける（段1設計 13）。
+    hold: Option<u16>,
     state: Mutex<FetchState>,
 }
 
@@ -49,12 +56,40 @@ fn sto(n: u16) -> Event {
 
 impl Sources {
     /// `defaults` は呼ぶ側（core-ref）の初期の並び。ファイルがあればその並びが勝ち、無い取得先は後ろに足す。
-    pub fn open(state_dir: &Path, defaults: &[Url]) -> Sources {
+    /// 読み書きは core-common の下の層の記録の口（読めない物は `.bad`、新しい版・古い版・読み取り専用の間は書かない。
+    /// 段1設計 13、core-common の段1設計 37）。
+    pub fn open(state_dir: &Path, defaults: &[Url], check: Arc<dyn RecordCheck>) -> Sources {
         let path = state_dir.join("fetch-state.json");
-        let mut state: FetchState = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let r = read_lower(&path, NAME, VERSION, check.as_ref());
+        // 古い版：起動の移行（第9章 4.4）はこの記録も上げるので、移行の後に開けば残らない。残るのは移行が
+        // 上げられなかった時（STO-013）。版1しか無い今は起きない。移行より前に記録を読み書きしない起動の順は
+        // app-client の通しで直す（core-store の決め33）。
+        let mut hold = if r.newer {
+            Some(5)
+        } else if r.older {
+            Some(13)
+        } else if r.read_only {
+            Some(6)
+        } else {
+            None
+        };
+        let mut state: FetchState = match r.value.filter(|_| hold.is_none()) {
+            None => FetchState::default(),
+            Some(v) => match serde_json::from_value(v) {
+                Ok(s) => s,
+                Err(e) => {
+                    // 形の検証に通って struct に読めない：形と struct の食い違い（異常検出）。消さず、書かない。
+                    core_common::fault_here!(
+                        Category::STO,
+                        "fetch-state.json が形に通ったのに読めない"
+                    )
+                    .raise();
+                    tracing::warn!(error = %e, "fetch-state.json の decode。書かない");
+                    hold = Some(6);
+                    FetchState::default()
+                }
+            },
+        };
         for d in defaults {
             if !state.sources.iter().any(|s| &s.base == d) {
                 state.sources.push(Source {
@@ -67,18 +102,29 @@ impl Sources {
         state.schema = SCHEMA.to_string();
         Sources {
             path,
+            check,
+            hold,
             state: Mutex::new(state),
         }
     }
+    /// 書き口（読み取り専用の間 STO-013、開いた時の書かない理由、置く先が新しい版 STO-005、自分の出力の形の誤り
+    /// STO-002）。呼び手は戻りを捨てるので、書かなかった事はここで記録に残す。
     fn save(&self, st: &FetchState) -> Result<(), Event> {
-        if let Some(p) = self.path.parent() {
-            std::fs::create_dir_all(p).map_err(|_| sto(6))?;
+        let r = self.try_save(st);
+        if let Err(e) = &r {
+            tracing::warn!(error_number = %e.number_text(), path = %self.path.display(), "取得の状態を書かない");
         }
-        core_common::atomic::replace_file(
-            &self.path,
-            &serde_json::to_vec_pretty(st).map_err(|_| sto(2))?,
-        )
-        .map_err(|_| sto(6))
+        r
+    }
+    fn try_save(&self, st: &FetchState) -> Result<(), Event> {
+        if !self.check.writable() {
+            return Err(sto(13));
+        }
+        if let Some(n) = self.hold {
+            return Err(sto(n));
+        }
+        let value = serde_json::to_value(st).map_err(|_| sto(2))?;
+        write_lower(&self.path, SCHEMA, &value, self.check.as_ref())
     }
     pub fn ordered(&self) -> Vec<Source> {
         self.state.lock().unwrap().sources.clone()

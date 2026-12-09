@@ -89,6 +89,11 @@ classDiagram
     +latest(name) Option~u32~  %% 知っている最新の版。新しい版の記録は書き換えない
     +writable() bool  %% 偽なら移行の失敗の後の読み取り専用。時計は clock.json と seq を書かない
   }
+  class LowerRecords {
+    <<module>>
+    +read_lower(path, name, current, check) LowerRead  %% core-store より下の記録の読み口（時計・core-net の取得の状態）
+    +write_lower(path, schema_id, json, check) Result  %% 同じく書き口
+  }
   class Hashing {
     <<module>>
     +sha256(bytes) Hash  %% module hash
@@ -239,7 +244,7 @@ classDiagram
 |B-013|`Qr`、`AppUrl`（QR の中身と OS の URL の方式の4種）|backup・sync・app-client|第1章 10.10|
 |B-014|`Pixels8`（画素の面の共通の型。core-hash・core-mark は core-image に依存せずこれを受ける）|hash・mark・image・render・work|第3章 5、6|
 |B-017|`Atomic::replace_file`・`temp_path`（置き換えの手順そのもの）、`rename_noreplace`（上書きしない置き換え）、`set_aside`（読めない記録を退ける。2026-12-09）|書き手の全部（core-store の B-021 もこれの上に重ねる）|第1章 10.2 の1〜4|
-|B-018|`RecordCheck`（定義。形・最新の版・書いてよいか。実装は core-store の `Schema`、`Clock::open` へ渡すのは app-client）|store（実装）、net（使う）|第1章 8.3、第9章 4.4、全体実装設計書 4.2|
+|B-018|`RecordCheck`（定義。形・最新の版・書いてよいか。実装は core-store の `Schema`、`Clock::open` へ渡すのは app-client）。この受け口を使う下の層の記録の口 `read_lower`・`write_lower`（時計と取得の状態が使う。2026-12-09）|store（実装）、net（使う）|第1章 8.3、第9章 4.4、全体実装設計書 4.2|
 |B-019|境界の型の写し：`num::U64`、feature `specta` の `Num64`・`Unknown`、`Event`・`Category`・`Arg`・`ClockStamp`・ids の `specta::Type`（`Fault` は境界に出さない。線上は全体実装設計書 5.3 の形で、`detail`・`location` は記録と落ちた時の報告にだけ書く）|app-client・app-tauri（U64）、derive を持つ core の全部|全体実装設計書 5.1・5.5|
 - `Ids::sanitize_filename` は NFC に正規化してから OS で使えない文字を `_` にする（第1章 8.6）。出力の名前の規則（第3章 10.1）は core-sign の `NameSanitizer` が上に重ねる。
 - `CrashReport` の子プロセス（`--crash-handler`）は app-client が起動の最初に立て、`init` に渡す（第1章 10.3）。

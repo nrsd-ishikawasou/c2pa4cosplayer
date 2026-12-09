@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::limits::Target;
 
-pub trait RetryPolicy: Send + Sync {
+pub(crate) trait RetryPolicy: Send + Sync {
     /// 再び試すまでの待ちの並び。空なら再び試さない。
     fn delays(&self, target: Target) -> Vec<Duration>;
     /// 並びを使い切った後の刻み（回線の復帰の事象とは別に）。
@@ -18,7 +18,7 @@ pub trait RetryPolicy: Send + Sync {
 }
 
 /// 初期値：1・4・16秒に ±25% の揺らぎ、以後1時間ごと。TSA は次の TSA へ（再試行なし）、転載ページは1回だけ。
-pub struct DefaultRetry;
+pub(crate) struct DefaultRetry;
 
 fn jitter(base: Duration) -> Duration {
     let r = getrandom::u32().unwrap_or(0) % 51; // 0〜50 → −25%〜+25%

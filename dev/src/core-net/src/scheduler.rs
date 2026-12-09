@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use core_common::error::{Category, Event};
@@ -32,6 +32,20 @@ pub enum JobKind {
     Renewals,
 }
 
+impl JobKind {
+    /// 網を要する処理：保留の時刻証明、連鎖の先端の時刻証明、更新の案内と参照情報の取得、端末の揃え（第1章 7 の
+    /// 裏の順のうち。段1設計 16）。
+    pub(crate) fn needs_network(self) -> bool {
+        matches!(
+            self,
+            JobKind::PendingTimestamps
+                | JobKind::ChainHeadTimestamp
+                | JobKind::RefAndUpdate
+                | JobKind::DeviceSync
+        )
+    }
+}
+
 /// 処理。NET の失敗は `RetryPolicy` で再び積む。他の失敗は記録して終わる。
 pub type Job = Arc<dyn Fn() -> Result<(), Event> + Send + Sync>;
 
@@ -43,6 +57,9 @@ struct Entry {
     /// 何回目の再試行か。
     attempt: u8,
     not_before: Instant,
+    /// 回線待ちから長い刻み（1時間）で戻した試みか。これだけは OS が切断と言っても走らせる（OS の判定の誤りで
+    /// 止まらない。段1設計 D1・決め20）。刻みの処理（`every`）の実行は積んですぐの試みと同じ。
+    tick: bool,
 }
 
 #[derive(Default)]
@@ -59,18 +76,22 @@ pub struct Scheduler {
     seq: AtomicU64,
     policy: Arc<dyn RetryPolicy>,
     running: Arc<AtomicBool>,
+    /// `attach` した回線の状態。網を要する処理を OS が切断と言う間は走らせない（段1設計 16）。回線の側が
+    /// 待ち行列への手続きを持つので、こちらは弱い参照（循環を作らない）。
+    reach: Arc<Mutex<Option<Weak<Reachability>>>>,
 }
 
 impl Scheduler {
     pub fn new() -> Scheduler {
         Scheduler::with_policy(Arc::new(DefaultRetry))
     }
-    pub fn with_policy(policy: Arc<dyn RetryPolicy>) -> Scheduler {
+    pub(crate) fn with_policy(policy: Arc<dyn RetryPolicy>) -> Scheduler {
         Scheduler {
             inner: Arc::new((Mutex::new(Queue::default()), Condvar::new())),
             seq: AtomicU64::new(0),
             policy,
             running: Arc::new(AtomicBool::new(false)),
+            reach: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -86,6 +107,7 @@ impl Scheduler {
                 job,
                 attempt,
                 not_before,
+                tick: false,
             },
         );
         cv.notify_all();
@@ -106,8 +128,9 @@ impl Scheduler {
         cv.notify_all();
     }
 
-    /// 回線の復帰：待ちの処理を全部戻す。
-    pub fn attach(&self, reach: &Reachability) {
+    /// 回線の状態をつなぐ：切断の間は網を要する処理を回線待ちに置き、回線の復帰で待ちの処理を全部戻す。
+    pub fn attach(&self, reach: &Arc<Reachability>) {
+        *self.reach.lock().unwrap() = Some(Arc::downgrade(reach));
         let inner = self.inner.clone();
         reach.on_online(Box::new(move || {
             let (q, cv) = &*inner;
@@ -141,6 +164,7 @@ impl Scheduler {
             seq: AtomicU64::new(0),
             policy: self.policy.clone(),
             running: self.running.clone(),
+            reach: self.reach.clone(),
         };
         std::thread::Builder::new()
             .name("net-scheduler".into())
@@ -156,7 +180,7 @@ impl Scheduler {
             .expect("scheduler thread");
     }
 
-    pub fn stop(&self) {
+    pub(crate) fn stop(&self) {
         let (q, cv) = &*self.inner;
         q.lock().unwrap().stop = true;
         cv.notify_all();
@@ -181,6 +205,7 @@ impl Scheduler {
                     job,
                     attempt: 0,
                     not_before: now,
+                    tick: false,
                 },
             );
         }
@@ -193,6 +218,7 @@ impl Scheduler {
                     (e.kind, e.seq),
                     Entry {
                         not_before: now,
+                        tick: true,
                         ..e
                     },
                 );
@@ -249,7 +275,40 @@ impl Scheduler {
         }
     }
 
+    /// つないだ回線の状態が切断と言うか（つないでいなければ偽）。
+    fn offline(&self) -> bool {
+        let reach = self.reach.lock().unwrap().as_ref().and_then(Weak::upgrade);
+        reach.is_some_and(|r| !r.is_online())
+    }
+
+    /// 回線待ちに置く（長い刻みは今から数える）。同じ刻みの処理（同じ種類で同じ処理の実体）が既に待っていれば
+    /// 重ねない（決め20。刻みの処理は次の刻みでまた積まれる）。
+    fn wait_for_online(&self, e: Entry) {
+        let (q, _) = &*self.inner;
+        let mut g = q.lock().unwrap();
+        if g.waiting
+            .iter()
+            .any(|w| w.kind == e.kind && Arc::ptr_eq(&w.job, &e.job))
+        {
+            tracing::info!(kind = ?e.kind, "同じ処理が回線待ちにある。重ねない");
+            return;
+        }
+        g.waiting.push(Entry {
+            not_before: Instant::now(),
+            attempt: 0,
+            tick: false,
+            ..e
+        });
+    }
+
     fn run_one(&self, e: Entry) {
+        // 積んですぐ（刻みの処理の実行を含む）と 1・4・16 秒の試みは、OS が切断と言う間は走らせない（接続の時間切れを
+        // 待たない。段1設計 16・決め20）。回線待ちから長い刻みで戻した試みは走らせる（D1）。
+        if e.kind.needs_network() && !e.tick && self.offline() {
+            tracing::info!(kind = ?e.kind, error_number = "NET-009", "回線がない。回線待ちへ");
+            self.wait_for_online(e);
+            return;
+        }
         match (e.job)() {
             Ok(()) => {}
             Err(err) if err.category == Category::NET => {
@@ -266,12 +325,7 @@ impl Scheduler {
                     );
                 } else if self.policy.keeps_waiting(e.target) {
                     tracing::info!(kind = ?e.kind, "net waiting for online");
-                    let (q, _) = &*self.inner;
-                    q.lock().unwrap().waiting.push(Entry {
-                        not_before: Instant::now(),
-                        attempt: 0,
-                        ..e
-                    });
+                    self.wait_for_online(e);
                 }
             }
             Err(err) => {

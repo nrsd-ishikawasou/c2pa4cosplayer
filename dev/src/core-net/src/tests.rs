@@ -327,6 +327,43 @@ pub mod http {
         assert!(is(&e, Category::NET, 1));
     }
 
+    /// NET-005：OS の検証器が認めない証明書（自己署名）の TLS のサーバーを試験の中に立て、誤りの原因の連なりの
+    /// rustls の誤りで見分ける（段1設計 15。文言で見分けない）。
+    #[test]
+    fn fetch_reports_tls_failure() {
+        let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
+        let key = rustls::pki_types::PrivateKeyDer::from(
+            rustls::pki_types::PrivatePkcs8KeyDer::from(ck.signing_key.serialize_der()),
+        );
+        let config = Arc::new(
+            rustls::ServerConfig::builder_with_provider(Arc::new(
+                rustls::crypto::ring::default_provider(),
+            ))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![ck.cert.der().clone()], key)
+            .unwrap(),
+        );
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            if let Ok((tcp, _)) = l.accept() {
+                let conn = rustls::ServerConnection::new(config).unwrap();
+                let mut tls = rustls::StreamOwned::new(conn, tcp);
+                let mut b = [0u8; 64];
+                // 相手は証明書を認めずに切る（読みは誤りか 0 で終わる）。
+                let _ = tls.read(&mut b);
+            }
+        });
+        let url = Url::parse(&format!("https://{addr}/x")).unwrap();
+        let e = http()
+            .fetch(Target::Manifest, &url, &Headers::for_app("0"))
+            .unwrap_err();
+        assert!(is(&e, Category::NET, 5), "{}", e.number_text());
+        server.join().unwrap();
+    }
+
     /// RFC 3161 の POST：見出しと Basic。転送に従わない。
     #[test]
     fn post_timestamp_sets_headers_and_basic_auth() {
@@ -443,10 +480,14 @@ pub mod sources {
         ]
     }
 
+    fn schema() -> Arc<core_store::schema::Schema> {
+        Arc::new(core_store::schema::Schema::new())
+    }
+
     #[test]
     fn failed_source_moves_back_and_state_persists() {
         let dir = tempdir();
-        let s = Sources::open(&dir, &urls());
+        let s = Sources::open(&dir, &urls(), schema());
         assert_eq!(s.ordered()[0].base, urls()[0]);
         s.report_failure(&urls()[0]).unwrap();
         assert_eq!(s.ordered()[0].base, urls()[1]);
@@ -454,15 +495,52 @@ pub mod sources {
         s.mark_checked(&urls()[1], CheckKind::Ref).unwrap();
         assert!(s.checked_within(CheckKind::Ref, time::Duration::hours(24)));
         assert!(!s.checked_within(CheckKind::Update, time::Duration::hours(24)));
-        let again = Sources::open(&dir, &urls());
+        let again = Sources::open(&dir, &urls(), schema());
         assert_eq!(again.ordered()[0].base, urls()[1]);
         assert!(again.ordered()[0].last_checked.is_some());
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("fetch-state.json")).unwrap())
                 .unwrap();
-        core_store::schema::Schema::new()
-            .validate(SCHEMA, &v)
-            .unwrap();
+        schema().validate(SCHEMA, &v).unwrap();
+    }
+
+    /// 取得の状態は core-store より下の記録の口で読み書きする（段1設計 13）：読めない物は `.bad` に退けて初期の
+    /// 並びで書ける、新しい版の上には書かない（STO-005）、移行の失敗の後の読み取り専用の間は書かない（STO-013）。
+    #[test]
+    fn fetch_state_read_write_follows_gateway() {
+        // 読めない物
+        let dir = tempdir();
+        std::fs::write(dir.join("fetch-state.json"), b"{not json").unwrap();
+        let s = Sources::open(&dir, &urls(), schema());
+        assert!(dir.join("fetch-state.json.bad").exists());
+        assert_eq!(s.ordered()[0].base, urls()[0]);
+        s.report_failure(&urls()[0]).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("fetch-state.json")).unwrap()).unwrap();
+        schema().validate(SCHEMA, &v).unwrap();
+
+        // 新しい版
+        let dir = tempdir();
+        let newer = br#"{"schema":"nrsd.fetch_state/2","sources":[],"extra":1}"#;
+        std::fs::write(dir.join("fetch-state.json"), newer).unwrap();
+        let s = Sources::open(&dir, &urls(), schema());
+        assert_eq!(s.ordered().len(), 2);
+        let e = s.report_failure(&urls()[0]).unwrap_err();
+        assert!(is(&e, Category::STO, 5), "{}", e.number_text());
+        assert_eq!(std::fs::read(dir.join("fetch-state.json")).unwrap(), newer);
+
+        // 移行の失敗の後の読み取り専用
+        let dir = tempdir();
+        let ro = core_common::record_check::TestCheck {
+            known: vec![("nrsd.fetch_state".to_string(), 1)],
+            writable: false,
+        };
+        let s = Sources::open(&dir, &urls(), Arc::new(ro));
+        let e = s.mark_checked(&urls()[0], CheckKind::Ref).unwrap_err();
+        assert!(is(&e, Category::STO, 13), "{}", e.number_text());
+        assert!(!dir.join("fetch-state.json").exists());
+        // 記憶の上では進む
+        assert!(s.checked_within(CheckKind::Ref, time::Duration::hours(24)));
     }
 }
 
@@ -497,7 +575,23 @@ pub mod reach {
         assert!(r.is_online());
     }
 
-    /// 段1設計 8 の穴：Windows・macOS の監視は未実装（失敗する試験として残す）。
+    /// 監視の事象は回線の有無と従量の両方を覚え、通じるかだけの知らせは従量を変えない（OS に聞けない時の
+    /// `is_metered` の値。決め19）。`is_metered` は機械の OS に聞くので、試験は覚えた値を見る。
+    #[test]
+    fn metered_follows_watch() {
+        let r = Reachability::new();
+        r.notify(true, true);
+        assert_eq!(r.known_metered(), Some(true));
+        r.notify(true, false);
+        assert_eq!(r.known_metered(), Some(false));
+        r.notify(true, true);
+        r.notify_state(false);
+        assert_eq!(r.known_metered(), Some(true));
+        assert!(!r.is_online());
+    }
+
+    /// Windows（`INetworkListManager` の事象）と macOS（`NWPathMonitor`）の監視が始まる（段1設計 14。実行は CI の
+    /// その OS。Linux の CI の容器には NetworkManager が無いので除く）。
     #[cfg(not(target_os = "linux"))]
     #[test]
     fn platform_watch_is_implemented() {
@@ -572,8 +666,9 @@ pub mod scheduler {
     #[test]
     fn retries_then_waits_for_online() {
         let s = Scheduler::with_policy(Arc::new(NoWait));
-        let reach = Reachability::new();
+        let reach = Arc::new(Reachability::new());
         s.attach(&reach);
+        reach.notify_state(true);
         let n = Arc::new(AtomicU32::new(0));
         s.schedule(
             JobKind::RefAndUpdate,
@@ -586,9 +681,131 @@ pub mod scheduler {
         }
         assert_eq!(n.load(Ordering::SeqCst), 4); // 最初＋3回
         assert_eq!(s.pending_count(), 1);
+        reach.notify_state(false);
         reach.notify_state(true);
         s.run_pending();
         assert_eq!(n.load(Ordering::SeqCst), 5);
+    }
+
+    /// 長い刻みを短くした方針（回線待ちから戻す試みを試験の中で起こす）。
+    struct ShortLong;
+    impl RetryPolicy for ShortLong {
+        fn delays(&self, _t: Target) -> Vec<Duration> {
+            vec![Duration::from_millis(1); 3]
+        }
+        fn long_interval(&self) -> Duration {
+            Duration::from_millis(10)
+        }
+        fn keeps_waiting(&self, _t: Target) -> bool {
+            true
+        }
+    }
+
+    /// 回線待ちから長い刻みで戻した試みは、OS が切断と言っても走る（OS の判定の誤りで止まらない。D1・決め20）。
+    #[test]
+    fn hourly_tick_runs_even_if_offline() {
+        let s = Scheduler::with_policy(Arc::new(ShortLong));
+        let reach = Arc::new(Reachability::new());
+        s.attach(&reach);
+        reach.notify_state(false);
+        let n = Arc::new(AtomicU32::new(0));
+        s.schedule(
+            JobKind::RefAndUpdate,
+            Target::Reference,
+            counter_job(n.clone(), 0),
+        );
+        s.run_pending();
+        assert_eq!(n.load(Ordering::SeqCst), 0);
+        assert_eq!(s.pending_count(), 1);
+        std::thread::sleep(Duration::from_millis(20));
+        s.run_pending();
+        assert_eq!(n.load(Ordering::SeqCst), 1);
+        assert_eq!(s.pending_count(), 0);
+    }
+
+    /// 切断の間、同じ刻みの処理は回線待ちに重ねない（決め20）。
+    #[test]
+    fn same_periodic_job_waits_once() {
+        let s = Scheduler::with_policy(Arc::new(NoWait));
+        let reach = Arc::new(Reachability::new());
+        s.attach(&reach);
+        reach.notify_state(false);
+        let n = Arc::new(AtomicU32::new(0));
+        s.every(
+            Duration::from_millis(10),
+            JobKind::RefAndUpdate,
+            Target::Reference,
+            counter_job(n.clone(), 0),
+        );
+        s.run_pending();
+        assert_eq!(s.pending_count(), 1);
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(15));
+            s.run_pending();
+        }
+        assert_eq!(n.load(Ordering::SeqCst), 0);
+        assert_eq!(s.pending_count(), 1);
+    }
+
+    /// NET-009：OS が切断と言う間は、網を要する処理の積んですぐ（刻みの処理の実行を含む）と 1・4・16 秒の試みを
+    /// 走らせずに回線待ちへ（段1設計 16・決め20）。網を要しない処理は走る。回線の復帰で戻る。
+    #[test]
+    fn offline_holds_network_jobs() {
+        let s = Scheduler::with_policy(Arc::new(NoWait));
+        let reach = Arc::new(Reachability::new());
+        s.attach(&reach);
+        reach.notify_state(false);
+        let net = Arc::new(AtomicU32::new(0));
+        let local = Arc::new(AtomicU32::new(0));
+        s.schedule(
+            JobKind::RefAndUpdate,
+            Target::Manifest,
+            counter_job(net.clone(), 0),
+        );
+        s.schedule(
+            JobKind::Retention,
+            Target::Manifest,
+            counter_job(local.clone(), 0),
+        );
+        s.run_pending();
+        assert_eq!(net.load(Ordering::SeqCst), 0);
+        assert_eq!(local.load(Ordering::SeqCst), 1);
+        assert_eq!(s.pending_count(), 1);
+        let periodic = Arc::new(AtomicU32::new(0));
+        s.every(
+            Duration::from_secs(3600),
+            JobKind::PendingTimestamps,
+            Target::Tsa,
+            counter_job(periodic.clone(), 0),
+        );
+        s.run_pending();
+        assert_eq!(periodic.load(Ordering::SeqCst), 0);
+        assert_eq!(net.load(Ordering::SeqCst), 0);
+        assert_eq!(s.pending_count(), 2);
+        reach.notify_state(true);
+        s.run_pending();
+        assert_eq!(net.load(Ordering::SeqCst), 1);
+        assert_eq!(periodic.load(Ordering::SeqCst), 1);
+        assert_eq!(s.pending_count(), 0);
+
+        // 再試行（1・4・16 秒の側）も切断の間は走らせない
+        let retry = Arc::new(AtomicU32::new(0));
+        s.schedule(
+            JobKind::DeviceSync,
+            Target::Manifest,
+            counter_job(retry.clone(), 1),
+        );
+        s.run_pending();
+        assert_eq!(retry.load(Ordering::SeqCst), 1);
+        reach.notify_state(false);
+        std::thread::sleep(Duration::from_millis(5));
+        s.run_pending();
+        assert_eq!(retry.load(Ordering::SeqCst), 1);
+        assert_eq!(s.pending_count(), 1);
+        reach.notify_state(true);
+        s.run_pending();
+        assert_eq!(retry.load(Ordering::SeqCst), 2);
+        assert_eq!(s.pending_count(), 0);
     }
 
     /// 時刻証明・転載ページは本ブロックでは再び試さない（呼ぶ側の事柄）。

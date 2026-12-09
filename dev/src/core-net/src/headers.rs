@@ -39,7 +39,7 @@ impl Headers {
         self
     }
     /// 見出しの行（記録用。`名前: 値` の並び。認証は値を伏せる）。
-    pub fn lines(&self) -> Vec<String> {
+    pub(crate) fn lines(&self) -> Vec<String> {
         let mut v = vec![format!("User-Agent: {}", self.user_agent)];
         if let Some(a) = &self.accept {
             v.push(format!("Accept: {a}"));

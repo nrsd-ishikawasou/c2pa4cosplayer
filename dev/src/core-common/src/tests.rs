@@ -922,6 +922,104 @@ pub mod atomic {
     }
 }
 
+pub mod record_check {
+    use crate::error::{Category, Event};
+    use crate::record_check::{read_lower, write_lower, LowerRead, RecordCheck};
+    use serde_json::{json, Value};
+
+    /// 形として `ok: true` を求める受け口（core-store より下の記録の読み口・書き口の試験。段1設計 37）。
+    struct NeedsOk {
+        writable: bool,
+    }
+    impl RecordCheck for NeedsOk {
+        fn validate(&self, schema_id: &str, json: &Value) -> Result<(), Event> {
+            if json.get("schema").and_then(Value::as_str) == Some(schema_id)
+                && json.get("ok") == Some(&json!(true))
+            {
+                Ok(())
+            } else {
+                Err(Event::new(Category::STO, 2))
+            }
+        }
+        fn latest(&self, name: &str) -> Option<u32> {
+            (name == "nrsd.x").then_some(2)
+        }
+        fn writable(&self) -> bool {
+            self.writable
+        }
+    }
+
+    /// 読み口：無い、今の版、新しい版・古い版（値は返すが書かない）、形に合わない・名が違う → `.bad`、
+    /// 書けない間は退けない、受け口が今の版を知らない。
+    #[test]
+    fn read_lower_cases() {
+        let dir = super::clock::tempdir();
+        let p = dir.join("x.json");
+        let ok = NeedsOk { writable: true };
+        assert_eq!(read_lower(&p, "nrsd.x", 2, &ok), LowerRead::default());
+        std::fs::write(&p, br#"{"schema":"nrsd.x/2","ok":true}"#).unwrap();
+        let r = read_lower(&p, "nrsd.x", 2, &ok);
+        assert!(r.value.is_some() && !r.read_only);
+        std::fs::write(&p, br#"{"schema":"nrsd.x/3"}"#).unwrap();
+        let r = read_lower(&p, "nrsd.x", 2, &ok);
+        assert!(r.newer && r.read_only && r.value.is_some());
+        std::fs::write(&p, br#"{"schema":"nrsd.x/1"}"#).unwrap();
+        let r = read_lower(&p, "nrsd.x", 2, &ok);
+        assert!(r.older && r.read_only && r.value.is_some());
+        std::fs::write(&p, br#"{"schema":"nrsd.x/2","ok":false}"#).unwrap();
+        assert_eq!(read_lower(&p, "nrsd.x", 2, &ok), LowerRead::default());
+        assert!(dir.join("x.json.bad").exists() && !p.exists());
+        std::fs::write(&p, br#"{"schema":"nrsd.y/2","ok":true}"#).unwrap();
+        assert_eq!(read_lower(&p, "nrsd.x", 2, &ok), LowerRead::default());
+        assert!(dir.join("x.json.bad.2").exists());
+        std::fs::write(&p, b"{broken").unwrap();
+        let r = read_lower(&p, "nrsd.x", 2, &NeedsOk { writable: false });
+        assert!(r.read_only && r.value.is_none() && p.exists());
+        let r = read_lower(&p, "nrsd.x", 3, &ok);
+        assert!(r.read_only && r.value.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 書き口：書けない → STO-013、自分の出力が形に合わない → STO-002、置く先が新しい版 → STO-005 で中身はそのまま、
+    /// JSON でない置く先は退けてから書く。
+    #[test]
+    fn write_lower_cases() {
+        let dir = super::clock::tempdir();
+        let p = dir.join("x.json");
+        let good = json!({"schema":"nrsd.x/2","ok":true});
+        let ro = NeedsOk { writable: false };
+        assert_eq!(
+            write_lower(&p, "nrsd.x/2", &good, &ro)
+                .unwrap_err()
+                .number_text(),
+            "STO-013"
+        );
+        let ok = NeedsOk { writable: true };
+        assert_eq!(
+            write_lower(&p, "nrsd.x/2", &json!({"schema":"nrsd.x/2"}), &ok)
+                .unwrap_err()
+                .number_text(),
+            "STO-002"
+        );
+        std::fs::write(&p, br#"{"schema":"nrsd.x/3"}"#).unwrap();
+        assert_eq!(
+            write_lower(&p, "nrsd.x/2", &good, &ok)
+                .unwrap_err()
+                .number_text(),
+            "STO-005"
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), br#"{"schema":"nrsd.x/3"}"#);
+        std::fs::write(&p, b"{broken").unwrap();
+        write_lower(&p, "nrsd.x/2", &good, &ok).unwrap();
+        assert_eq!(std::fs::read(dir.join("x.json.bad")).unwrap(), b"{broken");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&std::fs::read(&p).unwrap()).unwrap(),
+            good
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 pub mod hash {
     use crate::hash::{hex, sha256, sha256_file};
 

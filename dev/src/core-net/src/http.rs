@@ -5,7 +5,7 @@
 //! B-040・B-042：HTTP（第1章 4.2）。転送は本ブロックが1段ずつ追い、各段を記録に残す（第6章 2.2.1）。本文は流し読みして上限で切る。
 
 use std::net::IpAddr;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
@@ -13,7 +13,6 @@ use core_common::error::{Category, Event};
 use der::Decode;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
-use reqwest::StatusCode;
 use url::Url;
 
 use crate::headers::Headers;
@@ -55,6 +54,28 @@ fn net(n: u16) -> Event {
     Event::new(Category::NET, n)
 }
 
+/// 誤りの原因の連なりに rustls の誤り（証明書の検証・ハンドシェイク）があるか（段1設計 15。文言で見分けない）。
+/// tokio-rustls は rustls の誤りを `io::Error::new(InvalidData, err)` に包み、`io::Error` の `source()` は包んだ誤り
+/// でなくその原因を返すので、`io::Error` は `get_ref()` の中も見る（段2設計 E1）。
+fn is_tls_failure(e: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(err) = cur {
+        if err.downcast_ref::<rustls::Error>().is_some() {
+            return true;
+        }
+        if let Some(inner) = err
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            if is_tls_failure(inner) {
+                return true;
+            }
+        }
+        cur = err.source();
+    }
+    false
+}
+
 /// reqwest の誤りを台帳の番号に（段1設計 11）。
 fn map_err(e: &reqwest::Error, started: Instant, limits: &Limits) -> Event {
     if e.is_timeout() {
@@ -64,14 +85,11 @@ fn map_err(e: &reqwest::Error, started: Instant, limits: &Limits) -> Event {
             net(2)
         };
     }
+    if is_tls_failure(e) {
+        return net(5);
+    }
     if e.is_connect() {
-        let text = format!("{e:?}").to_ascii_lowercase();
-        return if text.contains("certificate") || text.contains("tls") || text.contains("handshake")
-        {
-            net(5)
-        } else {
-            net(1)
-        };
+        return net(1);
     }
     if e.is_body() || e.is_decode() {
         return net(2);
@@ -96,10 +114,6 @@ impl Http {
             app_version: app_version.to_string(),
         })
     }
-    pub fn app_version(&self) -> &str {
-        &self.app_version
-    }
-
     fn client(limits: &Limits) -> Result<reqwest::Client, Event> {
         reqwest::Client::builder()
             .redirect(Policy::none())
@@ -384,8 +398,8 @@ impl Http {
         self.fetch_with_limits(Limits::for_target(target), url, headers)
     }
 
-    /// 上限を直に渡す形（試験と、呼ぶ側が表より短くしたい時）。
-    pub fn fetch_with_limits(
+    /// 上限を直に渡す形（試験）。
+    pub(crate) fn fetch_with_limits(
         &self,
         limits: Limits,
         url: &Url,
@@ -439,16 +453,5 @@ impl Http {
                 None,
             ))
             .map(|r| r.body)
-    }
-
-    /// 状態の行だけ要る呼ぶ側のための補助。
-    pub fn status_text(code: u16) -> String {
-        StatusCode::from_u16(code)
-            .map(|s| s.to_string())
-            .unwrap_or_else(|_| code.to_string())
-    }
-
-    pub fn total_timeout(target: Target) -> Duration {
-        Limits::for_target(target).total
     }
 }
