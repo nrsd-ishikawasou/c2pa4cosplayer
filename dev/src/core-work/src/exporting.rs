@@ -150,7 +150,19 @@ impl Exporting {
         let mut s = session.clone();
         s.inserts = ictx.clone();
         let size = (target.width, target.height);
-        let layout = layout_for(ctx, &s, Some(photo), size, background, &ictx.work_id);
+        Self::placed(ctx, &s, photo, size, &ictx.work_id, background)
+    }
+
+    /// 組み立てた可視署名の画像と置く位置（書き出しと格子の縮小の画像で同じ描画。第4章 9.4・12.1）。
+    pub(crate) fn placed(
+        ctx: &RenderCtx<'_>,
+        s: &Session,
+        photo: &Photo,
+        size: (u32, u32),
+        work_id: &str,
+        background: Option<&Pixels8>,
+    ) -> Result<Vec<Placed>, Event> {
+        let layout = layout_for(ctx, s, Some(photo), size, background, work_id);
         let mut out: Vec<Placed> = Vec::new();
         for (i, pb) in layout.blocks.iter().enumerate() {
             match &pb.tiling {
@@ -172,7 +184,7 @@ impl Exporting {
 }
 
 /// 空いている記憶（Linux：`MemAvailable`）。他の OS は未実装（段1設計 14）。
-pub fn available_memory() -> Option<u64> {
+pub(crate) fn available_memory() -> Option<u64> {
     #[cfg(target_os = "linux")]
     {
         let text = std::fs::read_to_string("/proc/meminfo").ok()?;

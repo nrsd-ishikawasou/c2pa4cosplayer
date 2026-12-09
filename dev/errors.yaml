@@ -717,6 +717,15 @@ entries:
     effect: なし
     message_key: err.STO-015
     test: core_work::tests::session_relink_and_remove
+  - number: STO-016
+    kind: normal
+    category: STO
+    condition: 読むだけで開いた作業（別の窓・別の処理が印を持つ。第4章 11.7）に書こうとした（手直し、取り消し・やり直し、写真の差し替え・外し、参照情報の固定）
+    detection: Sessions::writable
+    handling: 断る。画面は読むだけであることを示す（core-work の段1設計 決め27）
+    effect: なし
+    message_key: err.STO-016
+    test: core_work::tests::read_only_session_refuses_writes
   - number: SIG-004
     kind: normal
     category: SIG
@@ -1086,6 +1095,15 @@ entries:
     effect: なし
     message_key: err.INP-022
     test: app_client::tests::start_export_refuses_second_run_of_same_kind
+  - number: INP-023
+    kind: normal
+    category: INP
+    condition: 編集の操作の値が第4章 15.1 の値の形の外（割合が 0〜1 の外、敷き詰めの間隔が 10%〜60% の外、数でない値など）
+    detection: EditOp::check_ranges（テンプレートへの操作と写真の手直し）。読み込み・取り込みの範囲は JSON Schema（STO-014・INP-016）
+    handling: 断る。テンプレートと作業は元のまま（core-work の段1設計 決め25）
+    effect: なし
+    message_key: err.INP-023
+    test: core_work::tests::out_of_range_tiling_is_rejected
   - number: REF-013
     kind: normal
     category: REF

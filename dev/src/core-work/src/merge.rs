@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::model::*;
 use crate::sessions::Sessions;
 use crate::templates::Templates;
-use crate::{now, rfc3339, sto};
+use crate::{now, rfc3339};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MergeReport {
@@ -61,21 +61,21 @@ impl Merge {
             }
         }
         for mut rs in remote_sessions {
-            match sessions.open(&rs.id) {
+            match sessions.load(&rs.id) {
                 Err(_) => {
                     sessions.put_raw(&mut rs)?;
                     report.adopted.push(rs.id);
                 }
-                Ok(mut local) => {
+                Ok(local) => {
                     if rs.save_seq > local.save_seq {
-                        sessions.keep_version(&local)?;
+                        sessions.keep_local(&local.id, local.save_seq)?;
                         sessions.put_raw(&mut rs)?;
                         report.adopted.push(rs.id);
                     } else if rs.save_seq < local.save_seq || same_session(&rs, &local) {
                         report.kept.push(rs.id);
                     } else {
-                        // 同じ連番で中身が違う：相手を控えの版として残す。
-                        sessions.keep_remote_version(&mut local, &rs)?;
+                        // 同じ連番で中身が違う：相手を控えの版として残す（段1設計 決め23）。
+                        sessions.keep_remote(&local.id, &rs)?;
                         report.both.push(rs.id);
                     }
                 }
@@ -97,55 +97,23 @@ fn same_session(a: &Session, b: &Session) -> bool {
 }
 
 impl Templates {
-    /// 版を上げずにそのまま置く（揃え）。
+    /// 版を上げずにそのまま置く（揃え。書き口が形を確かめる。段1設計 決め19）。
     pub(crate) fn put_raw(&self, t: &Template) -> Result<(), Event> {
-        let v = serde_json::to_value(t).map_err(|_| sto(2))?;
-        let bytes = serde_json::to_vec_pretty(&v).expect("json");
-        let dir = self.dir_of(&t.id);
-        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
-        core_store::atomic::atomic_write(&dir.join("template.json"), &bytes).map_err(|_| sto(6))
+        self.write_json(
+            &self.dir_of(&t.id).join("template.json"),
+            SCHEMA_TEMPLATE,
+            t,
+        )
     }
     /// 古い方を版の控えに（`versions/<版>.json`）。
     pub(crate) fn keep_version(&self, t: &Template) -> Result<(), Event> {
-        let dir = self.dir_of(&t.id).join("versions");
-        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
-        let bytes = serde_json::to_vec_pretty(t).expect("json");
-        core_store::atomic::atomic_write(&dir.join(format!("{}.json", t.version)), &bytes)
-            .map_err(|_| sto(6))
-    }
-}
-
-impl Sessions {
-    pub(crate) fn put_raw(&self, s: &mut Session) -> Result<(), Event> {
-        let seq = s.save_seq;
-        self.save(s)?;
-        s.save_seq = seq;
-        let v = serde_json::to_value(&*s).map_err(|_| sto(2))?;
-        core_store::atomic::atomic_write(
-            &self.dir_of(&s.id).join("work.json"),
-            &serde_json::to_vec_pretty(&v).expect("json"),
+        self.write_json(
+            &self
+                .dir_of(&t.id)
+                .join("versions")
+                .join(format!("{}.json", t.version)),
+            SCHEMA_TEMPLATE,
+            t,
         )
-        .map_err(|_| sto(6))
-    }
-    pub(crate) fn keep_version(&self, s: &Session) -> Result<(), Event> {
-        let dir = self.dir_of(&s.id).join("versions");
-        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
-        let bytes = serde_json::to_vec_pretty(s).expect("json");
-        core_store::atomic::atomic_write(&dir.join(format!("{}.json", s.save_seq)), &bytes)
-            .map_err(|_| sto(6))
-    }
-    pub(crate) fn keep_remote_version(
-        &self,
-        local: &mut Session,
-        remote: &Session,
-    ) -> Result<(), Event> {
-        let dir = self.dir_of(&local.id).join("versions");
-        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
-        let bytes = serde_json::to_vec_pretty(remote).expect("json");
-        core_store::atomic::atomic_write(
-            &dir.join(format!("{}-remote.json", remote.save_seq)),
-            &bytes,
-        )
-        .map_err(|_| sto(6))
     }
 }

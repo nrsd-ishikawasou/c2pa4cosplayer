@@ -315,7 +315,8 @@ pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionVi
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_session(app: &App, id: &Uuid) -> Result<SessionView, Event> {
-    let s = app.sessions().open(id)?;
+    // 無い・変わった・読めない写真の知らせ（第4章 11.4・11.6）は app-client の通しで画面へ渡す（進捗.md の行）
+    let s = app.sessions().open(id)?.session;
     let v = view(app, &s);
     app.open_sessions.lock().unwrap().insert(*id, s);
     Ok(v)
@@ -328,7 +329,7 @@ fn with_session<T>(
 ) -> Result<T, Event> {
     let mut open = app.open_sessions.lock().unwrap();
     if !open.contains_key(id) {
-        let s = app.sessions().open(id)?;
+        let s = app.sessions().open(id)?.session;
         open.insert(*id, s);
     }
     let s = open.get_mut(id).ok_or_else(|| crate::sto(14))?;
@@ -380,10 +381,24 @@ pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
         let ctx = render_ctx(app, &fonts, lang);
         let photos: Vec<u32> = s.photos.iter().map(|p| p.index).collect();
         let total = photos.len() as u32;
+        // 全体で履歴の1段（第4章 10.2。core-work の段1設計 決め29）
+        let ht = core_work::history::HistoryTarget::Session(*id);
+        app.history
+            .open(ht.clone(), &app.sessions().dir_of(id).join("history.log"))?;
         app.events().progress("auto_place", 0, total, None);
-        Editor::auto_place(&ctx, s, &photos, saliency.as_ref(), &SimplePlacer)?;
-        app.sessions().autosave(s, &photos)?;
-        app.events().progress("auto_place", total, total, None);
+        // 1枚ごとの進み（第1章 10.5）。取り消しの釦と裏の処理への移しは app-client の通しで（進捗.md の行）
+        let r = Editor::auto_place_recorded(
+            &ctx,
+            s,
+            &photos,
+            saliency.as_ref(),
+            &SimplePlacer,
+            &app.history,
+            &ht,
+            &|p| app.events().progress("auto_place", p.done, p.total, p.eta),
+            &core_common::progress::Cancel::new(),
+        )?;
+        app.sessions().autosave(s, &r.placed)?;
         app.events().emit(Ev::SaveState {
             session: s.id.to_string(),
             saved_at: crate::rfc3339(crate::now()),
@@ -423,8 +438,12 @@ pub fn bulk_edit(app: &App, id: &Uuid, photos: &[u32], op: &BulkOp) -> Result<()
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn adopt_template_version(app: &App, id: &Uuid) -> Result<SessionView, Event> {
     let t = with_session(app, id, |s| app.templates().load(&s.template.source_id))?;
+    // 取り込みは履歴の1段（第4章 10.2。core-work の段2設計 Y13）
+    let ht = core_work::history::HistoryTarget::Session(*id);
+    app.history
+        .open(ht.clone(), &app.sessions().dir_of(id).join("history.log"))?;
     with_session(app, id, |s| {
-        app.sessions().adopt_template_version(s, &t);
+        Editor::adopt_template_version(s, &t, &app.history, &ht)?;
         app.sessions().save(s)?;
         Ok(view(app, s))
     })
@@ -695,7 +714,7 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
 fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     let sessions = app.sessions();
     let _lock = sessions.lock(id)?;
-    let mut s = sessions.open(id)?;
+    let mut s = sessions.open(id)?.session;
     let lang = app.lang();
     let exists = |w: WorkId| app.work_index.lookup(w).ok().flatten().is_some();
     let items = Exporting::export_plan(&s, &exists);
@@ -870,7 +889,7 @@ pub fn cancel_export(app: &App) {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
-    let s = app.sessions().open(id)?;
+    let s = app.sessions().open(id)?.session;
     let exported = Exporting::exported(&s)
         .into_iter()
         .map(|(photo, r)| (photo, format!("{:?}", r.preset), r.work_id))

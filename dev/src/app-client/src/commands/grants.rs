@@ -211,7 +211,8 @@ pub fn send_template(app: &App, peer: &Uuid, template_id: &Uuid) -> Result<Queue
     let n = node(app)?;
     let out = app.paths.cache_dir().join("tpl-out");
     std::fs::create_dir_all(&out).map_err(|_| crate::sto(6))?;
-    let p = app.templates().export_tpl(template_id, &out)?;
+    // 持ち込みのフォントは入れない（第4章 8.3 の既定。入れる選択は画面の通しで足す）
+    let p = app.templates().export_tpl(template_id, &out, false)?;
     let q = Transfer::new(&n).send_template(peer, &p)?;
     let _ = std::fs::remove_file(&p);
     let _ = Transfer::new(&n).flush();

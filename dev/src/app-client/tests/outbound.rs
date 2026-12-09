@@ -9,8 +9,10 @@
 use std::collections::BTreeSet;
 
 use app_client::commands::{cases, startup as st};
-use app_client::testing::{build_with, clear_seen_requests, create_identity, seen_requests, serve_site, BuildOpts};
 use app_client::startup::Startup;
+use app_client::testing::{
+    build_with, clear_seen_requests, create_identity, seen_requests, serve_site, BuildOpts,
+};
 use core_case::model::{CaseInput, CommercialKind, TsaChoice, UserNotes};
 
 #[test]
@@ -46,11 +48,22 @@ fn outbound_requests_stay_within_chapter_1_4_2() {
     let seen = seen_requests();
     assert!(!seen.is_empty(), "手元の HTTP に要求が来ていない");
     // 相手：登録したページと、そのページが参照する画像、RDAP の IP の照会だけ（第1章 4.2 の表）
-    let allowed: BTreeSet<&str> = ["/post", "/og.jpg", "/big.jpg", "/small.jpg", "/rdap/ip/127.0.0.1"].into_iter().collect();
+    let allowed: BTreeSet<&str> = [
+        "/post",
+        "/og.jpg",
+        "/big.jpg",
+        "/small.jpg",
+        "/rdap/ip/127.0.0.1",
+    ]
+    .into_iter()
+    .collect();
     for r in &seen {
         let path = r.path.split('?').next().unwrap_or("");
         assert!(
-            allowed.contains(path) || path.starts_with("/reference") || path.starts_with("/update") || path.starts_with("/tuf"),
+            allowed.contains(path)
+                || path.starts_with("/reference")
+                || path.starts_with("/update")
+                || path.starts_with("/tuf"),
             "第1章 4.2 の表に無い相手へ要求した: {} {}",
             r.method,
             r.path
@@ -58,8 +71,18 @@ fn outbound_requests_stay_within_chapter_1_4_2() {
         assert_eq!(r.method, "GET", "{}", r.path);
         for (k, _) in &r.headers {
             let k = k.to_ascii_lowercase();
-            assert!(!matches!(k.as_str(), "cookie" | "referer" | "authorization"), "{} に {k} が付いている", r.path);
+            assert!(
+                !matches!(k.as_str(), "cookie" | "referer" | "authorization"),
+                "{} に {k} が付いている",
+                r.path
+            );
         }
-        assert!(r.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("user-agent")), "{} に User-Agent が無い", r.path);
+        assert!(
+            r.headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("user-agent")),
+            "{} に User-Agent が無い",
+            r.path
+        );
     }
 }

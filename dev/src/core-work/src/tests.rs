@@ -27,8 +27,9 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::editor::{
-    apply_to_photo, apply_to_template, format_date, image_layer, inserts_for, snapshot_for, BulkOp,
-    EditOp, Editor, RenderCtx, Target, Viewport,
+    apply_to_photo, apply_to_template, apply_to_template_kept, format_date, image_layer,
+    inserts_for, layer_center, layout_template, snapshot_for, BulkOp, EditOp, Editor, RenderCtx,
+    Target, Viewport,
 };
 use crate::exporting::Exporting;
 use crate::history::{History, HistoryTarget};
@@ -125,15 +126,17 @@ fn text_layer(id: &str, content: &str) -> Layer {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Text { text: TextLayer {
-            content: content.into(),
-            style: TextStyle {
-                fonts: default_fonts(Lang::Ja),
-                ..TextStyle::default()
+        kind: LayerKind::Text {
+            text: TextLayer {
+                content: content.into(),
+                style: TextStyle {
+                    fonts: default_fonts(Lang::Ja),
+                    ..TextStyle::default()
+                },
+                date_format: Default::default(),
+                account_url: None,
             },
-            date_format: Default::default(),
-            account_url: None,
-        } },
+        },
     }
 }
 
@@ -198,6 +201,15 @@ impl Fx {
 
 // ---- jsonpatch / history
 
+/// 試験の段の説明（鍵だけ）。
+fn lbl(key: &str) -> crate::history::StepLabel {
+    crate::history::StepLabel {
+        key: key.into(),
+        args: BTreeMap::new(),
+        scope: crate::history::StepScope::Template,
+    }
+}
+
 #[test]
 fn jsonpatch_diff_apply_roundtrip() {
     let a = json!({"a": 1, "b": {"c": [1, 2], "d": "x"}, "e": true});
@@ -227,7 +239,7 @@ fn history_undo_redo_goto_and_log() {
     for i in 1..=3 {
         let before = doc.clone();
         doc["n"] = json!(i);
-        h.record(&t, &before, &doc, &format!("step {i}"), None)
+        h.record(&t, &before, &doc, &lbl(&format!("step {i}")), None)
             .unwrap();
     }
     assert_eq!(h.position(&t), (3, 3));
@@ -243,7 +255,7 @@ fn history_undo_redo_goto_and_log() {
     // 取り消した後の新しい操作で、やり直しの分は消える（第4章 10.3）。
     let before = doc.clone();
     doc["n"] = json!(10);
-    h.record(&t, &before, &doc, "new", None).unwrap();
+    h.record(&t, &before, &doc, &lbl("new"), None).unwrap();
     assert_eq!(h.position(&t), (2, 2));
     assert!(h.redo(&t, &mut doc).is_none());
     // log を読み直しても同じ。
@@ -263,7 +275,8 @@ fn history_coalesces_and_caps() {
     for i in 1..=3 {
         let before = doc.clone();
         doc["x"] = json!(i);
-        h.record(&t, &before, &doc, "drag", Some("move:b")).unwrap();
+        h.record(&t, &before, &doc, &lbl("drag"), Some("move:b"))
+            .unwrap();
     }
     assert_eq!(h.position(&t), (1, 1), "1秒以内の同じ鍵は1段");
     h.undo(&t, &mut doc);
@@ -273,7 +286,7 @@ fn history_coalesces_and_caps() {
     for i in 0..80 {
         let before = doc.clone();
         doc["y"] = json!(i);
-        h.record(&t, &before, &doc, "y", None).unwrap();
+        h.record(&t, &before, &doc, &lbl("y"), None).unwrap();
     }
     assert_eq!(h.position(&t).1, 50, "上限を超えたら古い段から消す");
 }
@@ -288,11 +301,11 @@ fn history_log_rewritten_when_over_twice_limit() {
             &serde_json::to_string(&crate::history::HistoryStep {
                 seq: i,
                 at: String::new(),
-                label: String::new(),
+                label: lbl(""),
                 forward: vec![],
                 back: vec![],
                 coalesce_key: None,
-                at_unix: 0,
+                at_ms: 0,
             })
             .unwrap(),
         );
@@ -359,11 +372,13 @@ fn templates_export_import_results() {
         opacity: 1.0,
         offset: (0.0, 0.05),
         rotation: 0.0,
-        kind: LayerKind::Image { image: image_layer(&sha, 0.1) },
+        kind: LayerKind::Image {
+            image: image_layer(&sha, 0.1),
+        },
     });
     fx.templates.save(&mut t).unwrap();
     let out = tempdir();
-    let file = fx.templates.export_tpl(&t.id, &out).unwrap();
+    let file = fx.templates.export_tpl(&t.id, &out, false).unwrap();
     assert!(file.extension().unwrap() == "nrsdtpl");
     // 同じ版 → 既にある。
     assert!(matches!(
@@ -388,7 +403,7 @@ fn templates_export_import_results() {
     let mut newer = fx.templates.load(&t.id).unwrap();
     newer.version = 10;
     fx.templates.save(&mut newer).unwrap();
-    let file2 = fx.templates.export_tpl(&t.id, &out).unwrap();
+    let file2 = fx.templates.export_tpl(&t.id, &out, false).unwrap();
     assert!(matches!(
         other.templates.import_tpl(&file2),
         ImportTplResult::NewVersion(_)
@@ -452,7 +467,7 @@ fn session_create_save_versions_and_open() {
     }
     assert_eq!(s.save_seq, 8);
     assert_eq!(fx.sessions.versions(&s.id).len(), 5, "控えは5つ");
-    let opened = fx.sessions.open(&s.id).unwrap();
+    let opened = fx.sessions.open(&s.id).unwrap().session;
     assert_eq!(opened.photos.len(), 3);
     assert_eq!(opened.save_seq, 8);
     let snap = fx.sessions.snapshot(&s.id);
@@ -478,6 +493,8 @@ fn session_opens_kept_version_when_broken() {
     fx.sessions.save(&mut s).unwrap();
     std::fs::write(fx.sessions.dir_of(&s.id).join("work.json"), b"{broken").unwrap();
     let opened = fx.sessions.open(&s.id).unwrap();
+    assert_eq!(opened.restored_from, Some(1), "直前の控えの版で開いた");
+    let opened = opened.session;
     assert_eq!(opened.id, s.id);
     assert_eq!(opened.save_seq, 1, "直前の控えの版");
     // 控えも無ければ STO-014。
@@ -503,29 +520,63 @@ fn session_lock_second_opener_reads_only() {
 #[test]
 fn session_relink_and_remove() {
     let fx = Fx::new();
-    let mut s = fx.session(2);
+    let s = fx.session(3);
+    // 記録の場所に無い写真は開く時に知らせる（第4章 11.6 の1行目。決め20）
     let original = PathBuf::from(&s.photos[0].path);
-    let moved_dir = fx.dir.join("moved");
+    let base = fx.dir.join("moved");
+    let moved_dir = base.join("sub");
     std::fs::create_dir_all(&moved_dir).unwrap();
     let moved = moved_dir.join("renamed.jpg");
     std::fs::rename(&original, &moved).unwrap();
-    // フォルダーを渡すと SHA-256 で探す。
-    fx.sessions.relink_photo(&mut s, 0, &moved_dir).unwrap();
-    assert_eq!(s.photos[0].path, moved.to_string_lossy());
-    // 中身が変わり縦横も違う → 位置を見直す。
-    let redone = write_jpeg(&moved_dir, "redone.jpg", 800, 600);
-    fx.sessions.relink_photo(&mut s, 0, &redone).unwrap();
-    assert_eq!(s.photos[0].status, PhotoStatus::Reposition);
-    assert_eq!(s.photos[0].width, 800);
-    // 読めないファイルは STO-015。
-    let bad = moved_dir.join("bad.jpg");
-    std::fs::write(&bad, b"x").unwrap();
-    let e = fx.sessions.relink_photo(&mut s, 1, &bad).err().unwrap();
+    let opened = fx.sessions.open(&s.id).unwrap();
+    assert_eq!(opened.missing, vec![0]);
+    let mut s = opened.session;
+    // 違う写真のファイルは受けない（SHA-256 が記録と違う）。読めないファイルも STO-015
+    let other = write_jpeg(&base, "other.jpg", 320, 240);
+    let e = fx.sessions.relink_photo(&mut s, 0, &other).err().unwrap();
     assert_eq!((e.category, e.number), (Category::STO, 15));
-    fx.sessions.remove_photo(&mut s, 1);
-    assert_eq!(s.photos.len(), 1);
-    fx.sessions.autosave(&mut s, &[0]).unwrap();
-    assert_eq!(fx.sessions.open(&s.id).unwrap().photos.len(), 1);
+    let bad = base.join("bad.jpg");
+    std::fs::write(&bad, b"x").unwrap();
+    let e = fx.sessions.relink_photo(&mut s, 0, &bad).err().unwrap();
+    assert_eq!((e.category, e.number), (Category::STO, 15));
+    // フォルダーを選ぶと下のフォルダーまで SHA-256 でまとめて探す（段2設計 A2）
+    assert_eq!(fx.sessions.relink_folder(&mut s, &base).unwrap(), vec![0]);
+    assert_eq!(s.photos[0].path, moved.to_string_lossy());
+    assert!(fx.sessions.open(&s.id).unwrap().missing.is_empty());
+    // 記録の場所の中身が変わった（現像し直し）：縦横が違えば「位置を見直す」（11.6 の2行目）
+    let redone = write_jpeg(&base, "redone.jpg", 800, 600);
+    std::fs::copy(&redone, &s.photos[1].path).unwrap();
+    let opened = fx.sessions.open(&s.id).unwrap();
+    assert_eq!(opened.changed, vec![1]);
+    assert_eq!(opened.session.photos[1].status, PhotoStatus::Reposition);
+    assert_eq!(opened.session.photos[1].width, 800);
+    // 消えた写真は除ける（番号は詰めない。11.6 の3行目）
+    let mut s = opened.session;
+    fx.sessions.remove_photo(&mut s, 2).unwrap();
+    let idx: Vec<u32> = fx
+        .sessions
+        .open(&s.id)
+        .unwrap()
+        .session
+        .photos
+        .iter()
+        .map(|p| p.index)
+        .collect();
+    assert_eq!(idx, vec![0, 1]);
+}
+
+/// 決め27：読むだけで開いた作業に書くと STO-016（第4章 11.7）。
+#[test]
+fn read_only_session_refuses_writes() {
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    s.read_only = true;
+    let sto16 =
+        |e: core_common::error::Event| assert_eq!((e.category, e.number), (Category::STO, 16));
+    sto16(fx.sessions.save(&mut s).err().unwrap());
+    sto16(fx.sessions.autosave(&mut s, &[0]).err().unwrap());
+    sto16(fx.sessions.remove_photo(&mut s, 0).err().unwrap());
+    sto16(fx.sessions.relink_folder(&mut s, &fx.dir).err().unwrap());
 }
 
 fn ref_bundle(dir: &Path) -> RefBundle {
@@ -571,7 +622,10 @@ fn session_pins_reference_texts() {
         .join("reference/texts/common.ja.md")
         .is_file());
     fx.sessions.save(&mut s).unwrap();
-    assert_eq!(fx.sessions.open(&s.id).unwrap().reference.version, 7);
+    assert_eq!(
+        fx.sessions.open(&s.id).unwrap().session.reference.version,
+        7
+    );
 }
 
 #[test]
@@ -631,6 +685,7 @@ fn template_ops_and_limits() {
         &EditOp::MoveLayerToBlock {
             layer: "l2".into(),
             block: "notice".into(),
+            keep_on: None,
         },
     )
     .unwrap();
@@ -859,7 +914,12 @@ fn apply_edit_records_history_and_updates_status() {
     .unwrap();
     assert_eq!(s.template.template.blocks[0].anchor, Anchor::TopLeft);
     assert_eq!(h.position(&ht), (1, 1));
-    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Edited));
+    // テンプレートへの操作は写真の手直しでない：状態は変えず、写真ごとの背景で `recheck` する（決め37）
+    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Auto));
+    for i in [0u32, 1] {
+        Editor::recheck(&c, &mut s, i, None);
+    }
+    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Auto));
     // どのフォントにも無い字 → 要手直し（第4章 3.4、12.2）。
     Editor::apply_edit(
         &c,
@@ -888,16 +948,21 @@ fn apply_edit_records_history_and_updates_status() {
     )
     .unwrap();
     assert_eq!(s.photos[0].status, PhotoStatus::NeedsFix);
-    assert_eq!(s.photos[1].status, PhotoStatus::Edited);
-    // 取り消し：記録に当てて作業を戻す。
-    let mut doc = serde_json::to_value(&s).unwrap();
-    assert!(h.undo(&ht, &mut doc).is_some());
-    let back: Session = serde_json::from_value(doc).unwrap();
+    assert_eq!(s.photos[1].status, PhotoStatus::Auto);
     assert_eq!(
-        back.photos.len(),
-        0,
-        "photos は skip のため記録に無い（呼ぶ側が写真を読み直す）"
+        h.position(&ht),
+        (3, 3),
+        "写真の手直しも1段ずつ（段2設計 Y3）"
     );
+    // 取り消し：履歴の文書（写真の記録を含む）に当てて作業を戻す。
+    let mut doc = crate::model::session_doc(&s);
+    assert!(h.undo(&ht, &mut doc).is_some());
+    let back = crate::model::session_from_doc(doc).unwrap();
+    assert_eq!(back.photos.len(), 2);
+    match &back.photos[0].overrides.extra_layers[0].layer.kind {
+        LayerKind::Text { text } => assert_eq!(text.content, "追加", "文字の変更が戻る"),
+        k => panic!("{k:?}"),
+    }
     // まとめての手直し。
     Editor::apply_bulk(
         &c,
@@ -1064,7 +1129,17 @@ fn auto_place_sets_overrides_with_model() {
     let c = ctx(&fx.dir);
     let onnx = Arc::new(core_mark::Onnx::new(&assets()));
     let model = U2netp::new(onnx);
-    Editor::auto_place(&c, &mut s, &[0], &model, &SimplePlacer).unwrap();
+    let r = Editor::auto_place(
+        &c,
+        &mut s,
+        &[0],
+        &model,
+        &SimplePlacer,
+        &|_| {},
+        &core_common::progress::Cancel::new(),
+    )
+    .unwrap();
+    assert_eq!(r.placed, vec![0]);
     let o = &s.photos[0].overrides.blocks["credit"];
     assert!(o.anchor.is_some() && o.inset.is_some());
     assert_eq!(s.photos[0].status, PhotoStatus::Auto);
@@ -1217,7 +1292,7 @@ fn merge_remote_templates_and_sessions() {
         fx.templates.dir_of(&t.id).join("versions/1.json").is_file(),
         "古い方は控えに"
     );
-    assert_eq!(fx.sessions.open(&s.id).unwrap().save_seq, 9);
+    assert_eq!(fx.sessions.open(&s.id).unwrap().session.save_seq, 9);
     // 古い相手は手元を残す。
     t.version = 1;
     let r = Merge::merge_remote(&fx.templates, &fx.sessions, vec![t.clone()], vec![]).unwrap();
@@ -1233,7 +1308,7 @@ fn merge_remote_templates_and_sessions() {
         .iter()
         .any(|x| x.name.ends_with("（取り込み）")));
     // 作業：同じ連番で中身が違う → 相手を控えの版に。
-    s = fx.sessions.open(&s.id).unwrap();
+    s = fx.sessions.open(&s.id).unwrap().session;
     let mut s_diff = s.clone();
     s_diff.name = "別の名前".into();
     let r = Merge::merge_remote(&fx.templates, &fx.sessions, vec![], vec![s_diff]).unwrap();
@@ -1241,7 +1316,7 @@ fn merge_remote_templates_and_sessions() {
     assert!(fx
         .sessions
         .dir_of(&s.id)
-        .join("versions/9-remote.json")
+        .join("versions/9-remote/work.json")
         .is_file());
 }
 
@@ -1276,14 +1351,720 @@ fn ensure_defaults_installs_three_once() {
     let t = Templates::new(&d, schema());
     assert_eq!(t.ensure_defaults(Lang::Ja).unwrap(), 3);
     let names: Vec<String> = t.list().into_iter().map(|x| x.name).collect();
-    assert_eq!(names, vec!["名前だけ", "撮影とコスプレイヤー", "名前と無断転載禁止"]);
+    assert_eq!(
+        names,
+        vec!["名前だけ", "撮影とコスプレイヤー", "名前と無断転載禁止"]
+    );
     assert_eq!(t.ensure_defaults(Lang::Ja).unwrap(), 0);
     assert_eq!(t.list().len(), 3);
     // 既定の id は端末をまたいで同じ（控えから戻した時に merge されるため）。「新しく作る」は新しい id
     let other = Templates::new(&tempdir(), schema());
     other.ensure_defaults(Lang::Ja).unwrap();
-    let ids = |x: &Templates| x.list().into_iter().map(|t| t.id).collect::<std::collections::BTreeSet<_>>();
+    let ids = |x: &Templates| {
+        x.list()
+            .into_iter()
+            .map(|t| t.id)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
     assert_eq!(ids(&t), ids(&other));
     let created = t.create(Lang::Ja).unwrap();
     assert!(!ids(&other).contains(&created.id));
+}
+
+// ---- 2026-12-10 の通し（段2設計 18。直す前のコードで落ちることを先に見た物）
+
+/// 作業の形（`nrsd.session/1`）はテンプレートの形の写しを中に持つ（core-store の検証は形の間の `$ref` を
+/// 引かない）。2か所が食い違わないこと（段2設計 7 の範囲を足した時に両方を直した）。
+#[test]
+fn session_schema_embeds_the_same_template_schema() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+    let read = |n: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(dir.join(n)).unwrap()).unwrap()
+    };
+    let session = read("nrsd.session.1.json");
+    assert_eq!(
+        session["properties"]["template"]["properties"]["template"],
+        read("nrsd.template.2.json")
+    );
+}
+
+/// (h3)：真ん中の写真を外して保存し開き直しても、残りの写真が全部ある（決め21）。
+#[test]
+fn remove_middle_photo_keeps_the_rest_after_reopen() {
+    let fx = Fx::new();
+    let mut s = fx.session(3);
+    fx.sessions.remove_photo(&mut s, 1).unwrap();
+    fx.sessions.save(&mut s).unwrap();
+    let opened = fx.sessions.open(&s.id).unwrap().session;
+    let idx: Vec<u32> = opened.photos.iter().map(|p| p.index).collect();
+    assert_eq!(idx, vec![0, 2]);
+}
+
+/// (W3)：空の撮影の名前は「値がない」（第4章 3.1 の「その行を描かない」。決め36）。
+#[test]
+fn empty_insert_values_are_absent() {
+    let mut c = insert_ctx();
+    c.shoot = Some(String::new());
+    let ins = inserts_for(
+        &c,
+        None,
+        core_render::style::DateFormat::Iso,
+        None,
+        Lang::Ja,
+    );
+    assert_eq!(ins.values.get("shoot"), Some(&None));
+}
+
+/// (i)：読めない写真の記録は控えから戻る（決め21）。
+#[test]
+fn broken_photo_record_is_restored_from_a_version() {
+    let fx = Fx::new();
+    let mut s = fx.session(2);
+    fx.sessions.save(&mut s).unwrap();
+    fx.sessions.save(&mut s).unwrap();
+    let p = fx.sessions.dir_of(&s.id).join("photos").join("1.json");
+    std::fs::write(&p, b"{broken").unwrap();
+    let opened = fx.sessions.open(&s.id).unwrap();
+    assert!(opened.broken.is_empty(), "控えにあるので外さない");
+    assert_eq!(opened.session.photos.len(), 2, "控えから戻る");
+    assert!(
+        p.with_file_name("1.json.bad").exists(),
+        "読めない記録は .bad に退く"
+    );
+}
+
+/// (j)：上限に届いた後の段は追記だけで、書き直さない（第4章 11.3。決め22）。
+#[test]
+fn history_appends_after_reaching_the_limit() {
+    let dir = tempdir();
+    let log = dir.join("history.log");
+    let h = History::new(50);
+    let t = HistoryTarget::Session(Uuid::now_v7());
+    h.open(t.clone(), &log).unwrap();
+    let mut doc = json!({"n": 0});
+    for i in 1..=60 {
+        let next = json!({ "n": i });
+        h.record(&t, &doc, &next, &lbl("step"), None).unwrap();
+        doc = next;
+    }
+    let lines = std::fs::read_to_string(&log).unwrap().lines().count();
+    assert_eq!(lines, 60, "上限の後も追記する");
+    assert_eq!(h.position(&t), (50, 50));
+}
+
+/// (v)：層を別のまとまりへ移しても写真の上の位置が変わらず、先のまとまりの層も動かない（第4章 4.2。決め28）。
+#[test]
+fn move_layer_to_block_keeps_visual_position() {
+    let dir = tempdir();
+    let c = ctx(&dir);
+    let ins = insert_ctx();
+    let size = (1200u32, 800u32);
+    let mut t = Templates::bundled_templates(Lang::Ja).remove(2);
+    t.blocks[0].anchor = Anchor::TopLeft;
+    t.blocks[0].inset = (0.03, 0.03);
+    t.blocks[1].anchor = Anchor::TopLeft;
+    t.blocks[1].inset = (0.03, 0.2);
+    let (from, to) = (t.blocks[0].id.clone(), t.blocks[1].id.clone());
+    let moving = t.blocks[0].layers[0].id.clone();
+    let staying = t.blocks[1].layers[0].id.clone();
+    let pre = layout_template(&c, &t, &ins, size);
+    let want = layer_center(&pre, &from, &moving).unwrap();
+    let stay = layer_center(&pre, &to, &staying).unwrap();
+    let op = |keep_on| EditOp::MoveLayerToBlock {
+        layer: moving.clone(),
+        block: to.clone(),
+        keep_on,
+    };
+    // 位置を保たない移し（今までの形）では跳ぶ
+    let mut plain = t.clone();
+    apply_to_template(&mut plain, &op(None)).unwrap();
+    let jumped = layer_center(&layout_template(&c, &plain, &ins, size), &to, &moving).unwrap();
+    assert!((jumped.1 - want.1).abs() > 50.0, "{want:?} {jumped:?}");
+    apply_to_template_kept(&c, &mut t, &op(Some(size)), &ins).unwrap();
+    let post = layout_template(&c, &t, &ins, size);
+    let got = layer_center(&post, &to, &moving).unwrap();
+    let still = layer_center(&post, &to, &staying).unwrap();
+    assert!(
+        (got.0 - want.0).abs() < 1.0 && (got.1 - want.1).abs() < 1.0,
+        "移した層 {want:?} → {got:?}"
+    );
+    assert!(
+        (still.0 - stay.0).abs() < 1.0 && (still.1 - stay.1).abs() < 1.0,
+        "先の層 {stay:?} → {still:?}"
+    );
+}
+
+/// 決め29：自動配置は1枚ごとに進みを知らせ、取り消すと残りは元のまま。記録つきは1段で戻せる（第1章 10.5、
+/// 第4章 10.2）。
+#[test]
+fn auto_place_reports_progress_cancels_and_records_one_step() {
+    struct Flat;
+    impl crate::saliency::SaliencyModel for Flat {
+        fn saliency(&self, _: &Image) -> Result<ProbMap, core_common::error::Event> {
+            Ok(ProbMap {
+                width: MODEL_SIDE,
+                height: MODEL_SIDE,
+                values: vec![0.0; (MODEL_SIDE * MODEL_SIDE) as usize],
+            })
+        }
+    }
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(3);
+    let cancel = core_common::progress::Cancel::new();
+    let seen = std::sync::Mutex::new(Vec::new());
+    let r = Editor::auto_place(
+        &c,
+        &mut s,
+        &[0, 1, 2],
+        &Flat,
+        &SimplePlacer,
+        &|p| {
+            seen.lock().unwrap().push((p.done, p.total));
+            if p.done == 1 {
+                cancel.request();
+            }
+        },
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(
+        r,
+        crate::editor::AutoPlaced {
+            placed: vec![0],
+            cancelled: true
+        }
+    );
+    assert_eq!(*seen.lock().unwrap(), vec![(1, 3)]);
+    assert!(s.photos[1].overrides.blocks.is_empty(), "残りは元のまま");
+    let h = History::new(50);
+    let ht = HistoryTarget::Session(s.id);
+    let before = s.clone();
+    let r = Editor::auto_place_recorded(
+        &c,
+        &mut s,
+        &[0, 1, 2],
+        &Flat,
+        &SimplePlacer,
+        &h,
+        &ht,
+        &|_| {},
+        &core_common::progress::Cancel::new(),
+    )
+    .unwrap();
+    assert_eq!(r.placed, vec![0, 1, 2]);
+    assert_eq!(h.position(&ht), (1, 1), "全部で1段");
+    let mut doc = crate::model::session_doc(&s);
+    h.undo(&ht, &mut doc);
+    assert_eq!(doc, crate::model::session_doc(&before), "1段で置く前に戻る");
+}
+
+/// 決め30：格子の縮小の画像は OS のキャッシュに写真の SHA-256 の名前で作り、2回目は元の写真を読まない
+/// （第4章 12.4・11.8）。
+#[test]
+fn grid_thumbnail_is_cached_by_sha256() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(1);
+    let cache = fx.dir.join("cache-thumbs");
+    std::fs::create_dir_all(&cache).unwrap();
+    let (jpeg, _) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+    assert!(cache.join(format!("{}.jpg", s.photos[0].sha256)).is_file());
+    std::fs::remove_file(&s.photos[0].path).unwrap();
+    let (again, _) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    assert_eq!(
+        &again[..2],
+        &[0xFF, 0xD8],
+        "元の写真が無くてもキャッシュから"
+    );
+}
+
+/// (s)：同じ鍵でも1.9秒離れた段は畳まない。0.55秒なら畳む（第4章 10.2。決め22）。
+#[test]
+fn history_coalesces_only_within_one_second() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static MS: AtomicI64 = AtomicI64::new(10_050);
+    fn clock() -> i64 {
+        MS.load(Ordering::SeqCst)
+    }
+    let h = History::new(50).with_clock(clock);
+    let t = HistoryTarget::Template(Uuid::now_v7());
+    let mut doc = json!({"x": 0});
+    let step = |doc: &mut Value, v: i64| {
+        let b = doc.clone();
+        doc["x"] = json!(v);
+        h.record(&t, &b, doc, &lbl("drag"), Some("move:b")).unwrap();
+    };
+    step(&mut doc, 1);
+    MS.store(11_950, Ordering::SeqCst);
+    step(&mut doc, 2);
+    assert_eq!(h.position(&t), (2, 2), "1.9秒離れた段は別の段");
+    MS.store(12_500, Ordering::SeqCst);
+    step(&mut doc, 3);
+    assert_eq!(h.position(&t), (2, 2), "0.55秒なら前の段に畳む");
+}
+
+/// Y1：取り消してから開き直しても同じ位置から続けられ、畳んだ段は開き直しても1段（第4章 10.6、15.2）。
+#[test]
+fn history_position_and_coalesced_steps_survive_reopen() {
+    let dir = tempdir();
+    let log = dir.join("history.log");
+    let t = HistoryTarget::Session(Uuid::now_v7());
+    let h = History::new(50);
+    h.open(t.clone(), &log).unwrap();
+    let mut doc = json!({"n": 0});
+    for i in 1..=3 {
+        let next = json!({ "n": i });
+        h.record(&t, &doc, &next, &lbl("s"), Some("text:l1"))
+            .unwrap();
+        doc = next;
+    }
+    assert_eq!(h.position(&t), (1, 1), "続けた入力は1段");
+    let next = json!({"n": 9});
+    h.record(&t, &doc, &next, &lbl("other"), None).unwrap();
+    doc = next;
+    h.undo(&t, &mut doc);
+    assert_eq!(doc["n"], 3);
+    let h2 = History::new(50);
+    h2.open(t.clone(), &log).unwrap();
+    assert_eq!(h2.position(&t), (1, 2), "取り消した位置が残る");
+    h2.undo(&t, &mut doc);
+    assert_eq!(doc["n"], 0, "畳んだ段は1段で戻る");
+    h2.redo(&t, &mut doc);
+    h2.redo(&t, &mut doc);
+    assert_eq!(doc["n"], 9);
+}
+
+/// (l)：揃えで残した相手側の写しが控えの一覧に出る（決め23）。
+#[test]
+fn remote_copy_is_listed_among_versions() {
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    fx.sessions.save(&mut s).unwrap();
+    let mut remote = fx.sessions.open(&s.id).unwrap().session;
+    remote.name = "別の端末".into();
+    Merge::merge_remote(&fx.templates, &fx.sessions, vec![], vec![remote]).unwrap();
+    assert!(fx
+        .sessions
+        .versions(&s.id)
+        .iter()
+        .any(|v| v.path.to_string_lossy().contains("remote")));
+}
+
+/// (o)：画像の層の素材が包みにも手元にも無いテンプレートは取り込まない（決め24。INP-016）。
+#[test]
+fn import_rejects_template_with_missing_image_asset() {
+    let fx = Fx::new();
+    let mut t = fx.templates.create(Lang::Ja).unwrap();
+    t.blocks[0].layers.push(Layer {
+        id: "logo".into(),
+        name: "ロゴ".into(),
+        visible: true,
+        locked: false,
+        opacity: 1.0,
+        offset: (0.0, 0.05),
+        rotation: 0.0,
+        kind: LayerKind::Image {
+            image: image_layer(&"ab".repeat(32), 0.1),
+        },
+    });
+    let out = tempdir();
+    let pkg = out.join("missing.nrsdtpl");
+    core_store::archive::zip_write(
+        &pkg,
+        &[core_store::archive::Entry {
+            path: "template.json".into(),
+            bytes: serde_json::to_vec(&t).unwrap(),
+        }],
+        core_store::archive::ZipLimits {
+            max_entries: 50,
+            max_total_bytes: 1 << 20,
+        },
+    )
+    .unwrap();
+    match Fx::new().templates.import_tpl(&pkg) {
+        ImportTplResult::Rejected(e) => assert_eq!((e.category, e.number), (Category::INP, 16)),
+        r => panic!("{r:?}"),
+    }
+}
+
+/// (f)：敷き詰めの間隔 70%（第4章 7.4 は 10%〜60%）は断る（決め25。INP-023）。
+#[test]
+fn out_of_range_tiling_is_rejected() {
+    let mut t = Templates::bundled_templates(Lang::Ja).remove(0);
+    let block = t.blocks[0].id.clone();
+    let e = apply_to_template(
+        &mut t,
+        &EditOp::SetPlacement {
+            block,
+            placement: Placement::Tile,
+            tile: Some(Tiling {
+                spacing: (0.7, 0.7),
+                ..Tiling::default()
+            }),
+        },
+    )
+    .expect_err("範囲の外");
+    assert_eq!((e.category, e.number), (Category::INP, 23));
+}
+
+// ---- 2026-12-10 実装の途中で見つけた物（段2設計 Y4〜Y8）
+
+fn history_for(fx: &Fx, s: &Session) -> (History, HistoryTarget) {
+    let h = History::new(200);
+    let ht = HistoryTarget::Session(s.id);
+    h.open(ht.clone(), &fx.sessions.dir_of(&s.id).join("history.log"))
+        .unwrap();
+    (h, ht)
+}
+
+fn add_extra(c: &RenderCtx<'_>, s: &mut Session, photo: u32, h: &History, ht: &HistoryTarget) {
+    Editor::apply_edit(
+        c,
+        s,
+        &Target::Photo(photo),
+        &EditOp::AddLayer {
+            block: "credit".into(),
+            layer: text_layer("x", "追加"),
+        },
+        h,
+        ht,
+        None,
+    )
+    .unwrap();
+}
+
+/// Y4：その写真だけの層に値の変わらない操作をしても「見つからない」（INP-015）にしない。
+#[test]
+fn y4_noop_on_photo_only_layer_is_not_not_found() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(1);
+    let (h, ht) = history_for(&fx, &s);
+    add_extra(&c, &mut s, 0, &h, &ht);
+    let r = Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Photo(0),
+        &EditOp::SetLayerVisible {
+            layer: "x".into(),
+            visible: true,
+        },
+        &h,
+        &ht,
+        None,
+    );
+    assert!(r.is_ok(), "{r:?}");
+}
+
+/// Y5：写真への操作で、テンプレートにも写真だけの層にも無い識別子は INP-015。
+#[test]
+fn y5_photo_ops_on_unknown_ids_are_not_found() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(1);
+    let (h, ht) = history_for(&fx, &s);
+    for op in [
+        EditOp::SetBlockScale {
+            block: "nope".into(),
+            scale: 0.5,
+        },
+        EditOp::SetLayerColor {
+            layer: "nope".into(),
+            color: ColorSpec::Auto,
+        },
+    ] {
+        let e = Editor::apply_edit(&c, &mut s, &Target::Photo(0), &op, &h, &ht, None)
+            .expect_err("見つからない");
+        assert_eq!((e.category, e.number), (Category::INP, 15));
+    }
+    assert_eq!(s.photos[0].overrides, Overrides::default());
+}
+
+/// Y6：まとめての手直しが途中の写真で断られたら、前の写真も元のまま。
+#[test]
+fn y6_bulk_refused_midway_leaves_session_unchanged() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(2);
+    let (h, ht) = history_for(&fx, &s);
+    add_extra(&c, &mut s, 0, &h, &ht);
+    let before = s.photos[0].overrides.clone();
+    let r = Editor::apply_bulk(
+        &c,
+        &mut s,
+        &[0, 1],
+        &BulkOp::SetLayerVisible {
+            layer: "x".into(),
+            visible: false,
+        },
+        &h,
+        &ht,
+        None,
+        None,
+    );
+    assert!(r.is_err());
+    assert_eq!(s.photos[0].overrides, before);
+}
+
+/// Y7：手直しは「読めない」を変えない。まとめての手直しも 7.3・3.4 の確かめに当たれば「要手直し」（第4章 12.2）。
+#[test]
+fn y7_fix_status_keeps_unreadable_and_checks_bulk() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(2);
+    let (h, ht) = history_for(&fx, &s);
+    s.photos[1].status = PhotoStatus::Unreadable;
+    Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Photo(1),
+        &EditOp::SetBlockScale {
+            block: "credit".into(),
+            scale: 0.5,
+        },
+        &h,
+        &ht,
+        None,
+    )
+    .unwrap();
+    assert_eq!(s.photos[1].status, PhotoStatus::Unreadable);
+    // どのフォントにも無い字をテンプレートに入れてから、まとめて基準点を変える
+    Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Template,
+        &EditOp::SetText {
+            layer: "handle".into(),
+            content: "\u{13000}".into(),
+        },
+        &h,
+        &ht,
+        None,
+    )
+    .unwrap();
+    Editor::apply_bulk(
+        &c,
+        &mut s,
+        &[0, 1],
+        &BulkOp::SetAnchor {
+            block: "credit".into(),
+            anchor: Anchor::TopLeft,
+        },
+        &h,
+        &ht,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(s.photos[0].status, PhotoStatus::NeedsFix);
+    assert_eq!(s.photos[1].status, PhotoStatus::Unreadable);
+}
+
+/// Y8：段の説明は鍵と引数で、何を（要素の名前）・どの写真に（第4章 10.3。決め38）。
+#[test]
+fn y8_history_labels_say_what_and_which_photo() {
+    use crate::history::{StepLabel, StepScope};
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(2);
+    let (h, ht) = history_for(&fx, &s);
+    // 一覧は新しい順（第4章 10.5）
+    let last = |h: &History| h.list(&ht).first().unwrap().0.label.clone();
+    let named = |key: &str, scope: StepScope| StepLabel {
+        key: key.into(),
+        args: BTreeMap::from([("name".to_string(), "クレジット".to_string())]),
+        scope,
+    };
+    Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Photo(0),
+        &EditOp::SetBlockScale {
+            block: "credit".into(),
+            scale: 0.5,
+        },
+        &h,
+        &ht,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        last(&h),
+        named(
+            "core.work.step.scale",
+            StepScope::Photo {
+                name: "IMG_0000".into()
+            }
+        )
+    );
+    Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Template,
+        &EditOp::RenameBlock {
+            block: "credit".into(),
+            name: "名札".into(),
+        },
+        &h,
+        &ht,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        last(&h),
+        named("core.work.step.rename_block", StepScope::All),
+        "当てる前の名前"
+    );
+    Editor::apply_bulk(
+        &c,
+        &mut s,
+        &[0, 1],
+        &BulkOp::ClearOverrides,
+        &h,
+        &ht,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        last(&h),
+        StepLabel {
+            key: "core.work.step.clear_overrides".into(),
+            args: BTreeMap::new(),
+            scope: StepScope::Photos { count: 2 },
+        }
+    );
+}
+
+/// Y9：作るときに読めなかった写真が、同じ場所で読めるようになって開いた時は「自動」に戻し、置き直す写真として
+/// 知らせる（第4章 12.2「差し替えて読めれば「自動」に戻し、置き直す」）。
+#[test]
+fn y9_readable_again_is_reported_for_placing() {
+    let fx = Fx::new();
+    let paths = fx.photos(2);
+    std::fs::write(&paths[1], b"not a photo").unwrap();
+    let t = fx.templates.create(Lang::Ja).unwrap();
+    let s = fx
+        .sessions
+        .create(
+            "作業1",
+            &paths,
+            &t,
+            vec![ExportPreset::builtin()[0].clone()],
+            true,
+            insert_ctx(),
+        )
+        .unwrap();
+    assert_eq!(s.photos[1].status, PhotoStatus::Unreadable);
+    write_jpeg(paths[1].parent().unwrap(), "IMG_0001.jpg", 640, 480);
+    let o = fx.sessions.open(&s.id).unwrap();
+    assert_eq!(o.readable_again, vec![1]);
+    assert_eq!(o.session.photos[1].status, PhotoStatus::Auto);
+}
+
+/// Y10 (a)：写真を除いた後も、その写真に触れた前の段を取り消せ、それより前の段も戻せる（第4章 10.1、11.6）。
+#[test]
+fn y10_undo_after_removing_a_photo() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(2);
+    let (h, ht) = history_for(&fx, &s);
+    let scale = |b: f32| EditOp::SetBlockScale {
+        block: "credit".into(),
+        scale: b,
+    };
+    Editor::apply_edit(&c, &mut s, &Target::Template, &scale(0.8), &h, &ht, None).unwrap();
+    Editor::apply_edit(&c, &mut s, &Target::Photo(1), &scale(0.5), &h, &ht, None).unwrap();
+    fx.sessions.remove_photo(&mut s, 1).unwrap();
+    let mut doc = crate::model::session_doc(&s);
+    assert!(h.undo(&ht, &mut doc).is_some(), "除いた写真の段");
+    assert!(h.undo(&ht, &mut doc).is_some(), "その前の段");
+    let back = crate::model::session_from_doc(doc).unwrap();
+    assert_eq!(back.template.template.blocks[0].scale, 1.0);
+    assert_eq!(back.photos.len(), 1, "除いた写真は戻らない");
+}
+
+/// Y10 (b)：履歴の外で付いた「位置を見直す」は、前の段の取り消しで消えない（第4章 12.2）。
+#[test]
+fn y10_undo_keeps_status_set_outside_history() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(1);
+    let (h, ht) = history_for(&fx, &s);
+    Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Photo(0),
+        &EditOp::SetBlockScale {
+            block: "credit".into(),
+            scale: 0.5,
+        },
+        &h,
+        &ht,
+        None,
+    )
+    .unwrap();
+    // 現像し直して縦横が変わった写真を開いた（11.6 の2行目）
+    s.photos[0].status = PhotoStatus::Reposition;
+    let mut doc = crate::model::session_doc(&s);
+    assert!(h.undo(&ht, &mut doc).is_some());
+    let back = crate::model::session_from_doc(doc).unwrap();
+    assert_eq!(
+        back.photos[0].overrides,
+        Overrides::default(),
+        "手直しは戻る"
+    );
+    assert_eq!(back.photos[0].status, PhotoStatus::Reposition);
+}
+
+/// Y11：畳んだ段の取り消しは、後の入力だけが変えた所も戻す（第4章 10.2、10.3）。
+#[test]
+fn y11_coalesced_step_reverts_paths_of_later_inputs() {
+    let dir = tempdir();
+    let t = HistoryTarget::Session(Uuid::now_v7());
+    let h = History::new(50);
+    h.open(t.clone(), &dir.join("history.log")).unwrap();
+    let a = json!({"text": "a", "status": "auto"});
+    let b = json!({"text": "ab", "status": "auto"});
+    let c = json!({"text": "ab\u{13000}", "status": "needs_fix"});
+    h.record(&t, &a, &b, &lbl("s"), Some("text:l1")).unwrap();
+    h.record(&t, &b, &c, &lbl("s"), Some("text:l1")).unwrap();
+    assert_eq!(h.position(&t), (1, 1));
+    let mut doc = c.clone();
+    assert!(h.undo(&t, &mut doc).is_some());
+    assert_eq!(doc, a);
+    assert!(h.redo(&t, &mut doc).is_some());
+    assert_eq!(doc, c);
+}
+
+/// Y13：テンプレートの新しい版の取り込みは履歴の1段で、取り消すと前の版に戻る。読むだけの作業は断る（第4章 10.2、11.7）。
+#[test]
+fn y13_adopting_a_template_version_is_one_step() {
+    use crate::history::{StepLabel, StepScope};
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    let (h, ht) = history_for(&fx, &s);
+    let mut t = s.template.template.clone();
+    t.version += 1;
+    t.blocks[0].anchor = Anchor::TopLeft;
+    Editor::adopt_template_version(&mut s, &t, &h, &ht).unwrap();
+    assert_eq!(s.template.source_version, t.version);
+    assert_eq!(h.position(&ht), (1, 1));
+    assert_eq!(
+        h.list(&ht).first().unwrap().0.label,
+        StepLabel {
+            key: "core.work.step.adopt_version".into(),
+            args: BTreeMap::from([("name".to_string(), t.name.clone())]),
+            scope: StepScope::All,
+        }
+    );
+    let mut doc = crate::model::session_doc(&s);
+    h.undo(&ht, &mut doc).unwrap();
+    let back = crate::model::session_from_doc(doc).unwrap();
+    assert_eq!(back.template.source_version, t.version - 1);
+    s.read_only = true;
+    let e = Editor::adopt_template_version(&mut s, &t, &h, &ht).expect_err("読むだけ");
+    assert_eq!((e.category, e.number), (Category::STO, 16));
 }

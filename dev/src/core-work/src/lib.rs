@@ -38,23 +38,21 @@ pub(crate) fn sto(n: u16) -> Event {
     Event::new(Category::STO, n)
 }
 
-/// 数の上限（第4章 4.4）。
-pub mod limits {
-    pub const MAX_BLOCKS: usize = 4;
-    pub const MAX_LAYERS: usize = 20;
-    pub const MAX_TEXT_CHARS: usize = 500;
+/// 数の上限（第4章 4.4）。crate の中だけ（段1設計 決め33）。
+pub(crate) mod limits {
+    pub(crate) const MAX_BLOCKS: usize = 4;
+    pub(crate) const MAX_LAYERS: usize = 20;
+    pub(crate) const MAX_TEXT_CHARS: usize = 500;
     /// 画像の層（第4章 5）。
-    pub const IMAGE_MAX_BYTES: u64 = 20 * 1024 * 1024;
-    pub const IMAGE_MAX_SIDE: u32 = 8000;
+    pub(crate) const IMAGE_MAX_BYTES: u64 = 20 * 1024 * 1024;
+    pub(crate) const IMAGE_MAX_SIDE: u32 = 8000;
     /// 受け渡しのファイル（第4章 8.3）。
-    pub const TPL_MAX_ENTRIES: u32 = 50;
-    pub const TPL_MAX_BYTES: u64 = 100 * 1024 * 1024;
+    pub(crate) const TPL_MAX_ENTRIES: u32 = 50;
+    pub(crate) const TPL_MAX_BYTES: u64 = 100 * 1024 * 1024;
     /// 版の控え（第4章 11.4）。
-    pub const SESSION_VERSIONS: usize = 5;
+    pub(crate) const SESSION_VERSIONS: usize = 5;
     /// 既定の余白（第4章 7.1）。
-    pub const DEFAULT_INSET: f32 = 0.03;
-    /// 収まらない場合（第4章 7.3）。
-    pub const MAX_BLOCK_RATIO: f32 = 0.40;
+    pub(crate) const DEFAULT_INSET: f32 = 0.03;
 }
 
 /// プレビューの見本の識別番号（第4章 3.1）。

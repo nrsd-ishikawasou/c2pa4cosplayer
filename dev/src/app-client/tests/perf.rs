@@ -23,7 +23,9 @@ fn fx() -> Fx {
 /// 2,400万画素（6000×4000）の試験の写真を n 枚（D-1 の「中」）。
 fn photos_24mp(f: &Fx, n: usize) -> Vec<PathBuf> {
     let dir = f.root.join("photos");
-    (0..n).map(|i| photo_jpeg(&dir, &format!("p{i:04}.jpg"), 6000, 4000)).collect()
+    (0..n)
+        .map(|i| photo_jpeg(&dir, &format!("p{i:04}.jpg"), 6000, 4000))
+        .collect()
 }
 
 fn session_for(f: &Fx, photos: Vec<PathBuf>, purpose: ex::Purpose) -> ex::SessionView {
@@ -81,7 +83,10 @@ fn t_p_02_500_photos_sns_within_45min() {
     let f = fx();
     let t0 = Instant::now();
     let photos = photos_24mp(&f, 500);
-    eprintln!("perf: T-P-02 generate_500_secs={:.1}", t0.elapsed().as_secs_f64());
+    eprintln!(
+        "perf: T-P-02 generate_500_secs={:.1}",
+        t0.elapsed().as_secs_f64()
+    );
     let s = session_for(&f, photos, ex::Purpose::Sns);
     let t1 = Instant::now();
     ex::auto_place_all(&f.app, &s.id).unwrap();
@@ -89,8 +94,17 @@ fn t_p_02_500_photos_sns_within_45min() {
     // T-P-04：500枚の縮小と自動配置（第4章 12.4 の見込み。時間を記録）
     eprintln!("perf: T-P-04 auto_place_500_secs={place:.1}");
     let secs = export_and_wait(&f, &s);
-    eprintln!("perf: T-P-02 export_500_secs={secs:.1} cpus={}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0));
-    assert!(secs <= 45.0 * 60.0, "500枚 {:.0}分（CI の上限 45分、目安 30分）", secs / 60.0);
+    eprintln!(
+        "perf: T-P-02 export_500_secs={secs:.1} cpus={}",
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(0)
+    );
+    assert!(
+        secs <= 45.0 * 60.0,
+        "500枚 {:.0}分（CI の上限 45分、目安 30分）",
+        secs / 60.0
+    );
 }
 
 /// T-P-07：5,000枚の作業の自動の保存と読み込みが2秒以内（第4章 11.3）。
@@ -99,16 +113,21 @@ fn t_p_02_500_photos_sns_within_45min() {
 fn t_p_07_session_of_5000_photos_saves_and_loads_within_2s() {
     let f = fx();
     let dir = f.root.join("photos");
-    let photos: Vec<PathBuf> = (0..5000).map(|i| photo_jpeg(&dir, &format!("s{i:04}.jpg"), 64, 48)).collect();
+    let photos: Vec<PathBuf> = (0..5000)
+        .map(|i| photo_jpeg(&dir, &format!("s{i:04}.jpg"), 64, 48))
+        .collect();
     let s = session_for(&f, photos, ex::Purpose::Sns);
     let t0 = Instant::now();
-    let mut sess = f.app.sessions().open(&s.id).unwrap();
+    let mut sess = f.app.sessions().open(&s.id).unwrap().session;
     let load = t0.elapsed().as_secs_f64();
     let t1 = Instant::now();
     f.app.sessions().save(&mut sess).unwrap();
     let save = t1.elapsed().as_secs_f64();
     eprintln!("perf: T-P-07 load_secs={load:.2} save_secs={save:.2}");
-    assert!(load <= 2.0 && save <= 2.0, "読み込み {load:.2}s、保存 {save:.2}s（目安 2s）");
+    assert!(
+        load <= 2.0 && save <= 2.0,
+        "読み込み {load:.2}s、保存 {save:.2}s（目安 2s）"
+    );
 }
 
 /// T-P-05：作品1万件の一覧の最初の表示が2秒以内（第10章 3.4。実機のスクロールは L6）。
@@ -142,7 +161,9 @@ fn t_p_06_backup_of_5gb_within_15min() {
     // 5GB 分の原本（圧縮の効かない中身）を作品の原本の場所に置く
     let orig = f.root.join("photos");
     std::fs::create_dir_all(&orig).unwrap();
-    let chunk: Vec<u8> = (0..(8u32 << 20)).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+    let chunk: Vec<u8> = (0..(8u32 << 20))
+        .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+        .collect();
     for i in 0..640 {
         std::fs::write(orig.join(format!("o{i:03}.bin")), &chunk).unwrap();
     }
@@ -151,11 +172,27 @@ fn t_p_06_backup_of_5gb_within_15min() {
     export_and_wait(&f, &s);
     let dest = f.root.join("usb");
     std::fs::create_dir_all(&dest).unwrap();
-    let added = backup::add_destination(&f.app, DestKind::Removable { label: "USB".into() }, Some(&dest)).unwrap();
+    let added = backup::add_destination(
+        &f.app,
+        DestKind::Removable {
+            label: "USB".into(),
+        },
+        Some(&dest),
+    )
+    .unwrap();
     backup::set_backup_options(&f.app, true).unwrap();
     let t0 = Instant::now();
-    let file = backup::create_backup(&f.app, &added.dest.id, Some("correct horse battery staple 2026")).unwrap();
+    let file = backup::create_backup(
+        &f.app,
+        &added.dest.id,
+        Some("correct horse battery staple 2026"),
+    )
+    .unwrap();
     let secs = t0.elapsed().as_secs_f64();
     eprintln!("perf: T-P-06 backup_secs={secs:.1} size={}", file.size);
-    assert!(secs <= 15.0 * 60.0, "5GB の控え {:.0}分（目安 15分）", secs / 60.0);
+    assert!(
+        secs <= 15.0 * 60.0,
+        "5GB の控え {:.0}分（目安 15分）",
+        secs / 60.0
+    );
 }

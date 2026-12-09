@@ -619,18 +619,19 @@ Groups:
 |`anchor`|One of the 9 points|Anchor (7.1)|
 |`inset`|Two numbers (ratios)|Margin from the anchor|
 |`rotation`|Number (degrees)|—|
+|`scale`|Number (greater than 0)|Scale of the group (the resize operation of 9.1; 1 is actual size)|
 |`auto_place`|Boolean|Whether it is an auto-placement target|
 |`placement`|`single`, `tile`|Placement (7.4 “Tiling”)|
 |`tile`|Arrangement (`grid`, `diagonal`), angle, spacing (two numbers; ratios), opacity|Only when `placement` is `tile`|
 |`layers`|List of layers|From front to back|
 
-Layers (common): `id`, `name`, `kind` (`text`, `image`), `visible`, `locked`, `opacity`, `offset` (position within the group; ratio), `rotation`.
+Layers (common): `id`, `name`, `kind` (`text`, `image`), `visible`, `locked`, `opacity`, `offset` (position from the top-left of the group; ratio; may be negative or greater than 1; the layout finds the smallest rectangle enclosing the layers of the group), `rotation`.
 
 Text layers: `content` (text including placeholders), `style` (each formatting item of 3.2), `date_format`, `account` (the URL of the notice account used for `{account}`; 3.1; omitted if none).
 
 Image layers: `asset` (SHA-256), `width` (ratio), `recolor` (none, white, black, color, auto).
 
-Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`. Ratios are numbers from 0 to 1. Colors are `#RRGGBB` (opacity is a separate field) or `auto`. `date_format` is `iso` (2026-09-29), `ja` (2026年9月29日), or `en` (Sep 29, 2026). A font reference is `{name, sha256}` (`sha256` is omitted for bundled fonts). `kind` is `text` or `image`. `placement` is `single` or `tile`, and `tile.pattern` is `grid` or `diagonal`. The JSON Schema (Chapter 1, 8.3) is written with these enumerations.
+Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`. Ratios are numbers from 0 to 1 (except a layer's `offset`). Colors are `#RRGGBB` (opacity is a separate field) or `auto`. `date_format` is `iso` (2026-09-29), `ja` (2026年9月29日), or `en` (Sep 29, 2026). A font reference is `{name, sha256}` (`sha256` is omitted for bundled fonts). `kind` is `text` or `image`. `placement` is `single` or `tile`, and `tile.pattern` is `grid` or `diagonal`. The JSON Schema (Chapter 1, 8.3) is written with these enumerations.
 
 ### 15.2 Work session (`schema: nrsd.session/1`)
 

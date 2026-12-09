@@ -74,13 +74,17 @@
           "inset": {
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
             },
             "minItems": 2,
             "maxItems": 2
           },
           "rotation": {
-            "type": "number"
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
           },
           "auto_place": {
             "type": "boolean"
@@ -111,14 +115,16 @@
               "spacing": {
                 "type": "array",
                 "items": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 0.6
                 },
                 "minItems": 2,
                 "maxItems": 2
               },
               "opacity": {
                 "type": "number",
-                "minimum": 0,
+                "minimum": 0.1,
                 "maximum": 1
               }
             }
@@ -366,7 +372,9 @@
                   "pattern": "^[0-9a-f]{64}$"
                 },
                 "width": {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
                 },
                 "recolor": {}
               }
@@ -374,7 +382,8 @@
             "maxItems": 20
           },
           "scale": {
-            "type": "number"
+            "type": "number",
+            "exclusiveMinimum": 0
           }
         }
       },

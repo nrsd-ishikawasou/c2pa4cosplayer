@@ -604,7 +604,11 @@ fn transfer_document_and_template() {
     let tpl = a.env.templates().create(Lang::Ja).unwrap();
     let tpl_dir = a.root.join("tplout");
     std::fs::create_dir_all(&tpl_dir).unwrap();
-    let tpl_file = a.env.templates().export_tpl(&tpl.id, &tpl_dir).unwrap();
+    let tpl_file = a
+        .env
+        .templates()
+        .export_tpl(&tpl.id, &tpl_dir, false)
+        .unwrap();
     t.send_template(&peer_at_a.id, &tpl_file).unwrap();
     assert_eq!(t.outbox().len(), 2);
     // 届く

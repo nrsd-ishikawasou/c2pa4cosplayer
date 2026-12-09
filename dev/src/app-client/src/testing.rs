@@ -483,14 +483,22 @@ pub fn serve_site(extra: Vec<Route>) -> String {
                     let headers: Vec<(String, String)> = head
                         .lines()
                         .skip(1)
-                        .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
+                        .filter_map(|l| {
+                            l.split_once(':')
+                                .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+                        })
                         .collect();
                     let body_len = headers
                         .iter()
                         .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
                         .and_then(|(_, v)| v.parse().ok())
                         .unwrap_or(0);
-                    SEEN.lock().unwrap().push(SeenRequest { method, path: path.clone(), headers, body_len });
+                    SEEN.lock().unwrap().push(SeenRequest {
+                        method,
+                        path: path.clone(),
+                        headers,
+                        body_len,
+                    });
                 }
                 let r = routes
                     .iter()

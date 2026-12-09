@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { stepText, t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type BulkOp = T.core_work.editor.BulkOp;
   type Anchor = T.core_render.style.Anchor;
@@ -138,7 +138,7 @@ SPDX-License-Identifier: Apache-2.0
     <h2>{t('g09.history')}</h2>
     <ol class="history">
       {#each [...history].reverse() as [h, active] (h.seq)}
-        <li><button class:undone={!active} onclick={() => goto(h.seq)}>{t(h.label, { n: '' })}</button></li>
+        <li><button class:undone={!active} onclick={() => goto(h.seq)}>{stepText(h.label)}</button></li>
       {/each}
     </ol>
     <div class="row">

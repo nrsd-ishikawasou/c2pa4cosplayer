@@ -100,7 +100,7 @@ pub fn pending_timestamps(app: &App) -> u32 {
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn session_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
     let sessions = app.sessions();
-    let mut s = sessions.open(id)?;
+    let mut s = sessions.open(id)?.session;
     s.name = name.trim().to_string();
     sessions.save(&mut s)?;
     if let Some(open) = app.open_sessions.lock().unwrap().get_mut(id) {

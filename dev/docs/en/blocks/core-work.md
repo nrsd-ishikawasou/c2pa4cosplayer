@@ -2,7 +2,7 @@
 
 ## Sections taken
 - [Chapter 3, 8.3 The Original is not changed](../../../../docs/en/design/03_Basic Design_Signing.md#83-the-original-is-not-changed)
-- Chapter 4: [1 List of design decisions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#1-list-of-design-decisions), [2 Scope of the Visible Signature](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#2-scope-of-the-visible-signature), [3.1 Content and insertions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#31-content-and-placeholders), [4.1–4.4 Structure, layers, blocks, limits](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#41-structure), [5 Image layers](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#5-image-layers), [7.2 Auto-placement](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#72-auto-placement), [8.1–8.3 Managing, versioning, and handing over templates](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#81-management), [9.4 Preview](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#94-preview), [10.1–10.6 History](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#101-unit-of-history), [11.1–11.9 Work sessions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#111-unit-of-a-work-session), [12.1–12.4 Batch application](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#121-flow), [14.1 Export presets](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#141-export-presets), [14.2 Processing](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#142-processing), [14.4–14.6 Concurrency, locations, resuming](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#144-large-images-and-parallel-processing), [15.1 Templates](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#151-template-schema-nrsdtemplate2), [15.2 Work sessions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#152-work-session-schema-nrsdsession1), [16 Handling of failures](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#16-handling-failures), [17 List of measurements and confirmations](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#17-list-of-measurements-and-checks)
+- Chapter 4: [1 List of design decisions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#1-list-of-design-decisions), [2 Scope of the Visible Signature](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#2-scope-of-the-visible-signature), [3.1 Content and insertions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#31-content-and-placeholders), [4.1–4.4 Structure, layers, blocks, limits](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#41-structure), [5 Image layers](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#5-image-layers), [6.2 Fallback font order](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#62-fallback-font-order), [7.1 Position and size](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#71-position-and-size), [7.2 Auto-placement](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#72-auto-placement), [7.3 When it does not fit](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#73-when-it-does-not-fit), [7.4 Tiling](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#74-tiling), [8.1–8.3 Managing, versioning, and handing over templates](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#81-management), [8.4 Default templates](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#84-default-templates), [9.1 Selecting and moving](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#91-selecting-and-moving), [9.4 Preview](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#94-preview), [10.1–10.6 History](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#101-unit-of-history), [11.1–11.9 Work sessions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#111-unit-of-a-work-session), [12.1–12.4 Batch application](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#121-flow), [13.1 Two states of the image editing screen](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#131-two-states-of-the-image-editing-screen), [14.1 Export presets](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#141-export-presets), [14.2 Processing](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#142-processing), [14.4–14.6 Concurrency, locations, resuming](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#144-large-images-and-parallel-processing), [15.1 Templates](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#151-template-schema-nrsdtemplate2), [15.2 Work sessions](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#152-work-session-schema-nrsdsession1), [16 Handling of failures](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#16-handling-failures), [17 List of measurements and confirmations](../../../../docs/en/design/04_Basic Design_Image Editing and Batch Application.md#17-list-of-measurements-and-checks)
 - Roles and external components: [Chapter 11, 7.1](../../../../docs/en/design/11_Basic Design_Development Base.md#71-how-the-rust-components-are-divided)
 
 ## Dependencies
@@ -82,7 +82,7 @@ classDiagram
     +bundled_templates() [Template]
     +load(id) Template
     +save(template)  %% raises the version by one and removes the draft (Chapter 4, 8.2)
-    +export_tpl(id, out_dir) Path
+    +export_tpl(id, out_dir, include_fonts) Path  %% imported fonts are included only when syncing the user's own devices (Chapter 4, 6.4)
     +import_tpl(path) ImportTplResult
     +draft_autosave(template)
     +draft(id) Option~Template~
@@ -107,6 +107,7 @@ classDiagram
     +InsertContext inserts
     +u32 save_seq  %% save sequence (the name of the kept version)
     +u32 photo_count
+    +bool read_only  %% not recorded; opened read-only because the lock could not be taken (Chapter 4, 11.7)
   }
   class Photo {
     +u32 index
@@ -142,19 +143,20 @@ classDiagram
   class Sessions {
     +create(name, photos: [Path], template, presets: [ExportPreset], id_in_filename, ctx: InsertContext) Session  %% probes the photos; unreadable ones become Unreadable
     +probe_photo(index, path) Photo
-    +open(id) Session
-    +save(session)  %% keeps the previous version in versions/ and deletes old ones beyond five (Chapter 4, 11.4)
-    +autosave(session)  %% 2 seconds after operations stop, when leaving the screen, when closing
-    +versions(id) [Version]
-    +recover() [Session]
-    +status(id) Stage
-    +adopt_template_version(session)
-    +relink_photo(session, photo, path_or_folder)
-    +remove_photo(session, photo)
-    +set_insert_context(session, ctx)
-    +pin_reference(session, bundle: RefBundle)
+    +open(id) Opened  %% the session and the photo checks (missing, changed, unreadable, readable again; Chapter 4, 11.4, 11.6, and 12.2); a broken record is restored from a backup version (STO-014)
+    +load(id) Session  %% read without checks (a session received by sync)
     +snapshot(id) SessionSnapshot  %% the index for the list; regenerated if absent
+    +save(session)  %% keeps the previous version in versions/ and deletes old ones beyond five (Chapter 4, 11.4)
+    +autosave(session, changed_photos: [u32])  %% 2 seconds after operations stop, when leaving the screen, when closing; the header and the changed photos only
+    +versions(id) [Version]
+    +recover() [Session]  %% most recent first
+    +status(id) Option~Stage~
     +lock(id) SessionLock  %% STO-009 when not available (opened read-only)
+    +relink_photo(session, index, path)  %% only with the same SHA-256 (STO-015)
+    +relink_folder(session, folder) [u32]  %% looks for the same SHA-256 in the folder (Chapter 4, 11.6)
+    +remove_photo(session, index)  %% numbers are not closed up
+    +writable(session)  %% STO-016 if the session was opened read-only
+    +pin_reference(session, bundle: RefBundle)  %% copies texts/ to reference/texts/
     +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% needs fixing, unreadable, reposition, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 14.5 and 16)
     +referenced_assets() [Hash]
   }
@@ -166,18 +168,28 @@ classDiagram
   class History {
     +new(limit) History  %% setting edit.undo_steps (50 to 1,000)
     +open(target: HistoryTarget, log: Path)  %% reads history.log; rewritten when over twice the limit
-    +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% the diff becomes one step; steps after an undo are discarded
-    +undo(target, doc: Json) Option~HistoryStep~
+    +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% the diff becomes one step; steps after an undo are discarded; the session document includes the photo records (Chapter 4, 10.1)
+    +undo(target, doc: Json) Option~HistoryStep~  %% values changed or removed outside the history keep their current value
     +redo(target, doc: Json) Option~HistoryStep~
     +list(target) [(HistoryStep, bool)]  %% newest first, with a description and whether it is in effect
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
     %% coalesce: Chapter 4, 10.2. Consecutive steps with the same coalesce_key (move:<block>, text:<layer>, ...) within 1 second fold into the previous step; a batch is one step
   }
+  class StepLabel {
+    +String key  %% what: the message key of the operation
+    +Map args  %% name: the name of the block or layer before the operation
+    +StepScope scope  %% which photos: template, all, photo (file name), photos (count); Chapter 4, 10.3; the screen makes the sentence in the current language
+  }
   class Editor {
     +apply_edit(ctx: RenderCtx, session, target: Target, op: EditOp, history, htarget, background: Option~Pixels8~)  %% afterwards updates PhotoStatus from the Layouter's issues (Chapter 4, 12.2); one history step
+    +apply_edits(ctx, session, target, ops: [EditOp], history, htarget, background)  %% a list of operations as one history step (alignment in Chapter 4, 9.1); unchanged if refused
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
-    +auto_place(ctx, session, photos, saliency: SaliencyModel, placer: Placer)
+    +adopt_template_version(session, template, history, htarget)  %% fixes are kept and the status becomes Auto; one history step (Chapter 4, 10.2)
+    +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% recomputes the status with the background of each photo (Chapter 4, 12.2 and 3.2)
+    +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8)
+    +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% progress and cancellation per photo (Chapter 1, 10.5)
+    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% one history step for the whole (Chapter 4, 10.2)
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {
@@ -244,6 +256,7 @@ classDiagram
   Block --> Layer
   Session --> ExportPreset
   History ..> HistoryTarget
+  History ..> StepLabel
   Editor ..> Limits
   Layer --> TextLayer
   Layer --> ImageLayer
@@ -263,11 +276,11 @@ classDiagram
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
 |B-140|`Templates` (`assets_gc_candidates` is used by backup)|app-client, backup|Chapter 4, 8 and 15.1; Chapter 1, 8.4|
-|B-141|`Sessions` (create, open, save, recover, relink, insertions)|app-client, sign|Chapter 4, 11, 12.1, and 15.2|
+|B-141|`Sessions` (create, open, save, recover, relink, remove, read-only check)|app-client, sign|Chapter 4, 11, 12.1, and 15.2|
 |B-142|`History`|app-client|Chapter 4, 10|
-|B-143|`Editor::auto_place`|app-client|Chapter 4, 7.2 and 12.3|
-|B-144|`Editor::preview` (also returns the frames of the other blocks; ui computes the snap guides)|app-client|Chapter 4, 9.4|
-|B-145|`Editor::apply_edit`, `apply_bulk`|app-client|Chapter 4, 4.2, 4.3, 3.2, and 10.2|
+|B-143|`Editor::auto_place`, `auto_place_recorded`|app-client|Chapter 4, 7.2 and 12.3|
+|B-144|`Editor::preview` (also returns the frames of the other blocks; ui computes the snap guides), `grid_thumbnail`|app-client|Chapter 4, 9.4 and 12.1|
+|B-145|`Editor::apply_edit`, `apply_edits`, `apply_bulk`, `adopt_template_version`, `recheck`, and for the template-editing state `apply_to_template_kept` and `step_label`|app-client|Chapter 4, 4.2, 4.3, 3.2, 9.1, 10.2, and 10.3|
 |B-146|`Exporting::export_plan` (assigns and holds an identification number per `ExportItem`; Chapter 3, 9), `presets`|sign, app-client|Chapter 4, 14.1 and 14.6; Chapter 3, 9|
 |B-147|`Exporting::mark_exported`, `exported`|sign|Chapter 3, 9; Chapter 4, 14.6|
 |B-148|`Sessions::precheck`|app-client|Chapter 4, 12.2, 14.5, and 16|
@@ -292,9 +305,9 @@ classDiagram
 |`templates/<number>/draft.json`|JSON|The draft before confirmation (the same form)|Chapter 4, 8.2|
 |`sessions/<number>/work.json` (the header of `nrsd.session/1`)|JSON|The fields of Chapter 4, 15.2 except `photos` and `history`|Chapter 4, 11.3 and 15.2|
 |`sessions/<number>/photos/<number>.json` (`nrsd.session_photo/1`)|JSON|The fields of `Photo`|Chapter 4, 11.3|
-|`sessions/<number>/history.log`|JSON Lines (one step per line; RFC 6902)|`seq`, `at`, `label`, `forward`, `back`, `coalesce_key`|Chapter 4, 10.3 and 11.3|
+|`sessions/<number>/history.log`|JSON Lines (one step per line; RFC 6902)|`seq`, `at`, `at_ms`, `label` (`StepLabel`), `forward`, `back`, `coalesce_key`; a position line `{position}` after undo and redo|Chapter 4, 10.3 and 11.3|
 |`sessions/<number>/snapshot.json` (`nrsd.session_snapshot/1`)|JSON|Index for the list (can be regenerated)|Chapter 4, 11.3|
-|`sessions/<number>/versions/<save sequence>.json`, `lock`|Copies (work.json), the OS lock|Chapter 4, 11.4 and 11.7|Chapter 4, 11.8|
+|`sessions/<number>/versions/<save sequence>[-remote]/`, `lock`|Copies (work.json and the photo records; `-remote` is the other side's version kept on sync), the OS lock|Chapter 4, 11.4 and 11.7|Chapter 4, 11.8|
 |`sessions/<number>/reference/texts/`|Copies|The pinned text files (Chapter 5, 4)|Chapter 4, 11.8|
 |`templates/<number>/versions/<version>.json`|Copies|The older side kept on reconciliation|Chapter 4, 8.2|
 |`assets/<SHA-256 hex>` (no extension)|Image and font files|Assets brought in|Chapter 4, 5 and 6.4|

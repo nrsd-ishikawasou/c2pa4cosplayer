@@ -202,7 +202,8 @@ pub async fn prepare_blob(
         let id = Uuid::parse_str(id).map_err(|_| syn(1))?;
         let out = work_file(env, "tpl");
         let _ = std::fs::create_dir_all(&out);
-        let p = env.templates().export_tpl(&id, &out)?;
+        // 自分の別の端末へは持ち込みのフォントも移す（第4章 6.4）
+        let p = env.templates().export_tpl(&id, &out, true)?;
         return add_file(&shared.store, &p, name).await;
     }
     if let Some(id) = name.strip_prefix("session:") {
@@ -293,7 +294,8 @@ pub async fn place_blob(shared: &Shared, from: &Verified, b: &BlobRef) -> Result
                 std::fs::write(&p, &e.bytes).map_err(|_| sto(6))?;
             }
             let remote = core_work::sessions::Sessions::new(&root, env.schema.clone());
-            let s = remote.open(&id)?;
+            // 受けた作業は確かめずに読む（写真の場所は相手の端末の道。揃えた後に開く時に確かめる）
+            let s = remote.load(&id)?;
             Merge::merge_remote(&env.templates(), &env.sessions(), vec![], vec![s])?;
             Ok(())
         } else if let Some(v) = name.strip_prefix("bundle:") {

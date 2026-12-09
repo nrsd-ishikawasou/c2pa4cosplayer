@@ -2,7 +2,7 @@
 
 ## 承担的节
 - [第3章 8.3 不改变原图](../../../../docs/cn/design/03_基本设计书_签名处理.md#83-不改变原图)
-- 第4章：[1 设计上的决定的一览](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#1-设计决定的一览)、[2 可见签名的范围](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#2-可见签名的范围)、[3.1 内容与插入](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#31-内容与插入字段)、[4.1〜4.4 结构・图层・组・上限](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#41-结构)、[5 图片的图层](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#5-图像图层)、[7.2 自动布局](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#72-自动布局)、[8.1〜8.3 模板的管理・版本・交接](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#81-管理)、[9.4 预览](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#94-预览)、[10.1〜10.6 履历](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#101-历史的单位)、[11.1〜11.9 作业](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#111-作业的单位)、[12.1〜12.4 批量套用](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#121-流程)、[14.1 导出的预设](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#141-导出的预设)、[14.2 处理](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#142-处理)、[14.4〜14.6 并行・存放处・继续](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#144-大的图像与并行的处理)、[15.1 模板](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#151-模板schema-nrsdtemplate2)、[15.2 作业](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#152-作业schema-nrsdsession1)、[16 失败的处理](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#16-失败的处理)、[17 实测与确认的一览](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#17-实测与确认的一览)
+- 第4章：[1 设计上的决定的一览](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#1-设计决定的一览)、[2 可见签名的范围](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#2-可见签名的范围)、[3.1 内容与插入](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#31-内容与插入字段)、[4.1〜4.4 结构・图层・组・上限](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#41-结构)、[5 图片的图层](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#5-图像图层)、[6.2 备用字体的序列](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#62-备用字体的序列)、[7.1 位置与大小](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#71-位置与大小)、[7.2 自动布局](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#72-自动布局)、[7.3 放不下时](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#73-放不下时)、[7.4 平铺](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#74-平铺)、[8.1〜8.3 模板的管理・版本・交接](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#81-管理)、[8.4 默认的模板](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#84-默认的模板)、[9.1 选择、移动](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#91-选择移动)、[9.4 预览](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#94-预览)、[10.1〜10.6 履历](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#101-历史的单位)、[11.1〜11.9 作业](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#111-作业的单位)、[12.1〜12.4 批量套用](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#121-流程)、[13.1 图片编辑界面的两种状态](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#131-图片编辑界面的两种状态)、[14.1 导出的预设](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#141-导出的预设)、[14.2 处理](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#142-处理)、[14.4〜14.6 并行・存放处・继续](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#144-大的图像与并行的处理)、[15.1 模板](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#151-模板schema-nrsdtemplate2)、[15.2 作业](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#152-作业schema-nrsdsession1)、[16 失败的处理](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#16-失败的处理)、[17 实测与确认的一览](../../../../docs/cn/design/04_基本设计书_图片编辑与批量套用.md#17-实测与确认的一览)
 - 职责与外部的组件：[第11章 7.1](../../../../docs/cn/design/11_基本设计书_开发基础.md#71-rust组件的划分)
 
 ## 依赖
@@ -82,7 +82,7 @@ classDiagram
     +bundled_templates() [Template]
     +load(id) Template
     +save(template)  %% 版本加1并删除草稿（第4章 8.2）
-    +export_tpl(id, out_dir) Path
+    +export_tpl(id, out_dir, include_fonts) Path  %% 仅在同步自己的设备时放入自带的字体（第4章 6.4）
     +import_tpl(path) ImportTplResult
     +draft_autosave(template)
     +draft(id) Option~Template~
@@ -107,6 +107,7 @@ classDiagram
     +InsertContext inserts
     +u32 save_seq  %% 保存的连号（版本副本的名称）
     +u32 photo_count
+    +bool read_only  %% 不记录。因无法取得锁而以只读方式打开（第4章 11.7）
   }
   class Photo {
     +u32 index
@@ -142,19 +143,20 @@ classDiagram
   class Sessions {
     +create(name, photos: [Path], template, presets: [ExportPreset], id_in_filename, ctx: InsertContext) Session  %% 探测照片，读不出的为Unreadable
     +probe_photo(index, path) Photo
-    +open(id) Session
-    +save(session)  %% 把前一版本留在versions/，删除超过5个的旧版本（第4章 11.4）
-    +autosave(session)  %% 操作停止2秒后、切换界面时、关闭时
-    +versions(id) [Version]
-    +recover() [Session]
-    +status(id) Stage
-    +adopt_template_version(session)
-    +relink_photo(session, photo, path_or_folder)
-    +remove_photo(session, photo)
-    +set_insert_context(session, ctx)
-    +pin_reference(session, bundle: RefBundle)
+    +open(id) Opened  %% 作业与照片的确认（不存在・已改变・无法读取・变得可读。第4章 11.4、11.6、12.2）。损坏的记录从备份的版本恢复（STO-014）
+    +load(id) Session  %% 不确认即读取（同步收到的作业）
     +snapshot(id) SessionSnapshot  %% 一览的索引。没有则重新生成
+    +save(session)  %% 把前一版本留在versions/，删除超过5个的旧版本（第4章 11.4）
+    +autosave(session, changed_photos: [u32])  %% 操作停止2秒后、切换界面时、关闭时。仅头部与改变了的照片
+    +versions(id) [Version]
+    +recover() [Session]  %% 最近的顺序
+    +status(id) Option~Stage~
     +lock(id) SessionLock  %% 取不到则STO-009（只读打开）
+    +relink_photo(session, index, path)  %% 仅当SHA-256相同（STO-015）
+    +relink_folder(session, folder) [u32]  %% 在文件夹中查找相同的SHA-256（第4章 11.6）
+    +remove_photo(session, index)  %% 编号不前移
+    +writable(session)  %% 以只读方式打开的作业则为STO-016
+    +pin_reference(session, bundle: RefBundle)  %% 把texts/复制到reference/texts/
     +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 需修改・读不出・重新确认位置・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 14.5、16）
     +referenced_assets() [Hash]
   }
@@ -166,18 +168,28 @@ classDiagram
   class History {
     +new(limit) History  %% 设置edit.undo_steps（50〜1,000）
     +open(target: HistoryTarget, log: Path)  %% 读history.log。超过上限2倍则重写
-    +record(target, before: Json, after: Json, label, coalesce_key: Option~String~)  %% 差分作为1步。撤销之后的步被丢弃
-    +undo(target, doc: Json) Option~HistoryStep~
+    +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% 差分作为1步。撤销之后的步被丢弃。作业的文档包含照片的记录（第4章 10.1）
+    +undo(target, doc: Json) Option~HistoryStep~  %% 在历史之外改变・消失之处保留当前的值
     +redo(target, doc: Json) Option~HistoryStep~
     +list(target) [(HistoryStep, bool)]  %% 从新到旧，说明的文字，是否生效
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
     %% coalesce：第4章 10.2。同一coalesce_key（move:<区块>、text:<图层>等）在1秒内连续则并入前一步。批量为1步
   }
+  class StepLabel {
+    +String key  %% 做了什么：操作的文案的键
+    +Map args  %% name：操作前的组・图层的名称
+    +StepScope scope  %% 对哪些照片：template、all、photo（文件名）、photos（张数）。第4章 10.3。界面以当前的语言组成句子
+  }
   class Editor {
     +apply_edit(ctx: RenderCtx, session, target: Target, op: EditOp, history, htarget, background: Option~Pixels8~)  %% 之后以Layouter的issues更新PhotoStatus（第4章 12.2）。历史记1步
+    +apply_edits(ctx, session, target, ops: [EditOp], history, htarget, background)  %% 把操作的列作为历史的1步（第4章 9.1 的对齐）。被拒绝则保持原样
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
-    +auto_place(ctx, session, photos, saliency: SaliencyModel, placer: Placer)
+    +adopt_template_version(session, template, history, htarget)  %% 保留调整，状态变为Auto。历史的1步（第4章 10.2）
+    +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 以每张照片的背景重新求状态（第4章 12.2、3.2）
+    +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 在网格的缩略图上叠加可视签名（第4章 12.1、12.4、11.8）
+    +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% 每张的进度与取消（第1章 10.5）
+    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% 整体为历史的1步（第4章 10.2）
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {
@@ -244,6 +256,7 @@ classDiagram
   Block --> Layer
   Session --> ExportPreset
   History ..> HistoryTarget
+  History ..> StepLabel
   Editor ..> Limits
   Layer --> TextLayer
   Layer --> ImageLayer
@@ -263,11 +276,11 @@ classDiagram
 |编号|操作（上图）|使用方|由来|
 |---|---|---|---|
 |B-140|`Templates`（`assets_gc_candidates`由backup使用）|app-client・backup|第4章 8、15.1、第1章 8.4|
-|B-141|`Sessions`（创建・打开・保存・恢复・替换・插入）|app-client・sign|第4章 11、12.1、15.2|
+|B-141|`Sessions`（创建・打开・保存・恢复・替换・移除・只读的确认）|app-client・sign|第4章 11、12.1、15.2|
 |B-142|`History`|app-client|第4章 10|
-|B-143|`Editor::auto_place`|app-client|第4章 7.2、12.3|
-|B-144|`Editor::preview`（也返回其他组的框，吸附的线由ui计算）|app-client|第4章 9.4|
-|B-145|`Editor::apply_edit`、`apply_bulk`|app-client|第4章 4.2、4.3、3.2、10.2|
+|B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
+|B-144|`Editor::preview`（也返回其他组的框，吸附的线由ui计算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
+|B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、编辑模板状态的`apply_to_template_kept`・`step_label`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
 |B-146|`Exporting::export_plan`（为各`ExportItem`编识别编号并持有。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
 |B-148|`Sessions::precheck`|app-client|第4章 12.2、14.5、16|
@@ -292,9 +305,9 @@ classDiagram
 |`templates/<编号>/draft.json`|JSON|确定前的草稿（同一形式）|第4章 8.2|
 |`sessions/<编号>/work.json`（`nrsd.session/1`的头部）|JSON|第4章 15.2中除`photos`・`history`以外的栏|第4章 11.3、15.2|
 |`sessions/<编号>/photos/<编号>.json`（`nrsd.session_photo/1`）|JSON|`Photo`的栏|第4章 11.3|
-|`sessions/<编号>/history.log`|JSON Lines（1步1行。RFC 6902）|`seq`、`at`、`label`、`forward`、`back`、`coalesce_key`|第4章 10.3、11.3|
+|`sessions/<编号>/history.log`|JSON Lines（1步1行。RFC 6902）|`seq`、`at`、`at_ms`、`label`（`StepLabel`）、`forward`、`back`、`coalesce_key`。撤销・重做之后的位置的行`{position}`|第4章 10.3、11.3|
 |`sessions/<编号>/snapshot.json`（`nrsd.session_snapshot/1`）|JSON|一览的索引（可重新生成）|第4章 11.3|
-|`sessions/<编号>/versions/<保存的连号>.json`、`lock`|副本（work.json）、OS的锁|第4章 11.4、11.7|第4章 11.8|
+|`sessions/<编号>/versions/<保存的连号>[-remote]/`、`lock`|副本（work.json与照片的记录。`-remote`为同步时保留的对方的版本）、OS的锁|第4章 11.4、11.7|第4章 11.8|
 |`sessions/<编号>/reference/texts/`|副本|固定的文字文件（第5章 4）|第4章 11.8|
 |`templates/<编号>/versions/<版本>.json`|副本|对齐时保留较旧的一方|第4章 8.2|
 |`assets/<SHA-256的16进制>`（无扩展名）|图片・字体的文件|自带的素材|第4章 5、6.4|

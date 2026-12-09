@@ -41,14 +41,32 @@ pub struct Templates {
     schema: Arc<Schema>,
 }
 
+/// 取り込みの確かめの一時の置き場（`templates/.import-<UUID>`。テンプレートの一覧は名前を UUID として読むので
+/// 入らない）。抜ける時に必ず消す（段1設計 決め24）。
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(parent: &Path) -> Result<TempDir, Event> {
+        let p = parent.join(format!(".import-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&p).map_err(|_| sto(6))?;
+        Ok(TempDir(p))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// 同梱のフォントの名前（core-render の `BUNDLED` と同じ家族名）。
-pub const FONT_CAVEAT: &str = "Caveat";
-pub const FONT_KLEE: &str = "Klee One";
-pub const FONT_WENKAI: &str = "LXGW WenKai Lite";
-pub const FONT_EMOJI: &str = "Noto Color Emoji";
+pub(crate) const FONT_CAVEAT: &str = "Caveat";
+pub(crate) const FONT_KLEE: &str = "Klee One";
+pub(crate) const FONT_WENKAI: &str = "LXGW WenKai Lite";
+pub(crate) const FONT_EMOJI: &str = "Noto Color Emoji";
 
 /// 既定の並び（第4章 6.2）。
-pub fn default_fonts(lang: Lang) -> Vec<FontRefSpec> {
+pub(crate) fn default_fonts(lang: Lang) -> Vec<FontRefSpec> {
     let names: &[&str] = match lang {
         Lang::ZhHans => &[FONT_WENKAI, FONT_KLEE, FONT_CAVEAT, FONT_EMOJI],
         _ => &[FONT_CAVEAT, FONT_KLEE, FONT_WENKAI, FONT_EMOJI],
@@ -71,15 +89,17 @@ fn text_layer(id: &str, name: &str, content: &str, lang: Lang) -> Layer {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Text { text: TextLayer {
-            content: content.to_string(),
-            style: TextStyle {
-                fonts: default_fonts(lang),
-                ..TextStyle::default()
+        kind: LayerKind::Text {
+            text: TextLayer {
+                content: content.to_string(),
+                style: TextStyle {
+                    fonts: default_fonts(lang),
+                    ..TextStyle::default()
+                },
+                date_format: Default::default(),
+                account_url: None,
             },
-            date_format: Default::default(),
-            account_url: None,
-        } },
+        },
     }
 }
 
@@ -139,30 +159,33 @@ impl Templates {
         self.data_dir.join("assets")
     }
 
+    /// B-024 の読み口（段1設計 決め19）。無い・読めない（読み口が `.bad` に退ける）は STO-014。
     fn read_json<T: serde::de::DeserializeOwned>(
         &self,
         path: &Path,
         schema: &str,
     ) -> Result<T, Event> {
-        let text = std::fs::read_to_string(path).map_err(|_| sto(14))?;
-        let v: Value = serde_json::from_str(&text).map_err(|_| sto(14))?;
-        self.schema.validate(schema, &v).map_err(|_| sto(14))?;
-        serde_json::from_value(v).map_err(|_| sto(14))
+        let name = schema.split('/').next().unwrap_or(schema);
+        let r = self
+            .schema
+            .read_record(path, name)
+            .map_err(|_| sto(14))?
+            .ok_or_else(|| sto(14))?;
+        serde_json::from_value(r.value).map_err(|_| sto(14))
     }
 
-    fn write_json<T: serde::Serialize>(
+    /// B-024 の書き口（形の確かめ、読み取り専用、新しい版、書き切り。段1設計 決め19）。
+    pub(crate) fn write_json<T: serde::Serialize>(
         &self,
         path: &Path,
         schema: &str,
         value: &T,
     ) -> Result<(), Event> {
         let v = serde_json::to_value(value).map_err(|_| sto(2))?;
-        self.schema.validate(schema, &v)?;
-        let bytes = serde_json::to_vec_pretty(&v).expect("json");
         if let Some(p) = path.parent() {
             std::fs::create_dir_all(p).map_err(|_| sto(6))?;
         }
-        core_store::atomic::atomic_write(path, &bytes).map_err(|_| sto(6))
+        self.schema.write_record(path, schema, &v)
     }
 
     pub fn load(&self, id: &Uuid) -> Result<Template, Event> {
@@ -389,12 +412,12 @@ impl Templates {
         let dest = self.assets_dir().join(&hex);
         if !dest.exists() {
             std::fs::create_dir_all(self.assets_dir()).map_err(|_| sto(6))?;
-            core_store::atomic::atomic_write(&dest, &bytes).map_err(|_| sto(6))?;
+            core_common::atomic::replace_file(&dest, &bytes).map_err(|_| sto(6))?;
         }
         Ok(hex)
     }
 
-    pub fn asset_path(&self, sha256_hex: &str) -> PathBuf {
+    pub(crate) fn asset_path(&self, sha256_hex: &str) -> PathBuf {
         self.assets_dir().join(sha256_hex)
     }
 
@@ -420,14 +443,28 @@ impl Templates {
             .collect()
     }
 
-    /// `.nrsdtpl`（第4章 8.3）。画像の層の素材だけを入れる。
-    pub fn export_tpl(&self, id: &Uuid, out_dir: &Path) -> Result<PathBuf, Event> {
+    /// `.nrsdtpl`（第4章 8.3）。画像の層の素材と、`include_fonts` の時だけ持ち込みのフォントを入れる（既定は
+    /// 入れない。再配布の許諾の旨を示すのは画面。段1設計 決め24）。
+    pub fn export_tpl(
+        &self,
+        id: &Uuid,
+        out_dir: &Path,
+        include_fonts: bool,
+    ) -> Result<PathBuf, Event> {
         let t = self.load(id)?;
         let mut entries = vec![Entry {
             path: "template.json".into(),
             bytes: serde_json::to_vec_pretty(&t).expect("json"),
         }];
+        let is_font = |sha: &str| {
+            t.assets
+                .iter()
+                .any(|a| a.sha256 == sha && matches!(a.kind, AssetKind::Font))
+        };
         for sha in t.referenced_assets() {
+            if !include_fonts && is_font(&sha) {
+                continue;
+            }
             if let Ok(b) = std::fs::read(self.asset_path(&sha)) {
                 entries.push(Entry {
                     path: format!("assets/{sha}"),
@@ -490,25 +527,57 @@ impl Templates {
         {
             return Err(inp(15));
         }
-        // 素材の確かめ（第4章 5）：一時の場所に置いて見出しを読む。
-        let tmp = std::env::temp_dir().join(format!("c2pa4cosplayer-tpl-{}", Uuid::now_v7()));
-        std::fs::create_dir_all(&tmp).map_err(|_| sto(6))?;
-        for (sha, bytes) in &assets {
-            let p = tmp.join(sha);
-            std::fs::write(&p, bytes).map_err(|_| sto(6))?;
-            validate_image(
-                &p,
-                &[Format::Png, Format::Jpeg],
-                limits::IMAGE_MAX_BYTES,
-                limits::IMAGE_MAX_SIDE,
-            )?;
+        // 画像の層の素材は包みか手元に要る（第4章 8.3。段1設計 決め24）。
+        let in_package = |sha: &str| assets.iter().any(|(s, _)| s == sha);
+        for b in &t.blocks {
+            for l in &b.layers {
+                if let LayerKind::Image { image } = &l.kind {
+                    if !in_package(&image.asset) && !self.asset_path(&image.asset).is_file() {
+                        return Err(inp(16));
+                    }
+                }
+            }
         }
-        let _ = std::fs::remove_dir_all(&tmp);
+        // 素材の確かめ：種類はテンプレートの `assets`（15.1）。画像は第4章 5、フォントは 6.4（INP-012）。
+        // 一時の置き場は抜ける時に必ず消す（決め24）。
+        let tmp = TempDir::new(&self.data_dir.join("templates"))?;
+        let image_refs: Vec<String> = t
+            .blocks
+            .iter()
+            .flat_map(|b| b.layers.iter())
+            .filter_map(|l| match &l.kind {
+                LayerKind::Image { image } => Some(image.asset.clone()),
+                _ => None,
+            })
+            .collect();
+        for (sha, bytes) in &assets {
+            // 種類は `assets` の欄、無ければ画像の層が指す物は画像。どちらにも無い素材は入れない
+            let kind = t
+                .assets
+                .iter()
+                .find(|a| &a.sha256 == sha)
+                .map(|a| a.kind.clone())
+                .or_else(|| image_refs.contains(sha).then_some(AssetKind::Image))
+                .ok_or_else(|| inp(16))?;
+            let p = tmp.0.join(sha);
+            std::fs::write(&p, bytes).map_err(|_| sto(6))?;
+            match kind {
+                AssetKind::Image => validate_image(
+                    &p,
+                    &[Format::Png, Format::Jpeg],
+                    limits::IMAGE_MAX_BYTES,
+                    limits::IMAGE_MAX_SIDE,
+                )
+                .map(|_| ())?,
+                AssetKind::Font => core_render::Fonts::new().load(&p).map(|_| ())?,
+            }
+        }
+        drop(tmp);
         for (sha, bytes) in &assets {
             let dest = self.asset_path(sha);
             if !dest.exists() {
                 std::fs::create_dir_all(self.assets_dir()).map_err(|_| sto(6))?;
-                core_store::atomic::atomic_write(&dest, bytes).map_err(|_| sto(6))?;
+                core_common::atomic::replace_file(&dest, bytes).map_err(|_| sto(6))?;
             }
         }
         // 同じ id の扱い（第4章 8.3）。

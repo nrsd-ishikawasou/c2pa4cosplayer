@@ -17,6 +17,8 @@ const LANGS: Lang[] = ['ja', 'zh', 'en'];
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
     const p = join(dir, e);
+    // 組み立ての出力（cargo の target、npm の node_modules）は字句の元でない。歩くと時間切れになる
+    if (e === 'target' || e === 'node_modules') continue;
     if (statSync(p).isDirectory()) walk(p, out);
     else if (/\.(svelte|ts|rs)$/.test(e)) out.push(p);
   }

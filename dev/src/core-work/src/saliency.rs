@@ -15,7 +15,7 @@ use core_render::style::Anchor;
 
 use crate::limits;
 
-pub const MODEL_SIDE: u32 = 320;
+pub(crate) const MODEL_SIDE: u32 = 320;
 const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
 const STD: [f32; 3] = [0.229, 0.224, 0.225];
 
@@ -29,7 +29,7 @@ pub struct ProbMap {
 
 impl ProbMap {
     /// 写真の座標の枠の中の確率の合計（枠を地図の座標に引き延ばす）。
-    pub fn sum_in(&self, rect: Rect, photo: (u32, u32)) -> f32 {
+    pub(crate) fn sum_in(&self, rect: Rect, photo: (u32, u32)) -> f32 {
         let sx = self.width as f32 / photo.0.max(1) as f32;
         let sy = self.height as f32 / photo.1.max(1) as f32;
         let x0 = ((rect.x * sx).floor().max(0.0)) as u32;
@@ -61,7 +61,7 @@ impl U2netp {
     }
 
     /// 前処理：320×320 に縮め（縦横比を保たない）、正規化して NCHW。
-    pub fn preprocess(image: &Image) -> Vec<f32> {
+    pub(crate) fn preprocess(image: &Image) -> Vec<f32> {
         let small = Lanczos3.resize(
             image,
             Size {
@@ -82,7 +82,7 @@ impl U2netp {
     }
 
     /// 後処理：先頭の出力を最小・最大で 0〜1 に。
-    pub fn postprocess(values: &[f32]) -> ProbMap {
+    pub(crate) fn postprocess(values: &[f32]) -> ProbMap {
         let n = (MODEL_SIDE * MODEL_SIDE) as usize;
         let v = &values[..n.min(values.len())];
         let (mut lo, mut hi) = (f32::MAX, f32::MIN);
@@ -154,7 +154,7 @@ fn anchor_distance(c: &Candidate, orig: Anchor) -> f32 {
 }
 
 /// 候補の枠（画素）。
-pub fn candidate_rect(c: &Candidate, size: (f32, f32), photo: (u32, u32)) -> Rect {
+pub(crate) fn candidate_rect(c: &Candidate, size: (f32, f32), photo: (u32, u32)) -> Rect {
     let (pw, ph) = (photo.0 as f32, photo.1 as f32);
     let short = pw.min(ph);
     let (fx, fy) = c.anchor.factors();

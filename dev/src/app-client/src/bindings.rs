@@ -233,7 +233,10 @@ fn floats_to_number(dt: &mut DataType) {
             floats_to_number(m.value_ty_mut());
         }
         DataType::Struct(st) => fields_to_number(&mut st.fields),
-        DataType::Enum(e) => e.variants.iter_mut().for_each(|(_, v)| fields_to_number(&mut v.fields)),
+        DataType::Enum(e) => e
+            .variants
+            .iter_mut()
+            .for_each(|(_, v)| fields_to_number(&mut v.fields)),
         DataType::Tuple(t) => t.elements.iter_mut().for_each(floats_to_number),
         DataType::Nullable(inner) => floats_to_number(inner),
         DataType::Intersection(v) => v.iter_mut().for_each(floats_to_number),
@@ -243,8 +246,16 @@ fn floats_to_number(dt: &mut DataType) {
 fn fields_to_number(f: &mut Fields) {
     match f {
         Fields::Unit => {}
-        Fields::Unnamed(u) => u.fields.iter_mut().filter_map(|x| x.ty.as_mut()).for_each(floats_to_number),
-        Fields::Named(n) => n.fields.iter_mut().filter_map(|(_, x)| x.ty.as_mut()).for_each(floats_to_number),
+        Fields::Unnamed(u) => u
+            .fields
+            .iter_mut()
+            .filter_map(|x| x.ty.as_mut())
+            .for_each(floats_to_number),
+        Fields::Named(n) => n
+            .fields
+            .iter_mut()
+            .filter_map(|(_, x)| x.ty.as_mut())
+            .for_each(floats_to_number),
     }
 }
 

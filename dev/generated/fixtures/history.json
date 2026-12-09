@@ -3,7 +3,15 @@
     {
       "seq": 1,
       "at": "2026-01-01T00:00:00Z",
-      "label": "core.work.step.scale",
+      "label": {
+        "key": "core.work.step.scale",
+        "args": {
+          "name": "クレジット"
+        },
+        "scope": {
+          "kind": "template"
+        }
+      },
       "forward": [
         {
           "op": "replace",
@@ -137,7 +145,7 @@
         }
       ],
       "coalesce_key": "scale:credit",
-      "at_unix": 1796805791
+      "at_ms": 1796844169501
     },
     true
   ]

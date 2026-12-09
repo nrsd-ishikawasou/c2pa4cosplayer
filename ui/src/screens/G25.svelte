@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { stepText, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type EditTarget = T.app_client.commands.editor.EditTarget;
@@ -290,7 +290,7 @@ SPDX-License-Identifier: Apache-2.0
       <ol class="history">
         {#each [...history].reverse() as [h, active] (h.seq)}<li>
             <button class:undone={!active} onclick={() => goto(h.seq)}
-              >{t(h.label)} <span class="note">{formatDate(store.lang, h.at)}</span></button
+              >{stepText(h.label)} <span class="note">{formatDate(store.lang, h.at)}</span></button
             >
           </li>{/each}
       </ol>

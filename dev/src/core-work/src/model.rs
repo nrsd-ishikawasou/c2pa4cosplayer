@@ -8,17 +8,17 @@ use std::collections::BTreeMap;
 
 use core_common::ids::WorkId;
 use core_render::snapshot::{Block, Layer};
-use core_render::style::{Anchor, Color, ColorSpec};
+use core_render::style::{Anchor, ColorSpec};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::presets::{ExportPreset, PresetId};
 
-pub const SCHEMA_TEMPLATE: &str = "nrsd.template/2";
-pub const SCHEMA_TEMPLATE_LOCAL: &str = "nrsd.template_local/1";
-pub const SCHEMA_SESSION: &str = "nrsd.session/1";
-pub const SCHEMA_SESSION_PHOTO: &str = "nrsd.session_photo/1";
-pub const SCHEMA_SESSION_SNAPSHOT: &str = "nrsd.session_snapshot/1";
+pub(crate) const SCHEMA_TEMPLATE: &str = "nrsd.template/2";
+pub(crate) const SCHEMA_TEMPLATE_LOCAL: &str = "nrsd.template_local/1";
+pub(crate) const SCHEMA_SESSION: &str = "nrsd.session/1";
+pub(crate) const SCHEMA_SESSION_PHOTO: &str = "nrsd.session_photo/1";
+pub(crate) const SCHEMA_SESSION_SNAPSHOT: &str = "nrsd.session_snapshot/1";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -292,11 +292,45 @@ pub struct Session {
     #[serde(default)]
     pub reference: RefPin,
     pub inserts: InsertContext,
-    /// 写真の数（`photos/` の索引。写真そのものは別のファイル）。
+    /// 写真の数（`photos/` の記録の数。写真そのものは別のファイル）。
     #[serde(default)]
     pub photo_count: u32,
     #[serde(skip)]
     pub photos: Vec<Photo>,
+    /// 読むだけで開いた（他のアプリが使っている、または新しい版のアプリが書いた記録。記録しない。第4章 11.7、
+    /// 段1設計 決め27）。書く口は STO-016 で断る。
+    #[serde(skip)]
+    pub read_only: bool,
+}
+
+/// 履歴の文書（第4章 10.1・10.3。段2設計 Y3）：ヘッダに写真の記録を番号を鍵にした表 `photos` で足した物。
+/// 表なので差分は変わった写真だけになる（並びにすると丸ごと置き換えになる）。
+pub fn session_doc(s: &Session) -> serde_json::Value {
+    let mut v = serde_json::to_value(s).expect("session");
+    let photos: serde_json::Map<String, serde_json::Value> = s
+        .photos
+        .iter()
+        .map(|p| (p.index.to_string(), serde_json::to_value(p).expect("photo")))
+        .collect();
+    if let Some(m) = v.as_object_mut() {
+        m.insert("photos".into(), serde_json::Value::Object(photos));
+    }
+    v
+}
+
+/// 履歴の文書から作業へ（写真は番号の順。読むだけの印は呼ぶ側が戻す）。
+pub fn session_from_doc(mut doc: serde_json::Value) -> Option<Session> {
+    let photos = doc.as_object_mut().and_then(|m| m.remove("photos"));
+    let mut s: Session = serde_json::from_value(doc).ok()?;
+    if let Some(serde_json::Value::Object(m)) = photos {
+        let mut v: Vec<Photo> = m
+            .into_iter()
+            .filter_map(|(_, p)| serde_json::from_value(p).ok())
+            .collect();
+        v.sort_by_key(|p| p.index);
+        s.photos = v;
+    }
+    Some(s)
 }
 
 /// `snapshot.json`：一覧の索引（作り直せる）。
@@ -342,14 +376,6 @@ impl SnapshotRow {
             status: p.status,
             exported: p.exports.iter().map(|e| e.preset.clone()).collect(),
         }
-    }
-}
-
-/// 自動の色の値を持つ層の色（手直しの `color`）。
-pub fn color_spec(c: Option<Color>) -> ColorSpec {
-    match c {
-        Some(c) => ColorSpec::Fixed(c),
-        None => ColorSpec::Auto,
     }
 }
 

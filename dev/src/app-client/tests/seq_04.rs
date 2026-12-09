@@ -55,7 +55,11 @@ fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
         std::fs::create_dir_all(&dir).unwrap();
         // 名前は OS をまたいで同じに（識別番号は実行ごとに変わる）：<delivery|sns>_<順>.<拡張子>
         for d in &r.output_dirs {
-            let kind = if d.join("00_INDEX.txt").exists() { "delivery" } else { "sns" };
+            let kind = if d.join("00_INDEX.txt").exists() {
+                "delivery"
+            } else {
+                "sns"
+            };
             let mut files = walk_images(d);
             files.sort();
             for (i, e) in files.iter().enumerate() {
@@ -74,7 +78,10 @@ fn walk_images(d: &std::path::Path) -> Vec<PathBuf> {
             let p = e.path();
             if p.is_dir() {
                 out.extend(walk_images(&p));
-            } else if matches!(p.extension().and_then(|x| x.to_str()), Some("jpg" | "jpeg" | "png" | "webp")) {
+            } else if matches!(
+                p.extension().and_then(|x| x.to_str()),
+                Some("jpg" | "jpeg" | "png" | "webp")
+            ) {
                 out.push(p);
             }
         }

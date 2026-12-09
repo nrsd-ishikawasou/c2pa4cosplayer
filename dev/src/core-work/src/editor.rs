@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use core_common::error::Event;
+use core_common::progress::{Cancel, Progress};
 use core_common::qr::Pixels8;
 use core_common::text::{self, Lang};
 use core_image::thumbs::Thumbs;
@@ -18,17 +19,16 @@ use core_render::contrast::ContrastRule;
 use core_render::layout::{Issue as LayoutIssue, Layout, Layouter, Rect};
 use core_render::render::Renderer;
 use core_render::shape::Shaper;
-use core_render::snapshot::{
-    Block, ImageLayer, Inserts, Layer, LayerKind, RgbaImage, TemplateSnapshot,
-};
+use core_render::snapshot::{Block, Inserts, Layer, LayerKind, RgbaImage, TemplateSnapshot};
 use core_render::style::{
     Anchor, ColorSpec, DateFormat, Direction, Placement, Recolor, TextStyle, Tiling,
 };
 use core_render::Fonts;
 
-use crate::history::{History, HistoryTarget};
+use crate::history::{History, HistoryTarget, StepLabel, StepScope};
 use crate::model::*;
 use crate::saliency::{candidate_rect, Placer, SaliencyModel};
+use crate::sessions::Sessions;
 use crate::{inp, limits, SAMPLE_WORK_ID};
 
 /// 描画に要る部品（app-client が1つ作って渡す）。
@@ -129,6 +129,9 @@ pub enum EditOp {
     MoveLayerToBlock {
         layer: String,
         block: String,
+        /// 呼ぶ側が見ている写真の大きさ。有れば、移した後も写真の上の位置を保つ（第4章 4.2。段1設計 決め28）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep_on: Option<(u32, u32)>,
     },
     SetText {
         layer: String,
@@ -154,7 +157,76 @@ pub enum EditOp {
     },
 }
 
+/// 値の範囲（第4章 7.4 の敷き詰め、15.1 の割合は0〜1、回転は −180〜180。段1設計 決め25）。外は INP-023。
+fn in_range(v: f32, lo: f32, hi: f32) -> bool {
+    v.is_finite() && v >= lo && v <= hi
+}
+
+fn check_tiling(t: &Tiling) -> Result<(), Event> {
+    let ok = in_range(t.angle, -45.0, 45.0)
+        && in_range(t.spacing.0, 0.1, 0.6)
+        && in_range(t.spacing.1, 0.1, 0.6)
+        && in_range(t.opacity, 0.1, 1.0);
+    if ok {
+        Ok(())
+    } else {
+        Err(inp(23))
+    }
+}
+
+fn check_layer(l: &Layer) -> Result<(), Event> {
+    let mut ok = in_range(l.opacity, 0.0, 1.0) && in_range(l.rotation, -180.0, 180.0);
+    if let LayerKind::Image { image } = &l.kind {
+        ok &= image.width.is_finite() && image.width > 0.0 && image.width <= 1.0;
+    }
+    if ok {
+        Ok(())
+    } else {
+        Err(inp(23))
+    }
+}
+
+fn check_block(b: &Block) -> Result<(), Event> {
+    let ok = in_range(b.inset.0, 0.0, 1.0)
+        && in_range(b.inset.1, 0.0, 1.0)
+        && in_range(b.rotation, -180.0, 180.0)
+        && b.scale.is_finite()
+        && b.scale > 0.0;
+    if !ok {
+        return Err(inp(23));
+    }
+    if let Some(t) = &b.tile {
+        check_tiling(t)?;
+    }
+    b.layers.iter().try_for_each(check_layer)
+}
+
 impl EditOp {
+    /// 値の範囲の確かめ（段1設計 決め25）。
+    pub(crate) fn check_ranges(&self) -> Result<(), Event> {
+        let ok = match self {
+            EditOp::SetBlockPosition { inset, .. } => {
+                in_range(inset.0, 0.0, 1.0) && in_range(inset.1, 0.0, 1.0)
+            }
+            EditOp::SetBlockScale { scale, .. } => scale.is_finite() && *scale > 0.0,
+            EditOp::SetBlockRotation { rotation, .. }
+            | EditOp::SetLayerRotation { rotation, .. } => in_range(*rotation, -180.0, 180.0),
+            EditOp::SetLayerOpacity { opacity, .. } => in_range(*opacity, 0.0, 1.0),
+            EditOp::SetImageLayer { width, .. } => {
+                width.is_finite() && *width > 0.0 && *width <= 1.0
+            }
+            EditOp::SetPlacement { tile: Some(t), .. } => return check_tiling(t),
+            EditOp::AddBlock { block } => return check_block(block),
+            EditOp::AddLayer { layer, .. } => return check_layer(layer),
+            _ => true,
+        };
+        if ok {
+            Ok(())
+        } else {
+            Err(inp(23))
+        }
+    }
+
     /// 畳む鍵（第4章 10.2）。
     pub fn coalesce_key(&self) -> Option<String> {
         match self {
@@ -167,7 +239,7 @@ impl EditOp {
             _ => None,
         }
     }
-    pub fn label_key(&self) -> &'static str {
+    pub(crate) fn label_key(&self) -> &'static str {
         match self {
             EditOp::SetBlockPosition { .. } => "core.work.step.move",
             EditOp::SetBlockScale { .. } => "core.work.step.scale",
@@ -195,6 +267,100 @@ impl EditOp {
             EditOp::SetDeliveryToo { .. } => "core.work.step.delivery_too",
         }
     }
+
+    /// 操作を当てる層の識別子（段2設計 Y4・Y5、段1設計 決め38）。加える層は、加える層の識別子。
+    pub(crate) fn layer_id(&self) -> Option<&str> {
+        match self {
+            EditOp::AddLayer { layer, .. } => Some(&layer.id),
+            EditOp::DuplicateLayer { layer }
+            | EditOp::RemoveLayer { layer }
+            | EditOp::RenameLayer { layer, .. }
+            | EditOp::SetLayerVisible { layer, .. }
+            | EditOp::SetLayerLocked { layer, .. }
+            | EditOp::SetLayerOpacity { layer, .. }
+            | EditOp::SetLayerOffset { layer, .. }
+            | EditOp::SetLayerRotation { layer, .. }
+            | EditOp::MoveLayerToBlock { layer, .. }
+            | EditOp::SetText { layer, .. }
+            | EditOp::SetStyle { layer, .. }
+            | EditOp::SetImageLayer { layer, .. }
+            | EditOp::SetLayerColor { layer, .. } => Some(layer),
+            _ => None,
+        }
+    }
+
+    /// 操作を当てるまとまりの識別子（層の操作は無し）。加えるまとまりは、加えるまとまりの識別子。
+    pub(crate) fn block_id(&self) -> Option<&str> {
+        match self {
+            EditOp::AddBlock { block } => Some(&block.id),
+            EditOp::SetBlockPosition { block, .. }
+            | EditOp::SetBlockScale { block, .. }
+            | EditOp::SetBlockRotation { block, .. }
+            | EditOp::RemoveBlock { block }
+            | EditOp::RenameBlock { block, .. }
+            | EditOp::SetAutoPlace { block, .. }
+            | EditOp::SetPlacement { block, .. }
+            | EditOp::ReorderLayer { block, .. } => Some(block),
+            _ => None,
+        }
+    }
+}
+
+/// 段の説明（第4章 10.3。段1設計 決め38）。名前は当てる前のテンプレート・写真から引く（消す・名前を変える操作の
+/// ため）。名前が空なら識別子。
+pub fn step_label(op: &EditOp, t: &Template, photo: Option<&Photo>, scope: StepScope) -> StepLabel {
+    let pick = |id: &str, name: &str| {
+        if name.trim().is_empty() {
+            id.to_string()
+        } else {
+            name.to_string()
+        }
+    };
+    let name = match op {
+        EditOp::AddBlock { block } => Some(pick(&block.id, &block.name)),
+        EditOp::AddLayer { layer, .. } => Some(pick(&layer.id, &layer.name)),
+        _ => match (op.layer_id(), op.block_id()) {
+            (Some(id), _) => Some(
+                t.blocks
+                    .iter()
+                    .flat_map(|b| b.layers.iter())
+                    .chain(
+                        photo
+                            .into_iter()
+                            .flat_map(|p| p.overrides.extra_layers.iter().map(|e| &e.layer)),
+                    )
+                    .find(|l| l.id == id)
+                    .map(|l| pick(&l.id, &l.name))
+                    .unwrap_or_else(|| id.to_string()),
+            ),
+            (None, Some(id)) => Some(
+                t.blocks
+                    .iter()
+                    .find(|b| b.id == id)
+                    .map(|b| pick(&b.id, &b.name))
+                    .unwrap_or_else(|| id.to_string()),
+            ),
+            (None, None) => None,
+        },
+    };
+    StepLabel {
+        key: op.label_key().to_string(),
+        args: name
+            .map(|n| BTreeMap::from([("name".to_string(), n)]))
+            .unwrap_or_default(),
+        scope,
+    }
+}
+
+/// 写真1枚の段の「どの写真に」（ファイルの名前。拡張子なし）。
+pub(crate) fn photo_scope(p: &Photo) -> StepScope {
+    StepScope::Photo {
+        name: Path::new(&p.path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_string(),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -218,6 +384,13 @@ pub struct Viewport {
     pub scale: f32,
     /// 見えている範囲の左上（写真の座標）。
     pub origin: (u32, u32),
+}
+
+/// 自動配置の結果（段1設計 決め29）：置き終えた写真の番号と、取り消されたか。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoPlaced {
+    pub placed: Vec<u32>,
+    pub cancelled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -263,6 +436,7 @@ fn check_text(layer: &Layer) -> Result<(), Event> {
 
 /// テンプレート（写し）への操作（第4章 4.2、4.3）。
 pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
+    op.check_ranges()?;
     let blocks = &mut t.blocks;
     match op {
         EditOp::SetBlockPosition {
@@ -373,7 +547,7 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
                 .1
                 .rotation = rotation.clamp(-180.0, 180.0)
         }
-        EditOp::MoveLayerToBlock { layer, block } => {
+        EditOp::MoveLayerToBlock { layer, block, .. } => {
             let mut taken = None;
             for b in blocks.iter_mut() {
                 if let Some(i) = b.layers.iter().position(|l| &l.id == layer) {
@@ -431,29 +605,58 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
 }
 
 /// 写真の手直しへの操作（まとまりの位置・大きさ・回転、層の表示・色、その写真だけの層）。
-pub fn apply_to_photo(photo: &mut Photo, template: &Template, op: &EditOp) -> Result<(), Event> {
+pub(crate) fn apply_to_photo(
+    photo: &mut Photo,
+    template: &Template,
+    op: &EditOp,
+) -> Result<(), Event> {
+    op.check_ranges()?;
     let ov = &mut photo.overrides;
     let is_extra = |id: &str| ov.extra_layers.iter().any(|e| e.layer.id == id);
+    // 宛先の無い手直しは書かない（INP-015。段2設計 Y5）
+    let block_known = |id: &str| -> Result<(), Event> {
+        if template.blocks.iter().any(|b| b.id == id) {
+            Ok(())
+        } else {
+            Err(inp(15))
+        }
+    };
+    let layer_known = |id: &str| -> Result<(), Event> {
+        if template
+            .blocks
+            .iter()
+            .any(|b| b.layers.iter().any(|l| l.id == id))
+        {
+            Ok(())
+        } else {
+            Err(inp(15))
+        }
+    };
     match op {
         EditOp::SetBlockPosition {
             block,
             anchor,
             inset,
         } => {
+            block_known(block)?;
             let b = ov.blocks.entry(block.clone()).or_default();
             b.anchor = Some(*anchor);
             b.inset = Some(*inset);
         }
         EditOp::SetBlockScale { block, scale } => {
+            block_known(block)?;
             ov.blocks.entry(block.clone()).or_default().scale = Some(scale.max(0.01))
         }
         EditOp::SetBlockRotation { block, rotation } => {
+            block_known(block)?;
             ov.blocks.entry(block.clone()).or_default().rotation = Some(*rotation)
         }
         EditOp::SetLayerVisible { layer, visible } if !is_extra(layer) => {
+            layer_known(layer)?;
             ov.layers.entry(layer.clone()).or_default().visible = Some(*visible)
         }
         EditOp::SetLayerColor { layer, color } if !is_extra(layer) => {
+            layer_known(layer)?;
             ov.layers.entry(layer.clone()).or_default().color = Some(*color)
         }
         EditOp::AddLayer { block, layer } => {
@@ -469,12 +672,30 @@ pub fn apply_to_photo(photo: &mut Photo, template: &Template, op: &EditOp) -> Re
                 layer: layer.clone(),
             });
         }
-        EditOp::RemoveLayer { layer } => ov.extra_layers.retain(|e| &e.layer.id != layer),
-        // その写真だけの層への他の操作は、層を1つのまとまりに見立てて当てる。
+        EditOp::RemoveLayer { layer } => {
+            if !is_extra(layer) {
+                return Err(inp(15));
+            }
+            ov.extra_layers.retain(|e| &e.layer.id != layer)
+        }
+        // その写真だけの層への他の操作は、層を1つのまとまりに見立てて当てる。当たりは操作の層の識別子で決め、
+        // 値が変わらなくても通す（段2設計 Y4）。テンプレートの層への写真ごとの操作は表示と色だけ（上）。
         other => {
-            let mut hit = false;
-            for e in ov.extra_layers.iter_mut() {
-                let mut tmp = Block {
+            let id = other.layer_id().ok_or_else(|| inp(15))?;
+            let e = ov
+                .extra_layers
+                .iter_mut()
+                .find(|e| e.layer.id == id)
+                .ok_or_else(|| inp(15))?;
+            let mut t = Template {
+                schema: String::new(),
+                id: template.id,
+                name: String::new(),
+                version: 0,
+                created_at: String::new(),
+                updated_at: String::new(),
+                delivery_too: false,
+                blocks: vec![Block {
                     id: e.block.clone(),
                     name: String::new(),
                     anchor: Anchor::Center,
@@ -485,45 +706,36 @@ pub fn apply_to_photo(photo: &mut Photo, template: &Template, op: &EditOp) -> Re
                     tile: None,
                     layers: vec![e.layer.clone()],
                     scale: 1.0,
-                };
-                let mut t = Template {
-                    schema: String::new(),
-                    id: template.id,
-                    name: String::new(),
-                    version: 0,
-                    created_at: String::new(),
-                    updated_at: String::new(),
-                    delivery_too: false,
-                    blocks: vec![tmp.clone()],
-                    assets: Vec::new(),
-                };
-                if apply_to_template(&mut t, other).is_ok() && t.blocks[0].layers.len() == 1 {
-                    tmp = t.blocks.remove(0);
-                    if tmp.layers[0] != e.layer {
-                        e.layer = tmp.layers.remove(0);
-                        hit = true;
-                    }
-                }
-            }
-            if !hit {
-                return Err(inp(15));
+                }],
+                assets: Vec::new(),
+            };
+            apply_to_template(&mut t, other)?;
+            match t.blocks.as_mut_slice() {
+                [b] if b.layers.len() == 1 => e.layer = b.layers.remove(0),
+                _ => return Err(inp(15)),
             }
         }
     }
     Ok(())
 }
 
-/// 差し込みの値（第4章 3.1。段1設計 4）。
-pub fn inserts_for(
+/// 差し込みの値（第4章 3.1。段1設計 4）。空白だけの値は「値がない」（その行を描かない。段1設計 決め36）。
+pub(crate) fn inserts_for(
     ctx: &InsertContext,
     photo: Option<&Photo>,
     date_format: DateFormat,
     account_url: Option<&str>,
     lang: Lang,
 ) -> Inserts {
+    fn present(v: Option<&str>) -> Option<&str> {
+        v.filter(|s| !s.trim().is_empty())
+    }
     let mut ins = Inserts::default();
     ins.set("handle", Some(&ctx.handle));
-    ins.set("coholder", ctx.coholder.as_ref().map(|p| p.handle.as_str()));
+    ins.set(
+        "coholder",
+        present(ctx.coholder.as_ref().map(|p| p.handle.as_str())),
+    );
     let role_text = ctx.coholder_role.map(|r| {
         text::text(
             &format!("core.work.role.{}", r.key()),
@@ -531,26 +743,29 @@ pub fn inserts_for(
             lang,
         )
     });
-    ins.set("coholder_role", role_text.as_deref());
-    ins.set("grantor", ctx.grantor.as_ref().map(|p| p.handle.as_str()));
+    ins.set("coholder_role", present(role_text.as_deref()));
+    ins.set(
+        "grantor",
+        present(ctx.grantor.as_ref().map(|p| p.handle.as_str())),
+    );
     let account = account_url.filter(|u| ctx.accounts.iter().any(|a| a == u));
-    ins.set("account", account);
+    ins.set("account", present(account));
     let shot = photo
         .and_then(|p| p.taken_at.as_deref())
         .map(|d| format_date(d, date_format));
-    ins.set("shot_date", shot.as_deref());
+    ins.set("shot_date", present(shot.as_deref()));
     ins.set(
         "export_date",
         Some(&format_date(&ctx.export_date, date_format)),
     );
     ins.set("work_id", Some(&ctx.work_id));
-    ins.set("shoot", ctx.shoot.as_deref());
-    ins.set("license", ctx.license_short.as_deref());
+    ins.set("shoot", present(ctx.shoot.as_deref()));
+    ins.set("license", present(ctx.license_short.as_deref()));
     ins
 }
 
 /// `YYYY-MM-DD`（先頭10文字）を書式に（第4章 3.1）。
-pub fn format_date(iso: &str, f: DateFormat) -> String {
+pub(crate) fn format_date(iso: &str, f: DateFormat) -> String {
     let d = &iso[..iso.len().min(10)];
     let parts: Vec<u32> = d.split('-').filter_map(|p| p.parse().ok()).collect();
     if parts.len() != 3 {
@@ -570,7 +785,7 @@ pub fn format_date(iso: &str, f: DateFormat) -> String {
 }
 
 /// 作業の写しに手直しを当てた組み立ての形（段1設計 13）。素材は `assets_dir` から読む。
-pub fn snapshot_for(
+pub(crate) fn snapshot_for(
     template: &Template,
     photo: Option<&Photo>,
     assets_dir: &Path,
@@ -628,7 +843,7 @@ pub fn snapshot_for(
 }
 
 /// 素材（PNG・JPEG）を RGBA に。
-pub fn load_asset(assets_dir: &Path, sha256_hex: &str) -> Option<Arc<RgbaImage>> {
+pub(crate) fn load_asset(assets_dir: &Path, sha256_hex: &str) -> Option<Arc<RgbaImage>> {
     let img = core_image::Decoder::decode(&assets_dir.join(sha256_hex)).ok()?;
     Some(Arc::new(to_rgba(&img)))
 }
@@ -659,16 +874,33 @@ pub fn to_rgba(img: &Image) -> RgbaImage {
     }
 }
 
-fn status_from_issues(layout: &Layout) -> PhotoStatus {
-    if layout.issues.is_empty() {
-        PhotoStatus::Edited
-    } else {
+/// 手直しの後の状態（第4章 12.2。段2設計 Y7）：「読めない」は差し替えでだけ変わる。7.3・3.4 の確かめに当たれば
+/// 「要手直し」、当たらなければ `fixed`（手直しは「手直し済み」、手直しを消した写真は「自動」）。
+fn status_after_fix(p: &Photo, layout: &Layout, fixed: PhotoStatus) -> PhotoStatus {
+    if p.status == PhotoStatus::Unreadable {
+        PhotoStatus::Unreadable
+    } else if !layout.issues.is_empty() {
         PhotoStatus::NeedsFix
+    } else {
+        fixed
+    }
+}
+
+/// 選んだ写真の手直しの後の状態を組み立てて直す（背景は無し。写真ごとの背景の確かめは `recheck`）。
+fn restatus(ctx: &RenderCtx<'_>, session: &mut Session, photos: &[u32], fixed: PhotoStatus) {
+    for i in 0..session.photos.len() {
+        if !photos.contains(&session.photos[i].index) {
+            continue;
+        }
+        let size = (session.photos[i].width, session.photos[i].height);
+        let pc = session.photos[i].clone();
+        let l = layout_for(ctx, session, Some(&pc), size, None, SAMPLE_WORK_ID);
+        session.photos[i].status = status_after_fix(&pc, &l, fixed);
     }
 }
 
 /// 組み立て（背景は呼ぶ側の縮小の画素）。
-pub fn layout_for(
+pub(crate) fn layout_for(
     ctx: &RenderCtx<'_>,
     session: &Session,
     photo: Option<&Photo>,
@@ -694,6 +926,194 @@ pub fn layout_for(
     )
 }
 
+/// テンプレートへの操作（層を別のまとまりへ移す時に `keep_on` が有れば写真の上の位置を保つ。段1設計 決め28）。
+/// テンプレートを直す状態（作業の外）の呼び手もこれを使う。`inserts` は見本の差し込み。
+pub fn apply_to_template_kept(
+    ctx: &RenderCtx<'_>,
+    t: &mut Template,
+    op: &EditOp,
+    inserts: &InsertContext,
+) -> Result<(), Event> {
+    match op {
+        EditOp::MoveLayerToBlock {
+            layer,
+            block,
+            keep_on: Some(size),
+        } => move_layer_keeping_position(ctx, t, inserts, *size, layer, block),
+        _ => apply_to_template(t, op),
+    }
+}
+
+/// 写真の上の層の中心（まとまりの縮みと回転を当てる。core-render の描画と同じく、まとまりは枠の中心で回る）。
+pub(crate) fn layer_center(l: &Layout, block_id: &str, layer_id: &str) -> Option<(f32, f32)> {
+    let b = l.blocks.iter().find(|b| b.id == block_id)?;
+    let pl = b.layers.iter().find(|x| x.id == layer_id)?;
+    let r = b.bounds_px;
+    let lx = (pl.rect.x + pl.rect.w / 2.0) * b.scale;
+    let ly = (pl.rect.y + pl.rect.h / 2.0) * b.scale;
+    let (dx, dy) = (lx - r.w / 2.0, ly - r.h / 2.0);
+    let (s, c) = b.rotation.to_radians().sin_cos();
+    Some((
+        r.x + r.w / 2.0 + dx * c - dy * s,
+        r.y + r.h / 2.0 + dx * s + dy * c,
+    ))
+}
+
+/// テンプレートの組み立て（写真ごとの手直しなし、見本の差し込み、背景なし）。
+pub(crate) fn layout_template(
+    ctx: &RenderCtx<'_>,
+    t: &Template,
+    inserts: &InsertContext,
+    size: (u32, u32),
+) -> Layout {
+    let snapshot = snapshot_for(t, None, &ctx.assets_dir);
+    let (df, account) = first_text_layer(&snapshot);
+    let ins = inserts_for(inserts, None, df, account.as_deref(), ctx.lang);
+    Layouter::layout(
+        ctx.fonts,
+        ctx.shaper,
+        ctx.contrast,
+        &snapshot,
+        size,
+        &ins,
+        None,
+        ctx.lang,
+    )
+}
+
+/// 層を別のまとまりへ移しても、写真 `size` の上の層の中心を保つ（第4章 4.2。段1設計 決め28）。先のまとまりの中の
+/// 層の位置を直し（その回転と縮みに戻して動かす）、層が先のまとまりの端を決めていて位置では届かない時は、残りを
+/// 先のまとまりの余白で埋める（基準点の向きの軸だけ。余白は 0〜1）。
+pub(crate) fn move_layer_keeping_position(
+    ctx: &RenderCtx<'_>,
+    t: &mut Template,
+    inserts: &InsertContext,
+    size: (u32, u32),
+    layer: &str,
+    to_block: &str,
+) -> Result<(), Event> {
+    let from = t
+        .blocks
+        .iter()
+        .find(|b| b.layers.iter().any(|l| l.id == layer))
+        .map(|b| b.id.clone())
+        .ok_or_else(|| inp(15))?;
+    let short = size.0.min(size.1) as f32;
+    let pre = layout_template(ctx, t, inserts, size);
+    let want = layer_center(&pre, &from, layer);
+    // 最初の一手：先のまとまりの今の枠（内の原点）の中で、層の中心が同じ所に来る位置（他の層は動かない）
+    let first = want.and_then(|w| {
+        let pl = pre
+            .blocks
+            .iter()
+            .find(|b| b.id == from)?
+            .layers
+            .iter()
+            .find(|x| x.id == layer)?;
+        let (lw, lh) = (pl.rect.w, pl.rect.h);
+        let b = pre.blocks.iter().find(|b| b.id == to_block)?;
+        // 先のまとまりの内の原点：層 k の `offset·短辺 − rect` が枠の左上の内の位置
+        let tb = t.blocks.iter().find(|x| x.id == to_block)?;
+        let (bx, by) = b
+            .layers
+            .first()
+            .and_then(|k| {
+                let tl = tb.layers.iter().find(|x| x.id == k.id)?;
+                Some((
+                    tl.offset.0 * short - k.rect.x,
+                    tl.offset.1 * short - k.rect.y,
+                ))
+            })
+            .unwrap_or((0.0, 0.0));
+        let r = b.bounds_px;
+        let (dx, dy) = (w.0 - (r.x + r.w / 2.0), w.1 - (r.y + r.h / 2.0));
+        let (s, c) = (-b.rotation.to_radians()).sin_cos();
+        let (lx, ly) = (dx * c - dy * s + r.w / 2.0, dx * s + dy * c + r.h / 2.0);
+        let (cx, cy) = (lx / b.scale + bx, ly / b.scale + by);
+        Some(((cx - lw / 2.0) / short, (cy - lh / 2.0) / short))
+    });
+    apply_to_template(
+        t,
+        &EditOp::MoveLayerToBlock {
+            layer: layer.to_string(),
+            block: to_block.to_string(),
+            keep_on: None,
+        },
+    )?;
+    let Some(want) = want else {
+        return Ok(()); // 隠した層は見た目の位置が無い
+    };
+    if let Some(off) = first {
+        if let Some(l) = t
+            .blocks
+            .iter_mut()
+            .find(|b| b.id == to_block)
+            .and_then(|b| b.layers.iter_mut().find(|l| l.id == layer))
+        {
+            l.offset = off;
+        }
+    }
+    let error = |t: &Template| -> Option<((f32, f32), f32, f32)> {
+        let l = layout_template(ctx, t, inserts, size);
+        let now = layer_center(&l, to_block, layer)?;
+        let b = l.blocks.iter().find(|b| b.id == to_block)?;
+        Some(((want.0 - now.0, want.1 - now.1), b.rotation, b.scale))
+    };
+    let norm = |e: (f32, f32)| (e.0 * e.0 + e.1 * e.1).sqrt();
+    let shift = |t: &mut Template, d: (f32, f32)| {
+        if let Some(l) = t
+            .blocks
+            .iter_mut()
+            .find(|b| b.id == to_block)
+            .and_then(|b| b.layers.iter_mut().find(|l| l.id == layer))
+        {
+            l.offset.0 += d.0;
+            l.offset.1 += d.1;
+        }
+    };
+    let mut prev = f32::MAX;
+    let mut last: Option<(f32, f32)> = None;
+    for _ in 0..8 {
+        let Some((e, rot, scale)) = error(t) else {
+            return Ok(());
+        };
+        if norm(e) < 0.25 {
+            return Ok(());
+        }
+        if norm(e) > prev * 0.9 {
+            // 位置を動かしても届かない（まとまりが基準点に合わせて動く）：最後の一歩を戻して余白で埋める
+            if let Some(d) = last {
+                shift(t, (-d.0, -d.1));
+            }
+            break;
+        }
+        prev = norm(e);
+        let (s, c) = (-rot.to_radians()).sin_cos();
+        let d = (
+            (e.0 * c - e.1 * s) / scale / short,
+            (e.0 * s + e.1 * c) / scale / short,
+        );
+        shift(t, d);
+        last = Some(d);
+    }
+    if let Some((e, _, _)) = error(t) {
+        if let Some(b) = t.blocks.iter_mut().find(|b| b.id == to_block) {
+            let (fx, fy) = b.anchor.factors();
+            if fx == 0.0 {
+                b.inset.0 = (b.inset.0 + e.0 / short).clamp(0.0, 1.0);
+            } else if fx == 1.0 {
+                b.inset.0 = (b.inset.0 - e.0 / short).clamp(0.0, 1.0);
+            }
+            if fy == 0.0 {
+                b.inset.1 = (b.inset.1 + e.1 / short).clamp(0.0, 1.0);
+            } else if fy == 1.0 {
+                b.inset.1 = (b.inset.1 - e.1 / short).clamp(0.0, 1.0);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn first_text_layer(s: &TemplateSnapshot) -> (DateFormat, Option<String>) {
     for b in &s.blocks {
         for l in &b.layers {
@@ -707,6 +1127,7 @@ fn first_text_layer(s: &TemplateSnapshot) -> (DateFormat, Option<String>) {
 
 impl Editor {
     /// B-145。履歴に1段を記録し、写真の状態を組み立ての結果で直す（第4章 12.2）。
+    /// 操作1つ（`apply_edits` の1つの列）。
     #[allow(clippy::too_many_arguments)]
     pub fn apply_edit(
         ctx: &RenderCtx<'_>,
@@ -717,55 +1138,194 @@ impl Editor {
         htarget: &HistoryTarget,
         background: Option<&Pixels8>,
     ) -> Result<(), Event> {
-        let before = serde_json::to_value(&*session).map_err(|_| inp(15))?;
-        match target {
-            Target::Template => {
-                apply_to_template(&mut session.template.template, op)?;
-                // 全写真に効く：状態を組み立てで直す（Unreadable は除く）。
-                for i in 0..session.photos.len() {
-                    if session.photos[i].status == PhotoStatus::Unreadable {
-                        continue;
+        Self::apply_edits(
+            ctx,
+            session,
+            target,
+            std::slice::from_ref(op),
+            history,
+            htarget,
+            background,
+        )
+    }
+
+    /// B-145：操作の列を履歴の1段で当てる（第4章 9.1 の揃え・等間隔・複数の貼り付け、10.2 の「操作全体で1段」。
+    /// 段1設計 決め26）。途中で断られたら作業は元のまま。テンプレートへの操作の後の写真の状態は、写真ごとの背景で
+    /// 呼ぶ側が `recheck` する（決め37）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_edits(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        target: &Target,
+        ops: &[EditOp],
+        history: &History,
+        htarget: &HistoryTarget,
+        background: Option<&Pixels8>,
+    ) -> Result<(), Event> {
+        Sessions::writable(session)?;
+        let Some(first) = ops.first() else {
+            return Ok(());
+        };
+        let before = session_doc(session);
+        // 段の説明は当てる前に引く（決め38）
+        let photo = match target {
+            Target::Template => None,
+            Target::Photo(index) => Some(
+                session
+                    .photos
+                    .iter()
+                    .find(|p| p.index == *index)
+                    .ok_or_else(|| inp(15))?,
+            ),
+        };
+        let scope = photo.map(photo_scope).unwrap_or(StepScope::All);
+        // 畳む鍵は対象ごと（作業のすべての写真か、どの写真か。段2設計 Y12）
+        let scoped = |k: String| match target {
+            Target::Template => format!("all/{k}"),
+            Target::Photo(i) => format!("photo{i}/{k}"),
+        };
+        let (label, key) = if ops.len() == 1 {
+            (
+                step_label(first, &session.template.template, photo, scope),
+                first.coalesce_key().map(scoped),
+            )
+        } else {
+            let label = StepLabel {
+                key: "core.work.step.multi".into(),
+                args: BTreeMap::new(),
+                scope,
+            };
+            (label, None)
+        };
+        let kept = session.clone();
+        let r = (|| -> Result<(), Event> {
+            for op in ops {
+                match target {
+                    Target::Template => {
+                        let inserts = session.inserts.clone();
+                        apply_to_template_kept(ctx, &mut session.template.template, op, &inserts)?
                     }
-                    let size = (session.photos[i].width, session.photos[i].height);
-                    let l = layout_for(
-                        ctx,
-                        session,
-                        Some(&session.photos[i]),
-                        size,
-                        background,
-                        SAMPLE_WORK_ID,
-                    );
-                    session.photos[i].status = status_from_issues(&l);
+                    Target::Photo(index) => {
+                        let template = session.template.template.clone();
+                        let p = session
+                            .photos
+                            .iter_mut()
+                            .find(|p| p.index == *index)
+                            .ok_or_else(|| inp(15))?;
+                        apply_to_photo(p, &template, op)?;
+                    }
                 }
             }
-            Target::Photo(index) => {
-                let template = session.template.template.clone();
-                let p = session
-                    .photos
-                    .iter_mut()
-                    .find(|p| p.index == *index)
-                    .ok_or_else(|| inp(15))?;
-                apply_to_photo(p, &template, op)?;
-                let size = (p.width, p.height);
-                let pc = p.clone();
+            Ok(())
+        })();
+        if let Err(e) = r {
+            *session = kept;
+            return Err(e);
+        }
+        if let Target::Photo(index) = target {
+            if let Some(i) = session.photos.iter().position(|p| p.index == *index) {
+                let size = (session.photos[i].width, session.photos[i].height);
+                let pc = session.photos[i].clone();
                 let l = layout_for(ctx, session, Some(&pc), size, background, SAMPLE_WORK_ID);
-                let p = session
-                    .photos
-                    .iter_mut()
-                    .find(|p| p.index == *index)
-                    .unwrap();
-                p.status = status_from_issues(&l);
+                session.photos[i].status = status_after_fix(&pc, &l, PhotoStatus::Edited);
             }
         }
-        let after = serde_json::to_value(&*session).map_err(|_| inp(15))?;
-        let label = text::text(op.label_key(), &BTreeMap::new(), ctx.lang);
-        history.record(
-            htarget,
-            &before,
-            &after,
-            &label,
-            op.coalesce_key().as_deref(),
-        )
+        let after = session_doc(session);
+        history.record(htarget, &before, &after, &label, key.as_deref())
+    }
+
+    /// 写真1枚の状態を、その写真の背景（格子の縮小の画像の画素）で組み立て直す（第4章 12.2・3.2。段1設計
+    /// 決め37）。確かめに当たれば「要手直し」、当たらなくなった「要手直し」は手直しが有れば「手直し済み」、無ければ
+    /// 「自動」に戻す。読めない写真は触らない。変わったかを返す。
+    pub fn recheck(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        index: u32,
+        background: Option<&Pixels8>,
+    ) -> bool {
+        let Some(i) = session.photos.iter().position(|p| p.index == index) else {
+            return false;
+        };
+        if session.photos[i].status == PhotoStatus::Unreadable {
+            return false;
+        }
+        // 背景の画素の大きさで組み立てる（割合は短辺に対するので大きさによらない。縮小の画像でも同じ判定）
+        let size = background
+            .map(|b| (b.width, b.height))
+            .unwrap_or((session.photos[i].width, session.photos[i].height));
+        let pc = session.photos[i].clone();
+        let l = layout_for(ctx, session, Some(&pc), size, background, SAMPLE_WORK_ID);
+        let p = &mut session.photos[i];
+        let next = if !l.issues.is_empty() {
+            PhotoStatus::NeedsFix
+        } else if p.status == PhotoStatus::NeedsFix {
+            if p.overrides == Overrides::default() {
+                PhotoStatus::Auto
+            } else {
+                PhotoStatus::Edited
+            }
+        } else {
+            p.status
+        };
+        let changed = next != p.status;
+        p.status = next;
+        changed
+    }
+
+    /// B-144：格子の縮小の画像（第4章 12.1 の2・3、12.4、11.8。段1設計 決め30・37）。OS のキャッシュ `cache_dir` の
+    /// `<写真の SHA-256>.jpg`（短辺512。あれば作り直さない。作業をまたいで共有）に、その大きさで可視署名を重ねた
+    /// JPEG（品質85）。同じ背景で写真の状態を求め直し、変わったかを返す（記録は呼ぶ側。読むだけの作業では書かない）。
+    pub fn grid_thumbnail(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        index: u32,
+        cache_dir: &Path,
+    ) -> Result<(Vec<u8>, bool), Event> {
+        let photo = session
+            .photos
+            .iter()
+            .find(|p| p.index == index)
+            .cloned()
+            .ok_or_else(|| inp(15))?;
+        let cached = cache_dir.join(format!("{}.jpg", photo.sha256));
+        let thumb = match core_image::Decoder::decode(&cached) {
+            Ok(im) => im,
+            Err(_) => {
+                Thumbs::thumbnail(
+                    Path::new(&photo.path),
+                    core_image::thumbs::THUMB_SHORT_SIDE,
+                    cache_dir,
+                )?
+                .0
+            }
+        };
+        let bg = thumb.to_pixels8();
+        let changed = Self::recheck(ctx, session, index, Some(&bg));
+        let photo = session
+            .photos
+            .iter()
+            .find(|p| p.index == index)
+            .cloned()
+            .ok_or_else(|| inp(15))?;
+        let size = (thumb.width, thumb.height);
+        let placed = crate::exporting::Exporting::placed(
+            ctx,
+            session,
+            &photo,
+            size,
+            SAMPLE_WORK_ID,
+            Some(&bg),
+        )?;
+        let image = core_image::Image::new_rgb8(size.0, size.1, bg.rgb);
+        let out = Renderer::composite(
+            &image,
+            &placed,
+            core_image::color::default_engine().as_ref(),
+        )?;
+        let mut st = core_image::encode::EncodeSettings::for_social();
+        st.jpeg_quality = 85;
+        let jpeg = core_image::encode::Encoder::encode(&out, core_image::Format::Jpeg, &st, None)?;
+        Ok((jpeg, changed))
     }
 
     /// B-145：まとめての手直し（第4章 12.3）。1段。
@@ -780,13 +1340,95 @@ impl Editor {
         saliency: Option<&dyn SaliencyModel>,
         placer: Option<&dyn Placer>,
     ) -> Result<(), Event> {
-        let before = serde_json::to_value(&*session).map_err(|_| inp(15))?;
+        Sessions::writable(session)?;
+        let before = session_doc(session);
+        // 段の説明（決め38）：12.3 の操作ごとの鍵、要素の名前、選んだ写真の枚数
+        let count = session
+            .photos
+            .iter()
+            .filter(|p| photos.contains(&p.index))
+            .count() as u32;
+        let scope = StepScope::Photos { count };
+        let as_edit = match op {
+            BulkOp::SetAnchor { block, anchor } => Some(EditOp::SetBlockPosition {
+                block: block.clone(),
+                anchor: *anchor,
+                inset: (0.0, 0.0),
+            }),
+            BulkOp::SetLayerVisible { layer, visible } => Some(EditOp::SetLayerVisible {
+                layer: layer.clone(),
+                visible: *visible,
+            }),
+            BulkOp::SetLayerColor { layer, color } => Some(EditOp::SetLayerColor {
+                layer: layer.clone(),
+                color: *color,
+            }),
+            BulkOp::AutoPlace | BulkOp::ClearOverrides => None,
+        };
+        let label = match (&as_edit, op) {
+            (Some(e), _) => step_label(e, &session.template.template, None, scope),
+            (None, BulkOp::AutoPlace) => StepLabel {
+                key: "core.work.step.auto_place".into(),
+                args: BTreeMap::new(),
+                scope,
+            },
+            (None, _) => StepLabel {
+                key: "core.work.step.clear_overrides".into(),
+                args: BTreeMap::new(),
+                scope,
+            },
+        };
+        // 途中の写真で断られたら元のまま（段2設計 Y6）
+        let kept = session.clone();
+        let r = Self::bulk_ops(ctx, session, photos, op, saliency, placer);
+        if let Err(e) = r {
+            *session = kept;
+            return Err(e);
+        }
+        // 状態（第4章 12.2。段2設計 Y7）。自動配置は `auto_place` が決める
+        match op {
+            BulkOp::AutoPlace => {}
+            BulkOp::ClearOverrides => restatus(ctx, session, photos, PhotoStatus::Auto),
+            _ => restatus(ctx, session, photos, PhotoStatus::Edited),
+        }
+        let after = session_doc(session);
+        history.record(htarget, &before, &after, &label, None)
+    }
+
+    /// B-145：テンプレートの新しい版の取り込みを履歴の1段で（第4章 10.2 の表、8.2。段2設計 Y13）。手直しは残し、
+    /// 読めない写真のほかは「自動」に戻す（12.2）。読むだけの作業は断る（STO-016）。
+    pub fn adopt_template_version(
+        session: &mut Session,
+        template: &Template,
+        history: &History,
+        htarget: &HistoryTarget,
+    ) -> Result<(), Event> {
+        Sessions::writable(session)?;
+        let before = session_doc(session);
+        Sessions::adopt_template_version(session, template);
+        let after = session_doc(session);
+        let label = StepLabel {
+            key: "core.work.step.adopt_version".into(),
+            args: BTreeMap::from([("name".to_string(), template.name.clone())]),
+            scope: StepScope::All,
+        };
+        history.record(htarget, &before, &after, &label, None)
+    }
+
+    fn bulk_ops(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        photos: &[u32],
+        op: &BulkOp,
+        saliency: Option<&dyn SaliencyModel>,
+        placer: Option<&dyn Placer>,
+    ) -> Result<(), Event> {
         match op {
             BulkOp::AutoPlace => {
                 let (Some(s), Some(p)) = (saliency, placer) else {
                     return Err(inp(15));
                 };
-                Self::auto_place(ctx, session, photos, s, p)?;
+                Self::auto_place(ctx, session, photos, s, p, &|_| {}, &Cancel::new())?;
             }
             BulkOp::ClearOverrides => {
                 for p in session
@@ -795,9 +1437,6 @@ impl Editor {
                     .filter(|p| photos.contains(&p.index))
                 {
                     p.overrides = Overrides::default();
-                    if p.status != PhotoStatus::Unreadable {
-                        p.status = PhotoStatus::Auto;
-                    }
                 }
             }
             BulkOp::SetAnchor { block, anchor } => {
@@ -822,7 +1461,6 @@ impl Editor {
                             inset,
                         },
                     )?;
-                    p.status = PhotoStatus::Edited;
                 }
             }
             BulkOp::SetLayerVisible { layer, visible } => {
@@ -840,7 +1478,6 @@ impl Editor {
                             visible: *visible,
                         },
                     )?;
-                    p.status = PhotoStatus::Edited;
                 }
             }
             BulkOp::SetLayerColor { layer, color } => {
@@ -858,39 +1495,80 @@ impl Editor {
                             color: *color,
                         },
                     )?;
-                    p.status = PhotoStatus::Edited;
                 }
             }
         }
-        let after = serde_json::to_value(&*session).map_err(|_| inp(15))?;
-        history.record(
-            htarget,
-            &before,
-            &after,
-            &text::text("core.work.step.bulk", &BTreeMap::new(), ctx.lang),
-            None,
-        )
+        Ok(())
     }
 
-    /// B-143：自動配置（第4章 7.2）。手直しの位置は消える（12.3）。
+    /// B-143：自動配置を履歴の1段で（「全部を自動で置き直す」。第4章 10.2・12.3。段1設計 決め29）。取り消した時は
+    /// 置き終えた写真だけが変わり、その1段で戻せる。
+    #[allow(clippy::too_many_arguments)]
+    pub fn auto_place_recorded(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        photos: &[u32],
+        saliency: &dyn SaliencyModel,
+        placer: &dyn Placer,
+        history: &History,
+        htarget: &HistoryTarget,
+        progress: &dyn Fn(Progress),
+        cancel: &Cancel,
+    ) -> Result<AutoPlaced, Event> {
+        let before = session_doc(session);
+        let r = Self::auto_place(ctx, session, photos, saliency, placer, progress, cancel)?;
+        if !r.placed.is_empty() {
+            let after = session_doc(session);
+            let label = StepLabel {
+                key: "core.work.step.auto_place".into(),
+                args: BTreeMap::new(),
+                scope: StepScope::Photos {
+                    count: r.placed.len() as u32,
+                },
+            };
+            history.record(htarget, &before, &after, &label, None)?;
+        }
+        Ok(r)
+    }
+
+    /// B-143：自動配置（第4章 7.2）。手直しの位置は消える（12.3）。写真1枚ごとに進み（件数と残りの見込みの秒）を
+    /// 知らせ、取り消しを確かめる（第1章 10.5。段1設計 決め29）。1枚の配置は終えるか始めないかで、半端は残さない。
     pub fn auto_place(
         ctx: &RenderCtx<'_>,
         session: &mut Session,
         photos: &[u32],
         saliency: &dyn SaliencyModel,
         placer: &dyn Placer,
-    ) -> Result<(), Event> {
-        for i in 0..session.photos.len() {
-            if !photos.contains(&session.photos[i].index)
-                || session.photos[i].status == PhotoStatus::Unreadable
-            {
-                continue;
+        progress: &dyn Fn(Progress),
+        cancel: &Cancel,
+    ) -> Result<AutoPlaced, Event> {
+        Sessions::writable(session)?;
+        let todo: Vec<usize> = (0..session.photos.len())
+            .filter(|&i| {
+                photos.contains(&session.photos[i].index)
+                    && session.photos[i].status != PhotoStatus::Unreadable
+            })
+            .collect();
+        let total = todo.len() as u32;
+        let started = std::time::Instant::now();
+        let mut placed = Vec::new();
+        for (n, &i) in todo.iter().enumerate() {
+            if cancel.is_requested() {
+                return Ok(AutoPlaced {
+                    placed,
+                    cancelled: true,
+                });
             }
             let path = PathBuf::from(&session.photos[i].path);
             let image = match core_image::Decoder::decode(&path) {
                 Ok(im) => im,
                 Err(_) => {
                     session.photos[i].status = PhotoStatus::Unreadable;
+                    progress(Progress {
+                        done: n as u32 + 1,
+                        total,
+                        eta: None,
+                    });
                     continue;
                 }
             };
@@ -933,8 +1611,18 @@ impl Editor {
             } else {
                 PhotoStatus::NeedsFix
             };
+            placed.push(p.index);
+            let done = n as u32 + 1;
+            let eta = (done < total).then(|| {
+                let per = started.elapsed().as_secs_f64() / done as f64;
+                (per * (total - done) as f64).ceil() as u64
+            });
+            progress(Progress { done, total, eta });
         }
-        Ok(())
+        Ok(AutoPlaced {
+            placed,
+            cancelled: false,
+        })
     }
 
     /// B-144：プレビュー（第4章 9.4）。`cache_dir` は縮小の画像の置き場、`display_icc` は Linux の画面の ICC。
@@ -1016,9 +1704,10 @@ fn crop_rgba(img: &RgbaImage, v: &Viewport) -> RgbaImage {
     out
 }
 
-/// 画像の層の素材の参照（`ImageLayer`）。
-pub fn image_layer(asset: &str, width: f32) -> ImageLayer {
-    ImageLayer {
+/// 画像の層の素材の参照（`ImageLayer`。試験の組み立て）。
+#[cfg(test)]
+pub(crate) fn image_layer(asset: &str, width: f32) -> core_render::snapshot::ImageLayer {
+    core_render::snapshot::ImageLayer {
         asset: asset.to_string(),
         width,
         recolor: Recolor::None,

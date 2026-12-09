@@ -10,9 +10,12 @@ use std::sync::Arc;
 use core_common::error::Event;
 use core_common::text::Lang;
 use core_render::style::Direction;
-use core_work::editor::{apply_to_template, Editor, PreviewFrame, RenderCtx, Target, Viewport};
-use core_work::history::{HistoryStep as Step, HistoryTarget};
-use core_work::model::{Session, Template};
+use core_work::editor::{
+    apply_to_template, apply_to_template_kept, step_label, Editor, PreviewFrame, RenderCtx, Target,
+    Viewport,
+};
+use core_work::history::{HistoryStep as Step, HistoryTarget, StepScope};
+use core_work::model::{session_doc, session_from_doc, Session, Template};
 use core_work::templates::{ImportTplResult, Templates};
 use core_work::EditOp;
 use serde::{Deserialize, Serialize};
@@ -84,7 +87,8 @@ pub fn templates_reorder(app: &App, ids: &[Uuid]) -> Result<(), Event> {
 pub fn templates_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<PathBuf, Event> {
     Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
     std::fs::create_dir_all(out_dir).map_err(|_| crate::sto(6))?;
-    app.templates().export_tpl(id, out_dir)
+    // 持ち込みのフォントは入れない（第4章 8.3 の既定。入れる選択は画面の通しで足す）
+    app.templates().export_tpl(id, out_dir, false)
 }
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_import(app: &App, path: &Path) -> ImportTplResult {
@@ -129,7 +133,7 @@ pub fn open_edit(app: &App, target: &EditTarget) -> Result<(), Event> {
             app.open_templates.lock().unwrap().insert(*id, t);
         }
         EditTarget::Session { id, .. } => {
-            let s = app.sessions().open(id)?;
+            let s = app.sessions().open(id)?.session;
             app.open_sessions.lock().unwrap().insert(*id, s);
         }
     }
@@ -156,7 +160,7 @@ fn with_session<T>(
 ) -> Result<T, Event> {
     let mut open = app.open_sessions.lock().unwrap();
     if !open.contains_key(id) {
-        let s = app.sessions().open(id)?;
+        let s = app.sessions().open(id)?.session;
         open.insert(*id, s);
     }
     f(open.get_mut(id).ok_or_else(|| crate::sto(14))?)
@@ -171,11 +175,20 @@ fn session_for_template(app: &App, t: &Template, kind: &str) -> Result<Session, 
         .or_else(|| local.sample_photos.values().next())
         .map(PathBuf::from)
         .ok_or_else(|| inp(1))?;
+    let ctx = template_inserts(app)?;
+    let tmp = app.paths.cache_dir().join("template-preview");
+    std::fs::create_dir_all(&tmp).map_err(|_| crate::sto(6))?;
+    let sessions = core_work::sessions::Sessions::new(&tmp, app.schema.clone());
+    sessions.create(&t.name, &[sample], t, vec![], true, ctx)
+}
+
+/// テンプレートを直す状態の見本の差し込み（今の身元。共同の権利者等は無し）。
+fn template_inserts(app: &App) -> Result<core_work::model::InsertContext, Event> {
     let id = app
         .identity
         .current()
         .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
-    let ctx = core_work::model::InsertContext {
+    Ok(core_work::model::InsertContext {
         handle: id.handle.clone(),
         role: core_work::model::Role::Cosplayer,
         accounts: id
@@ -191,11 +204,7 @@ fn session_for_template(app: &App, t: &Template, kind: &str) -> Result<Session, 
         export_date: crate::today().to_string(),
         license_short: None,
         work_id: "00000-00000-000".into(),
-    };
-    let tmp = app.paths.cache_dir().join("template-preview");
-    std::fs::create_dir_all(&tmp).map_err(|_| crate::sto(6))?;
-    let sessions = core_work::sessions::Sessions::new(&tmp, app.schema.clone());
-    sessions.create(&t.name, &[sample], t, vec![], true, ctx)
+    })
 }
 
 /// 透過の画像を PNG でキャッシュに書く（線上に2進を流さない。第17稿 5.5）。
@@ -296,15 +305,21 @@ pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Eve
     match target {
         EditTarget::Template { id } => with_template(app, id, |t| {
             let before = serde_json::to_value(&*t).map_err(|_| inp(15))?;
-            apply_to_template(t, op)?;
+            // 段の説明は当てる前に引く（core-work の段1設計 決め38）
+            let label = step_label(op, t, None, StepScope::Template);
+            match op {
+                // 写真の上の位置を保つ移しは、見本の差し込みで組み立てる（core-work の段1設計 決め28）
+                EditOp::MoveLayerToBlock {
+                    keep_on: Some(_), ..
+                } => {
+                    let c = ctx(app, &fonts, lang);
+                    apply_to_template_kept(&c, t, op, &template_inserts(app)?)?
+                }
+                _ => apply_to_template(t, op)?,
+            }
             let after = serde_json::to_value(&*t).map_err(|_| inp(15))?;
-            app.history.record(
-                &ht,
-                &before,
-                &after,
-                op.label_key(),
-                op.coalesce_key().as_deref(),
-            )?;
+            app.history
+                .record(&ht, &before, &after, &label, op.coalesce_key().as_deref())?;
             app.templates().draft_autosave(t)
         }),
         EditTarget::Session { id, photo } => with_session(app, id, |s| {
@@ -333,25 +348,32 @@ fn apply_doc(app: &App, target: &EditTarget, doc: serde_json::Value) -> Result<(
             app.templates().draft_autosave(t)
         }),
         EditTarget::Session { id, .. } => with_session(app, id, |s| {
-            let photos = std::mem::take(&mut s.photos);
-            let mut n: Session = serde_json::from_value(doc).map_err(|_| inp(15))?;
-            if n.photos.is_empty() {
-                n.photos = photos;
-            }
+            // 履歴の文書は写真の記録を含む（core-work の段2設計 Y3）
+            let mut n = session_from_doc(doc).ok_or_else(|| inp(15))?;
+            n.read_only = s.read_only;
+            // 変わった写真の記録だけを書く（第4章 11 の自動の保存）
+            let changed: Vec<u32> = n
+                .photos
+                .iter()
+                .filter(|p| s.photos.iter().find(|o| o.index == p.index) != Some(*p))
+                .map(|p| p.index)
+                .collect();
             *s = n;
-            app.sessions().autosave(s, &[])
+            app.sessions().autosave(s, &changed)
         }),
     }
 }
 
+/// 取り消し・やり直しの前の文書。読むだけで開いた作業は戻す前に断る（STO-016。履歴の位置を動かさない）。
 fn current_doc(app: &App, target: &EditTarget) -> Result<serde_json::Value, Event> {
     match target {
         EditTarget::Template { id } => {
             with_template(app, id, |t| serde_json::to_value(&*t).map_err(|_| inp(15)))
         }
-        EditTarget::Session { id, .. } => {
-            with_session(app, id, |s| serde_json::to_value(&*s).map_err(|_| inp(15)))
-        }
+        EditTarget::Session { id, .. } => with_session(app, id, |s| {
+            core_work::sessions::Sessions::writable(s)?;
+            Ok(session_doc(s))
+        }),
     }
 }
 

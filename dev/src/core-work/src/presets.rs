@@ -155,7 +155,11 @@ impl ExportPreset {
     }
 
     /// 出力の大きさ（受け渡し用・原寸は `None`）。
-    pub fn target_size(&self, width: u32, height: u32) -> Option<core_image::resample::Size> {
+    pub(crate) fn target_size(
+        &self,
+        width: u32,
+        height: u32,
+    ) -> Option<core_image::resample::Size> {
         use core_image::resample::Size;
         if let Some(l) = self.long_edge {
             return Some(Size::fit_long(width, height, l.min(width.max(height))));
@@ -171,7 +175,7 @@ impl ExportPreset {
         None
     }
 
-    pub fn aspect_ok(&self, width: u32, height: u32) -> bool {
+    pub(crate) fn aspect_ok(&self, width: u32, height: u32) -> bool {
         match self.aspect_range {
             Some((lo, hi)) => {
                 let r = width as f32 / height.max(1) as f32;
