@@ -8,13 +8,15 @@ use core_common::error::Event;
 use img_parts::jpeg::{markers, Jpeg, JpegSegment};
 use img_parts::png::{Png, PngChunk};
 use img_parts::riff::{RiffChunk, RiffContent};
-use img_parts::webp::{WebP, CHUNK_ICCP, CHUNK_XMP};
+use img_parts::webp::{WebP, CHUNK_XMP};
 use img_parts::{Bytes, ImageEXIF, ImageICC};
 
 use crate::exif::{self, CaptureFields, ExifWrite};
 use crate::header::Format;
-use crate::img;
 use crate::xmp::{self, RightsFields};
+use crate::{component_fault, img};
+
+const WHAT: &str = "区画の書き込み";
 
 const XMP_NS: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const EXIF_HEAD: &[u8] = b"Exif\0\0";
@@ -219,7 +221,9 @@ pub(crate) fn put(
                 );
             }
             let mut out = Vec::new();
-            j.encoder().write_to(&mut out).map_err(|_| img(7))?;
+            j.encoder()
+                .write_to(&mut out)
+                .map_err(|_| component_fault(WHAT))?;
             Ok(out)
         }
         Format::Png => {
@@ -246,7 +250,9 @@ pub(crate) fn put(
                     .insert(pos, PngChunk::new(*b"iTXt", Bytes::from(c)));
             }
             let mut out = Vec::new();
-            p.encoder().write_to(&mut out).map_err(|_| img(7))?;
+            p.encoder()
+                .write_to(&mut out)
+                .map_err(|_| component_fault(WHAT))?;
             Ok(out)
         }
         Format::WebP => {
@@ -261,7 +267,9 @@ pub(crate) fn put(
                 w.chunks_mut().push(chunk);
             }
             let mut out = Vec::new();
-            w.encoder().write_to(&mut out).map_err(|_| img(7))?;
+            w.encoder()
+                .write_to(&mut out)
+                .map_err(|_| component_fault(WHAT))?;
             Ok(out)
         }
         Format::Tiff => Err(img(6)),
@@ -269,15 +277,19 @@ pub(crate) fn put(
 }
 
 /// WebP に ICC を足す（encode から）。
-pub fn webp_set_icc(bytes: &[u8], icc: &[u8]) -> Result<Vec<u8>, Event> {
+pub(crate) fn webp_set_icc(bytes: &[u8], icc: &[u8]) -> Result<Vec<u8>, Event> {
     let mut w = WebP::from_bytes(Bytes::copy_from_slice(bytes)).map_err(|_| img(5))?;
     w.set_icc_profile(Some(Bytes::copy_from_slice(icc)));
     let mut out = Vec::new();
-    w.encoder().write_to(&mut out).map_err(|_| img(7))?;
+    w.encoder()
+        .write_to(&mut out)
+        .map_err(|_| component_fault(WHAT))?;
     Ok(out)
 }
 
-pub fn icc_of(bytes: &[u8]) -> Option<Vec<u8>> {
+/// 区画の ICC（試験）。
+#[cfg(test)]
+pub(crate) fn icc_of(bytes: &[u8]) -> Option<Vec<u8>> {
     match detect(bytes).ok()? {
         Format::Jpeg => Jpeg::from_bytes(Bytes::copy_from_slice(bytes))
             .ok()?
@@ -289,7 +301,7 @@ pub fn icc_of(bytes: &[u8]) -> Option<Vec<u8>> {
             .map(|b| b.to_vec()),
         Format::WebP => WebP::from_bytes(Bytes::copy_from_slice(bytes))
             .ok()?
-            .chunk_by_id(CHUNK_ICCP)
+            .chunk_by_id(img_parts::webp::CHUNK_ICCP)
             .and_then(|c| c.content().data().map(|d| d.to_vec())),
         Format::Tiff => None,
     }

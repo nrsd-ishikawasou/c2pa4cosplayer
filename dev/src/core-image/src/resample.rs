@@ -29,7 +29,7 @@ impl Size {
         }
     }
     /// 短辺を `short` に。
-    pub fn fit_short(width: u32, height: u32, short: u32) -> Size {
+    pub(crate) fn fit_short(width: u32, height: u32, short: u32) -> Size {
         let m = width.min(height);
         if m <= short {
             return Size { width, height };

@@ -11,8 +11,10 @@ use image::ImageEncoder;
 
 use crate::header::Format;
 use crate::image::{Image, Pixels};
-use crate::img;
 use crate::xmp::RightsFields;
+use crate::{component_fault, img};
+
+const WHAT: &str = "符号化";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TiffCompression {
@@ -103,10 +105,14 @@ impl Encoder {
         });
         enc.set_progressive(s.progressive);
         if let Some(icc) = &s.embed_icc {
-            enc.add_icc_profile(icc).map_err(|_| img(7))?;
+            enc.add_icc_profile(icc)
+                .map_err(|_| component_fault(WHAT))?;
         }
-        enc.encode(&data, image.width as u16, image.height as u16, ct)
-            .map_err(|_| img(7))?;
+        // jpeg-encoder の縦横は u16（JPEG の上限 65535）。黙って切り詰めない（段2設計の確かめ）。
+        let w = u16::try_from(image.width).map_err(|_| component_fault(WHAT))?;
+        let h = u16::try_from(image.height).map_err(|_| component_fault(WHAT))?;
+        enc.encode(&data, w, h, ct)
+            .map_err(|_| component_fault(WHAT))?;
         Ok(out)
     }
 
@@ -116,11 +122,12 @@ impl Encoder {
         let mut enc =
             PngEncoder::new_with_quality(&mut out, CompressionType::Default, FilterType::Adaptive);
         if let Some(icc) = &s.embed_icc {
-            enc.set_icc_profile(icc.clone()).map_err(|_| img(7))?;
+            enc.set_icc_profile(icc.clone())
+                .map_err(|_| component_fault(WHAT))?;
         }
         let d = image.to_dynamic();
         enc.write_image(d.as_bytes(), image.width, image.height, d.color().into())
-            .map_err(|_| img(7))?;
+            .map_err(|_| component_fault(WHAT))?;
         Ok(out.into_inner())
     }
 
@@ -131,7 +138,7 @@ impl Encoder {
         let mut out = Cursor::new(Vec::new());
         let enc = WebPEncoder::new_lossless(&mut out);
         enc.write_image(d.as_bytes(), image.width, image.height, d.color().into())
-            .map_err(|_| img(7))?;
+            .map_err(|_| component_fault(WHAT))?;
         let bytes = out.into_inner();
         match &s.embed_icc {
             Some(icc) => crate::metadata::webp_set_icc(&bytes, icc),
@@ -146,11 +153,11 @@ impl Encoder {
         use tiff::tags::Tag;
         let mut out = Cursor::new(Vec::new());
         let mut enc = TiffEncoder::new(&mut out)
-            .map_err(|_| img(7))?
+            .map_err(|_| component_fault(WHAT))?
             .with_compression(Compression::Deflate(DeflateLevel::default()));
         macro_rules! write_with {
             ($ct:ty, $data:expr) => {{
-                let mut im = enc.new_image::<$ct>(image.width, image.height).map_err(|_| img(7))?;
+                let mut im = enc.new_image::<$ct>(image.width, image.height).map_err(|_| component_fault(WHAT))?;
                 let dir = im.encoder();
                 if let Some(t) = tags {
                     // 文字はバイト列（型 BYTE、末尾 NUL）で書く：tiff の str は ASCII に限られ、ハンドルネームの UTF-8 を書けない
@@ -159,14 +166,14 @@ impl Encoder {
                         v.push(0);
                         v
                     };
-                    dir.write_tag(Tag::Unknown(TAG_XMP), t.xmp.as_bytes()).map_err(|_| img(7))?;
-                    dir.write_tag(Tag::Artist, &nul(&t.artist)[..]).map_err(|_| img(7))?;
-                    dir.write_tag(Tag::Copyright, &nul(&t.copyright)[..]).map_err(|_| img(7))?;
+                    dir.write_tag(Tag::Unknown(TAG_XMP), t.xmp.as_bytes()).map_err(|_| component_fault(WHAT))?;
+                    dir.write_tag(Tag::Artist, &nul(&t.artist)[..]).map_err(|_| component_fault(WHAT))?;
+                    dir.write_tag(Tag::Copyright, &nul(&t.copyright)[..]).map_err(|_| component_fault(WHAT))?;
                 }
                 if let Some(icc) = &s.embed_icc {
-                    dir.write_tag(Tag::IccProfile, &icc[..]).map_err(|_| img(7))?;
+                    dir.write_tag(Tag::IccProfile, &icc[..]).map_err(|_| component_fault(WHAT))?;
                 }
-                im.write_data($data).map_err(|_| img(7))?;
+                im.write_data($data).map_err(|_| component_fault(WHAT))?;
             }};
         }
         match &image.pixels {
@@ -183,7 +190,7 @@ impl Encoder {
 pub type TiffTexts = (Option<String>, Option<String>, Option<String>);
 
 /// TIFF の権利のタグを読む（読み戻しの検証）。
-pub fn read_tiff_tags(bytes: &[u8]) -> Result<TiffTexts, Event> {
+pub(crate) fn read_tiff_tags(bytes: &[u8]) -> Result<TiffTexts, Event> {
     use tiff::decoder::Decoder;
     use tiff::tags::Tag;
     let mut dec = Decoder::new(Cursor::new(bytes)).map_err(|_| img(5))?;

@@ -30,7 +30,7 @@ impl Pixels {
             Pixels::Rgba8(_) | Pixels::Rgba16(_) => 4,
         }
     }
-    pub fn has_alpha(&self) -> bool {
+    pub(crate) fn has_alpha(&self) -> bool {
         self.channels() == 4
     }
     pub fn bit_depth(&self) -> u8 {
@@ -47,6 +47,9 @@ pub enum IccSource {
     /// EXIF の ColorSpace が Uncalibrated で InteropIndex が R03（第3章 2）。
     InferredAdobeRgb,
     AssumedSrgb,
+    /// 埋め込みの ICC が読めない、または色の空間が RGB でない。バイト列は `icc` に残し（受け渡し用はそのまま写す）、
+    /// 色の変換では sRGB とみなす（第3章 2。先例は Chromium の Blink の JPEG の復号器。段1設計 決め15）。
+    Unusable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +74,11 @@ pub struct Image {
 impl Image {
     pub fn bit_depth(&self) -> u8 {
         self.pixels.bit_depth()
+    }
+    /// 色の扱いの知らせ（処理の一覧に出す。台帳 IMG-009）：埋め込みの ICC を使えず sRGB とみなした。
+    pub fn color_notice(&self) -> Option<Event> {
+        (self.icc_source == IccSource::Unusable)
+            .then(|| Event::new(core_common::error::Category::IMG, 9))
     }
     pub fn new_rgb8(width: u32, height: u32, rgb: Vec<u8>) -> Image {
         Image {
@@ -218,7 +226,15 @@ impl Decoder {
         })?;
         d.apply_orientation(orientation);
         let (icc, icc_source) = match icc {
-            Some(p) => (Some(p), IccSource::Embedded),
+            // 判定は復号の時に1度だけ（どの変換の道でも同じ判定にする。段2設計）。
+            Some(p) if crate::color::icc_usable(&p) => (Some(p), IccSource::Embedded),
+            Some(p) => {
+                tracing::info!(
+                    error_number = "IMG-009",
+                    "埋め込みの ICC を使えない。sRGB とみなす"
+                );
+                (Some(p), IccSource::Unusable)
+            }
             None => {
                 let adobe = h
                     .exif

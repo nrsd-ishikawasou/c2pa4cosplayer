@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use core_common::error::Event;
+use core_common::error::{Category, Event};
 
 use crate::color::{default_engine, srgb_icc};
 use crate::encode::{EncodeSettings, Encoder};
@@ -17,7 +17,13 @@ use crate::resample::{Lanczos3, Resampler, Size};
 
 pub const THUMB_SHORT_SIDE: u32 = 512;
 pub const PREVIEW_LONG_SIDE: u32 = 2560;
-pub const PREVIEW_QUALITY: u8 = 85;
+pub(crate) const PREVIEW_QUALITY: u8 = 85;
+
+/// キャッシュのフォルダー・ファイルを書けない：空き・権限の正常系（台帳 STO-006）。部品の異常（IMG-007）にしない
+/// （実装の監査 R1）。
+fn write_failed() -> Event {
+    Event::new(Category::STO, 6)
+}
 
 pub struct Thumbs;
 
@@ -54,8 +60,8 @@ impl Thumbs {
         let small = Lanczos3.resize(&image, size);
         if !dest.exists() {
             let bytes = Self::jpeg_srgb(&image, size, None)?;
-            std::fs::create_dir_all(cache_dir).map_err(|_| img(7))?;
-            core_common::atomic::replace_file(&dest, &bytes).map_err(|_| img(7))?;
+            std::fs::create_dir_all(cache_dir).map_err(|_| write_failed())?;
+            core_common::atomic::replace_file(&dest, &bytes).map_err(|_| write_failed())?;
         }
         Ok((small, dest))
     }
@@ -81,8 +87,8 @@ impl Thumbs {
         let image = Decoder::decode(path)?;
         let size = Size::fit_long(image.width, image.height, long_side);
         let bytes = Self::jpeg_srgb(&image, size, display_icc)?;
-        std::fs::create_dir_all(cache_dir).map_err(|_| img(7))?;
-        core_common::atomic::replace_file(&dest, &bytes).map_err(|_| img(7))?;
+        std::fs::create_dir_all(cache_dir).map_err(|_| write_failed())?;
+        core_common::atomic::replace_file(&dest, &bytes).map_err(|_| write_failed())?;
         Ok(dest)
     }
 }

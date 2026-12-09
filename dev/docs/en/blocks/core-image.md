@@ -32,7 +32,7 @@ classDiagram
   class Image {
     +Pixels pixels  %% RGB(A), 8 or 16 bits. Gray is expanded to RGB
     +Option~Icc~ icc
-    +IccSource icc_source  %% Embedded | InferredAdobeRgb (EXIF Uncalibrated + InteropIndex R03) | AssumedSrgb
+    +IccSource icc_source  %% Embedded | InferredAdobeRgb (EXIF Uncalibrated + InteropIndex R03) | AssumedSrgb | Unusable (an ICC that cannot be read or is not RGB; colors are treated as sRGB, and the bytes are kept for the delivery output)
     +u8 bit_depth
     +u32 width
     +u32 height
@@ -40,6 +40,7 @@ classDiagram
     +bool orientation_applied  %% pixels rotated; output Orientation is 1
     +Option~ColorSpace~ color_converted
     +to_pixels8() Pixels8  %% core-common B-014. The plane passed to the watermark, PDQ, and ISCC
+    +color_notice() Option~Event~  %% IMG-009 when Unusable (the caller shows it in the list of processing)
   }
   class Decoder {
     +probe(path) Result~Header, Event~  %% header only. The limits of Chapter 3, 2 (100 million pixels, 200 MB) are here (IMG numbers)
@@ -52,12 +53,16 @@ classDiagram
   }
   class ColorEngine {
     <<trait>>
-    +to_srgb(image) Image
-    +convert_to(image, icc) Image
+    +to_srgb(image) Result~Image, Event~  %% an unusable ICC (Unusable) is treated as sRGB
+    +convert_to(image, icc) Result~Image, Event~  %% to sRGB if the display ICC cannot be read
     +to_8bit(image) Image
+    +default_engine() Box~ColorEngine~  %% the one place that chooses (lcms2 by feature)
+    +srgb_icc() Result~Bytes, Event~
+    +adobe_rgb_icc() Result~Bytes, Event~  %% a component error is IMG-007 (recorded by this block as an anomaly detection)
   }
   class Encoder {
-    +encode(image, format, settings: EncodeSettings, tiff_tags: Option~RightsFields~) Bytes  %% for TIFF, XMP (700), Artist (315), and Copyright (33432) are written at encoding (Chapter 3, 3.6.1)
+    +encode(image, format, settings: EncodeSettings, tiff_tags: Option~RightsFields~) Result~Bytes, Event~  %% for TIFF, XMP (700), Artist (315), and Copyright (33432) are written at encoding (Chapter 3, 3.6.1). JPEG width and height up to 65535
+    +tiff_tags_of(fields: RightsFields, keep: CaptureFields) TiffTags  %% passed by core-sign when writing TIFF
   }
   class EncodeSettings {
     +u8 jpeg_quality
@@ -67,11 +72,14 @@ classDiagram
     +TiffCompression tiff  %% Deflate, bit depth kept
     +bool webp_lossless  %% VP8L
     +for_delivery(format) EncodeSettings  %% the table in Chapter 3, 8.5 (JPEG 95, PNG, TIFF Deflate, WebP lossless)
+    +for_social() EncodeSettings  %% Chapter 4, 14.3 (JPEG 92, 4:4:4, progressive)
+    +with_icc(icc) EncodeSettings
   }
   class StripReport {
     +[Removed] removed  %% Gps | PlaceNames | Serials | OwnerName | MakerNote ("Location information removed" in the processing list)
   }
   class Metadata {
+    +find(bytes) Result~Found, Event~  %% where the sections (EXIF, XMP, ICC) are (images fetched by core-case; EXIF becomes ExifSummary with exif::parse)
     +strip_capture_metadata(bytes, keep: KeepFields) (Bytes, StripReport)  %% keep is the capture date/time and camera model (Chapter 3, 8.4). Orientation is set to 1
     +write_rights_metadata(bytes, fields: RightsFields, keep: CaptureFields) Bytes  %% JPEG APP1, PNG iTXt/eXIf, WebP RIFF (segments by img-parts). This block composes the XMP RDF/XML and the EXIF IFD (Artist and Copyright in the UTF-8 type of Exif 3.0)
     +read_rights_metadata(bytes) RightsFields
@@ -88,8 +96,8 @@ classDiagram
     +String exif_copyright
   }
   class Thumbs {
-    +thumbnail(path, short_side, cache_dir) (Image, Path)  %% the reduced image and where the JPEG was placed
-    +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Path
+    +thumbnail(path, short_side, cache_dir) Result~(Image, Path), Event~  %% the reduced image and where the JPEG was placed. The default is THUMB_SHORT_SIDE (512)
+    +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Result~Path, Event~  %% the default is PREVIEW_LONG_SIDE (2560). STO-006 if the cache cannot be written
   }
   class DisplayIcc {
     <<module>>
@@ -117,14 +125,15 @@ classDiagram
 |B-061|`Decoder::probe`|work, sign, case|Chapter 1, 10.6; Chapter 3, 2|
 |B-062|`Decoder::decode`|sign, work, case|Chapter 3, 2|
 |B-063|`Resampler::resize`|work, sign|Chapter 4, 14.3|
-|B-064|`ColorEngine`|sign, work|Chapter 4, 14.3 and DD-4-12|
-|B-065|`Encoder::encode`|sign|Chapter 4, 14.3; Chapter 3, 8.5|
+|B-064|`ColorEngine` (`default_engine`, `srgb_icc`, `adobe_rgb_icc`)|sign, work, render, app-client|Chapter 4, 14.3 and DD-4-12|
+|B-065|`Encoder::encode`, `EncodeSettings::for_delivery` and `for_social`, `tiff_tags_of`|sign, backup (the emergency kit's images)|Chapter 4, 14.3; Chapter 3, 8.5|
 |B-066|`Metadata::strip_capture_metadata` (the caller passes the items to keep from the settings)|sign|Chapter 3, 8.4|
 |B-067|`Metadata::write_rights_metadata` (the values are made by core-rights' B-124)|sign|Chapter 3, 3.6.1|
 |B-068|`Metadata::read_rights_metadata` (read-back verification)|sign|Chapter 3, 3.6.1|
 |B-069|`Thumbs` (the cache location is the caller's)|work|Chapter 4, 14.3|
 |B-070|`Decoder::validate_image` (the limits are in the caller's section)|work, app-client (QR images)|Chapter 4, 5; Chapter 1, 10.6|
 |B-071|`DisplayIcc::display_icc`|work|Chapter 4, 14.3|
+|B-072|`Metadata::find` and `exif::parse` (the date/time a screen image was taken; 2026-12-09)|case|Chapter 6, 2.2.2|
 
 ## Algorithms (behind traits)
 |Trait|Implementation|Switching|Origin|

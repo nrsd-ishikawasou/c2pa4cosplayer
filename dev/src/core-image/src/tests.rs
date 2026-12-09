@@ -375,11 +375,49 @@ pub mod color {
         assert!((d[0] as i32 - 200).abs() <= 2);
     }
 
+    /// IMG-009：写真に埋め込まれた ICC が読めない・色の空間が RGB でない時は、無いものとみなし sRGB として扱い、
+    /// 知らせを返す（段1設計 決め15・Q1。先例は Chromium の Blink）。バイト列は受け渡し用のために残す。
+    /// 画面の ICC が読めない時は画面の ICC が無い時と同じく sRGB へ。
+    #[test]
+    fn unusable_icc_is_treated_as_srgb_with_notice() {
+        let dir = tempdir();
+        let gray = moxcms::ColorProfile::new_gray_with_gamma(2.2)
+            .encode()
+            .unwrap();
+        for (name, icc) in [("bad", b"not an icc profile ".repeat(8)), ("gray", gray)] {
+            let png = Encoder::encode(
+                &pattern(16, 16),
+                Format::Png,
+                &EncodeSettings::for_delivery(Format::Png).with_icc(Some(icc.clone())),
+                None,
+            )
+            .unwrap();
+            let d = Decoder::decode(&write(&dir, &format!("{name}.png"), &png)).unwrap();
+            assert_eq!(d.icc_source, IccSource::Unusable, "{name}");
+            assert_eq!(d.icc.as_deref(), Some(&icc[..]), "{name}");
+            let e = d.color_notice().unwrap();
+            assert_eq!((e.category, e.number), (Category::IMG, 9));
+            let out = Moxcms.to_srgb(&d).unwrap();
+            let (Pixels::Rgb8(a), Pixels::Rgb8(b)) = (&d.pixels, &out.pixels) else {
+                panic!()
+            };
+            assert!(a
+                .iter()
+                .zip(b)
+                .all(|(x, y)| (*x as i32 - *y as i32).abs() <= 2));
+        }
+        assert!(pattern(2, 2).color_notice().is_none());
+        let out = Moxcms
+            .convert_to(&pattern(4, 4), b"not a display profile")
+            .unwrap();
+        assert_eq!(out.color_converted, Some(crate::image::ColorSpace::Srgb));
+    }
+
     #[cfg(feature = "lcms2")]
     #[test]
     fn lcms2_and_moxcms_agree_within_two() {
         let red = Image {
-            pixels: Pixels::Rgb8(vec![200, 30, 30, 10, 120, 240].repeat(2)),
+            pixels: Pixels::Rgb8([200, 30, 30, 10, 120, 240].repeat(2)),
             icc: Some(adobe_rgb_icc().unwrap()),
             icc_source: IccSource::Embedded,
             ..pattern(2, 2)
@@ -445,6 +483,15 @@ pub mod encode {
             let d = Decoder::decode(&write(&dir, &format!("i.{}", f.extension()), &bytes)).unwrap();
             assert_eq!(d.icc_source, IccSource::Embedded, "{f:?}");
         }
+    }
+
+    /// IMG-007：部品の誤り（JPEG の縦横は 65535 まで。jpeg-encoder の縦横は u16）は検出した所で異常検出として記録し、
+    /// IMG-007 を返す（段1設計 決め14）。黙って切り詰めない。
+    #[test]
+    fn component_failure_is_img_007() {
+        let wide = Image::new_rgb8(70_000, 1, vec![0; 70_000 * 3]);
+        let e = Encoder::encode(&wide, Format::Jpeg, &delivery(Format::Jpeg), None).unwrap_err();
+        assert_eq!((e.category, e.number), (Category::IMG, 7));
     }
 }
 
@@ -609,6 +656,18 @@ pub mod thumbs {
         assert_eq!(Thumbs::preview_jpeg(&p, 600, &cache, None).unwrap(), prev);
         let prev2 = Thumbs::preview_jpeg(&p, 600, &cache, Some(&adobe_rgb_icc().unwrap())).unwrap();
         assert_ne!(prev2, prev);
+    }
+
+    /// キャッシュを書けない時は書き込みの失敗の正常系（STO-006）で、部品の異常（IMG-007）にしない（実装の監査 R1）。
+    #[test]
+    fn cache_write_failure_is_sto_006() {
+        let dir = tempdir();
+        let bytes =
+            Encoder::encode(&pattern(64, 32), Format::Png, &delivery(Format::Png), None).unwrap();
+        let p = write(&dir, "photo.png", &bytes);
+        let not_a_dir = write(&dir, "file", b"x");
+        let e = Thumbs::thumbnail(&p, 16, &not_a_dir.join("thumbs")).unwrap_err();
+        assert_eq!((e.category, e.number), (Category::STO, 6));
     }
 }
 

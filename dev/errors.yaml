@@ -351,12 +351,12 @@ entries:
   - number: IMG-007
     kind: fault
     category: IMG
-    condition: 符号化・色の変換・区画の書き込みの部品が失敗した
-    detection: 部品の戻り値
+    condition: 符号化・色の変換・区画の書き込みの部品が失敗した（写真の中の使えない ICC は IMG-009、キャッシュの書き込みの失敗は STO-006）
+    detection: 部品の戻り値（core-image が検出した所で異常検出として記録する）
     handling: 異常検出として記録し、その1枚を失敗の一覧に出す
     effect: 一時のファイルは呼ぶ側が消す
     message_key: err.IMG-007
-    test: core_image::tests::encode::png_tiff_webp_keep_icc
+    test: core_image::tests::encode::component_failure_is_img_007
   - number: INP-010
     kind: normal
     category: INP
@@ -519,6 +519,15 @@ entries:
     effect: なし
     message_key: err.IMG-008
     test: core_render::tests::render_block_draws_text_outline_shadow_plate
+  - number: IMG-009
+    kind: normal
+    category: IMG
+    condition: 写真に埋め込まれた ICC が読めない、または色の空間が RGB でない（灰色・CMYK のプロファイル）
+    detection: 復号の時に色の変換の部品で ICC を読み、色の空間を見る
+    handling: 無いものとみなし sRGB として色を扱い、処理の一覧に示す（第3章 2。Chromium の Blink と同じ扱い）
+    effect: 受け渡し用は元の ICC をそのまま写す
+    message_key: err.IMG-009
+    test: core_image::tests::color::unusable_icc_is_treated_as_srgb_with_notice
   - number: BAK-001
     kind: fault
     category: BAK

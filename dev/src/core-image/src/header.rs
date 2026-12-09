@@ -58,8 +58,8 @@ pub enum ColorModel {
 }
 
 /// 第3章 2 の上限（初期値）。
-pub const MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
-pub const MAX_PIXELS: u64 = 100_000_000;
+pub(crate) const MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
+pub(crate) const MAX_PIXELS: u64 = 100_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Header {

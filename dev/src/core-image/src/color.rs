@@ -6,13 +6,15 @@
 
 use core_common::error::Event;
 
-use crate::image::{ColorSpace, Image, Pixels};
-use crate::img;
+use crate::component_fault;
+use crate::image::{ColorSpace, IccSource, Image, Pixels};
+
+const WHAT: &str = "色の変換";
 
 pub trait ColorEngine: Send + Sync {
-    /// 元の ICC（無ければ sRGB とみなす）から sRGB へ。sRGB の ICC を持たせる。
+    /// 元の ICC（無い・使えない時は sRGB とみなす）から sRGB へ。sRGB の ICC を持たせる。
     fn to_srgb(&self, image: &Image) -> Result<Image, Event>;
-    /// 任意の ICC へ（画面の ICC）。
+    /// 任意の ICC へ（画面の ICC）。画面の ICC が読めなければ画面の ICC が無い時と同じく sRGB へ（段2設計 決め15）。
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event>;
     fn to_8bit(&self, image: &Image) -> Image {
         image.to_8bit()
@@ -23,16 +25,44 @@ pub trait ColorEngine: Send + Sync {
 pub fn srgb_icc() -> Result<Vec<u8>, Event> {
     moxcms::ColorProfile::new_srgb()
         .encode()
-        .map_err(|_| img(7))
+        .map_err(|_| component_fault(WHAT))
 }
 pub fn adobe_rgb_icc() -> Result<Vec<u8>, Event> {
     moxcms::ColorProfile::new_adobe_rgb()
         .encode()
-        .map_err(|_| img(7))
+        .map_err(|_| component_fault(WHAT))
 }
 
-pub struct Moxcms;
+/// 埋め込みの ICC を色の変換に使えるか：変換に使う部品（`default_engine` と同じ feature の選び方）で読め、色の空間が
+/// RGB（画素は復号の時に RGB に広げている）。使えなければ `IccSource::Unusable`（段1設計 決め15・Q1）。
+pub(crate) fn icc_usable(icc: &[u8]) -> bool {
+    #[cfg(feature = "lcms2")]
+    {
+        lcms2::Profile::new_icc(icc)
+            .map(|p| p.color_space() == lcms2::ColorSpaceSignature::RgbData)
+            .unwrap_or(false)
+    }
+    #[cfg(not(feature = "lcms2"))]
+    {
+        moxcms::ColorProfile::new_from_slice(icc)
+            .map(|p| p.color_space == moxcms::DataColorSpace::Rgb)
+            .unwrap_or(false)
+    }
+}
 
+/// 色の変換の元の ICC（使えない時と無い時は sRGB）。
+fn source_icc(image: &Image) -> Option<&[u8]> {
+    match image.icc_source {
+        IccSource::Unusable => None,
+        _ => image.icc.as_deref(),
+    }
+}
+
+/// 既定の色の部品。feature `lcms2` の時は lcms2 と比べる試験だけが使う（選ぶのは `default_engine` の1か所）。
+#[cfg_attr(feature = "lcms2", allow(dead_code))]
+pub(crate) struct Moxcms;
+
+#[cfg_attr(feature = "lcms2", allow(dead_code))]
 impl Moxcms {
     fn convert(
         image: &Image,
@@ -43,7 +73,9 @@ impl Moxcms {
     ) -> Result<Image, Event> {
         use moxcms::{Layout, TransformOptions};
         let src = match src_icc {
-            Some(b) => moxcms::ColorProfile::new_from_slice(b).map_err(|_| img(7))?,
+            Some(b) => {
+                moxcms::ColorProfile::new_from_slice(b).map_err(|_| component_fault(WHAT))?
+            }
             None => moxcms::ColorProfile::new_srgb(),
         };
         let layout = if image.pixels.has_alpha() {
@@ -55,9 +87,10 @@ impl Moxcms {
             Pixels::Rgb8(v) | Pixels::Rgba8(v) => {
                 let t = src
                     .create_transform_8bit(layout, dst, layout, TransformOptions::default())
-                    .map_err(|_| img(7))?;
+                    .map_err(|_| component_fault(WHAT))?;
                 let mut out = vec![0u8; v.len()];
-                t.transform(v, &mut out).map_err(|_| img(7))?;
+                t.transform(v, &mut out)
+                    .map_err(|_| component_fault(WHAT))?;
                 if image.pixels.has_alpha() {
                     Pixels::Rgba8(out)
                 } else {
@@ -67,9 +100,10 @@ impl Moxcms {
             Pixels::Rgb16(v) | Pixels::Rgba16(v) => {
                 let t = src
                     .create_transform_16bit(layout, dst, layout, TransformOptions::default())
-                    .map_err(|_| img(7))?;
+                    .map_err(|_| component_fault(WHAT))?;
                 let mut out = vec![0u16; v.len()];
-                t.transform(v, &mut out).map_err(|_| img(7))?;
+                t.transform(v, &mut out)
+                    .map_err(|_| component_fault(WHAT))?;
                 if image.pixels.has_alpha() {
                     Pixels::Rgba16(out)
                 } else {
@@ -90,15 +124,19 @@ impl Moxcms {
 impl ColorEngine for Moxcms {
     fn to_srgb(&self, image: &Image) -> Result<Image, Event> {
         let dst = moxcms::ColorProfile::new_srgb();
-        let icc = dst.encode().map_err(|_| img(7))?;
-        Self::convert(image, image.icc.as_deref(), &dst, icc, ColorSpace::Srgb)
+        let icc = dst.encode().map_err(|_| component_fault(WHAT))?;
+        Self::convert(image, source_icc(image), &dst, icc, ColorSpace::Srgb)
     }
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event> {
-        let dst = moxcms::ColorProfile::new_from_slice(icc).map_err(|_| img(7))?;
+        if !icc_usable(icc) {
+            tracing::info!("画面の ICC を使えない。画面の ICC が無い時と同じく sRGB へ");
+            return self.to_srgb(image);
+        }
+        let dst = moxcms::ColorProfile::new_from_slice(icc).map_err(|_| component_fault(WHAT))?;
         let id = core_common::hash::sha256(icc);
         Self::convert(
             image,
-            image.icc.as_deref(),
+            source_icc(image),
             &dst,
             icc.to_vec(),
             ColorSpace::Display(u64::from_be_bytes(id[..8].try_into().unwrap())),
@@ -107,7 +145,7 @@ impl ColorEngine for Moxcms {
 }
 
 #[cfg(feature = "lcms2")]
-pub struct Lcms2;
+pub(crate) struct Lcms2;
 
 #[cfg(feature = "lcms2")]
 impl Lcms2 {
@@ -118,8 +156,8 @@ impl Lcms2 {
         tag: ColorSpace,
     ) -> Result<Image, Event> {
         use lcms2::{Intent, PixelFormat, Transform};
-        let src = match image.icc.as_deref() {
-            Some(b) => lcms2::Profile::new_icc(b).map_err(|_| img(7))?,
+        let src = match source_icc(image) {
+            Some(b) => lcms2::Profile::new_icc(b).map_err(|_| component_fault(WHAT))?,
             None => lcms2::Profile::new_srgb(),
         };
         let alpha = image.pixels.has_alpha();
@@ -130,8 +168,8 @@ impl Lcms2 {
                 } else {
                     PixelFormat::RGB_8
                 };
-                let t: Transform<u8, u8> =
-                    Transform::new(&src, fmt, dst, fmt, Intent::Perceptual).map_err(|_| img(7))?;
+                let t: Transform<u8, u8> = Transform::new(&src, fmt, dst, fmt, Intent::Perceptual)
+                    .map_err(|_| component_fault(WHAT))?;
                 let mut out = vec![0u8; v.len()];
                 t.transform_pixels(v, &mut out);
                 if alpha {
@@ -147,7 +185,8 @@ impl Lcms2 {
                     PixelFormat::RGB_16
                 };
                 let t: Transform<u16, u16> =
-                    Transform::new(&src, fmt, dst, fmt, Intent::Perceptual).map_err(|_| img(7))?;
+                    Transform::new(&src, fmt, dst, fmt, Intent::Perceptual)
+                        .map_err(|_| component_fault(WHAT))?;
                 let mut out = vec![0u16; v.len()];
                 t.transform_pixels(v, &mut out);
                 if alpha {
@@ -178,7 +217,11 @@ impl ColorEngine for Lcms2 {
         )
     }
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event> {
-        let dst = lcms2::Profile::new_icc(icc).map_err(|_| img(7))?;
+        if !icc_usable(icc) {
+            tracing::info!("画面の ICC を使えない。画面の ICC が無い時と同じく sRGB へ");
+            return self.to_srgb(image);
+        }
+        let dst = lcms2::Profile::new_icc(icc).map_err(|_| component_fault(WHAT))?;
         let id = core_common::hash::sha256(icc);
         Self::convert(
             image,

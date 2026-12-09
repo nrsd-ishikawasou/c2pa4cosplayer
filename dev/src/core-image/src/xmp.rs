@@ -218,7 +218,7 @@ pub fn parse(xml: &str) -> (RightsFields, CaptureFields) {
 }
 
 /// 場所の項目があるか（除去の報告）。
-pub fn has_place_names(xml: &str) -> bool {
+pub(crate) fn has_place_names(xml: &str) -> bool {
     [
         "photoshop:City",
         "photoshop:Country",

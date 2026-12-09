@@ -165,7 +165,7 @@ pub fn parse(exif: &[u8]) -> Option<ExifSummary> {
 
 /// 書く項目（第3章 3.6 の EXIF の行と、残す撮影の項目）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ExifWrite {
+pub(crate) struct ExifWrite {
     pub artist: Option<String>,
     pub copyright: Option<String>,
     pub capture: CaptureFields,
@@ -235,7 +235,7 @@ fn write_ifd(entries: &mut [Entry], base: u32, next_ifd: u32) -> Vec<u8> {
 
 /// 本番では書かない項目（向きの試験、除去の報告の試験、Adobe RGB の推定の試験に使う）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ExifExtra {
+pub(crate) struct ExifExtra {
     /// 0 なら 1。
     pub orientation: u16,
     pub interop_index: Option<String>,
@@ -246,7 +246,7 @@ pub struct ExifExtra {
 }
 
 /// TIFF の形のバイト列（`Exif\0\0` 無し）。IFD0 に Artist・Copyright・Make・Model・Orientation=1、Exif IFD に DateTimeOriginal・ColorSpace。
-pub fn build(w: &ExifWrite) -> Vec<u8> {
+pub(crate) fn build(w: &ExifWrite) -> Vec<u8> {
     build_with(w, &ExifExtra::default())
 }
 
@@ -264,7 +264,7 @@ fn ifd_len(entries: &[Entry]) -> u32 {
     (2 + entries.len() * 12 + 4 + tails) as u32
 }
 
-pub fn build_with(w: &ExifWrite, x: &ExifExtra) -> Vec<u8> {
+pub(crate) fn build_with(w: &ExifWrite, x: &ExifExtra) -> Vec<u8> {
     let mut exif_entries: Vec<Entry> = Vec::new();
     if let Some(d) = &w.capture.date_time_original {
         exif_entries.push(ascii_entry(T_DATETIME_ORIGINAL, d));
@@ -378,8 +378,9 @@ pub fn build_with(w: &ExifWrite, x: &ExifExtra) -> Vec<u8> {
     out
 }
 
-/// 読み戻しの確かめに使う：型 129 の Artist があるか。
-pub fn has_utf8_artist(exif: &[u8]) -> bool {
+/// 型 129 の Artist があるか（試験。読み戻しの確かめは `Metadata::read_rights_metadata`）。
+#[cfg(test)]
+pub(crate) fn has_utf8_artist(exif: &[u8]) -> bool {
     let b = exif.strip_prefix(b"Exif\0\0").unwrap_or(exif);
     let le = matches!(b.get(..4), Some(b"II*\0"));
     let r = Reader { b, le };
@@ -393,5 +394,3 @@ pub fn has_utf8_artist(exif: &[u8]) -> bool {
     }
     found
 }
-
-pub const UNDEFINED: u16 = TYPE_UNDEFINED;

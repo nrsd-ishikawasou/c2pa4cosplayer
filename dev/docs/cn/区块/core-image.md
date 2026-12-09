@@ -32,7 +32,7 @@ classDiagram
   class Image {
     +Pixels pixels  %% RGB(A)、8或16位。Gray扩展为RGB
     +Option~Icc~ icc
-    +IccSource icc_source  %% Embedded | InferredAdobeRgb（EXIF Uncalibrated + InteropIndex R03）| AssumedSrgb
+    +IccSource icc_source  %% Embedded | InferredAdobeRgb（EXIF Uncalibrated + InteropIndex R03）| AssumedSrgb | Unusable（无法读取・不是RGB的ICC。颜色视为sRGB，字节序列为交付用保留）
     +u8 bit_depth
     +u32 width
     +u32 height
@@ -40,6 +40,7 @@ classDiagram
     +bool orientation_applied  %% 旋转像素，输出的Orientation为1
     +Option~ColorSpace~ color_converted
     +to_pixels8() Pixels8  %% core-common B-014。传给水印・PDQ・ISCC的面
+    +color_notice() Option~Event~  %% Unusable时为IMG-009（由调用方在处理的一览中显示）
   }
   class Decoder {
     +probe(path) Result~Header, Event~  %% 仅头部。第3章 2的上限（1亿像素・200MB）在此（IMG的编号）
@@ -52,12 +53,16 @@ classDiagram
   }
   class ColorEngine {
     <<trait>>
-    +to_srgb(image) Image
-    +convert_to(image, icc) Image
+    +to_srgb(image) Result~Image, Event~  %% 无法使用的ICC（Unusable）视为sRGB
+    +convert_to(image, icc) Result~Image, Event~  %% 显示器的ICC无法读取时转为sRGB
     +to_8bit(image) Image
+    +default_engine() Box~ColorEngine~  %% 选择只在此1处（以feature选lcms2）
+    +srgb_icc() Result~Bytes, Event~
+    +adobe_rgb_icc() Result~Bytes, Event~  %% 组件的错误为IMG-007（由本区块作为异常检测记录）
   }
   class Encoder {
-    +encode(image, format, settings: EncodeSettings, tiff_tags: Option~RightsFields~) Bytes  %% TIFF在编码时写入XMP（700）・Artist（315）・Copyright（33432）（第3章 3.6.1）
+    +encode(image, format, settings: EncodeSettings, tiff_tags: Option~RightsFields~) Result~Bytes, Event~  %% TIFF在编码时写入XMP（700）・Artist（315）・Copyright（33432）（第3章 3.6.1）。JPEG的宽高最大65535
+    +tiff_tags_of(fields: RightsFields, keep: CaptureFields) TiffTags  %% core-sign在TIFF导出时传入
   }
   class EncodeSettings {
     +u8 jpeg_quality
@@ -67,11 +72,14 @@ classDiagram
     +TiffCompression tiff  %% Deflate，保持位数
     +bool webp_lossless  %% VP8L
     +for_delivery(format) EncodeSettings  %% 第3章 8.5的表（JPEG 95・PNG・TIFF Deflate・WebP无损）
+    +for_social() EncodeSettings  %% 第4章 14.3（JPEG 92・4:4:4・渐进显示）
+    +with_icc(icc) EncodeSettings
   }
   class StripReport {
     +[Removed] removed  %% Gps | PlaceNames | Serials | OwnerName | MakerNote（处理一览中“已删除位置信息”）
   }
   class Metadata {
+    +find(bytes) Result~Found, Event~  %% 区段（EXIF・XMP・ICC）的位置（core-case获取的图像。EXIF用exif::parse转为ExifSummary）
     +strip_capture_metadata(bytes, keep: KeepFields) (Bytes, StripReport)  %% keep为拍摄日期时间・机型（第3章 8.4）。Orientation设为1
     +write_rights_metadata(bytes, fields: RightsFields, keep: CaptureFields) Bytes  %% JPEG APP1・PNG iTXt/eXIf・WebP RIFF（区段用img-parts）。XMP的RDF/XML与EXIF的IFD（Artist、Copyright用Exif 3.0的UTF-8类型）由本区块组成
     +read_rights_metadata(bytes) RightsFields
@@ -88,8 +96,8 @@ classDiagram
     +String exif_copyright
   }
   class Thumbs {
-    +thumbnail(path, short_side, cache_dir) (Image, Path)  %% 缩小后的图像与放置的JPEG的位置
-    +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Path
+    +thumbnail(path, short_side, cache_dir) Result~(Image, Path), Event~  %% 缩小后的图像与放置的JPEG的位置。初始值为THUMB_SHORT_SIDE（512）
+    +preview_jpeg(path, long_side, cache_dir, display_icc: Option~Icc~) Result~Path, Event~  %% 初始值为PREVIEW_LONG_SIDE（2560）。缓存无法写入时为STO-006
   }
   class DisplayIcc {
     <<module>>
@@ -117,14 +125,15 @@ classDiagram
 |B-061|`Decoder::probe`|work・sign・case|第1章 10.6、第3章 2|
 |B-062|`Decoder::decode`|sign・work・case|第3章 2|
 |B-063|`Resampler::resize`|work・sign|第4章 14.3|
-|B-064|`ColorEngine`|sign・work|第4章 14.3、DD-4-12|
-|B-065|`Encoder::encode`|sign|第4章 14.3、第3章 8.5|
+|B-064|`ColorEngine`（`default_engine`・`srgb_icc`・`adobe_rgb_icc`）|sign・work・render・app-client|第4章 14.3、DD-4-12|
+|B-065|`Encoder::encode`、`EncodeSettings::for_delivery`・`for_social`、`tiff_tags_of`|sign・backup（紧急套件的图像）|第4章 14.3、第3章 8.5|
 |B-066|`Metadata::strip_capture_metadata`（保留的项目由调用方从设置传入）|sign|第3章 8.4|
 |B-067|`Metadata::write_rights_metadata`（值由core-rights的B-124生成）|sign|第3章 3.6.1|
 |B-068|`Metadata::read_rights_metadata`（回读的验证）|sign|第3章 3.6.1|
 |B-069|`Thumbs`（缓存的位置由调用方指定）|work|第4章 14.3|
 |B-070|`Decoder::validate_image`（上限在调用方的节）|work・app-client（QR的图片）|第4章 5、第1章 10.6|
 |B-071|`DisplayIcc::display_icc`|work|第4章 14.3|
+|B-072|`Metadata::find`・`exif::parse`（屏幕图像的拍摄日期时间。2026-12-09）|case|第6章 2.2.2|
 
 ## 算法（trait之后）
 |trait|实现|切换|由来|
