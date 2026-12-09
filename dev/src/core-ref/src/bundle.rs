@@ -17,17 +17,16 @@ use serde_json::Value;
 
 use crate::r#ref;
 
-pub const SCHEMA_INDEX: &str = "nrsd.reference/1";
+pub(crate) const SCHEMA_INDEX: &str = "nrsd.reference/1";
 /// `index.json` の上限（第8章 3.4 の表の1）。
-pub const INDEX_MAX: u64 = 64 * 1024;
+pub(crate) const INDEX_MAX: u64 = 64 * 1024;
 /// 各ファイルの上限と既定の予算。
-pub const FILE_MAX: u64 = 1024 * 1024;
+pub(crate) const FILE_MAX: u64 = 1024 * 1024;
 /// 合計の上限。
-pub const TOTAL_MAX: u64 = 16 * 1024 * 1024;
-/// 委任 `reference` の期限（日）。
-pub const REFERENCE_EXPIRY_DAYS: i64 = 120;
-/// 期限から何日で窓口の案内の上端にも示すか（第8章 3.4 の表の5）。
-pub const STALE_GRACE_DAYS: i64 = 30;
+pub(crate) const TOTAL_MAX: u64 = 16 * 1024 * 1024;
+/// 期限から何日で窓口の案内の上端にも示すか（第8章 3.4 の表の5。`Store::reference_overdue`）。
+/// 委任 `reference` の期限そのもの（120日）は書き手（app-operator）が決めて `Writer::write_bundle` に渡す。
+pub(crate) const STALE_GRACE_DAYS: i64 = 30;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -65,7 +64,7 @@ pub struct Index {
 }
 
 impl Index {
-    pub fn total_raw(&self) -> u64 {
+    pub(crate) fn total_raw(&self) -> u64 {
         self.files.iter().map(|f| f.size_raw).sum()
     }
     pub fn entry(&self, path: &str) -> Option<&FileEntry> {

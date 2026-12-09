@@ -196,8 +196,7 @@ pub struct Repo {
     pub root: Vec<u8>,
 }
 pub fn sha(b: &[u8]) -> Vec<u8> {
-    use sha2::Digest;
-    sha2::Sha256::digest(b).to_vec()
+    core_common::hash::sha256(b).to_vec()
 }
 /// 第9章 4.3 の形の置き場：root（1本の鍵で全役割）、委任 reference と release。
 pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {

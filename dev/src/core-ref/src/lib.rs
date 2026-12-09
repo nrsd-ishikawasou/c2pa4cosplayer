@@ -27,12 +27,13 @@ pub(crate) fn r#ref(n: u16) -> Event {
     Event::new(Category::REF, n)
 }
 
+pub(crate) fn sto(n: u16) -> Event {
+    Event::new(Category::STO, n)
+}
+
+/// SHA-256 の16進（core-common の B-003。core-store の段1設計 決め22）。
 pub(crate) fn sha256_hex(b: &[u8]) -> String {
-    use sha2::Digest;
-    sha2::Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
+    core_common::hash::hex(&core_common::hash::sha256(b))
 }
 
 #[cfg(any(test, feature = "test-support"))]

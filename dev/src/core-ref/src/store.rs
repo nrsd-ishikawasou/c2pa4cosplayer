@@ -12,12 +12,17 @@ use core_store::schema::Schema;
 use serde::{Deserialize, Serialize};
 
 use crate::bundle::{schema_id_of, Correction, Index, RefBundle, SCHEMA_INDEX};
-use crate::r#ref;
 use crate::tuf::{TufSet, Verdict};
+use crate::{r#ref, sto};
 
-/// `reference/latest.json`（手元）。
+/// 手元の記録の形の名（第1章 8.3。段1設計 決め14）。公開の `latest.json`（取得の案内）は持たない。
+pub(crate) const SCHEMA_LATEST: &str = "nrsd.ref_latest/1";
+
+/// `reference/latest.json`（手元は記録 `nrsd.ref_latest/1`。公開の物は同じ形で `schema` が無い）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Latest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub version: u32,
     pub index_sha256: String,
     /// 同期・ファイルから受けた時の確かめの日付（第8章 3.4）。網から取れたら消える。
@@ -60,16 +65,29 @@ impl Store {
         &self.tuf_dir
     }
 
+    /// 手元の `latest.json`（core-store の読み口 B-024）。`schema` の欄の無い今の形も最新の版として読む。
     fn latest(&self) -> Option<Latest> {
-        serde_json::from_str(&std::fs::read_to_string(self.root.join("latest.json")).ok()?).ok()
+        match self
+            .schema
+            .read_record(&self.root.join("latest.json"), "nrsd.ref_latest")
+        {
+            Ok(Some(r)) => serde_json::from_value(r.value).ok(),
+            Ok(None) => None,
+            Err(e) => {
+                tracing::warn!(error = ?e, "手元の latest.json を読めない");
+                None
+            }
+        }
     }
+    /// 書き口 B-024（読み取り専用は STO-013、書けなければ STO-006）。
     fn write_latest(&self, l: &Latest) -> Result<(), Event> {
-        std::fs::create_dir_all(&self.root).map_err(|_| r#ref(10))?;
-        core_common::atomic::replace_file(
-            &self.root.join("latest.json"),
-            &serde_json::to_vec_pretty(l).map_err(|_| r#ref(10))?,
-        )
-        .map_err(|_| r#ref(10))
+        let l = Latest {
+            schema: Some(SCHEMA_LATEST.to_string()),
+            ..l.clone()
+        };
+        let v = serde_json::to_value(&l).map_err(|_| r#ref(10))?;
+        self.schema
+            .write_record(&self.root.join("latest.json"), SCHEMA_LATEST, &v)
     }
 
     fn bundled_latest(&self) -> Option<(u32, PathBuf)> {
@@ -104,7 +122,8 @@ impl Store {
     pub fn current_version(&self) -> u32 {
         self.current().map(|b| b.version()).unwrap_or(0)
     }
-    pub fn stale_check(&self) -> Option<String> {
+    #[cfg(test)]
+    pub(crate) fn stale_check(&self) -> Option<String> {
         self.latest().and_then(|l| l.stale_check)
     }
     pub fn reference_expiry(&self) -> Option<String> {
@@ -116,7 +135,7 @@ impl Store {
             .and_then(|s| s.parse::<jiff::Timestamp>().ok())
             .is_some_and(|t| t < jiff::Timestamp::now())
     }
-    pub fn set_stale_check(&self, date: Option<String>) -> Result<(), Event> {
+    pub(crate) fn set_stale_check(&self, date: Option<String>) -> Result<(), Event> {
         if let Some(mut l) = self.latest() {
             l.stale_check = date;
             self.write_latest(&l)?;
@@ -171,7 +190,7 @@ impl Store {
     }
 
     /// 各 JSON を schema に通す（第8章 3.4。読み書きのたびに検証）。
-    pub fn validate_files(
+    pub(crate) fn validate_files(
         &self,
         index: &Index,
         files: &[(String, Vec<u8>, Vec<u8>)],
@@ -196,38 +215,75 @@ impl Store {
         Ok(())
     }
 
-    /// 一時の場所に書き切ってから置き換える（DD-1-9）。`stale_check` は同期・ファイルからの時だけ。
+    /// 取り込み（段1設計 決め15）：読み取り専用なら STO-013（第9章 4.4）。版のフォルダーに各ファイルを1つずつ
+    /// 書き切って置き（第1章 10.2。core-common の B-017）、TUF の写しも同じく置き、最後に `latest.json` を書く
+    /// （切り替えの点。途中で落ちても指さない版は読まれず、次の取り込みの始めに消す）。
+    /// `stale_check` は同期・ファイルからの時だけ。
     pub fn install(&self, b: &VerifiedBundle, stale_check: Option<String>) -> Result<(), Event> {
-        if b.version <= self.current_version() {
+        if !self.schema.writable() {
+            return Err(sto(13));
+        }
+        let current = self.current_version();
+        if b.version <= current {
             return Err(r#ref(4));
         }
         self.validate_files(&b.index, &b.files)?;
-        let tmp = self.root.join(format!("{}.tmp", b.version));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).map_err(|_| r#ref(10))?;
-        std::fs::write(tmp.join("index.json"), &b.index_bytes).map_err(|_| r#ref(10))?;
-        for (path, zst, raw) in &b.files {
-            let p = tmp.join(path);
-            if let Some(parent) = p.parent() {
-                std::fs::create_dir_all(parent).map_err(|_| r#ref(10))?;
-            }
-            std::fs::write(&p, raw).map_err(|_| r#ref(10))?;
-            std::fs::write(tmp.join(format!("{path}.zst")), zst).map_err(|_| r#ref(10))?;
-        }
+        self.remove_unfinished(current);
         let dest = self.root.join(b.version.to_string());
         let _ = std::fs::remove_dir_all(&dest);
-        std::fs::rename(&tmp, &dest).map_err(|_| r#ref(10))?;
-        std::fs::create_dir_all(&self.tuf_dir).map_err(|_| r#ref(10))?;
+        let put = |p: &Path, bytes: &[u8]| -> Result<(), Event> {
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent).map_err(|_| sto(6))?;
+            }
+            core_common::atomic::replace_file(p, bytes).map_err(|_| sto(6))
+        };
+        put(&dest.join("index.json"), &b.index_bytes)?;
+        for (path, zst, raw) in &b.files {
+            put(&dest.join(path), raw)?;
+            put(&dest.join(format!("{path}.zst")), zst)?;
+        }
         for (name, bytes) in &b.tuf {
-            core_common::atomic::replace_file(&self.tuf_dir.join(name), bytes)
-                .map_err(|_| r#ref(10))?;
+            put(&self.tuf_dir.join(name), bytes)?;
         }
         self.write_latest(&Latest {
+            schema: None,
             version: b.version,
             index_sha256: crate::sha256_hex(&b.index_bytes),
             stale_check,
             reference_expiry: b.verdict.reference_expiry.clone(),
         })
+    }
+
+    /// 途中で落ちた取り込みの残り（手元の版より新しい版のフォルダーと、前の形の `<版>.tmp`）を消す。
+    fn remove_unfinished(&self, current: u32) {
+        let Ok(rd) = std::fs::read_dir(&self.root) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stale = match name.strip_suffix(".tmp") {
+                Some(v) => v.parse::<u32>().is_ok(),
+                None => name.parse::<u32>().is_ok_and(|v| v > current),
+            };
+            if stale && e.path().is_dir() {
+                if let Err(err) = std::fs::remove_dir_all(e.path()) {
+                    tracing::warn!(dir = %e.path().display(), error = %err, "途中の取り込みの残りを消せない");
+                }
+            }
+        }
+    }
+
+    /// 委任 `reference` の期限から `STALE_GRACE_DAYS`（30日）を過ぎたか（第8章 3.4 の表の5：G-17 の上端にも示す）。
+    pub fn reference_overdue(&self) -> bool {
+        self.reference_expiry()
+            .and_then(|s| s.parse::<jiff::Timestamp>().ok())
+            .and_then(|t| {
+                t.checked_add(jiff::SignedDuration::from_hours(
+                    crate::bundle::STALE_GRACE_DAYS * 24,
+                ))
+                .ok()
+            })
+            .is_some_and(|t| t < jiff::Timestamp::now())
     }
 
     /// 手元の TUF のメタデータ（同梱を含む）。

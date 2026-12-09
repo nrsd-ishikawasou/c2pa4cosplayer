@@ -605,7 +605,7 @@ entries:
     category: REF
     condition: 委任 reference のメタデータの期限（120日）を過ぎた
     detection: 期限と今の比較（第8章 3.4 の表の5）
-    handling: 手元の最新として使い続け、G-21 に「参照情報が古くなっています」を示す
+    handling: 手元の最新として使い続け、G-21 に「参照情報が古くなっています」を示す。期限から30日を過ぎたら G-17 の上端にも示す（第8章 3.4 の表の5。`Store::reference_overdue`）
     effect: なし
     message_key: err.REF-006
     test: core_ref::tests::expired_reference_role_is_marked_not_rejected

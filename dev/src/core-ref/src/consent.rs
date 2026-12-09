@@ -44,24 +44,23 @@ impl Consent {
             schema,
         }
     }
+    /// 同意の記録（core-store の読み口 B-024。段1設計 決め13）。無い・読めない（`.bad` に退く）時は同意なし。
     pub fn consent_state(&self) -> ConsentState {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-            .filter(|v| self.schema.validate(SCHEMA, v).is_ok())
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default()
+        match self.schema.read_record(&self.path, "nrsd.consent") {
+            Ok(Some(r)) => serde_json::from_value(r.value).unwrap_or_default(),
+            Ok(None) => ConsentState::default(),
+            Err(e) => {
+                tracing::warn!(error = ?e, "同意の記録を読めない");
+                ConsentState::default()
+            }
+        }
     }
-    /// 同意（または拒否）を記録する。NRSD には送らない。
+    /// 同意（または拒否）を記録する（core-store の書き口 B-024）。NRSD には送らない。読み取り専用は STO-013、
+    /// 書けなければ STO-006。
     pub fn consent(&self, state: &ConsentState) -> Result<(), Event> {
         let mut v = serde_json::to_value(state).map_err(|_| r#ref(10))?;
         v["schema"] = serde_json::Value::String(SCHEMA.into());
-        self.schema.validate(SCHEMA, &v).map_err(|_| r#ref(10))?;
-        core_common::atomic::replace_file(
-            &self.path,
-            &serde_json::to_vec_pretty(&v).map_err(|_| r#ref(10))?,
-        )
-        .map_err(|_| r#ref(10))
+        self.schema.write_record(&self.path, SCHEMA, &v)
     }
     /// 今の規約（手元の包みの `terms.json`）。
     pub fn terms_current(&self, store: &Store) -> Option<Terms> {

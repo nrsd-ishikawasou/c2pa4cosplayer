@@ -88,7 +88,8 @@ classDiagram
     +minimum_version() SemVer
     +bundled_version() u32  %% P-8随附的信息包
     +reference_expiry() Option~Rfc3339~
-    +set_stale_check(date: Option~Date~)
+    +reference_overdue() bool  %% 期限过后已满30天（也显示在G-17的顶端。第8章 3.4 表的第5行）
+    +install(bundle, stale_check)  %% 只读期间为STO-013。逐个文件写入并落盘，最后写latest.json
   }
   class Consent {
     +consent(state: ConsentState)
@@ -159,7 +160,7 @@ classDiagram
 |---|---|---|---|
 |`reference/<版本>/index.json`（`nrsd.reference/1`）|JSON|`schema`、`version`、`issued_at`、`files[]`（`FileEntry`）、`corrections[]`（`Correction`）|第8章 3.4|
 |`reference/<版本>/`的各文件（`nrsd.ref.<名称>/1`）|JSON（以zstd获取。保留`<path>.zst`的原件，解压后的文件放在旁边）・Markdown|`platforms`（1行：`id`、`name`（3种语言）、`hosts[]`、`paths[]`、`profile_limit`、`c2pa_survives`、`windows{copyright, copyright_jp, portrait}`（`url`、`method`、`jp_art22`、`notes`）、`sources`、`checked_at`。第7章 2.1）、`laws`（第7章 4）、`deadlines`・`holidays`（第7章 6.3）、`tsa`（`id`、`name`、`url`、`roots`（PEM）、`kind`（`free`・`paid`）、`auth`（`none`・`basic`）、`order`。第3章 4）、`relays`（`url`、`region`、`operator`）、`notices`（编号、日期、种类、3种语言的题与正文、期限）、`terms`（版本、生效日）、`minimum_version`（`app`、`reason`、`date`）、`clearurls`、`rdap-bootstrap/`、`vex`（CSAF 2.0）、`templates/<种类>.<语言>.md`（第7章 3.3）、`texts/`（第5章 3.7）|第8章 3.4、第7章 2.1・3.3・4・6.3、第9章 4.2、第11章 5.3|
-|`reference/latest.json`|JSON|`version`、`index_sha256`（不作为信任的依据）、`stale_check`（经同步・文件送达的日期。没有则为空）、`reference_expiry`|第8章 3.4|
+|`reference/latest.json`（本地的为`nrsd.ref_latest/1`。公开的不带`schema`）|JSON|`version`、`index_sha256`（不作为信任的依据）、`stale_check`（经同步・文件送达的日期。没有则为空）、`reference_expiry`|第8章 3.4|
 |`tuf/`（获取的TUF元数据的副本：`root.json`的版本连锁（信任起点也以`N.root.json`的名称存放）、`timestamp`・`snapshot`・`targets`・`reference`・`release`）|JSON|TUF规范1.0的形式|第9章 4.3|
 |`consent.json`（`nrsd.consent/1`）|JSON|`ConsentState`的4栏（含`language`）|第12章 3.1|
 |随附的信息包（P-8）|`reference/`的初版与`root.json`的初版|同上|第8章 3.4|

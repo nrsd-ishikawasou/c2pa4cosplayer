@@ -21,9 +21,9 @@ use tough::TargetName;
 use crate::bundle::{Correction, FileEntry, Index, RefBundle, FILE_MAX, SCHEMA_INDEX, TOTAL_MAX};
 use crate::r#ref;
 
-pub const ZSTD_LEVEL: i32 = 19;
+pub(crate) const ZSTD_LEVEL: i32 = 19;
 /// 予算の警告の境（第8章 3.4）。
-pub const BUDGET_WARN: f64 = 0.8;
+pub(crate) const BUDGET_WARN: f64 = 0.8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignerKey {
@@ -338,6 +338,5 @@ impl Writer {
 }
 
 fn sha256_vec(b: &[u8]) -> Vec<u8> {
-    use sha2::Digest;
-    sha2::Sha256::digest(b).to_vec()
+    core_common::hash::sha256(b).to_vec()
 }

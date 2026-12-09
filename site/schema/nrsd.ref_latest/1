@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref_latest/1",
+  "title": "reference/latest.json（手元。第8章 3.4。core-ref の段1設計 決め14）",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "nrsd.ref_latest/1" },
+    "version": { "type": "integer", "minimum": 1 },
+    "index_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "stale_check": { "type": ["string", "null"] },
+    "reference_expiry": { "type": ["string", "null"] }
+  },
+  "required": ["version", "index_sha256"],
+  "additionalProperties": false
+}

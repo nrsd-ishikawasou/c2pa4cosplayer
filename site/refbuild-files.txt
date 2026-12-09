@@ -99,6 +99,8 @@ schema/nrsd.ref.tsa/1
 schema/nrsd.ref.tsa/1.json
 schema/nrsd.ref.vex/1
 schema/nrsd.ref.vex/1.json
+schema/nrsd.ref_latest/1
+schema/nrsd.ref_latest/1.json
 schema/nrsd.reference/1
 schema/nrsd.reference/1.json
 schema/nrsd.session/1

@@ -35,6 +35,7 @@ fn tempdir() -> PathBuf {
 
 struct App {
     data: PathBuf,
+    schema: Arc<Schema>,
     store: Arc<Store>,
     consent: Arc<Consent>,
     fetcher: Fetcher,
@@ -65,13 +66,14 @@ fn app(bases: &[Url], root: &[u8], consented: bool) -> App {
         sources.clone(),
         store.clone(),
         consent.clone(),
-        schema,
+        schema.clone(),
         Box::new(Tough),
         root.to_vec(),
         "0.1.0-test",
     );
     App {
         data,
+        schema,
         store,
         consent,
         fetcher,
@@ -222,6 +224,109 @@ fn refresh_reports_stale_when_no_source_reachable() {
     );
     assert!(matches!(a.fetcher.refresh(), Outcome::Stale(None)));
     assert_eq!(a.sources.ordered()[0].failures, 1);
+}
+
+/// 読み取り専用（第9章 4.4）にする：同意の記録の移行を失敗させる（core-store の試験と同じ道）。
+fn make_read_only(a: &App) {
+    a.schema.register_migration(
+        "nrsd.consent",
+        1,
+        2,
+        Box::new(|v| Ok(serde_json::json!({"schema": "nrsd.consent/2", "broken": v}))),
+    );
+    let paths = core_store::paths::Paths::new(&a.data, &a.data.join("cache"), &a.data.join("logs"));
+    let e = a.schema.migrate_all(&paths, "0.0.0").unwrap_err();
+    assert_eq!((e.category, e.number), (Category::STO, 13));
+}
+
+/// 読み取り専用の間は同意も包みも書かない（第9章 4.4。段1設計 決め13・15）。
+#[test]
+fn read_only_refuses_consent_and_bundle_writes() {
+    let key = gen_key();
+    let repo = build_repo(&tempdir(), &key, Opts::v(1));
+    let a = app(&[serve(repo.dir.clone())], &repo.root, true);
+    make_read_only(&a);
+    let e = a
+        .consent
+        .consent(&ConsentState {
+            declined: true,
+            ..Default::default()
+        })
+        .unwrap_err();
+    assert_eq!((e.category, e.number), (Category::STO, 13), "{e:?}");
+    let o = a.fetcher.refresh();
+    assert!(
+        !a.data.join("reference/1").exists(),
+        "包みを書かない：{o:?}"
+    );
+    assert!(!a.data.join("reference/latest.json").exists());
+    assert_eq!(a.store.current_version(), 0);
+}
+
+/// 今の `latest.json`（`schema` の欄が無い）も読め、書き直すと `nrsd.ref_latest/1` が付く（段1設計 決め14）。
+#[test]
+fn latest_without_schema_reads_and_gets_schema_on_write() {
+    let key = gen_key();
+    let repo = build_repo(&tempdir(), &key, Opts::v(1));
+    let a = app(&[serve(repo.dir.clone())], &repo.root, true);
+    assert!(matches!(a.fetcher.refresh(), Outcome::Updated(1)));
+    let p = a.data.join("reference/latest.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("schema");
+    std::fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
+    assert_eq!(a.store.current_version(), 1, "schema の無い今の形も読める");
+    a.store.set_stale_check(Some("2026-12-10".into())).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+    assert_eq!(v["schema"], "nrsd.ref_latest/1");
+    assert_eq!(v["stale_check"], "2026-12-10");
+}
+
+/// 委任の期限から30日を過ぎたら G-17 にも示す印（第8章 3.4 の表の5。段1設計 決め17）。
+#[test]
+fn reference_overdue_after_30_days() {
+    let data = tempdir();
+    let store = Store::open(&data, None, Arc::new(Schema::new()));
+    let write = |days_ago: i64| {
+        let t = jiff::Timestamp::now()
+            .checked_sub(jiff::SignedDuration::from_hours(days_ago * 24))
+            .unwrap();
+        std::fs::create_dir_all(data.join("reference")).unwrap();
+        std::fs::write(
+            data.join("reference/latest.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "schema": "nrsd.ref_latest/1",
+                "version": 1,
+                "index_sha256": "0".repeat(64),
+                "reference_expiry": t.to_string(),
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    };
+    write(29);
+    assert!(store.reference_expired());
+    assert!(!store.reference_overdue(), "29日はまだ");
+    write(31);
+    assert!(store.reference_overdue(), "31日は過ぎた");
+}
+
+/// 途中で落ちた取り込みの残り（手元より新しい版のフォルダー、前の形の `<版>.tmp`）は次の取り込みで消える。
+/// 手元の版のフォルダーは残す（作品が固定した版。第5章 4）（段1設計 決め15）。
+#[test]
+fn unfinished_install_leftovers_are_removed() {
+    let key = gen_key();
+    let v1 = build_repo(&tempdir(), &key, Opts::v(1));
+    let v2 = build_repo(&tempdir(), &key, Opts::v(2));
+    let a = app(&[serve(v1.dir.clone())], &v1.root, true);
+    assert!(matches!(a.fetcher.refresh(), Outcome::Updated(1)));
+    std::fs::create_dir_all(a.data.join("reference/9/x")).unwrap();
+    std::fs::create_dir_all(a.data.join("reference/3.tmp")).unwrap();
+    let zip = export_dir(&v2.dir, 2);
+    assert!(matches!(a.fetcher.import_bundle(&zip), Outcome::Updated(2)));
+    assert!(!a.data.join("reference/9").exists());
+    assert!(!a.data.join("reference/3.tmp").exists());
+    assert!(a.data.join("reference/1").exists(), "前の版は残す");
+    assert_eq!(a.store.current_version(), 2);
 }
 
 #[test]

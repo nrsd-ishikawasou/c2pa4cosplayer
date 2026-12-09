@@ -14,8 +14,8 @@ use url::Url;
 
 use crate::r#ref;
 
-pub const META_BASE: &str = "tuf://meta/";
-pub const TARGETS_BASE: &str = "tuf://targets/";
+pub(crate) const META_BASE: &str = "tuf://meta/";
+pub(crate) const TARGETS_BASE: &str = "tuf://targets/";
 
 /// `tuf/` のファイル名 → 中身。root の版の連なり（`N.root.json`）を含む。
 pub type TufSet = BTreeMap<String, Vec<u8>>;
@@ -99,11 +99,11 @@ impl Loaded {
             .ok()
             .cloned()
     }
-    pub fn target_sha256(&self, name: &str) -> Option<String> {
+    pub(crate) fn target_sha256(&self, name: &str) -> Option<String> {
         let t = self.target(name)?;
-        Some(hex(t.hashes.sha256.as_ref()))
+        Some(core_common::hash::hex(t.hashes.sha256.as_ref()))
     }
-    pub fn delegated(&self, name: &str) -> Option<&DelegatedRole> {
+    pub(crate) fn delegated(&self, name: &str) -> Option<&DelegatedRole> {
         self.repo.delegated_role(name)
     }
     /// 委任 `release` の各 target の `custom.minimum_version` の最大（第9章 4.2）。
@@ -127,10 +127,6 @@ impl Loaded {
             reference_expired: self.reference_expired,
         }
     }
-}
-
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 pub trait BundleVerifier: Send + Sync {

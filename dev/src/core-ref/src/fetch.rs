@@ -285,7 +285,7 @@ impl Fetcher {
         let name = format!("reference/{v}/{}.zst", entry.path);
         let t = loaded.target(&name).ok_or_else(|| r#ref(5))?;
         if t.length != zst.len() as u64
-            || crate::tuf::hex(t.hashes.sha256.as_ref()) != crate::sha256_hex(zst)
+            || core_common::hash::hex(t.hashes.sha256.as_ref()) != crate::sha256_hex(zst)
         {
             return Err(r#ref(5));
         }

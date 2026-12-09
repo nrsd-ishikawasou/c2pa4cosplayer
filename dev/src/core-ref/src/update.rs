@@ -13,7 +13,7 @@ use crate::tuf::Loaded;
 
 pub const SCHEMA: &str = "nrsd.update_manifest/1";
 /// 案内の上限（第1章 4.2）。
-pub const MANIFEST_MAX: usize = 1024 * 1024;
+pub(crate) const MANIFEST_MAX: usize = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verified {
@@ -70,7 +70,7 @@ pub fn verify_manifest(
         url,
         signature,
         version,
-        sha256: crate::tuf::hex(target.hashes.sha256.as_ref()),
+        sha256: core_common::hash::hex(target.hashes.sha256.as_ref()),
         length: target.length,
         minimum_version,
         notes: v["notes"].as_str().unwrap_or("").to_string(),
@@ -78,10 +78,11 @@ pub fn verify_manifest(
 }
 
 /// 版の比較（第9章 4.2）：プレビュー版は先行の版の印を除いた本体で比べる。
-pub fn base_version(v: &semver::Version) -> semver::Version {
+pub(crate) fn base_version(v: &semver::Version) -> semver::Version {
     semver::Version::new(v.major, v.minor, v.patch)
 }
 
+/// 最低限の版を下回るか（第9章 4.2：プレビュー版は先行の版の印を除いた本体の版で比べる）。起動の門が使う。
 pub fn below_minimum(app: &semver::Version, minimum: &semver::Version) -> bool {
     base_version(app) < base_version(minimum)
 }
