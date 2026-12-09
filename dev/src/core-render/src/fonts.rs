@@ -20,7 +20,7 @@ use crate::style::Direction;
 pub struct FontId(pub usize);
 
 /// 持ち込みのフォントの上限（第4章 6.4）。
-pub const MAX_FONT_BYTES: u64 = 50 * 1024 * 1024;
+pub(crate) const MAX_FONT_BYTES: u64 = 50 * 1024 * 1024;
 
 /// 同梱のフォント（第4章 6.1）：家族名と `assets/fonts/` からの相対の場所。
 pub const BUNDLED: &[(&str, &str)] = &[
@@ -52,14 +52,6 @@ pub struct LoadedFont {
 #[derive(Default)]
 pub struct Fonts {
     fonts: Vec<LoadedFont>,
-}
-
-fn sha256_hex(b: &[u8]) -> String {
-    use sha2::Digest;
-    sha2::Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
 }
 
 fn family_name(font: &FontRef) -> Option<String> {
@@ -110,7 +102,7 @@ impl Fonts {
             return Err(inp(12));
         }
         let data = std::fs::read(path).map_err(|_| inp(12))?;
-        let sha256 = sha256_hex(&data);
+        let sha256 = core_common::hash::hex(&core_common::hash::sha256(&data));
         if let Some(i) = self.fonts.iter().position(|f| f.sha256 == sha256) {
             return Ok(FontId(i));
         }
@@ -149,7 +141,7 @@ impl Fonts {
     pub fn get(&self, id: FontId) -> &LoadedFont {
         &self.fonts[id.0]
     }
-    pub fn font_ref(&self, id: FontId) -> FontRef<'_> {
+    pub(crate) fn font_ref(&self, id: FontId) -> FontRef<'_> {
         FontRef::new(&self.fonts[id.0].data).expect("読めた時に確かめた")
     }
     pub fn bundled(&self) -> Vec<FontId> {
@@ -204,7 +196,7 @@ impl Fonts {
         self.fonts[id.0].has_vert
     }
 
-    pub fn has_glyph(&self, id: FontId, ch: char) -> bool {
+    pub(crate) fn has_glyph(&self, id: FontId, ch: char) -> bool {
         let f = self.font_ref(id);
         matches!(f.charmap().map(ch), Some(g) if g.to_u32() != 0)
     }

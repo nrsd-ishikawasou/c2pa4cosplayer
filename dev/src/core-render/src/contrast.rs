@@ -9,9 +9,9 @@ use core_common::qr::Pixels8;
 use crate::style::Color;
 
 /// 相対輝度の境（(1.05)/(L+0.05) = (L+0.05)/0.05 の解）。
-pub const AUTO_THRESHOLD: f32 = 0.179;
+pub(crate) const AUTO_THRESHOLD: f32 = 0.179;
 /// 読みやすさの確かめの比（初期値）。
-pub const MIN_CONTRAST: f32 = 3.0;
+pub(crate) const MIN_CONTRAST: f32 = 3.0;
 
 pub trait ContrastRule: Send + Sync {
     /// 背景の平均の色に対して白か黒。
@@ -37,7 +37,7 @@ impl ContrastRule for Wcag {
 }
 
 /// 枠の中の画素の平均の色（枠は写真の中に収めて数える。空なら灰）。
-pub fn average_color(pixels: &Pixels8, x: i32, y: i32, w: u32, h: u32) -> Color {
+pub(crate) fn average_color(pixels: &Pixels8, x: i32, y: i32, w: u32, h: u32) -> Color {
     let x0 = x.max(0) as u32;
     let y0 = y.max(0) as u32;
     let x1 = ((x + w as i32).max(0) as u32).min(pixels.width);

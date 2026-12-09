@@ -23,14 +23,14 @@ use crate::fonts::{FontId, Fonts};
 use crate::shape::Shaper;
 
 /// A4（pt）。
-pub const PAGE_W: f32 = 595.28;
-pub const PAGE_H: f32 = 841.89;
+pub(crate) const PAGE_W: f32 = 595.28;
+pub(crate) const PAGE_H: f32 = 841.89;
 /// 余白 20mm。
-pub const MARGIN: f32 = 56.69;
-pub const BODY_PT: f32 = 11.0;
-pub const H1_PT: f32 = 18.0;
-pub const H2_PT: f32 = 14.0;
-pub const LINE: f32 = 1.4;
+pub(crate) const MARGIN: f32 = 56.69;
+pub(crate) const BODY_PT: f32 = 11.0;
+pub(crate) const H1_PT: f32 = 18.0;
+pub(crate) const H2_PT: f32 = 14.0;
+pub(crate) const LINE: f32 = 1.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocKind {
@@ -116,7 +116,7 @@ fn fault(kind: DocKind, detail: String) -> Fault {
 }
 
 /// 本文のフォント（段1設計 10）。
-pub fn body_font(fonts: &Fonts, lang: Lang) -> Option<FontId> {
+pub(crate) fn body_font(fonts: &Fonts, lang: Lang) -> Option<FontId> {
     match lang {
         Lang::ZhHans => fonts.by_family("LXGW WenKai Lite"),
         _ => fonts.by_family("Klee One"),

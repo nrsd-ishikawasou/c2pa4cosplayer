@@ -68,12 +68,14 @@ fn text_layer(content: &str, style: TextStyle) -> Layer {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Text { text: TextLayer {
-            content: content.into(),
-            style,
-            date_format: Default::default(),
-            account_url: None,
-        } },
+        kind: LayerKind::Text {
+            text: TextLayer {
+                content: content.into(),
+                style,
+                date_format: Default::default(),
+                account_url: None,
+            },
+        },
     }
 }
 
@@ -628,12 +630,14 @@ fn image_layer_is_recolored_and_scaled() {
         opacity: 1.0,
         offset: (0.0, 0.0),
         rotation: 0.0,
-        kind: LayerKind::Image { image: ImageLayer {
-            asset: "x".into(),
-            width: 0.2,
-            recolor: Recolor::Black,
-            image: Some(img),
-        } },
+        kind: LayerKind::Image {
+            image: ImageLayer {
+                asset: "x".into(),
+                width: 0.2,
+                recolor: Recolor::Black,
+                image: Some(img),
+            },
+        },
     };
     let l = layout_of(
         &TemplateSnapshot {
@@ -760,6 +764,86 @@ fn composite_onto_srgb8_and_adobe_rgb16() {
         panic!()
     };
     assert!((v[0] as i32 - 64).abs() <= 1);
+}
+
+/// 背景が無い時の「自動」は白の背景とみなして黒（段1設計 決め7・16）。
+#[test]
+fn auto_color_without_background_is_black() {
+    let b = block(
+        vec![text_layer(
+            "花子",
+            style_with(|s| s.color = ColorSpec::Auto),
+        )],
+        Anchor::Center,
+    );
+    let l = layout_of(&TemplateSnapshot { blocks: vec![b] }, (600, 400), None);
+    assert_eq!(
+        l.blocks[0].layers[0].text.as_ref().unwrap().color,
+        Color::BLACK
+    );
+}
+
+/// 字形を描く位置は1/4画素の単位（第4章 3.5。段1設計 決め15）。
+#[test]
+fn glyph_positions_snap_to_quarter_pixels() {
+    let g = crate::shape::ShapedGlyph {
+        font: crate::fonts::FontId(0),
+        gid: 1,
+        x: 10.1,
+        y: 3.37,
+        rotate90: false,
+    };
+    let t = crate::render::glyph_transform(&g, 1.0, (0.0, 0.0));
+    assert_eq!((t.tx, t.ty), (10.0, 3.25));
+    let t = crate::render::glyph_transform(&g, 2.0, (0.3, 0.0));
+    assert_eq!((t.tx, t.ty), (20.5, 6.75));
+    assert_eq!(crate::render::quarter(-1.13), -1.25);
+}
+
+/// 変換を呼んだ回数を数える色の部品。
+struct CountingEngine {
+    inner: Box<dyn core_image::color::ColorEngine>,
+    converts: std::sync::atomic::AtomicUsize,
+}
+
+impl core_image::color::ColorEngine for CountingEngine {
+    fn to_srgb(&self, image: &Image) -> Result<Image, core_common::error::Event> {
+        self.inner.to_srgb(image)
+    }
+    fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, core_common::error::Event> {
+        self.converts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.convert_to(image, icc)
+    }
+}
+
+/// 読めない ICC（core-image の IMG-009）の写真は sRGB とみなし、重ねる面を変換しない（段1設計 決め14）。
+#[test]
+fn composite_treats_unusable_icc_as_srgb() {
+    let engine = CountingEngine {
+        inner: core_image::color::default_engine(),
+        converts: 0.into(),
+    };
+    let mut photo = Image::new_rgb8(20, 20, vec![128; 20 * 20 * 3]);
+    photo.icc = Some(vec![1, 2, 3]);
+    photo.icc_source = IccSource::Unusable;
+    let white = RgbaImage {
+        width: 4,
+        height: 4,
+        rgba: [255, 255, 255, 255].repeat(16),
+    };
+    let out = Renderer::composite(&photo, &[(Arc::new(white), (2, 2))], &engine).unwrap();
+    assert_eq!(
+        engine.converts.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "重ねる面を読めない ICC へ変換しない"
+    );
+    let Pixels::Rgb8(v) = &out.pixels else {
+        panic!()
+    };
+    let i = (3 * 20 + 3) * 3;
+    assert_eq!(&v[i..i + 3], &[255, 255, 255]);
+    assert_eq!(out.icc, photo.icc, "元の ICC は持ったまま");
 }
 
 fn figure_png() -> Vec<u8> {

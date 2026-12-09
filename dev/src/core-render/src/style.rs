@@ -111,7 +111,7 @@ impl Color {
         format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
     /// WCAG の相対輝度。
-    pub fn luminance(&self) -> f32 {
+    pub(crate) fn luminance(&self) -> f32 {
         fn lin(c: u8) -> f32 {
             let v = c as f32 / 255.0;
             if v <= 0.04045 {
@@ -269,9 +269,7 @@ pub struct TextStyle {
     pub opacity: f32,
 }
 
-pub const SIZE_MIN: f32 = 0.005;
-pub const SIZE_MAX: f32 = 0.20;
-pub const OUTLINE_DEFAULT: f32 = 0.06;
+pub(crate) const OUTLINE_DEFAULT: f32 = 0.06;
 
 impl Default for TextStyle {
     fn default() -> Self {

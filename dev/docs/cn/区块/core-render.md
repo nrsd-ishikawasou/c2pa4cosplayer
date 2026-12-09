@@ -76,7 +76,7 @@ classDiagram
     +render_block(fonts, layout: Layout, block) Rendered  %% 底板 → 阴影（高斯，σ＝模糊/2）→ 描边（round join・cap）→ 填充。表情符号为COLRv1。1/4像素。低对比度则自动加描边。Rendered为RgbaImage与在照片上的位置
     +render_tile(fonts, layout, block) RgbaImage  %% 平铺的1个单元（7.4）
     +tile_positions(tiling, tile: Size, photo: Size) [Pos]  %% 排列的位置（含在边缘被切掉的部分）
-    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% 把sRGB 8位的透明转换为照片的色彩空间・位数后叠加（core-image的ColorEngine）。平铺则排列
+    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% 把sRGB 8位的透明转换为照片的色彩空间・位数后叠加（core-image的ColorEngine。ICC无法使用的照片视为sRGB，不转换。IMG-009）。平铺则排列
   }
   class ContrastRule {
     <<trait>>

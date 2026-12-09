@@ -76,7 +76,7 @@ classDiagram
     +render_block(fonts, layout: Layout, block) Rendered  %% plate, then shadow (Gaussian, sigma = blur/2), then outline (round join and cap), then fill. Emoji are COLRv1. 1/4 pixel. An outline is added automatically on low contrast. Rendered is an RgbaImage plus its position on the photo
     +render_tile(fonts, layout, block) RgbaImage  %% one repeat of the tiling (7.4)
     +tile_positions(tiling, tile: Size, photo: Size) [Pos]  %% positions to lay out (including repeats cut off at the edges)
-    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% converts sRGB 8-bit transparency to the photo's color space and bit depth and overlays (core-image's ColorEngine). Tiling is laid out
+    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% converts sRGB 8-bit transparency to the photo's color space and bit depth and overlays (core-image's ColorEngine; a photo whose ICC cannot be used is treated as sRGB and not converted, IMG-009). Tiling is laid out
   }
   class ContrastRule {
     <<trait>>

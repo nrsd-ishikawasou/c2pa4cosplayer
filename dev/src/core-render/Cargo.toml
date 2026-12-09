@@ -26,7 +26,6 @@ tiny-skia = "0.12"
 krilla = "0.8.2"
 unicode-bidi = "0.3"
 unicode-segmentation = "1"
-sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 

@@ -27,7 +27,7 @@ use crate::snapshot::RgbaImage;
 use crate::style::{Color, Tiling};
 
 /// 描画の面の1辺の上限（画素）。
-pub const MAX_SIDE: u32 = 16384;
+pub(crate) const MAX_SIDE: u32 = 16384;
 
 pub struct Rendered {
     pub image: RgbaImage,
@@ -113,8 +113,16 @@ fn glyph_path(
     pen.pb.finish()
 }
 
-fn glyph_transform(g: &ShapedGlyph, scale: f32, offset: (f32, f32)) -> Transform {
-    let t = Transform::from_translate(g.x * scale + offset.0, g.y * scale + offset.1);
+/// 描く位置を1/4画素の単位に合わせる（第4章 3.5。段1設計 決め15）。
+pub(crate) fn quarter(v: f32) -> f32 {
+    (v * 4.0).round() / 4.0
+}
+
+pub(crate) fn glyph_transform(g: &ShapedGlyph, scale: f32, offset: (f32, f32)) -> Transform {
+    let t = Transform::from_translate(
+        quarter(g.x * scale + offset.0),
+        quarter(g.y * scale + offset.1),
+    );
     if g.rotate90 {
         t.pre_concat(Transform::from_rotate(90.0))
     } else {
@@ -141,7 +149,7 @@ fn rounded_rect(r: SkRect, radius: f32) -> Option<Path> {
 }
 
 /// ガウスのぼかし（分離の畳み込み。premultiplied の4チャンネル）。
-pub fn gaussian_blur(pm: &mut Pixmap, sigma: f32) {
+pub(crate) fn gaussian_blur(pm: &mut Pixmap, sigma: f32) {
     if sigma <= 0.1 {
         return;
     }
@@ -475,7 +483,7 @@ impl ColorPainter for ColrProbe {
     }
 }
 
-pub fn has_undrawable(fonts: &Fonts, shaped: &ShapedText) -> bool {
+pub(crate) fn has_undrawable(fonts: &Fonts, shaped: &ShapedText) -> bool {
     for l in &shaped.lines {
         for g in &l.glyphs {
             if !fonts.get(g.font).has_colr {
@@ -734,7 +742,7 @@ impl Renderer {
         }
         let sx = rect.w * scale / src.width.max(1) as f32;
         let sy = rect.h * scale / src.height.max(1) as f32;
-        let ts = Transform::from_translate(offset.0, offset.1).pre_scale(sx, sy);
+        let ts = Transform::from_translate(quarter(offset.0), quarter(offset.1)).pre_scale(sx, sy);
         let paint = PixmapPaint {
             quality: tiny_skia::FilterQuality::Bicubic,
             ..Default::default()
@@ -831,7 +839,7 @@ impl Renderer {
                 0,
                 sh.as_ref(),
                 &paint,
-                Transform::from_translate(dx, dy),
+                Transform::from_translate(quarter(dx), quarter(dy)),
                 None,
             );
         }
@@ -887,10 +895,12 @@ impl Renderer {
         items: &[Placed],
         engine: &dyn ColorEngine,
     ) -> Result<Image, Event> {
+        // 読めない ICC（core-image の IMG-009）は sRGB とみなす（段1設計 決め14）
         let is_srgb = match &photo.icc {
             None => true,
             Some(icc) => {
                 photo.icc_source == IccSource::AssumedSrgb
+                    || photo.icc_source == IccSource::Unusable
                     || core_image::color::srgb_icc()
                         .map(|s| &s == icc)
                         .unwrap_or(false)

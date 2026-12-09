@@ -16,11 +16,9 @@ use crate::snapshot::{Inserts, LayerKind, RgbaImage, TemplateSnapshot};
 use crate::style::{Color, ColorSpec, Outline, Recolor, TextStyle, Tiling, OUTLINE_DEFAULT};
 
 /// まとまりの上限（短辺に対する割合。第4章 7.3）。
-pub const BLOCK_MAX: f32 = 0.40;
+pub(crate) const BLOCK_MAX: f32 = 0.40;
 /// 字の下限（第4章 7.3）。
-pub const TEXT_MIN: f32 = 0.015;
-/// 既定の余白（第4章 7.1）。
-pub const INSET_DEFAULT: f32 = 0.03;
+pub(crate) const TEXT_MIN: f32 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
@@ -31,7 +29,7 @@ pub struct Rect {
 }
 
 impl Rect {
-    pub fn union(self, o: Rect) -> Rect {
+    pub(crate) fn union(self, o: Rect) -> Rect {
         if self.w <= 0.0 && self.h <= 0.0 {
             return o;
         }
@@ -104,16 +102,6 @@ pub struct Layout {
     /// (まとまりの番号, 層の番号, 内容)。
     pub issues: Vec<(usize, Option<usize>, Issue)>,
     pub photo: (u32, u32),
-}
-
-impl Layout {
-    pub fn issues_of(&self, block: usize) -> Vec<&Issue> {
-        self.issues
-            .iter()
-            .filter(|(b, _, _)| *b == block)
-            .map(|(_, _, i)| i)
-            .collect()
-    }
 }
 
 pub struct Layouter;
@@ -291,9 +279,8 @@ impl Layouter {
                     bh.ceil().max(1.0) as u32,
                 )
             });
-            let auto = bg_avg
-                .map(|c| contrast.auto_color(c))
-                .unwrap_or(Color::WHITE);
+            // 背景が無い時は白の背景とみなす（段1設計 決め7・16）
+            let auto = contrast.auto_color(bg_avg.unwrap_or(Color::WHITE));
             for l in &mut layers {
                 if let Some(t) = &mut l.text {
                     t.color = match t.style.color {
@@ -315,10 +302,12 @@ impl Layouter {
                 if let Some(im) = &mut l.image {
                     if matches!(
                         block.layers[l.layer].kind,
-                        LayerKind::Image { image: crate::snapshot::ImageLayer {
-                            recolor: Recolor::Auto,
-                            ..
-                        } }
+                        LayerKind::Image {
+                            image: crate::snapshot::ImageLayer {
+                                recolor: Recolor::Auto,
+                                ..
+                            }
+                        }
                     ) {
                         im.color = Some(auto);
                     }

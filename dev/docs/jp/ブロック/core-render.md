@@ -76,7 +76,7 @@ classDiagram
     +render_block(fonts, layout: Layout, block) Rendered  %% 板 → 影（ガウス、σ＝ぼかし/2）→ 縁取り（round join・cap）→ 塗り。絵文字は COLRv1。1/4画素。低コントラストなら縁取りを自動で足す。Rendered は RgbaImage と写真の上の位置
     +render_tile(fonts, layout, block) RgbaImage  %% 敷き詰めの1つ分（7.4）
     +tile_positions(tiling, tile: Size, photo: Size) [Pos]  %% 並べる位置（端で切れる分も）
-    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% sRGB 8ビットの透過を写真の色空間・ビット数に変換して重ねる（core-image の ColorEngine）。敷き詰めは並べる
+    +composite(photo: Image, items: [(RgbaImage, Pos)], engine: ColorEngine) Image  %% sRGB 8ビットの透過を写真の色空間・ビット数に変換して重ねる（core-image の ColorEngine。読めない ICC の写真は sRGB とみなし変換しない。IMG-009）。敷き詰めは並べる
   }
   class ContrastRule {
     <<trait>>
