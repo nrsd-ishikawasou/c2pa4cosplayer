@@ -92,7 +92,7 @@ sequenceDiagram
   Q->>ST: Retention::sweep (B-028)
   Q->>BK: Scheduler::run_due (B-240)
   Q->>SY: Sync::sync_now (B-264)
-  Q->>AC: AlarmsDue (core-guidance B-202 alarms_due, then notice and OS notification)
+  Q->>AC: Alarms (core-guidance B-202 alarms, then notice and OS notification; including unread ones from days not running)
 ```
 
 ## S-01c Second launch, dropped files, deep-link

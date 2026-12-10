@@ -390,6 +390,48 @@ pub mod clock {
         crate::clock::advance_for_test(time::Duration::hours(-25));
     }
 
+    /// 段1設計 決め38（2026-12-10）：暦の日は地方時の日。UTC の夜は東の帯で翌日、UTC の朝は西の帯で前日、
+    /// 夏時間はその時点の時差で数える。
+    #[test]
+    fn local_date_follows_the_zone_offset_and_dst() {
+        use jiff::tz::{Offset, TimeZone};
+        use time::format_description::well_known::Rfc3339;
+        let at = |s: &str| time::OffsetDateTime::parse(s, &Rfc3339).unwrap();
+        let day = |y: i32, m: time::Month, d: u8| time::Date::from_calendar_date(y, m, d).unwrap();
+        let tokyo = TimeZone::fixed(Offset::constant(9));
+        let new_york_winter = TimeZone::fixed(Offset::constant(-5));
+        let t = at("2026-12-10T23:30:00Z");
+        assert_eq!(
+            crate::clock::local_date_in(t, &tokyo),
+            day(2026, time::Month::December, 11)
+        );
+        assert_eq!(
+            crate::clock::local_date_in(t, &new_york_winter),
+            day(2026, time::Month::December, 10)
+        );
+        assert_eq!(
+            crate::clock::local_date_in(at("2026-12-11T03:00:00Z"), &new_york_winter),
+            day(2026, time::Month::December, 10)
+        );
+        let eastern = TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+        assert_eq!(
+            crate::clock::local_date_in(at("2026-07-01T03:30:00Z"), &eastern),
+            day(2026, time::Month::June, 30)
+        );
+        assert_eq!(
+            crate::clock::local_date_in(at("2026-07-01T04:30:00Z"), &eastern),
+            day(2026, time::Month::July, 1)
+        );
+        assert_eq!(
+            crate::clock::local_date_in(at("2026-01-15T04:30:00Z"), &eastern),
+            day(2026, time::Month::January, 14)
+        );
+        assert_eq!(
+            crate::clock::local_today(),
+            crate::clock::local_date(crate::clock::now())
+        );
+    }
+
     use std::sync::{Arc, Mutex};
 
     use crate::clock::{

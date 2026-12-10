@@ -1,6 +1,6 @@
 ---
 kind: cn_notice
-standing: copyright_holder, agent
+standing: copyright_holder
 venue_kinds: platform
 version: 1
 reviewed_by:

@@ -24,7 +24,6 @@ use core_store::schema::Schema;
 use crate::{read, repo_root, tracked_files};
 
 const SRC: &str = "reference/src";
-const USER_FIELDS: [&str; 4] = ["name", "address", "phone", "email"];
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -159,7 +158,7 @@ fn platform_test_urls_are_classified_to_their_row() {
     std::fs::remove_dir_all(root).ok();
 }
 
-/// ひな形の欄は、アプリが埋める欄（drafter の別名）か利用者の欄だけ（第7章 3.3）。
+/// ひな形の欄は、drafter の欄の表（アプリが埋める欄と利用者の欄）にある欄だけ（第7章 3.3）。
 #[test]
 fn templates_use_known_fields_and_front_matter() {
     let (root, b) = built();
@@ -175,14 +174,11 @@ fn templates_use_known_fields_and_front_matter() {
         assert!(!t.venue_kinds.is_empty(), "{f}: venue_kinds");
         assert_eq!(t.version, "1", "{f}");
         for p in placeholders(&t.body) {
-            assert!(
-                canonical(&p).is_some() || USER_FIELDS.contains(&p.as_str()),
-                "{f}: 知らない欄 {{{p}}}"
-            );
+            assert!(canonical(&p).is_some(), "{f}: 知らない欄 {{{p}}}");
         }
         n += 1;
     }
-    assert_eq!(n, 15, "5種類 × 3言語");
+    assert_eq!(n, 21, "7種類（代理の形2つを含む。第7章 3.3）× 3言語");
     std::fs::remove_dir_all(root).ok();
 }
 

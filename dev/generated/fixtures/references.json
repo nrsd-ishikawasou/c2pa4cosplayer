@@ -15,20 +15,5 @@
       "checked_at": "2026-01-01T00:00:00Z"
     }
   ],
-  "further_steps": [
-    {
-      "id": "fixed-1",
-      "country": "JP",
-      "basis": "L-22",
-      "summary_key": "guidance.further.jp_first_publication.summary",
-      "note_key": null
-    },
-    {
-      "id": "fixed-2",
-      "country": "JP",
-      "basis": "L-22",
-      "summary_key": "guidance.further.jp_real_name.summary",
-      "note_key": "guidance.further.jp_real_name.note"
-    }
-  ]
+  "further_steps": []
 }

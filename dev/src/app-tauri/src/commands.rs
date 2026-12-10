@@ -357,9 +357,15 @@ fn export_ics(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<PathBuf> {
 
 // B-287
 #[tauri::command]
-fn guidance_options(app: State<Arc<App>>, case_id: Option<String>) -> R<Value> {
+fn guidance_options(
+    app: State<Arc<App>>,
+    case_id: Option<String>,
+    standing: Option<core_case::model::Standing>,
+) -> R<Value> {
     // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
-    v(guarded(&app, "guidance_options", || c::guidance::guidance_options(&app, case_id.as_deref())))
+    v(guarded(&app, "guidance_options", || {
+        c::guidance::guidance_options(&app, case_id.as_deref(), standing)
+    }))
 }
 #[tauri::command]
 fn guidance_draft(app: State<Arc<App>>, req: c::guidance::DraftRequest) -> R<Value> {

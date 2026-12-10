@@ -234,7 +234,7 @@ classDiagram
 |B-003|`Hash`（SHA-256的32字节）与`hash::sha256`・`sha256_file`・`hex`（2026-12-09。第11章 7.1。各crate自制的十六进制函数在各自的审计中归并于此）、`Rfc3339`（`time::OffsetDateTime`）|全部|第1章 8.3、10.7、第11章 7.1|
 |B-004|`WorkId`、`DeviceId`（形式与显示。值由core-identity在B-023生成）、`Base32`|sign・work・case・mark・rights・store・identity・sync・app-client|第1章 8.2、第2章 2.4|
 |B-005|`NoticeCode`|identity・sign・sync・rights・store・app-client|第2章 2.4|
-|B-006|`Clock`、`ClockStamp`（记录的行的`clock`。由core-store写入）、`record_round`（core-sign按每次时间戳请求传入）、`raise_floor`（app-client在启动时）、`clock::now()`（全部）|全部|第1章 10.7、8.3|
+|B-006|`Clock`、`ClockStamp`（记录的行的`clock`。由core-store写入）、`record_round`（core-sign按每次时间戳请求传入）、`raise_floor`（app-client在启动时）、`clock::now()`（全部）、`clock::local_date`・`local_today`（日历日。终端的当地时间。app-client用于期限与提醒。2026-12-10）|全部|第1章 10.7、8.3|
 |B-007|`UrlNormalizer`（`UrlKind`与规则由使用方传入）、`Platforms::detect`、`PlatformRule`（`platforms.json`的行的形式。core-ref读取并转为此类型）|identity・case・ref・app-client|第1章 10.10、第7章 2.1|
 |B-008|`Ids::case_id`（`C`＋UUID v7）。UUID v7本身由各crate直接使用uuid crate的`Uuid::now_v7`（RFC 9562）（`new_id_v7`没有调用方，已删除。2026-12-09）|case・guidance・app-client|第1章 8.2、8.3|
 |B-009|`Lang`（语言）、`fill`（插入规则`{name}`・`{{ }}`，去掉没有值的行）、`Text::init`・`Text::text`（核心写入文件的定型文字，以`core.<区块>.<名称>`的键从文字文件取得。第10章 5）|Lang与fill：rights・case・backup・sign・guidance・work・render・sync・app-client。text：sign（`00_INDEX.txt`的标题）・case（报告书与验证的步骤书）・backup（紧急套件）・rights（订正版的随附文件的标题）。init：app-client（截至2026-12-09，text与init没有调用方。在各区块的审计中处理）|第1章 10.3、第10章 5|

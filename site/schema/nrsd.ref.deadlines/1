@@ -60,6 +60,16 @@
           "basis": {
             "type": "string"
           },
+          "jp_art22": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": "string",
+            "enum": [
+              "copyright",
+              "portrait"
+            ]
+          },
           "text": {
             "type": "object",
             "required": [

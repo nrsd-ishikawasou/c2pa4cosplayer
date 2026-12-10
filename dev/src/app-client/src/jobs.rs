@@ -393,10 +393,19 @@ impl BackgroundJobs {
         crate::commands::grants::drain_inbound(app);
     }
 
-    /// 期限の知らせ（第7章 6.3。起動していなかった分も）。
+    /// 期限の知らせ（第7章 6.3）。起動の時と日ごとに呼ぶ。知らせの日が今日の物と、起動していなかった日の物の
+    /// うち、G-21 で既読でない物を OS の通知と事象で出す。同じ知らせはこの実行の間に1回（core-guidance の
+    /// 段1設計 決め19）。
     pub fn alarms(app: &Arc<App>) {
-        let due = Notices::deadline_alarms(app);
-        for (d, kind) in due {
+        static NOTIFIED: std::sync::Mutex<std::collections::BTreeSet<String>> =
+            std::sync::Mutex::new(std::collections::BTreeSet::new());
+        let read = Notices::read_ids(app);
+        for a in Notices::deadline_alarms(app) {
+            let id = Notices::alarm_id(&a);
+            if read.contains(&id) || !NOTIFIED.lock().unwrap().insert(id) {
+                continue;
+            }
+            let d = &a.deadline;
             let text = match app.lang() {
                 core_common::text::Lang::Ja => d.text.ja.clone(),
                 core_common::text::Lang::ZhHans => d.text.zh.clone(),
@@ -404,14 +413,14 @@ impl BackgroundJobs {
             };
             app.os.notify("deadline", &text);
             app.events().emit(Ev::Notice {
-                key: match kind {
+                key: match a.kind {
                     core_guidance::deadlines::AlarmKind::ThreeDaysBefore => {
                         "notice.deadline_3days".into()
                     }
                     core_guidance::deadlines::AlarmKind::Today => "notice.deadline_today".into(),
                 },
                 number: None,
-                args: vec![core_common::error::Arg::Text(d.id.clone())],
+                args: vec![core_common::error::Arg::Text(d.case_id.clone())],
             });
         }
     }

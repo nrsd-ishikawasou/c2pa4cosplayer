@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! core-guidance（業務）。dev/docs/jp/ブロック/core-guidance.md の外側。決めは claude_plan/loop/core-guidance/段1設計.md。
-//! 記録を持たない。下は core-common・core-ref（行の型だけ）・core-case（事件の型）・core-sign（作品データの型）。
+//! 記録を持たない（状況の追記は app-client が core-case の B-186 で書く）。下は core-common・core-ref（行の型だけ）・
+//! core-case（事件の型）・core-sign（作品データの型）。
 
 pub mod deadlines;
 pub mod drafter;
@@ -27,11 +28,11 @@ pub fn lang_code(lang: Lang) -> &'static str {
 }
 
 /// 窓口の国 → 送る文の言語（第7章 3.3 の「窓口の国の言語」）。
-pub fn lang_of_country(country: Option<&str>) -> &'static str {
+pub(crate) fn lang_of_country(country: Option<&str>) -> Lang {
     match country {
-        Some("JP") => "ja",
-        Some("CN") => "zh",
-        _ => "en",
+        Some("JP") => Lang::Ja,
+        Some("CN") => Lang::ZhHans,
+        _ => Lang::En,
     }
 }
 

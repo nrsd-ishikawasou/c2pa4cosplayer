@@ -337,10 +337,9 @@ pub trait WatermarkHex {
 
 impl WatermarkHex for Inspection {
     fn watermark_id_hex(&self) -> Option<String> {
-        self.watermark_id
-            .map(|id| {
-                core_common::hash::hex(&core_mark::watermark::SoftBindingValue::from_work_id(id).bits)
-            })
+        self.watermark_id.map(|id| {
+            core_common::hash::hex(&core_mark::watermark::SoftBindingValue::from_work_id(id).bits)
+        })
     }
 }
 

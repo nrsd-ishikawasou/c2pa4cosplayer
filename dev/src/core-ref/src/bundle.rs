@@ -202,6 +202,12 @@ pub struct Deadline {
     pub unit: String,
     pub basis: String,
     pub text: Text3,
+    /// 真なら第22条の方法による窓口から申し出た起点にだけ当てる（第7章 6.3。段1設計 決め19）。
+    #[serde(default)]
+    pub jp_art22: bool,
+    /// `copyright`・`portrait`。無ければ両方（第7章 6.3。段1設計 決め19）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

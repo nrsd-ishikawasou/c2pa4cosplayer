@@ -1701,6 +1701,7 @@ dependencies = [
  "formatjs_icu_messageformat",
  "getrandom 0.4.3",
  "idna",
+ "jiff",
  "libc",
  "minidump-writer",
  "minidumper",

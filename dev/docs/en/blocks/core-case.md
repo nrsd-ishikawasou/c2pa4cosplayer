@@ -81,7 +81,8 @@ classDiagram
   class StatusRow {
     +StatusKind kind  %% registered filed response removed reposted checked timestamped withdrawn
     +Rfc3339 at
-    +Option~Filing~ filing  %% contact point, method, receipt number, standing, SHA-256 of the copy
+    +Option~Filing~ filing  %% contact point, method, receipt number, standing, SHA-256 of the copy, copy of the window at the time of the complaint venue_info (kind, kind of notice, country, Article 22 mark)
+    +Option~ResponseRec~ response  %% date and time of the response, result, notes, which window's complaint it answers venue
     +Option~CheckResult~ check  %% HTTP status, body hash, presence of the image, SHA-256 of the WARC
     +Option~[TsResponse]~ timestamps
     +Option~WithdrawReason~ reason

@@ -83,7 +83,7 @@ sequenceDiagram
   participant ST as core-store
   UI->>AC: list_cases(filter) (B-286), then CS Cases::list (B-184; per domain, priority marks)
   UI->>AC: case_detail(id) (B-286), then CS Cases::case (B-184)
-  AC->>GD: Deadlines::deadlines(case, filing, rules, holidays) (B-202; "N days to the deadline")
+  AC->>GD: Deadlines::events(case, platforms, local_date), then Deadlines::deadlines(events, rules, holidays) (B-202; "N days to the deadline")
   UI->>AC: check_now(id) (B-286)
   AC->>CS: Status::check_now(id) (B-185; one fetch, then capture-<serial>.warc.gz, then checked in status, then timestamp)
   UI->>AC: withdraw_case(id, reason) (B-286)

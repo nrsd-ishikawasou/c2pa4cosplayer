@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 窓口の候補（第7章 2・5。B-200）。
+//! 窓口の候補（第7章 2・5。B-200）。申立ての窓口（投稿先・CDN・ホスティング）だけを返す（段1設計 決め22）。
 
 use core_case::cases::CaseView;
 use core_case::model::{Standing, WhoisResult};
@@ -16,7 +16,17 @@ pub enum VenueKind {
     Platform,
     Cdn,
     Hosting,
-    Generic,
+}
+
+impl VenueKind {
+    /// `deadlines.json` の `venue_kind`・状況の行の窓口の写しの名。
+    pub fn key(self) -> &'static str {
+        match self {
+            VenueKind::Platform => "platform",
+            VenueKind::Cdn => "cdn",
+            VenueKind::Hosting => "hosting",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +37,16 @@ pub enum NoticeType {
     Portrait,
 }
 
+impl NoticeType {
+    /// `deadlines.json` の `notice`・状況の行の窓口の写しの名。
+    pub fn key(self) -> &'static str {
+        match self {
+            NoticeType::Copyright => "copyright",
+            NoticeType::Portrait => "portrait",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
@@ -35,14 +55,14 @@ pub enum Method {
     Email(String),
     /// 事業者のアプリの中の通報（微博等）。
     App,
-    /// 窓口なし（書き出しを示すだけ）。
+    /// 窓口の URL が参照情報に無い。
     None,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Venue {
-    /// `<platform>:<copyright|portrait>`、`rdap:<宛先>`、`icp`、`export`。
+    /// `<platform>:<copyright|copyright_jp|portrait>`、`rdap:<宛先>`。
     pub id: String,
     pub name: Text3,
     pub kind: VenueKind,
@@ -56,9 +76,6 @@ pub struct Venue {
     #[serde(default)]
     pub sources: Vec<String>,
 }
-
-/// 工業和信息化部の備案管理システム（第6章 5、第7章 5）。
-pub const ICP_LOOKUP_URL: &str = "https://beian.miit.gov.cn/";
 
 fn text3(s: &str) -> Text3 {
     Text3 {
@@ -111,8 +128,25 @@ pub(crate) fn venues_of_row(row: &PlatformRow, kind: VenueKind) -> Vec<Venue> {
     out
 }
 
+fn hosting_venue(email: &str, name: &str) -> Venue {
+    Venue {
+        id: format!("rdap:{email}"),
+        name: text3(name),
+        kind: VenueKind::Hosting,
+        notice: NoticeType::Copyright,
+        country: None,
+        method: Method::Email(email.to_string()),
+        jp_article22: false,
+        note: None,
+        sources: vec!["rdap".into()],
+    }
+}
+
 /// RDAP の組織名に行の `name.en` が含まれる行（CDN の判定。第7章 5 の2）。
-pub fn cdn_rows<'a>(whois: &WhoisResult, platforms: &'a [PlatformRow]) -> Vec<&'a PlatformRow> {
+pub(crate) fn cdn_rows<'a>(
+    whois: &WhoisResult,
+    platforms: &'a [PlatformRow],
+) -> Vec<&'a PlatformRow> {
     let orgs: Vec<String> = whois
         .ip_rdap
         .iter()
@@ -129,88 +163,75 @@ pub fn cdn_rows<'a>(whois: &WhoisResult, platforms: &'a [PlatformRow]) -> Vec<&'
         .collect()
 }
 
+/// RDAP の不正利用の窓口（宛先と、示す名）。
+fn rdap_contacts(w: &WhoisResult) -> Vec<(String, String)> {
+    let mut contacts: Vec<(String, String)> = Vec::new();
+    for r in &w.ip_rdap {
+        for e in &r.abuse_email {
+            contacts.push((
+                e.clone(),
+                r.org
+                    .clone()
+                    .or_else(|| r.name.clone())
+                    .unwrap_or_else(|| r.ip.clone()),
+            ));
+        }
+    }
+    if let Some(d) = &w.domain_rdap {
+        for e in &d.abuse_email {
+            contacts.push((
+                e.clone(),
+                d.registrar
+                    .clone()
+                    .unwrap_or_else(|| "registrar".to_string()),
+            ));
+        }
+    }
+    contacts
+}
+
 pub struct Venues;
 
 impl Venues {
-    /// B-200。事件が無ければ一般の手段だけ。
+    /// B-200。事件の投稿先の窓口、CDN の窓口、RDAP の不正利用の窓口を、立場の窓口の種類で絞って返す
+    /// （被写体は肖像、ほかは著作権。第7章 3.4）。第22条の窓口を先に並べる（第10章 G-17）。事件が無ければ空。
     pub fn options(
         case: Option<&CaseView>,
         platforms: &[PlatformRow],
         whois: Option<&WhoisResult>,
+        standing: Standing,
     ) -> Vec<Venue> {
+        let Some(c) = case else {
+            return Vec::new();
+        };
         let mut out: Vec<Venue> = Vec::new();
-        let whois = whois.or_else(|| case.and_then(|c| c.case.whois.as_ref()));
-        if let Some(c) = case {
-            if let Some(pid) = &c.case.platform {
-                if let Some(row) = platforms.iter().find(|p| p.id == *pid) {
-                    out.extend(venues_of_row(row, VenueKind::Platform));
-                }
+        let whois = whois.or(c.case.whois.as_ref());
+        let case_platform = c.case.platform.as_deref();
+        if let Some(pid) = case_platform {
+            if let Some(row) = platforms.iter().find(|p| p.id == pid) {
+                out.extend(venues_of_row(row, VenueKind::Platform));
             }
         }
         if let Some(w) = whois {
             for row in cdn_rows(w, platforms) {
-                if case.and_then(|c| c.case.platform.as_deref()) == Some(row.id.as_str()) {
+                if case_platform == Some(row.id.as_str()) {
                     continue;
                 }
                 out.extend(venues_of_row(row, VenueKind::Cdn));
             }
-            let mut contacts: Vec<(String, String)> = Vec::new();
-            for r in &w.ip_rdap {
-                for e in &r.abuse_email {
-                    contacts.push((
-                        e.clone(),
-                        r.org
-                            .clone()
-                            .or_else(|| r.name.clone())
-                            .unwrap_or_else(|| r.ip.clone()),
-                    ));
+            for (email, name) in rdap_contacts(w) {
+                let v = hosting_venue(&email, &name);
+                if !out.iter().any(|x| x.id == v.id) {
+                    out.push(v);
                 }
-            }
-            if let Some(d) = &w.domain_rdap {
-                for e in &d.abuse_email {
-                    contacts.push((
-                        e.clone(),
-                        d.registrar
-                            .clone()
-                            .unwrap_or_else(|| "registrar".to_string()),
-                    ));
-                }
-            }
-            for (email, name) in contacts {
-                let id = format!("rdap:{email}");
-                if out.iter().any(|v| v.id == id) {
-                    continue;
-                }
-                out.push(Venue {
-                    id,
-                    name: text3(&name),
-                    kind: VenueKind::Hosting,
-                    notice: NoticeType::Copyright,
-                    country: None,
-                    method: Method::Email(email),
-                    jp_article22: false,
-                    note: None,
-                    sources: vec!["rdap".into()],
-                });
-            }
-            if let Some(icp) = &w.icp {
-                out.push(Venue {
-                    id: "icp".into(),
-                    name: Text3 {
-                        ja: "ICP 備案の照会".into(),
-                        zh: "ICP备案查询".into(),
-                        en: "ICP filing lookup".into(),
-                    },
-                    kind: VenueKind::Generic,
-                    notice: NoticeType::Copyright,
-                    country: Some("CN".into()),
-                    method: Method::WebForm(ICP_LOOKUP_URL.into()),
-                    jp_article22: false,
-                    note: Some(icp.clone()),
-                    sources: vec![],
-                });
             }
         }
+        let notice = if standing == Standing::Subject {
+            NoticeType::Portrait
+        } else {
+            NoticeType::Copyright
+        };
+        out.retain(|v| v.notice == notice);
         // 窓口の重複（同じ URL・宛先）を除く
         let mut seen: Vec<Method> = Vec::new();
         out.retain(|v| {
@@ -221,36 +242,45 @@ impl Venues {
                 false
             }
         });
-        out.push(Venue {
-            id: "export".into(),
-            name: Text3 {
-                ja: "専門家への相談の準備（証拠一式の書き出し）".into(),
-                zh: "咨询专家的准备（导出证据包）".into(),
-                en: "Preparing to consult an expert (export the evidence package)".into(),
-            },
-            kind: VenueKind::Generic,
-            notice: NoticeType::Copyright,
-            country: None,
-            method: Method::None,
-            jp_article22: false,
-            note: None,
-            sources: vec![],
-        });
+        out.sort_by_key(|v| !v.jp_article22);
         out
     }
 
-    /// 立場 × 窓口 → ひな形の種類（第7章 3.1・3.4）。
+    /// 窓口の番号から窓口を引く（写しの無い古い申立ての行のため。段1設計 決め16）。行が事件の投稿先なら
+    /// Platform、ほかの行は Cdn（番号の形が同じため）。`rdap:<宛先>` は Hosting。
+    pub fn resolve(
+        id: &str,
+        platforms: &[PlatformRow],
+        case_platform: Option<&str>,
+    ) -> Option<Venue> {
+        if let Some(email) = id.strip_prefix("rdap:") {
+            return Some(hosting_venue(email, email));
+        }
+        let (row_id, _) = id.split_once(':')?;
+        let row = platforms.iter().find(|p| p.id == row_id)?;
+        let kind = if case_platform == Some(row_id) {
+            VenueKind::Platform
+        } else {
+            VenueKind::Cdn
+        };
+        venues_of_row(row, kind).into_iter().find(|v| v.id == id)
+    }
+
+    /// 窓口 × 立場 → ひな形の種類（第7章 3.1・3.4。段1設計 決め20・30）。肖像の窓口は `portrait`、CDN と
+    /// ホスティングは `hosting`、投稿先は窓口の国で決める（JP は第22条の印によらず様式Ａ）。代理を任された者は
+    /// 様式Ａと中国の通知の代理の形。
     pub fn template_kind(venue: &Venue, standing: Standing) -> &'static str {
-        if standing == Standing::Subject || venue.notice == NoticeType::Portrait {
+        if venue.notice == NoticeType::Portrait {
             return "portrait";
         }
         match venue.kind {
-            VenueKind::Cdn | VenueKind::Hosting | VenueKind::Generic => "hosting",
-            VenueKind::Platform => match venue.country.as_deref() {
-                Some("JP") if venue.jp_article22 => "jp_form_a",
-                Some("JP") => "hosting",
-                Some("US") => "dmca",
-                Some("CN") => "cn_notice",
+            VenueKind::Cdn | VenueKind::Hosting => "hosting",
+            VenueKind::Platform => match (venue.country.as_deref(), standing) {
+                (Some("JP"), Standing::Agent) => "jp_form_a_agent",
+                (Some("JP"), _) => "jp_form_a",
+                (Some("US"), _) => "dmca",
+                (Some("CN"), Standing::Agent) => "cn_notice_agent",
+                (Some("CN"), _) => "cn_notice",
                 _ => "hosting",
             },
         }

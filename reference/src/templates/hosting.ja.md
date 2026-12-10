@@ -1,7 +1,7 @@
 ---
 kind: hosting
 standing: copyright_holder, agent
-venue_kinds: cdn, hosting, generic
+venue_kinds: cdn, hosting
 version: 1
 reviewed_by:
 reviewed_at:

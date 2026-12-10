@@ -80,7 +80,7 @@
 ### 2.5 Injection for tests
 - Decision: everything that touches the outside of the device or the OS is injected through `AppConfig` (app-client.md). Existing injections: `EventSink`, `OsBridge`, `KeystoreKind { Os | File | Memory }`, `online`, `with_models`, `sources`, `bundled_reference`, `trusted_root`, `update_pubkey`, `lookup` and `directory` (in-memory pkarr), `sync_in_memory`, `self_update`.
 - Injections to add (for L1 of section 6; app-client rolled back to step 1):
-  - Clock (changed on 2026-10-11): no clock is added to `AppConfig`. Because each crate's `now()` read the wall clock directly (core-backup, core-case, core-identity, core-sign, core-work, core-sync, core-net, core-ref, app-client), the clock is unified into core-common's `Clock`, and each crate's `now()` reads core-common's `clock::now()` (the wall clock plus an advance for tests, `clock::advance_for_test`; the advance is under feature `test-support` and cannot be called from the production shell; 2026-12-09). Record timestamps, the 24-hour checks and deadline notices follow that advance (T-L1-07). Each L1 test is a separate binary (a cargo integration test), so the advance does not leak into other tests. For the chain's `ClockSource`, `App::build` opens one `Clock` and passes it to the identity store and the chain (as of 2026-10-10 two were opened; the code became one on 2026-12-09, as `ClockSource::Shared(Arc<Clock>)`. There is no process-global).
+  - Clock (changed on 2026-10-11): no clock is added to `AppConfig`. Because each crate's `now()` read the wall clock directly (core-backup, core-case, core-identity, core-sign, core-work, core-sync, core-net, core-ref, app-client), the clock is unified into core-common's `Clock`, and each crate's `now()` reads core-common's `clock::now()` (the wall clock plus an advance for tests, `clock::advance_for_test`; the advance is under feature `test-support` and cannot be called from the production shell; 2026-12-09). Record timestamps, the 24-hour checks and deadline notices follow that advance (T-L1-07). Each L1 test is a separate binary (a cargo integration test), so the advance does not leak into other tests. For the chain's `ClockSource`, `App::build` opens one `Clock` and passes it to the identity store and the chain (as of 2026-10-10 two were opened; the code became one on 2026-12-09, as `ClockSource::Shared(Arc<Clock>)`. There is no process-global). Calendar days (deadlines, reminders, dates in names) use core-common's `clock::local_date` and `local_today` (the local time of the device; Chapter 1, 10.7; 2026-12-10).
   - Replacement of `tsa: Vec<Url>` (the TSA URLs of the reference information pointing to the local HTTP server of the tests; reuse core-sign's fake TSA).
   - The network is replaced by a local HTTP server inside the tests and its URL is passed in `sources` (the same as the core-case and core-ref tests). L1 never touches the real network, the public DHT or relays (Chapter 13 5.1 "from three OSes and mainland China" is L6).
   - `OsAuth` is always true with `KeystoreKind::Memory` (core-identity's decision).
@@ -101,7 +101,7 @@
 |Export queue (`ExportQueue`)|Queued, running (stages 1 to 14 per photo), done, failed, cancelled|core-sign `Exporter`|`state/export-queue.json` (including the list of temporary names), the session's `exports`|Chapter 3 9; S-03d, e|
 |Work timestamp (`TsaState`)|Pending, attached|core-sign `Timestamps::attach_pending_timestamps`|`timestamp` rows in the `works/` chain|Chapter 3 4; S-07a|
 |Registration stage (`case_progress`)|Marks for intake, capture, match, record, timestamp|core-case `Registrar` (interruptions resume with `resume_pending`)|`state/case-<id>.json`|Chapter 6 2.1; Chapter 1 7.8|
-|Case status (`StatusKind`)|registered → (filed → response) / removed / reposted / checked / timestamped / withdrawn. Append only|core-case `Status` (from G-16 and G-17); core-guidance only calls `append_status`|`cases/<id>/status/<device>.jsonl`|Chapter 6 6.1, 7|
+|Case status (`StatusKind`)|registered → (filed → response) / removed / reposted / checked / timestamped / withdrawn. Append only|core-case `Status` (app-client calls `append_status` from G-16 and G-17; core-guidance writes no records)|`cases/<id>/status/<device>.jsonl`|Chapter 6 6.1, 7|
 |Grant document (`Document`)|Valid, out of term, revoked, renewal proposed (30 days before)|core-identity `Grants`|`approvals/`|Chapter 2 5; S-11c|
 |Backup chain|Full → differential × n → consolidation. Per destination: reachable or unreachable (notice after 7 days)|core-backup `Scheduler`, `Writer`|`state/backup/<dest>/state.json`, settings `backup.*`|Chapter 8 5.5; S-08|
 |Update (`Updater`)|Checked → downloading → verified (staged) → time of replacement (on close, now, next start)|app-client `Updater`|Settings `device.update.staged`, `state/update-pending`|Chapter 9 4.1; S-07c; S-01d|
@@ -141,7 +141,7 @@
 |Record|Writing process (one)|How others ask|
 |---|---|---|
 |Work-data chain|core-sign `Exporter` (`Works::correct`, `record_*` are inside core-sign too)|app-client passes commands to core-sign|
-|Case records and status|core-case `Registrar`, `Status`|core-guidance calls `append_status`|
+|Case records and status|core-case `Registrar`, `Status`|app-client calls `append_status` (core-guidance only reads the triggers of deadlines from the status rows)|
 |Identity and grant documents|core-identity|core-sync calls `Grants::import` (documents received over the wire)|
 |Sessions and templates|core-work `Sessions`, `Templates`|core-sync and core-backup call `Merge::merge_remote`|
 |Settings|core-store `Settings`|Everyone `set`s; merging is `merge_remote`|
@@ -244,7 +244,7 @@
 |core-work|business|`core-common`, `core-store`, `core-image`, `core-render`, `core-mark`, `core-rights`, `core-ref`|
 |core-sign|business|`core-common`, `core-store`, `core-net`, `core-hash`, `core-image`, `core-identity`, `core-mark`, `core-render`, `core-rights`, `core-work`|
 |core-case|business|`core-common`, `core-store`, `core-net`, `core-hash`, `core-image`, `core-mark`, `core-render`, `core-sign`, `core-rights`, `core-identity`, `core-ref`|
-|core-guidance|business|`core-common`, `core-ref`, `core-case`|
+|core-guidance|business|`core-common`, `core-ref`, `core-case`, `core-sign`|
 |core-backup|business|`core-common`, `core-store`, `core-identity`, `core-render`, `core-work`, `core-sign`|
 |core-sync|business|`core-common`, `core-store`, `core-net`, `core-identity`, `core-ref`, `core-work`|
 |app-client|shell|`core-common`, `core-store`, `core-net`, `core-image`, `core-identity`, `core-mark`, `core-render`, `core-sign`, `core-rights`, `core-work`, `core-case`, `core-guidance`, `core-ref`, `core-backup`, `core-sync`|

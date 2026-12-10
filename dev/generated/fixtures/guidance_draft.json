@@ -1,75 +1,112 @@
 {
   "draft": {
-    "text": "To the abuse contact of 手元\n\nI am the copyright owner (or authorized to act on behalf of the owner) of the photographs described below.\nOriginal work: {work description}. Identification number: {id}. Originally published at: {original URL}.\nInfringing material: http://127.0.0.1:44471/post, image(s): http://127.0.0.1:44471/big.jpg, http://127.0.0.1:44471/og.jpg.\nContact: {name}, {address}, {phone}, {email}.\nI have a good faith belief that use of the material in the manner complained of is not authorized by the copyright owner, its agent, or the law.\nI state that the information in this notification is accurate, and under penalty of perjury, that I am authorized to act on behalf of the owner of an exclusive right that is allegedly infringed.\nSignature: {name}  Date: 2026-12-09\n",
+    "text": "To the abuse contact of Local\n\nI am the copyright owner (or authorized to act on behalf of the owner) of the photographs described below.\nOriginal work: {work description}. Identification number: {id}. Originally published at: {original URL}.\nInfringing material: http://127.0.0.1:44471/post, image(s): http://127.0.0.1:44471/big.jpg, http://127.0.0.1:44471/og.jpg.\nContact: {name}, {address}, {phone}, {email}.\nI have a good faith belief that use of the material in the manner complained of is not authorized by the copyright owner, its agent, or the law.\nI state that the information in this notification is accurate, and under penalty of perjury, that I am authorized to act on behalf of the owner of an exclusive right that is allegedly infringed.\nSignature: {name}  Date: 2026-12-09\n",
     "translation": "手元 の不正利用の窓口へ\n\n私は、下記の写真の著作権者（または著作権者から権限を与えられた者）です。\n元の著作物：{work description}。識別番号：{id}。元の投稿の場所：{original URL}。\n侵害物：http://127.0.0.1:44471/post、画像：http://127.0.0.1:44471/big.jpg, http://127.0.0.1:44471/og.jpg。\n連絡先：{name}、{address}、{phone}、{email}。\n私は、申し立てた態様での素材の利用が、著作権者、その代理人、または法律によって許されていないと誠実に信じています。\n私は、この通知の情報が正確であること、および、偽証の罰の下で、侵害されたとする排他的権利の権利者のために行動する権限を有することを表明します。\n署名：{name}　日付：2026-12-09\n",
     "warnings": [
-      "standing_mismatch",
+      "venue_kind_not_allowed",
       "template_unreviewed",
       {
         "weak_match": "unconfirmed"
       },
       "original_post_missing"
     ],
-    "consent_texts": [
-      "guidance.consent.privacy.generic",
-      "guidance.consent.standing.copyright_holder",
-      "guidance.consent.agent_hint"
-    ],
+    "consent": {
+      "privacy": [
+        "core.guidance.privacy.us",
+        "core.guidance.privacy.cn",
+        "core.guidance.privacy.jp",
+        "core.guidance.privacy.agent"
+      ],
+      "liability": [
+        "core.guidance.liability.us",
+        "core.guidance.liability.cn",
+        "core.guidance.liability.jp"
+      ],
+      "counter": [
+        "core.guidance.counter.us",
+        "core.guidance.counter.cn",
+        "core.guidance.counter.jp",
+        "core.guidance.counter.after"
+      ],
+      "confirm": "core.guidance.confirm.copyright_holder"
+    },
     "user_fields": [
       {
         "name": "work description",
+        "label_key": "core.guidance.field.work_description",
         "kind": "text",
         "required": true
       },
       {
         "name": "id",
+        "label_key": "core.guidance.field.id",
         "kind": "text",
         "required": true
       },
       {
         "name": "original URL",
+        "label_key": "core.guidance.field.original_url",
         "kind": "text",
         "required": true
       },
       {
         "name": "name",
+        "label_key": "core.guidance.field.name",
         "kind": "text",
         "required": true
       },
       {
         "name": "address",
+        "label_key": "core.guidance.field.address",
         "kind": "text",
         "required": true
       },
       {
         "name": "phone",
+        "label_key": "core.guidance.field.phone",
         "kind": "text",
         "required": true
       },
       {
         "name": "email",
+        "label_key": "core.guidance.field.email",
         "kind": "text",
         "required": true
       }
     ],
     "attachments": [
-      "evidence_bundle",
-      "work_record",
-      "original_post"
+      "core.guidance.attachment.evidence_bundle",
+      "core.guidance.attachment.work_record",
+      "core.guidance.attachment.original_post"
     ],
-    "redacted_copy": "To the abuse contact of 手元\n\nI am the copyright owner (or authorized to act on behalf of the owner) of the photographs described below.\nOriginal work: [REDACTED]. Identification number: [REDACTED]. Originally published at: [REDACTED].\nInfringing material: http://127.0.0.1:44471/post, image(s): http://127.0.0.1:44471/big.jpg, http://127.0.0.1:44471/og.jpg.\nContact: [REDACTED], [REDACTED], [REDACTED], [REDACTED].\nI have a good faith belief that use of the material in the manner complained of is not authorized by the copyright owner, its agent, or the law.\nI state that the information in this notification is accurate, and under penalty of perjury, that I am authorized to act on behalf of the owner of an exclusive right that is allegedly infringed.\nSignature: [REDACTED]  Date: 2026-12-09\n",
+    "redacted_copy": "To the abuse contact of Local\n\nI am the copyright owner (or authorized to act on behalf of the owner) of the photographs described below.\nOriginal work: [REDACTED]. Identification number: [REDACTED]. Originally published at: [REDACTED].\nInfringing material: http://127.0.0.1:44471/post, image(s): http://127.0.0.1:44471/big.jpg, http://127.0.0.1:44471/og.jpg.\nContact: [REDACTED], [REDACTED], [REDACTED], [REDACTED].\nI have a good faith belief that use of the material in the manner complained of is not authorized by the copyright owner, its agent, or the law.\nI state that the information in this notification is accurate, and under penalty of perjury, that I am authorized to act on behalf of the owner of an exclusive right that is allegedly infringed.\nSignature: [REDACTED]  Date: 2026-12-09\n",
     "template_kind": "hosting",
     "template_version": "1",
     "lang": "en"
   },
-  "consent_texts": [
-    "guidance.consent.privacy.generic",
-    "guidance.consent.standing.copyright_holder",
-    "guidance.consent.agent_hint"
-  ],
+  "consent": {
+    "privacy": [
+      "core.guidance.privacy.us",
+      "core.guidance.privacy.cn",
+      "core.guidance.privacy.jp",
+      "core.guidance.privacy.agent"
+    ],
+    "liability": [
+      "core.guidance.liability.us",
+      "core.guidance.liability.cn",
+      "core.guidance.liability.jp"
+    ],
+    "counter": [
+      "core.guidance.counter.us",
+      "core.guidance.counter.cn",
+      "core.guidance.counter.jp",
+      "core.guidance.counter.after"
+    ],
+    "confirm": "core.guidance.confirm.copyright_holder"
+  },
   "attachments": [
-    "evidence_bundle",
-    "work_record",
-    "original_post"
+    "core.guidance.attachment.evidence_bundle",
+    "core.guidance.attachment.work_record",
+    "core.guidance.attachment.original_post"
   ]
 }

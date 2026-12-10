@@ -515,9 +515,11 @@ fn cases_normalize_guidance_references_and_tsa() {
     );
     let r = guidance::references(&f.app, Some("JP")).unwrap();
     assert_eq!(r.laws.len(), 1);
-    assert!(!r.further_steps.is_empty());
-    let o = guidance::guidance_options(&f.app, None).unwrap();
+    // 「さらに備えるには」は laws.json の登録の行（手元の包みには無い。core-guidance の決め25）
+    assert!(r.further_steps.iter().all(|l| l.area == "registration"));
+    let o = guidance::guidance_options(&f.app, None, None).unwrap();
     assert_eq!(o.standing_choices.len(), 3);
+    assert!(o.venues.is_empty() && o.operator_steps.is_empty() && o.weak_match.is_none());
     assert!(commands::cases::list_cases(&f.app, true).is_empty());
     assert!(commands::cases::case_detail(&f.app, "no-such").is_err());
     assert_eq!(works::search_urls(&f.app).len(), 2);
@@ -814,4 +816,41 @@ fn start_export_refuses_second_run_of_same_kind() {
         .unwrap();
     assert_eq!(e.number_text(), "INP-022");
     cleanup(f);
+}
+
+/// 期限のお知らせの番号は事件と期限の番号と知らせの種類（別の事件の同じ規則の知らせが重ならない。
+/// core-guidance の段1設計 CG4・決め18）。
+#[test]
+fn deadline_notice_ids_carry_the_case_and_the_deadline_key() {
+    use crate::notices::Notices;
+    use core_guidance::deadlines::{Alarm, AlarmKind, DeadlineDue, Trigger};
+    let due = |case: &str| DeadlineDue {
+        case_id: case.into(),
+        key: "D1-3-jp_platform_7d".into(),
+        id: "jp_platform_7d".into(),
+        due: time::macros::date!(2026 - 10 - 12),
+        trigger: Trigger::Filed,
+        country: "JP".into(),
+        days: 7,
+        unit: "calendar".into(),
+        basis: "b".into(),
+        text: core_ref::bundle::Text3 {
+            ja: "7".into(),
+            zh: "7".into(),
+            en: "7".into(),
+        },
+    };
+    let a = |case: &str, kind| Alarm {
+        deadline: due(case),
+        kind,
+        on: time::macros::date!(2026 - 10 - 09),
+    };
+    assert_eq!(
+        Notices::alarm_id(&a("C1", AlarmKind::ThreeDaysBefore)),
+        "deadline:C1:D1-3-jp_platform_7d:3days"
+    );
+    assert_ne!(
+        Notices::alarm_id(&a("C1", AlarmKind::Today)),
+        Notices::alarm_id(&a("C2", AlarmKind::Today))
+    );
 }

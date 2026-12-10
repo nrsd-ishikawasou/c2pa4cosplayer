@@ -8,10 +8,7 @@ use std::sync::Arc;
 
 use core_backup::scheduler::Scheduler as BackupScheduler;
 use core_case::cases::Cases;
-use core_case::model::StatusKind;
-use core_guidance::deadlines::{
-    AlarmKind, DeadlineDue, DeadlineEvent, Deadlines, StandardCalendar, Trigger,
-};
+use core_guidance::deadlines::{Alarm, AlarmKind, DeadlineDue, Deadlines, StandardCalendar};
 use core_identity::identity::ExpiryStatus;
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +72,7 @@ impl Notices {
         };
         let rules = bundle.deadlines();
         let holidays = bundle.holidays();
+        let platforms = bundle.platforms();
         let env = app.case_env();
         let cases = Cases::new(&env);
         let mut events = Vec::new();
@@ -85,55 +83,29 @@ impl Notices {
             let Ok(v) = cases.case(&id) else {
                 continue;
             };
-            if v.withdrawn {
-                continue;
-            }
-            for s in &v.status {
-                let (trigger, country, venue_kind): (Trigger, Option<String>, Option<&str>) =
-                    match s.row.kind {
-                        StatusKind::Filed => (Trigger::Filed, None, None),
-                        StatusKind::Response => (Trigger::Response, None, None),
-                        _ => continue,
-                    };
-                let venue = s.row.filing.as_ref().map(|f| f.venue.clone());
-                let (country, venue_kind) = match venue {
-                    Some(vn) => {
-                        let kind = if vn.starts_with("rdap:") {
-                            "hosting"
-                        } else {
-                            "platform"
-                        };
-                        (
-                            country.unwrap_or_else(|| {
-                                v.case
-                                    .whois
-                                    .as_ref()
-                                    .and_then(|w| w.icp.as_ref().map(|_| "CN".to_string()))
-                                    .unwrap_or_else(|| "JP".to_string())
-                            }),
-                            venue_kind.unwrap_or(kind).to_string(),
-                        )
-                    }
-                    None => ("JP".to_string(), "*".to_string()),
-                };
-                let Some(at) = s.row.at.get(..10).and_then(|d| {
-                    time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok()
-                }) else {
-                    continue;
-                };
-                events.push(DeadlineEvent {
-                    trigger,
-                    at,
-                    country,
-                    venue_kind,
-                });
-            }
+            // 起点は core-guidance が状況の行と申し出た時の窓口の写しから作る（窓口の番号の形はここで読まない）。
+            // 暦の日は端末の地方時（core-guidance の段1設計 決め31、core-common の決め38）
+            events.extend(Deadlines::events(
+                &v,
+                &platforms,
+                &core_common::clock::local_date,
+            ));
         }
         Deadlines::deadlines(&events, &rules, &holidays, &StandardCalendar)
     }
 
-    pub fn deadline_alarms(app: &Arc<App>) -> Vec<(DeadlineDue, AlarmKind)> {
-        Deadlines::alarms_due(crate::today(), &Self::deadlines(app))
+    /// 期限の知らせ（第7章 6.3）：知らせの日が今日以前で期限が今日以後の物（起動していなかった分も残る）。
+    pub fn deadline_alarms(app: &Arc<App>) -> Vec<Alarm> {
+        Deadlines::alarms(core_common::clock::local_today(), &Self::deadlines(app))
+    }
+
+    /// お知らせの番号（事件と期限の番号と知らせの種類。G-21 の一覧の鍵と既読）。
+    pub fn alarm_id(a: &Alarm) -> String {
+        let kind = match a.kind {
+            AlarmKind::ThreeDaysBefore => "3days",
+            AlarmKind::Today => "today",
+        };
+        format!("deadline:{}:{}:{kind}", a.deadline.case_id, a.deadline.key)
     }
 
     /// 第10章 3.7 の全部を1つの一覧に。
@@ -238,17 +210,24 @@ impl Notices {
             );
         }
         // 期限
-        for (d, k) in Self::deadline_alarms(app) {
+        for a in Self::deadline_alarms(app) {
+            let d = &a.deadline;
             push(
-                format!("deadline:{}:{:?}", d.id, k),
+                Self::alarm_id(&a),
                 "deadline",
-                match k {
+                match a.kind {
                     AlarmKind::ThreeDaysBefore => "notice.deadline_3days",
                     AlarmKind::Today => "notice.deadline_today",
                 },
                 Some(d.due.to_string()),
                 None,
-                serde_json::json!({"id": d.id, "text": d.text}),
+                serde_json::json!({
+                    "case_id": d.case_id,
+                    "key": d.key,
+                    "id": d.id,
+                    "text": d.text,
+                    "date": d.due.to_string(),
+                }),
             );
         }
         // 空き

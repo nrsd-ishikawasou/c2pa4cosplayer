@@ -485,6 +485,36 @@ fn export_import_roundtrip_and_bad_zip() {
     assert!(matches!(c.fetcher.refresh(), Outcome::Updated(3)));
 }
 
+/// 段1設計 決め19（2026-12-10）：期限の表の行の任意の欄（第22条の印・通知の種類）は、あっても無くても
+/// 取り込みの形の確かめを通り、無い行は既定（偽・両方）で読める。
+#[test]
+fn deadline_rows_with_and_without_conditions_install_and_read() {
+    let key = gen_key();
+    let mut o = Opts::v(1);
+    let mut files = fixture_files("x");
+    let rows = serde_json::json!({"schema":"nrsd.ref.deadlines/1","rows":[
+        {"id":"jp7","country":"JP","venue_kind":"platform","trigger":"filed","days":7,"unit":"calendar",
+         "basis":"b","text":{"ja":"7日","zh":"7天","en":"7 days"},"jp_art22":true},
+        {"id":"us10","country":"US","venue_kind":"*","trigger":"counter_notice","days":10,"unit":"business",
+         "basis":"b","text":{"ja":"10","zh":"10","en":"10"},"notice":"copyright"},
+        {"id":"jp_inq","country":"JP","venue_kind":"*","trigger":"response","days":7,"unit":"calendar",
+         "basis":"b","text":{"ja":"照会","zh":"询问","en":"inquiry"}}]});
+    for f in files.iter_mut() {
+        if f.0 == "deadlines.json" {
+            f.1 = serde_json::to_vec_pretty(&rows).unwrap();
+        }
+    }
+    o.files = files;
+    let repo = build_repo(&tempdir(), &key, o);
+    let a = app(&[serve(repo.dir.clone())], &repo.root, true);
+    assert!(matches!(a.fetcher.refresh(), Outcome::Updated(1)));
+    let d = a.store.current().unwrap().deadlines();
+    assert_eq!(d.len(), 3);
+    assert!(d[0].jp_art22 && d[0].notice.is_none());
+    assert!(!d[1].jp_art22 && d[1].notice.as_deref() == Some("copyright"));
+    assert!(!d[2].jp_art22 && d[2].notice.is_none());
+}
+
 #[test]
 fn store_pinned_corrections_and_bundled() {
     let key = gen_key();

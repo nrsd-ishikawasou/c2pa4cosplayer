@@ -1810,6 +1810,11 @@
           "name": "case_id",
           "key": "caseId",
           "ts": "string | null"
+        },
+        {
+          "name": "standing",
+          "key": "standing",
+          "ts": "T.core_case.model.Standing | null"
         }
       ],
       "ret": "T.app_client.commands.guidance.GuidanceOptions_Serialize",
@@ -1832,7 +1837,7 @@
           "ts": "T.app_client.commands.guidance.DraftRequest"
         }
       ],
-      "ret": "T.app_client.commands.guidance.DraftView",
+      "ret": "T.app_client.commands.guidance.DraftView_Serialize",
       "bridge": "B-287",
       "group": "B287Guidance",
       "states": [

@@ -1,6 +1,6 @@
 ---
 kind: jp_form_a
-standing: copyright_holder, agent
+standing: copyright_holder
 venue_kinds: platform
 version: 1
 reviewed_by:
@@ -20,7 +20,7 @@ The distribution of the information below, posted at the URL managed by your com
 6 Right alleged to be infringed: {right}
 7 Reason: I hold the right of public transmission (including making transmittable) in the photograph above. I have given the sender of the information no permission to transmit the photograph to the public (including making it transmittable). I have assigned or entrusted to no one the authority to permit public transmission of the photograph.
 8 Manner of infringement: a file copying all or part of the work. Where reduced or recompressed, the method of comparison is attached (matching result: {match}).
-9 How the infringement can be confirmed: the original and the repost can be compared side by side; the identification number in the invisible watermark matches.
+9 How the infringement can be confirmed: the infringement can be confirmed by {verification}.
 
 Evidence is attached for items 4, 5 and 9 above. I certify that the above is true.
 

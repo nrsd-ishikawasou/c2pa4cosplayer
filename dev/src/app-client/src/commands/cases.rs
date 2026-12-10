@@ -227,10 +227,14 @@ pub struct StatusInput {
     pub kind: String,
     #[serde(default)]
     pub responded_at: Option<String>,
+    /// 応答の結果：`accepted`・`removed`・`rejected`・`counter_forwarded`・`other`（第6章 6.1）。
     #[serde(default)]
     pub result: Option<String>,
     #[serde(default)]
     pub memo: Option<String>,
+    /// どの窓口の申立てへの応答か（第6章 6.1 の窓口。core-guidance の段1設計 決め16）。
+    #[serde(default)]
+    pub venue: Option<String>,
 }
 
 /// 事業者の応答・削除・再掲載の記録（第6章 6.1）。
@@ -253,9 +257,12 @@ pub fn record_status(app: &App, id: &str, input: &StatusInput) -> Result<StatusR
                 Some("removed") => ResponseResult::Removed,
                 Some("rejected") => ResponseResult::Rejected,
                 Some("counter_forwarded") => ResponseResult::CounterForwarded,
-                _ => ResponseResult::Other,
+                Some("other") | None => ResponseResult::Other,
+                // 画面は5つの選択で送る。ほかの語は記録しない（自由入力で反論の転送が「その他」になった。CG3 (e)）
+                Some(_) => return Err(inp(1)),
             },
             memo: input.memo.clone(),
+            venue: input.venue.clone(),
         })
     } else {
         None

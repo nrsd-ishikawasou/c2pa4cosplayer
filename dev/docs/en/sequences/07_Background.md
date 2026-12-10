@@ -99,7 +99,7 @@ sequenceDiagram
   participant UI as ui
   AC->>CS: Cases::list (B-184; cases with a complaint filed)
   AC->>RF: Store::current().deadlines / holidays
-  AC->>GD: Deadlines::alarms_due(now, cases) (B-202; 3 days before and on the day; including those missed while not running)
+  AC->>GD: Deadlines::events, deadlines, then alarms(local_today) (B-202; the 3-days-before alarm until the day before the deadline, the same-day alarm on the deadline; those missed while not running remain)
   AC->>AC: core-identity Grants::auto_renew (B-088; authorizations 30 days before expiry; the proposal to send to confirmed contacts goes to G-21)
   AC->>OS: notify (B-339)
   AC->>UI: notice (G-21, G-16)
@@ -107,5 +107,5 @@ sequenceDiagram
 
 ## Gaps (found later and fixed)
 - Attaching timestamps later needs `tsa_set`, but it was not among the arguments of `attach_pending_timestamps`, so `tsa_set` was added to the arguments of B-163 in core-sign.md (alongside the `targets` added in S-05).
-- The “daily trigger of deadline notices” was not in the specification (Chapter 7, 6.3 has only the VALARM time and “those missed while not running, at the next start”), so while running, `alarms_due` is run on the 24-hour tick of core-net's `Scheduler` (“daily” was added at the end of the background order in Chapter 1, 7).
+- The “daily trigger of deadline notices” was not in the specification (Chapter 7, 6.3 has only the VALARM time and “those missed while not running, at the next start”), so while running, `alarms` is run on the 24-hour tick of core-net's `Scheduler` (“daily” was added at the end of the background order in Chapter 1, 7). 2026-12-10: for days not running, alarms whose day is today or earlier and whose deadline is today or later remain in G-21, and unread ones are given as OS notifications at startup (core-guidance stage 1 design, decision 19).
 - Passing the order of `Sources::ordered` to the update component (the `endpoints` of Chapter 9, 4.3) is app-client, so “passes `Sources::ordered` to endpoints” was added to the note of `Updater::download` in app-client.md.

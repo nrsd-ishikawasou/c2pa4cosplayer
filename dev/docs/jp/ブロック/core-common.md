@@ -234,7 +234,7 @@ classDiagram
 |B-003|`Hash`（SHA-256 の32バイト）と `hash::sha256`・`sha256_file`・`hex`（2026-12-09。第11章 7.1。各 crate の自前の16進の関数はそれぞれの監査で寄せる）、`Rfc3339`（`time::OffsetDateTime`）|全部|第1章 8.3、10.7、第11章 7.1|
 |B-004|`WorkId`、`DeviceId`（形と表示。値は core-identity が B-023 で作る）、`Base32`|sign・work・case・mark・rights・store・identity・sync・app-client|第1章 8.2、第2章 2.4|
 |B-005|`NoticeCode`|identity・sign・sync・rights・store・app-client|第2章 2.4|
-|B-006|`Clock`、`ClockStamp`（記録の行の `clock`。書くのは core-store）、`record_round`（core-sign が時刻証明の1回ごとに渡す）、`raise_floor`（app-client が起動の時に）、`clock::now()`（全部）|全部|第1章 10.7、8.3|
+|B-006|`Clock`、`ClockStamp`（記録の行の `clock`。書くのは core-store）、`record_round`（core-sign が時刻証明の1回ごとに渡す）、`raise_floor`（app-client が起動の時に）、`clock::now()`（全部）、`clock::local_date`・`local_today`（暦の日。端末の地方時。app-client が期限と知らせに。2026-12-10）|全部|第1章 10.7、8.3|
 |B-007|`UrlNormalizer`（`UrlKind` と規則は使う側が渡す）、`Platforms::detect`、`PlatformRule`（`platforms.json` の行の形。core-ref が読んでこの型にする）|identity・case・ref・app-client|第1章 10.10、第7章 2.1|
 |B-008|`Ids::case_id`（`C`＋UUID v7）。UUID v7 そのものは各 crate が uuid の crate の `Uuid::now_v7`（RFC 9562）を直に使う（`new_id_v7` は使われていないので外す。2026-12-09）|case・guidance・app-client|第1章 8.2、8.3|
 |B-009|`Lang`（言語）、`fill`（差し込みの規則 `{name}`・`{{ }}`、値の無い行を落とす）、`Text::init`・`Text::text`（中心がファイルに書く定型の文を `core.<ブロック>.<名前>` の鍵で文言ファイルから引く。第10章 5）|Lang と fill：rights・case・backup・sign・guidance・work・render・sync・app-client。text：sign（`00_INDEX.txt` の見出し）・case（報告書と検証の手順書）・backup（緊急キット）・rights（訂正版の同封文書の見出し）。init：app-client（2026-12-09 の時点で text と init の呼び手は無い。各ブロックの監査で）|第1章 10.3、第10章 5|

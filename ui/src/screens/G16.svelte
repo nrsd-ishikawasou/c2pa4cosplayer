@@ -30,9 +30,30 @@ SPDX-License-Identifier: Apache-2.0
   let askWithdraw = $state(false);
   let withdrawReason = $state<string>('mistaken');
   let statusKind = $state<string>('response');
-  let statusResult = $state('');
+  let statusResult = $state('accepted');
   let statusMemo = $state('');
+  let statusDate = $state(localDate(new Date()));
+  let statusVenue = $state('');
   let done = $state('');
+  // 応答の結果は5つの値（第6章 6.1）
+  const RESULTS = ['accepted', 'removed', 'rejected', 'counter_forwarded', 'other'] as const;
+  // この事件で申し立てた窓口（応答はどの申立てへの物かを選ぶ。既定は最後の申立て）
+  const filedVenues = $derived.by(() => {
+    const out: string[] = [];
+    for (const s of d?.view.status ?? []) {
+      const v = s.row.filing?.venue;
+      if (v && !out.includes(v)) out.push(v);
+    }
+    return out;
+  });
+  $effect(() => {
+    if (!statusVenue && filedVenues.length) statusVenue = filedVenues[filedVenues.length - 1]!;
+  });
+
+  function localDate(x: Date): string {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
+  }
 
   async function load() {
     try {
@@ -43,8 +64,13 @@ SPDX-License-Identifier: Apache-2.0
     }
   }
   onMount(load);
+  // 「期限まで〇日」は地方時の暦の日どうしで数える（期限の日も地方時の日。core-guidance の段1設計 決め31）
   function daysLeft(due: string): number {
-    return Math.ceil((new Date(due).getTime() - Date.now()) / 86400000);
+    const [y, m, day] = due.split('-').map(Number);
+    const end = new Date(y!, m! - 1, day!);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((end.getTime() - today.getTime()) / 86400000);
   }
   async function checkNow() {
     failure = null;
@@ -79,14 +105,18 @@ SPDX-License-Identifier: Apache-2.0
     }
   }
   async function recordStatus() {
+    const response = statusKind === 'response';
+    // 記録は UTC の日時（第1章 10.7）。今日以外を選んだ時は、その日の地方時の正午を送る（地方時の日に戻すと選んだ日）
+    const [y, m, day] = statusDate.split('-').map(Number);
+    const at = statusDate === localDate(new Date()) ? new Date() : new Date(y!, m! - 1, day!, 12);
     const input: StatusInput = {
       kind: statusKind as StatusInput['kind'],
-      responded_at: new Date().toISOString(),
-      result: statusResult || null,
+      responded_at: response ? at.toISOString() : null,
+      result: response ? statusResult : null,
       memo: statusMemo || null,
+      venue: response && statusVenue ? statusVenue : null,
     };
     await commands.record_status(caseId, input);
-    statusResult = '';
     statusMemo = '';
     await load();
   }
@@ -154,7 +184,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g16.deadlines')}</h2>
       {#if d.deadlines.length === 0}<p class="note">{t('g16.no_deadline')}</p>{/if}
       <ul>
-        {#each d.deadlines as dl (dl.id)}
+        {#each d.deadlines as dl (dl.key)}
           {@const left = daysLeft(dl.due)}
           <li>
             {dl.text[store.lang]} ・ {formatDate(store.lang, dl.due, { dateOnly: true })} ・
@@ -169,12 +199,12 @@ SPDX-License-Identifier: Apache-2.0
     <div class="card">
       <h2>{t('g16.history')}</h2>
       <ol>
-        {#each d.view.status as s (s.seq)}
+        {#each d.view.status as s (`${s.device}:${s.seq}`)}
           <li>
             {formatDate(store.lang, s.row.at, { withOffset: true })} ・ {t(`status.${s.row.kind}`)}{s.row
               .filing
               ? ` ・ ${s.row.filing.venue}`
-              : ''}{s.row.response ? ` ・ ${s.row.response.result}` : ''}{s.row.memo
+              : ''}{s.row.response ? ` ・ ${t(`status.result.${s.row.response.result}`)}` : ''}{s.row.memo
               ? ` ・ ${s.row.memo}`
               : ''}
           </li>
@@ -192,7 +222,25 @@ SPDX-License-Identifier: Apache-2.0
         ]}
         bind:value={statusKind}
       />
-      <Field id="sresult" label={t('g16.status_result')} bind:value={statusResult} />
+      {#if statusKind === 'response'}
+        <Choice
+          kind="radio"
+          name="sresult"
+          legend={t('g16.status_result')}
+          options={RESULTS.map((r) => ({ value: r, label: t(`status.result.${r}`) }))}
+          bind:value={statusResult}
+        />
+        <Field id="sdate" type="date" label={t('g16.response_date')} bind:value={statusDate} />
+        {#if filedVenues.length}
+          <Choice
+            kind="radio"
+            name="svenue"
+            legend={t('g16.response_venue')}
+            options={filedVenues.map((v) => ({ value: v, label: v }))}
+            bind:value={statusVenue}
+          />
+        {/if}
+      {/if}
       <Field id="smemo" label={t('g16.status_memo')} bind:value={statusMemo} />
       <Button disabled={readOnly} onclick={recordStatus}>{t('common.save')}</Button>
     </div>

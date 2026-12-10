@@ -81,7 +81,8 @@ classDiagram
   class StatusRow {
     +StatusKind kind  %% registered filed response removed reposted checked timestamped withdrawn
     +Rfc3339 at
-    +Option~Filing~ filing  %% 窓口、方法、受付の番号、立場、写しの SHA-256
+    +Option~Filing~ filing  %% 窓口、方法、受付の番号、立場、写しの SHA-256、申し出た時の窓口の写し venue_info（種類・通知の種類・国・第22条の印）
+    +Option~ResponseRec~ response  %% 応答の日時、結果、メモ、どの窓口の申立てへの応答か venue
     +Option~CheckResult~ check  %% HTTP の状態、本文のハッシュ、画像の有無、WARC の SHA-256
     +Option~[TsResponse]~ timestamps
     +Option~WithdrawReason~ reason

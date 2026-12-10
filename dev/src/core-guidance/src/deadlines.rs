@@ -2,13 +2,19 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 手続の期限（第7章 6.3。B-202）。`deadlines.json` の規則、暦日・営業日、VTODO の `.ics`。
+//! 手続の期限（第7章 6.3。B-202）。起点は事件の状況の行から作り（段1設計 決め16）、`deadlines.json` の規則を当て
+//! （決め17）、暦日・営業日で数え、期限の番号（決め18）、VTODO の `.ics`、知らせの日（決め19）を出す。
 
 use std::collections::BTreeMap;
 
-use core_ref::bundle::{Deadline as Rule, Text3};
+use core_case::cases::CaseView;
+use core_case::model::{Filing, ResponseResult, StatusKind};
+use core_ref::bundle::{Deadline as Rule, PlatformRow, Text3};
 use serde::{Deserialize, Serialize};
-use time::{Date, Duration, Weekday};
+use time::format_description::well_known::Rfc3339;
+use time::{Date, Duration, OffsetDateTime, Weekday};
+
+use crate::venues::{NoticeType, Venues};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -20,14 +26,7 @@ pub enum Trigger {
 }
 
 impl Trigger {
-    pub fn key(self) -> &'static str {
-        match self {
-            Trigger::Filed => "filed",
-            Trigger::CounterNotice => "counter_notice",
-            Trigger::Response => "response",
-        }
-    }
-    pub fn parse(s: &str) -> Option<Trigger> {
+    pub(crate) fn parse(s: &str) -> Option<Trigger> {
         match s {
             "filed" => Some(Trigger::Filed),
             "counter_notice" => Some(Trigger::CounterNotice),
@@ -37,19 +36,30 @@ impl Trigger {
     }
 }
 
-/// 期限を数える起点（呼ぶ側が状況の行から作る）。
+/// 期限を数える起点（`Deadlines::events` が状況の行から作る）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadlineEvent {
+    pub case_id: String,
+    /// 起点の状況の行の書き手の端末と行の番号（連鎖は端末ごと。第1章 8.3）。期限の番号に使う。
+    pub device: String,
+    pub seq: u64,
     pub trigger: Trigger,
+    /// 起点の日（端末の地方時の暦の日。段1設計 決め31）。
     pub at: Date,
     pub country: String,
     /// `platform`・`cdn`・`hosting`。規則の `venue_kind` が `*` なら何でも合う。
     pub venue_kind: String,
+    pub notice: NoticeType,
+    pub jp_art22: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DeadlineDue {
+    pub case_id: String,
+    /// 期限の番号（`<端末>-<行の番号>-<規則の番号>`。事件の中で一意。`.ics` の UID と画面の一覧の鍵）。
+    pub key: String,
+    /// 規則の番号（`deadlines.json` の `id`）。
     pub id: String,
     pub due: Date,
     pub trigger: Trigger,
@@ -58,8 +68,6 @@ pub struct DeadlineDue {
     pub unit: String,
     pub basis: String,
     pub text: Text3,
-    /// 過ぎた時の対応の文言の鍵（事業者への問い合わせ、専門家への相談。6.3）。
-    pub overdue_advice_key: String,
 }
 
 pub trait DeadlineCalendar: Send + Sync {
@@ -112,6 +120,14 @@ pub enum AlarmKind {
     Today,
 }
 
+/// 知らせ（第7章 6.3 の VALARM と同じ日。`on` は知らせの日）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alarm {
+    pub deadline: DeadlineDue,
+    pub kind: AlarmKind,
+    pub on: Date,
+}
+
 pub struct Deadlines;
 
 fn ics_escape(s: &str) -> String {
@@ -144,8 +160,120 @@ fn date_text(d: Date) -> String {
     format!("{:04}{:02}{:02}", d.year(), u8::from(d.month()), d.day())
 }
 
+/// 起点に使う窓口の事柄（申立ての行の写し、無ければ今の参照情報）。
+struct VenueFacts {
+    kind: String,
+    notice: NoticeType,
+    country: Option<String>,
+    jp_art22: bool,
+}
+
+fn facts_of(
+    f: &Filing,
+    platforms: &[PlatformRow],
+    case_platform: Option<&str>,
+) -> Option<VenueFacts> {
+    if let Some(i) = &f.venue_info {
+        return Some(VenueFacts {
+            kind: i.kind.clone(),
+            notice: if i.notice == "portrait" {
+                NoticeType::Portrait
+            } else {
+                NoticeType::Copyright
+            },
+            country: i.country.clone(),
+            jp_art22: i.jp_article22,
+        });
+    }
+    let v = Venues::resolve(&f.venue, platforms, case_platform)?;
+    Some(VenueFacts {
+        kind: v.kind.key().to_string(),
+        notice: v.notice,
+        country: v.country,
+        jp_art22: v.jp_article22,
+    })
+}
+
+/// 記録の日時（RFC 3339）を暦の日に。日付だけの値（`YYYY-MM-DD`。利用者が選んだ日）はその日のまま。
+fn day_of_text(s: &str, day_of: &dyn Fn(OffsetDateTime) -> Date) -> Option<Date> {
+    if let Ok(t) = OffsetDateTime::parse(s, &Rfc3339) {
+        return Some(day_of(t));
+    }
+    Date::parse(s, time::macros::format_description!("[year]-[month]-[day]")).ok()
+}
+
 impl Deadlines {
-    /// B-202：規則は `country` と `trigger` が合い、`venue_kind` が合うか `*` の行。
+    /// 事件の状況の行から期限の起点を作る（段1設計 決め16）。取り下げた事件は空。申立ての行は起点 `filed`（日は送った
+    /// 日）。応答の行は、反論の転送なら `counter_notice`、受付・その他なら `response`（日は応答の日）、削除・拒否は
+    /// 起点にしない。窓口は申立ての行の写し（無ければ今の参照情報）で、応答の行はその窓口（無ければ前の最後の申立て）。
+    /// 国の無い窓口は起点にしない。`day_of` は日時を暦の日にする（app-client は端末の地方時。決め31）。
+    pub fn events(
+        view: &CaseView,
+        platforms: &[PlatformRow],
+        day_of: &dyn Fn(OffsetDateTime) -> Date,
+    ) -> Vec<DeadlineEvent> {
+        if view.withdrawn {
+            return Vec::new();
+        }
+        let case_platform = view.case.platform.as_deref();
+        let mut filings: Vec<&Filing> = Vec::new();
+        let mut out = Vec::new();
+        for s in &view.status {
+            let (trigger, filing, at) = match s.row.kind {
+                StatusKind::Filed => {
+                    let Some(f) = &s.row.filing else {
+                        continue;
+                    };
+                    filings.push(f);
+                    let at =
+                        day_of_text(&f.sent_at, day_of).or_else(|| day_of_text(&s.row.at, day_of));
+                    (Trigger::Filed, Some(f), at)
+                }
+                StatusKind::Response => {
+                    let Some(r) = &s.row.response else {
+                        continue;
+                    };
+                    let trigger = match r.result {
+                        ResponseResult::CounterForwarded => Trigger::CounterNotice,
+                        ResponseResult::Accepted | ResponseResult::Other => Trigger::Response,
+                        ResponseResult::Removed | ResponseResult::Rejected => continue,
+                    };
+                    let filing = match &r.venue {
+                        Some(v) => filings.iter().rev().find(|f| f.venue == *v).copied(),
+                        None => filings.last().copied(),
+                    };
+                    let at = day_of_text(&r.responded_at, day_of)
+                        .or_else(|| day_of_text(&s.row.at, day_of));
+                    (trigger, filing, at)
+                }
+                _ => continue,
+            };
+            let (Some(f), Some(at)) = (
+                filing.and_then(|f| facts_of(f, platforms, case_platform)),
+                at,
+            ) else {
+                continue;
+            };
+            let Some(country) = f.country else {
+                continue;
+            };
+            out.push(DeadlineEvent {
+                case_id: view.case.case_id.clone(),
+                device: s.device.clone(),
+                seq: s.seq,
+                trigger,
+                at,
+                country,
+                venue_kind: f.kind,
+                notice: f.notice,
+                jp_art22: f.jp_art22,
+            });
+        }
+        out
+    }
+
+    /// B-202：規則は `country` と `trigger` が合い、`venue_kind` が合うか `*`、第22条の印の条件と通知の種類の条件
+    /// （決め17）を満たす行。
     pub fn deadlines(
         events: &[DeadlineEvent],
         rules: &[Rule],
@@ -155,14 +283,17 @@ impl Deadlines {
         let mut out = Vec::new();
         for e in events {
             for r in rules {
-                let trig = Trigger::parse(&r.trigger);
-                if trig != Some(e.trigger)
+                if Trigger::parse(&r.trigger) != Some(e.trigger)
                     || !r.country.eq_ignore_ascii_case(&e.country)
                     || !(r.venue_kind == "*" || r.venue_kind == e.venue_kind)
+                    || (r.jp_art22 && !e.jp_art22)
+                    || r.notice.as_deref().is_some_and(|n| n != e.notice.key())
                 {
                     continue;
                 }
                 out.push(DeadlineDue {
+                    case_id: e.case_id.clone(),
+                    key: format!("{}-{}-{}", e.device, e.seq, r.id),
                     id: r.id.clone(),
                     due: calendar.due(e.at, r.days, &r.unit, &r.country, holidays),
                     trigger: e.trigger,
@@ -171,22 +302,22 @@ impl Deadlines {
                     unit: r.unit.clone(),
                     basis: r.basis.clone(),
                     text: r.text.clone(),
-                    overdue_advice_key: format!("guidance.deadline.overdue.{}", r.id),
                 });
             }
         }
-        out.sort_by(|a, b| a.due.cmp(&b.due).then(a.id.cmp(&b.id)));
+        out.sort_by(|a, b| a.due.cmp(&b.due).then(a.key.cmp(&b.key)));
         out
     }
 
-    /// B-202：iCalendar（VTODO と VALARM の3日前・当日）。
+    /// B-202：iCalendar（VTODO と VALARM の3日前・当日）。UID は事件の番号と期限の番号。
     pub fn ics(
         case_id: &str,
         deadlines: &[DeadlineDue],
         lang: core_common::text::Lang,
         app_version: &str,
-        now: time::OffsetDateTime,
+        now: OffsetDateTime,
     ) -> Vec<u8> {
+        let now = now.to_offset(time::UtcOffset::UTC);
         let stamp = format!(
             "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
             now.year(),
@@ -209,7 +340,7 @@ impl Deadlines {
                 core_common::text::Lang::En => &d.text.en,
             };
             lines.push("BEGIN:VTODO".into());
-            lines.push(format!("UID:{case_id}-{}@c2pa4cosplayer.nrsd.jp", d.id));
+            lines.push(format!("UID:{case_id}-{}@c2pa4cosplayer.nrsd.jp", d.key));
             lines.push(format!("DTSTAMP:{stamp}"));
             lines.push(format!("DUE;VALUE=DATE:{}", date_text(d.due)));
             lines.push(format!("SUMMARY:{}", ics_escape(summary)));
@@ -232,21 +363,27 @@ impl Deadlines {
         s.into_bytes()
     }
 
-    /// B-202：当日と3日前に当たる期限。
-    pub fn alarms_due(today: Date, deadlines: &[DeadlineDue]) -> Vec<(DeadlineDue, AlarmKind)> {
+    /// B-202：知らせ（段1設計 決め19）。3日前の知らせは3日前の日から期限の前の日まで、当日の知らせは期限の日に、
+    /// 今日に当たる物を返す（起動していなかった日の分も、期限の前なら残る）。
+    pub fn alarms(today: Date, deadlines: &[DeadlineDue]) -> Vec<Alarm> {
         let mut out = Vec::new();
         for d in deadlines {
-            if d.due == today {
-                out.push((d.clone(), AlarmKind::Today));
-            } else if d.due - Duration::days(3) == today {
-                out.push((d.clone(), AlarmKind::ThreeDaysBefore));
+            let three = d.due - Duration::days(3);
+            if three <= today && today < d.due {
+                out.push(Alarm {
+                    deadline: d.clone(),
+                    kind: AlarmKind::ThreeDaysBefore,
+                    on: three,
+                });
+            }
+            if today == d.due {
+                out.push(Alarm {
+                    deadline: d.clone(),
+                    kind: AlarmKind::Today,
+                    on: d.due,
+                });
             }
         }
         out
-    }
-
-    /// 「期限まで〇日」（負なら過ぎた日数）。
-    pub fn days_left(today: Date, due: Date) -> i64 {
-        (due - today).whole_days()
     }
 }

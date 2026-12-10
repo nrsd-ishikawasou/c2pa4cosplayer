@@ -161,10 +161,29 @@ fn s05_register_check_withdraw_and_bundle() {
             responded_at: Some("2026-10-11".into()),
             result: Some("removed".into()),
             memo: None,
+            venue: None,
         },
     )
     .unwrap();
     fixture("record_status", &row);
+    // 応答の結果は5つの値だけ受け、どの窓口への応答かを残す（第6章 6.1。core-guidance の CG3）
+    let response = |result: &str, venue: Option<&str>| cases::StatusInput {
+        kind: "response".into(),
+        responded_at: Some("2026-10-12".into()),
+        result: Some(result.into()),
+        memo: None,
+        venue: venue.map(String::from),
+    };
+    assert!(cases::record_status(&f.app, &id, &response("反論の転送", None)).is_err());
+    let counter = cases::record_status(
+        &f.app,
+        &id,
+        &response("counter_forwarded", Some("x:copyright")),
+    )
+    .unwrap();
+    let rec = counter.response.expect("応答の行");
+    assert_eq!(rec.result, core_case::model::ResponseResult::CounterForwarded);
+    assert_eq!(rec.venue.as_deref(), Some("x:copyright"));
     let dl = cases::case_deadlines(&f.app, &id);
     fixture("case_deadlines", &dl);
     let ics = cases::export_ics(&f.app, &id, &f.root.join("ics")).unwrap();

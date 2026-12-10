@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::venues::{cdn_rows, venues_of_row, Venue, VenueKind};
 
+/// 工業和信息化部の備案管理システム（第6章 5、第7章 5 の3）。
+pub const ICP_LOOKUP_URL: &str = "https://beian.miit.gov.cn/";
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WhoisSummary {
@@ -28,26 +31,29 @@ pub enum OperatorStep {
     ShowWhois(WhoisSummary),
     /// 2：CDN の事業者の窓口へ（転送されることがある）。
     Cdn { venues: Vec<Venue> },
-    /// 3：ICP 備案の照会（利用者が行う）。
-    Icp { number: String },
-    /// 4：所在が判明しない転載は断念する（D-9-7）。
+    /// 3：ICP 備案の照会（利用者が行う。照会の頁）。
+    Icp { number: String, url: String },
+    /// 4：調べても所在が判明しない転載は断念する（D-9-7）。
     GiveUp,
 }
 
 pub struct OperatorSteps;
 
 impl OperatorSteps {
-    /// B-204。
+    /// B-204。まだ調べていない（whois が無い）時は手順を返さない（段1設計 決め29）。断念は、調べた結果に
+    /// IP（A・AAAA）も RDAP も ICP も無い時だけ。
     pub fn operator_steps(
         whois: Option<&WhoisResult>,
         platforms: &[PlatformRow],
     ) -> Vec<OperatorStep> {
         let mut out = Vec::new();
         let Some(w) = whois else {
-            out.push(OperatorStep::GiveUp);
             return out;
         };
-        let found = !w.ip_rdap.is_empty() || w.domain_rdap.is_some() || !w.dns.a.is_empty();
+        let found = !w.ip_rdap.is_empty()
+            || w.domain_rdap.is_some()
+            || !w.dns.a.is_empty()
+            || !w.dns.aaaa.is_empty();
         if found {
             out.push(OperatorStep::ShowWhois(WhoisSummary {
                 ips: w.dns.a.iter().chain(w.dns.aaaa.iter()).cloned().collect(),
@@ -71,7 +77,10 @@ impl OperatorSteps {
             out.push(OperatorStep::Cdn { venues });
         }
         if let Some(n) = &w.icp {
-            out.push(OperatorStep::Icp { number: n.clone() });
+            out.push(OperatorStep::Icp {
+                number: n.clone(),
+                url: ICP_LOOKUP_URL.to_string(),
+            });
         }
         if !found && w.icp.is_none() {
             out.push(OperatorStep::GiveUp);

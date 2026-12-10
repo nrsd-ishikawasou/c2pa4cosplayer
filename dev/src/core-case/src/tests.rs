@@ -899,7 +899,11 @@ fn matcher_levels_watermark_pdq_iscc_and_other_owner() {
     let b = write_jpeg(&root, "b.jpg", 64, 48, 9);
     let img = core_image::Decoder::decode(&a).unwrap();
     let a_pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8()).unwrap();
-    assert!(a_pdq.quality >= crate::matcher::PDQ_QUALITY_MIN, "{}", a_pdq.quality);
+    assert!(
+        a_pdq.quality >= crate::matcher::PDQ_QUALITY_MIN,
+        "{}",
+        a_pdq.quality
+    );
     let pdq = a_pdq.to_hex();
     let iscc =
         core_hash::iscc::Iscc::compute(&img.to_pixels8(), &std::fs::read(&a).unwrap()).unwrap();
@@ -950,8 +954,13 @@ fn low_quality_pdq_is_not_used_for_matching() {
     let root = tempdir();
     let png = |img: &Image, name: &str| {
         let p = root.join(name);
-        let b = Encoder::encode(img, Format::Png, &EncodeSettings::for_delivery(Format::Png), None)
-            .unwrap();
+        let b = Encoder::encode(
+            img,
+            Format::Png,
+            &EncodeSettings::for_delivery(Format::Png),
+            None,
+        )
+        .unwrap();
         std::fs::write(&p, b).unwrap();
         p
     };
@@ -1360,7 +1369,10 @@ fn check_now_refuses_over_evidence_limit() {
         .unwrap()
         .count();
     let e = Status::new(&small).check_now(&cid, &refs).unwrap_err();
-    assert_eq!((e.category, e.number), (core_common::error::Category::CAS, 2));
+    assert_eq!(
+        (e.category, e.number),
+        (core_common::error::Category::CAS, 2)
+    );
     assert_eq!(
         Cases::new(&env).case(&cid).unwrap().status.len(),
         rows_before
@@ -1442,6 +1454,12 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
         receipt_no: Some("R-1".into()),
         standing: Standing::Subject,
         copy_sha256: None,
+        venue_info: Some(VenueInfo {
+            kind: "platform".into(),
+            notice: "portrait".into(),
+            country: Some("JP".into()),
+            jp_article22: false,
+        }),
     });
     let saved = st
         .append_status(&cid, filed, Some("Name: [REDACTED]\nURL: x"))
@@ -1459,6 +1477,32 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     let v = cases.case(&cid).unwrap();
     assert_eq!(v.latest_kind, StatusKind::Filed);
     assert!(v.last_checked.is_some());
+    // 決め38（2026-12-10）：窓口の写しと、窓口つきの応答の行が形の確かめを通って読み戻せる
+    let mut resp = StatusRow::new(StatusKind::Response, crate::now_rfc3339());
+    resp.response = Some(ResponseRec {
+        responded_at: crate::now_rfc3339(),
+        result: ResponseResult::CounterForwarded,
+        memo: None,
+        venue: Some("loop:copyright".into()),
+    });
+    st.append_status(&cid, resp, None).unwrap();
+    let v = cases.case(&cid).unwrap();
+    let info = v
+        .status
+        .iter()
+        .find_map(|s| s.row.filing.as_ref())
+        .and_then(|f| f.venue_info.clone())
+        .unwrap();
+    assert_eq!(info.notice, "portrait");
+    assert_eq!(info.country.as_deref(), Some("JP"));
+    assert_eq!(
+        v.status
+            .iter()
+            .find_map(|s| s.row.response.as_ref())
+            .and_then(|r| r.venue.as_deref()),
+        Some("loop:copyright")
+    );
+    assert_eq!(v.latest_kind, StatusKind::Response);
     let files = cases.evidence_files(&v);
     assert_eq!(files.len(), 2);
     // 証拠一式（3.4）

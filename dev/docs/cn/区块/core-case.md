@@ -81,7 +81,8 @@ classDiagram
   class StatusRow {
     +StatusKind kind  %% registered filed response removed reposted checked timestamped withdrawn
     +Rfc3339 at
-    +Option~Filing~ filing  %% 窗口、方法、受理编号、立场、副本的SHA-256
+    +Option~Filing~ filing  %% 窗口、方法、受理编号、立场、副本的SHA-256、申诉时窗口的副本venue_info（种类・通知的种类・国家・第22条的标记）
+    +Option~ResponseRec~ response  %% 应答的日期时间、结果、备注、针对哪个窗口的申诉的应答venue
     +Option~CheckResult~ check  %% HTTP的状态、正文的哈希、图片的有无、WARC的SHA-256
     +Option~[TsResponse]~ timestamps
     +Option~WithdrawReason~ reason

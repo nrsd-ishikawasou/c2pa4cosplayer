@@ -66,8 +66,11 @@ export namespace T {
 					/**  `response`・`removed`・`reposted`。 */
 					kind: string,
 					responded_at?: string | null,
+					/**  応答の結果：`accepted`・`removed`・`rejected`・`counter_forwarded`・`other`（第6章 6.1）。 */
 					result?: string | null,
 					memo?: string | null,
+					/**  どの窓口の申立てへの応答か（第6章 6.1 の窓口。core-guidance の段1設計 決め16）。 */
+					venue?: string | null,
 				};
 			}
 
@@ -223,9 +226,19 @@ export namespace T {
 					consented?: boolean,
 				};
 
-				export type DraftView = {
-					draft: T.core_guidance.drafter.Draft | null,
-					consent_texts: string[],
+				export type DraftView = T.app_client.commands.guidance.DraftView_Serialize | T.app_client.commands.guidance.DraftView_Deserialize;
+
+				export type DraftView_Deserialize = {
+					draft: T.core_guidance.drafter.Draft_Deserialize | null,
+					/**  文面の前に示す確認の文（第7章 3.2・3.2.1・3.2.2。DD-7-6）。 */
+					consent: T.core_guidance.drafter.Consent,
+					attachments: string[],
+				};
+
+				export type DraftView_Serialize = {
+					draft: T.core_guidance.drafter.Draft_Serialize | null,
+					/**  文面の前に示す確認の文（第7章 3.2・3.2.1・3.2.2。DD-7-6）。 */
+					consent: T.core_guidance.drafter.Consent,
 					attachments: string[],
 				};
 
@@ -243,20 +256,27 @@ export namespace T {
 				export type GuidanceOptions = T.app_client.commands.guidance.GuidanceOptions_Serialize | T.app_client.commands.guidance.GuidanceOptions_Deserialize;
 
 				export type GuidanceOptions_Deserialize = {
+					/**  立場で絞った申立ての窓口（立場が無い時は空。第7章 3.4、core-guidance の段1設計 決め22）。 */
 					venues: T.core_guidance.venues.Venue_Deserialize[],
 					operator_steps: T.core_guidance.operator.OperatorStep_Deserialize[],
 					standing_choices: T.core_case.model.Standing[],
+					/**  照合の結果が弱い時の段（第7章 3.2.1 の上端の注意）。 */
+					weak_match: T.core_case.model.MatchLevel | null,
 				};
 
 				export type GuidanceOptions_Serialize = {
+					/**  立場で絞った申立ての窓口（立場が無い時は空。第7章 3.4、core-guidance の段1設計 決め22）。 */
 					venues: T.core_guidance.venues.Venue_Serialize[],
 					operator_steps: T.core_guidance.operator.OperatorStep_Serialize[],
 					standing_choices: T.core_case.model.Standing[],
+					/**  照合の結果が弱い時の段（第7章 3.2.1 の上端の注意）。 */
+					weak_match: T.core_case.model.MatchLevel | null,
 				};
 
 				export type References = {
 					laws: T.core_ref.bundle.Law[],
-					further_steps: T.core_guidance.laws.Registration[],
+					/**  「さらに備えるには」（第12章 3.2）：`laws.json` の登録の行。 */
+					further_steps: T.core_ref.bundle.Law[],
 				};
 			}
 
@@ -1026,7 +1046,7 @@ export namespace T {
 			export type FilingMethod = "form" | "email";
 
 			export type Filing_Deserialize = {
-				/**  窓口（参照情報の番号。`<platform>:<copyright|portrait>`、または `rdap:<宛先>`）。 */
+				/**  窓口（参照情報の番号。`<platform>:<copyright|copyright_jp|portrait>`、または `rdap:<宛先>`）。 */
 				venue: string,
 				method: T.core_case.model.FilingMethod,
 				sent_at: string,
@@ -1034,10 +1054,12 @@ export namespace T {
 				standing: T.core_case.model.Standing,
 				/**  `filings/<UUID v7>.txt` の SHA-256。 */
 				copy_sha256?: string | null,
+				/**  申し出た時の窓口の写し（古い行には無い）。 */
+				venue_info?: T.core_case.model.VenueInfo_Deserialize | null,
 			};
 
 			export type Filing_Serialize = {
-				/**  窓口（参照情報の番号。`<platform>:<copyright|portrait>`、または `rdap:<宛先>`）。 */
+				/**  窓口（参照情報の番号。`<platform>:<copyright|copyright_jp|portrait>`、または `rdap:<宛先>`）。 */
 				venue: string,
 				method: T.core_case.model.FilingMethod,
 				sent_at: string,
@@ -1045,6 +1067,8 @@ export namespace T {
 				standing: T.core_case.model.Standing,
 				/**  `filings/<UUID v7>.txt` の SHA-256。 */
 				copy_sha256?: string | null,
+				/**  申し出た時の窓口の写し（古い行には無い）。 */
+				venue_info?: T.core_case.model.VenueInfo_Serialize | null,
 			};
 
 			/**  登録の画面に返す（第6章 2.1 の段1）。 */
@@ -1105,12 +1129,16 @@ export namespace T {
 				responded_at: string,
 				result: T.core_case.model.ResponseResult,
 				memo?: string | null,
+				/**  どの窓口の申立てへの応答か（参照情報の番号。第6章 6.1。古い行には無い）。 */
+				venue?: string | null,
 			};
 
 			export type ResponseRec_Serialize = {
 				responded_at: string,
 				result: T.core_case.model.ResponseResult,
 				memo?: string | null,
+				/**  どの窓口の申立てへの応答か（参照情報の番号。第6章 6.1。古い行には無い）。 */
+				venue?: string | null,
 			};
 
 			export type ResponseResult = "accepted" | "removed" | "rejected" | "counter_forwarded" | "other";
@@ -1220,6 +1248,42 @@ export namespace T {
 				commercial: T.core_case.model.CommercialKind[],
 				other_posts: string[],
 				free_text?: string | null,
+			};
+
+			/**
+			 *  申し出た時の窓口の写し（第6章 6.1。段1設計 決め38）。窓口の定義は core-guidance の `Venue` で、
+			 *  core-case はその下のブロックなので文字列で持つ。期限（第7章 6.3）は core-guidance がこれを読む。
+			 */
+			export type VenueInfo = T.core_case.model.VenueInfo_Serialize | T.core_case.model.VenueInfo_Deserialize;
+
+			/**
+			 *  申し出た時の窓口の写し（第6章 6.1。段1設計 決め38）。窓口の定義は core-guidance の `Venue` で、
+			 *  core-case はその下のブロックなので文字列で持つ。期限（第7章 6.3）は core-guidance がこれを読む。
+			 */
+			export type VenueInfo_Deserialize = {
+				/**  `platform`・`cdn`・`hosting`。 */
+				kind: string,
+				/**  `copyright`・`portrait`。 */
+				notice: string,
+				/**  申出の法の国（ISO 3166-1 の2字）。 */
+				country?: string | null,
+				/**  第22条の方法による窓口か。 */
+				jp_article22: boolean,
+			};
+
+			/**
+			 *  申し出た時の窓口の写し（第6章 6.1。段1設計 決め38）。窓口の定義は core-guidance の `Venue` で、
+			 *  core-case はその下のブロックなので文字列で持つ。期限（第7章 6.3）は core-guidance がこれを読む。
+			 */
+			export type VenueInfo_Serialize = {
+				/**  `platform`・`cdn`・`hosting`。 */
+				kind: string,
+				/**  `copyright`・`portrait`。 */
+				notice: string,
+				/**  申出の法の国（ISO 3166-1 の2字）。 */
+				country?: string | null,
+				/**  第22条の方法による窓口か。 */
+				jp_article22: boolean,
 			};
 
 			export type Violation = { out_of_scope_publication: {
@@ -1342,6 +1406,10 @@ export namespace T {
 
 		export namespace deadlines {
 			export type DeadlineDue = {
+				case_id: string,
+				/**  期限の番号（`<端末>-<行の番号>-<規則の番号>`。事件の中で一意。`.ics` の UID と画面の一覧の鍵）。 */
+				key: string,
+				/**  規則の番号（`deadlines.json` の `id`）。 */
 				id: string,
 				due: string,
 				trigger: T.core_guidance.deadlines.Trigger,
@@ -1350,24 +1418,35 @@ export namespace T {
 				unit: string,
 				basis: string,
 				text: T.core_ref.bundle.Text3,
-				/**  過ぎた時の対応の文言の鍵（事業者への問い合わせ、専門家への相談。6.3）。 */
-				overdue_advice_key: string,
 			};
 
 			export type Trigger = "filed" | "counter_notice" | "response";
 		}
 
 		export namespace drafter {
-			export type Draft = {
+			/**  文面の前に示す確認の文（第7章 3.2・3.2.1・3.2.2。DD-7-6）。どれも文言の鍵。 */
+			export type Consent = {
+				/**  個人情報が相手に渡ることの案内（窓口の国。国が無ければ3か国）と、代理人の案内。 */
+				privacy: string[],
+				/**  誤った・偽った申立ての責任（窓口の国。国が無ければ3か国）。 */
+				liability: string[],
+				/**  相手の反論の手続（窓口の国。国が無ければ3か国）と、反論の後の手段。 */
+				counter: string[],
+				/**  立場ごとの確認の文（チェックの文）。 */
+				confirm: string,
+			};
+
+			export type Draft = T.core_guidance.drafter.Draft_Serialize | T.core_guidance.drafter.Draft_Deserialize;
+
+			export type Draft_Deserialize = {
 				/**  窓口の国の言語の本文。利用者の欄は `{欄}` のまま。 */
 				text: string,
 				/**  画面の言語の参考の訳（同じ種類のひな形。無ければ空）。 */
 				translation: string,
 				warnings: T.core_guidance.drafter.Warning[],
-				/**  文言の鍵（第7章 3.2・3.2.1）。 */
-				consent_texts: string[],
-				user_fields: T.core_guidance.drafter.Field[],
-				/**  添える物の鍵（第7章 3.3.1〜3.3.3）。 */
+				consent: T.core_guidance.drafter.Consent,
+				user_fields: T.core_guidance.drafter.Field_Deserialize[],
+				/**  添える物の文言の鍵（第7章 3.3.1〜3.3.3）。 */
 				attachments: string[],
 				/**  利用者の欄を `[REDACTED]` にした写し（core-case の `filings/`）。 */
 				redacted_copy: string,
@@ -1376,19 +1455,54 @@ export namespace T {
 				lang: string,
 			};
 
-			export type Field = {
+			export type Draft_Serialize = {
+				/**  窓口の国の言語の本文。利用者の欄は `{欄}` のまま。 */
+				text: string,
+				/**  画面の言語の参考の訳（同じ種類のひな形。無ければ空）。 */
+				translation: string,
+				warnings: T.core_guidance.drafter.Warning[],
+				consent: T.core_guidance.drafter.Consent,
+				user_fields: T.core_guidance.drafter.Field_Serialize[],
+				/**  添える物の文言の鍵（第7章 3.3.1〜3.3.3）。 */
+				attachments: string[],
+				/**  利用者の欄を `[REDACTED]` にした写し（core-case の `filings/`）。 */
+				redacted_copy: string,
+				template_kind: string,
+				template_version: string,
+				lang: string,
+			};
+
+			export type Field = T.core_guidance.drafter.Field_Serialize | T.core_guidance.drafter.Field_Deserialize;
+
+			export type FieldKind = "text" | 
+			/**  選択肢は文言の鍵（画面は鍵の文を描き、選んだ鍵を利用者の値として返す）。 */
+{ choice: string[] };
+
+			export type Field_Deserialize = {
+				/**  ひな形の欄の名（利用者の値の鍵）。 */
 				name: string,
+				/**  見出しの文言の鍵（`core.guidance.field.<正式の名前>`。知らない欄は無い）。 */
+				label_key?: string | null,
 				kind: T.core_guidance.drafter.FieldKind,
 				required: boolean,
 			};
 
-			export type FieldKind = "text" | { choice: string[] };
+			export type Field_Serialize = {
+				/**  ひな形の欄の名（利用者の値の鍵）。 */
+				name: string,
+				/**  見出しの文言の鍵（`core.guidance.field.<正式の名前>`。知らない欄は無い）。 */
+				label_key?: string | null,
+				kind: T.core_guidance.drafter.FieldKind,
+				required: boolean,
+			};
 
 			export type Warning = 
 			/**  第6章 4.1 の弱い3つの結果（第7章 3.2.1）。 */
 { weak_match: T.core_case.model.MatchLevel } | 
 			/**  被写体に著作権の窓口、またはその逆。 */
 "standing_mismatch" | 
+			/**  ひな形の前書きの `venue_kinds` がこの窓口の種類を含まない。 */
+"venue_kind_not_allowed" | 
 			/**  ひな形がその立場を許さない（前書きの `standing`）。 */
 "standing_not_allowed" | 
 			/**  代理を任されたことを示す資料（第7章 3.4）。 */
@@ -1397,18 +1511,6 @@ export namespace T {
 "template_unreviewed" | 
 			/**  元の投稿の URL が作品データに無い（利用者が入れる）。 */
 "original_post_missing";
-		}
-
-		export namespace laws {
-			/**  第12章 3.2 の表の1行（文は文言ファイル。鍵だけ持つ）。 */
-			export type Registration = {
-				id: string,
-				country: string,
-				/**  法務調査の番号（`L-22` 等。米国は法務調査 3）。 */
-				basis: string,
-				summary_key: string,
-				note_key: string | null,
-			};
 		}
 
 		export namespace operator {
@@ -1421,11 +1523,12 @@ export namespace T {
 ({ cdn: {
 	venues: T.core_guidance.venues.Venue_Deserialize[],
 } }) & { icp?: never; show_whois?: never } | 
-			/**  3：ICP 備案の照会（利用者が行う）。 */
+			/**  3：ICP 備案の照会（利用者が行う。照会の頁）。 */
 ({ icp: {
 	number: string,
+	url: string,
 } }) & { cdn?: never; show_whois?: never } | 
-			/**  4：所在が判明しない転載は断念する（D-9-7）。 */
+			/**  4：調べても所在が判明しない転載は断念する（D-9-7）。 */
 "give_up";
 
 			export type OperatorStep_Serialize = 
@@ -1435,11 +1538,12 @@ export namespace T {
 ({ cdn: {
 	venues: T.core_guidance.venues.Venue_Serialize[],
 } }) & { icp?: never; show_whois?: never } | 
-			/**  3：ICP 備案の照会（利用者が行う）。 */
+			/**  3：ICP 備案の照会（利用者が行う。照会の頁）。 */
 ({ icp: {
 	number: string,
+	url: string,
 } }) & { cdn?: never; show_whois?: never } | 
-			/**  4：所在が判明しない転載は断念する（D-9-7）。 */
+			/**  4：調べても所在が判明しない転載は断念する（D-9-7）。 */
 "give_up";
 
 			export type WhoisSummary = {
@@ -1455,17 +1559,17 @@ export namespace T {
 			export type Method = ({ web_form: string }) & { email?: never } | ({ email: string }) & { web_form?: never } | 
 			/**  事業者のアプリの中の通報（微博等）。 */
 "app" | 
-			/**  窓口なし（書き出しを示すだけ）。 */
+			/**  窓口の URL が参照情報に無い。 */
 "none";
 
 			export type NoticeType = "copyright" | "portrait";
 
 			export type Venue = T.core_guidance.venues.Venue_Serialize | T.core_guidance.venues.Venue_Deserialize;
 
-			export type VenueKind = "platform" | "cdn" | "hosting" | "generic";
+			export type VenueKind = "platform" | "cdn" | "hosting";
 
 			export type Venue_Deserialize = {
-				/**  `<platform>:<copyright|portrait>`、`rdap:<宛先>`、`icp`、`export`。 */
+				/**  `<platform>:<copyright|copyright_jp|portrait>`、`rdap:<宛先>`。 */
 				id: string,
 				name: T.core_ref.bundle.Text3,
 				kind: T.core_guidance.venues.VenueKind,
@@ -1479,7 +1583,7 @@ export namespace T {
 			};
 
 			export type Venue_Serialize = {
-				/**  `<platform>:<copyright|portrait>`、`rdap:<宛先>`、`icp`、`export`。 */
+				/**  `<platform>:<copyright|copyright_jp|portrait>`、`rdap:<宛先>`。 */
 				id: string,
 				name: T.core_ref.bundle.Text3,
 				kind: T.core_guidance.venues.VenueKind,
@@ -2769,11 +2873,11 @@ export const commands = {
   send_template(peer: string, templateId: string): Promise<T.core_sync.transfer.Queued> {
     return getInvoke()<T.core_sync.transfer.Queued>('send_template', { peer, templateId });
   },
-  guidance_options(caseId: string | null): Promise<T.app_client.commands.guidance.GuidanceOptions_Serialize> {
-    return getInvoke()<T.app_client.commands.guidance.GuidanceOptions_Serialize>('guidance_options', { caseId });
+  guidance_options(caseId: string | null, standing: T.core_case.model.Standing | null): Promise<T.app_client.commands.guidance.GuidanceOptions_Serialize> {
+    return getInvoke()<T.app_client.commands.guidance.GuidanceOptions_Serialize>('guidance_options', { caseId, standing });
   },
-  guidance_draft(req: T.app_client.commands.guidance.DraftRequest): Promise<T.app_client.commands.guidance.DraftView> {
-    return getInvoke()<T.app_client.commands.guidance.DraftView>('guidance_draft', { req });
+  guidance_draft(req: T.app_client.commands.guidance.DraftRequest): Promise<T.app_client.commands.guidance.DraftView_Serialize> {
+    return getInvoke()<T.app_client.commands.guidance.DraftView_Serialize>('guidance_draft', { req });
   },
   record_filing(input: T.app_client.commands.guidance.FilingInput): Promise<T.core_guidance.deadlines.DeadlineDue[]> {
     return getInvoke()<T.core_guidance.deadlines.DeadlineDue[]>('record_filing', { input });

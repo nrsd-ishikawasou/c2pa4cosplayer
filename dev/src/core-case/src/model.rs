@@ -434,10 +434,26 @@ pub enum Standing {
     Agent,
 }
 
+/// 申し出た時の窓口の写し（第6章 6.1。段1設計 決め38）。窓口の定義は core-guidance の `Venue` で、
+/// core-case はその下のブロックなので文字列で持つ。期限（第7章 6.3）は core-guidance がこれを読む。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct VenueInfo {
+    /// `platform`・`cdn`・`hosting`。
+    pub kind: String,
+    /// `copyright`・`portrait`。
+    pub notice: String,
+    /// 申出の法の国（ISO 3166-1 の2字）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// 第22条の方法による窓口か。
+    pub jp_article22: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Filing {
-    /// 窓口（参照情報の番号。`<platform>:<copyright|portrait>`、または `rdap:<宛先>`）。
+    /// 窓口（参照情報の番号。`<platform>:<copyright|copyright_jp|portrait>`、または `rdap:<宛先>`）。
     pub venue: String,
     pub method: FilingMethod,
     pub sent_at: String,
@@ -447,6 +463,9 @@ pub struct Filing {
     /// `filings/<UUID v7>.txt` の SHA-256。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_sha256: Option<String>,
+    /// 申し出た時の窓口の写し（古い行には無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venue_info: Option<VenueInfo>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -467,6 +486,9 @@ pub struct ResponseRec {
     pub result: ResponseResult,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memo: Option<String>,
+    /// どの窓口の申立てへの応答か（参照情報の番号。第6章 6.1。古い行には無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venue: Option<String>,
 }
 
 /// 第6章 6.2 の記録。

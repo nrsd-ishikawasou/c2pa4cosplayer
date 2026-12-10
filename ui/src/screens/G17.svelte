@@ -5,7 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 -->
 
 <script lang="ts">
-  // G-17 対処の案内（第10章 3.5、第7章 3・6.1・7、第12章 3.2・6）。立場 → 窓口 → 確かめ → ひな形 → 申立て済み。
+  // G-17 対処の案内（第10章 3.5、第7章 3・6.1・7、第12章 3.2・6）。立場 → 窓口 → 確認の文とチェック → ひな形 → 申立て済み。
+  // 窓口の絞りと並べ方、確認の文、警告・添える物・欄の見出しの鍵は core-guidance が決める（段1設計 決め22〜24）。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
@@ -16,7 +17,8 @@ SPDX-License-Identifier: Apache-2.0
   type GuidanceOptions = T.app_client.commands.guidance.GuidanceOptions;
   type References = T.app_client.commands.guidance.References;
   type Standing = T.core_case.model.Standing;
-  type Venue = T.core_guidance.venues.Venue;
+  type Warning = T.core_guidance.drafter.Warning;
+  type DraftField = T.core_guidance.drafter.Field;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -28,45 +30,70 @@ SPDX-License-Identifier: Apache-2.0
   let standing = $state<string>('');
   let venueId = $state('');
   let consentPersonal = $state(false);
-  let consentResponsibility = $state(false);
+  let consentConfirm = $state(false);
+  let consentView = $state<DraftView | null>(null);
   let view = $state<DraftView | null>(null);
   let fields = $state<Record<string, string>>({});
   let refs = $state<References | null>(null);
   let failure = $state<string | null>(null);
   let copied = $state(false);
   let filed = $state(false);
-  let weakMatch = $state(false);
 
   onMount(async () => {
-    options = await commands.guidance_options(caseId);
-    if (caseId) {
-      const d = await commands.case_detail(caseId).catch(() => null);
-      weakMatch =
-        d?.view.case.match_level === 'unconfirmed' || d?.view.case.match_level === 'other_owner' || false;
-    }
+    options = await commands.guidance_options(caseId, null);
     refs = await commands.references(null).catch(() => null);
   });
   const venue = $derived(options?.venues.find((v) => v.id === venueId) ?? null);
-  const venues = $derived.by(() => {
-    if (!options) return [] as Venue[];
-    const notice = standing === 'subject' ? 'portrait' : 'copyright';
-    const list = options.venues.filter((v) => v.notice === notice || standing === '');
-    return [...list].sort((a, b) => Number(b.jp_article22) - Number(a.jp_article22));
-  });
+  function reset() {
+    view = null;
+    consentView = null;
+    consentPersonal = false;
+    consentConfirm = false;
+    failure = null;
+  }
+  async function chooseStanding() {
+    venueId = '';
+    reset();
+    options = await commands.guidance_options(caseId, standing as Standing);
+  }
+  // 窓口を選んだら確認の文を先に受け取る（チェックの前。第7章 3.2）
+  async function chooseVenue() {
+    reset();
+    try {
+      consentView = await commands.guidance_draft({
+        case_id: caseId,
+        venue_id: venueId,
+        standing: standing as Standing,
+        user_fields: {},
+        consented: false,
+      });
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'CAS-000';
+    }
+  }
   async function draft() {
     failure = null;
-    view = null;
     try {
       view = await commands.guidance_draft({
         case_id: caseId,
         venue_id: venueId,
         standing: standing as Standing,
         user_fields: fields,
-        consented: consentPersonal && consentResponsibility,
+        consented: consentPersonal && consentConfirm,
       });
+      for (const f of view.draft?.user_fields ?? [])
+        if (typeof f.kind === 'object' && !fields[f.name]) fields[f.name] = f.kind.choice[0] ?? '';
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
     }
+  }
+  function warningText(w: Warning): string {
+    return typeof w === 'string'
+      ? t(`core.guidance.warning.${w}`)
+      : t(`core.guidance.warning.weak_match.${w.weak_match}`);
+  }
+  function fieldLabel(f: DraftField): string {
+    return f.label_key ? t(f.label_key) : f.name;
   }
   async function copy() {
     if (view?.draft) {
@@ -99,7 +126,9 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g17-title">
   <h1 id="g17-title">{t('g17.title')}</h1>
-  {#if weakMatch}<p class="warn" role="alert">{t('g17.weak_match_warning')}</p>{/if}
+  {#if options?.weak_match}<p class="warn" role="alert">
+      {t(`core.guidance.warning.weak_match.${options.weak_match}`)}
+    </p>{/if}
   {#if options}
     <Choice
       kind="radio"
@@ -111,27 +140,28 @@ SPDX-License-Identifier: Apache-2.0
         help: t(`standing.${s}_help`),
       }))}
       bind:value={standing}
-      onchange={() => {
-        venueId = '';
-        view = null;
-      }}
+      onchange={chooseStanding}
     />
     {#if standing}
       <div class="card">
         <h2>{t('g17.venues')}</h2>
         <p class="note">{t('g17.venues_help')}</p>
-        <Choice
-          kind="radio"
-          name="venue"
-          legend={t('g17.venue')}
-          options={venues.map((v) => ({
-            value: v.id,
-            label: `${v.name[store.lang]}${v.jp_article22 ? ` ・ ${t('g17.jp_article22')}` : ''}`,
-            help: t(`venue_kind.${v.kind}`),
-          }))}
-          bind:value={venueId}
-          onchange={() => (view = null)}
-        />
+        {#if options.venues.length === 0}
+          <p class="note">{t('g17.no_venues')}</p>
+        {:else}
+          <Choice
+            kind="radio"
+            name="venue"
+            legend={t('g17.venue')}
+            options={options.venues.map((v) => ({
+              value: v.id,
+              label: `${v.name[store.lang]}${v.jp_article22 ? ` ・ ${t('g17.jp_article22')}` : ''}`,
+              help: t(`venue_kind.${v.kind}`),
+            }))}
+            bind:value={venueId}
+            onchange={chooseVenue}
+          />
+        {/if}
         {#if venue}
           <p class="note">
             {t('g17.method')}：{typeof venue.method === 'string'
@@ -152,84 +182,108 @@ SPDX-License-Identifier: Apache-2.0
           <ol>
             {#each options.operator_steps as s, i (i)}
               <li>
-                {typeof s === 'string'
-                  ? t('g17.operator_give_up')
-                  : 'show_whois' in s
-                    ? t('g17.operator_whois', {
-                        countries: s.show_whois!.countries.join(', '),
-                        contacts: s.show_whois!.abuse_contacts.join(', '),
-                      })
-                    : 'cdn' in s
-                      ? t('g17.operator_cdn', { n: s.cdn!.venues.length })
-                      : t('g17.operator_icp', { number: s.icp!.number })}
+                {#if typeof s === 'string'}
+                  {t('g17.operator_give_up')}
+                {:else if 'show_whois' in s}
+                  {t('g17.operator_whois', {
+                    countries: s.show_whois!.countries.join(', '),
+                    contacts: s.show_whois!.abuse_contacts.join(', '),
+                  })}
+                {:else if 'cdn' in s}
+                  {t('g17.operator_cdn', { n: s.cdn!.venues.length })}
+                {:else if 'icp' in s}
+                  {t('g17.operator_icp', { number: s.icp!.number })}
+                  <Button variant="link" onclick={() => commands.open_url(s.icp!.url)}
+                    >{t('g17.icp_open')}</Button
+                  >
+                {/if}
               </li>
             {/each}
           </ol>
         </div>
       {/if}
+      <div class="card">
+        <p class="note">{t('g17.expert_prep')}</p>
+        {#if caseId}<Button variant="link" onclick={() => router.replace('G16', { case: caseId })}
+            >{t('g16.title')}</Button
+          >{/if}
+      </div>
     {/if}
-    {#if venue}
+    {#if venue && consentView}
       <div class="card">
         <h2>{t('g17.confirm')}</h2>
+        {#each [...consentView.consent.privacy, ...consentView.consent.liability, ...consentView.consent.counter] as k (k)}
+          <p class="note">{t(k)}</p>
+        {/each}
         <label class="chk"
           ><input type="checkbox" bind:checked={consentPersonal} /> {t('g17.consent_personal')}</label
         >
         <label class="chk"
-          ><input type="checkbox" bind:checked={consentResponsibility} />
-          {t('g17.consent_responsibility')}</label
+          ><input type="checkbox" bind:checked={consentConfirm} />
+          {t(consentView.consent.confirm)}</label
         >
-        <p class="note">{t('g17.counter_notice')}</p>
-        <Button variant="primary" disabled={!consentPersonal || !consentResponsibility} onclick={draft}
+        <Button variant="primary" disabled={!consentPersonal || !consentConfirm} onclick={draft}
           >{t('g17.show_draft')}</Button
         >
       </div>
     {/if}
     {#if failure}<ErrorView number={failure} />{/if}
-    {#if view}
+    {#if view?.draft}
+      {@const d = view.draft}
       <div class="card">
-        {#each view.consent_texts as c (c)}<p class="note">{c}</p>{/each}
-        {#if view.draft}
-          <h2>{t('g17.draft')}</h2>
-          <p class="note">{t('g17.fields_not_saved')}</p>
-          {#each view.draft.user_fields as f (f.name)}
+        <h2>{t('g17.draft')}</h2>
+        {#each d.warnings as w, i (i)}<p class="warn" role="alert">{warningText(w)}</p>{/each}
+        <p class="note">{t('g17.fields_not_saved')}</p>
+        {#each d.user_fields as f (f.name)}
+          {#if typeof f.kind === 'object'}
+            <Choice
+              kind="radio"
+              name={`uf-${f.name}`}
+              legend={fieldLabel(f)}
+              options={f.kind.choice.map((c) => ({ value: c, label: t(c) }))}
+              bind:value={fields[f.name]}
+              onchange={draft}
+            />
+          {:else}
             <Field
               id={`uf-${f.name}`}
-              label={f.name}
+              label={fieldLabel(f)}
               required={f.required}
               bind:value={fields[f.name]}
               onblur={draft}
             />
-          {/each}
-          <pre lang={view.draft.lang}>{view.draft.text}</pre>
-          {#if view.draft.translation}<details>
-              <summary>{t('g17.translation')}</summary>
-              <pre>{view.draft.translation}</pre>
-            </details>{/if}
-          <h3>{t('g17.attachments')}</h3>
-          <ul>
-            {#each view.draft.attachments as a (a)}<li>{a}</li>{/each}
-          </ul>
-          <div class="row">
-            <Button onclick={copy}>{t('common.copy')}</Button>{#if copied}<span aria-live="polite"
-                >{t('common.copied')}</span
-              >{/if}
-            <Button onclick={openVenue}>{t('g17.open_venue')}</Button>
-            {#if caseId}<Button variant="primary" disabled={filed} onclick={recordFiled}
-                >{t('g17.record_filed')}</Button
-              >{/if}
-            {#if filed}<span role="status">{t('g17.filed')}</span>
-              <Button variant="link" onclick={() => router.replace('G16', { case: caseId })}
-                >{t('g16.title')}</Button
-              >{/if}
-          </div>
-        {/if}
+          {/if}
+        {/each}
+        <pre lang={d.lang}>{d.text}</pre>
+        {#if d.translation}<details>
+            <summary>{t('g17.translation')}</summary>
+            <pre>{d.translation}</pre>
+          </details>{/if}
+        <h3>{t('g17.attachments')}</h3>
+        <ul>
+          {#each d.attachments as a (a)}<li>{t(a)}</li>{/each}
+        </ul>
+        <div class="row">
+          <Button onclick={copy}>{t('common.copy')}</Button>{#if copied}<span aria-live="polite"
+              >{t('common.copied')}</span
+            >{/if}
+          <Button onclick={openVenue}>{t('g17.open_venue')}</Button>
+          {#if caseId}<Button variant="primary" disabled={filed} onclick={recordFiled}
+              >{t('g17.record_filed')}</Button
+            >{/if}
+          {#if filed}<span role="status">{t('g17.filed')}</span>
+            <Button variant="link" onclick={() => router.replace('G16', { case: caseId })}
+              >{t('g16.title')}</Button
+            >{/if}
+        </div>
       </div>
     {/if}
     {#if refs}
       <div class="card">
         <h2>{t('g17.laws')}</h2>
         <ul>
-          {#each refs.laws as l (l.L)}
+          <!-- 番号（L）は国・領域で重なる（L-32 等）ので、並びの番号を鍵にする -->
+          {#each refs.laws as l, i (i)}
             <li>
               {l.country} ・ {l.summary[store.lang]}
               <Button variant="link" onclick={() => commands.open_url(l.url)}>{t('g17.source')}</Button>
@@ -237,9 +291,17 @@ SPDX-License-Identifier: Apache-2.0
           {/each}
         </ul>
         <h2>{t('g17.further')}</h2>
-        <p class="warn">{t('g17.real_name_warning')}</p>
+        <p class="note">{t('g17.further_help')}</p>
         <ul>
-          {#each refs.further_steps as f (f.id)}<li>{f.country} ・ {t(f.summary_key)}</li>{/each}
+          {#each refs.further_steps as l, i (i)}
+            <li>
+              {l.country} ・ {l.summary[store.lang]}
+              {#if l.note}<br /><span class="warn">{l.note[store.lang]}</span>{/if}
+              <Button variant="link" onclick={() => commands.open_url(l.url)}
+                >{t('g17.official_window')}</Button
+              >
+            </li>
+          {/each}
         </ul>
       </div>
     {/if}

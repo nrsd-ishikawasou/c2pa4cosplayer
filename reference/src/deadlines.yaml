@@ -2,9 +2,11 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 #
-# 手続の期限（第7章 6.3）。venue_kind は platform・cdn・hosting、* は何でも。
+# 手続の期限（第7章 6.3）。venue_kind は platform・cdn・hosting、* は何でも。jp_art22 が真の行は第22条の方法による
+# 窓口から申し出た起点だけ、notice（copyright・portrait）がある行はその通知の種類の起点だけに当てる。
 rows:
 - id: jp_platform_7d
+  jp_art22: true
   country: JP
   venue_kind: platform
   trigger: filed
@@ -28,6 +30,7 @@ rows:
     zh: 运营者向发布者询问是否同意删除时，自收到询问之日起超过7日仍无不同意的表示，则删除的运营者不对发布者承担责任。
     en: When the provider asks the sender whether it consents to removal, if no objection is made within 7 days of the inquiry, the provider that removed the content is not liable to the sender.
 - id: us_dmca_restore_min_10bd
+  notice: copyright
   country: US
   venue_kind: '*'
   trigger: counter_notice
@@ -40,6 +43,7 @@ rows:
     en: After a counter notice, the material is restored not less than 10 and not more than 14 business days later, unless the provider is notified that you filed an action. This date is the earliest day
       it may be restored.
 - id: us_dmca_restore_max_14bd
+  notice: copyright
   country: US
   venue_kind: '*'
   trigger: counter_notice
@@ -51,6 +55,7 @@ rows:
     zh: 收到反通知后恢复材料的最后一日（14个工作日）。通知运营者已提起诉讼须在此日之前。
     en: The last day (14 business days after the counter notice) by which the material is restored. Notify the provider of a filed action before this day.
 - id: cn_ecommerce_15d
+  notice: copyright
   country: CN
   venue_kind: platform
   trigger: counter_notice

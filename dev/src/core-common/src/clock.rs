@@ -221,6 +221,30 @@ pub fn advance_for_test(by: Duration) {
     TEST_OFFSET_SECS.fetch_add(by.whole_seconds(), Ordering::Relaxed);
 }
 
+/// 暦の日（手続の期限の起点と今日、知らせの日、名前の日付）は端末の地方時の日で数える。記録は UTC のまま
+/// （第1章 10.7。段1設計 決め38）。時刻帯は jiff の `TimeZone::system()`（TZ、/etc/localtime、Windows は
+/// `GetDynamicTimeZoneInformation`。読めなければ UTC。jiff が5分の間持ち回す）。
+pub fn local_date(t: OffsetDateTime) -> time::Date {
+    local_date_in(t, &jiff::tz::TimeZone::system())
+}
+
+/// 今日の地方時の日（`now()` を通すので試験の進みに従う）。
+pub fn local_today() -> time::Date {
+    local_date(now())
+}
+
+/// `t` の時点の時差（夏時間を含む）で地方時の日を取る。変換できなければ UTC の日。
+pub(crate) fn local_date_in(t: OffsetDateTime, tz: &jiff::tz::TimeZone) -> time::Date {
+    let Ok(ts) = jiff::Timestamp::from_second(t.unix_timestamp()) else {
+        return t.date();
+    };
+    let d = ts.to_zoned(tz.clone()).date();
+    time::Month::try_from(d.month() as u8)
+        .ok()
+        .and_then(|m| time::Date::from_calendar_date(i32::from(d.year()), m, d.day() as u8).ok())
+        .unwrap_or_else(|| t.date())
+}
+
 /// ビルドの日時（build.rs が SOURCE_DATE_EPOCH、無ければビルドの時刻で埋める）。
 pub fn build_time() -> OffsetDateTime {
     let secs: i64 = env!("BUILD_TIME_UNIX").parse().expect("BUILD_TIME_UNIX");

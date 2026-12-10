@@ -61,6 +61,36 @@
         "copy_sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "venue_info": {
+          "type": "object",
+          "required": [
+            "kind",
+            "notice",
+            "jp_article22"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "platform",
+                "cdn",
+                "hosting"
+              ]
+            },
+            "notice": {
+              "enum": [
+                "copyright",
+                "portrait"
+              ]
+            },
+            "country": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            },
+            "jp_article22": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -84,6 +114,9 @@
           ]
         },
         "memo": {
+          "type": "string"
+        },
+        "venue": {
           "type": "string"
         }
       }

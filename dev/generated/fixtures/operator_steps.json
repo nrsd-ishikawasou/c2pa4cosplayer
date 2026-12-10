@@ -16,7 +16,8 @@
   },
   {
     "icp": {
-      "number": "沪ICP备12345678号-2"
+      "number": "沪ICP备12345678号-2",
+      "url": "https://beian.miit.gov.cn/"
     }
   }
 ]

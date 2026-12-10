@@ -61,7 +61,7 @@ sequenceDiagram
   AC-->>UI: Clues (watermark, timestamp, ingredient history, Original, Notice; no judgment)
   UI->>AC: export_clues(path, dest) (B-285; exports the list of clues)
   AC->>RD: PdfWriter::pdf_a (B-115) and TXT
-  UI->>AC: route(G-17) ("See possible means", then guidance_options(case=None) S-06)
+  UI->>AC: route(G-17) ("See possible means", then guidance_options(case=None, standing=None) S-06)
   UI->>AC: route(G-14) ("Register this repost"; the entrance to G-03 if there is no signing information)
 ```
 
