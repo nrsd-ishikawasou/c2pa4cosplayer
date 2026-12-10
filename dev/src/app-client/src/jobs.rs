@@ -76,6 +76,11 @@ impl BackgroundJobs {
                         a.events()
                             .notice("notice.chain_broken", Some("STO-001"), vec![]);
                     }
+                    // 自分の鍵で確かめられない行（使わず残す。core-store の段1設計 決め54。段2設計 3）
+                    if !r.untrusted.is_empty() {
+                        a.events()
+                            .notice("notice.chain_untrusted", Some("STO-017"), vec![]);
+                    }
                     Ok(())
                 }),
             );
@@ -197,7 +202,7 @@ impl BackgroundJobs {
             app.events().notice(
                 "notice.originals",
                 None,
-                vec![core_common::error::Arg::Number(issues.len() as i64)],
+                vec![("n", core_common::error::Arg::Number(issues.len() as i64))],
             );
         }
         Ok(())
@@ -211,7 +216,7 @@ impl BackgroundJobs {
             app.events().notice(
                 "notice.evidence_missing",
                 Some("CAS-005"),
-                vec![core_common::error::Arg::Number(missing.len() as i64)],
+                vec![("n", core_common::error::Arg::Number(missing.len() as i64))],
             );
         }
         Ok(())
@@ -225,7 +230,7 @@ impl BackgroundJobs {
                 app.events().notice(
                     "notice.free_space",
                     Some("STO-031"),
-                    vec![core_common::error::Arg::Number(free as i64)],
+                    vec![("bytes", core_common::error::Arg::Number(free as i64))],
                 );
             }
         }
@@ -262,6 +267,22 @@ impl BackgroundJobs {
             cancel: Some(cancel),
             ..Default::default()
         });
+        // 別の端末の Cloud の控えで追いつく（core-backup の段1設計 決め44。作る前に。当てた行は索引に無いので捨て、
+        // 取り下げた事件の証拠を片づけ、身元の結果を知らせる）
+        let caught = sch.catch_up();
+        if caught.iter().any(|c| {
+            c.rows_added > 0
+                || matches!(
+                    c.identity,
+                    Some(core_identity::identity::AdoptOutcome::Adopted { .. })
+                )
+        }) {
+            app.work_index.invalidate();
+            let _ = core_case::status::Status::new(&app.case_env()).trash_withdrawn_evidence();
+        }
+        for c in &caught {
+            Self::identity_notices(app, c.identity, c.identity_error.as_deref());
+        }
         let _ = sch.run_due(crate::now());
         if sch.consolidate_due(crate::now()) {
             let _ = sch.consolidate();
@@ -283,7 +304,7 @@ impl BackgroundJobs {
             app.events().notice(
                 "notice.grant_renewals",
                 None,
-                vec![core_common::error::Arg::Number(due.len() as i64)],
+                vec![("n", core_common::error::Arg::Number(due.len() as i64))],
             );
         }
         Ok(())
@@ -298,15 +319,21 @@ impl BackgroundJobs {
         let refs = crate::commands::cases::case_refs(app).unwrap_or_default();
         let works = app.works.works(&core_sign::works::Query::default());
         let resumed = Registrar::new(&env).resume_pending(&refs, &works);
-        app.events().emit(Ev::Notice {
-            key: "notice.unclean_exit".into(),
-            number: None,
-            args: vec![
-                core_common::error::Arg::Number(sessions.len() as i64),
-                core_common::error::Arg::Number(temps.len() as i64),
-                core_common::error::Arg::Number(resumed.len() as i64),
+        app.events().notice(
+            "notice.unclean_exit",
+            None,
+            vec![
+                (
+                    "sessions",
+                    core_common::error::Arg::Number(sessions.len() as i64),
+                ),
+                ("temps", core_common::error::Arg::Number(temps.len() as i64)),
+                (
+                    "resumed",
+                    core_common::error::Arg::Number(resumed.len() as i64),
+                ),
             ],
-        });
+        );
     }
 
     /// 保留の時刻証明（第1章 7.9）：作品と事件の両方。
@@ -339,12 +366,16 @@ impl BackgroundJobs {
                 }
             });
         let remaining = app.works.pending_timestamps_count();
+        // 文言の `{n}` は残った待ちの数（知らせの一覧と同じ）
         app.events().notice(
             "notice.pending_timestamps",
             None,
             vec![
-                core_common::error::Arg::Number(report.attached.len() as i64),
-                core_common::error::Arg::Number(remaining as i64),
+                (
+                    "attached",
+                    core_common::error::Arg::Number(report.attached.len() as i64),
+                ),
+                ("n", core_common::error::Arg::Number(remaining as i64)),
             ],
         );
         Ok(())
@@ -372,14 +403,17 @@ impl BackgroundJobs {
                 app.events().notice(
                     "notice.reference_updated",
                     None,
-                    vec![core_common::error::Arg::Number(v as i64)],
+                    vec![("version", core_common::error::Arg::Number(v as i64))],
                 );
                 let corrections = app.ref_store.corrections_since(before);
                 if !corrections.is_empty() {
                     app.events().notice(
                         "notice.reference_corrections",
                         None,
-                        vec![core_common::error::Arg::Number(corrections.len() as i64)],
+                        vec![(
+                            "n",
+                            core_common::error::Arg::Number(corrections.len() as i64),
+                        )],
                     );
                 }
             }
@@ -398,6 +432,33 @@ impl BackgroundJobs {
         Ok(())
     }
 
+    /// 身元の揃えの結果を知らせる（core-sync の段2設計 2、core-backup の決め44）：別の端末の身元を入れた（作り直しを
+    /// 含む）、別々に変わっている（利用者がどちらかで直す）、入れなかった（AUT-013・AUT-014。番号を添える）。
+    fn identity_notices(
+        app: &Arc<App>,
+        outcome: Option<core_identity::identity::AdoptOutcome>,
+        error: Option<&str>,
+    ) {
+        use core_identity::identity::AdoptOutcome;
+        match outcome {
+            Some(AdoptOutcome::Adopted { root_changed: true }) => {
+                app.events().notice("notice.identity_rotated", None, vec![])
+            }
+            Some(AdoptOutcome::Adopted {
+                root_changed: false,
+            }) => app.events().notice("notice.identity_adopted", None, vec![]),
+            Some(AdoptOutcome::Diverged) => {
+                app.events()
+                    .notice("notice.identity_diverged", None, vec![])
+            }
+            _ => {}
+        }
+        if let Some(e) = error {
+            app.events()
+                .notice("notice.identity_not_adopted", Some(e), vec![]);
+        }
+    }
+
     /// 端末の揃えと、相手への待ち行列（第8章 5.4、第2章 5.5）。届いた物は `Inbound` で知らせる。
     pub fn device_sync(app: &Arc<App>) {
         let Some(node) = app.sync_node() else {
@@ -405,10 +466,20 @@ impl BackgroundJobs {
         };
         let report = DeviceSync::new(&node).sync_now();
         let _ = Transfer::new(&node).flush();
-        // 受けた行は作品の索引の記憶に無い。捨てて次に使う時に畳み込む（core-store の段1設計 決め42）
-        if !report.rows_received.is_empty() {
+        // 受けた行は作品の索引の記憶に無い。捨てて次に使う時に畳み込む（core-store の段1設計 決め42）。身元を入れた
+        // （ルートが変わり得る）時も、読める行が変わるので捨てる
+        let adopted = matches!(
+            report.identity,
+            Some(core_identity::identity::AdoptOutcome::Adopted { .. })
+        );
+        if !report.rows_received.is_empty() || adopted {
             app.work_index.invalidate();
         }
+        // 別の端末で取り下げた事件の証拠を OS のごみ箱へ（B-338。core-sync の決め26、(50)）
+        if !report.rows_received.is_empty() {
+            let _ = core_case::status::Status::new(&app.case_env()).trash_withdrawn_evidence();
+        }
+        Self::identity_notices(app, report.identity, report.identity_error.as_deref());
         for (dev, n) in &report.rows_received {
             app.events().emit(Ev::PeerEvent {
                 peer: crate::events::PeerEventKind::Synced,
@@ -445,7 +516,12 @@ impl BackgroundJobs {
                     core_guidance::deadlines::AlarmKind::Today => "notice.deadline_today".into(),
                 },
                 number: None,
-                args: vec![core_common::error::Arg::Text(d.case_id.clone())],
+                args: [(
+                    "case".to_string(),
+                    core_common::error::Arg::Text(d.case_id.clone()),
+                )]
+                .into_iter()
+                .collect(),
             });
         }
     }

@@ -68,9 +68,15 @@ describe('events', () => {
   });
   it('notices become banners that stay until closed; save failure always shows', () => {
     store.banners = [];
-    store.receive({ kind: 'notice', key: 'notice.free_space', number: 'STO-006', args: [{ Number: 900 }] });
+    // 差し込みは名 → 値（段1設計 決め28）
+    store.receive({
+      kind: 'notice',
+      key: 'notice.free_space',
+      number: 'STO-031',
+      args: { bytes: { Number: 900 } },
+    });
     expect(store.banners).toHaveLength(1);
-    expect(store.banners[0]!.args).toEqual({ '0': 900 });
+    expect(store.banners[0]!.args).toEqual({ bytes: 900 });
     store.receive({ kind: 'save_state', session: 's', saved_at: '2026-10-04T00:00:00Z', ok: false });
     expect(store.banners).toHaveLength(2);
     store.closeBanner(store.banners[0]!.id);

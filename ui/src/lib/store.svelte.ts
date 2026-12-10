@@ -73,10 +73,11 @@ export class AppStore {
             : { op: e.op, done: e.done, total: e.total, eta_secs: e.eta_secs };
         break;
       case 'notice': {
+        // 差し込みは名 → 値（文言の `{n}`・`{version}` に当てる。段1設計 決め28）
         const args: Record<string, string | number> = {};
-        e.args.forEach((a, i) => {
-          args[String(i)] = (a as { Text?: string }).Text ?? (a as { Number?: number }).Number ?? '';
-        });
+        for (const [name, a] of Object.entries(e.args ?? {})) {
+          args[name] = (a as { Text?: string }).Text ?? (a as { Number?: number }).Number ?? '';
+        }
         this.banners = [...this.banners, { id: ++bannerSeq, key: e.key, number: e.number, args }];
         break;
       }

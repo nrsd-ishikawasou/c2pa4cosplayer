@@ -42,6 +42,8 @@ pub enum Inbound {
     /// この端末がリンクされた（鍵を受けた）。
     Linked(Device),
     ContactPending(Peer),
+    /// 確認済みの相手が鍵を作り直し、宣言でたどれたので新しいルートに替えた（安全番号が変わる。段2設計 1）。
+    ContactRotated(Peer),
     /// 書類（第2章 5.4 の確かめの結果）。
     Document(Box<ImportResult>),
     /// 届いたテンプレート（`inbox/templates/` の置き場）。

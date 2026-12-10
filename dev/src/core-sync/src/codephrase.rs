@@ -120,11 +120,9 @@ impl MemoryDirectory {
     }
 }
 
+/// 合い言葉の記録の期限の時計（core-common の時計。段1設計 決め21）。
 fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    u64::try_from(core_common::clock::now().unix_timestamp()).unwrap_or(0)
 }
 
 impl PhraseDirectory for MemoryDirectory {
@@ -260,9 +258,8 @@ pub fn pake_finish(state: Spake2<Ed25519Group>, their: &[u8]) -> Result<Zeroizin
 
 /// 確かめの値：SHA-256(鍵 ‖ 名札)。双方が相手の名札で計算して突き合わせる。
 pub fn confirm_mac(key: &[u8], label: &[u8]) -> [u8; 32] {
-    use sha2::Digest as _;
-    let mut h = sha2::Sha256::new();
+    let mut h = core_common::hash::Sha256Stream::new();
     h.update(key);
     h.update(label);
-    h.finalize().into()
+    h.finish()
 }

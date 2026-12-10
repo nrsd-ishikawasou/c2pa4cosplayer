@@ -1806,6 +1806,7 @@ version = "0.1.0"
 dependencies = [
  "age",
  "base64 0.23.1",
+ "block2",
  "core-common",
  "core-store",
  "der 0.8.2",
@@ -1815,6 +1816,9 @@ dependencies = [
  "keyring-core",
  "libc",
  "libloading 0.8.9",
+ "objc2",
+ "objc2-foundation",
+ "objc2-local-authentication",
  "p256 0.14.0",
  "rcgen",
  "serde",
@@ -1825,6 +1829,8 @@ dependencies = [
  "unicode-normalization",
  "unicode-security",
  "uuid 1.28.0",
+ "windows",
+ "windows-future",
  "x509-cert",
  "zbus",
  "zeroize",
@@ -7249,6 +7255,17 @@ dependencies = [
  "bitflags 2.13.2",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]

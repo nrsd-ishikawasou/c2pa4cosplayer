@@ -10,7 +10,6 @@ use std::sync::Arc;
 use core_case::cases::Cases;
 use core_common::error::Event;
 use core_common::text::Lang;
-use core_identity::osauth::{AuthOutcome, OsAuth};
 use serde::{Deserialize, Serialize};
 
 use crate::{inp, App};
@@ -93,18 +92,8 @@ impl Wipe {
         if confirm.trim() != confirm_word(app.lang()) {
             return Err(inp(21));
         }
-        let os_auth = app
-            .settings
-            .get("device.identity.os_auth")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-        match OsAuth::os_user_verify(os_auth, "wipe")? {
-            AuthOutcome::Denied => return Err(Event::new(core_common::error::Category::AUT, 3)),
-            AuthOutcome::Verified | AuthOutcome::NotSupported => {}
-            AuthOutcome::NeedsPassword => {
-                return Err(Event::new(core_common::error::Category::AUT, 3))
-            }
-        }
+        // OS の本人の確かめ（第2章 7.4）。OS の橋を通す（試験で差し替え、polkit の無い時はパスワードの道。決め35）
+        crate::osbridge::os_verify(app, "wipe")?;
         let mut report = WipeReport::default();
         // 1. リンクした端末へ「この端末を外した」
         if let Some(node) = app.sync_node() {

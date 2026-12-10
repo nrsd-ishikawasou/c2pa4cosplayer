@@ -25,9 +25,56 @@ pub trait OsBridge: Send + Sync {
     fn pick_folder(&self) -> Option<PathBuf>;
     fn restart(&self);
     fn exit(&self);
-    /// OS の本人の確かめ（第2章 7.4）。実体は core-identity の `OsAuth`（試験は決めた答え）。
-    fn user_verify(&self, enabled: bool, reason: &str) -> Result<AuthOutcome, Event> {
-        OsAuth::os_user_verify(enabled, reason)
+    /// OS の本人の確かめ（第2章 7.4）。`reason` は名（記録と試験）、`text` は窓に示す利用者の言語の文（段1設計 決め35）。
+    /// 実体は core-identity の `OsAuth`（試験は決めた答え）。
+    fn user_verify(&self, enabled: bool, reason: &str, text: &str) -> Result<AuthOutcome, Event> {
+        let _ = reason;
+        OsAuth::os_user_verify(enabled, text)
+    }
+    /// polkit の無い Linux の OS の利用者のパスワード（PAM のサービス `login`。第2章 7.4）。
+    fn verify_password(&self, password: &str) -> Result<AuthOutcome, Event> {
+        OsAuth::verify_with_password(password)
+    }
+}
+
+/// 本人の確かめの印の長さ（`verify_os_password` で通した後、次の1つの確かめを通す。段1設計 決め35）。
+const OS_PASSWORD_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// OS の本人の確かめ（第2章 7.4。G-20 の設定で切れる）：C2PA署名（一括の書き出しの開始）、書類の作成、控えの取り込み、
+/// 端末のリンク、相手を確認済みにする、この端末の記録を消す、確かめを切る設定の直前に呼ぶ。`reason` は名で、窓の文は
+/// 文言 `core.client.osauth.<名>`（第10章 5 の中心の文の鍵）。polkit の無い Linux（`NeedsPassword`）は、直前に `verify_os_password` で通した印（60秒、
+/// 1回）があれば通し、無ければ AUT-016（画面がパスワードを求めて同じ命令をやり直す。段1設計 決め35）。
+pub fn os_verify(app: &crate::App, reason: &str) -> Result<(), Event> {
+    let enabled = app
+        .settings
+        .get("device.identity.os_auth")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let text = core_common::text::text(
+        &format!("core.client.osauth.{reason}"),
+        &Default::default(),
+        app.lang(),
+    );
+    match app.os.user_verify(enabled, reason, &text)? {
+        AuthOutcome::Verified | AuthOutcome::NotSupported => Ok(()),
+        AuthOutcome::Denied => Err(Event::new(core_common::error::Category::AUT, 3)),
+        AuthOutcome::NeedsPassword => match app.os_verified_until.lock().unwrap().take() {
+            Some(until) if until > std::time::Instant::now() => Ok(()),
+            _ => Err(Event::new(core_common::error::Category::AUT, 16)),
+        },
+    }
+}
+
+/// OS の利用者のパスワードで本人を確かめ、通れば次の1つの確かめを60秒の間通す（`os_verify`。段1設計 決め35）。PAM が
+/// 動かない（対応しない）時も通す（core-identity の段1設計 決め29：仕組みの誤りで閉じ込めない）。
+pub fn verify_os_password(app: &crate::App, password: &str) -> Result<(), Event> {
+    match app.os.verify_password(password)? {
+        AuthOutcome::Verified | AuthOutcome::NotSupported => {
+            *app.os_verified_until.lock().unwrap() =
+                Some(std::time::Instant::now() + OS_PASSWORD_GRACE);
+            Ok(())
+        }
+        _ => Err(Event::new(core_common::error::Category::AUT, 3)),
     }
 }
 
@@ -76,7 +123,7 @@ impl OsBridge for RecordingBridge {
     fn exit(&self) {
         self.calls.lock().unwrap().push("exit".into());
     }
-    fn user_verify(&self, enabled: bool, reason: &str) -> Result<AuthOutcome, Event> {
+    fn user_verify(&self, enabled: bool, reason: &str, _text: &str) -> Result<AuthOutcome, Event> {
         if !enabled {
             return Ok(AuthOutcome::Verified);
         }
@@ -89,6 +136,15 @@ impl OsBridge for RecordingBridge {
             .lock()
             .unwrap()
             .unwrap_or(AuthOutcome::Verified))
+    }
+    /// 試験：パスワードが `correct` なら通る。
+    fn verify_password(&self, password: &str) -> Result<AuthOutcome, Event> {
+        self.calls.lock().unwrap().push("verify_password".into());
+        Ok(if password == "correct" {
+            AuthOutcome::Verified
+        } else {
+            AuthOutcome::Denied
+        })
     }
 }
 
@@ -117,8 +173,11 @@ impl OsBridge for QuietNotify {
     fn exit(&self) {
         self.0.exit()
     }
-    fn user_verify(&self, enabled: bool, reason: &str) -> Result<AuthOutcome, Event> {
-        self.0.user_verify(enabled, reason)
+    fn user_verify(&self, enabled: bool, reason: &str, text: &str) -> Result<AuthOutcome, Event> {
+        self.0.user_verify(enabled, reason, text)
+    }
+    fn verify_password(&self, password: &str) -> Result<AuthOutcome, Event> {
+        self.0.verify_password(password)
     }
 }
 

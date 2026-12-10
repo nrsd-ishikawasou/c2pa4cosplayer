@@ -18,10 +18,8 @@ use core_backup::scheduler::Scheduler;
 use core_backup::writer::{BackupOutcome, Writer};
 use core_common::error::{Category, Event};
 use core_common::url::AppUrl;
-use core_identity::osauth::AuthOutcome;
 use serde::{Deserialize, Serialize};
 
-use crate::events::Event as Ev;
 use crate::guard::Guard;
 use crate::{inp, App, AppState, Raised, APP_IDENTIFIER};
 
@@ -275,18 +273,7 @@ pub fn emergency_kit(app: &App) -> Result<PathBuf, Event> {
     Ok(p)
 }
 
-/// OS の本人の確かめ（第2章 7.4。設定 G-20 で切れる。wipe と同じ扱い）。
-fn os_verify(app: &App, reason: &str) -> Result<(), Event> {
-    let enabled = app
-        .settings
-        .get("device.identity.os_auth")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
-    match app.os.user_verify(enabled, reason)? {
-        AuthOutcome::Verified | AuthOutcome::NotSupported => Ok(()),
-        AuthOutcome::Denied | AuthOutcome::NeedsPassword => Err(Event::new(Category::AUT, 3)),
-    }
-}
+use crate::osbridge::os_verify;
 
 /// 控えから戻す（第8章 5.3。決め21〜23・28・41）。選んだファイルの時点まで、同じ連なりの全体と差分を順に当てる。
 /// `merge` が無ければ core-backup の分類に従い、違うルートなら BAK-007（呼ぶ側が選び直す）。`stop_at_gap` は
@@ -353,11 +340,11 @@ pub fn restore_backup(
         });
     }
     app.arc().start_sync();
-    app.events().emit(Ev::Notice {
-        key: "notice.restored".into(),
-        number: None,
-        args: vec![core_common::error::Arg::Number(r.rows_added as i64)],
-    });
+    app.events().notice(
+        "notice.restored",
+        None,
+        vec![("rows", core_common::error::Arg::Number(r.rows_added as i64))],
+    );
     Ok(r)
 }
 

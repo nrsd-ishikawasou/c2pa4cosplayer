@@ -215,7 +215,7 @@ classDiagram
 |B-026|`RunMarker`|app-client|第8章 2.1|
 |B-027|`SafeArchive`（流式的口`zip_entries`由backup用于读取age流中的ZIP）|work・backup・case・sync・ref・app-client|第1章 10.2|
 |B-028|`Retention::sweep`（启动时。残留的临时文件的清理也在其中）、`sweep_assets(unreferenced)`（备份归并时。候选由core-backup从core-work的`assets_gc_candidates`传入）|app-client・backup|第1章 8.4、第8章 6.1|
-|B-033|`Jcs`、`Jws`（记录电子签名的形式。授权书的`signatures`・WACZ的签名也是同一形式。证书的辅助`x5c_der`・`spki_der_of`・`cert_signed_by`）|identity・case・sign・rights・sync、app-client|第1章 8.3|
+|B-033|`Jcs`、`Jws`（记录电子签名的形式。授权书的`signatures`・WACZ的签名也是同一形式。证书的辅助`x5c_der`・`spki_der_of`・`cert_signed_by`。按密钥判断个人根证书的`root_fingerprint`・`same_root`。重新生成声明的核验与追溯`transition`（`open`・`follow`・`transition_path`，上限16）。2026-12-10）|identity・case・sign・rights・sync・backup、app-client|第1章 8.3、第2章 2.4・3.6|
 |B-034|`Minisign`（更新电子签名的形式。验证在app-client，签名在app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
 |B-035|`snapshot::take`、`Chain::snapshot_stream`（使备份对齐到一个时点的快照。快照的位置由调用方制作与删除）|backup|第8章 5.2|
 |B-029|`WorkIndex`（`open(chain)`。调用`flush`・`invalidate`的是app-client）|case・sign、app-client（`lookup_by_text_hash`在列举订正版时使用。现在没有调用方，在app-client・core-case的审计中确认）|第8章 2.1、第5章 2.4|

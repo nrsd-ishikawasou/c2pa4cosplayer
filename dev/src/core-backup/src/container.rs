@@ -4,7 +4,8 @@
 
 //! 容器（段1設計 決め1・20、段2設計 2）：外側の ZIP（圧縮なし）に `README.txt`、`recovery.age`（合言葉で包んだ
 //! 回復の鍵）、`payload.age`（回復の鍵への age。中は ZIP）。中の ZIP は age の流しに直に書き、読む時も外側の
-//! 項目の窓を復号しながら読む（平文の中間をディスクに置かない）。目録 `manifest.json` は中の ZIP の最後の項目。
+//! 項目の窓を復号しながら読む（平文の中間をディスクに置かない）。目録 `manifest.json` と、その記録の電子署名
+//! `manifest.jws`（端末の鍵。段1設計 決め44）が中の ZIP の最後の2つの項目（署名が最後）。読む側は名で引く。
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -23,6 +24,11 @@ pub const PAYLOAD: &str = "payload.age";
 pub const RECOVERY: &str = "recovery.age";
 pub const README: &str = "README.txt";
 pub const MANIFEST: &str = "manifest.json";
+/// 目録の記録の電子署名（`manifest.json` のバイト列への JWS。中の ZIP の最後の項目。段1設計 決め44）。
+pub const MANIFEST_SIG: &str = "manifest.jws";
+
+/// 目録を署名する口（`Writer::create` が記録の署名者で渡す）。
+pub type ManifestSigner<'a> = &'a dyn Fn(&[u8]) -> Result<core_store::jws::Jws, Event>;
 const README_TEXT: &str = "c2pa4cosplayer backup (.nrsdbak)\n\
 payload.age: the records, encrypted to the recovery key (age, X25519). Inside is a ZIP with keys/, data/ and manifest.json.\n\
 recovery.age: the recovery key's secret, wrapped with your passphrase (age, scrypt).\n\
@@ -207,6 +213,68 @@ pub fn read_manifest(outer: &Path, secret_key: &str) -> Result<Manifest, Event> 
     read_manifest_from(&mut open_inner(outer, secret_key)?)
 }
 
+/// 目録の署名（決め44）：目録のバイト列と `manifest.jws`。署名の無い前の控えは `None`。
+pub fn read_manifest_signature<R: Read + Seek>(
+    a: &mut zip::ZipArchive<R>,
+) -> Result<Option<(Vec<u8>, core_store::jws::Jws)>, Event> {
+    let read = |a: &mut zip::ZipArchive<R>, name: &str| -> Result<Option<Vec<u8>>, Event> {
+        let mut f = match a.by_name(name) {
+            Ok(f) => f,
+            Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+            Err(_) => return Err(bak(6)),
+        };
+        let mut bytes = Vec::new();
+        (&mut f)
+            .take(64 * 1024 * 1024)
+            .read_to_end(&mut bytes)
+            .map_err(|_| bak(6))?;
+        Ok(Some(bytes))
+    };
+    let Some(sig) = read(a, MANIFEST_SIG)? else {
+        return Ok(None);
+    };
+    let manifest = read(a, MANIFEST)?.ok_or_else(|| bak(6))?;
+    let jws = serde_json::from_slice(&sig).map_err(|_| bak(6))?;
+    Ok(Some((manifest, jws)))
+}
+
+/// 控えの中の変更の履歴（`data/identity/history/*.jsonl`）にある作り直しの宣言（決め44 の目録の署名の確かめ。
+/// 作り直した別の端末の控えのルートへ、自分のルートからたどるため）。宣言は自分で確かめられる JWS なので、行の
+/// 署名はここで見ない。
+pub fn read_transitions<R: Read + Seek>(a: &mut zip::ZipArchive<R>) -> Vec<serde_json::Value> {
+    let names: Vec<String> = a
+        .file_names()
+        .filter(|n| n.starts_with("data/identity/history/") && n.ends_with(".jsonl"))
+        .map(str::to_string)
+        .collect();
+    let mut out = Vec::new();
+    for n in names {
+        let Ok(mut f) = a.by_name(&n) else {
+            continue;
+        };
+        let mut text = String::new();
+        if (&mut f)
+            .take(16 * 1024 * 1024)
+            .read_to_string(&mut text)
+            .is_err()
+        {
+            continue;
+        }
+        for line in text.lines() {
+            let Ok(row) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let body = &row["body"];
+            if body["field"] == "root" {
+                if let Some(t) = body["after"].get("transition") {
+                    out.push(t.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// 中の ZIP を書く手（`write_container` の中だけ）。項目ごとに書きながら SHA-256 と大きさを数える。
 pub struct InnerWriter<'a> {
     zip: zip::ZipWriter<
@@ -267,12 +335,13 @@ pub fn write_container<F>(
     outer_tmp: &Path,
     public_key: &str,
     recovery_wrapped: &[u8],
+    sign: Option<ManifestSigner<'_>>,
     build: F,
 ) -> Result<Manifest, Event>
 where
     F: FnOnce(&mut InnerWriter<'_>) -> Result<Manifest, Event>,
 {
-    write_container_inner(outer_tmp, public_key, recovery_wrapped, build, None)
+    write_container_inner(outer_tmp, public_key, recovery_wrapped, sign, build, None)
 }
 
 /// 試験だけ：書く目録を書き換えた控え（中身と目録の食い違い。BAK-006 の試験）。
@@ -287,13 +356,21 @@ pub(crate) fn write_container_tampered<F>(
 where
     F: FnOnce(&mut InnerWriter<'_>) -> Result<Manifest, Event>,
 {
-    write_container_inner(outer_tmp, public_key, recovery_wrapped, build, Some(tamper))
+    write_container_inner(
+        outer_tmp,
+        public_key,
+        recovery_wrapped,
+        None,
+        build,
+        Some(tamper),
+    )
 }
 
 fn write_container_inner<F>(
     outer_tmp: &Path,
     public_key: &str,
     recovery_wrapped: &[u8],
+    sign: Option<ManifestSigner<'_>>,
     build: F,
     tamper: Option<&dyn Fn(&mut Manifest)>,
 ) -> Result<Manifest, Event>
@@ -334,6 +411,15 @@ where
             .start_file(MANIFEST, in_opts)
             .map_err(|_| sto(6))?;
         inner.zip.write_all(&json).map_err(|_| sto(6))?;
+        // 目録のバイト列への記録の電子署名（決め44。別の端末が追いつく時に自分の控えと確かめる）
+        if let Some(sign) = sign {
+            let jws = serde_json::to_vec(&sign(&json)?).map_err(|_| sto(6))?;
+            inner
+                .zip
+                .start_file(MANIFEST_SIG, in_opts)
+                .map_err(|_| sto(6))?;
+            inner.zip.write_all(&jws).map_err(|_| sto(6))?;
+        }
         let sw = inner.zip.finish().map_err(|_| sto(6))?;
         sw.into_inner().finish().map_err(|_| sto(6))?;
         m
@@ -375,7 +461,7 @@ pub fn check_inner<R: Read + Seek>(
     let mut seen = 0usize;
     let mut total: u64 = 0;
     zip_entries(a, limits, &mut |name, r| {
-        if name == MANIFEST {
+        if name == MANIFEST || name == MANIFEST_SIG {
             return Ok(());
         }
         let Some(entry) = by_name.get(name) else {

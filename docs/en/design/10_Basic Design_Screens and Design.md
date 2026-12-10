@@ -214,6 +214,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |G-01“Welcome”|G-02“Consent”|“Start”|
 |G-01“Welcome”|G-06“Restore from Backup”|“Restore from backup”|
 |G-01“Welcome”|G-13“Verify”|“Use only to verify”|
+|G-01“Welcome”|G-02“Consent”|When the identity is received through “Connect to another device”|
 |G-02“Consent”, then G-03“Signing Information”, then G-04“Posting the Notice”, then G-05“Create Backup”|G-07“Home”|“Back” is possible at each step. Even if stopped midway, input is saved and continues at the next start. G-05 can be skipped (if skipped there is no backup location, and a notice saying so appears on Home; Chapter 8, 5.5)|
 |G-13“Verify”|G-24“Compare Clues”|When there is someone else's C2PA signature and it relates to one's own watermark or work data|
 |G-24“Compare Clues”|G-17“Action Guide”|“See possible actions”|
@@ -346,7 +347,8 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 - Purpose: choose the language, and read what this app can and cannot do and that it is not involved in the rights of the original works.
 - Recommending device encryption: after the three key points, a line “Records are saved on this PC. Please enable PC encryption (Windows device encryption / BitLocker, macOS FileVault, Linux LUKS)” and guidance on how to open each OS's setting are placed (Chapter 8, DD-8-7“Encryption of records is left to full-disk encryption of the OS”).
 - Entrance: first start.
-- Elements: language selection (Japanese, Chinese, English), the three key points (does not collect, does not match on others' behalf, not involved in the rights of the original works), “Start”, “Use only to verify”, “Restore from backup”.
+- Elements: language selection (Japanese, Chinese, English), the three key points (does not collect, does not match on others' behalf, not involved in the rights of the original works), “Start”, “Use only to verify”, “Restore from backup”, “Connect to another device”.
+- Connect to another device (2026-12-10; Chapter 8, 5.4): when the keystore is a passphrase file, the passphrase is created or opened first (the same fields as G-03). Then the link QR code, the passphrase and a waiting message are shown; when an existing device reads them under “Link the device” in G-20 and the identity is received, it goes on to G-02 “Consent”.
 - Exits: G-02“Consent”, G-13“Verify”, G-06“Restore from Backup”.
 
 #### G-02 Consent
@@ -444,7 +446,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-13 Verify
 
 - Purpose: check any image or Enclosed Document (Chapter 3, 10.2 “Checking by the User”, Chapter 2, 4.1 “Matching with the Notice account”). This screen leaves no records (regardless of whether signing information exists; a stateless check, like Adobe Verify and c2patool). Records arise only from registration in G-14, which can proceed only after the signing information (3.2).
-- Elements: putting in images and Enclosed Documents (drag allowed), results (words for C2PA signature verification; the table of Chapter 3, 10.2 “Checking by the User”), signer (handle name, Notice accounts, expected notice code, a button to open the account), timestamp, matching of the watermark's identification number against one's own work data, match level of the matching hash, match of Enclosed Document hashes, a mark on outputs carrying the hash of a revoked authorization (Chapter 2, 5.1), and a caution when the signer's handle name is hard to distinguish from one's own name (the skeleton of UTS #39; Chapter 2, 4.1).
+- Elements: putting in images and Enclosed Documents (drag allowed), results (words for C2PA signature verification; the table of Chapter 3, 10.2 “Checking by the User”), signer (handle name, Notice accounts, expected notice code, a button to open the account), timestamp, matching of the watermark's identification number against one's own work data, match level of the matching hash, match of Enclosed Document hashes, a mark on outputs carrying the hash of a revoked authorization (Chapter 2, 5.1), and a caution when the signer's handle name is hard to distinguish from one's own name (the skeleton of UTS #39; Chapter 2, 4.1), and how it is shown when the signer is oneself (the table in Chapter 2, 3.6 and 4.1; 2026-12-10).
 - Exits: G-24“Compare Clues” (when there is someone else's C2PA signature related to one's own work), G-14“Register a Repost” (only if first-run input (G-03“Signing Information”) has been completed, because registration attaches a record signature with the User's key). Before first-run input, instead of G-14“Register a Repost”, “To register a repost, first enter your signing information” and an entrance to G-03“Signing Information” are shown.
 
 #### G-14 Register a Repost
@@ -482,12 +484,13 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-19 Keys and Notice Code
 
 - Purpose: see the notice code, certificate validity, remaking, and history of changes (Chapter 2, 3.4 “Expiry and input errors”, 6 “Rights Holder Information”, 7 “Signing Keys”).
-- Elements: notice code (copy), validity of the personal root and signing certificate, “Remake”, remaking keys and re-posting the notice code (loss, leak; confirmation dialog), history of changes.
+- Elements: notice code (copy), validity of the personal root and signing certificate, “Remake”, remaking keys and re-posting the notice code (loss, leak; confirmation dialog), history of changes (field names are shown in words; a remaking row shows the new notice code and the reason; certificate remaking and validity extension (`epoch` in Chapter 2, 6) show the first 12 characters of the serial numbers; the certificate itself is not shown; 2026-12-10).
 - Exit: G-20“Settings”.
 
 #### G-20 Settings
 
 - Purpose: change settings (10).
+- Devices: “Link the device” keeps only the side that reads a new device's QR code or passphrase (the QR code is shown by the new device's G-01; 2026-12-10). Turning the OS identity check off asks for the check (Chapter 2, 7.4).
 - Exits: G-05“Create Backup”, G-06“Restore from Backup”, G-18“Authorizations and Joint Rights”, G-19“Keys and Notice Code”, G-23“About This App”.
 
 #### G-21 Notifications
@@ -683,7 +686,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 ## 5. Languages
 
-- Texts are placed per language in ICU MessageFormat JSON (Chapter 11, DD-11-8“Internationalization uses message files”), and text is not hard-coded in screens. Keys are named `<screen>.<component>.<role>` (e.g., `g03.handle.label`, `g03.handle.help`, `common.button.cancel`, `err.STO-031.what`). Keys use only lowercase Latin letters and periods, and insertions within a sentence are ICU `{name}`. Plurals and gender are handled with MessageFormat. The keys of fixed texts composed by the core (the headings of `00_INDEX.txt`, the report and verification procedure documents, the emergency kit, and the headings of corrected-version Enclosed Documents; excluding `err.*` of Chapter 1, 10.3) are `core.<block name>.<name>` (e.g., `core.sign.index_heading`), placed in the same message files. Keys of texts the core chooses and returns to a screen (the words of a check result, the confirmation texts, warnings, attachments, and field headings of the guidance) take the same form (e.g., `core.guidance.confirm.subject`; 2026-12-10).
+- Texts are placed per language in ICU MessageFormat JSON (Chapter 11, DD-11-8“Internationalization uses message files”), and text is not hard-coded in screens. Keys are named `<screen>.<component>.<role>` (e.g., `g03.handle.label`, `g03.handle.help`, `common.button.cancel`, `err.STO-031.what`). Keys use only lowercase Latin letters and periods, and insertions within a sentence are ICU `{name}`. Plurals and gender are handled with MessageFormat. The keys of fixed texts composed by the core (the headings of `00_INDEX.txt`, the report and verification procedure documents, the emergency kit, and the headings of corrected-version Enclosed Documents; excluding `err.*` of Chapter 1, 10.3) are `core.<block name>.<name>` (e.g., `core.sign.index_heading`), placed in the same message files. Keys of texts the core chooses and returns to a screen (the words of a check result, the confirmation texts, warnings, attachments, and field headings of the guidance) take the same form (e.g., `core.guidance.confirm.subject`; 2026-12-10). Text that the core passes to an OS dialog (the reason for the identity check; Chapter 2, 7.4) uses the same form (`core.client.osauth.<name>`), and the message files are bundled in the distribution and read by the core at startup (2026-12-10).
 - Switching languages: chosen in G-01“Welcome” and G-20“Settings”. The default is the OS language (ja, those beginning with zh, otherwise en). Switching takes effect without restarting.
 - Glyph shapes: screen elements carry a `lang` attribute (BCP 47 (RFC 5646) language tags: ja, zh-Hans, en), and the per-language fonts (2.2) are applied. The notation of dates and numbers follows the regional data of Unicode CLDR (used by `Intl`). Strings entered by Users are displayed with the screen language's attribute.
 - Dates, times, numbers: displayed with `Intl.DateTimeFormat` and `Intl.NumberFormat` according to the screen language and region. Recorded in UTC ISO 8601 (Chapter 1, 10.7 “Time”). Times related to evidence always show the time offset (e.g., UTC+9) beside them.

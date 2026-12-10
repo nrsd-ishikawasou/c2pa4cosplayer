@@ -2388,7 +2388,7 @@
     {
       "name": "identity_history",
       "args": [],
-      "ret": "T.core_identity.identity.Change[]",
+      "ret": "T.app_client.commands.identity_status.HistoryEntry[]",
       "bridge": "B-289",
       "group": "B289IdentityStatus",
       "states": [
@@ -2864,9 +2864,11 @@
       "name": "device_link_qr",
       "args": [],
       "ret": "[T.app_client.commands.settings.QrView, string]",
-      "bridge": "B-290",
-      "group": "B290Settings",
+      "bridge": "B-280",
+      "group": "B280Startup",
       "states": [
+        "before_first_run",
+        "verify_only",
         "no_consent",
         "normal",
         "over20_years",
@@ -2875,7 +2877,8 @@
         "successor"
       ],
       "screens": [
-        "G-20"
+        "G-01",
+        "G-02"
       ]
     },
     {
@@ -3130,6 +3133,32 @@
       ],
       "screens": [
         "G-20"
+      ]
+    },
+    {
+      "name": "verify_os_password",
+      "args": [
+        {
+          "name": "password",
+          "key": "password",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-293",
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
       ]
     },
     {

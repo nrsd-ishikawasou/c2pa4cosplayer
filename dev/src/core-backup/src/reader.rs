@@ -82,6 +82,12 @@ pub struct RestoreReport {
     /// 当てた控えの `seq`（連なりの順）。
     #[serde(default)]
     pub applied_seqs: Vec<u32>,
+    /// 同じルートの当て方で、控えの身元を比べて入れた結果（決め44、core-identity の決め21）。
+    #[serde(default)]
+    pub identity: Option<core_identity::identity::AdoptOutcome>,
+    /// 控えの身元を入れなかった理由の番号（AUT-013・AUT-014 等）。
+    #[serde(default)]
+    pub identity_error: Option<String>,
 }
 
 /// 開いた控え（一時のファイルを持たない）。
@@ -209,7 +215,7 @@ impl<'a> Reader<'a> {
     }
 
     /// 形・記録の版・アプリの版が自分より新しければ BAK-005（第8章 5.3 の3）。
-    fn check_versions(&self, m: &Manifest) -> Result<(), Event> {
+    pub(crate) fn check_versions(&self, m: &Manifest) -> Result<(), Event> {
         if m.schema != SCHEMA_MANIFEST
             || newer_than_us(m)
             || semver_newer(&m.app_version, &self.env.app_version)
@@ -417,7 +423,11 @@ impl<'a> Reader<'a> {
                     &work,
                 ),
                 MergePolicy::SameRoot => {
-                    self.apply_same_root(&stage, with_keys, key, recovery_blob, rejected)
+                    let mut rep =
+                        self.apply_same_root(&stage, with_keys, key, recovery_blob, rejected)?;
+                    // 行を当てた後に控えの身元を比べて入れる（core-identity の段2設計の監査 DJ3、決め44）
+                    self.adopt_staged_identity(&stage, &keys, &mut rep);
+                    Ok(rep)
                 }
                 MergePolicy::Cancel => Err(bak(7)),
             }
@@ -488,7 +498,8 @@ impl<'a> Reader<'a> {
         Ok(keys)
     }
 
-    /// 一時の場所の連鎖を書き換えずに確かめ、通らない stream を除く（段1設計 決め24）。
+    /// 一時の場所の連鎖を書き換えずに確かめ、通らない stream を除く（段1設計 決め24）。行のルートは控えの身元
+    /// （一時の場所の `identity/`。鍵は読まない）で見る（決め45。無ければ今の端末の身元）。
     fn inspect_stage(&self, stage: &Path) -> Result<Vec<String>, Event> {
         let inspect_tmp = self
             .env
@@ -497,22 +508,34 @@ impl<'a> Reader<'a> {
             .join("restore-inspect")
             .join(uuid::Uuid::now_v7().to_string());
         let sp = Paths::new(stage, &inspect_tmp, &inspect_tmp);
-        let clock_dir = inspect_tmp.join("state");
-        std::fs::create_dir_all(&clock_dir).map_err(|_| sto(6))?;
-        let chain = Chain::with_clock(
-            sp,
-            self.env.identity.signer(),
-            self.env.schema.clone(),
-            ClockSource::Own(core_common::clock::Clock::open(
-                &clock_dir,
+        let clock = |dir: &Path| -> Result<core_common::clock::Clock, Event> {
+            std::fs::create_dir_all(dir).map_err(|_| sto(6))?;
+            Ok(core_common::clock::Clock::open(
+                dir,
                 self.env.schema.clone(),
                 Box::new(core_common::clock::OsMonotonic),
-            )),
+            ))
+        };
+        let signer: std::sync::Arc<dyn core_store::jws::RecordSigner> =
+            match self.staged_signer(stage, &inspect_tmp, clock(&inspect_tmp.join("state-id"))?) {
+                Some(s) => s,
+                None => self.env.identity.signer(),
+            };
+        let chain = Chain::with_clock(
+            sp,
+            signer,
+            self.env.schema.clone(),
+            ClockSource::Own(clock(&inspect_tmp.join("state"))?),
         );
         let mut rejected = Vec::new();
         for s in all_streams(stage) {
             let r = chain.inspect(&s)?;
-            if !r.quarantined.is_empty() || !r.head_mismatch.is_empty() || !r.broken.is_empty() {
+            // 控えの身元のルートで確かめられない行（他人の鍵の行）も、隔離・切れ・先端の不一致と同じく移さない
+            if !r.quarantined.is_empty()
+                || !r.head_mismatch.is_empty()
+                || !r.broken.is_empty()
+                || !r.untrusted.is_empty()
+            {
                 let _ = std::fs::remove_file(stage.join(format!("{s}.jsonl")));
                 let _ = std::fs::remove_file(stage.join(format!("{s}.sig")));
                 rejected.push(s);
@@ -520,6 +543,129 @@ impl<'a> Reader<'a> {
         }
         let _ = std::fs::remove_dir_all(&inspect_tmp);
         Ok(rejected)
+    }
+
+    /// 別の端末の控えを当てる（決め44 の追いつき）：同じルートの当て方で、鍵と回復の鍵は入れず、控えの身元が新しければ
+    /// 入れる。`files` は同じ連なりの当てる差分（新しい連なりは全体から）。
+    pub fn apply_other(
+        &self,
+        files: &[(PathBuf, Manifest)],
+        key: &str,
+        source: &Path,
+    ) -> Result<RestoreReport, Event> {
+        self.apply_chain(files, key, MergePolicy::SameRoot, false, None, source)
+    }
+
+    /// 控えの目録の署名（決め44）：目録と、`manifest.jws` が自分の今か過去のルート（鍵で）に連なるか、自分のルートから
+    /// 漏れの疑いでない作り直しの宣言（自分の履歴と控えの中の履歴の物）でたどれるルートに連なるか。署名の無い控えは偽。
+    pub fn signed_manifest(&self, path: &Path, key: &str) -> Result<(Manifest, bool), Event> {
+        let mut inner = container::open_inner(path, key)?;
+        let manifest = container::read_manifest_from(&mut inner)?;
+        let Some((bytes, jws)) = container::read_manifest_signature(&mut inner)? else {
+            return Ok((manifest, false));
+        };
+        let root = core_store::jws::verify(&jws, &bytes)
+            .ok()
+            .and_then(|h| core_store::jws::x5c_der(&h).ok())
+            .and_then(|c| c.get(1).cloned());
+        let Some(root) = root else {
+            return Ok((manifest, false));
+        };
+        if self.env.identity.is_own_root(&root).is_some() {
+            return Ok((manifest, true));
+        }
+        let Some(me) = self.env.identity.current() else {
+            return Ok((manifest, false));
+        };
+        let pool: Vec<core_store::transition::Transition> = self
+            .env
+            .identity
+            .root_transitions()
+            .into_iter()
+            .chain(container::read_transitions(&mut inner))
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect();
+        let Ok(from) = core_store::jws::root_fingerprint(&me.root_cert) else {
+            return Ok((manifest, false));
+        };
+        let ok = core_store::transition::transition_path(&from, &root, &pool).is_some_and(|p| {
+            p.iter().all(|t| {
+                core_store::transition::open(t).is_some_and(|(_, _, h)| {
+                    h.reason != core_store::transition::TransitionReason::SuspectedLeak
+                })
+            })
+        });
+        Ok((manifest, ok))
+    }
+
+    /// 控えの身元が新しければ入れる（決め44、core-identity の決め21）：一時の場所の `identity/` と記憶の鍵で使い捨ての
+    /// 身元を開き、`export_received` を今の身元の `adopt` に渡す。結果は報告に（入れない理由は番号）。
+    fn adopt_staged_identity(
+        &self,
+        stage: &Path,
+        keys: &BTreeMap<String, Zeroizing<Vec<u8>>>,
+        rep: &mut RestoreReport,
+    ) {
+        let (Some(root), Some(signing)) =
+            (keys.get("keys/root.pkcs8"), keys.get("keys/signing.pkcs8"))
+        else {
+            return;
+        };
+        if !stage.join("identity").join("root.der").is_file() {
+            return;
+        }
+        let tmp = self
+            .env
+            .paths
+            .cache_dir()
+            .join("restore-identity")
+            .join(uuid::Uuid::now_v7().to_string());
+        let r = (|| -> Result<core_identity::identity::ReceivedIdentity, Event> {
+            std::fs::create_dir_all(tmp.join("state")).map_err(|_| sto(6))?;
+            let ks = std::sync::Arc::new(core_identity::keystore::Keystore::memory());
+            ks.import_keys(&Pkcs8Pair {
+                root: root.clone(),
+                signing: signing.clone(),
+            })?;
+            let staged = core_identity::identity::IdentityStore::open(
+                Paths::new(stage, &tmp, &tmp),
+                ks,
+                self.env.schema.clone(),
+                ClockSource::Own(core_common::clock::Clock::open(
+                    &tmp.join("state"),
+                    self.env.schema.clone(),
+                    Box::new(core_common::clock::OsMonotonic),
+                )),
+            )?;
+            staged.export_received()
+        })();
+        let _ = std::fs::remove_dir_all(&tmp);
+        match r.and_then(|r| self.env.identity.adopt(&r)) {
+            Ok(o) => rep.identity = Some(o),
+            Err(e) => rep.identity_error = Some(e.number_text()),
+        }
+    }
+
+    /// 控えの身元の署名者（決め45）：一時の場所の `identity/root.der` と過去のルートを、使い捨ての鍵保管で開く（鍵は
+    /// 読まず、今と過去のルートだけを使う）。`identity/` が無い・開けない時は `None`。
+    fn staged_signer(
+        &self,
+        stage: &Path,
+        tmp: &Path,
+        clock: core_common::clock::Clock,
+    ) -> Option<std::sync::Arc<dyn core_store::jws::RecordSigner>> {
+        if !stage.join("identity").join("root.der").is_file() {
+            return None;
+        }
+        let store = core_identity::identity::IdentityStore::open(
+            Paths::new(stage, tmp, tmp),
+            std::sync::Arc::new(core_identity::keystore::Keystore::memory()),
+            self.env.schema.clone(),
+            ClockSource::Own(clock),
+        )
+        .ok()?;
+        store.current()?;
+        Some(store.signer())
     }
 
     /// 形の名を持つ記録を読み口で上げて書き口で書く。読めなければ偽。

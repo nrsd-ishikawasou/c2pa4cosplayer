@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use crate::scope::PermittedScope;
 use crate::texts::{self, crlf, TextFile};
-use crate::transition::Transition;
 use crate::{inp, odrl, BASE_URL, LANGS};
+use core_store::transition::Transition;
 
 pub const README: &str = "00_RIGHTS_README.txt";
 pub const ODRL_FILE: &str = "00_RIGHTS.json";

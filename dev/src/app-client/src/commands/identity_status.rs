@@ -89,8 +89,36 @@ pub fn rotate_root(app: &App, reason: RotateReason) -> Result<IdentityStatus, Ev
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn identity_history(app: &App) -> Result<Vec<Change>, Event> {
-    app.identity.history()
+pub fn identity_history(app: &App) -> Result<Vec<HistoryEntry>, Event> {
+    Ok(app
+        .identity
+        .history()?
+        .into_iter()
+        .map(|change| {
+            // 作り直しの行は新しいルートの告知コード（証明書の base64 を画面に出さない。段2設計 3b、ui の決め27）
+            let new_notice_code = (change.field == "root")
+                .then(|| change.after.get("cert").and_then(|c| c.as_str()))
+                .flatten()
+                .and_then(|b| {
+                    use base64::Engine as _;
+                    base64::engine::general_purpose::STANDARD.decode(b).ok()
+                })
+                .and_then(|der| core_store::jws::spki_der_of(&der).ok())
+                .map(|spki| core_common::ids::NoticeCode::from_spki_der(&spki).display());
+            HistoryEntry {
+                change,
+                new_notice_code,
+            }
+        })
+        .collect())
+}
+
+/// 変更の履歴の1行と、作り直しの行の新しい告知コード（画面の示し方。段2設計 3b）。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct HistoryEntry {
+    pub change: Change,
+    pub new_notice_code: Option<String>,
 }
 
 /// 控えにも作品データにも無い過去のルートを、自分の出力の画像から取り出す（第2章 3.6）。

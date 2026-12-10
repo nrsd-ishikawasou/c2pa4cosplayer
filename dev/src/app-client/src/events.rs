@@ -26,7 +26,8 @@ pub enum AppEvent {
     Notice {
         key: String,
         number: Option<String>,
-        args: Vec<Arg>,
+        /// 文言の名の差し込み（`{n}`・`{version}` 等）→ 値（段1設計 決め33。知らせの一覧の `detail` と同じく名で渡す）。
+        args: std::collections::BTreeMap<String, Arg>,
     },
     SaveState {
         session: String,
@@ -67,6 +68,8 @@ pub enum PeerEventKind {
     InboundDocument,
     InboundTemplate,
     ContactPending,
+    /// 確認済みの相手が鍵を作り直し、記録のルートを替えた（core-sync の `Inbound::ContactRotated`）。
+    ContactRotated,
     Linked,
     Removed,
     BundleOffered,
@@ -137,11 +140,12 @@ impl Events<'_> {
             eta_secs,
         });
     }
-    pub fn notice(&self, key: &str, number: Option<&str>, args: Vec<Arg>) {
+    /// 帯の知らせ。`args` は（文言の差し込みの名, 値）。
+    pub fn notice(&self, key: &str, number: Option<&str>, args: Vec<(&str, Arg)>) {
         self.emit(Event::Notice {
             key: key.into(),
             number: number.map(|s| s.to_string()),
-            args,
+            args: args.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
         });
     }
 }

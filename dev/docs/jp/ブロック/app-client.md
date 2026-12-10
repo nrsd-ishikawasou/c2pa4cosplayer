@@ -184,7 +184,7 @@ classDiagram
 ## 橋（このブロックが所有する命令と知らせ。ui が呼ぶ）
 |番号|命令|画面|由来|
 |---|---|---|---|
-|B-280|`get_startup_state`、`verify_only`、`set_language`、`get_terms`、`record_consent`|G-01、G-02|第1章 7.1|
+|B-280|`get_startup_state`、`verify_only`、`set_language`、`get_terms`、`record_consent`、`device_link_qr`（新しい端末のリンク。身元のある端末は SYN-008）|G-01、G-02|第1章 7.1、第8章 5.4|
 |B-281|`validate_identity_input`、`identity_draft_save`／`load`、`create_identity`、`keystore_status`、`set_keystore_passphrase`、`unlock_keystore`、`notice_code`、`notice_texts(level, lang, platform)`|G-03、G-04|第2章 2.1|
 |B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge, stop_at_gap)`、`decode_recovery_qr(image)`、`open_as_successor`（引き継ぎの窓の中だけ）、`open_successor_window(name)`、`list_successors`、`remove_successor(name)`、`unlock_backup_key(passphrase)`、`recreate_recovery_key(passphrase)`、`cancel_backup`|G-05、G-06、G-20|第1章 7.7・13|
 |B-283|`home_summary`、`recover_after_crash`、`pending_timestamps`、`session_rename`、`session_delete`|G-07|第1章 7.8、7.9|
@@ -194,10 +194,10 @@ classDiagram
 |B-287|`guidance_options`、`guidance_draft`、`record_filing`、`references`、`operator_steps`|G-17|第7章|
 |B-288|`list_grants`、`create_grant`、`create_revoke`、`co_rights_draft`、`co_rights_countersign`、`import_grant`、`renewals_due`、`send_document`、`contact_qr`、`contact_passphrase`、`add_contact`、`safety_number`、`confirm_contact`、`remove_contact`、`send_template`、`peers`|G-18|第2章 5|
 |B-289|`identity_status`、`update_identity`、`rotate_root`（作り直しの行は端末の同期で他の端末へ）、`identity_history`、`add_past_root_from_image`|G-19|第2章 3.4、3.6|
-|B-290|`get_settings`、`set_setting`、`open_log_dir`、`device_link_qr`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（鍵保管へ。`settings.json` には番号と名前だけ）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
+|B-290|`get_settings`、`set_setting`、`open_log_dir`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（鍵保管へ。`settings.json` には番号と名前だけ）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
 |B-291|`notices`（参照情報・訂正・更新・控え・期限・空き・VEX・鍵の期限をまとめる）、`mark_read`、`help(screen)`、`compose_feedback`、`open_mailto`、`crash_reports`、`send_crash_report`、`about`（自身のコード署名の発行元を含む）、`licenses`、`terms_full`|G-21〜G-23|第10章 6.3、9|
 |B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`|G-25|第4章 9、13|
-|B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（落とされたファイルの経路）|全画面|第1章 6.2、第10章 8|
+|B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（落とされたファイルの経路）、`verify_os_password`（第2章 7.4 の PAM）|全画面|第1章 6.2、第10章 8、第2章 7.4|
 |B-294|知らせ：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。core-sync の `Endpoint::accept` から）（CPU の窓だけは画面の前に OS の dialog）|全画面|第1章 6.2|
 |B-295|起動時の値 `webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
 - 命令と型の生成（第1章 6.2、第17稿 5.1）：本ブロックの命令の署名と境界の型（Rust）が正。binary `gen-bindings`（feature `bindings`）が `ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名前・引数・戻り・群・許す状態・画面）・`dev/generated/screens.json`（`guard.rs` の `SCREEN_STATES`。ui.md の表と1対1）を書く。鮮度は試験 `bindings_up_to_date`、表との一致は P-13 の `tools/bridges.py --check`。L1 の試験（`tests/seq_01〜12.rs`）が全命令の戻りを `dev/generated/fixtures/<命令>.json` に書く（第17稿 5.7。設計上失敗する命令は `{"error": {number, args}}` の形）。

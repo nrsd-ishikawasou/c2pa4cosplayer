@@ -49,7 +49,13 @@ classDiagram
     +history() [Change]
     +root_transitions() [Json]  %% 从所有终端的history的root行收集重新生成宣告（订正版。第5章 2.4）
     +expiry_status() ExpiryStatus  %% 从epoch.json（首次获得可信时间戳之日，没有则为创建日）起19年・20年
-    +set_epoch(first_timestamp: Date)  %% 仅首次。extend_root（notAfter延至40年后）→ 签名用证书也以同一密钥重新制作 → 履历中记cert行（第2章 3.1）
+    +set_epoch(first_timestamp: Date)  %% 仅首次。extend_root（notAfter延至40年后）→ 签名用证书也以同一密钥重新制作 → 履历中记epoch行（第2章 3.1。写身份的方法在同一把锁下依次执行）
+    +is_own_root(cert) Option~(String, String)~  %% 是否为自己当前或过去的根证书（按公钥判断）及期间
+    +serial_period(serial, root_cert) Option~SerialPeriod~  %% 签名用证书序列号的期间（G-13）
+    +export_received() ReceivedIdentity  %% 交给自己其他终端的身份（密钥、证书、记录、声明）
+    +compare(root_cert, signing_serial, transitions) AdoptOutcome  %% Newer・Same・MineNewer・Diverged
+    +adopt(r: ReceivedIdentity) AdoptOutcome  %% 核验后导入（途经泄露嫌疑时为AUT-014）
+    +adopt_initial(r: ReceivedIdentity)  %% 没有身份的终端的链接（AUT-015）
   }
   class RotateReason {
     <<enumeration>>
@@ -163,6 +169,8 @@ classDiagram
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（终端链接时经线路交付）|第2章 7.1、第8章 5.4|
 |B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
 |B-093|`Validator::skeleton`|sign|第2章 4.1|
+|B-094|`IdentityStore::export_received`・`compare`・`adopt`・`adopt_initial`、`ReceivedIdentity`、`AdoptOutcome`（2026-12-10）|sync・backup|第2章 3.6、第8章 5.3・5.4|
+|B-095|`IdentityStore::is_own_root`・`serial_period`（2026-12-10）|sign|第2章 3.6、4.1|
 
 ## 算法
 - 没有可切换的算法。证书的各项目（3.5）、声明码的计算（core-common）、UTS #39（unicode-security）为固定。

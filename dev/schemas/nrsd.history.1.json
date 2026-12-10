@@ -8,7 +8,7 @@
   "properties": {
     "schema": { "const": "nrsd.history/1" },
     "at": { "type": "string", "format": "date-time" },
-    "field": { "enum": ["handle", "role", "accounts", "cert", "root"] },
+    "field": { "enum": ["handle", "role", "accounts", "cert", "root", "epoch"] },
     "before": {},
     "after": {},
     "cert_serial": { "type": "string" }

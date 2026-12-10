@@ -311,13 +311,18 @@ pub mod certs_tests {
         );
         assert!(core_store::jws::cert_signed_by(&signing, &root).is_ok());
         assert!(!certs::is_self_signed_ca(&signing));
-        // 同じ鍵で延ばす：SKI（告知コード）は変わらない
+        // 同じ鍵で延ばす：SKI（告知コード）と主体は変わらない（段1設計 決め28）
         let ext_root =
-            CertBuilder::extend_root(&rk, "花子", datetime!(2070-01-01 00:00 UTC)).unwrap();
+            CertBuilder::extend_root(&rk, &root, datetime!(2070-01-01 00:00 UTC)).unwrap();
         assert_eq!(
             certs::inspect(&ext_root).unwrap().ski,
             certs::inspect(&root).unwrap().ski
         );
+        assert_eq!(
+            certs::subject_cn_of(&ext_root).unwrap(),
+            certs::subject_cn_of(&root).unwrap()
+        );
+        assert!(core_store::jws::same_root(&ext_root, &root));
         assert_ne!(
             certs::inspect(&ext_root).unwrap().serial,
             certs::inspect(&root).unwrap().serial
@@ -687,7 +692,8 @@ pub mod identity_tests {
             st.epoch_info().unwrap().first_timestamp_date.as_deref(),
             Some("2026-12-01")
         );
-        assert_eq!(st.history().unwrap().last().unwrap().field, "cert");
+        // 延ばしは `epoch` の行（利用者の変更の `cert` と分ける。段1設計 決め25）
+        assert_eq!(st.history().unwrap().last().unwrap().field, "epoch");
         st.set_epoch(date!(2027 - 01 - 01)).unwrap();
         assert_eq!(
             st.epoch_info().unwrap().first_timestamp_date.as_deref(),
@@ -1047,8 +1053,11 @@ pub mod grants_tests {
             notice_code: id.notice_code.display(),
         }
     }
-    fn root_sha(st: &IdentityStore) -> String {
-        core_common::hash::hex(&core_common::hash::sha256(&st.current().unwrap().root_cert))
+    /// 個人のルートの指紋の16進（`active_for` の発行者。段1設計 決め23）。
+    fn root_fp(st: &IdentityStore) -> String {
+        core_common::hash::hex(
+            &core_store::jws::root_fingerprint(&st.current().unwrap().root_cert).unwrap(),
+        )
     }
 
     #[test]
@@ -1130,13 +1139,22 @@ pub mod grants_tests {
         // 範囲：撮影の名前は NFC・空白・大文字小文字を区別しない
         let today = OffsetDateTime::now_utc().date();
         assert_eq!(
-            gb.active_for(&root_sha(&a), "  summer shoot ", today).len(),
+            gb.active_for(&root_fp(&a), "  summer shoot ", today).len(),
             1
         );
-        assert!(gb.active_for(&root_sha(&a), "Winter", today).is_empty());
+        assert!(gb.active_for(&root_fp(&a), "Winter", today).is_empty());
         assert!(gb
-            .active_for(&root_sha(&b), "Summer Shoot", today)
+            .active_for(&root_fp(&b), "Summer Shoot", today)
             .is_empty());
+        // 発行者が後で延ばしても（同じ鍵、別の証明書）同じ発行者として合う（段1設計 決め23）
+        let before_ext = a.current().unwrap().root_cert;
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        assert_ne!(a.current().unwrap().root_cert, before_ext);
+        assert_eq!(
+            gb.active_for(&root_fp(&a), "Summer Shoot", today).len(),
+            1,
+            "active_for_matches_extended_issuer_roots"
+        );
         // 取り消し：取り込むと以後は使えない
         let rev = ga.create_revoke(&doc.id, "終わり").unwrap();
         assert!(matches!(
@@ -1145,7 +1163,7 @@ pub mod grants_tests {
         ));
         assert!(gb.is_revoked(&doc.id));
         assert!(gb
-            .active_for(&root_sha(&a), "Summer Shoot", today)
+            .active_for(&root_fp(&a), "Summer Shoot", today)
             .is_empty());
         // 文の長さ（AUT-005）
         assert!(is(
@@ -1316,10 +1334,501 @@ pub mod osauth_tests {
         assert_ne!(r, AuthOutcome::Verified);
     }
 
-    /// 段1設計 6 の穴：Windows・macOS の確かめは未実装。
-    #[cfg(not(target_os = "linux"))]
+    /// 空の理由は OS を呼ばずに断られた（macOS は空の理由で例外。段1設計 決め29 の IA1）。
     #[test]
-    fn platform_verify_is_implemented() {
-        OsAuth::os_user_verify(true, "test").unwrap();
+    fn blank_reason_is_denied() {
+        assert_eq!(
+            OsAuth::os_user_verify(true, " \n").unwrap(),
+            AuthOutcome::Denied
+        );
+    }
+
+    /// polkit の答え（段1設計 決め29）：閉じた → 断られた、agent が居ない → PAM の道。
+    #[test]
+    fn judge_polkit_answers() {
+        use crate::osauth::judge::polkit;
+        assert_eq!(polkit(true, false, false), AuthOutcome::Verified);
+        assert_eq!(polkit(false, false, true), AuthOutcome::Denied);
+        assert_eq!(polkit(false, true, false), AuthOutcome::NeedsPassword);
+        assert_eq!(polkit(false, false, false), AuthOutcome::Denied);
+    }
+
+    /// PAM の戻り：合言葉の誤りは断られた、仕組みの誤りは対応しない（閉じ込めない）。
+    #[test]
+    fn judge_pam_codes() {
+        use crate::osauth::judge::pam;
+        assert_eq!(pam(0), AuthOutcome::Verified);
+        for rc in [6, 7, 11] {
+            assert_eq!(pam(rc), AuthOutcome::Denied, "{rc}");
+        }
+        for rc in [1, 2, 3, 4, 5, 8, 9, 10, 19, 26] {
+            assert_eq!(pam(rc), AuthOutcome::NotSupported, "{rc}");
+        }
+    }
+
+    /// macOS の LAError：パスワードが無い・対話できない時は対応しない。取り消しと失敗は断られた。
+    #[test]
+    fn judge_macos_codes() {
+        use crate::osauth::judge::macos;
+        assert_eq!(macos(None), AuthOutcome::Verified);
+        for c in [-5, -1004] {
+            assert_eq!(macos(Some(c)), AuthOutcome::NotSupported, "{c}");
+        }
+        for c in [-1, -2, -4, -9, 0] {
+            assert_eq!(macos(Some(c)), AuthOutcome::Denied, "{c}");
+        }
+    }
+
+    /// Windows Hello の可否と結果。
+    #[test]
+    fn judge_windows_codes() {
+        use crate::osauth::judge::{windows_availability, windows_result};
+        assert_eq!(windows_availability(0), None);
+        assert_eq!(windows_availability(4), None);
+        for v in [1, 2, 3, 9] {
+            assert_eq!(
+                windows_availability(v),
+                Some(AuthOutcome::NotSupported),
+                "{v}"
+            );
+        }
+        assert_eq!(windows_result(0), AuthOutcome::Verified);
+        for v in [4, 5, 6] {
+            assert_eq!(windows_result(v), AuthOutcome::Denied, "{v}");
+        }
+        for v in [1, 2, 3, 9] {
+            assert_eq!(windows_result(v), AuthOutcome::NotSupported, "{v}");
+        }
+    }
+
+    /// Flatpak の砂箱の印（`/.flatpak-info`）。
+    #[test]
+    fn flatpak_marker() {
+        let root = std::env::temp_dir().join(format!("osauth-flatpak-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(!crate::osauth::judge::in_flatpak(&root));
+        std::fs::write(root.join(".flatpak-info"), "[Application]\n").unwrap();
+        assert!(crate::osauth::judge::in_flatpak(&root));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// 可否の問い（窓を出さない。Windows・macOS は OS の API、Linux は砂箱の印）が戻る。確かめそのものは窓を出すので
+    /// 試験で呼ばない（段2設計の決め29 の 7）。
+    #[test]
+    fn probe_answers_without_a_dialog() {
+        let _ = OsAuth::probe();
+    }
+}
+
+/// 自分の別の端末・控えから受けた身元（段1設計 決め21〜28）。
+pub mod adopt_tests {
+    use super::*;
+    use crate::identity::AdoptOutcome;
+    use der::Encode;
+
+    /// A の身元を新しい端末 B に入れる（リンク。`adopt_initial`）。
+    fn linked(a: &IdentityStore) -> IdentityStore {
+        let b = store_in(&tempdir());
+        b.adopt_initial(
+            &a.export_received().unwrap(),
+            &a.current().unwrap().root_cert,
+        )
+        .unwrap();
+        b
+    }
+
+    /// 変更の履歴の行を `from` から `to` へ揃える（core-sync が身元の名乗り合いの前に行う。監査 DJ3）。
+    fn sync_rows(from: &IdentityStore, to: &IdentityStore) {
+        for s in core_store::chain::all_streams(from.chain().paths().data_dir()) {
+            if s.starts_with("identity/history/") {
+                let rows = from.chain().read(&s).unwrap().rows;
+                to.chain().merge_rows(&s, rows).unwrap();
+            }
+        }
+    }
+
+    fn serial(st: &IdentityStore) -> String {
+        st.current().unwrap().signing_serial
+    }
+
+    fn compare_with(me: &IdentityStore, other: &IdentityStore) -> AdoptOutcome {
+        let o = other.current().unwrap();
+        me.compare(&o.root_cert, &o.signing_serial, &other.root_transitions())
+            .unwrap()
+    }
+
+    fn history_fields(st: &IdentityStore) -> Vec<String> {
+        st.history().unwrap().into_iter().map(|c| c.field).collect()
+    }
+
+    #[test]
+    fn adopt_newer_cert_from_other_device() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        assert_eq!(compare_with(&b, &a), AdoptOutcome::Same);
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        sync_rows(&a, &b);
+        assert_eq!(
+            compare_with(&b, &a),
+            AdoptOutcome::Newer {
+                root_changed: false
+            }
+        );
+        assert_eq!(
+            b.adopt(&a.export_received().unwrap()).unwrap(),
+            AdoptOutcome::Adopted {
+                root_changed: false
+            }
+        );
+        assert_eq!(serial(&b), serial(&a));
+        assert_eq!(b.current().unwrap().handle, "太郎");
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::Same);
+    }
+
+    #[test]
+    fn adopt_rotation_follows_transitions() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        let old_root = a.current().unwrap().root_cert;
+        a.rotate_root(RotateReason::TwentyYears).unwrap();
+        sync_rows(&a, &b);
+        assert_eq!(
+            compare_with(&b, &a),
+            AdoptOutcome::Newer { root_changed: true }
+        );
+        assert_eq!(
+            b.adopt(&a.export_received().unwrap()).unwrap(),
+            AdoptOutcome::Adopted { root_changed: true }
+        );
+        assert_eq!(
+            b.current().unwrap().root_cert,
+            a.current().unwrap().root_cert
+        );
+        let (start, end) = b.is_own_root(&old_root).unwrap();
+        assert!(!start.is_empty() && !end.is_empty());
+        // 前の期間の終わりは宣言の日時（作り直した端末の過去のルートと同じ）
+        assert_eq!(a.is_own_root(&old_root).unwrap().1, end);
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::Same);
+    }
+
+    /// AUT-013：受けた鍵が証明書に合わない、署名用の証明書が別のルートから出ている。
+    #[test]
+    fn adopt_refuses_mismatched_keys() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        let before = b.current().unwrap();
+        let mut r = a.export_received().unwrap();
+        r.signing_pkcs8 = Keys::generate().pkcs8.clone();
+        assert!(is(&b.adopt(&r).unwrap_err(), Category::AUT, 13));
+        let other = store_in(&tempdir());
+        other.create(&normalized("次郎", &[])).unwrap();
+        let mut r = a.export_received().unwrap();
+        r.root_cert = other.current().unwrap().root_cert;
+        assert!(is(&b.adopt(&r).unwrap_err(), Category::AUT, 13));
+        assert_eq!(b.current().unwrap(), before);
+    }
+
+    /// AUT-014：漏れの疑いの作り直しは自動で入れない（第2章 3.6）。
+    #[test]
+    fn adopt_refuses_suspected_leak() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        let before = b.current().unwrap();
+        a.rotate_root(RotateReason::SuspectedLeak).unwrap();
+        sync_rows(&a, &b);
+        assert!(is(
+            &b.adopt(&a.export_received().unwrap()).unwrap_err(),
+            Category::AUT,
+            14
+        ));
+        assert_eq!(b.current().unwrap(), before);
+    }
+
+    #[test]
+    fn adopt_reports_mine_newer_and_diverged() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        sync_rows(&a, &b);
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::MineNewer);
+        assert_eq!(
+            a.adopt(&b.export_received().unwrap()).unwrap(),
+            AdoptOutcome::MineNewer
+        );
+        // B が A の変更を入れずに別に直す
+        b.update_profile(&normalized("次郎", &[])).unwrap();
+        sync_rows(&b, &a);
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::Diverged);
+        assert_eq!(compare_with(&b, &a), AdoptOutcome::Diverged);
+    }
+
+    /// AUT-015 と、リンクの時のルートの照らし（AUT-013）。
+    #[test]
+    fn adopt_initial_requires_no_identity_and_matching_root() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let root = a.current().unwrap().root_cert;
+        let r = a.export_received().unwrap();
+        assert!(is(
+            &a.adopt_initial(&r, &root).unwrap_err(),
+            Category::AUT,
+            15
+        ));
+        let other = store_in(&tempdir());
+        other.create(&normalized("次郎", &[])).unwrap();
+        let c = store_in(&tempdir());
+        assert!(is(
+            &c.adopt_initial(&r, &other.current().unwrap().root_cert)
+                .unwrap_err(),
+            Category::AUT,
+            13
+        ));
+        assert!(c.current().is_none());
+        c.adopt_initial(&r, &root).unwrap();
+        assert_eq!(
+            c.current().unwrap().notice_code,
+            a.current().unwrap().notice_code
+        );
+    }
+
+    /// RK2 の再現：延ばす前のルート（その時に署名した画像・行）を、延ばした後も自分の今のルートと判る。
+    #[test]
+    fn is_own_root_matches_the_extended_root() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let provisional = a.current().unwrap().root_cert;
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        assert_ne!(a.current().unwrap().root_cert, provisional);
+        assert_eq!(
+            a.is_own_root(&provisional),
+            Some((String::new(), String::new()))
+        );
+    }
+
+    fn issuer_der(cert: &[u8]) -> Vec<u8> {
+        Certificate::from_der(cert)
+            .unwrap()
+            .tbs_certificate()
+            .issuer()
+            .to_der()
+            .unwrap()
+    }
+    fn subject_der(cert: &[u8]) -> Vec<u8> {
+        Certificate::from_der(cert)
+            .unwrap()
+            .tbs_certificate()
+            .subject()
+            .to_der()
+            .unwrap()
+    }
+
+    /// RK7 の再現（第2章 3.5 の表の「発行者：個人のルートの主体」）。
+    #[test]
+    fn signing_issuer_is_the_root_subject_after_a_handle_change() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        let id = a.current().unwrap();
+        assert_eq!(certs::subject_cn_of(&id.signing_cert).unwrap(), "太郎");
+        assert_eq!(issuer_der(&id.signing_cert), subject_der(&id.root_cert));
+        assert!(core_store::jws::cert_signed_by(&id.signing_cert, &id.root_cert).is_ok());
+    }
+
+    /// 第2章 3.1 の「notAfter だけを延ばして」：主体は前のルートのまま（ハンドルネームを直した後でも）。
+    #[test]
+    fn extension_keeps_the_root_subject() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        let before = a.current().unwrap().root_cert;
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        let id = a.current().unwrap();
+        assert_ne!(id.root_cert, before);
+        assert_eq!(subject_der(&id.root_cert), subject_der(&before));
+        assert_eq!(issuer_der(&id.signing_cert), subject_der(&id.root_cert));
+        assert_eq!(certs::subject_cn_of(&id.signing_cert).unwrap(), "太郎");
+    }
+
+    #[test]
+    fn set_epoch_writes_an_epoch_row() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let s1 = serial(&a);
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        let last = a.history().unwrap().pop().unwrap();
+        assert_eq!(last.field, "epoch");
+        assert_eq!(last.before, serde_json::json!(s1));
+        assert_eq!(last.after, serde_json::json!(serial(&a)));
+    }
+
+    /// 決め24 の錠：並んだ2つの延ばしは1度だけ延ばす（1台の中で通し番号の木が分かれない）。
+    #[test]
+    fn concurrent_set_epoch_extends_once() {
+        let a = Arc::new(store_in(&tempdir()));
+        a.create(&normalized("花子", &[])).unwrap();
+        let hs: Vec<_> = (0..4)
+            .map(|_| {
+                let a = a.clone();
+                std::thread::spawn(move || a.set_epoch(date!(2026 - 12 - 01)).unwrap())
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(
+            history_fields(&a)
+                .iter()
+                .filter(|f| f.as_str() == "epoch")
+                .count(),
+            1
+        );
+    }
+
+    /// 両方が延ばしただけ（決め25）：番号の小さい方に揃い、日は早い方。
+    #[test]
+    fn extension_race_converges() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        b.set_epoch(date!(2026 - 11 - 20)).unwrap();
+        sync_rows(&a, &b);
+        sync_rows(&b, &a);
+        let (oa, ob) = (compare_with(&a, &b), compare_with(&b, &a));
+        let newer = AdoptOutcome::Newer {
+            root_changed: false,
+        };
+        let (adopter, source) = if serial(&b) < serial(&a) {
+            assert_eq!((oa, ob), (newer, AdoptOutcome::MineNewer));
+            (&a, &b)
+        } else {
+            assert_eq!((oa, ob), (AdoptOutcome::MineNewer, newer));
+            (&b, &a)
+        };
+        assert_eq!(
+            adopter.adopt(&source.export_received().unwrap()).unwrap(),
+            AdoptOutcome::Adopted {
+                root_changed: false
+            }
+        );
+        assert_eq!(serial(&a), serial(&b));
+        assert_eq!(
+            adopter
+                .epoch_info()
+                .unwrap()
+                .first_timestamp_date
+                .as_deref(),
+            Some("2026-11-20")
+        );
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::Same);
+    }
+
+    /// 片方が延ばし、片方が直す（決め25）：延ばした側が直しを入れて延ばし直し、直した側がそれを入れる。輪にならない。
+    #[test]
+    fn extension_and_profile_change_converge() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        b.update_profile(&normalized("太郎", &[])).unwrap();
+        let sb = serial(&b);
+        sync_rows(&a, &b);
+        sync_rows(&b, &a);
+        assert_eq!(compare_with(&b, &a), AdoptOutcome::MineNewer);
+        assert_eq!(
+            a.adopt(&b.export_received().unwrap()).unwrap(),
+            AdoptOutcome::Adopted {
+                root_changed: false
+            }
+        );
+        let id = a.current().unwrap();
+        assert_eq!(id.handle, "太郎");
+        assert_ne!(id.signing_serial, sb, "延ばし直した");
+        assert_eq!(
+            a.epoch_info().unwrap().first_timestamp_date.as_deref(),
+            Some("2026-12-01")
+        );
+        let last = a.history().unwrap().pop().unwrap();
+        assert_eq!(
+            (last.field.as_str(), last.before),
+            ("epoch", serde_json::json!(sb))
+        );
+        sync_rows(&a, &b);
+        assert_eq!(
+            compare_with(&b, &a),
+            AdoptOutcome::Newer {
+                root_changed: false
+            }
+        );
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::MineNewer);
+        b.adopt(&a.export_received().unwrap()).unwrap();
+        assert_eq!(serial(&b), serial(&a));
+        assert_eq!(
+            b.epoch_info().unwrap().first_timestamp_date.as_deref(),
+            Some("2026-12-01")
+        );
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::Same);
+        assert_eq!(compare_with(&b, &a), AdoptOutcome::Same);
+    }
+
+    #[test]
+    fn profile_change_after_extension_wins() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        b.set_epoch(date!(2026 - 12 - 02)).unwrap();
+        sync_rows(&a, &b);
+        sync_rows(&b, &a);
+        assert_eq!(
+            compare_with(&b, &a),
+            AdoptOutcome::Newer {
+                root_changed: false
+            }
+        );
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::MineNewer);
+    }
+
+    #[test]
+    fn changes_on_both_sides_diverge() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let b = linked(&a);
+        a.set_epoch(date!(2026 - 12 - 01)).unwrap();
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        b.update_profile(&normalized("次郎", &[])).unwrap();
+        sync_rows(&a, &b);
+        sync_rows(&b, &a);
+        assert_eq!(compare_with(&a, &b), AdoptOutcome::Diverged);
+        assert_eq!(compare_with(&b, &a), AdoptOutcome::Diverged);
+        assert_eq!(
+            b.adopt(&a.export_received().unwrap()).unwrap(),
+            AdoptOutcome::Diverged
+        );
+    }
+
+    /// 決め27：署名用の証明書の番号の期間（作った時、替えた時、今か）。
+    #[test]
+    fn serial_period_reports_from_and_to() {
+        let a = store_in(&tempdir());
+        a.create(&normalized("花子", &[])).unwrap();
+        let root = a.current().unwrap().root_cert;
+        let s1 = serial(&a);
+        a.update_profile(&normalized("太郎", &[])).unwrap();
+        let s2 = serial(&a);
+        let changed_at = a.history().unwrap().pop().unwrap().at;
+        let p1 = a.serial_period(&s1, &root).unwrap();
+        assert!(!p1.current && !p1.from.is_empty());
+        assert_eq!(p1.to.as_deref(), Some(changed_at.as_str()));
+        let p2 = a.serial_period(&s2, &root).unwrap();
+        assert!(p2.current && p2.to.is_none());
+        assert_eq!(p2.from, changed_at);
+        assert_eq!(a.serial_period("00", &root), None);
     }
 }

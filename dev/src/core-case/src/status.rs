@@ -167,6 +167,32 @@ impl<'a> Status<'a> {
         Ok(row)
     }
 
+    /// 別の端末で取り下げた事件の証拠も OS のごみ箱へ（B-338。同期で取り下げの行が届いた後に呼ぶ。core-sync の
+    /// 段1設計 決め26、app-client の (50)）。戻りはごみ箱へ移した事件の番号。移せなかった物はログだけ。
+    pub fn trash_withdrawn_evidence(&self) -> Vec<String> {
+        let cases = Cases::new(self.env);
+        let mut out = Vec::new();
+        for id in cases.ids() {
+            let Ok(view) = cases.case(&id) else {
+                continue;
+            };
+            if !view.withdrawn {
+                continue;
+            }
+            let ev = self.env.case_dir(&id).join("evidence");
+            if !ev.exists() {
+                continue;
+            }
+            match trash::delete(&ev) {
+                Ok(()) => out.push(id),
+                Err(e) => {
+                    tracing::warn!(case = %id, error = %e, "evidence of a withdrawn case not trashed")
+                }
+            }
+        }
+        out
+    }
+
     /// B-187：取り下げ。証拠のフォルダーは OS のごみ箱へ（第6章 7）。
     pub fn withdraw(&self, id: &str, reason: WithdrawReason) -> Result<RetentionNotice, Event> {
         let view = Cases::new(self.env).case(id)?;

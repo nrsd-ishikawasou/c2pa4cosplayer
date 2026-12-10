@@ -80,60 +80,74 @@ impl<'a> Peers<'a> {
         Peers { env }
     }
 
+    /// 読む（B-024 の読み口。読めない物は `.bad` に退けて STO-002 を記録し空、新しい版は読むだけ。段1設計 決め20）。
     pub fn load(&self) -> PeersFile {
-        let p = self.env.peers_path();
-        let Ok(text) = std::fs::read_to_string(&p) else {
-            return PeersFile::default();
-        };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
-            return PeersFile::default();
-        };
-        if self.env.schema.validate(SCHEMA_PEERS, &v).is_err() {
-            tracing::warn!(
-                error_number = "STO-002",
-                "peers.json does not match the schema"
-            );
-            return PeersFile::default();
+        match self
+            .env
+            .schema
+            .read_record(&self.env.peers_path(), "nrsd.peers")
+        {
+            Ok(Some(r)) => serde_json::from_value(r.value).unwrap_or_default(),
+            Ok(None) => PeersFile::default(),
+            Err(e) => {
+                tracing::warn!(error_number = %e.number_text(), "peers.json unreadable");
+                PeersFile::default()
+            }
         }
-        serde_json::from_value(v).unwrap_or_default()
     }
 
-    pub fn save(&self, f: &PeersFile) -> Result<(), Event> {
-        let v = serde_json::to_value(f).map_err(|_| sto(2))?;
-        self.env.schema.validate(SCHEMA_PEERS, &v)?;
-        let bytes = serde_json::to_vec_pretty(&v).expect("json");
-        core_store::atomic::atomic_write(&self.env.peers_path(), &bytes).map_err(|_| sto(6))
+    /// 変える口（段2設計 4）：`peers.json` の道ごとのプロセスで1つの鍵を、読んでから書き終えるまで持つ（並んだ変更が
+    /// 互いを消さない）。読めない時はその誤り、新しい版は STO-005（前の版のアプリで新しい記録を書かない）。書くのは
+    /// B-024 の書き口。
+    pub fn update<T>(
+        &self,
+        change: impl FnOnce(&mut PeersFile) -> Result<T, Event>,
+    ) -> Result<T, Event> {
+        let path = self.env.peers_path();
+        let lock = lock_for(&path);
+        let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut f = match self.env.schema.read_record(&path, "nrsd.peers")? {
+            Some(r) if r.newer => return Err(sto(5)),
+            Some(r) => serde_json::from_value(r.value).map_err(|_| sto(2))?,
+            None => PeersFile::default(),
+        };
+        let out = change(&mut f)?;
+        let v = serde_json::to_value(&f).map_err(|_| sto(2))?;
+        self.env.schema.write_record(&path, SCHEMA_PEERS, &v)?;
+        Ok(out)
     }
 
     /// 端末を足す（上限5台。同じ端末は名前を直す）。
     pub fn add_device(&self, d: Device) -> Result<(), Event> {
-        let mut f = self.load();
-        if let Some(e) = f.devices.iter_mut().find(|e| e.node == d.node) {
-            e.name = d.name;
-            return self.save(&f);
-        }
-        if f.devices.len() >= MAX_DEVICES {
-            return Err(syn(3));
-        }
-        f.devices.push(d);
-        self.save(&f)
+        self.update(|f| {
+            if let Some(e) = f.devices.iter_mut().find(|e| e.node == d.node) {
+                e.name = d.name;
+                return Ok(());
+            }
+            if f.devices.len() >= MAX_DEVICES {
+                return Err(syn(3));
+            }
+            f.devices.push(d);
+            Ok(())
+        })
     }
     pub fn remove_device(&self, id: DeviceId) -> Result<bool, Event> {
-        let mut f = self.load();
-        let before = f.devices.len();
-        f.devices.retain(|d| d.id != id);
-        self.save(&f)?;
-        Ok(f.devices.len() != before)
+        self.update(|f| {
+            let before = f.devices.len();
+            f.devices.retain(|d| d.id != id);
+            Ok(f.devices.len() != before)
+        })
     }
     pub fn device_by_node(&self, node_hex: &str) -> Option<Device> {
         self.load().devices.into_iter().find(|d| d.node == node_hex)
     }
     pub fn touch_synced(&self, id: DeviceId) -> Result<(), Event> {
-        let mut f = self.load();
-        if let Some(d) = f.devices.iter_mut().find(|d| d.id == id) {
-            d.last_synced = Some(rfc3339(now()));
-        }
-        self.save(&f)
+        self.update(|f| {
+            if let Some(d) = f.devices.iter_mut().find(|d| d.id == id) {
+                d.last_synced = Some(rfc3339(now()));
+            }
+            Ok(())
+        })
     }
 
     pub fn peer_by_root(&self, root_sha256: &str) -> Option<Peer> {
@@ -152,7 +166,7 @@ impl<'a> Peers<'a> {
         self.load().peers.into_iter().find(|p| &p.id == id)
     }
 
-    /// 相手を足す（同じルートなら端末を足し、名前を直す。状態は変えない）。
+    /// 相手を足す（同じルート（指紋）なら端末を足し、名前を直す。状態は変えない）。
     pub fn upsert_peer(
         &self,
         notice_code: NoticeCode,
@@ -161,50 +175,90 @@ impl<'a> Peers<'a> {
         name: &str,
         device: PeerDevice,
     ) -> Result<Peer, Event> {
-        let mut f = self.load();
-        let found = f.peers.iter_mut().find(|p| p.root_sha256 == root_sha256);
-        let peer = match found {
-            Some(p) => {
-                if !p.devices.iter().any(|d| d.node == device.node) {
-                    p.devices.push(device);
+        self.update(|f| {
+            let found = f.peers.iter_mut().find(|p| p.root_sha256 == root_sha256);
+            Ok(match found {
+                Some(p) => {
+                    if !p.devices.iter().any(|d| d.node == device.node) {
+                        p.devices.push(device);
+                    }
+                    if !name.is_empty() {
+                        p.name = name.to_string();
+                    }
+                    p.clone()
                 }
-                if !name.is_empty() {
-                    p.name = name.to_string();
+                None => {
+                    let p = Peer {
+                        id: Uuid::now_v7(),
+                        notice_code,
+                        root_sha256: root_sha256.to_string(),
+                        root_cert: root_cert.to_string(),
+                        name: name.to_string(),
+                        state: PeerState::Pending,
+                        confirmed_at: None,
+                        devices: vec![device],
+                    };
+                    f.peers.push(p.clone());
+                    p
                 }
-                p.clone()
+            })
+        })
+    }
+    /// 作り直した確認済みの相手のルートを新しい物に替える（宣言でたどれた時。状態は変えない。段2設計 1）。
+    pub fn replace_root(
+        &self,
+        id: &Uuid,
+        notice_code: NoticeCode,
+        root_sha256: &str,
+        root_cert: &str,
+        device: PeerDevice,
+    ) -> Result<Peer, Event> {
+        self.update(|f| {
+            let p = f
+                .peers
+                .iter_mut()
+                .find(|p| &p.id == id)
+                .ok_or_else(|| syn(4))?;
+            p.notice_code = notice_code;
+            p.root_sha256 = root_sha256.to_string();
+            p.root_cert = root_cert.to_string();
+            if !p.devices.iter().any(|d| d.node == device.node) {
+                p.devices.push(device);
             }
-            None => {
-                let p = Peer {
-                    id: Uuid::now_v7(),
-                    notice_code,
-                    root_sha256: root_sha256.to_string(),
-                    root_cert: root_cert.to_string(),
-                    name: name.to_string(),
-                    state: PeerState::Pending,
-                    confirmed_at: None,
-                    devices: vec![device],
-                };
-                f.peers.push(p.clone());
-                p
-            }
-        };
-        self.save(&f)?;
-        Ok(peer)
+            Ok(p.clone())
+        })
     }
     pub fn confirm(&self, id: &Uuid) -> Result<(), Event> {
-        let mut f = self.load();
-        let p = f
-            .peers
-            .iter_mut()
-            .find(|p| &p.id == id)
-            .ok_or_else(|| syn(4))?;
-        p.state = PeerState::Confirmed;
-        p.confirmed_at = Some(rfc3339(now()));
-        self.save(&f)
+        self.update(|f| {
+            let p = f
+                .peers
+                .iter_mut()
+                .find(|p| &p.id == id)
+                .ok_or_else(|| syn(4))?;
+            p.state = PeerState::Confirmed;
+            p.confirmed_at = Some(rfc3339(now()));
+            Ok(())
+        })
     }
     pub fn remove_peer(&self, id: &Uuid) -> Result<(), Event> {
-        let mut f = self.load();
-        f.peers.retain(|p| &p.id != id);
-        self.save(&f)
+        self.update(|f| {
+            f.peers.retain(|p| &p.id != id);
+            Ok(())
+        })
     }
+}
+
+/// `peers.json` の道ごとの鍵（プロセスの中。段2設計 4）。
+fn lock_for(path: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<()>> {
+    static LOCKS: std::sync::LazyLock<
+        std::sync::Mutex<
+            std::collections::HashMap<std::path::PathBuf, std::sync::Arc<std::sync::Mutex<()>>>,
+        >,
+    > = std::sync::LazyLock::new(Default::default);
+    LOCKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(path.to_path_buf())
+        .or_default()
+        .clone()
 }

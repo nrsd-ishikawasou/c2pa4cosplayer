@@ -12,18 +12,19 @@ sequenceDiagram
   participant AC1 as app-client (existing)
   participant ID as core-identity
   participant ST as core-store
-  UI2->>AC2: device_link_qr (B-290), then SY2 Link::link_qr (B-260; Link(device_pubkey, nonce))
+  UI2->>AC2: "Connect to another device" on G-01, then device_link_qr (B-280), then SY2 Link::link_qr (B-260; Link(device_pubkey, nonce); SYN-008 if there is an identity)
   AC1->>SY1: Link::link_from(qr | code_phrase) (B-260; read on the existing device)
   alt passphrase
     SY2->>SY2: CodePhrase::publish (pkarr, 10 minutes)
     SY1->>SY1: CodePhrase::resolve, then Pake::agree (SPAKE2)
   end
-  SY1->>SY2: Endpoint::connect (iroh; ALPN sync/1)
+  SY1->>SY2: Endpoint::connect (iroh; ALPN sync/2)
   SY1->>SY2: Hello (certificate chain, nonce) / Prove (signature)
   SY2->>ID: Keystore::with_signing_key (B-086; signs the nonce)
   SY1->>ID: IdentityStore::current (B-080; the same personal root?)
-  SY1->>SY2: hands over the keys (the secret keys of the personal root and signing certificate) over the wire, then SY2 Keystore::import_keys (B-091)
+  SY1->>SY2: hands over the identity (keys, certificates, records, declarations) over the wire (Keys), then SY2 IdentityStore::adopt_initial (B-094; whether the received root has the same key as the verified peer; AUT-015)
   SY2->>ST: the device row in peers.json (at most 5 devices; Chapter 8, 2.1)
+  SY2-->>AC2: Linked, then normal if consent is already recorded, otherwise it stays before first run and goes to G-02 "Consent" (record_consent moves the state)
   SY1->>SY2: Sync::sync_now (S-09d)
 ```
 
@@ -84,6 +85,7 @@ sequenceDiagram
   SY->>SYp: Heads (stream, device number, seq)
   SYp-->>SY: Rows (the missing rows; a root row of "suspected leak" is not sent)
   SY->>ST: Chain::merge_rows (B-022)
+  SY->>SYp: IdentityHello (root certificate, signing certificate serial number, declarations), then compare; if the other side is newer, WantIdentity and Identity, then IdentityStore::adopt (B-094)
   SY->>SYp: Blob (BLAKE3; evidence, assets; iroh-blobs, resumable)
   SY->>WK: Merge::merge_remote(templates, sessions) (B-151)
   SY->>ST: Settings (device-independent items take the newer one; B-025)

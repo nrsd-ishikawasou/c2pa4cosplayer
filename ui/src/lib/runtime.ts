@@ -49,8 +49,29 @@ export function setInvoke(f: Invoke): void {
   impl = f;
 }
 
+/** OS のパスワードを求める口（App.svelte の窓が置く）。確かめに通れば真、やめれば偽（段1設計 決め30）。 */
+export type PasswordPrompt = () => Promise<boolean>;
+let passwordPrompt: PasswordPrompt | null = null;
+
+export function setPasswordPrompt(p: PasswordPrompt | null): void {
+  passwordPrompt = p;
+}
+
+/** 命令の呼び出し。AUT-016（OS のパスワードでの確かめが要る）は口でパスワードを求め、通れば同じ命令をやり直す
+ * （中心は確かめを命令の最初に行うので、断られた命令は何も変えていない。app-client の段1設計 決め35）。 */
 export function getInvoke(): Invoke {
-  return impl;
+  return async <R>(cmd: string, args?: Record<string, unknown>): Promise<R> => {
+    for (;;) {
+      try {
+        return await impl<R>(cmd, args);
+      } catch (e) {
+        const err = toAppError(e);
+        const prompt = passwordPrompt;
+        if (err.number !== 'AUT-016' || cmd === 'verify_os_password' || !prompt) throw err;
+        if (!(await prompt())) throw err;
+      }
+    }
+  };
 }
 
 /** 端末のファイルを `<img src>` にする。殻の中では asset の URL、殻の外（jsdom・ブラウザの e2e）では path のまま。 */

@@ -233,7 +233,8 @@
               "type": "string"
             },
             "root_sha256": {
-              "type": "string"
+              "type": "string",
+              "description": "共同の権利者の個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の DER の SHA-256 の16進。第2章 2.4）"
             },
             "document_sha256": {
               "type": "string"
@@ -255,7 +256,8 @@
             },
             "root_sha256": {
               "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "署名者の個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の DER の SHA-256 の16進。同じ鍵で延ばしても変わらない。第2章 2.4・3.1）"
             }
           }
         },
@@ -358,7 +360,8 @@
                 "type": "string"
               },
               "signer_root_sha256": {
-                "type": "string"
+                "type": "string",
+                "description": "素材の署名者の個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の DER の SHA-256 の16進。第2章 2.4）"
               },
               "signer_handle": {
                 "type": "string"

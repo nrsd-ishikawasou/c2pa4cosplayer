@@ -67,6 +67,14 @@ fn s09ad_link_device_and_sync() {
     assert_eq!(devs.len(), 1);
     // B は鍵を受け取り、揃えで身元の行が届く
     assert!(drain_until(&b, PeerEventKind::Linked), "B にリンクの知らせ");
+    // 身元を受けた新しい端末は、同意していなければ初回の前のまま G-02「同意」へ進み、同意の記録で通常へ
+    // （core-sync の段1設計 決め25、(49)）
+    assert_eq!(b.app.state(), app_client::AppState::BeforeFirstRun);
+    assert!(b.app.identity.current().is_some());
+    assert_eq!(
+        st::record_consent(&b.app, "1", true).unwrap(),
+        app_client::AppState::Normal
+    );
     BackgroundJobs::device_sync(&a.app.arc());
     BackgroundJobs::device_sync(&b.app.arc());
     assert!(b.app.identity.current().is_some(), "鍵と身元が渡る");

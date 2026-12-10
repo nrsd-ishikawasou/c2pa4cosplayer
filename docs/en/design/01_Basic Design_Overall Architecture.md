@@ -261,6 +261,7 @@ Figure 1-2 Data flows
 |---|---|---|---|
 |Identification number|A 61-bit random number. Placed as-is in the invisible watermark (the data part of TrustMark BCH_5). For display, the 61-bit value is placed in the upper bits and its 4-bit check (CRC-4 with generator polynomial x^4＋x＋1; initial value 0, no reflection of input or output, no output XOR, the 61 bits fed most significant bit first. CRC-4/G-704 in the reveng catalogue reflects input and output, so it is not the same; checked with sample values on 2026-10-02) in the lower bits, and the resulting 65 bits are converted 5 bits at a time from the top into 13 Crockford Base32 characters, split 5-5-3 (example: value 0x1604F408204C92C5, check 4 gives `P0KT0-G82CJ-B2M`). Each value has exactly one notation, and a notation whose 4-bit check does not match is invalid and shown as “the identification number may have been mistyped”|App (at export)|See the note below|
 |Notice code|Per Chapter 2, 2.4 “How the notice code is made” (`NRSD-` and 20 Crockford Base32 characters; 28 characters)|App (at first input)|With 100 bits, accidental collisions can be ignored|
+|Fingerprint of the personal root|The fingerprint of Chapter 2, 2.4 “How the notice code is made” (64 hexadecimal characters; 2026-12-10)|App (when the personal root is made)|A certificate extended with the same key has the same fingerprint (Chapter 2, 3.1)|
 |Case number|`C` followed by a UUID v7|App|Collisions can be ignored|
 |Work session, template, and batch numbers|UUID v7|App|Collisions can be ignored|
 |Error number|Category (3 letters) and 3-digit sequence (example: `SIG-012`)|Design (10.3)|—|
@@ -422,7 +423,7 @@ Figure 1-2 Data flows
 |Kind|Value|Used in|
 |---|---|---|
 |`import`|The location (`path`) of the `.wacz` saved by the browser extension (only under the User's Downloads or the watched folder)|Chapter 6, 2.2.2 “Guidance on taking screenshots” (not carried in QR codes; only through the OS URL scheme)|
-|`contact`|Notice code, SHA-256 of the personal root certificate, device public key (base64url)|Chapter 2, 5.5 “Adding contacts (handover of documents)”|
+|`contact`|Notice code, fingerprint of the personal root (8.2; 2026-12-10), device public key (base64url)|Chapter 2, 5.5 “Adding contacts (handover of documents)”|
 |`link`|The new device's public key (Ed25519) and a one-time random value (16 bytes) (base64url; the same content as Signal's device-linking QR code)|Chapter 8, 5.4 “Device-to-device synchronization”|
 |`recovery`|The recovery key string (age's `AGE-SECRET-KEY-1…`, kept as Bech32)|Chapter 8, 5.1 “Format”|
 

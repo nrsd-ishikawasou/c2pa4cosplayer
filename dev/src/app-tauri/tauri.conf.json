@@ -45,7 +45,8 @@
         "../../../assets/passwords": "assets/passwords",
       "../../../assets/reference": "assets/reference",
       "../../../assets/tuf": "assets/tuf",
-      "../../../assets/licenses.txt": "assets/licenses.txt"
+      "../../../assets/licenses.txt": "assets/licenses.txt",
+      "../../../i18n": "i18n"
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },

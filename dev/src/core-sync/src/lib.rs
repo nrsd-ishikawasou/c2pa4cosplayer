@@ -5,18 +5,19 @@
 //! core-sync（業務）。dev/docs/jp/ブロック/core-sync.md の外側。決めは claude_plan/loop/core-sync/段1設計.md。
 //! 下は core-common・core-store・core-net・core-identity・core-ref・core-work。
 
-pub mod blobs;
+// 橋（B-260〜B-264）の外は crate の中だけ（段1設計 決め29、段2設計 10）：線上の形、確かめ、blob、合い言葉の語の表。
+pub(crate) mod blobs;
 pub mod codephrase;
 pub mod contacts;
 pub mod link;
 pub mod lookup;
 pub mod node;
 pub mod peers;
-pub mod proto;
-pub mod server;
+pub(crate) mod proto;
+pub(crate) mod server;
 pub mod sync;
 pub mod transfer;
-pub mod wordlist;
+pub(crate) mod wordlist;
 
 #[cfg(test)]
 mod tests;
@@ -39,8 +40,9 @@ pub(crate) fn sto(n: u16) -> Event {
     Event::new(Category::STO, n)
 }
 
-/// 手順の名前（第8章 5.4）。
-pub const ALPN: &[u8] = b"c2pa4cosplayer/sync/1";
+/// 手順の名前（第8章 5.4）。`Hello` の欄と身元の名乗り合いのメッセージを足したので2（段2設計 9b。前の版の端末
+/// とはつながらず SYN-001）。
+pub const ALPN: &[u8] = b"c2pa4cosplayer/sync/2";
 pub const SCHEMA_PEERS: &str = "nrsd.peers/1";
 pub const SCHEMA_OUTBOX: &str = "nrsd.outbox/1";
 /// 端末の上限（第8章 5.4）。
@@ -117,8 +119,13 @@ pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
     t.format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default()
 }
+/// 16進（core-common の B-003）。
 pub(crate) fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    core_common::hash::hex(b)
+}
+/// 個人のルートの指紋の16進（core-store の `root_fingerprint`。core-identity の段1設計 決め23、本ブロックの決め30）。
+pub(crate) fn root_fingerprint_hex(cert_der: &[u8]) -> Result<String, Event> {
+    Ok(hex(&core_store::jws::root_fingerprint(cert_der)?))
 }
 pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
@@ -129,15 +136,14 @@ pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
         .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
         .collect()
 }
+/// SHA-256 の16進（core-common の B-003。core-hash の通しの決め：自前の SHA-256 を持たない）。
 pub(crate) fn sha256_hex(b: &[u8]) -> String {
-    use sha2::Digest as _;
-    hex(&sha2::Sha256::digest(b))
+    hex(&core_common::hash::sha256(b))
 }
 pub(crate) fn sha256_file(p: &std::path::Path) -> Option<String> {
-    use sha2::Digest as _;
     use std::io::Read as _;
     let mut f = std::fs::File::open(p).ok()?;
-    let mut h = sha2::Sha256::new();
+    let mut h = core_common::hash::Sha256Stream::new();
     let mut buf = vec![0u8; 1 << 16];
     loop {
         let n = f.read(&mut buf).ok()?;
@@ -146,5 +152,5 @@ pub(crate) fn sha256_file(p: &std::path::Path) -> Option<String> {
         }
         h.update(&buf[..n]);
     }
-    Some(hex(&h.finalize()))
+    Some(hex(&h.finish()))
 }

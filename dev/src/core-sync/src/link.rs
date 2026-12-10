@@ -15,7 +15,7 @@ use crate::peers::{Device, Peers};
 use crate::proto::{self, Msg, Role};
 use crate::server::{handshake_client, HelloOpts, Verified};
 use crate::sync::node_of;
-use crate::{hex, now, rfc3339, sto, syn, MAX_DEVICES};
+use crate::{now, rfc3339, syn, MAX_DEVICES};
 
 pub enum LinkSource {
     Qr(AppUrl),
@@ -31,8 +31,17 @@ impl<'a> Link<'a> {
         Link { node }
     }
 
+    /// 身元のある端末は新しい端末としてリンクを待たない（SYN-008。段2設計 3）。
+    fn ensure_new_device(&self) -> Result<(), Event> {
+        if self.node.shared.env.identity.current().is_some() {
+            return Err(syn(8));
+        }
+        Ok(())
+    }
+
     /// 新しい端末に出す QR（第1章 10.10 の `link`）。読まれるまで待つ。
-    pub fn link_qr(&self) -> AppUrl {
+    pub fn link_qr(&self) -> Result<AppUrl, Event> {
+        self.ensure_new_device()?;
         let mut nonce = [0u8; 16];
         getrandom::fill(&mut nonce).expect("random");
         *self.node.shared.link_wait.lock().unwrap() = Some(LinkWait {
@@ -40,14 +49,15 @@ impl<'a> Link<'a> {
             phrase: None,
         });
         self.node.publish();
-        AppUrl::Link {
+        Ok(AppUrl::Link {
             device_pubkey: self.node.shared.device_pubkey(),
             nonce,
-        }
+        })
     }
 
     /// 新しい端末が出す合い言葉（QR を見せ合えない時）。
     pub fn link_phrase(&self) -> Result<CodePhrase, Event> {
+        self.ensure_new_device()?;
         let phrase = CodePhrase::new();
         let mut nonce = [0u8; 16];
         getrandom::fill(&mut nonce).expect("random");
@@ -104,22 +114,16 @@ impl<'a> Link<'a> {
                 )
             }
         };
-        let keys = env.keystore.export_keys()?;
-        let files = identity_files(env)?;
+        // 今の身元（鍵、証明書、身元の記録、宣言）。受け側は core-identity の `adopt_initial` で入れる（段2設計 3）
+        let mine = env.identity.export_received()?;
         let v: Verified = self.node.block_on(async {
             let conn = self.node.connect_async(&target, crate::ALPN).await?;
             let v = handshake_client(&shared, &conn, &opts).await?;
-            let reply = proto::call(
-                &conn,
-                &Msg::Keys {
-                    root_pkcs8: keys.root.to_vec(),
-                    signing_pkcs8: keys.signing.to_vec(),
-                    files,
-                },
-            )
-            .await?;
-            if reply != Msg::Accept {
-                return Err(syn(2));
+            let reply = proto::call(&conn, &Msg::Keys(mine)).await?;
+            match reply {
+                Msg::Accept => {}
+                Msg::Reject(c) => return Err(crate::server::reject_code_of(&c)),
+                _ => return Err(syn(2)),
             }
             let _ = proto::call(&conn, &Msg::Done).await;
             conn.close(0u32.into(), b"linked");
@@ -190,17 +194,6 @@ impl<'a> Link<'a> {
         }
         ok
     }
-
-    /// 証明書の連なりと乱数への署名の相互の確かめ（つなぐ側。同期・相手・リンクで共通）。
-    pub fn challenge(
-        &self,
-        conn: &iroh::endpoint::Connection,
-        opts: &HelloOpts,
-    ) -> Result<Verified, Event> {
-        let shared = self.node.shared.clone();
-        self.node
-            .block_on(async { handshake_client(&shared, conn, opts).await })
-    }
 }
 
 fn src_phrase_marker(opts: &HelloOpts) -> LinkSource {
@@ -215,37 +208,4 @@ fn src_phrase_marker(opts: &HelloOpts) -> LinkSource {
             path: std::path::PathBuf::new(),
         }),
     }
-}
-
-/// `identity/` のファイル（連鎖の `history/` を除く）。
-pub fn identity_files(env: &crate::SyncEnv) -> Result<Vec<(String, Vec<u8>)>, Event> {
-    let dir = env.paths.data_dir().join("identity");
-    let mut out = Vec::new();
-    let mut stack = vec![dir.clone()];
-    while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            let name = e.file_name().to_string_lossy().into_owned();
-            if p.is_dir() {
-                if name != "history" {
-                    stack.push(p);
-                }
-            } else if !(name.ends_with(".jsonl") || name.ends_with(".sig")) {
-                let rel = p
-                    .strip_prefix(&dir)
-                    .map_err(|_| sto(6))?
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                out.push((rel, std::fs::read(&p).map_err(|_| sto(6))?));
-            }
-        }
-    }
-    Ok(out)
-}
-
-pub fn node_hex_of(id: &EndpointId) -> String {
-    hex(id.as_bytes())
 }

@@ -117,12 +117,17 @@ pub struct AttachReport {
     pub failed: Vec<String>,
 }
 
+/// 初めて時刻証明を得た日を受ける口（core-identity の `set_epoch`。組み立てる側が渡す。段1設計 決め41）。
+pub type EpochHook = std::sync::Arc<dyn Fn(time::Date) + Send + Sync>;
+
 pub struct Timestamps {
     paths: Paths,
     /// 1回の時刻証明の応答の全部を渡してずれを学ぶ（第1章 10.7。段1設計 決め25）。
     clock: std::sync::Arc<core_common::clock::Clock>,
     /// `ers.json`・`chain-heads.json` の読み口・書き口（B-024。段1設計 決め29）。
     schema: std::sync::Arc<Schema>,
+    /// 確かめに通った応答の日を渡す口（第2章 3.1・3.4 の延ばしと起点。段1設計 決め41）。
+    epoch_hook: Option<EpochHook>,
 }
 
 /// 更新の猶予（TSA の証明書の期限の1年前。第3章 4）。
@@ -140,7 +145,14 @@ impl Timestamps {
             paths,
             clock,
             schema,
+            epoch_hook: None,
         }
+    }
+
+    /// 確かめに通った応答の日を渡す口を付ける（段1設計 決め41）。
+    pub fn with_epoch_hook(mut self, hook: EpochHook) -> Timestamps {
+        self.epoch_hook = Some(hook);
+        self
     }
 
     /// B-162：`order` の先頭3つに並行して求め、確かめに通った応答を届いた順に返す。1つも無ければ TSA-001。
@@ -212,6 +224,13 @@ impl Timestamps {
                 })
                 .collect(),
         });
+        // 初めて時刻証明を得た日（第2章 3.4）：確かめに通った応答の最も早い genTime の UTC の日。口の失敗は口が記録し、
+        // 時刻証明の結果は変えない（段1設計 決め41）。
+        if let (Some(hook), Some(first)) =
+            (&self.epoch_hook, v.iter().map(|r| r.info.gen_time).min())
+        {
+            hook(first.to_offset(time::UtcOffset::UTC).date());
+        }
         Ok(v)
     }
 

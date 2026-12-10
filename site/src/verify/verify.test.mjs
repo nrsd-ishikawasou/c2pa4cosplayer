@@ -106,6 +106,30 @@ test('der: certificate, times before and after 2050, ecdsa signature to raw', ()
   assert.equal(V.ecdsaDerToRaw(root.sig).length, 64);
 });
 
+test('roots compare by key: a root extended with the same key is the same root (P-6 決め16)', async () => {
+  const fx = JSON.parse(readFileSync(join(VECTORS, 'certs.json'), 'utf8'));
+  const root = V.fromHex(fx.root.der);
+  const leaf = V.fromHex(fx.signing.der);
+  // 同じ鍵で notAfter だけ違う証明書：GeneralizedTime の年の1字を替える（比べは署名を見ないので足りる）
+  const ext = Uint8Array.from(root);
+  const time = te.encode(fx.root.not_after.replace(/[-:T]/g, ''));
+  let at = -1;
+  for (let i = 0; i + 2 + time.length <= ext.length; i++) {
+    if (ext[i] === 0x18 && ext[i + 1] === time.length && time.every((b, j) => ext[i + 2 + j] === b)) {
+      at = i + 2;
+      break;
+    }
+  }
+  assert.ok(at > 0, 'notAfter の GeneralizedTime');
+  ext[at + 2] = 0x38; // 2066 → 2086
+  assert.equal(V.parseCert(ext).notAfter, fx.root.not_after.replace('2066', '2086'));
+  assert.ok(V.sameRoot(root, ext));
+  assert.ok(!V.sameRoot(root, leaf));
+  assert.ok(!V.sameRoot(root, new Uint8Array([1, 2, 3])));
+  assert.deepEqual(await V.followTransitions(root, ext, []), { ok: true, hops: [] });
+  assert.deepEqual(await V.followTransitions(root, leaf, []), { ok: false, reason: 'root' });
+});
+
 test('der: self-signed root verifies with WebCrypto, leaf is signed by root', async () => {
   const fx = JSON.parse(readFileSync(join(VECTORS, 'certs.json'), 'utf8'));
   const root = V.parseCert(V.fromHex(fx.root.der));

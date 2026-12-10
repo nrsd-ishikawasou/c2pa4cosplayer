@@ -15,7 +15,7 @@
 classDiagram
   class Node {
     +EndpointId id  %% 端末の公開鍵（Ed25519。端末の鍵と同じ）
-    +start(env: SyncEnv, in_memory_blobs) Node  %% iroh の Endpoint と Router。ALPN c2pa4cosplayer/sync/1 と iroh-blobs
+    +start(env: SyncEnv, in_memory_blobs) Node  %% iroh の Endpoint と Router。ALPN c2pa4cosplayer/sync/2 と iroh-blobs
     +publish()  %% 自分の番地を AddressLookup に置く
     +connect(id, alpn) Conn  %% AddressLookup で引き、Limits::for_target(Direct) の時間で切る
     +take_inbound() [Inbound]  %% 受け取った物（app-client が引き取る）
@@ -154,4 +154,4 @@ classDiagram
 |`peers.json`（`nrsd.peers/1`。最上位。控えに含む・同期しない）|JSON|端末：`Device` の欄（端末の番号、公開鍵の hex、名前、リンクした日時、最後に同期した日時）。相手：`Peer` の欄（番号、告知コード、ルートの SHA-256、ルートの証明書（DER の base64）、名前、状態、確認の日時、知っている端末の番号と公開鍵）。端末の一覧は同期の中で端末どうしが突き合わせて足りない端末を足す（`Devices`）|第8章 2.1、5.4、第2章 5.5|
 |`state/outbox/<相手の番号>/<UUID v7>.json`（`nrsd.outbox/1`）|書類・テンプレートの待ち行列（相手ごと）|送り先、種類（document／template）、SHA-256、作った日時、本文（書類の JSON）か隣に置いたテンプレートのファイル名|第2章 5.5|
 |端末の鍵（鍵保管。core-identity）|—|iroh の `NodeId` の秘密鍵は端末の鍵（第2章 7.1）から導く|第2章 7.1、第8章 5.4|
-|線上の形|CBOR（ALPN `c2pa4cosplayer/sync/1`。長さ u32 BE ＋ CBOR。1本の双方向ストリームで要求と応答）|確かめ：`Hello`（役割、端末の番号、名前、証明書の連なり、乱数、QR の乱数、合い言葉の有無、番地）、`PakeMsg`・`PakeConfirm`、`Prove`（JWS と端末の鍵の署名）、`Accept`／`Reject`。リンク：`Keys`。同期：`Heads`、`WantRows`・`Rows`・`RowsResult`、`Files`・`WantFiles`・`Blobs`（BLAKE3 の参照。名前は `file:`・`backup:`・`tpl:`・`session:`・`bundle:`）・`Received`、`Tpls`、`Sessions`、`Devices`、`Settings`、`BundleOffer`、`Removed`。相手：`Doc`・`DocResult`、`Blobs`（`tpl:`）。終わり：`Done`|第8章 5.4|
+|線上の形|CBOR（ALPN `c2pa4cosplayer/sync/2`。2026-12-10 に行の後の身元の名乗り合い `IdentityHello`・`WantIdentity`・`Identity` を足して版を上げた。長さ u32 BE ＋ CBOR。1本の双方向ストリームで要求と応答）|確かめ：`Hello`（役割、端末の番号、名前、証明書の連なり、乱数、QR の乱数、合い言葉の有無、番地）、`PakeMsg`・`PakeConfirm`、`Prove`（JWS と端末の鍵の署名）、`Accept`／`Reject`。リンク：`Keys`。同期：`Heads`、`WantRows`・`Rows`・`RowsResult`、`Files`・`WantFiles`・`Blobs`（BLAKE3 の参照。名前は `file:`・`backup:`・`tpl:`・`session:`・`bundle:`）・`Received`、`Tpls`、`Sessions`、`Devices`、`Settings`、`BundleOffer`、`Removed`。相手：`Doc`・`DocResult`、`Blobs`（`tpl:`）。終わり：`Done`|第8章 5.4|

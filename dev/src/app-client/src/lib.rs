@@ -152,6 +152,9 @@ pub enum KeystoreKind {
 pub struct AppConfig {
     pub paths: Paths,
     pub assets_dir: PathBuf,
+    /// 文言のファイル（`<lang>.json`。殻は resources の `i18n`）。中心がファイルや OS の窓に書く文（core-common の
+    /// `text`）の元（第10章 5。段1設計 決め35、(6)）。
+    pub messages_dir: PathBuf,
     pub app_version: String,
     /// `linux-x86_64`・`windows-x86_64`・`darwin-aarch64`（更新の案内の platform の鍵）。
     pub platform: String,
@@ -235,7 +238,7 @@ pub struct App {
     pub registering: std::sync::atomic::AtomicBool,
     /// データの門：裏の処理・書き出し・登録は読みの鍵を持って走り、控えの取り込みは書きの鍵で待つ
     /// （取り込みの間に記録を書かせない。core-backup の段1設計 決め41）。読みの鍵は1度だけ取る。
-    pub data_gate: std::sync::RwLock<()>,
+    pub data_gate: Arc<std::sync::RwLock<()>>,
     /// 利用者の控えの処理（作成・取り込み・引き継ぎの開き）の取り消しの印。書き出しの `cancel` と別に持つ
     /// （core-backup の段1設計 決め43）。
     pub backup_cancel: Mutex<Cancel>,
@@ -245,6 +248,8 @@ pub struct App {
     pub backup_user_active: std::sync::atomic::AtomicBool,
     /// 裏の控えが走る間の印（利用者の控えの処理はこれが下りるまで待つ。core-backup の段2設計の監査 BM17）。
     pub backup_bg_running: std::sync::atomic::AtomicBool,
+    /// OS の利用者のパスワードで本人を確かめた印の期限（polkit の無い Linux。1回使うと消える。段1設計 決め35）。
+    pub os_verified_until: Mutex<Option<std::time::Instant>>,
     /// 起動の直列の結果（`get_startup_state`）。
     pub startup_report: Mutex<Option<startup::StartupReport>>,
     /// 利用者が選んだ・落としたパス（`Guard::scope`）。
@@ -269,6 +274,8 @@ impl App {
     }
     /// 全部を組む（起動の直列の中で `Startup::run` が呼ぶ前提の物は作らない）。
     pub fn build(cfg: AppConfig) -> Result<Arc<App>, Event> {
+        // 文言（core-common の B-009）：書き出しの見出し・報告書・緊急キット・OS の確かめの窓の文（段1設計 決め35）
+        core_common::text::init(&cfg.messages_dir);
         let paths = cfg.paths.clone();
         paths.ensure_layout().map_err(|_| sto(6))?;
         let schema = Arc::new(Schema::new());
@@ -338,12 +345,30 @@ impl App {
             cfg.trusted_root.clone(),
             &cfg.app_version,
         );
-        // 時刻証明の応答で時計のずれを学ぶ（第1章 10.7。core-sign の段1設計 決め25）
-        let timestamps = Arc::new(Timestamps::new(
-            paths.clone(),
-            clock.clone(),
-            schema.clone(),
-        ));
+        // 取り込みの扉（core-backup の決め43）。時刻証明の口も取り込みの間は書かないので先に作る
+        let data_gate = Arc::new(std::sync::RwLock::new(()));
+        // 時刻証明の応答で時計のずれを学ぶ（第1章 10.7。core-sign の段1設計 決め25）。初めて時刻証明を得た日で
+        // 個人のルートを延ばす（第2章 3.1・3.4。段1設計 決め31）：引き継ぎの窓・取り込みの間・身元の無い時は何もしない
+        let epoch_hook: core_sign::timestamps::EpochHook = {
+            let identity = identity.clone();
+            let gate = data_gate.clone();
+            let successor = cfg.successor.is_some();
+            Arc::new(move |date| {
+                if successor || identity.current().is_none() {
+                    return;
+                }
+                let Ok(_g) = gate.try_read() else {
+                    return;
+                };
+                if let Err(e) = identity.set_epoch(date) {
+                    tracing::warn!(error_number = %e.number_text(), "first timestamp did not extend the root");
+                }
+            })
+        };
+        let timestamps = Arc::new(
+            Timestamps::new(paths.clone(), clock.clone(), schema.clone())
+                .with_epoch_hook(epoch_hook),
+        );
         let works = Arc::new(Works::new(
             chain.clone(),
             work_index.clone(),
@@ -410,11 +435,12 @@ impl App {
             identifier: cfg.identifier.clone(),
             successor: cfg.successor.clone(),
             registering: std::sync::atomic::AtomicBool::new(false),
-            data_gate: std::sync::RwLock::new(()),
+            data_gate,
             backup_cancel: Mutex::new(Cancel::new()),
             backup_bg_cancel: Mutex::new(Cancel::new()),
             backup_user_active: std::sync::atomic::AtomicBool::new(false),
             backup_bg_running: std::sync::atomic::AtomicBool::new(false),
+            os_verified_until: Mutex::new(None),
             startup_report: Mutex::new(None),
             picked: Mutex::new(Vec::new()),
             open_sessions: Mutex::new(HashMap::new()),
@@ -476,14 +502,15 @@ impl App {
             .ok_or_else(|| Event::new(Category::REF, 11))
     }
 
-    /// 承認書・共同の権利の書面の発行者の個人のルート（SHA-256）。
+    /// 承認書・共同の権利の書面の発行者の個人のルートの指紋（公開鍵の SHA-256 の16進。延ばしても同じ。段1設計 決め32）。
     pub fn known_roots(&self) -> Vec<String> {
         use core_identity::grants::{party_certs, Grants};
         Grants::new(&self.identity)
             .list()
             .iter()
             .filter_map(|d| party_certs(&d.issuer).ok())
-            .map(|(_, root)| core_common::hash::hex(&core_common::hash::sha256(&root)))
+            .filter_map(|(_, root)| core_store::jws::root_fingerprint(&root).ok())
+            .map(|f| core_common::hash::hex(&f))
             .collect()
     }
 

@@ -36,6 +36,18 @@ pub struct VerifyReport {
     pub error: Option<String>,
 }
 
+/// 別の端末の控えで追いついた結果（段1設計 決め44）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CatchUp {
+    pub dest_id: String,
+    /// 控えを作った別の端末の番号。
+    pub device: String,
+    pub applied_seqs: Vec<u32>,
+    pub rows_added: u32,
+    pub identity: Option<core_identity::identity::AdoptOutcome>,
+    pub identity_error: Option<String>,
+}
+
 /// 控えが止まった理由（段1設計 決め30）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -139,6 +151,151 @@ impl<'a> Scheduler<'a> {
                 tracing::warn!(dest = %d.id, error = %e.number_text(), "auto backup failed");
             }
             out.push((d.id.clone(), r));
+        }
+        out
+    }
+
+    /// B-247：別の端末の控えで追いつく（段1設計 決め44、段2設計 20）。Cloud の置き場の控えのうち、回復の鍵で開け、
+    /// 目録の署名が自分のルート（宣言でたどれる物を含む）に連なり、作った端末が自分でない物を、端末ごとに当てた所の
+    /// 後から順に当てる（同じ連なりは続き、新しい連なりは全体から、欠けの前まで）。作成の鍵は待たない（取れなければ空）。
+    /// 回復の鍵が揃わない時・身元が無い時は空。失敗はログだけ（帳簿に書かない）。
+    pub fn catch_up(&self) -> Vec<CatchUp> {
+        use crate::writer::{CaughtUp, Seen};
+        let mut out = Vec::new();
+        let Ok((_, secret)) = RecoveryKey::ready(self.env) else {
+            return out;
+        };
+        if self.env.identity.current().is_none() {
+            return out;
+        }
+        let Ok(me) = self.env.keystore.device_id().map(|d| d.display()) else {
+            return out;
+        };
+        let Ok(Some(_lock)) = create_lock(self.env, &self.job) else {
+            return out;
+        };
+        let reader = Reader::new(self.env).with_job(self.job.clone());
+        for d in Destinations::new(self.env).all() {
+            if !d.is_cloud() || !d.reachable() {
+                continue;
+            }
+            let mut st = DestState::load(self.env, &d.id);
+            let mut changed = false;
+            // 目録の要点（作った端末と署名の確かめ）を覚え、当てる候補を端末ごとに集める（連なり、seq、作った日時、道）
+            let mut by_device: std::collections::BTreeMap<
+                String,
+                Vec<(String, u32, String, PathBuf)>,
+            > = std::collections::BTreeMap::new();
+            for b in list_backups(&d.path) {
+                let Some(name) = b.path.file_name().map(|n| n.to_string_lossy().into_owned())
+                else {
+                    continue;
+                };
+                let seen = match st.seen.get(&name) {
+                    Some(s) if s.size == b.size && s.signed.is_some() => s.clone(),
+                    _ => {
+                        let s = match reader.signed_manifest(&b.path, &secret) {
+                            Ok((m, signed)) => Seen {
+                                size: b.size,
+                                readable: true,
+                                kind: Some(m.kind),
+                                notice_code: Some(m.notice_code),
+                                created_at: Some(m.created_at),
+                                chain_id: Some(m.chain_id),
+                                seq: Some(m.seq),
+                                device: Some(m.device),
+                                signed: Some(signed),
+                            },
+                            Err(_) => Seen {
+                                size: b.size,
+                                signed: Some(false),
+                                ..Default::default()
+                            },
+                        };
+                        st.seen.insert(name.clone(), s.clone());
+                        changed = true;
+                        s
+                    }
+                };
+                if !seen.readable || seen.signed != Some(true) {
+                    continue;
+                }
+                let (Some(dev), Some(chain), Some(seq)) = (seen.device, seen.chain_id, seen.seq)
+                else {
+                    continue;
+                };
+                if dev == me {
+                    continue;
+                }
+                by_device.entry(dev).or_default().push((
+                    chain,
+                    seq,
+                    seen.created_at.unwrap_or_default(),
+                    b.path.clone(),
+                ));
+            }
+            for (dev, mut items) in by_device {
+                // 新しい連なり（最も新しく作った控えの連なり）を当てる。当てた所の連なりと同じなら続きから
+                let Some(newest) = items
+                    .iter()
+                    .max_by(|a, b| a.2.cmp(&b.2))
+                    .map(|i| i.0.clone())
+                else {
+                    continue;
+                };
+                let from = match st.caught_up.get(&dev) {
+                    Some(c) if c.chain_id == newest => c.seq + 1,
+                    _ => 1,
+                };
+                items.retain(|i| i.0 == newest && i.1 >= from);
+                items.sort_by_key(|i| i.1);
+                items.dedup_by_key(|i| i.1);
+                let mut picked = Vec::new();
+                for (expected, i) in (from..).zip(items) {
+                    if i.1 != expected {
+                        break;
+                    }
+                    match crate::container::read_manifest(&i.3, &secret) {
+                        Ok(m) if reader.check_versions(&m).is_ok() => picked.push((i.3, m)),
+                        _ => break,
+                    }
+                }
+                let Some(last) = picked.last().map(|(_, m)| m.seq) else {
+                    continue;
+                };
+                match reader.apply_other(&picked, &secret, &d.path) {
+                    Ok(rep) => {
+                        st.caught_up.insert(
+                            dev.clone(),
+                            CaughtUp {
+                                chain_id: newest.clone(),
+                                seq: last,
+                            },
+                        );
+                        changed = true;
+                        out.push(CatchUp {
+                            dest_id: d.id.clone(),
+                            device: dev,
+                            applied_seqs: rep.applied_seqs,
+                            rows_added: rep.rows_added,
+                            identity: rep.identity,
+                            identity_error: rep.identity_error,
+                        });
+                    }
+                    Err(e) => {
+                        tracing::warn!(dest = %d.id, error = %e.number_text(), "catch-up from another device failed");
+                        if is_cancelled(&e) {
+                            if changed {
+                                let _ = st.save(self.env, &d.id);
+                            }
+                            return out;
+                        }
+                    }
+                }
+            }
+            if changed {
+                let _ = st.save(self.env, &d.id);
+            }
         }
         out
     }

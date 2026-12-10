@@ -10,7 +10,7 @@ use core_common::Hash;
 use core_store::jws::{self, CertDer};
 
 use crate::enclosure::{parse_errata, ErrataSigIn, PREFIX};
-use crate::transition::{follow, Hop};
+use core_store::transition::{follow, Hop};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ErrataVerdict {
@@ -96,7 +96,9 @@ impl EnclosureVerifier {
             .and_then(|s| jws::verify(&s.jws, &text).ok());
         match (&header, &parsed) {
             (Some(h), Some(s)) => match (jws::x5c_der(h).ok(), image_root) {
-                (Some(certs), Some(root)) if certs.len() >= 2 && &certs[1] == root => {}
+                // 同じ鍵なら同じルート（延ばした証明書も。core-identity の段1設計 決め23、本ブロックの決め18）
+                (Some(certs), Some(root))
+                    if certs.len() >= 2 && jws::same_root(&certs[1], root) => {}
                 (Some(certs), Some(root)) if certs.len() >= 2 => {
                     match follow(root, &certs[1], &s.transitions) {
                         Ok(h) => hops = h,

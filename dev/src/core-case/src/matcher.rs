@@ -225,7 +225,7 @@ impl Matcher {
             _ => None,
         };
         let own_roots: Vec<String> = identity
-            .map(|i| i.signer().own_roots_sha256())
+            .map(|i| i.signer().own_root_fingerprints())
             .unwrap_or_default();
         // 第3章 6：どちらかの画質の点が下限より低ければ距離を出さない（段1設計 決め37）
         let pdq_unusable = !pdq_usable(insp.pdq_quality)
@@ -343,17 +343,18 @@ impl WatermarkHex for Inspection {
     }
 }
 
-/// 個人のルートの SHA-256（今と過去）。
+/// 個人のルートの指紋（今と過去。公開鍵の SHA-256 の16進。core-identity の段1設計 決め23、本ブロックの決め39）。
 pub trait OwnRootsHex {
-    fn own_roots_sha256(&self) -> Vec<String>;
+    fn own_root_fingerprints(&self) -> Vec<String>;
 }
 
 impl OwnRootsHex for core_identity::signer::IdentitySigner {
-    fn own_roots_sha256(&self) -> Vec<String> {
+    fn own_root_fingerprints(&self) -> Vec<String> {
         use core_store::jws::RecordSigner as _;
         self.own_roots()
             .iter()
-            .map(|r| core_common::hash::hex(&core_common::hash::sha256(r)))
+            .filter_map(|r| core_store::jws::root_fingerprint(r).ok())
+            .map(|f| core_common::hash::hex(&f))
             .collect()
     }
 }

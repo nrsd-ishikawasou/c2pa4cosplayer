@@ -215,7 +215,7 @@ classDiagram
 |B-026|`RunMarker`|app-client|第8章 2.1|
 |B-027|`SafeArchive`（流しの口 `zip_entries` は backup が age の流しの中の ZIP を読むのに使う）|work・backup・case・sync・ref・app-client|第1章 10.2|
 |B-028|`Retention::sweep`（起動の時。残った一時のファイルの掃除もこの中）、`sweep_assets(unreferenced)`（控えのまとめ直しの時。候補は core-backup が core-work の `assets_gc_candidates` から渡す）|app-client・backup|第1章 8.4、第8章 6.1|
-|B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形。証明書の補助 `x5c_der`・`spki_der_of`・`cert_signed_by`）|identity・case・sign・rights・sync、app-client|第1章 8.3|
+|B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形。証明書の補助 `x5c_der`・`spki_der_of`・`cert_signed_by`。個人のルートを鍵で見る `root_fingerprint`・`same_root`。作り直しの宣言の確かめとたどり `transition`（`open`・`follow`・`transition_path`、上限16）。2026-12-10）|identity・case・sign・rights・sync・backup、app-client|第1章 8.3、第2章 2.4・3.6|
 |B-034|`Minisign`（更新の電子署名の形。検証は app-client、署名は app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
 |B-035|`snapshot::take`、`Chain::snapshot_stream`（控えの時点を揃える写し。写しの置き場を作るのも消すのも呼ぶ側）|backup|第8章 5.2|
 |B-029|`WorkIndex`（`open(chain)`。`flush`・`invalidate` を呼ぶのは app-client）|case・sign、app-client（`lookup_by_text_hash` は訂正版の列挙で使う側。今は呼び手が無く、app-client・core-case の監査で確かめる）|第8章 2.1、第5章 2.4|

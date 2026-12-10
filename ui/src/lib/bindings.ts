@@ -347,6 +347,12 @@ export namespace T {
 			}
 
 			export namespace identity_status {
+				/**  変更の履歴の1行と、作り直しの行の新しい告知コード（画面の示し方。段2設計 3b）。 */
+				export type HistoryEntry = {
+					change: T.core_identity.identity.Change,
+					new_notice_code: string | null,
+				};
+
 				export type IdentityStatus = {
 					handle: string,
 					notice_code: string,
@@ -454,7 +460,7 @@ export namespace T {
 					/**  正当でない理由（`signature`・`root`・`transition <番号>`・`no image root`・`original <名前>` 等）。 */
 					reasons: string[],
 					/**  経た作り直し（正当で、作り直しを経た時だけ）。 */
-					hops: T.core_rights.transition.Hop[],
+					hops: T.core_store.transition.Hop[],
 				};
 
 				export type FolderVerify = {
@@ -480,13 +486,17 @@ export namespace T {
 			/**  長い処理の進み（何枚目か、残りの見込み）。 */
 { kind: "progress"; op: string; done: number; total: number; eta_secs: number | null } | 
 			/**  お知らせ・上端の帯（文言の鍵と差し込み。番号は第1章 10.3 の形）。 */
-{ kind: "notice"; key: string; number: string | null; args: T.core_common.error.Arg[] } | { kind: "save_state"; session: string; saved_at: string; ok: boolean } | { kind: "update_ready"; version: string } | 
+{ kind: "notice"; key: string; number: string | null; 
+			/**  文言の名の差し込み（`{n}`・`{version}` 等）→ 値（段1設計 決め33。知らせの一覧の `detail` と同じく名で渡す）。 */
+args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; session: string; saved_at: string; ok: boolean } | { kind: "update_ready"; version: string } | 
 			/**  画面の前の確かめの窓（合言葉）。 */
 { kind: "startup_prompt"; prompt: T.app_client.events.StartupPromptKind } | { kind: "dropped_files"; paths: string[]; screen: string | null } | 
 			/**  相手の端末の出来事（core-sync の `Inbound`）。 */
 { kind: "peer_event"; peer: T.app_client.events.PeerEventKind; detail: unknown };
 
-			export type PeerEventKind = "inbound_document" | "inbound_template" | "contact_pending" | "linked" | "removed" | "bundle_offered" | "synced";
+			export type PeerEventKind = "inbound_document" | "inbound_template" | "contact_pending" | 
+			/**  確認済みの相手が鍵を作り直し、記録のルートを替えた（core-sync の `Inbound::ContactRotated`）。 */
+"contact_rotated" | "linked" | "removed" | "bundle_offered" | "synced";
 
 			export type StartupPromptKind = 
 			/**  Secret Service のない Linux の合言葉（第10章 3.6）。 */
@@ -650,6 +660,10 @@ export namespace T {
 				rejected_files?: string[],
 				/**  当てた控えの `seq`（連なりの順）。 */
 				applied_seqs?: number[],
+				/**  同じルートの当て方で、控えの身元を比べて入れた結果（決め44、core-identity の決め21）。 */
+				identity?: T.core_identity.identity.AdoptOutcome | null,
+				/**  控えの身元を入れなかった理由の番号（AUT-013・AUT-014 等）。 */
+				identity_error?: string | null,
 			};
 		}
 
@@ -1738,6 +1752,9 @@ export namespace T {
 		}
 
 		export namespace identity {
+			/**  受けた身元の判定（段1設計 決め21）。`Newer` は `compare` だけ、`Adopted` は `adopt` が入れた時。 */
+			export type AdoptOutcome = { kind: "newer"; root_changed: boolean } | { kind: "adopted"; root_changed: boolean } | { kind: "same" } | { kind: "mine_newer" } | { kind: "diverged" };
+
 			/**  変更の履歴の1行（第2章 6）。 */
 			export type Change = {
 				at: string,
@@ -1768,6 +1785,13 @@ export namespace T {
 			};
 
 			export type RotateReason = "twenty_years" | "lost_without_backup" | "suspected_leak";
+
+			/**  自分の署名用の証明書の期間（段1設計 決め27。G-13 の示し方）。`to` が無いのは今の物か替えた行が無い物。 */
+			export type SerialPeriod = {
+				from: string,
+				to: string | null,
+				current: boolean,
+			};
 		}
 
 		export namespace keystore {
@@ -2020,22 +2044,6 @@ export namespace T {
 				fits: boolean | null,
 			};
 		}
-
-		export namespace transition {
-			/**  経た作り直し1つ（G-13 と公開ページの示し方。第5章 3.4）。 */
-			export type Hop = {
-				/**  前の個人のルートの告知コード。 */
-				old_code: string,
-				/**  次の個人のルートの告知コード。 */
-				new_code: string,
-				reason: T.core_rights.transition.TransitionReason,
-				/**  作り直した日時（RFC 3339）。 */
-				at: string,
-			};
-
-			/**  作り直しの理由（`nrsd.root_transition/1` の `reason`）。 */
-			export type TransitionReason = "twenty_years" | "lost_without_backup" | "suspected_leak";
-		}
 	}
 
 	export namespace core_sign {
@@ -2057,7 +2065,7 @@ export namespace T {
 				title: string,
 				relationship: string,
 				has_identity: boolean,
-				/**  素材の署名者の個人のルート（SHA-256）。第2章 4.4 の「素材の履歴」。 */
+				/**  素材の署名者の個人のルートの指紋（公開鍵の SHA-256。段1設計 決め42）。第2章 4.4 の「素材の履歴」。 */
 				signer_root_sha256: string | null,
 			};
 
@@ -2070,8 +2078,10 @@ export namespace T {
 				state: string | null,
 				signer: T.core_sign.inspector.SignerInfo | null,
 				expected_notice_code: string | null,
-				/**  自分の（今か過去の）ルートなら（告知コード、期間）。 */
+				/**  自分の（今か過去の）ルートなら期間（今のルートは空。同じ鍵で見る。core-identity の `is_own_root`）。 */
 				own_root: [string, string] | null,
+				/**  自分のルートで、署名用の証明書の通し番号が今の物か変更の履歴にあれば、その期間（第2章 3.6。段1設計 決め43）。 */
+				own_cert: T.core_identity.identity.SerialPeriod | null,
 				ingredients: T.core_sign.inspector.IngredientInfo[],
 				watermark_id: string | null,
 				pdq: string | null,
@@ -2093,6 +2103,7 @@ export namespace T {
 				accounts: string[],
 				serial: string,
 				time: string | null,
+				/**  個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の SHA-256 の16進。第2章 2.4。段1設計 決め42）。 */
 				root_sha256: string | null,
 			};
 		}
@@ -2115,6 +2126,7 @@ export namespace T {
 
 			export type CoRights = {
 				handle: string,
+				/**  共同の権利者の個人のルートの指紋（公開鍵の SHA-256 の16進。第3章 7.2。段1設計 決め42）。 */
 				root_sha256: string,
 				document_sha256: string,
 			};
@@ -2134,6 +2146,7 @@ export namespace T {
 				relationship: string,
 				/**  第3章 2 の表の①〜③。 */
 				classification: string,
+				/**  素材の署名者の個人のルートの指紋（公開鍵の SHA-256 の16進。段1設計 決め42）。 */
 				signer_root_sha256?: string | null,
 				signer_handle?: string | null,
 			};
@@ -2143,6 +2156,7 @@ export namespace T {
 				relationship: string,
 				/**  第3章 2 の表の①〜③。 */
 				classification: string,
+				/**  素材の署名者の個人のルートの指紋（公開鍵の SHA-256 の16進。段1設計 決め42）。 */
 				signer_root_sha256?: string | null,
 				signer_handle?: string | null,
 			};
@@ -2264,6 +2278,7 @@ export namespace T {
 
 			export type SignerRecord = {
 				cert_serial: string,
+				/**  署名者の個人のルートの指紋（公開鍵の SHA-256 の16進。同じ鍵で延ばしても変わらない。第3章 7.2。段1設計 決め42）。 */
 				root_sha256: string,
 			};
 
@@ -2389,6 +2404,25 @@ export namespace T {
 				from: string | null,
 				to: string | null,
 			};
+		}
+	}
+
+	export namespace core_store {
+
+		export namespace transition {
+			/**  経た作り直し1つ（G-13 と公開ページの示し方。第5章 3.4）。 */
+			export type Hop = {
+				/**  前の個人のルートの告知コード。 */
+				old_code: string,
+				/**  次の個人のルートの告知コード。 */
+				new_code: string,
+				reason: T.core_store.transition.TransitionReason,
+				/**  作り直した日時（RFC 3339）。 */
+				at: string,
+			};
+
+			/**  作り直しの理由（`nrsd.root_transition/1` の `reason`）。 */
+			export type TransitionReason = "twenty_years" | "lost_without_backup" | "suspected_leak";
 		}
 	}
 
@@ -2984,8 +3018,8 @@ export const commands = {
   rotate_root(reason: T.core_identity.identity.RotateReason): Promise<T.app_client.commands.identity_status.IdentityStatus> {
     return getInvoke()<T.app_client.commands.identity_status.IdentityStatus>('rotate_root', { reason });
   },
-  identity_history(): Promise<T.core_identity.identity.Change[]> {
-    return getInvoke()<T.core_identity.identity.Change[]>('identity_history', {});
+  identity_history(): Promise<T.app_client.commands.identity_status.HistoryEntry[]> {
+    return getInvoke()<T.app_client.commands.identity_status.HistoryEntry[]>('identity_history', {});
   },
   add_past_root_from_image(path: string): Promise<T.core_identity.identity.PastRoot> {
     return getInvoke()<T.core_identity.identity.PastRoot>('add_past_root_from_image', { path });
@@ -3076,6 +3110,9 @@ export const commands = {
   },
   consent(accept: boolean): Promise<T.app_client.AppState> {
     return getInvoke()<T.app_client.AppState>('consent', { accept });
+  },
+  verify_os_password(password: string): Promise<null> {
+    return getInvoke()<null>('verify_os_password', { password });
   },
   webview_info(userAgent: string, acceptLanguage: string, lang: string): Promise<void> {
     return getInvoke()<void>('webview_info', { userAgent, acceptLanguage, lang });

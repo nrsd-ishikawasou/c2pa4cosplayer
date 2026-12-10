@@ -1,34 +1,46 @@
 [
   {
-    "at": "2026-01-01T00:00:00Z",
-    "field": "handle",
-    "before": "あや",
-    "after": "あや（改）",
-    "cert_serial": "fixed-1"
+    "change": {
+      "at": "2026-01-01T00:00:00Z",
+      "field": "handle",
+      "before": "あや",
+      "after": "あや（改）",
+      "cert_serial": "fixed-1"
+    },
+    "new_notice_code": null
   },
   {
-    "at": "2026-01-01T00:00:00Z",
-    "field": "role",
-    "before": "cosplayer",
-    "after": "photographer",
-    "cert_serial": "fixed-1"
+    "change": {
+      "at": "2026-01-01T00:00:00Z",
+      "field": "role",
+      "before": "cosplayer",
+      "after": "photographer",
+      "cert_serial": "fixed-1"
+    },
+    "new_notice_code": null
   },
   {
-    "at": "2026-01-01T00:00:00Z",
-    "field": "accounts",
-    "before": [
-      "https://x.com/aya"
-    ],
-    "after": [
-      "https://x.com/aya2"
-    ],
-    "cert_serial": "fixed-1"
+    "change": {
+      "at": "2026-01-01T00:00:00Z",
+      "field": "accounts",
+      "before": [
+        "https://x.com/aya"
+      ],
+      "after": [
+        "https://x.com/aya2"
+      ],
+      "cert_serial": "fixed-1"
+    },
+    "new_notice_code": null
   },
   {
-    "at": "2026-01-01T00:00:00Z",
-    "field": "cert",
-    "before": "2e1f26e03a64c17f0dc8e22df051d700",
-    "after": "1dc1b8b0c8459cbc0674eae5097843f0",
-    "cert_serial": "fixed-1"
+    "change": {
+      "at": "2026-01-01T00:00:00Z",
+      "field": "cert",
+      "before": "4de5815e7b6e10296494400ddc0b5f78",
+      "after": "4f4bd17c7a0ac4c896b5ee41ebbe08ab",
+      "cert_serial": "fixed-1"
+    },
+    "new_notice_code": null
   }
 ]

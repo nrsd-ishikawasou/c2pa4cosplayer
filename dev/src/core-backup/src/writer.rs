@@ -123,6 +123,19 @@ pub struct Seen {
     pub chain_id: Option<String>,
     #[serde(default)]
     pub seq: Option<u32>,
+    /// 控えを作った端末の番号（決め44 の追いつき）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// 目録の署名が自分の（今か過去か、宣言でたどれる）ルートに連なるか（決め44）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed: Option<bool>,
+}
+
+/// 別の端末の控えをどこまで当てたか（決め44）：その端末の連なりと当てた最後の `seq`。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaughtUp {
+    pub chain_id: String,
+    pub seq: u32,
 }
 
 /// 置き場ごとの状態 `state/backup/<置き場の番号>/state.json`（`nrsd.backup_dest_state/1`。段1設計 決め34）。
@@ -141,6 +154,9 @@ pub struct DestState {
     pub known: BTreeMap<String, Known>,
     #[serde(default)]
     pub seen: BTreeMap<String, Seen>,
+    /// 別の端末の番号 → 当てた連なりと `seq`（決め44 の追いつき）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub caught_up: BTreeMap<String, CaughtUp>,
 }
 
 /// 形の名を持たない前の state.json（`known` は名 → SHA-256）。
@@ -196,6 +212,7 @@ impl DestState {
                         })
                         .collect(),
                     seen: BTreeMap::new(),
+                    caught_up: BTreeMap::new(),
                 },
                 Err(_) => DestState::default(),
             };
@@ -537,36 +554,39 @@ impl<'a> Writer<'a> {
             let mut added: Vec<SnapFile> = Vec::new();
             // 済みは書いた量と読み直した量の和、示す全体は入れる物の大きさ（段2設計 19）
             let mut meter = Meter::new(&self.job, planned.saturating_mul(2), planned);
-            let manifest = container::write_container(&tmp_out, &key.public, &wrapped, |w| {
-                for f in &snap.files {
-                    if !selects(&f.rel, &refs) {
-                        continue;
+            // 目録は記録の署名者で署名する（決め44。別の端末の追いつきが自分の控えと確かめる）
+            let sign = |b: &[u8]| self.env.chain.signer().sign(b);
+            let manifest =
+                container::write_container(&tmp_out, &key.public, &wrapped, Some(&sign), |w| {
+                    for f in &snap.files {
+                        if !selects(&f.rel, &refs) {
+                            continue;
+                        }
+                        if !full && !changed(&f.rel, f.size, f.mtime_ns, &f.path) {
+                            continue;
+                        }
+                        self.job.check()?;
+                        let mut r = std::fs::File::open(&f.path).map_err(|_| sto(7))?;
+                        let e = w.add(&format!("data/{}", f.rel), &mut r, true)?;
+                        meter.add(e.size);
+                        added.push(f.clone());
                     }
-                    if !full && !changed(&f.rel, f.size, f.mtime_ns, &f.path) {
-                        continue;
+                    for (o, _) in &originals_in {
+                        self.job.check()?;
+                        let mut r = std::fs::File::open(&o.source).map_err(|_| sto(7))?;
+                        let e = w.add(&o.zip_path, &mut r, false)?;
+                        if e.sha256 != o.sha256 {
+                            return Err(bak(6));
+                        }
+                        meter.add(e.size);
                     }
-                    self.job.check()?;
-                    let mut r = std::fs::File::open(&f.path).map_err(|_| sto(7))?;
-                    let e = w.add(&format!("data/{}", f.rel), &mut r, true)?;
-                    meter.add(e.size);
-                    added.push(f.clone());
-                }
-                for (o, _) in &originals_in {
-                    self.job.check()?;
-                    let mut r = std::fs::File::open(&o.source).map_err(|_| sto(7))?;
-                    let e = w.add(&o.zip_path, &mut r, false)?;
-                    if e.sha256 != o.sha256 {
-                        return Err(bak(6));
+                    for (zp, b) in &key_items {
+                        if full || key_changed(zp, b) {
+                            w.add_bytes(zp, b)?;
+                        }
                     }
-                    meter.add(e.size);
-                }
-                for (zp, b) in &key_items {
-                    if full || key_changed(zp, b) {
-                        w.add_bytes(zp, b)?;
-                    }
-                }
-                Ok(manifest0.clone())
-            })?;
+                    Ok(manifest0.clone())
+                })?;
             before_readback(&tmp_out);
             self.job.check()?;
             // 読み直し（5.2 の4）

@@ -23,6 +23,17 @@ fn e(ev: core_common::error::Event) -> AppError {
     AppError::from(ev)
 }
 
+/// OS の本人の確かめ（polkit・LocalAuthentication・Windows Hello の窓、PAM）を待つ命令は主スレッドで走らせない
+/// （tauri の同期の命令は主スレッドで走り、待つ間は窓が固まる。app-client の段1設計 決め35）。
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
+    tauri::async_runtime::spawn_blocking(f).await.unwrap_or_else(|_| {
+        Err(e(core_common::error::Event::new(
+            core_common::error::Category::INP,
+            0,
+        )))
+    })
+}
+
 fn v<T: serde::Serialize>(r: Result<T, core_common::error::Event>) -> R<Value> {
     r.map_err(e).and_then(|t| {
         serde_json::to_value(t).map_err(|_| AppError {
@@ -170,8 +181,9 @@ async fn open_as_successor(app: State<'_, Arc<App>>, path: PathBuf, recovery_key
     .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
 }
 #[tauri::command]
-fn open_successor_window(app: State<Arc<App>>, name: Option<String>) -> R<String> {
-    guarded(&app, "open_successor_window", || c::backup::open_successor_window(&app, name)).map_err(e)
+async fn open_successor_window(app: State<'_, Arc<App>>, name: Option<String>) -> R<String> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "open_successor_window", || c::backup::open_successor_window(&app, name)).map_err(e)).await
 }
 #[tauri::command]
 fn list_successors(app: State<Arc<App>>) -> R<Value> {
@@ -263,8 +275,9 @@ fn precheck(app: State<Arc<App>>, id: Uuid, out_dir: Option<PathBuf>) -> R<Value
     v(guarded(&app, "precheck", || c::exporting::precheck(&app, &id, out_dir.as_deref())))
 }
 #[tauri::command]
-fn start_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf) -> R<()> {
-    guarded(&app, "start_export", || c::exporting::start_export(&app, &id, &out_dir)).map_err(e)
+async fn start_export(app: State<'_, Arc<App>>, id: Uuid, out_dir: PathBuf) -> R<()> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "start_export", || c::exporting::start_export(&app, &id, &out_dir)).map_err(e)).await
 }
 #[tauri::command]
 fn cancel_export(app: State<Arc<App>>) -> R<()> {
@@ -437,20 +450,24 @@ fn list_grants(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "list_grants", || Ok(c::grants::list_grants(&app))))
 }
 #[tauri::command]
-fn create_grant(app: State<Arc<App>>, input: c::grants::GrantInput, out_dir: Option<PathBuf>) -> R<Value> {
-    v(guarded(&app, "create_grant", || c::grants::create_grant(&app, &input, out_dir.as_deref())))
+async fn create_grant(app: State<'_, Arc<App>>, input: c::grants::GrantInput, out_dir: Option<PathBuf>) -> R<Value> {
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "create_grant", || c::grants::create_grant(&app, &input, out_dir.as_deref())))).await
 }
 #[tauri::command]
-fn create_revoke(app: State<Arc<App>>, target_id: String, reason: String, out_dir: Option<PathBuf>) -> R<Value> {
-    v(guarded(&app, "create_revoke", || c::grants::create_revoke(&app, &target_id, &reason, out_dir.as_deref())))
+async fn create_revoke(app: State<'_, Arc<App>>, target_id: String, reason: String, out_dir: Option<PathBuf>) -> R<Value> {
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "create_revoke", || c::grants::create_revoke(&app, &target_id, &reason, out_dir.as_deref())))).await
 }
 #[tauri::command]
-fn co_rights_draft(app: State<Arc<App>>, other: core_identity::grants::GrantParty, scope: core_identity::grants::Scope, term: Option<core_identity::grants::Term>, text: String, out_dir: Option<PathBuf>) -> R<Value> {
-    v(guarded(&app, "co_rights_draft", || c::grants::co_rights_draft(&app, &other, scope, term, &text, out_dir.as_deref())))
+async fn co_rights_draft(app: State<'_, Arc<App>>, other: core_identity::grants::GrantParty, scope: core_identity::grants::Scope, term: Option<core_identity::grants::Term>, text: String, out_dir: Option<PathBuf>) -> R<Value> {
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "co_rights_draft", || c::grants::co_rights_draft(&app, &other, scope, term, &text, out_dir.as_deref())))).await
 }
 #[tauri::command]
-fn co_rights_countersign(app: State<Arc<App>>, doc: core_identity::grants::Document, out_dir: Option<PathBuf>) -> R<Value> {
-    v(guarded(&app, "co_rights_countersign", || c::grants::co_rights_countersign(&app, &doc, out_dir.as_deref())))
+async fn co_rights_countersign(app: State<'_, Arc<App>>, doc: core_identity::grants::Document, out_dir: Option<PathBuf>) -> R<Value> {
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "co_rights_countersign", || c::grants::co_rights_countersign(&app, &doc, out_dir.as_deref())))).await
 }
 #[tauri::command]
 fn import_grant(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
@@ -483,8 +500,9 @@ fn safety_number(app: State<Arc<App>>, peer: Uuid) -> R<String> {
     guarded(&app, "safety_number", || c::grants::safety_number(&app, &peer)).map_err(e)
 }
 #[tauri::command]
-fn confirm_contact(app: State<Arc<App>>, peer: Uuid) -> R<()> {
-    guarded(&app, "confirm_contact", || c::grants::confirm_contact(&app, &peer)).map_err(e)
+async fn confirm_contact(app: State<'_, Arc<App>>, peer: Uuid) -> R<()> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "confirm_contact", || c::grants::confirm_contact(&app, &peer)).map_err(e)).await
 }
 #[tauri::command]
 fn remove_contact(app: State<Arc<App>>, peer: Uuid) -> R<()> {
@@ -529,8 +547,9 @@ fn get_settings(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "get_settings", || Ok(c::settings::get_settings(&app))))
 }
 #[tauri::command]
-fn set_setting(app: State<Arc<App>>, key: String, value: Value) -> R<()> {
-    guarded(&app, "set_setting", || c::settings::set_setting(&app, &key, c::settings::JsonValue(value))).map_err(e)
+async fn set_setting(app: State<'_, Arc<App>>, key: String, value: Value) -> R<()> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "set_setting", || c::settings::set_setting(&app, &key, c::settings::JsonValue(value))).map_err(e)).await
 }
 #[tauri::command]
 fn open_log_dir(app: State<Arc<App>>) -> R<()> {
@@ -542,8 +561,14 @@ fn device_link_qr(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "device_link_qr", || c::settings::device_link_qr(&app)))
 }
 #[tauri::command]
-fn link_device(app: State<Arc<App>>, source: String) -> R<Value> {
-    v(guarded(&app, "link_device", || c::settings::link_device(&app, &source)))
+async fn link_device(app: State<'_, Arc<App>>, source: String) -> R<Value> {
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "link_device", || c::settings::link_device(&app, &source)))).await
+}
+#[tauri::command]
+async fn verify_os_password(app: State<'_, Arc<App>>, password: String) -> R<()> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "verify_os_password", || c::settings::verify_os_password(&app, &password)).map_err(e)).await
 }
 #[tauri::command]
 fn devices(app: State<Arc<App>>) -> R<Value> {
@@ -578,8 +603,9 @@ fn retention_notice(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "wipe_device", || Ok(c::settings::retention_notice(&app))))
 }
 #[tauri::command]
-fn wipe_device(app: State<Arc<App>>, handle: tauri::AppHandle, confirm_word: String) -> R<Value> {
-    let r = v(guarded(&app, "wipe_device", || c::settings::wipe_device(&app, &confirm_word)))?;
+async fn wipe_device(app: State<'_, Arc<App>>, handle: tauri::AppHandle, confirm_word: String) -> R<Value> {
+    let app = app.inner().clone();
+    let r = blocking(move || v(guarded(&app, "wipe_device", || c::settings::wipe_device(&app, &confirm_word)))).await?;
     handle.exit(0);
     Ok(r)
 }
@@ -871,6 +897,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         retention_notice,
         wipe_device,
         consent,
+        verify_os_password,
         notices,
         mark_read,
         help,

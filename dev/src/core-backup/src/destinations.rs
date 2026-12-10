@@ -249,6 +249,9 @@ impl<'a> Destinations<'a> {
                             created_at: Some(m.created_at),
                             chain_id: Some(m.chain_id),
                             seq: Some(m.seq),
+                            device: Some(m.device),
+                            // 署名の確かめは追いつき（決め44）が要る時に見て覚える
+                            signed: None,
                         },
                         Err(_) => Seen {
                             size: b.size,

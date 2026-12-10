@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
-  type Change = T.core_identity.identity.Change;
+  type HistoryEntry = T.app_client.commands.identity_status.HistoryEntry;
   type IdentityStatus = T.app_client.commands.identity_status.IdentityStatus;
   type RotateReason = T.core_identity.identity.RotateReason;
   import type { ScreenProps } from './index';
@@ -23,7 +23,31 @@ SPDX-License-Identifier: Apache-2.0
   import ErrorView from '$components/ErrorView.svelte';
   let { router }: ScreenProps = $props();
   let st = $state<IdentityStatus | null>(null);
-  let history = $state<Change[]>([]);
+  let history = $state<HistoryEntry[]>([]);
+  // 変更の履歴の示し方（段2設計 2026-12-10 の 2）：欄の名は文言、作り直しは新しい告知コードと理由、証明書の番号は
+  // 先頭12字。証明書の base64 や表の中身をそのまま出さない
+  const FIELDS = ['handle', 'role', 'accounts', 'cert', 'root', 'epoch'];
+  function fieldName(f: string): string {
+    return FIELDS.includes(f) ? t(`g19.field.${f}`) : f;
+  }
+  function plain(v: unknown): string {
+    if (v == null) return '';
+    if (Array.isArray(v)) return v.map(plain).join('、');
+    if (typeof v === 'object') return JSON.stringify(v);
+    return String(v);
+  }
+  function historyValue(h: HistoryEntry): string {
+    const c = h.change;
+    if (c.field === 'root') {
+      const reasonOf = (c.after as { reason?: string } | null)?.reason;
+      return [h.new_notice_code ?? '', reasonOf ? t(`rotate.${reasonOf}`) : ''].filter(Boolean).join(' ・ ');
+    }
+    if (c.field === 'cert' || c.field === 'epoch') {
+      const serial = (v: unknown) => (typeof v === 'string' ? v.slice(0, 12) : '');
+      return `${serial(c.before)} → ${serial(c.after)}`;
+    }
+    return `${plain(c.before)} → ${plain(c.after)}`;
+  }
   let askRotate = $state(false);
   let reason = $state<string>('suspected_leak');
   let failure = $state<string | null>(null);
@@ -115,8 +139,8 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g19.history')}</h2>
       {#if history.length === 0}<p class="note">{t('g07.none')}</p>{/if}
       <ul>
-        {#each history as h, i (i)}<li>
-            {formatDate(store.lang, h.at)} ・ {h.field}：{String(h.before ?? '')} → {String(h.after ?? '')}
+        {#each history as h, i (i)}<li data-testid="g19-history-row">
+            {formatDate(store.lang, h.change.at)} ・ {fieldName(h.change.field)}：{historyValue(h)}
           </li>{/each}
       </ul>
       <Button onclick={addPast}>{t('g19.add_past_from_image')}</Button>

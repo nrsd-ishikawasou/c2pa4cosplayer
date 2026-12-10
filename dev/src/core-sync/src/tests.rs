@@ -90,6 +90,17 @@ impl Dev {
 
 /// 端末（記録なし、または初回の入力済み）。中継は使わない（G-20 の設定）。
 fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
+    device_with(net, name, handle, None, None)
+}
+
+/// 同梱の参照情報（`bundled`）と包みを渡す口（`export`）を持つ端末（確認済みの相手との参照情報の試験）。
+fn device_with(
+    net: &Net,
+    name: &str,
+    handle: Option<&str>,
+    bundled: Option<&Path>,
+    export: Option<crate::BundleExporter>,
+) -> Dev {
     let root = tempdir();
     let paths = Paths::new(&root.join("data"), &root.join("cache"), &root.join("log"));
     paths.ensure_layout().unwrap();
@@ -127,7 +138,7 @@ fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
     settings.set(keys::USE_RELAY, json!(false)).unwrap();
     let ref_store = Arc::new(core_ref::store::Store::open(
         paths.data_dir(),
-        None,
+        bundled,
         schema.clone(),
     ));
     let env = Arc::new(SyncEnv {
@@ -138,7 +149,7 @@ fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
         keystore,
         settings,
         ref_store,
-        ref_export: None,
+        ref_export: export,
         relays: vec![],
         device_name: name.into(),
         app_version: "0.1.0".into(),
@@ -154,7 +165,7 @@ fn device(net: &Net, name: &str, handle: Option<&str>) -> Dev {
 fn link_pair(net: &Net) -> (Dev, Dev) {
     let a = device(net, "A", Some("aya"));
     let b = device(net, "B", None);
-    let qr = Link::new(&b.node).link_qr();
+    let qr = Link::new(&b.node).link_qr().unwrap();
     let d = Link::new(&a.node).link_from(LinkSource::Qr(qr)).unwrap();
     assert_eq!(d.id, b.id());
     (a, b)
@@ -333,7 +344,7 @@ fn link_refuses_sixth_device() {
     assert_eq!(peers.load().devices.len(), MAX_DEVICES);
     // 6台目へのリンクも SYN-003（つなぐ前に断る）
     let b = device(&net, "B", None);
-    let qr = Link::new(&b.node).link_qr();
+    let qr = Link::new(&b.node).link_qr().unwrap();
     assert_eq!(
         Link::new(&a.node)
             .link_from(LinkSource::Qr(qr))
@@ -636,4 +647,439 @@ fn transfer_document_and_template() {
     assert_eq!(t.outbox().len(), 1);
     let _ = std::fs::remove_dir_all(&a.root);
     let _ = std::fs::remove_dir_all(&c.root);
+}
+
+// ---------------------------------------------------------------------------
+// 身元の揃え・指紋・peers.json・控えの片づけ・参照情報（2026-12-10。段2設計 1〜12、決め30）
+
+use core_identity::identity::{AdoptOutcome, RotateReason};
+
+fn rename(d: &Dev, handle: &str) {
+    let n = Validator::validate_input(
+        &IdInput {
+            handle: handle.into(),
+            role: Some(IdRole::Cosplayer),
+            accounts: vec![format!("https://x.com/{handle}")],
+        },
+        &WhatwgNormalizer,
+        &rules(),
+    )
+    .unwrap();
+    d.env.identity.update_profile(&n).unwrap();
+}
+
+fn sync_with_first(d: &Dev) -> Result<crate::sync::SyncReport, core_common::error::Event> {
+    Sync::new(&d.node).sync_with(&Link::new(&d.node).devices()[0])
+}
+
+fn cleanup(ds: &[&Dev]) {
+    for d in ds {
+        let _ = std::fs::remove_dir_all(&d.root);
+    }
+}
+
+fn day(y: i32, m: time::Month, d: u8) -> time::Date {
+    time::Date::from_calendar_date(y, m, d).unwrap()
+}
+
+/// `c` が QR を出し `a` が読み、双方が確認済みにする。戻りは（a の記録の c、c の記録の a）。
+fn confirmed_contacts(a: &Dev, c: &Dev) -> (crate::peers::Peer, crate::peers::Peer) {
+    let qr = Contacts::new(&c.node).contact_qr().unwrap();
+    let pa = Contacts::new(&a.node)
+        .add_contact(ContactSource::Qr(qr))
+        .unwrap();
+    let pc = wait_inbound(c, |i| matches!(i, Inbound::ContactPending(_)))
+        .into_iter()
+        .find_map(|i| match i {
+            Inbound::ContactPending(p) => Some(p),
+            _ => None,
+        })
+        .unwrap();
+    Contacts::new(&a.node).confirm(&pa.id).unwrap();
+    Contacts::new(&c.node).confirm(&pc.id).unwrap();
+    (pa, pc)
+}
+
+fn grant_to(from: &Dev, handle: &str, code: &core_common::ids::NoticeCode) -> serde_json::Value {
+    serde_json::to_value(
+        Grants::new(&from.env.identity)
+            .create_grant(
+                &Counterparty {
+                    handle: handle.into(),
+                    notice_code: code.display(),
+                },
+                Scope {
+                    all: true,
+                    shoots: vec![],
+                    period: None,
+                },
+                None,
+                "使ってよい",
+                None,
+            )
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+/// 段2設計 1・2：作り直した端末と、相手の宣言でたどってつながり、新しい身元を入れる。
+#[test]
+fn rotated_device_connects_and_adopts_identity() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    a.env
+        .identity
+        .rotate_root(RotateReason::TwentyYears)
+        .unwrap();
+    let r = sync_with_first(&b).unwrap();
+    assert_eq!(
+        r.identity,
+        Some(AdoptOutcome::Adopted { root_changed: true }),
+        "{:?}",
+        r.identity_error
+    );
+    assert_eq!(
+        b.env.identity.current().unwrap().root_cert,
+        a.env.identity.current().unwrap().root_cert
+    );
+    assert_eq!(
+        sync_with_first(&b).unwrap().identity,
+        Some(AdoptOutcome::Same)
+    );
+    cleanup(&[&a, &b]);
+}
+
+/// 漏れの疑いの作り直しは自動で受け入れない（AUT-014。第2章 3.6）。
+#[test]
+fn suspected_leak_rotation_is_refused() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    let before = b.env.identity.current().unwrap();
+    a.env
+        .identity
+        .rotate_root(RotateReason::SuspectedLeak)
+        .unwrap();
+    assert_eq!(sync_with_first(&b).unwrap_err().number_text(), "AUT-014");
+    assert_eq!(b.env.identity.current().unwrap(), before);
+    cleanup(&[&a, &b]);
+}
+
+#[test]
+fn newer_certificate_is_adopted_on_sync() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    rename(&a, "aya2");
+    let r = sync_with_first(&b).unwrap();
+    assert_eq!(
+        r.identity,
+        Some(AdoptOutcome::Adopted {
+            root_changed: false
+        })
+    );
+    assert_eq!(b.env.identity.current().unwrap().handle, "aya2");
+    cleanup(&[&a, &b]);
+}
+
+#[test]
+fn diverged_identities_are_reported() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    rename(&a, "aya2");
+    rename(&b, "aya3");
+    let r = sync_with_first(&b).unwrap();
+    assert_eq!(r.identity, Some(AdoptOutcome::Diverged));
+    assert_eq!(b.env.identity.current().unwrap().handle, "aya3");
+    cleanup(&[&a, &b]);
+}
+
+/// 決め30：片方の端末だけ延ばした（同じ鍵、別の証明書）後も同期が通り、延ばした身元を入れる（前は SYN-002）。
+#[test]
+fn device_with_extended_root_is_accepted() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    a.env
+        .identity
+        .set_epoch(day(2026, time::Month::December, 1))
+        .unwrap();
+    let r = sync_with_first(&b).unwrap();
+    assert_eq!(
+        r.identity,
+        Some(AdoptOutcome::Adopted {
+            root_changed: false
+        })
+    );
+    assert_eq!(
+        b.env.identity.current().unwrap().root_cert,
+        a.env.identity.current().unwrap().root_cert
+    );
+    assert_eq!(
+        b.env
+            .identity
+            .epoch_info()
+            .unwrap()
+            .first_timestamp_date
+            .as_deref(),
+        Some("2026-12-01")
+    );
+    cleanup(&[&a, &b]);
+}
+
+/// SYN-008：身元のある端末は新しい端末としてリンクを待たず、受け側の確かめでも断る。
+#[test]
+fn device_with_identity_cannot_wait_for_link() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    assert_eq!(
+        Link::new(&a.node).link_qr().unwrap_err().number_text(),
+        "SYN-008"
+    );
+    assert_eq!(
+        Link::new(&a.node).link_phrase().unwrap_err().number_text(),
+        "SYN-008"
+    );
+    let c = device(&net, "C", Some("chie"));
+    let nonce = [7u8; 16];
+    *a.node.shared.link_wait.lock().unwrap() = Some(crate::node::LinkWait {
+        nonce,
+        phrase: None,
+    });
+    let url = AppUrl::Link {
+        device_pubkey: a.node.shared.device_pubkey(),
+        nonce,
+    };
+    let e = Link::new(&c.node)
+        .link_from(LinkSource::Qr(url))
+        .unwrap_err();
+    assert_eq!(e.number_text(), "SYN-008");
+    cleanup(&[&a, &c]);
+}
+
+fn some_device(i: u8) -> Device {
+    Device {
+        id: DeviceId::from_pubkey(&[i; 32]),
+        node: crate::hex(&[i; 32]),
+        name: format!("D{i}"),
+        linked_at: "2026-12-10T00:00:00Z".into(),
+        last_synced: None,
+    }
+}
+
+/// 段2設計 4：並んだ変更が互いを消さない。
+#[test]
+fn peers_update_is_serialized() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let hs: Vec<_> = (1..=4u8)
+        .map(|i| {
+            let env = a.env.clone();
+            std::thread::spawn(move || Peers::new(&env).add_device(some_device(i)).unwrap())
+        })
+        .collect();
+    for h in hs {
+        h.join().unwrap();
+    }
+    assert_eq!(Peers::new(&a.env).load().devices.len(), 4);
+    cleanup(&[&a]);
+}
+
+/// 段2設計 4：読めない peers.json は `.bad` に退け、空から書ける。
+#[test]
+fn unreadable_peers_file_is_set_aside() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let p = a.env.peers_path();
+    std::fs::write(&p, b"{not json").unwrap();
+    assert!(Peers::new(&a.env).load().devices.is_empty());
+    assert!(p.with_file_name("peers.json.bad").exists());
+    Peers::new(&a.env).add_device(some_device(1)).unwrap();
+    assert_eq!(Peers::new(&a.env).load().devices.len(), 1);
+    cleanup(&[&a]);
+}
+
+/// SYN-006：宛先の違う書類は取り込まず（AUT-008 を添える）、送った側の列から外す。
+#[test]
+fn rejected_document_is_syn006() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let c = device(&net, "C", Some("chie"));
+    let t3 = device(&net, "T", Some("taro"));
+    let (pa, _) = confirmed_contacts(&a, &c);
+    let doc = grant_to(&a, "taro", &t3.env.identity.current().unwrap().notice_code);
+    let t = Transfer::new(&a.node);
+    t.send_document(&pa.id, &doc).unwrap();
+    assert_eq!(t.flush(), 1);
+    let got = wait_inbound(&c, |i| matches!(i, Inbound::Document(_)));
+    assert!(got
+        .iter()
+        .any(|i| matches!(i, Inbound::Document(r) if matches!(**r, ImportResult::NotForMe))));
+    assert!(t.outbox().is_empty(), "断られた書類は列から外す");
+    cleanup(&[&a, &c, &t3]);
+}
+
+/// SYN-007：取れない blob は SYN-007 で、相手が持てば次に取れる。
+#[test]
+fn interrupted_blob_is_syn007_and_resumes() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    let bytes = b"evidence bytes for the blob test".to_vec();
+    let hash = *iroh_blobs::Hash::new(&bytes).as_bytes();
+    let dest = b.root.join("got.bin");
+    let addr = crate::node::local_addr_of(a.node.shared.endpoint());
+    let fetch = || {
+        b.node.block_on(async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(30),
+                crate::blobs::fetch_to(
+                    b.node.shared.endpoint(),
+                    &b.node.shared.store,
+                    &addr,
+                    &hash,
+                    &dest,
+                ),
+            )
+            .await
+            .unwrap_or_else(|_| Err(crate::syn(1)))
+        })
+    };
+    assert_eq!(fetch().unwrap_err().number_text(), "SYN-007");
+    a.node
+        .block_on(async {
+            crate::blobs::add_bytes(&a.node.shared.store, bytes.clone(), "file:x").await
+        })
+        .unwrap();
+    fetch().unwrap();
+    assert_eq!(std::fs::read(&dest).unwrap(), bytes);
+    cleanup(&[&a, &b]);
+}
+
+/// 段2設計 7：相手がまとめ直して消した控えは、受けた側の `peer-backups/` からも消え、持つ物は取り直さない。
+#[test]
+fn peer_backups_follow_consolidation() {
+    let net = Net::new();
+    let (a, b) = link_pair(&net);
+    let out = Sync::new(&a.node).backup_folder(b.id());
+    let name = |stamp: &str, seq: u32| format!("backup-{stamp}-{seq}.nrsdbak");
+    std::fs::write(out.join(name("20261201T000000", 1)), b"full-1").unwrap();
+    std::fs::write(out.join(name("20261201T010000", 2)), b"diff-2").unwrap();
+    sync_with_first(&b).unwrap();
+    let held = b.data().join("peer-backups").join(a.id().display());
+    assert!(held.join(name("20261201T000000", 1)).exists());
+    assert!(held.join(name("20261201T010000", 2)).exists());
+    // A がまとめ直す：新しい全体を書き、前の連なりを消す
+    std::fs::remove_file(out.join(name("20261201T000000", 1))).unwrap();
+    std::fs::remove_file(out.join(name("20261201T010000", 2))).unwrap();
+    std::fs::write(out.join(name("20261202T000000", 1)), b"full-2").unwrap();
+    sync_with_first(&b).unwrap();
+    assert!(held.join(name("20261202T000000", 1)).exists());
+    assert!(!held.join(name("20261201T000000", 1)).exists());
+    assert!(!held.join(name("20261201T010000", 2)).exists());
+    assert_eq!(sync_with_first(&b).unwrap().blobs_received, 0);
+    cleanup(&[&a, &b]);
+}
+
+/// 実装の敵対的監査 SI1：確認済みの相手から頼まずに届くファイルは、言った大きさでも実の大きさでも上限を超えれば置かない。
+#[test]
+fn contact_blobs_over_the_limit_are_refused() {
+    use crate::sync::{contact_blob_fits, CONTACT_BLOB_MAX};
+    assert!(contact_blob_fits(1024, None));
+    assert!(contact_blob_fits(CONTACT_BLOB_MAX, Some(CONTACT_BLOB_MAX)));
+    assert!(
+        !contact_blob_fits(CONTACT_BLOB_MAX + 1, None),
+        "言った大きさで断る"
+    );
+    assert!(
+        !contact_blob_fits(10, Some(CONTACT_BLOB_MAX + 1)),
+        "偽った大きさは取った後に断る"
+    );
+}
+
+/// 段2設計 8：確認済みの相手と参照情報の版を名乗り合い、相手が新しければ包みを受ける。
+#[test]
+fn contacts_exchange_reference_bundles() {
+    let net = Net::new();
+    let repo_dir = core_ref::testing::tempdir();
+    let key = core_ref::testing::gen_key();
+    let repo = core_ref::testing::build_repo(&repo_dir, &key, core_ref::testing::Opts::v(2));
+    let dir = repo.dir.clone();
+    let export: crate::BundleExporter =
+        Arc::new(move || Ok(core_ref::testing::export_dir(&dir, 2)));
+    let a = device(&net, "A", Some("aya"));
+    let c = device_with(&net, "C", Some("chie"), Some(&repo.dir), Some(export));
+    assert_eq!(c.env.ref_store.current_version(), 2);
+    assert_eq!(a.env.ref_store.current_version(), 0);
+    let (pa, _) = confirmed_contacts(&a, &c);
+    let doc = grant_to(&a, "chie", &c.env.identity.current().unwrap().notice_code);
+    Transfer::new(&a.node).send_document(&pa.id, &doc).unwrap();
+    assert_eq!(Transfer::new(&a.node).flush(), 1);
+    wait_inbound(&a, |i| matches!(i, Inbound::BundleOffered(2)));
+    assert!(a
+        .node
+        .shared
+        .bundle
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(v, b)| *v == 2 && !b.is_empty()));
+    cleanup(&[&a, &c]);
+}
+
+/// 決め30：連絡先の URL の `root` は個人のルートの指紋（証明書の SHA-256 でない）。
+#[test]
+fn contact_qr_carries_the_root_fingerprint() {
+    let net = Net::new();
+    let c = device(&net, "C", Some("chie"));
+    let AppUrl::Contact { root_sha256, .. } = Contacts::new(&c.node).contact_qr().unwrap() else {
+        panic!()
+    };
+    let root = c.env.identity.current().unwrap().root_cert;
+    assert_eq!(
+        root_sha256,
+        core_store::jws::root_fingerprint(&root).unwrap()
+    );
+    assert_ne!(root_sha256, core_common::hash::sha256(&root));
+    cleanup(&[&c]);
+}
+
+/// 決め30：延ばした（同じ鍵）確認済みの相手にも書類が届く（前は記録の指紋と証明書の SHA-256 が合わず SYN-002）。
+#[test]
+fn contact_with_extended_root_is_accepted() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let c = device(&net, "C", Some("chie"));
+    let (pa, _) = confirmed_contacts(&a, &c);
+    c.env
+        .identity
+        .set_epoch(day(2026, time::Month::December, 1))
+        .unwrap();
+    let doc = grant_to(&a, "chie", &c.env.identity.current().unwrap().notice_code);
+    Transfer::new(&a.node).send_document(&pa.id, &doc).unwrap();
+    assert_eq!(Transfer::new(&a.node).flush(), 1);
+    cleanup(&[&a, &c]);
+}
+
+/// 段2設計 1（DT1）：作り直した確認済みの相手は、知っている指紋から宣言でたどって受け入れ、記録を新しいルートに替える。
+#[test]
+fn contact_rotation_follows_transitions() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let c = device(&net, "C", Some("chie"));
+    let (pa, _) = confirmed_contacts(&a, &c);
+    let old_code = c.env.identity.current().unwrap().notice_code;
+    c.env
+        .identity
+        .rotate_root(RotateReason::TwentyYears)
+        .unwrap();
+    let doc = grant_to(&a, "chie", &old_code);
+    Transfer::new(&a.node).send_document(&pa.id, &doc).unwrap();
+    assert_eq!(Transfer::new(&a.node).flush(), 1);
+    wait_inbound(&a, |i| matches!(i, Inbound::ContactRotated(_)));
+    let now_c = c.env.identity.current().unwrap();
+    let p = Peers::new(&a.env).peer_by_id(&pa.id).unwrap();
+    assert_eq!(
+        p.root_sha256,
+        crate::root_fingerprint_hex(&now_c.root_cert).unwrap()
+    );
+    assert_eq!(p.notice_code, now_c.notice_code);
+    assert_eq!(p.state, PeerState::Confirmed);
+    cleanup(&[&a, &c]);
 }

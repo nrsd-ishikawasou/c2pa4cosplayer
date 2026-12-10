@@ -683,6 +683,8 @@ fn export_env(
 /// 一括の書き出し（第3章 8・9）。裏のスレッドで動き、進みを知らせる。続きからは済んだ分を飛ばす。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
+    // C2PA署名の一括は開始の1回だけ OS の本人の確かめ（第2章 7.4。段1設計 決め35）
+    crate::osbridge::os_verify(app, "export")?;
     // 第1章 10.5：同じ種類の長い処理は1つ（INP-022）
     if app
         .export_running

@@ -196,6 +196,8 @@ pub enum AppUrl {
     Import { path: PathBuf },
     Contact {
         code: NoticeCode,
+        /// 相手の個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の DER の SHA-256。core-store の `root_fingerprint`。
+        /// 同じ鍵で延ばした証明書も同じ値。第1章 10.10、段1設計 決め40）。
         root_sha256: Hash,
         device_pubkey: [u8; 32],
     },

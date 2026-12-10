@@ -21,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0
   import Stepper from '$components/Stepper.svelte';
   import Progress from '$components/Progress.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import OsPasswordDialog from '$components/OsPasswordDialog.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
   import Button from '$components/Button.svelte';
@@ -222,6 +223,9 @@ SPDX-License-Identifier: Apache-2.0
       error={passphraseError ? t(`err.${passphraseError}.what`) : null}
     />
   </ConfirmDialog>
+
+  <!-- AUT-016 の OS のパスワードの窓（段1設計 決め30） -->
+  <OsPasswordDialog />
 
   <ConfirmDialog
     open={crashReport !== null}

@@ -40,6 +40,8 @@ modules:
       - mkdir -p /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu
       - cp -r assets/fonts assets/models assets/passwords assets/reference assets/tuf /app/lib/c2pa4cosplayer/assets/
       - cp assets/licenses.txt /app/lib/c2pa4cosplayer/assets/
+      # 文言（app-client の段1設計 決め35）
+      - install -Dm644 -t /app/lib/c2pa4cosplayer/i18n i18n/ja.json i18n/en.json i18n/zh.json
       - cp onnxruntime/lib/libonnxruntime.so.1.22.0 /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu/
       # desktop・MetaInfo・アイコン
       - install -Dm644 dev/flatpak/jp.nrsd.c2pa4cosplayer.desktop /app/share/applications/jp.nrsd.c2pa4cosplayer.desktop

@@ -482,7 +482,8 @@ fn inspector_classifies_existing_signatures() {
     std::fs::write(&other, &out).unwrap();
     let i = Inspector::inspect(&other, Some(&a.store), None, &[], None).unwrap();
     assert_eq!(i.existing, ExistingSignature::Stranger);
-    let root_b = crate::sha256_hex(&b.store.current().unwrap().root_cert);
+    // 署名者のルートは指紋（段1設計 決め42）。承認書の発行者の照らし（`known_roots`）も指紋
+    let root_b = crate::root_fingerprint_hex(&b.store.current().unwrap().root_cert).unwrap();
     assert_eq!(
         i.signer.as_ref().unwrap().root_sha256.as_deref(),
         Some(root_b.as_str())
@@ -515,7 +516,98 @@ fn inspector_classifies_existing_signatures() {
     );
 }
 
+/// 決め43・core-identity の決め23：延ばす前に署名した画像を、延ばした後も自分の今のルートと判り、署名用の証明書は
+/// 以前の物として期間が付く。
+#[test]
+fn inspection_recognises_own_root_after_extension() {
+    let root = tempdir();
+    let a = identity_in(&root.join("a"), "あや", Role::Cosplayer);
+    let photo = write_jpeg(&root, "orig.jpg", 320, 240);
+    let src = std::fs::read(&photo).unwrap();
+    let mut mb =
+        ManifestBuilder::build(&manifest_input(&photo, WorkId::from_bits(5), vec![])).unwrap();
+    let signer = signer_for(&a, Some("cawg.creator"), None);
+    let (out, _) =
+        ManifestBuilder::sign_with_timestamp(&mut mb, &signer, Format::Jpeg, &src).unwrap();
+    let signed = root.join("mine.jpg");
+    std::fs::write(&signed, &out).unwrap();
+    a.store
+        .set_epoch(time::macros::date!(2026 - 12 - 01))
+        .unwrap();
+    let i = Inspector::inspect(&signed, Some(&a.store), None, &[], None).unwrap();
+    assert_eq!(i.existing, ExistingSignature::OwnRoot);
+    assert_eq!(i.own_root, Some((String::new(), String::new())));
+    let p = i.own_cert.expect("以前の署名用の証明書の期間");
+    assert!(!p.current && p.to.is_some());
+}
+
+/// 決め43：ハンドルネームを直した後、直す前の証明書で署名した画像は「以前の署名用の証明書」と期間。今の物は今。
+#[test]
+fn inspection_reports_former_signing_cert_period() {
+    let root = tempdir();
+    let a = identity_in(&root.join("a"), "あや", Role::Cosplayer);
+    let photo = write_jpeg(&root, "orig.jpg", 320, 240);
+    let src = std::fs::read(&photo).unwrap();
+    let sign = |name: &str| {
+        let mut mb =
+            ManifestBuilder::build(&manifest_input(&photo, WorkId::from_bits(6), vec![])).unwrap();
+        let signer = signer_for(&a, Some("cawg.creator"), None);
+        let (out, _) =
+            ManifestBuilder::sign_with_timestamp(&mut mb, &signer, Format::Jpeg, &src).unwrap();
+        let p = root.join(name);
+        std::fs::write(&p, &out).unwrap();
+        p
+    };
+    let old = sign("old.jpg");
+    let n = Validator::validate_input(
+        &Input {
+            handle: "あや2".into(),
+            role: Some(Role::Cosplayer),
+            accounts: vec!["https://x.com/aya".into()],
+        },
+        &WhatwgNormalizer,
+        &rules(),
+    )
+    .unwrap();
+    a.store.update_profile(&n).unwrap();
+    let new = sign("new.jpg");
+    let pi = Inspector::inspect(&old, Some(&a.store), None, &[], None)
+        .unwrap()
+        .own_cert
+        .unwrap();
+    assert!(!pi.current && pi.to.is_some());
+    let pn = Inspector::inspect(&new, Some(&a.store), None, &[], None)
+        .unwrap()
+        .own_cert
+        .unwrap();
+    assert!(pn.current && pn.to.is_none());
+    assert_eq!(pi.to, Some(pn.from));
+}
+
 // ---- 時刻証明
+
+/// 決め41：確かめに通った応答の最も早い genTime の UTC の日を、渡した口に1度渡す。
+#[test]
+fn timestamp_passes_the_earliest_gen_time_date_to_the_epoch_hook() {
+    let (t1, t2) = (fake_tsa(), fake_tsa());
+    let http = Http::new("0.1.0-test").unwrap();
+    let set = vec![t1.credential(1), t2.credential(2)];
+    let got: Arc<std::sync::Mutex<Vec<time::Date>>> = Arc::default();
+    let sink = got.clone();
+    let ts = Timestamps::new(
+        paths_in(&tempdir()),
+        Arc::new(Clock::open_for_test(&tempdir())),
+        Arc::new(Schema::new()),
+    )
+    .with_epoch_hook(Arc::new(move |d| sink.lock().unwrap().push(d)));
+    let resps = ts.timestamp(&http, b"hello", &set).unwrap();
+    assert_eq!(resps.len(), 2);
+    let earliest = resps.iter().map(|r| r.info.gen_time).min().unwrap();
+    assert_eq!(
+        *got.lock().unwrap(),
+        vec![earliest.to_offset(time::UtcOffset::UTC).date()]
+    );
+}
 
 #[test]
 fn fake_tsa_timestamp_and_sigtst2() {
@@ -1162,6 +1254,13 @@ fn export_one_end_to_end_sns_and_delivery() {
     let works = Works::new(chain.clone(), index.clone(), paths.data_dir());
     let v = works.work(&results[x_item].id.display).unwrap();
     assert_eq!(v.data.output.sha256, results[x_item].output.sha256);
+    // work_record_signer_root_is_the_fingerprint（段1設計 決め42）：署名者のルートは指紋（証明書の SHA-256 でない）
+    let my_root = id.store.current().unwrap().root_cert;
+    assert_eq!(
+        v.data.signer.root_sha256,
+        crate::root_fingerprint_hex(&my_root).unwrap()
+    );
+    assert_ne!(v.data.signer.root_sha256, crate::sha256_hex(&my_root));
     assert_eq!(works.pending_timestamps_count(), 4);
     let insp = Inspector::inspect(
         x_path,

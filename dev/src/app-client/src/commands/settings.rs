@@ -95,6 +95,17 @@ pub fn set_setting(app: &App, key: &str, value: JsonValue) -> Result<(), Event> 
     if key.is_empty() || key.starts_with("device.update.staged") {
         return Err(inp(1));
     }
+    // OS の本人の確かめを入から切にする時も確かめる（開いた PC の前の他人が切ってから署名できないように。段1設計 決め35）
+    if key == "device.identity.os_auth"
+        && value.as_bool() == Some(false)
+        && app
+            .settings
+            .get(key)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+    {
+        crate::osbridge::os_verify(app, "settings")?;
+    }
     app.settings.set(key, value)
 }
 
@@ -119,14 +130,24 @@ pub fn device_link_qr(app: &App) -> Result<(QrView, String), Event> {
         .sync_node()
         .ok_or_else(|| Event::new(core_common::error::Category::SYN, 1))?;
     let link = Link::new(&node);
-    let qr = qr_view(&link.link_qr())?;
+    // 身元のある端末は新しい端末として待たない（SYN-008。core-sync の段2設計 3）
+    let qr = qr_view(&link.link_qr()?)?;
     let phrase = link.link_phrase()?;
     Ok((qr, phrase.phrase()))
+}
+
+/// polkit の無い Linux で、OS の利用者のパスワードで本人を確かめる（PAM。第2章 7.4）。通れば次の1つの確かめを60秒の間
+/// 通す（AUT-016 を受けた画面が呼び、同じ命令をやり直す。段1設計 決め35）。違えば AUT-003。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn verify_os_password(app: &App, password: &str) -> Result<(), Event> {
+    crate::osbridge::verify_os_password(app, password)
 }
 
 /// 既存の端末が読む（QR の URL か合い言葉）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn link_device(app: &App, source: &str) -> Result<Device, Event> {
+    // 鍵を渡す端末のリンクの直前に OS の本人の確かめ（第2章 7.4。段1設計 決め35）
+    crate::osbridge::os_verify(app, "link")?;
     let node = app
         .sync_node()
         .ok_or_else(|| Event::new(core_common::error::Category::SYN, 1))?;

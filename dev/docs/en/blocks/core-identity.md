@@ -49,7 +49,13 @@ classDiagram
     +history() [Change]
     +root_transitions() [Json]  %% collects the remaking statements from the root rows of the history of all devices (corrected versions, Chapter 5, 2.4)
     +expiry_status() ExpiryStatus  %% 19 and 20 years from epoch.json (the day the first timestamp was obtained, or the creation day if none)
-    +set_epoch(first_timestamp: Date)  %% first time only. extend_root (notAfter to 40 years later), then remake the signing certificate with the same key, then a cert row in the history (Chapter 2, 3.1)
+    +set_epoch(first_timestamp: Date)  %% first time only. extend_root (notAfter to 40 years later), then remake the signing certificate with the same key, then an epoch row in the history (Chapter 2, 3.1; the methods that write the identity run in order under one lock)
+    +is_own_root(cert) Option~(String, String)~  %% whether it is one's current or past root (compared by public key) and the period
+    +serial_period(serial, root_cert) Option~SerialPeriod~  %% the period of a signing certificate serial number (G-13)
+    +export_received() ReceivedIdentity  %% the identity handed to one's other device (keys, certificates, records, declarations)
+    +compare(root_cert, signing_serial, transitions) AdoptOutcome  %% Newer, Same, MineNewer, Diverged
+    +adopt(r: ReceivedIdentity) AdoptOutcome  %% verify and install (AUT-014 when a suspected leak is on the way)
+    +adopt_initial(r: ReceivedIdentity)  %% linking a device without an identity (AUT-015)
   }
   class RotateReason {
     <<enumeration>>
@@ -163,6 +169,8 @@ classDiagram
 |B-091|`Keystore::export_keys` / `import_keys`|backup, sync (handed over the wire when linking a device)|Chapter 2, 7.1; Chapter 8, 5.4|
 |B-092|`OsAuth::os_user_verify`, `verify_with_password`|backup, sync, app-client|Chapter 2, 7.4|
 |B-093|`Validator::skeleton`|sign|Chapter 2, 4.1|
+|B-094|`IdentityStore::export_received`, `compare`, `adopt`, `adopt_initial`, `ReceivedIdentity`, `AdoptOutcome` (2026-12-10)|sync, backup|Chapter 2, 3.6; Chapter 8, 5.3 and 5.4|
+|B-095|`IdentityStore::is_own_root`, `serial_period` (2026-12-10)|sign|Chapter 2, 3.6 and 4.1|
 
 ## Algorithms
 - There are no switchable algorithms. The certificate items (3.5), the notice code computation (core-common), and UTS #39 (unicode-security) are fixed.

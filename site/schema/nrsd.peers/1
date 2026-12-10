@@ -29,7 +29,11 @@
         "properties": {
           "id": { "type": "string" },
           "notice_code": { "type": "string" },
-          "root_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "root_sha256": {
+            "description": "相手の個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の DER の SHA-256 の16進。同じ鍵で延ばしても変わらない。第2章 2.4）",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "root_cert": { "type": "string" },
           "name": { "type": "string" },
           "state": { "enum": ["pending", "confirmed"] },

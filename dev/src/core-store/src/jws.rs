@@ -145,3 +145,17 @@ pub fn spki_der_of(cert_der: &[u8]) -> Result<Vec<u8>, Event> {
         .to_der()
         .map_err(|_| bad_form())
 }
+
+/// 個人のルートの指紋：SubjectPublicKeyInfo の DER の SHA-256（第2章 2.4 の 2。告知コードはその先頭100ビット）。
+/// 個人のルートは公開鍵で見分けるので、同じ鍵で延ばした証明書（第2章 3.1）も同じ指紋になる（段1設計 決め53）。
+pub fn root_fingerprint(cert_der: &[u8]) -> Result<core_common::Hash, Event> {
+    Ok(core_common::hash::sha256(&spki_der_of(cert_der)?))
+}
+
+/// 同じ個人のルートか：両方の SubjectPublicKeyInfo の DER が同じ（段1設計 決め53）。読めなければ偽。
+pub fn same_root(a: &[u8], b: &[u8]) -> bool {
+    match (spki_der_of(a), spki_der_of(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}

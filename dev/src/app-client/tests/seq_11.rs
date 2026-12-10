@@ -32,15 +32,18 @@ fn s11_identity_update_rotate_grants_and_errata() {
     assert_eq!(identity::notice_code(&f.app).unwrap(), code0);
     let hist = ids::identity_history(&f.app).unwrap();
     fixture("identity_history", &hist);
-    assert!(hist.iter().any(|c| c.field == "handle"));
+    assert!(hist.iter().any(|c| c.change.field == "handle"));
     // S-11b：作り直し（20年）→ 新しい告知コード、過去のルート
     let s2 = ids::rotate_root(&f.app, core_identity::identity::RotateReason::TwentyYears).unwrap();
     fixture("rotate_root", &s2);
     assert_ne!(identity::notice_code(&f.app).unwrap(), code0);
+    // 作り直しの行は新しいルートの告知コードを添える（ui の段1設計 決め27）
     assert!(ids::identity_history(&f.app)
         .unwrap()
         .iter()
-        .any(|c| c.field == "root"));
+        .any(|c| c.change.field == "root"
+            && c.new_notice_code.as_deref()
+                == Some(identity::notice_code(&f.app).unwrap().as_str())));
     // S-11c：承認書の発行・取り消し・一覧・取り込み
     let out = f.root.join("docs");
     let doc = grants::create_grant(

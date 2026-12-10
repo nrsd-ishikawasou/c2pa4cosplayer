@@ -2,21 +2,22 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 作り直しの宣言のたどり（第5章 2.4・3.4、第2章 3.6。段1設計 決め15、段2設計 1〜4）。
-//! 宣言は core-identity が作り直しの時に古い鍵で作り、本ブロックは訂正版に添える道を選び、確かめでたどる。
+//! B-033 の作り直しの宣言（`nrsd.root_transition/1`）の確かめとたどり（第2章 3.6、第5章 2.4・3.4。段1設計 決め52）。
+//! 宣言は core-identity が作り直しの時に古い鍵で作る。確かめとたどりは記録の電子署名の形（JWS）の持ち主の本ブロックに
+//! 置き、訂正版（core-rights）、身元の揃え（core-identity・core-sync）、控えの追いつき（core-backup）が同じ口を使う。
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use base64::Engine as _;
-use core_common::hash::sha256;
 use core_common::ids::NoticeCode;
 use core_common::Hash;
-use core_store::jws::{self, CertDer, Jws};
+
+use crate::jws::{self, root_fingerprint, same_root, CertDer, Jws};
 
 /// 宣言の本文の形の名前（第1章 8.3）。
-pub(crate) const SCHEMA: &str = "nrsd.root_transition/1";
-/// 1つの訂正版がたどる宣言の上限（第5章 3.4）。
-pub(crate) const MAX_TRANSITIONS: usize = 16;
+pub const SCHEMA: &str = "nrsd.root_transition/1";
+/// 1つの道がたどる宣言の上限（第5章 3.4）。
+pub const MAX_TRANSITIONS: usize = 16;
 
 /// 作り直しの宣言：本文を `payload` に含めた flattened の JWS（第1章 8.3、RFC 7515 7.2.2）。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -64,9 +65,9 @@ fn notice_code_of(cert: &[u8]) -> Option<String> {
     Some(NoticeCode::from_spki_der(&jws::spki_der_of(cert).ok()?).display())
 }
 
-/// 1つの宣言の確かめ（段2設計 2）：本文への署名と、署名用の証明書が `x5c[1]` から出たこと（`jws::verify`）、
-/// `x5c[1]` と本文の `before` が同じ DER、本文が形に合うこと。戻りは（前のルート、次のルート、Hop）。
-fn open(t: &Transition) -> Option<(CertDer, CertDer, Hop)> {
+/// 1つの宣言の確かめ：本文への署名と、署名用の証明書が `x5c[1]` から出たこと（`jws::verify`）、`x5c[1]` と本文の
+/// `before` が同じ DER、本文が形に合うこと。戻りは（前のルート、次のルート、Hop）。
+pub fn open(t: &Transition) -> Option<(CertDer, CertDer, Hop)> {
     let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(&t.payload)
         .ok()?;
@@ -95,10 +96,10 @@ fn open(t: &Transition) -> Option<(CertDer, CertDer, Hop)> {
     Some((before, after, hop))
 }
 
-/// 第5章 3.4 のたどり（段2設計 3）：画像のルートから宣言を前から順に確かめて進み、`target_root`（訂正版の署名の
-/// 連なりの個人のルート）に着けば経た作り直しを返す。理由は `transitions`（数）、`transition <番号>`（宣言の
-/// 確かめ）、`transition <番号> root`（たどり中のルートと違う）、`root`（着かない）。
-pub(crate) fn follow(
+/// 第5章 3.4 のたどり：画像のルートから宣言を前から順に確かめて進み、`target_root`（訂正版の署名の連なりの
+/// 個人のルート）に着けば経た作り直しを返す。理由は `transitions`（数）、`transition <番号>`（宣言の確かめ）、
+/// `transition <番号> root`（たどり中のルートと違う）、`root`（着かない）。
+pub fn follow(
     image_root: &[u8],
     target_root: &[u8],
     transitions: &[serde_json::Value],
@@ -115,38 +116,43 @@ pub(crate) fn follow(
         let Some((before, after, hop)) = opened else {
             return Err(format!("transition {i}"));
         };
-        if before != cur {
+        // ルートは鍵で比べる（同じ鍵で延ばした証明書も同じルート。第2章 3.1、段1設計 決め53）
+        if !same_root(&before, &cur) {
             return Err(format!("transition {i} root"));
         }
         cur = after;
         hops.push(hop);
     }
-    if cur == target_root {
+    if same_root(&cur, target_root) {
         Ok(hops)
     } else {
         Err("root".to_string())
     }
 }
 
-/// 訂正版に添える宣言の道（第5章 2.4。段2設計 4）：作品の C2PA署名のルート（SHA-256）から今のルートまでの最短の
-/// 道を、確かめの通る宣言だけで幅優先に探す。同じルートなら空の列、道が無いか上限を超えれば `None`。
+/// 宣言の道：個人のルートの指紋（`root_fingerprint`）から `to_root` までの最短の道を、確かめの通る宣言だけで幅優先に
+/// 探す。節は指紋（鍵）で、延ばした証明書を同じルートとして渡れる（段1設計 決め53）。同じルートなら空の列、道が
+/// 無いか上限を超えれば `None`（訂正版に添える道。端末どうし・相手の身元の揃えにも使う）。
 pub fn transition_path(
-    from_root_sha256: &Hash,
+    from_fingerprint: &Hash,
     to_root: &CertDer,
     pool: &[Transition],
 ) -> Option<Vec<Transition>> {
-    if sha256(to_root) == *from_root_sha256 {
+    let target = root_fingerprint(to_root).ok()?;
+    if target == *from_fingerprint {
         return Some(Vec::new());
     }
-    let mut edges: HashMap<Hash, Vec<(CertDer, &Transition)>> = HashMap::new();
+    let mut edges: HashMap<Hash, Vec<(Hash, &Transition)>> = HashMap::new();
     for t in pool {
         if let Some((before, after, _)) = open(t) {
-            edges.entry(sha256(&before)).or_default().push((after, t));
+            if let (Ok(b), Ok(a)) = (root_fingerprint(&before), root_fingerprint(&after)) {
+                edges.entry(b).or_default().push((a, t));
+            }
         }
     }
     let mut queue: VecDeque<(Hash, Vec<&Transition>)> =
-        VecDeque::from([(*from_root_sha256, Vec::new())]);
-    let mut seen: HashSet<Hash> = HashSet::from([*from_root_sha256]);
+        VecDeque::from([(*from_fingerprint, Vec::new())]);
+    let mut seen: HashSet<Hash> = HashSet::from([*from_fingerprint]);
     while let Some((cur, path)) = queue.pop_front() {
         if path.len() >= MAX_TRANSITIONS {
             continue;
@@ -154,12 +160,11 @@ pub fn transition_path(
         for (next, t) in edges.get(&cur).into_iter().flatten() {
             let mut p = path.clone();
             p.push(*t);
-            if next == to_root {
+            if *next == target {
                 return Some(p.into_iter().cloned().collect());
             }
-            let h = sha256(next);
-            if seen.insert(h) {
-                queue.push_back((h, p));
+            if seen.insert(*next) {
+                queue.push_back((*next, p));
             }
         }
     }

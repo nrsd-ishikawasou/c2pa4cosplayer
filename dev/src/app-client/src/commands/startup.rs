@@ -105,8 +105,12 @@ pub fn record_consent(app: &App, version: &str, accepted: bool) -> Result<AppSta
         declined: !accepted,
         language: Some(app.lang_code().to_string()),
     })?;
+    // 身元があれば通常か同意なしへ。初回の前で身元があるのは、リンクで身元を受けた新しい端末（core-sync の決め25）
     if app.identity.current().is_some()
-        && matches!(app.state(), AppState::Normal | AppState::NoConsent)
+        && matches!(
+            app.state(),
+            AppState::BeforeFirstRun | AppState::Normal | AppState::NoConsent
+        )
     {
         app.set_state(if accepted {
             AppState::Normal

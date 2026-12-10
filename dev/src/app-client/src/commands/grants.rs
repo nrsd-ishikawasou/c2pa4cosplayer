@@ -53,6 +53,8 @@ pub fn create_grant(
     input: &GrantInput,
     out_dir: Option<&Path>,
 ) -> Result<Document, Event> {
+    // 書類の作成の直前に OS の本人の確かめ（第2章 7.4。段1設計 決め35）
+    crate::osbridge::os_verify(app, "document")?;
     let d = Grants::new(&app.identity).create_grant(
         &input.to,
         input.scope.clone(),
@@ -82,6 +84,7 @@ pub fn create_revoke(
     reason: &str,
     out_dir: Option<&Path>,
 ) -> Result<Document, Event> {
+    crate::osbridge::os_verify(app, "document")?;
     let d = Grants::new(&app.identity).create_revoke(target_id, reason)?;
     write_doc(app, &d, out_dir)?;
     Ok(d)
@@ -96,6 +99,7 @@ pub fn co_rights_draft(
     text: &str,
     out_dir: Option<&Path>,
 ) -> Result<Document, Event> {
+    crate::osbridge::os_verify(app, "document")?;
     let d = Grants::new(&app.identity).co_rights_draft(other, scope, term, text)?;
     write_doc(app, &d, out_dir)?;
     Ok(d)
@@ -107,6 +111,7 @@ pub fn co_rights_countersign(
     doc: &Document,
     out_dir: Option<&Path>,
 ) -> Result<Document, Event> {
+    crate::osbridge::os_verify(app, "document")?;
     let d = Grants::new(&app.identity).co_rights_countersign(doc)?;
     write_doc(app, &d, out_dir)?;
     Ok(d)
@@ -188,6 +193,8 @@ pub fn safety_number(app: &App, peer: &Uuid) -> Result<String, Event> {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn confirm_contact(app: &App, peer: &Uuid) -> Result<(), Event> {
+    // 相手を確認済みにする直前に OS の本人の確かめ（第2章 7.4。段1設計 決め35）
+    crate::osbridge::os_verify(app, "contact")?;
     let n = node(app)?;
     Contacts::new(&n).confirm(peer)
 }
@@ -226,26 +233,62 @@ pub fn drain_inbound(app: &App) {
     };
     for i in n.take_inbound() {
         let (kind, detail) = match i {
-            Inbound::Linked(d) => (
-                PeerEventKind::Linked,
-                serde_json::to_value(d).unwrap_or_default(),
-            ),
+            Inbound::Linked(d) => {
+                // 新しい端末がリンクで身元を受けた（core-sync の決め25、(49)）：同意が済んでいれば通常へ。まだなら初回の
+                // 前のまま（画面が G-02「同意」へ進み、`record_consent` が通常か同意なしへ移す。G-02 は初回の前だけ開ける）
+                if app.state() == crate::AppState::BeforeFirstRun
+                    && app.identity.current().is_some()
+                    && app.consent.is_consented(&app.ref_store)
+                {
+                    app.set_state(crate::AppState::Normal);
+                }
+                (
+                    PeerEventKind::Linked,
+                    serde_json::to_value(d).unwrap_or_default(),
+                )
+            }
             Inbound::ContactPending(p) => (
                 PeerEventKind::ContactPending,
                 serde_json::to_value(p).unwrap_or_default(),
             ),
-            Inbound::Document(r) => (
-                PeerEventKind::InboundDocument,
-                match *r {
-                    ImportResult::Imported(d)
-                    | ImportResult::OutOfTerm(d)
-                    | ImportResult::SuspectedLeakCode(d) => {
-                        serde_json::json!({"id": d.id, "kind": format!("{:?}", d.kind)})
-                    }
-                    ImportResult::NotForMe => serde_json::json!({"number": "AUT-008"}),
-                    ImportResult::Invalid(e) => serde_json::json!({"number": e.number_text()}),
-                },
-            ),
+            // 確認済みの相手が鍵を作り直した（安全番号が変わる。段1設計 決め34）
+            Inbound::ContactRotated(p) => {
+                app.events().notice(
+                    "notice.contact_rotated",
+                    None,
+                    vec![("name", core_common::error::Arg::Text(p.name.clone()))],
+                );
+                (
+                    PeerEventKind::ContactRotated,
+                    serde_json::to_value(p).unwrap_or_default(),
+                )
+            }
+            Inbound::Document(r) => {
+                // 取り込まなかった書類は SYN-006 に core-identity の番号を添えて知らせる（台帳の SYN-006。決め34）
+                let rejected = match &*r {
+                    ImportResult::NotForMe => Some("AUT-008".to_string()),
+                    ImportResult::Invalid(e) => Some(e.number_text()),
+                    _ => None,
+                };
+                if let Some(cause) = &rejected {
+                    app.events().notice(
+                        "notice.document_rejected",
+                        Some("SYN-006"),
+                        vec![("cause", core_common::error::Arg::Text(cause.clone()))],
+                    );
+                }
+                (
+                    PeerEventKind::InboundDocument,
+                    match *r {
+                        ImportResult::Imported(d)
+                        | ImportResult::OutOfTerm(d)
+                        | ImportResult::SuspectedLeakCode(d) => {
+                            serde_json::json!({"id": d.id, "kind": format!("{:?}", d.kind)})
+                        }
+                        _ => serde_json::json!({"number": rejected.unwrap_or_default()}),
+                    },
+                )
+            }
             Inbound::Template(p) => (
                 PeerEventKind::InboundTemplate,
                 serde_json::json!({"path": p}),

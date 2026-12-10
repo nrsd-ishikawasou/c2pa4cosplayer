@@ -43,7 +43,7 @@ classDiagram
   }
   class TransitionPath {
     <<module>>
-    +transition_path(from_root_sha256: Hash, to_root: CertDer, pool: [Transition]) Option~[Transition]~  %% 幅優先の最短の道（上限16）
+    +transition_path(from_fingerprint: Hash, to_root: CertDer, pool: [Transition]) Option~[Transition]~  %% 幅優先の最短の道（上限16）。core-store の B-033 を再輸出
     +follow(image_root, target_root, transitions) Result~[Hop]~  %% 第5章 3.4 のたどり（crate の中）
   }
   class RightsRecord {
@@ -116,7 +116,7 @@ classDiagram
 |B-123|`RightsText::notice_texts`（投稿先の上限は表の列から）|app-client|第5章 6|
 |B-124|`RightsText::rights_fields`|sign|第3章 3.3、3.6|
 |B-125|`Deed::deed`|app-client・P-6（同じ表）|第5章 3.1|
-|B-126|`EnclosureBuilder::regenerate`、`errata`、`transition_path`（訂正版に添える宣言の道）|app-client|第5章 2.4、4|
+|B-126|`EnclosureBuilder::regenerate`、`errata`、`transition_path`（訂正版に添える宣言の道。core-store の B-033 を再輸出）|app-client|第5章 2.4、4|
 |B-127|`RightsText::license_short`|work|第5章 2.1|
 |B-128|`ViolationRules::violations`|case|第5章 2.3|
 

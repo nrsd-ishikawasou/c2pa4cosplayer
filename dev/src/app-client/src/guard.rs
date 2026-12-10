@@ -33,8 +33,10 @@ pub enum Group {
 pub fn group_of(cmd: &str) -> Option<Group> {
     use Group::*;
     let g = match cmd {
+        // 新しい端末が G-01 から出すリンクの QR と合い言葉（起動の群はどの状態でも通る。身元のある端末は core-sync が
+        // SYN-008 で断る。core-sync の段1設計 決め25、(49)）
         "get_startup_state" | "set_language" | "get_terms" | "record_consent" | "webview_info"
-        | "verify_only" => B280Startup,
+        | "verify_only" | "device_link_qr" => B280Startup,
         "validate_identity_input"
         | "identity_draft_save"
         | "identity_draft_load"
@@ -126,7 +128,6 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         "get_settings"
         | "set_setting"
         | "open_log_dir"
-        | "device_link_qr"
         | "link_device"
         | "devices"
         | "remove_device"
@@ -160,7 +161,9 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "missing_glyphs"
         | "set_sample_photo"
         | "save_template" => B292Editor,
-        "open_url" | "pick_files" | "pick_folder" | "dropped" => B293Os,
+        // OS の利用者のパスワードでの本人の確かめ（polkit の無い時。第2章 7.4。段1設計 決め35）は、確かめを求める
+        // どの画面からも呼ぶ
+        "open_url" | "pick_files" | "pick_folder" | "dropped" | "verify_os_password" => B293Os,
         _ => return None,
     };
     Some(g)

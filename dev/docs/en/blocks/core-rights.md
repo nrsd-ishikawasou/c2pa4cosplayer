@@ -43,7 +43,7 @@ classDiagram
   }
   class TransitionPath {
     <<module>>
-    +transition_path(from_root_sha256: Hash, to_root: CertDer, pool: [Transition]) Option~[Transition]~  %% the shortest path, breadth first (limit 16)
+    +transition_path(from_fingerprint: Hash, to_root: CertDer, pool: [Transition]) Option~[Transition]~  %% the shortest path, breadth first (limit 16); re-exported from core-store's B-033
     +follow(image_root, target_root, transitions) Result~[Hop]~  %% the following of Chapter 5, 3.4 (inside the crate)
   }
   class RightsRecord {
@@ -116,7 +116,7 @@ classDiagram
 |B-123|`RightsText::notice_texts` (the posting site limit comes from the table column)|app-client|Chapter 5, 6|
 |B-124|`RightsText::rights_fields`|sign|Chapter 3, 3.3 and 3.6|
 |B-125|`Deed::deed`|app-client, P-6 (the same table)|Chapter 5, 3.1|
-|B-126|`EnclosureBuilder::regenerate`, `errata`, `transition_path` (the path of statements attached to a corrected version)|app-client|Chapter 5, 2.4 and 4|
+|B-126|`EnclosureBuilder::regenerate`, `errata`, `transition_path` (the path of statements attached to a corrected version; re-exported from core-store's B-033)|app-client|Chapter 5, 2.4 and 4|
 |B-127|`RightsText::license_short`|work|Chapter 5, 2.1|
 |B-128|`ViolationRules::violations`|case|Chapter 5, 2.3|
 

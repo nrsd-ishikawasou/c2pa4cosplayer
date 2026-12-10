@@ -24,14 +24,9 @@ use crate::proto::{self, BlobRef, FileInfo, HeadInfo, Msg, Role, SessionInfo, Tp
 use crate::server::{handshake_client, HelloOpts, Verified};
 use crate::{hex, sha256_file, sto, syn, unhex, SyncEnv, PEER_BACKUPS_DIR, SYNC_OUT_DIR};
 
-/// 同期するフォルダー（データの場所からの相対。連鎖の行と `.sig` は除く）。
-pub const FILE_DIRS: &[&str] = &[
-    "cases",
-    "filings",
-    "assets",
-    "approvals/docs",
-    "identity/past_roots",
-];
+/// 同期するフォルダー（データの場所からの相対。連鎖の行と `.sig` は除く）。最上位の `filings` は置き場でない（届出の
+/// 記録は事件の下。段1設計の監査の2回目、段2設計 9）。
+pub(crate) const FILE_DIRS: &[&str] = &["cases", "assets", "approvals/docs", "identity/past_roots"];
 const ROWS_BUDGET: usize = 8 * 1024 * 1024;
 const SESSION_ZIP_LIMITS: ZipLimits = ZipLimits {
     max_entries: 20000,
@@ -46,9 +41,13 @@ pub struct SyncReport {
     pub bundle_version_offered: Option<u32>,
     /// 端末ごとの失敗（番号）。
     pub failed: Vec<(DeviceId, String)>,
+    /// 身元の名乗り合いの判定と入れた結果（段2設計 2。`Diverged` は呼ぶ側が知らせる）。
+    pub identity: Option<core_identity::identity::AdoptOutcome>,
+    /// 身元を入れなかった理由の番号（AUT-013・AUT-014）。
+    pub identity_error: Option<String>,
 }
 
-pub fn safe_rel(p: &Path) -> bool {
+pub(crate) fn safe_rel(p: &Path) -> bool {
     !p.as_os_str().is_empty()
         && p.components()
             .all(|c| matches!(c, std::path::Component::Normal(_)))
@@ -75,7 +74,7 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) {
 }
 
 /// 連鎖の先端（stream ごと）。
-pub fn local_heads(env: &SyncEnv) -> Vec<HeadInfo> {
+pub(crate) fn local_heads(env: &SyncEnv) -> Vec<HeadInfo> {
     let mut out = Vec::new();
     for s in all_streams(env.paths.data_dir()) {
         if let Ok(read) = env.chain.read(&s) {
@@ -92,7 +91,7 @@ pub fn local_heads(env: &SyncEnv) -> Vec<HeadInfo> {
 }
 
 /// `from_seq` 以後の行（保存したバイト列）。大きさの予算を超えたら途中まで。
-pub fn rows_from(env: &SyncEnv, stream: &str, from_seq: u64) -> Result<Vec<Vec<u8>>, Event> {
+pub(crate) fn rows_from(env: &SyncEnv, stream: &str, from_seq: u64) -> Result<Vec<Vec<u8>>, Event> {
     let read = env.chain.read(stream)?;
     let mut out = Vec::new();
     let mut total = 0usize;
@@ -107,8 +106,9 @@ pub fn rows_from(env: &SyncEnv, stream: &str, from_seq: u64) -> Result<Vec<Vec<u
     Ok(out)
 }
 
-/// 同期するファイルの一覧。`for_device` があれば、その端末へ渡す控え（`sync-out/<端末>/`）も `backup:` として入れる。
-pub fn local_files(env: &SyncEnv, for_device: Option<DeviceId>) -> Vec<FileInfo> {
+/// 同期するファイルの一覧。`for_device` があれば、その端末へ渡す控え（`sync-out/<端末>/`）を `backup:`、その端末から
+/// 受けて持つ控え（`peer-backups/<端末>/`）を `held:` として入れる（段2設計 7。相手の `backup:X` は自分の `held:X`）。
+pub(crate) fn local_files(env: &SyncEnv, for_device: Option<DeviceId>) -> Vec<FileInfo> {
     let data = env.paths.data_dir();
     let mut found = Vec::new();
     for d in FILE_DIRS {
@@ -126,29 +126,70 @@ pub fn local_files(env: &SyncEnv, for_device: Option<DeviceId>) -> Vec<FileInfo>
         })
         .collect();
     if let Some(dev) = for_device {
-        // 相手へ渡す控え（sync-out/<相手>/）と、相手から受けた控え（peer-backups/<相手>/）。
-        // 受けた物も並べるので、同じ控えを毎回取り直さない。
-        let mut v = Vec::new();
-        for dir in [
-            data.join(SYNC_OUT_DIR).join(dev.display()),
-            data.join(PEER_BACKUPS_DIR).join(dev.display()),
+        // 相手へ渡す控え（sync-out/<相手>/）と、相手から受けて持つ控え（peer-backups/<相手>/）。受けた物も並べるので、
+        // 同じ控えを毎回取り直さない（名で分け、相手のまとめ直しで消えた物を受けた側が片づける）。
+        for (prefix, dir) in [
+            ("backup", data.join(SYNC_OUT_DIR).join(dev.display())),
+            ("held", data.join(PEER_BACKUPS_DIR).join(dev.display())),
         ] {
+            let mut v = Vec::new();
             walk(&dir, &dir, &mut v);
-        }
-        for (rel, p) in v {
-            if let (Some(sha), Ok(m)) = (sha256_file(&p), std::fs::metadata(&p)) {
-                out.push(FileInfo {
-                    path: format!("backup:{rel}"),
-                    sha256: sha,
-                    size: m.len(),
-                });
+            for (rel, p) in v {
+                if let (Some(sha), Ok(m)) = (sha256_file(&p), std::fs::metadata(&p)) {
+                    out.push(FileInfo {
+                        path: format!("{prefix}:{rel}"),
+                        sha256: sha,
+                        size: m.len(),
+                    });
+                }
             }
         }
     }
     out
 }
 
-pub fn local_tpls(env: &SyncEnv) -> Vec<TplInfo> {
+/// 控えの名（`backup-<日時15字>-<seq>.<拡張子>`。core-backup の形）から（日時, seq）。
+fn backup_name_parts(name: &str) -> Option<(String, u32)> {
+    let stem = name.rsplit_once('.')?.0;
+    let rest = stem.strip_prefix("backup-")?;
+    let (stamp, seq) = rest.rsplit_once('-')?;
+    (stamp.len() == 15).then(|| Some((stamp.to_string(), seq.parse().ok()?)))?
+}
+
+/// 相手のまとめ直しの後の片づけ（段2設計 7）：相手の `backup:` の並びに全体の控え（seq 1）があれば、その日時より古く
+/// 並びに無い控えを `peer-backups/<相手>/` から消す。
+fn prune_held(env: &SyncEnv, from: DeviceId, their_backups: &[String]) {
+    let Some(full) = their_backups
+        .iter()
+        .filter_map(|n| backup_name_parts(n))
+        .filter(|(_, seq)| *seq == 1)
+        .map(|(stamp, _)| stamp)
+        .max()
+    else {
+        return;
+    };
+    let dir = env
+        .paths
+        .data_dir()
+        .join(PEER_BACKUPS_DIR)
+        .join(from.display());
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some((stamp, _)) = backup_name_parts(&name) else {
+            continue;
+        };
+        if stamp < full && !their_backups.contains(&name) {
+            if let Err(err) = std::fs::remove_file(e.path()) {
+                tracing::warn!(error = %err, "old peer backup not removed");
+            }
+        }
+    }
+}
+
+pub(crate) fn local_tpls(env: &SyncEnv) -> Vec<TplInfo> {
     env.templates()
         .list()
         .into_iter()
@@ -159,7 +200,7 @@ pub fn local_tpls(env: &SyncEnv) -> Vec<TplInfo> {
         .collect()
 }
 
-pub fn local_sessions(env: &SyncEnv) -> Vec<SessionInfo> {
+pub(crate) fn local_sessions(env: &SyncEnv) -> Vec<SessionInfo> {
     env.sessions()
         .recover()
         .into_iter()
@@ -178,7 +219,7 @@ fn work_file(env: &SyncEnv, name: &str) -> PathBuf {
 }
 
 /// 名前（`file:`・`backup:`・`tpl:`・`session:`・`bundle:`）の物を blob にする。
-pub async fn prepare_blob(
+pub(crate) async fn prepare_blob(
     shared: &Shared,
     name: &str,
     for_device: DeviceId,
@@ -224,9 +265,23 @@ pub async fn prepare_blob(
 }
 
 /// 受けた blob を名前の種類に従って置く。
-pub async fn place_blob(shared: &Shared, from: &Verified, b: &BlobRef) -> Result<(), Event> {
+/// 確認済みの相手から頼まずに届く1つのファイル（テンプレート・参照情報の包み）の上限。端末の空きを埋めさせない（core-work の
+/// テンプレートの上限 100 MiB と core-ref の包みの展開の上限 32 MiB を含む大きさ。段2設計の実装の敵対的監査 SI1）。自分の
+/// 端末（控えを含む）には置かない。
+pub(crate) const CONTACT_BLOB_MAX: u64 = 128 * 1024 * 1024;
+
+/// 相手の言った大きさと、取った後の実の大きさ（取る前は `None`）が上限の内か。
+pub(crate) fn contact_blob_fits(declared: u64, actual: Option<u64>) -> bool {
+    declared <= CONTACT_BLOB_MAX && actual.is_none_or(|a| a <= CONTACT_BLOB_MAX)
+}
+
+pub(crate) async fn place_blob(shared: &Shared, from: &Verified, b: &BlobRef) -> Result<(), Event> {
     let env = &shared.env;
     let data = env.paths.data_dir();
+    if from.role == Role::Contact && !contact_blob_fits(b.size, None) {
+        tracing::warn!(path = %b.path, size = b.size, "contact blob over the limit");
+        return Err(syn(1));
+    }
     let tmp = work_file(env, "blob");
     fetch_to(
         shared.endpoint(),
@@ -236,6 +291,16 @@ pub async fn place_blob(shared: &Shared, from: &Verified, b: &BlobRef) -> Result
         &tmp,
     )
     .await?;
+    if from.role == Role::Contact {
+        let actual = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(u64::MAX);
+        if !contact_blob_fits(b.size, Some(actual)) {
+            tracing::warn!(path = %b.path, size = actual, "contact blob over the limit");
+            if let Some(d) = tmp.parent() {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            return Err(syn(1));
+        }
+    }
     let name = &b.path;
     let r: Result<(), Event> = (|| {
         if let Some(rel) = name.strip_prefix("file:") {
@@ -326,7 +391,7 @@ fn move_file(from: &Path, to: &Path) -> Result<(), Event> {
 }
 
 /// 相手の端末の一覧を足す（自分と相手を除く）。戻りは自分の一覧（自分を含む）。
-pub fn merge_devices(shared: &Shared, theirs: &[Device]) -> Result<Vec<Device>, Event> {
+pub(crate) fn merge_devices(shared: &Shared, theirs: &[Device]) -> Result<Vec<Device>, Event> {
     let env = &shared.env;
     let peers = Peers::new(env);
     let me = hex(&shared.device_pubkey());
@@ -349,7 +414,7 @@ pub fn merge_devices(shared: &Shared, theirs: &[Device]) -> Result<Vec<Device>, 
     Ok(mine)
 }
 
-pub fn node_of(d: &Device) -> Option<EndpointId> {
+pub(crate) fn node_of(d: &Device) -> Option<EndpointId> {
     let b = unhex(&d.node)?;
     let b: [u8; 32] = b.try_into().ok()?;
     EndpointId::from_bytes(&b).ok()
@@ -391,6 +456,16 @@ impl<'a> Sync<'a> {
                     if r.bundle_version_offered.is_some() {
                         total.bundle_version_offered = r.bundle_version_offered;
                     }
+                    // 身元：入れた・分かれた・断った物を残す（同じ物を2つの端末から受けても1つ）
+                    if r.identity
+                        .is_some_and(|o| o != core_identity::identity::AdoptOutcome::Same)
+                        || total.identity.is_none()
+                    {
+                        total.identity = r.identity;
+                    }
+                    if r.identity_error.is_some() {
+                        total.identity_error = r.identity_error;
+                    }
                 }
                 Err(e) => total.failed.push((d.id, e.number_text())),
             }
@@ -420,29 +495,6 @@ impl<'a> Sync<'a> {
             conn.close(0u32.into(), b"done");
             let _ = Peers::new(&shared.env).touch_synced(d.id);
             r
-        })
-    }
-
-    /// 先端の交換（相手の先端を返す）。
-    pub fn exchange_heads(&self, conn: &Connection) -> Result<Vec<(String, DeviceId, u64)>, Event> {
-        let env = self.node.shared.env.clone();
-        self.node.block_on(async move {
-            let reply = proto::call(conn, &Msg::Heads(local_heads(&env))).await?;
-            let Msg::Heads(theirs) = reply else {
-                return Err(syn(1));
-            };
-            Ok(theirs
-                .into_iter()
-                .map(|h| {
-                    let dev = h
-                        .stream
-                        .rsplit('/')
-                        .next()
-                        .and_then(|s| DeviceId::parse(s).ok())
-                        .unwrap_or_else(|| DeviceId::from_pubkey(&[0u8; 32]));
-                    (h.stream, dev, h.seq)
-                })
-                .collect())
         })
     }
 }
@@ -519,11 +571,41 @@ async fn sync_session(
             }
         }
     }
+    // 1b. 身元の名乗り合い（行を揃えた後。段2設計 2、core-identity の段2設計の監査 DJ3）。引き出すのは始めた側だけ
+    let mine_hello = crate::server::my_identity_hello(env)?;
+    if let Msg::IdentityHello {
+        root_cert,
+        signing_serial,
+        transitions,
+    } = proto::call(conn, &mine_hello).await?
+    {
+        let tv: Vec<serde_json::Value> = transitions
+            .iter()
+            .filter_map(|t| serde_json::to_value(t).ok())
+            .collect();
+        match env.identity.compare(&root_cert, &signing_serial, &tv) {
+            Ok(core_identity::identity::AdoptOutcome::Newer { .. }) => {
+                let Msg::Identity(r) = proto::call(conn, &Msg::WantIdentity).await? else {
+                    return Err(syn(1));
+                };
+                match env.identity.adopt(&r) {
+                    Ok(o) => report.identity = Some(o),
+                    Err(e) => report.identity_error = Some(e.number_text()),
+                }
+            }
+            Ok(o) => report.identity = Some(o),
+            Err(e) => report.identity_error = Some(e.number_text()),
+        }
+    }
     // 2. ファイル（証拠・素材・書類・過去のルート・控え）
     let my_files = local_files(env, Some(v.device_id));
     let Msg::Files(their_files) = proto::call(conn, &Msg::Files(vec![])).await? else {
         return Err(syn(1));
     };
+    let their_backups: Vec<String> = their_files
+        .iter()
+        .filter_map(|f| f.path.strip_prefix("backup:").map(str::to_string))
+        .collect();
     report.blobs_received += exchange_blobs(
         shared,
         conn,
@@ -538,6 +620,7 @@ async fn sync_session(
             .collect(),
     )
     .await?;
+    prune_held(env, v.device_id, &their_backups);
     // 3. テンプレート（版が新しい方）
     let my_t = local_tpls(env);
     let Msg::Tpls(their_t) = proto::call(conn, &Msg::Tpls(vec![])).await? else {
@@ -616,7 +699,9 @@ async fn sync_session(
     Ok(report)
 }
 
-/// 相手に無い物を渡し、自分に無い物を取る。戻りは受けた blob の数。
+/// 相手に無い物を渡し、自分に無い物を取る。戻りは受けた blob の数。控えは名で対応させる（段2設計 7）：相手の
+/// `backup:X`（相手が自分のために作った物）は自分の `held:X` と、自分の `backup:Y` は相手の `held:Y` と比べ、`held:` は
+/// 渡しも求めもしない（持つ側の物で、消えた物は片づけで消す）。
 async fn exchange_blobs(
     shared: &Arc<Shared>,
     conn: &Connection,
@@ -624,14 +709,24 @@ async fn exchange_blobs(
     mine: Vec<(String, String)>,
     theirs: Vec<(String, String)>,
 ) -> Result<u32, Event> {
+    let has = |list: &[(String, String)], p: &str, sha: &str| {
+        list.iter().any(|(q, s)| q == p && s == sha)
+    };
+    let counterpart = |p: &str| -> Option<String> {
+        if p.starts_with("file:") {
+            Some(p.to_string())
+        } else {
+            p.strip_prefix("backup:").map(|n| format!("held:{n}"))
+        }
+    };
     let want: Vec<String> = theirs
         .iter()
-        .filter(|(p, sha)| !mine.iter().any(|(mp, ms)| mp == p && ms == sha))
+        .filter(|(p, sha)| counterpart(p).is_some_and(|c| !has(&mine, &c, sha)))
         .map(|(p, _)| p.clone())
         .collect();
     let offer: Vec<String> = mine
         .iter()
-        .filter(|(p, sha)| !theirs.iter().any(|(tp, ts)| tp == p && ts == sha))
+        .filter(|(p, sha)| counterpart(p).is_some_and(|c| !has(&theirs, &c, sha)))
         .map(|(p, _)| p.clone())
         .collect();
     want_and_offer(shared, conn, v, want, offer).await

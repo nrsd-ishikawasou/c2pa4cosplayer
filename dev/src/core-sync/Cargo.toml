@@ -45,3 +45,4 @@ specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-net/spe
 
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
+core-ref = { path = "../core-ref", features = ["test-support"] }  # 確認済みの相手との参照情報の受け渡しの試験の包み（2026-12-10）

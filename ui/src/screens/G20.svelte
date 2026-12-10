@@ -16,7 +16,6 @@ SPDX-License-Identifier: Apache-2.0
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type Device = T.core_sync.peers.Device;
-  type QrView = T.app_client.commands.settings.QrView;
   type RetentionNotice = T.app_client.wipe.WipeNotice;
   type SettingView = T.app_client.commands.settings.SettingView;
   type TsaAccount = T.app_client.commands.settings.TsaAccount;
@@ -59,8 +58,6 @@ SPDX-License-Identifier: Apache-2.0
   let settings = $state<SettingView[]>([]);
   let devices = $state<Device[]>([]);
   let tsa = $state<TsaAccount[]>([]);
-  let linkQr = $state<QrView | null>(null);
-  let linkPhrase = $state('');
   let linkSource = $state('');
   let tsaForm = $state({ id: '', name: '', url: '', user: '', passphrase: '' });
   let retention = $state<RetentionNotice | null>(null);
@@ -132,11 +129,6 @@ SPDX-License-Identifier: Apache-2.0
   async function pickOutputDir() {
     const d = await commands.pick_folder();
     if (d) await set('device.export.output_dir', d);
-  }
-  async function showLink() {
-    const [qr, phrase] = await commands.device_link_qr();
-    linkQr = qr;
-    linkPhrase = phrase;
   }
   async function link() {
     try {
@@ -358,15 +350,7 @@ SPDX-License-Identifier: Apache-2.0
           >
         </li>{/each}
     </ul>
-    <div class="row">
-      <Button disabled={readOnly} onclick={showLink}>{t('g20.link_show')}</Button>
-      {#if linkQr}<img
-          class="qr"
-          alt={t('g20.link_qr')}
-          src={`data:image/svg+xml;utf8,${encodeURIComponent(linkQr.svg)}`}
-        />
-        <p lang="en">{linkPhrase}</p>{/if}
-    </div>
+    <!-- 新しい端末の QR は新しい端末の G-01 が出す（身元のある端末は SYN-008。段1設計 決め29） -->
     <Field id="linksrc" label={t('g20.link_source')} help={t('g18.source_help')} bind:value={linkSource} />
     <Button disabled={readOnly || !linkSource} onclick={link}>{t('g20.link')}</Button>
     <h3>{t('g20.kit')}</h3>
@@ -424,11 +408,6 @@ SPDX-License-Identifier: Apache-2.0
   ul {
     list-style: none;
     padding: 0;
-  }
-  .qr {
-    width: 200px;
-    height: 200px;
-    background: #fff;
   }
   .warn {
     color: var(--c-warn);

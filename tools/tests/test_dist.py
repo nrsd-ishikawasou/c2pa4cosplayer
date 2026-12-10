@@ -59,7 +59,11 @@ class TauriBundle(unittest.TestCase):
     def test_resources_map_and_one_runtime_per_os(self):
         res = conf()["bundle"]["resources"]
         self.assertIsInstance(res, dict)
+        # 文言のファイル：中心が書く文と OS の確かめの窓の文の元（app-client の段1設計 決め35）
+        self.assertEqual(res.get("../../../i18n"), "i18n")
         for src, dst in res.items():
+            if src == "../../../i18n":
+                continue
             self.assertTrue(src.startswith("../../../assets/"), src)
             self.assertTrue(dst.startswith("assets/"), dst)
             self.assertNotIn("runtime", src, "ランタイムは OS ごとのファイルで")
@@ -233,7 +237,7 @@ class RealArtifacts(unittest.TestCase):
     """配布物の実物を読む（段1設計 17。T-L5-01・02・04・05・08）。"""
 
     # 第17稿 7.1 の表：配布物の中に要る物（resources の下）
-    REQUIRED = ["assets/fonts", "assets/models", "assets/passwords", "assets/reference/reference", "assets/tuf/root.json", "assets/licenses.txt"]
+    REQUIRED = ["assets/fonts", "assets/models", "assets/passwords", "assets/reference/reference", "assets/tuf/root.json", "assets/licenses.txt", "i18n/ja.json", "i18n/en.json", "i18n/zh.json"]
     LIMIT = 300 * 1024 * 1024  # 第9章 2.1
 
     @classmethod

@@ -20,6 +20,7 @@ pub mod settings;
 pub mod snapshot;
 pub mod space;
 pub mod startup;
+pub mod transition;
 pub mod work_index;
 
 pub use core_common::{Hash, Rfc3339};

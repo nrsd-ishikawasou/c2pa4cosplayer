@@ -54,7 +54,8 @@ SPDX-License-Identifier: Apache-2.0
       ...d,
       n: d.count ?? d.n ?? '',
       version: d.version ?? '',
-      date: d.date ? formatDate(store.lang, String(d.date), { dateOnly: true }) : '',
+      // 日付は知らせの `date`（規約の変わる日等）か detail の `date`
+      date: (d.date ?? n.date) ? formatDate(store.lang, String(d.date ?? n.date), { dateOnly: true }) : '',
     };
   }
 </script>

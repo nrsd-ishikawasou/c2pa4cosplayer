@@ -118,6 +118,8 @@ fn main() {
             let cfg = AppConfig {
                 paths,
                 assets_dir: assets.clone(),
+                // 文言（tauri.conf.json の resources の `i18n`。app-client の段1設計 決め35）
+                messages_dir: resolver.resource_dir()?.join("i18n"),
                 app_version: env!("CARGO_PKG_VERSION").into(),
                 platform: platform(),
                 keystore,

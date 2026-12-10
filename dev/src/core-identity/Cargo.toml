@@ -43,6 +43,19 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 libloading = "0.8"
 libc = "0.2"
 
+# OS の本人の確かめ（第2章 7.4。段1設計 決め29）：Windows Hello の UserConsentVerifier と窓の親。
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Security_Credentials_UI", "Win32_System_WinRT", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+# `IAsyncOperation` の型の名（windows は windows-future を再輸出しない）
+windows-future = "0.3"
+
+# macOS は LocalAuthentication の LAContext。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError"] }
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "LAContext", "LAError", "block2"] }
+block2 = "0.6"
+
 [features]
 specta = ["dep:specta", "core-common/specta", "core-store/specta"]
 

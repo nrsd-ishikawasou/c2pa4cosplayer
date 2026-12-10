@@ -119,6 +119,28 @@ SPDX-License-Identifier: Apache-2.0
           <dd>{formatDate(store.lang, insp.signer.time, { withOffset: true }) || '—'}</dd>
         </dl>
         <p class="note">{t('g13.compare_code')}</p>
+        <!-- 第2章 3.6：署名者が自分の時の示し方（段1設計 決め26）。期間が空なら今のルート -->
+        {#if insp.own_root}
+          <p class="note" data-testid="g13-own">
+            {#if insp.own_root[0] === '' && insp.own_root[1] === ''}
+              {t('g13.own_current')}
+            {:else}
+              {t('g13.own_past', {
+                from: formatDate(store.lang, insp.own_root[0], { dateOnly: true }) || '—',
+                to: formatDate(store.lang, insp.own_root[1], { dateOnly: true }) || '—',
+              })}
+            {/if}
+          </p>
+        {/if}
+        {#if insp.own_cert && !insp.own_cert.current}
+          <p class="note" data-testid="g13-own-cert">
+            {t('g13.own_former_cert', {
+              from: formatDate(store.lang, insp.own_cert.from, { dateOnly: true }) || '—',
+              to: formatDate(store.lang, insp.own_cert.to, { dateOnly: true }) || '—',
+              accounts: insp.signer.accounts.join('、') || '—',
+            })}
+          </p>
+        {/if}
       {/if}
       <h2>{t('g13.watermark')}</h2>
       <p lang="en">{insp.watermark_id ?? t('g13.no_watermark')}</p>

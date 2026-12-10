@@ -73,6 +73,11 @@ fn guard_table_follows_screen_states() {
         "INP-019"
     );
     assert!(Guard::check_state("export_bundle", Over20Years).is_ok());
+    // 新しい端末のリンクの QR は初回の前に通る（core-sync の段1設計 決め25。身元のある端末は SYN-008：
+    // `device_link_qr_refuses_with_identity`）。OS のパスワードの確かめはどの状態でも
+    assert!(Guard::check_state("device_link_qr", BeforeFirstRun).is_ok());
+    assert!(Guard::check_state("verify_os_password", BeforeFirstRun).is_ok());
+    assert!(Guard::check_state("verify_os_password", Normal).is_ok());
     assert!(Guard::check_state("rotate_root", Over20Years).is_ok());
     assert!(Guard::check_state("import_update_file", BelowMinimumVersion).is_ok());
     // 読み取り専用：読むだけ。記録を変える命令は断る
@@ -889,12 +894,8 @@ fn settings_tsa_account_devices_and_link_qr() {
         .number_text(),
         "INP-001"
     );
-    // 端末のリンクの QR と合い言葉（端末どうしの接続は起動済み）
+    // 端末のリンク（読む側。新しい端末の QR は `device_link_qr_refuses_with_identity`）
     assert!(settings::devices(&f.app).is_empty());
-    let (qr, phrase) = settings::device_link_qr(&f.app).unwrap();
-    assert!(qr.url.starts_with("c2pa4cosplayer://link?"));
-    assert!(qr.svg.contains("<svg"));
-    assert_eq!(phrase.split('-').count(), 3);
     assert_eq!(
         settings::link_device(&f.app, "1-apple-adviser")
             .unwrap_err()
@@ -1171,4 +1172,221 @@ fn deadline_notice_ids_carry_the_case_and_the_deadline_key() {
         Notices::alarm_id(&a("C1", AlarmKind::Today)),
         Notices::alarm_id(&a("C2", AlarmKind::Today))
     );
+}
+
+fn grant_input() -> grants::GrantInput {
+    grants::GrantInput {
+        to: core_identity::grants::Counterparty {
+            handle: "chie".into(),
+            notice_code: "NRSD-00000-00000-00000-00000".into(),
+        },
+        scope: core_identity::grants::Scope {
+            all: true,
+            shoots: vec![],
+            period: None,
+        },
+        term: None,
+        text: "使ってよい".into(),
+        renews: None,
+    }
+}
+
+/// 台帳 AUT-016（段1設計 決め35）：polkit が使えず PAM が要る時は、印が無ければ AUT-016。誤ったパスワードは AUT-003。
+/// 正しいパスワードの後のやり直しは通り、印は1回で消える。
+#[test]
+fn os_password_path_retries_the_guarded_command() {
+    use core_identity::osauth::AuthOutcome;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(true))
+        .unwrap();
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::NeedsPassword);
+    let out = f.root.join("out");
+    let code = |f: &Fx| {
+        grants::create_grant(&f.app, &grant_input(), Some(&out))
+            .err()
+            .map(|e| e.number_text())
+    };
+    assert_eq!(code(&f).as_deref(), Some("AUT-016"));
+    assert_eq!(
+        settings::verify_os_password(&f.app, "wrong")
+            .unwrap_err()
+            .number_text(),
+        "AUT-003"
+    );
+    assert_eq!(code(&f).as_deref(), Some("AUT-016"), "誤りでは印を置かない");
+    settings::verify_os_password(&f.app, "correct").unwrap();
+    fixture("verify_os_password", &());
+    assert_eq!(code(&f), None, "やり直しは通る");
+    assert_eq!(code(&f).as_deref(), Some("AUT-016"), "印は1回で消える");
+    assert!(f.os.take().contains(&"verify_password".to_string()));
+    cleanup(f);
+}
+
+/// 第2章 7.4 の直前（段1設計 決め35）：断られたら各命令が AUT-003 で、確かめの名が残る。
+#[test]
+fn os_verify_guards_the_spec_commands() {
+    use core_identity::osauth::AuthOutcome;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let out = f.root.join("out");
+    // 2人目の署名を断る試しに、通る時に1通作る
+    let doc = grants::create_grant(&f.app, &grant_input(), Some(&out)).unwrap();
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(true))
+        .unwrap();
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Denied);
+    f.os.take();
+    let aut3 = |r: Result<(), core_common::error::Event>| {
+        assert_eq!(r.unwrap_err().number_text(), "AUT-003");
+    };
+    aut3(exporting::start_export(&f.app, &uuid::Uuid::now_v7(), &out));
+    aut3(grants::create_grant(&f.app, &grant_input(), Some(&out)).map(|_| ()));
+    aut3(grants::create_revoke(&f.app, &doc.id, "", Some(&out)).map(|_| ()));
+    aut3(
+        grants::co_rights_draft(
+            &f.app,
+            &doc.issuer,
+            core_identity::grants::Scope {
+                all: true,
+                shoots: vec![],
+                period: None,
+            },
+            None,
+            "半分ずつ",
+            Some(&out),
+        )
+        .map(|_| ()),
+    );
+    aut3(grants::co_rights_countersign(&f.app, &doc, Some(&out)).map(|_| ()));
+    aut3(grants::confirm_contact(&f.app, &uuid::Uuid::now_v7()));
+    aut3(settings::link_device(&f.app, "1-apple-adviser").map(|_| ()));
+    aut3(settings::wipe_device(&f.app, "消す").map(|_| ()));
+    assert_eq!(
+        f.os.take(),
+        ["export", "document", "document", "document", "document", "contact", "link", "wipe"]
+            .iter()
+            .map(|n| format!("user_verify:{n}"))
+            .collect::<Vec<_>>()
+    );
+    assert!(f.app.paths.data_dir().exists(), "断られた消去は消さない");
+    cleanup(f);
+}
+
+/// 段1設計 決め35（監査 OA4）：確かめを入から切にする時は確かめる。切から入は求めない。
+#[test]
+fn turning_os_auth_off_needs_verification() {
+    use core_identity::osauth::AuthOutcome;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let key = "device.identity.os_auth";
+    f.app.settings.set(key, json!(true)).unwrap();
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Denied);
+    f.os.take();
+    let set = |v: bool| settings::set_setting(&f.app, key, settings::JsonValue(json!(v)));
+    assert_eq!(set(false).unwrap_err().number_text(), "AUT-003");
+    assert_eq!(f.app.settings.get(key), Some(json!(true)));
+    assert_eq!(f.os.take(), vec!["user_verify:settings".to_string()]);
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Verified);
+    set(false).unwrap();
+    assert_eq!(f.app.settings.get(key), Some(json!(false)));
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Denied);
+    f.os.take();
+    set(true).unwrap();
+    assert!(f.os.take().is_empty(), "強める変更は求めない");
+    cleanup(f);
+}
+
+/// 段1設計 決め33：帯の知らせの差し込みは名 → 値の表（文言の `{n}` 等の名で渡す）。
+#[test]
+fn notice_args_are_named() {
+    let f = fx();
+    f.app.events().notice(
+        "notice.grant_renewals",
+        None,
+        vec![("n", core_common::error::Arg::Number(2))],
+    );
+    let ev = f
+        .sink
+        .take()
+        .into_iter()
+        .find(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.grant_renewals"))
+        .expect("帯の知らせ");
+    let v = serde_json::to_value(&ev).unwrap();
+    assert_eq!(v["args"], json!({"n": {"Number": 2}}));
+    cleanup(f);
+}
+
+/// core-sync の段1設計 決め25（(49)）：新しい端末（身元が無い）は QR と合い言葉を出し、身元のある端末は断る。
+#[test]
+fn device_link_qr_refuses_with_identity() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let (qr, phrase) = settings::device_link_qr(&f.app).unwrap();
+    assert!(qr.url.starts_with("c2pa4cosplayer://link?"));
+    assert!(qr.svg.contains("<svg"));
+    assert_eq!(phrase.split('-').count(), 3);
+    create_identity(&f);
+    assert_eq!(
+        settings::device_link_qr(&f.app).unwrap_err().number_text(),
+        "SYN-008"
+    );
+    cleanup(f);
+}
+
+/// 段1設計 決め31：初めて時刻証明を得た日で個人のルートを延ばす（変更の履歴は `epoch`）。
+#[test]
+fn first_timestamp_extends_the_root() {
+    let tsa = core_sign::testing::fake_tsa();
+    let f = build_with(BuildOpts {
+        online: true,
+        tsa: Some(vec![tsa.credential(1)]),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let first = |f: &Fx| {
+        f.app
+            .identity
+            .epoch_info()
+            .and_then(|e| e.first_timestamp_date)
+    };
+    assert_eq!(first(&f), None, "作った時は延ばす前");
+    let root_before = f.app.identity.current().unwrap().root_cert;
+    let set = commands::cases::tsa_set(&f.app, false);
+    f.app
+        .timestamps
+        .timestamp(&f.app.http, b"first", &set)
+        .unwrap();
+    assert!(first(&f).is_some(), "初めての時刻証明の日");
+    let now = f.app.identity.current().unwrap();
+    assert_ne!(now.root_cert, root_before, "延ばした証明書");
+    assert_eq!(
+        core_store::jws::root_fingerprint(&now.root_cert).unwrap(),
+        core_store::jws::root_fingerprint(&root_before).unwrap(),
+        "同じ鍵"
+    );
+    let hist = commands::identity_status::identity_history(&f.app).unwrap();
+    assert_eq!(hist.last().unwrap().change.field, "epoch");
+    cleanup(f);
+}
+
+/// 段1設計 決め32：`known_roots` は承認書の発行者の個人のルートの指紋（16進）。
+#[test]
+fn known_roots_are_fingerprints() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    grants::create_grant(&f.app, &grant_input(), Some(&f.root.join("out"))).unwrap();
+    let mine = core_common::hash::hex(
+        &core_store::jws::root_fingerprint(&f.app.identity.current().unwrap().root_cert).unwrap(),
+    );
+    assert_eq!(f.app.known_roots(), vec![mine.clone()]);
+    assert_eq!(mine.len(), 64);
+    cleanup(f);
 }

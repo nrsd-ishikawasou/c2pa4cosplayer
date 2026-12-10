@@ -295,7 +295,9 @@ impl<'a> Grants<'a> {
         let names_me = doc
             .co_party
             .as_ref()
-            .map(|p| p.notice_code == me.notice_code && p.root_cert == me.root_cert)
+            .map(|p| {
+                p.notice_code == me.notice_code && same_party_root(&p.root_cert, &me.root_cert)
+            })
             .unwrap_or(false);
         if doc.kind != GrantKind::CoRights || !names_me {
             return Err(aut(8));
@@ -372,11 +374,12 @@ impl<'a> Grants<'a> {
             GrantKind::Revoke => {
                 let target = doc.target_id.as_deref().and_then(|t| self.by_id(t));
                 match target {
+                    // 取り消せるのは元の書類の発行者か2人目（同じ鍵。延ばした後の証明書でも同じ人。段1設計 決め23）
                     Some(t)
-                        if t.issuer.root_cert == doc.issuer.root_cert
+                        if same_party_root(&t.issuer.root_cert, &doc.issuer.root_cert)
                             || t.co_party
                                 .as_ref()
-                                .map(|p| p.root_cert == doc.issuer.root_cert)
+                                .map(|p| same_party_root(&p.root_cert, &doc.issuer.root_cert))
                                 .unwrap_or(false) =>
                     {
                         false
@@ -529,7 +532,8 @@ impl<'a> Grants<'a> {
         }
         Ok(out)
     }
-    /// 発行者の個人のルート（SHA-256 の16進）・撮影の名前・撮影日に合う、取り消されていない承認書。
+    /// 発行者の個人のルート（指紋の16進。core-store の `root_fingerprint`。同じ鍵で延ばした証明書も同じ。段1設計 決め23）・
+    /// 撮影の名前・撮影日に合う、取り消されていない承認書。
     pub fn active_for(&self, issuer_root_sha256: &str, shoot: &str, day: Date) -> Vec<Document> {
         let key = shoot_key(shoot);
         let all = self.list();
@@ -538,8 +542,9 @@ impl<'a> Grants<'a> {
             .filter(|d| d.kind == GrantKind::Grant && !revoked.contains(d.id.as_str()))
             .filter(|d| {
                 unb64(&d.issuer.root_cert)
-                    .map(|r| hash::hex(&hash::sha256(&r)) == issuer_root_sha256)
-                    .unwrap_or(false)
+                    .ok()
+                    .and_then(|r| core_store::jws::root_fingerprint(&r).ok())
+                    .is_some_and(|f| hash::hex(&f) == issuer_root_sha256)
             })
             .filter(|d| {
                 d.term
@@ -581,6 +586,14 @@ pub(crate) fn kind_name(k: GrantKind) -> &'static str {
 }
 
 /// 書類の発行者の証明書の DER（取り込みの後に素材として添える時）。
+/// 書類の2人の個人のルート（base64 の DER）が同じ鍵か（段1設計 決め23。読めなければ偽）。
+fn same_party_root(a_b64: &str, b_b64: &str) -> bool {
+    match (unb64(a_b64), unb64(b_b64)) {
+        (Ok(a), Ok(b)) => core_store::jws::same_root(&a, &b),
+        _ => false,
+    }
+}
+
 pub fn party_certs(p: &GrantParty) -> Result<(CertDer, CertDer), Event> {
     Ok((unb64(&p.signing_cert)?, unb64(&p.root_cert)?))
 }

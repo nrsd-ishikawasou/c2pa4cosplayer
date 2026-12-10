@@ -71,7 +71,7 @@ sequenceDiagram
   AC->>SG: Works::works(query=the wording files and versions used) (B-167)
   UI->>AC: errata(work_ids) (B-285)
   AC->>ID: IdentityStore::root_transitions (B-084; the statements in the root rows of all devices)
-  AC->>RT: transition_path(the work's signer.root_sha256, the current root, statements) (B-126; if there is none, the UI is told it cannot be followed)
+  AC->>RT: transition_path(the work's signer.root_sha256 (fingerprint), the current root, statements) (B-126; re-exported from core-store's B-033; if there is none, the UI is told it cannot be followed)
   AC->>RT: EnclosureBuilder::errata(work_ids, correction, transitions) (B-126; 00_RIGHTS_ERRATA.txt and .sig)
   AC->>SG: Works::correct(id, correction) (B-167; the appended correction row)
   UI->>AC: regenerate_enclosure(work_id) (B-285), then RT EnclosureBuilder::regenerate (B-126; the version at the time, Store::pinned B-225)

@@ -555,7 +555,9 @@ impl Exporter {
             grantor: session.inserts.grantor.as_ref().map(|p| p.handle.clone()),
             signer: SignerRecord {
                 cert_serial: identity.signing_serial.clone(),
-                root_sha256: crate::sha256_hex(&identity.root_cert),
+                // 第3章 7.2 の「個人のルートの指紋」（公開鍵の SHA-256。core-identity の段1設計 決め23）
+                root_sha256: crate::root_fingerprint_hex(&identity.root_cert)
+                    .map_err(|e| fail(Stage::Record, e))?,
             },
             tsa: TsaRecord {
                 state: if pending {
@@ -642,12 +644,12 @@ impl Exporter {
         use core_identity::grants::{GrantKind, Grants};
         let grants = Grants::new(identity);
         let sha = |b: &[u8]| core_common::hash::hex(&core_common::hash::sha256(b));
-        // 個人のルートの指紋（core-identity の `active_for` と同じ：base64 の DER の SHA-256）
+        // 個人のルートの指紋（core-identity の `active_for` と同じ：公開鍵の SHA-256。core-identity の段1設計 決め23）
         let root_fp = |b64: &str| {
             base64::engine::general_purpose::STANDARD
                 .decode(b64)
                 .ok()
-                .map(|d| sha(&d))
+                .and_then(|d| crate::root_fingerprint_hex(&d).ok())
         };
         let mut grant_doc = None;
         let grant = match session.grant {

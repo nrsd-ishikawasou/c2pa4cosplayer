@@ -6,14 +6,18 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // G-01 ようこそ（第10章 3.5、6.1、第12章 6）。言語、3つの要点、原作の権利、OS の暗号化の勧め。
-  import { commands } from '$lib/bindings';
+  import { commands, type T } from '$lib/bindings';
   import { asLang } from '$lib/i18n';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
+  import Field from '$components/Field.svelte';
   import Mascot from '$components/Mascot.svelte';
+  type QrView = T.app_client.commands.settings.QrView;
   let { router }: ScreenProps = $props();
   let lang = $state<string>(store.lang);
   let acknowledged = $state(false);
@@ -33,6 +37,73 @@ SPDX-License-Identifier: Apache-2.0
     if (store.startup) store.startup = { ...store.startup, state: st };
     router.replace('G13');
   }
+
+  // 別の端末とつなぐ（core-sync の段1設計 決め25。段1設計 決め29）：合言葉のファイルの鍵保管は先に作るか開き、
+  // QR と合い言葉を出して待つ。身元を受けたら G-02「同意」へ（中心は同意まで初回の前のまま待つ）
+  let linking = $state(false);
+  let keystoreStep = $state<'none' | 'create' | 'unlock'>('none');
+  let pp1 = $state('');
+  let pp2 = $state('');
+  let ppError = $state<string | null>(null);
+  let linkQr = $state<QrView | null>(null);
+  let linkPhrase = $state('');
+  let linkFailure = $state<string | null>(null);
+  let linked = false;
+  // 段を開いた後に届いた端末の知らせだけを見る（store の配列は溜まる。段2設計 VA4）
+  let seenPeerEvents = 0;
+
+  async function startLink() {
+    linking = true;
+    linkFailure = null;
+    seenPeerEvents = store.peerEvents.length;
+    const ks = await commands.keystore_status().catch(() => 'os');
+    keystoreStep = ks === 'file_unset' ? 'create' : ks === 'file_locked' ? 'unlock' : 'none';
+    if (keystoreStep === 'none') await showQr();
+  }
+  async function keystoreNext() {
+    ppError = null;
+    try {
+      if (keystoreStep === 'create') {
+        if (pp1 !== pp2) {
+          ppError = t('g03.passphrase_mismatch');
+          return;
+        }
+        const s = await commands.set_keystore_passphrase(pp1);
+        if (!s.accepted) {
+          ppError = t('g03.passphrase_weak', { seconds: s.crack_time_secs });
+          return;
+        }
+      } else {
+        await commands.unlock_keystore(pp1);
+      }
+    } catch (e) {
+      ppError = e instanceof AppError ? t(`err.${e.number}.what`) : String(e);
+      return;
+    }
+    pp1 = '';
+    pp2 = '';
+    keystoreStep = 'none';
+    await showQr();
+  }
+  async function showQr() {
+    try {
+      const [qr, phrase] = await commands.device_link_qr();
+      linkQr = qr;
+      linkPhrase = phrase;
+    } catch (e) {
+      linkFailure = e instanceof AppError ? e.number : 'SYN-000';
+    }
+  }
+  $effect(() => {
+    if (!linkQr || linked) return;
+    if (store.peerEvents.slice(seenPeerEvents).some((e) => e.kind === 'peer_event' && e.peer === 'linked')) {
+      linked = true;
+      void commands.get_startup_state().then((st) => {
+        store.startup = st;
+        router.go('G02');
+      });
+    }
+  });
 </script>
 
 <section aria-labelledby="g01-title">
@@ -72,7 +143,48 @@ SPDX-License-Identifier: Apache-2.0
     >
     <Button onclick={verifyOnly}>{t('g01.verify_only')}</Button>
     <Button onclick={() => router.go('G06')}>{t('g01.restore')}</Button>
+    <Button testid="g01-link" onclick={startLink}>{t('g01.link')}</Button>
   </div>
+  {#if linking}
+    <div class="card" aria-labelledby="g01-link-title" role="region">
+      <h2 id="g01-link-title">{t('g01.link')}</h2>
+      {#if keystoreStep !== 'none'}
+        <Field
+          id="g01-pp1"
+          testid="g01-pp1"
+          type="password"
+          label={keystoreStep === 'create' ? t('g03.passphrase.label') : t('dialog.passphrase.field')}
+          help={keystoreStep === 'create' ? t('g03.passphrase.help') : ''}
+          required
+          bind:value={pp1}
+          error={ppError}
+        />
+        {#if keystoreStep === 'create'}
+          <Field
+            id="g01-pp2"
+            testid="g01-pp2"
+            type="password"
+            label={t('g03.passphrase2.label')}
+            required
+            bind:value={pp2}
+          />
+        {/if}
+        <Button variant="primary" disabled={!pp1} onclick={keystoreNext}>{t('common.next')}</Button>
+      {:else if linkFailure}
+        <ErrorView number={linkFailure} />
+      {:else if linkQr}
+        <p>{t('g01.link_body')}</p>
+        <img
+          class="qr"
+          data-testid="g01-link-qr"
+          alt={t('g01.link_qr')}
+          src={`data:image/svg+xml;utf8,${encodeURIComponent(linkQr.svg)}`}
+        />
+        <p>{t('g01.link_phrase', { phrase: linkPhrase })}</p>
+        <p aria-live="polite">{t('g01.link_waiting')}</p>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -88,5 +200,10 @@ SPDX-License-Identifier: Apache-2.0
   .ack input {
     width: 24px;
     height: 24px;
+  }
+  .qr {
+    width: 200px;
+    height: 200px;
+    background: #fff;
   }
 </style>

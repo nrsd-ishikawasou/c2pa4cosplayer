@@ -50,6 +50,7 @@ pub struct SignerInfo {
     pub cert_chain_der: Vec<Vec<u8>>,
     pub serial: String,
     pub time: Option<String>,
+    /// 個人のルートの指紋（公開鍵の SubjectPublicKeyInfo の SHA-256 の16進。第2章 2.4。段1設計 決め42）。
     pub root_sha256: Option<String>,
 }
 
@@ -59,7 +60,7 @@ pub struct IngredientInfo {
     pub title: String,
     pub relationship: String,
     pub has_identity: bool,
-    /// 素材の署名者の個人のルート（SHA-256）。第2章 4.4 の「素材の履歴」。
+    /// 素材の署名者の個人のルートの指紋（公開鍵の SHA-256。段1設計 決め42）。第2章 4.4 の「素材の履歴」。
     pub signer_root_sha256: Option<String>,
 }
 
@@ -74,8 +75,10 @@ pub struct Inspection {
     pub state: Option<String>,
     pub signer: Option<SignerInfo>,
     pub expected_notice_code: Option<NoticeCode>,
-    /// 自分の（今か過去の）ルートなら（告知コード、期間）。
+    /// 自分の（今か過去の）ルートなら期間（今のルートは空。同じ鍵で見る。core-identity の `is_own_root`）。
     pub own_root: Option<(String, String)>,
+    /// 自分のルートで、署名用の証明書の通し番号が今の物か変更の履歴にあれば、その期間（第2章 3.6。段1設計 決め43）。
+    pub own_cert: Option<core_identity::identity::SerialPeriod>,
     pub ingredients: Vec<IngredientInfo>,
     pub watermark_id: Option<WorkId>,
     pub pdq: Option<String>,
@@ -182,6 +185,7 @@ impl Inspector {
             signer: None,
             expected_notice_code: None,
             own_root: None,
+            own_cert: None,
             ingredients: Vec::new(),
             watermark_id,
             pdq,
@@ -252,7 +256,11 @@ impl Inspector {
                         .and_then(|label| reader.get_manifest(label))
                         .and_then(|im| im.signature_info().cloned())
                         .map(|si| pem_chain_to_der(&si.cert_chain))
-                        .and_then(|chain| chain.last().map(|r| crate::sha256_hex(r))),
+                        .and_then(|chain| {
+                            chain
+                                .last()
+                                .and_then(|r| crate::root_fingerprint_hex(r).ok())
+                        }),
                 })
                 .collect();
             if let Some(si) = m.signature_info() {
@@ -272,10 +280,17 @@ impl Inspector {
                     .and_then(|d| Certificate::from_der(d).ok())
                     .map(|c| serial_hex(&c))
                     .unwrap_or_else(|| si.cert_serial_number.clone().unwrap_or_default());
-                let root_sha256 = chain.last().map(|r| crate::sha256_hex(r));
+                // 個人のルートの指紋（公開鍵の SHA-256。段1設計 決め42）
+                let root_sha256 = chain
+                    .last()
+                    .and_then(|r| crate::root_fingerprint_hex(r).ok());
                 out.expected_notice_code = core_identity::identity::expected_notice_code(&chain);
                 if let (Some(id), Some(root)) = (identity, chain.last()) {
                     out.own_root = id.is_own_root(root);
+                    // 自分の署名用の証明書なら期間（第2章 3.6。段1設計 決め43）
+                    if out.own_root.is_some() {
+                        out.own_cert = id.serial_period(&serial, root);
+                    }
                 }
                 if let Some(h) = own_handle {
                     out.similar_handle = !handle.is_empty()

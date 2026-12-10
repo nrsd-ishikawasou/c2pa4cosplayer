@@ -15,7 +15,7 @@
 classDiagram
   class Node {
     +EndpointId id  %% 终端的公钥（Ed25519。与终端密钥相同）
-    +start(env: SyncEnv, in_memory_blobs) Node  %% iroh的Endpoint与Router。ALPN c2pa4cosplayer/sync/1与iroh-blobs
+    +start(env: SyncEnv, in_memory_blobs) Node  %% iroh的Endpoint与Router。ALPN c2pa4cosplayer/sync/2与iroh-blobs
     +publish()  %% 把自己的地址放入AddressLookup
     +connect(id, alpn) Conn  %% 经AddressLookup查询，以Limits::for_target(Direct)的时间截断
     +take_inbound() [Inbound]  %% 收到之物（app-client取走）
@@ -154,4 +154,4 @@ classDiagram
 |`peers.json`（`nrsd.peers/1`。最上层。包含在备份中・不同步）|JSON|终端：`Device`的栏（终端编号、公钥的hex、名称、链接的日期时间、最后同步的日期时间）。对方：`Peer`的栏（编号、声明码、根证书的SHA-256、根证书（DER的base64）、名称、状态、确认的日期时间、已知的终端编号与公钥）。终端一览在同步中由终端之间比对并补足缺少的终端（`Devices`）|第8章 2.1、5.4、第2章 5.5|
 |`state/outbox/<对方编号>/<UUID v7>.json`（`nrsd.outbox/1`）|文件・模板的队列（按对方）|发送对象、种类（document／template）、SHA-256、创建的日期时间、正文（文件的JSON）或放在旁边的模板文件名|第2章 5.5|
 |终端密钥（密钥存储。core-identity）|—|iroh的`NodeId`的秘密密钥由终端密钥（第2章 7.1）导出|第2章 7.1、第8章 5.4|
-|线路上的形式|CBOR（ALPN `c2pa4cosplayer/sync/1`。长度u32 BE＋CBOR。在1条双向流上请求与应答）|确认：`Hello`（角色、终端编号、名称、证书链、随机数、QR的随机数、是否用口令、地址）、`PakeMsg`・`PakeConfirm`、`Prove`（JWS与终端密钥的签名）、`Accept`／`Reject`。链接：`Keys`。同步：`Heads`、`WantRows`・`Rows`・`RowsResult`、`Files`・`WantFiles`・`Blobs`（BLAKE3的引用。名称为`file:`・`backup:`・`tpl:`・`session:`・`bundle:`）・`Received`、`Tpls`、`Sessions`、`Devices`、`Settings`、`BundleOffer`、`Removed`。对方：`Doc`・`DocResult`、`Blobs`（`tpl:`）。结束：`Done`|第8章 5.4|
+|线路上的形式|CBOR（ALPN `c2pa4cosplayer/sync/2`。2026-12-10增加行之后的身份互报`IdentityHello`・`WantIdentity`・`Identity`时提升了版本。长度u32 BE＋CBOR。在1条双向流上请求与应答）|确认：`Hello`（角色、终端编号、名称、证书链、随机数、QR的随机数、是否用口令、地址）、`PakeMsg`・`PakeConfirm`、`Prove`（JWS与终端密钥的签名）、`Accept`／`Reject`。链接：`Keys`。同步：`Heads`、`WantRows`・`Rows`・`RowsResult`、`Files`・`WantFiles`・`Blobs`（BLAKE3的引用。名称为`file:`・`backup:`・`tpl:`・`session:`・`bundle:`）・`Received`、`Tpls`、`Sessions`、`Devices`、`Settings`、`BundleOffer`、`Removed`。对方：`Doc`・`DocResult`、`Blobs`（`tpl:`）。结束：`Done`|第8章 5.4|

@@ -49,7 +49,13 @@ classDiagram
     +history() [Change]
     +root_transitions() [Json]  %% 全端末の history の root の行から作り直しの宣言を集める（訂正版。第5章 2.4）
     +expiry_status() ExpiryStatus  %% epoch.json（初めて時刻証明を得た日、無ければ作った日）から19年・20年
-    +set_epoch(first_timestamp: Date)  %% 初回だけ。extend_root（notAfter を40年後に）→ 署名用の証明書も同じ鍵で作り直す → 履歴に cert の行（第2章 3.1）
+    +set_epoch(first_timestamp: Date)  %% 初回だけ。extend_root（notAfter を40年後に）→ 署名用の証明書も同じ鍵で作り直す → 履歴に epoch の行（第2章 3.1。身元を書く口は1つの錠で順に）
+    +is_own_root(cert) Option~(String, String)~  %% 今か過去の自分のルートか（公開鍵で見る）と期間
+    +serial_period(serial, root_cert) Option~SerialPeriod~  %% 署名用の証明書の通し番号の期間（G-13）
+    +export_received() ReceivedIdentity  %% 自分の別の端末へ渡す身元（鍵、証明書、記録、宣言）
+    +compare(root_cert, signing_serial, transitions) AdoptOutcome  %% Newer・Same・MineNewer・Diverged
+    +adopt(r: ReceivedIdentity) AdoptOutcome  %% 確かめて入れる（漏れの疑いを経れば AUT-014）
+    +adopt_initial(r: ReceivedIdentity)  %% 身元の無い端末のリンク（AUT-015）
   }
   class RotateReason {
     <<enumeration>>
@@ -163,6 +169,8 @@ classDiagram
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（端末のリンクで線上で渡す）|第2章 7.1、第8章 5.4|
 |B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
 |B-093|`Validator::skeleton`|sign|第2章 4.1|
+|B-094|`IdentityStore::export_received`・`compare`・`adopt`・`adopt_initial`、`ReceivedIdentity`、`AdoptOutcome`（2026-12-10）|sync・backup|第2章 3.6、第8章 5.3・5.4|
+|B-095|`IdentityStore::is_own_root`・`serial_period`（2026-12-10）|sign|第2章 3.6、4.1|
 
 ## 算法
 - 切り替える算法は無い。証明書の各項目（3.5）、告知コードの計算（core-common）、UTS #39（unicode-security）は固定。

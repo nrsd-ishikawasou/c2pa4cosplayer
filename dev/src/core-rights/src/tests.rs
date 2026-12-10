@@ -20,11 +20,11 @@ use crate::enclosure::{
 };
 use crate::rights_text::{Deed, NoticeLevel, RightsText};
 use crate::scope::{Addon, Base, PermittedScope};
-use crate::transition::{transition_path, Hop, Transition, TransitionReason};
 use crate::verify::{EnclosureVerifier, ErrataVerdict};
 use crate::violations::{
     Chapter5Rules, PlatformC2paSurvival, RepostFacts, ViolationCandidate, ViolationRules,
 };
+use core_store::transition::{transition_path, Hop, Transition, TransitionReason};
 
 fn tempdir() -> PathBuf {
     let t = std::time::SystemTime::now()
@@ -39,25 +39,43 @@ fn tempdir() -> PathBuf {
 struct TestSigner {
     key: SigningKey,
     x5c: Vec<CertDer>,
+    /// 個人のルートの鍵（PKCS#8）。同じ鍵で延ばしたルート（`extended`）に使う。
+    root_pkcs8: Vec<u8>,
+}
+
+fn test_root_params(not_after_year: i32) -> rcgen::CertificateParams {
+    use rcgen::{BasicConstraints, CertificateParams, IsCa};
+    let mut p = CertificateParams::new(Vec::<String>::new()).unwrap();
+    p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    p.not_after = rcgen::date_time_ymd(not_after_year, 1, 1);
+    p
 }
 
 impl TestSigner {
     fn new() -> TestSigner {
-        use rcgen::{
-            BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
-        };
+        use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256};
         let root_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
-        let mut root_params = CertificateParams::new(Vec::<String>::new()).unwrap();
-        root_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        let root_cert = root_params.self_signed(&root_key).unwrap();
-        let issuer = Issuer::new(root_params, root_key);
+        let root = test_root_params(4096).self_signed(&root_key).unwrap();
+        Self::issued(&root_key, root.der().to_vec())
+    }
+    fn issued(root_key: &rcgen::KeyPair, root_der: CertDer) -> TestSigner {
+        use rcgen::{CertificateParams, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256};
+        let root_params = test_root_params(4096);
+        let issuer = Issuer::from_params(&root_params, root_key);
         let sign_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
         let sign_params = CertificateParams::new(Vec::<String>::new()).unwrap();
         let sign_cert = sign_params.signed_by(&sign_key, &issuer).unwrap();
         TestSigner {
             key: SigningKey::from_pkcs8_der(&sign_key.serialize_der()).unwrap(),
-            x5c: vec![sign_cert.der().to_vec(), root_cert.der().to_vec()],
+            x5c: vec![sign_cert.der().to_vec(), root_der],
+            root_pkcs8: root_key.serialize_der(),
         }
+    }
+    /// 同じ鍵で notAfter だけを延ばしたルート（第2章 3.1）の下の、同じ人の署名者。
+    fn extended(&self) -> TestSigner {
+        let k = rcgen::KeyPair::try_from(self.root_pkcs8.as_slice()).unwrap();
+        let root = test_root_params(4095).self_signed(&k).unwrap();
+        Self::issued(&k, root.der().to_vec())
     }
     fn root(&self) -> &CertDer {
         &self.x5c[1]
@@ -728,6 +746,76 @@ fn errata_after_root_rotation_follows_the_statements() {
     assert_eq!(raw(&s2, serde_json::json!(null)), not("signature"));
 }
 
+/// 訂正版を1つ作り、画像のルート `image_root` で確かめる（決め18 の試験）。
+fn errata_verdict_for(
+    signer: &TestSigner,
+    ts: &[Transition],
+    image_root: &CertDer,
+) -> ErrataVerdict {
+    let fx = Fixture::new();
+    let b1 = fx.bundle(1, &[]);
+    let b2 = fx.bundle(
+        2,
+        &[(
+            "texts/common.en.md",
+            "---\nversion: 3\n---\nThe rights holder is {handle}.\n",
+        )],
+    );
+    let batch = Uuid::now_v7();
+    let scope = PermittedScope::new(Base::P1, &[]);
+    let enc = EnclosureBuilder::build(&scope, &[], &holder(), &batch, &works(), &b1).unwrap();
+    let rec = record(&enc, scope, batch);
+    let corr = Correction {
+        file: "texts/common.en.md".into(),
+        since: 1,
+        reason: Text3::default(),
+    };
+    let out = tempdir();
+    write_all(&out, &enc);
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, signer, ts)
+        .unwrap()
+        .unwrap();
+    std::fs::write(out.join(ERRATA), &er.text).unwrap();
+    std::fs::write(out.join(ERRATA_SIG), &er.sig).unwrap();
+    EnclosureVerifier::verify(&out, &enc.hashes, Some(image_root)).errata[0]
+        .1
+        .clone()
+}
+
+/// 決め18：画像は延ばす前のルート、訂正版は同じ鍵で延ばした後のルートで署名 → 宣言なしで正当（前は「root」）。
+#[test]
+fn errata_signed_after_the_extension_is_legitimate() {
+    let s1 = TestSigner::new();
+    let s1x = s1.extended();
+    assert_ne!(s1.root(), s1x.root());
+    assert_eq!(
+        errata_verdict_for(&s1x, &[], s1.root()),
+        ErrataVerdict::Legitimate(vec![])
+    );
+    assert_eq!(
+        errata_verdict_for(&TestSigner::new(), &[], s1.root()),
+        ErrataVerdict::NotLegitimate(vec!["root".to_string()])
+    );
+}
+
+/// 決め18：延ばした後に作り直した宣言（`before` は延ばした後のルート）を、延ばす前のルートの画像からたどれる。
+#[test]
+fn errata_follows_a_transition_made_after_the_extension() {
+    let s1 = TestSigner::new();
+    let s1x = s1.extended();
+    let s2 = TestSigner::new();
+    let t = statement(&s1x, s2.root(), "twenty_years");
+    assert_eq!(
+        errata_verdict_for(&s2, std::slice::from_ref(&t), s1.root()),
+        ErrataVerdict::Legitimate(vec![Hop {
+            old_code: code(s1.root()),
+            new_code: code(s2.root()),
+            reason: TransitionReason::TwentyYears,
+            at: "2046-10-01T00:00:00Z".into(),
+        }])
+    );
+}
+
 /// 段2設計 4：全端末の履歴から集めた宣言（他人の物や重なりを含む）から、作品のルートから今のルートまでの道を選ぶ。
 #[test]
 fn transition_path_picks_the_route_from_a_pool() {
@@ -736,7 +824,8 @@ fn transition_path_picks_the_route_from_a_pool() {
     let t12 = statement(&s1, s2.root(), "twenty_years");
     let t23 = statement(&s2, s3.root(), "suspected_leak");
     let txy = statement(&x, y.root(), "twenty_years");
-    let h = |c: &CertDer| core_common::hash::sha256(c);
+    // 起点は個人のルートの指紋（core-store の決め53）
+    let h = |c: &CertDer| core_store::jws::root_fingerprint(c).unwrap();
     let pool = vec![t23.clone(), txy.clone(), t12.clone(), t12.clone()];
     assert_eq!(
         transition_path(&h(s1.root()), s3.root(), &pool),

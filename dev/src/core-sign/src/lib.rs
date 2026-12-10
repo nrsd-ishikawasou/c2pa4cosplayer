@@ -66,3 +66,9 @@ pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
 pub(crate) fn sha256_hex(b: &[u8]) -> String {
     core_common::hash::hex(&core_common::hash::sha256(b))
 }
+/// 個人のルートの指紋の16進（core-store の `root_fingerprint`。作品データ・調べの結果の `root_sha256`。段1設計 決め42）。
+pub(crate) fn root_fingerprint_hex(cert_der: &[u8]) -> Result<String, Event> {
+    Ok(core_common::hash::hex(&core_store::jws::root_fingerprint(
+        cert_der,
+    )?))
+}

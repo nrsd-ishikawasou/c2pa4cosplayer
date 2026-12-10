@@ -46,7 +46,27 @@
           "notice_code": { "type": ["string", "null"] },
           "created_at": { "type": ["string", "null"] },
           "chain_id": { "type": ["string", "null"] },
-          "seq": { "type": ["integer", "null"], "minimum": 0 }
+          "seq": { "type": ["integer", "null"], "minimum": 0 },
+          "device": {
+            "description": "控えを作った端末の番号（別の端末の控えで追いつく。core-backup の段1設計 決め44）。",
+            "type": ["string", "null"]
+          },
+          "signed": {
+            "description": "目録の記録の電子署名（manifest.jws）が自分の今か過去のルート、または宣言でたどれるルートに連なるか。",
+            "type": ["boolean", "null"]
+          }
+        }
+      }
+    },
+    "caught_up": {
+      "description": "別の端末の番号 → 当てた控えの連なりと最後の seq（決め44 の追いつき）。",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["chain_id", "seq"],
+        "properties": {
+          "chain_id": { "type": "string" },
+          "seq": { "type": "integer", "minimum": 0 }
         }
       }
     }

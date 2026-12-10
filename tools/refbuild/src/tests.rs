@@ -761,6 +761,39 @@ fn node_reads_four_formats_and_agrees_with_rust() {
     assert_eq!(r, vec!["signature".to_string()]);
     assert_eq!(j, serde_json::json!(["signature"]));
 
+    // 延ばした後の訂正版（第2章 3.1。同じ鍵の個人のルート）：画像は延ばす前のルート。宣言なしで両方とも正当（ルートは
+    // 公開鍵で見る。core-store の決め53、P-6 の段1設計 決め16）
+    id.store
+        .set_epoch(time::Date::from_calendar_date(2026, time::Month::December, 1).unwrap())
+        .unwrap();
+    let extended = id.store.current().unwrap();
+    assert_ne!(extended.root_cert, cur.root_cert, "延ばした証明書");
+    let ext_certs = vec![extended.signing_cert.clone(), extended.root_cert.clone()];
+    std::fs::write(folder.join("00_RIGHTS_ERRATA.txt"), errata.as_bytes()).unwrap();
+    let jws = id
+        .keystore
+        .with_signing_key(|k| IdentitySigner::sign_with(k, &ext_certs, errata.as_bytes()))
+        .unwrap();
+    std::fs::write(
+        folder.join("00_RIGHTS_ERRATA.txt.sig"),
+        serde_json::to_vec_pretty(&jws).unwrap(),
+    )
+    .unwrap();
+    let rust = core_rights::EnclosureVerifier::verify(&folder, &hashes, Some(&cur.root_cert));
+    assert!(
+        matches!(&rust.errata[0].1, core_rights::ErrataVerdict::Legitimate(h) if h.is_empty()),
+        "{:?}",
+        rust.errata
+    );
+    let out = node(&[
+        "site/src/verify/cli.mjs",
+        "enclosure",
+        results["jpg"].to_str().unwrap(),
+        folder.to_str().unwrap(),
+    ]);
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["errata"][0]["verdict"], "legitimate", "{v}");
+
     // 作り直しを経た訂正版（第5章 3.4、第2章 3.6）：画像は作り直す前のルート。訂正版は作り直した後の鍵で署名する。
     // 宣言が無ければ両方とも root、全端末の履歴から選んだ宣言を添えれば両方とも正当で、経た作り直しが同じ
     let rotated = id
@@ -773,8 +806,9 @@ fn node_reads_four_formats_and_agrees_with_rust() {
         .into_iter()
         .map(|t| serde_json::from_value(t).unwrap())
         .collect();
+    // 起点は画像のルートの指紋（SPKI の SHA-256。core-store の決め53）
     let path = core_rights::transition_path(
-        &core_common::hash::sha256(&cur.root_cert),
+        &core_store::jws::root_fingerprint(&cur.root_cert).unwrap(),
         &rotated.root_cert,
         &pool,
     )

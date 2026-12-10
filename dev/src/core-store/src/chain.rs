@@ -75,6 +75,8 @@ pub struct ChainRead {
     pub broken_after: Option<u64>,
     /// 自分より新しい版の本文の行がある（確かめずに残した。その stream には足さない。段1設計 26）。
     pub newer: bool,
+    /// 署名は通るが、署名者の個人のルートが今か過去の自分のルートでない行の seq（使わない。STO-017。段1設計 決め54）。
+    pub untrusted: Vec<u64>,
 }
 
 /// 複数の stream を第1章 8.3 の並べ方（`MergePolicy::order`）で1本にした読み（`read_merged`）。
@@ -113,6 +115,9 @@ pub struct ChainReport {
     pub broken: Vec<(String, u64)>,
     /// 先端の記録と合わない stream（末尾の切り落とし）。STO-004。
     pub head_mismatch: Vec<String>,
+    /// 署名は通るが、署名者の個人のルートが今か過去の自分のルートでない行（stream, seq。先端の記録は seq 0）。
+    /// 隔離せず残す（作り直した別の端末の行は身元を入れた後に使う）。STO-017（段1設計 決め54）。
+    pub untrusted: Vec<(String, u64)>,
 }
 
 impl ChainReport {
@@ -122,6 +127,7 @@ impl ChainReport {
         self.quarantined.extend(other.quarantined);
         self.broken.extend(other.broken);
         self.head_mismatch.extend(other.head_mismatch);
+        self.untrusted.extend(other.untrusted);
     }
 }
 
@@ -277,9 +283,36 @@ impl Chain {
             .collect())
     }
 
-    /// 行の署名（STO-001）と形（STO-002）。
-    fn check_sig(row: &Row) -> Result<(), Event> {
-        jws::verify(&row.sig, &row.payload()).map(|_| ())
+    /// 行の署名（STO-001）と形（STO-002）。戻りは確かめた見出し（ルートを見る所が使う）。
+    fn check_sig(row: &Row) -> Result<jws::ProtectedHeader, Event> {
+        jws::verify(&row.sig, &row.payload())
+    }
+
+    /// 信頼する個人のルート（段1設計 決め54）：署名者の今と過去のルートの SubjectPublicKeyInfo。空（身元の前）なら
+    /// `None` で、ルートを見ない。
+    fn trusted_roots(&self) -> Option<Vec<Vec<u8>>> {
+        let v: Vec<Vec<u8>> = self
+            .signer
+            .own_roots()
+            .iter()
+            .filter_map(|r| jws::spki_der_of(r).ok())
+            .collect();
+        if v.is_empty() {
+            None
+        } else {
+            Some(v)
+        }
+    }
+
+    /// 見出しの `x5c` の個人のルートが信頼するルートと同じ鍵か（`None` は見ない）。
+    fn root_trusted(header: &jws::ProtectedHeader, trusted: &Option<Vec<Vec<u8>>>) -> bool {
+        let Some(t) = trusted else {
+            return true;
+        };
+        jws::x5c_der(header)
+            .ok()
+            .and_then(|c| c.get(1).and_then(|r| jws::spki_der_of(r).ok()))
+            .is_some_and(|s| t.contains(&s))
     }
 
     fn state_of(lines: &[RawLine]) -> StreamState {
@@ -427,15 +460,23 @@ impl Chain {
     }
 
     /// 署名の通る行を返す。prev が合わない所から「切れた」印。本文は読む時に新しい版へ直す（第9章 4.4）。
+    /// 署名者のルートが自分のルートでない行は使わず `untrusted` に（段1設計 決め54）。
     pub fn read(&self, stream: &str) -> Result<ChainRead, Event> {
         let lines = self.raw_lines(&self.file(stream))?;
+        let trusted = self.trusted_roots();
         let mut rows = Vec::new();
         let mut broken_after = None;
         let mut newer = false;
+        let mut untrusted = Vec::new();
         let mut prev = GENESIS_PREV.to_string();
         for (bytes, row) in lines {
-            match row {
-                Some(mut r) if Self::check_sig(&r).is_ok() => match self.check_body(&r.body) {
+            let sig = row.as_ref().map(Self::check_sig);
+            match (row, sig) {
+                // 署名は通るが自分のルートでない：使わずに印だけ（行は壊れていないので「切れた」にしない）
+                (Some(r), Some(Ok(h))) if !Self::root_trusted(&h, &trusted) => {
+                    untrusted.push(r.seq);
+                }
+                (Some(mut r), Some(Ok(_))) => match self.check_body(&r.body) {
                     Body::Ok(v) => {
                         if r.prev != prev {
                             broken_after.get_or_insert(r.seq);
@@ -455,10 +496,10 @@ impl Chain {
                         broken_after.get_or_insert(r.seq);
                     }
                 },
-                Some(r) => {
+                (Some(r), _) => {
                     broken_after.get_or_insert(r.seq);
                 }
-                None => {
+                (None, _) => {
                     broken_after.get_or_insert(rows.last().map(|r: &Row| r.seq + 1).unwrap_or(1));
                 }
             }
@@ -468,6 +509,7 @@ impl Chain {
             rows,
             broken_after,
             newer,
+            untrusted,
         })
     }
 
@@ -563,8 +605,14 @@ impl Chain {
                 .map(|i| i + 1)
                 .unwrap_or(0)
         };
-        if self.check_head_bytes(stream, &lines).is_err() {
-            report.head_mismatch.push(stream.to_string());
+        let trusted = self.trusted_roots();
+        match self.check_head_bytes(stream, &lines) {
+            Err(_) => report.head_mismatch.push(stream.to_string()),
+            // 先端の署名は通るが自分のルートでない（段1設計 決め54）：切り落としとは言えないので別に知らせる
+            Ok(h) if !Self::root_trusted(&h, &trusted) => {
+                report.untrusted.push((stream.to_string(), 0));
+            }
+            Ok(_) => {}
         }
         let mut keep: Vec<Vec<u8>> = lines.iter().take(start).map(|(b, _)| b.clone()).collect();
         let mut prev = if start == 0 {
@@ -575,18 +623,23 @@ impl Chain {
         let mut quarantined: Vec<(u64, Vec<u8>)> = Vec::new();
         for (bytes, row) in lines.iter().skip(start) {
             report.rows_checked += 1;
-            match row {
-                Some(r)
-                    if Self::check_sig(r).is_ok()
-                        && !matches!(self.check_body(&r.body), Body::Invalid) =>
-                {
+            let checked = row.as_ref().and_then(|r| {
+                let h = Self::check_sig(r).ok()?;
+                (!matches!(self.check_body(&r.body), Body::Invalid)).then_some((r, h))
+            });
+            match checked {
+                Some((r, h)) => {
                     if r.prev != prev {
                         report.broken.push((stream.to_string(), r.seq));
                     }
+                    // 自分のルートでない行は隔離せず残す（身元を入れた後に使う。段1設計 決め54）
+                    if !Self::root_trusted(&h, &trusted) {
+                        report.untrusted.push((stream.to_string(), r.seq));
+                    }
                     keep.push(bytes.clone());
                 }
-                other => {
-                    let seq = other.as_ref().map(|r| r.seq).unwrap_or(0);
+                None => {
+                    let seq = row.as_ref().map(|r| r.seq).unwrap_or(0);
                     quarantined.push((seq, bytes.clone()));
                     report.quarantined.push((stream.to_string(), seq));
                 }
@@ -642,24 +695,29 @@ impl Chain {
         Ok(())
     }
 
-    fn check_head_bytes(&self, stream: &str, lines: &[RawLine]) -> Result<(), Event> {
+    /// 先端の記録の署名と末尾の行の一致。戻りは確かめた見出し（ルートを見る所が使う。段1設計 決め54）。
+    fn check_head_bytes(
+        &self,
+        stream: &str,
+        lines: &[RawLine],
+    ) -> Result<jws::ProtectedHeader, Event> {
         let head: Head =
             serde_json::from_slice(&std::fs::read(self.head_file(stream)).map_err(|_| sto(4))?)
                 .map_err(|_| sto(4))?;
-        jws::verify(&head.sig, &Head::payload(head.seq, &head.last_bytes_sha256))
+        let header = jws::verify(&head.sig, &Head::payload(head.seq, &head.last_bytes_sha256))
             .map_err(|_| sto(4))?;
         let st = Self::state_of(lines);
         if head.seq != st.seq || head.last_bytes_sha256 != st.last_sha256 {
             return Err(sto(4));
         }
-        Ok(())
+        Ok(header)
     }
 
     /// `.sig` の先端と末尾の行の一致（切り落としの検出。STO-004）。本体は `verify_from` の中で見る。
     #[cfg(test)]
     pub(crate) fn check_head(&self, stream: &str) -> Result<(), Event> {
         let lines = self.raw_lines(&self.file(stream))?;
-        self.check_head_bytes(stream, &lines)
+        self.check_head_bytes(stream, &lines).map(|_| ())
     }
 
     /// 別の端末・控えから来た行を、その端末の stream に揃える（第8章 5.3・5.4）。

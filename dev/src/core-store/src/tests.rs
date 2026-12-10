@@ -44,27 +44,60 @@ pub struct TestSigner {
     key: SigningKey,
     x5c: Vec<CertDer>,
     device: DeviceId,
+    /// 個人のルートの鍵（PKCS#8）。同じルートの別の端末（`sibling`）と、同じ鍵で延ばしたルート（`extended_root`）に使う。
+    root_pkcs8: Vec<u8>,
+}
+
+fn test_root_params(not_after_year: i32) -> rcgen::CertificateParams {
+    use rcgen::{BasicConstraints, CertificateParams, IsCa};
+    let mut p = CertificateParams::new(Vec::<String>::new()).unwrap();
+    p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    p.not_after = rcgen::date_time_ymd(not_after_year, 1, 1);
+    p
 }
 
 impl TestSigner {
     pub fn new(device_byte: u8) -> TestSigner {
-        use rcgen::{
-            BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
-        };
+        use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256};
         let root_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
-        let mut root_params = CertificateParams::new(Vec::<String>::new()).unwrap();
-        root_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        let root_cert = root_params.self_signed(&root_key).unwrap();
-        let issuer = Issuer::new(root_params, root_key);
+        let root_cert = test_root_params(4096).self_signed(&root_key).unwrap();
+        Self::issued(&root_key, root_cert.der().to_vec(), device_byte)
+    }
+    /// `root_der` の下に新しい署名用の証明書を作る（`root_key` は `root_der` の鍵）。
+    fn issued(root_key: &rcgen::KeyPair, root_der: CertDer, device_byte: u8) -> TestSigner {
+        use rcgen::{CertificateParams, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256};
+        let root_params = test_root_params(4096);
+        let issuer = Issuer::from_params(&root_params, root_key);
         let sign_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
         let sign_params = CertificateParams::new(Vec::<String>::new()).unwrap();
         let sign_cert = sign_params.signed_by(&sign_key, &issuer).unwrap();
         let key = SigningKey::from_pkcs8_der(&sign_key.serialize_der()).unwrap();
         TestSigner {
             key,
-            x5c: vec![sign_cert.der().to_vec(), root_cert.der().to_vec()],
+            x5c: vec![sign_cert.der().to_vec(), root_der],
             device: DeviceId::from_pubkey(&[device_byte; 32]),
+            root_pkcs8: root_key.serialize_der(),
         }
+    }
+    fn root_key(&self) -> rcgen::KeyPair {
+        rcgen::KeyPair::try_from(self.root_pkcs8.as_slice()).unwrap()
+    }
+    /// 同じ人の別の端末：同じ個人のルート（鍵と証明書）で、署名用の鍵と端末の番号だけが別（段2設計 2026-12-10 の 6）。
+    pub fn sibling(&self, device_byte: u8) -> TestSigner {
+        Self::issued(&self.root_key(), self.x5c[1].clone(), device_byte)
+    }
+    /// 同じ鍵で notAfter と通し番号だけを変えた個人のルート（第2章 3.1 の延ばし）。
+    pub fn extended_root(&self) -> CertDer {
+        test_root_params(4095)
+            .self_signed(&self.root_key())
+            .unwrap()
+            .der()
+            .to_vec()
+    }
+    /// 延ばしたルートの下の同じ人の端末（延ばした後に署名した行）。
+    pub fn extended(&self, device_byte: u8) -> TestSigner {
+        let root = self.extended_root();
+        Self::issued(&self.root_key(), root, device_byte)
     }
     pub fn root(&self) -> &CertDer {
         &self.x5c[1]
@@ -341,12 +374,14 @@ pub mod chain {
     #[test]
     fn merge_rows_copies_other_device_chain() {
         let root_a = tempdir();
-        let a = chain_for(&root_a, Arc::new(TestSigner::new(1)), test_schema());
+        let sa = TestSigner::new(1);
+        let sb = sa.sibling(2);
+        let a = chain_for(&root_a, Arc::new(sa), test_schema());
         let rows: Vec<Row> = (1..=3)
             .map(|i| a.append(STREAM, body(i)).unwrap())
             .collect();
         let root_b = tempdir();
-        let b = chain_for(&root_b, Arc::new(TestSigner::new(2)), test_schema());
+        let b = chain_for(&root_b, Arc::new(sb), test_schema());
         let rep = b.merge_rows(STREAM, rows.clone()).unwrap();
         assert_eq!(rep.added, 3);
         assert!(rep.conflicts.is_empty() && rep.skipped.is_empty() && rep.rejected.is_empty());
@@ -387,8 +422,10 @@ pub mod chain {
     #[test]
     fn read_merged_orders_by_clock_then_device() {
         let root_a = tempdir();
-        let a = chain_for(&root_a, Arc::new(TestSigner::new(1)), test_schema());
-        let b = chain_for(&root_a, Arc::new(TestSigner::new(2)), test_schema());
+        let sa = TestSigner::new(1);
+        let sb = sa.sibling(2);
+        let a = chain_for(&root_a, Arc::new(sa), test_schema());
+        let b = chain_for(&root_a, Arc::new(sb), test_schema());
         a.append("cases/C1/status/A", body(1)).unwrap();
         b.append("cases/C1/status/B", body(2)).unwrap();
         a.append("cases/C1/status/A", body(3)).unwrap();
@@ -505,11 +542,13 @@ pub mod chain {
         let root = tempdir();
         let newer_schema = test_schema();
         newer_schema.register_extra("nrsd.test/9", &json!({"type":"object"}));
-        let writer = chain_for(&root, Arc::new(TestSigner::new(1)), newer_schema);
+        // 同じ人の同じ端末（同じ署名者）で、新しい版のアプリが書き、前の版のアプリが読む
+        let me = Arc::new(TestSigner::new(1));
+        let writer = chain_for(&root, me.clone(), newer_schema);
         writer
             .append(STREAM, json!({"schema":"nrsd.test/9","n":1}))
             .unwrap();
-        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let c = chain_for(&root, me.clone(), test_schema());
         let read = c.read(STREAM).unwrap();
         assert!(read.newer);
         assert_eq!(read.rows.len(), 1);
@@ -517,7 +556,7 @@ pub mod chain {
         assert!(err_is(&c.append(STREAM, body(2)).unwrap_err(), 5));
         let s2 = test_schema();
         s2.register_extra("nrsd.test/2", &json!({"type":"object"}));
-        let c2 = chain_for(&root, Arc::new(TestSigner::new(1)), s2);
+        let c2 = chain_for(&root, me, s2);
         assert!(err_is(
             &c2.append("cases/C2/status/A", body(1)).unwrap_err(),
             2
@@ -541,6 +580,179 @@ pub mod chain {
         assert_eq!(tip.mono, last.clock.mono);
         assert_eq!(tip.wall, last.clock.wall);
         assert_eq!(c.own_tip(&DeviceId::from_pubkey(&[9; 32])).unwrap(), None);
+    }
+
+    /// STO-017（段1設計 決め54）：署名は通るが自分のルートでない行は、読みに出さず `untrusted` に入れ、確かめは
+    /// 隔離せずファイルに残す。同じ鍵で延ばしたルートの行は自分の行として読める。
+    #[test]
+    fn foreign_root_rows_are_untrusted_not_quarantined() {
+        let root = tempdir();
+        let me = TestSigner::new(1);
+        let extended = me.extended(2);
+        let a = chain_for(&root, Arc::new(me), test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        // 他人の行（別の鍵のルート）を同じ置き場の別の stream に
+        let foreign = chain_for(&root, Arc::new(TestSigner::new(3)), test_schema());
+        let fs = "cases/C9/status/F";
+        foreign.append(fs, body(1)).unwrap();
+        foreign.append(fs, body(2)).unwrap();
+        let r = a.read(fs).unwrap();
+        assert!(r.rows.is_empty());
+        assert_eq!(r.untrusted, vec![1, 2]);
+        assert_eq!(r.broken_after, None);
+        let rep = a.verify(fs).unwrap();
+        assert!(rep.quarantined.is_empty() && rep.head_mismatch.is_empty());
+        assert_eq!(
+            rep.untrusted,
+            vec![
+                (fs.to_string(), 0),
+                (fs.to_string(), 1),
+                (fs.to_string(), 2)
+            ]
+        );
+        let lines = std::fs::read_to_string(root.join("data").join(format!("{fs}.jsonl"))).unwrap();
+        assert_eq!(lines.lines().count(), 2, "隔離しない");
+        // 自分の stream は今までどおり
+        assert_eq!(a.read(STREAM).unwrap().rows.len(), 1);
+        assert!(a.verify(STREAM).unwrap().untrusted.is_empty());
+        // 同じ鍵で延ばしたルートで署名した行（延ばした後の同じ人の端末）は自分の行
+        let es = "cases/C9/status/E";
+        let ext = chain_for(&root, Arc::new(extended), test_schema());
+        ext.append(es, body(1)).unwrap();
+        let r = a.read(es).unwrap();
+        assert_eq!((r.rows.len(), r.untrusted.len()), (1, 0));
+        assert!(a.verify(es).unwrap().untrusted.is_empty());
+    }
+
+    /// 揃える時は署名だけを見て置き（段1設計 決め54）、そのルートを信頼する署名者になった後に使える。
+    #[test]
+    fn merge_rows_keeps_foreign_root_rows_for_later() {
+        let root_f = tempdir();
+        let other = TestSigner::new(3);
+        let adopted = other.sibling(4);
+        let f = chain_for(&root_f, Arc::new(other), test_schema());
+        let rows: Vec<Row> = (1..=2)
+            .map(|i| f.append(STREAM, body(i)).unwrap())
+            .collect();
+        let root_b = tempdir();
+        let b = chain_for(&root_b, Arc::new(TestSigner::new(4)), test_schema());
+        let rep = b.merge_rows(STREAM, rows.clone()).unwrap();
+        assert_eq!(rep.added, 2);
+        assert!(rep.rejected.is_empty());
+        let r = b.read(STREAM).unwrap();
+        assert!(r.rows.is_empty());
+        assert_eq!(r.untrusted, vec![1, 2]);
+        // 身元を入れた後（そのルートを信頼する署名者）
+        let after = chain_for(&root_b, Arc::new(adopted), test_schema());
+        assert_eq!(after.read(STREAM).unwrap().rows, rows);
+    }
+}
+
+/// 個人のルートの指紋と鍵での比べ、作り直しの宣言のたどり（段1設計 決め52・53）。
+pub mod roots {
+    use super::*;
+    use crate::jws::{root_fingerprint, same_root};
+    use crate::transition::{follow, transition_path, Transition, SCHEMA};
+    use base64::Engine as _;
+
+    fn declaration(old: &TestSigner, new_root: &CertDer, reason: &str) -> Transition {
+        let std = base64::engine::general_purpose::STANDARD;
+        let body = json!({
+            "schema": SCHEMA,
+            "before": std.encode(old.root()),
+            "after": std.encode(new_root),
+            "reason": reason,
+            "at": "2026-12-10T00:00:00Z",
+        });
+        let payload = crate::jcs::canonicalize(&body).unwrap();
+        let jws = Jws::sign_es256(&old.key, &old.x5c, "2026-12-10T00:00:00Z", &payload);
+        Transition {
+            payload: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
+            protected: jws.protected,
+            signature: jws.signature,
+        }
+    }
+
+    /// 第2章 2.4：指紋は SubjectPublicKeyInfo の DER の SHA-256（試験ベクトル dev/schemas/vectors/certs.json の個人のルート。
+    /// 同じ SPKI は notice-code.json の「root of certs.json」）。証明書の SHA-256 とは違う。
+    #[test]
+    fn root_fingerprint_is_spki_sha256() {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/vectors/certs.json");
+        let v: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+        let der = hex_decode(v["root"]["der"].as_str().unwrap());
+        let fp = root_fingerprint(&der).unwrap();
+        assert_eq!(
+            core_common::hash::hex(&fp),
+            "944a8a8ca3f114002b2332029b092e43a1792876861d767a16cf834e70afead2"
+        );
+        assert_ne!(fp, core_common::hash::sha256(&der));
+        assert_eq!(
+            core_common::ids::NoticeCode::from_spki_der(&hex_decode(
+                v["root"]["spki_der"].as_str().unwrap()
+            ))
+            .display(),
+            v["notice_code"].as_str().unwrap()
+        );
+        assert!(root_fingerprint(b"not a certificate").is_err());
+    }
+
+    fn hex_decode(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// 同じ鍵で notAfter だけ違う2つの証明書は同じルート（第2章 3.1 の延ばし）。別の鍵・読めない物は違う。
+    #[test]
+    fn same_root_ignores_reissued_cert() {
+        let a = TestSigner::new(1);
+        let ext = a.extended_root();
+        assert_ne!(a.root(), &ext);
+        assert!(same_root(a.root(), &ext));
+        assert_eq!(
+            root_fingerprint(a.root()).unwrap(),
+            root_fingerprint(&ext).unwrap()
+        );
+        let b = TestSigner::new(2);
+        assert!(!same_root(a.root(), b.root()));
+        assert!(!same_root(b"junk", a.root()));
+    }
+
+    /// 延ばした後のルートで作った宣言を、延ばす前のルートの指紋から（延ばした先にも）たどれる。
+    #[test]
+    fn transition_path_follows_keys_across_extension() {
+        let a = TestSigner::new(1);
+        let a_ext = a.extended(1);
+        let b = TestSigner::new(2);
+        let decl = declaration(&a_ext, b.root(), "twenty_years");
+        let from = root_fingerprint(a.root()).unwrap();
+        let path = transition_path(&from, b.root(), std::slice::from_ref(&decl)).unwrap();
+        assert_eq!(path, vec![decl.clone()]);
+        let path = transition_path(&from, &b.extended_root(), std::slice::from_ref(&decl)).unwrap();
+        assert_eq!(path.len(), 1);
+        assert_eq!(
+            transition_path(&from, &a_ext.root().clone(), &[]).unwrap(),
+            Vec::<Transition>::new()
+        );
+        assert!(transition_path(&from, TestSigner::new(3).root(), &[decl]).is_none());
+    }
+
+    #[test]
+    fn follow_accepts_extended_roots() {
+        let a = TestSigner::new(1);
+        let a_ext = a.extended(1);
+        let b = TestSigner::new(2);
+        let decl = serde_json::to_value(declaration(&a_ext, b.root(), "twenty_years")).unwrap();
+        let hops = follow(a.root(), &b.extended_root(), std::slice::from_ref(&decl)).unwrap();
+        assert_eq!(hops.len(), 1);
+        assert_eq!(follow(a.root(), a_ext.root(), &[]).unwrap(), vec![]);
+        assert_eq!(follow(a.root(), b.root(), &[]).unwrap_err(), "root");
+        let other = TestSigner::new(3);
+        assert_eq!(
+            follow(other.root(), b.root(), &[decl]).unwrap_err(),
+            "transition 0 root"
+        );
     }
 }
 

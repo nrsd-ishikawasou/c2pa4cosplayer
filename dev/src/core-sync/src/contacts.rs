@@ -16,7 +16,7 @@ use crate::node::{ContactWait, Node};
 use crate::peers::{Peer, PeerDevice, Peers};
 use crate::proto::Role;
 use crate::server::{b64, handshake_client, unb64, HelloOpts};
-use crate::{hex, sha256_hex, syn, unhex};
+use crate::{hex, syn};
 
 /// 安全番号の元（個人のルートの SPKI と告知コード）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,10 +94,8 @@ impl<'a> Contacts<'a> {
         let id = env.identity.current().ok_or_else(|| syn(2))?;
         *self.node.shared.contact_wait.lock().unwrap() = Some(ContactWait { phrase: None });
         self.node.publish();
-        let sha = sha256_hex(&id.root_cert);
-        let root: [u8; 32] = unhex(&sha)
-            .and_then(|v| v.try_into().ok())
-            .ok_or_else(|| syn(2))?;
+        // 個人のルートの指紋（公開鍵の SHA-256。延ばしても変わらない。第1章 10.10、段1設計 決め30）
+        let root = jws::root_fingerprint(&id.root_cert)?;
         Ok(AppUrl::Contact {
             code: id.notice_code,
             root_sha256: root,
@@ -172,7 +170,7 @@ impl<'a> Contacts<'a> {
         let root = v.root_cert.ok_or_else(|| syn(2))?;
         Peers::new(env).upsert_peer(
             v.notice_code.ok_or_else(|| syn(2))?,
-            &sha256_hex(&root),
+            &crate::root_fingerprint_hex(&root)?,
             &b64(&root),
             &v.name,
             PeerDevice {

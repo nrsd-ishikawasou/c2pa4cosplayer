@@ -1638,6 +1638,13 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     );
     assert!(cases.list(false).is_empty());
     assert_eq!(cases.list(true).len(), 1);
+    // 別の端末で取り下げた事件の証拠が同期で届いた後も OS のごみ箱へ（B-338。core-sync の決め26）
+    let ev = env.case_dir(&cid).join("evidence");
+    std::fs::create_dir_all(&ev).unwrap();
+    std::fs::write(ev.join("arrived.bin"), b"synced").unwrap();
+    assert_eq!(st.trash_withdrawn_evidence(), vec![cid.clone()]);
+    assert!(!ev.exists());
+    assert!(st.trash_withdrawn_evidence().is_empty());
     assert!(cases.verify_evidence_files().is_empty());
     assert_eq!(cases.case("C0").unwrap_err().number_text(), "CAS-006");
 }
@@ -1728,4 +1735,25 @@ fn extension_wacz_from_node_imports() {
     );
     let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
     verify_signed_data(&sd).unwrap();
+}
+
+/// 決め39：素材の「自分の C2PA署名」は指紋で照らす（core-sign の素材の `signer_root_sha256` と同じ計算）。延ばして
+/// 証明書が変わっても同じ値で、証明書の SHA-256 ではない。
+#[test]
+fn own_signature_in_ingredients_is_found_by_fingerprint() {
+    use crate::matcher::OwnRootsHex as _;
+    let id = identity_in(&tempdir());
+    let root = id.store.current().unwrap().root_cert;
+    let fp = hex(&core_store::jws::root_fingerprint(&root).unwrap());
+    assert_eq!(id.store.signer().own_root_fingerprints(), vec![fp.clone()]);
+    assert!(!id
+        .store
+        .signer()
+        .own_root_fingerprints()
+        .contains(&hex(&sha256(&root))));
+    id.store
+        .set_epoch(time::macros::date!(2026 - 12 - 01))
+        .unwrap();
+    assert_ne!(id.store.current().unwrap().root_cert, root);
+    assert_eq!(id.store.signer().own_root_fingerprints(), vec![fp]);
 }

@@ -206,6 +206,7 @@
 |Password list|`resources/assets/passwords/`|core-backup|A few MB|`assets/passwords`|
 |Initial reference information package and TUF root|`resources/assets/reference/`, `resources/assets/tuf/root.json`|`AppConfig.bundled_reference`, `trusted_root`|Under 1 MB|Operator tool (P-8; NRSD's key). While NRSD's root does not exist, preview builds and L4 are built with the output of `nrsd-operator dev-bundle` (fixed-seed keys; app-operator) (2026-10-12)|
 |Licence list|`resources/assets/licenses.txt`|G-23|A few MB|`tools/build_licenses.py` (cargo-about, npm)|
+|Message text (text the core writes and the text of OS verification dialogs)|`resources/i18n/`|`resource_dir()/i18n` (app-tauri's `AppConfig.messages_dir`, then core-common's `text::init`; 2026-12-10)|Under 1 MB|`i18n/`|
 |Icons|OS format|—|Small|`assets/` (placeholder artwork; NRSD)|
 |(Linux only) Shared components such as WebKitGTK, GTK and GLib and the AppImage runtime|Inside the AppImage|—|70 MB or more (to be measured)|tauri-bundler (linuxdeploy). The LGPL source bundle is placed in the release|
 - Budget: 300 MB or less per OS (Chapter 9 2.1). The sum of the estimates above is about 240 MB on Linux. Measured at the first build (Chapter 13 5.2); if exceeded, return to the provisions of Chapter 9 2.1 (Lite fonts, model variant).

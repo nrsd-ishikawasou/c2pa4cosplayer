@@ -88,7 +88,7 @@ impl Keys {
         )
         .map_err(|_| aut(2))
     }
-    #[cfg(test)]
+    /// 公開鍵（圧縮しない点）。受けた身元の鍵と証明書の突き合わせにも使う（段1設計 決め21）。
     pub(crate) fn public_key_raw(&self) -> Result<Vec<u8>, Event> {
         Ok(self.key_pair()?.public_key_raw().to_vec())
     }
@@ -132,6 +132,7 @@ impl CertBuilder {
     }
 
     /// 署名用の証明書（個人のルートが発行。cA 偽、digitalSignature、EKU 2つ、SAN は告知先アカウントの順）。
+    /// 発行者の名は個人のルートの主体（第2章 3.5 の表。ハンドルネームを直しても作った時の名。段1設計 決め28）。
     pub fn signing(
         root_keys: &Keys,
         root_cert: &[u8],
@@ -143,7 +144,7 @@ impl CertBuilder {
         let root = Certificate::from_der(root_cert).map_err(|_| aut(2))?;
         let not_after = x509_time(&root.tbs_certificate().validity().not_after)?;
         let root_params = Self::root_params(
-            handle,
+            &subject_cn_of(root_cert)?,
             not_after,
             subject_key_identifier(root_kp.public_key_raw()),
         );
@@ -173,14 +174,30 @@ impl CertBuilder {
             .to_vec())
     }
 
-    /// 同じ鍵で notAfter だけ延ばした個人のルート（第2章 3.1。告知コードは変わらない）。
+    /// 同じ鍵で notAfter だけ延ばした個人のルート（第2章 3.1。告知コードは変わらない）。主体は前のルートの物を写し
+    /// （段1設計 決め28）、SKI は同じ鍵から同じ値、通し番号は新しい乱数（RFC 5280 の一意）。
     pub fn extend_root(
         root_keys: &Keys,
-        handle: &str,
+        old_root: &[u8],
         new_not_after: OffsetDateTime,
     ) -> Result<CertDer, Event> {
-        Self::root(root_keys, handle, new_not_after)
+        Self::root(root_keys, &subject_cn_of(old_root)?, new_not_after)
     }
+}
+
+/// 個人のルートの主体の CN（段1設計 決め28）：主体の RDN を順に見て CN（2.5.4.3）の値を UTF8String のまま読む。
+/// 主体は `cn(ハンドルネーム)` の1つの CN（rcgen の UTF8String）なので、同じ `cn` で同じ DER の名に戻る。
+/// RFC 4514 の文字列（`inspect` の `subject_cn`）は特別な字を逃がすので使わない。
+pub(crate) fn subject_cn_of(cert_der: &[u8]) -> Result<String, Event> {
+    let c = Certificate::from_der(cert_der).map_err(|_| aut(2))?;
+    // x509-cert 0.3 の `Name::iter` は RDN の中の属性を順に返す
+    for atv in c.tbs_certificate().subject().iter() {
+        if atv.oid.to_string() == "2.5.4.3" {
+            let s = der::asn1::Utf8StringRef::try_from(&atv.value).map_err(|_| aut(2))?;
+            return Ok(s.as_str().to_string());
+        }
+    }
+    Err(aut(2))
 }
 
 /// x509-cert の Time を OffsetDateTime に。
@@ -267,6 +284,15 @@ pub(crate) fn ski_of(der_bytes: &[u8]) -> Result<Vec<u8>, Event> {
     let spki =
         x509_cert::spki::SubjectPublicKeyInfoOwned::from_der(&info.spki_der).map_err(|_| aut(2))?;
     Ok(subject_key_identifier(spki.subject_public_key.raw_bytes()))
+}
+
+/// 証明書の公開鍵の点（SubjectPublicKeyInfo の BIT STRING の中身。P-256 は圧縮しない65バイト）。受けた鍵と
+/// 証明書の突き合わせに使う（段1設計 決め21）。
+pub(crate) fn public_point_of(der_bytes: &[u8]) -> Result<Vec<u8>, Event> {
+    let info = inspect(der_bytes)?;
+    let spki =
+        x509_cert::spki::SubjectPublicKeyInfoOwned::from_der(&info.spki_der).map_err(|_| aut(2))?;
+    Ok(spki.subject_public_key.raw_bytes().to_vec())
 }
 
 /// 自己署名の CA か（発行者＝主体、cA 真）。

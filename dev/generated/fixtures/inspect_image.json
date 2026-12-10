@@ -91,14 +91,19 @@
     "time": null,
     "root_sha256": "0000000000000000000000000000000000000000000000000000000000000002"
   },
-  "expected_notice_code": "NRSD-Q6ARX-4P299-GG90H-RKWZG",
+  "expected_notice_code": "NRSD-HR02X-KQ24P-X1AYK-BSM5A",
   "own_root": [
     "",
     ""
   ],
+  "own_cert": {
+    "from": "2026-12-10T08:31:49.801708814Z",
+    "to": null,
+    "current": true
+  },
   "ingredients": [
     {
-      "title": "a.jpg",
+      "title": "b.jpg",
       "relationship": "ParentOf",
       "has_identity": false,
       "signer_root_sha256": null
@@ -109,6 +114,6 @@
   "pdq_quality": 50,
   "similar_handle": false,
   "has_identity_assertion": true,
-  "soft_binding_value": "177f5e5a76dddbd7",
+  "soft_binding_value": "01786b3876eeea38",
   "own_grant": null
 }

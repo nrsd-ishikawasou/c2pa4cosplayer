@@ -804,6 +804,16 @@
     }
     return { before, after, hop: { old_code: oldCode, new_code: newCode, reason: body.reason, at: body.at } };
   }
+  /** 個人のルートは公開鍵で見る（SubjectPublicKeyInfo の DER の一致。初めての時刻証明で延ばして証明書が変わっても同じ
+   * ルート。core-store の B-033 の `same_root` と同じ。P-6 の段1設計 決め16）。読めなければ偽 */
+  function sameRoot(aDer, bDer) {
+    try {
+      return eq(parseCert(aDer).spki, parseCert(bDer).spki);
+    } catch (e) {
+      void e;
+      return false;
+    }
+  }
   /** 画像のルートから宣言を順にたどり、`targetRootDer` に着けば経た作り直し。戻り：{ok:true, hops} か {ok:false, reason} */
   async function followTransitions(imageRootDer, targetRootDer, list) {
     if (list.length > MAX_TRANSITIONS) return { ok: false, reason: 'transitions' };
@@ -812,11 +822,11 @@
     for (let i = 0; i < list.length; i++) {
       const o = await openTransition(list[i]);
       if (!o) return { ok: false, reason: 'transition ' + i };
-      if (!eq(o.before, cur)) return { ok: false, reason: 'transition ' + i + ' root' };
+      if (!sameRoot(o.before, cur)) return { ok: false, reason: 'transition ' + i + ' root' };
       cur = o.after;
       hops.push(o.hop);
     }
-    return eq(cur, targetRootDer) ? { ok: true, hops } : { ok: false, reason: 'root' };
+    return sameRoot(cur, targetRootDer) ? { ok: true, hops } : { ok: false, reason: 'root' };
   }
   /** `.sig` の `transitions`：無ければ []、配列でなければ null（`.sig` ごと読めない扱い。core-rights の ErrataSigIn と同じ） */
   function transitionsOf(sigBytes) {
@@ -862,7 +872,7 @@
         if (v.ok === false || ts === null) reasons.push('signature');
         else if (v.ok === null) reasons.push('no-webcrypto');
         else if (!imageRootDer) reasons.push('no image root');
-        else if (!eq(v.certs[1].der, imageRootDer)) {
+        else if (!sameRoot(v.certs[1].der, imageRootDer)) {
           const f = await followTransitions(imageRootDer, v.certs[1].der, ts);
           if (f.ok) hops = f.hops;
           else reasons.push(f.reason);
@@ -971,6 +981,7 @@
     parseErrata,
     verifyJws,
     openTransition,
+    sameRoot,
     followTransitions,
     verifyEnclosure,
     sections,

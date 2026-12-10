@@ -37,6 +37,44 @@ fn first_backup(f: &Fx) -> (String, BackupFile, String) {
     (added.dest.id, file, secret)
 }
 
+/// app-client の段1設計 決め31：引き継ぎの窓（読み取り専用）の時刻証明は、身元があっても個人のルートを延ばさない。
+#[test]
+fn epoch_hook_is_quiet_in_a_successor_window() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let (_dest, full, secret) = first_backup(&f);
+    let tsa = core_sign::testing::fake_tsa();
+    let s = build_with(BuildOpts {
+        successor: Some("t2".into()),
+        online: true,
+        tsa: Some(vec![tsa.credential(1)]),
+        ..Default::default()
+    });
+    Startup::run(&s.app).unwrap();
+    backup::open_as_successor(&s.app, &full.path, &secret).unwrap();
+    assert!(
+        s.app.identity.current().is_some(),
+        "引き継ぎの窓に身元がある"
+    );
+    let first = |x: &Fx| {
+        x.app
+            .identity
+            .epoch_info()
+            .and_then(|e| e.first_timestamp_date)
+    };
+    let before = first(&s);
+    let set = app_client::commands::cases::tsa_set(&s.app, false);
+    s.app
+        .timestamps
+        .timestamp(&s.app.http, b"successor", &set)
+        .unwrap();
+    assert_eq!(first(&s), before, "延ばさない");
+    cleanup(s);
+    cleanup(f);
+}
+
 #[test]
 fn s08_create_diff_restore_and_successor() {
     let f = fx();

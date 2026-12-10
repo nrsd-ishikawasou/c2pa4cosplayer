@@ -160,6 +160,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::settings::retention_notice,
         crate::commands::settings::wipe_device,
         crate::commands::settings::consent,
+        crate::commands::settings::verify_os_password,
         crate::commands::startup::webview_info,
         crate::commands::startup::get_startup_state,
         crate::commands::startup::set_language,

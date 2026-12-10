@@ -121,6 +121,7 @@ pub struct Rights {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CoRights {
     pub handle: String,
+    /// 共同の権利者の個人のルートの指紋（公開鍵の SHA-256 の16進。第3章 7.2。段1設計 決め42）。
     pub root_sha256: String,
     pub document_sha256: String,
 }
@@ -129,6 +130,7 @@ pub struct CoRights {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SignerRecord {
     pub cert_serial: String,
+    /// 署名者の個人のルートの指紋（公開鍵の SHA-256 の16進。同じ鍵で延ばしても変わらない。第3章 7.2。段1設計 決め42）。
     pub root_sha256: String,
 }
 
@@ -178,6 +180,7 @@ pub struct IngredientRecord {
     pub relationship: String,
     /// 第3章 2 の表の①〜③。
     pub classification: String,
+    /// 素材の署名者の個人のルートの指紋（公開鍵の SHA-256 の16進。段1設計 決め42）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer_root_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

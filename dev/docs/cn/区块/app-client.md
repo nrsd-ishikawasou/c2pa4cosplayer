@@ -184,7 +184,7 @@ classDiagram
 ## 桥（本区块所有的命令与通知。由ui调用）
 |编号|命令|界面|由来|
 |---|---|---|---|
-|B-280|`get_startup_state`、`verify_only`、`set_language`、`get_terms`、`record_consent`|G-01、G-02|第1章 7.1|
+|B-280|`get_startup_state`、`verify_only`、`set_language`、`get_terms`、`record_consent`、`device_link_qr`（新设备的连接。已有签名信息的设备为 SYN-008）|G-01、G-02|第1章 7.1、第8章 5.4|
 |B-281|`validate_identity_input`、`identity_draft_save`／`load`、`create_identity`、`keystore_status`、`set_keystore_passphrase`、`unlock_keystore`、`notice_code`、`notice_texts(level, lang, platform)`|G-03、G-04|第2章 2.1|
 |B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge, stop_at_gap)`、`decode_recovery_qr(image)`、`open_as_successor`（仅在交接窗口中）、`open_successor_window(name)`、`list_successors`、`remove_successor(name)`、`unlock_backup_key(passphrase)`、`recreate_recovery_key(passphrase)`、`cancel_backup`|G-05、G-06、G-20|第1章 7.7・13|
 |B-283|`home_summary`、`recover_after_crash`、`pending_timestamps`、`session_rename`、`session_delete`|G-07|第1章 7.8、7.9|
@@ -194,10 +194,10 @@ classDiagram
 |B-287|`guidance_options`、`guidance_draft`、`record_filing`、`references`、`operator_steps`|G-17|第7章|
 |B-288|`list_grants`、`create_grant`、`create_revoke`、`co_rights_draft`、`co_rights_countersign`、`import_grant`、`renewals_due`、`send_document`、`contact_qr`、`contact_passphrase`、`add_contact`、`safety_number`、`confirm_contact`、`remove_contact`、`send_template`、`peers`|G-18|第2章 5|
 |B-289|`identity_status`、`update_identity`、`rotate_root`（重新制作的行通过终端同步发往其他终端）、`identity_history`、`add_past_root_from_image`|G-19|第2章 3.4、3.6|
-|B-290|`get_settings`、`set_setting`、`open_log_dir`、`device_link_qr`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（存入密钥存储。`settings.json`只有编号与名称）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
+|B-290|`get_settings`、`set_setting`、`open_log_dir`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（存入密钥存储。`settings.json`只有编号与名称）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
 |B-291|`notices`（汇总参考信息・订正・更新・备份・期限・空余・VEX・密钥的期限）、`mark_read`、`help(screen)`、`compose_feedback`、`open_mailto`、`crash_reports`、`send_crash_report`、`about`（含自身代码签名的发布者）、`licenses`、`terms_full`|G-21〜G-23|第10章 6.3、9|
 |B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`|G-25|第4章 9、13|
-|B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（拖入文件的路径）|全部界面|第1章 6.2、第10章 8|
+|B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（拖入文件的路径）、`verify_os_password`（第2章 7.4 的 PAM）|全部界面|第1章 6.2、第10章 8、第2章 7.4|
 |B-294|通知：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。来自core-sync的`Endpoint::accept`）（只有CPU的窗口是界面之前的OS dialog）|全部界面|第1章 6.2|
 |B-295|启动时的值`webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
 - 命令与类型的生成（第1章 6.2、第17稿 5.1）：以本区块的命令签名与边界的类型（Rust）为准。binary `gen-bindings`（feature `bindings`）写出`ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名称・参数・返回・组・允许的状态・界面）・`dev/generated/screens.json`（`guard.rs`的`SCREEN_STATES`。与ui.md的表1对1）。新鲜度由测试`bindings_up_to_date`、与表的一致由P-13的`tools/bridges.py --check`确认。L1的测试（`tests/seq_01〜12.rs`）把全部命令的返回写入`dev/generated/fixtures/<命令>.json`（第17稿 5.7。设计上会失败的命令为`{"error": {number, args}}`的形式）。

@@ -270,6 +270,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
     let cfg = AppConfig {
         paths: Paths::new(&root.join("data"), &root.join("cache"), &root.join("log")),
         assets_dir: assets(),
+        messages_dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"),
         app_version,
         platform: "linux-x86_64".into(),
         keystore: KeystoreKind::Memory,

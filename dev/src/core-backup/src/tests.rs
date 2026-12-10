@@ -492,11 +492,12 @@ fn writer_creates_full_then_diff_and_reads_back() {
     assert!(env.settings.get(keys::LAST_BACKUP_AT).is_some());
     assert!(!env.progress_path().exists());
     assert!(is_empty_dir(&env.snap_root()), "写しは消える");
-    // 目録は中の ZIP の最後の項目
+    // 目録と端末の署名が中の ZIP の最後の2つ（署名が最後。決め44）
     let sk = RecoveryKey::secret(&env).unwrap();
     let mut a = container::open_inner(&f1.path, &sk).unwrap();
     let last = a.len() - 1;
-    assert_eq!(a.by_index(last).unwrap().name(), "manifest.json");
+    assert_eq!(a.by_index(last).unwrap().name(), container::MANIFEST_SIG);
+    assert_eq!(a.by_index(last - 1).unwrap().name(), container::MANIFEST);
     drop(a);
     let o = Reader::new(&env)
         .open(&f1.path, &Secret::Passphrase(PASS))
@@ -887,7 +888,7 @@ fn reader_rejects_newer_app_and_tampered_content() {
             })
             .unwrap();
         } else {
-            container::write_container(&out, &key.public, &wrapped, b).unwrap();
+            container::write_container(&out, &key.public, &wrapped, None, b).unwrap();
         }
         out
     };
@@ -1760,4 +1761,246 @@ fn cleanup_after_crash_removes_temp_files() {
     assert!(!snap.exists());
     assert!(!stray.exists());
     assert!(!env.progress_path().exists());
+}
+
+// ---- 決め45（行のルートを控えの身元で見る）と決め44（別の端末の控えで追いつく）
+
+fn dev_of(env: &BackupEnv) -> String {
+    env.chain.signer().device_id().display()
+}
+
+fn status_stream(env: &BackupEnv, n: u32) -> String {
+    format!("cases/{}/status/{}", case_id(n), dev_of(env))
+}
+
+/// 決め45：違うルートの控えで置き換えると、行は控えの身元で確かめて移る（今の端末のルートで見ると全部が除かれる）。
+#[test]
+fn replace_restore_checks_rows_with_the_backups_identity() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let b = env_in(&root.join("b"), true);
+    ready_dest(&b, &root, "usb-b");
+    let r = Reader::new(&b)
+        .restore(
+            &f.path,
+            &Secret::Passphrase(PASS),
+            Some(MergePolicy::ReplaceAfterBackup),
+            false,
+        )
+        .unwrap();
+    assert!(r.rejected_streams.is_empty(), "{:?}", r.rejected_streams);
+    assert_eq!(b.chain.read(&status_stream(&a, 1)).unwrap().rows.len(), 1);
+}
+
+/// 決め45：控えの身元と違う鍵で署名した行の stream は移さない（細工した控え。第2章 3.6、DD-1-5）。
+#[test]
+fn restore_rejects_rows_signed_by_a_foreign_root() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    // 他人（別の身元）が a の置き場に行を書いた stream
+    let c = env_in(&root.join("c"), true);
+    let foreign = Chain::with_clock(
+        a.paths.clone(),
+        c.identity.signer(),
+        a.schema.clone(),
+        ClockSource::Own(Clock::open_for_test(&c.paths.state_dir())),
+    );
+    let fs = format!("cases/{}/status/{}", case_id(7), dev_of(&c));
+    foreign
+        .append(
+            &fs,
+            json!({"schema": "nrsd.status/1", "kind": "registered", "at": "2026-10-03T00:00:00Z"}),
+        )
+        .unwrap();
+    // a 自身の読みでも使わない（STO-017）
+    assert_eq!(a.chain.read(&fs).unwrap().untrusted, vec![1]);
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let fresh = env_in(&root.join("fresh"), false);
+    let r = Reader::new(&fresh)
+        .restore(&f.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    assert_eq!(r.rejected_streams, vec![fs.clone()]);
+    assert!(!fresh.paths.data_dir().join(format!("{fs}.jsonl")).exists());
+    assert_eq!(
+        fresh.chain.read(&status_stream(&a, 1)).unwrap().rows.len(),
+        1
+    );
+}
+
+fn add_cloud(env: &BackupEnv, dir: &Path) -> crate::destinations::Dest {
+    std::fs::create_dir_all(dir).unwrap();
+    Destinations::new(env)
+        .add(
+            DestKind::CloudFolder {
+                provider: "test".into(),
+            },
+            dir,
+        )
+        .unwrap()
+        .0
+}
+
+/// 同じ人の2台：a が Cloud の置き場に全体を書き、b はそれを取り込んだ2台目（同じ身元と回復の鍵）で、同じ置き場を持つ。
+fn two_devices(root: &Path) -> (BackupEnv, BackupEnv, crate::destinations::Dest) {
+    let a = env_in(&root.join("a"), true);
+    let cloud = root.join("cloud");
+    let da = add_cloud(&a, &cloud);
+    set_passphrase(&a, PASS).unwrap();
+    append_status(&a, 1);
+    written(Writer::new(&a).create(&da, BackupKind::Full));
+    let first = backups_in(&cloud).pop().unwrap();
+    let b = env_in(&root.join("b"), false);
+    Reader::new(&b)
+        .restore(&first, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    add_cloud(&b, &cloud);
+    (a, b, da)
+}
+
+#[test]
+fn catch_up_applies_other_devices_signed_diffs() {
+    let root = tempdir();
+    let (a, b, da) = two_devices(&root);
+    append_status(&a, 2);
+    written(Writer::new(&a).create(&da, BackupKind::Diff));
+    let r = Scheduler::new(&b).catch_up();
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert_eq!(r[0].device, dev_of(&a));
+    assert_eq!(r[0].applied_seqs, vec![1, 2]);
+    assert_eq!(b.chain.read(&status_stream(&a, 2)).unwrap().rows.len(), 1);
+    // 当てた所を覚え、新しい物が無ければ何もしない
+    assert!(Scheduler::new(&b).catch_up().is_empty());
+    // 自分の控えは当てない
+    assert!(Scheduler::new(&a).catch_up().is_empty());
+}
+
+#[test]
+fn catch_up_skips_unsigned_and_foreign() {
+    let root = tempdir();
+    let (a, b, _da) = two_devices(&root);
+    let cloud = root.join("cloud");
+    let (key, _) = RecoveryKey::ready(&a).unwrap();
+    let forge = |name: &str, device: &str, sign: Option<container::ManifestSigner<'_>>| {
+        let m = Manifest::new(
+            "2026-12-10T00:00:00Z".into(),
+            "0.1.0".into(),
+            a.identity.current().unwrap().notice_code.display(),
+            device.into(),
+            BackupKind::Full,
+            format!("chain-{device}"),
+            1,
+            None,
+            false,
+        );
+        let out = cloud.join(name);
+        container::write_container(&out, &key.public, b"wrapped", sign, |w| {
+            w.add_bytes("data/x.txt", b"x")?;
+            Ok(m.clone())
+        })
+        .unwrap();
+    };
+    // 署名の無い控え（前の版の形）と、他人の鍵で署名した控え
+    forge(&format!("backup-20261210T000001-1.{EXT}"), "UNSIGNED", None);
+    let c = env_in(&root.join("c"), true);
+    let sign_c = |bytes: &[u8]| c.chain.signer().sign(bytes);
+    forge(
+        &format!("backup-20261210T000002-1.{EXT}"),
+        "FOREIGN0",
+        Some(&sign_c),
+    );
+    let r = Scheduler::new(&b).catch_up();
+    assert!(r.iter().all(|x| x.device == dev_of(&a)), "{r:?}");
+    let st = DestState::load(&b, &Destinations::new(&b).all()[0].id);
+    let signed: Vec<(Option<String>, Option<bool>)> = st
+        .seen
+        .values()
+        .map(|s| (s.device.clone(), s.signed))
+        .collect();
+    assert!(signed.contains(&(Some("UNSIGNED".into()), Some(false))));
+    assert!(signed.contains(&(Some("FOREIGN0".into()), Some(false))));
+    assert!(signed.contains(&(Some(dev_of(&a)), Some(true))));
+}
+
+/// 決め44・core-identity の決め21：別の端末で直した身元（新しい署名用の証明書）は、行を当てた後に入れる。
+#[test]
+fn catch_up_adopts_newer_identity() {
+    let root = tempdir();
+    let (a, b, da) = two_devices(&root);
+    let n = Validator::validate_input(
+        &IdInput {
+            handle: "あや2".into(),
+            role: Some(Role::Cosplayer),
+            accounts: vec!["https://x.com/aya".into()],
+        },
+        &WhatwgNormalizer,
+        &rules(),
+    )
+    .unwrap();
+    a.identity.update_profile(&n).unwrap();
+    written(Writer::new(&a).create(&da, BackupKind::Diff));
+    let r = Scheduler::new(&b).catch_up();
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert_eq!(
+        r[0].identity,
+        Some(core_identity::identity::AdoptOutcome::Adopted {
+            root_changed: false
+        })
+    );
+    assert_eq!(b.identity.current().unwrap().handle, "あや2");
+    assert_eq!(
+        b.identity.current().unwrap().signing_serial,
+        a.identity.current().unwrap().signing_serial
+    );
+}
+
+/// 決め45・core-store の決め54：作り直した別の端末の控えの行（新しいルートで署名）は追いつきで除かれず、身元（作り直し）を
+/// 入れた後は自分のルートの行として使える。
+#[test]
+fn catch_up_keeps_rows_of_a_rotated_device() {
+    let root = tempdir();
+    let (a, b, da) = two_devices(&root);
+    a.identity
+        .rotate_root(core_identity::identity::RotateReason::TwentyYears)
+        .unwrap();
+    append_status(&a, 2);
+    written(Writer::new(&a).create(&da, BackupKind::Diff));
+    let r = Scheduler::new(&b).catch_up();
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert_eq!(
+        r[0].identity,
+        Some(core_identity::identity::AdoptOutcome::Adopted { root_changed: true })
+    );
+    let read = b.chain.read(&status_stream(&a, 2)).unwrap();
+    assert_eq!(read.rows.len(), 1, "作り直した端末の行が残る");
+    assert!(read.untrusted.is_empty(), "入れた後は自分のルートの行");
+}
+
+/// 決め44：欠けがあれば欠けの前まで当て、欠けが埋まれば続きから当てる。
+#[test]
+fn catch_up_resumes_after_a_gap() {
+    let root = tempdir();
+    let (a, b, da) = two_devices(&root);
+    for n in 2..=4 {
+        append_status(&a, n);
+        written(Writer::new(&a).create(&da, BackupKind::Diff));
+    }
+    let cloud = root.join("cloud");
+    let third = backups_in(&cloud)
+        .into_iter()
+        .find(|p| p.to_string_lossy().ends_with(&format!("-3.{EXT}")))
+        .unwrap();
+    let held = root.join("held");
+    std::fs::rename(&third, &held).unwrap();
+    let r = Scheduler::new(&b).catch_up();
+    assert_eq!(r[0].applied_seqs, vec![1, 2]);
+    assert!(b.chain.read(&status_stream(&a, 3)).unwrap().rows.is_empty());
+    std::fs::rename(&held, &third).unwrap();
+    let r = Scheduler::new(&b).catch_up();
+    assert_eq!(r[0].applied_seqs, vec![3, 4]);
+    assert_eq!(b.chain.read(&status_stream(&a, 4)).unwrap().rows.len(), 1);
 }

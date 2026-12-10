@@ -112,7 +112,8 @@ impl<'a> Transfer<'a> {
                     .unwrap_or_else(|| "template".into())
             )
         );
-        std::fs::write(dir.join(&name), &bytes).map_err(|_| sto(6))?;
+        // 待ち行列の写しは置き換えで書く（途中で落ちても半端な写しを残さない。段2設計 6）
+        core_common::atomic::replace_file(&dir.join(&name), &bytes).map_err(|_| sto(6))?;
         self.put(&Queued {
             schema: SCHEMA_OUTBOX.into(),
             to: *peer,
@@ -186,7 +187,7 @@ impl<'a> Transfer<'a> {
             };
             let r: Result<u32, Event> = self.node.block_on(async {
                 let conn = self.node.connect_async(&id, crate::ALPN).await?;
-                handshake_client(
+                let v = handshake_client(
                     &shared,
                     &conn,
                     &HelloOpts {
@@ -198,6 +199,24 @@ impl<'a> Transfer<'a> {
                     },
                 )
                 .await?;
+                // 相手が鍵を作り直し、宣言でたどれた：記録のルートを新しい物に替えて知らせる（段2設計 1、DT1）
+                if v.rotated_from.is_some() {
+                    if let (Some(nc), Some(fp), Some(root)) =
+                        (v.notice_code.clone(), v.root_sha256.clone(), v.root_cert.clone())
+                    {
+                        let updated = Peers::new(&shared.env).replace_root(
+                            &peer.id,
+                            nc,
+                            &fp,
+                            &crate::server::b64(&root),
+                            crate::peers::PeerDevice {
+                                id: v.device_id,
+                                node: v.node_hex.clone(),
+                            },
+                        )?;
+                        shared.push(crate::node::Inbound::ContactRotated(updated));
+                    }
+                }
                 let mut n = 0u32;
                 for q in items {
                     let ok = match q.kind {
@@ -232,6 +251,11 @@ impl<'a> Transfer<'a> {
                         n += 1;
                     }
                 }
+                // 参照情報の版を名乗り合い、相手が新しければ包みを受ける（端末どうしと同じ。取り込みの検証は core-ref。
+                // 段2設計 8）。失敗は書類の受け渡しの結果にしない
+                if let Err(e) = exchange_bundle(&shared, &conn, &v).await {
+                    tracing::info!(error_number = %e.number_text(), "reference bundle not exchanged with peer");
+                }
                 let _ = proto::call(&conn, &Msg::Done).await;
                 conn.close(0u32.into(), b"done");
                 Ok(n)
@@ -243,4 +267,29 @@ impl<'a> Transfer<'a> {
         }
         Err(last_err)
     }
+}
+
+/// 確認済みの相手と参照情報の版を名乗り合い、相手が新しければ包みを求めて受ける（段2設計 8）。置くのは core-sync の
+/// `place_blob`（`bundle:` は呼ぶ側の core-ref の取り込みが検証する）。
+async fn exchange_bundle(
+    shared: &std::sync::Arc<crate::node::Shared>,
+    conn: &iroh::endpoint::Connection,
+    v: &crate::server::Verified,
+) -> Result<(), Event> {
+    let my_v = shared.env.ref_store.current_version();
+    let Msg::BundleOffer(their_v) = proto::call(conn, &Msg::BundleOffer(my_v)).await? else {
+        return Err(syn(1));
+    };
+    if their_v <= my_v {
+        return Ok(());
+    }
+    let Msg::Blobs(refs) =
+        proto::call(conn, &Msg::WantFiles(vec![format!("bundle:{their_v}")])).await?
+    else {
+        return Err(syn(1));
+    };
+    for b in refs.iter().filter(|b| b.path.starts_with("bundle:")) {
+        crate::sync::place_blob(shared, v, b).await?;
+    }
+    Ok(())
 }
