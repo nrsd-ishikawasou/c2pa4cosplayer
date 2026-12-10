@@ -36,6 +36,25 @@ pub enum ImportTplResult {
     Rejected(Event),
 }
 
+/// 取り込んだ持ち込みのフォント（第4章 6.4。名前と SHA-256 で参照する）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FontAsset {
+    pub family: String,
+    pub sha256: String,
+}
+
+/// フォントのファイルか（頭の4バイト：TrueType `00 01 00 00`・`true`、OpenType `OTTO`、コレクション `ttcf`）。
+/// `assets/` の名前は SHA-256 だけで種類の印が無いため（画像は PNG・JPEG の印で分かれる。段2設計 項23）。
+pub(crate) fn is_font_file(p: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    let ok = std::fs::File::open(p)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok();
+    ok && matches!(&head, [0, 1, 0, 0] | b"true" | b"OTTO" | b"ttcf")
+}
+
 pub struct Templates {
     data_dir: PathBuf,
     schema: Arc<Schema>,
@@ -241,6 +260,10 @@ impl Templates {
             let t = self.store_new(t)?;
             let mut l = self.local(&t.id);
             l.order = Some(i as u32);
+            // 最後に使った物は初回は「名前だけ」（第10章 10。段2設計 WA8）
+            if i > 0 {
+                l.last_used_at = None;
+            }
             self.save_local(&t.id, &l)?;
         }
         Ok(n)
@@ -256,13 +279,30 @@ impl Templates {
     }
 
     fn store_new(&self, t: Template) -> Result<Template, Event> {
+        // 並べ替えの順を持つ一覧なら最後に付ける（作る・写す・取り込む・別名で保存で並びを崩さない。段2設計 WA2）
+        let order = self.next_order();
         self.write_json(
             &self.dir_of(&t.id).join("template.json"),
             SCHEMA_TEMPLATE,
             &t,
         )?;
-        self.touch(&t.id)?;
+        let mut l = self.local(&t.id);
+        l.last_used_at = Some(rfc3339(now()));
+        if order.is_some() {
+            l.order = order;
+        }
+        self.save_local(&t.id, &l)?;
         Ok(t)
+    }
+
+    /// どれかのテンプレートが並べ替えの順を持てば、その最大 + 1。
+    fn next_order(&self) -> Option<u32> {
+        let rd = std::fs::read_dir(self.data_dir.join("templates")).ok()?;
+        rd.flatten()
+            .filter_map(|e| Uuid::parse_str(e.file_name().to_str()?).ok())
+            .filter_map(|id| self.local(&id).order)
+            .max()
+            .map(|m| m + 1)
     }
 
     fn touch(&self, id: &Uuid) -> Result<(), Event> {
@@ -331,6 +371,69 @@ impl Templates {
         self.store_new(t)
     }
 
+    /// 別名で保存（第10章 3.3 の G-25。段1設計 決め40、段2設計 項19）：開いている下書き `t` を新しい id・版1 の
+    /// テンプレートとして書き、元の下書きを捨てる（元は確定した版のまま）。履歴は新しい方へ移し、見本の写真の設定を写す。
+    /// 名前の空の確かめは命令の側（INP-024）。
+    pub fn save_as(&self, t: &Template, name: &str) -> Result<Template, Event> {
+        let mut n = t.clone();
+        n.id = Uuid::now_v7();
+        n.name = name.trim().to_string();
+        n.version = 1;
+        n.created_at = rfc3339(now());
+        n.updated_at = n.created_at.clone();
+        let n = self.store_new(n)?;
+        let mut l = self.local(&n.id);
+        l.sample_photos = self.local(&t.id).sample_photos;
+        self.save_local(&n.id, &l)?;
+        let _ = std::fs::remove_file(self.dir_of(&t.id).join("draft.json"));
+        let old_log = self.dir_of(&t.id).join(crate::history::LOG_FILE);
+        if let Ok(bytes) = std::fs::read(&old_log) {
+            core_common::atomic::replace_file(
+                &self.dir_of(&n.id).join(crate::history::LOG_FILE),
+                &bytes,
+            )
+            .map_err(|_| sto(6))?;
+            let _ = std::fs::remove_file(&old_log);
+        }
+        Ok(n)
+    }
+
+    /// 持ち込みのフォントを `assets/<SHA-256>` に置く（第4章 6.4、第8章 2.1。段1設計 決め44、段2設計 項23）。
+    /// 読めない・50MB を超えるファイルは INP-012。
+    pub fn add_font(&self, path: &Path) -> Result<FontAsset, Event> {
+        let mut fonts = core_render::Fonts::new();
+        let id = fonts.load(path)?;
+        let f = fonts.get(id);
+        let dest = self.asset_path(&f.sha256);
+        if !dest.exists() {
+            std::fs::create_dir_all(self.assets_dir()).map_err(|_| sto(6))?;
+            core_common::atomic::replace_file(&dest, &f.data[..]).map_err(|_| sto(6))?;
+        }
+        Ok(FontAsset {
+            family: f.family.clone(),
+            sha256: f.sha256.clone(),
+        })
+    }
+
+    /// `assets/` のうちフォントのファイル（頭の4バイトが TrueType・OpenType・コレクションの印）。
+    pub fn font_assets(&self) -> Vec<PathBuf> {
+        let Ok(rd) = std::fs::read_dir(self.assets_dir()) else {
+            return Vec::new();
+        };
+        let mut v: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.len() == 64)
+                    && is_font_file(p)
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
     pub fn rename(&self, id: &Uuid, name: &str) -> Result<(), Event> {
         let mut t = self.load(id)?;
         t.name = name.to_string();
@@ -353,6 +456,9 @@ impl Templates {
 
     /// 保存のたびに版を1つ上げる（第4章 8.2）。下書きは消す。
     pub fn save(&self, t: &mut Template) -> Result<(), Event> {
+        // どの層からも指されない素材の行を除く（段2設計 項23・WA6）
+        let used = t.layer_assets();
+        t.assets.retain(|a| used.contains(&a.sha256));
         t.version += 1;
         t.updated_at = rfc3339(now());
         self.write_json(
@@ -437,9 +543,12 @@ impl Templates {
         let Ok(rd) = std::fs::read_dir(self.assets_dir()) else {
             return Vec::new();
         };
+        // 持ち込みのフォントは使っていなくても消さない（第4章 6.4 の保存。段2設計 項23）
         rd.flatten()
             .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
-            .filter(|n| n.len() == 64 && !used.contains(n))
+            .filter(|n| {
+                n.len() == 64 && !used.contains(n) && !is_font_file(&self.assets_dir().join(n))
+            })
             .collect()
     }
 
@@ -456,10 +565,12 @@ impl Templates {
             path: "template.json".into(),
             bytes: serde_json::to_vec_pretty(&t).expect("json"),
         }];
+        // 種類は `assets` の行、無くてもファイルの頭がフォントならフォント（段2設計 項23）
         let is_font = |sha: &str| {
             t.assets
                 .iter()
                 .any(|a| a.sha256 == sha && matches!(a.kind, AssetKind::Font))
+                || is_font_file(&self.asset_path(sha))
         };
         for sha in t.referenced_assets() {
             if !include_fonts && is_font(&sha) {
@@ -526,6 +637,19 @@ impl Templates {
             || t.blocks.iter().map(|b| b.layers.len()).sum::<usize>() > limits::MAX_LAYERS
         {
             return Err(inp(15));
+        }
+        // まとまり・層の id の重なり（JSON Schema は見ない。段2設計 WA3）
+        let mut block_ids = std::collections::HashSet::new();
+        let mut layer_ids = std::collections::HashSet::new();
+        for b in &t.blocks {
+            if !block_ids.insert(b.id.as_str()) {
+                return Err(inp(16));
+            }
+            for l in &b.layers {
+                if !layer_ids.insert(l.id.as_str()) {
+                    return Err(inp(16));
+                }
+            }
         }
         // 画像の層の素材は包みか手元に要る（第4章 8.3。段1設計 決め24）。
         let in_package = |sha: &str| assets.iter().any(|(s, _)| s == sha);

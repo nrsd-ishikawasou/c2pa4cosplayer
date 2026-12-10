@@ -261,7 +261,8 @@ impl<'a> Grants<'a> {
             target_id: Some(target_id.to_string()),
             scope: None,
             term: None,
-            effective_date: Some(fmt_date(self.now().date())),
+            // 効力の日は暦の日（端末の地方時。第2章 5.3、第1章 10.7。段1設計 決め32）
+            effective_date: Some(fmt_date(grant_today())),
             text: reason.to_string(),
             created_at: self.now().format(&Rfc3339).unwrap(),
             renews: None,
@@ -419,7 +420,9 @@ impl<'a> Grants<'a> {
         let out_of_term = doc
             .term
             .as_ref()
-            .map(|t| !self.in_term(t, self.now().date()))
+            // 期限は作った時と同じ承認書の今日（地方時の暦の日）で見る。協定世界時の日で見ると、日本時間の朝に
+            // 作った承認書が作った直後に期限の前になる（段1設計 決め32）
+            .map(|t| !self.in_term(t, grant_today()))
             .unwrap_or(false);
         self.save(&doc)?;
         self.record(&doc, "imported", out_of_term)?;

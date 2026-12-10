@@ -1,0 +1,23 @@
+[
+  {
+    "id": "fixed-1",
+    "title": "A",
+    "status": "not_affected",
+    "reason": "vulnerable_code_not_present",
+    "fixed_in": null
+  },
+  {
+    "id": "fixed-2",
+    "title": "B",
+    "status": "fixed",
+    "reason": null,
+    "fixed_in": "2026.12.1"
+  },
+  {
+    "id": "fixed-3",
+    "title": "C",
+    "status": "unlisted",
+    "reason": null,
+    "fixed_in": null
+  }
+]

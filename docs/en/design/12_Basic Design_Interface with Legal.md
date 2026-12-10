@@ -136,7 +136,7 @@ Word version: [12_Basic Design_Interface with Legal.docx](12_Basic%20Design_Inte
 |---|---|---|
 |1|Decide the content of the change and record whether it falls under item 1 (a change conforming to the general interests of users) or item 2 (a change not contrary to the purpose and reasonable) of Article 548-4(1) of the Civil Code|—|
 |2|Set the effective date|30 days or more after the date of announcement|
-|3|Publish the full text of the new version and a summary of the changes on the public page and in the reference information (`reference/<version>/` of Chapter 8, 3.1 “Structure”)|30 days before the effective date|
+|3|Publish the full text of the new version and a summary of the changes on the public page and in the reference information (`reference/<version>/` of Chapter 8, 3.1 “Structure”) (in the reference information, the summary of the changes is put in the `summary` of the front matter of the terms manuscript `terms/<language>.md` for each language. Chapter 8, 3.4 “Reference information package”. 2026-12-10)|30 days before the effective date|
 |4|When the app takes in the reference information, it shows the change in G-21“Notifications”|—|
 |5|At the first start after the effective date, show G-02“Consent” to ask for re-consent. If not re-agreed, as in DD-12-3“Consent gates only the fetching of reference information”|—|
 

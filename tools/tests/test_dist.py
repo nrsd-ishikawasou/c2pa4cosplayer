@@ -109,6 +109,20 @@ class TauriBundle(unittest.TestCase):
         for f in conf()["bundle"]["icon"]:
             self.assertTrue((TAURI / f).is_file(), f)
 
+    def test_asset_protocol_is_enabled_with_runtime_scope(self):
+        # 画面はキャッシュの絵を asset の方式で読む（全体実装設計書 5.5）。tauri 2 は feature `protocol-asset` と
+        # 設定 `assetProtocol.enable` の両方で方式を登録する。範囲は起動の setup で中心のキャッシュの3つだけを足すので
+        # 設定の範囲は空（原本・書き出した先を読ませない。第1章 6.2。app-client の段2設計 項3）
+        cargo = tomllib.loads((TAURI / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertIn("protocol-asset", cargo["dependencies"]["tauri"]["features"])
+        ap = conf()["app"]["security"]["assetProtocol"]
+        self.assertTrue(ap["enable"])
+        self.assertEqual(ap.get("scope", []), [])
+        main = (TAURI / "src/main.rs").read_text(encoding="utf-8")
+        for sub in ("previews", "grid", "thumbs"):
+            self.assertIn(f'"{sub}"', main)
+        self.assertIn("asset_protocol_scope()", main)
+
 
 class Flatpak(unittest.TestCase):
     def manifest(self):

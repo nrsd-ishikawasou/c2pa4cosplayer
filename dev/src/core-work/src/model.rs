@@ -53,18 +53,37 @@ pub struct Template {
     pub assets: Vec<AssetRef>,
 }
 
+/// 層が指す素材の SHA-256：画像の層の素材と、文字の層の書式のフォントの `sha256`（持ち込みのフォント。第4章 6.4。
+/// 段2設計 項23）。
+pub fn layer_asset_refs(l: &Layer) -> Vec<String> {
+    match &l.kind {
+        core_render::snapshot::LayerKind::Image { image: i } => vec![i.asset.clone()],
+        core_render::snapshot::LayerKind::Text { text: t } => t
+            .style
+            .fonts
+            .iter()
+            .filter_map(|f| f.sha256.clone())
+            .collect(),
+    }
+}
+
 impl Template {
-    /// 画像の層が参照する素材の SHA-256（重複なし）。
-    pub fn referenced_assets(&self) -> Vec<String> {
+    /// 層が指す素材の SHA-256（重複なし。保存で `assets` の行を除く時の基準。段2設計 WA6）。
+    pub fn layer_assets(&self) -> Vec<String> {
         let mut v: Vec<String> = self
             .blocks
             .iter()
             .flat_map(|b| b.layers.iter())
-            .filter_map(|l| match &l.kind {
-                core_render::snapshot::LayerKind::Image { image: i } => Some(i.asset.clone()),
-                _ => None,
-            })
+            .flat_map(layer_asset_refs)
             .collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// 層が指す素材と `assets` の行の SHA-256（重複なし）。
+    pub fn referenced_assets(&self) -> Vec<String> {
+        let mut v = self.layer_assets();
         v.extend(self.assets.iter().map(|a| a.sha256.clone()));
         v.sort();
         v.dedup();
@@ -289,6 +308,10 @@ pub struct Session {
     pub coholder: Option<WorkParty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<Uuid>,
+    /// 書き出し先（G-08 で選んだ場所、または既定の出力フォルダー。続きから書き出す時に使う。第4章 11.2・15.2。
+    /// 段1設計 決め46）。書くのは app-client（作る時・1枚の書き出しの設定の時）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dest: Option<std::path::PathBuf>,
     #[serde(default)]
     pub reference: RefPin,
     pub inserts: InsertContext,
@@ -362,6 +385,9 @@ pub struct SnapshotRow {
     pub name: String,
     pub status: PhotoStatus,
     pub exported: Vec<PresetId>,
+    /// 写真の記録の撮影日（1枚の書き出しの承認書の候補に使う。第2章 5.4。段1設計 決め47）。前の索引には無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at: Option<String>,
 }
 
 impl SnapshotRow {
@@ -375,6 +401,7 @@ impl SnapshotRow {
                 .to_string(),
             status: p.status,
             exported: p.exports.iter().map(|e| e.preset.clone()).collect(),
+            taken_at: p.taken_at.clone(),
         }
     }
 }

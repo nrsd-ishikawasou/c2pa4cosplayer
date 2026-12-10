@@ -21,6 +21,15 @@ pub fn open_url(app: &App, url: &str) -> Result<(), Event> {
     app.os.open_url(url)
 }
 
+/// QR の画像を読む（G-18 の相手を追加、G-20 の端末をつなぐ。第2章 5.5。段1設計 決め66、段2設計 項13）：PNG・JPEG
+/// の画像の QR を読み、アプリの URL の字句を返す。種類（相手・端末）の確かめは受ける命令が行う（2か所で確かめない）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn decode_qr_image(app: &App, image: &std::path::Path) -> Result<String, Event> {
+    Guard::scope(app, image)?;
+    let img = core_image::Decoder::decode(image)?;
+    Ok(core_common::qr::decode(&img.to_pixels8())?.to_url())
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn pick_files(app: &App, filter: &[&str]) -> Vec<PathBuf> {
     let v = app.os.pick_files(filter);

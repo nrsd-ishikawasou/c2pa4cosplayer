@@ -16,31 +16,66 @@ SPDX-License-Identifier: Apache-2.0
   type EditTarget = T.app_client.commands.editor.EditTarget;
   type HistoryStep = T.core_work.history.HistoryStep;
   type Template = T.core_work.model.Template;
+  type FontInfo = T.app_client.commands.editor.FontInfo;
+  type InsertValue = T.app_client.commands.editor.InsertValue;
+  type SessionView = T.app_client.commands.exporting.SessionView;
+  type SnapshotRow = T.core_work.model.SnapshotRow;
+  type EditOp = T.core_work.editor.EditOp_Deserialize;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import ErrorView from '$components/ErrorView.svelte';
+  import TextDialog from '$components/TextDialog.svelte';
   import Canvas from '$editor/Canvas.svelte';
   import Inspector from '$editor/Inspector.svelte';
   import LayerList from '$editor/LayerList.svelte';
+  import * as clip from '$editor/clipboard';
   let { router }: ScreenProps = $props();
   let templates = $state<Template[]>([]);
   let target = $state<EditTarget | null>((router.params.target as EditTarget | undefined) ?? null);
+  /** 開いている文書（決め57：テンプレートは下書き、作業は手直しを当てた写し）。 */
   let template = $state<Template | null>(null);
+  let photoOnly = $state<string[]>([]);
+  let inserts = $state<InsertValue[]>([]);
+  let sessionView = $state<SessionView | null>(null);
+  let sessionRows = $state<SnapshotRow[]>([]);
   let selected = $state<string[]>([]);
   let selectedLayer = $state<string | null>(null);
   let history = $state<[HistoryStep, boolean][]>([]);
   let showHistory = $state(false);
   let failure = $state<string | null>(null);
+  let notice = $state<string | null>(null);
   let deleting = $state<Template | null>(null);
   let fontNotice = $state(false);
-  let fonts = $state<string[]>(['Klee One', 'Yomogi', 'Caveat', 'LXGW WenKai Lite']);
+  let fontsList = $state<FontInfo[]>([]);
   let missing = $state<string[]>([]);
   let canvas = $state<Canvas | null>(null);
+  /** 名前の窓（決め58）：テンプレートの名前の変更・作業の名前の確定・別名で保存。 */
+  let naming = $state<{ kind: 'rename' | 'session' | 'save_as'; value: string; id?: string } | null>(null);
+  let exportAsk = $state<{ tp: Template; dir: string } | null>(null);
+  let dragTpl: string | null = null;
+  let lastPhoto = $state<number | null>(null);
+  let overTpl = $state<string | null>(null);
   const mode = $derived(target?.kind === 'session' ? 'session' : 'template');
-  const sessionPhotoCount = $derived((router.params.photo_count as number | undefined) ?? 0);
   const recent = $derived((store.setting<string[]>('edit.recent_colors') ?? []) as string[]);
-  const sessionSingle = $derived(mode === 'session' && sessionPhotoCount === 1);
+  const showSaved = $derived(store.setting<boolean>('edit.show_save_state') !== false);
+  const readOnly = $derived(mode === 'session' && sessionView?.read_only === true);
+  /** 写真1枚の作業か（道の引数に頼らない。決め62）。 */
+  const sessionSingle = $derived(mode === 'session' && sessionView?.photo_count === 1);
+  const photoScope = $derived(target?.kind === 'session' && target.photo !== null);
+  /** テンプレートの色（文字の色と画像の色づけ。決め61）。 */
+  const templateColors = $derived(
+    [
+      ...new Set(
+        (template?.blocks ?? []).flatMap((b) =>
+          b.layers.flatMap((l) => {
+            const c = l.kind === 'text' ? l.style.color : l.recolor;
+            return typeof c === 'string' && c.startsWith('#') ? [c] : [];
+          }),
+        ),
+      ),
+    ].slice(0, 12),
+  );
 
   async function loadTemplates() {
     templates = await commands.templates_list();
@@ -51,32 +86,45 @@ SPDX-License-Identifier: Apache-2.0
     try {
       await commands.open_edit(tg);
       target = tg;
+      if (tg.kind === 'session' && tg.photo !== null) lastPhoto = tg.photo;
       await refresh();
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'INP-000';
     }
   }
+  /** 開いている文書を引き直す（決め57）。左の一覧は確定した版の一覧で、文書は `edit_document`。 */
   async function refresh() {
     if (!target) return;
     templates = await commands.templates_list();
-    template =
-      target.kind === 'template'
-        ? (templates.find((x) => x.id === target!.id) ?? null)
-        : (((await commands.work_detail(target.id).catch(() => null)) as unknown as Template | null) ??
-          template);
+    const d = await commands.edit_document(target);
+    template = d.template;
+    photoOnly = d.photo_only;
+    inserts = d.inserts;
+    if (target.kind === 'session') {
+      sessionView = await commands.open_session(target.id);
+      sessionRows = (await commands.session_grid(target.id)).photos;
+    } else {
+      sessionView = null;
+      sessionRows = [];
+    }
     history = await commands.history(target);
     canvas?.refresh();
   }
   onMount(async () => {
+    fontsList = await commands.fonts_list();
     if (target) await open(target);
     else await loadTemplates();
   });
-  type EditOp = T.core_work.editor.EditOp_Deserialize;
   async function apply(op: EditOp) {
-    if (!target) return;
+    return applyMany([op]);
+  }
+  /** 1つでも複数でも1段（矢印キー・ドラッグ・揃え・貼る。決め50）。 */
+  async function applyMany(ops: EditOp[]) {
+    if (!target || ops.length === 0 || readOnly) return;
     failure = null;
     try {
-      await commands.apply_edit(target, op);
+      if (ops.length === 1) await commands.apply_edit(target, ops[0]!);
+      else await commands.apply_edits(target, ops);
       await refresh();
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'INP-000';
@@ -86,24 +134,84 @@ SPDX-License-Identifier: Apache-2.0
   async function applyOrScope(op: EditOp | { kind: 'set_edit_scope'; scope: string }) {
     if (op.kind !== 'set_edit_scope') return apply(op);
     if (!target || target.kind !== 'session') return;
-    const photo = op.scope === 'photo' ? ((router.params.photo_index as number | undefined) ?? 0) : null;
+    const photo =
+      op.scope === 'photo'
+        ? (lastPhoto ?? (router.params.photo_index as number | undefined) ?? sessionRows[0]?.index ?? 0)
+        : null;
     await open({ kind: 'session', id: target.id, photo });
   }
   async function action(a: string) {
     if (!target) return;
+    notice = null;
     if (a === 'undo') await commands.undo(target);
     else if (a === 'redo') await commands.redo(target);
-    else if (a === 'save') await save();
+    else if (a === 'save') return save();
+    else if (a === 'copy') return copy();
+    else if (a === 'paste') return paste();
     else if (a === 'delete' && selectedLayer && selected[0])
       await apply({ kind: 'remove_layer', layer: selectedLayer });
     else if (a === 'duplicate' && selectedLayer && selected[0])
       await apply({ kind: 'duplicate_layer', layer: selectedLayer });
     await refresh();
   }
+  /** 保存（Ctrl+S）：テンプレートは版を確定、作業は名前を付けて確定（第4章 11.3・13.1。決め36）。 */
   async function save() {
     if (!target) return;
     if (target.kind === 'template') template = await commands.save_template(target.id);
-    else await commands.save_template(target.id);
+    else naming = { kind: 'session', value: sessionView?.name ?? '' };
+  }
+  /** 作業の写しを元のテンプレートの新しい版として確定する（第4章 13.1）。 */
+  async function saveToTemplate() {
+    if (!target || target.kind !== 'session') return;
+    failure = null;
+    try {
+      await commands.save_from_session(target.id);
+      notice = t('g25.saved_to_template');
+      await refresh();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    }
+  }
+  /** 名前の窓の決め（決め36・45・58）。 */
+  async function named(v: string | null) {
+    const n = naming;
+    naming = null;
+    if (!n || v === null || !target) return;
+    failure = null;
+    try {
+      if (n.kind === 'session' && target.kind === 'session') {
+        await commands.session_rename(target.id, v);
+        notice = t('g25.session_named', { name: v });
+      } else if (n.kind === 'save_as' && target.kind === 'template') {
+        const created = await commands.save_template_as(target.id, v);
+        target = { kind: 'template', id: created.id };
+        await open(target);
+      } else if (n.kind === 'rename' && n.id) {
+        await commands.templates_rename(n.id, v);
+      }
+      await refresh();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    }
+  }
+  /** 写す（Ctrl+C）：層を選んでいれば層、無ければ選んだまとまり（決め49）。 */
+  function copy() {
+    if (!template) return;
+    const b = template.blocks.filter((x) => selected.includes(x.id));
+    const l = b[0]?.layers.find((x) => x.id === selectedLayer);
+    if (l) clip.copyLayers([l]);
+    else if (b.length) clip.copyBlocks(b);
+  }
+  /** 貼る（Ctrl+V）：id を付け直して1段で。写真の範囲ではまとまりを貼れない。 */
+  async function paste() {
+    const c = clip.current();
+    if (!c || !template) return;
+    const ops = clip.pasteOps(c, selected[0] ?? template.blocks[0]?.id ?? null, photoScope);
+    if (!ops) {
+      notice = t('g25.paste_block_photo');
+      return;
+    }
+    await applyMany(ops);
   }
   async function goto(seq: number) {
     if (!target) return;
@@ -114,12 +222,72 @@ SPDX-License-Identifier: Apache-2.0
     const tp = await commands.templates_create();
     await open({ kind: 'template', id: tp.id });
   }
-  async function rename(tp: Template) {
-    const name = prompt(t('g25.rename_prompt'), tp.name);
-    if (name) {
-      await commands.templates_rename(tp.id, name);
-      await refresh();
+  function rename(tp: Template) {
+    naming = { kind: 'rename', value: tp.name, id: tp.id };
+  }
+  /** テンプレートの一覧の並べ替え（第4章 8.1。決め61）：つまみのドラッグと Alt＋上下。 */
+  async function reorderTo(id: string, to: number) {
+    const ids = templates.map((x) => x.id);
+    const from = ids.indexOf(id);
+    if (from < 0 || to < 0 || to >= ids.length || from === to) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]!);
+    await commands.templates_reorder(ids);
+    templates = await commands.templates_list();
+  }
+  function tplKey(e: KeyboardEvent, id: string) {
+    if (!(e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) return;
+    e.preventDefault();
+    const i = templates.findIndex((x) => x.id === id);
+    void reorderTo(id, e.key === 'ArrowUp' ? i - 1 : i + 1);
+  }
+  async function endTplDrag() {
+    if (dragTpl && overTpl && dragTpl !== overTpl) {
+      await reorderTo(
+        dragTpl,
+        templates.findIndex((x) => x.id === overTpl),
+      );
     }
+    dragTpl = null;
+    overTpl = null;
+  }
+  /** 写真を開く（写真1枚の作業を作る。第4章 11.1・13.1。決め62）。用途は SNS 用で作り、書き出しの選びは G-08 で入れる。 */
+  async function openPhoto() {
+    if (!target || target.kind !== 'template') return;
+    const f = await commands.pick_files(await commands.photo_extensions());
+    if (!f[0]) return;
+    failure = null;
+    try {
+      const s = await commands.create_session({
+        name: f[0].split(/[\\/]/).pop() ?? 'photo',
+        photos: [f[0]],
+        template_id: target.id,
+        purpose: 'sns',
+        shoot: null,
+        id_in_filename: store.setting<boolean>('export.id_in_filename') !== false,
+        presets: [],
+        coholder: null,
+        grant_id: null,
+        dest: null,
+        // 段は写真の選択（続きからは G-25。ui の段1設計 決め71）
+        editing: true,
+      });
+      await open({ kind: 'session', id: s.id, photo: 0 });
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    }
+  }
+  /** 最近使った色（第10章 10「8つまで」。決め63 の(a)）：自動でない色を当てたら先頭に入れる。 */
+  async function rememberColor(c: string) {
+    if (!c.startsWith('#')) return;
+    const next = [c, ...recent.filter((x) => x !== c)].slice(0, 8);
+    await commands.set_setting('edit.recent_colors', next);
+    store.settings = await commands.get_settings();
+  }
+  /** 作業のテンプレートに新しい版がある時の取り込み（第4章 8.2、第10章 3.7。決め61）。 */
+  async function adopt() {
+    if (!target || target.kind !== 'session') return;
+    await commands.adopt_template_version(target.id);
+    await refresh();
   }
   async function del(v: string | null) {
     if (v === 'delete' && deleting) {
@@ -129,10 +297,18 @@ SPDX-License-Identifier: Apache-2.0
     }
     deleting = null;
   }
+  /** `.nrsdtpl` の書き出し（第4章 8.3。決め40）：持ち込みのフォントの行があれば入れるかを確かめる（既定は入れない）。 */
   async function exportTpl(tp: Template) {
     const d = await commands.pick_folder();
-    // 持ち込みのフォントを入れる選択は ui の通しで足す（app-client の段1設計 決め45。今は既定の「入れない」）
-    if (d) await commands.templates_export(tp.id, d, false);
+    if (!d) return;
+    if ((tp.assets ?? []).some((a) => a.kind === 'font')) exportAsk = { tp, dir: d };
+    else await commands.templates_export(tp.id, d, false);
+  }
+  async function exportChosen(v: string | null) {
+    const a = exportAsk;
+    exportAsk = null;
+    if (!a || v === null) return;
+    await commands.templates_export(a.tp.id, a.dir, v === 'with_fonts');
   }
   async function importTpl() {
     const f = await commands.pick_files(['nrsdtpl']);
@@ -150,11 +326,13 @@ SPDX-License-Identifier: Apache-2.0
     const f = await commands.pick_files(['ttf', 'otf']);
     if (f[0]) {
       const name = await commands.import_font(f[0]);
-      fonts = [...fonts, name];
+      void name;
+      fontsList = await commands.fonts_list();
     }
   }
   async function importImage(block: string | undefined = selected[0]) {
-    const f = await commands.pick_files(['png', 'jpg', 'jpeg', 'webp']);
+    // 取り込める形式は PNG と JPEG に限る（第4章 5）
+    const f = await commands.pick_files(['png', 'jpg', 'jpeg']);
     if (f[0] && block) {
       const asset = await commands.import_layer_image(f[0]);
       await apply({
@@ -212,17 +390,25 @@ SPDX-License-Identifier: Apache-2.0
             photo: String(router.params.photo_name ?? ''),
           })}
     </h1>
-    <span class="note" aria-live="polite"
-      >{store.saveState
-        ? store.saveState.ok
+    <!-- 保存の状態の表示は設定で切れる。失敗は必ず出す（第10章 3.7・10。決め63 の(b)） -->
+    {#if store.saveState && !store.saveState.ok}<span class="warn" role="alert"
+        >{t('notice.save_failed.text')}</span
+      >{:else if showSaved}<span class="note" aria-live="polite"
+        >{store.saveState
           ? t('g25.saved_at', { time: formatDate(store.lang, store.saveState.saved_at) })
-          : t('notice.save_failed.text')
-        : t('g25.autosave')}</span
-    >
+          : t('g25.autosave')}</span
+      >{/if}
     <div class="grow"></div>
-    <Button testid="g25-save" onclick={save}
-      >{mode === 'template' ? t('common.save') : t('g25.save_to_template')}</Button
-    >
+    <Button testid="g25-save" onclick={save} disabled={readOnly}>{t('common.save')}</Button>
+    {#if mode === 'template'}
+      <Button testid="g25-save-as" onclick={() => (naming = { kind: 'save_as', value: template?.name ?? '' })}
+        >{t('g25.save_as')}</Button
+      >
+    {:else}
+      <Button testid="g25-save-to-template" onclick={saveToTemplate} disabled={readOnly}
+        >{t('g25.save_to_template')}</Button
+      >
+    {/if}
     <Button onclick={() => action('undo')}>{t('common.undo')}</Button>
     <Button onclick={() => action('redo')}>{t('common.redo')}</Button>
     <Button onclick={() => (showHistory = !showHistory)} ariaLabel={t('g25.history')}
@@ -234,9 +420,28 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g25.templates')}</h2>
       <ul class="tpl">
         {#each templates as tp (tp.id)}
-          <li class:sel={target?.kind === 'template' && target.id === tp.id}>
+          <li
+            class:sel={target?.kind === 'template' && target.id === tp.id}
+            class:over={overTpl === tp.id}
+            onpointerover={() => {
+              if (dragTpl) overTpl = tp.id;
+            }}
+          >
+            <button
+              class="grip"
+              aria-label={t('g25.reorder', { name: tp.name })}
+              onpointerdown={(e) => {
+                dragTpl = tp.id;
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              }}
+              onpointerup={endTplDrag}
+              onkeydown={(e) => tplKey(e, tp.id)}>⋮⋮</button
+            >
             <button class="tname" onclick={() => open({ kind: 'template', id: tp.id })}
-              >{tp.name} <span class="note">v{tp.version}</span></button
+              >{tp.name}
+              <span class="note">v{tp.version}</span
+              >{#if target?.kind === 'template' && target.id === tp.id && template && template.version === tp.version && JSON.stringify(template.blocks) !== JSON.stringify(tp.blocks)}
+                <span class="note">・{t('g25.draft')}</span>{/if}</button
             >
             <Button ariaLabel={t('common.rename')} onclick={() => rename(tp)}>…</Button>
           </li>
@@ -245,6 +450,7 @@ SPDX-License-Identifier: Apache-2.0
       <div class="row">
         <Button testid="g25-new-template" onclick={create}>{t('g25.new_template')}</Button>
         {#if target?.kind === 'template'}
+          <Button testid="g25-open-photo" onclick={openPhoto}>{t('g25.open_photo')}</Button>
           <Button onclick={() => commands.templates_duplicate(target!.id).then(loadTemplates)}
             >{t('common.duplicate')}</Button
           >
@@ -261,6 +467,24 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {:else}
       <Button onclick={() => router.back()}>{t('common.back')}</Button>
+      {#if readOnly}<p class="warn" role="status" data-testid="g25-read-only">{t('g25.read_only')}</p>{/if}
+      {#if sessionView?.template_newer}
+        <p class="note" data-testid="g25-template-newer">{t('notice.template_newer.text')}</p>
+        <Button onclick={adopt} disabled={readOnly}>{t('g09.adopt_version')}</Button>
+      {/if}
+      <h2>{t('g25.session_photos')}</h2>
+      <ul class="tpl" data-testid="g25-session-photos">
+        {#each sessionRows as r (r.index)}
+          <li class:sel={target?.kind === 'session' && target.photo === r.index}>
+            <button
+              class="tname"
+              onclick={() =>
+                target?.kind === 'session' && open({ kind: 'session', id: target.id, photo: r.index })}
+              >{r.name}</button
+            >
+          </li>
+        {/each}
+      </ul>
     {/if}
     <div class="row">
       <Button onclick={importFont}>{t('g25.import_font')}</Button>
@@ -282,7 +506,17 @@ SPDX-License-Identifier: Apache-2.0
   </section>
   <div class="center">
     {#if target}
-      <Canvas bind:this={canvas} {target} {template} bind:selected onchange={apply} onaction={action} />
+      <Canvas
+        bind:this={canvas}
+        {target}
+        {template}
+        bind:selected
+        bind:selectedLayer
+        readonly={readOnly}
+        onchange={apply}
+        onchangeMany={applyMany}
+        onaction={action}
+      />
     {/if}
   </div>
   <section class="right" aria-label={t('g25.right_label')}>
@@ -300,7 +534,17 @@ SPDX-License-Identifier: Apache-2.0
       <Inspector
         {block}
         {layer}
-        {fonts}
+        fonts={fontsList}
+        {inserts}
+        {templateColors}
+        photoOnly={photoOnly.includes(layer?.id ?? '')}
+        onpickColor={() => canvas?.pickColor() ?? Promise.resolve(null)}
+        onusedcolor={rememberColor}
+        oncopystyle={(s) => clip.copyStyle(s)}
+        onpastestyle={() => {
+          const s = clip.currentStyle();
+          if (s && selectedLayer) void applyMany(clip.styleOps(s, [selectedLayer]));
+        }}
         recentColors={recent}
         sessionMode={mode === 'session'
           ? target?.kind === 'session' && target.photo !== null
@@ -329,19 +573,48 @@ SPDX-License-Identifier: Apache-2.0
   </section>
   <footer class="bottom row">
     {#if failure}<ErrorView number={failure} />{/if}
+    {#if notice}<p class="note" role="status">{notice}</p>{/if}
     <div class="grow"></div>
     {#if mode === 'template' && target}
       <Button variant="primary" onclick={() => router.go('G08', { template: target!.id })}
         >{t('g25.export_folder')}</Button
       >
     {:else if sessionSingle && target}
+      <!-- 写真1枚の作業は作業の番号だけを渡し、G-08 は写真を作業から取る（決め62） -->
       <Button
         variant="primary"
-        onclick={() => router.go('G08', { photo: router.params.photo_path, session: target!.id })}
-        >{t('g25.export_single')}</Button
+        testid="g25-export-single"
+        onclick={() => router.go('G08', { session: target!.id })}>{t('g25.export_single')}</Button
       >
     {/if}
   </footer>
+  <TextDialog
+    open={naming !== null}
+    title={naming?.kind === 'session'
+      ? t('dialog.session_name.title')
+      : naming?.kind === 'save_as'
+        ? t('dialog.save_as.title')
+        : t('dialog.rename_template.title')}
+    label={t('dialog.name.label')}
+    value={naming?.value ?? ''}
+    okLabel={naming?.kind === 'session'
+      ? t('dialog.session_name.ok')
+      : naming?.kind === 'save_as'
+        ? t('dialog.save_as.ok')
+        : t('dialog.rename_template.ok')}
+    testid="g25-name"
+    onchoose={named}
+  />
+  <ConfirmDialog
+    open={exportAsk !== null}
+    title={t('dialog.export_fonts.title')}
+    body={t('dialog.export_fonts.body')}
+    actions={[
+      { value: 'with_fonts', label: t('dialog.export_fonts.with') },
+      { value: 'without_fonts', label: t('dialog.export_fonts.without') },
+    ]}
+    onchoose={exportChosen}
+  />
   <ConfirmDialog
     open={deleting !== null}
     title={t('dialog.delete_template.title')}
@@ -395,6 +668,17 @@ SPDX-License-Identifier: Apache-2.0
   .tpl li.sel .tname {
     color: var(--c-primary);
     font-weight: 700;
+  }
+  .tpl li.over {
+    outline: 2px dashed var(--c-accent);
+  }
+  .grip {
+    cursor: grab;
+    background: none;
+    border: 0;
+    color: var(--c-muted);
+    min-width: 32px;
+    min-height: var(--target);
   }
   .tname {
     flex: 1;

@@ -23,6 +23,8 @@ pub struct SessionBrief {
     pub updated_at: String,
     pub photos: u32,
     pub exported: u32,
+    /// 最初の写真の縮小の画像（キャッシュに有る時だけ。ホームを開くたびに作らない。段1設計 決め56）。
+    pub thumb: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,14 +39,34 @@ pub struct HomeSummary {
     pub last_exit_was_clean: bool,
 }
 
-fn brief(s: &Session) -> SessionBrief {
+/// 作業の行。`recover` の作業は見出しだけ（写真の記録を持たない。core-work の WA9）なので、書き出した枚数は作業の
+/// 索引の行で数え、縮小の画像は最初の行の写真の記録の SHA-256 で見る（ホームのたびに全部の記録を読まない。段2設計 DC13）。
+fn brief(app: &App, s: &Session) -> SessionBrief {
+    let sessions = app.sessions();
+    let snap = sessions.snapshot(&s.id);
+    let thumb = snap
+        .photos
+        .first()
+        .and_then(|r| sessions.photo_record(&s.id, r.index))
+        .map(|p| {
+            app.paths
+                .cache_dir()
+                .join("thumbs")
+                .join(format!("{}.jpg", p.sha256))
+        })
+        .filter(|p| p.is_file());
     SessionBrief {
         id: s.id,
         name: s.name.clone(),
         stage: s.stage,
         updated_at: s.updated_at.clone(),
         photos: s.photo_count,
-        exported: s.photos.iter().filter(|p| !p.exports.is_empty()).count() as u32,
+        exported: snap
+            .photos
+            .iter()
+            .filter(|r| !r.exported.is_empty())
+            .count() as u32,
+        thumb,
     }
 }
 
@@ -58,7 +80,7 @@ pub fn home_summary(app: &App) -> HomeSummary {
         .recover()
         .iter()
         .filter(|s| s.stage != Stage::Exported)
-        .map(brief)
+        .map(|s| brief(app, s))
         .collect();
     let env = app.case_env();
     HomeSummary {
@@ -84,7 +106,11 @@ pub fn home_summary(app: &App) -> HomeSummary {
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn recover_after_crash(app: &App) -> Vec<SessionBrief> {
     crate::jobs::BackgroundJobs::cleanup_after_crash(&app.arc());
-    app.sessions().recover().iter().map(brief).collect()
+    app.sessions()
+        .recover()
+        .iter()
+        .map(|s| brief(app, s))
+        .collect()
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -99,14 +125,21 @@ pub fn pending_timestamps(app: &App) -> u32 {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn session_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
+    let name = name.trim().to_string();
     let sessions = app.sessions();
-    let mut s = sessions.open(id)?.session;
-    s.name = name.trim().to_string();
-    sessions.save(&mut s)?;
-    if let Some(open) = app.open_sessions.lock().unwrap().get_mut(id) {
-        open.name = s.name.clone();
+    // 開いていれば開いている写しで保存する（`save_seq` が写しと記録で揃う。段1設計 決め55、ui の決め52）
+    let open = app.open_sessions.lock().unwrap().contains_key(id);
+    if open {
+        return super::exporting::with_session(app, id, |s| {
+            s.name = name.clone();
+            sessions.save(s)
+        });
     }
-    Ok(())
+    // 開いていなければ使用中の印を取ってから書く（第4章 11.7）
+    let _lock = super::exporting::session_lock_for(app, id)?;
+    let mut s = sessions.open(id)?.session;
+    s.name = name;
+    sessions.save(&mut s)
 }
 
 /// 作業を消す（第10章 3.6：手直しと履歴を消す。書き出した画像は消えない）。

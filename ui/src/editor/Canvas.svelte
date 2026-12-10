@@ -12,34 +12,78 @@ SPDX-License-Identifier: Apache-2.0
   import { t } from '$lib/t.svelte';
   import { actionFor, detectPlatform, isTyping } from '$lib/keymap';
   import {
+    align,
     angleFromHandle,
+    distribute,
     fitZoom,
-    guideLines,
+    fromFrame,
+    hitRotated,
     nextZoom,
     nudge,
     scaleFromHandle,
+    snapDistancePx,
+    snapEdges,
     snapRotation,
-    snapTo,
+    toFrame,
+    type AlignKind,
   } from '$lib/geometry';
   import type { T } from '$lib/bindings';
   type Block = T.core_render.snapshot.Block;
   type EditTarget = T.app_client.commands.editor.EditTarget;
   type PreviewOut = T.app_client.commands.editor.PreviewOut;
+  type PreviewBlock = T.app_client.commands.editor.PreviewBlock;
   type Template = T.core_work.model.Template;
+  type EditOp = T.core_work.editor.EditOp_Deserialize;
   let {
     target,
     template,
     selected = $bindable<string[]>([]),
+    selectedLayer = $bindable<string | null>(null),
+    readonly = false,
     onchange,
+    onchangeMany,
     onaction,
   }: {
     target: EditTarget;
     template: Template | null;
     selected?: string[];
+    /** 選んだ層（まとまりをもう1度押すと押した所の層。第4章 9.1）。 */
+    selectedLayer?: string | null;
+    /** 読むだけで開いた作業（第4章 11.7）。動かさない。 */
+    readonly?: boolean;
     /** 変更を中心へ（apply_edit の op）。 */
-    onchange: (op: T.core_work.editor.EditOp_Deserialize) => Promise<void>;
+    onchange: (op: EditOp) => Promise<void>;
+    /** 複数の変更を1段で（apply_edits。矢印キー・ドラッグ・揃え。決め50）。 */
+    onchangeMany?: (ops: EditOp[]) => Promise<void>;
     onaction?: (a: string) => void;
   } = $props();
+  /** 揃えに選んだ層（同じまとまりの物だけ。Shift で足す）。 */
+  let layerSel = $state<string[]>([]);
+  /** 写真から拾う色を待っている時の返し先（決め61）。 */
+  let picking: ((c: string | null) => void) | null = null;
+  let pickArmed = $state(false);
+  /** ドラッグの間の画面の上のずらし（描き直さない。第4章 9.4）。 */
+  let dragDelta = $state<{ dx: number; dy: number } | null>(null);
+
+  async function send(ops: EditOp[]) {
+    if (readonly || ops.length === 0) return;
+    if (ops.length === 1 || !onchangeMany) {
+      for (const op of ops) await onchange(op);
+    } else await onchangeMany(ops);
+  }
+
+  /** 次に押した点の色を中心に拾わせる（元の写真から sRGB。Linux のプレビューは画面の色空間なので絵から拾わない）。 */
+  export function pickColor(): Promise<string | null> {
+    picking?.(null);
+    pickArmed = true;
+    return new Promise((done) => {
+      picking = (c) => {
+        picking = null;
+        pickArmed = false;
+        done(c);
+      };
+    });
+  }
 
   const platform = detectPlatform();
   let el = $state<HTMLDivElement | null>(null);
@@ -99,42 +143,181 @@ SPDX-License-Identifier: Apache-2.0
     if (zoom === 0) zoom = fitZoom({ w: width, h: height }, photo);
   }
 
+  /** 揃えの層が同じまとまりにあればそのまとまり（まとまりをまたぐ揃えは写真の縦横で崩れる。UF22）。 */
+  /** 選んだ層の枠（決め56。親の層の一覧で選んだ層も同じ所に示す）。枠の中の矩形を画面へ回して置く。 */
+  const layerMarks = $derived.by(() => {
+    if (selected.length !== 1) return [];
+    const pb = out?.blocks.find((b) => b.id === selected[0]);
+    if (!pb) return [];
+    const ids = new Set([...layerSel, ...(selectedLayer ? [selectedLayer] : [])]);
+    return pb.layers
+      .filter((l) => ids.has(l.id))
+      .map((l) => {
+        const c = fromFrame({ x: l.x + l.w / 2, y: l.y + l.h / 2 }, pb.frame, pb.rotation);
+        return {
+          id: l.id,
+          x: c.x - l.w / 2,
+          y: c.y - l.h / 2,
+          w: l.w,
+          h: l.h,
+          deg: pb.rotation + l.rotation,
+        };
+      });
+  });
+  const alignBlock = $derived.by(() => {
+    if (layerSel.length < 2 || selected.length !== 1) return null;
+    const pb = out?.blocks.find((x) => x.id === selected[0]);
+    if (!pb) return null;
+    return layerSel.every((id) => pb.layers.some((l) => l.id === id)) ? pb : null;
+  });
+  /** 同じまとまりの層の揃え・等しい間隔（第4章 9.1。決め39）：ずらしの差 ＝ 画面の画素の差 ÷（写真の短辺 × 倍率 ×
+   *  まとまりの大きさ）。1段で送る。 */
+  async function alignLayers(kind: AlignKind | 'dist-h' | 'dist-v') {
+    const pb = alignBlock;
+    const b = pb ? blockOf(pb.id) : undefined;
+    if (!pb || !b) return;
+    const rects = pb.layers
+      .filter((l) => layerSel.includes(l.id))
+      .map((l) => ({ id: l.id, x: l.x, y: l.y, w: l.w, h: l.h }));
+    const next =
+      kind === 'dist-h'
+        ? distribute(rects, 'h')
+        : kind === 'dist-v'
+          ? distribute(rects, 'v')
+          : align(rects, kind);
+    const k = 1 / Math.max(1e-6, shortEdge * zoom * (b.scale ?? 1));
+    const ops: EditOp[] = [];
+    next.forEach((r, i) => {
+      const old = rects[i]!;
+      const layer = b.layers.find((l) => l.id === r.id);
+      if (!layer || (r.x === old.x && r.y === old.y)) return;
+      ops.push({
+        kind: 'set_layer_offset',
+        layer: r.id,
+        offset: [layer.offset[0] + (r.x - old.x) * k, layer.offset[1] + (r.y - old.y) * k],
+      });
+    });
+    await send(ops);
+  }
+  /** 画面の上の点（枠の座標）。 */
+  function local(e: PointerEvent): { x: number; y: number } {
+    const r = el?.getBoundingClientRect();
+    return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
+  }
+  function previewOf(id: string): PreviewBlock | undefined {
+    return out?.blocks.find((x) => x.id === id);
+  }
+  /** 押した点の層（まとまりの枠の中の座標で、層の角度も逆に回して見る。決め56）。 */
+  function layerAt(id: string, p: { x: number; y: number }): string | null {
+    const pb = previewOf(id);
+    if (!pb || pb.layers.length === 0) return null;
+    const q = toFrame(p, pb.frame, pb.rotation);
+    for (const l of pb.layers) if (hitRotated(q, l, l.rotation)) return l.id;
+    return null;
+  }
+  async function pickAt(e: PointerEvent) {
+    const p = local(e);
+    const done = picking;
+    if (!done) return;
+    try {
+      done(await commands.pick_color(target, { width, height, scale: zoom, origin }, null, p.x, p.y));
+    } catch {
+      done(null);
+    }
+  }
+
   function pointerDown(e: PointerEvent, id: string, kind: 'move' | 'scale' | 'rotate') {
+    if (picking) {
+      void pickAt(e);
+      return;
+    }
     const b = blockOf(id);
     if (!b) return;
     const additive = e.shiftKey;
     if (kind === 'move') {
-      if (additive) selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
-      else if (!selected.includes(id)) selected = [id];
+      // 選んだまとまりをもう1度押すと押した所の層を選ぶ（Shift で揃えの選びに足す）
+      const again = selected.includes(id) && selected.length === 1;
+      const hit = again ? layerAt(id, local(e)) : null;
+      if (hit) {
+        if (additive)
+          layerSel = layerSel.includes(hit) ? layerSel.filter((x) => x !== hit) : [...layerSel, hit];
+        else layerSel = [hit];
+        selectedLayer = hit;
+      } else if (additive) {
+        selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
+        layerSel = [];
+      } else if (!selected.includes(id)) {
+        selected = [id];
+        layerSel = [];
+      }
     }
+    if (readonly) return;
     const r = rectOf(id);
     if (!r) return;
     drag = { kind, id, startX: e.clientX, startY: e.clientY, rect: r, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
+  /** 動かす間の寄せ（第4章 9.1）：選んだまとまりの枠の左・中央・右（上・中央・下）を、写真の辺・中央線・他の
+   *  まとまりの枠の辺に、写真の短辺の0.5% の距離で当てる。戻りは寄せた後の画面の画素のずらしと線。 */
+  function snapMove(rawDx: number, rawDy: number, alt: boolean) {
+    const moving = selected.map((id) => previewOf(id)?.frame).filter((f) => f !== undefined);
+    const others = (out?.blocks ?? []).filter((b) => !selected.includes(b.id)).map((b) => b.frame);
+    const px0 = -origin[0] * zoom;
+    const py0 = -origin[1] * zoom;
+    const cx = [
+      px0,
+      px0 + (photo.w * zoom) / 2,
+      px0 + photo.w * zoom,
+      ...others.flatMap((f) => [f.x, f.x + f.w / 2, f.x + f.w]),
+    ];
+    const cy = [
+      py0,
+      py0 + (photo.h * zoom) / 2,
+      py0 + photo.h * zoom,
+      ...others.flatMap((f) => [f.y, f.y + f.h / 2, f.y + f.h]),
+    ];
+    const dist = snapDistancePx(Math.min(photo.w, photo.h) * zoom);
+    let sx: { delta: number; line: number | null } = { delta: 0, line: null };
+    let sy: { delta: number; line: number | null } = { delta: 0, line: null };
+    for (const f of moving) {
+      const a = snapEdges(f.x + rawDx, f.w, cx, dist, alt);
+      if (a.line !== null && (sx.line === null || Math.abs(a.delta) < Math.abs(sx.delta))) sx = a;
+      const b = snapEdges(f.y + rawDy, f.h, cy, dist, alt);
+      if (b.line !== null && (sy.line === null || Math.abs(b.delta) < Math.abs(sy.delta))) sy = b;
+    }
+    return { dx: rawDx + sx.delta, dy: rawDy + sy.delta, lineX: sx.line, lineY: sy.line };
+  }
   function pointerMove(e: PointerEvent) {
     if (!drag) return;
     drag.moved = true;
-    const dx = (e.clientX - drag.startX) / Math.max(1, zoom);
-    const dy = (e.clientY - drag.startY) / Math.max(1, zoom);
-    const [x, y, w, h] = drag.rect;
     if (drag.kind === 'move') {
-      const others = (out?.blocks ?? [])
-        .filter((x) => x.id !== drag!.id)
-        .map((x) => ({ x: x.x / width, y: x.y / height, w: x.w / width, h: x.h / height }));
-      const g = guideLines(others);
-      const nx = snapTo((x + dx * zoom) / width, g.x, e.altKey);
-      const ny = snapTo((y + dy * zoom) / height, g.y, e.altKey);
-      guides = { x: nx.snapped, y: ny.snapped };
-      void w;
-      void h;
+      const s = snapMove(e.clientX - drag.startX, e.clientY - drag.startY, e.altKey);
+      dragDelta = { dx: s.dx, dy: s.dy };
+      guides = {
+        x: s.lineX === null ? null : s.lineX / width,
+        y: s.lineY === null ? null : s.lineY / height,
+      };
     }
+  }
+  /** まとまりの余白を画面の画素のずらしで動かす操作（基準点の向きで符号。余白は写真の短辺に対する割合）。 */
+  function moveOp(b: Block, dxPx: number, dyPx: number): EditOp {
+    const sx = b.anchor.includes('right') ? -1 : b.anchor.includes('left') ? 1 : 0;
+    const sy = b.anchor.includes('bottom') ? -1 : b.anchor.includes('top') ? 1 : 0;
+    const k = 1 / Math.max(1e-6, zoom) / shortEdge;
+    return {
+      kind: 'set_block_position',
+      block: b.id,
+      anchor: b.anchor,
+      inset: [(b.inset[0] ?? 0) + sx * dxPx * k, (b.inset[1] ?? 0) + sy * dyPx * k],
+    };
   }
   async function pointerUp(e: PointerEvent) {
     if (!drag) return;
     const d = drag;
     drag = null;
     guides = { x: null, y: null };
+    const delta = dragDelta;
+    dragDelta = null;
     if (!d.moved) return;
     const b = blockOf(d.id);
     if (!b) return;
@@ -142,15 +325,13 @@ SPDX-License-Identifier: Apache-2.0
     const dx = (e.clientX - d.startX) / Math.max(1e-6, zoom);
     const dy = (e.clientY - d.startY) / Math.max(1e-6, zoom);
     if (d.kind === 'move') {
-      // 余白（短辺に対する割合）を動かす。基準点はそのまま（第4章 7.1）。
-      const sx = b.anchor.includes('right') ? -1 : b.anchor.includes('left') ? 1 : 0;
-      const sy = b.anchor.includes('bottom') ? -1 : b.anchor.includes('top') ? 1 : 0;
-      await onchange({
-        kind: 'set_block_position',
-        block: b.id,
-        anchor: b.anchor,
-        inset: [(b.inset[0] ?? 0) + (sx * dx) / shortEdge, (b.inset[1] ?? 0) + (sy * dy) / shortEdge],
-      });
+      // 選んだ全部を寄せた位置へ、1段で（決め50・51）。基準点はそのまま（第4章 7.1）。
+      const s = delta ?? snapMove(e.clientX - d.startX, e.clientY - d.startY, e.altKey);
+      const ops = selected
+        .map((id) => blockOf(id))
+        .filter((x): x is Block => x !== undefined)
+        .map((blk) => moveOp(blk, s.dx, s.dy));
+      await send(ops);
     } else if (d.kind === 'scale') {
       const origin = { x: x, y: y };
       const s = scaleFromHandle(
@@ -178,6 +359,8 @@ SPDX-License-Identifier: Apache-2.0
     }
     if (a.startsWith('nudge_')) {
       e.preventDefault();
+      // 選んだ全部を1回で送る（中心が続けた動かすの組を1段に畳む。第4章 10.2。決め50）
+      const ops: EditOp[] = [];
       for (const id of selected) {
         const b = blockOf(id);
         if (!b) continue;
@@ -192,8 +375,9 @@ SPDX-License-Identifier: Apache-2.0
                 b.inset[0] ?? 0,
                 nudge(b.inset[1] ?? 0, (b.anchor.includes('bottom') ? -dir : dir) as 1 | -1, e.shiftKey),
               ];
-        await onchange({ kind: 'set_block_position', block: b.id, anchor: b.anchor, inset });
+        ops.push({ kind: 'set_block_position', block: b.id, anchor: b.anchor, inset });
       }
+      await send(ops);
       refresh();
       return;
     }
@@ -247,7 +431,12 @@ SPDX-License-Identifier: Apache-2.0
   onwheel={wheel}
   onpointermove={pointerMove}
   onpointerup={pointerUp}
+  onpointerdown={(e) => {
+    if (picking) void pickAt(e);
+  }}
+  class:picking={pickArmed}
 >
+  {#if pickArmed}<p class="hint" role="status">{t('g25.pick_hint')}</p>{/if}
   {#if out?.photo_preview}
     <img src={fileSrc(out.photo_preview)} alt={t('g25.preview_alt')} onload={onImgLoad} draggable="false" />
   {/if}
@@ -261,7 +450,7 @@ SPDX-License-Identifier: Apache-2.0
         class="block"
         class:sel
         class:locked
-        style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px`}
+        style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px${sel && dragDelta ? `;transform:translate(${dragDelta.dx}px,${dragDelta.dy}px)` : ''}`}
         role="button"
         tabindex="-1"
         aria-label={blockOf(id)?.name ?? id}
@@ -298,6 +487,35 @@ SPDX-License-Identifier: Apache-2.0
     {#if guides.x !== null}<div class="guide v" style={`left:${guides.x * width}px`}></div>{/if}
     {#if guides.y !== null}<div class="guide h" style={`top:${guides.y * height}px`}></div>{/if}
     {#each out.issues as i (i)}<span class="issue">{t(`layout_issue.${i}`)}</span>{/each}
+    {#each layerMarks as m (m.id)}<div
+        class="layer-sel"
+        data-testid="g25-layer-mark"
+        aria-hidden="true"
+        style={`left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px;transform:${dragDelta ? `translate(${dragDelta.dx}px,${dragDelta.dy}px) ` : ''}rotate(${m.deg}deg)`}
+      ></div>{/each}
+    {#if layerSel.length >= 2}
+      <div class="aligner" role="toolbar" aria-label={t('g25.align_layers')}>
+        {#if alignBlock}
+          {#each ['left', 'h-center', 'right', 'top', 'v-center', 'bottom'] as k (k)}<button
+              data-testid={`g25-align-${k}`}
+              disabled={readonly}
+              onclick={() => alignLayers(k as AlignKind)}>{t(`align_layers.${k}`)}</button
+            >{/each}
+          <button
+            data-testid="g25-dist-h"
+            disabled={readonly || layerSel.length < 3}
+            onclick={() => alignLayers('dist-h')}>{t('align_layers.dist_h')}</button
+          >
+          <button
+            data-testid="g25-dist-v"
+            disabled={readonly || layerSel.length < 3}
+            onclick={() => alignLayers('dist-v')}>{t('align_layers.dist_v')}</button
+          >
+        {:else}
+          <span class="note">{t('g25.align_one_block')}</span>
+        {/if}
+      </div>
+    {/if}
   {/if}
   <div class="zoom" aria-live="polite">
     {Math.round(zoom * 100)}%{compare ? ` ・ ${t('g25.comparing')}` : ''}
@@ -385,6 +603,41 @@ SPDX-License-Identifier: Apache-2.0
     color: #000;
     padding: 0 var(--sp-2);
     border-radius: 4px;
+  }
+  .canvas.picking {
+    cursor: crosshair;
+  }
+  .hint {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    margin: 0;
+    padding: var(--sp-1) var(--sp-2);
+    background: var(--c-surface);
+    border-radius: var(--radius-sm);
+    z-index: 3;
+  }
+  .layer-sel {
+    position: absolute;
+    border: 2px dashed var(--c-accent);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .aligner {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+    padding: var(--sp-1);
+    background: var(--c-surface);
+    border-radius: var(--radius-sm);
+    z-index: 3;
+  }
+  .aligner button {
+    min-height: var(--target);
+    min-width: var(--target);
   }
   .zoom {
     position: absolute;

@@ -385,10 +385,11 @@ impl App {
         ));
         // 待ち行列も記録の書き口で（core-sign の段1設計 決め29）
         let export_queue = ExportQueue::new(&paths, schema.clone());
-        let mut fonts = Fonts::new();
-        if let Err(e) = fonts.load_bundled(&cfg.assets_dir) {
-            tracing::warn!(error_number = %e.number_text(), "bundled fonts");
-        }
+        // 同梱と持ち込みのフォント（素材の置き場）を読む（第4章 6.4。段1設計 決め61）
+        let fonts = load_fonts(
+            &cfg.assets_dir,
+            &Templates::new(paths.data_dir(), schema.clone()),
+        );
         let onnx = cfg
             .with_models
             .then(|| Arc::new(Onnx::new(&cfg.assets_dir)));
@@ -498,6 +499,9 @@ impl App {
     }
     pub fn sessions(&self) -> Sessions {
         Sessions::new(self.paths.data_dir(), self.schema.clone())
+    }
+    pub fn fonts_reload(&self) {
+        *self.fonts.write().unwrap() = Arc::new(load_fonts(&self.assets_dir, &self.templates()));
     }
     pub fn fonts(&self) -> Arc<Fonts> {
         self.fonts.read().unwrap().clone()
@@ -628,6 +632,26 @@ pub fn lang_of(code: &str) -> Lang {
     } else {
         Lang::En
     }
+}
+
+/// 同梱（可視署名の並び）と、素材の置き場の持ち込みのフォントを読む（第4章 6.4。段1設計 決め61、段2設計 項8）。
+/// 読めないファイルは警告を残して飛ばす。
+pub(crate) fn load_fonts(assets_dir: &Path, templates: &Templates) -> Fonts {
+    let mut fonts = Fonts::new();
+    if let Err(e) = fonts.load_bundled(assets_dir) {
+        tracing::warn!(error_number = %e.number_text(), "bundled fonts");
+    }
+    for p in templates.font_assets() {
+        if let Err(e) = fonts.load(&p) {
+            tracing::warn!(error_number = %e.number_text(), "imported font");
+        }
+    }
+    fonts
+}
+
+/// 持ち込みのフォントを取り込んだ後・テンプレートを取り込んだ後に読み直す。
+pub(crate) fn reload_fonts(app: &App) {
+    app.fonts_reload();
 }
 
 pub(crate) fn now() -> time::OffsetDateTime {

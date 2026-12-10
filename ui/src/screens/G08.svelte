@@ -18,7 +18,10 @@ SPDX-License-Identifier: Apache-2.0
   type Party = T.core_work.model.WorkParty;
   type PhotoProbe = T.app_client.commands.exporting.PhotoProbe;
   type PresetId = T.core_work.presets.PresetId;
+  type OutputFormat = T.core_work.presets.OutputFormat;
   type Purpose = T.app_client.commands.exporting.Purpose;
+  type SessionView = T.app_client.commands.exporting.SessionView;
+  type SnapshotRow = T.core_work.model.SnapshotRow;
   type Template = T.core_work.model.Template;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
@@ -26,12 +29,22 @@ SPDX-License-Identifier: Apache-2.0
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
   let { router }: ScreenProps = $props();
-  const single = $derived((router.params.photo as string | undefined) ?? null);
   const fromTemplate = $derived((router.params.template as string | undefined) ?? null);
+  /** 1枚の書き出し（G-25 の「この写真だけ書き出す」の `{session}`。ui の段1設計 決め62・63・72、段2設計 項14・25）：
+   *  写真は作業の1枚で、写真の選びを出さない。選びは `configure_session` で作業に入れる。 */
   const sessionTarget = $derived((router.params.session as string | undefined) ?? null);
+  const single = $derived(sessionTarget !== null);
+  let singleView = $state<SessionView | null>(null);
+  let singleRows = $state<SnapshotRow[]>([]);
 
   let photos = $state<string[]>([]);
   let probes = $state<PhotoProbe[]>([]);
+  /** 読める写真の数（1枚の書き出しは作業の行から。UG12）。 */
+  const readable = $derived(
+    single
+      ? singleRows.filter((r) => r.status !== 'unreadable').length
+      : probes.filter((p) => p.ok && !p.blocked).length,
+  );
   let purpose = $state<string>('sns');
   let presets = $state<string[]>([]);
   let presetList = $state<{ id: PresetId; label: string }[]>([]);
@@ -44,9 +57,13 @@ SPDX-License-Identifier: Apache-2.0
   let grantId = $state('');
   let exts = $state<string[]>([]);
   const selectedGrant = $derived(grants.find((g) => g.doc.id === grantId));
-  const grantMismatch = $derived(
-    selectedGrant ? Math.max(0, probes.filter((p) => p.ok && !p.blocked).length - selectedGrant.fits) : 0,
-  );
+  const grantMismatch = $derived(selectedGrant ? Math.max(0, readable - selectedGrant.fits) : 0);
+  /** 自分で決める型（第4章 14.1。ui の段1設計 決め64、段2設計 項14）。長辺が空なら原寸。 */
+  let customOpen = $state(false);
+  let customName = $state('');
+  let customSize = $state<string>('original');
+  let customEdge = $state('');
+  let customFormat = $state<string>('jpeg');
   let coholders = $state<Party[]>([]);
   let coholder = $state('');
   let dest = $state('');
@@ -55,6 +72,8 @@ SPDX-License-Identifier: Apache-2.0
     if (dest) return dest;
     const configured = store.setting<string>('device.export.output_dir');
     if (configured) return configured;
+    // 1枚の書き出しは作業に記録した書き出し先（作った時の写真の既定。決め71）
+    if (singleView?.dest) return singleView.dest;
     const first = photos[0];
     if (!first) return '';
     const folder = first.replace(/[\\/][^\\/]*$/, '');
@@ -65,7 +84,6 @@ SPDX-License-Identifier: Apache-2.0
   let failure = $state<string | null>(null);
   let busy = $state(false);
 
-  const readable = $derived(probes.filter((p) => p.ok && !p.blocked).length);
   const unreadable = $derived(probes.filter((p) => !p.ok).length);
   const blocked = $derived(probes.filter((p) => p.blocked).length);
   const needsGrant = $derived(
@@ -76,17 +94,22 @@ SPDX-License-Identifier: Apache-2.0
     return (store.screens['identity_role'] as { role?: string } | undefined)?.role === 'authorized';
   }
 
-  onMount(async () => {
-    const dropped = (router.params.paths as string[] | undefined) ?? [];
-    if (single) await setPhotos([single]);
-    else if (dropped.length) await setPhotos(dropped);
-    templates = await commands.templates_list();
-    templateId =
-      fromTemplate ?? (store.setting<string>('export.default_template') as string) ?? templates[0]?.id ?? '';
-    const list = (await commands.list_presets()) as { id: PresetId }[];
+  function setPresetList(list: { id: PresetId }[]) {
     presetList = list
       .filter((p) => p.id !== 'delivery')
       .map((p) => ({ id: p.id, label: typeof p.id === 'string' ? p.id : p.id.custom }));
+  }
+  onMount(async () => {
+    const dropped = (router.params.paths as string[] | undefined) ?? [];
+    if (sessionTarget) {
+      singleView = await commands.open_session(sessionTarget);
+      singleRows = (await commands.session_grid(sessionTarget)).photos;
+    } else if (dropped.length) await setPhotos(dropped);
+    templates = await commands.templates_list();
+    // 既定のテンプレートは中心が決める（設定 → 最後に使った物 → 一覧の先頭。決め64）
+    templateId =
+      fromTemplate ?? (await commands.default_template_id().catch(() => null)) ?? templates[0]?.id ?? '';
+    setPresetList((await commands.list_presets()) as { id: PresetId }[]);
     const def = store.setting<string>('export.default_preset');
     presets = def ? [def] : ['x'];
     exts = await commands.photo_extensions().catch(() => []);
@@ -96,6 +119,7 @@ SPDX-License-Identifier: Apache-2.0
       .map((d) => ({ handle: d.co_party!.handle, notice_code: d.co_party!.notice_code }));
     const st = await commands.identity_status().catch(() => null);
     if (st) store.screens['identity_role'] = { role: st.role };
+    if (sessionTarget) await refreshGrants();
   });
 
   $effect(() => {
@@ -113,14 +137,12 @@ SPDX-License-Identifier: Apache-2.0
   }
   /** 撮影の名前と写真の撮影日で引き直す（写真が0枚の間は引かない。選んでいた物が無くなれば選びを空にする。UB1〜UB3）。 */
   async function refreshGrants() {
-    const ok = probes.filter((p) => p.ok && !p.blocked);
-    if (!ok.length) return;
-    grants = await commands
-      .usable_grants(
-        shoot || null,
-        ok.map((p) => p.taken_at ?? null),
-      )
-      .catch(() => []);
+    // 1枚の書き出しは作業の写真の記録の撮影日（格子の行。決め72、項25）
+    const dates = single
+      ? singleRows.filter((r) => r.status !== 'unreadable').map((r) => r.taken_at ?? null)
+      : probes.filter((p) => p.ok && !p.blocked).map((p) => p.taken_at ?? null);
+    if (!dates.length) return;
+    grants = await commands.usable_grants(shoot || null, dates).catch(() => []);
     if (grantId && !grants.some((g) => g.doc.id === grantId)) grantId = '';
   }
   async function pickPhotos() {
@@ -148,16 +170,40 @@ SPDX-License-Identifier: Apache-2.0
       (p) => presetList.find((x) => (typeof x.id === 'string' ? x.id : x.id.custom) === p)?.id ?? 'x',
     );
   }
+  /** 自分で決める型を足して一覧を引き直し、それを選ぶ（中心が名・長辺・形式を確かめる。app-client の段2設計 項12）。 */
+  async function saveCustom() {
+    failure = null;
+    const name = customName.trim();
+    const edge = customSize === 'edge' ? Number.parseInt(customEdge, 10) : null;
+    if (edge !== null && !Number.isInteger(edge)) {
+      failure = 'INP-024';
+      return;
+    }
+    try {
+      const list = await commands.save_custom_preset({
+        id: { custom: name },
+        long_edge: edge,
+        format: customFormat as OutputFormat,
+      });
+      setPresetList(list as { id: PresetId }[]);
+      if (!presets.includes(name)) presets = [...presets, name];
+      customOpen = false;
+      customName = '';
+      customEdge = '';
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-024';
+    }
+  }
   async function next() {
     failure = null;
     const dest = effectiveDest;
-    if (!readable || !templateId || !dest) return;
+    if (!readable || !dest || (!single && !templateId)) return;
     busy = true;
     try {
       const input: CreateSessionInput = {
-        name: shoot || new Date().toISOString().slice(0, 10),
-        photos: probes.filter((p) => p.ok && !p.blocked).map((p) => p.path),
-        template_id: templateId,
+        name: single ? (singleView?.name ?? '') : shoot || new Date().toISOString().slice(0, 10),
+        photos: single ? [] : probes.filter((p) => p.ok && !p.blocked).map((p) => p.path),
+        template_id: single ? (singleView?.template_id ?? templateId) : templateId,
         purpose: purpose as Purpose,
         shoot: shoot || null,
         id_in_filename: idInFilename,
@@ -165,9 +211,11 @@ SPDX-License-Identifier: Apache-2.0
         coholder: coholders.find((c) => c.notice_code === coholder) ?? null,
         grant_id: grantId || null,
         dest,
+        editing: false,
       };
+      // 1枚の書き出しは選びを作業に入れる（写真とテンプレートは替えない。段は一括適用へ。項14、決め71）
       const s = sessionTarget
-        ? await commands.open_session(sessionTarget)
+        ? await commands.configure_session(sessionTarget, input)
         : await commands.create_session(input);
       await commands.set_setting('export.id_in_filename', idInFilename);
       const delivery = purpose !== 'sns';
@@ -183,19 +231,28 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g08-title">
   <h1 id="g08-title">{t('g08.title')}</h1>
-  <div class="drop card">
-    <p>{t('g08.drop_hint')}</p>
-    <div class="row">
-      <Button testid="g08-choose-folder" onclick={pickFolder}>{t('g08.choose_folder')}</Button>
-      <Button onclick={pickPhotos}>{t('g08.choose_photos')}</Button>
+  {#if single}
+    <!-- 1枚の書き出し：写真は作業の1枚（写真を選ぶ部品は出さない。UG13） -->
+    <div class="card" data-testid="g08-single">
+      <p>{t('g08.single_photo', { name: singleRows[0]?.name ?? '' })}</p>
+      {#if singleRows.length && !readable}<p class="note">{t('g08.unreadable_note')}</p>{/if}
+      <p class="note">{t('g08.originals_untouched')} {t('g08.exif_removed')}</p>
     </div>
-    {#if photos.length}
-      <p role="status">{t('g08.counts', { ok: readable, unreadable, blocked })}</p>
-      {#if blocked}<p class="note">{t('g08.blocked_note')}</p>{/if}
-      {#if unreadable}<p class="note">{t('g08.unreadable_note')}</p>{/if}
-    {/if}
-    <p class="note">{t('g08.originals_untouched')} {t('g08.exif_removed')}</p>
-  </div>
+  {:else}
+    <div class="drop card">
+      <p>{t('g08.drop_hint')}</p>
+      <div class="row">
+        <Button testid="g08-choose-folder" onclick={pickFolder}>{t('g08.choose_folder')}</Button>
+        <Button onclick={pickPhotos}>{t('g08.choose_photos')}</Button>
+      </div>
+      {#if photos.length}
+        <p role="status">{t('g08.counts', { ok: readable, unreadable, blocked })}</p>
+        {#if blocked}<p class="note">{t('g08.blocked_note')}</p>{/if}
+        {#if unreadable}<p class="note">{t('g08.unreadable_note')}</p>{/if}
+      {/if}
+      <p class="note">{t('g08.originals_untouched')} {t('g08.exif_removed')}</p>
+    </div>
+  {/if}
   <Choice
     kind="radio"
     name="purpose"
@@ -219,6 +276,50 @@ SPDX-License-Identifier: Apache-2.0
       }))}
       bind:value={presets}
     />
+    {#if !customOpen}<Button testid="g08-custom-open" onclick={() => (customOpen = true)}
+        >{t('g08.custom_preset')}</Button
+      >
+    {:else}
+      <fieldset class="custom card" data-testid="g08-custom">
+        <legend>{t('g08.custom_preset')}</legend>
+        <Field id="custom-name" label={t('g08.custom_name')} bind:value={customName} />
+        <Choice
+          kind="radio"
+          name="custom-size"
+          legend={t('g08.custom_size')}
+          options={[
+            { value: 'original', label: t('g08.custom_original') },
+            { value: 'edge', label: t('g08.custom_edge') },
+          ]}
+          bind:value={customSize}
+        />
+        {#if customSize === 'edge'}<Field
+            id="custom-edge"
+            type="number"
+            label={t('g08.custom_edge_px')}
+            bind:value={customEdge}
+          />{/if}
+        <Choice
+          kind="radio"
+          name="custom-format"
+          legend={t('g08.custom_format')}
+          options={[
+            { value: 'jpeg', label: 'JPEG' },
+            { value: 'png', label: 'PNG' },
+          ]}
+          bind:value={customFormat}
+        />
+        <div class="row">
+          <Button
+            variant="primary"
+            testid="g08-custom-save"
+            disabled={!customName.trim()}
+            onclick={saveCustom}>{t('common.save')}</Button
+          >
+          <Button variant="link" onclick={() => (customOpen = false)}>{t('common.cancel')}</Button>
+        </div>
+      </fieldset>
+    {/if}
   {/if}
   <Field
     id="shoot"
@@ -231,7 +332,7 @@ SPDX-License-Identifier: Apache-2.0
   {#if !single}
     <label class="sel"
       >{t('g08.template')}
-      <select bind:value={templateId}>
+      <select bind:value={templateId} data-testid="g08-template">
         {#each templates as tp (tp.id)}<option value={tp.id}>{tp.name}</option>{/each}
       </select>
     </label>

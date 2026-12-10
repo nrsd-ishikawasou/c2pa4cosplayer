@@ -47,11 +47,18 @@ SPDX-License-Identifier: Apache-2.0
     }
   });
 
-  function stageScreen(s: Stage): ScreenId {
-    return s === 'photos' ? 'G08' : s === 'apply' ? 'G09' : s === 'rights' ? 'G10' : 'G11';
+  /** 続きから開く段の画面（第10章 3.2 の遷移の表の G-07 の行、第4章 11.2。ui の段1設計 決め71、段2設計 項24）：写真の選択は
+   *  G-25 の「写真を開く」の作業なので G-25（写真が2枚以上なら段を移す前に作った作業で G-09）。異常終了の後の行も同じ。 */
+  function resumeTarget(s: SessionBrief): [ScreenId, Record<string, unknown>] {
+    const stage: Stage = s.stage;
+    if (stage === 'photos' && s.photos === 1)
+      return ['G25', { target: { kind: 'session', id: s.id, photo: 0 }, from: 'G07' }];
+    const screen: ScreenId = stage === 'rights' ? 'G10' : stage === 'export' ? 'G11' : 'G09';
+    return [screen, { session: s.id }];
   }
   function resume(s: SessionBrief) {
-    router.go(stageScreen(s.stage), { session: s.id });
+    const [screen, params] = resumeTarget(s);
+    router.go(screen, params);
   }
   async function confirmDelete(v: string | null) {
     if (v === 'delete' && deleting) {
@@ -120,6 +127,8 @@ SPDX-License-Identifier: Apache-2.0
         <ul>
           {#each summary.sessions_in_progress as s (s.id)}
             <li class="row">
+              <!-- 名は隣に文字であるので絵は飾り（代わりの文を重ねない） -->
+              <Thumb path={s.thumb ?? null} alt="" size={56} />
               <span class="grow"
                 >{s.name}
                 <span class="note"
@@ -150,9 +159,11 @@ SPDX-License-Identifier: Apache-2.0
         <div class="row">
           {#each summary.recent_works.slice(0, 10) as w, i (i)}
             <button class="thumb" onclick={() => router.go('G12', { work: w.id.display })}>
+              <!-- 中心がキャッシュに作った縮小の画像（利用者のファイルを直に読まない。決め54） -->
               <Thumb
-                path={w.output.locations?.[0] ? `${w.output.locations[0]}/${w.output.file_name}` : null}
-                alt={w.id.display}
+                key={`work:${w.id.display}`}
+                load={() => commands.work_thumbnail(w.id.display)}
+                alt=""
                 size={96}
               />
               <span class="note">{w.id.display}</span>

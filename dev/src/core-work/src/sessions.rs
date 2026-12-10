@@ -177,6 +177,7 @@ impl Sessions {
             rights: None,
             coholder: ctx.coholder.clone(),
             grant: ctx.grant_id,
+            dest: None,
             reference: RefPin::default(),
             inserts: ctx,
             photo_count: photos.len() as u32,
@@ -606,6 +607,21 @@ impl Sessions {
         v
     }
 
+    /// 写真の記録を読む（写真のファイルは確かめず、何も書かない。`recover` は見出しだけなので、素材の掃除・作品から
+    /// 作業を引く所はこれを使う。段2設計 WA9）。
+    pub fn photos_of(&self, id: &Uuid) -> Vec<Photo> {
+        self.read_photos(id).0
+    }
+
+    /// 1枚の写真の記録（ホームの行の縮小の画像。段2設計 WA9）。
+    pub fn photo_record(&self, id: &Uuid, index: u32) -> Option<Photo> {
+        let path = self.dir_of(id).join("photos").join(format!("{index}.json"));
+        self.read_json::<Photo>(&path, SCHEMA_SESSION_PHOTO)
+            .ok()
+            .flatten()
+            .map(|(p, _)| p)
+    }
+
     pub fn status(&self, id: &Uuid) -> Option<Stage> {
         self.open_header(id).ok().map(|(s, _)| s.stage)
     }
@@ -815,11 +831,10 @@ impl Sessions {
         let mut v = Vec::new();
         for s in self.recover() {
             v.extend(s.template.template.referenced_assets());
-            for p in &s.photos {
+            // `recover` は見出しだけなので写真の記録を読む（段2設計 WA9）
+            for p in self.photos_of(&s.id) {
                 for e in &p.overrides.extra_layers {
-                    if let core_render::snapshot::LayerKind::Image { image: i } = &e.layer.kind {
-                        v.push(i.asset.clone());
-                    }
+                    v.extend(crate::model::layer_asset_refs(&e.layer));
                 }
             }
         }

@@ -803,6 +803,70 @@ fn set_sample_photo(app: State<Arc<App>>, id: Uuid, kind: String, path: PathBuf)
 fn save_template(app: State<Arc<App>>, id: Uuid) -> R<Value> {
     v(guarded(&app, "save_template", || c::editor::save_template(&app, &id)))
 }
+#[tauri::command]
+fn save_template_as(app: State<Arc<App>>, id: Uuid, name: String) -> R<Value> {
+    v(guarded(&app, "save_template_as", || c::editor::save_template_as(&app, &id, &name)))
+}
+#[tauri::command]
+fn edit_document(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<Value> {
+    v(guarded(&app, "edit_document", || c::editor::edit_document(&app, &target)))
+}
+#[tauri::command]
+fn fonts_list(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "fonts_list", || Ok(c::editor::fonts_list(&app))))
+}
+#[tauri::command]
+async fn pick_color(
+    app: State<'_, Arc<App>>,
+    target: c::editor::EditTarget,
+    viewport: core_work::editor::Viewport,
+    sample_kind: Option<String>,
+    x: f32,
+    y: f32,
+) -> R<String> {
+    let app = app.inner().clone();
+    blocking(move || {
+        guarded(&app, "pick_color", || {
+            c::editor::pick_color(&app, &target, &viewport, sample_kind.as_deref(), x, y)
+        })
+        .map_err(e)
+    })
+    .await
+}
+#[tauri::command]
+fn configure_session(app: State<Arc<App>>, id: Uuid, input: c::exporting::CreateSessionInput) -> R<Value> {
+    v(guarded(&app, "configure_session", || c::exporting::configure_session(&app, &id, &input)))
+}
+#[tauri::command]
+fn default_template_id(app: State<Arc<App>>) -> R<Option<Uuid>> {
+    guarded(&app, "default_template_id", || Ok(c::exporting::default_template_id(&app))).map_err(e)
+}
+#[tauri::command]
+fn save_custom_preset(app: State<Arc<App>>, preset: core_work::presets::ExportPreset) -> R<Value> {
+    v(guarded(&app, "save_custom_preset", || c::exporting::save_custom_preset(&app, &preset)))
+}
+#[tauri::command]
+async fn work_thumbnail(app: State<'_, Arc<App>>, id: String) -> R<Option<PathBuf>> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "work_thumbnail", || Ok(c::works::work_thumbnail(&app, &id))).map_err(e)).await
+}
+#[tauri::command]
+async fn session_of_work(app: State<'_, Arc<App>>, work_id: String) -> R<Option<Uuid>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        guarded(&app, "session_of_work", || Ok(c::works::session_of_work(&app, &work_id))).map_err(e)
+    })
+    .await
+}
+#[tauri::command]
+async fn decode_qr_image(app: State<'_, Arc<App>>, image: PathBuf) -> R<String> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "decode_qr_image", || c::os::decode_qr_image(&app, &image)).map_err(e)).await
+}
+#[tauri::command]
+fn vex_report(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "vex_report", || Ok(c::notices::vex_report(&app))))
+}
 
 // B-293
 #[tauri::command]
@@ -1010,6 +1074,17 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         missing_glyphs,
         set_sample_photo,
         save_template,
+        save_template_as,
+        edit_document,
+        fonts_list,
+        pick_color,
+        configure_session,
+        default_template_id,
+        save_custom_preset,
+        work_thumbnail,
+        session_of_work,
+        decode_qr_image,
+        vex_report,
         open_url,
         pick_files,
         pick_folder,

@@ -22,7 +22,9 @@ SPDX-License-Identifier: Apache-2.0
   import Mascot from '$components/Mascot.svelte';
   let { router }: ScreenProps = $props();
   const sessionId = $derived(router.params.session as string);
-  const dest = $derived(router.params.dest as string);
+  /** 書き出し先：画面の引数 → 作業の記録（続きから）→ ここで選ぶ（ui の段1設計 決め71、段2設計 項24・UG9・UG10）。
+   *  記録の書き出し先を範囲に足すのは中心の `open_session`（作業を読む時）なので、決めるのはその戻りの後。 */
+  let dest = $state<string | null>(null);
   let session = $state<SessionView | null>(null);
   let pre = $state<PrecheckView | null>(null);
   let result = $state<ExportResult | null>(null);
@@ -34,7 +36,8 @@ SPDX-License-Identifier: Apache-2.0
 
   async function init() {
     session = await commands.open_session(sessionId);
-    pre = await commands.precheck(sessionId, dest);
+    dest = (router.params.dest as string | undefined) || session.dest || null;
+    if (dest) pre = await commands.precheck(sessionId, dest);
     for (const p of session.presets) {
       const key = typeof p === 'string' ? p : p.custom;
       residual[key] = await commands.platform_residual(p as PresetId).catch(() => null);
@@ -47,8 +50,16 @@ SPDX-License-Identifier: Apache-2.0
     };
   });
 
+  /** 書き出し先の無い作業（2026-12-11 より前に作った物）は選ばせ、選んだ値で前の確かめを引き直す（UG10）。 */
+  async function chooseDest() {
+    const d = await commands.pick_folder();
+    if (!d) return;
+    dest = d;
+    pre = await commands.precheck(sessionId, d);
+  }
   async function start() {
     failure = null;
+    if (!dest) return;
     try {
       store.busy = 'export';
       started = true;
@@ -84,6 +95,13 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g11-title">
   <h1 id="g11-title">{t('g11.title')}</h1>
+  {#if session && !dest && !started}
+    <div class="card" data-testid="g11-no-dest">
+      <p>{t('g11.choose_dest_note')}</p>
+      <Button variant="primary" testid="g11-choose-dest" onclick={chooseDest}>{t('g11.choose_dest')}</Button>
+    </div>
+  {/if}
+  {#if dest && !started}<p class="note" data-testid="g11-dest">{t('g11.dest', { path: dest })}</p>{/if}
   {#if pre && !started}
     <div class="card">
       <h2>{t('g11.precheck')}</h2>
@@ -103,7 +121,7 @@ SPDX-License-Identifier: Apache-2.0
         </p>{/if}
       <div class="row">
         {#if pre.issues.length}<Button onclick={backToFix}>{t('g11.back_to_fix')}</Button>{/if}
-        <Button variant="primary" testid="g11-start" disabled={!pre.can_start} onclick={start}
+        <Button variant="primary" testid="g11-start" disabled={!pre.can_start || !dest} onclick={start}
           >{t('g11.start')}</Button
         >
       </div>

@@ -144,6 +144,17 @@ SPDX-License-Identifier: Apache-2.0
     qr = await commands.contact_qr();
     phrase = await commands.contact_passphrase();
   }
+  /** 相手の QR の画像を読んで欄に入れる（中身の確かめは追加の命令。ui の段1設計 決め67、段2設計 項19）。 */
+  async function readQr() {
+    failure = null;
+    const f = await commands.pick_files(['png', 'jpg', 'jpeg']);
+    if (!f[0]) return;
+    try {
+      source = await commands.decode_qr_image(f[0]);
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    }
+  }
   async function add() {
     failure = null;
     try {
@@ -326,7 +337,10 @@ SPDX-License-Identifier: Apache-2.0
           <p lang="en">{phrase}</p>{/if}
       </div>
       <Field id="src" label={t('g18.source')} help={t('g18.source_help')} bind:value={source} />
-      <Button variant="primary" disabled={!source} onclick={add}>{t('common.add')}</Button>
+      <div class="row">
+        <Button testid="g18-read-qr" onclick={readQr}>{t('g06.read_qr')}</Button>
+        <Button variant="primary" disabled={!source} onclick={add}>{t('common.add')}</Button>
+      </div>
       {#if pendingSafety}
         <div class="card" role="status">
           <h3>{t('g18.safety_number')}</h3>

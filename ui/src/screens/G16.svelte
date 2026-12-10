@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatBytes, formatDate } from '$lib/format';
+  import { maskUrl } from '$lib/privacy';
   import type { T } from '$lib/bindings';
   type CaseDetail = T.app_client.commands.cases.CaseDetail;
   type StatusInput = T.app_client.commands.cases.StatusInput;
@@ -137,7 +138,7 @@ SPDX-License-Identifier: Apache-2.0
           >{t('status.priority')}</span
         >{/if}
     </div>
-    <p lang="en">{c.host} ・ {c.url}</p>
+    <p lang="en">{c.host} ・ {maskUrl(c.url)}</p>
     {#if d.view.chain_broken}<p class="warn">{t('notice.chain_broken.text')}</p>{/if}
     {#if d.view.timestamp_pending}<p class="note">{t('g15.timestamp_pending')}</p>{/if}
     <div class="grid">

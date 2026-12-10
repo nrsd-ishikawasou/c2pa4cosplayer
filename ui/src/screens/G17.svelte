@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { maskIn } from '$lib/privacy';
   import type { T } from '$lib/bindings';
   type DraftView = T.app_client.commands.guidance.DraftView;
   type GuidanceOptions = T.app_client.commands.guidance.GuidanceOptions;
@@ -38,10 +39,16 @@ SPDX-License-Identifier: Apache-2.0
   let failure = $state<string | null>(null);
   let copied = $state(false);
   let filed = $state(false);
+  /** ひな形の表示で伏せる事件の URL（表示の配慮。写し・メールは元の文。ui の段1設計 決め47）。 */
+  let caseUrls = $state<string[]>([]);
 
   onMount(async () => {
     options = await commands.guidance_options(caseId, null);
     refs = await commands.references(null).catch(() => null);
+    if (caseId) {
+      const c = await commands.case_detail(caseId).catch(() => null);
+      caseUrls = c ? [c.view.case.url] : [];
+    }
   });
   const venue = $derived(options?.venues.find((v) => v.id === venueId) ?? null);
   function reset() {
@@ -255,10 +262,10 @@ SPDX-License-Identifier: Apache-2.0
             />
           {/if}
         {/each}
-        <pre lang={d.lang}>{d.text}</pre>
+        <pre lang={d.lang} data-testid="g17-draft-text">{maskIn(d.text, caseUrls)}</pre>
         {#if d.translation}<details>
             <summary>{t('g17.translation')}</summary>
-            <pre>{d.translation}</pre>
+            <pre>{maskIn(d.translation, caseUrls)}</pre>
           </details>{/if}
         <h3>{t('g17.attachments')}</h3>
         <ul>

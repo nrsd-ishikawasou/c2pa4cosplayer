@@ -31,6 +31,7 @@ fn export_one(f: &Fx) -> PathBuf {
             coholder: None,
             grant_id: None,
             dest: None,
+            editing: false,
         },
     )
     .unwrap();

@@ -1,0 +1,918 @@
+// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+//
+// SPDX-License-Identifier: Apache-2.0
+
+// 通しの19番目の画面の振る舞い（ui の段1設計 決め35〜72、段2設計 2026-12-11 の項1〜25）。命令の呼びの引数（実在の
+// id、`apply_edits` が1回、新しい id）、押せる・押せない、文の有無を見る。
+import { mount, unmount, flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Router } from '../src/lib/router.svelte';
+import { store } from '../src/lib/store.svelte';
+import { screens } from '../src/screens';
+import { AppError, setInvoke } from '../src/lib/runtime';
+import { maskIn, maskUrl } from '../src/lib/privacy';
+import * as thumbs from '../src/lib/thumbqueue';
+import * as clip from '../src/editor/clipboard';
+import App from '../src/App.svelte';
+import type { T } from '../src/lib/bindings';
+import { fixtureOf } from './fixtures';
+
+type AppState = T.app_client.AppState;
+type Call = { cmd: string; args?: Record<string, unknown> };
+type Answer = (args?: Record<string, unknown>) => unknown;
+
+const STARTUP = fixtureOf('get_startup_state') as T.app_client.commands.startup.StartupState;
+const SESSION = fixtureOf('open_session') as T.app_client.commands.exporting.SessionView;
+const DOC = fixtureOf('edit_document') as { template: Record<string, unknown>; photo_only: string[] };
+const tick = () => new Promise((r) => setTimeout(r, 30));
+const mounted: Record<string, unknown>[] = [];
+
+beforeEach(() => {
+  store.startup = { ...STARTUP, state: 'normal', has_identity: true, successor_instance: false };
+  store.lang = 'ja';
+  store.busy = null;
+  store.progress = null;
+  store.settings = [];
+  store.notices = [];
+  thumbs.clear();
+  clip.reset();
+});
+
+afterEach(() => {
+  for (const c of mounted.splice(0)) unmount(c);
+  document.body.innerHTML = '';
+});
+
+function mountScreen(
+  id: keyof typeof screens,
+  params: Record<string, unknown> = {},
+  state: AppState = 'normal',
+) {
+  const target = document.createElement('main');
+  document.body.append(target);
+  const router = new Router(() => state);
+  router.current = id;
+  router.params = params;
+  const component = mount(screens[id], { target, props: { router } }) as Record<string, unknown>;
+  mounted.push(component);
+  flushSync();
+  return { target, router, component };
+}
+
+function button(root: ParentNode, text: string): HTMLButtonElement {
+  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  if (!b) throw new Error(`釦が無い: ${text}`);
+  return b;
+}
+function byTestId<E extends Element = HTMLElement>(root: ParentNode, id: string): E {
+  const e = root.querySelector<E>(`[data-testid="${id}"]`);
+  if (!e) throw new Error(`目印が無い: ${id}`);
+  return e;
+}
+function setValue(el: HTMLInputElement | HTMLSelectElement, v: string, ev: 'input' | 'change' = 'input') {
+  el.value = v;
+  el.dispatchEvent(new Event(ev, { bubbles: true }));
+  flushSync();
+}
+
+/** 命令を記録し、答えの無い命令は fixture（無ければ null）を返す。 */
+function record(answers: Record<string, Answer>): Call[] {
+  const calls: Call[] = [];
+  setInvoke(async (cmd, args) => {
+    calls.push({ cmd, args });
+    const f = answers[cmd];
+    if (f) return (await f(args)) as never;
+    try {
+      return fixtureOf(cmd) as never;
+    } catch {
+      return null as never;
+    }
+  });
+  return calls;
+}
+const argsOf = (calls: Call[], cmd: string) => calls.filter((c) => c.cmd === cmd).map((c) => c.args);
+
+describe('g09_grid', () => {
+  it('格子の縮小の画像は1つずつ頼み、画面を離れると出していない頼みを捨てる（決め37・UG2）', async () => {
+    let release: (v: string | null) => void = () => {};
+    const calls = record({ grid_thumbnail: () => new Promise((r) => (release = r)) });
+    const { component } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'grid_thumbnail')).toEqual([{ id: SESSION.id, index: 0 }]);
+    expect(thumbs.pending()).toBe(1);
+    release('/cache/grid/a.jpg');
+    await tick();
+    expect(argsOf(calls, 'grid_thumbnail')).toEqual([
+      { id: SESSION.id, index: 0 },
+      { id: SESSION.id, index: 1 },
+    ]);
+    unmount(component);
+    mounted.splice(mounted.indexOf(component), 1);
+    expect(thumbs.pending()).toBe(0);
+  });
+});
+
+describe('g09_banner', () => {
+  it('読むだけ・控えの版・欠け・変化・壊れを示し、読むだけなら手直しと次へを押せない（決め38・UG1）', async () => {
+    record({
+      open_session: () => ({
+        ...SESSION,
+        read_only: true,
+        restored_from: 3,
+        missing: [1],
+        changed: [0],
+        broken: [2],
+      }),
+    });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    byTestId(target, 'g09-read-only');
+    expect(byTestId(target, 'g09-restored').textContent).toContain('3');
+    expect(byTestId(target, 'g09-missing').textContent).toContain('b.jpg');
+    expect(button(target, '場所を選び直す').disabled).toBe(true);
+    expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(true);
+    expect(target.textContent).toContain('中身が変わった写真が 1 枚');
+    expect(target.textContent).toContain('記録が読めず外した写真が 1 枚');
+  });
+
+  it('欠けた写真を選び直し・フォルダーから探し・確かめてから除く（第4章 11.6）', async () => {
+    const calls = record({
+      open_session: () => ({ ...SESSION, missing: [1] }),
+      photo_extensions: () => ['jpg'],
+      pick_files: () => ['/new/b.jpg'],
+      pick_folder: () => '/new',
+      relink_folder: () => [1],
+      relink_photo: () => null,
+      remove_photo: () => null,
+    });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    button(target, '場所を選び直す').click();
+    await tick();
+    expect(argsOf(calls, 'relink_photo')).toEqual([{ id: SESSION.id, index: 1, file: '/new/b.jpg' }]);
+    button(target, 'フォルダーから探す').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'relink_folder')).toEqual([{ id: SESSION.id, folder: '/new' }]);
+    expect(target.textContent).toContain('1 枚の場所を選び直しました');
+    button(target, '作業から除く').click();
+    flushSync();
+    expect(argsOf(calls, 'remove_photo')).toEqual([]);
+    byTestId<HTMLButtonElement>(document, 'dialog-remove').click();
+    await tick();
+    expect(argsOf(calls, 'remove_photo')).toEqual([{ id: SESSION.id, index: 1 }]);
+  });
+});
+
+describe('g09_bulk', () => {
+  it('まとめての手直しは選んだまとまり・層と任意の色を送り、選んだ写真の自動配置は確かめる（決め48）', async () => {
+    const calls = record({ bulk_edit: () => null });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    const cells = [...target.querySelectorAll<HTMLButtonElement>('button.cell')];
+    cells[0]!.click();
+    await tick();
+    cells[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    await tick();
+    flushSync();
+    const block = (DOC.template.blocks as { id: string; layers: { id: string }[] }[])[0]!;
+    expect(byTestId<HTMLSelectElement>(target, 'g09-bulk-block').value).toBe(block.id);
+    setValue(byTestId<HTMLSelectElement>(target, 'g09-bulk-anchor'), 'top-left', 'change');
+    await tick();
+    expect(argsOf(calls, 'bulk_edit')[0]).toEqual({
+      id: SESSION.id,
+      photos: [0, 1],
+      op: { kind: 'set_anchor', block: block.id, anchor: 'top-left' },
+    });
+    setValue(byTestId<HTMLSelectElement>(target, 'g09-bulk-color'), 'custom', 'change');
+    setValue(byTestId<HTMLInputElement>(target, 'g09-bulk-custom'), '#123456');
+    byTestId<HTMLButtonElement>(target, 'g09-bulk-apply-color').click();
+    await tick();
+    expect(argsOf(calls, 'bulk_edit')[1]).toMatchObject({
+      op: { kind: 'set_layer_color', layer: block.layers[0]!.id, color: '#123456' },
+    });
+    byTestId<HTMLButtonElement>(target, 'g09-auto-selected').click();
+    flushSync();
+    expect(document.body.textContent).toContain('選んだ写真を自動で置き直す');
+    byTestId<HTMLButtonElement>(document, 'dialog-redo').click();
+    await tick();
+    expect(argsOf(calls, 'bulk_edit')[2]).toMatchObject({ op: { kind: 'auto_place' } });
+  });
+
+  it('まとめての手直しの誤りは番号で示す', async () => {
+    record({ bulk_edit: () => Promise.reject(new AppError('INP-015')) });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    const cells = [...target.querySelectorAll<HTMLButtonElement>('button.cell')];
+    cells[0]!.click();
+    await tick();
+    cells[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g09-bulk-hide').click();
+    await tick();
+    flushSync();
+    expect(target.querySelector('[data-testid="error-view"]')?.textContent).toContain('INP-015');
+  });
+});
+
+describe('g09_right', () => {
+  it('1枚を選ぶと写真の範囲の文書で道具を出し、位置の候補を写真の範囲へ送る（決め53）', async () => {
+    const calls = record({ apply_edit: () => null });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    target.querySelector<HTMLButtonElement>('button.cell')!.click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'edit_document')).toContainEqual({
+      target: { kind: 'session', id: SESSION.id, photo: 0 },
+    });
+    byTestId(target, 'g09-photo-tools');
+    const block = (DOC.template.blocks as { id: string }[])[0]!;
+    byTestId<HTMLButtonElement>(target, `g09-anchor-${block.id}-top-left`).click();
+    await tick();
+    expect(argsOf(calls, 'apply_edit')[0]).toMatchObject({
+      target: { kind: 'session', id: SESSION.id, photo: 0 },
+      op: { kind: 'set_block_position', block: block.id, anchor: 'top-left' },
+    });
+  });
+});
+
+describe('g25_doc', () => {
+  it('作業の G-25 は写真の範囲の文書・作業の写真の一覧を引き、読むだけなら帯を出す（決め57・61）', async () => {
+    const calls = record({ open_session: () => ({ ...SESSION, read_only: true }) });
+    const target = { kind: 'session', id: SESSION.id, photo: 0 };
+    const { target: root } = mountScreen('G25', { target });
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'edit_document')).toContainEqual({ target });
+    expect(byTestId(root, 'g25-session-photos').textContent).toContain('a.jpg');
+    byTestId(root, 'g25-read-only');
+  });
+});
+
+describe('g25_save', () => {
+  it('テンプレートは版を確定し、別名で保存は名前の窓から新しいテンプレートを開く（決め45・58）', async () => {
+    const created = { ...(DOC.template as object), id: 'tpl-new', name: '新しい名' };
+    const calls = record({ save_template: () => DOC.template, save_template_as: () => created });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(root, 'g25-save').click();
+    await tick();
+    expect(argsOf(calls, 'save_template')).toEqual([{ id }]);
+    byTestId<HTMLButtonElement>(root, 'g25-save-as').click();
+    flushSync();
+    setValue(byTestId<HTMLInputElement>(document, 'g25-name-field'), '  新しい名 ');
+    byTestId<HTMLButtonElement>(document, 'dialog-ok').click();
+    await tick();
+    expect(argsOf(calls, 'save_template_as')).toEqual([{ id, name: '新しい名' }]);
+    expect(argsOf(calls, 'open_edit')).toContainEqual({ target: { kind: 'template', id: 'tpl-new' } });
+  });
+
+  it('作業の保存は名前を確定し、テンプレートにも保存は作業から確定する（決め36）', async () => {
+    const calls = record({ session_rename: () => null, save_from_session: () => DOC.template });
+    const { target: root } = mountScreen('G25', { target: { kind: 'session', id: SESSION.id, photo: null } });
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(root, 'g25-save').click();
+    flushSync();
+    expect(byTestId<HTMLInputElement>(document, 'g25-name-field').value).toBe(SESSION.name);
+    setValue(byTestId<HTMLInputElement>(document, 'g25-name-field'), '夏の撮影');
+    byTestId<HTMLButtonElement>(document, 'dialog-ok').click();
+    await tick();
+    expect(argsOf(calls, 'session_rename')).toEqual([{ id: SESSION.id, name: '夏の撮影' }]);
+    byTestId<HTMLButtonElement>(root, 'g25-save-to-template').click();
+    await tick();
+    expect(argsOf(calls, 'save_from_session')).toEqual([{ id: SESSION.id }]);
+  });
+});
+
+describe('g25_list', () => {
+  it('テンプレートの一覧は Alt＋下で並べ替え、写真を開くは写真の選択の作業を作る（決め61・62・71）', async () => {
+    const a = { ...(DOC.template as object), id: 't-a', name: 'A' };
+    const b = { ...(DOC.template as object), id: 't-b', name: 'B' };
+    const calls = record({
+      templates_list: () => [a, b],
+      templates_reorder: () => null,
+      photo_extensions: () => ['jpg'],
+      pick_files: () => ['/p/one.jpg'],
+      create_session: () => ({ ...SESSION, id: 's-new', photo_count: 1 }),
+    });
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id: 't-a' } });
+    await tick();
+    flushSync();
+    const item = [...root.querySelectorAll<HTMLElement>('.tpl li')].find((x) =>
+      x.textContent?.includes('A'),
+    )!;
+    item
+      .querySelector('.grip')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+    await tick();
+    expect(argsOf(calls, 'templates_reorder')).toEqual([{ ids: ['t-b', 't-a'] }]);
+    byTestId<HTMLButtonElement>(root, 'g25-open-photo').click();
+    await tick();
+    expect(argsOf(calls, 'create_session')[0]).toMatchObject({
+      input: { name: 'one.jpg', photos: ['/p/one.jpg'], template_id: 't-a', purpose: 'sns', editing: true },
+    });
+    expect(argsOf(calls, 'open_edit')).toContainEqual({ target: { kind: 'session', id: 's-new', photo: 0 } });
+  });
+});
+
+describe('g25_inspector', () => {
+  it('差し込みを押すと文字の欄に名を入れる（決め61）', async () => {
+    const calls = record({ apply_edit: () => null });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    root.querySelector<HTMLButtonElement>('.lname')!.click();
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(root, 'g25-insert-shoot').click();
+    await tick();
+    const op = argsOf(calls, 'apply_edit').at(-1)?.op as { kind: string; content: string };
+    expect(op.kind).toBe('set_text');
+    expect(op.content).toContain('{shoot}');
+  });
+
+  it('写真の範囲のテンプレートの層は色だけを set_layer_color で送る（項10・UG14）', async () => {
+    const calls = record({ apply_edit: () => null });
+    const target = { kind: 'session', id: SESSION.id, photo: 0 };
+    const { target: root } = mountScreen('G25', { target });
+    await tick();
+    flushSync();
+    root.querySelector<HTMLButtonElement>('.lname')!.click();
+    await tick();
+    flushSync();
+    byTestId(root, 'g25-template-layer-note');
+    expect(root.querySelector('#content')).toBeNull();
+    root.querySelector<HTMLInputElement>('input[name="pcolor"][value="white"]')!.click();
+    await tick();
+    const layer = (DOC.template.blocks as { layers: { id: string }[] }[])[0]!.layers[0]!.id;
+    expect(argsOf(calls, 'apply_edit').at(-1)).toEqual({
+      target,
+      op: { kind: 'set_layer_color', layer, color: '#ffffff' },
+    });
+  });
+});
+
+describe('g25_clipboard', () => {
+  it('写すは画面の状態（Proxy）でも素の値に写し、貼るは id を付け直す。写真の範囲ではまとまりを貼れない（決め49）', () => {
+    const block = structuredClone(DOC.template.blocks as T.core_render.snapshot.Block[])[0]!;
+    // 画面の `$state` は Proxy（structuredClone できない）
+    clip.copyBlocks([new Proxy(block, {})]);
+    let n = 0;
+    const ops = clip.pasteOps(clip.current()!, null, false, () => `new-${++n}`)!;
+    const added = (ops[0] as unknown as { block: { id: string; layers: { id: string }[] } }).block;
+    expect(added.id).toBe('new-1');
+    expect(added.layers.map((l) => l.id)).toEqual(['new-2']);
+    expect(clip.pasteOps(clip.current()!, null, true)).toBeNull();
+    clip.copyLayers([new Proxy(block.layers[0]!, {})]);
+    const l = clip.pasteOps(clip.current()!, block.id, true, () => 'l-1')!;
+    expect(l[0]).toMatchObject({ kind: 'add_layer', block: block.id, layer: { id: 'l-1' } });
+  });
+});
+
+describe('g25_canvas', () => {
+  it('選んだまとまりの矢印キーは apply_edits の1回で送る（決め50）', async () => {
+    const two = {
+      ...DOC,
+      template: {
+        ...DOC.template,
+        blocks: [
+          ...(DOC.template.blocks as Record<string, unknown>[]),
+          {
+            ...(DOC.template.blocks as Record<string, unknown>[])[0],
+            id: 'b-2',
+            name: '二つ目',
+            layers: [
+              {
+                ...(DOC.template.blocks as { layers: Record<string, unknown>[] }[])[0]!.layers[0],
+                id: 'l-2',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const first = (DOC.template.blocks as { id: string }[])[0]!.id;
+    const pb = (id: string, x: number) => ({
+      id,
+      path: '/cache/b.png',
+      x,
+      y: 10,
+      w: 40,
+      h: 20,
+      frame: { x, y: 10, w: 40, h: 20 },
+      rotation: 0,
+      layers: [],
+    });
+    const calls = record({
+      edit_document: () => two,
+      preview: () => ({
+        photo_preview: null,
+        region: null,
+        blocks: [pb(first, 10), pb('b-2', 100)],
+        issues: [],
+      }),
+      apply_edits: () => null,
+      apply_edit: () => null,
+    });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    const blocks = [...root.querySelectorAll<HTMLElement>('.canvas .block')];
+    expect(blocks).toHaveLength(2);
+    // jsdom は setPointerCapture を持たない（押しの選びは捕まえの前に決まる）
+    HTMLElement.prototype.setPointerCapture ??= () => undefined;
+    blocks[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+    blocks[1]!.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, shiftKey: true }),
+    );
+    root
+      .querySelector<HTMLElement>('.canvas')!
+      .dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    flushSync();
+    root
+      .querySelector<HTMLElement>('.canvas')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await tick();
+    const batch = argsOf(calls, 'apply_edits');
+    expect(batch).toHaveLength(1);
+    expect((batch[0]!.ops as { kind: string; block: string }[]).map((o) => [o.kind, o.block])).toEqual([
+      ['set_block_position', first],
+      ['set_block_position', 'b-2'],
+    ]);
+    expect(argsOf(calls, 'apply_edit')).toEqual([]);
+  });
+});
+
+describe('g25_export', () => {
+  it('持ち込んだフォントのあるテンプレートの書き出しは入れるかを確かめる（決め40）', async () => {
+    const withFont = { ...(DOC.template as object), assets: [{ sha256: 'f'.repeat(64), kind: 'font' }] };
+    const calls = record({
+      templates_list: () => [withFont],
+      edit_document: () => ({ ...DOC, template: withFont }),
+      pick_folder: () => '/out',
+      templates_export: () => '/out/a.nrsdtpl',
+    });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    button(root, '.nrsdtpl で取り出す').click();
+    await tick();
+    flushSync();
+    expect(document.body.textContent).toContain('ライセンスが再配布を許す');
+    byTestId<HTMLButtonElement>(document, 'dialog-with_fonts').click();
+    await tick();
+    expect(argsOf(calls, 'templates_export')).toEqual([{ id, outDir: '/out', includeFonts: true }]);
+  });
+});
+
+describe('g08_single', () => {
+  it('1枚の書き出しは写真を選ばせず、行の撮影日で承認書を引き、configure_session で G-11 へ（項14・25）', async () => {
+    const calls = record({
+      session_grid: () => ({
+        schema: 'nrsd.session_snapshot/1',
+        photos: [
+          { index: 0, name: 'one.jpg', status: 'auto', exported: [], taken_at: '2026-05-01T10:00:00' },
+        ],
+      }),
+      open_session: () => ({ ...SESSION, photo_count: 1, dest: '/rec' }),
+      identity_status: () => ({ ...(fixtureOf('identity_status') as object), role: 'cosplayer' }),
+      usable_grants: () => [],
+      configure_session: () => ({ ...SESSION, photo_count: 1, stage: 'apply' }),
+    });
+    const { target, router } = mountScreen('G08', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'g08-single').textContent).toContain('one.jpg');
+    expect(target.querySelector('[data-testid="g08-choose-folder"]')).toBeNull();
+    expect(argsOf(calls, 'usable_grants')).toContainEqual({ shoot: null, takenAt: ['2026-05-01T10:00:00'] });
+    byTestId<HTMLButtonElement>(target, 'g08-next').click();
+    await tick();
+    const c = argsOf(calls, 'configure_session')[0] as { id: string; input: Record<string, unknown> };
+    expect(c.id).toBe(SESSION.id);
+    expect(c.input).toMatchObject({
+      photos: [],
+      editing: false,
+      template_id: SESSION.template_id,
+      dest: '/rec',
+    });
+    expect(argsOf(calls, 'create_session')).toEqual([]);
+    expect(router.current).toBe('G11');
+    expect(router.params).toMatchObject({ session: SESSION.id, dest: '/rec', single: true });
+  });
+});
+
+describe('g08_preset', () => {
+  it('既定のテンプレートは中心に聞き、自分で決める型は名・長辺・形式で足して選ぶ（決め64）', async () => {
+    const tpl = (id: string, name: string) => ({ ...(DOC.template as object), id, name });
+    const calls = record({
+      templates_list: () => [tpl('t-1', 'A'), tpl('t-9', 'B')],
+      default_template_id: () => 't-9',
+      list_presets: () => [{ id: 'x' }, { id: 'delivery' }],
+      save_custom_preset: () => [{ id: 'x' }, { id: { custom: 'マイ型' } }, { id: 'delivery' }],
+    });
+    const { target } = mountScreen('G08');
+    await tick();
+    flushSync();
+    expect(byTestId<HTMLSelectElement>(target, 'g08-template').value).toBe('t-9');
+    byTestId<HTMLButtonElement>(target, 'g08-custom-open').click();
+    flushSync();
+    setValue(target.querySelector<HTMLInputElement>('#custom-name')!, 'マイ型');
+    target.querySelector<HTMLInputElement>('input[name="custom-size"][value="edge"]')!.click();
+    flushSync();
+    setValue(target.querySelector<HTMLInputElement>('#custom-edge')!, '1600');
+    target.querySelector<HTMLInputElement>('input[name="custom-format"][value="png"]')!.click();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g08-custom-save').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'save_custom_preset')).toEqual([
+      { preset: { id: { custom: 'マイ型' }, long_edge: 1600, format: 'png' } },
+    ]);
+    expect(target.querySelector<HTMLInputElement>('input[name="presets"][value="マイ型"]')!.checked).toBe(
+      true,
+    );
+  });
+});
+
+describe('g20_defaults', () => {
+  it('既定の型は線上の綴りで、既定のテンプレートは名の選び（空は最後に使った物）で書く（決め63）', async () => {
+    const tpl = (id: string, name: string) => ({ ...(DOC.template as object), id, name });
+    const calls = record({
+      get_settings: () => [
+        { key: 'export.default_preset', value: 'x', is_default: true, device_scoped: false },
+      ],
+      list_presets: () => [
+        { id: 'x' },
+        { id: 'instagram' },
+        { id: 'delivery' },
+        { id: { custom: 'マイ型' } },
+      ],
+      templates_list: () => [tpl('t-1', 'A'), tpl('t-2', 'B')],
+      set_setting: () => null,
+    });
+    const { target } = mountScreen('G20');
+    await tick();
+    flushSync();
+    const preset = byTestId<HTMLSelectElement>(target, 'g20-default-preset');
+    expect([...preset.options].map((o) => o.value)).toEqual(['x', 'instagram', 'custom:マイ型']);
+    setValue(preset, 'custom:マイ型', 'change');
+    await tick();
+    setValue(byTestId<HTMLSelectElement>(target, 'g20-default-preset'), 'instagram', 'change');
+    await tick();
+    setValue(byTestId<HTMLSelectElement>(target, 'g20-default-template'), 't-2', 'change');
+    await tick();
+    setValue(byTestId<HTMLSelectElement>(target, 'g20-default-template'), '', 'change');
+    await tick();
+    expect(argsOf(calls, 'set_setting')).toEqual([
+      { key: 'export.default_preset', value: { custom: 'マイ型' } },
+      { key: 'export.default_preset', value: 'instagram' },
+      { key: 'export.default_template', value: 't-2' },
+      { key: 'export.default_template', value: null },
+    ]);
+  });
+});
+
+const VEX_ROW = {
+  id: 'CVE-2026-1',
+  title: '部品の穴',
+  status: 'not_affected',
+  reason: 'code_not_present',
+  fixed_in: null,
+};
+
+describe('notices_content', () => {
+  it('参照情報の知らせは画面の言語の題で、押すと本文を文字として開く。VEX は行を開く（決め59）', async () => {
+    const rows = [
+      {
+        id: 'ref:n1',
+        kind: 'info',
+        key: 'notice.reference',
+        date: '2026-01-01T00:00:00Z',
+        number: null,
+        detail: {
+          title: { ja: '題名', en: 'Title', zh: '标题' },
+          body: { ja: '一行目\n<b>太字</b>', en: 'b', zh: 'b' },
+        },
+        read: false,
+      },
+      {
+        id: 'vex:1',
+        kind: 'vex',
+        key: 'notice.vex',
+        date: null,
+        number: null,
+        detail: { rows: [VEX_ROW] },
+        read: false,
+      },
+      {
+        id: 'terms:2',
+        kind: 'terms',
+        key: 'notice.terms_changed',
+        date: '2026-02-01',
+        number: null,
+        detail: { consented: '1', current: '2' },
+        read: false,
+      },
+    ];
+    record({
+      notices: () => rows,
+      mark_read: () => null,
+      get_terms: () => ({
+        version: '2',
+        effective_date: '2026-02-01',
+        text: 't',
+        summary: '第3条を直しました。',
+      }),
+    });
+    const { target } = mountScreen('G21');
+    await tick();
+    flushSync();
+    button(target, '題名').click();
+    await tick();
+    flushSync();
+    const body = byTestId(target, 'g21-body');
+    expect(body.textContent).toBe('一行目\n<b>太字</b>');
+    expect(body.querySelector('b')).toBeNull();
+    button(target, '部品の脆弱性の勧告').click();
+    await tick();
+    flushSync();
+    const vex = byTestId(target, 'g21-vex');
+    expect(vex.textContent).toContain('CVE-2026-1');
+    expect(vex.textContent).toContain('影響なし');
+    expect(byTestId(target, 'g21-terms-summary').textContent).toBe('第3条を直しました。');
+  });
+
+  it('G-23 は VEX の行を並べ、G-02 は規約が変わった時だけ変更点を示す', async () => {
+    record({
+      vex_report: () => [VEX_ROW],
+      get_terms: () => ({
+        version: '2',
+        effective_date: '2026-02-01',
+        text: 't',
+        summary: '第3条を直しました。',
+      }),
+    });
+    let { target } = mountScreen('G23');
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'g23-vex').textContent).toContain('部品の穴');
+    store.startup = { ...store.startup!, terms_changed: true };
+    ({ target } = mountScreen('G02'));
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'g02-changes').textContent).toContain('第3条を直しました。');
+  });
+});
+
+describe('g13_revoked', () => {
+  it('取り消した自分の承認書の出力は注意の文に替える（決め65）', async () => {
+    const base = fixtureOf('inspect_image') as Record<string, unknown>;
+    let revoked = true;
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({ ...base, own_grant: 'g1', own_grant_revoked: revoked }),
+      match_image: () => null,
+    });
+    let { target } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await tick();
+    flushSync();
+    byTestId(target, 'g13-own-grant-revoked');
+    expect(target.querySelector('[data-testid="g13-own-grant"]')).toBeNull();
+    revoked = false;
+    document.body.innerHTML = '';
+    ({ target } = mountScreen('G13'));
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await tick();
+    flushSync();
+    byTestId(target, 'g13-own-grant');
+  });
+});
+
+describe('g12_open_session', () => {
+  it('作業を開くは押した時に引き、1枚なら G-25、そうでなければ G-09、無ければ理由を示す（決め68）', async () => {
+    const detail = fixtureOf('work_detail') as { data: { id: { display: string } } };
+    const work = detail.data.id.display;
+    let found: string | null = 'sid';
+    let count = 1;
+    const calls = record({
+      work_detail: () => detail,
+      session_of_work: () => found,
+      open_session: () => ({ ...SESSION, id: 'sid', photo_count: count }),
+    });
+    let { target, router } = mountScreen('G12', { work });
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'session_of_work')).toEqual([]);
+    byTestId<HTMLButtonElement>(target, 'g12-open-session').click();
+    await tick();
+    expect(argsOf(calls, 'session_of_work')).toEqual([{ workId: work }]);
+    expect(router.current).toBe('G25');
+    expect(router.params).toMatchObject({ target: { kind: 'session', id: 'sid', photo: 0 } });
+    count = 3;
+    document.body.innerHTML = '';
+    ({ target, router } = mountScreen('G12', { work }));
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g12-open-session').click();
+    await tick();
+    expect(router.current).toBe('G09');
+    expect(router.params).toMatchObject({ session: 'sid' });
+    found = null;
+    document.body.innerHTML = '';
+    ({ target } = mountScreen('G12', { work }));
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g12-open-session').click();
+    await tick();
+    flushSync();
+    expect(target.textContent).toContain('書き出した作業は消されています');
+    expect(byTestId<HTMLButtonElement>(target, 'g12-open-session').disabled).toBe(true);
+  });
+});
+
+describe('qr_image', () => {
+  it('G-18 の相手の追加と G-20 の端末をつなぐは QR の画像を読んで欄に入れる（決め67）', async () => {
+    const calls = record({
+      list_grants: () => [],
+      peers: () => [],
+      renewals_due: () => [],
+      pick_files: () => ['/qr.png'],
+      decode_qr_image: () => 'https://c2pa4cosplayer.nrsd.jp/c#abc',
+    });
+    let { target } = mountScreen('G18');
+    await tick();
+    flushSync();
+    target.querySelector<HTMLInputElement>('input[name="tab"][value="peers"]')!.click();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g18-read-qr').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'pick_files')).toContainEqual({ filter: ['png', 'jpg', 'jpeg'] });
+    expect(argsOf(calls, 'decode_qr_image')).toEqual([{ image: '/qr.png' }]);
+    expect(target.querySelector<HTMLInputElement>('#src')!.value).toBe(
+      'https://c2pa4cosplayer.nrsd.jp/c#abc',
+    );
+    document.body.innerHTML = '';
+    ({ target } = mountScreen('G20'));
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g20-read-qr').click();
+    await tick();
+    flushSync();
+    expect(target.querySelector<HTMLInputElement>('#linksrc')!.value).toBe(
+      'https://c2pa4cosplayer.nrsd.jp/c#abc',
+    );
+  });
+});
+
+describe('app_resume', () => {
+  it('続きからは段で画面を決める：写真の選択は1枚なら G-25、2枚以上は G-09（決め71・項24）', async () => {
+    const s = (id: string, stage: string, photos: number) => ({
+      id,
+      name: id,
+      stage,
+      updated_at: '2026-01-01T00:00:00Z',
+      photos,
+      exported: 0,
+      thumb: null,
+    });
+    record({
+      home_summary: () => ({
+        ...(fixtureOf('home_summary') as object),
+        sessions_in_progress: [
+          s('s-apply', 'apply', 3),
+          s('s-one', 'photos', 1),
+          s('s-old', 'photos', 4),
+          s('s-rights', 'rights', 2),
+          s('s-export', 'export', 2),
+        ],
+      }),
+      notices: () => [],
+    });
+    const { target, router } = mountScreen('G07');
+    await tick();
+    flushSync();
+    const resumes = [...target.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      b.textContent?.includes('続きから'),
+    );
+    const seen: [string, unknown][] = [];
+    for (const b of resumes) {
+      b.click();
+      seen.push([router.current, router.params]);
+    }
+    expect(seen).toEqual([
+      ['G09', { session: 's-apply' }],
+      ['G25', { target: { kind: 'session', id: 's-one', photo: 0 }, from: 'G07' }],
+      ['G09', { session: 's-old' }],
+      ['G10', { session: 's-rights' }],
+      ['G11', { session: 's-export' }],
+    ]);
+  });
+});
+
+describe('g11_dest', () => {
+  it('書き出し先は画面の引数、無ければ作業の記録、どちらも無ければ選ばせる（決め71・UG9・UG10）', async () => {
+    let dest: string | null = '/rec';
+    const calls = record({
+      open_session: () => ({ ...SESSION, dest }),
+      platform_residual: () => null,
+      pick_folder: () => '/picked',
+      start_export: () => null,
+      export_result: () => ({ ...(fixtureOf('export_result') as object), running: false }),
+    });
+    mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'precheck')).toEqual([{ id: SESSION.id, outDir: '/rec' }]);
+    document.body.innerHTML = '';
+    mountScreen('G11', { session: SESSION.id, dest: '/arg' });
+    await tick();
+    expect(argsOf(calls, 'precheck').at(-1)).toEqual({ id: SESSION.id, outDir: '/arg' });
+    dest = null;
+    document.body.innerHTML = '';
+    const before = argsOf(calls, 'precheck').length;
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    byTestId(target, 'g11-no-dest');
+    expect(argsOf(calls, 'precheck').length).toBe(before);
+    expect(target.querySelector('[data-testid="g11-start"]')).toBeNull();
+    byTestId<HTMLButtonElement>(target, 'g11-choose-dest').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'precheck').at(-1)).toEqual({ id: SESSION.id, outDir: '/picked' });
+    byTestId<HTMLButtonElement>(target, 'g11-start').click();
+    await tick();
+    expect(argsOf(calls, 'start_export')).toEqual([{ id: SESSION.id, outDir: '/picked' }]);
+  });
+});
+
+describe('app_startup', () => {
+  it('20年を過ぎた起動は作り直すかを確かめ、作り直すで G-19 へ。帯は登録を取り消せる（決め69・項7）', async () => {
+    const calls = record({
+      get_startup_state: () => ({
+        ...STARTUP,
+        state: 'over20_years',
+        has_identity: true,
+        consented_version: '1',
+      }),
+      crash_reports: () => [],
+      cancel_register: () => null,
+      notices: () => [],
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(App, { target: root }) as Record<string, unknown>);
+    await tick();
+    await tick();
+    flushSync();
+    expect(document.body.textContent).toContain('個人のルートの作り直し');
+    byTestId<HTMLButtonElement>(document, 'dialog-recreate').click();
+    await tick();
+    flushSync();
+    expect(document.querySelector('#g19-title')).not.toBeNull();
+    store.busy = 'register';
+    store.receive({ kind: 'progress', op: 'register', done: 1, total: 5, eta_secs: null } as never);
+    flushSync();
+    button(document.querySelector('.progress')!, '取り消す').click();
+    await tick();
+    expect(calls.some((c) => c.cmd === 'cancel_register')).toBe(true);
+  });
+});
+
+describe('privacy', () => {
+  it('表示の配慮は URL をホストまでにし、元の値は変えない（決め47）', async () => {
+    expect(maskUrl('https://x.com/aya/status/1', true)).toBe('x.com/…');
+    expect(maskUrl('https://x.com/aya', false)).toBe('https://x.com/aya');
+    expect(maskUrl('not a url', true)).toBe('…');
+    expect(maskIn('本文 https://x.com/aya/status/1 です', ['https://x.com/aya/status/1'], true)).toBe(
+      '本文 x.com/… です',
+    );
+    const detail = fixtureOf('case_detail') as { view: { case: { url: string; case_id: string } } };
+    const url = detail.view.case.url;
+    store.settings = [
+      { key: 'device.display.privacy_mask', value: true, is_default: false, device_scoped: true },
+    ] as never;
+    record({});
+    const { target } = mountScreen('G16', { case: detail.view.case.case_id });
+    await tick();
+    flushSync();
+    expect(target.textContent).not.toContain(url);
+    expect(target.textContent).toContain(`${new URL(url).host}/…`);
+  });
+});

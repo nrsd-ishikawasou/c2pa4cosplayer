@@ -29,6 +29,8 @@ SPDX-License-Identifier: Apache-2.0
   let from = $state('');
   let to = $state('');
   let detail = $state<WorkDetail | null>(null);
+  /** 書き出した作業が消されていた作品（識別番号）。 */
+  let noSession = $state<string | null>(null);
   let pending = $state<PendingCorrection[]>([]);
   let pubUrl = $state('');
   let newShoot = $state('');
@@ -63,6 +65,19 @@ SPDX-License-Identifier: Apache-2.0
     detail = (await commands.work_detail(id)) as unknown as WorkDetail | null;
     newShoot = detail?.data.shoot ?? '';
     untraceable = false;
+  }
+  /** 作品から作業へ（決め68）：見つかれば写真1枚なら G-25、そうでなければ G-09。 */
+  async function openSession() {
+    if (!detail) return;
+    const id = detail.data.id.display;
+    const s = await commands.session_of_work(id);
+    if (!s) {
+      noSession = id;
+      return;
+    }
+    const v = await commands.open_session(s);
+    if (v.photo_count === 1) router.go('G25', { target: { kind: 'session', id: s, photo: 0 }, from: 'G12' });
+    else router.go('G09', { session: s });
   }
   async function regenerate() {
     if (!detail) return;
@@ -143,7 +158,12 @@ SPDX-License-Identifier: Apache-2.0
             class:active={detail?.data.id.display === w.id.display}
             onclick={() => open(w.id.display)}
           >
-            <Thumb path={w.original.path || null} alt={w.id.display} size={56} />
+            <Thumb
+              key={`work:${w.id.display}`}
+              load={() => commands.work_thumbnail(w.id.display)}
+              alt=""
+              size={56}
+            />
             <span class="col">
               <span lang="en">{w.id.display}</span>
               <span class="note"
@@ -183,6 +203,13 @@ SPDX-License-Identifier: Apache-2.0
         <dd lang="en">{d.original.sha256}</dd>
       </dl>
       <div class="row">
+        <!-- 書き出した作業を開く（第4章 11.9。押した時だけ引く。決め68） -->
+        <Button
+          testid="g12-open-session"
+          disabled={readOnly || noSession === d.id.display}
+          onclick={openSession}>{t('g12.open_session')}</Button
+        >
+        {#if noSession === d.id.display}<span class="note" role="status">{t('g12.session_gone')}</span>{/if}
         <Button disabled={readOnly} onclick={regenerate}>{t('g12.regenerate')}</Button>
         {#if pendingForDetail.length}<Button variant="primary" disabled={readOnly} onclick={errata}
             >{t('g12.errata')}</Button

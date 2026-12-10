@@ -90,9 +90,14 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "cancel_export"
         | "export_result"
         | "platform_residual"
-        | "open_output_folder" => B284Export,
+        | "open_output_folder"
+        | "configure_session"
+        | "default_template_id"
+        | "save_custom_preset" => B284Export,
         "list_works"
         | "work_detail"
+        | "work_thumbnail"
+        | "session_of_work"
         | "regenerate_enclosure"
         | "corrections_pending"
         | "errata"
@@ -149,7 +154,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "consent"
         | "retention_notice" => B290Settings,
         "notices" | "mark_read" | "help" | "compose_feedback" | "open_mailto" | "crash_reports"
-        | "send_crash_report" | "about" | "licenses" | "terms_full" => B291Notices,
+        | "send_crash_report" | "about" | "licenses" | "terms_full" | "vex_report" => B291Notices,
         "templates_list"
         | "templates_create"
         | "templates_duplicate"
@@ -172,11 +177,15 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "import_font"
         | "missing_glyphs"
         | "set_sample_photo"
-        | "save_template" => B292Editor,
+        | "save_template"
+        | "save_template_as"
+        | "edit_document"
+        | "fonts_list"
+        | "pick_color" => B292Editor,
         // OS の利用者のパスワードでの本人の確かめ（polkit の無い時。第2章 7.4。段1設計 決め35）は、確かめを求める
         // どの画面からも呼ぶ
         "open_url" | "pick_files" | "pick_folder" | "pick_folder_from" | "dropped"
-        | "verify_os_password" => B293Os,
+        | "verify_os_password" | "decode_qr_image" => B293Os,
         _ => return None,
     };
     Some(g)

@@ -6,6 +6,7 @@
 # 1行1つ。本物に置き換えたら行を消す。空になるまで repo-check の bundled_art_is_real が赤（tools/known_red.txt）。
 ui/src/components/Mascot.svelte  # 案内役の絵（6表情）。仮の形の SVG
 ui/src/screens/G04.svelte  # 投稿先ごとの掲げ方の手順の画像（howto-image の figure は空）
+ui/src/screens/G10.svelte  # 基本の範囲の絵（P1・P2。scope-art の figure は空。第10章 3.3 の G-10 の上）
 dev/src/app-tauri/icons/32x32.png  # アプリのアイコン（Windows・Linux。仮の図形）
 dev/src/app-tauri/icons/128x128.png
 dev/src/app-tauri/icons/128x128@2x.png

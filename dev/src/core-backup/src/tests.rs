@@ -1031,6 +1031,46 @@ fn reader_restores_fresh_merges_same_root_and_refuses_other_root() {
     assert_eq!(env3.identity.current().unwrap().notice_code.display(), code);
 }
 
+/// 決め46（ui の通しの実装の敵対的監査で露見。2026-12-11）：同じルートの取り込みで作業を合わせる時は写真の記録まで
+/// 読む（`recover()` は見出しだけで、core-work の `put_raw` は写真の無い作業として書き直し、写真の記録を消す）。
+#[test]
+fn restore_same_root_keeps_session_photos() {
+    let root = tempdir();
+    let env = env_in(&root.join("a"), true);
+    let dest = ready_dest(&env, &root, "usb");
+    let data = env.paths.data_dir().to_path_buf();
+    let t = core_work::templates::Templates::new(&data, env.schema.clone())
+        .create(Lang::Ja)
+        .unwrap();
+    let sessions = core_work::sessions::Sessions::new(&data, env.schema.clone());
+    let ctx = core_work::model::InsertContext {
+        handle: "あや".into(),
+        role: core_work::model::Role::Cosplayer,
+        accounts: vec![],
+        grantor: None,
+        grant_id: None,
+        coholder: None,
+        coholder_role: None,
+        shoot: None,
+        export_date: "2026-12-11".into(),
+        license_short: None,
+        work_id: "00000-00000-000".into(),
+    };
+    let photos = [root.join("p/a.jpg"), root.join("p/b.jpg")];
+    let s = sessions
+        .create("撮影", &photos, &t, vec![], false, ctx)
+        .unwrap();
+    assert_eq!(sessions.load(&s.id).unwrap().photos.len(), 2);
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Full));
+    std::fs::remove_dir_all(sessions.dir_of(&s.id)).unwrap();
+    let r = Reader::new(&env)
+        .restore(&f1.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    assert_eq!(r.policy, Some(MergePolicy::SameRoot));
+    let back = sessions.load(&s.id).unwrap();
+    assert_eq!((back.photo_count, back.photos.len()), (2, 2));
+}
+
 /// 決め23：差分のファイルを選んでも、同じ連なりの全体と前の差分を順に当てる（鍵と身元も戻る）。
 #[test]
 fn restore_from_a_picked_diff_applies_the_whole_chain() {

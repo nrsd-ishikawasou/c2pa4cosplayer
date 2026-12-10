@@ -118,6 +118,7 @@
 |Session (core-work)|`template` (copy), `template_id`, `template_version`|Template|Works from the copy. If the original is newer, "a newer version exists"|core-work `Sessions::open`|
 |Session|`grant`|Grant document (core-identity)|Export does not start if revoked or if all photos are outside the term or scope (only the photos that do not match are left out)|app-client `precheck` (`Grants::is_revoked`, `fits` per photo)|
 |Session|`coholder`|Counterparty of the co-rights document (core-identity)|No co-rights holder if missing|app-client `create_session`|
+|Session|`dest`|Destination (a place on the device)|Chosen in G-11 if missing. A session received by sync or by importing a backup keeps this device's value|app-client `open_session` (adds it to the scope), core-work `merge_remote`|
 |Session|`reference` (`RefPin`: version and SHA-256 of text files)|`reference/<version>/texts/` and the copy inside the session|Use the copy (pinned)|core-work `pin_reference`, core-rights `EnclosureBuilder`|
 |Session photo|`exports[].work_id`|Work data (core-sign)|An identification number not in the chain cannot be looked up in the index → re-export|core-sign `mark_exported` is called only after `Chain::append` (guaranteed by order; S-03d)|
 |Work data (core-sign)|`original.path`, `sha256`|The user's photo file|Missing or different → relink on G-12|core-sign `Works::verify_originals` (S-07d)|

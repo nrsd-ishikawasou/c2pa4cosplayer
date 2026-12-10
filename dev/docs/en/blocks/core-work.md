@@ -90,6 +90,9 @@ classDiagram
     +add_asset(path) Hash  %% copies an image-layer asset into assets/ (Chapter 4, 5)
     +set_sample_photo(id, kind, path)
     +save_from_session(session) Template
+    +save_as(template, name) Template  %% save under a new name; the draft and history move to the new one
+    +add_font(path) FontAsset  %% an imported font into assets
+    +font_assets() [Path]
     +assets_gc_candidates(session_refs: [Hash]) [Hash]  %% assets referenced by no template or work session (Chapter 1, 8.4); the sessions' references come from Sessions::referenced_assets
   }
   class Session {
@@ -103,6 +106,7 @@ classDiagram
     +Option~PermittedScope~ rights
     +Option~WorkParty~ coholder
     +Option~Uuid~ grant
+    +Option~Path~ dest  %% destination (a place on the device. Chapter 4, 11.2 and 15.2)
     +RefPin reference  %% the version and the text files' (path, SHA-256)
     +InsertContext inserts
     +u32 save_seq  %% save sequence (the name of the kept version)
@@ -145,6 +149,8 @@ classDiagram
     +probe_photo(index, path) Photo
     +open(id) Opened  %% the session and the photo checks (missing, changed, unreadable, readable again; Chapter 4, 11.4, 11.6, and 12.2); a broken record is restored from a backup version (STO-014)
     +load(id) Session  %% read without checks (a session received by sync)
+    +photos_of(id) [Photo]  %% the photo records (recover reads the headers only)
+    +photo_record(id, index) Option~Photo~
     +snapshot(id) SessionSnapshot  %% the index for the list; regenerated if absent
     +save(session)  %% keeps the previous version in versions/ and deletes old ones beyond five (Chapter 4, 11.4)
     +autosave(session, changed_photos: [u32])  %% 2 seconds after operations stop, when leaving the screen, when closing; the header and the changed photos only
@@ -167,6 +173,7 @@ classDiagram
   }
   class History {
     +new(limit) History  %% setting edit.undo_steps (50 to 1,000)
+    +forget(target)  %% drop the original target after save-as
     +open(target: HistoryTarget, log: Path)  %% reads history.log; rewritten when over twice the limit
     +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% the diff becomes one step; steps after an undo are discarded; the session document includes the photo records (Chapter 4, 10.1)
     +undo(target, doc: Json) Option~HistoryStep~  %% values changed or removed outside the history keep their current value
@@ -237,13 +244,14 @@ classDiagram
     +String out_stem  %% for SNS, <original name>_<13 characters>
   }
   class Merge {
-    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted, kept, both
+    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted, kept, both. The session dest keeps this device's value and is not compared
   }
   class PreviewFrame {
     +Option~Path~ photo_preview  %% the reduced preview (first time only)
     +Option~RgbaImage~ region  %% beyond the magnification, a full-size crop of the visible area
     +[(BlockId, RgbaImage, Rect)] blocks  %% a transparent image and frame per block (binary as is via tauri::ipc::Response)
     +[Issue] issues
+    +[BlockFrame] frames  %% each group's frame, angle and layer rectangles (snapping and hits on screen)
   }
   class ImportTplResult {
     <<enumeration>>
@@ -281,7 +289,7 @@ classDiagram
 |B-142|`History` (the file name `history::LOG_FILE` is also used by core-backup to copy it as an append-only log)|app-client, backup|Chapter 4, 10|
 |B-143|`Editor::auto_place`, `auto_place_recorded`|app-client|Chapter 4, 7.2 and 12.3|
 |B-144|`Editor::preview` (also returns the frames of the other blocks; ui computes the snap guides), `grid_thumbnail`|app-client|Chapter 4, 9.4 and 12.1|
-|B-145|`Editor::apply_edit`, `apply_edits`, `apply_bulk`, `adopt_template_version`, `recheck`, and for the template-editing state `apply_to_template_kept` and `step_label`|app-client|Chapter 4, 4.2, 4.3, 3.2, 9.1, 10.2, and 10.3|
+|B-145|`Editor::apply_edit`, `apply_edits`, `apply_bulk`, `adopt_template_version`, `recheck`, and for the template-editing state `apply_to_template_kept` and `step_label`, `document` and `insert_values` (the open document and the placeholder values), `batch_coalesce_key`|app-client|Chapter 4, 4.2, 4.3, 3.2, 9.1, 10.2, and 10.3|
 |B-146|`Exporting::export_plan` (assigns and holds an identification number per `ExportItem`; Chapter 3, 9), `presets`|sign, app-client|Chapter 4, 14.1 and 14.6; Chapter 3, 9|
 |B-147|`Exporting::mark_exported`, `exported`|sign|Chapter 3, 9; Chapter 4, 14.6|
 |B-148|`Sessions::precheck`|app-client|Chapter 4, 12.2, 14.5, and 16|

@@ -487,6 +487,45 @@ fn session_create_save_versions_and_open() {
 }
 
 #[test]
+fn session_dest_is_optional_and_round_trips() {
+    // 作業の書き出し先（第4章 11.2・15.2。段1設計 決め46、段2設計 項25・WA11）
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    assert_eq!(s.dest, None);
+    let raw = std::fs::read_to_string(fx.sessions.dir_of(&s.id).join("work.json")).unwrap();
+    assert!(
+        !raw.contains("\"dest\""),
+        "無い時は欄を書かない（形の型は文字列）"
+    );
+    let d = fx.dir.join("out");
+    s.dest = Some(d.clone());
+    fx.sessions.save(&mut s).unwrap();
+    assert_eq!(fx.sessions.open(&s.id).unwrap().session.dest, Some(d));
+    // 欄の無い work.json（2026-12-11 より前に作った作業）も開ける
+    let s2 = fx.session(1);
+    assert_eq!(fx.sessions.open(&s2.id).unwrap().session.dest, None);
+}
+
+#[test]
+fn snapshot_rows_carry_taken_at() {
+    // 格子の行の撮影日（段1設計 決め47、段2設計 項26。ui の決め72 の1枚の書き出しの承認書の候補）
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    s.photos[0].taken_at = Some("2026-05-01T10:00:00".into());
+    fx.sessions.save(&mut s).unwrap();
+    let rows = fx.sessions.snapshot(&s.id).photos;
+    assert_eq!(rows[0].taken_at.as_deref(), Some("2026-05-01T10:00:00"));
+    // 欄の無い前の索引もそのまま読める（作り直せば撮影日が入るので、無いのは読めた印）
+    let snap = fx.sessions.dir_of(&s.id).join("snapshot.json");
+    std::fs::write(
+        &snap,
+        br#"{"schema":"nrsd.session_snapshot/1","photos":[{"index":0,"name":"IMG_0000.jpg","status":"auto","exported":[]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(fx.sessions.snapshot(&s.id).photos[0].taken_at, None);
+}
+
+#[test]
 fn session_opens_kept_version_when_broken() {
     let fx = Fx::new();
     let mut s = fx.session(1);
@@ -1321,6 +1360,41 @@ fn merge_remote_templates_and_sessions() {
 }
 
 #[test]
+fn merge_keeps_the_local_dest_and_ignores_it() {
+    // 書き出し先は端末の場所（第4章 15.2、第8章 5.4。段1設計 決め48、段2設計 項27・WA14）
+    let fx = Fx::new();
+    let mut local = fx.session(1);
+    local.dest = Some(PathBuf::from("/local/out"));
+    fx.sessions.save(&mut local).unwrap();
+    let local = fx.sessions.load(&local.id).unwrap();
+    let mut remote = local.clone();
+    remote.dest = Some(PathBuf::from("/remote/out"));
+    let r = Merge::merge_remote(&fx.templates, &fx.sessions, vec![], vec![remote.clone()]).unwrap();
+    assert_eq!(
+        (r.kept.clone(), r.both.clone()),
+        (vec![local.id], vec![]),
+        "書き出し先だけの違いは揃え済み"
+    );
+    let mut newer = remote.clone();
+    newer.save_seq += 1;
+    newer.name = "相手で直した".into();
+    let r = Merge::merge_remote(&fx.templates, &fx.sessions, vec![], vec![newer]).unwrap();
+    assert_eq!(r.adopted, vec![local.id]);
+    let got = fx.sessions.load(&local.id).unwrap();
+    assert_eq!(
+        (got.name.as_str(), got.dest),
+        ("相手で直した", Some(PathBuf::from("/local/out")))
+    );
+    // この端末に無い作業は書き出し先なし
+    let other = fx.session(1);
+    let mut far = fx.sessions.load(&other.id).unwrap();
+    far.dest = Some(PathBuf::from("/remote/out"));
+    std::fs::remove_dir_all(fx.sessions.dir_of(&other.id)).unwrap();
+    Merge::merge_remote(&fx.templates, &fx.sessions, vec![], vec![far]).unwrap();
+    assert_eq!(fx.sessions.load(&other.id).unwrap().dest, None);
+}
+
+#[test]
 fn session_json_matches_schema_and_roundtrips() {
     let fx = Fx::new();
     let s = fx.session(1);
@@ -2067,4 +2141,387 @@ fn y13_adopting_a_template_version_is_one_step() {
     s.read_only = true;
     let e = Editor::adopt_template_version(&mut s, &t, &h, &ht).expect_err("読むだけ");
     assert_eq!((e.category, e.number), (Category::STO, 16));
+}
+
+/// WA2・WA8：既定の3つは「名前だけ」だけが最後に使った日時を持ち（第10章 10 の初回）、新しいテンプレートは
+/// 並びの順の最後に付く（作るだけで並びが最後に使った順に変わらない。第4章 8.1）。
+#[test]
+fn wa2_wa8_new_templates_keep_the_order_and_name_only_is_last_used() {
+    let fx = Fx::new();
+    assert_eq!(fx.templates.ensure_defaults(Lang::Ja).unwrap(), 3);
+    let first: Vec<Uuid> = fx.templates.list().iter().map(|t| t.id).collect();
+    assert_eq!(fx.templates.list()[0].name, "名前だけ");
+    let used: Vec<bool> = first
+        .iter()
+        .map(|id| fx.templates.local(id).last_used_at.is_some())
+        .collect();
+    assert_eq!(used, vec![true, false, false]);
+    let n = fx.templates.create(Lang::Ja).unwrap();
+    let after: Vec<Uuid> = fx.templates.list().iter().map(|t| t.id).collect();
+    assert_eq!(&after[..3], &first[..], "既定の3つの並びは変わらない");
+    assert_eq!(after[3], n.id);
+    assert_eq!(fx.templates.local(&n.id).order, Some(3));
+}
+
+/// 決め40：別名で保存は開いている下書きを新しいテンプレートにし、元は確定した版のまま（下書きを捨てる）。
+/// 履歴は新しい方へ移し、見本の写真の設定も写す（WA1）。
+#[test]
+fn templates_save_as_makes_a_new_template_and_drops_the_draft() {
+    let fx = Fx::new();
+    let a = fx.templates.create(Lang::Ja).unwrap();
+    fx.templates
+        .set_sample_photo(&a.id, "bright", Path::new("/tmp/x.jpg"))
+        .unwrap();
+    let mut d = fx.templates.load(&a.id).unwrap();
+    d.blocks[0].anchor = Anchor::TopLeft;
+    fx.templates.draft_autosave(&d).unwrap();
+    let log = crate::history::LOG_FILE;
+    std::fs::write(fx.templates.dir_of(&a.id).join(log), b"line\n").unwrap();
+    let n = fx.templates.save_as(&d, "別の名前").unwrap();
+    assert_ne!(n.id, a.id);
+    assert_eq!((n.version, n.name.as_str()), (1, "別の名前"));
+    assert_eq!(n.blocks[0].anchor, Anchor::TopLeft);
+    assert!(fx.templates.draft(&a.id).is_none(), "元の下書きは捨てる");
+    assert_eq!(
+        fx.templates.load(&a.id).unwrap().blocks[0].anchor,
+        Anchor::BottomRight,
+        "元は確定した版のまま"
+    );
+    assert_eq!(
+        std::fs::read(fx.templates.dir_of(&n.id).join(log)).unwrap(),
+        b"line\n"
+    );
+    assert!(!fx.templates.dir_of(&a.id).join(log).exists());
+    assert_eq!(
+        fx.templates.local(&n.id).sample_photos["bright"],
+        "/tmp/x.jpg"
+    );
+    let h = History::new(200);
+    let ht = HistoryTarget::Template(a.id);
+    h.open(ht.clone(), &fx.templates.dir_of(&a.id).join(log))
+        .unwrap();
+    h.forget(&ht);
+    assert!(h.list(&ht).is_empty());
+}
+
+/// 決め41：既にある id と重なるまとまり・層は足さない（INP-015）。受け渡しのファイルは INP-016（WA3）。
+#[test]
+fn id_collisions_are_refused() {
+    let fx = Fx::new();
+    let mut t = fx.templates.create(Lang::Ja).unwrap();
+    let b0 = t.blocks[0].clone();
+    let l0 = b0.layers[0].clone();
+    let e = apply_to_template(&mut t, &EditOp::AddBlock { block: b0.clone() })
+        .expect_err("同じまとまりの id");
+    assert_eq!((e.category, e.number), (Category::INP, 15));
+    let e = apply_to_template(
+        &mut t,
+        &EditOp::AddLayer {
+            block: b0.id.clone(),
+            layer: l0.clone(),
+        },
+    )
+    .expect_err("同じ層の id");
+    assert_eq!(e.number, 15);
+    let mut nb = b0.clone();
+    nb.id = "new-block".into();
+    nb.layers = vec![l0.clone(), l0.clone()];
+    for l in nb.layers.iter_mut() {
+        l.id = "dup".into();
+    }
+    let e = apply_to_template(&mut t, &EditOp::AddBlock { block: nb.clone() })
+        .expect_err("まとまりの中で重なる");
+    assert_eq!(e.number, 15);
+    let mut p = Sessions::probe_photo(0, &fx.photos(1)[0]);
+    let e = apply_to_photo(
+        &mut p,
+        &t,
+        &EditOp::AddLayer {
+            block: b0.id.clone(),
+            layer: l0.clone(),
+        },
+    )
+    .expect_err("テンプレートの層と重なる");
+    assert_eq!(e.number, 15);
+    let mut l1 = l0.clone();
+    l1.id = "extra-1".into();
+    let add = EditOp::AddLayer {
+        block: b0.id.clone(),
+        layer: l1,
+    };
+    apply_to_photo(&mut p, &t, &add).unwrap();
+    let e = apply_to_photo(&mut p, &t, &add).expect_err("その写真だけの層と重なる");
+    assert_eq!(e.number, 15);
+    // 受け渡しのファイルの中で重なる
+    let mut bad = t.clone();
+    bad.blocks.push(nb);
+    let out = tempdir();
+    let pkg = out.join("dup.nrsdtpl");
+    core_store::archive::zip_write(
+        &pkg,
+        &[core_store::archive::Entry {
+            path: "template.json".into(),
+            bytes: serde_json::to_vec(&bad).unwrap(),
+        }],
+        core_store::archive::ZipLimits {
+            max_entries: 50,
+            max_total_bytes: 1 << 20,
+        },
+    )
+    .unwrap();
+    match Fx::new().templates.import_tpl(&pkg) {
+        ImportTplResult::Rejected(e) => assert_eq!((e.category, e.number), (Category::INP, 16)),
+        r => panic!("{r:?}"),
+    }
+}
+
+/// 決め42（WA4）：動かすの組は続けて1段に畳み、揃え（層のずらし）の組は1回ごとに1段。
+#[test]
+fn batch_moves_coalesce_but_offset_batches_do_not() {
+    use crate::editor::batch_coalesce_key;
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let two_blocks = Templates::bundled_templates(Lang::Ja).remove(2);
+    assert_eq!(two_blocks.blocks.len(), 2);
+    let mut s = fx
+        .sessions
+        .create(
+            "作業",
+            &fx.photos(1),
+            &two_blocks,
+            vec![ExportPreset::builtin()[0].clone()],
+            true,
+            insert_ctx(),
+        )
+        .unwrap();
+    let (h, ht) = history_for(&fx, &s);
+    let ids: Vec<String> = s
+        .template
+        .template
+        .blocks
+        .iter()
+        .map(|b| b.id.clone())
+        .collect();
+    let moves = |d: f32| -> Vec<EditOp> {
+        ids.iter()
+            .map(|b| EditOp::SetBlockPosition {
+                block: b.clone(),
+                anchor: Anchor::BottomRight,
+                inset: (d, d),
+            })
+            .collect()
+    };
+    assert_eq!(
+        batch_coalesce_key(&moves(0.03)),
+        Some(format!("move:{}", {
+            let mut v = ids.clone();
+            v.sort();
+            v.join(",")
+        }))
+    );
+    Editor::apply_edits(&c, &mut s, &Target::Template, &moves(0.03), &h, &ht, None).unwrap();
+    Editor::apply_edits(&c, &mut s, &Target::Template, &moves(0.04), &h, &ht, None).unwrap();
+    assert_eq!(h.position(&ht), (1, 1), "続けた動かすの組は1段");
+    let lid: Vec<String> = s.template.template.blocks[0]
+        .layers
+        .iter()
+        .map(|l| l.id.clone())
+        .collect();
+    let offsets = |y: f32| -> Vec<EditOp> {
+        lid.iter()
+            .map(|l| EditOp::SetLayerOffset {
+                layer: l.clone(),
+                offset: (0.0, y),
+            })
+            .collect()
+    };
+    // 同じ値の組を2度当てると2度目は形が変わらず段が残らないので、2度目は別の値にする
+    let mut first = offsets(0.0);
+    first.extend(offsets(0.01));
+    let mut second = offsets(0.02);
+    second.extend(offsets(0.03));
+    assert_eq!(batch_coalesce_key(&first), None, "揃えの組は畳まない");
+    Editor::apply_edits(&c, &mut s, &Target::Template, &first, &h, &ht, None).unwrap();
+    Editor::apply_edits(&c, &mut s, &Target::Template, &second, &h, &ht, None).unwrap();
+    assert_eq!(h.position(&ht), (3, 3));
+}
+
+/// 決め43：プレビューはまとまりの回す前・余白を除いた枠と角度、層ごとの矩形を返す。
+#[test]
+fn preview_returns_block_frames_and_layer_rects() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let s = fx.session(1);
+    let v = Viewport {
+        width: 640,
+        height: 480,
+        scale: 1.0,
+        origin: (0, 0),
+    };
+    let f = Editor::preview(&c, &s, &s.photos[0], &v, &fx.dir.join("cache"), None).unwrap();
+    assert_eq!(f.frames.len(), f.blocks.len());
+    let fr = &f.frames[0];
+    assert_eq!(fr.id, f.blocks[0].0);
+    assert!(!fr.layers.is_empty());
+    for l in &fr.layers {
+        assert!(
+            l.rect.w > 0.0 && l.rect.w <= fr.frame.w + 0.5,
+            "{l:?} {fr:?}"
+        );
+    }
+    // 余白を含む絵の矩形は枠より大きいか同じ
+    assert!(f.blocks[0].2.w + 0.5 >= fr.frame.w);
+}
+
+/// 決め44：持ち込みのフォントは `assets/<SHA-256>` に置き、書式が指せば `assets` に種類フォントの行が入り、
+/// 指さなくなれば保存で除く。書き出しは選んだ時だけ入れる。掃除はフォントを消さない（第4章 6.4・8.3）。
+#[test]
+fn imported_fonts_live_in_assets_and_follow_the_style() {
+    use core_render::style::FontRefSpec;
+    let fx = Fx::new();
+    let src = assets().join("fonts/caveat/Caveat[wght].ttf");
+    let fa = fx.templates.add_font(&src).unwrap();
+    assert_eq!(fa.family, "Caveat");
+    assert!(fx.templates.asset_path(&fa.sha256).is_file());
+    assert_eq!(
+        fx.templates.font_assets(),
+        vec![fx.templates.asset_path(&fa.sha256)]
+    );
+    assert!(
+        fx.templates.assets_gc_candidates(&[]).is_empty(),
+        "使っていないフォントも掃除で消さない"
+    );
+    let mut t = fx.templates.create(Lang::Ja).unwrap();
+    let lid = t.blocks[0].layers[0].id.clone();
+    let LayerKind::Text { text } = &t.blocks[0].layers[0].kind else {
+        panic!("文字の層")
+    };
+    let mut style = text.style.clone();
+    style.fonts = vec![FontRefSpec {
+        name: "Caveat".into(),
+        sha256: Some(fa.sha256.clone()),
+    }];
+    apply_to_template(
+        &mut t,
+        &EditOp::SetStyle {
+            layer: lid.clone(),
+            style: style.clone(),
+        },
+    )
+    .unwrap();
+    assert!(t
+        .assets
+        .iter()
+        .any(|a| a.sha256 == fa.sha256 && a.kind == AssetKind::Font));
+    fx.templates.save(&mut t).unwrap();
+    let out = tempdir();
+    let names = |file: &Path| -> Vec<String> {
+        core_store::archive::zip_read(
+            file,
+            core_store::archive::ZipLimits {
+                max_entries: 50,
+                max_total_bytes: 200 << 20,
+            },
+        )
+        .unwrap()
+        .into_iter()
+        .map(|e| e.path)
+        .collect()
+    };
+    let with = fx.templates.export_tpl(&t.id, &out, true).unwrap();
+    assert!(names(&with).contains(&format!("assets/{}", fa.sha256)));
+    let without = fx.templates.export_tpl(&t.id, &tempdir(), false).unwrap();
+    assert!(!names(&without).contains(&format!("assets/{}", fa.sha256)));
+    // 書式から外すと保存で行が消える
+    style.fonts = vec![FontRefSpec {
+        name: "Klee One".into(),
+        sha256: None,
+    }];
+    apply_to_template(&mut t, &EditOp::SetStyle { layer: lid, style }).unwrap();
+    fx.templates.save(&mut t).unwrap();
+    assert!(t.assets.iter().all(|a| a.kind != AssetKind::Font));
+}
+
+/// 段2設計 WA9：その写真だけの層の素材は、作業の写真の記録から数える（掃除で消さない）。
+#[test]
+fn referenced_assets_count_photo_only_layers() {
+    let fx = Fx::new();
+    let png = write_png(&fx.dir, "logo.png", 32, 32);
+    let sha = fx.templates.add_asset(&png).unwrap();
+    let mut s = fx.session(1);
+    let t = s.template.template.clone();
+    apply_to_photo(
+        &mut s.photos[0],
+        &t,
+        &EditOp::AddLayer {
+            block: t.blocks[0].id.clone(),
+            layer: Layer {
+                id: "photo-logo".into(),
+                name: "ロゴ".into(),
+                visible: true,
+                locked: false,
+                opacity: 1.0,
+                offset: (0.0, 0.05),
+                rotation: 0.0,
+                kind: LayerKind::Image {
+                    image: image_layer(&sha, 0.1),
+                },
+            },
+        },
+    )
+    .unwrap();
+    fx.sessions.autosave(&mut s, &[0]).unwrap();
+    assert_eq!(fx.sessions.photos_of(&s.id).len(), 1);
+    assert!(fx.sessions.photo_record(&s.id, 0).is_some());
+    let refs = fx.sessions.referenced_assets();
+    assert!(refs.contains(&sha), "その写真だけの層の素材を数える");
+    assert!(!fx.templates.assets_gc_candidates(&refs).contains(&sha));
+}
+
+/// 決め45：画面へ返す文書は写真の手直しを当てた形と、その写真だけの層の id。差し込みは第4章 3.1 の順。
+#[test]
+fn document_applies_photo_overrides_and_lists_photo_only_layers() {
+    use crate::editor::{document, insert_values, INSERT_NAMES};
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    let t = s.template.template.clone();
+    let bid = t.blocks[0].id.clone();
+    let mut extra = t.blocks[0].layers[0].clone();
+    extra.id = "only-here".into();
+    let p = &mut s.photos[0];
+    apply_to_photo(
+        p,
+        &t,
+        &EditOp::SetBlockPosition {
+            block: bid.clone(),
+            anchor: Anchor::TopLeft,
+            inset: (0.05, 0.05),
+        },
+    )
+    .unwrap();
+    apply_to_photo(
+        p,
+        &t,
+        &EditOp::AddLayer {
+            block: bid,
+            layer: extra,
+        },
+    )
+    .unwrap();
+    let (blocks, only) = document(&t, Some(&s.photos[0]));
+    assert_eq!(blocks[0].anchor, Anchor::TopLeft);
+    assert_eq!(only, vec!["only-here".to_string()]);
+    assert!(blocks[0].layers.iter().any(|l| l.id == "only-here"));
+    let (plain, none) = document(&t, None);
+    assert_eq!(plain[0].anchor, t.blocks[0].anchor);
+    assert!(none.is_empty());
+    let v = insert_values(
+        &insert_ctx(),
+        None,
+        core_render::style::DateFormat::Iso,
+        None,
+        Lang::Ja,
+    );
+    let names: Vec<&str> = v.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, INSERT_NAMES.to_vec());
 }

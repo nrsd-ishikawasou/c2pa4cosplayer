@@ -43,6 +43,7 @@ fn session_for(f: &Fx, photos: Vec<PathBuf>, purpose: ex::Purpose) -> ex::Sessio
             coholder: None,
             grant_id: None,
             dest: None,
+            editing: false,
         },
     )
     .unwrap()

@@ -109,6 +109,11 @@ impl History {
         self.tracks.lock().unwrap().clear();
     }
 
+    /// 1つの対象の段を記憶から除く（別名で保存で履歴の対象を新しいテンプレートへ移す時。段2設計 項19）。
+    pub fn forget(&self, target: &HistoryTarget) {
+        self.tracks.lock().unwrap().remove(target);
+    }
+
     pub fn new(limit: usize) -> History {
         History {
             tracks: Mutex::new(HashMap::new()),

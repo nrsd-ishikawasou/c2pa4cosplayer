@@ -20,25 +20,62 @@ SPDX-License-Identifier: Apache-2.0
   type EditOp = T.core_work.editor.EditOp_Deserialize;
   import Choice from '$components/Choice.svelte';
   import Field from '$components/Field.svelte';
+  type FontInfo = T.app_client.commands.editor.FontInfo;
+  type InsertValue = T.app_client.commands.editor.InsertValue;
+  type TextStyle = T.core_render.style.TextStyle;
   let {
     block,
     layer,
     fonts,
+    inserts = [],
+    templateColors = [],
+    photoOnly = false,
     recentColors,
     sessionMode = null,
     onop,
     onpickColor,
+    onusedcolor,
+    oncopystyle,
+    onpastestyle,
   }: {
     block: Block;
     layer: Layer | null;
-    fonts: string[];
+    /** 読み込んだフォント（決め60・61。同梱でない物は SHA-256 を付けて送る）。 */
+    fonts: FontInfo[];
+    /** 差し込みの名と今の値（第4章 3.1）。 */
+    inserts?: InsertValue[];
+    /** テンプレートの色（第10章 3.5 G-25 の色の選び方）。 */
+    templateColors?: string[];
+    /** 選んだ層がその写真だけの層か。 */
+    photoOnly?: boolean;
     recentColors: string[];
     /** 作業を直す状態：この作業のすべての写真／この写真だけ。 */
     sessionMode?: 'all' | 'photo' | null;
     onop: (op: EditOp | { kind: 'set_edit_scope'; scope: string }) => Promise<void>;
+    /** 写真から拾う（次に Canvas を押した点の色。中心が元の写真から sRGB で拾う。決め61）。 */
     onpickColor?: () => Promise<Color | null>;
+    /** 自動でない色を当てた（最近使った色。決め63 の(a)）。 */
+    onusedcolor?: (c: Color) => void;
+    oncopystyle?: (s: TextStyle) => void;
+    onpastestyle?: () => void;
   } = $props();
+  /** 文字の欄の焦点の位置（差し込みを入れる所）。欄を離れる時に覚える。 */
+  let caret = $state<number | null>(null);
   let scope = $state<string>(sessionMode ?? 'all');
+  /** 写真の範囲：まとまりは位置・大きさ・回転だけ、テンプレートの層は色だけ（`SetLayerColor`）。中心の
+   *  `apply_to_photo` は他を INP-015 で断る（ui の段2設計 項10・UG14・UG15）。その写真だけの層は全部を直せる。 */
+  const photoScope = $derived(sessionMode === 'photo');
+  const lockLayer = $derived(photoScope && !photoOnly);
+  async function photoColor(v: string | string[] | boolean) {
+    if (!layer) return;
+    const m = String(v);
+    let color: string | null =
+      m === 'auto' ? 'auto' : m === 'white' ? '#ffffff' : m === 'black' ? '#000000' : null;
+    if (m === 'pick' && onpickColor) color = await onpickColor();
+    if (!color) return;
+    await onop({ kind: 'set_layer_color', layer: layer.id, color });
+    if (color.startsWith('#')) onusedcolor?.(color);
+  }
   const hex = (c: Color | null | undefined) => c ?? '#ffffff';
   const fromHex = (h: string): Color => h;
   const text = $derived(layer && layer.kind === 'text' ? layer : null);
@@ -61,6 +98,23 @@ SPDX-License-Identifier: Apache-2.0
       layer: layer.id,
       style: { ...text.style, ...patch },
     });
+    if (typeof patch.color === 'string' && patch.color.startsWith('#')) onusedcolor?.(patch.color);
+  }
+  /** フォントの選び（同梱でないフォントは名前と SHA-256 で指す。第4章 6.4。決め60）。 */
+  function chooseFont(family: string) {
+    if (!text) return;
+    const f = fonts.find((x) => x.family === family);
+    const ref = f && !f.bundled ? { name: family, sha256: f.sha256 } : { name: family };
+    void style({ fonts: [ref, ...text.style.fonts.slice(1)] });
+  }
+  /** 差し込みの名を文字の欄の焦点の位置に入れる（第4章 3.1・8.4。決め61）。 */
+  function insertName(name: string) {
+    if (!layer || !text) return;
+    const c = text.content;
+    const at = caret ?? c.length;
+    const next = `${c.slice(0, at)}{${name}}${c.slice(at)}`;
+    caret = at + name.length + 2;
+    void onop({ kind: 'set_text', layer: layer.id, content: next });
   }
   async function setColorMode(v: string | string[] | boolean) {
     const m = String(v);
@@ -93,6 +147,7 @@ SPDX-License-Identifier: Apache-2.0
     id="bname"
     label={t('g25.block_name')}
     value={block.name}
+    disabled={photoScope}
     oninput={(v) => onop({ kind: 'rename_block', block: block.id, name: v })}
   />
   <label class="sel"
@@ -154,75 +209,94 @@ SPDX-License-Identifier: Apache-2.0
         onop({ kind: 'set_block_rotation', block: block.id, rotation: clampRotation(Number(v)) })}
     />
   </div>
-  <Choice
-    kind="switch"
-    name="autoplace"
-    legend={t('g25.auto_place')}
-    value={block.auto_place}
-    onchange={(v) => onop({ kind: 'set_auto_place', block: block.id, auto_place: !!v })}
-  />
-  <Choice
-    kind="radio"
-    name="placement"
-    legend={t('g25.placement')}
-    options={[
-      { value: 'single', label: t('g25.placement_single') },
-      { value: 'tile', label: t('g25.placement_tile') },
-    ]}
-    value={block.placement}
-    onchange={(v) =>
-      onop({
-        kind: 'set_placement',
-        block: block.id,
-        placement: String(v) as Placement,
-        tile: block.tile ?? null,
-      })}
-  />
-  {#if block.placement === 'tile'}
-    {@const tile = block.tile ?? { pattern: 'diagonal', angle: -30, spacing: [0.25, 0.25], opacity: 0.2 }}
-    <div class="row">
-      <Field
-        id="tang"
-        type="number"
-        label={t('g25.tile_angle')}
-        value={String(tile.angle)}
-        oninput={(v) =>
-          onop({
-            kind: 'set_placement',
-            block: block.id,
-            placement: block.placement,
-            tile: { ...tile, angle: Math.max(-45, Math.min(45, Number(v))) },
-          })}
-      />
-      <Field
-        id="tsp"
-        type="number"
-        label={t('g25.tile_spacing')}
-        value={String(Math.round(tile.spacing[0] * 100))}
-        oninput={(v) =>
-          onop({
-            kind: 'set_placement',
-            block: block.id,
-            placement: block.placement,
-            tile: { ...tile, spacing: [Number(v) / 100, Number(v) / 100] },
-          })}
-      />
-      <Field
-        id="top"
-        type="number"
-        label={t('g25.tile_opacity')}
-        value={String(Math.round(tile.opacity * 100))}
-        oninput={(v) =>
-          onop({
-            kind: 'set_placement',
-            block: block.id,
-            placement: block.placement,
-            tile: { ...tile, opacity: Number(v) / 100 },
-          })}
-      />
-    </div>
-  {/if}
-  {#if layer}
+  <fieldset class="plain" disabled={photoScope}>
+    <Choice
+      kind="switch"
+      name="autoplace"
+      legend={t('g25.auto_place')}
+      value={block.auto_place}
+      onchange={(v) => onop({ kind: 'set_auto_place', block: block.id, auto_place: !!v })}
+    />
+    <Choice
+      kind="radio"
+      name="placement"
+      legend={t('g25.placement')}
+      options={[
+        { value: 'single', label: t('g25.placement_single') },
+        { value: 'tile', label: t('g25.placement_tile') },
+      ]}
+      value={block.placement}
+      onchange={(v) =>
+        onop({
+          kind: 'set_placement',
+          block: block.id,
+          placement: String(v) as Placement,
+          tile: block.tile ?? null,
+        })}
+    />
+    {#if block.placement === 'tile'}
+      {@const tile = block.tile ?? { pattern: 'diagonal', angle: -30, spacing: [0.25, 0.25], opacity: 0.2 }}
+      <div class="row">
+        <Field
+          id="tang"
+          type="number"
+          label={t('g25.tile_angle')}
+          value={String(tile.angle)}
+          oninput={(v) =>
+            onop({
+              kind: 'set_placement',
+              block: block.id,
+              placement: block.placement,
+              tile: { ...tile, angle: Math.max(-45, Math.min(45, Number(v))) },
+            })}
+        />
+        <Field
+          id="tsp"
+          type="number"
+          label={t('g25.tile_spacing')}
+          value={String(Math.round(tile.spacing[0] * 100))}
+          oninput={(v) =>
+            onop({
+              kind: 'set_placement',
+              block: block.id,
+              placement: block.placement,
+              tile: { ...tile, spacing: [Number(v) / 100, Number(v) / 100] },
+            })}
+        />
+        <Field
+          id="top"
+          type="number"
+          label={t('g25.tile_opacity')}
+          value={String(Math.round(tile.opacity * 100))}
+          oninput={(v) =>
+            onop({
+              kind: 'set_placement',
+              block: block.id,
+              placement: block.placement,
+              tile: { ...tile, opacity: Number(v) / 100 },
+            })}
+        />
+      </div>
+    {/if}
+  </fieldset>
+  {#if layer && lockLayer}
+    <!-- 写真の範囲のテンプレートの層：写真ごとには色だけ（表示は層の一覧） -->
+    <h2>{layer.name}</h2>
+    <p class="note" data-testid="g25-template-layer-note">{t('g25.template_layer_photo')}</p>
+    <Choice
+      kind="radio"
+      name="pcolor"
+      legend={t('g25.color')}
+      options={[
+        { value: 'auto', label: t('color.auto') },
+        { value: 'white', label: t('color.white') },
+        { value: 'black', label: t('color.black') },
+        ...(onpickColor ? [{ value: 'pick', label: t('color.pick') }] : []),
+      ]}
+      value={colorMode}
+      onchange={photoColor}
+    />
+  {:else if layer}
     <h2>{layer.name}</h2>
     <Field
       id="lname"
@@ -231,27 +305,49 @@ SPDX-License-Identifier: Apache-2.0
       oninput={(v) => onop({ kind: 'rename_layer', layer: layer!.id, name: v })}
     />
     {#if text}
-      <Field
-        id="content"
-        label={t('g25.text')}
-        help={t('g25.placeholders_help')}
-        multiline
-        rows={3}
-        value={text.content}
-        oninput={(v) => onop({ kind: 'set_text', layer: layer!.id, content: v })}
-      />
+      <div
+        onfocusout={(e) => {
+          const el = e.target as HTMLTextAreaElement | null;
+          if (el && typeof el.selectionStart === 'number') caret = el.selectionStart;
+        }}
+      >
+        <Field
+          id="content"
+          label={t('g25.text')}
+          help={t('g25.placeholders_help')}
+          multiline
+          rows={3}
+          value={text.content}
+          oninput={(v) => onop({ kind: 'set_text', layer: layer!.id, content: v })}
+        />
+      </div>
+      {#if inserts.length}
+        <div class="row inserts" role="group" aria-label={t('g25.inserts')}>
+          {#each inserts as i (i.name)}<button
+              class="chip"
+              data-testid={`g25-insert-${i.name}`}
+              title={i.value ?? t('g25.insert_empty')}
+              onclick={() => insertName(i.name)}>{`{${i.name}}`}</button
+            >{/each}
+        </div>
+      {/if}
       <label class="sel"
         >{t('g25.font')}
         <select
           value={text.style.fonts[0]?.name ?? ''}
-          onchange={(e) =>
-            style({
-              fonts: [{ name: (e.currentTarget as HTMLSelectElement).value }, ...text!.style.fonts.slice(1)],
-            })}
+          onchange={(e) => chooseFont((e.currentTarget as HTMLSelectElement).value)}
         >
-          {#each fonts as f (f)}<option value={f}>{f}</option>{/each}
+          {#each fonts as f (f.sha256)}<option value={f.family}>{f.family}</option>{/each}
         </select>
       </label>
+      <div class="row">
+        <button class="chip" data-testid="g25-copy-style" onclick={() => oncopystyle?.(text!.style)}
+          >{t('g25.copy_style')}</button
+        >
+        <button class="chip" data-testid="g25-paste-style" onclick={() => onpastestyle?.()}
+          >{t('g25.paste_style')}</button
+        >
+      </div>
       <div class="row">
         <Field
           id="fsize"
@@ -307,6 +403,16 @@ SPDX-License-Identifier: Apache-2.0
               onclick={() => style({ color: fromHex(c) })}
             ></button>{/each}
         </div>
+        {#if templateColors.length}
+          <div class="row" role="group" aria-label={t('color.template')}>
+            {#each templateColors as c (c)}<button
+                class="swatch"
+                style={`background:${c}`}
+                aria-label={`${t('color.template')} ${c}`}
+                onclick={() => style({ color: fromHex(c) })}
+              ></button>{/each}
+          </div>
+        {/if}
       {/if}
       <Choice
         kind="radio"
@@ -447,6 +553,22 @@ SPDX-License-Identifier: Apache-2.0
     border-radius: var(--radius-sm);
     background: var(--c-surface);
     color: var(--c-text);
+  }
+  .plain {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+  }
+  .chip {
+    min-height: var(--target);
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    background: var(--c-surface);
+    color: var(--c-text);
+    font: inherit;
+    cursor: pointer;
   }
   .swatch {
     width: 32px;

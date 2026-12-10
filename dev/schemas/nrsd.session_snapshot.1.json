@@ -28,6 +28,9 @@
           "name": {
             "type": "string"
           },
+          "taken_at": {
+            "type": "string"
+          },
           "status": {
             "enum": [
               "auto",

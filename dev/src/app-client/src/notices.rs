@@ -15,6 +15,140 @@ use serde::{Deserialize, Serialize};
 use crate::updater::Updater;
 use crate::{keys, App};
 
+/// VEX の1行（動いている版の区分。第11章 5.3。段1設計 決め60、段2設計 項7）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct VexRow {
+    /// `cve`、無ければ `ids` の最初の `text`。
+    pub id: String,
+    pub title: String,
+    pub status: VexStatus,
+    /// 当たらない理由（`flags` の `label`、無ければ種類 `impact` の `threats` の `details`）。
+    pub reason: Option<String>,
+    /// 直した版（種類 `vendor_fix` の `remediations` の `details`）。
+    pub fixed_in: Option<String>,
+}
+
+/// 動いている版の区分（OASIS CSAF 2.0 の 3.2.3.9 `product_status`）。葉が無い・どれにも無い時は `Unlisted`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum VexStatus {
+    Affected,
+    NotAffected,
+    Fixed,
+    UnderInvestigation,
+    Unlisted,
+}
+
+/// CSAF 2.0 の文書を、動いている版の行にする（第11章 5.3 の製品の木の名の付け方：`product_name` の枝
+/// `c2pa4cosplayer` の下の、`product_version` の枝の名がアプリの版の字句の葉）。
+pub fn vex_rows(doc: &serde_json::Value, app_version: &str) -> Vec<VexRow> {
+    let pid = vex_product_id(doc.get("product_tree"), app_version);
+    let Some(vulns) = doc.get("vulnerabilities").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let lists = |v: &serde_json::Value, name: &str| -> bool {
+        let Some(p) = pid.as_deref() else {
+            return false;
+        };
+        v.get("product_status")
+            .and_then(|s| s.get(name))
+            .and_then(|a| a.as_array())
+            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(p)))
+    };
+    let mentions = |item: &serde_json::Value| -> bool {
+        let Some(p) = pid.as_deref() else {
+            return false;
+        };
+        item.get("product_ids")
+            .and_then(|a| a.as_array())
+            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(p)))
+    };
+    let text = |v: Option<&serde_json::Value>| v.and_then(|x| x.as_str()).map(String::from);
+    vulns
+        .iter()
+        .map(|v| {
+            let id = text(v.get("cve"))
+                .or_else(|| text(v.get("ids")?.as_array()?.first()?.get("text")))
+                .unwrap_or_default();
+            let status = if lists(v, "known_affected")
+                || lists(v, "first_affected")
+                || lists(v, "last_affected")
+            {
+                VexStatus::Affected
+            } else if lists(v, "known_not_affected") {
+                VexStatus::NotAffected
+            } else if lists(v, "fixed") || lists(v, "first_fixed") {
+                VexStatus::Fixed
+            } else if lists(v, "under_investigation") {
+                VexStatus::UnderInvestigation
+            } else {
+                VexStatus::Unlisted
+            };
+            let reason = v
+                .get("flags")
+                .and_then(|f| f.as_array())
+                .and_then(|f| f.iter().find(|x| mentions(x)))
+                .and_then(|x| text(x.get("label")))
+                .or_else(|| {
+                    v.get("threats")?
+                        .as_array()?
+                        .iter()
+                        .find(|t| {
+                            t.get("category").and_then(|c| c.as_str()) == Some("impact")
+                                && mentions(t)
+                        })
+                        .and_then(|t| text(t.get("details")))
+                });
+            let fixed_in = v
+                .get("remediations")
+                .and_then(|r| r.as_array())
+                .and_then(|r| {
+                    r.iter().find(|x| {
+                        x.get("category").and_then(|c| c.as_str()) == Some("vendor_fix")
+                            && mentions(x)
+                    })
+                })
+                .and_then(|x| text(x.get("details")));
+            VexRow {
+                id,
+                title: text(v.get("title")).unwrap_or_default(),
+                status,
+                reason,
+                fixed_in,
+            }
+        })
+        .collect()
+}
+
+/// 製品の木（3.1.2）を深さ順にたどり、`c2pa4cosplayer` の下の版の葉の `product_id`。
+fn vex_product_id(tree: Option<&serde_json::Value>, version: &str) -> Option<String> {
+    fn walk(branches: &[serde_json::Value], under: bool, version: &str) -> Option<String> {
+        for b in branches {
+            let cat = b.get("category").and_then(|c| c.as_str()).unwrap_or("");
+            let name = b.get("name").and_then(|n| n.as_str()).unwrap_or("");
+            let here = under || (cat == "product_name" && name == "c2pa4cosplayer");
+            if here && cat == "product_version" && name == version {
+                if let Some(p) = b
+                    .get("product")
+                    .and_then(|p| p.get("product_id"))
+                    .and_then(|p| p.as_str())
+                {
+                    return Some(p.to_string());
+                }
+            }
+            if let Some(children) = b.get("branches").and_then(|c| c.as_array()) {
+                if let Some(p) = walk(children, here, version) {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+    walk(tree?.get("branches")?.as_array()?, false, version)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct NoticeItem {
@@ -179,8 +313,28 @@ impl Notices {
                     serde_json::json!({"file": file, "since": since, "fixed": fixed, "reason": reason, "n": n}),
                 );
             }
+            // VEX は動いている版の区分の行にして渡す（業務の判断。第11章 5.3。段1設計 決め60、段2設計 項7）
             if let Some(vex) = b.vex() {
-                push(format!("vex:{v}"), "vex", "notice.vex", None, None, vex);
+                let rows = vex_rows(&vex, &app.app_version);
+                push(
+                    format!("vex:{v}"),
+                    "vex",
+                    "notice.vex",
+                    None,
+                    None,
+                    serde_json::json!({ "rows": rows }),
+                );
+            }
+            // 手元の包みが同梱の版より新しい（取得した）時（第10章 3.7「参照情報の更新」。段1設計 決め69）
+            if v > app.ref_store.bundled_version() {
+                push(
+                    format!("ref-updated:{v}"),
+                    "reference",
+                    "notice.reference_updated",
+                    None,
+                    None,
+                    serde_json::json!({ "version": v }),
+                );
             }
         }
         if app.ref_store.reference_expired() {

@@ -61,7 +61,11 @@ impl Merge {
             }
         }
         for mut rs in remote_sessions {
-            match sessions.load(&rs.id) {
+            // 書き出し先は端末の場所：この端末の値を保ち（無ければ無し）、比べにも入れない（段1設計 決め48、
+            // 段2設計 項27・WA14。相手の場所をこの端末で範囲に足さない）
+            let local = sessions.load(&rs.id);
+            rs.dest = local.as_ref().ok().and_then(|l| l.dest.clone());
+            match local {
                 Err(_) => {
                     sessions.put_raw(&mut rs)?;
                     report.adopted.push(rs.id);
@@ -90,6 +94,7 @@ fn same_session(a: &Session, b: &Session) -> bool {
         let mut v = serde_json::to_value(s).unwrap_or_default();
         if let Some(m) = v.as_object_mut() {
             m.remove("updated_at");
+            m.remove("dest");
         }
         (v, s.photos.clone())
     };

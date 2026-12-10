@@ -729,7 +729,7 @@ entries:
   - number: INP-015
     kind: normal
     category: INP
-    condition: まとまりが4、層の合計が20、文字の層の文字数が500を超える操作、または無い層・まとまりへの操作
+    condition: まとまりが4、層の合計が20、文字の層の文字数が500を超える操作、無い層・まとまりへの操作、または既にある id と重なるまとまり・層を足す操作
     detection: 編集の操作を当てる前に数える
     handling: 操作を受け付けない（第4章 4.4）
     effect: なし
@@ -738,8 +738,8 @@ entries:
   - number: INP-016
     kind: normal
     category: INP
-    condition: テンプレートの受け渡しのファイルの中身が決まった名前（template.json、assets/<SHA-256>）・形でない、または素材のハッシュが名前と合わない
-    detection: ZIP の項目の名前と JSON Schema、SHA-256 の再計算
+    condition: テンプレートの受け渡しのファイルの中身が決まった名前（template.json、assets/<SHA-256>）・形でない、素材のハッシュが名前と合わない、またはまとまり・層の id が重なる
+    detection: ZIP の項目の名前と JSON Schema、SHA-256 の再計算、id の重なりの数え上げ
     handling: 取り込まずに理由を示す（第4章 8.3、16）
     effect: なし
     message_key: err.INP-016
@@ -1224,7 +1224,7 @@ entries:
   - number: INP-024
     kind: normal
     category: INP
-    condition: 命令の引数が受け付ける値でない（形・範囲・組み合わせ。知らない言語、書けない設定、引き継ぎの名の形、書き出しの型が1つも無い等。第10章 9 の命令の境）
+    condition: 命令の引数が受け付ける値でない（形・範囲・組み合わせ。知らない言語、書けない設定、引き継ぎの名の形、書き出しの型が1つも無い、別名で保存の名が空、写真の外の点で色を拾う、自分で決める型の名・長辺・形式の誤り、読み込んでいない持ち込みのフォントの指し等。第10章 9 の命令の境）
     detection: app-client の各命令の引数の確かめ（画面が先に確かめる値の、中心の側の確かめ）
     handling: 断る。記録は元のまま
     effect: なし

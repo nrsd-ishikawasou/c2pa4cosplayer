@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { maskUrl } from '$lib/privacy';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type HistoryEntry = T.app_client.commands.identity_status.HistoryEntry;
@@ -103,7 +104,7 @@ SPDX-License-Identifier: Apache-2.0
         <dt>{t('g19.handle')}</dt>
         <dd>{st.handle} ・ {t(`role.${st.role}`)}</dd>
         <dt>{t('g19.accounts')}</dt>
-        <dd>{st.accounts.join(', ')}</dd>
+        <dd>{st.accounts.map((a) => maskUrl(a)).join(', ')}</dd>
         <dt>{t('g19.signing_expiry')}</dt>
         <dd>{formatDate(store.lang, st.expiry, { dateOnly: true })}</dd>
         <dt>{t('g19.root_created')}</dt>

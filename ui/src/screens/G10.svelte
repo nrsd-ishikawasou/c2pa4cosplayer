@@ -53,6 +53,14 @@ SPDX-License-Identifier: Apache-2.0
       <fieldset>
         <legend>{t('g10.base')}</legend>
         {#each options.bases as b (b.id)}
+          <!-- 基本の範囲ごとの絵（第10章 3.3 の G-10 の上「それぞれに一文と絵」。NRSD が描くまで空の枠。
+               assets/placeholders.txt。ui の段1設計 決め66） -->
+          <figure
+            class="scope-art"
+            role="img"
+            data-testid={`g10-art-${b.id}`}
+            aria-label={t(`g10.art_alt.${b.id === 'P2' ? 'p2' : 'p1'}`)}
+          ></figure>
           <ScopeCard
             option={b}
             kind="radio"
@@ -126,6 +134,21 @@ SPDX-License-Identifier: Apache-2.0
 </section>
 
 <style>
+  .scope-art {
+    width: 100%;
+    max-width: 320px;
+    height: 96px;
+    margin: var(--sp-2) 0 0;
+    border-radius: var(--radius-sm);
+    background: repeating-linear-gradient(
+      45deg,
+      var(--c-surface),
+      var(--c-surface) 10px,
+      var(--c-bg) 10px,
+      var(--c-bg) 20px
+    );
+    border: 1px dashed var(--c-border);
+  }
   .layout {
     display: grid;
     grid-template-columns: 1fr 360px;

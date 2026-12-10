@@ -55,6 +55,17 @@ fn s10_template_edit_preview_import_export_roundtrip() {
         .blocks
         .iter()
         .all(|b| b.path.exists() && std::fs::read(&b.path).unwrap().starts_with(b"\x89PNG")));
+    // 左へずらした見え方でも、絵の外接の矩形と寄せ・当たりの枠は同じだけずれる（負の値を0に丸めない。
+    // 段2設計 DC17）
+    let b0 = &pv.blocks[0];
+    let vp2 = core_work::Viewport {
+        origin: (b0.x.max(0) as u32 + 10, 0),
+        ..vp
+    };
+    let pv2 = editor::preview(&f.app, &target, &vp2, Some("bright")).unwrap();
+    let b = pv2.blocks.iter().find(|x| x.id == b0.id).unwrap();
+    assert!(b.x < 0, "外接の矩形が見え方の左にはみ出す");
+    assert!(((b.x - b0.x) as f32 - (b.frame.x - b0.frame.x)).abs() <= 1.0);
     // 持ち込み
     // 範囲は `..` を含む道を断るので、選んだファイルと同じく正規の道にする（第1章 6.2）
     let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

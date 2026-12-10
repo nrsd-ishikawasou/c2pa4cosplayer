@@ -1113,10 +1113,8 @@ pub mod grants_tests {
             .validate(crate::grants::SCHEMA_GRANT, &v)
             .unwrap();
         // B が取り込む
-        assert!(matches!(
-            gb.import(&bytes).unwrap(),
-            ImportResult::Imported(_)
-        ));
+        let r = gb.import(&bytes).unwrap();
+        assert!(matches!(r, ImportResult::Imported(_)), "{r:?}");
         let stream = format!(
             "approvals/{}",
             b.signer().keystore.device_id().unwrap().display()
@@ -1225,10 +1223,8 @@ pub mod grants_tests {
             .unwrap();
         let name = format!("grant-{}.nrsdgrant", doc.id);
         let issued = std::fs::read(ra.join("data/approvals/docs").join(&name)).unwrap();
-        assert!(matches!(
-            Grants::new(&b).import(&issued).unwrap(),
-            ImportResult::Imported(_)
-        ));
+        let r = Grants::new(&b).import(&issued).unwrap();
+        assert!(matches!(r, ImportResult::Imported(_)), "{r:?}");
         let imported = std::fs::read(rb.join("data/approvals/docs").join(&name)).unwrap();
         assert_eq!(issued, imported);
         let h = core_hash_hex(&issued);

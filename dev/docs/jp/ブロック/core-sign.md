@@ -127,6 +127,7 @@ classDiagram
     +[StatusCode] validation_codes
     +Map status_words  %% 番号→言葉の鍵（第3章 10.2）
     +Option~String~ own_grant  %% 手元の承認書による出力ならその番号
+    +bool own_grant_revoked  %% その承認書が取り消し済み（第13章 H-23）
     +Option~SignerInfo~ signer
     +Option~NoticeCode~ expected_notice_code
     +Option~Period~ own_root

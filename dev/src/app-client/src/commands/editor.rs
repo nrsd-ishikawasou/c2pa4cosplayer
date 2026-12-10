@@ -5,7 +5,6 @@
 //! B-292：G-25 と G-09 の手直し（第4章 9・10・13）。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use core_common::error::Event;
 use core_common::text::Lang;
@@ -46,16 +45,73 @@ pub struct PreviewOut {
     pub issues: Vec<String>,
 }
 
-/// まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。`x`〜`h` は絵を置く所
+/// （回した後の外接の矩形に余白を足した物）。当たり・寄せ・揃えは `frame`・`rotation`・`layers`（段1設計 決め58）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PreviewBlock {
     pub id: String,
     pub path: PathBuf,
-    pub x: u32,
-    pub y: u32,
+    /// 絵の外接の矩形の左上（プレビューの画素）。拡大して左・上へずらすと負になる（`frame` と同じ座標。0 に丸める
+    /// と絵と寄せ・当たりの枠が食い違う。段2設計 DC17）。
+    pub x: i32,
+    pub y: i32,
     pub w: u32,
     pub h: u32,
+    /// 回す前・余白を除いたまとまりの枠（プレビューの画素）。
+    pub frame: PreviewRect,
+    /// まとまりの角度（度）。
+    pub rotation: f32,
+    /// 層ごとの矩形（枠の左上から）。敷き詰めのまとまりは空。
+    pub layers: Vec<PreviewLayer>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct PreviewRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct PreviewLayer {
+    pub id: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub rotation: f32,
+}
+
+/// 画面へ返す開いている文書（G-25・G-09。段1設計 決め59）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct EditDocument {
+    /// テンプレートは開いている写し、作業はテンプレートの写し（写真の範囲なら手直しを当てたまとまり）。
+    pub template: Template,
+    /// その写真だけの層の id。
+    pub photo_only: Vec<String>,
+    /// 差し込みの名と今の値（第4章 3.1 の順）。
+    pub inserts: Vec<InsertValue>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct InsertValue {
+    pub name: String,
+    pub value: Option<String>,
+}
+
+/// 読み込んだフォント（第4章 6.1・6.4。段1設計 決め61）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct FontInfo {
+    pub family: String,
+    pub sha256: String,
+    pub bundled: bool,
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -100,7 +156,17 @@ pub fn templates_import(app: &App, path: &Path) -> ImportTplResult {
     if let Err(e) = Guard::scope(app, path) {
         return ImportTplResult::Rejected(e);
     }
-    app.templates().import_tpl(path)
+    let r = app.templates().import_tpl(path);
+    // 受け取ったフォントも描けるように読み直す（段1設計 決め61）
+    if matches!(
+        r,
+        ImportTplResult::Imported(_)
+            | ImportTplResult::NewVersion(_)
+            | ImportTplResult::ImportedAsCopy(_)
+    ) {
+        crate::reload_fonts(app);
+    }
+    r
 }
 
 fn ctx<'a>(app: &'a App, fonts: &'a core_render::Fonts, lang: Lang) -> RenderCtx<'a> {
@@ -234,13 +300,38 @@ fn write_rgba_png(
 fn frame_out(f: PreviewFrame, dir: &Path) -> Result<PreviewOut, Event> {
     let mut blocks = Vec::new();
     for (n, img, r) in &f.blocks {
+        let fr = f.frames.iter().find(|b| &b.id == n);
         blocks.push(PreviewBlock {
             id: n.clone(),
             path: write_rgba_png(dir, &format!("block-{n}"), img)?,
-            x: r.x as u32,
-            y: r.y as u32,
+            x: r.x.round() as i32,
+            y: r.y.round() as i32,
             w: r.w as u32,
             h: r.h as u32,
+            frame: fr
+                .map(|b| PreviewRect {
+                    x: b.frame.x,
+                    y: b.frame.y,
+                    w: b.frame.w,
+                    h: b.frame.h,
+                })
+                .unwrap_or_default(),
+            rotation: fr.map(|b| b.rotation).unwrap_or(0.0),
+            layers: fr
+                .map(|b| {
+                    b.layers
+                        .iter()
+                        .map(|l| PreviewLayer {
+                            id: l.id.clone(),
+                            x: l.rect.x,
+                            y: l.rect.y,
+                            w: l.rect.w,
+                            h: l.rect.h,
+                            rotation: l.rotation,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
         });
     }
     let region = match &f.region {
@@ -302,6 +393,7 @@ pub fn preview(
 /// 編集の操作（第4章 9）。履歴に残し、2秒の自動の保存は呼ぶ側が `save_template`／作業の autosave で。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Event> {
+    check_fonts(app, op)?;
     let fonts = app.fonts();
     let lang = app.lang();
     let ht = htarget(target);
@@ -351,6 +443,9 @@ pub fn apply_edits(app: &App, target: &EditTarget, ops: Vec<EditOp>) -> Result<(
     let Some(first) = ops.first() else {
         return Ok(());
     };
+    for op in &ops {
+        check_fonts(app, op)?;
+    }
     let fonts = app.fonts();
     let lang = app.lang();
     let ht = htarget(target);
@@ -377,7 +472,10 @@ pub fn apply_edits(app: &App, target: &EditTarget, ops: Vec<EditOp>) -> Result<(
                 }
             }
             let after = serde_json::to_value(&*t).map_err(|_| inp(15))?;
-            app.history.record(&ht, &before, &after, &label, None)?;
+            // 動かすの組は続けて1段に（core-work の段2設計 項21。段2設計 項16b）
+            let key = core_work::editor::batch_coalesce_key(&ops);
+            app.history
+                .record(&ht, &before, &after, &label, key.as_deref())?;
             app.templates().draft_autosave(t)
         }),
         EditTarget::Session { id, photo } => with_session(app, id, |s| {
@@ -516,37 +614,52 @@ pub fn import_layer_image(app: &App, path: &Path) -> Result<String, Event> {
     app.templates().add_asset(path)
 }
 
-/// 持ち込みのフォント（TTF・OTF。第4章 6.4）：`data/fonts/` に写して読み直す。
+/// 持ち込みのフォント（TTF・OTF。第4章 6.4、第8章 2.1 の `assets/`）：core-work の `add_font` で素材の置き場に
+/// SHA-256 の名で置き、同梱と素材の置き場のフォントで読み直す（段1設計 決め61、段2設計 項8）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_font(app: &App, path: &Path) -> Result<String, Event> {
     Guard::scope(app, path)?;
-    let dir = app.paths.data_dir().join("fonts");
-    std::fs::create_dir_all(&dir).map_err(|_| crate::sto(6))?;
-    let dest = dir.join(crate::file_name(path));
-    std::fs::copy(path, &dest).map_err(|_| crate::sto(6))?;
-    let mut fonts = core_render::Fonts::new();
-    fonts.load_bundled(&app.assets_dir)?;
-    let mut family = String::new();
-    for e in std::fs::read_dir(&dir)
-        .map_err(|_| crate::sto(6))?
-        .flatten()
-    {
-        match fonts.load(&e.path()) {
-            Ok(id) => {
-                if e.path() == dest {
-                    family = fonts.get(id).family.clone();
-                }
-            }
-            Err(err) => {
-                if e.path() == dest {
-                    let _ = std::fs::remove_file(&dest);
-                    return Err(err);
+    let fa = app.templates().add_font(path)?;
+    crate::reload_fonts(app);
+    Ok(fa.family)
+}
+
+fn text_style(l: &core_render::snapshot::Layer) -> Option<&core_render::style::TextStyle> {
+    match &l.kind {
+        core_render::snapshot::LayerKind::Text { text } => Some(&text.style),
+        _ => None,
+    }
+}
+
+/// 書式の持ち込みのフォントの SHA-256 が、読み込んだ同梱でないフォントの物か（段1設計 決め61、段2設計 項8・DC6。
+/// 画面から任意の SHA-256 を `assets` に足させない）。
+fn check_fonts(app: &App, op: &EditOp) -> Result<(), Event> {
+    let styles: Vec<&core_render::style::TextStyle> = match op {
+        EditOp::SetStyle { style, .. } => vec![style],
+        EditOp::AddLayer { layer, .. } => text_style(layer).into_iter().collect(),
+        EditOp::AddBlock { block } => block.layers.iter().filter_map(text_style).collect(),
+        _ => Vec::new(),
+    };
+    if styles.is_empty() {
+        return Ok(());
+    }
+    let fonts = app.fonts();
+    let known = |s: &str| {
+        fonts.all().into_iter().any(|id| {
+            let f = fonts.get(id);
+            !f.bundled && f.sha256 == s
+        })
+    };
+    for st in styles {
+        for f in &st.fonts {
+            if let Some(s) = &f.sha256 {
+                if !known(s) {
+                    return Err(inp(24));
                 }
             }
         }
     }
-    *app.fonts.write().unwrap() = Arc::new(fonts);
-    Ok(family)
+    Ok(())
 }
 
 /// 字がないフォント（第4章 6.4）。
@@ -578,4 +691,144 @@ pub fn save_template(app: &App, id: &Uuid) -> Result<Template, Event> {
         app.templates().save(t)?;
         Ok(t.clone())
     })
+}
+
+/// 別名で保存（第10章 3.3 の G-25。段1設計 決め54、段2設計 項1）：開いている写しを新しいテンプレートにし、元の
+/// 下書きを捨てる。開いている物の表と履歴の対象を新しい方へ移す。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn save_template_as(app: &App, id: &Uuid, name: &str) -> Result<Template, Event> {
+    if name.trim().is_empty() {
+        return Err(inp(24));
+    }
+    let doc = with_template(app, id, |t| Ok(t.clone()))?;
+    let n = app.templates().save_as(&doc, name)?;
+    {
+        let mut open = app.open_templates.lock().unwrap();
+        open.remove(id);
+        open.insert(n.id, n.clone());
+    }
+    app.history.forget(&HistoryTarget::Template(*id));
+    let target = EditTarget::Template { id: n.id };
+    app.history
+        .open(htarget(&target), &history_log(app, &target))?;
+    Ok(n)
+}
+
+/// 開いている文書（G-25・G-09。段1設計 決め59、段2設計 項6）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn edit_document(app: &App, target: &EditTarget) -> Result<EditDocument, Event> {
+    let lang = app.lang();
+    let values = |ctx: &core_work::model::InsertContext,
+                  photo: Option<&core_work::model::Photo>| {
+        core_work::editor::insert_values(
+            ctx,
+            photo,
+            core_render::style::DateFormat::Iso,
+            ctx.accounts.first().map(|s| s.as_str()),
+            lang,
+        )
+        .into_iter()
+        .map(|(name, value)| InsertValue { name, value })
+        .collect::<Vec<_>>()
+    };
+    match target {
+        EditTarget::Template { id } => {
+            let template = with_template(app, id, |t| Ok(t.clone()))?;
+            let inserts = template_inserts(app)
+                .map(|c| values(&c, None))
+                .unwrap_or_default();
+            Ok(EditDocument {
+                template,
+                photo_only: Vec::new(),
+                inserts,
+            })
+        }
+        EditTarget::Session { id, photo } => with_session(app, id, |s| {
+            let mut template = s.template.template.clone();
+            let p = photo.and_then(|i| s.photos.iter().find(|p| p.index == i));
+            let (blocks, photo_only) = core_work::editor::document(&template, p);
+            template.blocks = blocks;
+            Ok(EditDocument {
+                template,
+                photo_only,
+                inserts: values(&s.inserts, p),
+            })
+        }),
+    }
+}
+
+/// 読み込んだフォント（同梱は可視署名の並びだけ。第4章 6.1・6.4。段2設計 項8）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn fonts_list(app: &App) -> Vec<FontInfo> {
+    let fonts = app.fonts();
+    fonts
+        .all()
+        .into_iter()
+        .map(|id| {
+            let f = fonts.get(id);
+            FontInfo {
+                family: f.family.clone(),
+                sha256: f.sha256.clone(),
+                bundled: f.bundled,
+            }
+        })
+        .collect()
+}
+
+/// 写真から拾う色（第10章 3.5 G-25。段1設計 決め62、段2設計 項9）：プレビューと同じ写真を元から読み、点のまわり
+/// 3×3 を sRGB に直した平均を `#rrggbb` で返す（Linux のプレビューは画面の色空間なので絵から拾わない。第4章 9.4）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn pick_color(
+    app: &App,
+    target: &EditTarget,
+    viewport: &Viewport,
+    sample_kind: Option<&str>,
+    x: f32,
+    y: f32,
+) -> Result<String, Event> {
+    let path: PathBuf = match target {
+        EditTarget::Template { id } => {
+            let t = with_template(app, id, |t| Ok(t.clone()))?;
+            let s = session_for_template(app, &t, sample_kind.unwrap_or("bright"))?;
+            PathBuf::from(&s.photos.first().ok_or_else(|| inp(24))?.path)
+        }
+        EditTarget::Session { id, photo } => with_session(app, id, |s| {
+            let idx = photo.unwrap_or(0);
+            let p = s
+                .photos
+                .iter()
+                .find(|p| p.index == idx)
+                .ok_or_else(|| inp(24))?;
+            Ok(PathBuf::from(&p.path))
+        })?,
+    };
+    let image = core_image::Decoder::decode(&path)?;
+    let scale = viewport.scale.max(0.01);
+    let px = x / scale + viewport.origin.0 as f32;
+    let py = y / scale + viewport.origin.1 as f32;
+    if !(px >= 0.0 && py >= 0.0 && px < image.width as f32 && py < image.height as f32) {
+        return Err(inp(24));
+    }
+    let (cx, cy) = (px as u32, py as u32);
+    let all = image.to_pixels8();
+    let mut rgb = Vec::with_capacity(27);
+    for dy in -1i64..=1 {
+        for dx in -1i64..=1 {
+            let sx = (cx as i64 + dx).clamp(0, image.width as i64 - 1) as usize;
+            let sy = (cy as i64 + dy).clamp(0, image.height as i64 - 1) as usize;
+            let i = (sy * image.width as usize + sx) * 3;
+            rgb.extend_from_slice(&all.rgb[i..i + 3]);
+        }
+    }
+    let mut small = core_image::Image::new_rgb8(3, 3, rgb);
+    small.icc = image.icc.clone();
+    small.icc_source = image.icc_source;
+    let srgb = core_image::color::default_engine()
+        .to_srgb(&small)?
+        .to_pixels8();
+    let avg = |c: usize| -> u8 {
+        let sum: u32 = srgb.rgb.chunks(3).map(|p| p[c] as u32).sum();
+        (sum / 9) as u8
+    };
+    Ok(format!("#{:02x}{:02x}{:02x}", avg(0), avg(1), avg(2)))
 }

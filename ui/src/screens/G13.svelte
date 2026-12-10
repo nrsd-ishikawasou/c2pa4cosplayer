@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { maskUrl } from '$lib/privacy';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type FolderVerify = T.app_client.commands.works.FolderVerify;
@@ -110,7 +111,8 @@ SPDX-License-Identifier: Apache-2.0
           <dt>{t('g13.accounts')}</dt>
           <dd>
             {#each insp.signer.accounts as a (a)}
-              <Button variant="link" onclick={() => commands.open_url(accountUrl(a))}>{a}</Button>
+              <!-- 表示の配慮は表示だけ伏せる（開くのは元の値。ui の段1設計 決め47） -->
+              <Button variant="link" onclick={() => commands.open_url(accountUrl(a))}>{maskUrl(a)}</Button>
             {/each}
           </dd>
           <dt>{t('g13.expected_code')}</dt>
@@ -137,7 +139,7 @@ SPDX-License-Identifier: Apache-2.0
             {t('g13.own_former_cert', {
               from: formatDate(store.lang, insp.own_cert.from, { dateOnly: true }) || '—',
               to: formatDate(store.lang, insp.own_cert.to, { dateOnly: true }) || '—',
-              accounts: insp.signer.accounts.join('、') || '—',
+              accounts: insp.signer.accounts.map((a) => maskUrl(a)).join('、') || '—',
             })}
           </p>
         {/if}
@@ -163,7 +165,11 @@ SPDX-License-Identifier: Apache-2.0
       {/if}
       {#if insp.existing === 'Tampered'}<p class="warn">{t('g13.tampered')}</p>{/if}
       <!-- 第2章 5.1：手元の承認書による出力（core-sign の段1設計 決め23） -->
-      {#if insp.own_grant}<p class="note" data-testid="g13-own-grant">{t('g13.own_grant')}</p>{/if}
+      <!-- 取り消した自分の承認書で作られた出力（第13章 H-23。ui の段1設計 決め65） -->
+      {#if insp.own_grant_revoked}<p class="warn" role="status" data-testid="g13-own-grant-revoked">
+          {t('g13.own_grant_revoked')}
+        </p>
+      {:else if insp.own_grant}<p class="note" data-testid="g13-own-grant">{t('g13.own_grant')}</p>{/if}
     </div>
     <div class="row">
       {#if strangerWithOwnTrace}<Button variant="primary" onclick={() => router.go('G24', { path })}

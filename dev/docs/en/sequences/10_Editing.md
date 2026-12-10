@@ -53,7 +53,7 @@ sequenceDiagram
   UI->>AC: save_template ("Also save to the template")
   AC->>WK: Templates::save_from_session (B-140; a new version of the original template)
   UI->>AC: route(G-09) (the edits take effect in the grid at once)
-  UI->>AC: "Open photo", then create_session(one photo) (B-284; a work session of one photo)
+  UI->>AC: "Open photo", then create_session(one photo, editing) (B-284; a work session of one photo; its stage is choosing photos)
 ```
 
 ## S-10c Handover (.nrsdtpl)

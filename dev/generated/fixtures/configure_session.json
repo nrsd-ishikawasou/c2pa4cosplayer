@@ -1,0 +1,19 @@
+{
+  "id": "fixed-1",
+  "name": "撮影",
+  "stage": "apply",
+  "photo_count": 1,
+  "presets": [
+    "pixiv"
+  ],
+  "rights": null,
+  "template_id": "fixed-2",
+  "template_version": 1,
+  "template_newer": false,
+  "missing": [],
+  "changed": [],
+  "broken": [],
+  "restored_from": null,
+  "read_only": false,
+  "dest": "/tmp/c2pa4cosplayer-app-3719398-1796919926180563365/out"
+}

@@ -37,6 +37,8 @@ SPDX-License-Identifier: Apache-2.0
   let passphrase = $state('');
   let passphraseError = $state<string | null>(null);
   let crashReport = $state<{ id: string; number: string | null } | null>(null);
+  /** 個人のルートが20年を過ぎた時の起動の窓（第10章 3.7。ui の段1設計 決め69、段2設計 項7）。 */
+  let askRoot20 = $state(false);
 
   const Screen = $derived(screens[router.current]);
   const step = $derived(STEPS[router.current]);
@@ -75,6 +77,7 @@ SPDX-License-Identifier: Apache-2.0
       await loadSettings();
       router.replace(firstScreen(s.state, { termsChanged: s.terms_changed, hasIdentity: s.has_identity }));
       if (s.keystore_locked) store.startupPrompt = 'passphrase';
+      if (s.state === 'over20_years') askRoot20 = true;
       try {
         const reports = await commands.crash_reports();
         if (reports.length) crashReport = { id: reports[0]!.id, number: reports[0]!.error_number };
@@ -193,7 +196,11 @@ SPDX-License-Identifier: Apache-2.0
           ? () => commands.cancel_export()
           : store.busy === 'backup' || store.busy === 'restore'
             ? () => commands.cancel_backup()
-            : undefined}
+            : store.busy === 'autoplace'
+              ? () => commands.cancel_auto_place()
+              : store.busy === 'register'
+                ? () => commands.cancel_register()
+                : undefined}
       />
     {/if}
     {#if step}<Stepper keys={step.keys} index={step.index} />{/if}
@@ -226,6 +233,19 @@ SPDX-License-Identifier: Apache-2.0
 
   <!-- AUT-016 の OS のパスワードの窓（段1設計 決め30） -->
   <OsPasswordDialog />
+
+  <!-- 20年の起動の窓（パスワードの窓の後に出す。決め69） -->
+  <ConfirmDialog
+    open={askRoot20 && store.startupPrompt !== 'passphrase'}
+    title={t('dialog.root_20y.title')}
+    body={t('dialog.root_20y.body')}
+    cancelLabel={t('dialog.root_20y.later')}
+    actions={[{ value: 'recreate', label: t('dialog.root_20y.recreate') }]}
+    onchoose={(v) => {
+      askRoot20 = false;
+      if (v === 'recreate') router.go('G19');
+    }}
+  />
 
   <ConfirmDialog
     open={crashReport !== null}

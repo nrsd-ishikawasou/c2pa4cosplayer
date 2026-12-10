@@ -11,18 +11,20 @@ SPDX-License-Identifier: Apache-2.0
   import { t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type About = T.app_client.commands.notices.About;
-  type NoticeItem = T.app_client.notices.NoticeItem;
+  type VexRow = T.app_client.notices.VexRow;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
+  import VexRows from '$components/VexRows.svelte';
   let { router }: ScreenProps = $props();
   let about = $state<About | null>(null);
   let show = $state<string>((router.params.show as string | undefined) ?? '');
   let licenses = $state('');
   let terms = $state('');
-  let vex = $state<NoticeItem[]>([]);
+  /** 動いている版に対する VEX の行（第11章 5.3。ui の段1設計 決め59、段2設計 項16）。 */
+  let vex = $state<VexRow[]>([]);
   onMount(async () => {
     about = await commands.about();
-    vex = (await commands.notices().catch(() => [])).filter((n) => n.kind === 'vex');
+    vex = await commands.vex_report().catch(() => []);
   });
   async function open(what: string) {
     show = what;
@@ -61,13 +63,9 @@ SPDX-License-Identifier: Apache-2.0
     </ul>
   </div>
   {#if vex.length}
-    <div class="card">
+    <div class="card" data-testid="g23-vex">
       <h2>{t('g23.vex')}</h2>
-      <ul>
-        {#each vex as v (v.id)}<li>
-            {t('notice.vex.text', (v.detail ?? {}) as Record<string, unknown>)}
-          </li>{/each}
-      </ul>
+      <VexRows rows={vex} />
     </div>
   {/if}
   <div class="row">

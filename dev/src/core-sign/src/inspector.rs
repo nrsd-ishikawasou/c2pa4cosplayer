@@ -91,6 +91,21 @@ pub struct Inspection {
     /// 自分の出した（または取り込んだ）承認書による出力なら、その承認書の番号（`jp.nrsd.rights.grant.sha256` を
     /// core-identity の `Grants::by_hash` で引く。第2章 5.1。段1設計 決め23）。G-13 が示す。
     pub own_grant: Option<String>,
+    /// `own_grant` の承認書が取り消し済み（この端末に取り消し書がある。第13章 H-23。段1設計 決め45）。
+    pub own_grant_revoked: bool,
+}
+
+/// 出力の承認書の要旨の SHA-256（16進）から、この端末にある承認書の番号と取り消し済みか（第2章 5.1、第13章 H-23。
+/// 段1設計 決め23・45）。
+pub(crate) fn own_grant_of(identity: &IdentityStore, sha256_hex: &str) -> (Option<String>, bool) {
+    let g = core_identity::grants::Grants::new(identity);
+    match g.by_hash(sha256_hex) {
+        Some(d) => {
+            let revoked = g.is_revoked(&d.id);
+            (Some(d.id), revoked)
+        }
+        None => (None, false),
+    }
 }
 
 /// 改ざんを示さない失敗の番号（第3章 2 ⑤の除外。c2pa が Valid の判定で許す物と同じ）。
@@ -194,6 +209,7 @@ impl Inspector {
             has_identity_assertion: false,
             soft_binding_value: None,
             own_grant: None,
+            own_grant_revoked: false,
         };
         let reader = match Reader::from_context(context()?).with_file(path) {
             Ok(r) => r,
@@ -234,16 +250,15 @@ impl Inspector {
                 .find(|a| a.label().starts_with("c2pa.soft-binding"))
                 .and_then(|a| a.to_assertion::<c2pa::assertions::SoftBinding>().ok())
                 .and_then(|sb| sb.blocks.first().map(|b| core_common::hash::hex(&b.value)));
-            out.own_grant = m
+            let (grant, revoked) = m
                 .find_assertion::<crate::model::NrsdRights>("jp.nrsd.rights")
                 .ok()
                 .and_then(|r| r.grant)
-                .and_then(|g| {
-                    let ids = identity?;
-                    core_identity::grants::Grants::new(ids)
-                        .by_hash(&g.sha256)
-                        .map(|d| d.id)
-                });
+                .zip(identity)
+                .map(|(g, ids)| own_grant_of(ids, &g.sha256))
+                .unwrap_or((None, false));
+            out.own_grant = grant;
+            out.own_grant_revoked = revoked;
             out.ingredients = m
                 .ingredients()
                 .iter()

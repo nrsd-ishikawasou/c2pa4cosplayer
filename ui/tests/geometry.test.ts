@@ -18,6 +18,12 @@ import {
   snapRotation,
   snapTo,
   visibleRange,
+  distribute,
+  fromFrame,
+  hitRotated,
+  snapDistancePx,
+  snapEdges,
+  toFrame,
 } from '../src/lib/geometry';
 
 describe('nudge', () => {
@@ -81,6 +87,52 @@ describe('align and distribute', () => {
     const gaps = [d[1]!.x - (d[0]!.x + d[0]!.w), d[2]!.x - (d[1]!.x + d[1]!.w)];
     expect(gaps[0]).toBeCloseTo(gaps[1]!);
     expect(distributeHorizontally(rects.slice(0, 2))).toHaveLength(2);
+  });
+
+  it('keeps the input order and extra fields (id) for the layer alignment (決め39・項12)', () => {
+    const layers = [
+      { id: 'c', x: 60, y: 30, w: 10, h: 10 },
+      { id: 'a', x: 0, y: 0, w: 10, h: 10 },
+      { id: 'b', x: 20, y: 5, w: 20, h: 10 },
+    ];
+    expect(align(layers, 'left').map((r) => [r.id, r.x])).toEqual([
+      ['c', 0],
+      ['a', 0],
+      ['b', 0],
+    ]);
+    const h = distribute(layers, 'h');
+    expect(h.map((r) => r.id)).toEqual(['c', 'a', 'b']);
+    // 左から a（0〜10）・b・c（60〜70）。間は (70 − 0 − 40) ÷ 2 = 15
+    expect(h.find((r) => r.id === 'b')!.x).toBeCloseTo(25);
+    const v = distribute(layers, 'v');
+    expect(v.find((r) => r.id === 'b')!.y).toBeCloseTo(15);
+    expect(distribute(layers.slice(0, 2), 'h')).toEqual(layers.slice(0, 2));
+  });
+});
+
+describe('frame snapping and rotated frames (決め51・56、項12)', () => {
+  it('snaps the left, center or right edge to the nearest candidate within 0.5% of the short edge', () => {
+    const d = snapDistancePx(1000);
+    expect(d).toBeCloseTo(5);
+    // 中央（20 + 15 = 35）が 37 に当たる（左の 20 は 24 より遠い）
+    expect(snapEdges(20, 30, [37, 24], d, false)).toEqual({ delta: 2, line: 37 });
+    expect(snapEdges(20, 30, [100], d, false)).toEqual({ delta: 0, line: null });
+    expect(snapEdges(20, 30, [37], d, true)).toEqual({ delta: 0, line: null });
+  });
+
+  it('toFrame and fromFrame are inverse, and hitRotated uses the rotated rectangle', () => {
+    const frame = { x: 100, y: 50, w: 80, h: 40 };
+    for (const deg of [0, 30, -90, 175]) {
+      const p = fromFrame({ x: 12, y: 30 }, frame, deg);
+      const q = toFrame(p, frame, deg);
+      expect(q.x).toBeCloseTo(12);
+      expect(q.y).toBeCloseTo(30);
+    }
+    // 90度（画面の y は下向きで、正の角度は時計回り）回した枠：中心の右 15 の点は、回す前の枠では中心の上 15
+    const c = { x: 140, y: 70 };
+    expect(toFrame({ x: c.x + 15, y: c.y }, frame, 90).y).toBeCloseTo(20 - 15);
+    expect(hitRotated({ x: c.x, y: c.y + 35 }, frame, 90)).toBe(true);
+    expect(hitRotated({ x: c.x, y: c.y + 35 }, frame, 0)).toBe(false);
   });
 });
 

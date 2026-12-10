@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
+  import { maskUrl } from '$lib/privacy';
   import type { T } from '$lib/bindings';
   type DomainSummary = T.core_case.cases.DomainSummary;
   type StatusKind = T.core_case.model.StatusKind;
@@ -87,7 +88,7 @@ SPDX-License-Identifier: Apache-2.0
           <li>
             <button class="case" onclick={() => router.go('G16', { case: c.case_id })}>
               <span class="kind">{t(`status.${c.latest_kind}`)}</span>
-              <span class="url" lang="en">{c.url}</span>
+              <span class="url" lang="en">{maskUrl(c.url)}</span>
               <span class="note"
                 >{formatDate(store.lang, c.registered_at, { dateOnly: true })}{c.timestamp_pending
                   ? ` ・ ${t('g15.timestamp_pending')}`

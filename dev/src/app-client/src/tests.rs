@@ -989,11 +989,12 @@ fn editor_template_edit_undo_redo_and_fonts() {
     ));
     // 字の有無（同梱のフォント）
     assert!(editor::missing_glyphs(&f.app, "あいう abc", None, false).is_empty());
+    // 写す前にフォントとして読むので、無いファイルは INP-012（読めない。台帳。段2設計 項8 で STO-006 から変わった）
     assert_eq!(
         editor::import_font(&f.app, &f.root.join("no.ttf"))
             .unwrap_err()
             .number_text(),
-        "STO-006"
+        "INP-012"
     );
     cleanup(f);
 }
@@ -1024,6 +1025,7 @@ fn export_session_flow_with_models() {
             coholder: None,
             grant_id: None,
             dest: None,
+            editing: false,
         },
     )
     .unwrap();
@@ -1066,6 +1068,16 @@ fn export_session_flow_with_models() {
         works::list_works(&f.app, &core_sign::works::Query::default()).len(),
         2
     );
+    // 作品の縮小の画像は中心がキャッシュに作る（画面は利用者のファイルを直に読まない。段1設計 決め56）
+    let w0 = works::list_works(&f.app, &core_sign::works::Query::default())[0]
+        .id
+        .display
+        .clone();
+    let thumb = works::work_thumbnail(&f.app, &w0);
+    assert!(thumb
+        .as_ref()
+        .is_some_and(|p| p.starts_with(f.app.paths.cache_dir()) && p.is_file()));
+    fixture("work_thumbnail", &thumb);
     let body = core_common::text::text(
         "core.client.notify.export.body",
         &Default::default(),
@@ -1544,6 +1556,7 @@ fn default_dest_needs_no_pick() {
             coholder: None,
             grant_id: None,
             dest: None,
+            editing: false,
         },
     )
     .unwrap();
@@ -1620,6 +1633,7 @@ fn sns_session(
             coholder: None,
             grant_id: grant,
             dest: None,
+            editing: false,
         },
     )
     .unwrap()
@@ -1958,4 +1972,593 @@ fn fixture_shape_ignores_order_and_empty_lists() {
         !same_shape(&json!([revoke.clone()]), &json!([grant])),
         "要素の形が違う"
     );
+}
+
+fn work_json_save_seq(f: &Fx, id: &uuid::Uuid) -> u64 {
+    let v: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(f.app.sessions().dir_of(id).join("work.json")).unwrap(),
+    )
+    .unwrap();
+    v["save_seq"].as_u64().unwrap()
+}
+
+/// 段1設計 決め55（ui の UF18）：開いている作業の名前の確定は開いている写しで保存し、次の自動の保存で `save_seq` が
+/// 下がらない（第4章 8.2 の揃えは単調な番号）。
+#[test]
+fn session_rename_keeps_save_seq_monotonic() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    let target = editor::EditTarget::Session {
+        id: s.id,
+        photo: None,
+    };
+    let block = editor::edit_document(&f.app, &target)
+        .unwrap()
+        .template
+        .blocks[0]
+        .id
+        .clone();
+    let rot = |r: f32| core_work::EditOp::SetBlockRotation {
+        block: block.clone(),
+        rotation: r,
+    };
+    editor::apply_edit(&f.app, &target, &rot(5.0)).unwrap();
+    home::session_rename(&f.app, &s.id, " 夏の撮影 ").unwrap();
+    let after_rename = work_json_save_seq(&f, &s.id);
+    editor::apply_edit(&f.app, &target, &rot(6.0)).unwrap();
+    assert!(
+        work_json_save_seq(&f, &s.id) >= after_rename,
+        "名前の確定の後の自動の保存で save_seq が下がらない"
+    );
+    assert_eq!(
+        exporting::open_session(&f.app, &s.id).unwrap().name,
+        "夏の撮影"
+    );
+    cleanup(f);
+}
+
+/// 段1設計 決め57（ui の UF21）：表にある作業でも、開くたびに欠けた写真を返す。
+#[test]
+fn open_session_reports_missing_photos_every_time() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let dir = f.root.join("photos");
+    let a = photo_jpeg(&dir, "a.jpg", 64, 48);
+    let b = photo_jpeg(&dir, "b.jpg", 64, 48);
+    let s = sns_session(&f, vec![a.clone(), b], None, "夏");
+    std::fs::remove_file(&a).unwrap();
+    assert_eq!(
+        exporting::open_session(&f.app, &s.id).unwrap().missing,
+        vec![0]
+    );
+    assert_eq!(
+        exporting::open_session(&f.app, &s.id).unwrap().missing,
+        vec![0],
+        "2度目も"
+    );
+    cleanup(f);
+}
+
+/// 段1設計 決め54：別名で保存は開いている写しを新しいテンプレートにし、表と履歴の対象を移す。名前の空は INP-024。
+#[test]
+fn save_template_as_moves_the_open_copy_and_history() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let t = editor::templates_create(&f.app).unwrap();
+    let target = editor::EditTarget::Template { id: t.id };
+    editor::open_edit(&f.app, &target).unwrap();
+    editor::apply_edit(
+        &f.app,
+        &target,
+        &core_work::EditOp::SetBlockRotation {
+            block: t.blocks[0].id.clone(),
+            rotation: 10.0,
+        },
+    )
+    .unwrap();
+    let e = editor::save_template_as(&f.app, &t.id, "  ").unwrap_err();
+    assert_eq!(e.number, 24);
+    let n = editor::save_template_as(&f.app, &t.id, "別名").unwrap();
+    fixture("save_template_as", &n);
+    assert_ne!(n.id, t.id);
+    assert_eq!(n.blocks[0].rotation, 10.0);
+    let orig = editor::templates_list(&f.app)
+        .into_iter()
+        .find(|x| x.id == t.id)
+        .unwrap();
+    assert_eq!(
+        orig.blocks[0].rotation, t.blocks[0].rotation,
+        "元は確定した版"
+    );
+    let nt = editor::EditTarget::Template { id: n.id };
+    assert_eq!(editor::history(&f.app, &nt).len(), 1, "履歴は新しい方へ");
+    assert!(editor::history(&f.app, &target).is_empty());
+    cleanup(f);
+}
+
+/// 段1設計 決め59：開いている文書はテンプレートの下書き（確定した一覧とは別）と、写真の範囲のその写真だけの層。
+#[test]
+fn edit_document_returns_the_open_draft_and_photo_layers() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let t = editor::templates_create(&f.app).unwrap();
+    let target = editor::EditTarget::Template { id: t.id };
+    editor::open_edit(&f.app, &target).unwrap();
+    editor::apply_edit(
+        &f.app,
+        &target,
+        &core_work::EditOp::SetBlockRotation {
+            block: t.blocks[0].id.clone(),
+            rotation: 12.0,
+        },
+    )
+    .unwrap();
+    let d = editor::edit_document(&f.app, &target).unwrap();
+    fixture("edit_document", &d);
+    assert_eq!(d.template.blocks[0].rotation, 12.0, "下書き");
+    assert!(d
+        .inserts
+        .iter()
+        .any(|i| i.name == "handle" && i.value.is_some()));
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    let pt = editor::EditTarget::Session {
+        id: s.id,
+        photo: Some(0),
+    };
+    let doc = editor::edit_document(&f.app, &pt).unwrap();
+    let mut layer = doc.template.blocks[0].layers[0].clone();
+    layer.id = "only-here".into();
+    editor::apply_edit(
+        &f.app,
+        &pt,
+        &core_work::EditOp::AddLayer {
+            block: doc.template.blocks[0].id.clone(),
+            layer,
+        },
+    )
+    .unwrap();
+    let doc2 = editor::edit_document(&f.app, &pt).unwrap();
+    assert_eq!(doc2.photo_only, vec!["only-here".to_string()]);
+    cleanup(f);
+}
+
+/// 段1設計 決め61：持ち込みのフォントは素材の置き場に置き、開き直しても読む。書式の SHA-256 は読み込んだ同梱でない
+/// フォントの物だけ（INP-024）。使えばテンプレートに種類フォントの行が入る。
+#[test]
+fn imported_fonts_survive_restart_and_are_checked() {
+    use core_render::style::FontRefSpec;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    // 試験の素材のパスは `..` を含み範囲の外（INP-020）なので、試験の根に写して選ぶ
+    let src = f.root.join("ZenMaruGothic-Regular.ttf");
+    std::fs::copy(
+        assets().join("fonts/zen-maru-gothic/ZenMaruGothic-Regular.ttf"),
+        &src,
+    )
+    .unwrap();
+    pick(&f.app, &src);
+    let fam = editor::import_font(&f.app, &src).unwrap();
+    let list = editor::fonts_list(&f.app);
+    fixture("fonts_list", &list);
+    let imp = list.iter().find(|x| x.family == fam).unwrap().clone();
+    assert!(!imp.bundled);
+    let g = build_with(BuildOpts {
+        root: Some(f.root.clone()),
+        ..Default::default()
+    });
+    assert!(
+        editor::fonts_list(&g.app)
+            .iter()
+            .any(|x| x.sha256 == imp.sha256),
+        "開き直しても読む"
+    );
+    drop(g);
+    let t = editor::templates_create(&f.app).unwrap();
+    let target = editor::EditTarget::Template { id: t.id };
+    editor::open_edit(&f.app, &target).unwrap();
+    let layer = t.blocks[0].layers[0].id.clone();
+    let core_render::snapshot::LayerKind::Text { text } = &t.blocks[0].layers[0].kind else {
+        panic!("文字の層")
+    };
+    let mut style = text.style.clone();
+    style.fonts = vec![FontRefSpec {
+        name: "誰か".into(),
+        sha256: Some("00".repeat(32)),
+    }];
+    let e = editor::apply_edit(
+        &f.app,
+        &target,
+        &core_work::EditOp::SetStyle {
+            layer: layer.clone(),
+            style: style.clone(),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(e.number, 24);
+    style.fonts = vec![FontRefSpec {
+        name: fam,
+        sha256: Some(imp.sha256.clone()),
+    }];
+    editor::apply_edit(
+        &f.app,
+        &target,
+        &core_work::EditOp::SetStyle { layer, style },
+    )
+    .unwrap();
+    let d = editor::edit_document(&f.app, &target).unwrap();
+    assert!(d.template.assets.iter().any(|a| a.sha256 == imp.sha256));
+    cleanup(f);
+}
+
+/// 段1設計 決め62：写真から拾う色は元の写真の点のまわりの平均（sRGB）。写真の外は INP-024。
+#[test]
+fn pick_color_reads_the_photo() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    let target = editor::EditTarget::Session {
+        id: s.id,
+        photo: Some(0),
+    };
+    let v = core_work::editor::Viewport {
+        width: 64,
+        height: 48,
+        scale: 1.0,
+        origin: (0, 0),
+    };
+    let dark = editor::pick_color(&f.app, &target, &v, None, 4.0, 4.0).unwrap();
+    let bright = editor::pick_color(&f.app, &target, &v, None, 60.0, 40.0).unwrap();
+    fixture("pick_color", &dark);
+    let lum = |c: &str| -> u32 {
+        (1..7)
+            .step_by(2)
+            .map(|i| u32::from_str_radix(&c[i..i + 2], 16).unwrap())
+            .sum()
+    };
+    assert!(dark.starts_with('#') && dark.len() == 7);
+    assert!(lum(&dark) < lum(&bright), "{dark} {bright}");
+    let e = editor::pick_color(&f.app, &target, &v, None, 99.0, 1.0).unwrap_err();
+    assert_eq!(e.number, 24);
+    cleanup(f);
+}
+
+/// 段1設計 決め63・64：1枚の書き出しは G-08 の選びを作業に入れる。型を選ばなければ設定の既定の型。既定の
+/// テンプレートは初回は「名前だけ」。
+#[test]
+fn configure_session_and_defaults_follow_the_settings() {
+    use core_work::presets::PresetId;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let id = exporting::default_template_id(&f.app).unwrap();
+    fixture("default_template_id", &id);
+    let names: Vec<(uuid::Uuid, String)> = editor::templates_list(&f.app)
+        .into_iter()
+        .map(|t| (t.id, t.name))
+        .collect();
+    assert_eq!(names.iter().find(|(i, _)| *i == id).unwrap().1, "名前だけ");
+    f.app
+        .settings
+        .set("export.default_preset", json!("instagram"))
+        .unwrap();
+    let dir = f.root.join("photos");
+    let a = photo_jpeg(&dir, "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    assert_eq!(
+        s.presets,
+        vec![PresetId::Instagram],
+        "型を選ばなければ設定の既定"
+    );
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    pick(&f.app, &out);
+    let v = exporting::configure_session(
+        &f.app,
+        &s.id,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![],
+            template_id: s.template_id,
+            purpose: exporting::Purpose::Sns,
+            shoot: Some("秋".into()),
+            id_in_filename: true,
+            presets: vec![PresetId::Pixiv],
+            coholder: None,
+            grant_id: None,
+            dest: Some(out),
+            editing: false,
+        },
+    )
+    .unwrap();
+    fixture("configure_session", &v);
+    assert_eq!(v.presets, vec![PresetId::Pixiv]);
+    cleanup(f);
+}
+
+/// 段1設計 決め70（ui の決め71）：作る口が段を決め（G-08 は一括適用、G-25 の「写真を開く」は写真の選択、その1枚の
+/// 書き出しの設定で一括適用）、確かめた書き出し先を作業に記録する（段2設計 項18）。
+#[test]
+fn sessions_record_stage_and_dest() {
+    use core_work::model::Stage;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let dir = f.root.join("photos");
+    let a = photo_jpeg(&dir, "a.jpg", 64, 48);
+    let abs = |p: &Path| std::path::absolute(p).unwrap();
+    // G-08 の「次へ」：書き出し先を渡さなければ写真の既定（写真のフォルダーの親）
+    let s = sns_session(&f, vec![a.clone()], None, "夏");
+    assert_eq!(s.stage, Stage::Apply);
+    assert_eq!(s.dest, Some(abs(&f.root)));
+    let t = editor::templates_create(&f.app).unwrap();
+    let input = |editing: bool, dest: Option<PathBuf>| exporting::CreateSessionInput {
+        name: "a.jpg".into(),
+        photos: vec![a.clone()],
+        template_id: t.id,
+        purpose: exporting::Purpose::Sns,
+        shoot: None,
+        id_in_filename: true,
+        presets: vec![],
+        coholder: None,
+        grant_id: None,
+        dest,
+        editing,
+    };
+    let e = exporting::create_session(&f.app, &input(true, None)).unwrap();
+    assert_eq!(e.stage, Stage::Photos, "G-25 の「写真を開く」は写真の選択");
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let v = exporting::configure_session(&f.app, &e.id, &input(false, Some(out.clone()))).unwrap();
+    assert_eq!(v.stage, Stage::Apply, "1枚の書き出しの設定で一括適用");
+    assert_eq!(v.dest, Some(abs(&out)), "G-08 の選びに替わる（DC16）");
+    let reopened = exporting::open_session(&f.app, &e.id).unwrap();
+    assert_eq!(
+        (reopened.stage, reopened.dest),
+        (Stage::Apply, Some(abs(&out)))
+    );
+    cleanup(f);
+}
+
+/// 段2設計 項18・AU16：再起動の後は選んだ書き出し先が範囲に無い。作業を開くと記録の書き出し先を範囲に足す。
+#[test]
+fn reopened_session_allows_its_dest() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let outside = tempdir();
+    pick(&f.app, &outside);
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = exporting::create_session(
+        &f.app,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![a],
+            template_id: t.id,
+            purpose: exporting::Purpose::Sns,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: Some(outside.clone()),
+            editing: false,
+        },
+    )
+    .unwrap();
+    let root = f.root.clone();
+    drop(f);
+    let g = build_with(BuildOpts {
+        root: Some(root),
+        ..Default::default()
+    });
+    Startup::run(&g.app).unwrap();
+    assert_eq!(
+        Guard::scope(&g.app, &outside).unwrap_err().number_text(),
+        "INP-020",
+        "開く前は範囲に無い"
+    );
+    let v = exporting::open_session(&g.app, &s.id).unwrap();
+    assert!(!v.read_only);
+    assert_eq!(v.dest, Some(std::path::absolute(&outside).unwrap()));
+    assert!(Guard::scope(&g.app, &outside).is_ok(), "開く時に足す");
+    let _ = std::fs::remove_dir_all(&outside);
+    cleanup(g);
+}
+
+/// 段1設計 決め65：自分で決める型は名前（空・同梱の名・自前の名との重なり）、長辺、形式を確かめて足す。
+#[test]
+fn save_custom_preset_checks_the_name_and_size() {
+    use core_work::presets::{ExportPreset, OutputFormat, PresetId};
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let p = |name: &str, edge: Option<u32>, format: Option<OutputFormat>| ExportPreset {
+        id: PresetId::Custom(name.into()),
+        long_edge: edge,
+        width: None,
+        format,
+        max_bytes: None,
+        aspect_range: None,
+        quality_floor: 80,
+    };
+    let list =
+        exporting::save_custom_preset(&f.app, &p("ブログ", Some(1600), Some(OutputFormat::Jpeg)))
+            .unwrap();
+    fixture("save_custom_preset", &list);
+    assert!(list
+        .iter()
+        .any(|x| x.id == PresetId::Custom("ブログ".into())));
+    for bad in [
+        p(" ブログ ", Some(1600), Some(OutputFormat::Jpeg)),
+        p("X", None, Some(OutputFormat::Png)),
+        p("", None, Some(OutputFormat::Png)),
+        p("原寸", Some(0), Some(OutputFormat::Png)),
+        p("形式なし", Some(800), None),
+    ] {
+        let e = exporting::save_custom_preset(&f.app, &bad).unwrap_err();
+        assert_eq!(e.number, 24, "{bad:?}");
+    }
+    cleanup(f);
+}
+
+/// 段1設計 決め66：QR の画像を読んでアプリの URL の字句を返す（種類は受ける命令が確かめる）。
+#[test]
+fn decode_qr_image_reads_an_app_url() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let url = core_common::url::AppUrl::Link {
+        device_pubkey: [7u8; 32],
+        nonce: [9u8; 16],
+    };
+    let code = core_common::qr::encode(&url).unwrap();
+    let (scale, quiet) = (4u32, 4u32);
+    let side = (code.width + quiet * 2) * scale;
+    let mut rgb = vec![255u8; (side * side * 3) as usize];
+    for y in 0..code.width {
+        for x in 0..code.width {
+            if code.modules[(y * code.width + x) as usize] {
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let px = (x + quiet) * scale + dx;
+                        let py = (y + quiet) * scale + dy;
+                        let i = ((py * side + px) * 3) as usize;
+                        rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+                    }
+                }
+            }
+        }
+    }
+    let bytes = core_image::encode::Encoder::encode(
+        &core_image::image::Image::new_rgb8(side, side, rgb),
+        core_image::Format::Png,
+        &core_image::encode::EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap();
+    let path = f.root.join("qr.png");
+    std::fs::write(&path, bytes).unwrap();
+    pick(&f.app, &path);
+    let text = os::decode_qr_image(&f.app, &path).unwrap();
+    fixture("decode_qr_image", &text);
+    assert_eq!(text, url.to_url());
+    cleanup(f);
+}
+
+/// 段1設計 決め67：作品の識別番号から、書き出した作業を写真の記録で引く。
+#[test]
+fn session_of_work_finds_the_session() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    exporting::with_session(&f.app, &s.id, |x| {
+        x.photos[0].exports.push(core_work::model::ExportRecord {
+            preset: core_work::presets::PresetId::X,
+            work_id: "W-0001".into(),
+            output_sha256: "00".repeat(32),
+            at: "2026-12-11T00:00:00Z".into(),
+        });
+        f.app.sessions().autosave(x, &[0])
+    })
+    .unwrap();
+    let found = works::session_of_work(&f.app, "W-0001");
+    fixture("session_of_work", &found);
+    assert_eq!(found, Some(s.id));
+    assert_eq!(works::session_of_work(&f.app, "W-9999"), None);
+    assert!(works::work_thumbnail(&f.app, "W-9999").is_none());
+    // ホームの行は索引で書き出した枚数を数え、縮小の画像はキャッシュに有る時だけ（段2設計 DC13）
+    let row = |f: &Fx| {
+        home::home_summary(&f.app)
+            .sessions_in_progress
+            .into_iter()
+            .find(|b| b.id == s.id)
+            .unwrap()
+    };
+    assert_eq!(row(&f).exported, 1);
+    editor::grid_thumbnail(&f.app, &s.id, 0).unwrap();
+    assert!(row(&f).thumb.is_some_and(|p| p.is_file()));
+    cleanup(f);
+}
+
+/// 段1設計 決め60：VEX の行は動いている版の葉で区分を決め、理由と直した版を添える（第11章 5.3）。
+#[test]
+fn vex_rows_mark_the_running_version() {
+    use crate::notices::{vex_rows, VexStatus};
+    let doc = json!({
+        "document": {"category": "csaf_vex", "csaf_version": "2.0", "title": "t", "publisher": {}, "tracking": {}},
+        "product_tree": {"branches": [{"category": "vendor", "name": "NRSD", "branches": [
+            {"category": "product_name", "name": "c2pa4cosplayer", "branches": [
+                {"category": "product_version", "name": "2026.12.1", "product": {"name": "a", "product_id": "P1"}},
+                {"category": "product_version", "name": "2026.11.1", "product": {"name": "b", "product_id": "P0"}}
+            ]}
+        ]}]},
+        "vulnerabilities": [
+            {"cve": "CVE-2026-0001", "title": "A",
+             "product_status": {"known_not_affected": ["P1"], "known_affected": ["P0"]},
+             "flags": [{"label": "vulnerable_code_not_present", "product_ids": ["P1"]}]},
+            {"ids": [{"system_name": "GHSA", "text": "GHSA-xxxx"}], "title": "B",
+             "product_status": {"fixed": ["P1"]},
+             "remediations": [{"category": "vendor_fix", "details": "2026.12.1", "product_ids": ["P1"]}]},
+            {"cve": "CVE-2026-0003", "title": "C", "product_status": {"known_affected": ["P0"]}}
+        ]
+    });
+    let rows = vex_rows(&doc, "2026.12.1");
+    fixture("vex_report", &rows);
+    assert_eq!(rows[0].status, VexStatus::NotAffected);
+    assert_eq!(
+        rows[0].reason.as_deref(),
+        Some("vulnerable_code_not_present")
+    );
+    assert_eq!(
+        (rows[1].id.as_str(), rows[1].status),
+        ("GHSA-xxxx", VexStatus::Fixed)
+    );
+    assert_eq!(rows[1].fixed_in.as_deref(), Some("2026.12.1"));
+    assert_eq!(rows[2].status, VexStatus::Unlisted, "前の版にだけ当たる");
+    assert!(vex_rows(&doc, "0.0.0")
+        .iter()
+        .all(|r| r.status == VexStatus::Unlisted));
+}
+
+/// 段2設計 項16b：テンプレートの動かすの組は続けて1段に畳む（core-work の段2設計 項21）。
+#[test]
+fn template_batch_moves_coalesce() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let t = editor::templates_create(&f.app).unwrap();
+    let target = editor::EditTarget::Template { id: t.id };
+    editor::open_edit(&f.app, &target).unwrap();
+    let mut b2 = t.blocks[0].clone();
+    b2.id = "second".into();
+    for (i, l) in b2.layers.iter_mut().enumerate() {
+        l.id = format!("second-{i}");
+    }
+    editor::apply_edit(&f.app, &target, &core_work::EditOp::AddBlock { block: b2 }).unwrap();
+    let moves = |d: f32| -> Vec<core_work::EditOp> {
+        [t.blocks[0].id.clone(), "second".to_string()]
+            .into_iter()
+            .map(|b| core_work::EditOp::SetBlockPosition {
+                block: b,
+                anchor: core_render::style::Anchor::BottomRight,
+                inset: (d, d),
+            })
+            .collect()
+    };
+    editor::apply_edits(&f.app, &target, moves(0.03)).unwrap();
+    editor::apply_edits(&f.app, &target, moves(0.04)).unwrap();
+    assert_eq!(
+        editor::history(&f.app, &target).len(),
+        2,
+        "まとまりを足す段と、畳んだ動かすの段"
+    );
+    cleanup(f);
 }

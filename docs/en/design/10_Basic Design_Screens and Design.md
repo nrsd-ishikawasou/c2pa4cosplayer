@@ -220,7 +220,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |G-24“Compare Clues”|G-17“Action Guide”|“See possible actions”|
 |G-07“Home”|G-08“Export: Photos and Purpose”, then G-09“Export: Batch Application”, then (for delivery) G-10“Export: Permitted Scope”, then G-11“Export: Run and Results”|For social media only, G-10“Export: Permitted Scope” is skipped|
 |G-07“Home” and navigation|G-12“Works”, G-13“Verify”, G-15“Reposts (Case List)”|—|
-|G-07“Home”|The screen of the stage where the work session stopped (G-09“Export: Batch Application”, G-10“Export: Permitted Scope”, G-25“Image Editing”, etc.)|“Continue” in “Work in progress”|
+|G-07“Home”|The screen of the stage where the work session stopped (if the stage of Chapter 4, 11.2 is choosing photos, G-25“Image Editing” (G-09 if there are two or more photos); if batch application, G-09“Export: Batch Application”; if Permitted Scope, G-10“Export: Permitted Scope”; if export, G-11“Export: Run and Results”. 2026-12-11)|“Continue” in “Work in progress”|
 |G-07“Home” and navigation|G-25“Image Editing”|“Edit” in the navigation, or “Create a Visible Signature” on Home|
 |G-25“Image Editing”|G-08“Export: Photos and Purpose”|“Export a folder with this template” (proceeds with the chosen template)|
 |G-25“Image Editing”|G-08“Export: Photos and Purpose”|“Export only this photo” (opens with the open photo selected. Purpose, export preset, shoot name, whether to add the identification number to the file name, joint rights holder, and export destination are decided here. Next is G-10“Export: Permitted Scope” if delivery, or G-11“Export: Run and Results” if social media only. As it is one photo, G-09“Export: Batch Application” is not passed through)|
@@ -267,7 +267,7 @@ G-09“Export: Batch Application”
 |Area|Content|
 |---|---|
 |Top|Stage display (four stages: photos and purpose, batch application, Permitted Scope, run; the current stage emphasized)|
-|Left|List of templates (three defaults and one's own). If the original version of the work session's template has become newer, “The template has a new version” and “Take in” (Chapter 4, 8.2 “Versions”). “Edit Visible Signature” (opens G-25“Image Editing” in the edit-the-work-session state)|
+|Left|Filtering by status, the history list (Chapter 4, 10.5 “History list”) with undo and redo, and the save state (the template is chosen in G-08“Export: Photos and Purpose”. Chapter 4, 12.1 “Flow”. 2026-12-10). If the original version of the work session's template has become newer, “The template has a new version” and “Take in” (Chapter 4, 8.2 “Versions”). “Edit Visible Signature” (opens G-25“Image Editing” in the edit-the-work-session state)|
 |Center|Grid of photos (reduced images shown with the Visible Signature overlaid). A caution mark on photos that “need adjustment”. A pencil mark on adjusted photos|
 |Right|Enlargement of the selected photo and adjustment tools (candidate group positions, size, rotation, layer visibility and color, add a layer for that photo only, undo and redo). To change an element's text or font, or to write the content of a layer for that photo only, “Edit Visible Signature” opens G-25“Image Editing”|
 |Bottom|“Re-place everything automatically”, “Next”|
@@ -535,7 +535,8 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Withdraw a case|Choose a reason (mistake, already permitted, other). The evidence files are deleted and a record of withdrawal is kept. If they may be needed within the period for claiming damages (3 years from knowledge, etc.; Chapter 1, 8.4 “Retention and deletion”), extract the evidence package first|Extract evidence package, Withdraw, Cancel|
 |Delete a template|Work sessions made from this template are not affected|Delete, Cancel|
 |Delete a work session|Deletes the photo adjustments and history. Exported images are not deleted|Delete, Cancel|
-|Re-place everything automatically|Adjustments will be lost (can be undone)|Re-place, Cancel|
+|Re-place automatically (all, or the selected photos)|Adjustments will be lost (can be undone. Chapter 4, 12.3 “Adjusting together”. 2026-12-10)|Re-place, Cancel|
+|Remove a photo from the work session|The adjustments of that photo and the layers for that photo only will be deleted. Exported images are not deleted (Chapter 4, 11.6 “Replacing or moving photos”. 2026-12-10)|Remove, Cancel|
 |Remake keys (every 20 years, loss, suspected leak)|The notice code will change. Post the new code on your Notice accounts, and keep the old code in your Notice as “old code (until today's date)” (for a suspected leak, write “the old code is not used from today”). Old images can be matched with the old code (Chapter 2, 3.6 “Past personal roots”)|Remake, Cancel|
 |Erase this device's records|Signing keys, work data, case records and evidence, templates, work sessions, and settings are erased. They cannot be restored without a backup. Type the confirmation word (Chapter 9, 2.3 “Procedure for “Erase this device's records””)|Erase (can be pressed after typing the word), Cancel (default)|
 |Replace from backup|The current records are replaced with the backup. A backup of the current records is made first|Make a backup and replace, Cancel|
@@ -544,6 +545,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Create a revocation|Stops the counterparty's exports under this authorization. Revocation cannot be undone. It is delivered to the counterparty directly (if verified) or passed as a file|Revoke, Cancel|
 |Remove a verified counterparty|From now on, documents with this counterparty are not delivered directly. Imported documents remain|Remove, Cancel|
 |Remove a device|Stops syncing records and backing up with this device. The device's records are not erased (to erase them, use “Erase this device's records” on that device)|Remove, Cancel|
+|Export a template with imported fonts|Imported fonts will be put in the `.nrsdtpl`. Make sure the font license allows redistribution (Chapter 4, 8.3 “Passing on (export and import)”. 2026-12-10)|Export with fonts, Export without fonts, Cancel|
 |Include the Originals in the first backup|Includes the Originals (N photos, about M GB). The first time takes a while, and in a Cloud sync folder it uses capacity|Include, Do not include|
 
 - The default button of a confirmation dialog is never the irreversible side (so that pressing Enter does not erase).
@@ -569,6 +571,25 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Changes to the terms|G-02“Consent” at start|The first start after the effective date|
 |Low free space|Notice bar|Free space under 1 GB (Chapter 8, 6.1 “Guide to device capacity”)|
 |Save failure|The save state at the top of the screen and a notice bar|When saving a work session or template draft fails (Chapter 4, 11.3 “How saving works”). Always shown regardless of the setting that turns off the save state display (10)|
+|Record chain broken|Notice bar, G-16“Case Details”|When the background chain verification after startup finds a row whose digital signature does not match (Chapter 8, 4 “Integrity”. STO-001)|
+|Records that cannot be checked with your own key|Notice bar|When there are rows that cannot be checked with your current and past personal roots. Rows of a key recreated on another device are resolved by taking in the identity through device-to-device synchronization (Chapter 8, 4 “Integrity” and 5.4 “Device-to-device synchronization”. STO-017)|
+|Aligning signature information|Notice bar|When, in device-to-device synchronization, the signature information or a recreated key of another device was taken in, when both devices changed separately, or when it was not taken in (Chapter 8, 5.4 “Device-to-device synchronization”. AUT-013, AUT-014)|
+|A contact recreated their key|Notice bar|When a confirmed contact recreates their key and the safety number changes (Chapter 2, 5.5 “Adding contacts (handover of documents)”)|
+|A received document was not taken in|Notice bar|When a document received directly from a confirmed contact did not pass the check (Chapter 2, 5.4 “Checking documents”. AUT-008, SYN-006)|
+|Authorization renewal|Notice bar, G-18“Authorizations and Joint Rights”|When there is an authorization within 30 days of its end (Chapter 2, 5.1 “Authorization”)|
+|Evidence file missing|Notice bar|When the background check after startup finds that the evidence file of a case that has not been withdrawn is missing (Chapter 6, 7 “Corrections”. CAS-005)|
+|Original not found at its location|Notice bar|When the background check of originals after startup finds no original at the recorded location (Chapter 2, 4.2 “Original”)|
+|Reference information notice|G-21“Notifications” (title and body)|When the `notices.json` of the reference information package has a row within its period (Chapter 8, 3.4 “Reference information package”)|
+|Reference information not used|Notice bar|When the fetched reference information package did not pass verification (Chapter 8, 3.4 “Reference information package”. REF-006)|
+|Backup check failed|Notice bar|When the restore check after an automatic backup did not pass (Chapter 8, 5.5 “Backup locations and automatic backups”)|
+|Restored from a backup|Notice bar|When records were restored from a backup (Chapter 8, 5.3 “How it is restored (import)”)|
+|Export failure|Notice bar, G-11“Export: Run and Results”|When some photos failed to export, and when writing at the end of the export (the index and the files to hand out) failed (Chapter 3, 9 “Batch Processing”)|
+|Clock record version is newer|Notice bar|When the clock record was written by a newer version than this app (Chapter 1, 8.3 “Formats and versions”, Chapter 9, 4.1 “Flow and states”)|
+|Bundled model check failed|Notice bar|When the bundled models do not pass the check at startup (Chapter 3, 5 “Invisible Watermark”)|
+|Update at startup failed|Notice bar|When replacing with the update at startup failed and the app runs at the current version (Chapter 9, 4.1 “Flow and states”)|
+|Work session opened from a version backup|Top of G-09“Export: Batch Application”|When the work session file could not be read and it was opened from a version backup (Chapter 4, 11.4 “Version backups”)|
+|Photo not at its recorded location|Top of G-09“Export: Batch Application”|When opening a work session and a photo is not at its recorded location. Shows locate, search a folder and remove from the work session (Chapter 4, 11.6 “Replacing or moving photos”)|
+|Work session opened read-only|Top of G-09“Export: Batch Application” and G-25“Image Editing”|When another window or process is using the work session (Chapter 4, 11.7 “Opening at the same time”)|
 |Completion of long processing|OS notification|Completion of export and backups (8)|
 
 ## 4. Mapping of Requirements to Screens

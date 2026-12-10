@@ -127,6 +127,7 @@ classDiagram
     +[StatusCode] validation_codes
     +Map status_words  %% code to word key (Chapter 3, 10.2)
     +Option~String~ own_grant  %% the authorization ID when the output was made under one stored here
+    +bool own_grant_revoked  %% that authorization has been revoked (Chapter 13, H-23)
     +Option~SignerInfo~ signer
     +Option~NoticeCode~ expected_notice_code
     +Option~Period~ own_root

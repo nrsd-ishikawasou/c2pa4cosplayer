@@ -19,6 +19,7 @@ SPDX-License-Identifier: Apache-2.0
   type RetentionNotice = T.app_client.wipe.WipeNotice;
   type SettingView = T.app_client.commands.settings.SettingView;
   type TsaAccount = T.app_client.commands.settings.TsaAccount;
+  type PresetId = T.core_work.presets.PresetId;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -37,6 +38,7 @@ SPDX-License-Identifier: Apache-2.0
     ],
     export: [
       'device.export.output_dir',
+      'export.default_template',
       'export.default_preset',
       'export.id_in_filename',
       'export.ai_training',
@@ -52,9 +54,29 @@ SPDX-License-Identifier: Apache-2.0
     'device.display.theme': ['system', 'light', 'dark'],
     'device.display.font_size': ['small', 'standard', 'large', 'xlarge', 'max'],
     'device.display.reduce_motion': ['system', 'on', 'off'],
-    'export.default_preset': ['X', 'Instagram', 'Weibo', 'Xiaohongshu', 'Pixiv', 'Patreon'],
     'rights.default_scope': ['P1', 'P2'],
   };
+  /** 既定の型の選び（ui の段1設計 決め63 の(d)、段2設計 項15）：`list_presets()` の受け渡し用でない型。値は線上の
+   *  綴り（同梱は小文字の id、自前は `{custom: 名}`）で書く（中心の `export.default_preset` の読みと同じ形）。 */
+  let presetChoices = $state<PresetId[]>([]);
+  let templateChoices = $state<{ id: string; name: string }[]>([]);
+  const PRESET_LABEL: Record<string, string> = {
+    x: 'X',
+    instagram: 'Instagram',
+    weibo: 'Weibo',
+    xiaohongshu: 'Xiaohongshu',
+    pixiv: 'Pixiv',
+    patreon: 'Patreon',
+  };
+  function presetKey(p: unknown): string {
+    if (typeof p === 'string') return p;
+    if (p && typeof p === 'object' && 'custom' in p)
+      return `custom:${String((p as { custom: unknown }).custom)}`;
+    return '';
+  }
+  function presetLabel(p: PresetId): string {
+    return typeof p === 'string' ? t(`settings.export.default_preset.${PRESET_LABEL[p] ?? p}`) : p.custom;
+  }
   let settings = $state<SettingView[]>([]);
   let devices = $state<Device[]>([]);
   let tsa = $state<TsaAccount[]>([]);
@@ -97,6 +119,13 @@ SPDX-License-Identifier: Apache-2.0
     store.settings = settings;
     devices = await commands.devices().catch(() => []);
     tsa = await commands.tsa_accounts().catch(() => []);
+    presetChoices = ((await commands.list_presets().catch(() => [])) as { id: PresetId }[])
+      .map((p) => p.id)
+      .filter((id) => id !== 'delivery');
+    templateChoices = (await commands.templates_list().catch(() => [])).map((tp) => ({
+      id: tp.id,
+      name: tp.name,
+    }));
   }
   onMount(load);
   function value(key: string): unknown {
@@ -129,6 +158,16 @@ SPDX-License-Identifier: Apache-2.0
   async function pickOutputDir() {
     const d = await commands.pick_folder();
     if (d) await set('device.export.output_dir', d);
+  }
+  /** 相手の QR の画像を読んで欄に入れる（中身の確かめはつなぐ命令。ui の段1設計 決め67、段2設計 項19）。 */
+  async function readLinkQr() {
+    const f = await commands.pick_files(['png', 'jpg', 'jpeg']);
+    if (!f[0]) return;
+    try {
+      linkSource = await commands.decode_qr_image(f[0]);
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    }
   }
   async function link() {
     try {
@@ -212,7 +251,38 @@ SPDX-License-Identifier: Apache-2.0
       {#each keys as key (key)}
         {@const v = value(key)}
         <div class="setting">
-          {#if CHOICES[key]}
+          {#if key === 'export.default_preset'}
+            <label class="sel"
+              ><strong>{t(`settings.${key}.label`)}</strong>
+              <select
+                data-testid="g20-default-preset"
+                disabled={readOnly}
+                value={presetKey(v ?? 'x')}
+                onchange={(e) => {
+                  const k = (e.currentTarget as HTMLSelectElement).value;
+                  const p = presetChoices.find((x) => presetKey(x) === k);
+                  if (p !== undefined) void set(key, p);
+                }}
+              >
+                {#each presetChoices as p (presetKey(p))}<option value={presetKey(p)}>{presetLabel(p)}</option
+                  >{/each}
+              </select></label
+            >
+          {:else if key === 'export.default_template'}
+            <!-- 無い・null は「最後に使ったテンプレート」（決め63 の(c)。中心の `default_template_id`） -->
+            <label class="sel"
+              ><strong>{t(`settings.${key}.label`)}</strong>
+              <select
+                data-testid="g20-default-template"
+                disabled={readOnly}
+                value={typeof v === 'string' ? v : ''}
+                onchange={(e) => void set(key, (e.currentTarget as HTMLSelectElement).value || null)}
+              >
+                <option value="">{t('settings.export.default_template.last_used')}</option>
+                {#each templateChoices as tp (tp.id)}<option value={tp.id}>{tp.name}</option>{/each}
+              </select></label
+            >
+          {:else if CHOICES[key]}
             <Choice
               kind="radio"
               name={key}
@@ -352,7 +422,10 @@ SPDX-License-Identifier: Apache-2.0
     </ul>
     <!-- 新しい端末の QR は新しい端末の G-01 が出す（身元のある端末は SYN-008。段1設計 決め29） -->
     <Field id="linksrc" label={t('g20.link_source')} help={t('g18.source_help')} bind:value={linkSource} />
-    <Button disabled={readOnly || !linkSource} onclick={link}>{t('g20.link')}</Button>
+    <div class="row">
+      <Button testid="g20-read-qr" disabled={readOnly} onclick={readLinkQr}>{t('g06.read_qr')}</Button>
+      <Button disabled={readOnly || !linkSource} onclick={link}>{t('g20.link')}</Button>
+    </div>
     <h3>{t('g20.kit')}</h3>
     <div class="row">
       <Button onclick={kit}>{t('g20.kit_make')}</Button>
@@ -402,6 +475,19 @@ SPDX-License-Identifier: Apache-2.0
 </section>
 
 <style>
+  .sel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .sel select {
+    font: inherit;
+    min-height: var(--target);
+    border: 2px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    background: var(--c-surface);
+    color: var(--c-text);
+  }
   .setting {
     margin-bottom: var(--sp-2);
   }

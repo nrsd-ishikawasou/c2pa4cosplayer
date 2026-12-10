@@ -74,6 +74,10 @@ pub struct CreateSessionInput {
     pub grant_id: Option<Uuid>,
     #[serde(default)]
     pub dest: Option<PathBuf>,
+    /// G-25 の「写真を開く」で作る作業（段を写真の選択にする。偽は G-08 の「次へ」で一括適用。第4章 11.2。
+    /// 段1設計 決め70）。
+    #[serde(default)]
+    pub editing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -98,6 +102,8 @@ pub struct SessionView {
     pub restored_from: Option<u32>,
     /// 読むだけで開いた（別の窓・別の処理が使用中の印を持つ。第4章 11.7。core-work の決め27）。
     pub read_only: bool,
+    /// 作業に記録した書き出し先（無い作業は G-11 で選ぶ。第4章 11.2・15.2。段1設計 決め70）。
+    pub dest: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,6 +182,7 @@ fn view(app: &App, s: &Session) -> SessionView {
         broken: Vec::new(),
         restored_from: None,
         read_only: s.read_only,
+        dest: s.dest.clone(),
     }
 }
 
@@ -347,29 +354,32 @@ pub(crate) fn default_dest(photos: &[PathBuf]) -> Option<PathBuf> {
     photos.first()?.parent()?.parent().map(Path::to_path_buf)
 }
 
-/// 作業を作る（第4章 11）。参照情報の文言を固定する（第5章 4）。写真と書き出し先は範囲を確かめ（第1章 6.2）、書き出し先が
-/// 無ければ既定（`default_dest`）を範囲に足す。既定も無ければ INP-024（画面は書き出し先を選ばせる。段2設計 DA2）。
-#[cfg_attr(feature = "bindings", specta::specta)]
-pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionView, Event> {
-    for p in &input.photos {
-        Guard::scope(app, p)?;
-    }
-    match &input.dest {
-        Some(d) => {
-            Guard::scope(app, d)?;
-        }
+/// 書き出しの選びの確かめ（書き出し先・型・差し込みの文脈）。`create_session` と `configure_session` が使う
+/// （1枚の書き出しだけ確かめが抜けないように。段2設計 項10・DC9）。`photos` は書き出し先の既定に使う写真。戻りの
+/// 書き出し先（絶対のパス）は作業に記録する（段1設計 決め70）。
+fn resolve_settings(
+    app: &App,
+    input: &CreateSessionInput,
+    photos: &[PathBuf],
+) -> Result<(Vec<ExportPreset>, InsertContext, PathBuf), Event> {
+    let dest = match &input.dest {
+        Some(d) => Guard::scope(app, d)?,
         None => {
-            let d = default_dest(&input.photos).ok_or_else(|| inp(24))?;
+            let d = default_dest(photos).ok_or_else(|| inp(24))?;
             Guard::allow(app, std::slice::from_ref(&d));
+            std::path::absolute(&d).unwrap_or(d)
         }
-    }
-    let templates = app.templates();
-    let template = templates.load(&input.template_id)?;
+    };
     let all = list_presets(app);
     let mut presets: Vec<ExportPreset> = Vec::new();
     if matches!(input.purpose, Purpose::Sns | Purpose::Both) {
+        // 型を選ばなければ設定の既定の型（第10章 10。段2設計 項11）
         let wanted: Vec<PresetId> = if input.presets.is_empty() {
-            vec![PresetId::X]
+            vec![app
+                .settings
+                .get("export.default_preset")
+                .and_then(|v| serde_json::from_value::<PresetId>(v).ok())
+                .unwrap_or(PresetId::X)]
         } else {
             input.presets.clone()
         };
@@ -383,7 +393,20 @@ pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionVi
     if presets.is_empty() {
         return Err(inp(24));
     }
-    let ctx = insert_context(app, input)?;
+    Ok((presets, insert_context(app, input)?, dest))
+}
+
+/// 作業を作る（第4章 11）。参照情報の文言を固定する（第5章 4）。写真と書き出し先は範囲を確かめ（第1章 6.2）、書き出し先が
+/// 無ければ既定（`default_dest`）を範囲に足す。既定も無ければ INP-024（画面は書き出し先を選ばせる。段2設計 DA2）。
+/// 段（G-08 は一括適用、G-25 の「写真を開く」は写真の選択）と書き出し先を記録する（第4章 11.2。段1設計 決め70）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionView, Event> {
+    for p in &input.photos {
+        Guard::scope(app, p)?;
+    }
+    let (presets, ctx, dest) = resolve_settings(app, input, &input.photos)?;
+    let templates = app.templates();
+    let template = templates.load(&input.template_id)?;
     let sessions = app.sessions();
     let mut s = sessions.create(
         &input.name,
@@ -393,6 +416,12 @@ pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionVi
         input.id_in_filename,
         ctx,
     )?;
+    s.stage = if input.editing {
+        Stage::Photos
+    } else {
+        Stage::Apply
+    };
+    s.dest = Some(dest);
     if let Ok(b) = app.bundle() {
         sessions.pin_reference(&mut s, &b)?;
     }
@@ -406,10 +435,120 @@ pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionVi
     Ok(v)
 }
 
+/// 1枚の書き出し（第10章 3.5 G-08）：G-08 の選び（用途・型・撮影の名前・番号の付け方・共同の権利者・承認書・
+/// 書き出し先）を既にある作業に入れる。写真とテンプレートは替えない（段1設計 決め63、段2設計 項10）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn configure_session(
+    app: &App,
+    id: &Uuid,
+    input: &CreateSessionInput,
+) -> Result<SessionView, Event> {
+    let photos: Vec<PathBuf> = with_session(app, id, |s| {
+        Ok(s.photos.iter().map(|p| PathBuf::from(&p.path)).collect())
+    })?;
+    let (presets, ctx, dest) = resolve_settings(app, input, &photos)?;
+    with_session(app, id, |s| {
+        core_work::sessions::Sessions::writable(s)?;
+        s.export_presets = presets;
+        s.id_in_filename = input.id_in_filename;
+        s.coholder = ctx.coholder.clone();
+        s.grant = ctx.grant_id;
+        s.inserts = ctx;
+        // 写真と用途を選び終えたので一括適用へ。書き出し先は G-08 の選びに替える（段1設計 決め70、段2設計 DC14・DC16）
+        s.stage = Stage::Apply;
+        s.dest = Some(dest);
+        app.sessions().save(s)?;
+        Ok(view(app, s))
+    })
+}
+
+/// 既定のテンプレート（第10章 10。段1設計 決め64、段2設計 項11）：設定のテンプレートが有ればそれ、無ければ最後に
+/// 使った物（並べ替えの順と別に `last_used_at`。初回は「名前だけ」。core-work の WA8）、無ければ一覧の先頭。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn default_template_id(app: &App) -> Option<Uuid> {
+    let templates = app.templates();
+    let list = templates.list();
+    if let Some(id) = app
+        .settings
+        .get("export.default_template")
+        .and_then(|v| v.as_str().and_then(|s| Uuid::parse_str(s).ok()))
+    {
+        if list.iter().any(|t| t.id == id) {
+            return Some(id);
+        }
+    }
+    list.iter()
+        .filter_map(|t| templates.local(&t.id).last_used_at.map(|u| (u, t.id)))
+        .max()
+        .map(|(_, id)| id)
+        .or_else(|| list.first().map(|t| t.id))
+}
+
+/// 自前の型の長辺の上限（JPEG の寸法の上限。ITU-T T.81 の16ビットの寸法）。
+const MAX_LONG_EDGE: u32 = 65_535;
+
+/// 自分で決める型（第4章 14.1、第10章 10。段1設計 決め65、段2設計 項12）。戻りは型の一覧（`list_presets`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn save_custom_preset(app: &App, preset: &ExportPreset) -> Result<Vec<ExportPreset>, Event> {
+    let PresetId::Custom(name) = &preset.id else {
+        return Err(inp(24));
+    };
+    let name = name.trim();
+    const BUILTIN: &[&str] = &[
+        "x",
+        "instagram",
+        "weibo",
+        "xiaohongshu",
+        "pixiv",
+        "patreon",
+        "delivery",
+    ];
+    if name.is_empty() || BUILTIN.iter().any(|b| b.eq_ignore_ascii_case(name)) {
+        return Err(inp(24));
+    }
+    if preset
+        .long_edge
+        .is_some_and(|e| e == 0 || e > MAX_LONG_EDGE)
+        || preset.format.is_none()
+    {
+        return Err(inp(24));
+    }
+    let mut custom: Vec<ExportPreset> = app
+        .settings
+        .get(PRESETS_KEY)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    if custom
+        .iter()
+        .any(|p| matches!(&p.id, PresetId::Custom(n) if n.trim().eq_ignore_ascii_case(name)))
+    {
+        return Err(inp(24));
+    }
+    custom.push(ExportPreset {
+        id: PresetId::Custom(name.to_string()),
+        long_edge: preset.long_edge,
+        width: None,
+        format: preset.format,
+        max_bytes: None,
+        aspect_range: None,
+        ..preset.clone()
+    });
+    app.settings.set(
+        PRESETS_KEY,
+        serde_json::to_value(&custom).map_err(|_| inp(24))?,
+    )?;
+    Ok(list_presets(app))
+}
+
 /// 作業を開く（使用中の印を取り、取れなければ読むだけ。第4章 11.7。core-work の決め27）。読めるようになった写真は
 /// 自動配置で置き直す（第4章 12.2。core-work の Y9。読むだけでは書かない。段1設計 決め45）。
 pub(crate) fn open_fresh(app: &App, id: &Uuid) -> Result<core_work::sessions::Opened, Event> {
     let mut o = app.sessions().open(id)?;
+    // 記録の書き出し先は記録する時に範囲を確かめた物か写真の既定なので、読めた後に範囲に足す（再起動の後の続きから。
+    // 作業を読むのはここだけで、`open_session` と `with_session` の両方が通る。段1設計 決め70、段2設計 AU16・DC15）
+    if let Some(d) = &o.session.dest {
+        Guard::allow(app, std::slice::from_ref(d));
+    }
     {
         let mut locks = app.open_locks.lock().unwrap();
         if !locks.contains_key(id) {
@@ -444,9 +583,17 @@ pub(crate) fn session_lock_for(
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_session(app: &App, id: &Uuid) -> Result<SessionView, Event> {
-    // 表にあればそれを使う（同じ App で2度開いても自分の印に当たらない。段2設計 DA5）
+    // 表にあればそれを使う（同じ App で2度開いても自分の印に当たらない。段2設計 DA5）。欠けは写真のファイルの
+    // 有無から引き直す（G-25 から戻っても選び直しの道を残す。段1設計 決め57）
     if let Some(s) = app.open_sessions.lock().unwrap().get(id) {
-        return Ok(view(app, s));
+        let mut v = view(app, s);
+        v.missing = s
+            .photos
+            .iter()
+            .filter(|p| !std::path::Path::new(&p.path).exists())
+            .map(|p| p.index)
+            .collect();
+        return Ok(v);
     }
     // 無い・変わった・読めない写真と控えの版で開いた事を画面へ渡す（第4章 11.4・11.6。段1設計 決め45）
     let o = open_fresh(app, id)?;

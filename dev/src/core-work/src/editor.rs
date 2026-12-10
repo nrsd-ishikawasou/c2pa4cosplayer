@@ -158,6 +158,50 @@ pub enum EditOp {
 }
 
 /// 値の範囲（第4章 7.4 の敷き詰め、15.1 の割合は0〜1、回転は −180〜180。段1設計 決め25）。外は INP-023。
+/// 履歴の畳みの鍵（第4章 10.2。段1設計 決め42、段2設計 項21・WA4）。1つなら操作の鍵。組は動かす
+/// （`SetBlockPosition`）だけの組なら `move:` と並べたまとまりの id。揃え・書式を貼る組は1回で1段（鍵を持たない）。
+/// 範囲の接頭辞は呼ぶ側が付ける。
+pub fn batch_coalesce_key(ops: &[EditOp]) -> Option<String> {
+    match ops {
+        [] => None,
+        [one] => one.coalesce_key(),
+        many => {
+            let mut ids = Vec::with_capacity(many.len());
+            for op in many {
+                match op {
+                    EditOp::SetBlockPosition { block, .. } => ids.push(block.as_str()),
+                    _ => return None,
+                }
+            }
+            ids.sort_unstable();
+            Some(format!("move:{}", ids.join(",")))
+        }
+    }
+}
+
+/// 文字の層が持ち込みのフォントを SHA-256 で指していれば、`assets` に種類フォントの行を足す（第4章 6.4・15.1。
+/// 段1設計 決め44、段2設計 項23）。指さなくなった行は保存で除く（`Templates::save`）。
+fn note_fonts(assets: &mut Vec<AssetRef>, layer: &Layer) {
+    if let LayerKind::Text { text } = &layer.kind {
+        for f in &text.style.fonts {
+            if let Some(s) = &f.sha256 {
+                if !assets.iter().any(|a| &a.sha256 == s) {
+                    assets.push(AssetRef {
+                        sha256: s.clone(),
+                        kind: AssetKind::Font,
+                        name: Some(f.name.clone()),
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// 層の id がテンプレートのどこかの層にあるか（段1設計 決め41）。
+fn layer_taken(blocks: &[Block], id: &str) -> bool {
+    blocks.iter().any(|b| b.layers.iter().any(|l| l.id == id))
+}
+
 fn in_range(v: f32, lo: f32, hi: f32) -> bool {
     v.is_finite() && v >= lo && v <= hi
 }
@@ -398,9 +442,28 @@ pub struct PreviewFrame {
     pub photo_preview: Option<PathBuf>,
     /// 倍率を超えた時の、見えている範囲の原寸の切り出し。
     pub region: Option<RgbaImage>,
-    /// まとまりごとの透過の画像と枠（表示の座標）。
+    /// まとまりごとの透過の画像と枠（表示の座標。回した後の外接の矩形に余白を足した物。絵を置く所）。
     pub blocks: Vec<(String, RgbaImage, Rect)>,
+    /// まとまりごとの回す前・余白を除いた枠と角度、層の矩形（当たり・寄せ・揃え。段1設計 決め43）。
+    pub frames: Vec<BlockFrame>,
     pub issues: Vec<(String, LayoutIssue)>,
+}
+
+/// まとまりの枠（回す前・余白を除く。プレビューの画素）と角度、層ごとの矩形（段2設計 項22）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockFrame {
+    pub id: String,
+    pub frame: Rect,
+    pub rotation: f32,
+    pub layers: Vec<LayerFrame>,
+}
+
+/// 層の矩形（まとまりの枠の左上から、プレビューの画素）と層の角度。敷き詰めのまとまりは返さない（写しが並ぶ）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayerFrame {
+    pub id: String,
+    pub rect: Rect,
+    pub rotation: f32,
 }
 
 pub struct Editor;
@@ -461,7 +524,20 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
             for l in &block.layers {
                 check_text(l)?;
             }
+            // 既にある id と重なるまとまり・層は足さない（段1設計 決め41。足すまとまりの中の重なりも）
+            if blocks.iter().any(|b| b.id == block.id) {
+                return Err(inp(15));
+            }
+            let mut seen = std::collections::HashSet::new();
+            for l in &block.layers {
+                if layer_taken(blocks, &l.id) || !seen.insert(l.id.as_str()) {
+                    return Err(inp(15));
+                }
+            }
             blocks.push(block.clone());
+            for l in &block.layers {
+                note_fonts(&mut t.assets, l);
+            }
         }
         EditOp::RemoveBlock { block } => blocks.retain(|b| &b.id != block),
         EditOp::RenameBlock { block, name } => block_mut(blocks, block)?.name = name.clone(),
@@ -486,11 +562,12 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
             }
         }
         EditOp::AddLayer { block, layer } => {
-            if layer_count(blocks) >= limits::MAX_LAYERS {
+            if layer_count(blocks) >= limits::MAX_LAYERS || layer_taken(blocks, &layer.id) {
                 return Err(inp(15));
             }
             check_text(layer)?;
             block_mut(blocks, block)?.layers.insert(0, layer.clone());
+            note_fonts(&mut t.assets, layer);
         }
         EditOp::DuplicateLayer { layer } => {
             if layer_count(blocks) >= limits::MAX_LAYERS {
@@ -570,9 +647,10 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
         EditOp::SetStyle { layer, style } => {
             let (_, l) = find_layer_mut(blocks, layer).ok_or_else(|| inp(15))?;
             match &mut l.kind {
-                LayerKind::Text { text: t } => t.style = style.clone(),
+                LayerKind::Text { text } => text.style = style.clone(),
                 _ => return Err(inp(15)),
             }
+            note_fonts(&mut t.assets, l);
         }
         EditOp::SetImageLayer {
             layer,
@@ -664,6 +742,12 @@ pub(crate) fn apply_to_photo(
                 return Err(inp(15));
             }
             if layer_count(&template.blocks) + ov.extra_layers.len() >= limits::MAX_LAYERS {
+                return Err(inp(15));
+            }
+            // テンプレートの層とその写真だけの層の id と重なれば足さない（段1設計 決め41）
+            if layer_taken(&template.blocks, &layer.id)
+                || ov.extra_layers.iter().any(|e| e.layer.id == layer.id)
+            {
                 return Err(inp(15));
             }
             check_text(layer)?;
@@ -764,6 +848,35 @@ pub(crate) fn inserts_for(
     ins
 }
 
+/// 差し込みの名（第4章 3.1 の表の順。段2設計 項24・WA7）。画面の差し込みの一覧に使う。
+pub const INSERT_NAMES: &[&str] = &[
+    "handle",
+    "coholder",
+    "coholder_role",
+    "grantor",
+    "account",
+    "shot_date",
+    "export_date",
+    "work_id",
+    "shoot",
+    "license",
+];
+
+/// 差し込みの名と今の値（`INSERT_NAMES` の順。段1設計 決め45）。値の無い名は `None`（その行は描かれない）。
+pub fn insert_values(
+    ctx: &InsertContext,
+    photo: Option<&Photo>,
+    date_format: DateFormat,
+    account_url: Option<&str>,
+    lang: Lang,
+) -> Vec<(String, Option<String>)> {
+    let ins = inserts_for(ctx, photo, date_format, account_url, lang);
+    INSERT_NAMES
+        .iter()
+        .map(|n| (n.to_string(), ins.values.get(*n).cloned().flatten()))
+        .collect()
+}
+
 /// `YYYY-MM-DD`（先頭10文字）を書式に（第4章 3.1）。
 pub(crate) fn format_date(iso: &str, f: DateFormat) -> String {
     let d = &iso[..iso.len().min(10)];
@@ -784,13 +897,28 @@ pub(crate) fn format_date(iso: &str, f: DateFormat) -> String {
     }
 }
 
-/// 作業の写しに手直しを当てた組み立ての形（段1設計 13）。素材は `assets_dir` から読む。
+/// 作業の写しに手直しを当てた組み立ての形（段1設計 13）。素材は `assets_dir` から読む。当て方は `document` の1か所。
 pub(crate) fn snapshot_for(
     template: &Template,
     photo: Option<&Photo>,
     assets_dir: &Path,
 ) -> TemplateSnapshot {
+    let (mut blocks, _) = document(template, photo);
+    for b in blocks.iter_mut() {
+        for l in b.layers.iter_mut() {
+            if let LayerKind::Image { image: i } = &mut l.kind {
+                i.image = load_asset(assets_dir, &i.asset);
+            }
+        }
+    }
+    TemplateSnapshot { blocks }
+}
+
+/// 写真の手直しを当てたまとまりの並びと、その写真だけの層の id（素材は読まない。画面へ返す文書。段1設計 決め45、
+/// 段2設計 項24）。その写真だけの層は、そのまとまりの先頭に入る（描く順と同じ）。
+pub fn document(template: &Template, photo: Option<&Photo>) -> (Vec<Block>, Vec<String>) {
     let mut blocks: Vec<Block> = template.blocks.clone();
+    let mut only = Vec::new();
     if let Some(p) = photo {
         for b in blocks.iter_mut() {
             if let Some(o) = p.overrides.blocks.get(&b.id) {
@@ -831,15 +959,14 @@ pub(crate) fn snapshot_for(
                 }
             }
         }
+        only = p
+            .overrides
+            .extra_layers
+            .iter()
+            .map(|e| e.layer.id.clone())
+            .collect();
     }
-    for b in blocks.iter_mut() {
-        for l in b.layers.iter_mut() {
-            if let LayerKind::Image { image: i } = &mut l.kind {
-                i.image = load_asset(assets_dir, &i.asset);
-            }
-        }
-    }
-    TemplateSnapshot { blocks }
+    (blocks, only)
 }
 
 /// 素材（PNG・JPEG）を RGBA に。
@@ -1184,19 +1311,17 @@ impl Editor {
             Target::Template => format!("all/{k}"),
             Target::Photo(i) => format!("photo{i}/{k}"),
         };
-        let (label, key) = if ops.len() == 1 {
-            (
-                step_label(first, &session.template.template, photo, scope),
-                first.coalesce_key().map(scoped),
-            )
+        let label = if ops.len() == 1 {
+            step_label(first, &session.template.template, photo, scope)
         } else {
-            let label = StepLabel {
+            StepLabel {
                 key: "core.work.step.multi".into(),
                 args: BTreeMap::new(),
                 scope,
-            };
-            (label, None)
+            }
         };
+        // 動かすの組は続けて1段に畳む（段2設計 項21・WA4）
+        let key = batch_coalesce_key(ops).map(scoped);
         let kept = session.clone();
         let r = (|| -> Result<(), Event> {
             for op in ops {
@@ -1659,6 +1784,37 @@ impl Editor {
             };
             blocks.push((pb.id.clone(), r.image, rect));
         }
+        let frames = layout
+            .blocks
+            .iter()
+            .map(|pb| BlockFrame {
+                id: pb.id.clone(),
+                frame: Rect {
+                    x: (pb.bounds_px.x - viewport.origin.0 as f32) * scale,
+                    y: (pb.bounds_px.y - viewport.origin.1 as f32) * scale,
+                    w: pb.bounds_px.w * scale,
+                    h: pb.bounds_px.h * scale,
+                },
+                rotation: pb.rotation,
+                layers: if pb.tiling.is_some() {
+                    Vec::new()
+                } else {
+                    pb.layers
+                        .iter()
+                        .map(|l| LayerFrame {
+                            id: l.id.clone(),
+                            rect: Rect {
+                                x: l.rect.x * pb.scale * scale,
+                                y: l.rect.y * pb.scale * scale,
+                                w: l.rect.w * pb.scale * scale,
+                                h: l.rect.h * pb.scale * scale,
+                            },
+                            rotation: l.rotation,
+                        })
+                        .collect()
+                },
+            })
+            .collect();
         let region = if scale > 1.0 || preview.is_none() {
             Some(crop_rgba(&to_rgba(&image), viewport))
         } else {
@@ -1682,6 +1838,7 @@ impl Editor {
             photo_preview: preview,
             region,
             blocks,
+            frames,
             issues,
         })
     }

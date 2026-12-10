@@ -32,7 +32,7 @@ core-identity = { path = "../core-identity" }
 core-backup = { path = "../core-backup" }
 core-case = { path = "../core-case" }
 core-rights = { path = "../core-rights" }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2.12"
 tauri-plugin-process = "2"

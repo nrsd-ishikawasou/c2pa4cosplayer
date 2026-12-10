@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { maskUrl } from '$lib/privacy';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type Clues = T.core_case.matcher.Clues;
@@ -71,7 +72,7 @@ SPDX-License-Identifier: Apache-2.0
         <p>{t('g24.own_code')}：<span lang="en">{c.own_notice_code ?? '—'}</span></p>
         {#each c.signer_accounts as a (a)}<Button
             variant="link"
-            onclick={() => commands.open_url(a.startsWith('http') ? a : `https://${a}`)}>{a}</Button
+            onclick={() => commands.open_url(a.startsWith('http') ? a : `https://${a}`)}>{maskUrl(a)}</Button
           >{/each}
       </div>
     </div>

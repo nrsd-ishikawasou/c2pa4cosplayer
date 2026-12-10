@@ -1264,6 +1264,105 @@
       ]
     },
     {
+      "name": "save_template_as",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "name",
+          "key": "name",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_work.model.Template_Serialize",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
+      "name": "edit_document",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        }
+      ],
+      "ret": "T.app_client.commands.editor.EditDocument_Serialize",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
+      "name": "fonts_list",
+      "args": [],
+      "ret": "T.app_client.commands.editor.FontInfo[]",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
+      "name": "pick_color",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        },
+        {
+          "name": "viewport",
+          "key": "viewport",
+          "ts": "T.core_work.editor.Viewport"
+        },
+        {
+          "name": "sample_kind",
+          "key": "sampleKind",
+          "ts": "string | null"
+        },
+        {
+          "name": "x",
+          "key": "x",
+          "ts": "number"
+        },
+        {
+          "name": "y",
+          "key": "y",
+          "ts": "number"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
       "name": "probe_photos",
       "args": [
         {
@@ -1358,7 +1457,7 @@
           "ts": "string"
         }
       ],
-      "ret": "T.core_work.model.SessionSnapshot",
+      "ret": "T.core_work.model.SessionSnapshot_Serialize",
       "bridge": "B-284",
       "group": "B284Export",
       "states": [
@@ -1793,6 +1892,74 @@
         }
       ],
       "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "configure_session",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "input",
+          "key": "input",
+          "ts": "T.app_client.commands.exporting.CreateSessionInput"
+        }
+      ],
+      "ret": "T.app_client.commands.exporting.SessionView",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "default_template_id",
+      "args": [],
+      "ret": "string | null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "save_custom_preset",
+      "args": [
+        {
+          "name": "preset",
+          "key": "preset",
+          "ts": "T.core_work.presets.ExportPreset_Deserialize"
+        }
+      ],
+      "ret": "T.core_work.presets.ExportPreset_Serialize[]",
       "bridge": "B-284",
       "group": "B284Export",
       "states": [
@@ -2710,6 +2877,28 @@
       ]
     },
     {
+      "name": "vex_report",
+      "args": [],
+      "ret": "T.app_client.notices.VexRow[]",
+      "bridge": "B-291",
+      "group": "B291Notices",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-21",
+        "G-22",
+        "G-23"
+      ]
+    },
+    {
       "name": "mark_read",
       "args": [
         {
@@ -2970,6 +3159,32 @@
         }
       ],
       "ret": "null",
+      "bridge": "B-293",
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
+      ]
+    },
+    {
+      "name": "decode_qr_image",
+      "args": [
+        {
+          "name": "image",
+          "key": "image",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
       "bridge": "B-293",
       "group": "B293Os",
       "states": [
@@ -3657,6 +3872,54 @@
         "below_minimum_version",
         "migration_failed",
         "successor"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "work_thumbnail",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "string | null",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "session_of_work",
+      "args": [
+        {
+          "name": "work_id",
+          "key": "workId",
+          "ts": "string"
+        }
+      ],
+      "ret": "string | null",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
       ],
       "screens": [
         "G-12",

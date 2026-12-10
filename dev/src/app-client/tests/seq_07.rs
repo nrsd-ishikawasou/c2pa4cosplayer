@@ -30,6 +30,7 @@ fn export_sns(f: &Fx, n: usize) {
             coholder: None,
             grant_id: None,
             dest: None,
+            editing: false,
         },
     )
     .unwrap();
@@ -138,6 +139,12 @@ fn s07c_reference_refresh_from_local_tuf_and_update_check() {
     );
     let ns = notices::notices(&f.app);
     fixture("notices", &ns);
+    // G-21 の一覧にも参照情報の更新の行が出る（第10章 3.7。段1設計 決め69）
+    assert!(
+        ns.iter()
+            .any(|n| n.key == "notice.reference_updated" && n.id == "ref-updated:2"),
+        "{ns:?}"
+    );
     // 24時間以内はもう取らない（Sources の印）。時を進めると取りに行く（UpToDate）
     assert!(f
         .app
@@ -244,6 +251,7 @@ fn s07c_corrections_list_affected_works_and_errata_records() {
             coholder: None,
             grant_id: None,
             dest: None,
+            editing: false,
         },
     )
     .unwrap();

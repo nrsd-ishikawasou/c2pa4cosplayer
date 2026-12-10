@@ -55,6 +55,16 @@ pub fn notices(app: &App) -> Vec<NoticeItem> {
     Notices::all(&app.arc())
 }
 
+/// 手元の参照情報の包みの VEX を動いている版の行で（G-23。第11章 5.3。段2設計 項7）。包みに無ければ空。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn vex_report(app: &App) -> Vec<crate::notices::VexRow> {
+    app.ref_store
+        .current()
+        .and_then(|b| b.vex())
+        .map(|doc| crate::notices::vex_rows(&doc, &app.app_version))
+        .unwrap_or_default()
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn mark_read(app: &App, id: &str) -> Result<(), Event> {
     Notices::mark_read(app, id)

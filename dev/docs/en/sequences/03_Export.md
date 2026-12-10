@@ -161,6 +161,7 @@ sequenceDiagram
   AC->>SG: Cancel::request (core-common B-012; takes effect at a photo boundary. The one in progress either finishes through step 14 or is discarded with its temporary file)
   Note over AC: across an app exit, it is S-01b's cleanup_after_crash (B-168)
   UI->>AC: home_summary (B-283; "Resume export (N items)")
+  UI->>AC: open_session (B-284; adds the destination dest recorded in the session to the scope; if none, chosen in G-11)
   UI->>AC: start_export (resume)
   AC->>WK: Exporting::exported(session) (B-147; skips the finished ones)
 ```

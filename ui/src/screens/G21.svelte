@@ -13,12 +13,18 @@ SPDX-License-Identifier: Apache-2.0
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type NoticeItem = T.app_client.notices.NoticeItem;
+  type VexRow = T.app_client.notices.VexRow;
   import type { ScreenId } from '$lib/router.svelte';
   import type { ScreenProps } from './index';
+  import VexRows from '$components/VexRows.svelte';
   import Button from '$components/Button.svelte';
   let { router }: ScreenProps = $props();
+  /** 規約の変更の行に添える変更点（規約の前付けの要約。無ければ出さない。項16）。 */
+  let termsSummary = $state<string | null>(null);
   async function load() {
     store.notices = await commands.notices();
+    if (termsSummary === null && store.notices.some((n) => n.key === 'notice.terms_changed'))
+      termsSummary = (await commands.get_terms().catch(() => null))?.summary ?? null;
   }
   onMount(load);
   const DEST: Record<string, ScreenId> = {
@@ -31,17 +37,40 @@ SPDX-License-Identifier: Apache-2.0
     deadline_3days: 'G16',
     deadline_today: 'G16',
     grant_renewals: 'G18',
-    vex: 'G23',
     free_space: 'G20',
     update_ready: 'G21',
   };
+  /** 開いて示す知らせ（参照情報の本文、VEX の行。ui の段1設計 決め59、段2設計 項16）。 */
+  const EXPAND = ['reference', 'vex'];
+  let expanded = $state<string | null>(null);
   /** 知らせの名（鍵の `notice.` の後ろ）。`kind` は区分（`backup`・`info` 等）で、文言と行き先は名で引く。 */
   function name(n: NoticeItem): string {
     return n.key.replace(/^notice\./, '');
   }
+  function detailOf(n: NoticeItem): Record<string, unknown> {
+    return (n.detail ?? {}) as Record<string, unknown>;
+  }
+  /** 参照情報の3言語の字句から画面の言語の物（無ければ日本語・英語）。中身は文字として描く（第1章 6.2）。 */
+  function langText(v: unknown): string {
+    if (!v || typeof v !== 'object') return '';
+    const o = v as Record<string, unknown>;
+    return String(o[store.lang] ?? o.ja ?? o.en ?? '');
+  }
+  function rowText(n: NoticeItem): string {
+    if (name(n) === 'reference') return langText(detailOf(n).title) || t('notice.reference.text');
+    return t(`notice.${name(n)}.text`, args(n));
+  }
+  function vexRows(n: NoticeItem): VexRow[] {
+    const r = detailOf(n).rows;
+    return Array.isArray(r) ? (r as VexRow[]) : [];
+  }
   async function open(n: NoticeItem) {
     await commands.mark_read(n.id);
     await load();
+    if (EXPAND.includes(name(n))) {
+      expanded = expanded === n.id ? null : n.id;
+      return;
+    }
     const dest = DEST[name(n)];
     if (dest) {
       const detail = (n.detail ?? {}) as Record<string, unknown>;
@@ -79,18 +108,31 @@ SPDX-License-Identifier: Apache-2.0
           class="notice"
           class:unread={!n.read}
           onclick={() => open(n)}
-          aria-label={`${n.read ? '' : t('g21.unread') + ' '}${t(`notice.${name(n)}.text`, args(n))}`}
+          aria-expanded={EXPAND.includes(name(n)) ? expanded === n.id : undefined}
+          aria-label={`${n.read ? '' : t('g21.unread') + ' '}${rowText(n)}`}
         >
           <span class="dot" aria-hidden="true">{n.read ? '' : '●'}</span>
           <span class="col">
             <span class="kind">{t(`notice_kind.${name(n)}`)}</span>
             <span
-              >{t(`notice.${name(n)}.text`, args(n))}{#if n.number}
+              >{rowText(n)}{#if n.number}
                 <span class="note">{n.number}</span>{/if}</span
             >
+            {#if name(n) === 'terms_changed' && termsSummary}<span
+                class="note changes"
+                data-testid="g21-terms-summary">{termsSummary}</span
+              >{/if}
             <span class="note">{formatDate(store.lang, n.date, { dateOnly: true })}</span>
           </span>
         </button>
+        {#if expanded === n.id && name(n) === 'reference'}
+          <div class="body" data-testid="g21-body">{langText(detailOf(n).body)}</div>
+        {:else if expanded === n.id && name(n) === 'vex'}
+          <div class="body" data-testid="g21-vex">
+            <VexRows rows={vexRows(n)} />
+            <Button variant="link" onclick={() => router.go('G23')}>{t('g23.title')}</Button>
+          </div>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -101,6 +143,13 @@ SPDX-License-Identifier: Apache-2.0
   ul {
     list-style: none;
     padding: 0;
+  }
+  .changes {
+    white-space: pre-wrap;
+  }
+  .body {
+    white-space: pre-wrap;
+    padding: var(--sp-2) var(--sp-3) var(--sp-3) calc(var(--sp-3) * 2);
   }
   .notice {
     display: flex;

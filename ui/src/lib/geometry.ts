@@ -70,8 +70,8 @@ export function guideLines(others: readonly Rect[]): { x: number[]; y: number[] 
 
 export type AlignKind = 'left' | 'h-center' | 'right' | 'top' | 'v-center' | 'bottom';
 
-/** 選んだ複数を揃える（戻りは新しい左上）。 */
-export function align(rects: readonly Rect[], kind: AlignKind): Rect[] {
+/** 選んだ複数を揃える（戻りは新しい左上。入りと同じ並びで `id` などの欄を保つ）。 */
+export function align<R extends Rect>(rects: readonly R[], kind: AlignKind): R[] {
   if (rects.length === 0) return [];
   const minX = Math.min(...rects.map((r) => r.x));
   const maxX = Math.max(...rects.map((r) => r.x + r.w));
@@ -110,6 +110,84 @@ export function distributeHorizontally(rects: readonly Rect[]): Rect[] {
     x += r.w + gap;
     return out;
   });
+}
+
+/** 等しい間隔に並べる（横・縦。3つ以上。戻りは入りと同じ並びで、`id` などの欄を保つ。第4章 9.1）。 */
+export function distribute<R extends Rect>(rects: readonly R[], axis: 'h' | 'v'): R[] {
+  if (rects.length < 3) return [...rects];
+  const pos = (r: Rect) => (axis === 'h' ? r.x : r.y);
+  const len = (r: Rect) => (axis === 'h' ? r.w : r.h);
+  const order = rects.map((r, i) => i).sort((a, b) => pos(rects[a]!) - pos(rects[b]!));
+  const first = rects[order[0]!]!;
+  const last = rects[order[order.length - 1]!]!;
+  const total = pos(last) + len(last) - pos(first);
+  const sizes = rects.reduce((s, r) => s + len(r), 0);
+  const gap = (total - sizes) / (rects.length - 1);
+  const out = [...rects];
+  let p = pos(first);
+  for (const i of order) {
+    const r = rects[i]!;
+    out[i] = axis === 'h' ? { ...r, x: p } : { ...r, y: p };
+    p += len(r) + gap;
+  }
+  return out;
+}
+
+/** 寄せの距離（写真の短辺の0.5% を表示の画素に。第4章 9.1）。 */
+export function snapDistancePx(photoShortPx: number): number {
+  return SNAP_DISTANCE * photoShortPx;
+}
+
+/**
+ * 枠の左・中央・右（または上・中央・下）のどれかが候補の線に距離の内で当たれば、その差（寄せる量）と線。
+ * Alt を押す間は寄せない（第4章 9.1）。
+ */
+export function snapEdges(
+  start: number,
+  size: number,
+  candidates: readonly number[],
+  distance: number,
+  alt: boolean,
+): { delta: number; line: number | null } {
+  if (alt) return { delta: 0, line: null };
+  let best: { delta: number; line: number } | null = null;
+  for (const edge of [start, start + size / 2, start + size]) {
+    for (const c of candidates) {
+      const d = c - edge;
+      if (Math.abs(d) <= distance && (!best || Math.abs(d) < Math.abs(best.delta)))
+        best = { delta: d, line: c };
+    }
+  }
+  return best ?? { delta: 0, line: null };
+}
+
+/** 点を枠の中心で逆に回し、枠の左上からの座標にする（回したまとまり・層の当たり。段2設計 項12）。 */
+export function toFrame(p: { x: number; y: number }, frame: Rect, deg: number): { x: number; y: number } {
+  const cx = frame.x + frame.w / 2;
+  const cy = frame.y + frame.h / 2;
+  const r = (-deg * Math.PI) / 180;
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  return {
+    x: cx + dx * Math.cos(r) - dy * Math.sin(r) - frame.x,
+    y: cy + dx * Math.sin(r) + dy * Math.cos(r) - frame.y,
+  };
+}
+
+/** 枠の中の点（枠の左上から）を画面の点に（`toFrame` の逆。枠の中心で `deg` 度回す）。 */
+export function fromFrame(q: { x: number; y: number }, frame: Rect, deg: number): { x: number; y: number } {
+  const cx = frame.x + frame.w / 2;
+  const cy = frame.y + frame.h / 2;
+  const r = (deg * Math.PI) / 180;
+  const dx = frame.x + q.x - cx;
+  const dy = frame.y + q.y - cy;
+  return { x: cx + dx * Math.cos(r) - dy * Math.sin(r), y: cy + dx * Math.sin(r) + dy * Math.cos(r) };
+}
+
+/** 回した矩形（中心で `deg` 度）に点が入るか。点と矩形は同じ座標。 */
+export function hitRotated(p: { x: number; y: number }, rect: Rect, deg: number): boolean {
+  const q = toFrame(p, rect, deg);
+  return q.x >= 0 && q.y >= 0 && q.x <= rect.w && q.y <= rect.h;
 }
 
 /** 縦横の比を保つ角の取っ手（倍率）。 */

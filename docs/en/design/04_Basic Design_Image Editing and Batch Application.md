@@ -412,7 +412,8 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 - Per-photo adjustments (the group's anchor, margin, size, and rotation; layer visibility and color; layers for that photo only) and status (12.2).
 - Export presets (several; 14.1) and the record of whether export has been done per preset. Whether to add the identification number to file names (`id_in_filename` of 15.2).
 - The choice of Permitted Scope (Chapter 5) and the choice of joint rights holder.
-- The current stage (choosing photos, batch application, Permitted Scope, export).
+- The current stage (choosing photos, batch application, Permitted Scope, export). A work session made with “Next” in G-08 “Export: Photos and Purpose” starts at batch application. A work session that opened one photo in G-25 “Image Editing” starts at choosing photos and moves to batch application when the purpose is chosen in the export of that photo alone. Choosing the Permitted Scope moves it to Permitted Scope. The screen opened to resume follows the G-07 row of the transition table in Chapter 10, 3.2 (2026-12-11).
+- The destination (the place chosen in G-08; if none is chosen, the default output folder of Chapter 10, 10). It is used when exporting on resume (2026-12-11).
 - The undo history (10).
 - The version of the reference information and copies of the wording files used (Chapter 5, 4) (NRSD's request, 2026-09-30).
 - Photos are not duplicated. The photo's location, SHA-256, size, modification date/time, and pixel dimensions are recorded.
@@ -422,7 +423,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 - Automatic saving: on every change, saved 2 seconds (initial value) after operations stop. Also saved when moving between screens and when closing the app. Photoshop's automatic recovery defaults to 10 minutes, but work session files contain no pixels and are small, so saving every 2 seconds is not a burden.
 - The top of the screen shows “Saved” and the time of saving. If saving fails, the top turns the warning color and the reason is shown.
 - If the User presses “Save”, the work session is given a name and confirmed (the content is the same as automatic saving).
-- How a work session is held: it is divided into `work.json` (the header: name, date/time, copy of the template, presets, stage, copy of the reference information, joint rights holder, Permitted Scope), `photos/<photo number>.json` (the per-photo record: location, SHA-256, size, status, adjustments, export done), `history.log` (an append-only history; one step per line), and `snapshot.json` (the index for the list; can be rebuilt if missing). Automatic saving writes only the files of photos that changed and appends to the history (the amount written is proportional to the amount of change, not to the number of photos). Loading the list reads only the index, and per-photo records are read when they come into view in the grid (NRSD's request, 2026-09-30).
+- How a work session is held: it is divided into `work.json` (the header: name, date/time, copy of the template, presets, stage, copy of the reference information, joint rights holder, Permitted Scope, destination), `photos/<photo number>.json` (the per-photo record: location, SHA-256, size, status, adjustments, export done), `history.log` (an append-only history; one step per line), and `snapshot.json` (the index for the list; can be rebuilt if missing). Automatic saving writes only the files of photos that changed and appends to the history (the amount written is proportional to the amount of change, not to the number of photos). Loading the list reads only the index, and per-photo records are read when they come into view in the grid (NRSD's request, 2026-09-30).
 - When the rows of `history.log` exceed twice the step limit (10.4), it is rewritten when the work session is opened, keeping only the limit's worth (temporary file and replacement).
 - Writing follows the procedure of Chapter 1, 10.2 “Storage” (temporary file and replacement).
 
@@ -648,6 +649,7 @@ Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `cen
 |`rights`|Choice of Permitted Scope|Chapter 5|
 |`coholder`|Choice of joint rights holder (one per work session, or none)|Chapter 2, 5 “Authorizations and Joint Rights”, Chapter 10, G-08“Export: Photos and Purpose”|
 |`grant`|Authorization number, or none|The authorization chosen when the role is “authorized person” (`{grantor}` of 3.1, Chapter 2, 5.1 “Authorizations”)|
+|`dest`|String (path), or none|The destination (11.2). A work session without it (made before 2026-12-11) chooses it in G-11 “Export: Run and Results”. Because it is a place on the device, a work session received by device-to-device synchronization or by importing a backup (Chapter 8, 5.4) keeps this device's value (none if there is none), and it is left out of the comparison when aligning|
 |`reference`|Version of the reference information and the list of wording files used (name and SHA-256)|11.2, Chapter 5, 4 “Pinning and reproduction”. The copies of the files themselves are in `reference/` of 11.8|
 |`history`|History|List of steps (10.3) and the current position|
 

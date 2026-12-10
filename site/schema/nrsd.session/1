@@ -600,6 +600,9 @@
     "grant": {
       "type": "string"
     },
+    "dest": {
+      "type": "string"
+    },
     "reference": {
       "type": "object",
       "properties": {

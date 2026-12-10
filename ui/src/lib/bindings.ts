@@ -84,6 +84,29 @@ export namespace T {
 			}
 
 			export namespace editor {
+				/**  画面へ返す開いている文書（G-25・G-09。段1設計 決め59）。 */
+				export type EditDocument = T.app_client.commands.editor.EditDocument_Serialize | T.app_client.commands.editor.EditDocument_Deserialize;
+
+				/**  画面へ返す開いている文書（G-25・G-09。段1設計 決め59）。 */
+				export type EditDocument_Deserialize = {
+					/**  テンプレートは開いている写し、作業はテンプレートの写し（写真の範囲なら手直しを当てたまとまり）。 */
+					template: T.core_work.model.Template_Deserialize,
+					/**  その写真だけの層の id。 */
+					photo_only: string[],
+					/**  差し込みの名と今の値（第4章 3.1 の順）。 */
+					inserts: T.app_client.commands.editor.InsertValue[],
+				};
+
+				/**  画面へ返す開いている文書（G-25・G-09。段1設計 決め59）。 */
+				export type EditDocument_Serialize = {
+					/**  テンプレートは開いている写し、作業はテンプレートの写し（写真の範囲なら手直しを当てたまとまり）。 */
+					template: T.core_work.model.Template_Serialize,
+					/**  その写真だけの層の id。 */
+					photo_only: string[],
+					/**  差し込みの名と今の値（第4章 3.1 の順）。 */
+					inserts: T.app_client.commands.editor.InsertValue[],
+				};
+
 				/**  編集の対象（第4章 13.1 の2つの状態）。 */
 				export type EditTarget = 
 				/**  テンプレートそのもの（G-25）。 */
@@ -91,14 +114,48 @@ export namespace T {
 				/**  作業の写し（`photo` があれば写真の手直し）。 */
 { kind: "session"; id: string; photo: number | null };
 
-				/**  まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。 */
+				/**  読み込んだフォント（第4章 6.1・6.4。段1設計 決め61）。 */
+				export type FontInfo = {
+					family: string,
+					sha256: string,
+					bundled: boolean,
+				};
+
+				export type InsertValue = {
+					name: string,
+					value: string | null,
+				};
+
+				/**
+				 *  まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。`x`〜`h` は絵を置く所
+				 *  （回した後の外接の矩形に余白を足した物）。当たり・寄せ・揃えは `frame`・`rotation`・`layers`（段1設計 決め58）。
+				 */
 				export type PreviewBlock = {
 					id: string,
 					path: string,
+					/**
+					 *  絵の外接の矩形の左上（プレビューの画素）。拡大して左・上へずらすと負になる（`frame` と同じ座標。0 に丸める
+					 *  と絵と寄せ・当たりの枠が食い違う。段2設計 DC17）。
+					 */
 					x: number,
 					y: number,
 					w: number,
 					h: number,
+					/**  回す前・余白を除いたまとまりの枠（プレビューの画素）。 */
+					frame: T.app_client.commands.editor.PreviewRect,
+					/**  まとまりの角度（度）。 */
+					rotation: number,
+					/**  層ごとの矩形（枠の左上から）。敷き詰めのまとまりは空。 */
+					layers: T.app_client.commands.editor.PreviewLayer[],
+				};
+
+				export type PreviewLayer = {
+					id: string,
+					x: number,
+					y: number,
+					w: number,
+					h: number,
+					rotation: number,
 				};
 
 				export type PreviewOut = {
@@ -107,6 +164,13 @@ export namespace T {
 					region: string | null,
 					blocks: T.app_client.commands.editor.PreviewBlock[],
 					issues: string[],
+				};
+
+				export type PreviewRect = {
+					x: number,
+					y: number,
+					w: number,
+					h: number,
 				};
 			}
 
@@ -123,6 +187,11 @@ export namespace T {
 					coholder?: T.core_work.model.WorkParty | null,
 					grant_id?: string | null,
 					dest?: string | null,
+					/**
+					 *  G-25 の「写真を開く」で作る作業（段を写真の選択にする。偽は G-08 の「次へ」で一括適用。第4章 11.2。
+					 *  段1設計 決め70）。
+					 */
+					editing?: boolean,
 				};
 
 				export type ExportFailureView = {
@@ -213,6 +282,8 @@ export namespace T {
 					restored_from: number | null,
 					/**  読むだけで開いた（別の窓・別の処理が使用中の印を持つ。第4章 11.7。core-work の決め27）。 */
 					read_only: boolean,
+					/**  作業に記録した書き出し先（無い作業は G-11 で選ぶ。第4章 11.2・15.2。段1設計 決め70）。 */
+					dest: string | null,
 				};
 			}
 
@@ -356,6 +427,8 @@ export namespace T {
 					updated_at: string,
 					photos: number,
 					exported: number,
+					/**  最初の写真の縮小の画像（キャッシュに有る時だけ。ホームを開くたびに作らない。段1設計 決め56）。 */
+					thumb: string | null,
 				};
 			}
 
@@ -571,6 +644,21 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				detail: unknown,
 				read: boolean,
 			};
+
+			/**  VEX の1行（動いている版の区分。第11章 5.3。段1設計 決め60、段2設計 項7）。 */
+			export type VexRow = {
+				/**  `cve`、無ければ `ids` の最初の `text`。 */
+				id: string,
+				title: string,
+				status: T.app_client.notices.VexStatus,
+				/**  当たらない理由（`flags` の `label`、無ければ種類 `impact` の `threats` の `details`）。 */
+				reason: string | null,
+				/**  直した版（種類 `vendor_fix` の `remediations` の `details`）。 */
+				fixed_in: string | null,
+			};
+
+			/**  動いている版の区分（OASIS CSAF 2.0 の 3.2.3.9 `product_status`）。葉が無い・どれにも無い時は `Unlisted`。 */
+			export type VexStatus = "affected" | "not_affected" | "fixed" | "under_investigation" | "unlisted";
 		}
 
 		export namespace updater {
@@ -2144,6 +2232,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				 *  core-identity の `Grants::by_hash` で引く。第2章 5.1。段1設計 決め23）。G-13 が示す。
 				 */
 				own_grant: string | null,
+				/**  `own_grant` の承認書が取り消し済み（この端末に取り消し書がある。第13章 H-23。段1設計 決め45）。 */
+				own_grant_revoked: boolean,
 			};
 
 			export type SignerInfo = {
@@ -2634,16 +2724,38 @@ keep_on?: [number, number] | null }) & { anchor?: never; auto_place?: never; col
 			export type PhotoStatus = "auto" | "edited" | "needs-fix" | "reposition" | "unreadable";
 
 			/**  `snapshot.json`：一覧の索引（作り直せる）。 */
-			export type SessionSnapshot = {
+			export type SessionSnapshot = T.core_work.model.SessionSnapshot_Serialize | T.core_work.model.SessionSnapshot_Deserialize;
+
+			/**  `snapshot.json`：一覧の索引（作り直せる）。 */
+			export type SessionSnapshot_Deserialize = {
 				schema?: string,
-				photos: T.core_work.model.SnapshotRow[],
+				photos: T.core_work.model.SnapshotRow_Deserialize[],
 			};
 
-			export type SnapshotRow = {
+			/**  `snapshot.json`：一覧の索引（作り直せる）。 */
+			export type SessionSnapshot_Serialize = {
+				schema: string,
+				photos: T.core_work.model.SnapshotRow_Serialize[],
+			};
+
+			export type SnapshotRow = T.core_work.model.SnapshotRow_Serialize | T.core_work.model.SnapshotRow_Deserialize;
+
+			export type SnapshotRow_Deserialize = {
 				index: number,
 				name: string,
 				status: T.core_work.model.PhotoStatus,
 				exported: T.core_work.presets.PresetId[],
+				/**  写真の記録の撮影日（1枚の書き出しの承認書の候補に使う。第2章 5.4。段1設計 決め47）。前の索引には無い。 */
+				taken_at?: string | null,
+			};
+
+			export type SnapshotRow_Serialize = {
+				index: number,
+				name: string,
+				status: T.core_work.model.PhotoStatus,
+				exported: T.core_work.presets.PresetId[],
+				/**  写真の記録の撮影日（1枚の書き出しの承認書の候補に使う。第2章 5.4。段1設計 決め47）。前の索引には無い。 */
+				taken_at?: string | null,
 			};
 
 			export type Stage = "photos" | "apply" | "rights" | "export" | "exported";
@@ -2910,6 +3022,18 @@ export const commands = {
   save_template(id: string): Promise<T.core_work.model.Template_Serialize> {
     return getInvoke()<T.core_work.model.Template_Serialize>('save_template', { id });
   },
+  save_template_as(id: string, name: string): Promise<T.core_work.model.Template_Serialize> {
+    return getInvoke()<T.core_work.model.Template_Serialize>('save_template_as', { id, name });
+  },
+  edit_document(target: T.app_client.commands.editor.EditTarget): Promise<T.app_client.commands.editor.EditDocument_Serialize> {
+    return getInvoke()<T.app_client.commands.editor.EditDocument_Serialize>('edit_document', { target });
+  },
+  fonts_list(): Promise<T.app_client.commands.editor.FontInfo[]> {
+    return getInvoke()<T.app_client.commands.editor.FontInfo[]>('fonts_list', {});
+  },
+  pick_color(target: T.app_client.commands.editor.EditTarget, viewport: T.core_work.editor.Viewport, sampleKind: string | null, x: number, y: number): Promise<string> {
+    return getInvoke()<string>('pick_color', { target, viewport, sampleKind, x, y });
+  },
   probe_photos(paths: string[]): Promise<T.app_client.commands.exporting.PhotoProbe[]> {
     return getInvoke()<T.app_client.commands.exporting.PhotoProbe[]>('probe_photos', { paths });
   },
@@ -2922,8 +3046,8 @@ export const commands = {
   open_session(id: string): Promise<T.app_client.commands.exporting.SessionView> {
     return getInvoke()<T.app_client.commands.exporting.SessionView>('open_session', { id });
   },
-  session_grid(id: string): Promise<T.core_work.model.SessionSnapshot> {
-    return getInvoke()<T.core_work.model.SessionSnapshot>('session_grid', { id });
+  session_grid(id: string): Promise<T.core_work.model.SessionSnapshot_Serialize> {
+    return getInvoke()<T.core_work.model.SessionSnapshot_Serialize>('session_grid', { id });
   },
   auto_place_all(id: string): Promise<null> {
     return getInvoke()<null>('auto_place_all', { id });
@@ -2978,6 +3102,15 @@ export const commands = {
   },
   open_output_folder(dir: string): Promise<null> {
     return getInvoke()<null>('open_output_folder', { dir });
+  },
+  configure_session(id: string, input: T.app_client.commands.exporting.CreateSessionInput): Promise<T.app_client.commands.exporting.SessionView> {
+    return getInvoke()<T.app_client.commands.exporting.SessionView>('configure_session', { id, input });
+  },
+  default_template_id(): Promise<string | null> {
+    return getInvoke()<string | null>('default_template_id', {});
+  },
+  save_custom_preset(preset: T.core_work.presets.ExportPreset_Deserialize): Promise<T.core_work.presets.ExportPreset_Serialize[]> {
+    return getInvoke()<T.core_work.presets.ExportPreset_Serialize[]>('save_custom_preset', { preset });
   },
   list_grants(): Promise<T.core_identity.grants.Document_Serialize[]> {
     return getInvoke()<T.core_identity.grants.Document_Serialize[]>('list_grants', {});
@@ -3108,6 +3241,9 @@ export const commands = {
   notices(): Promise<T.app_client.notices.NoticeItem[]> {
     return getInvoke()<T.app_client.notices.NoticeItem[]>('notices', {});
   },
+  vex_report(): Promise<T.app_client.notices.VexRow[]> {
+    return getInvoke()<T.app_client.notices.VexRow[]>('vex_report', {});
+  },
   mark_read(id: string): Promise<null> {
     return getInvoke()<null>('mark_read', { id });
   },
@@ -3137,6 +3273,9 @@ export const commands = {
   },
   open_url(url: string): Promise<null> {
     return getInvoke()<null>('open_url', { url });
+  },
+  decode_qr_image(image: string): Promise<string> {
+    return getInvoke()<string>('decode_qr_image', { image });
   },
   pick_files(filter: string[]): Promise<string[]> {
     return getInvoke()<string[]>('pick_files', { filter });
@@ -3221,6 +3360,12 @@ export const commands = {
   },
   work_detail(id: string): Promise<T.core_sign.model.WorkView_Serialize | null> {
     return getInvoke()<T.core_sign.model.WorkView_Serialize | null>('work_detail', { id });
+  },
+  work_thumbnail(id: string): Promise<string | null> {
+    return getInvoke()<string | null>('work_thumbnail', { id });
+  },
+  session_of_work(workId: string): Promise<string | null> {
+    return getInvoke()<string | null>('session_of_work', { workId });
   },
   regenerate_enclosure(id: string, dest: string): Promise<[string, string[]]> {
     return getInvoke()<[string, string[]]>('regenerate_enclosure', { id, dest });

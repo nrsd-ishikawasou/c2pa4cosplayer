@@ -1611,6 +1611,32 @@ fn rights_documents_ignore_revocation_after_start() {
     assert!(docs.grant.is_some());
 }
 
+/// 決め45：出力の承認書の要旨の SHA-256 から、この端末の承認書の番号と取り消し済みかを引く（第13章 H-23。
+/// 取り消し書を取り込む前は偽、後は真。無い承認書は番号も無い）。調べ（`inspect`）はこの関数を呼ぶ。
+#[test]
+fn own_grant_lookup_marks_revoked_grants() {
+    use core_identity::grants::Grants;
+    let f = grantee_with_grant(None);
+    let gb = Grants::new(&f.b.store);
+    let sha = core_common::hash::hex(&core_common::hash::sha256(&gb.bytes_of(&f.doc.id).unwrap()));
+    assert_eq!(
+        crate::inspector::own_grant_of(&f.b.store, &sha),
+        (Some(f.doc.id.clone()), false)
+    );
+    let rev = Grants::new(&f.a.store)
+        .create_revoke(&f.doc.id, "終わり")
+        .unwrap();
+    gb.import(&serde_json::to_vec(&rev).unwrap()).unwrap();
+    assert_eq!(
+        crate::inspector::own_grant_of(&f.b.store, &sha),
+        (Some(f.doc.id.clone()), true)
+    );
+    assert_eq!(
+        crate::inspector::own_grant_of(&f.b.store, &"00".repeat(32)),
+        (None, false)
+    );
+}
+
 /// 決め44・段2設計 SC3：撮影日の無い写真は書き出しの日（端末の地方時の暦の日）で承認書の期限と比べる（第2章 5.3）。
 #[test]
 fn rights_documents_undated_photo_uses_local_today() {

@@ -127,6 +127,7 @@ classDiagram
     +[StatusCode] validation_codes
     +Map status_words  %% 编号→文字的键（第3章 10.2）
     +Option~String~ own_grant  %% 依据本机授权书的输出则为其编号
+    +bool own_grant_revoked  %% 该授权书已撤销（第13章 H-23）
     +Option~SignerInfo~ signer
     +Option~NoticeCode~ expected_notice_code
     +Option~Period~ own_root

@@ -26,24 +26,18 @@
     "date": null,
     "number": null,
     "detail": {
-      "document": {
-        "category": "csaf_vex",
-        "csaf_version": "2.0",
-        "title": "c2pa4cosplayer VEX",
-        "publisher": {
-          "category": "vendor",
-          "name": "NRSD",
-          "namespace": "https://c2pa4cosplayer.nrsd.jp"
-        },
-        "tracking": {
-          "id": "fixed-3",
-          "status": "final",
-          "version": "1",
-          "current_release_date": "2026-10-03T00:00:00Z",
-          "initial_release_date": "2026-10-03T00:00:00Z"
-        }
-      },
-      "vulnerabilities": []
+      "rows": []
+    },
+    "read": false
+  },
+  {
+    "id": "fixed-3",
+    "kind": "reference",
+    "key": "notice.reference_updated",
+    "date": null,
+    "number": null,
+    "detail": {
+      "version": 2
     },
     "read": false
   },

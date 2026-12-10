@@ -90,6 +90,9 @@ classDiagram
     +add_asset(path) Hash  %% 把图片图层的素材复制到assets/（第4章 5）
     +set_sample_photo(id, kind, path)
     +save_from_session(session) Template
+    +save_as(template, name) Template  %% 另存为。草稿与历史移到新的模板
+    +add_font(path) FontAsset  %% 把导入的字体放入 assets
+    +font_assets() [Path]
     +assets_gc_candidates(session_refs: [Hash]) [Hash]  %% 任何模板・作业都不引用的素材（第1章 8.4）。作业的引用来自Sessions::referenced_assets
   }
   class Session {
@@ -103,6 +106,7 @@ classDiagram
     +Option~PermittedScope~ rights
     +Option~WorkParty~ coholder
     +Option~Uuid~ grant
+    +Option~Path~ dest  %% 导出位置（终端上的位置。第4章 11.2・15.2）
     +RefPin reference  %% 版本与文字文件的（path、SHA-256）
     +InsertContext inserts
     +u32 save_seq  %% 保存的连号（版本副本的名称）
@@ -145,6 +149,8 @@ classDiagram
     +probe_photo(index, path) Photo
     +open(id) Opened  %% 作业与照片的确认（不存在・已改变・无法读取・变得可读。第4章 11.4、11.6、12.2）。损坏的记录从备份的版本恢复（STO-014）
     +load(id) Session  %% 不确认即读取（同步收到的作业）
+    +photos_of(id) [Photo]  %% 照片的记录（recover 只读头部）
+    +photo_record(id, index) Option~Photo~
     +snapshot(id) SessionSnapshot  %% 一览的索引。没有则重新生成
     +save(session)  %% 把前一版本留在versions/，删除超过5个的旧版本（第4章 11.4）
     +autosave(session, changed_photos: [u32])  %% 操作停止2秒后、切换界面时、关闭时。仅头部与改变了的照片
@@ -167,6 +173,7 @@ classDiagram
   }
   class History {
     +new(limit) History  %% 设置edit.undo_steps（50〜1,000）
+    +forget(target)  %% 另存为之后去除原来的对象
     +open(target: HistoryTarget, log: Path)  %% 读history.log。超过上限2倍则重写
     +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% 差分作为1步。撤销之后的步被丢弃。作业的文档包含照片的记录（第4章 10.1）
     +undo(target, doc: Json) Option~HistoryStep~  %% 在历史之外改变・消失之处保留当前的值
@@ -237,13 +244,14 @@ classDiagram
     +String out_stem  %% SNS用为<原名>_<13字符>
   }
   class Merge {
-    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both
+    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both。作业的 dest 保持本终端的值且不比较
   }
   class PreviewFrame {
     +Option~Path~ photo_preview  %% 缩小的预览（仅首次）
     +Option~RgbaImage~ region  %% 超过倍率时为可见范围的原尺寸裁切
     +[(BlockId, RgbaImage, Rect)] blocks  %% 按组的透明图片与框（以tauri::ipc::Response保持二进制）
     +[Issue] issues
+    +[BlockFrame] frames  %% 组的框・角度・图层的矩形（界面的吸附与命中）
   }
   class ImportTplResult {
     <<enumeration>>
@@ -281,7 +289,7 @@ classDiagram
 |B-142|`History`（文件名`history::LOG_FILE`也由core-backup用于作为追加的记录复制）|app-client・backup|第4章 10|
 |B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
 |B-144|`Editor::preview`（也返回其他组的框，吸附的线由ui计算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
-|B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、编辑模板状态的`apply_to_template_kept`・`step_label`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
+|B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、编辑模板状态的`apply_to_template_kept`・`step_label`、`document`・`insert_values`（打开中的文档与插入字段的值）、`batch_coalesce_key`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
 |B-146|`Exporting::export_plan`（为各`ExportItem`编识别编号并持有。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
 |B-148|`Sessions::precheck`|app-client|第4章 12.2、14.5、16|

@@ -972,7 +972,13 @@ impl<'a> Reader<'a> {
             let lt = Templates::new(&data, self.env.schema.clone());
             let ls = Sessions::new(&data, self.env.schema.clone());
             let remote_templates = rt.list();
-            let remote_sessions = rs.recover();
+            // 作業は写真の記録まで読む（`recover()` は見出しだけで、`merge_remote` の `put_raw` は写真の無い作業として
+            // 書き直す。段1設計 決め46）。読めない作業は飛ばして他を続ける（BM23）
+            let remote_sessions: Vec<_> = rs
+                .recover()
+                .iter()
+                .filter_map(|h| rs.load(&h.id).ok())
+                .collect();
             rep.templates = remote_templates.len() as u32;
             rep.sessions = remote_sessions.len() as u32;
             let _ = Merge::merge_remote(&lt, &ls, remote_templates, remote_sessions)?;

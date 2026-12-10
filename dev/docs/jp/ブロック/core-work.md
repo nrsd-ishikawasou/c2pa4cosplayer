@@ -90,6 +90,9 @@ classDiagram
     +add_asset(path) Hash  %% 画像の層の素材を assets/ に写す（第4章 5）
     +set_sample_photo(id, kind, path)
     +save_from_session(session) Template
+    +save_as(template, name) Template  %% 別名で保存。下書きと履歴は新しい物へ
+    +add_font(path) FontAsset  %% 持ち込みのフォントを assets へ
+    +font_assets() [Path]
     +assets_gc_candidates(session_refs: [Hash]) [Hash]  %% どのテンプレート・作業からも参照されない素材（第1章 8.4）。作業の参照は Sessions::referenced_assets
   }
   class Session {
@@ -103,6 +106,7 @@ classDiagram
     +Option~PermittedScope~ rights
     +Option~WorkParty~ coholder
     +Option~Uuid~ grant
+    +Option~Path~ dest  %% 書き出し先（端末の場所。第4章 11.2・15.2）
     +RefPin reference  %% 版と、文言のファイルの（path、SHA-256）
     +InsertContext inserts
     +u32 save_seq  %% 保存の連番（版の控えの名前）
@@ -145,6 +149,8 @@ classDiagram
     +probe_photo(index, path) Photo
     +open(id) Opened  %% 作業と、写真の確かめ（無い・変わった・読めない・読めるようになった。第4章 11.4、11.6、12.2）。壊れた記録は控えの版から（STO-014）
     +load(id) Session  %% 確かめずに読む（揃えで受けた作業）
+    +photos_of(id) [Photo]  %% 写真の記録（recover は見出しだけ）
+    +photo_record(id, index) Option~Photo~
     +snapshot(id) SessionSnapshot  %% 一覧の索引。無ければ作り直す
     +save(session)  %% 直前の版を versions/ に残し、5つを超えた古いものを消す（第4章 11.4）
     +autosave(session, changed_photos: [u32])  %% 操作が止まって2秒、画面を移る時、閉じる時。ヘッダと変わった写真だけ
@@ -167,6 +173,7 @@ classDiagram
   }
   class History {
     +new(limit) History  %% 設定 edit.undo_steps（50〜1,000）
+    +forget(target)  %% 別名で保存の後に元の対象を除く
     +open(target: HistoryTarget, log: Path)  %% history.log を読む。上限の2倍を超えていれば書き直す
     +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% 差分を1段に。取り消した後の段は消える。作業の文書は写真の記録を含む（第4章 10.1）
     +undo(target, doc: Json) Option~HistoryStep~  %% 履歴の外で変わった・無くなった所は今の値を残す
@@ -237,13 +244,14 @@ classDiagram
     +String out_stem  %% SNS 用は <元の名前>_<13文字>
   }
   class Merge {
-    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both
+    +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both。作業の dest はこの端末の値を保ち比べない
   }
   class PreviewFrame {
     +Option~Path~ photo_preview  %% 縮小のプレビュー（初回だけ）
     +Option~RgbaImage~ region  %% 倍率を超えた時は見えている範囲の原寸の切り出し
     +[(BlockId, RgbaImage, Rect)] blocks  %% まとまりごとの透過の画像と枠（tauri::ipc::Response で2進のまま）
     +[Issue] issues
+    +[BlockFrame] frames  %% まとまりの枠・角度・層の矩形（画面の寄せと当たり）
   }
   class ImportTplResult {
     <<enumeration>>
@@ -281,7 +289,7 @@ classDiagram
 |B-142|`History`（ファイルの名 `history::LOG_FILE` は core-backup が追記の記録として写すのにも使う）|app-client・backup|第4章 10|
 |B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
 |B-144|`Editor::preview`（他のまとまりの枠も返し、吸着の線は ui が計算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
-|B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、テンプレートを直す状態の `apply_to_template_kept`・`step_label`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
+|B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、テンプレートを直す状態の `apply_to_template_kept`・`step_label`、`document`・`insert_values`（開いている文書と差し込みの値）、`batch_coalesce_key`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
 |B-146|`Exporting::export_plan`（各 `ExportItem` に識別番号を振って持つ。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
 |B-148|`Sessions::precheck`|app-client|第4章 12.2、14.5、16|

@@ -92,6 +92,16 @@ fn main() {
             let assets = resolver.resource_dir()?.join("assets");
             let paths = Paths::new(&data, &cache, &log);
             paths.ensure_layout()?;
+            // 画面が asset の方式で読めるのは中心のキャッシュの下のプレビュー・格子・縮小の画像だけ（全体実装設計書 5.5、
+            // 第1章 6.2。原本と書き出した先は入れない。app-client の段2設計 項3・DC3）
+            {
+                let scope = app.asset_protocol_scope();
+                for sub in ["previews", "grid", "thumbs"] {
+                    let d = paths.cache_dir().join(sub);
+                    std::fs::create_dir_all(&d)?;
+                    scope.allow_directory(&d, true)?;
+                }
+            }
             // 落ちた時の報告の子プロセス（第1章 10.3）
             let socket = cache.join("crash.sock");
             let crashes = log.join("crashes");

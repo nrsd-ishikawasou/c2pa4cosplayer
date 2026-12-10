@@ -35,6 +35,47 @@ pub fn work_detail(app: &App, id: &str) -> Option<WorkView> {
     app.works.work(id)
 }
 
+/// 作品の縮小の画像（G-07・G-12。段1設計 決め56、段2設計 項3）：書き出した出力（無ければ原本）を中心が読み、
+/// キャッシュに縮小の画像を作って場所を返す。画面は利用者のファイルを直に読まない（第1章 6.1・6.2）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn work_thumbnail(app: &App, id: &str) -> Option<PathBuf> {
+    let w = app.works.work(id)?;
+    let out = w
+        .data
+        .output
+        .locations
+        .iter()
+        .map(|l| Path::new(l).join(&w.data.output.file_name))
+        .find(|p| p.is_file());
+    let src = out.or_else(|| Some(PathBuf::from(&w.data.original.path)).filter(|p| p.is_file()))?;
+    let cache = app.paths.cache_dir().join("thumbs");
+    std::fs::create_dir_all(&cache).ok()?;
+    core_image::thumbs::Thumbs::thumbnail(&src, THUMB_SHORT_SIDE, &cache)
+        .ok()
+        .map(|(_, p)| p)
+}
+
+/// 作品の縮小の画像の短辺（画素。画面の 96 画素の枠の倍の解像度に足りる）。
+const THUMB_SHORT_SIDE: u32 = 256;
+
+/// 作品を書き出した作業（G-12「作業を開く」。第4章 11.9。段1設計 決め67、段2設計 項14）：作業の写真の記録の
+/// `exports` に識別番号がある作業。読むだけで印を取らない。押した時だけ呼ぶ（作業の数だけ記録を読む）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn session_of_work(app: &App, work_id: &str) -> Option<uuid::Uuid> {
+    let sessions = app.sessions();
+    // `recover` は見出しだけなので写真の記録を読む（core-work の WA9。段2設計 DC13）
+    sessions
+        .recover()
+        .into_iter()
+        .find(|s| {
+            sessions
+                .photos_of(&s.id)
+                .iter()
+                .any(|p| p.exports.iter().any(|e| e.work_id == work_id))
+        })
+        .map(|s| s.id)
+}
+
 fn unhex32(s: &str) -> Option<[u8; 32]> {
     if s.len() != 64 {
         return None;
