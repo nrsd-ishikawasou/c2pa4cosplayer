@@ -44,9 +44,12 @@ serde_json = "1"
 # 境界の型の生成（全体実装設計書 第17稿 5）。開発の道具の feature。既定は切る（配布物に入れない）。
 specta = { version = "=2.0.0-rc.25", features = ["derive", "uuid", "url", "time"], optional = true }
 specta-typescript = { version = "=0.0.12", optional = true }
+specta-serde = { version = "=0.0.12", optional = true }
 
 [features]
 specta = ["dep:specta", "dep:specta-typescript"]
+# 命令の関数から TypeScript を書く共通の部分（`specta::gen`。app-client と app-operator の生成の道具。app-operator の段1設計 決め25）
+bindgen = ["specta", "specta/function", "dep:specta-serde"]
 # 試験だけの口（`clock::advance_for_test`、`Clock::open_for_test`、`logging::find_in_logs`、試験用の `RecordCheck`）。
 # 本番の殻は入れない（段1設計 25。2026-12-09）。他の crate は dev-dependencies で入れる。
 test-support = []

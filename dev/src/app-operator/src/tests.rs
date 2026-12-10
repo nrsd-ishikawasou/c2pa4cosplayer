@@ -22,6 +22,13 @@ use crate::signer::SoftSigner;
 use crate::tuf::{Expiry, ReleaseTarget, RoleKeySet, TufRepo};
 use crate::workspace::Workspace;
 
+/// 環境変数 `NRSD_OPERATOR_HOME`（設定の置き場）はプロセスに1つなので、それを置く試験を1つずつにする。
+static OPERATOR_HOME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn operator_home() -> std::sync::MutexGuard<'static, ()> {
+    OPERATOR_HOME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn tempdir() -> PathBuf {
     let t = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -181,16 +188,24 @@ fn validate_build_diff_budget_and_errata() {
     .unwrap();
     assert_eq!(r3.out.version, 2);
     assert_eq!(r3.out.index.corrections.len(), 1);
-    assert_eq!(r3.out.index.corrections[0].fixed, 2, "訂正した版は印を付ける版");
+    assert_eq!(
+        r3.out.index.corrections[0].fixed, 2,
+        "訂正した版は印を付ける版"
+    );
     assert!(ws.tuf_dir().join("3.reference.json").exists());
     let idx: serde_json::Value =
         serde_json::from_slice(&std::fs::read(ws.reference_dir().join("2/index.json")).unwrap())
             .unwrap();
     assert_eq!(idx["corrections"][0]["file"], "platforms.json");
     // 決め10：次の版へ訂正の行を受け継ぐ（版を飛ばして更新したアプリにも届く。第8章 3.4）
-    let r4 = BundleBuilder::build(&ws, &schema, soft(1), "2026-10-07T00:00:00Z", Vec::new()).unwrap();
+    let r4 =
+        BundleBuilder::build(&ws, &schema, soft(1), "2026-10-07T00:00:00Z", Vec::new()).unwrap();
     assert_eq!(r4.out.version, 3);
-    assert_eq!(r4.out.index.corrections.len(), 1, "build_carries_corrections_forward");
+    assert_eq!(
+        r4.out.index.corrections.len(),
+        1,
+        "build_carries_corrections_forward"
+    );
     assert_eq!(r4.out.index.corrections[0].fixed, 2);
 }
 
@@ -210,17 +225,31 @@ fn errata_refuses_bad_rows() {
             en: "wrong".into(),
         },
     };
-    for (file, since) in [("platforms.json", 2), ("platforms.json", 0), ("no-such.json", 1)] {
-        let e = BundleBuilder::mark_errata(&ws, soft(1), "2026-10-06T00:00:00Z", vec![item(file, since)])
-            .unwrap_err();
+    for (file, since) in [
+        ("platforms.json", 2),
+        ("platforms.json", 0),
+        ("no-such.json", 1),
+    ] {
+        let e = BundleBuilder::mark_errata(
+            &ws,
+            soft(1),
+            "2026-10-06T00:00:00Z",
+            vec![item(file, since)],
+        )
+        .unwrap_err();
         assert_eq!(
             (e.category, e.number),
             (core_common::error::Category::REF, 17),
             "{file} {since}"
         );
     }
-    BundleBuilder::mark_errata(&ws, soft(1), "2026-10-06T00:00:00Z", vec![item("platforms.json", 1)])
-        .unwrap();
+    BundleBuilder::mark_errata(
+        &ws,
+        soft(1),
+        "2026-10-06T00:00:00Z",
+        vec![item("platforms.json", 1)],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -455,7 +484,7 @@ fn key_file_matches_minisign_and_tauri_form() {
     let k = KeyFile::generate().unwrap();
     let dir = tempdir();
     let p = dir.join("update.key");
-    k.save(&p, "pass word", "nrsd test key").unwrap();
+    k.save(&p, "pass word", "nrsd test key", false).unwrap();
     assert!(dir.join("update.key.pub").exists());
     let k2 = KeyFile::load(&p, "pass word").unwrap();
     assert_eq!(k2.key_id, k.key_id);
@@ -720,6 +749,7 @@ fn git_commit_in_clone() {
 
 #[test]
 fn config_roundtrip_under_operator_home() {
+    let _g = operator_home();
     let home = tempdir();
     std::env::set_var("NRSD_OPERATOR_HOME", &home);
     let mut c = OperatorConfig::load();
@@ -749,7 +779,9 @@ fn dev_bundle_builds_from_reference_src_and_verifies() {
     assert!(out.join("reference").join("1").join("index.json").exists());
     assert!(out.join("tuf").join("1.root.json").exists());
     let repo = TufRepo::new(out.join("tuf"));
-    let loaded = Tough.verify(&r.trusted_root, &repo.tuf_set(), true).unwrap();
+    let loaded = Tough
+        .verify(&r.trusted_root, &repo.tuf_set(), true)
+        .unwrap();
     assert!(loaded.target("reference/1/index.json").is_some());
     let store = core_ref::store::Store::open(&tempdir(), Some(&out), Arc::new(Schema::new()));
     assert_eq!(store.bundled_version(), 1);
@@ -766,28 +798,358 @@ fn s15_rollback_and_reissue_without_the_bad_artifact() {
     let offline = soft(1);
     let token = soft(2);
     let online = soft(3);
-    let keys = RoleKeySet::standard(offline.public_key(), vec![token.public_key()], online.public_key());
+    let keys = RoleKeySet::standard(
+        offline.public_key(),
+        vec![token.public_key()],
+        online.public_key(),
+    );
     let repo = TufRepo::new(ws.tuf_dir());
-    let root = repo.init_root(&keys, std::slice::from_ref(&offline), 365).unwrap();
+    let root = repo
+        .init_root(&keys, std::slice::from_ref(&offline), 365)
+        .unwrap();
     BundleBuilder::build(&ws, &schema, token, "2026-10-04T00:00:00Z", Vec::new()).unwrap();
-    repo.sign_targets(&keys, std::slice::from_ref(&offline), 180).unwrap();
+    repo.sign_targets(&keys, std::slice::from_ref(&offline), 180)
+        .unwrap();
     let dist = tempdir();
     std::fs::write(dist.join("good.AppImage"), b"good").unwrap();
     std::fs::write(dist.join("bad.AppImage"), b"bad").unwrap();
     let good = ReleaseTarget::from_file(&dist.join("good.AppImage"), "2026.10.1", None).unwrap();
     let bad = ReleaseTarget::from_file(&dist.join("bad.AppImage"), "2026.10.2", None).unwrap();
     // 版1：良い物と、後で誤りと分かる物
-    assert_eq!(repo.sign_release(std::slice::from_ref(&offline), 180, &[good.clone(), bad]).unwrap(), 1);
-    repo.sign_online(std::slice::from_ref(&online), Expiry::default()).unwrap();
+    assert_eq!(
+        repo.sign_release(std::slice::from_ref(&offline), 180, &[good.clone(), bad])
+            .unwrap(),
+        1
+    );
+    repo.sign_online(std::slice::from_ref(&online), Expiry::default())
+        .unwrap();
     let loaded = Tough.verify(&root, &repo.tuf_set(), true).unwrap();
     assert!(loaded.target("dist/bad.AppImage").is_some());
     // 誤りが分かった：誤りの配布物を除いて版＋1
-    assert_eq!(repo.sign_release(std::slice::from_ref(&offline), 180, std::slice::from_ref(&good)).unwrap(), 2);
-    repo.sign_online(std::slice::from_ref(&online), Expiry::default()).unwrap();
+    assert_eq!(
+        repo.sign_release(
+            std::slice::from_ref(&offline),
+            180,
+            std::slice::from_ref(&good)
+        )
+        .unwrap(),
+        2
+    );
+    repo.sign_online(std::slice::from_ref(&online), Expiry::default())
+        .unwrap();
     let loaded = Tough.verify(&root, &repo.tuf_set(), true).unwrap();
-    assert!(loaded.target("dist/bad.AppImage").is_none(), "誤りの配布物のハッシュが残っている");
+    assert!(
+        loaded.target("dist/bad.AppImage").is_none(),
+        "誤りの配布物のハッシュが残っている"
+    );
     assert!(loaded.target("dist/good.AppImage").is_some());
     // 案内は1つ前の版（良い物だけ）で作り直せる
-    let j = ReleaseSigner::make_update_json(&schema, "2026.10.1", "rollback", "2026-10-05T00:00:00Z", &[]).unwrap();
+    let j = ReleaseSigner::make_update_json(
+        &schema,
+        "2026.10.1",
+        "rollback",
+        "2026-10-05T00:00:00Z",
+        &[],
+    )
+    .unwrap();
     assert_eq!(j["version"], "2026.10.1");
+}
+
+// ---- 通しの18番目（段2設計 2026-12-10 の項11）
+
+/// 決め22・OB7：原稿の外を指すパス（`..`・絶対）は REF-013 で断り、原稿の外に何も書かない。
+#[test]
+fn src_file_refuses_escape() {
+    let root = tempdir();
+    let ws = fixture_clone(&root, "a");
+    // 原稿（reference/src）の外に既にあるファイル：`texts/` で始まり `.md` で終わる名は種類の分けを通る
+    std::fs::write(root.join("victim.md"), "元\n").unwrap();
+    yaml(&root, "victim.yaml", json!({"rows":[{"id":"x","f":0}]}));
+    for bad in [
+        "texts/../../../victim.md",
+        "../../victim.md",
+        "/tmp/x.md",
+        "",
+        "./texts/a.ja.md",
+    ] {
+        assert_eq!(
+            Editor::edit_text(&ws, bad, "本文")
+                .unwrap_err()
+                .number_text(),
+            "REF-013",
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(root.join("victim.md")).unwrap(),
+        "元\n",
+        "原稿の外に書いた"
+    );
+    assert_eq!(
+        Editor::edit_table(&ws, "../../victim.yaml", "x", "f", None, "1")
+            .unwrap_err()
+            .number_text(),
+        "REF-013"
+    );
+    assert!(
+        std::fs::read_to_string(root.join("victim.yaml"))
+            .unwrap()
+            .contains("f: 0"),
+        "原稿の外の表を直した"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 決め21・OB5：既にある秘密鍵のファイルは上書きの指定が無ければ STO-011 で断り、元の鍵は残る（tauri-cli の `save_keypair` と同じ）。
+#[test]
+fn keyfile_save_refuses_existing_without_force() {
+    let dir = tempdir();
+    let p = dir.join("update.key");
+    let k1 = KeyFile::generate().unwrap();
+    k1.save(&p, "pw", "first", false).unwrap();
+    let k2 = KeyFile::generate().unwrap();
+    assert_eq!(
+        k2.save(&p, "pw", "second", false)
+            .unwrap_err()
+            .number_text(),
+        "STO-011"
+    );
+    assert_eq!(
+        KeyFile::load(&p, "pw").unwrap().key_id,
+        k1.key_id,
+        "元の鍵が消えた"
+    );
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.contains("tmp"))
+        .collect();
+    assert!(left.is_empty(), "一時の名前が残った: {left:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 決め21：上書きの指定がある時だけ置き換え、`.pub` も新しい鍵になる。
+#[test]
+fn keyfile_force_replaces() {
+    let dir = tempdir();
+    let p = dir.join("update.key");
+    KeyFile::generate()
+        .unwrap()
+        .save(&p, "pw", "first", false)
+        .unwrap();
+    let k2 = KeyFile::generate().unwrap();
+    k2.save(&p, "pw", "second", true).unwrap();
+    assert_eq!(KeyFile::load(&p, "pw").unwrap().key_id, k2.key_id);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("update.key.pub")).unwrap(),
+        k2.public().to_tauri_string()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 決め20・OB6：`.app.tar.gz` の途中の失敗（中身のフォルダーが無い）で書き先に半端な物を残さない。
+#[test]
+fn app_tar_failure_leaves_no_partial() {
+    let dir = tempdir();
+    let out = dir.join("X.app.tar.gz");
+    assert_eq!(
+        ReleaseSigner::make_app_tar_gz(&dir.join("X.app"), &out)
+            .unwrap_err()
+            .number_text(),
+        "UPD-008"
+    );
+    assert!(!out.exists(), "半端な .app.tar.gz が残った");
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    assert!(left.is_empty(), "一時の名前が残った: {left:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `commands` を手元の写しに向ける（`NRSD_OPERATOR_HOME` の下の設定に clone を置く）。戻りの guard の間だけ有効。
+fn commands_on(root: &Path) -> (std::sync::MutexGuard<'static, ()>, PathBuf) {
+    let g = operator_home();
+    let home = tempdir();
+    std::env::set_var("NRSD_OPERATOR_HOME", &home);
+    crate::commands::set_config(OperatorConfig {
+        clone: Some(root.to_path_buf()),
+        ..OperatorConfig::default()
+    })
+    .unwrap();
+    (g, home)
+}
+
+/// 決め24：画面が原稿を読む命令（一覧・表の値・前書きと本文）。原稿の外の名は REF-013。
+#[test]
+fn commands_read_sources_table_and_text() {
+    use crate::commands::{self, SourceKind};
+    let root = tempdir();
+    fixture_clone(&root, "a");
+    let (_g, home) = commands_on(&root);
+    let files = commands::source_files().unwrap();
+    let kind_of = |p: &str| files.iter().find(|f| f.path == p).map(|f| f.kind);
+    assert_eq!(kind_of("platforms.yaml"), Some(SourceKind::Table));
+    assert_eq!(kind_of("texts/common.ja.md"), Some(SourceKind::Markdown));
+    assert_eq!(kind_of("clearurls.json"), Some(SourceKind::Verbatim));
+    let t = commands::read_table("platforms.yaml".into()).unwrap();
+    assert_eq!(t.value["rows"][0]["id"], "x");
+    assert!(
+        t.value.get("schema").is_none(),
+        "読む時に schema を補わない"
+    );
+    let d = commands::read_text("texts/common.ja.md".into()).unwrap();
+    assert!(d.front.starts_with("---\n") && d.front.contains("version: 1"));
+    assert!(d.body.contains("{handle}"));
+    assert_eq!(
+        commands::read_text("texts/../../../victim.md".into())
+            .unwrap_err()
+            .number_text(),
+        "REF-013"
+    );
+    assert_eq!(
+        commands::read_table("texts/common.ja.md".into())
+            .unwrap_err()
+            .number_text(),
+        "REF-013"
+    );
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// 決め22：画面と CLI の書く命令も原稿のパスの確かめを通る。正しい名なら書けて、読み直すと変わっている。
+#[test]
+fn commands_edit_through_src_file() {
+    use crate::commands;
+    let root = tempdir();
+    fixture_clone(&root, "a");
+    std::fs::write(root.join("victim.md"), "元\n").unwrap();
+    let (_g, home) = commands_on(&root);
+    assert_eq!(
+        commands::edit_text("texts/../../../victim.md".into(), "x".into())
+            .unwrap_err()
+            .number_text(),
+        "REF-013"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("victim.md")).unwrap(),
+        "元\n"
+    );
+    commands::edit_table(
+        "platforms.yaml".into(),
+        "x".into(),
+        "profile_limit".into(),
+        None,
+        "200".into(),
+    )
+    .unwrap();
+    assert_eq!(
+        commands::read_table("platforms.yaml".into()).unwrap().value["rows"][0]["profile_limit"],
+        200
+    );
+    commands::edit_text("texts/common.ja.md".into(), "新しい本文\n".into()).unwrap();
+    let d = commands::read_text("texts/common.ja.md".into()).unwrap();
+    assert_eq!(d.body, "新しい本文\n");
+    assert!(d.front.contains("version: 1"), "前書きが残る");
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// 決め20・23：更新の案内の対は記録の書き口で書き、形の合わない案内（版が SemVer でない）は REF-008 で何も書き換えない。
+#[test]
+fn update_json_is_written_as_record() {
+    use crate::commands::{self, ArtifactRef};
+    let root = tempdir();
+    fixture_clone(&root, "a");
+    let (_g, home) = commands_on(&root);
+    let dist = tempdir();
+    std::fs::write(dist.join("a.AppImage"), b"aaa").unwrap();
+    std::fs::write(dist.join("a.AppImage.sig"), "c2ln\n").unwrap();
+    let arts = || {
+        vec![ArtifactRef {
+            platform: "linux-x86_64".into(),
+            file: "a.AppImage".into(),
+        }]
+    };
+    let gh = "https://github.com/nrsd/c2pa4cosplayer/releases/download/v2026.12.1/";
+    let mirror = "https://mirror.example/dist/2026.12.1/";
+    let d = commands::update_json(
+        "2026.12.1".into(),
+        "要点".into(),
+        gh.into(),
+        mirror.into(),
+        arts(),
+        dist.clone(),
+    )
+    .unwrap();
+    let latest = PathBuf::from(&d).join("latest.json");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&latest).unwrap()).unwrap();
+    assert_eq!(v["version"], "2026.12.1");
+    assert_eq!(v["platforms"]["linux-x86_64"]["signature"], "c2ln");
+    assert!(v["platforms"]["linux-x86_64"]["url"]
+        .as_str()
+        .unwrap()
+        .starts_with(gh));
+    let m: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(PathBuf::from(&d).join("latest.mirror.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(m["platforms"]["linux-x86_64"]["url"]
+        .as_str()
+        .unwrap()
+        .starts_with(mirror));
+    let before = std::fs::read(&latest).unwrap();
+    assert_eq!(
+        commands::update_json(
+            "not-semver".into(),
+            "x".into(),
+            gh.into(),
+            mirror.into(),
+            arts(),
+            dist.clone()
+        )
+        .unwrap_err()
+        .number_text(),
+        "REF-008"
+    );
+    assert_eq!(
+        std::fs::read(&latest).unwrap(),
+        before,
+        "失敗した案内で書き換えた"
+    );
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&dist);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// 決め20：設定は置き換えで書き、一時の名前を残さない。
+#[test]
+fn config_save_replaces() {
+    let _g = operator_home();
+    let home = tempdir();
+    std::env::set_var("NRSD_OPERATOR_HOME", &home);
+    for p in ["/a", "/b"] {
+        crate::commands::set_config(OperatorConfig {
+            clone: Some(PathBuf::from(p)),
+            ..OperatorConfig::default()
+        })
+        .unwrap();
+    }
+    assert_eq!(
+        crate::commands::get_config().clone,
+        Some(PathBuf::from("/b"))
+    );
+    let names: Vec<String> = std::fs::read_dir(&home)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    assert_eq!(names, vec!["operator.json".to_string()]);
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&home);
 }

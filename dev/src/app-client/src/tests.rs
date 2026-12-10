@@ -1931,3 +1931,31 @@ fn watermark_is_not_held_by_app() {
     );
     cleanup(f);
 }
+
+/// CB10：fixture の形の比べは一覧の並びと、組の中の一覧が空か空でないかで変わらない。鍵や型が変われば違う。
+#[test]
+fn fixture_shape_ignores_order_and_empty_lists() {
+    use serde_json::json;
+    let revoke = json!({"kind": "revoke", "target_id": "a"});
+    let grant = json!({"kind": "grant", "scope": {"all": true}});
+    assert!(same_shape(
+        &json!([revoke.clone(), grant.clone()]),
+        &json!([grant.clone(), revoke.clone()])
+    ));
+    assert!(same_shape(
+        &json!(["/p", []]),
+        &json!(["/p", ["00_RIGHTS.json"]])
+    ));
+    assert!(
+        !same_shape(&json!({"a": 1}), &json!({"a": 1, "b": 2})),
+        "鍵が増えた"
+    );
+    assert!(
+        !same_shape(&json!({"a": 1}), &json!({"a": "x"})),
+        "型が変わった"
+    );
+    assert!(
+        !same_shape(&json!([revoke.clone()]), &json!([grant])),
+        "要素の形が違う"
+    );
+}

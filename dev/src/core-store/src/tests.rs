@@ -1685,7 +1685,7 @@ pub mod snapshot {
 
 pub mod atomic {
     use super::*;
-    use crate::atomic::{atomic_write, rename_final, sweep_temps};
+    use crate::atomic::{rename_final, sweep_temps};
 
     /// 置き換え先に既にあれば上書きしない（STO-011）。
     #[test]
@@ -1712,7 +1712,7 @@ pub mod atomic {
         let removed = sweep_temps(&root, &[root.join("a/out")]);
         assert_eq!(removed, vec![root.join("a/~$x.json.tmp")]);
         assert!(root.join("a/x.json").exists() && root.join("a/out/~$y.jpg.tmp").exists());
-        atomic_write(&root.join("a/x.json"), b"{}").unwrap();
+        core_common::atomic::replace_file(&root.join("a/x.json"), b"{}").unwrap();
         assert_eq!(std::fs::read(root.join("a/x.json")).unwrap(), b"{}");
     }
 }

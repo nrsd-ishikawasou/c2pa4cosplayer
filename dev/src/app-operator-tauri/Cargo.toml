@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # 運営者ツールの画面の殻（app-operator の段1設計 決め1）。workspace の一員にしない：webkit2gtk-4.1・gtk3 のある機械で組む。
-# 組み方：cd dev/src/app-operator-tauri && cargo tauri build（tauri-cli 2.11.5 以上）。
+# 組み方：cd dev/src/app-operator-tauri && TAURI_FRONTEND_PATH=../../../ui cargo tauri build（tauri-cli 2.11.5 以上。画面は ui の
+# `npm run build:operator` が ui/operator-dist に作る。app-tauri の CI と同じく TAURI_FRONTEND_PATH で前の命令を ui で走らせる）。
+# 確かめだけなら：cd ui && npm run build:operator、続けて cargo check --manifest-path dev/src/app-operator-tauri/Cargo.toml。
 # 空の表で root の workspace から外す（無いと cargo が「workspace の中にあるのに一員でない」で組み始めない。2026-12-10）。
 [workspace]
 
@@ -27,11 +29,5 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 app-operator = { path = "../app-operator" }
 core-common = { path = "../core-common" }
-core-net = { path = "../core-net" }
 core-ref = { path = "../core-ref" }
-core-store = { path = "../core-store" }
 tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-url = "2"

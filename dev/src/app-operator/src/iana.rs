@@ -23,6 +23,9 @@ pub const BOOTSTRAP: [(&str, &str); 3] = [
     ("dns", "https://data.iana.org/rdap/dns.json"),
 ];
 
+/// 原稿の rdap-bootstrap の形（dev/schemas の `nrsd.ref.rdap-bootstrap.1.json`）。
+pub const RDAP_SCHEMA: &str = "nrsd.ref.rdap-bootstrap/1";
+
 pub struct IanaBootstrap;
 
 impl IanaBootstrap {
@@ -60,15 +63,15 @@ impl IanaBootstrap {
             .collect()
     }
 
-    /// 採る：原稿に置く。書いたファイルの相対パスを返す。
+    /// 採る：原稿に置く。書いたファイルの相対パスを返す。形は記録の書き口で確かめて書く（`schema` の欄の無い形なので
+    /// 名前を渡す。core-store の段1設計 決め17、本ブロックの段1設計 決め20）。
     pub fn accept(ws: &Workspace, fetched: &[(String, Value)]) -> Result<Vec<String>, Event> {
         let dir = ws.src().join("rdap-bootstrap");
         std::fs::create_dir_all(&dir).map_err(|_| r#ref(14))?;
+        let schema = core_store::schema::Schema::new();
         let mut written = Vec::new();
         for (name, v) in fetched {
-            let bytes = serde_json::to_vec_pretty(v).map_err(|_| r#ref(13))?;
-            core_store::atomic::atomic_write(&dir.join(format!("{name}.json")), &bytes)
-                .map_err(|_| r#ref(14))?;
+            schema.write_record(&dir.join(format!("{name}.json")), RDAP_SCHEMA, v)?;
             written.push(format!("rdap-bootstrap/{name}.json"));
         }
         Ok(written)

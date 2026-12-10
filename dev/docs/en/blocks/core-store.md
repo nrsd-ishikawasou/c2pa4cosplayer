@@ -207,7 +207,7 @@ classDiagram
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
 |B-020|`Paths`|all writers, app-client|Chapter 1, 9.1; Chapter 8, 2.1|
-|B-021|`AtomicFile::rename_final` (finalizing outputs; never overwrites an existing file; 2026-12-09). `atomic_write`, which replaces without validating a record, was taken off the bridge: records use the write gateway of B-024, files that are not records use core-common's B-017. The current callers (app-operator, backup, case, sign, sync, work) move in their own audits|sign|Chapter 1, 10.2|
+|B-021|`AtomicFile::rename_final` (finalizing outputs; never overwrites an existing file; 2026-12-09). `atomic_write`, which replaces without validating a record, was taken off the bridge: records use the write gateway of B-024, files that are not records use core-common's B-017. The last callers (app-operator, sync) were moved and it was removed on 2026-12-10|sign|Chapter 1, 10.2|
 |B-022|`Chain` (append, read, verify, head, quarantine, reconcile, signatures inside JSON, listing all streams `all_streams`, the device's last row `own_tip`, checking without quarantining `inspect`; the clock comes through `ClockSource`)|sign, case, identity, sync, backup, rights, app-client (`own_tip` to `Clock::raise_floor`)|Chapter 1, 8.3 and 10.7; Chapter 8, 4; Chapter 2, DD-2-10|
 |B-023|`RecordSigner` (definition; implemented by core-identity)|identity|Chapter 1, 8.3|
 |B-024|`Schema` (the record read and write gateway `read_record` and `write_record`, registering and running migrations, the implementation of `RecordCheck`)|all readers and writers of records, app-client (registration and `migrate_all`)|Chapter 1, 8.3 and 10.9; Chapter 9, 4.4; Overall Implementation Design 4.2 and 4.3|

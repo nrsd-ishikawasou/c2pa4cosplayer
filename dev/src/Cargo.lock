@@ -305,6 +305,7 @@ dependencies = [
 name = "app-operator"
 version = "0.1.0"
 dependencies = [
+ "app-operator",
  "aws-lc-rs",
  "base64 0.23.1",
  "blake2",
@@ -326,6 +327,8 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2 0.11.0",
+ "specta",
+ "specta-serde",
  "tar",
  "time",
  "tokio",
@@ -1640,6 +1643,7 @@ dependencies = [
  "serde_yaml",
  "sha2 0.11.0",
  "specta",
+ "specta-serde",
  "specta-typescript",
  "thiserror 2.0.21",
  "time",
@@ -9151,6 +9155,7 @@ checksum = "38f9a30cbcbb7011f1da7d73483983bf838af123883e45f2b36ed76328df9c50"
 dependencies = [
  "paste",
  "rustc_version",
+ "serde_json",
  "specta-macros",
  "time",
  "url",

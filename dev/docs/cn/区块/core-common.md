@@ -199,6 +199,7 @@ classDiagram
     +U64  %% 命令参数的64位
     +Num64  %% 返回值的64位（feature specta）
     +Unknown  %% serde_json的Value的栏（feature specta）
+    +gen  %% 类型生成的绘制部分（feature bindgen。两个外壳的生成工具使用）
   }
   class Text {
     <<module>>
@@ -246,7 +247,7 @@ classDiagram
 |B-014|`Pixels8`（像素面的共通类型。core-hash・core-mark不依赖core-image而接收此类型）|hash・mark・image・render・work|第3章 5、6|
 |B-017|`Atomic::replace_file`・`temp_path`（替换的步骤本身）、`rename_noreplace`（不覆盖的替换）、`set_aside`（移开无法读取的记录。2026-12-09）|全部写入者（core-store的B-021也叠加在其上）|第1章 10.2的1〜4|
 |B-018|`RecordCheck`（定义。形式・最新版本・是否可写。由core-store的`Schema`实现，app-client传给`Clock::open`）。core-store之下的记录的读取入口・写入入口`read_lower`・`write_lower`（2026-12-09）|store（实现）、net（使用）|第1章 8.3、第9章 4.4、整体实现设计书 4.2|
-|B-019|边界类型的映射：`num::U64`、feature `specta`的`Num64`・`Unknown`、`Event`・`Category`・`Arg`・`ClockStamp`・ids的`specta::Type`（`Fault`不出现在边界。线上为整体实现设计书 5.3的形式，`detail`・`location`只写入日志与崩溃时的报告）|app-client・app-tauri（U64）、持有derive的全部core|整体实现设计书 5.1・5.5|
+|B-019|边界类型的映射：`num::U64`、feature `specta`的`Num64`・`Unknown`、`Event`・`Category`・`Arg`・`ClockStamp`・ids的`specta::Type`（`Fault`不出现在边界。线上为整体实现设计书 5.3的形式，`detail`・`location`只写入日志与崩溃时的报告）。feature `bindgen`的`specta::gen`（从命令的函数写出TypeScript的写法。2026-12-10）|app-client・app-tauri（U64）、持有derive的全部core、app-operator（`gen`）|整体实现设计书 5.1・5.5|
 - `Ids::sanitize_filename`规范化为NFC后，把OS中不能使用的字符换为`_`（第1章 8.6）。输出名称的规则（第3章 10.1）由core-sign的`NameSanitizer`叠加在其上。
 - `CrashReport`的子进程（`--crash-handler`）由app-client在启动之初建立并传给`init`（第1章 10.3）。
 - 本区块不知道存放处（第1章 9.1）（core-store在其上层）。`Logging::init_logging(dir)`、`CrashReport::init`、`Clock::open(state_dir, check, mono)`（`state/clock.json`・`state/seq`）的存放处由app-client从core-store的`Paths`传入。

@@ -5,10 +5,10 @@
 - 只读：第8章 3.4（信息包的形式。所有为core-ref）、3.5（主分支的规则）、第9章 4.3（TUF的元数据）、6.1（发布的步骤）、DD-9-4（密钥的存放处）、第11章 7（`reference/`、`site/`、`tools/`）、7.1。
 
 ## 依赖
-- 使用的下层区块：core-common（SHA-256的B-003）、core-store（`AtomicFile`、`Minisign` B-034）、core-net（IANA引导的获取。仅M-01的PC）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner`的trait、`SignerAdapter`、TUF的验证）、core-guidance（`placeholders`。原稿的插入的确认）。
+- 使用的下层区块：core-common（SHA-256的B-003、替换的B-017、类型生成的`specta::gen`）、core-store（记录的写入入口`Schema::write_record` B-024、`Minisign` B-034）、core-net（IANA引导的获取。仅M-01的PC）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner`的trait、`SignerAdapter`、TUF的验证）、core-guidance（`placeholders`。原稿的插入的确认）。
 - 依赖的反转：`BundleSigner`由core-ref定义，本区块实现（`SoftSigner`：密钥文件，`PivSigner`：yubikey的PIV。每次签名输入PIN）。
 - 外部：git・gh（带电子签名的提交与拉取请求）、硬件令牌（pcsclite）、USB（M-02不联网）。不使用tauri-cli（更新的电子签名由本区块以相同形式附加）。
-- 上层：无。crate有2个：`app-operator`（library与CLI `nrsd-operator`）与`app-operator-tauri`（界面的外壳。标识符`jp.nrsd.c2pa4cosplayer.operator`。workspace之外）。
+- 上层：无。crate有2个：`app-operator`（library与CLI `nrsd-operator`）与`app-operator-tauri`（界面的外壳。标识符`jp.nrsd.c2pa4cosplayer.operator`。workspace之外）。界面M-01・M-02・设置的源在`ui/operator/`（本区块所有）。CLI与外壳都调用`commands`，界面的类型由`gen-operator-bindings`生成（整体实现设计书 5.1）。
 
 ## 类图
 ```mermaid
@@ -16,6 +16,7 @@ classDiagram
   class Workspace {
     +open(clone) Workspace  %% 无reference/src则REF-014
     +src() Path  %% reference/src/
+    +src_file(rel) Path  %% 仅接受成分全为普通名称的相对路径（..・绝对・. 为REF-013）
     +site() Path  %% site/（公开页面的源。reference/・tuf/・update/）
     +sources() Sources  %% 表为YAML → JSON（补schema），Markdown・原格式原样
   }
@@ -37,7 +38,7 @@ classDiagram
   class KeyFile {
     +key_id, signing
     +generate() KeyFile
-    +save(path, password, comment)  %% minisign私钥的形式（与tauri signer generate相同）。path.pub为公钥
+    +save(path, password, comment, force)  %% minisign私钥的形式（与tauri signer generate相同）。path.pub为公钥。已存在时仅在force时替换（否则STO-011）
     +load(path, password) KeyFile  %% UPD-006
   }
   class SoftSigner {
@@ -66,6 +67,12 @@ classDiagram
     +clear_usb(dest)
     +commit_and_pr(ws, message, opts) hash  %% git add・commit -S・push・gh pr create
   }
+  class commands {
+    <<module>>
+    +get_config・set_config・keygen
+    +validate・source_files・read_table・read_text・edit_table・edit_text・build・errata・iana・commit  %% M-01
+    +tuf_init・tuf_rotate・tuf_targets・tuf_release・verify_hashes・sign_update・app_tar・update_json・usb_export・usb_verify・usb_clear  %% M-02
+  }
   class OperatorConfig {
     +clone, token, token_serial, update_key, offline_key, online_key
     +load() / save()
@@ -80,6 +87,11 @@ classDiagram
   ReleaseSigner ..> KeyFile
   SoftSigner ..> KeyFile
   Publisher ..> Workspace
+  commands ..> Editor
+  commands ..> BundleBuilder
+  commands ..> TufRepo
+  commands ..> ReleaseSigner
+  commands ..> Publisher
 ```
 
 ## 桥（本区块所有的操作）
@@ -98,4 +110,5 @@ classDiagram
 |`site/`（仓库。公开页面的源）|`reference/<版本>/`・`reference/latest.json`・`tuf/N.<角色>.json`・`tuf/timestamp.json`・`update/latest.json`（GitHub用）・`update/latest.mirror.json`|core-ref的形式、第9章 4.3|第8章 3.4、第11章 7|
 |密钥文件（更新的密钥、TUF的离线密钥、在线密钥）|minisign私钥形式的base64（tauri的形式）。旁边有`.pub`|`Ed`・`Sc`・`B2`、盐、opslimit、memlimit、密钥编号、私钥、校验值（以口令XOR）|第9章 DD-9-4|
 |USB的带出|`release/`（`.sig`・更新清单・`N.release.json`）、`manifest-sha256.txt`（`<hex>  release/<相对路径>`）|第1章 19|第1章 19|
+|界面`ui/operator/`（M-01・M-02・设置）|Svelte（用`ui/`的工具构建，输出到`ui/operator-dist`，即外壳的`frontendDist`）。类型在生成物`bindings.ts`，文字在`text.ts`|`commands`的命令与类型（失败为`OpError`）|第1章 19|
 |运营者PC的设置`operator.json`（`jp.nrsd.c2pa4cosplayer.operator`之下）|JSON|clone的位置、令牌的选择（主・备用）与序列号、更新的密钥・离线密钥・在线密钥文件的位置|第1章 19、第9章 DD-9-4|

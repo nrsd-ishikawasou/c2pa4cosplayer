@@ -13,6 +13,7 @@ use crate::{r#ref, IDENTIFIER};
 
 /// 主・予備のハードウェアトークン。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum TokenChoice {
     #[default]
@@ -21,6 +22,7 @@ pub enum TokenChoice {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct OperatorConfig {
     /// 公開リポジトリの手元の写し。
     pub clone: Option<PathBuf>,
@@ -76,7 +78,7 @@ impl OperatorConfig {
             std::fs::create_dir_all(d).map_err(|_| r#ref(14))?;
         }
         let bytes = serde_json::to_vec_pretty(self).map_err(|_| r#ref(14))?;
-        core_store::atomic::atomic_write(&p, &bytes).map_err(|_| r#ref(14))
+        core_common::atomic::replace_file(&p, &bytes).map_err(|_| r#ref(14))
     }
 
     pub fn clone_dir(&self) -> Result<PathBuf, Event> {

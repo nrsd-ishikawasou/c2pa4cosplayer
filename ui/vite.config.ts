@@ -24,6 +24,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
-    include: ['tests/**/*.test.ts'],
+    // 運営者ツールの画面の試験も同じ道具で（app-operator の段2設計 項8）
+    include: ['tests/**/*.test.ts', 'operator/tests/**/*.test.ts'],
   },
 });

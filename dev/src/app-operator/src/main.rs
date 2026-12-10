@@ -3,25 +3,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `nrsd-operator`：運営者ツールの CLI（段1設計 1）。M-01（原稿・包み・IANA・TUF の reference）と M-02（配布物・更新の電子署名・TUF の release・USB）。
-//! 合言葉は環境変数（既定 `NRSD_KEY_PASSWORD`）で受ける。
+//! 合言葉は環境変数（既定 `NRSD_KEY_PASSWORD`）、トークンの PIN は `NRSD_TOKEN_PIN` で受ける。本体は画面と同じ `commands`（段1設計 決め14）。
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use app_operator::builder::{BundleBuilder, ErrataItem};
+use app_operator::commands::{self, ArtifactRef};
 use app_operator::config::OperatorConfig;
-use app_operator::editor::Editor;
-use app_operator::iana::IanaBootstrap;
 use app_operator::keyfile::KeyFile;
-use app_operator::publisher::{GitOptions, Publisher};
-use app_operator::release::ReleaseSigner;
 use app_operator::signer::SoftSigner;
-use app_operator::tuf::{Expiry, ReleaseTarget, RoleKeySet, TufRepo};
+use app_operator::tuf::{Expiry, TufRepo};
 use app_operator::workspace::Workspace;
 use clap::{Parser, Subcommand};
 use core_common::error::Event;
 use core_ref::{BundleSigner, Text3};
-use core_store::schema::Schema;
 
 #[derive(Parser)]
 #[command(
@@ -55,6 +50,9 @@ enum Cmd {
         out: PathBuf,
         #[arg(long, default_value = "nrsd key")]
         comment: String,
+        /// 既にある鍵のファイルを置き換える（無ければ STO-011 で止める。tauri の `signer generate --force` と同じ）
+        #[arg(long)]
+        force: bool,
     },
     /// 原稿を確かめる
     Validate,
@@ -214,7 +212,6 @@ enum Cmd {
 
 fn main() {
     let cli = Cli::parse();
-    tracing_subscriber_init();
     match run(cli) {
         Ok(()) => {}
         Err(e) => {
@@ -224,73 +221,21 @@ fn main() {
     }
 }
 
-fn tracing_subscriber_init() {}
-
-fn password(env: &str) -> String {
+fn env_secret(env: &str) -> String {
     std::env::var(env).unwrap_or_default()
 }
 
-fn ws(cfg: &OperatorConfig) -> Result<Workspace, Event> {
-    Workspace::open(&cfg.clone_dir()?)
-}
-
-fn soft(path: Option<&PathBuf>, pw: &str) -> Result<Arc<dyn BundleSigner>, Event> {
-    let p = path.ok_or_else(|| Event::new(core_common::error::Category::UPD, 6))?;
-    Ok(Arc::new(SoftSigner::new(&KeyFile::load(p, pw)?)))
-}
-
-/// 包みの署名者：feature piv ならトークン、無ければ `--soft-key`。
-fn bundle_signer(
-    cfg: &OperatorConfig,
-    soft_key: Option<&PathBuf>,
-    pw: &str,
-) -> Result<Arc<dyn BundleSigner>, Event> {
-    #[cfg(feature = "piv")]
-    if soft_key.is_none() {
-        let serial = cfg.token_serial[match cfg.token {
-            app_operator::config::TokenChoice::Primary => 0,
-            app_operator::config::TokenChoice::Backup => 1,
-        }];
-        let pin = std::env::var("NRSD_TOKEN_PIN").unwrap_or_default();
-        return Ok(Arc::new(app_operator::signer::piv::PivSigner::open(
-            serial, &pin,
-        )?));
+/// 包みの署名の秘密：トークン（feature piv で `--soft-key` が無い）なら PIN、他は鍵のファイルの合言葉。
+fn bundle_secret(soft_key: Option<&PathBuf>, pw: &str) -> String {
+    if cfg!(feature = "piv") && soft_key.is_none() {
+        env_secret("NRSD_TOKEN_PIN")
+    } else {
+        pw.to_string()
     }
-    let _ = cfg;
-    soft(soft_key, pw)
-}
-
-fn token_keys(paths: &[PathBuf]) -> Result<Vec<core_ref::SignerKey>, Event> {
-    paths
-        .iter()
-        .map(|p| {
-            std::fs::read_to_string(p)
-                .map(core_ref::SignerKey::EcdsaP256Pem)
-                .map_err(|_| Event::new(core_common::error::Category::REF, 15))
-        })
-        .collect()
-}
-
-struct Keys {
-    set: RoleKeySet,
-    offline: Arc<dyn BundleSigner>,
-}
-
-fn role_keys(cfg: &OperatorConfig, token_pub: &[PathBuf], pw: &str) -> Result<Keys, Event> {
-    let offline = soft(cfg.offline_key.as_ref(), pw)?;
-    let online = soft(cfg.online_key.as_ref(), pw)?;
-    let set = RoleKeySet::standard(
-        offline.public_key(),
-        token_keys(token_pub)?,
-        online.public_key(),
-    );
-    Ok(Keys { set, offline })
 }
 
 fn run(cli: Cli) -> Result<(), Event> {
-    let pw = password(&cli.password_env);
-    let mut cfg = OperatorConfig::load();
-    let schema = Schema::new();
+    let pw = env_secret(&cli.password_env);
     match cli.cmd {
         Cmd::Config {
             clone,
@@ -298,6 +243,7 @@ fn run(cli: Cli) -> Result<(), Event> {
             offline_key,
             online_key,
         } => {
+            let mut cfg = OperatorConfig::load();
             if clone.is_some() {
                 cfg.clone = clone;
             }
@@ -310,20 +256,24 @@ fn run(cli: Cli) -> Result<(), Event> {
             if online_key.is_some() {
                 cfg.online_key = online_key;
             }
-            cfg.save()?;
+            commands::set_config(cfg.clone())?;
             println!("{}", serde_json::to_string_pretty(&cfg).unwrap_or_default());
         }
-        Cmd::Keygen { out, comment } => {
-            let k = KeyFile::generate()?;
-            k.save(&out, &pw, &comment)?;
-            println!("{}", k.public().to_tauri_string());
-        }
+        Cmd::Keygen {
+            out,
+            comment,
+            force,
+        } => println!("{}", commands::keygen(out, pw, comment, force)?),
         Cmd::Validate => {
-            let issues = Editor::validate(&ws(&cfg)?, &schema)?;
+            let issues = commands::validate()?;
             if issues.is_empty() {
                 println!("ok");
             } else {
-                println!("{}", BundleBuilder::issues_text(&issues));
+                let text: Vec<String> = issues
+                    .iter()
+                    .map(|i| format!("{}: {}", i.file, i.what))
+                    .collect();
+                println!("{}", text.join("\n"));
                 std::process::exit(2);
             }
         }
@@ -333,24 +283,21 @@ fn run(cli: Cli) -> Result<(), Event> {
             field,
             lang,
             value,
-        } => Editor::edit_table(&ws(&cfg)?, &file, &row, &field, lang.as_deref(), &value)?,
+        } => commands::edit_table(file, row, field, lang, value)?,
         Cmd::Text { file, body_file } => {
-            let body = std::fs::read_to_string(&body_file)
-                .map_err(|_| Event::new(core_common::error::Category::REF, 13))?;
-            Editor::edit_text(&ws(&cfg)?, &file, &body)?;
+            let body = std::fs::read_to_string(&body_file).map_err(|_| app_operator::r#ref(13))?;
+            commands::edit_text(file, body)?;
         }
         Cmd::Build {
             issued_at,
             soft_key,
         } => {
-            let w = ws(&cfg)?;
-            let signer = bundle_signer(&cfg, soft_key.as_ref(), &pw)?;
-            let at = issued_at.unwrap_or_else(app_operator::now_rfc3339);
-            let r = BundleBuilder::build(&w, &schema, signer, &at, Vec::new())?;
-            println!("version {} (previous {:?})", r.out.version, r.previous);
+            let secret = bundle_secret(soft_key.as_ref(), &pw);
+            let r = commands::build(secret, soft_key, issued_at)?;
+            println!("version {} (previous {:?})", r.version, r.previous);
             println!(
                 "added {:?}\nremoved {:?}\nchanged {:?}",
-                r.diff.added, r.diff.removed, r.diff.changed
+                r.added, r.removed, r.changed
             );
             for w in r.warnings {
                 println!("budget {}: {}/{}", w.path, w.used, w.budget);
@@ -369,7 +316,8 @@ fn run(cli: Cli) -> Result<(), Event> {
                 if let Some(d) = p.parent() {
                     std::fs::create_dir_all(d).map_err(|_| app_operator::r#ref(10))?;
                 }
-                std::fs::write(&p, &r.trusted_root).map_err(|_| app_operator::r#ref(10))?;
+                core_common::atomic::replace_file(&p, &r.trusted_root)
+                    .map_err(|_| app_operator::r#ref(10))?;
             }
             println!("dev bundle version {} at {}", r.version, r.out.display());
         }
@@ -381,113 +329,68 @@ fn run(cli: Cli) -> Result<(), Event> {
             en,
             soft_key,
         } => {
-            let w = ws(&cfg)?;
-            let signer = bundle_signer(&cfg, soft_key.as_ref(), &pw)?;
-            let r = BundleBuilder::mark_errata(
-                &w,
-                signer,
-                &app_operator::now_rfc3339(),
-                vec![ErrataItem {
-                    file,
-                    since,
-                    reason: Text3 { ja, zh, en },
-                }],
-            )?;
-            println!(
-                "version {} corrections {}",
-                r.out.version,
-                r.out.index.corrections.len()
-            );
+            let secret = bundle_secret(soft_key.as_ref(), &pw);
+            let r = commands::errata(secret, file, since, Text3 { ja, zh, en }, soft_key)?;
+            println!("version {} corrections {}", r.version, r.corrections);
         }
         Cmd::Iana {
             accept,
             app_version,
         } => {
-            let w = ws(&cfg)?;
-            let http = core_net::http::Http::new(&app_version)?;
-            let fetched = IanaBootstrap::fetch(&http, &app_version)?;
-            for (name, d) in IanaBootstrap::diff(&w, &fetched) {
+            let r = commands::iana(accept, Some(app_version))?;
+            for d in r.diffs {
                 println!(
-                    "{name}: +{} -{} ~{}",
+                    "{}: +{} -{} ~{}",
+                    d.name,
                     d.added.len(),
                     d.removed.len(),
                     d.changed.len()
                 );
             }
-            if accept {
-                for p in IanaBootstrap::accept(&w, &fetched)? {
-                    println!("wrote {p}");
-                }
+            for p in r.written {
+                println!("wrote {p}");
             }
         }
-        Cmd::TufInit { token_pub } => {
-            let w = ws(&cfg)?;
-            let k = role_keys(&cfg, &token_pub, &pw)?;
-            TufRepo::new(w.tuf_dir()).init_root(&k.set, &[k.offline], Expiry::default().root)?;
-            println!("1.root.json");
-        }
+        Cmd::TufInit { token_pub } => println!("{}", commands::tuf_init(token_pub, pw)?),
         Cmd::TufRotate { token_pub } => {
-            let w = ws(&cfg)?;
-            let k = role_keys(&cfg, &token_pub, &pw)?;
-            TufRepo::new(w.tuf_dir()).rotate_root(&k.set, &[k.offline], Expiry::default().root)?;
+            commands::tuf_rotate(token_pub, pw)?;
             println!("rotated");
         }
         Cmd::TufTargets { token_pub } => {
-            let w = ws(&cfg)?;
-            let k = role_keys(&cfg, &token_pub, &pw)?;
-            let v = TufRepo::new(w.tuf_dir()).sign_targets(
-                &k.set,
-                &[k.offline],
-                Expiry::default().targets,
-            )?;
-            println!("{v}.targets.json");
+            println!("{}.targets.json", commands::tuf_targets(token_pub, pw)?)
         }
         Cmd::TufRelease {
             dist,
             version,
             minimum_version,
-        } => {
-            let w = ws(&cfg)?;
-            let offline = soft(cfg.offline_key.as_ref(), &pw)?;
-            let targets: Vec<ReleaseTarget> = dist
-                .iter()
-                .map(|p| ReleaseTarget::from_file(p, &version, minimum_version.as_deref()))
-                .collect::<Result<_, _>>()?;
-            let v = TufRepo::new(w.tuf_dir()).sign_release(
-                &[offline],
-                Expiry::default().release,
-                &targets,
-            )?;
-            println!("{v}.release.json");
-        }
+        } => println!(
+            "{}.release.json",
+            commands::tuf_release(pw, dist, version, minimum_version)?
+        ),
         Cmd::TufOnline => {
-            let w = ws(&cfg)?;
-            let online = soft(cfg.online_key.as_ref(), &pw)?;
+            // CI の `tuf-online` の仕事（画面には出さない。段1設計 決め14）
+            let cfg = OperatorConfig::load();
+            let w = Workspace::open(&cfg.clone_dir()?)?;
+            let key = cfg
+                .online_key
+                .as_ref()
+                .ok_or_else(|| Event::new(core_common::error::Category::UPD, 6))?;
+            let online: Arc<dyn BundleSigner> =
+                Arc::new(SoftSigner::new(&KeyFile::load(key, &pw)?));
             let (s, t) = TufRepo::new(w.tuf_dir()).sign_online(&[online], Expiry::default())?;
             println!("{s}.snapshot.json timestamp.json({t})");
         }
         Cmd::VerifyHashes { dir, sums } => {
-            let text = std::fs::read_to_string(&sums)
-                .map_err(|_| Event::new(core_common::error::Category::UPD, 8))?;
-            for n in ReleaseSigner::verify_hashes(&dir, &text)? {
+            for n in commands::verify_hashes(dir, sums)? {
                 println!("ok {n}");
             }
         }
         Cmd::SignUpdate { artifact, version } => {
-            let key = KeyFile::load(
-                cfg.update_key
-                    .as_ref()
-                    .ok_or_else(|| Event::new(core_common::error::Category::UPD, 6))?,
-                &pw,
-            )?;
-            let unix = time::OffsetDateTime::now_utc().unix_timestamp();
-            ReleaseSigner::sign_update(&key, &artifact, &version, unix)?;
-            println!("{}.sig", artifact.display());
+            let shown = artifact.display().to_string();
+            commands::sign_update(pw, artifact, version)?;
+            println!("{shown}.sig");
         }
-        Cmd::AppTar { app, out } => {
-            ReleaseSigner::make_app_tar_gz(&app, &out)?;
-            println!("{}", out.display());
-        }
+        Cmd::AppTar { app, out } => println!("{}", commands::app_tar(app, out)?),
         Cmd::UpdateJson {
             version,
             notes_file,
@@ -496,7 +399,6 @@ fn run(cli: Cli) -> Result<(), Event> {
             artifact,
             dir,
         } => {
-            let w = ws(&cfg)?;
             let notes = std::fs::read_to_string(&notes_file)
                 .map_err(|_| Event::new(core_common::error::Category::REF, 8))?;
             let mut arts = Vec::new();
@@ -504,65 +406,34 @@ fn run(cli: Cli) -> Result<(), Event> {
                 let (platform, file) = a
                     .split_once('=')
                     .ok_or_else(|| Event::new(core_common::error::Category::REF, 8))?;
-                let sig = std::fs::read_to_string(dir.join(format!("{file}.sig")))
-                    .map_err(|_| Event::new(core_common::error::Category::REF, 8))?;
-                arts.push((
-                    platform.to_string(),
-                    file.to_string(),
-                    sig.trim().to_string(),
-                ));
+                arts.push(ArtifactRef {
+                    platform: platform.to_string(),
+                    file: file.to_string(),
+                });
             }
-            let (gh, mirror) = ReleaseSigner::make_update_json_pair(
-                &schema,
-                &version,
-                notes.trim(),
-                &app_operator::now_rfc3339(),
-                &github_base,
-                &mirror_base,
-                &arts,
+            let d = commands::update_json(
+                version,
+                notes,
+                github_base.to_string(),
+                mirror_base.to_string(),
+                arts,
+                dir,
             )?;
-            let d = w.update_dir();
-            std::fs::create_dir_all(&d)
-                .map_err(|_| Event::new(core_common::error::Category::REF, 14))?;
-            std::fs::write(
-                d.join("latest.json"),
-                serde_json::to_vec_pretty(&gh).unwrap_or_default(),
-            )
-            .map_err(|_| Event::new(core_common::error::Category::REF, 14))?;
-            std::fs::write(
-                d.join("latest.mirror.json"),
-                serde_json::to_vec_pretty(&mirror).unwrap_or_default(),
-            )
-            .map_err(|_| Event::new(core_common::error::Category::REF, 14))?;
-            println!("{}", d.display());
+            println!("{d}");
         }
-        Cmd::UsbExport { src, dest } => {
-            let m = Publisher::export_usb(&src, &dest)?;
-            println!("{}", m.display());
-        }
+        Cmd::UsbExport { src, dest } => println!("{}", commands::usb_export(src, dest)?),
         Cmd::UsbVerify { dir } => {
-            for p in Publisher::verify_usb(&dir)? {
+            for p in commands::usb_verify(dir)? {
                 println!("ok {p}");
             }
         }
-        Cmd::UsbClear { dir } => Publisher::clear_usb(&dir)?,
+        Cmd::UsbClear { dir } => commands::usb_clear(dir)?,
         Cmd::Commit {
             message,
             no_sign,
             push,
             pr,
-        } => {
-            let h = Publisher::commit_and_pr(
-                &ws(&cfg)?,
-                &message,
-                GitOptions {
-                    sign: !no_sign,
-                    push,
-                    pr,
-                },
-            )?;
-            println!("{h}");
-        }
+        } => println!("{}", commands::commit(message, !no_sign, push, pr)?),
     }
     Ok(())
 }

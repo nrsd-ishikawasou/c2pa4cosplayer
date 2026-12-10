@@ -69,24 +69,25 @@ impl ReleaseSigner {
         let bytes = std::fs::read(artifact).map_err(|_| upd(8))?;
         let sig = core_store::minisign::sign(&key.signing, key.key_id, &bytes, &comment);
         let sig_path = PathBuf::from(format!("{}.sig", artifact.display()));
-        std::fs::write(&sig_path, &sig).map_err(|_| upd(8))?;
+        core_common::atomic::replace_file(&sig_path, sig.as_bytes()).map_err(|_| upd(8))?;
         Ok(sig)
     }
 
-    /// `<名前>.app/` を根のフォルダーごと tar にして gzip（tauri-bundler の updater_bundle と同じ形）。
+    /// `<名前>.app/` を根のフォルダーごと tar にして gzip（tauri-bundler の updater_bundle と同じ形）。記憶の上で作り終えてから
+    /// 置き換えで書く（第1章 10.2。途中の失敗で書き先に半端な物を残さない。段1設計 決め20）。
     pub fn make_app_tar_gz(app_dir: &Path, dest: &Path) -> Result<PathBuf, Event> {
         let name = app_dir
             .file_name()
             .and_then(|n| n.to_str())
             .filter(|n| n.ends_with(".app"))
             .ok_or_else(|| upd(8))?;
-        let file = std::fs::File::create(dest).map_err(|_| upd(8))?;
-        let gz = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+        let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         let mut tar = tar::Builder::new(gz);
         tar.follow_symlinks(false);
         tar.append_dir_all(name, app_dir).map_err(|_| upd(8))?;
         let gz = tar.into_inner().map_err(|_| upd(8))?;
-        gz.finish().map_err(|_| upd(8))?;
+        let bytes = gz.finish().map_err(|_| upd(8))?;
+        core_common::atomic::replace_file(dest, &bytes).map_err(|_| upd(8))?;
         Ok(dest.to_path_buf())
     }
 

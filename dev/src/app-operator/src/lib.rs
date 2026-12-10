@@ -5,7 +5,10 @@
 //! app-operator：運営者ツール M-01・M-02（第1章 19）。外側は dev/docs/jp/ブロック/app-operator.md、決めは claude_plan/loop/app-operator/段1設計.md。
 //! この library を CLI `nrsd-operator`（src/main.rs）と Tauri の殻（dev/src/app-operator-tauri）が呼ぶ。
 
+#[cfg(feature = "bindings")]
+pub mod bindings;
 pub mod builder;
+pub mod commands;
 pub mod config;
 pub mod devbundle;
 pub mod editor;

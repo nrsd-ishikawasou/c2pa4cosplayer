@@ -10,8 +10,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use core_common::error::Event;
 use crate::r#ref;
+use core_common::error::Event;
 use core_store::schema::Schema;
 
 use crate::builder::BundleBuilder;
@@ -53,9 +53,12 @@ pub fn write_dev_bundle(repo_root: &Path, out: &Path, issued_at: &str) -> Result
     ));
     let ws = Workspace::init(&tmp)?;
     copy_tree(&repo_root.join("reference").join("src"), &ws.src()).map_err(|_| r#ref(14))?;
-    let offline: Arc<dyn core_ref::BundleSigner> = Arc::new(SoftSigner::from_seed([DEV_SEEDS[0]; 32]));
-    let token: Arc<dyn core_ref::BundleSigner> = Arc::new(SoftSigner::from_seed([DEV_SEEDS[1]; 32]));
-    let online: Arc<dyn core_ref::BundleSigner> = Arc::new(SoftSigner::from_seed([DEV_SEEDS[2]; 32]));
+    let offline: Arc<dyn core_ref::BundleSigner> =
+        Arc::new(SoftSigner::from_seed([DEV_SEEDS[0]; 32]));
+    let token: Arc<dyn core_ref::BundleSigner> =
+        Arc::new(SoftSigner::from_seed([DEV_SEEDS[1]; 32]));
+    let online: Arc<dyn core_ref::BundleSigner> =
+        Arc::new(SoftSigner::from_seed([DEV_SEEDS[2]; 32]));
     let keys = RoleKeySet::standard(
         offline.public_key(),
         vec![token.public_key()],

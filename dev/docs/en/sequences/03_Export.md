@@ -127,7 +127,7 @@ sequenceDiagram
     SG->>ID: Keystore::with_signing_key (step 10; B-086)
     SG->>NT: Http::post_timestamp x3 (in parallel; B-042; app-client passes tsa.json)
     SG->>SG: Rfc3161::verify, then the first one into sigTst2, the rest into the tsa field
-    SG->>ST: AtomicFile::atomic_write(temporary name ~$…tmp) (step 11; B-021)
+    SG->>SG: write_sync(temporary name ~$…tmp; the name comes from core-common's temp_path) (step 11)
     SG->>CM: hash::sha256_file (step 12; B-003)
     SG->>ST: Chain::append(works, WorkData) (step 12; B-022)
     SG->>ST: WorkIndex::add (B-029; changes only the index in memory and does not write the copy)

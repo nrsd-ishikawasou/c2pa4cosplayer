@@ -70,6 +70,18 @@ impl Workspace {
     pub fn src(&self) -> PathBuf {
         self.clone.join(SRC_DIR)
     }
+    /// 原稿の下のファイル（段1設計 決め22）。成分が全部ふつうの名前の相対パスだけを受け、空・絶対・`..`・`.`・接頭は
+    /// REF-013（画面と CLI から受けた名前で原稿の外に書かない）。
+    pub fn src_file(&self, rel: &str) -> Result<PathBuf, Event> {
+        let p = Path::new(rel);
+        let normal = p
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if rel.is_empty() || !normal {
+            return Err(r#ref(13));
+        }
+        Ok(self.src().join(p))
+    }
     pub fn site(&self) -> PathBuf {
         self.clone.join(SITE_DIR)
     }

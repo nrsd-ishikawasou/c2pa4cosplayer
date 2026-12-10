@@ -8,7 +8,16 @@ import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'public/**', 'src/lib/bindings.ts'] },
+  {
+    ignores: [
+      'dist/**',
+      'operator-dist/**',
+      'node_modules/**',
+      'public/**',
+      'src/lib/bindings.ts',
+      'operator/src/lib/bindings.ts',
+    ],
+  },
   js.configs.recommended,
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   ...ts.configs.recommended,

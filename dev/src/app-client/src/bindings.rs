@@ -7,10 +7,9 @@
 
 use std::borrow::Cow;
 
-use specta::datatype::{DataType, Fields};
+use core_common::specta::gen;
 use specta::{Format, Types};
-use specta_serde::{Phase, PhasesFormat};
-use specta_typescript::Typescript;
+use specta_serde::PhasesFormat;
 
 use crate::guard::{group_of, Guard, SCREEN_STATES};
 
@@ -195,100 +194,6 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
     ](types)
 }
 
-fn camel(s: &str) -> String {
-    let mut out = String::new();
-    let mut up = false;
-    for c in s.chars() {
-        if c == '_' {
-            up = true;
-        } else if up {
-            out.extend(c.to_uppercase());
-            up = false;
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// `Result<T, E>` は specta が名前のある `std::result::Result<T, E>` への参照（generics 付き）か `{ok, err}` の構造に出す。`T` を戻りに、無ければそのまま。
-fn unwrap_result(dt: &DataType, types: &Types) -> DataType {
-    if let DataType::Reference(specta::datatype::Reference::Named(nr)) = dt {
-        if let Some(ndt) = types.get(nr) {
-            if ndt.name == "Result" {
-                if let specta::datatype::NamedReferenceType::Reference { generics, .. } = &nr.inner
-                {
-                    if let Some((_, t)) = generics.first() {
-                        return t.clone();
-                    }
-                }
-            }
-        }
-    }
-    if let DataType::Struct(s) = dt {
-        if let Fields::Named(n) = &s.fields {
-            let names: Vec<&str> = n.fields.iter().map(|(k, _)| k.as_ref()).collect();
-            if names == ["ok", "err"] {
-                if let Some(t) = &n.fields[0].1.ty {
-                    return t.clone();
-                }
-            }
-        }
-    }
-    dt.clone()
-}
-
-/// 名前のある型は参照（`$s$.crate.module.Name`）、他は中身を書く。
-/// 浮動小数を `number` に寄せる。specta-typescript 0.0.12 は f32/f64 を `number | null`（NaN の置き場）に描くが、
-/// 線上は serde_json で NaN を拒むので null は来ない（第1章 6.2）。`Option<f32>` は Nullable が包むので `number | null` のまま。
-fn floats_to_number(dt: &mut DataType) {
-    use specta::datatype::Primitive;
-    match dt {
-        DataType::Primitive(p @ (Primitive::f32 | Primitive::f64)) => *p = Primitive::i32,
-        DataType::Primitive(_) | DataType::Generic(_) | DataType::Reference(_) => {}
-        DataType::List(l) => floats_to_number(&mut l.ty),
-        DataType::Map(m) => {
-            floats_to_number(m.key_ty_mut());
-            floats_to_number(m.value_ty_mut());
-        }
-        DataType::Struct(st) => fields_to_number(&mut st.fields),
-        DataType::Enum(e) => e
-            .variants
-            .iter_mut()
-            .for_each(|(_, v)| fields_to_number(&mut v.fields)),
-        DataType::Tuple(t) => t.elements.iter_mut().for_each(floats_to_number),
-        DataType::Nullable(inner) => floats_to_number(inner),
-        DataType::Intersection(v) => v.iter_mut().for_each(floats_to_number),
-    }
-}
-
-fn fields_to_number(f: &mut Fields) {
-    match f {
-        Fields::Unit => {}
-        Fields::Unnamed(u) => u
-            .fields
-            .iter_mut()
-            .filter_map(|x| x.ty.as_mut())
-            .for_each(floats_to_number),
-        Fields::Named(n) => n
-            .fields
-            .iter_mut()
-            .filter_map(|(_, x)| x.ty.as_mut())
-            .for_each(floats_to_number),
-    }
-}
-
-fn render(exp: &Typescript, types: &Types, dt: &DataType) -> Result<String, String> {
-    match dt {
-        DataType::Reference(r) => {
-            specta_typescript::primitives::reference(exp, types, r).map_err(|e| e.to_string())
-        }
-        DataType::Nullable(inner) => Ok(format!("{} | null", render(exp, types, inner)?)),
-        DataType::List(l) => Ok(format!("{}[]", render(exp, types, &l.ty)?)),
-        _ => specta_typescript::primitives::inline(exp, types, dt).map_err(|e| e.to_string()),
-    }
-}
-
 pub fn generate() -> Result<Generated, String> {
     let mut types = Types::default();
     let fns = collect(&mut types);
@@ -297,11 +202,10 @@ pub fn generate() -> Result<Generated, String> {
     types.register_mut::<crate::AppState>();
     types.iter_mut(|ndt| {
         if let Some(ty) = ndt.ty.as_mut() {
-            floats_to_number(ty);
+            gen::floats_to_number(ty);
         }
     });
-    let fmt = PhasesFormat;
-    let mapped: Types = fmt
+    let mapped: Types = PhasesFormat
         .map_types(&types)
         .map_err(|e| e.to_string())?
         .into_owned();
@@ -309,55 +213,17 @@ pub fn generate() -> Result<Generated, String> {
             "// SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)\n//\n// SPDX-License-{}: Apache-2.0\n\n// 生成物。手で直さない（app-client の gen-bindings。全体実装設計書 第17稿 5.1）。\nimport {{ getInvoke }} from './runtime';\n",
             "Identifier" // reuse lint が本ファイルを見出しと読まないよう字句を割る（8.7）
         );
-    let ts = Typescript::default()
-        .layout(specta_typescript::Layout::Namespaces)
-        .header(header)
-        .export(&types, PhasesFormat)
-        .map_err(|e| e.to_string())?;
-    let exp = Typescript::default().layout(specta_typescript::Layout::Namespaces);
+    let ts = gen::types_ts(&types, header)?;
     let mut fn_lines = String::new();
     let mut cmds = Vec::new();
-    for f in &fns {
-        let mut args_ts = Vec::new();
-        let mut args_json = Vec::new();
-        let mut keys = Vec::new();
-        for (name, dt) in f.args() {
-            let dt = fmt
-                .map_type(&mapped, dt)
-                .map_err(|e| e.to_string())?
-                .into_owned();
-            let mut dt = specta_serde::select_phase_datatype(&dt, &mapped, Phase::Deserialize);
-            floats_to_number(&mut dt);
-            // 名前のある参照は相を選んでも `_Serialize` の側に描かれる（specta-typescript 0.0.12）。引数は入力の形なので字句で `_Deserialize` に寄せる
-            let s = render(&exp, &mapped, &dt)?.replace("_Serialize", "_Deserialize");
-            let key = camel(name);
-            args_ts.push(format!("{key}: {s}"));
-            keys.push(key.clone());
-            args_json.push(serde_json::json!({"name": name.to_string(), "key": key, "ts": s}));
-        }
-        let ret = match f.result() {
-            Some(dt) => {
-                let dt = fmt
-                    .map_type(&mapped, dt)
-                    .map_err(|e| e.to_string())?
-                    .into_owned();
-                let dt = unwrap_result(&dt, &mapped);
-                let mut dt = specta_serde::select_phase_datatype(&dt, &mapped, Phase::Deserialize);
-                floats_to_number(&mut dt);
-                render(&exp, &mapped, &dt)?
-            }
-            None => "void".to_string(),
-        };
-        let name = f.name().to_string();
-        let obj = if keys.is_empty() {
-            "{}".to_string()
-        } else {
-            format!("{{ {} }}", keys.join(", "))
-        };
-        fn_lines.push_str(&format!(
-            "  {name}({}): Promise<{ret}> {{\n    return getInvoke()<{ret}>('{name}', {obj});\n  }},\n",
-            args_ts.join(", ")
-        ));
+    for f in gen::functions(&fns, &mapped)? {
+        fn_lines.push_str(&gen::command_line(&f));
+        let args_json: Vec<serde_json::Value> = f
+            .args
+            .iter()
+            .map(|a| serde_json::json!({"name": a.name, "key": a.key, "ts": a.ts}))
+            .collect();
+        let (name, ret) = (f.name, f.ret);
         let group = group_of(&name)
             .ok_or_else(|| format!("群の無い命令 {name}（guard.rs の group_of）"))?;
         let bridge = if name == "webview_info" {
@@ -380,19 +246,7 @@ pub fn generate() -> Result<Generated, String> {
             "name": name, "args": args_json, "ret": ret, "bridge": bridge, "group": format!("{:?}", group), "states": states, "screens": screens,
         }));
     }
-    // 根の名前空間を `T` として export する（`export import` の別名は verbatimModuleSyntax で使えない。2026-10-11 に ui の check で露見）。
-    let ts = ts
-        .replace("namespace $s$ {", "export namespace T {")
-        .replace("$s$.", "T.")
-        .lines()
-        .filter(|l| !l.starts_with("export import "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let fn_lines = fn_lines.replace("$s$.", "T.");
-    let cmds: Vec<serde_json::Value> = cmds
-        .into_iter()
-        .map(|c| serde_json::from_str(&c.to_string().replace("$s$.", "T.")).unwrap())
-        .collect();
+    // 根の名前空間を `T` にするのと命令の型の `T.` は core-common の `specta::gen` が済ませている
     let events: Vec<&str> = crate::events::EVENT_NAMES.to_vec();
     let bindings_ts = format!(
         "{ts}\nexport const EVENT_NAMES = {} as const;\nexport type EventName = (typeof EVENT_NAMES)[number];\n\nexport const commands = {{\n{fn_lines}}};\n",

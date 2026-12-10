@@ -35,7 +35,7 @@ sequenceDiagram
   SG->>ST: Chain::head(stream) x all streams (B-022), then chain-heads.json
   SG->>NT: Http::post_timestamp (B-042)
   SG->>SG: Ers::archive_timestamp / renew (state/ers.json; one year before the TSA certificate expires, or on a weak algorithm)
-  SG->>ST: AtomicFile::atomic_write(state/ers.json) (B-021)
+  SG->>ST: Schema::write_record(state/ers.json) (B-024)
 ```
 
 ## S-07c Update manifest and reference information (at start and every 24 hours)

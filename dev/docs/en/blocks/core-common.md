@@ -199,6 +199,7 @@ classDiagram
     +U64  %% 64-bit command arguments
     +Num64  %% 64-bit return values (feature specta)
     +Unknown  %% fields holding a serde_json Value (feature specta)
+    +gen  %% the rendering part of type generation (feature bindgen; used by the generators of both shells)
   }
   class Text {
     <<module>>
@@ -246,7 +247,7 @@ classDiagram
 |B-014|`Pixels8` (the common pixel-plane type. core-hash and core-mark receive this without depending on core-image)|hash, mark, image, render, work|Chapter 3, 5 and 6|
 |B-017|`Atomic::replace_file`, `temp_path` (the replacement procedure itself), `rename_noreplace` (no-replace rename), `set_aside` (moving an unreadable record aside; 2026-12-09)|every writer (core-store's B-021 is also layered on this)|Chapter 1, 10.2 steps 1 to 4|
 |B-018|`RecordCheck` (definition. Form, latest version, and whether writing is allowed. Implemented by core-store's `Schema`; app-client passes it to `Clock::open`). The read and write gateway for records below core-store `read_lower`, `write_lower` (2026-12-09)|store (implements), net (uses)|Chapter 1, 8.3; Chapter 9, 4.4; Overall Implementation Design 4.2|
-|B-019|Boundary-type mappings: `num::U64`, `Num64` and `Unknown` of feature `specta`, `specta::Type` of `Event`, `Category`, `Arg`, `ClockStamp`, and the ids (`Fault` does not cross the boundary. On the wire it takes the form of Overall Implementation Design 5.3, and `detail` and `location` are written only to the log and crash reports)|app-client, app-tauri (U64), every core crate with the derive|Overall Implementation Design 5.1 and 5.5|
+|B-019|Boundary-type mappings: `num::U64`, `Num64` and `Unknown` of feature `specta`, `specta::Type` of `Event`, `Category`, `Arg`, `ClockStamp`, and the ids (`Fault` does not cross the boundary. On the wire it takes the form of Overall Implementation Design 5.3, and `detail` and `location` are written only to the log and crash reports). `specta::gen` under the feature `bindgen` (how TypeScript is written from command functions; 2026-12-10)|app-client, app-tauri (U64), every core crate with the derive, app-operator (`gen`)|Overall Implementation Design 5.1 and 5.5|
 - `Ids::sanitize_filename` normalizes to NFC and then replaces characters unusable on the OS with `_` (Chapter 1, 8.6). The rules for output names (Chapter 3, 10.1) are layered on top by core-sign's `NameSanitizer`.
 - The `CrashReport` child process (`--crash-handler`) is launched by app-client at the very start and passed to `init` (Chapter 1, 10.3).
 - This block does not know the locations (Chapter 1, 9.1) (core-store is above it). The locations for `Logging::init_logging(dir)`, `CrashReport::init`, and `Clock::open(state_dir, check, mono)` (`state/clock.json`, `state/seq`) are passed by app-client from core-store's `Paths`.

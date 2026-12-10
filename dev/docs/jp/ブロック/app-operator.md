@@ -5,10 +5,10 @@
 - 読むだけ：第8章 3.4（包みの形。所有は core-ref）、3.5（主の枝の規則）、第9章 4.3（TUF のメタデータ）、6.1（リリースの手順）、DD-9-4（鍵の置き場）、第11章 7（`reference/`、`site/`、`tools/`）、7.1。
 
 ## 依存
-- 使う下のブロック：core-common（SHA-256 の B-003）、core-store（`AtomicFile`、`Minisign` B-034）、core-net（IANA のブートストラップの取得。M-01 の PC だけ）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner` の trait、`SignerAdapter`、TUF の検証）、core-guidance（`placeholders`。原稿の差し込みの確かめ）。
+- 使う下のブロック：core-common（SHA-256 の B-003、置き換えの B-017、型の生成の `specta::gen`）、core-store（記録の書き口 `Schema::write_record` B-024、`Minisign` B-034）、core-net（IANA のブートストラップの取得。M-01 の PC だけ）、[core-ref](core-ref.md)（`Writer::write_bundle`・`diff_bundle`・`iana_bootstrap_diff`・`budget_check`・`mark_errata`、`BundleSigner` の trait、`SignerAdapter`、TUF の検証）、core-guidance（`placeholders`。原稿の差し込みの確かめ）。
 - 依存の逆転：`BundleSigner` は core-ref が定義し、本ブロックが実装する（`SoftSigner`：鍵のファイル、`PivSigner`：yubikey の PIV。署名のたびに PIN）。
 - 外部：git・gh（電子署名つきのコミットと引き込みの要求）、ハードウェアトークン（pcsclite）、USB（M-02 は網に出ない）。tauri-cli は使わない（更新の電子署名は本ブロックが同じ形で付ける）。
-- 上：なし。crate の分け方は第11章 7.1 の app-operator の行（library・CLI `nrsd-operator` と画面の殻 `app-operator-tauri`。殻は識別子 `jp.nrsd.c2pa4cosplayer.operator` で workspace の外）。
+- 上：なし。crate の分け方は第11章 7.1 の app-operator の行（library・CLI `nrsd-operator` と画面の殻 `app-operator-tauri`。殻は識別子 `jp.nrsd.c2pa4cosplayer.operator` で workspace の外）。画面 M-01・M-02・設定の源は `ui/operator/`（本ブロックの持ち物）。CLI と殻はどちらも `commands` を呼び、画面の型は `gen-operator-bindings` が生成する（全体実装設計書 5.1）。
 
 ## クラス図
 ```mermaid
@@ -16,6 +16,7 @@ classDiagram
   class Workspace {
     +open(clone) Workspace  %% reference/src が無ければ REF-014
     +src() Path  %% reference/src/
+    +src_file(rel) Path  %% 成分が全部ふつうの名前の相対パスだけ（.. ・絶対・. は REF-013）
     +site() Path  %% site/（公開ページの源。reference/・tuf/・update/）
     +sources() Sources  %% 表は YAML → JSON（schema を補う）、Markdown・そのままの形式は verbatim
   }
@@ -37,7 +38,7 @@ classDiagram
   class KeyFile {
     +key_id, signing
     +generate() KeyFile
-    +save(path, password, comment)  %% minisign の秘密鍵の形（tauri signer generate と同じ）。path.pub に公開鍵
+    +save(path, password, comment, force)  %% minisign の秘密鍵の形（tauri signer generate と同じ）。path.pub に公開鍵。既にあれば force の時だけ置き換え（無ければ STO-011）
     +load(path, password) KeyFile  %% UPD-006
   }
   class SoftSigner {
@@ -66,6 +67,12 @@ classDiagram
     +clear_usb(dest)
     +commit_and_pr(ws, message, opts) hash  %% git add・commit -S・push・gh pr create
   }
+  class commands {
+    <<module>>
+    +get_config・set_config・keygen
+    +validate・source_files・read_table・read_text・edit_table・edit_text・build・errata・iana・commit  %% M-01
+    +tuf_init・tuf_rotate・tuf_targets・tuf_release・verify_hashes・sign_update・app_tar・update_json・usb_export・usb_verify・usb_clear  %% M-02
+  }
   class OperatorConfig {
     +clone, token, token_serial, update_key, offline_key, online_key
     +load() / save()
@@ -80,6 +87,11 @@ classDiagram
   ReleaseSigner ..> KeyFile
   SoftSigner ..> KeyFile
   Publisher ..> Workspace
+  commands ..> Editor
+  commands ..> BundleBuilder
+  commands ..> TufRepo
+  commands ..> ReleaseSigner
+  commands ..> Publisher
 ```
 
 ## 橋（このブロックが所有する操作）
@@ -98,4 +110,5 @@ classDiagram
 |`site/`（リポジトリ。公開ページの源）|`reference/<版>/`・`reference/latest.json`・`tuf/N.<役割>.json`・`tuf/timestamp.json`・`update/latest.json`（GitHub 用）・`update/latest.mirror.json`|core-ref の形、第9章 4.3|第8章 3.4、第11章 7|
 |鍵のファイル（更新の鍵、TUF のオフラインの鍵、オンラインの鍵）|minisign の秘密鍵の形の base64（tauri の形）。隣に `.pub`|`Ed`・`Sc`・`B2`、塩、opslimit、memlimit、鍵の番号、秘密鍵、検査値（合言葉で XOR）|第9章 DD-9-4|
 |USB の持ち出し|`release/`（`.sig`・更新の案内・`N.release.json`）、`manifest-sha256.txt`（`<hex>  release/<相対パス>`）|第1章 19|第1章 19|
+|画面 `ui/operator/`（M-01・M-02・設定）|Svelte（`ui/` の道具で組み、`ui/operator-dist` に出す。殻の `frontendDist`）。型は生成物の `bindings.ts`、文言は `text.ts`|`commands` の命令と型（失敗は `OpError`）|第1章 19|
 |運営者の PC の設定 `operator.json`（`jp.nrsd.c2pa4cosplayer.operator` の下）|JSON|`clone`、`token`・`token_serial`（主か予備と製造番号）、`update_key`・`offline_key`・`online_key`（鍵のファイルのパス）|第1章 19、第9章 DD-9-4|

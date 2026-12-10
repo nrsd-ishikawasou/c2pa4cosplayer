@@ -571,22 +571,34 @@ pub fn fixture<T: serde::Serialize>(command: &str, value: &T) {
     let old = std::fs::read_to_string(&path)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
-    if old.as_ref().map(shape) == Some(shape(&v)) {
+    if old.as_ref().is_some_and(|o| same_shape(o, &v)) {
         return;
     }
     std::fs::write(path, text).unwrap();
 }
 
-/// 値の形（鍵と型。配列は最初の要素の形）。
-fn shape(v: &serde_json::Value) -> serde_json::Value {
+/// 形（鍵と型）が同じか。配列は要素の形を互いに覆うかで比べ（並びと数に依らない）、空の配列はどの配列とも同じとみなす
+/// （要素が見えないだけで値の揺れ）。先頭の要素だけで比べると、種類の混ざる一覧（承認書と取り消し書の `list_grants`）の
+/// 並びや、組の中の一覧の空・空でない（`regenerate_enclosure`）で書き換えた（2026-12-10。app-client の段2設計 CB10）。
+pub(crate) fn same_shape(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     use serde_json::Value;
-    match v {
-        Value::Null => Value::from("null"),
-        Value::Bool(_) => Value::from("bool"),
-        Value::Number(_) => Value::from("num"),
-        Value::String(_) => Value::from("str"),
-        Value::Array(a) => Value::Array(a.first().map(shape).into_iter().collect()),
-        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), shape(x))).collect()),
+    match (a, b) {
+        (Value::Array(x), Value::Array(y)) => {
+            x.is_empty()
+                || y.is_empty()
+                || (x.iter().all(|p| y.iter().any(|q| same_shape(p, q)))
+                    && y.iter().all(|q| x.iter().any(|p| same_shape(p, q))))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, p)| y.get(k).is_some_and(|q| same_shape(p, q)))
+        }
+        (Value::Null, Value::Null)
+        | (Value::Bool(_), Value::Bool(_))
+        | (Value::Number(_), Value::Number(_))
+        | (Value::String(_), Value::String(_)) => true,
+        _ => false,
     }
 }
 

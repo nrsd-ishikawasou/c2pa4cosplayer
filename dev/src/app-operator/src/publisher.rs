@@ -50,7 +50,8 @@ impl Publisher {
             return Err(upd(7));
         }
         let manifest = dest.join(MANIFEST);
-        std::fs::write(&manifest, lines.join("\n") + "\n").map_err(|_| upd(7))?;
+        core_common::atomic::replace_file(&manifest, (lines.join("\n") + "\n").as_bytes())
+            .map_err(|_| upd(7))?;
         Ok(manifest)
     }
 

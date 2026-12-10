@@ -252,7 +252,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |`dev/src/app-tauri/`|The shell of the Users' app (Tauri; the core logic is `dev/src/app-client`)|
 |`dev/src/app-operator-tauri/`|The shell of the operator tool (Tauri; Chapter 1, 19 “Operator Tool”; the CLI and logic are `dev/src/app-operator`)|
 |`.github/workflows/`, `deny.toml`, `.github/dependabot.yml`, `CHANGELOG.md`|CI (8), cargo-deny (5.1–5.3), dependency-update notices (5.4), the change log (Chapter 9, 6.4)|
-|`ui/`|Screens (Svelte)|
+|`ui/`|Screens (Svelte). The Operator Tool's screens are in `ui/operator/` (Chapter 1, 19; output to `ui/operator-dist`; 2026-12-10)|
 |`i18n/`|Text files (Japanese, Chinese, English)|
 |`assets/fonts/`|Bundled fonts and license documents|
 |`assets/models/`|TrustMark and u2netp models|

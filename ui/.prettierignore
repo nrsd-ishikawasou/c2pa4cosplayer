@@ -1,4 +1,6 @@
 dist
+operator-dist
 node_modules
 public/fonts
 src/lib/bindings.ts
+operator/src/lib/bindings.ts

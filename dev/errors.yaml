@@ -181,7 +181,7 @@ entries:
     kind: normal
     category: STO
     condition: 一時のファイルを正式の名前にする先に既にファイルがある
-    detection: OS の上書きしない置き換え（Linux は renameat2 の RENAME_NOREPLACE、macOS は renamex_np の RENAME_EXCL、どちらも使えなければ hard link、Windows は置き換えの指定の無い MoveFileExW）が既にあると返す
+    detection: OS の上書きしない置き換え（Linux は renameat2 の RENAME_NOREPLACE、macOS は renamex_np の RENAME_EXCL、どちらも使えなければ hard link、Windows は置き換えの指定の無い MoveFileExW）が既にあると返す。運営者ツールの鍵のファイルの書き出し（`KeyFile::save`。上書きの指定の無い時）も同じ置き換えで、試験は app-operator の `keyfile_save_refuses_existing_without_force`
     handling: 上書きしない。名前に番号を足す規則は core-sign（第3章 10.1）
     effect: 一時のファイルは残る（呼ぶ側が名前を変えて再試行）
     message_key: err.STO-011

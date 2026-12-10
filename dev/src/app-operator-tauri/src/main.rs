@@ -2,217 +2,208 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! app-operator-tauri：運営者ツールの画面の殻（M-01・M-02）。本体は app-operator の library。命令は薄い包みだけ。
-//! この crate は webkit2gtk-4.1・gtk3 のある機械で組む（組めない機械では未確認として残す）。
+//! app-operator-tauri：運営者ツールの画面の殻（M-01・M-02。第1章 19）。本体は app-operator の `commands`（CLI と同じ関数）で、
+//! 殻は1命令1関数の包みだけ。画面は `ui/operator`（app-operator の段1設計 決め15）。
+//! 命令は全部 async で、本体は主スレッドの外で走らせる（署名・包みの作成・IANA の取得・git は数秒かかり、tauri の同期の
+//! 命令は主スレッドで走って窓が止まる。決め16）。失敗は全体実装設計書 5.3 の `{ number, args }`（`OpError`）。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
-use app_operator::builder::{BundleBuilder, ErrataItem};
+use app_operator::commands::{
+    self, ArtifactRef, BuildView, ErrataView, IanaView, IssueView, OpError, SourceFile, TableDoc,
+    TextDoc,
+};
 use app_operator::config::OperatorConfig;
-use app_operator::editor::Editor;
-use app_operator::iana::IanaBootstrap;
-use app_operator::keyfile::KeyFile;
-use app_operator::publisher::{GitOptions, Publisher};
-use app_operator::release::ReleaseSigner;
-use app_operator::signer::SoftSigner;
-use app_operator::tuf::{Expiry, ReleaseTarget, TufRepo};
-use app_operator::workspace::Workspace;
 use core_common::error::Event;
-use core_ref::BundleSigner;
-use core_store::schema::Schema;
-use serde_json::{json, Value};
+use core_ref::Text3;
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, OpError>;
 
-fn e(ev: Event) -> String {
-    ev.number_text()
-}
-
-fn ws() -> R<Workspace> {
-    Workspace::open(&OperatorConfig::load().clone_dir().map_err(e)?).map_err(e)
-}
-
-/// 包みの署名者：feature piv ならトークン、無ければ鍵のファイル（`offline_key` を代用）。
-fn bundle_signer(password: &str) -> R<Arc<dyn BundleSigner>> {
-    let cfg = OperatorConfig::load();
-    #[cfg(feature = "piv")]
-    {
-        let serial = cfg.token_serial[match cfg.token {
-            app_operator::config::TokenChoice::Primary => 0,
-            app_operator::config::TokenChoice::Backup => 1,
-        }];
-        return Ok(Arc::new(
-            app_operator::signer::piv::PivSigner::open(serial, password).map_err(e)?,
-        ));
-    }
-    #[cfg(not(feature = "piv"))]
-    {
-        let p = cfg.offline_key.ok_or_else(|| "UPD-006".to_string())?;
-        Ok(Arc::new(SoftSigner::new(&KeyFile::load(&p, password).map_err(e)?)))
-    }
+async fn off<T: Send + 'static>(f: impl FnOnce() -> Result<T, Event> + Send + 'static) -> R<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .unwrap_or_else(|_| Err(Event::new(core_common::error::Category::REF, 0)))
+        .map_err(OpError::from)
 }
 
 #[tauri::command]
-fn get_config() -> Value {
-    serde_json::to_value(OperatorConfig::load()).unwrap_or_default()
+async fn get_config() -> R<OperatorConfig> {
+    off(|| Ok(commands::get_config())).await
 }
 
 #[tauri::command]
-fn set_config(config: Value) -> R<()> {
-    let c: OperatorConfig = serde_json::from_value(config).map_err(|x| x.to_string())?;
-    c.save().map_err(e)
+async fn set_config(config: OperatorConfig) -> R<()> {
+    off(move || commands::set_config(config)).await
 }
 
 #[tauri::command]
-fn validate() -> R<Value> {
-    let issues = Editor::validate(&ws()?, &Schema::new()).map_err(e)?;
-    Ok(json!(issues
-        .iter()
-        .map(|i| json!({ "file": i.file, "what": i.what }))
-        .collect::<Vec<_>>()))
+async fn keygen(out: PathBuf, password: String, comment: String, force: bool) -> R<String> {
+    off(move || commands::keygen(out, password, comment, force)).await
 }
 
 #[tauri::command]
-fn edit_table(file: String, row: String, field: String, lang: Option<String>, value: String) -> R<()> {
-    Editor::edit_table(&ws()?, &file, &row, &field, lang.as_deref(), &value).map_err(e)
+async fn validate() -> R<Vec<IssueView>> {
+    off(commands::validate).await
 }
 
 #[tauri::command]
-fn edit_text(file: String, body: String) -> R<()> {
-    Editor::edit_text(&ws()?, &file, &body).map_err(e)
+async fn source_files() -> R<Vec<SourceFile>> {
+    off(commands::source_files).await
 }
 
 #[tauri::command]
-fn build_bundle(pin: String) -> R<Value> {
-    let w = ws()?;
-    let r = BundleBuilder::build(&w, &Schema::new(), bundle_signer(&pin)?, &app_operator::now_rfc3339(), Vec::new())
-        .map_err(e)?;
-    Ok(json!({
-        "version": r.out.version,
-        "previous": r.previous,
-        "added": r.diff.added, "removed": r.diff.removed, "changed": r.diff.changed,
-        "warnings": r.warnings.iter().map(|w| json!({"path": w.path, "used": w.used, "budget": w.budget})).collect::<Vec<_>>(),
-    }))
+async fn read_table(path: String) -> R<TableDoc> {
+    off(move || commands::read_table(path)).await
 }
 
 #[tauri::command]
-fn mark_errata(pin: String, file: String, since: u32, ja: String, zh: String, en: String) -> R<u32> {
-    let w = ws()?;
-    let r = BundleBuilder::mark_errata(
-        &w,
-        bundle_signer(&pin)?,
-        &app_operator::now_rfc3339(),
-        vec![ErrataItem {
-            file,
-            since,
-            reason: core_ref::Text3 { ja, zh, en },
-        }],
-    )
-    .map_err(e)?;
-    Ok(r.out.version)
+async fn read_text(path: String) -> R<TextDoc> {
+    off(move || commands::read_text(path)).await
 }
 
 #[tauri::command]
-fn iana_fetch(accept: bool) -> R<Value> {
-    let w = ws()?;
-    let http = core_net::http::Http::new(env!("CARGO_PKG_VERSION")).map_err(e)?;
-    let fetched = IanaBootstrap::fetch(&http, env!("CARGO_PKG_VERSION")).map_err(e)?;
-    let diff = IanaBootstrap::diff(&w, &fetched);
-    let written = if accept {
-        IanaBootstrap::accept(&w, &fetched).map_err(e)?
-    } else {
-        Vec::new()
-    };
-    Ok(json!({
-        "diff": diff.iter().map(|(n, d)| json!({"name": n, "added": d.added, "removed": d.removed, "changed": d.changed})).collect::<Vec<_>>(),
-        "written": written,
-    }))
+async fn edit_table(
+    path: String,
+    row: String,
+    field: String,
+    lang: Option<String>,
+    value: String,
+) -> R<()> {
+    off(move || commands::edit_table(path, row, field, lang, value)).await
 }
 
 #[tauri::command]
-fn tuf_release(password: String, dist: Vec<PathBuf>, version: String, minimum_version: Option<String>) -> R<u64> {
-    let w = ws()?;
-    let cfg = OperatorConfig::load();
-    let key = KeyFile::load(&cfg.offline_key.ok_or_else(|| "UPD-006".to_string())?, &password).map_err(e)?;
-    let signer: Arc<dyn BundleSigner> = Arc::new(SoftSigner::new(&key));
-    let targets: Vec<ReleaseTarget> = dist
-        .iter()
-        .map(|p| ReleaseTarget::from_file(p, &version, minimum_version.as_deref()))
-        .collect::<Result<_, _>>()
-        .map_err(e)?;
-    TufRepo::new(w.tuf_dir())
-        .sign_release(&[signer], Expiry::default().release, &targets)
-        .map_err(e)
+async fn edit_text(path: String, body: String) -> R<()> {
+    off(move || commands::edit_text(path, body)).await
 }
 
 #[tauri::command]
-fn verify_hashes(dir: PathBuf, sums: String) -> R<Vec<String>> {
-    ReleaseSigner::verify_hashes(&dir, &sums).map_err(e)
+async fn build(
+    secret: String,
+    soft_key: Option<PathBuf>,
+    issued_at: Option<String>,
+) -> R<BuildView> {
+    off(move || commands::build(secret, soft_key, issued_at)).await
 }
 
 #[tauri::command]
-fn sign_update(password: String, artifact: PathBuf, version: String) -> R<String> {
-    let cfg = OperatorConfig::load();
-    let key = KeyFile::load(&cfg.update_key.ok_or_else(|| "UPD-006".to_string())?, &password).map_err(e)?;
-    let unix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    ReleaseSigner::sign_update(&key, &artifact, &version, unix).map_err(e)
+async fn errata(
+    secret: String,
+    file: String,
+    since: u32,
+    reason: Text3,
+    soft_key: Option<PathBuf>,
+) -> R<ErrataView> {
+    off(move || commands::errata(secret, file, since, reason, soft_key)).await
 }
 
 #[tauri::command]
-fn app_tar(app: PathBuf, out: PathBuf) -> R<String> {
-    ReleaseSigner::make_app_tar_gz(&app, &out)
-        .map(|p| p.display().to_string())
-        .map_err(e)
+async fn iana(accept: bool, app_version: Option<String>) -> R<IanaView> {
+    off(move || commands::iana(accept, app_version)).await
 }
 
 #[tauri::command]
-fn usb_export(src: PathBuf, dest: PathBuf) -> R<String> {
-    Publisher::export_usb(&src, &dest)
-        .map(|p| p.display().to_string())
-        .map_err(e)
+async fn commit(message: String, sign: bool, push: bool, pr: bool) -> R<String> {
+    off(move || commands::commit(message, sign, push, pr)).await
 }
 
 #[tauri::command]
-fn usb_verify(dir: PathBuf) -> R<Vec<String>> {
-    Publisher::verify_usb(&dir).map_err(e)
+async fn tuf_init(token_pub: Vec<PathBuf>, password: String) -> R<String> {
+    off(move || commands::tuf_init(token_pub, password)).await
 }
 
 #[tauri::command]
-fn usb_clear(dir: PathBuf) -> R<()> {
-    Publisher::clear_usb(&dir).map_err(e)
+async fn tuf_rotate(token_pub: Vec<PathBuf>, password: String) -> R<()> {
+    off(move || commands::tuf_rotate(token_pub, password)).await
 }
 
 #[tauri::command]
-fn commit(message: String, push: bool, pr: bool) -> R<String> {
-    Publisher::commit_and_pr(&ws()?, &message, GitOptions { sign: true, push, pr }).map_err(e)
+async fn tuf_targets(token_pub: Vec<PathBuf>, password: String) -> R<u32> {
+    off(move || commands::tuf_targets(token_pub, password)).await
+}
+
+#[tauri::command]
+async fn tuf_release(
+    password: String,
+    dist: Vec<PathBuf>,
+    version: String,
+    minimum_version: Option<String>,
+) -> R<u32> {
+    off(move || commands::tuf_release(password, dist, version, minimum_version)).await
+}
+
+#[tauri::command]
+async fn verify_hashes(dir: PathBuf, sums: PathBuf) -> R<Vec<String>> {
+    off(move || commands::verify_hashes(dir, sums)).await
+}
+
+#[tauri::command]
+async fn sign_update(password: String, artifact: PathBuf, version: String) -> R<String> {
+    off(move || commands::sign_update(password, artifact, version)).await
+}
+
+#[tauri::command]
+async fn app_tar(app: PathBuf, out: PathBuf) -> R<String> {
+    off(move || commands::app_tar(app, out)).await
+}
+
+#[tauri::command]
+async fn update_json(
+    version: String,
+    notes: String,
+    github_base: String,
+    mirror_base: String,
+    artifacts: Vec<ArtifactRef>,
+    dir: PathBuf,
+) -> R<String> {
+    off(move || commands::update_json(version, notes, github_base, mirror_base, artifacts, dir))
+        .await
+}
+
+#[tauri::command]
+async fn usb_export(src: PathBuf, dest: PathBuf) -> R<String> {
+    off(move || commands::usb_export(src, dest)).await
+}
+
+#[tauri::command]
+async fn usb_verify(dir: PathBuf) -> R<Vec<String>> {
+    off(move || commands::usb_verify(dir)).await
+}
+
+#[tauri::command]
+async fn usb_clear(dir: PathBuf) -> R<()> {
+    off(move || commands::usb_clear(dir)).await
 }
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_config,
             set_config,
+            keygen,
             validate,
+            source_files,
+            read_table,
+            read_text,
             edit_table,
             edit_text,
-            build_bundle,
-            mark_errata,
-            iana_fetch,
+            build,
+            errata,
+            iana,
+            commit,
+            tuf_init,
+            tuf_rotate,
+            tuf_targets,
             tuf_release,
             verify_hashes,
             sign_update,
             app_tar,
+            update_json,
             usb_export,
             usb_verify,
-            usb_clear,
-            commit
+            usb_clear
         ])
         .run(tauri::generate_context!())
         .expect("operator ui");

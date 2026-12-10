@@ -17,9 +17,16 @@ name = "app_operator"
 name = "nrsd-operator"
 path = "src/main.rs"
 
+[[bin]]
+name = "gen-operator-bindings"
+path = "src/bin/gen_operator_bindings.rs"
+required-features = ["bindings"]
+
 [features]
 # ハードウェアトークン（yubikey の PIV）。pcsclite のある機械でだけ組む（段1設計 6）。
 piv = ["dep:yubikey", "dep:der"]
+# 画面の型の生成の道具 `gen-operator-bindings`（段1設計 決め14・25）。開発の道具で既定は切る。
+bindings = ["dep:specta", "dep:specta-serde", "core-common/bindgen", "core-ref/specta"]
 
 [dependencies]
 core-common = { path = "../core-common" }
@@ -50,7 +57,11 @@ clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 yubikey = { version = "0.8", optional = true }
 der = { version = "0.7", optional = true }
+specta = { version = "=2.0.0-rc.25", features = ["derive", "function", "serde_json"], optional = true }
+specta-serde = { version = "=0.0.12", optional = true }
 
 [dev-dependencies]
 # tauri-cli 2.12 と同じ部品。鍵のファイルと署名の形の突き合わせ（段1設計 13）。
 minisign = "0.9"
+# 生成物の鮮度の試験 `operator_bindings_up_to_date`（app-client の `bindings_up_to_date` と同じ形）
+app-operator = { path = ".", features = ["bindings"] }

@@ -122,15 +122,42 @@ impl KeyFile {
         Ok(KeyFile { key_id, signing })
     }
 
-    /// `path` に鍵、`path.pub` に公開鍵（どちらも tauri の形）。
-    pub fn save(&self, path: &Path, password: &str, comment: &str) -> Result<(), Event> {
+    /// `path` に鍵、`path.pub` に公開鍵（どちらも tauri の形）。既にある鍵のファイルは `force` の時だけ置き換え、無ければ
+    /// STO-011（段1設計 決め21。tauri-cli の `save_keypair` も `--force` が無ければ止める）。上書きしないのは OS の上書きしない
+    /// 置き換えで決め、確かめてから書く道を持たない（競りが無い）。`.pub` は鍵を置いた後に置き換える。
+    pub fn save(
+        &self,
+        path: &Path,
+        password: &str,
+        comment: &str,
+        force: bool,
+    ) -> Result<(), Event> {
+        use std::io::Write as _;
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|_| upd(6))?;
         }
         let text = self.to_tauri_string(password, comment)?;
-        std::fs::write(path, text).map_err(|_| upd(6))?;
-        let pub_path = format!("{}.pub", path.display());
-        std::fs::write(pub_path, self.public().to_tauri_string()).map_err(|_| upd(6))
+        if force {
+            core_common::atomic::replace_file(path, text.as_bytes()).map_err(|_| upd(6))?;
+        } else {
+            let tmp = core_common::atomic::temp_path(path).map_err(|_| upd(6))?;
+            let written = std::fs::File::create(&tmp).and_then(|mut f| {
+                f.write_all(text.as_bytes())?;
+                f.sync_all()
+            });
+            let placed = written.and_then(|()| core_common::atomic::rename_noreplace(&tmp, path));
+            if let Err(e) = placed {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    Event::new(core_common::error::Category::STO, 11)
+                } else {
+                    upd(6)
+                });
+            }
+        }
+        let pub_path = std::path::PathBuf::from(format!("{}.pub", path.display()));
+        core_common::atomic::replace_file(&pub_path, self.public().to_tauri_string().as_bytes())
+            .map_err(|_| upd(6))
     }
 
     pub fn load(path: &Path, password: &str) -> Result<KeyFile, Event> {

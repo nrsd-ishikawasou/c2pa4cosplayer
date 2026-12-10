@@ -65,8 +65,8 @@ impl<'a> Transfer<'a> {
         let dir = self.dir_of(&q.to);
         std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
         let path = dir.join(format!("{}.json", Uuid::now_v7()));
-        core_store::atomic::atomic_write(&path, &serde_json::to_vec_pretty(&v).expect("json"))
-            .map_err(|_| sto(6))?;
+        // 記録の書き口（形・最新の版・読み取り専用の間は書かない。core-store の段1設計 決め17。2026-12-10 に検証の無い道から移した）
+        env.schema.write_record(&path, SCHEMA_OUTBOX, &v)?;
         let mut q = q.clone();
         q.path = path;
         Ok(q)

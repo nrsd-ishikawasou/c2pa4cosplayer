@@ -40,7 +40,7 @@ impl Editor {
         lang: Option<&str>,
         value: &str,
     ) -> Result<(), Event> {
-        let path = ws.src().join(file);
+        let path = ws.src_file(file)?;
         let text = std::fs::read_to_string(&path).map_err(|_| r#ref(13))?;
         let mut doc: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|_| r#ref(13))?;
         let target: &mut serde_yaml::Value = if row_id.is_empty() {
@@ -81,7 +81,7 @@ impl Editor {
             }
         }
         let out = serde_yaml::to_string(&doc).map_err(|_| r#ref(13))?;
-        core_store::atomic::atomic_write(&path, out.as_bytes()).map_err(|_| r#ref(13))
+        core_common::atomic::replace_file(&path, out.as_bytes()).map_err(|_| r#ref(13))
     }
 
     /// 前書き（`---` の間）は残し、本文だけ置き換える。
@@ -89,7 +89,7 @@ impl Editor {
         if !matches!(classify(file), Kind::Markdown) {
             return Err(r#ref(13));
         }
-        let path = ws.src().join(file);
+        let path = ws.src_file(file)?;
         let text = std::fs::read_to_string(&path).map_err(|_| r#ref(13))?;
         let front_len = text.len() - parse_front_matter(&text).body.len();
         let mut out = text[..front_len].to_string();
@@ -97,7 +97,7 @@ impl Editor {
         if !out.ends_with('\n') {
             out.push('\n');
         }
-        core_store::atomic::atomic_write(&path, out.as_bytes()).map_err(|_| r#ref(13))
+        core_common::atomic::replace_file(&path, out.as_bytes()).map_err(|_| r#ref(13))
     }
 
     /// 原稿の確かめ。見つかった物を全部返す（空なら通る）。
