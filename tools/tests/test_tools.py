@@ -193,6 +193,12 @@ class Runbooks(unittest.TestCase):
         for md in sorted((TOOLS / "runbooks").glob("*.md")):
             self.assertIn(md.name, index)
 
+    def test_release_runbook_verifies_the_attestation(self):
+        # 公開の後にリリースの証明を README と同じ命令で確かめる（第8章 3.5。P-12 の段1設計 決め9）
+        text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        self.assertIn("gh release verify v", text)
+        self.assertIn("gh release verify-asset v", text)
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
