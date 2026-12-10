@@ -8,7 +8,8 @@
   const C = root.NrsdCapture;
   const VERSION = api.runtime.getManifest().version;
   const MAX_IMAGES = 20;
-  /** 進行中のダウンロード（番号 → {objectUrl}）。service worker が落ちれば失われるが、保存した .wacz は監視のフォルダー・手での取り込みで拾える。 */
+  /** 進行中のダウンロード（番号 → {objectUrl, tabId}）。blob の URL を放すためと印のタブのためだけで、背景が止まって
+   *  失われても受け渡しは `byExtensionId` で決める（段1設計 決め13）。 */
   const pending = new Map();
   let busy = false;
 
@@ -43,20 +44,20 @@
     });
   }
 
+  // 完了・中断の受け。背景は何もしない間に止められて記憶を失う（Chrome は30秒、Firefox は数秒）ので、自分の物かは
+  // ダウンロードの `byExtensionId` と名前で決める（段1設計 決め13）。受けは背景の頭で同期に付ける（起き直しで呼ばれる）。
   api.downloads.onChanged.addListener((delta) => {
-    const p = pending.get(delta.id);
-    if (!p || !delta.state) return;
-    if (delta.state.current === 'complete') {
+    const state = delta.state && delta.state.current;
+    if (state !== 'complete' && state !== 'interrupted') return;
+    api.downloads.search({ id: delta.id }).then((items) => {
+      const item = items && items[0];
+      if (!item || item.byExtensionId !== api.runtime.id || !/\.wacz$/i.test(item.filename || '')) return;
+      const p = pending.get(delta.id);
       pending.delete(delta.id);
-      if (p.objectUrl) URL.revokeObjectURL(p.objectUrl);
-      api.downloads.search({ id: delta.id }).then((items) => {
-        if (items && items[0] && items[0].filename) openInApp(items[0].filename);
-      });
-    } else if (delta.state.current === 'interrupted') {
-      pending.delete(delta.id);
-      if (p.objectUrl) URL.revokeObjectURL(p.objectUrl);
-      badge('!', msg('failed'), p.tabId);
-    }
+      if (p && p.objectUrl) URL.revokeObjectURL(p.objectUrl);
+      if (state === 'complete') openInApp(item.filename);
+      else badge('!', msg('failed'), p ? p.tabId : undefined);
+    });
   });
 
   async function capture(tab) {

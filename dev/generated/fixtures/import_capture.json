@@ -1,10 +1,11 @@
 {
   "path": "/fixed/path",
   "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
-  "size": 2444,
+  "size": 2762,
   "browser": "Firefox/130",
   "page_ts": [
     "2026-10-03T00:00:00Z"
   ],
-  "resources": 2
+  "resources": 2,
+  "page_url": null
 }

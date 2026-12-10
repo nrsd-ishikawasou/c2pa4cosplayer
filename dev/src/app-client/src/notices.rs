@@ -179,6 +179,11 @@ impl Notices {
     }
 
     pub fn mark_read(app: &App, id: &str) -> Result<(), core_common::error::Event> {
+        // 届いた記録は既読で行を消す（既読の一覧に残さない。P-14 の段2設計 RY5）
+        if let Some(sha) = id.strip_prefix("capture:") {
+            crate::osbridge::forget_arrivals(app, |a| a.sha256 == sha);
+            return Ok(());
+        }
         let mut arr = app
             .settings
             .get(keys::NOTICES_READ)
@@ -449,6 +454,21 @@ impl Notices {
                 None,
                 None,
                 serde_json::json!({"count": pending}),
+            );
+        }
+        // 届いた拡張の記録（押すと G-14 を記録と URL を入れて開く。その記録で登録するか既読で行が消える。P-14 の段1設計 決め16）
+        for a in crate::osbridge::arrivals(app) {
+            push(
+                format!("capture:{}", a.sha256),
+                "capture",
+                "notice.capture_arrived",
+                Some(a.at.clone()),
+                None,
+                serde_json::json!({
+                    "path": a.path.to_string_lossy(),
+                    "url": a.page_url,
+                    "host": a.label(),
+                }),
             );
         }
         out

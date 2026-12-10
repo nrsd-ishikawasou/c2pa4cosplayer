@@ -253,6 +253,104 @@ fn deep_link_path_must_be_under_downloads_or_watch_folder() {
     cleanup(f);
 }
 
+/// P-14 の段1設計 決め14・16（2026-12-11）：監視は選んだ所とその下の `c2pa4cosplayer/`（拡張の置き場）を見る。届いた
+/// 記録は帯の知らせと G-21 の行になり、受け渡しで同じ記録がもう一度届いても取り込み直さず1行のまま（段2設計 RY6）。
+/// 既読で行は消える。受け口が断った時は番号つきの知らせ（第6章 2.2.2「利用者にファイルを選ばせる」）。
+#[test]
+fn captures_arrive_once_from_watch_and_deep_link() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let dl = f.root.join("dl");
+    let sub = dl.join(crate::osbridge::CAPTURE_DIR);
+    std::fs::create_dir_all(&sub).unwrap();
+    let wacz = sub.join("capture-20261010T010203-site.test.wacz");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let st = std::process::Command::new("node")
+        .arg(repo.join("extension/tests/make_fixture.mjs"))
+        .arg(&wacz)
+        .status()
+        .expect("node（22 以上）が要る");
+    assert!(st.success(), "make_fixture.mjs");
+    f.app
+        .settings
+        .set(WATCH_FOLDER_KEY, json!(dl.to_string_lossy()))
+        .unwrap();
+    f.sink.take();
+    // 選んだ所の1つ下（拡張の置き場）を拾う
+    assert_eq!(OsBridgeOps::scan_watch_folder(&f.app), vec![wacz.clone()]);
+    let ev = f.sink.take();
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.capture_arrived")),
+        "{ev:?}"
+    );
+    let caps = |f: &Fx| -> Vec<crate::notices::NoticeItem> {
+        notices::notices(&f.app)
+            .into_iter()
+            .filter(|n| n.kind == "capture")
+            .collect()
+    };
+    let got = caps(&f);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].detail["url"], "https://site.test/p?x=1");
+    assert_eq!(got[0].detail["path"], json!(wacz.to_string_lossy()));
+    // 同じ記録が受け渡しでも届く：取り込み直さず1行のまま
+    let url = format!("c2pa4cosplayer://import?path={}", wacz.display());
+    OsBridgeOps::deep_link(&f.app, &url).unwrap();
+    assert_eq!(caps(&f).len(), 1);
+    // 既読で行が消える
+    notices::mark_read(&f.app, &got[0].id).unwrap();
+    assert!(caps(&f).is_empty());
+    // 受け口が断った時は番号つきの知らせ
+    f.sink.take();
+    let bad = format!(
+        "c2pa4cosplayer://import?path={}",
+        f.root.join("x.wacz").display()
+    );
+    assert_eq!(
+        OsBridgeOps::deep_link(&f.app, &bad)
+            .unwrap_err()
+            .number_text(),
+        "INP-020"
+    );
+    assert!(f.sink.take().iter().any(|e| matches!(
+        e,
+        Ev::Notice { key, number: Some(n), .. } if key == "notice.capture_failed" && n == "INP-020"
+    )));
+    cleanup(f);
+}
+
+/// P-14 の段1設計 決め14・18：監視の場所の決め方と、起動の引数から deep link を分ける口。
+#[test]
+fn watch_dirs_and_deep_links_in_args() {
+    use crate::osbridge::{watch_dirs, CAPTURE_DIR};
+    let d = PathBuf::from("/w");
+    let dl = PathBuf::from("/home/u/Downloads");
+    assert_eq!(
+        watch_dirs(Some(d.clone()), Some(dl.clone())),
+        vec![d.clone(), d.join(CAPTURE_DIR)]
+    );
+    assert_eq!(
+        watch_dirs(None, Some(dl.clone())),
+        vec![dl.join(CAPTURE_DIR)]
+    );
+    assert!(watch_dirs(None, None).is_empty());
+    let args = vec![
+        "--flag".to_string(),
+        "c2pa4cosplayer://import?path=%2Fa.wacz".into(),
+        "/tmp/a.jpg".into(),
+        "C2PA4COSPLAYER://link?x=1".into(),
+    ];
+    assert_eq!(
+        Startup::deep_links_in(&args),
+        vec![
+            "c2pa4cosplayer://import?path=%2Fa.wacz".to_string(),
+            "C2PA4COSPLAYER://link?x=1".to_string()
+        ]
+    );
+}
+
 #[test]
 fn updater_offline_check_and_staged_flow() {
     let f = fx();

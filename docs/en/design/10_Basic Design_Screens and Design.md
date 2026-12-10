@@ -233,6 +233,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |G-17“Action Guide”|G-16“Case Details”|After recording “complaint made”|
 |G-12“Works”, G-13“Verify”|G-14“Register a Repost”|“Register this repost” from the matching result (only if first-run input has been completed)|
 |G-13“Verify”|G-03“Signing Information”|When “Register this repost” is pressed before first-run input (registration needs the signing information)|
+|G-21“Notifications”, banner at the top of the screen|G-14“Register a Repost”|Opening the notice of an arrived extension record (with the record and the URL of the recorded page filled in; when it could not be received, the User chooses the record file; Chapter 6, 2.2.2. 2026-12-11)|
 |Settings (G-20“Settings”)|G-05“Create Backup”, G-06“Restore from Backup”, G-18“Authorizations and Joint Rights”, G-19“Keys and Notice Code”, G-23“About This App”|—|
 |Any screen|G-22“Help and Feedback”|Help mark, F1 key|
 |At start|G-21“Notifications”|Changes to the terms (if re-consent is needed, the consent screen first), or when below the minimum version (Chapter 9, 4 “Updates”)|
@@ -453,6 +454,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 - Purpose: register a repost and keep evidence (Chapter 6, 2 “Registration”; layout in 3.3).
 - Elements: URL, reposted image, screenshot (guidance on how to take it; Chapter 6, 2.2.2 “Guidance on taking screenshots”), choice of timestamp for evidence (a free TSA, or a paid TSA that has been set up; Chapter 6, 3.2 “Trusted timestamps”), page record (taken by default together with registration. When the URL is entered, it is shown that the IP address is visible to the other party and that a VPN can be used if this is a concern, and “Do not take it for this registration” can be chosen. Fetching does not identify the System. Chapter 1, 4.2 “Communication with the outside”, Chapter 6, 2.1 “Procedure”, DD-6-8“Fetch requests do not identify the System”), fields for evidence that should be kept, matching result, “Register”.
+- When opened from an arrived extension record, the record (the page record field) and the URL of the recorded page (only when the URL field is empty) are filled in. When opened from the notice that it could not be received, the window to choose the record file opens (Chapter 6, 2.2.2. 2026-12-11).
 - States: fetch progress, deferred timestamp.
 - Exit: G-16“Case Details”.
 
@@ -560,6 +562,8 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |The previous session did not end properly|Top of G-07“Home”|At start, when the previous session was not closed properly (Chapter 4, 11.5 “After abnormal termination”)|
 |The template has a new version|Left of G-09“Export: Batch Application”, top of G-25“Image Editing” (edit-the-work-session state)|When the original version of the template copied by the work session has gone up (Chapter 4, 8.2 “Versions”)|
 |Reference information update|G-21“Notifications”|When a new version has been obtained|
+|Extension record arrived|G-21“Notifications” and the top of the screen|When a record from the browser extension is received and checked (stays until the User registers with that record or marks it read; Chapter 6, 2.2.2. 2026-12-11)|
+|Extension record could not be received|Top of the screen (numbered)|When the location is outside the accepted ones or the check of the record fails (opening it lets the User choose the record file in G-14“Register a Repost”; Chapter 6, 2.2.2. 2026-12-11)|
 |Reference information correction|G-21“Notifications” (one line in the same form as the content of app updates), G-12“Works”|When a version carrying the correction mark has been obtained. The list of affected sales and a single button “Make corrected-version Enclosed Documents” (Chapter 5, 2.4)|
 |Procedural deadline|G-21“Notifications”, OS notification, G-16“Case Details”|3 days before the deadline and on the day (the VALARM of RFC 5545; Chapter 7, 6.3). Those missed while not running are shown at the next start|
 |Vulnerability advisory for components|G-21“Notifications”, G-23“About This App”|When a VEX of CSAF 2.0 has come in the reference information package (affected, not affected, fixed version; Chapter 11, 5.3)|
@@ -797,6 +801,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Export|Default for AI training|Not allowed (A3 of Chapter 5 “Rights Documents”)|
 |Export|Timestamps of C2PA signatures|Automatic (free TSAs; Chapter 3, 4 “Trusted Timestamps”; not chosen)|
 |Registration|Accounts of paid TSAs for evidence (Japanese accredited providers, Chinese trusted timestamps; Chapter 6, 3.2 “Trusted timestamps”; the URL, user name, and passphrase are kept not in `settings.json` but in the OS keystore as `tsa-<provider number>`; Chapter 3, 4, Chapter 2, 7.5)|None (if set, can be chosen per case)|
+|Registration|Extension save location (where records of the browser extension “Keep evidence” are picked up; the app looks directly in it and in `c2pa4cosplayer/` under it; Chapter 6, 2.2.2. 2026-12-11)|`c2pa4cosplayer/` under the User's Downloads|
 |Rights Documents|Countries of the Enclosed Document|None (the User chooses purchasers' common nationalities; Chapter 5, 5 “Countries”)|
 |Rights Documents|Default Permitted Scope|P1 (checked every time in G-10“Export: Permitted Scope”)|
 |Rights Documents|Sample Notice texts|Copies of the three levels (same as G-04“Posting the Notice”)|

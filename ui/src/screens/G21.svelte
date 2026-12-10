@@ -71,6 +71,13 @@ SPDX-License-Identifier: Apache-2.0
       expanded = expanded === n.id ? null : n.id;
       return;
     }
+    // 届いた拡張の記録は G-14 を記録と URL を入れて開く（既読で行は消える。P-14 の段1設計 決め16、ui の段1設計 決め73）
+    if (name(n) === 'capture_arrived') {
+      const d = detailOf(n);
+      const str = (v: unknown) => (typeof v === 'string' ? v : '');
+      router.go('G14', { wacz: str(d.path), url: str(d.url) });
+      return;
+    }
     const dest = DEST[name(n)];
     if (dest) {
       const detail = (n.detail ?? {}) as Record<string, unknown>;

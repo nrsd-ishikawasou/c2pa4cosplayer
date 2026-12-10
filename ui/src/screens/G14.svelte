@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // G-14 転載の登録（第10章 3.3・3.5、第6章 2・3.2・4、第12章 6）。URL、転載画像、画面の画像、ページの記録、証拠の入力欄、照合。
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
@@ -58,6 +58,22 @@ SPDX-License-Identifier: Apache-2.0
   onMount(async () => {
     accounts = await commands.tsa_accounts().catch(() => []);
     if (imageFile) await doMatch();
+  });
+  // 届いた拡張の記録（帯・G-21 の知らせから。P-14 の段1設計 決め16、ui の段1設計 決め73）：記録は中心が確かめ済みで
+  // 入れ（登録の時にもう一度確かめる）、URL は欄が空の時だけ入れる。`pick` はページの記録のファイルを選ばせる
+  // （受け取れなかった時。第6章 2.2.2）。画面を開いたまま次の記録が届いた時も引数の変化で入る。
+  $effect(() => {
+    const w = router.params.wacz as string | undefined;
+    const u = router.params.url as string | undefined;
+    const pick = router.params.pick === true;
+    untrack(() => {
+      if (w) wacz = w;
+      if (u && !url) {
+        url = u;
+        onUrl();
+      }
+      if (pick) pickWacz();
+    });
   });
   $effect(() => {
     const d = store.dropped;

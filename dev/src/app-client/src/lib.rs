@@ -12,6 +12,8 @@ pub mod events;
 pub mod guard;
 pub mod jobs;
 pub mod kit;
+#[cfg(windows)]
+mod known_folder;
 pub use core_store::minisign;
 pub mod notices;
 pub mod osbridge;

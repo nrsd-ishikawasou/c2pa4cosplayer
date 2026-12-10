@@ -67,6 +67,7 @@ classDiagram
     +cpu_supported() bool  %% 检查x86-64-v3的全部特性（第11章 3.1）。外壳在登记单一启动之后立即调用（setup开头、创建窗口之前），不支持时以dialog提示并退出（第1章 7）
     +run(app) StartupReport  %% 串行：update-pending → 日志・时钟文件的版本 → RunMarker → 同意・条款变更 → 迁移 →（通过时）时钟的下限・默认・设置的迁移 → 最低版本 → 模型的核对 → 范围 → 签名信息与密钥存储 → 状态
     +second_instance(app, args) [Path]  %% 第2次启动收到的照片・文件夹 → dropped_files
+    +deep_links_in(args) [String]  %% 启动参数・第2次启动参数中的c2pa4cosplayer:的URL（Linux・Windows）。外壳在后台交给deep_link
     +on_close(app) bool  %% 保存作业、关闭时的备份、删除标记。有暂存的更新则为真
     +on_os_exit(app)  %% 仅保存作业并放置update-pending标记
   }
@@ -147,9 +148,9 @@ classDiagram
     +user_verify(enabled, reason) AuthOutcome  %% OS的本人确认（默认为core-identity的OsAuth。第2章 7.4）。交接窗口不发出OS的通知
   }
   class OsBridgeOps {
-    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → 仅Downloads或监视文件夹之下（INP-020）→ import_capture
+    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → 仅Downloads或监视文件夹之下（INP-020）→ import_capture → 收到的记录的行与通知（同一记录为1条）。超出时为capture_failed的通知
     +drop(app, paths, screen)  %% dropped_files
-    +scan_watch_folder(app) [Path]  %% 每5秒。已见的.wacz记在设置device.registration.imported_wacz
+    +scan_watch_folder(app) [Path]  %% 每5秒。监视的位置见第6章 2.2.2。已见的名称记在imported_wacz
     +mailto_url(to, subject, body) Option~String~  %% 至2,000字
   }
   class Wipe {
@@ -219,5 +220,5 @@ classDiagram
 |已读的通知|`settings.json`的`notices.read`（不依赖终端。core-store的`Settings`）|通知的编号与已读的日期时间|第10章 10|
 |`kits/`（缓存）|文件夹|随身套件用分发物的副本（1个版本）|第9章 5|
 |暂存的更新|`settings.json`的`device.update.staged`（按终端）|版本、分发物的位置、SHA-256、更新电子签名、已验证的标记|第9章 4.1|
-|监视文件夹|`settings.json`的`device.registration.watch_folder`・`imported_wacz`（按终端）|扩展的`.wacz`的存放处与已见的名称|第6章 2.2.2、第10章 8|
+|监视文件夹|`settings.json`的`device.registration.watch_folder`・`imported_wacz`・`arrived`（按终端）|扩展的`.wacz`的存放处、已见的名称、收到的记录的行（G-21的通知。键为原文件的SHA-256）|第6章 2.2.2、第10章 8|
 |`fonts/`（数据位置）|文件夹|导入字体的副本（每次启动在内置字体之后读取）|第4章 6.4|

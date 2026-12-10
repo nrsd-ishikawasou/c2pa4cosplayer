@@ -378,6 +378,8 @@ pub struct Imported {
     pub size: u64,
     pub extension: ExtensionInfo,
     pub resources: Vec<(String, String, u64)>,
+    /// 記録の頁の URL（`datapackage.json` の `mainPageUrl`。WACZ 1.1.1 の任意の欄。記録には書かない。段1設計 決め41）。
+    pub main_page_url: Option<String>,
 }
 
 /// 拡張の `.wacz` を確かめ、署名を付け直して `evidence/` に置く（B-182）。
@@ -495,6 +497,10 @@ pub fn import(
             page_ts,
         },
         resources,
+        main_page_url: dp
+            .get("mainPageUrl")
+            .and_then(|u| u.as_str())
+            .map(|s| s.to_string()),
     })
 }
 

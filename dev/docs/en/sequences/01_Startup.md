@@ -111,16 +111,20 @@ sequenceDiagram
   participant UI as ui
   OS->>AC: arguments of a second launch / drop onto the window
   AC->>UI: dropped_files [path] (B-294; the receiving screen per screen is Chapter 10, 8)
-  OS->>AC: c2pa4cosplayer://import?path=… (B-340)
-  AC->>AC: is the path under Downloads or the watched folder, and free of `..` (Chapter 6, 2.2.2)
-  alt outside
-    AC->>UI: prompts pick_files
+  OS->>AC: c2pa4cosplayer://import?path=… (B-340; an event on macOS, a start argument or a second start's argument on Linux and Windows; the shell hands it over on a background thread)
+  AC->>AC: is the path under Downloads or the watched location, and free of `..` (Chapter 6, 2.2.2)
+  alt outside, or the check fails
+    AC->>UI: notice (capture_failed, numbered). Opening it lets the User choose the record file in G-14
+  else the same record (SHA-256 of the original file) has already arrived
+    AC->>UI: notice (capture_arrived)
   else
     AC->>CS: wacz::import (B-182)
-    AC->>UI: route(G-14, captured)
+    AC->>AC: adds the arrived-record row and the watch's seen name
+    AC->>UI: notice (capture_arrived). Opening it fills the record and the page URL into G-14
   end
-  OS->>AC: .wacz in the watched folder (only while running; unimported ones are picked up at start)
+  OS->>AC: .wacz in the watched location (the chosen folder and c2pa4cosplayer under it, or c2pa4cosplayer under Downloads when none is chosen; every 5 seconds while running, unimported ones are picked up at start)
   AC->>CS: wacz::import
+  AC->>UI: notice (capture_arrived)
 ```
 
 ## S-01d Closing and OS shutdown (Chapter 9, 4.1)

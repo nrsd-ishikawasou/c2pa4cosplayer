@@ -46,6 +46,8 @@ SPDX-License-Identifier: Apache-2.0
     edit: ['edit.undo_steps', 'edit.show_save_state'],
     rights: ['rights.countries', 'rights.default_scope'],
     identity: ['identity.notice_posted', 'device.identity.os_auth'],
+    // 拡張の保存の場所（第10章 10 の登録の区分。P-14 の段1設計 決め14、ui の段1設計 決め73）
+    registration: ['device.registration.watch_folder'],
     update: ['device.update.skip_on_metered'],
     data: ['backup.include_originals', 'device.sync.use_relay'],
   };
@@ -154,6 +156,10 @@ SPDX-License-Identifier: Apache-2.0
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'STO-000';
     }
+  }
+  async function pickWatchDir() {
+    const d = await commands.pick_folder();
+    if (d) await set('device.registration.watch_folder', d);
   }
   async function pickOutputDir() {
     const d = await commands.pick_folder();
@@ -307,6 +313,16 @@ SPDX-License-Identifier: Apache-2.0
                 ><strong>{t(`settings.${key}.label`)}</strong>
                 <span class="note">{String(v ?? t('g08.dest_default'))}</span></span
               ><Button disabled={readOnly} onclick={pickOutputDir}>{t('common.choose_folder')}</Button>
+            </div>
+          {:else if key === 'device.registration.watch_folder'}
+            <div class="row">
+              <span class="grow"
+                ><strong>{t(`settings.${key}.label`)}</strong>
+                <span class="note">{String(v ?? t('g20.watch_default'))}</span>
+                <span class="note">{t(`settings.${key}.help`)}</span></span
+              ><Button disabled={readOnly} onclick={pickWatchDir} testid="g20-watch-folder"
+                >{t('common.choose_folder')}</Button
+              >
             </div>
           {:else if key === 'rights.countries'}
             <p>

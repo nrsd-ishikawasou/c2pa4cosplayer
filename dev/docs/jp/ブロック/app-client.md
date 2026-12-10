@@ -67,6 +67,7 @@ classDiagram
     +cpu_supported() bool  %% x86-64-v3 の機能を全部見る（第11章 3.1）。殻は単一起動の登録の直後（setup の先頭、窓の前）に呼び、対応しなければ dialog で示して終了（第1章 7）
     +run(app) StartupReport  %% 直列：update-pending → 記録・時計の版 → RunMarker → 同意・規約の変更 → 移行 →（通れば）時計の床・既定・設定の移行 → 最低限の版 → モデルの照合 → 範囲 → 署名の情報と鍵保管 → 状態
     +second_instance(app, args) [Path]  %% 2つ目の起動から受けた写真・フォルダー → dropped_files
+    +deep_links_in(args) [String]  %% 起動の引数・2つ目の起動の引数の c2pa4cosplayer: の URL（Linux・Windows）。殻が裏で deep_link へ
     +on_close(app) bool  %% 作業の保存、閉じる時の控え、印を消す。控えた更新があれば真
     +on_os_exit(app)  %% 作業の保存と update-pending の印だけ
   }
@@ -147,9 +148,9 @@ classDiagram
     +user_verify(enabled, reason) AuthOutcome  %% OS の本人の確かめ（既定は core-identity の OsAuth。第2章 7.4）。引き継ぎの窓は OS の知らせを出さない
   }
   class OsBridgeOps {
-    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → Downloads か監視のフォルダーの下だけ（INP-020）→ import_capture
+    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → Downloads か監視のフォルダーの下だけ（INP-020）→ import_capture → 届いた記録の行と知らせ（同じ記録は1つ）。外れたら capture_failed の知らせ
     +drop(app, paths, screen)  %% dropped_files
-    +scan_watch_folder(app) [Path]  %% 5秒ごと。見た .wacz は設定 device.registration.imported_wacz
+    +scan_watch_folder(app) [Path]  %% 5秒ごと。監視の場所は第6章 2.2.2。見た名前は imported_wacz に残す
     +mailto_url(to, subject, body) Option~String~  %% 2,000 文字まで
   }
   class Wipe {
@@ -219,5 +220,5 @@ classDiagram
 |既読のお知らせ|`settings.json` の `notices.read`（端末に依らない。core-store の `Settings`）|お知らせの番号と既読の日時|第10章 10|
 |`kits/`（キャッシュ）|フォルダー|持ち出しキット用の配布物の写し（1版）|第9章 5|
 |控えた更新|`settings.json` の `device.update.staged`（端末ごと）|版、配布物の場所、SHA-256、更新の電子署名、検証済みの印|第9章 4.1|
-|監視のフォルダー|`settings.json` の `device.registration.watch_folder`・`imported_wacz`（端末ごと）|拡張の `.wacz` の置き場と、見た名前|第6章 2.2.2、第10章 8|
+|監視のフォルダー|`settings.json` の `device.registration.watch_folder`・`imported_wacz`・`arrived`（端末ごと）|拡張の `.wacz` の置き場、見た名前、届いた記録の行（G-21 の知らせ。鍵は元のファイルの SHA-256）|第6章 2.2.2、第10章 8|
 |`fonts/`（データの場所）|フォルダー|持ち込みのフォントの写し（起動のたびに同梱の後に読む）|第4章 6.4|

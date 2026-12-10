@@ -13,7 +13,14 @@ SPDX-License-Identifier: Apache-2.0
     items,
     onclose,
     onopen,
-  }: { items: BannerItem[]; onclose: (id: number) => void; onopen?: (b: BannerItem) => void } = $props();
+    opens,
+  }: {
+    items: BannerItem[];
+    onclose: (id: number) => void;
+    onopen?: (b: BannerItem) => void;
+    /** 「開く」を出す帯（無ければ全部。拡張の記録の帯だけに出す。ui の段1設計 決め73）。 */
+    opens?: (b: BannerItem) => boolean;
+  } = $props();
   function kindOf(key: string): 'warn' | 'danger' | 'info' {
     if (key.includes('fail') || key.includes('rejected') || key.includes('broken') || key.includes('missing'))
       return 'danger';
@@ -36,7 +43,7 @@ SPDX-License-Identifier: Apache-2.0
       {t(`${b.key}.text`, b.args)}
       {#if b.number}<span class="num">{b.number}</span>{/if}
     </span>
-    {#if onopen}
+    {#if onopen && (!opens || opens(b))}
       <button class="open" onclick={() => onopen(b)}>{t('common.open')}</button>
     {/if}
     <button class="close" aria-label={t('common.close')} onclick={() => onclose(b.id)}

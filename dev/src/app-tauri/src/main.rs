@@ -61,11 +61,20 @@ fn main() {
         context.config_mut().identifier = app_client::commands::backup::successor_identifier(n);
     }
     let identifier = context.config().identifier.clone();
+    // 受け渡し（deep link）は本人のアプリだけが受ける（引き継ぎの窓は受けない）
+    let takes_links = successor.is_none();
     tauri::Builder::default()
-        // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ。Linux・Windows の deep link もここに届く
+        // （部品の feature `deep-link` は付けない。P-14 の段1設計 決め18）
+        .plugin(tauri_plugin_single_instance::init(move |app, argv, _cwd| {
             if let Some(state) = app.try_state::<Arc<App>>() {
+                let state: Arc<App> = state.inner().clone();
                 Startup::second_instance(&state, &argv[1..]);
+                if takes_links {
+                    for u in Startup::deep_links_in(&argv[1..]) {
+                        open_link_in_background(&state, u);
+                    }
+                }
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -158,11 +167,25 @@ fn main() {
             if successor.is_none() {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let a = app_state.clone();
+                // macOS は事象の輪（主スレッド）から届くので、取り込みは裏で（第1章 10.5。P-14 の段1設計 決め17）
                 app.deep_link().on_open_url(move |event| {
                     for u in event.urls() {
-                        let _ = app_client::osbridge::OsBridgeOps::deep_link(&a, u.as_str());
+                        open_link_in_background(&a, u.to_string());
                     }
                 });
+                // 起動の引数の deep link（Linux・Windows）。部品は受けを付ける前に事象を出すので、受けの後に自分で読む（決め18）
+                let args: Vec<String> = std::env::args().skip(1).collect();
+                for u in Startup::deep_links_in(&args) {
+                    open_link_in_background(&app_state, u);
+                }
+                // AppImage はスキームを OS に登録する（第6章 2.2.2。Flatpak は desktop の項で登録済み、開発の起動では
+                // 呼ばない。決め18）
+                #[cfg(target_os = "linux")]
+                if std::env::var_os("APPIMAGE").is_some() {
+                    if let Err(e) = app.deep_link().register_all() {
+                        eprintln!("deep-link register_all: {e}");
+                    }
+                }
             }
             // 画面を出した後の裏（S-01b）と、監視のフォルダー（5秒ごと）
             let a = app_state.clone();
@@ -212,6 +235,15 @@ fn main() {
         .invoke_handler(commands::handler())
         .run(context)
         .expect("tauri");
+}
+
+/// 受け渡し（deep link）の取り込みは裏のスレッドで（ZIP の確かめと時刻証明の網の呼びで主スレッドを止めない。第1章 10.5。
+/// P-14 の段1設計 決め17）。結果は中心が知らせにする（決め16）。
+fn open_link_in_background(app: &Arc<App>, url: String) {
+    let a = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = app_client::osbridge::OsBridgeOps::deep_link(&a, &url);
+    });
 }
 
 fn hostname() -> String {

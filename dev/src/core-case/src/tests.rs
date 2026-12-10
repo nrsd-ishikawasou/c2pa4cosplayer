@@ -1810,6 +1810,11 @@ fn extension_wacz_from_node_imports() {
     assert_eq!(imp.extension.browser.as_deref(), Some("Node/22"));
     assert_eq!(imp.extension.wacz_version, "1.1.1");
     assert_eq!(imp.extension.page_ts, vec!["2026-10-10T01:02:03Z"]);
+    // 記録の頁の URL（`datapackage.json` の `mainPageUrl`。G-14 の URL の欄に入れる。段1設計 決め41）
+    assert_eq!(
+        imp.main_page_url.as_deref(),
+        Some("https://site.test/p?x=1")
+    );
     let paths: Vec<&str> = imp.resources.iter().map(|(p, _, _)| p.as_str()).collect();
     assert_eq!(
         paths,

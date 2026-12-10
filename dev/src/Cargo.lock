@@ -298,6 +298,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid 1.26.1",
+ "windows",
  "zeroize",
 ]
 

@@ -67,6 +67,7 @@ classDiagram
     +cpu_supported() bool  %% checks all x86-64-v3 features (Chapter 11, 3.1); the shell calls it right after registering single-instance (top of setup, before any window) and exits with a dialog if unsupported (Chapter 1, 7)
     +run(app) StartupReport  %% serial: update-pending, logging and the clock file's version, RunMarker, consent and terms change, migration, (if it passed) the clock floor, defaults and settings migration, minimum version, model check, scope, signing information and keystore, state
     +second_instance(app, args) [Path]  %% photos and folders from the second launch, as dropped_files
+    +deep_links_in(args) [String]  %% c2pa4cosplayer: URLs in the start arguments and the second start's arguments (Linux, Windows); the shell passes them to deep_link in the background
     +on_close(app) bool  %% saves sessions, backup at close, clears the marker; true if an update is staged
     +on_os_exit(app)  %% only saves sessions and places the update-pending marker
   }
@@ -147,9 +148,9 @@ classDiagram
     +user_verify(enabled, reason) AuthOutcome  %% the OS user check (by default core-identity's OsAuth; Chapter 2, 7.4). The handover window sends no OS notifications
   }
   class OsBridgeOps {
-    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… only under Downloads or the watch folder (INP-020), then import_capture
+    +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… only under Downloads or the watch folder (INP-020), then import_capture, then the arrived-record row and a notice (one per record); a capture_failed notice when outside
     +drop(app, paths, screen)  %% dropped_files
-    +scan_watch_folder(app) [Path]  %% every 5 seconds; seen .wacz kept in the setting device.registration.imported_wacz
+    +scan_watch_folder(app) [Path]  %% every 5 seconds; the watched location is in Chapter 6, 2.2.2; seen names are kept in imported_wacz
     +mailto_url(to, subject, body) Option~String~  %% up to 2,000 characters
   }
   class Wipe {
@@ -219,5 +220,5 @@ classDiagram
 |Read notices|`notices.read` in `settings.json` (device-independent; core-store's `Settings`)|Notice numbers and the date/time read|Chapter 10, 10|
 |`kits/` (cache)|Folder|Copy of the distributables for the portable kit (one version)|Chapter 9, 5|
 |Staged update|`device.update.staged` in `settings.json` (per device)|Version, location of the distributable, SHA-256, update signature, verified mark|Chapter 9, 4.1|
-|Watch folder|`device.registration.watch_folder` and `imported_wacz` in `settings.json` (per device)|Where the extension's `.wacz` lands, and the names already seen|Chapter 6, 2.2.2; Chapter 10, 8|
+|Watch folder|`device.registration.watch_folder`, `imported_wacz` and `arrived` in `settings.json` (per device)|Where the extension's `.wacz` lands, the names already seen, and the arrived-record rows (G-21 notices; keyed by the SHA-256 of the original file)|Chapter 6, 2.2.2; Chapter 10, 8|
 |`fonts/` (data location)|Folder|Copies of imported fonts (loaded after the bundled ones at every start)|Chapter 4, 6.4|

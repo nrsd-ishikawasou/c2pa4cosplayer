@@ -55,6 +55,8 @@ export namespace T {
 					browser: string | null,
 					page_ts: string[],
 					resources: number,
+					/**  記録の頁の URL（`datapackage.json` の `mainPageUrl`。G-14 の URL の欄に入れる。P-14 の段1設計 決め16）。 */
+					page_url: string | null,
 				};
 
 				export type CaseDetail = T.app_client.commands.cases.CaseDetail_Serialize | T.app_client.commands.cases.CaseDetail_Deserialize;

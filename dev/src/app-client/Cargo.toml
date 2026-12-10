@@ -47,6 +47,10 @@ specta = { version = "=2.0.0-rc.25", features = ["derive", "function", "uuid", "
 specta-typescript = { version = "=0.0.12", optional = true }
 specta-serde = { version = "=0.0.12", optional = true }
 
+[target.'cfg(windows)'.dependencies]
+# 利用者の Downloads（Known Folder の FOLDERID_Downloads。known_folder.rs。P-14 の段1設計 決め15）
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com"] }
+
 [features]
 # 生成の道具 `gen-bindings`（第17稿 5.1）。core の `specta` を全部有効にする。
 bindings = ["dep:specta", "dep:specta-typescript", "dep:specta-serde", "core-backup/specta", "core-case/specta", "core-common/bindgen", "core-guidance/specta", "core-identity/specta", "core-image/specta", "core-mark/specta", "core-net/specta", "core-ref/specta", "core-render/specta", "core-rights/specta", "core-sign/specta", "core-store/specta", "core-sync/specta", "core-work/specta"]

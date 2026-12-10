@@ -193,6 +193,15 @@ impl Startup {
     }
 
     /// 2つ目の起動から受けた写真・フォルダー（9.3）。画面に落とされた物と同じ扱い。
+    /// 引数の並びから deep link（`c2pa4cosplayer:` の URL。スキームは大文字と小文字を区別しない。RFC 3986 の 3.1）を拾う。
+    /// Linux・Windows は起動の引数と2つ目の起動の引数で届く（P-14 の段1設計 決め18）。
+    pub fn deep_links_in(args: &[String]) -> Vec<String> {
+        args.iter()
+            .filter(|a| a.to_ascii_lowercase().starts_with("c2pa4cosplayer:"))
+            .cloned()
+            .collect()
+    }
+
     pub fn second_instance(app: &App, args: &[String]) -> Vec<PathBuf> {
         let paths: Vec<PathBuf> = args
             .iter()

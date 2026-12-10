@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0
   import { Router, STEPS } from '$lib/router.svelte';
   import { firstScreen } from '$lib/router.svelte';
   import { store } from '$lib/store.svelte';
+  import type { BannerItem } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { MIN_WINDOW } from '$lib/a11y';
   import Nav from '$components/Nav.svelte';
@@ -31,6 +32,15 @@ SPDX-License-Identifier: Apache-2.0
     () => store.appState,
     () => ({ termsChanged: store.startup?.terms_changed ?? false }),
   );
+  /** 拡張の記録の帯（P-14 の段1設計 決め16、ui の段1設計 決め73）：届いた時は G-14 を記録と URL を入れて開き、受け取れ
+   *  なかった時は G-14 でページの記録のファイルを選ばせる。 */
+  const CAPTURE_KEYS = ['notice.capture_arrived', 'notice.capture_failed'];
+  function openCapture(b: BannerItem) {
+    store.closeBanner(b.id);
+    if (b.key === 'notice.capture_arrived')
+      router.go('G14', { wacz: String(b.args.path ?? ''), url: String(b.args.url ?? '') });
+    else router.go('G14', { pick: true });
+  }
   let booted = $state(false);
   let bootError = $state<string | null>(null);
   let collapsed = $state(false);
@@ -188,7 +198,12 @@ SPDX-License-Identifier: Apache-2.0
         <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
       </div>
     {/if}
-    <Banner items={store.banners} onclose={(id) => store.closeBanner(id)} />
+    <Banner
+      items={store.banners}
+      onclose={(id) => store.closeBanner(id)}
+      opens={(b) => CAPTURE_KEYS.includes(b.key)}
+      onopen={openCapture}
+    />
     {#if store.progress}
       <Progress
         progress={store.progress}

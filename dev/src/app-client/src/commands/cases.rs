@@ -117,6 +117,8 @@ pub struct CaptureView {
     pub browser: Option<String>,
     pub page_ts: Vec<String>,
     pub resources: u32,
+    /// 記録の頁の URL（`datapackage.json` の `mainPageUrl`。G-14 の URL の欄に入れる。P-14 の段1設計 決め16）。
+    pub page_url: Option<String>,
 }
 
 /// 拡張の `.wacz`（B-182）：確かめて（compat・ZIP・ハッシュ・署名）登録の入力に渡す。
@@ -158,6 +160,7 @@ pub fn import_capture(app: &App, path: &Path) -> Result<CaptureView, Event> {
         browser: imp.extension.browser.clone(),
         page_ts: imp.extension.page_ts.clone(),
         resources: imp.resources.len() as u32,
+        page_url: imp.main_page_url.clone(),
     };
     let _ = std::fs::remove_dir_all(&work);
     Ok(v)
@@ -185,13 +188,18 @@ pub fn register_case(app: &App, input: &Input) -> Result<RegisterResult, Event> 
     let env = app.case_env();
     app.events().progress("register", 0, 5, None);
     // 段ごとの進みと取り消し（core-case の決め40。段1設計 決め38）
-    Registrar::new(&env).register_ctl(
+    let r = Registrar::new(&env).register_ctl(
         input,
         &refs,
         &works,
         &|p| app.events().progress("register", p.done, p.total, p.eta),
         &cancel,
-    )
+    )?;
+    // 届いた記録で登録したら、その行（G-21 の知らせ）を消す（P-14 の段1設計 決め16）
+    if let Some(w) = &input.wacz {
+        crate::osbridge::forget_arrivals(app, |a| &a.path == w);
+    }
+    Ok(r)
 }
 
 /// 動いている登録を取り消す（第1章 10.5。記録の段より前なら CAS-007 で止まる。段1設計 決め38）。

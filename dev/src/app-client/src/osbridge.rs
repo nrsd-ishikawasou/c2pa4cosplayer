@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use core_common::error::Event;
+use core_common::error::{Arg, Event};
 use core_common::url::AppUrl;
 use core_identity::osauth::{AuthOutcome, OsAuth};
 
@@ -203,8 +203,13 @@ impl OsBridge for QuietNotify {
 /// mailto の URL の上限（第10章 9）。
 pub const MAILTO_MAX: usize = 2000;
 
-/// 利用者の Downloads（第6章 2.2.2 の受け取りの場所）。
+/// 利用者の Downloads（第6章 2.2.2 の受け取りの場所）。Windows は Known Folder（移した場所も。P-14 の段1設計 決め15）、
+/// Linux は `user-dirs.dirs` の `XDG_DOWNLOAD_DIR`、macOS と求められない時は `~/Downloads`。
 pub fn downloads_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(d) = crate::known_folder::downloads() {
+        return Some(d);
+    }
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)?;
@@ -228,9 +233,126 @@ pub fn downloads_dir() -> Option<PathBuf> {
     Some(home.join("Downloads"))
 }
 
-/// 監視のフォルダー（拡張の `.wacz` の受け口。利用者が選ぶ。設定 `device.registration.watch_folder`）。
+/// 監視のフォルダー（拡張の `.wacz` の受け口。利用者が G-20 で選ぶ。設定 `device.registration.watch_folder`）。
 pub const WATCH_FOLDER_KEY: &str = "device.registration.watch_folder";
 pub const IMPORTED_WACZ_KEY: &str = "device.registration.imported_wacz";
+/// 拡張の置き場の名（拡張は `<ダウンロードの場所>/c2pa4cosplayer/` に置く。P-14 の段1設計 決め3）。
+pub const CAPTURE_DIR: &str = "c2pa4cosplayer";
+/// 届いた拡張の記録（G-21 の知らせの行。端末ごと。P-14 の段1設計 決め16）。
+pub const ARRIVED_KEY: &str = "device.registration.arrived";
+
+/// 監視する場所（P-14 の段1設計 決め14）：選んだ所とその下の `c2pa4cosplayer/`。選んでいない時は Downloads の下の
+/// `c2pa4cosplayer/`。
+pub fn watch_dirs(setting: Option<PathBuf>, downloads: Option<PathBuf>) -> Vec<PathBuf> {
+    match setting {
+        Some(d) => vec![d.clone(), d.join(CAPTURE_DIR)],
+        None => downloads
+            .map(|d| vec![d.join(CAPTURE_DIR)])
+            .unwrap_or_default(),
+    }
+}
+
+/// 届いた拡張の記録の行（設定 `device.registration.arrived`。G-21 の知らせの項目と G-14 の入力の元。P-14 の段1設計
+/// 決め16）。鍵は元のファイルの SHA-256（取り込みの写しのハッシュは時刻証明で毎回変わる。P-14 の段2設計 RY6）。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Arrival {
+    pub path: PathBuf,
+    pub sha256: String,
+    #[serde(default)]
+    pub page_url: Option<String>,
+    #[serde(default)]
+    pub host: Option<String>,
+    pub at: String,
+}
+
+impl Arrival {
+    /// 知らせの文言の `{host}`（頁のホスト。無ければファイルの名。文言を空の括弧にしない）。
+    pub fn label(&self) -> String {
+        self.host
+            .clone()
+            .unwrap_or_else(|| crate::file_name(&self.path))
+    }
+}
+
+pub fn arrivals(app: &App) -> Vec<Arrival> {
+    app.settings
+        .get(ARRIVED_KEY)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+/// 合う行を消す（既読・その記録での登録の後）。
+pub fn forget_arrivals(app: &App, pred: impl Fn(&Arrival) -> bool) {
+    let rows = arrivals(app);
+    let kept: Vec<Arrival> = rows.iter().filter(|a| !pred(a)).cloned().collect();
+    if kept.len() != rows.len() {
+        let _ = app
+            .settings
+            .set(ARRIVED_KEY, serde_json::to_value(&kept).unwrap_or_default());
+    }
+}
+
+/// 取り込めた記録を行にし（同じ SHA-256 は置き換え）、知らせる。
+fn arrive(app: &App, v: &crate::commands::cases::CaptureView, sha256: String) {
+    let host = v
+        .page_url
+        .as_deref()
+        .and_then(|u| url::Url::parse(u).ok())
+        .and_then(|u| u.host_str().map(str::to_string));
+    let a = Arrival {
+        path: v.path.clone(),
+        sha256,
+        page_url: v.page_url.clone(),
+        host,
+        at: crate::rfc3339(crate::now()),
+    };
+    let mut rows = arrivals(app);
+    rows.retain(|r| r.sha256 != a.sha256);
+    rows.push(a.clone());
+    let _ = app
+        .settings
+        .set(ARRIVED_KEY, serde_json::to_value(&rows).unwrap_or_default());
+    notify_arrived(app, &a);
+}
+
+/// 帯の知らせ（差し込みの `path`・`url` は画面が G-14 を開くのに使う。P-14 の段2設計 項6）。
+fn notify_arrived(app: &App, a: &Arrival) {
+    app.events().notice(
+        "notice.capture_arrived",
+        None,
+        vec![
+            ("host", Arg::Text(a.label())),
+            ("path", Arg::Text(a.path.to_string_lossy().into_owned())),
+            ("url", Arg::Text(a.page_url.clone().unwrap_or_default())),
+        ],
+    );
+}
+
+fn seen_names(app: &App) -> Vec<String> {
+    app.settings
+        .get(IMPORTED_WACZ_KEY)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+/// 受け渡しで取り込んだ物を監視の見た名前に足す（同じ物を監視がもう一度取り込まない）。
+fn mark_seen(app: &App, p: &Path) {
+    let mut seen = seen_names(app);
+    let name = crate::file_name(p);
+    if !seen.contains(&name) {
+        seen.push(name);
+        let _ = app.settings.set(
+            IMPORTED_WACZ_KEY,
+            serde_json::to_value(&seen).unwrap_or_default(),
+        );
+    }
+}
+
+fn file_sha256(p: &Path) -> Result<String, Event> {
+    core_common::hash::sha256_file(p)
+        .map(|h| core_common::hash::hex(&h))
+        .map_err(|_| crate::sto(7))
+}
 
 pub struct OsBridgeOps;
 
@@ -262,17 +384,35 @@ impl OsBridgeOps {
         }
     }
 
-    /// B-340：`c2pa4cosplayer://import?path=…`。通れば取り込み（core-case）。外れれば INP-020（画面は `pick_files` を促す）。
-    pub fn deep_link(
-        app: &Arc<App>,
-        url: &str,
-    ) -> Result<crate::commands::cases::CaptureView, Event> {
+    /// B-340：`c2pa4cosplayer://import?path=…`。通れば取り込み（core-case）、届いた記録の行と知らせ
+    /// `notice.capture_arrived` にする。同じ記録（元のファイルの SHA-256）が既に届いていれば取り込み直さず知らせだけ
+    /// （P-14 の段2設計 RY6）。外れた時・確かめに失敗した時は番号つきの知らせ `notice.capture_failed`（画面は G-14 で
+    /// ファイルを選ばせる。第6章 2.2.2。P-14 の段1設計 決め16）。殻は裏のスレッドで呼ぶ（決め17）。
+    pub fn deep_link(app: &Arc<App>, url: &str) -> Result<(), Event> {
         let AppUrl::Import { path } = AppUrl::parse(url)? else {
             return Err(inp(7));
         };
-        let p = Self::check_import_path(app, &path)?;
-        Guard::allow(app, std::slice::from_ref(&p));
-        crate::commands::cases::import_capture(app, &p)
+        let r: Result<(), Event> = (|| {
+            let p = Self::check_import_path(app, &path)?;
+            Guard::allow(app, std::slice::from_ref(&p));
+            let sha = file_sha256(&p)?;
+            if let Some(a) = arrivals(app).into_iter().find(|a| a.sha256 == sha) {
+                notify_arrived(app, &a);
+                return Ok(());
+            }
+            let v = crate::commands::cases::import_capture(app, &p)?;
+            mark_seen(app, &p);
+            arrive(app, &v, sha);
+            Ok(())
+        })();
+        if let Err(e) = &r {
+            app.events().notice(
+                "notice.capture_failed",
+                Some(&e.number_text()),
+                vec![("path", Arg::Text(path.to_string_lossy().into_owned()))],
+            );
+        }
+        r
     }
 
     /// 窓への drop（第10章 8）：画面ごとの受け先は画面が決める。
@@ -284,35 +424,36 @@ impl OsBridgeOps {
         });
     }
 
-    /// 監視のフォルダーの新しい `.wacz`（起動時と5秒ごと。見た物の名前は設定 `device.registration.imported_wacz` に残す）。
+    /// 監視の場所（`watch_dirs`）の新しい `.wacz`（起動時と5秒ごと。見た物の名前は設定
+    /// `device.registration.imported_wacz` に残す）。取り込めた物は届いた記録の行と知らせにする（P-14 の段1設計 決め14・16）。
     pub fn scan_watch_folder(app: &Arc<App>) -> Vec<PathBuf> {
-        let Some(dir) = app
+        let setting = app
             .settings
             .get(WATCH_FOLDER_KEY)
-            .and_then(|v| v.as_str().map(PathBuf::from))
-        else {
-            return Vec::new();
-        };
-        let mut seen: Vec<String> = app
-            .settings
-            .get(IMPORTED_WACZ_KEY)
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
+            .and_then(|v| v.as_str().map(PathBuf::from));
+        let mut seen = seen_names(app);
         let mut imported = Vec::new();
-        let Ok(rd) = std::fs::read_dir(&dir) else {
-            return imported;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            let name = crate::file_name(&p);
-            if !name.ends_with(".wacz") || seen.contains(&name) {
+        for dir in watch_dirs(setting, downloads_dir()) {
+            let Ok(rd) = std::fs::read_dir(&dir) else {
                 continue;
+            };
+            let mut paths: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+            paths.sort();
+            for p in paths {
+                let name = crate::file_name(&p);
+                if !name.ends_with(".wacz") || !p.is_file() || seen.contains(&name) {
+                    continue;
+                }
+                Guard::allow(app, std::slice::from_ref(&p));
+                if let (Ok(v), Ok(sha)) = (
+                    crate::commands::cases::import_capture(app, &p),
+                    file_sha256(&p),
+                ) {
+                    arrive(app, &v, sha);
+                    imported.push(p);
+                }
+                seen.push(name);
             }
-            Guard::allow(app, std::slice::from_ref(&p));
-            if crate::commands::cases::import_capture(app, &p).is_ok() {
-                imported.push(p);
-            }
-            seen.push(name);
         }
         let _ = app.settings.set(
             IMPORTED_WACZ_KEY,
