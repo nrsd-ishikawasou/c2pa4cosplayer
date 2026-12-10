@@ -26,7 +26,7 @@ The requests that fetch the page's images are the same requests the page itself 
 
 - `activeTab`: to read only the tab in which the button was pressed
 - `scripting`: to collect the HTML and images inside that tab
-- `downloads`: to save the file and hand its location to the app
+- `downloads`: to save the file and hand its location to the app. When a download finishes, the extension asks the browser only for files that match its own naming pattern, so it never receives the records of other downloads
 
 It has no `host_permissions` and no `storage`.
 

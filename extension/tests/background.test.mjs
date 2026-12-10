@@ -17,6 +17,9 @@ function background(items) {
   const changed = [];
   const tabs = [];
   const badges = [];
+  // 記録を引く問いと、ブラウザが拡張に返した記録（`filenameRegex` があれば名前で絞る。DownloadQuery と同じ）
+  const queries = [];
+  const returned = [];
   const api = {
     runtime: { id: SELF, getManifest: () => ({ version: '1.0.0' }) },
     i18n: { getMessage: (k) => k },
@@ -27,7 +30,14 @@ function background(items) {
     },
     downloads: {
       onChanged: { addListener: (f) => changed.push(f) },
-      search: async ({ id }) => items.filter((i) => i.id === id),
+      search: async (q) => {
+        queries.push(q);
+        const got = items.filter(
+          (i) => i.id === q.id && (!q.filenameRegex || new RegExp(q.filenameRegex).test(i.filename)),
+        );
+        returned.push(...got);
+        return got;
+      },
       download: async () => 1,
     },
     tabs: {
@@ -47,7 +57,7 @@ function background(items) {
     for (const f of changed) f(delta);
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   };
-  return { fire, tabs, badges };
+  return { fire, tabs, badges, queries, returned };
 }
 
 describe('保存の完了からアプリへの受け渡し（決め13）', () => {
@@ -65,6 +75,25 @@ describe('保存の完了からアプリへの受け渡し（決め13）', () =>
     ]);
     for (const id of [8, 9, 10]) await bg.fire({ id, state: { current: 'complete' } });
     expect(bg.tabs).toEqual([]);
+  });
+
+  it('記録は名前の決まりで絞って引き、他のダウンロードの記録を受け取らない（P-14 の決め19）', async () => {
+    const bg = background([{ id: 21, byExtensionId: 'other@ext', filename: '/home/u/Downloads/photo.jpg' }]);
+    await bg.fire({ id: 21, state: { current: 'complete' } });
+    expect(bg.tabs).toEqual([]);
+    expect(bg.queries).toHaveLength(1);
+    expect(typeof bg.queries[0].filenameRegex).toBe('string');
+    expect(bg.returned).toEqual([]);
+    // 名前の決まりは拡張の名前、ブラウザの重複の番号、Windows の区切りに合い、他の名前に合わない
+    const re = new RegExp(bg.queries[0].filenameRegex);
+    expect(re.test(FILE)).toBe(true);
+    expect(
+      re.test('C:\\Users\\u\\Downloads\\c2pa4cosplayer\\capture-20261211T010203-site.test (1).wacz'),
+    ).toBe(true);
+    expect(re.test('/home/u/Downloads/c2pa4cosplayer/capture-20261211T010203-site.test(1).wacz')).toBe(true);
+    expect(re.test('/home/u/Downloads/photo.jpg')).toBe(false);
+    expect(re.test('/home/u/Downloads/c2pa4cosplayer/notes.wacz')).toBe(false);
+    expect(re.test('/home/u/Downloads/capture-20261211T010203-site.test.wacz')).toBe(false);
   });
 
   it('中断は渡さず ! を出す', async () => {

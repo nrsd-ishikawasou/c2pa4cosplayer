@@ -226,7 +226,7 @@ article {
 <ul>
 <li><code>activeTab</code>: to read only the tab in which the button was pressed</li>
 <li><code>scripting</code>: to collect the HTML and images inside that tab</li>
-<li><code>downloads</code>: to save the file and hand its location to the app</li>
+<li><code>downloads</code>: to save the file and hand its location to the app. When a download finishes, the extension asks the browser only for files that match its own naming pattern, so it never receives the records of other downloads</li>
 </ul>
 <p>It has no <code>host_permissions</code> and no <code>storage</code>.</p>
 <h2>Hand-over to the app</h2>

@@ -8,6 +8,9 @@
   const C = root.NrsdCapture;
   const VERSION = api.runtime.getManifest().version;
   const MAX_IMAGES = 20;
+  /** 拡張が作る名前（`c2pa4cosplayer/capture-<日時>-<ホスト>.wacz`。ブラウザの重複の番号も含む）の決まり。記録を
+   *  これで絞って引き、他のダウンロードの記録を受け取らない（DownloadQuery の `filenameRegex`。P-14 の段1設計 決め19）。 */
+  const CAPTURE_NAME = '[\\\\/]c2pa4cosplayer[\\\\/]capture-[^\\\\/]*\\.wacz$';
   /** 進行中のダウンロード（番号 → {objectUrl, tabId}）。blob の URL を放すためと印のタブのためだけで、背景が止まって
    *  失われても受け渡しは `byExtensionId` で決める（段1設計 決め13）。 */
   const pending = new Map();
@@ -49,7 +52,7 @@
   api.downloads.onChanged.addListener((delta) => {
     const state = delta.state && delta.state.current;
     if (state !== 'complete' && state !== 'interrupted') return;
-    api.downloads.search({ id: delta.id }).then((items) => {
+    api.downloads.search({ id: delta.id, filenameRegex: CAPTURE_NAME }).then((items) => {
       const item = items && items[0];
       if (!item || item.byExtensionId !== api.runtime.id || !/\.wacz$/i.test(item.filename || '')) return;
       const p = pending.get(delta.id);
