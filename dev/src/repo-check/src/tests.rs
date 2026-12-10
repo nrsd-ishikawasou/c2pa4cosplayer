@@ -119,12 +119,49 @@ fn readme_states_the_official_sources_and_provenance() {
             sec.contains("gh attestation verify"),
             "{heading}: 出どころの証明"
         );
+        // 改変できないリリースの証明（第8章 3.5 の「利用者の確かめ」。P-11 段1設計 決め16）
+        assert!(
+            sec.contains("gh release verify v"),
+            "{heading}: リリースの証明"
+        );
+        assert!(
+            sec.contains("gh release verify-asset v"),
+            "{heading}: 手元の配布物とリリース"
+        );
         assert!(
             sec.contains("株式会社流山ソフトウェア開発"),
             "{heading}: 発行元"
         );
         assert!(sec.contains("verify"), "{heading}: 確かめる頁");
     }
+}
+
+/// 持ち主の名は README と site/src（源）で1つ（組織へ移す時に一部だけ替えると赤。P-11 段1設計 決め17、
+/// 段2設計 2026-12-11 の項2・RB1・RB2）。
+#[test]
+fn owner_name_is_the_same_everywhere() {
+    let re = regex::Regex::new(
+        r"github\.com/([A-Za-z0-9-]+)/c2pa4cosplayer|--owner ([A-Za-z0-9-]+)|-R ([A-Za-z0-9-]+)/c2pa4cosplayer",
+    )
+    .unwrap();
+    let mut files = vec!["README.md".to_string()];
+    files.extend(
+        tracked_files()
+            .into_iter()
+            .filter(|f| f.starts_with("site/src/")),
+    );
+    let mut found: BTreeSet<(String, String)> = BTreeSet::new();
+    for f in &files {
+        let Ok(text) = std::fs::read_to_string(repo_root().join(f)) else {
+            continue;
+        };
+        for c in re.captures_iter(&text) {
+            let name = c.get(1).or(c.get(2)).or(c.get(3)).unwrap().as_str();
+            found.insert((name.to_string(), f.clone()));
+        }
+    }
+    let names: BTreeSet<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names.len(), 1, "持ち主の名が1つでない：{found:?}");
 }
 
 /// README の相対リンクと画像の先が存在する（入れ方の画像は NRSD が置くまで赤）。

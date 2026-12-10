@@ -41,6 +41,7 @@ SPDX-License-Identifier: Apache-2.0
 | Flathub のアプリの識別子 | `jp.nrsd.c2pa4cosplayer` |
 
 - 出どころの証明：配布物は GitHub の artifact attestations 付きで、どのソース・どの CI で作られたかを `gh attestation verify <配布物> --owner nrsd-ishikawasou` で確かめられます。
+- リリースの証明：リリースは改変できない設定で出し、GitHub がリリースの証明を自動で付けます。`gh release verify v<版> -R nrsd-ishikawasou/c2pa4cosplayer` で証明と各配布物の SHA-256 を、`gh release verify-asset v<版> <配布物> -R nrsd-ishikawasou/c2pa4cosplayer` で手元のファイルがそのリリースの物かを確かめられます。
 - 再現可能ビルド：配布物は `SOURCE_DATE_EPOCH` を版のコミットの日時に固定して作り、CI は2つの環境で作って署名を外した中身の SHA-256 が一致しなければリリースを止めます。第三者が同じ配布物を作って照らす手順：
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
@@ -104,6 +105,7 @@ SPDX-License-Identifier: Apache-2.0
 | Flathub 应用标识符 | `jp.nrsd.c2pa4cosplayer` |
 
 - 来源证明：安装包附带 GitHub artifact attestations，可用 `gh attestation verify <安装包> --owner nrsd-ishikawasou` 确认它由哪份源代码、哪个 CI 构建。
+- 发布证明：发布以不可更改的设置公开，GitHub 会自动附上发布证明。可用 `gh release verify v<版本> -R nrsd-ishikawasou/c2pa4cosplayer` 确认证明与各安装包的 SHA-256，用 `gh release verify-asset v<版本> <安装包> -R nrsd-ishikawasou/c2pa4cosplayer` 确认手头的文件是否属于该发布。
 - 可复现构建：安装包以固定为版本提交时间的 `SOURCE_DATE_EPOCH` 构建；CI 在两个环境各构建一次，若去除签名后的内容 SHA-256 不一致则停止发布。第三方自行构建并比对的步骤：
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版本>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
@@ -167,6 +169,7 @@ The official sources are three: the GitHub Releases, the NRSD mirror listed here
 | Flathub application ID | `jp.nrsd.c2pa4cosplayer` |
 
 - Provenance: packages carry GitHub artifact attestations; `gh attestation verify <package> --owner nrsd-ishikawasou` tells you which source and which CI run produced them.
+- Release attestation: releases are published as immutable, and GitHub attaches a release attestation automatically. `gh release verify v<version> -R nrsd-ishikawasou/c2pa4cosplayer` checks the attestation and lists the SHA-256 of each package; `gh release verify-asset v<version> <package> -R nrsd-ishikawasou/c2pa4cosplayer` checks that a file you have belongs to that release.
 - Reproducible builds: packages are built with `SOURCE_DATE_EPOCH` fixed to the commit time of the version; CI builds twice in separate environments and stops the release if the SHA-256 of the unsigned contents differ. To rebuild and compare yourself:
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<version>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)` and `export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
