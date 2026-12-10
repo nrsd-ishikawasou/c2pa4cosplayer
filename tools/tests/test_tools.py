@@ -199,6 +199,14 @@ class Runbooks(unittest.TestCase):
         self.assertIn("gh release verify v", text)
         self.assertIn("gh release verify-asset v", text)
 
+    def test_release_runbook_orders_reference_form_changes(self):
+        # 参照情報の形を変えた版は、新しい版を出す → 両方の形に合う包みで最低限の版を上げる → 新しい形の包み、の順
+        # （古い版のアプリは形の合わない包みを丸ごと拒む。core-ref の取り込みの形の確かめ。P-12 の段1設計 決め10 の改め）
+        text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        self.assertIn("参照情報の形を変えた版", text)
+        self.assertIn("両方の形に合う包み", text)
+        self.assertIn("新しい形の包み", text)
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
