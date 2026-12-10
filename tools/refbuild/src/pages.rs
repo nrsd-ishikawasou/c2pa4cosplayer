@@ -407,75 +407,123 @@ fn security(src: &Sources, lang: &str) -> Result<String> {
     let doc = src.page("security", lang)?;
     let title = doc.front.get("title").cloned().unwrap_or_default();
     let mut body = markdown(&doc.body);
-    // VEX（CSAF 2.0）
+    // VEX（CSAF 2.0）。勧告がある時だけ原稿にあり、無ければ「無い」だけを示して vex.json も出さない
+    // （第11章 5.3。段1設計 決め17）
     body.push_str(&format!(
         "<h2 id=\"vex\">{}</h2>\n",
         esc(&s("security.vex_heading"))
     ));
-    let d = &src.vex["document"];
-    body.push_str(&format!(
-        "<p lang=\"en\">{} · {} {} · {}</p>\n",
-        esc(d["title"].as_str().unwrap_or("")),
-        esc(d["tracking"]["id"].as_str().unwrap_or("")),
-        esc(d["tracking"]["version"].as_str().unwrap_or("")),
-        esc(d["tracking"]["current_release_date"].as_str().unwrap_or(""))
-    ));
-    let vulns = src.vex["vulnerabilities"]
-        .as_array()
-        .cloned()
+    let vulns = src
+        .vex
+        .as_ref()
+        .and_then(|v| v["vulnerabilities"].as_array().cloned())
         .unwrap_or_default();
-    if vulns.is_empty() {
-        body.push_str(&format!("<p>{}</p>\n", esc(&s("security.vex_none"))));
-    } else {
+    if let Some(vex) = src.vex.as_ref().filter(|_| !vulns.is_empty()) {
+        let d = &vex["document"];
+        body.push_str(&format!(
+            "<p lang=\"en\">{} · {} {} · {}</p>\n",
+            esc(d["title"].as_str().unwrap_or("")),
+            esc(d["tracking"]["id"].as_str().unwrap_or("")),
+            esc(d["tracking"]["version"].as_str().unwrap_or("")),
+            esc(d["tracking"]["current_release_date"].as_str().unwrap_or(""))
+        ));
         let head = vec![
             s("security.col.cve"),
             s("security.col.product"),
             s("security.col.status"),
             s("security.col.reason"),
         ];
+        // 製品の番号 → 製品の名（製品の木の枝の `product` と `full_product_names`。OASIS CSAF 2.0 の 3.1.2・3.1.3）
+        fn product_names(branches: &Value, names: &mut BTreeMap<String, String>) {
+            for b in branches.as_array().into_iter().flatten() {
+                if let Some(id) = b["product"]["product_id"].as_str() {
+                    let name = b["product"]["name"].as_str().unwrap_or(id);
+                    names.insert(id.to_string(), name.to_string());
+                }
+                product_names(&b["branches"], names);
+            }
+        }
+        let mut names = BTreeMap::new();
+        product_names(&vex["product_tree"]["branches"], &mut names);
+        for p in vex["product_tree"]["full_product_names"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(id) = p["product_id"].as_str() {
+                names.insert(id.to_string(), p["name"].as_str().unwrap_or(id).to_string());
+            }
+        }
         let mut rows = Vec::new();
         for v in &vulns {
             let cve = v["cve"]
                 .as_str()
                 .or(v["ids"][0]["text"].as_str())
                 .unwrap_or("");
-            let status = [
-                "not_affected",
-                "known_affected",
-                "fixed",
-                "under_investigation",
-            ]
-            .iter()
-            .find(|k| v["product_status"].get(**k).is_some())
-            .map(|k| k.to_string())
-            .unwrap_or_default();
-            let products = v["product_status"][status.as_str()]
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default();
-            let reason = v["notes"]
-                .as_array()
-                .and_then(|a| a.first())
-                .and_then(|n| n["text"].as_str())
-                .unwrap_or("");
-            rows.push(vec![
-                format!("<span lang=\"en\">{}</span>", esc(cve)),
-                format!("<span lang=\"en\">{}</span>", esc(&products)),
-                esc(&s(&format!("security.status.{status}"))),
-                format!("<span lang=\"en\">{}</span>", esc(reason)),
-            ]);
+            // 勧告と区分の組ごとに1行（第11章 5.3 の4区分の順。当たらないの文言の鍵は `not_affected`。段2設計 項2）
+            for (status, key) in [
+                ("known_affected", "known_affected"),
+                ("known_not_affected", "not_affected"),
+                ("fixed", "fixed"),
+                ("under_investigation", "under_investigation"),
+            ] {
+                let ids: Vec<&str> = v["product_status"][status]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str())
+                    .collect();
+                if ids.is_empty() {
+                    continue;
+                }
+                let products = ids
+                    .iter()
+                    .map(|id| names.get(*id).map(String::as_str).unwrap_or(id))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                // 理由（第11章 5.3）：この行の製品を含む `flags` の `label`、または種類 `impact` の `threats` の
+                // `details`。無ければ最初の `notes` の文
+                let mentions = |x: &Value| {
+                    x["product_ids"].as_array().is_some_and(|a| {
+                        a.iter()
+                            .any(|p| p.as_str().is_some_and(|p| ids.contains(&p)))
+                    })
+                };
+                let reason = v["flags"]
+                    .as_array()
+                    .and_then(|f| f.iter().find(|x| mentions(x)))
+                    .and_then(|x| x["label"].as_str())
+                    .or_else(|| {
+                        v["threats"]
+                            .as_array()
+                            .and_then(|t| {
+                                t.iter().find(|x| x["category"] == "impact" && mentions(x))
+                            })
+                            .and_then(|x| x["details"].as_str())
+                    })
+                    .or_else(|| {
+                        v["notes"]
+                            .as_array()
+                            .and_then(|a| a.first())
+                            .and_then(|n| n["text"].as_str())
+                    })
+                    .unwrap_or("");
+                rows.push(vec![
+                    format!("<span lang=\"en\">{}</span>", esc(cve)),
+                    format!("<span lang=\"en\">{}</span>", esc(&products)),
+                    esc(&s(&format!("security.status.{key}"))),
+                    format!("<span lang=\"en\">{}</span>", esc(reason)),
+                ]);
+            }
         }
         body.push_str(&table(&head, &rows));
+        body.push_str(&format!(
+            "<p><a href=\"/security/vex.json\">vex.json</a> ({})</p>\n",
+            esc(&s("security.vex_format"))
+        ));
+    } else {
+        body.push_str(&format!("<p>{}</p>\n", esc(&s("security.vex_none"))));
     }
-    body.push_str(&format!(
-        "<p><a href=\"/security/vex.json\">vex.json</a> ({})</p>\n",
-        esc(&s("security.vex_format"))
-    ));
     // Scorecard（CI が置いた結果。頁から外部へは読みに行かない）
     body.push_str(&format!(
         "<h2 id=\"scorecard\">{}</h2>\n",
@@ -647,15 +695,21 @@ fn schemas(src: &Sources, out: &mut Output) {
         src.css
     );
     out.insert("schema/index.html".into(), html.into_bytes());
-    // 機械が読む物の写し（VEX・OpenACR の YAML）
-    out.insert(
-        "security/vex.json".into(),
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&src.vex).unwrap_or_default()
-        )
-        .into_bytes(),
-    );
+    // 機械が読む物の写し（VEX・OpenACR の YAML）。VEX は勧告がある時だけ（段1設計 決め17）
+    if let Some(vex) = src.vex.as_ref().filter(|v| {
+        v["vulnerabilities"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    }) {
+        out.insert(
+            "security/vex.json".into(),
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(vex).unwrap_or_default()
+            )
+            .into_bytes(),
+        );
+    }
     for name in ["openacr.yaml", "openacr-wcag22.yaml"] {
         if let Ok(b) = std::fs::read(src.root.join("site/src").join(name)) {
             out.insert(format!("accessibility/{name}"), b);

@@ -127,7 +127,6 @@ schema/nrsd.work/1
 schema/nrsd.work/1.json
 schema/nrsd.work_index/1
 schema/nrsd.work_index/1.json
-security/vex.json
 vectors/certs.json
 vectors/deed.json
 vectors/notice-code.json

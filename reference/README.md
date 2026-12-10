@@ -17,7 +17,7 @@ SPDX-License-Identifier: Apache-2.0
 | `relays.yaml` | 直接の接続の中継 | 第8章 3.4、第1章 12 |
 | `notices.yaml`、`minimum-version.yaml`、`terms.yaml` | お知らせ、最低限の版、規約の版 | 第10章 G-21、第9章 4.2、第12章 4.3 |
 | `clearurls.json` | 追跡の引数の規則（NRSD の原稿） | 第1章 10.10 |
-| `vex.json` | 部品の脆弱性の勧告（CSAF 2.0） | 第11章 5.3 |
+| `vex.json` | 部品の脆弱性の勧告（OASIS CSAF 2.0 の VEX。形 `nrsd.ref.vex/1`）。勧告がある時だけ置き、無い間は置かない。置く時は第11章 5.3 の製品の木を持つ | 第11章 5.3 |
 | `rdap-bootstrap/` | IANA の RDAP の一覧の写し（`nrsd-operator iana` で差分を見て更新） | 第8章 3.4、第7章 2.2 |
 | `templates/<種類>.<言語>.md` | 申立てのひな形（`dmca`・`cn_notice`・`jp_form_a`・`hosting`・`portrait`） | 第7章 3.3 |
 | `texts/` | 同封文書の文言（`common`・`country.<国>`・`scope`）と告知の文例（`notice`） | 第5章 3.7・4・6.1・6.3、2.1 |

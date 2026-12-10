@@ -65,3 +65,5 @@ specta-serde = { version = "=0.0.12", optional = true }
 minisign = "0.9"
 # 生成物の鮮度の試験 `operator_bindings_up_to_date`（app-client の `bindings_up_to_date` と同じ形）
 app-operator = { path = ".", features = ["bindings"] }
+# 試験の原稿の VEX（`core_ref::testing::vex_doc`。段2設計 2026-12-11 の項2）
+core-ref = { path = "../core-ref", features = ["test-support"] }

@@ -103,7 +103,12 @@ fn fixture_clone(root: &Path, note: &str) -> Workspace {
         json!({"countries":{"JP":["2026-01-01","2026-01-12"],"US":["2026-01-01"]}}),
     );
     std::fs::write(src.join("clearurls.json"), serde_json::to_vec_pretty(&json!({"schema":"nrsd.ref.clearurls/1","providers":{"global":{"urlPattern":".*","rules":["utm_source","utm_medium","fbclid"],"rawRules":[],"exceptions":[]}}})).unwrap()).unwrap();
-    std::fs::write(src.join("vex.json"), serde_json::to_vec_pretty(&json!({"document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX","publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},"tracking":{"id":"NRSD-VEX-2026-0001","status":"final","version":"1","current_release_date":"2026-10-03T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z"}},"vulnerabilities":[]})).unwrap()).unwrap();
+    // 形 `nrsd.ref.vex/1` に合う勧告1件（段2設計 2026-12-11 の項2）
+    std::fs::write(
+        src.join("vex.json"),
+        serde_json::to_vec_pretty(&core_ref::testing::vex_doc("0.1.0")).unwrap(),
+    )
+    .unwrap();
     std::fs::create_dir_all(src.join("rdap-bootstrap")).unwrap();
     std::fs::write(
         src.join("rdap-bootstrap/dns.json"),
@@ -324,6 +329,49 @@ fn validate_reports_each_kind_of_issue() {
     assert_eq!(
         ph.into_iter().collect::<Vec<_>>(),
         vec!["x".to_string(), "y z".to_string()]
+    );
+}
+
+/// そのままの JSON も形に通す（第1章 8.3 の「参照情報の各ファイル」を読み書きのたびに検証。段1設計 決め26）。
+/// 形に合わない vex.json は表と同じ「<形> に合わない」になり、包みも作らない（core-ref の取り込みが拒む物を作らない）。
+#[test]
+fn raw_json_is_checked_against_its_schema() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let schema = Schema::new();
+    assert!(Editor::validate(&ws, &schema).unwrap().is_empty());
+    let path = ws.src().join("vex.json");
+    let mut vex: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    // CSAF の版が違う
+    vex["document"]["csaf_version"] = json!("2.1");
+    std::fs::write(&path, serde_json::to_vec_pretty(&vex).unwrap()).unwrap();
+    let text = BundleBuilder::issues_text(&Editor::validate(&ws, &schema).unwrap());
+    assert!(
+        text.contains("vex.json: nrsd.ref.vex/1 に合わない"),
+        "{text}"
+    );
+    assert_eq!(
+        BundleBuilder::build(&ws, &schema, soft(1), "2026-10-04T00:00:00Z", Vec::new())
+            .unwrap_err()
+            .number_text(),
+        "REF-013"
+    );
+    // 勧告が0件（OASIS CSAF 2.0 の schema は vulnerabilities に1つ以上、4.5 の VEX の型は product_tree を求める）
+    vex["document"]["csaf_version"] = json!("2.0");
+    vex["vulnerabilities"] = json!([]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&vex).unwrap()).unwrap();
+    let text = BundleBuilder::issues_text(&Editor::validate(&ws, &schema).unwrap());
+    assert!(
+        text.contains("vex.json: nrsd.ref.vex/1 に合わない"),
+        "{text}"
+    );
+    vex.as_object_mut().unwrap().remove("product_tree");
+    vex["vulnerabilities"] = json!([{"cve":"CVE-2026-0001","notes":[{"category":"summary","text":"x"}],"product_status":{"known_not_affected":["CSAFPID-0001"]}}]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&vex).unwrap()).unwrap();
+    let text = BundleBuilder::issues_text(&Editor::validate(&ws, &schema).unwrap());
+    assert!(
+        text.contains("vex.json: nrsd.ref.vex/1 に合わない"),
+        "{text}"
     );
 }
 

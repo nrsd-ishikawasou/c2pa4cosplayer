@@ -94,6 +94,27 @@ pub fn text3(s: &str) -> Text3 {
         en: s.into(),
     }
 }
+/// 形 `nrsd.ref.vex/1` に合う VEX（OASIS CSAF 2.0 の 4.5。勧告1件）。製品の木は第11章 5.3 の名の付け方で、
+/// `version` の版の葉が当たらない（理由の `flags` つき）。上のブロックの試験と運営者ツールの原稿が使う。
+pub fn vex_doc(version: &str) -> serde_json::Value {
+    serde_json::json!({
+        "document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX",
+            "publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},
+            "tracking":{"id":"NRSD-VEX-2026-0001","status":"final","version":"1",
+                "current_release_date":"2026-10-03T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z",
+                "revision_history":[{"date":"2026-10-03T00:00:00Z","number":"1","summary":"Initial version."}],
+                "generator":{"engine":{"name":"test"}}}},
+        "product_tree":{"branches":[{"category":"vendor","name":"NRSD","branches":[
+            {"category":"product_name","name":"c2pa4cosplayer","branches":[
+                {"category":"product_version","name":version,
+                    "product":{"name":format!("c2pa4cosplayer {version}"),"product_id":"CSAFPID-0001"}}]}]}]},
+        "vulnerabilities":[{"cve":"CVE-2026-0001","title":"部品の穴",
+            "notes":[{"category":"description","text":"A flaw in a bundled component."}],
+            "product_status":{"known_not_affected":["CSAFPID-0001"]},
+            "flags":[{"label":"vulnerable_code_not_in_execute_path","product_ids":["CSAFPID-0001"]}]}]
+    })
+}
+
 /// 包みの中身（schema に合う最小の形）。
 pub fn fixture_files(extra_note: &str) -> Vec<(String, Vec<u8>)> {
     let platforms = serde_json::json!({"schema":"nrsd.ref.platforms/1","rows":[{
@@ -112,7 +133,7 @@ pub fn fixture_files(extra_note: &str) -> Vec<(String, Vec<u8>)> {
     let laws = serde_json::json!({"schema":"nrsd.ref.laws/1","rows":[{"country":"JP","area":"copyright","L":"L-32","summary":{"ja":"要旨","zh":"要旨","en":"summary"},"note":null,"url":"https://www.npa.go.jp/bureau/cyber/soudan.html","official":true,"checked_at":"2026-10-03"}]});
     let holidays = serde_json::json!({"schema":"nrsd.ref.holidays/1","countries":{"JP":["2026-01-01","2026-01-12"],"US":["2026-01-01"]}});
     let clearurls = serde_json::json!({"schema":"nrsd.ref.clearurls/1","providers":{"global":{"urlPattern":".*","rules":["utm_source","utm_medium","fbclid"],"rawRules":[],"exceptions":[]}}});
-    let vex = serde_json::json!({"document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX","publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},"tracking":{"id":"NRSD-VEX-2026-0001","status":"final","version":"1","current_release_date":"2026-10-03T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z"}},"vulnerabilities":[]});
+    let vex = vex_doc("0.1.0");
     let rdap = serde_json::json!({"version":"1.0","publication":"2026-09-30T23:00:03Z","description":"RDAP bootstrap file for Domain Name System registrations","services":[[["jp"],["https://rdap.jprs.jp/"]],[["com"],["https://rdap.verisign.com/com/v1/"]]]});
     let tmpl = "---\nkind: dmca\nstanding: author\nversion: 1\nreviewed_by: \nreviewed_at: \n---\nI am the copyright owner of {work description}.\n";
     let common = "---\nversion: 1\nreviewed_by: \nreviewed_at: \n---\nこの画像の権利者は {handle}（{account}）です。\n";

@@ -94,7 +94,8 @@ pub struct Sources {
     pub notices: Vec<Notice>,
     pub terms_meta: TermsMeta,
     pub terms: BTreeMap<String, Doc>,
-    pub vex: Value,
+    /// `reference/src/vex.json`（勧告がある時だけ置く。無ければ None。第11章 5.3。P-6 の段1設計 決め17）。
+    pub vex: Option<Value>,
     /// 言語 → `scope.<言語>.md` の全文。
     pub scope_md: BTreeMap<String, String>,
     pub openacr: Value,
@@ -173,8 +174,12 @@ impl Sources {
                 read(&rs.join(format!("texts/scope.{l}.md")))?,
             );
         }
-        let vex: Value = serde_json::from_str(&read(&rs.join("vex.json"))?)
-            .map_err(|e| format!("vex.json: {e}"))?;
+        let vex_path = rs.join("vex.json");
+        let vex: Option<Value> = if vex_path.exists() {
+            Some(serde_json::from_str(&read(&vex_path)?).map_err(|e| format!("vex.json: {e}"))?)
+        } else {
+            None
+        };
         let openacr: Value = yaml(&ss.join("openacr.yaml"))?;
         let openacr22: Value = yaml(&ss.join("openacr-wcag22.yaml"))?;
         let catalog: Value = yaml(&ss.join("wcag-catalog.yaml"))?;

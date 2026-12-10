@@ -440,7 +440,14 @@ fn notices_aggregate_and_mark_read() {
         .find(|n| n.id == "ref:n1")
         .expect("同梱の包みのお知らせ");
     assert!(!n1.read);
-    assert!(all.iter().any(|n| n.id == "vex:1"));
+    // 段1設計 決め71（AU22 で改めた）：形 `nrsd.ref.vex/1` は勧告を1つ以上求めるので、VEX の知らせには動いている版の
+    // 区分の行が必ず入る（試験の包みは版 0.1.0 の葉が当たらない勧告1件。core-ref の `vex_doc`。段2設計 項19 の後の行）
+    let vex = all.iter().find(|n| n.id == "vex:1").expect("VEX の知らせ");
+    let rows = vex.detail["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["status"], "not_affected");
+    assert_eq!(rows[0]["reason"], "vulnerable_code_not_in_execute_path");
+    assert_eq!(crate::commands::notices::vex_report(&f.app).len(), 1);
     notices::mark_read(&f.app, "ref:n1").unwrap();
     let all = notices::notices(&f.app);
     assert!(all.iter().find(|n| n.id == "ref:n1").unwrap().read);

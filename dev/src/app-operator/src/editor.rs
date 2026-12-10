@@ -146,13 +146,19 @@ impl Editor {
                     }
                 }
                 Kind::Raw => {
-                    let ok = std::fs::read(&path)
+                    let Some(json) = std::fs::read(&path)
                         .ok()
                         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                        .map(|v| !rel.starts_with("rdap-bootstrap/") || v.get("services").is_some())
-                        .unwrap_or(false);
-                    if !ok {
+                    else {
                         issues.push(issue(&rel, "JSON として読めない"));
+                        continue;
+                    };
+                    // そのままの JSON も形に通す（第1章 8.3「参照情報の各ファイル」。core-ref の取り込みが
+                    // 拒む包みを作らない。rdap-bootstrap の `services` も形が求める。段1設計 決め26）
+                    if let Some(id) = schema_id_of(&rel) {
+                        if schema.validate(&id, &json).is_err() {
+                            issues.push(issue(&rel, format!("{id} に合わない")));
+                        }
                     }
                 }
                 Kind::Markdown => {

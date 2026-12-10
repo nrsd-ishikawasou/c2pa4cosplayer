@@ -100,7 +100,8 @@ pub fn fixture_files_with(site_base: Option<&str>) -> Vec<(String, Vec<u8>)> {
     let laws = json!({"schema":"nrsd.ref.laws/1","rows":[{"country":"JP","area":"copyright","L":"L-32","summary":{"ja":"要旨","zh":"要旨","en":"summary"},"note":null,"url":"https://www.npa.go.jp/bureau/cyber/soudan.html","official":true,"checked_at":"2026-10-03"}]});
     let holidays = json!({"schema":"nrsd.ref.holidays/1","countries":{"JP":["2026-01-01","2026-01-12"],"US":["2026-01-01"]}});
     let clearurls = json!({"schema":"nrsd.ref.clearurls/1","providers":{"global":{"urlPattern":".*","rules":["utm_source","utm_medium","fbclid"],"rawRules":[],"exceptions":[]}}});
-    let vex = json!({"document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX","publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},"tracking":{"id":"NRSD-VEX-2026-0001","status":"final","version":"1","current_release_date":"2026-10-03T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z"}},"vulnerabilities":[]});
+    // 形 `nrsd.ref.vex/1` に合う勧告1件（既定の版 0.1.0 の葉が当たらない。段2設計 項19 の後の行）
+    let vex = core_ref::testing::vex_doc("0.1.0");
     let rdap = match site_base {
         Some(b) => {
             json!({"version":"1.0","publication":"2026-09-30T23:00:03Z","description":"RDAP bootstrap","services":[[["test"],[format!("{b}/rdap/")]]]})

@@ -453,6 +453,33 @@ fn file_not_matching_schema_is_rejected() {
     assert_eq!(a.store.current_version(), 0);
 }
 
+/// 段1設計 決め21（2026-12-11）：VEX は勧告がある時だけ置く。勧告0件、または製品の木の無い vex.json の包みは
+/// 形 `nrsd.ref.vex/1`（OASIS CSAF 2.0 の 4.5）に合わず取り込まない。vex.json の無い包みは取り込めて `vex()` が無い。
+#[test]
+fn vex_without_advisories_is_rejected_and_absent_vex_is_fine() {
+    let key = gen_key();
+    let mut empty = vex_doc("0.1.0");
+    empty["vulnerabilities"] = serde_json::json!([]);
+    let mut no_tree = vex_doc("0.1.0");
+    no_tree.as_object_mut().unwrap().remove("product_tree");
+    for bad in [empty, no_tree] {
+        let mut o = Opts::v(1);
+        o.files.retain(|(p, _)| p != "vex.json");
+        o.files
+            .push(("vex.json".into(), serde_json::to_vec(&bad).unwrap()));
+        let repo = build_repo(&tempdir(), &key, o);
+        let a = app(&[serve(repo.dir.clone())], &repo.root, true);
+        assert!(is(&rejected(a.fetcher.refresh()), 10), "{bad}");
+        assert_eq!(a.store.current_version(), 0);
+    }
+    let mut o = Opts::v(1);
+    o.files.retain(|(p, _)| p != "vex.json");
+    let repo = build_repo(&tempdir(), &key, o);
+    let a = app(&[serve(repo.dir.clone())], &repo.root, true);
+    assert!(matches!(a.fetcher.refresh(), Outcome::Updated(1)));
+    assert!(a.store.current().unwrap().vex().is_none());
+}
+
 #[test]
 fn export_import_roundtrip_and_bad_zip() {
     let key = gen_key();

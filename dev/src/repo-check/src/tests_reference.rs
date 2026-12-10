@@ -113,7 +113,6 @@ fn reference_bundle_builds_and_loads() {
         "minimum-version.json",
         "terms.json",
         "clearurls.json",
-        "vex.json",
         "rdap-bootstrap/dns.json",
         "rdap-bootstrap/ipv4.json",
         "rdap-bootstrap/ipv6.json",
@@ -125,6 +124,40 @@ fn reference_bundle_builds_and_loads() {
     }
     for e in &b.index.files {
         assert!(e.size_raw <= 1024 * 1024, "{} は 1MB を超える", e.path);
+    }
+    std::fs::remove_dir_all(root).ok();
+}
+
+/// 部品の脆弱性の勧告（第11章 5.3。段1設計 決め19）：vex.json は勧告がある時だけ原稿に置く。無ければ包みにも無く、
+/// あれば形 `nrsd.ref.vex/1`（OASIS CSAF 2.0 の 4.5。勧告が1つ以上、製品の木）に合い、製品の木に第11章 5.3 の
+/// `product_name` の枝 `c2pa4cosplayer` と、その下の `product_version` の葉があり、包みに入る。
+#[test]
+fn vex_is_present_only_with_advisories() {
+    fn has_app_versions(branches: &serde_json::Value, under: bool) -> bool {
+        branches.as_array().is_some_and(|bs| {
+            bs.iter().any(|b| {
+                let cat = b["category"].as_str().unwrap_or("");
+                let here = under || (cat == "product_name" && b["name"] == "c2pa4cosplayer");
+                (here && cat == "product_version" && b["product"]["product_id"].is_string())
+                    || has_app_versions(&b["branches"], here)
+            })
+        })
+    }
+    let (root, b) = built();
+    if repo_root().join(SRC).join("vex.json").exists() {
+        let v: serde_json::Value = serde_json::from_str(&read(&format!("{SRC}/vex.json"))).unwrap();
+        assert!(
+            Schema::new().validate("nrsd.ref.vex/1", &v).is_ok(),
+            "vex.json が形 nrsd.ref.vex/1 に合わない（勧告が無いなら置かない）"
+        );
+        assert!(
+            has_app_versions(&v["product_tree"]["branches"], false),
+            "製品の木に c2pa4cosplayer の版の葉が無い（第11章 5.3）"
+        );
+        assert!(b.has("vex.json"));
+    } else {
+        assert!(!b.has("vex.json"));
+        assert!(b.vex().is_none());
     }
     std::fs::remove_dir_all(root).ok();
 }

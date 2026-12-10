@@ -1,10 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.ref.vex/1",
-  "title": "vex.json（OASIS CSAF 2.0 の文書そのまま。第11章 5.3）",
+  "title": "vex.json（OASIS CSAF 2.0 の VEX の文書そのまま。勧告がある時だけ置く。第11章 5.3）",
+  "description": "OASIS CSAF 2.0 の 4.5（Profile 5: VEX）の必須：document.category は csaf_vex、product_tree、vulnerabilities、各行の product_status の4区分のどれか・cve か ids・notes。CSAF 2.0 の JSON Schema の形：vulnerabilities は1つ以上、製品の番号の並び（products_t）は1つ以上で重ならない、notes の各項は category と text、ids の各項は system_name と text、cve の字句。",
   "type": "object",
+  "$defs": {
+    "products": {
+      "description": "CSAF 2.0 の products_t（製品の番号の並び。1つ以上、重ならない）",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
   "required": [
-    "document"
+    "document",
+    "product_tree",
+    "vulnerabilities"
   ],
   "properties": {
     "document": {
@@ -18,7 +33,7 @@
       ],
       "properties": {
         "category": {
-          "type": "string"
+          "const": "csaf_vex"
         },
         "csaf_version": {
           "const": "2.0"
@@ -34,8 +49,112 @@
         }
       }
     },
+    "product_tree": {
+      "type": "object",
+      "minProperties": 1
+    },
     "vulnerabilities": {
-      "type": "array"
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "product_status",
+          "notes"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "cve"
+            ]
+          },
+          {
+            "required": [
+              "ids"
+            ]
+          }
+        ],
+        "properties": {
+          "cve": {
+            "type": "string",
+            "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+          },
+          "ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "required": [
+                "system_name",
+                "text"
+              ]
+            }
+          },
+          "notes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "category",
+                "text"
+              ]
+            }
+          },
+          "product_status": {
+            "type": "object",
+            "properties": {
+              "first_affected": {
+                "$ref": "#/$defs/products"
+              },
+              "first_fixed": {
+                "$ref": "#/$defs/products"
+              },
+              "fixed": {
+                "$ref": "#/$defs/products"
+              },
+              "known_affected": {
+                "$ref": "#/$defs/products"
+              },
+              "known_not_affected": {
+                "$ref": "#/$defs/products"
+              },
+              "last_affected": {
+                "$ref": "#/$defs/products"
+              },
+              "recommended": {
+                "$ref": "#/$defs/products"
+              },
+              "under_investigation": {
+                "$ref": "#/$defs/products"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "fixed"
+                ]
+              },
+              {
+                "required": [
+                  "known_affected"
+                ]
+              },
+              {
+                "required": [
+                  "known_not_affected"
+                ]
+              },
+              {
+                "required": [
+                  "under_investigation"
+                ]
+              }
+            ]
+          }
+        }
+      }
     }
   }
 }

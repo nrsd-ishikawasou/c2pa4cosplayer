@@ -129,7 +129,6 @@ fn every_page_has_lang_hreflang_canonical_and_no_external_resource() {
         "ns/odrl/index.html",
         "ns/odrl/context.jsonld",
         "verify-sha256.txt",
-        "security/vex.json",
         "accessibility/openacr.yaml",
         "accessibility/openacr-wcag22.yaml",
     ] {
@@ -225,6 +224,75 @@ fn security_txt_contact_is_filled_and_openpgp_key_exists() {
             || root().join("site/.well-known/openpgp-key.txt").is_file(),
         "OpenPGP の鍵が無い（NRSD）"
     );
+}
+
+/// 安全の頁の VEX（第11章 5.3。P-6 の段1設計 決め17）：原稿に vex.json が無ければ「勧告は無い」だけを示し、
+/// `security/vex.json` を出さない（勧告0件の文書は OASIS CSAF 2.0 の schema に合わない）。
+#[test]
+fn security_page_without_vex_shows_none_and_writes_no_file() {
+    let mut src = Sources::load(&root()).unwrap();
+    src.vex = None;
+    let mut out = crate::Output::new();
+    crate::pages::render_all(&src, &mut out).unwrap();
+    assert!(!out.contains_key("security/vex.json"));
+    for lang in LANGS {
+        let page = text(&out, &format!("{lang}/security.html"));
+        let none = crate::html::esc(&src.string("security.vex_none", lang));
+        assert!(page.contains(&none), "{lang}");
+        assert!(!page.contains("/security/vex.json"), "{lang}");
+    }
+}
+
+/// 安全の頁の VEX の表（P-6 の段2設計 2026-12-11 の項2。PG3）：勧告と区分の組ごとに1行。製品は製品の木の名、
+/// 当たらない（`known_not_affected`）は文言の鍵 `security.status.not_affected`、理由は第11章 5.3 の理由
+/// （`flags` の `label`、種類 `impact` の `threats` の `details`。無ければ最初の `notes`）。勧告があれば vex.json を出す。
+#[test]
+fn security_page_lists_each_status_with_product_names() {
+    let mut src = Sources::load(&root()).unwrap();
+    src.vex = Some(json!({
+        "document":{"category":"csaf_vex","csaf_version":"2.0","title":"c2pa4cosplayer VEX",
+            "publisher":{"category":"vendor","name":"NRSD","namespace":"https://c2pa4cosplayer.nrsd.jp"},
+            "tracking":{"id":"NRSD-VEX-2026-0002","status":"final","version":"2",
+                "current_release_date":"2026-12-01T00:00:00Z","initial_release_date":"2026-10-03T00:00:00Z"}},
+        "product_tree":{"branches":[{"category":"vendor","name":"NRSD","branches":[
+            {"category":"product_name","name":"c2pa4cosplayer","branches":[
+                {"category":"product_version","name":"2026.12.1",
+                    "product":{"name":"c2pa4cosplayer 2026.12.1","product_id":"CSAFPID-0001"}},
+                {"category":"product_version","name":"2026.12.2",
+                    "product":{"name":"c2pa4cosplayer 2026.12.2","product_id":"CSAFPID-0002"}}]}]}]},
+        "vulnerabilities":[
+            {"cve":"CVE-2026-0001","notes":[{"category":"description","text":"flaw one"}],
+                "product_status":{"known_not_affected":["CSAFPID-0001","CSAFPID-0002"]},
+                "flags":[{"label":"vulnerable_code_not_in_execute_path",
+                    "product_ids":["CSAFPID-0001","CSAFPID-0002"]}]},
+            {"cve":"CVE-2026-0002","notes":[{"category":"description","text":"flaw two"}],
+                "product_status":{"known_affected":["CSAFPID-0001"],"fixed":["CSAFPID-0002"]},
+                "threats":[{"category":"impact","details":"reads outside the buffer",
+                    "product_ids":["CSAFPID-0001"]}],
+                "remediations":[{"category":"vendor_fix","details":"2026.12.2",
+                    "product_ids":["CSAFPID-0001"]}]}]
+    }));
+    let mut out = crate::Output::new();
+    crate::pages::render_all(&src, &mut out).unwrap();
+    assert!(out.contains_key("security/vex.json"));
+    let page = text(&out, "ja/security.html");
+    assert!(!page.contains("[security.status"), "{page}");
+    for label in ["当たらない", "当たる", "直した版あり"] {
+        assert_eq!(
+            page.matches(&format!("<td>{label}</td>")).count(),
+            1,
+            "{label}: {page}"
+        );
+    }
+    for s in [
+        "c2pa4cosplayer 2026.12.1, c2pa4cosplayer 2026.12.2",
+        "vulnerable_code_not_in_execute_path",
+        "reads outside the buffer",
+        "flaw two",
+        "/security/vex.json",
+    ] {
+        assert!(page.contains(s), "{s}: {page}");
+    }
 }
 
 #[test]
