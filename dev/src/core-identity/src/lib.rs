@@ -22,8 +22,9 @@ pub(crate) fn sto(n: u16) -> Event {
     Event::new(Category::STO, n)
 }
 
+/// 鍵保管の service の既定（本人のアプリ。第2章 7.5）。引き継ぎの窓は `<既定>.successor.<名>`（段1設計 決め20）。
+pub const DEFAULT_KEYSTORE_SERVICE: &str = "jp.nrsd.c2pa4cosplayer";
 /// 鍵保管の項目の名前（第2章 7.5）。
-pub(crate) const KEYSTORE_SERVICE: &str = "jp.nrsd.c2pa4cosplayer";
 pub(crate) const ITEM_ROOT_KEY: &str = "root-key";
 pub(crate) const ITEM_SIGNING_KEY: &str = "signing-key";
 pub(crate) const ITEM_DEVICE_KEY: &str = "device-key";

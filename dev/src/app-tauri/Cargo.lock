@@ -1652,7 +1652,6 @@ dependencies = [
  "core-work",
  "serde",
  "serde_json",
- "sha2 0.11.0",
  "time",
  "tracing",
  "uuid 1.28.0",

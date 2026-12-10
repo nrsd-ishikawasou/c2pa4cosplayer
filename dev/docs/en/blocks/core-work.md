@@ -174,6 +174,7 @@ classDiagram
     +list(target) [(HistoryStep, bool)]  %% newest first, with a description and whether it is in effect
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
+    +clear()  %% drops the steps in memory (app-client, after importing a backup; the file stays)
     %% coalesce: Chapter 4, 10.2. Consecutive steps with the same coalesce_key (move:<block>, text:<layer>, ...) within 1 second fold into the previous step; a batch is one step
   }
   class StepLabel {
@@ -277,7 +278,7 @@ classDiagram
 |---|---|---|---|
 |B-140|`Templates` (`assets_gc_candidates` is used by backup)|app-client, backup|Chapter 4, 8 and 15.1; Chapter 1, 8.4|
 |B-141|`Sessions` (create, open, save, recover, relink, remove, read-only check)|app-client, sign|Chapter 4, 11, 12.1, and 15.2|
-|B-142|`History`|app-client|Chapter 4, 10|
+|B-142|`History` (the file name `history::LOG_FILE` is also used by core-backup to copy it as an append-only log)|app-client, backup|Chapter 4, 10|
 |B-143|`Editor::auto_place`, `auto_place_recorded`|app-client|Chapter 4, 7.2 and 12.3|
 |B-144|`Editor::preview` (also returns the frames of the other blocks; ui computes the snap guides), `grid_thumbnail`|app-client|Chapter 4, 9.4 and 12.1|
 |B-145|`Editor::apply_edit`, `apply_edits`, `apply_bulk`, `adopt_template_version`, `recheck`, and for the template-editing state `apply_to_template_kept` and `step_label`|app-client|Chapter 4, 4.2, 4.3, 3.2, 9.1, 10.2, and 10.3|

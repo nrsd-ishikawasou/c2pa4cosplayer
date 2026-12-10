@@ -2,24 +2,35 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 控えの取り込み（第8章 5.3・5.4。B-241・B-242）。全体と差分の連なり、揃え方、引き継ぎとして開く。
+//! 控えの取り込み（第8章 5.3・5.4。B-241・B-242。段1設計 決め21〜24・31・33、段2設計 6）。選んだファイルから
+//! 同じ連なりの全体と差分を集め、全部を一時の場所に展開して照らし、連鎖を確かめてから当てる。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use core_common::error::Event;
+use core_common::error::{Arg, Event};
 use core_identity::keystore::Pkcs8Pair;
-use core_store::chain::Row;
+use core_store::archive::ZipLimits;
+use core_store::chain::{all_streams, Chain, ClockSource, Row};
+use core_store::paths::Paths;
+use core_store::schema::Schema;
+use core_store::settings::SettingEntry;
+use core_store::space::free_space;
 use core_work::merge::Merge;
 use core_work::sessions::Sessions;
 use core_work::templates::Templates;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::container::{self, Secret};
+use crate::destinations::{list_backups, Destinations};
+use crate::job::{is_cancelled, Job, Meter};
 use crate::manifest::{newer_than_us, BackupKind, Manifest};
-use crate::writer::{clear_progress, write_progress, Progress, Restoring};
-use crate::{bak, now, rfc3339, sto, BackupEnv, SCHEMA_PROGRESS};
+use crate::recovery::RecoveryKey;
+use crate::writer::{clear_progress, write_progress, Phase, Progress, Restoring, Writer};
+use crate::{
+    bak, now, rfc3339, sto, BackupEnv, MAX_ENTRIES, SCHEMA_MANIFEST, SCHEMA_PROGRESS, STAGE_MARGIN,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -29,31 +40,19 @@ pub enum MergePolicy {
     Fresh,
     /// 同じ個人のルート：統合する（5.4 の規則）。
     SameRoot,
-    /// 違う個人のルート：先に控えを作ってから今の記録を置き換える（呼ぶ側が選ぶ）。
+    /// 違う個人のルート：先に今の記録の控えを作ってから置き換える（呼ぶ側が選ぶ）。
     ReplaceAfterBackup,
     Cancel,
 }
 
-/// 開いた控え（中の ZIP は一時の場所）。
-pub struct Opened {
-    pub manifest: Manifest,
-    pub inner: PathBuf,
-    pub secret_key: Zeroizing<String>,
-    work: PathBuf,
-}
-
-impl std::fmt::Debug for Opened {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Opened")
-            .field("manifest", &self.manifest)
-            .field("inner", &self.inner)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Drop for Opened {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.work);
+impl MergePolicy {
+    fn name(self) -> &'static str {
+        match self {
+            MergePolicy::Fresh => "fresh",
+            MergePolicy::SameRoot => "same_root",
+            MergePolicy::ReplaceAfterBackup => "replace_after_backup",
+            MergePolicy::Cancel => "cancel",
+        }
     }
 }
 
@@ -74,19 +73,53 @@ pub struct RestoreReport {
     pub keys_imported: bool,
     pub originals: u32,
     pub applied: Vec<String>,
+    /// 確かめに通らず置かなかった連鎖（段1設計 決め24。第8章 5.3 の7）。
+    #[serde(default)]
+    pub rejected_streams: Vec<String>,
+    /// 読めず置かなかった記録（データの置き場からの相対の道）。
+    #[serde(default)]
+    pub rejected_files: Vec<String>,
+    /// 当てた控えの `seq`（連なりの順）。
+    #[serde(default)]
+    pub applied_seqs: Vec<u32>,
 }
 
-pub struct Reader<'a> {
-    pub env: &'a BackupEnv,
+/// 開いた控え（一時のファイルを持たない）。
+pub struct Opened {
+    pub manifest: Manifest,
+    pub secret_key: Zeroizing<String>,
+    pub path: PathBuf,
 }
 
-fn is_chain_file(rel: &str) -> bool {
-    rel.ends_with(".jsonl")
-        && (rel.starts_with("identity/history/")
-            || rel.starts_with("works/")
-            || rel.starts_with("cases/")
-            || rel.starts_with("approvals/"))
+impl std::fmt::Debug for Opened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Opened")
+            .field("manifest", &self.manifest)
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
 }
+
+/// 選んだファイルの連なり（`seq` の順。欠けの手前まで）と、最初の欠け（段1設計 決め22・23）。
+#[derive(Clone, Debug)]
+pub struct ChainPlan {
+    pub files: Vec<(PathBuf, Manifest)>,
+    pub missing: Option<u32>,
+}
+
+/// 置き換え・新しい端末で移して当てる名（第8章 2.1 の「含む」のうち設定と参照情報を除く物）。
+const MOVED: [&str; 10] = [
+    "identity",
+    "works",
+    "cases",
+    "approvals",
+    "templates",
+    "assets",
+    "sessions",
+    "consent.json",
+    "peers.json",
+    "chain-heads.json",
+];
 
 fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) {
     let Ok(rd) = std::fs::read_dir(dir) else {
@@ -102,373 +135,27 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-impl<'a> Reader<'a> {
-    pub fn new(env: &'a BackupEnv) -> Reader<'a> {
-        Reader { env }
-    }
-
-    /// B-241 の前半（5.3 の1〜4）：開いて目録と中身を確かめる。
-    pub fn open(&self, path: &Path, secret: &Secret<'_>) -> Result<Opened, Event> {
-        let secret_key = container::open_identity(path, secret)?;
-        let work = self
-            .env
-            .work_dir()
-            .join(format!("open-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&work).map_err(|_| sto(6))?;
-        let inner = work.join("inner.zip");
-        if let Err(e) = container::decrypt_payload(path, &secret_key, &inner) {
-            let _ = std::fs::remove_dir_all(&work);
-            return Err(e);
-        }
-        let manifest = match container::read_manifest(&inner) {
-            Ok(m) => m,
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&work);
-                return Err(e);
-            }
-        };
-        if manifest.schema != crate::SCHEMA_MANIFEST || newer_than_us(&manifest) {
-            let _ = std::fs::remove_dir_all(&work);
-            return Err(bak(5));
-        }
-        if semver_newer(&manifest.app_version, &self.env.app_version) {
-            let _ = std::fs::remove_dir_all(&work);
-            return Err(bak(5));
-        }
-        Ok(Opened {
-            manifest,
-            inner,
-            secret_key,
-            work,
-        })
-    }
-
-    /// 5.3 の5：今の端末の扱い。違う個人のルートは BAK-007（呼ぶ側が `ReplaceAfterBackup` か `Cancel` を選んで渡す）。
-    pub fn classify(&self, manifest: &Manifest) -> Result<MergePolicy, Event> {
-        match self.env.identity.current() {
-            None => Ok(MergePolicy::Fresh),
-            Some(id) if id.notice_code.display() == manifest.notice_code => {
-                Ok(MergePolicy::SameRoot)
-            }
-            Some(_) => Err(bak(7)),
-        }
-    }
-
-    /// B-241：5.3 の順。`chosen` は BAK-007 の後に呼ぶ側が選んだ扱い。
-    pub fn restore(
-        &self,
-        path: &Path,
-        secret: &Secret<'_>,
-        chosen: Option<MergePolicy>,
-    ) -> Result<RestoreReport, Event> {
-        let opened = self.open(path, secret)?;
-        let policy = match chosen {
-            Some(MergePolicy::Cancel) => return Err(bak(7)),
-            Some(p) => p,
-            None => self.classify(&opened.manifest)?,
-        };
-        self.apply(&opened, policy, true, path)
-    }
-
-    /// 全体と差分の連なり（`full` から `seq` の順）。欠け・入れ替えは BAK-010（手前までで戻す選択は呼ぶ側）。
-    pub fn restore_chain(
-        &self,
-        files: &[PathBuf],
-        secret: &Secret<'_>,
-        chosen: Option<MergePolicy>,
-        stop_at_gap: bool,
-    ) -> Result<Vec<RestoreReport>, Event> {
-        let mut opened: Vec<(PathBuf, Opened)> = Vec::new();
-        for f in files {
-            opened.push((f.clone(), self.open(f, secret)?));
-        }
-        opened.sort_by_key(|a| a.1.manifest.seq);
-        let Some(first) = opened.first() else {
-            return Ok(Vec::new());
-        };
-        if first.1.manifest.kind != BackupKind::Full {
-            return Err(bak(10));
-        }
-        let policy = match chosen {
-            Some(MergePolicy::Cancel) => return Err(bak(7)),
-            Some(p) => p,
-            None => self.classify(&first.1.manifest)?,
-        };
-        let mut reports = Vec::new();
-        let mut prev_sha: Option<String> = None;
-        for (expected_seq, (path, o)) in (1u32..).zip(opened.iter()) {
-            let m = &o.manifest;
-            let ok = m.seq == expected_seq
-                && m.chain_id == first.1.manifest.chain_id
-                && (m.seq == 1 || m.parent_sha256 == prev_sha);
-            if !ok {
-                if stop_at_gap {
-                    break;
-                }
-                return Err(bak(10));
-            }
-            reports.push(self.apply(
-                o,
-                if reports.is_empty() {
-                    policy
-                } else {
-                    MergePolicy::SameRoot
-                },
-                true,
-                path,
-            )?);
-            let bytes = serde_json::to_vec_pretty(m).map_err(|_| sto(6))?;
-            prev_sha = Some(crate::hex(&core_common::hash::sha256(&bytes)));
-        }
-        if reports.len() != opened.len() {
-            // 欠けの手前までで戻した
-            if let Some(r) = reports.last_mut() {
-                r.applied.push("BAK-010".into());
-            }
-        }
-        Ok(reports)
-    }
-
-    /// B-242：回復の鍵で開き、鍵を鍵保管に入れず、`state/successor` に印を書く（第1章 13）。
-    pub fn open_as_successor(
-        &self,
-        path: &Path,
-        recovery_key: &str,
-    ) -> Result<RestoreReport, Event> {
-        let opened = self.open(path, &Secret::RecoveryKey(recovery_key))?;
-        if self.env.identity.current().is_some() {
-            return Err(bak(7));
-        }
-        let mut r = self.apply(&opened, MergePolicy::Fresh, false, path)?;
-        let marker = serde_json::json!({
-            "notice_code": opened.manifest.notice_code,
-            "opened_at": rfc3339(now()),
-            "source": path.to_string_lossy(),
-        });
-        std::fs::create_dir_all(self.env.paths.state_dir()).map_err(|_| sto(6))?;
-        core_store::atomic::atomic_write(
-            &self.env.paths.state_dir().join("successor"),
-            &serde_json::to_vec_pretty(&marker).map_err(|_| sto(6))?,
-        )
-        .map_err(|_| sto(6))?;
-        r.applied.push("successor".into());
-        Ok(r)
-    }
-
-    pub fn is_successor(env: &BackupEnv) -> bool {
-        env.paths.state_dir().join("successor").is_file()
-    }
-
-    /// 5.3 の6・7。
-    fn apply(
-        &self,
-        opened: &Opened,
-        policy: MergePolicy,
-        import_keys: bool,
-        source: &Path,
-    ) -> Result<RestoreReport, Event> {
-        let tmp = self
-            .env
-            .work_dir()
-            .join(format!("restore-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&tmp).map_err(|_| sto(6))?;
-        write_progress(
-            self.env,
-            &Progress {
-                schema: SCHEMA_PROGRESS.into(),
-                started_at: rfc3339(now()),
-                creating: None,
-                restoring: Some(Restoring {
-                    temp_dir: tmp.to_string_lossy().into_owned(),
-                    source: source.to_string_lossy().into_owned(),
-                }),
-            },
-        )?;
-        let r = self.apply_in(opened, policy, import_keys, &tmp);
-        let _ = std::fs::remove_dir_all(&tmp);
-        clear_progress(self.env);
-        r
-    }
-
-    fn apply_in(
-        &self,
-        opened: &Opened,
-        policy: MergePolicy,
-        import_keys: bool,
-        tmp: &Path,
-    ) -> Result<RestoreReport, Event> {
-        container::extract_inner_zip(&opened.inner, tmp, &opened.manifest)?;
-        let mut report = RestoreReport {
-            policy: Some(policy),
-            ..Default::default()
-        };
-        let data_dir = self.env.paths.data_dir().to_path_buf();
-        if policy == MergePolicy::ReplaceAfterBackup {
-            // 今の記録を消す（控えは呼ぶ側が先に作っている）
-            for d in [
-                "identity",
-                "works",
-                "cases",
-                "approvals",
-                "templates",
-                "assets",
-                "sessions",
-            ] {
-                let _ = std::fs::remove_dir_all(data_dir.join(d));
-            }
-            for f in [
-                "settings.json",
-                "consent.json",
-                "peers.json",
-                "chain-heads.json",
-            ] {
-                let _ = std::fs::remove_file(data_dir.join(f));
-            }
-            report.applied.push("replaced".into());
-        }
-        let fresh = matches!(policy, MergePolicy::Fresh | MergePolicy::ReplaceAfterBackup);
-        // 鍵
-        if import_keys {
-            let root = std::fs::read(tmp.join("keys/root.pkcs8"));
-            let signing = std::fs::read(tmp.join("keys/signing.pkcs8"));
-            if let (Ok(root), Ok(signing)) = (root, signing) {
-                self.env.keystore.import_keys(&Pkcs8Pair {
-                    root: Zeroizing::new(root),
-                    signing: Zeroizing::new(signing),
-                })?;
-                report.keys_imported = true;
-            }
-            if let Ok(rd) = std::fs::read_dir(tmp.join("keys/tsa")) {
-                for e in rd.flatten() {
-                    let id = e.file_name().to_string_lossy().into_owned();
-                    if let Ok(b) = std::fs::read(e.path()) {
-                        self.env.keystore.set_secret(&format!("tsa-{id}"), &b)?;
-                    }
-                }
-            }
-        }
-        // 記録
-        let remote_data = tmp.join("data");
-        let mut files: Vec<(String, PathBuf)> = Vec::new();
-        walk(&remote_data, &remote_data, &mut files);
-        files.sort();
-        let mut remote_settings: Option<PathBuf> = None;
-        for (rel, src) in &files {
-            if rel.ends_with(".sig") {
-                continue;
-            }
-            if is_chain_file(rel) {
-                let stream = rel.trim_end_matches(".jsonl").to_string();
-                let text = std::fs::read_to_string(src).map_err(|_| sto(7))?;
-                let rows: Vec<Row> = text
-                    .lines()
-                    .filter(|l| !l.trim().is_empty())
-                    .filter_map(|l| serde_json::from_str(l).ok())
-                    .collect();
-                if fresh {
-                    // 記録のない端末：行と先端の記録をそのまま写す（先端の署名は作れない。引き継ぎでは鍵が無い）
-                    let dest = data_dir.join(rel);
-                    if dest.exists() {
-                        continue;
-                    }
-                    copy_if_absent(src, &dest, &mut report.files_copied)?;
-                    let sig = format!("{stream}.sig");
-                    if let Some((_, sp)) = files.iter().find(|(r, _)| *r == sig) {
-                        copy_if_absent(sp, &data_dir.join(&sig), &mut report.files_copied)?;
-                    }
-                    report.rows_added += rows.len() as u32;
-                    continue;
-                }
-                let mr = self.env.chain.merge_rows(&stream, rows)?;
-                report.rows_added += mr.added;
-                report
-                    .rows_rejected
-                    .extend(mr.rejected.iter().map(|s| (stream.clone(), *s)));
-                report
-                    .rows_skipped
-                    .extend(mr.skipped.iter().map(|s| (stream.clone(), *s)));
-                continue;
-            }
-            if rel == "settings.json" {
-                remote_settings = Some(src.clone());
-                continue;
-            }
-            if rel.starts_with("templates/") || rel.starts_with("sessions/") {
-                // 揃え方は core-work（下）。無い物のファイルは写す
-                let dest = data_dir.join(rel);
-                let top: PathBuf =
-                    data_dir.join(rel.splitn(3, '/').take(2).collect::<Vec<_>>().join("/"));
-                if !top.exists() || fresh {
-                    copy_if_absent(src, &dest, &mut report.files_copied)?;
-                }
-                continue;
-            }
-            if rel.starts_with("originals/") {
-                let dest = data_dir.join(rel);
-                copy_if_absent(src, &dest, &mut report.originals)?;
-                continue;
-            }
-            if !fresh
-                && (rel == "consent.json"
-                    || rel == "peers.json"
-                    || rel == "chain-heads.json"
-                    || rel == "identity/profile.json"
-                    || rel == "identity/epoch.json"
-                    || rel == "identity/draft.json"
-                    || rel == "identity/key.age")
-            {
-                continue;
-            }
-            copy_if_absent(src, &data_dir.join(rel), &mut report.files_copied)?;
-        }
-        // 設定（第10章 10：端末に依らない項目は新しい方）
-        if let Some(p) = remote_settings {
-            if fresh && !data_dir.join("settings.json").exists() {
-                std::fs::copy(&p, data_dir.join("settings.json")).map_err(|_| sto(6))?;
-                report.settings = 1;
-            } else if let Ok(s) = std::fs::read_to_string(&p) {
-                #[derive(Deserialize)]
-                struct File {
-                    entries: std::collections::BTreeMap<String, core_store::settings::SettingEntry>,
-                }
-                if let Ok(f) = serde_json::from_str::<File>(&s) {
-                    report.settings = self.env.settings.merge_remote(f.entries)?;
-                }
-            }
-        }
-        // テンプレート・作業（core-work の揃え方）
-        if remote_data.join("templates").is_dir() || remote_data.join("sessions").is_dir() {
-            let rt = Templates::new(&remote_data, self.env.schema.clone());
-            let rs = Sessions::new(&remote_data, self.env.schema.clone());
-            let lt = Templates::new(&data_dir, self.env.schema.clone());
-            let ls = Sessions::new(&data_dir, self.env.schema.clone());
-            let remote_templates = rt.list();
-            let remote_sessions = rs.recover();
-            report.templates = remote_templates.len() as u32;
-            report.sessions = remote_sessions.len() as u32;
-            if !fresh {
-                let _ = Merge::merge_remote(&lt, &ls, remote_templates, remote_sessions)?;
-            }
-        }
-        if import_keys {
-            // 鍵と identity/ を入れた後、署名用の証明書を読み直す
-            let _ = self.env.identity.reload();
-        }
-        let _ = Value::Null;
-        Ok(report)
-    }
-}
-
-fn copy_if_absent(src: &Path, dest: &Path, counter: &mut u32) -> Result<(), Event> {
-    if dest.exists() {
-        return Ok(());
-    }
+/// 名の付け替えで置く（同じファイルシステム。親を作る）。
+fn place(src: &Path, dest: &Path) -> Result<(), Event> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p).map_err(|_| sto(6))?;
     }
-    std::fs::copy(src, dest).map_err(|_| sto(6))?;
-    *counter += 1;
-    Ok(())
+    std::fs::rename(src, dest).map_err(|_| sto(6))
+}
+
+fn remove_any(p: &Path) {
+    if p.is_dir() {
+        let _ = std::fs::remove_dir_all(p);
+    } else if p.exists() {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+fn bak10(seq: u32) -> Event {
+    Event {
+        args: vec![Arg::Number(i64::from(seq))],
+        ..bak(10)
+    }
 }
 
 /// `a` が `b` より新しい版か（`x.y.z`）。
@@ -482,4 +169,698 @@ pub fn semver_newer(a: &str, b: &str) -> bool {
             .collect()
     };
     p(a) > p(b)
+}
+
+pub struct Reader<'a> {
+    pub env: &'a BackupEnv,
+    job: Job,
+    /// 試験だけ：この段の後で失敗させる。
+    #[cfg(test)]
+    pub(crate) fail_at: Option<Phase>,
+    /// 試験だけ：データの置き場の空きをこの値と見る。
+    #[cfg(test)]
+    pub(crate) free_override: Option<u64>,
+}
+
+impl<'a> Reader<'a> {
+    pub fn new(env: &'a BackupEnv) -> Reader<'a> {
+        Reader {
+            env,
+            job: Job::default(),
+            #[cfg(test)]
+            fail_at: None,
+            #[cfg(test)]
+            free_override: None,
+        }
+    }
+
+    /// 進みと取り消し（段1設計 決め43）。取り消しは今の記録に触れる前（展開と置き換えの前の控え）だけ受ける。
+    pub fn with_job(mut self, job: Job) -> Reader<'a> {
+        self.job = job;
+        self
+    }
+
+    fn free_of(&self, dir: &Path) -> u64 {
+        #[cfg(test)]
+        if let Some(f) = self.free_override {
+            return f;
+        }
+        free_space(dir).unwrap_or(u64::MAX)
+    }
+
+    /// 形・記録の版・アプリの版が自分より新しければ BAK-005（第8章 5.3 の3）。
+    fn check_versions(&self, m: &Manifest) -> Result<(), Event> {
+        if m.schema != SCHEMA_MANIFEST
+            || newer_than_us(m)
+            || semver_newer(&m.app_version, &self.env.app_version)
+        {
+            return Err(bak(5));
+        }
+        Ok(())
+    }
+
+    /// B-241 の前半（5.3 の1〜3）：開いて目録を読む。中身は照らさない（照らすのは取り込みの展開）。
+    pub fn open(&self, path: &Path, secret: &Secret<'_>) -> Result<Opened, Event> {
+        let secret_key = container::open_identity(path, secret)?;
+        let manifest = container::read_manifest(path, &secret_key)?;
+        self.check_versions(&manifest)?;
+        Ok(Opened {
+            manifest,
+            secret_key,
+            path: path.to_path_buf(),
+        })
+    }
+
+    /// 5.3 の5：今の端末の扱い。違う個人のルートは BAK-007（呼ぶ側が `ReplaceAfterBackup` か `Cancel` を選ぶ）。
+    pub fn classify(&self, manifest: &Manifest) -> Result<MergePolicy, Event> {
+        match self.env.identity.current() {
+            None => Ok(MergePolicy::Fresh),
+            Some(id) if id.notice_code.display() == manifest.notice_code => {
+                Ok(MergePolicy::SameRoot)
+            }
+            Some(_) => Err(bak(7)),
+        }
+    }
+
+    /// 選んだファイルと同じフォルダーから同じ連なりの全体と差分を集める（段1設計 決め22・23）。合言葉は選んだ
+    /// ファイルの `recovery.age` で1度だけ開き、得た秘密鍵でほかを開く（開けない物は飛ばす）。
+    pub fn plan_chain(
+        &self,
+        picked: &Path,
+        secret: &Secret<'_>,
+    ) -> Result<(ChainPlan, Zeroizing<String>), Event> {
+        let key = container::open_identity(picked, secret)?;
+        let pm = container::read_manifest(picked, &key)?;
+        self.check_versions(&pm)?;
+        let dir = picked.parent().unwrap_or(Path::new("."));
+        let mut found: Vec<(PathBuf, Manifest)> = vec![(picked.to_path_buf(), pm.clone())];
+        for b in list_backups(dir) {
+            if b.path == picked {
+                continue;
+            }
+            let Ok(m) = container::read_manifest(&b.path, &key) else {
+                continue;
+            };
+            if m.chain_id == pm.chain_id && m.seq < pm.seq {
+                self.check_versions(&m)?;
+                found.push((b.path, m));
+            }
+        }
+        found.sort_by_key(|(_, m)| m.seq);
+        found.dedup_by_key(|(_, m)| m.seq);
+        let mut files = Vec::new();
+        let mut missing = None;
+        let mut prev: Option<String> = None;
+        for (expected, (p, m)) in (1u32..).zip(found) {
+            let ok = m.seq == expected
+                && (m.seq != 1 || m.kind == BackupKind::Full)
+                && (m.seq == 1 || m.parent_sha256 == prev);
+            if !ok {
+                missing = Some(expected);
+                break;
+            }
+            prev = Some(m.sha256());
+            files.push((p, m));
+        }
+        Ok((ChainPlan { files, missing }, key))
+    }
+
+    fn up_to_gap(plan: ChainPlan, stop_at_gap: bool) -> Result<Vec<(PathBuf, Manifest)>, Event> {
+        if let Some(n) = plan.missing {
+            if !stop_at_gap || plan.files.is_empty() {
+                return Err(bak10(n));
+            }
+        }
+        Ok(plan.files)
+    }
+
+    /// B-241：5.3 の順。`chosen` は BAK-007 の後に呼ぶ側が選んだ扱い、`stop_at_gap` は BAK-010 の後に
+    /// 欠けの手前までで戻すか。
+    pub fn restore(
+        &self,
+        picked: &Path,
+        secret: &Secret<'_>,
+        chosen: Option<MergePolicy>,
+        stop_at_gap: bool,
+    ) -> Result<RestoreReport, Event> {
+        let (plan, key) = self.plan_chain(picked, secret)?;
+        let files = Self::up_to_gap(plan, stop_at_gap)?;
+        let policy = match chosen {
+            Some(MergePolicy::Cancel) => return Err(bak(7)),
+            Some(p) => p,
+            None => self.classify(&files[0].1)?,
+        };
+        if policy == MergePolicy::ReplaceAfterBackup {
+            self.pre_backup()?;
+        }
+        let blob = container::read_recovery_blob(picked).ok();
+        self.apply_chain(&files, &key, policy, true, blob.as_deref(), picked)
+    }
+
+    /// 置き換えの前に、届く置き場に今の記録の全体の控えを1つ作る（段1設計 決め21）。
+    fn pre_backup(&self) -> Result<(), Event> {
+        let mut last = bak(9);
+        for d in Destinations::new(self.env).all() {
+            if !d.reachable() {
+                continue;
+            }
+            match Writer::new(self.env)
+                .with_job(self.job.clone())
+                .create(&d, BackupKind::Full)
+            {
+                Ok(_) => return Ok(()),
+                // 取り消しは他の置き場で試さずに止める（何も退けていない）
+                Err(e) if is_cancelled(&e) => return Err(e),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    /// B-242：引き継ぎの窓の中で回復の鍵で開く（第1章 13、第8章 5.3。段1設計 決め31）。鍵は入れない。
+    pub fn open_as_successor(
+        &self,
+        picked: &Path,
+        recovery_key: &str,
+    ) -> Result<RestoreReport, Event> {
+        let (plan, key) = self.plan_chain(picked, &Secret::RecoveryKey(recovery_key))?;
+        let files = Self::up_to_gap(plan, false)?;
+        // 引き継ぎの置き場は控えの写し。同じルートの新しい控えで開き直す時も揃えずに置き換える（鍵が無く、
+        // 揃えで先端を署名し直せない）。
+        let policy = match self.env.identity.current() {
+            None => MergePolicy::Fresh,
+            Some(id) if id.notice_code.display() == files[0].1.notice_code => MergePolicy::Fresh,
+            Some(_) => return Err(bak(7)),
+        };
+        let mut r = self.apply_chain(&files, &key, policy, false, None, picked)?;
+        let marker = serde_json::json!({
+            "notice_code": files[0].1.notice_code,
+            "opened_at": rfc3339(now()),
+            "source": picked.to_string_lossy(),
+        });
+        std::fs::create_dir_all(self.env.paths.state_dir()).map_err(|_| sto(6))?;
+        core_common::atomic::replace_file(
+            &self.env.paths.state_dir().join("successor"),
+            &serde_json::to_vec_pretty(&marker).map_err(|_| sto(6))?,
+        )
+        .map_err(|_| sto(6))?;
+        r.applied.push("successor".into());
+        Ok(r)
+    }
+
+    pub fn is_successor(env: &BackupEnv) -> bool {
+        env.paths.state_dir().join("successor").is_file()
+    }
+
+    /// 5.3 の4〜7：連なりを展開して照らし、連鎖を確かめ、扱いで当てる。
+    fn apply_chain(
+        &self,
+        files: &[(PathBuf, Manifest)],
+        key: &str,
+        policy: MergePolicy,
+        with_keys: bool,
+        recovery_blob: Option<&[u8]>,
+        source: &Path,
+    ) -> Result<RestoreReport, Event> {
+        let data_dir = self.env.paths.data_dir().to_path_buf();
+        let total: u64 = files.iter().map(|(_, m)| m.total_size()).sum();
+        let free = self.free_of(&data_dir);
+        if free < total.saturating_add(STAGE_MARGIN) {
+            return Err(bak(8));
+        }
+        let work = uuid::Uuid::now_v7().to_string();
+        let stage = self.env.stage_root().join(&work);
+        std::fs::create_dir_all(&stage).map_err(|_| sto(6))?;
+        let mut prog = Restoring {
+            temp_dir: stage.to_string_lossy().into_owned(),
+            source: source.to_string_lossy().into_owned(),
+            phase: Some(Phase::Staged),
+            policy: Some(policy.name().into()),
+            aside_dir: None,
+        };
+        self.progress(&prog)?;
+        let r = (|| -> Result<RestoreReport, Event> {
+            let keys = self.stage(files, key, &stage, free.saturating_sub(STAGE_MARGIN))?;
+            let rejected = self.inspect_stage(&stage)?;
+            // ここまでが今の記録に触れる前（この後の段は取り消しを受けない。決め43）
+            self.job.check()?;
+            match policy {
+                MergePolicy::Fresh | MergePolicy::ReplaceAfterBackup => self.apply_replacing(
+                    &stage,
+                    &keys,
+                    policy,
+                    with_keys,
+                    key,
+                    recovery_blob,
+                    &mut prog,
+                    rejected,
+                    &work,
+                ),
+                MergePolicy::SameRoot => {
+                    self.apply_same_root(&stage, with_keys, key, recovery_blob, rejected)
+                }
+                MergePolicy::Cancel => Err(bak(7)),
+            }
+        })();
+        let _ = std::fs::remove_dir_all(&stage);
+        clear_progress(self.env);
+        let mut rep = r?;
+        rep.applied_seqs = files.iter().map(|(_, m)| m.seq).collect();
+        Ok(rep)
+    }
+
+    fn progress(&self, r: &Restoring) -> Result<(), Event> {
+        write_progress(
+            self.env,
+            &Progress {
+                schema: SCHEMA_PROGRESS.into(),
+                started_at: rfc3339(now()),
+                creating: None,
+                restoring: Some(r.clone()),
+            },
+        )
+    }
+
+    /// 連なりの順に開いて照らしながら一時の場所へ（後の物が前を上書き）。鍵は記憶に（段1設計 決め20・21）。
+    pub(crate) fn stage(
+        &self,
+        files: &[(PathBuf, Manifest)],
+        key: &str,
+        stage: &Path,
+        max_total: u64,
+    ) -> Result<BTreeMap<String, Zeroizing<Vec<u8>>>, Event> {
+        let mut keys: BTreeMap<String, Zeroizing<Vec<u8>>> = BTreeMap::new();
+        let total: u64 = files.iter().map(|(_, m)| m.total_size()).sum();
+        let mut meter = Meter::new(&self.job, total, total);
+        for (p, m) in files {
+            self.job.check()?;
+            let mut a = container::open_inner(p, key)?;
+            container::check_inner(
+                &mut a,
+                m,
+                ZipLimits {
+                    max_entries: MAX_ENTRIES,
+                    max_total_bytes: max_total.max(1),
+                },
+                &mut |entry, r| {
+                    self.job.check()?;
+                    meter.add(entry.size);
+                    if entry.path.starts_with("keys/") {
+                        let mut b = Zeroizing::new(Vec::new());
+                        r.read_to_end(&mut b).map_err(|_| bak(6))?;
+                        keys.insert(entry.path.clone(), b);
+                        return Ok(());
+                    }
+                    let Some(rel) = entry.path.strip_prefix("data/") else {
+                        return Err(bak(6));
+                    };
+                    let dest = stage.join(rel);
+                    if let Some(pp) = dest.parent() {
+                        std::fs::create_dir_all(pp).map_err(|_| sto(6))?;
+                    }
+                    let mut out = std::fs::File::create(&dest).map_err(|_| sto(6))?;
+                    std::io::copy(r, &mut out).map_err(|_| bak(6))?;
+                    Ok(())
+                },
+            )?;
+        }
+        meter.finish();
+        Ok(keys)
+    }
+
+    /// 一時の場所の連鎖を書き換えずに確かめ、通らない stream を除く（段1設計 決め24）。
+    fn inspect_stage(&self, stage: &Path) -> Result<Vec<String>, Event> {
+        let inspect_tmp = self
+            .env
+            .paths
+            .cache_dir()
+            .join("restore-inspect")
+            .join(uuid::Uuid::now_v7().to_string());
+        let sp = Paths::new(stage, &inspect_tmp, &inspect_tmp);
+        let clock_dir = inspect_tmp.join("state");
+        std::fs::create_dir_all(&clock_dir).map_err(|_| sto(6))?;
+        let chain = Chain::with_clock(
+            sp,
+            self.env.identity.signer(),
+            self.env.schema.clone(),
+            ClockSource::Own(core_common::clock::Clock::open(
+                &clock_dir,
+                self.env.schema.clone(),
+                Box::new(core_common::clock::OsMonotonic),
+            )),
+        );
+        let mut rejected = Vec::new();
+        for s in all_streams(stage) {
+            let r = chain.inspect(&s)?;
+            if !r.quarantined.is_empty() || !r.head_mismatch.is_empty() || !r.broken.is_empty() {
+                let _ = std::fs::remove_file(stage.join(format!("{s}.jsonl")));
+                let _ = std::fs::remove_file(stage.join(format!("{s}.sig")));
+                rejected.push(s);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&inspect_tmp);
+        Ok(rejected)
+    }
+
+    /// 形の名を持つ記録を読み口で上げて書き口で書く。読めなければ偽。
+    fn put_record(&self, src: &Path, dest: &Path) -> Result<bool, Event> {
+        let Ok(bytes) = std::fs::read(src) else {
+            return Ok(false);
+        };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            return Ok(false);
+        };
+        let Some((name, _)) = Schema::version_of(&v) else {
+            return Ok(false);
+        };
+        match self.env.schema.read_record(src, &name) {
+            Ok(Some(r)) if !r.newer => {
+                let Some((n, ver)) = Schema::version_of(&r.value) else {
+                    return Ok(false);
+                };
+                if let Some(p) = dest.parent() {
+                    std::fs::create_dir_all(p).map_err(|_| sto(6))?;
+                }
+                self.env
+                    .schema
+                    .write_record(dest, &format!("{n}/{ver}"), &r.value)?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// 形の名を持つ JSON か（記録は B-024、ほかは名の付け替え。段1設計 決め25）。
+    fn is_record(path: &Path) -> bool {
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            return false;
+        }
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| Schema::version_of(&v))
+            .is_some()
+    }
+
+    fn settings_entries(path: &Path) -> Option<BTreeMap<String, SettingEntry>> {
+        #[derive(Deserialize)]
+        struct File {
+            entries: BTreeMap<String, SettingEntry>,
+        }
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<File>(&b).ok())
+            .map(|f| f.entries)
+    }
+
+    /// 新しい端末・置き換え（段1設計 決め21）：今の物を脇へ移し、当て、鍵は最後。失敗すれば戻す。
+    #[allow(clippy::too_many_arguments)]
+    fn apply_replacing(
+        &self,
+        stage: &Path,
+        keys: &BTreeMap<String, Zeroizing<Vec<u8>>>,
+        policy: MergePolicy,
+        with_keys: bool,
+        key: &str,
+        recovery_blob: Option<&[u8]>,
+        prog: &mut Restoring,
+        rejected: Vec<String>,
+        work: &str,
+    ) -> Result<RestoreReport, Event> {
+        let data = self.env.paths.data_dir().to_path_buf();
+        let aside = self.env.aside_dir(work);
+        std::fs::create_dir_all(&aside).map_err(|_| sto(6))?;
+        let settings_before = self.env.settings.all();
+        let _ = std::fs::copy(data.join("settings.json"), aside.join("settings.json"));
+        // 移す途中で落ちても、脇にある物を戻すだけで済むよう、段は移し終えてから進める
+        prog.aside_dir = Some(aside.to_string_lossy().into_owned());
+        self.progress(prog)?;
+        let moved = (|| -> Result<(), Event> {
+            for n in MOVED {
+                let p = data.join(n);
+                if p.exists() {
+                    std::fs::rename(&p, aside.join(n)).map_err(|_| sto(6))?;
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = moved {
+            self.move_back_only(&aside);
+            let _ = std::fs::remove_dir_all(&aside);
+            return Err(e);
+        }
+        prog.phase = Some(Phase::MovedAside);
+        self.progress(prog)?;
+        let applied = (|| -> Result<RestoreReport, Event> {
+            let mut rep = RestoreReport {
+                policy: Some(policy),
+                rejected_streams: rejected,
+                ..Default::default()
+            };
+            let mut files = Vec::new();
+            walk(stage, stage, &mut files);
+            files.sort();
+            let mut settings_file = None;
+            for (rel, src) in files {
+                if rel.starts_with("state/") {
+                    continue;
+                }
+                if rel == "settings.json" {
+                    settings_file = Some(src);
+                    continue;
+                }
+                let dest = data.join(&rel);
+                if rel.ends_with(".jsonl") || rel.ends_with(".sig") {
+                    if rel.ends_with(".jsonl") {
+                        rep.rows_added += std::fs::read(&src)
+                            .map(|b| b.split(|c| *c == b'\n').filter(|l| !l.is_empty()).count())
+                            .unwrap_or(0) as u32;
+                    }
+                    place(&src, &dest)?;
+                    continue;
+                }
+                if dest.exists() {
+                    // 参照情報の版・原本は同じ名なら同じ中身
+                    continue;
+                }
+                if rel.starts_with("originals/") {
+                    place(&src, &dest)?;
+                    rep.originals += 1;
+                    continue;
+                }
+                if Self::is_record(&src) {
+                    if self.put_record(&src, &dest)? {
+                        rep.files_copied += 1;
+                    } else {
+                        rep.rejected_files.push(rel);
+                    }
+                } else {
+                    place(&src, &dest)?;
+                    rep.files_copied += 1;
+                }
+            }
+            if let Some(entries) = settings_file.as_deref().and_then(Self::settings_entries) {
+                rep.settings = self.env.settings.adopt_remote(entries)?;
+            }
+            prog.phase = Some(Phase::Applied);
+            self.progress(prog)?;
+            #[cfg(test)]
+            if self.fail_at == Some(Phase::Applied) {
+                return Err(sto(6));
+            }
+            if with_keys {
+                if let (Some(root), Some(signing)) =
+                    (keys.get("keys/root.pkcs8"), keys.get("keys/signing.pkcs8"))
+                {
+                    self.env.keystore.import_keys(&Pkcs8Pair {
+                        root: root.clone(),
+                        signing: signing.clone(),
+                    })?;
+                    rep.keys_imported = true;
+                }
+                for (k, b) in keys {
+                    if let Some(id) = k.strip_prefix("keys/tsa/") {
+                        self.env.keystore.set_secret(&format!("tsa-{id}"), b)?;
+                    }
+                }
+                RecoveryKey::adopt(self.env, key, recovery_blob)?;
+                prog.phase = Some(Phase::KeysImported);
+                self.progress(prog)?;
+                let _ = self.env.identity.reload();
+            }
+            Ok(rep)
+        })();
+        match applied {
+            Ok(mut rep) => {
+                // 新しい端末：この端末で今した同意は残す（第12章 DD-12-3）
+                if policy == MergePolicy::Fresh && aside.join("consent.json").is_file() {
+                    remove_any(&data.join("consent.json"));
+                    let _ = std::fs::rename(aside.join("consent.json"), data.join("consent.json"));
+                }
+                let _ = std::fs::remove_dir_all(&aside);
+                if policy == MergePolicy::ReplaceAfterBackup {
+                    rep.applied.push("replaced".into());
+                }
+                Ok(rep)
+            }
+            Err(e) => {
+                if prog.phase != Some(Phase::KeysImported) {
+                    self.put_back(&aside);
+                    let _ = self.env.settings.adopt_remote(settings_before);
+                }
+                let _ = std::fs::remove_dir_all(&aside);
+                Err(e)
+            }
+        }
+    }
+
+    /// 移す途中の戻し：脇にある物だけを戻す（まだ何も当てていないので、置き場の物は消さない）。
+    fn move_back_only(&self, aside: &Path) {
+        let data = self.env.paths.data_dir();
+        for n in MOVED {
+            let a = aside.join(n);
+            if a.exists() && !data.join(n).exists() {
+                let _ = std::fs::rename(&a, data.join(n));
+            }
+        }
+    }
+
+    /// 移し終えた後の戻し：当てた物を消し、脇へ移した物を戻す。
+    fn put_back(&self, aside: &Path) {
+        let data = self.env.paths.data_dir();
+        for n in MOVED {
+            remove_any(&data.join(n));
+            let a = aside.join(n);
+            if a.exists() {
+                let _ = std::fs::rename(&a, data.join(n));
+            }
+        }
+    }
+
+    /// 同じルートの揃え（第8章 5.4 の規則。確かめの済んだ行を足すだけで、何度当てても同じ）。
+    fn apply_same_root(
+        &self,
+        stage: &Path,
+        with_keys: bool,
+        key: &str,
+        recovery_blob: Option<&[u8]>,
+        rejected: Vec<String>,
+    ) -> Result<RestoreReport, Event> {
+        let data = self.env.paths.data_dir().to_path_buf();
+        let mut rep = RestoreReport {
+            policy: Some(MergePolicy::SameRoot),
+            rejected_streams: rejected,
+            ..Default::default()
+        };
+        for s in all_streams(stage) {
+            let text =
+                std::fs::read_to_string(stage.join(format!("{s}.jsonl"))).map_err(|_| sto(7))?;
+            let rows: Vec<Row> = text
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .filter_map(|l| serde_json::from_str(l).ok())
+                .collect();
+            let mr = self.env.chain.merge_rows(&s, rows)?;
+            rep.rows_added += mr.added;
+            rep.rows_rejected
+                .extend(mr.rejected.iter().map(|q| (s.clone(), *q)));
+            rep.rows_skipped
+                .extend(mr.skipped.iter().map(|q| (s.clone(), *q)));
+        }
+        let mut files = Vec::new();
+        walk(stage, stage, &mut files);
+        files.sort();
+        let mut settings_file = None;
+        for (rel, src) in files {
+            if rel.starts_with("state/") || rel.ends_with(".jsonl") || rel.ends_with(".sig") {
+                continue;
+            }
+            if rel == "settings.json" {
+                settings_file = Some(src);
+                continue;
+            }
+            if matches!(
+                rel.as_str(),
+                "consent.json"
+                    | "peers.json"
+                    | "chain-heads.json"
+                    | "identity/profile.json"
+                    | "identity/epoch.json"
+                    | "identity/draft.json"
+                    | "identity/key.age"
+            ) {
+                continue;
+            }
+            if rel.starts_with("templates/") || rel.starts_with("sessions/") {
+                // 揃え方は core-work（下）。手元に無い作業・テンプレートのファイルは置く
+                let top: PathBuf =
+                    data.join(rel.splitn(3, '/').take(2).collect::<Vec<_>>().join("/"));
+                if top.exists() {
+                    continue;
+                }
+            }
+            let dest = data.join(&rel);
+            if dest.exists() {
+                continue;
+            }
+            if rel.starts_with("originals/") {
+                place(&src, &dest)?;
+                rep.originals += 1;
+            } else if Self::is_record(&src) {
+                if self.put_record(&src, &dest)? {
+                    rep.files_copied += 1;
+                } else {
+                    rep.rejected_files.push(rel);
+                }
+            } else {
+                place(&src, &dest)?;
+                rep.files_copied += 1;
+            }
+        }
+        if let Some(entries) = settings_file.as_deref().and_then(Self::settings_entries) {
+            rep.settings = self.env.settings.merge_remote(entries)?;
+        }
+        if stage.join("templates").is_dir() || stage.join("sessions").is_dir() {
+            let rt = Templates::new(stage, self.env.schema.clone());
+            let rs = Sessions::new(stage, self.env.schema.clone());
+            let lt = Templates::new(&data, self.env.schema.clone());
+            let ls = Sessions::new(&data, self.env.schema.clone());
+            let remote_templates = rt.list();
+            let remote_sessions = rs.recover();
+            rep.templates = remote_templates.len() as u32;
+            rep.sessions = remote_sessions.len() as u32;
+            let _ = Merge::merge_remote(&lt, &ls, remote_templates, remote_sessions)?;
+        }
+        if with_keys {
+            RecoveryKey::adopt(self.env, key, recovery_blob)?;
+        }
+        Ok(rep)
+    }
+
+    /// 起動の掃除（段1設計 決め21）：鍵を入れる前の段なら当てた物を消して戻し、後の段なら脇の物を消して終える。
+    pub fn recover_after_crash(env: &BackupEnv, r: &Restoring) -> Vec<PathBuf> {
+        let mut removed = Vec::new();
+        let reader = Reader::new(env);
+        if let Some(a) = &r.aside_dir {
+            let aside = PathBuf::from(a);
+            match r.phase {
+                Some(Phase::Staged) | None => reader.move_back_only(&aside),
+                Some(Phase::MovedAside) | Some(Phase::Applied) => {
+                    reader.put_back(&aside);
+                    if let Some(entries) = Self::settings_entries(&aside.join("settings.json")) {
+                        let _ = env.settings.adopt_remote(entries);
+                    }
+                }
+                Some(Phase::KeysImported) => {}
+            }
+            if aside.exists() && std::fs::remove_dir_all(&aside).is_ok() {
+                removed.push(aside);
+            }
+        }
+        let t = PathBuf::from(&r.temp_dir);
+        if t.exists() && std::fs::remove_dir_all(&t).is_ok() {
+            removed.push(t);
+        }
+        removed
+    }
 }

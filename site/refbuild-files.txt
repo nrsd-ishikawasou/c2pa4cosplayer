@@ -37,6 +37,8 @@ schema/nrsd.approval/1
 schema/nrsd.approval/1.json
 schema/nrsd.backup/1
 schema/nrsd.backup/1.json
+schema/nrsd.backup_dest_state/1
+schema/nrsd.backup_dest_state/1.json
 schema/nrsd.backup_progress/1
 schema/nrsd.backup_progress/1.json
 schema/nrsd.case/1

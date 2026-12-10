@@ -88,11 +88,7 @@ pub fn verify_all_on_startup(
     if let Err(e) = chain.schema().write_record(&path, SCHEMA, &value) {
         tracing::warn!(error_number = %e.number_text(), "state/last-verify.json を書かずに続ける");
     }
-    let index = if full {
-        Some(index.verify()?)
-    } else {
-        None
-    };
+    let index = if full { Some(index.verify()?) } else { None };
     Ok(StartupReport {
         chains: crate::chain::merge_reports(reports),
         index,

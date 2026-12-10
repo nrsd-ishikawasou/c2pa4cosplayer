@@ -72,6 +72,10 @@ impl Startup {
         marker.start().map_err(|_| crate::sto(6))?;
         // 初回は第4章 8.4 の既定のテンプレートを置く（無ければ）
         app.templates().ensure_defaults(app.lang())?;
+        // 控えの設定の前の名を移す（core-backup の段1設計 決め33、段2設計の監査 BM10）
+        if let Err(e) = core_backup::migrate_settings(&app.backup_env()) {
+            tracing::warn!(error_number = %e.number_text(), "backup settings migration");
+        }
         // 設定・同意・規約の変更（第12章 4.3）
         let consent = app.consent.consent_state();
         let terms_changed = consent
@@ -170,8 +174,10 @@ impl Startup {
     /// 閉じる時（S-01d）：作業の保存、閉じる時の控え、印を消す。更新の準備ができていれば入れ替え（呼ぶ側）。
     pub fn on_close(app: &Arc<App>) -> Result<bool, Event> {
         Self::save_all_open(app);
-        let _ =
-            core_backup::scheduler::Scheduler::new(&app.backup_env()).run_due(crate::now(), true);
+        // 閉じる時は間隔を見ずに、変わった物があれば作る（第8章 5.5。core-backup の段2設計の監査 BM14）
+        if app.successor.is_none() {
+            let _ = core_backup::scheduler::Scheduler::new(&app.backup_env()).run_all();
+        }
         app.run_marker.clean_exit().map_err(|_| crate::sto(6))?;
         Ok(Updater::new(app).staged().is_some())
     }

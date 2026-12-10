@@ -390,6 +390,28 @@ pub mod clock {
         crate::clock::advance_for_test(time::Duration::hours(-25));
     }
 
+    /// 名前の日時の時差（core-backup の段1設計 決め38）：その時点の時差（夏時間を含む）。
+    #[test]
+    fn local_offset_follows_the_zone_and_dst() {
+        use jiff::tz::{Offset, TimeZone};
+        use time::format_description::well_known::Rfc3339;
+        let at = |s: &str| time::OffsetDateTime::parse(s, &Rfc3339).unwrap();
+        let tokyo = TimeZone::fixed(Offset::constant(9));
+        assert_eq!(
+            crate::clock::local_offset_in(at("2026-12-10T23:30:00Z"), &tokyo),
+            time::UtcOffset::from_hms(9, 0, 0).unwrap()
+        );
+        let eastern = TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+        assert_eq!(
+            crate::clock::local_offset_in(at("2026-07-01T12:00:00Z"), &eastern),
+            time::UtcOffset::from_hms(-4, 0, 0).unwrap()
+        );
+        assert_eq!(
+            crate::clock::local_offset_in(at("2026-01-15T12:00:00Z"), &eastern),
+            time::UtcOffset::from_hms(-5, 0, 0).unwrap()
+        );
+    }
+
     /// 段1設計 決め38（2026-12-10）：暦の日は地方時の日。UTC の夜は東の帯で翌日、UTC の朝は西の帯で前日、
     /// 夏時間はその時点の時差で数える。
     #[test]
@@ -1097,6 +1119,18 @@ pub mod hash {
             std::io::ErrorKind::NotFound
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 流しの SHA-256 は、どう区切って足してもまとめての値と同じ。
+    #[test]
+    fn sha256_stream_matches_bytes() {
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let mut s = crate::hash::Sha256Stream::new();
+        for c in bytes.chunks(7_777) {
+            s.update(c);
+        }
+        assert_eq!(s.finish(), sha256(&bytes));
+        assert_eq!(crate::hash::Sha256Stream::new().finish(), sha256(b""));
     }
 
     #[test]

@@ -78,6 +78,7 @@ classDiagram
     +bool unverifiable
   }
   class Keystore {
+    +os(service) Keystore  %% OS密钥保管的service来自app-client的构成（交接窗口为另一个service。第2章 7.5）
     +status() KeystoreStatus
     +create(passphrase)  %% 新建口令文件（状态 file_unset 时）
     +unlock(passphrase)
@@ -158,7 +159,7 @@ classDiagram
 |B-087|`IdentityStore::expiry_status`、`set_epoch`|app-client・sign|第2章 3.4、8|
 |B-088|`Grants`|app-client・sync・sign|第2章 5、5.3|
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign・case・P-6（同一计算）|第2章 4.1、DD-2-9|
-|B-090|`Keystore`（状态、口令文件的新建与解锁、终端密钥、秘密项目、清除）|app-client・sync|第2章 7.5、8|
+|B-090|`Keystore`（接受OS密钥保管service的`os(service)`、状态、口令文件的新建与解锁、终端密钥、秘密项目、清除）|app-client・sync|第2章 7.5、8|
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（终端链接时经线路交付）|第2章 7.1、第8章 5.4|
 |B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
 |B-093|`Validator::skeleton`|sign|第2章 4.1|

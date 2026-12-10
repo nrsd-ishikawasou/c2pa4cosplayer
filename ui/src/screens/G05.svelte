@@ -31,9 +31,28 @@ SPDX-License-Identifier: Apache-2.0
   let includeOriginals = $state(true);
   let askOriginals = $state(false);
   let failure = $state<string | null>(null);
+  /** 利用者が取り消した（BAK-015。誤りの画面にしない。core-backup の段1設計 決め43）。 */
+  let cancelled = $state(false);
   let recoverySecret = $state<string | null>(null);
   let done = $state<string | null>(null);
+  let upToDate = $state(false);
   let samePc = $state(false);
+  let unlockPass = $state('');
+
+  function baseName(p: string): string {
+    return p.split(/[\\/]/).pop() ?? p;
+  }
+  // 別の端末で回復の鍵を作り直した等で、この PC に鍵が無い時（BAK-013。core-backup の段1設計 決め33）
+  async function unlock() {
+    failure = null;
+    try {
+      await commands.unlock_backup_key(unlockPass);
+      unlockPass = '';
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'BAK-000';
+    }
+  }
 
   async function load() {
     view = await commands.backup_destinations();
@@ -69,6 +88,7 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function backupNow(confirmedOriginals = false) {
     failure = null;
+    cancelled = false;
     if (!view?.configured.length) return;
     if (passphrase !== passphrase2) {
       failure = null;
@@ -82,12 +102,20 @@ SPDX-License-Identifier: Apache-2.0
     try {
       store.busy = 'backup';
       await commands.set_backup_options(includeOriginals);
-      for (const c of view.configured) await commands.create_backup(c.dest.id, passphrase || null);
+      let wrote = false;
+      for (const c of view.configured) {
+        const r = await commands.create_backup(c.dest.id, passphrase || null);
+        if (r.kind === 'written') wrote = true;
+      }
       await commands.set_backup_schedule(true);
-      done = new Date().toISOString();
+      // 変わった物が無ければ書かない（控えは最新。決め29）
+      upToDate = !wrote;
+      done = wrote ? new Date().toISOString() : null;
       await load();
     } catch (e) {
-      failure = e instanceof AppError ? e.number : 'BAK-000';
+      const n = e instanceof AppError ? e.number : 'BAK-000';
+      if (n === 'BAK-015') cancelled = true;
+      else failure = n;
     } finally {
       store.busy = null;
     }
@@ -110,6 +138,9 @@ SPDX-License-Identifier: Apache-2.0
                   ・{t('g05.last_verified', { date: formatDate(store.lang, c.last_verified) })}</span
                 >{/if}
               {#if !c.reachable}<span class="warn"> ・{t('g05.unreachable')}</span>{/if}
+              {#if c.prunable}<span class="note">
+                  ・{t('g05.prunable', { name: baseName(c.prunable) })}</span
+                >{/if}
             </span>
             <Button
               disabled={readOnly}
@@ -137,6 +168,14 @@ SPDX-License-Identifier: Apache-2.0
       {#if samePc}<p class="warn">{t('g05.same_pc_warning')}</p>{/if}
     {/if}
   </div>
+  {#if view?.needs_unlock}
+    <div class="card">
+      <h2>{t('g05.unlock_title')}</h2>
+      <p class="note">{t('g05.unlock_help')}</p>
+      <Field id="bk-unlock" type="password" label={t('g05.passphrase')} bind:value={unlockPass} />
+      <Button disabled={!unlockPass || readOnly} onclick={unlock}>{t('g05.unlock_button')}</Button>
+    </div>
+  {/if}
   <div class="card">
     <h2>{t('g05.kit')}</h2>
     <p class="note">{t('g05.kit_help')}</p>
@@ -167,7 +206,11 @@ SPDX-License-Identifier: Apache-2.0
     <p class="note">{t('g05.auto_note')}</p>
   </div>
   {#if failure}<ErrorView number={failure} />{/if}
+  {#if cancelled}
+    <p role="status" data-testid="backup-cancelled">{t('err.BAK-015.what')} {t('err.BAK-015.safe')}</p>
+  {/if}
   {#if done}<p role="status">{t('g05.done', { date: formatDate(store.lang, done) })}</p>{/if}
+  {#if upToDate}<p role="status">{t('g05.up_to_date')}</p>{/if}
   <div class="row">
     <Button
       variant="primary"

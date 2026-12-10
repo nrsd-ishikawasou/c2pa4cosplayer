@@ -12,8 +12,8 @@ use core_image::{Format, Image};
 use core_render::pdf::{Archival, DocKind, Krilla, PdfDocument, PdfWriter, Section};
 use core_render::Fonts;
 
+use crate::bak;
 use crate::destinations::Dest;
-use crate::{bak, now};
 
 /// QR を PNG に（1モジュール4画素、静かな領域4モジュール）。
 pub fn qr_png(secret: &str) -> Result<Vec<u8>, Event> {
@@ -48,50 +48,51 @@ pub fn qr_png(secret: &str) -> Result<Vec<u8>, Event> {
     )
 }
 
-fn t(lang: Lang, ja: &str, zh: &str, en: &str) -> String {
-    match lang {
-        Lang::Ja => ja,
-        Lang::ZhHans => zh,
-        Lang::En => en,
-    }
-    .to_string()
+/// 緊急キットの文の鍵（文言のファイル。第10章 5「中心が組む定型の文」。段1設計 決め26）。
+pub const KIT_KEYS: [&str; 11] = [
+    "title",
+    "intro",
+    "recovery_key",
+    "destinations",
+    "not_set",
+    "col_kind",
+    "col_location",
+    "how_to_restore",
+    "restore_steps",
+    "successor_title",
+    "successor_steps",
+];
+
+fn t(lang: Lang, key: &str) -> String {
+    core_common::text::text(
+        &format!("core.backup.kit.{key}"),
+        &std::collections::BTreeMap::new(),
+        lang,
+    )
 }
 
 fn sections_for(lang: Lang, secret: &str, dests: &[Dest], app_version: &str) -> Vec<Section> {
     let mut s = vec![
         Section::Heading {
             level: 1,
-            text: t(lang, "緊急キット", "紧急套件", "Emergency Kit"),
+            text: t(lang, "title"),
         },
-        Section::Paragraph(t(
-            lang,
-            "印刷して安全な場所に保管してください。この1枚と控えのファイルがあれば、合言葉を忘れても記録を戻せます。アプリの提供者は写しを持ちません。",
-            "请打印并保存在安全的地方。有这一页与备份文件，即使忘记口令也能恢复记录。应用的提供者不持有副本。",
-            "Print this page and keep it in a safe place. With this page and a backup file you can restore your records even if you forget the passphrase. The provider keeps no copy.",
-        )),
+        Section::Paragraph(t(lang, "intro")),
         Section::Heading {
             level: 2,
-            text: t(lang, "回復の鍵", "恢复密钥", "Recovery key"),
+            text: t(lang, "recovery_key"),
         },
         Section::Paragraph(secret.to_string()),
         Section::Heading {
             level: 2,
-            text: t(lang, "控えの置き場", "备份的存放处", "Where the backups are"),
+            text: t(lang, "destinations"),
         },
     ];
     if dests.is_empty() {
-        s.push(Section::Paragraph(t(
-            lang,
-            "（未設定）",
-            "（未设置）",
-            "(not set)",
-        )));
+        s.push(Section::Paragraph(t(lang, "not_set")));
     } else {
         s.push(Section::Table {
-            header: vec![
-                t(lang, "種類", "种类", "BackupKind"),
-                t(lang, "場所", "位置", "Location"),
-            ],
+            header: vec![t(lang, "col_kind"), t(lang, "col_location")],
             rows: dests
                 .iter()
                 .map(|d| {
@@ -115,32 +116,17 @@ fn sections_for(lang: Lang, secret: &str, dests: &[Dest], app_version: &str) -> 
     }
     s.push(Section::Heading {
         level: 2,
-        text: t(lang, "戻し方", "恢复方法", "How to restore"),
+        text: t(lang, "how_to_restore"),
     });
-    s.push(Section::Paragraph(t(
-        lang,
-        "1. 新しい PC にアプリを入れる。 2. 設定 > バックアップ > 戻す を開き、控えのファイル（backup-….nrsdbak）を選ぶ。 3. 合言葉、または上の回復の鍵の QR を読む。 4. 取り込んだ件数を確かめる。",
-        "1. 在新电脑安装应用。 2. 打开 设置 > 备份 > 恢复，选择备份文件（backup-….nrsdbak）。 3. 输入口令，或扫描上方恢复密钥的二维码。 4. 确认导入的件数。",
-        "1. Install the app on the new PC. 2. Open Settings > Backup > Restore and choose a backup file (backup-….nrsdbak). 3. Enter the passphrase, or scan the recovery key QR above. 4. Check the number of records imported.",
-    )));
+    s.push(Section::Paragraph(t(lang, "restore_steps")));
     s.push(Section::Heading {
         level: 2,
-        text: t(
-            lang,
-            "引き継ぐ人へ",
-            "致接手的人",
-            "For the person taking over",
-        ),
+        text: t(lang, "successor_title"),
     });
-    s.push(Section::Paragraph(t(
-        lang,
-        "本人が操作できなくなった時は、戻し方の 1〜3 のあと「引き継ぎとして開く」を選んでください。閲覧・証拠一式の書き出し・同封文書の再生成だけができます（新しい署名や登録はできません）。権利の帰属は判定しません。",
-        "本人无法操作时，按恢复方法的 1〜3 之后选择“作为交接打开”。只能浏览、导出证据包、再生成随附文档（不能进行新的签名或登记）。不判定权利归属。",
-        "If the owner can no longer operate the app, follow steps 1 to 3 and choose “Open as handover”. You can only view, export evidence packages and regenerate enclosed documents (no new signatures or registrations). Ownership of rights is not judged.",
-    )));
+    s.push(Section::Paragraph(t(lang, "successor_steps")));
     s.push(Section::Paragraph(format!(
         "c2pa4cosplayer {app_version} / {}",
-        crate::rfc3339(now())
+        core_common::clock::local_today()
     )));
     s
 }
@@ -171,10 +157,15 @@ impl EmergencyKit {
             }
             sections.extend(s);
         }
-        let d = now().date();
+        let d = core_common::clock::local_today();
         let doc = PdfDocument {
             kind: DocKind::EmergencyKit,
-            title: "Emergency Kit / 緊急キット / 紧急套件".into(),
+            title: format!(
+                "{} / {} / {}",
+                t(Lang::En, "title"),
+                t(Lang::Ja, "title"),
+                t(Lang::ZhHans, "title")
+            ),
             lang: Lang::Ja,
             archival: Archival::A2u,
             sections,

@@ -46,5 +46,18 @@
       "vulnerabilities": []
     },
     "read": false
+  },
+  {
+    "id": "fixed-4",
+    "kind": "backup",
+    "key": "notice.backup_stale",
+    "date": null,
+    "number": null,
+    "detail": {
+      "days": 0,
+      "reason": "no_destination",
+      "number": ""
+    },
+    "read": false
   }
 ]

@@ -10,7 +10,8 @@
       },
       "reachable": true,
       "last_verified": null,
-      "backups": []
+      "backups": [],
+      "prunable": null
     }
   ],
   "detected": [
@@ -26,5 +27,6 @@
     }
   ],
   "has_recovery_key": true,
-  "has_kit": false
+  "has_kit": false,
+  "needs_unlock": false
 }

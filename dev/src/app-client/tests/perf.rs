@@ -182,12 +182,14 @@ fn t_p_06_backup_of_5gb_within_15min() {
     .unwrap();
     backup::set_backup_options(&f.app, true).unwrap();
     let t0 = Instant::now();
-    let file = backup::create_backup(
+    let core_backup::writer::BackupOutcome::Written { file } = backup::create_backup(
         &f.app,
         &added.dest.id,
         Some("correct horse battery staple 2026"),
     )
-    .unwrap();
+    .unwrap() else {
+        panic!("the first backup is written");
+    };
     let secs = t0.elapsed().as_secs_f64();
     eprintln!("perf: T-P-06 backup_secs={secs:.1} size={}", file.size);
     assert!(

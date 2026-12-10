@@ -24,7 +24,7 @@ SPDX-License-Identifier: Apache-2.0
   const DEST: Record<string, ScreenId> = {
     terms_changed: 'G02',
     reference_corrections: 'G12',
-    backup_unreachable: 'G05',
+    backup_stale: 'G05',
     backup_verify_failed: 'G05',
     root_19y: 'G19',
     root_20y: 'G19',
@@ -35,10 +35,14 @@ SPDX-License-Identifier: Apache-2.0
     free_space: 'G20',
     update_ready: 'G21',
   };
+  /** 知らせの名（鍵の `notice.` の後ろ）。`kind` は区分（`backup`・`info` 等）で、文言と行き先は名で引く。 */
+  function name(n: NoticeItem): string {
+    return n.key.replace(/^notice\./, '');
+  }
   async function open(n: NoticeItem) {
     await commands.mark_read(n.id);
     await load();
-    const dest = DEST[n.kind];
+    const dest = DEST[name(n)];
     if (dest) {
       const detail = (n.detail ?? {}) as Record<string, unknown>;
       router.go(dest, { case: detail.case_id, work: detail.work_id });
@@ -74,13 +78,13 @@ SPDX-License-Identifier: Apache-2.0
           class="notice"
           class:unread={!n.read}
           onclick={() => open(n)}
-          aria-label={`${n.read ? '' : t('g21.unread') + ' '}${t(`notice.${n.kind}.text`, args(n))}`}
+          aria-label={`${n.read ? '' : t('g21.unread') + ' '}${t(`notice.${name(n)}.text`, args(n))}`}
         >
           <span class="dot" aria-hidden="true">{n.read ? '' : '●'}</span>
           <span class="col">
-            <span class="kind">{t(`notice_kind.${n.kind}`)}</span>
+            <span class="kind">{t(`notice_kind.${name(n)}`)}</span>
             <span
-              >{t(`notice.${n.kind}.text`, args(n))}{#if n.number}
+              >{t(`notice.${name(n)}.text`, args(n))}{#if n.number}
                 <span class="note">{n.number}</span>{/if}</span
             >
             <span class="note">{formatDate(store.lang, n.date, { dateOnly: true })}</span>

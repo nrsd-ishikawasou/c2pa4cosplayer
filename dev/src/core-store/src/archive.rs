@@ -4,7 +4,7 @@
 
 //! B-027：安全な ZIP の読み書き（第1章 10.2 の末尾、10.6）。個々の上限は呼ぶ側が渡す。
 
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use core_common::error::{Category, Event};
@@ -106,41 +106,87 @@ pub fn zip_write_paths(
 pub fn zip_read(path: &Path, limits: ZipLimits) -> Result<Vec<Entry>, Event> {
     let file = std::fs::File::open(path).map_err(|_| sto(7))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| sto(7))?;
+    let mut out = Vec::new();
+    zip_entries(&mut archive, limits, &mut |name, r| {
+        let mut bytes = Vec::new();
+        r.read_to_end(&mut bytes).map_err(|_| sto(7))?;
+        out.push(Entry {
+            path: name.to_string(),
+            bytes,
+        });
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+/// 項目の名の確かめ：絶対のパス（`/`・`\`・ドライブ）と `..` は enclosed_name に頼らず自分でも見る。
+fn check_name<R: Read>(f: &zip::read::ZipFile<'_, R>) -> Result<(), Event> {
+    let name = f.name();
+    let absolute =
+        name.starts_with('/') || name.starts_with('\\') || name.chars().nth(1) == Some(':');
+    if f.is_symlink()
+        || absolute
+        || f.enclosed_name().is_none()
+        || name.split(['/', '\\']).any(|s| s == "..")
+    {
+        return Err(sto(7));
+    }
+    Ok(())
+}
+
+/// 読んだ量を数える読み手（申告と実測の照らし）。
+struct Counting<R> {
+    inner: R,
+    n: u64,
+}
+
+impl<R: Read> Read for Counting<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let k = self.inner.read(buf)?;
+        self.n += k as u64;
+        Ok(k)
+    }
+}
+
+/// B-027 の流しの口（段1設計 決め49）：Seek できる読み手の ZIP から項目を1つずつ `f` に渡す（記憶に載せない）。
+/// 先に全部の名と申告の大きさを見て、件数・名・合計の上限を確かめる。各項目は申告＋1 で切って渡し、
+/// `f` が読み残した分も読み切ってから、読んだ量が申告と違えば STO-007（CRC の不一致も STO-007）。フォルダーは渡さない。
+pub fn zip_entries<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    limits: ZipLimits,
+    f: &mut dyn FnMut(&str, &mut dyn Read) -> Result<(), Event>,
+) -> Result<(), Event> {
     if archive.len() as u32 > limits.max_entries {
         return Err(sto(8));
     }
     let mut total: u64 = 0;
-    let mut out = Vec::new();
     for i in 0..archive.len() {
-        let mut f = archive.by_index(i).map_err(|_| sto(7))?;
-        // 絶対のパス（`/`・`\`・ドライブ）と `..` は enclosed_name に頼らず自分でも見る
-        let name = f.name().to_string();
-        let absolute =
-            name.starts_with('/') || name.starts_with('\\') || name.chars().nth(1) == Some(':');
-        if f.is_symlink()
-            || absolute
-            || f.enclosed_name().is_none()
-            || name.split(['/', '\\']).any(|s| s == "..")
-        {
-            return Err(sto(7));
-        }
-        if f.is_dir() {
+        let e = archive.by_index_raw(i).map_err(|_| sto(7))?;
+        check_name(&e)?;
+        if e.is_dir() {
             continue;
         }
-        total += f.size();
+        total = total.saturating_add(e.size());
         if total > limits.max_total_bytes {
             return Err(sto(8));
         }
-        let mut bytes = Vec::new();
-        let mut limited = (&mut f).take(limits.max_total_bytes + 1);
-        limited.read_to_end(&mut bytes).map_err(|_| sto(7))?;
-        if bytes.len() as u64 != f.size() {
+    }
+    for i in 0..archive.len() {
+        let mut e = archive.by_index(i).map_err(|_| sto(7))?;
+        if e.is_dir() {
+            continue;
+        }
+        let name = e.name().to_string();
+        let declared = e.size();
+        let mut r = Counting {
+            inner: (&mut e).take(declared.saturating_add(1)),
+            n: 0,
+        };
+        f(&name, &mut r)?;
+        std::io::copy(&mut r, &mut std::io::sink()).map_err(|_| sto(7))?;
+        if r.n != declared {
             return Err(sto(7));
         }
-        out.push(Entry {
-            path: f.name().to_string(),
-            bytes,
-        });
     }
-    Ok(out)
+    Ok(())
 }

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.backup_dest_state/1",
+  "title": "控えの置き場ごとの状態（state/backup/<置き場の番号>/state.json。第8章 5.5・5.6）",
+  "type": "object",
+  "required": ["schema", "written", "known"],
+  "properties": {
+    "schema": { "const": "nrsd.backup_dest_state/1" },
+    "chain_public": {
+      "description": "今の連なりを暗号化した回復の鍵の公開鍵（age1…）。設定の公開鍵と違えば次は全体。",
+      "type": ["string", "null"]
+    },
+    "last_manifest": {
+      "description": "最後に書いた控えの目録（nrsd.backup/1）。",
+      "type": ["object", "null"]
+    },
+    "last_manifest_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "written": {
+      "description": "この端末が書いた控えの道（まとめ直しで差分を消す）。",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "known": {
+      "description": "連なりに入っている物（ZIP の中の名 → SHA-256・大きさ・更新の日時）。全体を書けば作り直す。",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["sha256"],
+        "properties": {
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "size": { "type": ["integer", "null"], "minimum": 0 },
+          "mtime_ns": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    "seen": {
+      "description": "置き場にある控えの目録の要点（名 → 大きさと目録の欄）。同じ大きさなら読み直さない。",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["size"],
+        "properties": {
+          "size": { "type": "integer", "minimum": 0 },
+          "readable": { "type": "boolean" },
+          "kind": { "enum": ["full", "diff", null] },
+          "notice_code": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] },
+          "chain_id": { "type": ["string", "null"] },
+          "seq": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      }
+    }
+  }
+}

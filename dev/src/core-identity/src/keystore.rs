@@ -17,7 +17,7 @@ use core_store::jws::CertDer;
 use zeroize::Zeroizing;
 
 use crate::signer::CertState;
-use crate::{aut, ITEM_DEVICE_KEY, ITEM_ROOT_KEY, ITEM_SIGNING_KEY, KEYSTORE_SERVICE};
+use crate::{aut, ITEM_DEVICE_KEY, ITEM_ROOT_KEY, ITEM_SIGNING_KEY};
 
 /// 保管の実体。値は秘密のバイト列。
 pub(crate) trait SecretStore: Send + Sync {
@@ -51,32 +51,42 @@ pub enum KeystoreStatus {
     Memory,
 }
 
-/// OS の鍵保管（keyring）。
-pub struct OsStore;
+/// OS の鍵保管（keyring）。service の名は構成から受ける（本人のアプリと引き継ぎの窓を分ける。段1設計 決め20）。
+pub struct OsStore {
+    service: String,
+}
 
 impl OsStore {
+    pub fn new(service: &str) -> OsStore {
+        OsStore {
+            service: service.to_string(),
+        }
+    }
+    pub fn service(&self) -> &str {
+        &self.service
+    }
     pub fn available() -> bool {
         keyring::Entry::store_status().is_ok()
     }
-    fn entry(name: &str) -> Result<keyring_core::Entry, Event> {
+    fn entry(&self, name: &str) -> Result<keyring_core::Entry, Event> {
         // 既定の保管を初期化する（v1 の最初の Entry::new が行う）
         let _ = keyring::Entry::store_status();
         #[cfg(windows)]
         {
             let mut m = std::collections::HashMap::new();
             m.insert("persistence", "Local");
-            keyring_core::Entry::new_with_modifiers(KEYSTORE_SERVICE, name, &m).map_err(|_| aut(1))
+            keyring_core::Entry::new_with_modifiers(&self.service, name, &m).map_err(|_| aut(1))
         }
         #[cfg(not(windows))]
         {
-            keyring_core::Entry::new(KEYSTORE_SERVICE, name).map_err(|_| aut(1))
+            keyring_core::Entry::new(&self.service, name).map_err(|_| aut(1))
         }
     }
 }
 
 impl SecretStore for OsStore {
     fn get(&self, name: &str) -> Result<Option<Zeroizing<Vec<u8>>>, Event> {
-        match Self::entry(name)?.get_secret() {
+        match self.entry(name)?.get_secret() {
             Ok(v) => Ok(Some(Zeroizing::new(v))),
             Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => {
@@ -86,7 +96,7 @@ impl SecretStore for OsStore {
         }
     }
     fn set(&self, name: &str, value: &[u8]) -> Result<(), Event> {
-        let e = Self::entry(name)?;
+        let e = self.entry(name)?;
         #[cfg(windows)]
         {
             // 既にある項目の保存の種類が Local でなければ作り直す（第2章 7.5）
@@ -106,7 +116,7 @@ impl SecretStore for OsStore {
         })
     }
     fn delete(&self, name: &str) -> Result<(), Event> {
-        match Self::entry(name)?.delete_credential() {
+        match self.entry(name)?.delete_credential() {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(_) => Err(aut(1)),
         }
@@ -332,8 +342,9 @@ impl Keystore {
             certs: Mutex::new(None),
         }
     }
-    pub fn os() -> Keystore {
-        Keystore::with_store(Box::new(OsStore), KeystoreStatus::Os)
+    /// OS の鍵保管（`service` は構成の名。本人のアプリは `DEFAULT_KEYSTORE_SERVICE`）。
+    pub fn os(service: &str) -> Keystore {
+        Keystore::with_store(Box::new(OsStore::new(service)), KeystoreStatus::Os)
     }
     pub fn file(store: FileStore) -> Keystore {
         let status = if !store.exists() {

@@ -115,6 +115,9 @@ pub struct DestStatus {
     pub reachable: bool,
     pub last_verified: Option<String>,
     pub backups: Vec<BackupName>,
+    /// 同じ個人のルートの全体の控えが3つ以上ある時の最も古い物（消してよい旨を示すだけ。第8章 5.6。段1設計 決め39）。
+    #[serde(default)]
+    pub prunable: Option<PathBuf>,
 }
 
 /// 検出した候補（まだ追加していない）。
@@ -194,20 +197,86 @@ impl<'a> Destinations<'a> {
             .into_iter()
             .map(|d| {
                 let reachable = d.reachable();
+                let backups = if reachable {
+                    list_backups(&d.path)
+                } else {
+                    Vec::new()
+                };
+                let prunable = if reachable {
+                    self.prunable_for(&d, &backups)
+                } else {
+                    None
+                };
                 DestStatus {
                     last_verified: verified
                         .get(&d.id)
                         .and_then(|v| v.as_str().map(String::from)),
-                    backups: if reachable {
-                        list_backups(&d.path)
-                    } else {
-                        Vec::new()
-                    },
+                    backups,
                     dest: d,
                     reachable,
+                    prunable,
                 }
             })
             .collect()
+    }
+
+    /// 同じ個人のルートの全体の控えが3つ以上なら、`created_at` の最も古い物（段1設計 決め39）。目録は回復の鍵で
+    /// 開ける物だけを数え（開けない物は他の人の控え）、要点は置き場ごとの状態の `seen` に覚える（同じ大きさなら
+    /// 読み直さない）。この端末で鍵が揃っていなければ示さない。
+    fn prunable_for(&self, d: &Dest, backups: &[BackupName]) -> Option<PathBuf> {
+        use crate::manifest::BackupKind;
+        use crate::writer::{DestState, Seen};
+        let (_, secret) = RecoveryKey::ready(self.env).ok()?;
+        let me = self.env.identity.current()?.notice_code.display();
+        let mut st = DestState::load(self.env, &d.id);
+        let mut changed = false;
+        let mut fulls: Vec<(String, PathBuf)> = Vec::new();
+        let mut names = std::collections::HashSet::new();
+        for b in backups {
+            let Some(name) = b.path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            names.insert(name.clone());
+            let seen = match st.seen.get(&name) {
+                Some(s) if s.size == b.size => s.clone(),
+                _ => {
+                    let s = match crate::container::read_manifest(&b.path, &secret) {
+                        Ok(m) => Seen {
+                            size: b.size,
+                            readable: true,
+                            kind: Some(m.kind),
+                            notice_code: Some(m.notice_code),
+                            created_at: Some(m.created_at),
+                            chain_id: Some(m.chain_id),
+                            seq: Some(m.seq),
+                        },
+                        Err(_) => Seen {
+                            size: b.size,
+                            ..Default::default()
+                        },
+                    };
+                    st.seen.insert(name.clone(), s.clone());
+                    changed = true;
+                    s
+                }
+            };
+            if seen.readable
+                && seen.kind == Some(BackupKind::Full)
+                && seen.notice_code.as_deref() == Some(me.as_str())
+            {
+                fulls.push((seen.created_at.unwrap_or_default(), b.path.clone()));
+            }
+        }
+        let before = st.seen.len();
+        st.seen.retain(|k, _| names.contains(k));
+        if changed || st.seen.len() != before {
+            let _ = st.save(self.env, &d.id);
+        }
+        if fulls.len() >= 3 {
+            fulls.sort();
+            return fulls.into_iter().next().map(|(_, p)| p);
+        }
+        None
     }
 
     /// B-244：初回の検出（取り外せる媒体と Cloud の同期フォルダー。第8章 5.5）。

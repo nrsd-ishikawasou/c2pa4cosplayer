@@ -44,6 +44,23 @@ fn main() {
         let dir = args.get(i + 2).map(PathBuf::from).unwrap_or_default();
         core_common::crash::CrashReport::serve(&socket, &dir);
     }
+    // 引き継ぎの窓（第1章 13。core-backup の段1設計 決め31）：識別子を変えてから組むと、置き場・単一起動の鍵・
+    // 鍵保管の service が本人のアプリと分かれ、並んで動く。名は `[a-z0-9-]` の1〜32字で、違えば起動しない
+    let successor: Option<String> = match args.iter().position(|a| a == "--successor") {
+        Some(i) => match args.get(i + 1) {
+            Some(n) if app_client::commands::backup::valid_successor_name(n) => Some(n.clone()),
+            _ => {
+                eprintln!("--successor <name>: name must be 1-32 of [a-z0-9-]");
+                std::process::exit(2);
+            }
+        },
+        None => None,
+    };
+    let mut context = tauri::generate_context!();
+    if let Some(n) = &successor {
+        context.config_mut().identifier = app_client::commands::backup::successor_identifier(n);
+    }
+    let identifier = context.config().identifier.clone();
     tauri::Builder::default()
         // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -58,7 +75,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .setup(|app| {
+        .setup(move |app| {
             // CPU の確かめ（第11章 3.1、第1章 7。単一起動の登録の直後、窓を作る前。F-22）
             if !Startup::cpu_supported() {
                 use tauri_plugin_dialog::DialogExt;
@@ -116,15 +133,17 @@ fn main() {
                 lookup: Arc::new(core_sync::lookup::PkarrLookup::new()?),
                 directory: Arc::new(core_sync::codephrase::PkarrDirectory::new()?),
                 sync_in_memory: false,
-                // Flatpak の砂箱では FLATPAK_ID が置かれる。更新は Flathub に任せる（第9章 2.1）
-                self_update: std::env::var_os("FLATPAK_ID").is_none(),
+                // Flatpak の砂箱では FLATPAK_ID が置かれる。更新は Flathub に任せる（第9章 2.1）。引き継ぎの窓は更新しない
+                self_update: std::env::var_os("FLATPAK_ID").is_none() && successor.is_none(),
                 tsa_override: None,
+                identifier: identifier.clone(),
+                successor: successor.clone(),
             };
             let app_state = App::build(cfg)?;
             let report = Startup::run(&app_state)?;
             app.manage(app_state.clone());
-            // deep-link（B-340）
-            {
+            // deep-link（B-340）。引き継ぎの窓は受け取らない（本人のアプリが受ける）
+            if successor.is_none() {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let a = app_state.clone();
                 app.deep_link().on_open_url(move |event| {
@@ -157,7 +176,7 @@ fn main() {
             }
         })
         .invoke_handler(commands::handler())
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("tauri");
 }
 

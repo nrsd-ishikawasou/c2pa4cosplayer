@@ -12,6 +12,8 @@ SPDX-License-Identifier: Apache-2.0
   import Button from './Button.svelte';
   let { progress, oncancel }: { progress: ProgressState; oncancel?: () => void } = $props();
   const eta = $derived(etaParts(progress.eta_secs));
+  // 控えの作成・取り込みは MB で数える（第10章 G-05「何 MB 中何 MB」。core-backup の段1設計 決め43）
+  const inMb = $derived(progress.op === 'backup' || progress.op === 'restore');
 </script>
 
 <div class="progress" role="group" aria-label={t('common.progress')}>
@@ -23,7 +25,11 @@ SPDX-License-Identifier: Apache-2.0
     aria-valuenow={progress.done}
   ></progress>
   <span aria-live="polite">
-    {t('common.progress_count', { done: progress.done, total: progress.total })}
+    {#if inMb}
+      {t('common.progress_mb', { done: progress.done, total: progress.total })}
+    {:else}
+      {t('common.progress_count', { done: progress.done, total: progress.total })}
+    {/if}
     {#if eta}
       ・{t('common.eta', { minutes: eta.minutes, seconds: eta.seconds })}
     {/if}

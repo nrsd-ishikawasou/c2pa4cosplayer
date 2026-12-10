@@ -96,10 +96,18 @@ impl WorkIndex {
         }
     }
     fn path(&self) -> PathBuf {
-        self.chain.paths().data_dir().join("works").join("index.json")
+        self.chain
+            .paths()
+            .data_dir()
+            .join("works")
+            .join("index.json")
     }
     fn stream_len(&self, stream: &str) -> Option<u64> {
-        let p = self.chain.paths().data_dir().join(format!("{stream}.jsonl"));
+        let p = self
+            .chain
+            .paths()
+            .data_dir()
+            .join(format!("{stream}.jsonl"));
         std::fs::metadata(p).ok().map(|m| m.len())
     }
     /// 作品データの stream（`works/` の下。除くフォルダーは連鎖の数え方と同じ）。
@@ -122,7 +130,9 @@ impl WorkIndex {
     }
     fn save(&self, f: &File) -> Result<(), Event> {
         let value = serde_json::to_value(f).map_err(|_| sto(2))?;
-        self.chain.schema().write_record(&self.path(), SCHEMA, &value)
+        self.chain
+            .schema()
+            .write_record(&self.path(), SCHEMA, &value)
     }
     /// stream ごとに大きさを先に測ってから連鎖を読む（段2設計 項3）。読めない stream は誤りの側へ。
     fn read_streams(

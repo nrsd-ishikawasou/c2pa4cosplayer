@@ -126,7 +126,7 @@
           "ts": "string | null"
         }
       ],
-      "ret": "T.core_backup.writer.BackupFile",
+      "ret": "T.core_backup.writer.BackupOutcome",
       "bridge": "B-282",
       "group": "B282Backup",
       "states": [
@@ -196,6 +196,11 @@
           "name": "merge",
           "key": "merge",
           "ts": "T.core_backup.reader.MergePolicy | null"
+        },
+        {
+          "name": "stop_at_gap",
+          "key": "stopAtGap",
+          "ts": "boolean"
         }
       ],
       "ret": "T.core_backup.reader.RestoreReport",
@@ -256,6 +261,128 @@
         "before_first_run",
         "no_consent",
         "normal",
+        "successor"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
+      "name": "open_successor_window",
+      "args": [
+        {
+          "name": "name",
+          "key": "name",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
+      "name": "list_successors",
+      "args": [],
+      "ret": "T.app_client.commands.backup.SuccessorEntry[]",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
+      "name": "remove_successor",
+      "args": [
+        {
+          "name": "name",
+          "key": "name",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
+      "name": "unlock_backup_key",
+      "args": [
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
+      "name": "recreate_recovery_key",
+      "args": [
+        {
+          "name": "passphrase",
+          "key": "passphrase",
+          "ts": "string"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
+      "name": "cancel_backup",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal",
+        "below_minimum_version",
         "successor"
       ],
       "screens": [

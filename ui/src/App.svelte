@@ -188,7 +188,11 @@ SPDX-License-Identifier: Apache-2.0
     {#if store.progress}
       <Progress
         progress={store.progress}
-        oncancel={store.busy === 'export' ? () => commands.cancel_export() : undefined}
+        oncancel={store.busy === 'export'
+          ? () => commands.cancel_export()
+          : store.busy === 'backup' || store.busy === 'restore'
+            ? () => commands.cancel_backup()
+            : undefined}
       />
     {/if}
     {#if step}<Stepper keys={step.keys} index={step.index} />{/if}

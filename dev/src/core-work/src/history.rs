@@ -83,6 +83,10 @@ struct Track {
     log: Option<PathBuf>,
 }
 
+/// 履歴のファイルの名（作業・テンプレートのフォルダーの中。1段1行の追記。段1設計 決め39）。
+/// 控えの写し（core-backup）はこの名のファイルを追記の記録として、最後の改行まで写す。
+pub const LOG_FILE: &str = "history.log";
+
 /// 作業・テンプレートごとの履歴（記憶）と `history.log`。
 pub struct History {
     tracks: Mutex<HashMap<HistoryTarget, Track>>,
@@ -99,6 +103,12 @@ fn now_ms() -> i64 {
 }
 
 impl History {
+    /// 記憶の履歴を全部捨てる（控えを取り込んだ後。記録が入れ替わり、記憶の段が古くなる。core-backup の段1設計
+    /// 決め41）。`history.log` は消さない（次に開く時に読み直す）。
+    pub fn clear(&self) {
+        self.tracks.lock().unwrap().clear();
+    }
+
     pub fn new(limit: usize) -> History {
         History {
             tracks: Mutex::new(HashMap::new()),

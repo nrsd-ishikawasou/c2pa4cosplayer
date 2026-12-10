@@ -1,6 +1,12 @@
 [
   {
-    "key": "backup.recovery_pubkey",
+    "key": "backup.include_originals",
+    "value": true,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "backup.recovery_public_key",
     "value": null,
     "is_default": true,
     "device_scoped": false
@@ -8,12 +14,6 @@
   {
     "key": "device.backup.destinations",
     "value": [],
-    "is_default": true,
-    "device_scoped": true
-  },
-  {
-    "key": "device.backup.include_originals",
-    "value": true,
     "is_default": true,
     "device_scoped": true
   },
@@ -55,8 +55,8 @@
   },
   {
     "key": "device.identity.os_auth",
-    "value": true,
-    "is_default": true,
+    "value": false,
+    "is_default": false,
     "device_scoped": true
   },
   {

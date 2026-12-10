@@ -174,6 +174,7 @@ classDiagram
     +list(target) [(HistoryStep, bool)]  %% 从新到旧，说明的文字，是否生效
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
+    +clear()  %% 丢弃内存中的步（导入备份后由app-client调用。文件保留）
     %% coalesce：第4章 10.2。同一coalesce_key（move:<区块>、text:<图层>等）在1秒内连续则并入前一步。批量为1步
   }
   class StepLabel {
@@ -277,7 +278,7 @@ classDiagram
 |---|---|---|---|
 |B-140|`Templates`（`assets_gc_candidates`由backup使用）|app-client・backup|第4章 8、15.1、第1章 8.4|
 |B-141|`Sessions`（创建・打开・保存・恢复・替换・移除・只读的确认）|app-client・sign|第4章 11、12.1、15.2|
-|B-142|`History`|app-client|第4章 10|
+|B-142|`History`（文件名`history::LOG_FILE`也由core-backup用于作为追加的记录复制）|app-client・backup|第4章 10|
 |B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
 |B-144|`Editor::preview`（也返回其他组的框，吸附的线由ui计算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
 |B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、编辑模板状态的`apply_to_template_kept`・`step_label`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|

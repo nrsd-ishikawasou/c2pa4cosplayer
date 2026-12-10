@@ -14,7 +14,7 @@ use core_work::editor::{
     apply_to_template, apply_to_template_kept, step_label, Editor, PreviewFrame, RenderCtx, Target,
     Viewport,
 };
-use core_work::history::{HistoryStep as Step, HistoryTarget, StepScope};
+use core_work::history::{HistoryStep as Step, HistoryTarget, StepScope, LOG_FILE};
 use core_work::model::{session_doc, session_from_doc, Session, Template};
 use core_work::templates::{ImportTplResult, Templates};
 use core_work::EditOp;
@@ -108,8 +108,8 @@ fn ctx<'a>(app: &'a App, fonts: &'a core_render::Fonts, lang: Lang) -> RenderCtx
 
 fn history_log(app: &App, t: &EditTarget) -> PathBuf {
     match t {
-        EditTarget::Template { id } => app.templates().dir_of(id).join("history.log"),
-        EditTarget::Session { id, .. } => app.sessions().dir_of(id).join("history.log"),
+        EditTarget::Template { id } => app.templates().dir_of(id).join(LOG_FILE),
+        EditTarget::Session { id, .. } => app.sessions().dir_of(id).join(LOG_FILE),
     }
 }
 

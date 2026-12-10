@@ -1,135 +1,140 @@
 {
-  "path": "/fixed/path",
-  "manifest": {
-    "schema": "nrsd.backup/1",
-    "created_at": "2026-01-01T00:00:00Z",
-    "app_version": "0.1.0",
-    "record_versions": {
-      "nrsd.approval": 1,
-      "nrsd.backup": 1,
-      "nrsd.backup_progress": 1,
-      "nrsd.case": 1,
-      "nrsd.case_progress": 1,
-      "nrsd.chain_heads": 1,
-      "nrsd.clock": 2,
-      "nrsd.consent": 1,
-      "nrsd.epoch": 1,
-      "nrsd.ers": 1,
-      "nrsd.export_queue": 1,
-      "nrsd.fetch_state": 1,
-      "nrsd.grant": 1,
-      "nrsd.history": 1,
-      "nrsd.identity_draft": 1,
-      "nrsd.identity_profile": 1,
-      "nrsd.last_verify": 1,
-      "nrsd.outbox": 1,
-      "nrsd.past_root": 1,
-      "nrsd.peers": 1,
-      "nrsd.ref.clearurls": 1,
-      "nrsd.ref.deadlines": 1,
-      "nrsd.ref.holidays": 1,
-      "nrsd.ref.laws": 1,
-      "nrsd.ref.minimum_version": 1,
-      "nrsd.ref.notices": 1,
-      "nrsd.ref.platforms": 1,
-      "nrsd.ref.rdap-bootstrap": 1,
-      "nrsd.ref.relays": 1,
-      "nrsd.ref.terms": 1,
-      "nrsd.ref.tsa": 1,
-      "nrsd.ref.vex": 1,
-      "nrsd.ref_latest": 1,
-      "nrsd.reference": 1,
-      "nrsd.root_transition": 1,
-      "nrsd.session": 1,
-      "nrsd.session_photo": 1,
-      "nrsd.session_snapshot": 1,
-      "nrsd.settings": 1,
-      "nrsd.status": 1,
-      "nrsd.template": 2,
-      "nrsd.template_local": 1,
-      "nrsd.update_manifest": 1,
-      "nrsd.work": 1,
-      "nrsd.work_index": 1
+  "kind": "written",
+  "file": {
+    "path": "/fixed/path",
+    "manifest": {
+      "schema": "nrsd.backup/1",
+      "created_at": "2026-01-01T00:00:00Z",
+      "app_version": "0.1.0",
+      "record_versions": {
+        "nrsd.approval": 1,
+        "nrsd.backup": 1,
+        "nrsd.backup_dest_state": 1,
+        "nrsd.backup_progress": 1,
+        "nrsd.case": 1,
+        "nrsd.case_progress": 1,
+        "nrsd.chain_heads": 1,
+        "nrsd.clock": 2,
+        "nrsd.consent": 1,
+        "nrsd.epoch": 1,
+        "nrsd.ers": 1,
+        "nrsd.export_queue": 1,
+        "nrsd.fetch_state": 1,
+        "nrsd.grant": 1,
+        "nrsd.history": 1,
+        "nrsd.identity_draft": 1,
+        "nrsd.identity_profile": 1,
+        "nrsd.last_verify": 1,
+        "nrsd.outbox": 1,
+        "nrsd.past_root": 1,
+        "nrsd.peers": 1,
+        "nrsd.ref.clearurls": 1,
+        "nrsd.ref.deadlines": 1,
+        "nrsd.ref.holidays": 1,
+        "nrsd.ref.laws": 1,
+        "nrsd.ref.minimum_version": 1,
+        "nrsd.ref.notices": 1,
+        "nrsd.ref.platforms": 1,
+        "nrsd.ref.rdap-bootstrap": 1,
+        "nrsd.ref.relays": 1,
+        "nrsd.ref.terms": 1,
+        "nrsd.ref.tsa": 1,
+        "nrsd.ref.vex": 1,
+        "nrsd.ref_latest": 1,
+        "nrsd.reference": 1,
+        "nrsd.root_transition": 1,
+        "nrsd.session": 1,
+        "nrsd.session_photo": 1,
+        "nrsd.session_snapshot": 1,
+        "nrsd.settings": 1,
+        "nrsd.status": 1,
+        "nrsd.template": 2,
+        "nrsd.template_local": 1,
+        "nrsd.update_manifest": 1,
+        "nrsd.work": 1,
+        "nrsd.work_index": 1
+      },
+      "notice_code": "NRSD-00CKK-REHDA-MHVB6-TNWXK",
+      "device": "GJKNNSQP",
+      "kind": "full",
+      "chain_id": "fixed-1",
+      "seq": 1,
+      "parent_sha256": null,
+      "include_originals": true,
+      "files": [
+        {
+          "path": "/fixed/path",
+          "size": 133,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000002"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 116,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000003"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 427,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000004"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 363,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000005"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 455,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000006"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 1565,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000007"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 128,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000008"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 1662,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000009"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 128,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000010"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 1710,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000011"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 128,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000012"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 3115,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000013"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 138,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000014"
+        },
+        {
+          "path": "/fixed/path",
+          "size": 138,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+        }
+      ]
     },
-    "notice_code": "NRSD-DTQJ0-YAAYK-56NM5-MWQJ2",
-    "device": "2Z9GB66B",
-    "kind": "full",
-    "chain_id": "fixed-1",
-    "seq": 1,
-    "parent_sha256": null,
-    "include_originals": true,
-    "files": [
-      {
-        "path": "/fixed/path",
-        "size": 132,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000002"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 117,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000003"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 427,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000004"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 363,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000005"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 456,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000006"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 1434,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000007"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 128,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000008"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 1662,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000009"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 128,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000010"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 1710,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000011"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 128,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000012"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 3115,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000013"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 138,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000014"
-      },
-      {
-        "path": "/fixed/path",
-        "size": 138,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000015"
-      }
-    ]
-  },
-  "size": 10146
+    "size": 10614,
+    "originals_skipped": []
+  }
 }

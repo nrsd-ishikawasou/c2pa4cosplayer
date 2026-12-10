@@ -2,11 +2,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! core-backup（業務）。dev/docs/jp/ブロック/core-backup.md の外側。決めは claude_plan/loop/core-backup/段1設計.md。
-//! 下は core-common・core-store・core-hash・core-identity・core-image・core-render・core-work・core-sign。
+//! core-backup：控えの作成・戻し・置き場・自動の控え・緊急キット（第8章 5。段1設計・段2設計）。
 
 pub mod container;
 pub mod destinations;
+pub mod job;
 pub mod kit;
 pub mod manifest;
 pub mod passphrase;
@@ -18,7 +18,7 @@ pub mod writer;
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use core_common::error::{Category, Event};
@@ -29,6 +29,7 @@ use core_store::paths::Paths;
 use core_store::schema::Schema;
 use core_store::settings::Settings;
 use core_store::work_index::WorkIndex;
+use serde_json::Value;
 
 pub(crate) fn bak(n: u16) -> Event {
     Event::new(Category::BAK, n)
@@ -39,35 +40,50 @@ pub(crate) fn sto(n: u16) -> Event {
 
 pub const SCHEMA_MANIFEST: &str = "nrsd.backup/1";
 pub const SCHEMA_PROGRESS: &str = "nrsd.backup_progress/1";
-/// 拡張子（第8章 5.1）。
+pub const SCHEMA_DEST_STATE: &str = "nrsd.backup_dest_state/1";
 pub const EXT: &str = "nrsdbak";
-/// scrypt の強さ（age の公式の既定。第8章 5.1）と、受け付ける上限（5.3 の2）。
 pub const SCRYPT_LOG_N: u8 = 18;
 pub const SCRYPT_MAX_LOG_N: u8 = 22;
-/// 自動の控えの間隔（第8章 5.5。初期値）。
 pub const INTERVAL_SECS: i64 = 3600;
-/// 置き場が届かない知らせ（5.5。初期値）。
-pub const UNREACHABLE_NOTICE_DAYS: i64 = 7;
-/// まとめ直しと月1の確かめ（5.5・5.6。初期値）。
+/// 控えが最新になってからこの日数で知らせる（第8章 5.5。段1設計 決め30）。
+pub const STALE_NOTICE_DAYS: i64 = 7;
 pub const MONTHLY_DAYS: i64 = 30;
+/// 中の ZIP の件数の上限（段2設計 4）。
+pub const MAX_ENTRIES: u32 = 2_000_000;
+/// 展開の一時の場所に残す余裕（段2設計 6 の4）。
+pub const STAGE_MARGIN: u64 = 1 << 30;
 
-/// 設定の鍵（第10章 10）。
 pub mod keys {
+    /// 端末に依らない（第10章 10 の保存の規則）。
     pub const RECOVERY_PUBLIC: &str = "backup.recovery_public_key";
     pub const INCLUDE_ORIGINALS: &str = "backup.include_originals";
-    pub const RECOVERY_WRAPPED: &str = "device.backup.recovery_wrapped";
+    /// 合言葉で包んだ回復の鍵の秘密鍵（base64。どの端末の控えにも同じ物を添える。段1設計 決め33）。
+    pub const RECOVERY_WRAPPED: &str = "backup.recovery_wrapped";
+    /// 緊急キットを印刷したか（合言葉の下限の8字。第8章 5.2 の1。段1設計 決め36）。
+    pub const HAS_KIT: &str = "backup.has_kit";
+    /// 端末ごと。
     pub const DESTINATIONS: &str = "device.backup.destinations";
+    /// 控えが最新になった日時（書いた、または変わった物が無いと確かめた。段1設計 決め29）。
     pub const LAST_BACKUP_AT: &str = "device.backup.last_backup_at";
-    pub const LAST_REACHABLE_AT: &str = "device.backup.last_reachable_at";
+    /// 最後の失敗（`{number, at}`。段1設計 決め30）。
+    pub const LAST_ERROR: &str = "device.backup.last_error";
     pub const LAST_VERIFIED: &str = "device.backup.last_verified";
     pub const LAST_CONSOLIDATED: &str = "device.backup.last_consolidated_at";
-    pub const HAS_KIT: &str = "device.backup.has_kit";
     pub const TSA_ACCOUNTS: &str = "device.registration.tsa_accounts";
+    /// 控えの帳簿（設定の中の控え自身の記録）。変わったかの判定から除く（段2設計 1）。
+    pub const BOOKKEEPING_PREFIX: &str = "device.backup.";
     /// 鍵保管の項目の名前（回復の鍵の秘密鍵）。
     pub const KEYSTORE_RECOVERY: &str = "backup-recovery-key";
+    /// 前の名（`migrate_settings` で移す。段1設計 決め33、段2設計の監査 BM10）。
+    pub const OLD_NAMES: &[(&str, &str)] = &[
+        ("device.backup.recovery_wrapped", RECOVERY_WRAPPED),
+        ("device.backup.has_kit", HAS_KIT),
+        ("device.backup.include_originals", INCLUDE_ORIGINALS),
+    ];
+    /// 使わなくなった名（消すだけ）。
+    pub const DROPPED: &[&str] = &["device.backup.last_reachable_at", "backup.recovery_pubkey"];
 }
 
-/// 本ブロックが呼ぶ下の部品（呼ぶ側 app-client が組む）。
 pub struct BackupEnv {
     pub paths: Paths,
     pub chain: Arc<Chain>,
@@ -82,6 +98,7 @@ pub struct BackupEnv {
 }
 
 impl BackupEnv {
+    /// 月1の確かめの一時の場所（記憶に載せない展開。鍵は書かない）。
     pub fn work_dir(&self) -> PathBuf {
         self.paths.cache_dir().join("backup-work")
     }
@@ -91,6 +108,45 @@ impl BackupEnv {
     pub fn progress_path(&self) -> PathBuf {
         self.paths.state_dir().join("backup-progress.json")
     }
+    /// 控えの時点の写し（記録と同じファイルシステム。段1設計 決め20）。
+    pub fn snap_root(&self) -> PathBuf {
+        self.paths.state_dir().join("backup-snap")
+    }
+    /// 取り込みの展開（段1設計 決め21）。
+    pub fn stage_root(&self) -> PathBuf {
+        self.paths.state_dir().join("restore-stage")
+    }
+    /// 置き換えで今の記録を移す所（`replaced-<作業>`）。
+    pub fn aside_dir(&self, work: &str) -> PathBuf {
+        self.paths.state_dir().join(format!("replaced-{work}"))
+    }
+}
+
+fn has_entry(env: &BackupEnv, key: &str) -> bool {
+    env.settings
+        .all()
+        .get(key)
+        .is_some_and(|e| !e.value.is_null())
+}
+
+/// 前の名の設定を新しい名に移し、使わなくなった名を消す（段1設計 決め33。起動で1度、設定を開いた後）。
+pub fn migrate_settings(env: &BackupEnv) -> Result<(), Event> {
+    for (old, new) in keys::OLD_NAMES {
+        if has_entry(env, old) {
+            if !has_entry(env, new) {
+                if let Some(v) = env.settings.get(old) {
+                    env.settings.set(new, v)?;
+                }
+            }
+            env.settings.set(old, Value::Null)?;
+        }
+    }
+    for k in keys::DROPPED {
+        if has_entry(env, k) {
+            env.settings.set(k, Value::Null)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn now() -> time::OffsetDateTime {
@@ -105,11 +161,7 @@ pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
 pub(crate) fn parse_rfc3339(s: &str) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
 }
-pub(crate) fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-pub(crate) fn sha256_file_hex(p: &Path) -> Result<String, Event> {
-    core_common::hash::sha256_file(p)
-        .map(|h| hex(&h))
-        .map_err(|_| sto(7))
+/// SHA-256 の16進（core-common の B-003）。
+pub(crate) fn sha256_hex(b: &[u8]) -> String {
+    core_common::hash::hex(&core_common::hash::sha256(b))
 }

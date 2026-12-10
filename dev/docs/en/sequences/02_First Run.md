@@ -53,7 +53,7 @@ sequenceDiagram
   AC->>BK: Destinations::detect (B-244; at the first time only external media and Cloud)
   UI->>AC: add_destination / set_backup_options(include_originals)
   AC->>BK: Destinations::add
-  AC->>BK: RecoveryKey::generate (the public key goes to Settings; Chapter 8, 5.1)
+  AC->>BK: RecoveryKey::setup (B-247; the public key goes to Settings, the secret key to the key store; Chapter 8, 5.1)
   UI->>AC: check_passphrase(p) (B-282)
   AC->>BK: PassphrasePolicy::check (B-245)
   UI->>AC: emergency_kit (B-282)
@@ -67,6 +67,6 @@ sequenceDiagram
 ```
 
 ## Gaps (found later and fixed)
-- When the recovery key is made is in Chapter 8, 5.1 (when the first backup location is decided), but core-backup's page had no “make” operation among its bridges, so, since `RecoveryKey::generate` is in the diagram of core-backup.md, a note was added to the bridge table B-244 of core-backup.md that the first `Destinations::add` of B-244 calls `RecoveryKey::generate`.
+- When the recovery key is made is in Chapter 8, 5.1 (when the first backup location is decided), but core-backup's page had no “make” operation among its bridges, so, since `RecoveryKey::generate` is in the diagram of core-backup.md, a note was added to the bridge table B-244 of core-backup.md that the first `Destinations::add` of B-244 makes the recovery key (since 2026-12-10 `RecoveryKey::setup`; B-247).
 - The rule for the strength of the Linux keystore passphrase in the first-run G-03 is Chapter 2, 7.5 “the same as the backup passphrase”, so app-client uses core-backup's `PassphrasePolicy` (B-245). Because core-identity does not depend on core-backup, app-client checks the passphrase first and passes only one that passed to `Keystore::unlock` (one line in the dependencies of app-client.md).
 - When the device key (`device-key`) is made was not stated in `IdentityStore::create` on core-identity's page, so “also makes the device key (Chapter 2, 7.1)” was added to the note of `create` in core-identity.md.

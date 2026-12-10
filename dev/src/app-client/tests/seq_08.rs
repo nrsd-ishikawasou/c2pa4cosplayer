@@ -10,10 +10,18 @@ use app_client::testing::*;
 use app_client::AppState;
 use core_backup::destinations::DestKind;
 use core_backup::reader::MergePolicy;
+use core_backup::writer::{BackupFile, BackupOutcome};
 
 const PASS: &str = "correct horse battery staple 2026";
 
-fn first_backup(f: &Fx) -> (String, core_backup::writer::BackupFile, String) {
+fn written(o: BackupOutcome) -> BackupFile {
+    match o {
+        BackupOutcome::Written { file } => *file,
+        other => panic!("expected a written backup, got {other:?}"),
+    }
+}
+
+fn first_backup(f: &Fx) -> (String, BackupFile, String) {
     let dest = f.root.join("usb");
     std::fs::create_dir_all(&dest).unwrap();
     let added = backup::add_destination(
@@ -25,7 +33,7 @@ fn first_backup(f: &Fx) -> (String, core_backup::writer::BackupFile, String) {
     )
     .unwrap();
     let secret = added.recovery_secret.clone().expect("回復の鍵");
-    let file = backup::create_backup(&f.app, &added.dest.id, Some(PASS)).unwrap();
+    let file = written(backup::create_backup(&f.app, &added.dest.id, Some(PASS)).unwrap());
     (added.dest.id, file, secret)
 }
 
@@ -40,8 +48,14 @@ fn s08_create_diff_restore_and_successor() {
     assert!(full.path.exists());
     // 変化の後の2つ目（差分）
     editor::templates_create(&f.app).unwrap();
-    let diff = backup::create_backup(&f.app, &dest_id, Some(PASS)).unwrap();
+    let diff = written(backup::create_backup(&f.app, &dest_id, Some(PASS)).unwrap());
     assert_ne!(diff.path, full.path);
+    assert_eq!(diff.manifest.kind, core_backup::manifest::BackupKind::Diff);
+    // 変わった物が無ければ書かない（決め29）
+    assert_eq!(
+        backup::create_backup(&f.app, &dest_id, None).unwrap(),
+        BackupOutcome::UpToDate
+    );
     let v = backup::backup_destinations(&f.app);
     assert_eq!(v.configured[0].backups.len(), 2);
     // 回復の鍵の QR を読む
@@ -62,6 +76,7 @@ fn s08_create_diff_restore_and_successor() {
         &full.path,
         &backup::SecretInput::Passphrase { value: PASS.into() },
         Some(MergePolicy::Fresh),
+        false,
     )
     .unwrap();
     fixture("restore_backup", &r);
@@ -71,9 +86,15 @@ fn s08_create_diff_restore_and_successor() {
         &diff.path,
         &backup::SecretInput::Passphrase { value: PASS.into() },
         Some(MergePolicy::SameRoot),
+        false,
     )
     .unwrap();
     assert!(r2.rows_rejected.is_empty(), "{:?}", r2.rows_rejected);
+    assert_eq!(
+        r2.applied_seqs,
+        vec![1, 2],
+        "the whole chain up to the picked file"
+    );
     assert_eq!(
         editor::templates_list(&g.app).len(),
         editor::templates_list(&f.app).len()
@@ -90,6 +111,7 @@ fn s08_create_diff_restore_and_successor() {
         &broken,
         &backup::SecretInput::Passphrase { value: PASS.into() },
         Some(MergePolicy::SameRoot),
+        false,
     )
     .unwrap_err();
     assert_eq!(e.category, core_common::error::Category::BAK);
@@ -103,16 +125,52 @@ fn s08_create_diff_restore_and_successor() {
         &full.path,
         &backup::SecretInput::Passphrase { value: PASS.into() },
         None,
+        false,
     )
     .unwrap_err();
-    assert_eq!(e.category, core_common::error::Category::BAK);
+    assert_eq!(e.number_text(), "BAK-007");
     cleanup(h);
-    // 引き継ぎとして開く（回復の鍵。読み取り専用）
-    let s = fx();
+    // 引き継ぎとして開く（別の窓・別の置き場。回復の鍵。読み取り専用。決め31）。本人のアプリでは開かない
+    assert_eq!(
+        backup::open_as_successor(&f.app, &full.path, &secret)
+            .unwrap_err()
+            .number_text(),
+        "INP-019"
+    );
+    let s = build_with(BuildOpts {
+        successor: Some("t1".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        s.app.identifier, "jp.nrsd.c2pa4cosplayer.successor.t1",
+        "its own place and single-instance key"
+    );
     Startup::run(&s.app).unwrap();
+    assert!(st::get_startup_state(&s.app).successor_instance);
     let rep = backup::open_as_successor(&s.app, &full.path, &secret).unwrap();
     fixture("open_as_successor", &rep);
     assert_eq!(s.app.state(), AppState::Successor);
+    assert!(!rep.keys_imported);
+    // 引き継ぎの窓は裏の控え（作成・まとめ直し・月1の確かめ）を動かさない（読み取り専用。core-backup の
+    // 段2設計の実装の敵対的監査 BM19）
+    s.sink.take();
+    app_client::jobs::BackgroundJobs::backup_due(&s.app).unwrap();
+    assert_eq!(
+        s.app.settings.get(core_backup::keys::LAST_CONSOLIDATED),
+        None
+    );
+    assert!(!s.sink.take().iter().any(|e| matches!(
+        e,
+        app_client::events::AppEvent::Notice { key, .. } if key == "notice.backup_verify_failed"
+    )));
+    // 合言葉を1度入れる（鍵が揃っていても同じ鍵を入れ直すだけ）、回復の鍵を作り直す（決め33・36）
+    backup::unlock_backup_key(&f.app, PASS).unwrap();
+    fixture("unlock_backup_key", &());
+    let renewed =
+        backup::recreate_recovery_key(&f.app, "violet tractor sings at midnight 47").unwrap();
+    assert!(renewed.starts_with("AGE-SECRET-KEY-1"));
+    assert_ne!(renewed, secret);
+    fixture("recreate_recovery_key", &"AGE-SECRET-KEY-***".to_string());
     assert!(app_client::guard::Guard::check_state("start_export", AppState::Successor).is_err());
     cleanup(s);
     assert_clean(&f);

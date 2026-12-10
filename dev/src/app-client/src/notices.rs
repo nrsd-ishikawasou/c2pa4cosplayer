@@ -196,18 +196,33 @@ impl Notices {
                 serde_json::json!({"version": s.version}),
             );
         }
-        // 控え
-        let benv = app.backup_env();
-        let days = BackupScheduler::new(&benv).unreachable_days(crate::now());
-        if days >= core_backup::UNREACHABLE_NOTICE_DAYS {
-            push(
-                "backup-unreachable".into(),
-                "backup",
-                "notice.backup_unreachable",
-                None,
-                None,
-                serde_json::json!({"days": days}),
-            );
+        // 控えが止まった（置き場が無い・届かない・失敗し続ける。第8章 5.5。core-backup の段1設計 決め30）。
+        // 初回の入力の前と引き継ぎの窓では出さない
+        if app.identity.current().is_some() && app.successor.is_none() {
+            let benv = app.backup_env();
+            let h = BackupScheduler::new(&benv).status(crate::now());
+            if h.stale {
+                let (reason, number) = match &h.reason {
+                    Some(core_backup::scheduler::StaleReason::NoDestination) => {
+                        ("no_destination", None)
+                    }
+                    Some(core_backup::scheduler::StaleReason::NoneReachable) => {
+                        ("none_reachable", None)
+                    }
+                    Some(core_backup::scheduler::StaleReason::Error { number }) => {
+                        ("error", Some(number.clone()))
+                    }
+                    None => ("unknown", None),
+                };
+                push(
+                    "backup-stale".into(),
+                    "backup",
+                    "notice.backup_stale",
+                    None,
+                    number.clone(),
+                    serde_json::json!({"days": h.days, "reason": reason, "number": number.unwrap_or_default()}),
+                );
+            }
         }
         // 期限
         for a in Self::deadline_alarms(app) {

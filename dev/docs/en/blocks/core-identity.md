@@ -78,6 +78,7 @@ classDiagram
     +bool unverifiable
   }
   class Keystore {
+    +os(service) Keystore  %% the OS key store's service comes from app-client's configuration (the handover window uses another service; Chapter 2, 7.5)
     +status() KeystoreStatus
     +create(passphrase)  %% starts a new passphrase file (status file_unset)
     +unlock(passphrase)
@@ -158,7 +159,7 @@ classDiagram
 |B-087|`IdentityStore::expiry_status`, `set_epoch`|app-client, sign|Chapter 2, 3.4 and 8|
 |B-088|`Grants`|app-client, sync, sign|Chapter 2, 5 and 5.3|
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign, case, P-6 (the same computation)|Chapter 2, 4.1 and DD-2-9|
-|B-090|`Keystore` (status, creating and unlocking the passphrase file, device key, secret items, wipe)|app-client, sync|Chapter 2, 7.5 and 8|
+|B-090|`Keystore` (`os(service)` taking the OS key store's service, status, creating and unlocking the passphrase file, device key, secret items, wipe)|app-client, sync|Chapter 2, 7.5 and 8|
 |B-091|`Keystore::export_keys` / `import_keys`|backup, sync (handed over the wire when linking a device)|Chapter 2, 7.1; Chapter 8, 5.4|
 |B-092|`OsAuth::os_user_verify`, `verify_with_password`|backup, sync, app-client|Chapter 2, 7.4|
 |B-093|`Validator::skeleton`|sign|Chapter 2, 4.1|

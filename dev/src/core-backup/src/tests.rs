@@ -2,13 +2,18 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 手順9・10：台帳 BAK-002〜011 と、第8章 5.1・5.2・5.3・5.5・5.6・8 の確かめ。鍵保管は記憶、置き場は一時のフォルダー。
+//! 台帳 BAK-002〜014 と、第8章 5.1・5.2・5.3・5.5・5.6・8、第1章 13 の確かめ（段1設計 決め18〜42、段2設計 17）。
+//! 鍵保管は記憶、置き場は一時のフォルダー。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use core_common::algo::WhatwgNormalizer;
 use core_common::clock::Clock;
+use core_common::error::Arg;
+use core_common::progress::{Cancel, Progress};
+use core_common::text::Lang;
 use core_common::url::{HostPattern, PathKind, PathPattern, PlatformId, PlatformRule};
 use core_identity::identity::IdentityStore;
 use core_identity::keystore::Keystore;
@@ -22,32 +27,40 @@ use serde_json::{json, Value};
 
 use crate::container::{self, Secret};
 use crate::destinations::{
-    cloud_folders, parse_backup_name, removable_sysfs, DestKind, Destinations,
+    cloud_folders, list_backups, parse_backup_name, removable_sysfs, DestKind, Destinations,
 };
-use crate::kit::EmergencyKit;
-use crate::manifest::{plan_data, BackupKind, Manifest};
+use crate::job::Job;
+use crate::kit::{EmergencyKit, KIT_KEYS};
+use crate::manifest::{selects, walk_selected, BackupKind, Manifest, PlannedOriginal};
 use crate::passphrase::{PassphrasePolicy, Reason, StandardPolicy};
 use crate::reader::{MergePolicy, Reader};
 use crate::recovery::{set_passphrase, RecoveryKey};
-use crate::scheduler::Scheduler;
-use crate::writer::{dest_state, Writer};
-use crate::{keys, BackupEnv, EXT};
+use crate::scheduler::{Scheduler, StaleReason};
+use crate::writer::{
+    dest_state, pick_originals, stamp_at, BackupFile, BackupOutcome, DestState, Known, Phase,
+    Writer,
+};
+use crate::{keys, migrate_settings, BackupEnv, EXT};
 
 // ---------------------------------------------------------------------------
 // 足場
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-backup-{}-{t}", std::process::id()));
+    let d = std::env::temp_dir().join(format!(
+        "c2pa4cosplayer-backup-{}-{}",
+        std::process::id(),
+        uuid::Uuid::now_v7()
+    ));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
 
 fn assets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
+}
+
+fn i18n_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n")
 }
 
 fn rules() -> Vec<PlatformRule> {
@@ -126,39 +139,104 @@ fn add_dest(
         .unwrap()
 }
 
+/// 置き場を足し、合言葉を決める（最初の置き場で回復の鍵ができる）。
+fn ready_dest(env: &BackupEnv, root: &Path, name: &str) -> crate::destinations::Dest {
+    let (d, _) = add_dest(env, root, name);
+    set_passphrase(env, PASS).unwrap();
+    d
+}
+
+fn case_id(n: u32) -> String {
+    format!("C0192f3a0-0000-7000-8000-00000000000{n}")
+}
+
 fn append_status(env: &BackupEnv, n: u32) {
     // 事件の状況の追記の形で連鎖の行を増やす（nrsd.status/1）
     let device = env.chain.signer().device_id().display();
-    let case_id = format!("C0192f3a0-0000-7000-8000-00000000000{n}");
+    let case_id = case_id(n);
     env.chain
         .append(
             &format!("cases/{case_id}/status/{device}"),
             json!({"schema": "nrsd.status/1", "kind": "registered", "at": "2026-10-03T00:00:00Z"}),
         )
         .unwrap();
-    std::fs::create_dir_all(
-        env.paths
-            .data_dir()
-            .join("cases")
-            .join(&case_id)
-            .join("evidence"),
-    )
-    .unwrap();
+    let ev = env
+        .paths
+        .data_dir()
+        .join("cases")
+        .join(&case_id)
+        .join("evidence");
+    std::fs::create_dir_all(&ev).unwrap();
     std::fs::write(
-        env.paths
-            .data_dir()
-            .join("cases")
-            .join(&case_id)
-            .join("evidence")
-            .join(format!("{}.bin", "a".repeat(64))),
+        ev.join(format!("{}.bin", "a".repeat(64))),
         vec![n as u8; 100],
     )
     .unwrap();
 }
 
+fn written(o: Result<BackupOutcome, core_common::error::Event>) -> BackupFile {
+    match o {
+        Ok(BackupOutcome::Written { file }) => *file,
+        Ok(other) => panic!("expected a written backup, got {other:?}"),
+        Err(e) => panic!("expected a written backup, got {}", e.number_text()),
+    }
+}
+
+fn backups_in(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().and_then(|x| x.to_str()) == Some(EXT))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// 平文の中の ZIP（ZIP として開けて `keys/root.pkcs8` の項目を持つファイル）か、鍵のバイトそのものを持つファイル。
+/// 目録や置き場の状態に載る名 `keys/root.pkcs8` は鍵ではないので数えない。
+fn plaintext_keys_on_disk(dir: &Path, key: &[u8]) -> Option<PathBuf> {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            if let Ok(f) = std::fs::File::open(&p) {
+                if let Ok(mut z) = zip::ZipArchive::new(f) {
+                    if z.by_name("keys/root.pkcs8").is_ok() {
+                        return Some(p);
+                    }
+                }
+            }
+            if let Ok(b) = std::fs::read(&p) {
+                if b.windows(key.len()).any(|w| w == key) {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn is_empty_dir(p: &Path) -> bool {
+    std::fs::read_dir(p)
+        .map(|mut r| r.next().is_none())
+        .unwrap_or(true)
+}
+
 const PASS: &str = "correct horse battery staple 2026";
+const PASS2: &str = "violet tractor sings at midnight 47";
 
 // ---------------------------------------------------------------------------
+// 合言葉と回復の鍵
 
 #[test]
 fn passphrase_policy_length_common_and_zxcvbn() {
@@ -180,12 +258,14 @@ fn passphrase_policy_length_common_and_zxcvbn() {
     assert!(p2.check(PASS, false).accepted);
 }
 
-/// BAK-003・BAK-004
+/// BAK-003・BAK-004。2^23 の控えは、小さい強さで包んだ物の見出しの数字を書き換えて作る（age は強さを scrypt の
+/// 計算の前に見る。段1設計 決め40）。
 #[test]
 fn recovery_wrap_unwrap_wrong_passphrase_and_excessive_work() {
     let (key, secret) = RecoveryKey::generate();
     assert!(key.public.starts_with("age1"));
     assert!(secret.starts_with("AGE-SECRET-KEY-1"));
+    assert_eq!(container::public_of(&secret).unwrap(), key.public);
     let blob = container::wrap_recovery(&secret, PASS).unwrap();
     assert_eq!(&*container::unwrap_recovery(&blob, PASS).unwrap(), &*secret);
     assert_eq!(
@@ -200,26 +280,106 @@ fn recovery_wrap_unwrap_wrong_passphrase_and_excessive_work() {
             .number_text(),
         "BAK-003"
     );
-    // 2^23 の scrypt は受け付けない（5.3 の2）
     use age::secrecy::SecretString;
     use std::io::Write as _;
     let mut r = age::scrypt::Recipient::new(SecretString::from(PASS.to_string()));
-    r.set_work_factor(23);
+    r.set_work_factor(10);
     let enc = age::Encryptor::with_recipients(std::iter::once(&r as &dyn age::Recipient)).unwrap();
     let mut out = Vec::new();
     let mut w = enc.wrap_output(&mut out).unwrap();
     w.write_all(secret.as_bytes()).unwrap();
     w.finish().unwrap();
+    let pos = out.windows(4).position(|x| x == b" 10\n").unwrap();
+    out[pos + 1..pos + 3].copy_from_slice(b"23");
+    let started = std::time::Instant::now();
     assert_eq!(
         container::unwrap_recovery(&out, PASS)
             .unwrap_err()
             .number_text(),
         "BAK-004"
     );
+    assert!(started.elapsed().as_secs() < 5, "not computed");
 }
 
+/// 決め19：鍵が揃っていない端末は BAK-013、身元の無い端末は BAK-014。
 #[test]
-fn manifest_plan_follows_chapter8_2_1() {
+fn preconditions_bak013_bak014() {
+    let root = tempdir();
+    let fresh = env_in(&root.join("fresh"), false);
+    let d = ready_dest(&fresh, &root, "usb-f");
+    assert_eq!(
+        Writer::new(&fresh)
+            .create(&d, BackupKind::Full)
+            .unwrap_err()
+            .number_text(),
+        "BAK-014"
+    );
+    let env = env_in(&root.join("a"), true);
+    let da = ready_dest(&env, &root, "usb-a");
+    let (other, _) = RecoveryKey::generate();
+    env.settings
+        .set(keys::RECOVERY_PUBLIC, Value::String(other.public))
+        .unwrap();
+    assert_eq!(
+        Writer::new(&env)
+            .create(&da, BackupKind::Full)
+            .unwrap_err()
+            .number_text(),
+        "BAK-013"
+    );
+    assert_eq!(
+        set_passphrase(&env, PASS).unwrap_err().number_text(),
+        "BAK-013"
+    );
+}
+
+/// 決め33・BM10：前の名の設定を移し、使わなくなった名を消す。
+#[test]
+fn migrate_settings_moves_old_names() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    env.settings
+        .set("device.backup.recovery_wrapped", json!("d3JhcA=="))
+        .unwrap();
+    env.settings
+        .set("device.backup.include_originals", json!(false))
+        .unwrap();
+    env.settings
+        .set(
+            "device.backup.last_reachable_at",
+            json!("2026-01-01T00:00:00Z"),
+        )
+        .unwrap();
+    migrate_settings(&env).unwrap();
+    assert_eq!(
+        env.settings.get(keys::RECOVERY_WRAPPED),
+        Some(json!("d3JhcA=="))
+    );
+    assert_eq!(
+        env.settings.get(keys::INCLUDE_ORIGINALS),
+        Some(json!(false))
+    );
+    let all = env.settings.all();
+    for old in [
+        "device.backup.recovery_wrapped",
+        "device.backup.include_originals",
+        "device.backup.last_reachable_at",
+    ] {
+        assert!(all.get(old).is_none_or(|e| e.value.is_null()), "{old}");
+    }
+    // 2度目は何もしない
+    migrate_settings(&env).unwrap();
+    assert_eq!(
+        env.settings.get(keys::RECOVERY_WRAPPED),
+        Some(json!("d3JhcA=="))
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 目録と入れる物
+
+#[test]
+fn manifest_selects_follow_chapter8_2_1() {
     let root = tempdir();
     let data = root.join("data");
     for f in [
@@ -247,33 +407,50 @@ fn manifest_plan_follows_chapter8_2_1() {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, b"x").unwrap();
     }
-    let planned: Vec<String> = plan_data(&data, &[3])
+    let planned: Vec<String> = walk_selected(&data, &[3])
         .into_iter()
-        .map(|p| p.zip_path)
+        .map(|(rel, _, _)| rel)
         .collect();
-    assert!(planned.contains(&"data/identity/history/DEV.jsonl".to_string()));
-    assert!(planned.contains(&"data/cases/C1/evidence/x.wacz".to_string()));
-    assert!(planned.contains(&"data/reference/3/index.json".to_string()));
-    assert!(planned.contains(&"data/chain-heads.json".to_string()));
-    assert!(!planned.contains(&"data/reference/4/index.json".to_string()));
-    assert!(!planned.contains(&"data/works/index.json".to_string()));
-    assert!(!planned.contains(&"data/sessions/s1/lock".to_string()));
+    assert!(planned.contains(&"identity/history/DEV.jsonl".to_string()));
+    assert!(planned.contains(&"cases/C1/evidence/x.wacz".to_string()));
+    assert!(planned.contains(&"reference/3/index.json".to_string()));
+    assert!(planned.contains(&"chain-heads.json".to_string()));
+    assert!(!planned.contains(&"reference/4/index.json".to_string()));
+    assert!(!planned.contains(&"works/index.json".to_string()));
+    assert!(!planned.contains(&"sessions/s1/lock".to_string()));
     assert!(!planned
         .iter()
-        .any(|p| p.starts_with("data/state/") || p.starts_with("data/migration-backup/")));
+        .any(|p| p.starts_with("state/") || p.starts_with("migration-backup/")));
     assert_eq!(
-        plan_data(&data, &[])
+        walk_selected(&data, &[])
             .iter()
-            .filter(|p| p.zip_path.starts_with("data/reference/"))
+            .filter(|(rel, _, _)| rel.starts_with("reference/"))
             .count(),
         2
     );
+    assert!(!selects("state/seq", &[]));
+    assert!(!selects("other.json", &[]));
     assert_eq!(
         parse_backup_name("backup-20261003-120000-3.nrsdbak"),
         Some(("20261003-120000".into(), 3))
     );
     assert_eq!(parse_backup_name("other.nrsdbak"), None);
 }
+
+/// 決め38：名の日時は端末の地方時。
+#[test]
+fn backup_name_uses_local_time() {
+    use time::format_description::well_known::Rfc3339;
+    let t = time::OffsetDateTime::parse("2026-12-10T23:30:05Z", &Rfc3339).unwrap();
+    assert_eq!(
+        stamp_at(t, time::UtcOffset::from_hms(9, 0, 0).unwrap()),
+        "20261211-083005"
+    );
+    assert_eq!(stamp_at(t, time::UtcOffset::UTC), "20261210-233005");
+}
+
+// ---------------------------------------------------------------------------
+// 作る
 
 #[test]
 fn writer_creates_full_then_diff_and_reads_back() {
@@ -292,12 +469,8 @@ fn writer_creates_full_then_diff_and_reads_back() {
     );
     set_passphrase(&env, PASS).unwrap();
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
-    assert_eq!(
-        f1.manifest.kind,
-        BackupKind::Full,
-        "最後の目録が無ければ full"
-    );
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Diff));
+    assert_eq!(f1.manifest.kind, BackupKind::Full, "連なりが無ければ全体");
     assert_eq!(f1.manifest.seq, 1);
     assert!(f1
         .path
@@ -318,51 +491,383 @@ fn writer_creates_full_then_diff_and_reads_back() {
     assert!(!paths.iter().any(|p| p.starts_with("data/state/")));
     assert!(env.settings.get(keys::LAST_BACKUP_AT).is_some());
     assert!(!env.progress_path().exists());
-    // 読み直し（合言葉と回復の鍵の両方で開ける）
+    assert!(is_empty_dir(&env.snap_root()), "写しは消える");
+    // 目録は中の ZIP の最後の項目
     let sk = RecoveryKey::secret(&env).unwrap();
-    let m = Writer::new(&env).verify_readback(&f1.path, &sk).unwrap();
-    assert_eq!(m, f1.manifest);
+    let mut a = container::open_inner(&f1.path, &sk).unwrap();
+    let last = a.len() - 1;
+    assert_eq!(a.by_index(last).unwrap().name(), "manifest.json");
+    drop(a);
     let o = Reader::new(&env)
         .open(&f1.path, &Secret::Passphrase(PASS))
         .unwrap();
     assert_eq!(o.manifest, f1.manifest);
     drop(o);
-    // 差分：変化が無ければ空、足せば新しい物だけ
-    let f2 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
+    // 変わった物が無ければ書かない（帳簿だけの変わりも同じ）
+    assert_eq!(
+        Writer::new(&env).create(&dest, BackupKind::Diff).unwrap(),
+        BackupOutcome::UpToDate
+    );
+    assert_eq!(backups_in(&dest.path).len(), 1);
+    // 足せば新しい物だけの差分
+    append_status(&env, 2);
+    let f2 = written(Writer::new(&env).create(&dest, BackupKind::Diff));
     assert_eq!(f2.manifest.kind, BackupKind::Diff);
     assert_eq!(f2.manifest.seq, 2);
     assert_eq!(f2.manifest.chain_id, f1.manifest.chain_id);
-    assert!(f2.manifest.parent_sha256.is_some());
-    // 変化が無くても settings.json（最後の控えの日時）だけは入る
-    assert!(
-        f2.manifest
-            .files
-            .iter()
-            .all(|f| f.path == "data/settings.json"),
-        "{:?}",
-        f2.manifest.files
-    );
-    append_status(&env, 2);
-    let f3 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
-    assert_eq!(f3.manifest.seq, 3);
-    assert!(f3
+    assert_eq!(f2.manifest.parent_sha256, Some(f1.manifest.sha256()));
+    assert!(f2
         .manifest
         .files
         .iter()
-        .any(|f| f.path.contains("C0192f3a0-0000-7000-8000-000000000002")));
-    assert!(!f3
+        .any(|f| f.path.contains(&case_id(2))));
+    assert!(!f2
         .manifest
         .files
         .iter()
-        .any(|f| f.path.contains("000000000001/evidence")));
+        .any(|f| f.path.contains(&format!("{}/evidence", case_id(1)))));
+    assert!(!f2
+        .manifest
+        .files
+        .iter()
+        .any(|f| f.path.starts_with("keys/")));
     let st = dest_state(&env, &dest.id);
-    assert_eq!(st.written.len(), 3);
+    assert_eq!(st.written.len(), 2);
+    assert_eq!(
+        st.chain_public,
+        RecoveryKey::from_settings(&env).map(|k| k.public)
+    );
     // 外側の形
-    let digest = container::read_recovery_blob(&f1.path).unwrap();
-    assert!(digest.starts_with(b"age-encryption.org/v1"));
+    let blob = container::read_recovery_blob(&f1.path).unwrap();
+    assert!(blob.starts_with(b"age-encryption.org/v1"));
 }
 
-/// BAK-005・BAK-006
+/// 決め29・42：変わった物が無ければ差分を書かず、控えが最新になった日時は進む。
+#[test]
+fn unchanged_data_writes_no_diff() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    written(Writer::new(&a).create(&da, BackupKind::Full));
+    let n = backups_in(&da.path).len();
+    a.settings
+        .set(keys::LAST_BACKUP_AT, json!("2026-01-01T00:00:00Z"))
+        .unwrap();
+    assert_eq!(
+        Writer::new(&a).create(&da, BackupKind::Diff).unwrap(),
+        BackupOutcome::UpToDate
+    );
+    assert_eq!(backups_in(&da.path).len(), n, "no empty diff");
+    assert_ne!(
+        a.settings.get(keys::LAST_BACKUP_AT),
+        Some(json!("2026-01-01T00:00:00Z"))
+    );
+}
+
+/// 第8章 5.6「古い控えを上書きしない」と core-store の B-021：置き場は他の端末も書く（Cloud の同期フォルダー）ので、
+/// 名が有るかを見てから置くのでなく、上書きしない置き換えで置く（段2設計の実装の監査 BM15）。先の無い記号の
+/// リンクは「有るか」の確かめには無いと見え、名の項目はある（確かめと置き換えの間に他の端末のファイルが現れた形）。
+#[cfg(unix)]
+#[test]
+fn backup_never_replaces_an_entry_that_appears_under_its_name() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dest = ready_dest(&env, &root, "usb");
+    append_status(&env, 1);
+    // 今の前後の名（最初の全体なので seq は1）に先の無い記号のリンクを置く
+    let start = core_common::clock::now() - time::Duration::seconds(5);
+    let mut planted = Vec::new();
+    for s in 0..120 {
+        let t = start + time::Duration::seconds(s);
+        let p = dest
+            .path
+            .join(format!("backup-{}-1.{EXT}", crate::writer::stamp_local(t)));
+        if std::fs::symlink_metadata(&p).is_err() {
+            std::os::unix::fs::symlink(root.join("nowhere"), &p).unwrap();
+            planted.push(p);
+        }
+    }
+    let f = written(Writer::new(&env).create(&dest, BackupKind::Full));
+    for p in &planted {
+        assert!(
+            std::fs::symlink_metadata(p)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false),
+            "{} を置き換えた",
+            p.display()
+        );
+    }
+    assert!(!planted.contains(&f.path));
+    assert!(f.path.is_file());
+}
+
+/// 進みを集め、済みが閾（MB）に届いたら取り消す受け口（決め43 の試験）。
+fn cancel_at(mb: u32) -> (Job, Arc<std::sync::Mutex<Vec<Progress>>>) {
+    let cancel = Cancel::new();
+    let c2 = cancel.clone();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let s2 = seen.clone();
+    let job = Job {
+        progress: Some(Arc::new(move |p: Progress| {
+            if p.done >= mb {
+                c2.request();
+            }
+            s2.lock().unwrap().push(p);
+        })),
+        cancel: Some(cancel),
+        ..Job::default()
+    };
+    (job, seen)
+}
+
+/// 決め43（台帳 BAK-015）：作成の取り消しは、一時のファイルも写しも残さず、置き場の状態と帳簿を変えない。
+#[test]
+fn cancelled_create_leaves_nothing() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dest = ready_dest(&env, &root, "usb");
+    append_status(&env, 1);
+    written(Writer::new(&env).create(&dest, BackupKind::Full));
+    append_status(&env, 2);
+    let state_before = dest_state(&env, &dest.id);
+    let at_before = env.settings.get(keys::LAST_BACKUP_AT);
+    let err_before = env.settings.get(keys::LAST_ERROR);
+    let files_before = backups_in(&dest.path);
+    // 1項目を書いた後（済みが 1 MB を示した時）に取り消す
+    let (job, seen) = cancel_at(1);
+    let e = Writer::new(&env)
+        .with_job(job)
+        .create(&dest, BackupKind::Full)
+        .unwrap_err();
+    assert_eq!(e.number_text(), "BAK-015");
+    assert!(seen.lock().unwrap().iter().any(|p| p.done >= 1));
+    assert_eq!(backups_in(&dest.path), files_before);
+    assert!(std::fs::read_dir(&dest.path)
+        .unwrap()
+        .flatten()
+        .all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")));
+    assert_eq!(dest_state(&env, &dest.id), state_before);
+    assert_eq!(env.settings.get(keys::LAST_BACKUP_AT), at_before);
+    assert_eq!(env.settings.get(keys::LAST_ERROR), err_before);
+    assert!(!env.progress_path().exists());
+    assert!(is_empty_dir(&env.snap_root()));
+    // 取り消した後の作成は前の連なりに続く
+    let f = written(Writer::new(&env).create(&dest, BackupKind::Diff));
+    assert_eq!(f.manifest.seq, 2);
+}
+
+/// 決め43（台帳 BAK-015）：取り込みの取り消しは展開の間だけ受け、今の記録・鍵・設定に触れない。
+#[test]
+fn cancelled_restore_applies_nothing() {
+    let root = tempdir();
+    let env = env_in(&root.join("a"), true);
+    let dest = ready_dest(&env, &root, "usb");
+    append_status(&env, 1);
+    append_status(&env, 2);
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Full));
+    // 回復の鍵で開く（合言葉の scrypt を回さない。取り消しの道は同じ）
+    let secret = RecoveryKey::secret(&env).unwrap();
+    let env2 = env_in(&root.join("b"), false);
+    let settings_before = env2.settings.all();
+    let (job, seen) = cancel_at(1);
+    let e = Reader::new(&env2)
+        .with_job(job)
+        .restore(&f1.path, &Secret::RecoveryKey(&secret), None, false)
+        .unwrap_err();
+    assert_eq!(e.number_text(), "BAK-015");
+    assert!(seen.lock().unwrap().iter().any(|p| p.done >= 1));
+    assert!(env2.identity.current().is_none());
+    assert!(!env2.keystore.has_keys().unwrap());
+    for n in [1, 2] {
+        assert!(!env2
+            .paths
+            .data_dir()
+            .join("cases")
+            .join(case_id(n))
+            .exists());
+    }
+    assert_eq!(env2.settings.all(), settings_before);
+    assert!(!env2.progress_path().exists());
+    assert!(is_empty_dir(&env2.stage_root()));
+    // 取り消さなければ同じ控えから戻せる
+    let r = Reader::new(&env2)
+        .restore(&f1.path, &Secret::RecoveryKey(&secret), None, false)
+        .unwrap();
+    assert!(r.keys_imported);
+}
+
+/// 決め43：作成の進みは MB で、全体は変わらず、済みは減らず、最後に全体に届く。
+#[test]
+fn create_reports_progress_in_mb() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dest = ready_dest(&env, &root, "usb");
+    append_status(&env, 1);
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<Progress>::new()));
+    let s2 = seen.clone();
+    let job = Job {
+        progress: Some(Arc::new(move |p: Progress| s2.lock().unwrap().push(p))),
+        ..Job::default()
+    };
+    written(
+        Writer::new(&env)
+            .with_job(job)
+            .create(&dest, BackupKind::Full),
+    );
+    let seen = seen.lock().unwrap();
+    assert!(seen.len() >= 2, "{seen:?}");
+    let total = seen[0].total;
+    assert!(total >= 1);
+    assert_eq!(seen[0].done, 0);
+    assert!(seen.iter().all(|p| p.total == total), "{seen:?}");
+    assert!(seen.windows(2).all(|w| w[0].done <= w[1].done), "{seen:?}");
+    assert_eq!(seen.last().unwrap().done, total);
+}
+
+/// 決め43：作成は1つ。鍵を他が持つ間、裏の作成とまとめ直しは飛ばし、待つ作成は鍵が外れてから作り、
+/// 待つ間も取り消せる。
+#[test]
+fn second_create_waits_and_background_skips() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dest = ready_dest(&env, &root, "usb");
+    append_status(&env, 1);
+    let lock_dir = env.paths.state_dir().join("backup-create");
+    let lock = core_store::session_lock::SessionLock::acquire(&lock_dir).unwrap();
+    assert!(Scheduler::new(&env).run_all().is_empty());
+    assert!(Scheduler::new(&env).consolidate().unwrap().is_empty());
+    assert_eq!(
+        Writer::new(&env)
+            .with_job(Job {
+                wait_for_lock: false,
+                ..Job::default()
+            })
+            .create(&dest, BackupKind::Full)
+            .unwrap(),
+        BackupOutcome::Skipped
+    );
+    assert!(backups_in(&dest.path).is_empty());
+    assert_eq!(env.settings.get(keys::LAST_CONSOLIDATED), None);
+    // 待つ作成は取り消せる
+    let cancel = Cancel::new();
+    cancel.request();
+    let e = Writer::new(&env)
+        .with_job(Job {
+            cancel: Some(cancel),
+            ..Job::default()
+        })
+        .create(&dest, BackupKind::Full)
+        .unwrap_err();
+    assert_eq!(e.number_text(), "BAK-015");
+    // 鍵が外れれば待つ作成が作る
+    let started = std::time::Instant::now();
+    let h = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        drop(lock);
+    });
+    written(Writer::new(&env).create(&dest, BackupKind::Full));
+    assert!(started.elapsed() >= std::time::Duration::from_millis(1400));
+    h.join().unwrap();
+}
+
+/// 決め20：作る途中（読み直しの前）・開いている間・戻した後に、平文の鍵も平文の中の ZIP もディスクに無い。
+#[test]
+fn no_plaintext_keys_or_inner_zip_on_disk() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    let signing = a.keystore.export_keys().unwrap().signing.to_vec();
+    let seen = std::cell::Cell::new(None::<PathBuf>);
+    let f = match Writer::new(&a)
+        .create_with(&da, BackupKind::Full, &|_tmp| {
+            seen.set(plaintext_keys_on_disk(&root.join("a"), &signing));
+        })
+        .unwrap()
+    {
+        BackupOutcome::Written { file } => *file,
+        other => panic!("{other:?}"),
+    };
+    assert!(seen.take().is_none(), "while creating");
+    let opened = Reader::new(&a)
+        .open(&f.path, &Secret::Passphrase(PASS))
+        .unwrap();
+    let found = plaintext_keys_on_disk(&root.join("a"), &signing);
+    assert!(found.is_none(), "plaintext keys at {found:?}");
+    drop(opened);
+    let b = env_in(&root.join("b"), false);
+    Reader::new(&b)
+        .restore(&f.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    assert!(plaintext_keys_on_disk(&root.join("b"), &signing).is_none());
+}
+
+/// 決め27・42：原本は名が `known` にあれば読まない。読んだ物は作品データの値と同じ時だけ入れる。
+#[test]
+fn originals_are_checked_once_and_changed_ones_skipped() {
+    let d = tempdir();
+    let src = d.join("o.cr3");
+    std::fs::write(&src, b"raw1").unwrap();
+    let sha = core_common::hash::hex(&core_common::hash::sha256(b"raw1"));
+    let o = PlannedOriginal {
+        zip_path: format!("data/originals/{sha}.cr3"),
+        source: src.clone(),
+        sha256: sha.clone(),
+        work: "W1".into(),
+    };
+    let (p, s) = pick_originals(vec![o.clone()], &BTreeMap::new(), true).unwrap();
+    assert_eq!((p.len(), s.len()), (1, 0));
+    assert_eq!(p[0].1, 4);
+    std::fs::write(&src, b"raw2").unwrap();
+    let mut known = BTreeMap::new();
+    known.insert(
+        o.zip_path.clone(),
+        Known {
+            sha256: sha,
+            size: Some(4),
+            mtime_ns: None,
+        },
+    );
+    let (p, s) = pick_originals(vec![o.clone()], &known, false).unwrap();
+    assert!(
+        p.is_empty() && s.is_empty(),
+        "known originals are not read again"
+    );
+    let (p, s) = pick_originals(vec![o], &BTreeMap::new(), false).unwrap();
+    assert!(p.is_empty());
+    assert_eq!(s, vec!["W1".to_string()]);
+}
+
+/// 決め34：置き場ごとの状態は形の名を持ち、前の形（`known` が名 → SHA-256）は読んで移す。読めなければ空。
+#[test]
+fn dest_state_has_schema_and_legacy_state_is_read() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dir = env.state_dir_for("d1");
+    std::fs::create_dir_all(&dir).unwrap();
+    let sha = "a".repeat(64);
+    std::fs::write(
+        dir.join("state.json"),
+        json!({"written": ["/x/backup-20261001-000000-1.nrsdbak"], "known": {"data/x": sha}})
+            .to_string(),
+    )
+    .unwrap();
+    let st = DestState::load(&env, "d1");
+    assert_eq!(st.written.len(), 1);
+    assert_eq!(st.known.get("data/x").map(|k| k.sha256.clone()), Some(sha));
+    assert_eq!(st.known.get("data/x").and_then(|k| k.size), None);
+    st.save(&env, "d1").unwrap();
+    let v: Value = serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap();
+    assert_eq!(v["schema"], json!("nrsd.backup_dest_state/1"));
+    assert_eq!(DestState::load(&env, "d1"), st);
+    std::fs::write(dir.join("state.json"), b"not json").unwrap();
+    assert_eq!(DestState::load(&env, "d1"), DestState::default());
+}
+
+// ---------------------------------------------------------------------------
+// 戻す
+
+/// BAK-005・BAK-006・BAK-003
 #[test]
 fn reader_rejects_newer_app_and_tampered_content() {
     let root = tempdir();
@@ -371,31 +876,19 @@ fn reader_rejects_newer_app_and_tampered_content() {
     let wrapped = container::wrap_recovery(&secret, PASS).unwrap();
     let build = |m: &Manifest, bad: bool| -> PathBuf {
         let d = tempdir();
-        let src = d.join("file.txt");
-        std::fs::write(&src, b"hello").unwrap();
-        let mut m = m.clone();
-        let sha = if bad {
-            "0".repeat(64)
-        } else {
-            crate::sha256_file_hex(&src).unwrap()
-        };
-        m.files = vec![crate::manifest::FileEntry {
-            path: "data/file.txt".into(),
-            size: 5,
-            sha256: sha,
-        }];
-        let inner = d.join("inner.zip");
-        container::build_inner_zip(
-            &inner,
-            &serde_json::to_vec(&m).unwrap(),
-            &[crate::manifest::Planned {
-                zip_path: "data/file.txt".into(),
-                source: src,
-            }],
-        )
-        .unwrap();
         let out = d.join(format!("backup-20261003-000000-1.{EXT}"));
-        container::encrypt_to_container(&out, &inner, &key.public, &wrapped).unwrap();
+        let b = |w: &mut container::InnerWriter<'_>| {
+            w.add_bytes("data/file.txt", b"hello")?;
+            Ok(m.clone())
+        };
+        if bad {
+            container::write_container_tampered(&out, &key.public, &wrapped, b, &|m| {
+                m.files[0].sha256 = "0".repeat(64);
+            })
+            .unwrap();
+        } else {
+            container::write_container(&out, &key.public, &wrapped, b).unwrap();
+        }
         out
     };
     let base = Manifest::new(
@@ -435,9 +928,15 @@ fn reader_rejects_newer_app_and_tampered_content() {
     );
     let bad = build(&base, true);
     let e = Reader::new(&env)
-        .restore(&bad, &Secret::Passphrase(PASS), Some(MergePolicy::Fresh))
+        .restore(
+            &bad,
+            &Secret::Passphrase(PASS),
+            Some(MergePolicy::Fresh),
+            false,
+        )
         .unwrap_err();
     assert_eq!(e.number_text(), "BAK-006");
+    assert!(is_empty_dir(&env.stage_root()), "stage removed");
     assert_eq!(
         Reader::new(&env)
             .open(&ok, &Secret::Passphrase("nope"))
@@ -451,56 +950,57 @@ fn reader_rejects_newer_app_and_tampered_content() {
 #[test]
 fn reader_restores_fresh_merges_same_root_and_refuses_other_root() {
     let root = tempdir();
-    let env = env_in(&root, true);
-    let (dest, _) = add_dest(&env, &root, "usb");
-    set_passphrase(&env, PASS).unwrap();
+    let env = env_in(&root.join("a"), true);
+    let dest = ready_dest(&env, &root, "usb");
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Full));
     let code = env.identity.current().unwrap().notice_code.display();
     // 新しい端末
-    let root2 = tempdir();
-    let env2 = env_in(&root2, false);
+    let env2 = env_in(&root.join("b"), false);
     assert!(env2.identity.current().is_none());
     let r = Reader::new(&env2)
-        .restore(&f1.path, &Secret::Passphrase(PASS), None)
+        .restore(&f1.path, &Secret::Passphrase(PASS), None, false)
         .unwrap();
     assert_eq!(r.policy, Some(MergePolicy::Fresh));
     assert!(r.keys_imported);
     assert!(r.rows_added >= 1, "{r:?}");
-    assert!(r.rows_rejected.is_empty());
+    assert!(r.rows_rejected.is_empty() && r.rejected_streams.is_empty());
     assert!(r.files_copied >= 2);
+    assert_eq!(r.applied_seqs, vec![1]);
     assert!(env2.keystore.has_keys().unwrap());
+    assert_eq!(env2.identity.current().unwrap().notice_code.display(), code);
     assert!(env2
         .paths
         .data_dir()
         .join("identity/profile.json")
         .is_file());
-    assert!(
+    assert_eq!(
         env2.paths
             .data_dir()
             .join("cases")
-            .join("C0192f3a0-0000-7000-8000-000000000001")
+            .join(case_id(1))
             .join("evidence")
             .read_dir()
             .unwrap()
-            .count()
-            == 1
+            .count(),
+        1
     );
     assert!(!env2.progress_path().exists());
+    assert!(is_empty_dir(&env2.stage_root()));
     // 同じ端末に再び（同じルート）：行は増えず、拒否も無い
     let r2 = Reader::new(&env)
-        .restore(&f1.path, &Secret::Passphrase(PASS), None)
+        .restore(&f1.path, &Secret::Passphrase(PASS), None, false)
         .unwrap();
     assert_eq!(r2.policy, Some(MergePolicy::SameRoot));
     assert_eq!(r2.rows_added, 0);
     assert!(r2.rows_rejected.is_empty());
     // 違うルート
-    let root3 = tempdir();
-    let env3 = env_in(&root3, true);
+    let env3 = env_in(&root.join("c"), true);
+    ready_dest(&env3, &root, "usb-c");
     assert_ne!(env3.identity.current().unwrap().notice_code.display(), code);
     assert_eq!(
         Reader::new(&env3)
-            .restore(&f1.path, &Secret::Passphrase(PASS), None)
+            .restore(&f1.path, &Secret::Passphrase(PASS), None, false)
             .unwrap_err()
             .number_text(),
         "BAK-007"
@@ -510,7 +1010,8 @@ fn reader_restores_fresh_merges_same_root_and_refuses_other_root() {
             .restore(
                 &f1.path,
                 &Secret::Passphrase(PASS),
-                Some(MergePolicy::Cancel)
+                Some(MergePolicy::Cancel),
+                false
             )
             .unwrap_err()
             .number_text(),
@@ -521,111 +1022,465 @@ fn reader_restores_fresh_merges_same_root_and_refuses_other_root() {
             &f1.path,
             &Secret::Passphrase(PASS),
             Some(MergePolicy::ReplaceAfterBackup),
+            false,
         )
         .unwrap();
     assert!(r3.applied.contains(&"replaced".into()));
     assert!(r3.rows_added >= 1);
+    assert_eq!(env3.identity.current().unwrap().notice_code.display(), code);
 }
 
-/// BAK-010
+/// 決め23：差分のファイルを選んでも、同じ連なりの全体と前の差分を順に当てる（鍵と身元も戻る）。
 #[test]
-fn restore_chain_requires_full_first_and_detects_gaps() {
+fn restore_from_a_picked_diff_applies_the_whole_chain() {
     let root = tempdir();
-    let env = env_in(&root, true);
-    let (dest, _) = add_dest(&env, &root, "usb");
-    set_passphrase(&env, PASS).unwrap();
-    append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
-    append_status(&env, 2);
-    let f2 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
-    append_status(&env, 3);
-    let f3 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
-    let root2 = tempdir();
-    let env2 = env_in(&root2, false);
-    let reports = Reader::new(&env2)
-        .restore_chain(
-            &[f3.path.clone(), f1.path.clone(), f2.path.clone()],
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    written(Writer::new(&a).create(&da, BackupKind::Full));
+    append_status(&a, 2);
+    written(Writer::new(&a).create(&da, BackupKind::Diff));
+    append_status(&a, 3);
+    let last = written(Writer::new(&a).create(&da, BackupKind::Diff));
+    let b = env_in(&root.join("b"), false);
+    let r = Reader::new(&b)
+        .restore(&last.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    assert!(r.keys_imported, "keys come from the full backup");
+    assert_eq!(r.applied_seqs, vec![1, 2, 3]);
+    assert!(b.identity.current().is_some());
+    for n in 1..=3 {
+        assert!(
+            b.paths.data_dir().join("cases").join(case_id(n)).is_dir(),
+            "case {n}"
+        );
+    }
+}
+
+/// 決め22：連なりに欠けがあれば、何も当てずに BAK-010（引数に欠けた seq）。手前までも選べる。
+#[test]
+fn chain_gap_applies_nothing_unless_stop_at_gap() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    let first = written(Writer::new(&a).create(&da, BackupKind::Full));
+    append_status(&a, 2);
+    let second = written(Writer::new(&a).create(&da, BackupKind::Diff));
+    append_status(&a, 3);
+    let third = written(Writer::new(&a).create(&da, BackupKind::Diff));
+    std::fs::remove_file(&second.path).unwrap();
+    let b = env_in(&root.join("b"), false);
+    let e = Reader::new(&b)
+        .restore(&third.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap_err();
+    assert_eq!(e.number_text(), "BAK-010");
+    assert_eq!(e.args, vec![Arg::Number(2)]);
+    assert!(b.identity.current().is_none(), "nothing applied");
+    let r = Reader::new(&b)
+        .restore(&third.path, &Secret::Passphrase(PASS), None, true)
+        .unwrap();
+    assert_eq!(r.applied_seqs, vec![1]);
+    assert!(b.paths.data_dir().join("cases").join(case_id(1)).is_dir());
+    assert!(!b.paths.data_dir().join("cases").join(case_id(3)).is_dir());
+    // 全体が無ければ欠けは1
+    std::fs::remove_file(&first.path).unwrap();
+    let c = env_in(&root.join("c"), false);
+    let e = Reader::new(&c)
+        .restore(&third.path, &Secret::Passphrase(PASS), None, true)
+        .unwrap_err();
+    assert_eq!(e.args, vec![Arg::Number(1)]);
+}
+
+/// 決め23：同じフォルダーの他の人の控えは開けないので飛ばす。
+#[test]
+fn other_roots_backups_in_the_folder_are_skipped() {
+    let root = tempdir();
+    let shared = root.join("shared");
+    std::fs::create_dir_all(&shared).unwrap();
+    let a = env_in(&root.join("a"), true);
+    let (da, _) = Destinations::new(&a)
+        .add(DestKind::Removable { label: "s".into() }, &shared)
+        .unwrap();
+    set_passphrase(&a, PASS).unwrap();
+    let c = env_in(&root.join("c"), true);
+    let (dc, _) = Destinations::new(&c)
+        .add(DestKind::Removable { label: "s".into() }, &shared)
+        .unwrap();
+    set_passphrase(&c, PASS).unwrap();
+    written(Writer::new(&c).create(&dc, BackupKind::Full));
+    append_status(&a, 1);
+    let fa = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let b = env_in(&root.join("b"), false);
+    let r = Reader::new(&b)
+        .restore(&fa.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    assert_eq!(r.applied_seqs, vec![1]);
+    assert_eq!(
+        b.identity.current().unwrap().notice_code.display(),
+        a.identity.current().unwrap().notice_code.display()
+    );
+}
+
+/// 決め24：行の電子署名の壊れた stream は置かず、`rejected_streams` に。ほかは置く。
+#[test]
+fn fresh_restore_rejects_a_stream_with_a_bad_row() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    append_status(&a, 2);
+    // 事件1の stream の行の署名を壊す（先端は合わせない）
+    let device = a.chain.signer().device_id().display();
+    let file = a
+        .paths
+        .data_dir()
+        .join(format!("cases/{}/status/{device}.jsonl", case_id(1)));
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("registered", "Registered")).unwrap();
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let b = env_in(&root.join("b"), false);
+    let r = Reader::new(&b)
+        .restore(&f.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    assert_eq!(
+        r.rejected_streams,
+        vec![format!("cases/{}/status/{device}", case_id(1))]
+    );
+    assert!(!b
+        .paths
+        .data_dir()
+        .join(format!("cases/{}/status/{device}.jsonl", case_id(1)))
+        .exists());
+    assert!(b
+        .paths
+        .data_dir()
+        .join(format!("cases/{}/status/{device}.jsonl", case_id(2)))
+        .is_file());
+}
+
+/// BM1：一時の場所の空きが足りなければ展開を始めない（BAK-008）。
+#[test]
+fn restore_needs_room_to_stage() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let b = env_in(&root.join("b"), false);
+    let mut reader = Reader::new(&b);
+    reader.free_override = Some(10);
+    assert_eq!(
+        reader
+            .restore(&f.path, &Secret::Passphrase(PASS), None, false)
+            .unwrap_err()
+            .number_text(),
+        "BAK-008"
+    );
+    assert!(b.identity.current().is_none());
+}
+
+/// 決め33：控えから戻した2台目の端末も控えを作れる（回復の鍵の秘密鍵と合言葉の包みを受け継ぐ）。
+#[test]
+fn second_device_restore_can_back_up() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let b = env_in(&root.join("b"), false);
+    Reader::new(&b)
+        .restore(&f.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    let (db, _) = add_dest(&b, &root, "usb-b");
+    let r = Writer::new(&b).create(&db, BackupKind::Diff);
+    assert!(r.is_ok(), "{:?}", r.err().map(|e| e.number_text()));
+}
+
+/// 決め33・36：別の端末で作り直した鍵は、合言葉を1度入れるまで BAK-013。入れた後の控えは全体から。
+#[test]
+fn key_recreated_elsewhere_needs_unlock_then_full() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let b = env_in(&root.join("b"), false);
+    Reader::new(&b)
+        .restore(&f.path, &Secret::Passphrase(PASS), None, false)
+        .unwrap();
+    let (db, _) = add_dest(&b, &root, "usb-b");
+    written(Writer::new(&b).create(&db, BackupKind::Diff));
+    // A で作り直し → 同期で設定が B に届いた形
+    let new_secret = RecoveryKey::recreate(&a, PASS2).unwrap();
+    assert!(new_secret.starts_with("AGE-SECRET-KEY-1"));
+    assert_eq!(a.settings.get(keys::HAS_KIT), Some(json!(false)));
+    for k in [keys::RECOVERY_PUBLIC, keys::RECOVERY_WRAPPED] {
+        b.settings.set(k, a.settings.get(k).unwrap()).unwrap();
+    }
+    assert_eq!(
+        Writer::new(&b)
+            .create(&db, BackupKind::Diff)
+            .unwrap_err()
+            .number_text(),
+        "BAK-013"
+    );
+    assert_eq!(
+        RecoveryKey::unlock(&b, PASS).unwrap_err().number_text(),
+        "BAK-003"
+    );
+    RecoveryKey::unlock(&b, PASS2).unwrap();
+    let fb = written(Writer::new(&b).create(&db, BackupKind::Diff));
+    assert_eq!(fb.manifest.kind, BackupKind::Full, "the chain key changed");
+    append_status(&a, 2);
+    let fa = written(Writer::new(&a).create(&da, BackupKind::Diff));
+    assert_eq!(fa.manifest.kind, BackupKind::Full);
+    // 作り直しの合言葉は強さを見る
+    assert_eq!(
+        RecoveryKey::recreate(&a, "short")
+            .unwrap_err()
+            .number_text(),
+        "BAK-002"
+    );
+}
+
+/// 決め21：違う個人のルートの控えで置き換える前に、今の記録の全体の控えを1つ作る。
+#[test]
+fn replace_makes_a_full_backup_first() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let c = env_in(&root.join("c"), true);
+    let dc = ready_dest(&c, &root, "usb-c");
+    append_status(&c, 2);
+    let before = backups_in(&dc.path).len();
+    Reader::new(&c)
+        .restore(
+            &f.path,
             &Secret::Passphrase(PASS),
-            None,
+            Some(MergePolicy::ReplaceAfterBackup),
             false,
         )
         .unwrap();
-    assert_eq!(reports.len(), 3);
-    assert_eq!(reports[0].policy, Some(MergePolicy::Fresh));
-    let cases = env2
-        .paths
-        .data_dir()
-        .join("cases")
-        .read_dir()
-        .unwrap()
-        .count();
-    assert_eq!(cases, 3);
-    // 欠け
-    let root3 = tempdir();
-    let env3 = env_in(&root3, false);
+    let after = backups_in(&dc.path);
+    assert_eq!(after.len(), before + 1, "a full backup before replacing");
+    // その控えには置き換える前の記録（事件2）が入っている
+    let m = container::read_manifest(
+        after.last().unwrap(),
+        &container::open_identity(after.last().unwrap(), &Secret::Passphrase(PASS)).unwrap(),
+    )
+    .unwrap();
+    assert!(m.files.iter().any(|e| e.path.contains(&case_id(2))));
+    // 置き場が無い端末は置き換えない（BAK-009）
+    let d = env_in(&root.join("d"), true);
     assert_eq!(
-        Reader::new(&env3)
-            .restore_chain(
-                &[f1.path.clone(), f3.path.clone()],
+        Reader::new(&d)
+            .restore(
+                &f.path,
                 &Secret::Passphrase(PASS),
-                None,
+                Some(MergePolicy::ReplaceAfterBackup),
                 false
             )
             .unwrap_err()
             .number_text(),
-        "BAK-010"
+        "BAK-009"
     );
-    let reports = Reader::new(&env3)
-        .restore_chain(
-            &[f1.path.clone(), f3.path.clone()],
-            &Secret::Passphrase(PASS),
-            None,
-            true,
-        )
-        .unwrap();
-    assert_eq!(reports.len(), 1);
-    assert!(reports[0].applied.contains(&"BAK-010".into()));
-    // 差分だけ
-    assert_eq!(
-        Reader::new(&env3)
-            .restore_chain(
-                std::slice::from_ref(&f2.path),
-                &Secret::Passphrase(PASS),
-                None,
-                false
-            )
-            .unwrap_err()
-            .number_text(),
-        "BAK-010"
+    assert_ne!(
+        d.identity.current().unwrap().notice_code.display(),
+        a.identity.current().unwrap().notice_code.display()
     );
 }
 
+/// 段2設計の監査 BM3：置き換えた端末の端末に依らない設定は控えの物、端末ごとの置き場は今の物。
+#[test]
+fn replace_adopts_the_backups_settings() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let a_public = RecoveryKey::from_settings(&a).unwrap().public;
+    let c = env_in(&root.join("c"), true);
+    let dc = ready_dest(&c, &root, "usb-c");
+    Reader::new(&c)
+        .restore(
+            &f.path,
+            &Secret::Passphrase(PASS),
+            Some(MergePolicy::ReplaceAfterBackup),
+            false,
+        )
+        .unwrap();
+    assert_eq!(RecoveryKey::from_settings(&c).unwrap().public, a_public);
+    let ids: Vec<String> = Destinations::new(&c)
+        .all()
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
+    assert!(ids.contains(&dc.id), "the device's own destinations stay");
+    assert!(
+        RecoveryKey::ready(&c).is_ok(),
+        "the recovery key is adopted"
+    );
+}
+
+/// 決め21：置き換えの途中で失敗すれば、今の記録・鍵・設定は元のまま。
+#[test]
+fn replace_failure_puts_the_old_records_back() {
+    let root = tempdir();
+    let a = env_in(&root.join("a"), true);
+    let da = ready_dest(&a, &root, "usb-a");
+    append_status(&a, 1);
+    let f = written(Writer::new(&a).create(&da, BackupKind::Full));
+    let c = env_in(&root.join("c"), true);
+    ready_dest(&c, &root, "usb-c");
+    append_status(&c, 2);
+    let c_code = c.identity.current().unwrap().notice_code.display();
+    let c_public = RecoveryKey::from_settings(&c).unwrap().public;
+    let mut reader = Reader::new(&c);
+    reader.fail_at = Some(Phase::Applied);
+    let e = reader
+        .restore(
+            &f.path,
+            &Secret::Passphrase(PASS),
+            Some(MergePolicy::ReplaceAfterBackup),
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(e.number_text(), "STO-006");
+    c.identity.reload().unwrap();
+    assert_eq!(c.identity.current().unwrap().notice_code.display(), c_code);
+    assert!(c.paths.data_dir().join("cases").join(case_id(2)).is_dir());
+    assert!(!c.paths.data_dir().join("cases").join(case_id(1)).is_dir());
+    assert_eq!(RecoveryKey::from_settings(&c).unwrap().public, c_public);
+    let leftovers: Vec<_> = std::fs::read_dir(c.paths.state_dir())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("replaced-"))
+        .collect();
+    assert!(leftovers.is_empty());
+    assert!(!c.progress_path().exists());
+}
+
+/// 決め21：置き換えの途中で落ちた後の起動の掃除は、段に応じて戻すか終える。
+#[test]
+fn crash_during_replace_is_rolled_back_at_startup() {
+    use crate::writer::{write_progress, Progress, Restoring};
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let data = env.paths.data_dir().to_path_buf();
+    std::fs::create_dir_all(data.join("works")).unwrap();
+    std::fs::write(data.join("works/mine.json"), b"mine").unwrap();
+    std::fs::write(data.join("consent.json"), b"mine").unwrap();
+    let progress = |phase: Phase, aside: &Path| {
+        write_progress(
+            &env,
+            &Progress {
+                schema: crate::SCHEMA_PROGRESS.into(),
+                started_at: "2026-12-10T00:00:00Z".into(),
+                creating: None,
+                restoring: Some(Restoring {
+                    temp_dir: env.stage_root().join("w").to_string_lossy().into_owned(),
+                    source: "x".into(),
+                    phase: Some(phase),
+                    policy: Some("replace_after_backup".into()),
+                    aside_dir: Some(aside.to_string_lossy().into_owned()),
+                }),
+            },
+        )
+        .unwrap();
+    };
+    // 移す途中（works は移した、consent はまだ）
+    let aside = env.aside_dir("w1");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::rename(data.join("works"), aside.join("works")).unwrap();
+    progress(Phase::Staged, &aside);
+    Writer::cleanup_after_crash(&env);
+    assert_eq!(
+        std::fs::read(data.join("works/mine.json")).unwrap(),
+        b"mine"
+    );
+    assert_eq!(std::fs::read(data.join("consent.json")).unwrap(), b"mine");
+    assert!(!aside.exists());
+    // 移し終えて当てた後（鍵の前）
+    let aside = env.aside_dir("w2");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::rename(data.join("works"), aside.join("works")).unwrap();
+    std::fs::rename(data.join("consent.json"), aside.join("consent.json")).unwrap();
+    std::fs::create_dir_all(data.join("works")).unwrap();
+    std::fs::write(data.join("works/theirs.json"), b"theirs").unwrap();
+    progress(Phase::Applied, &aside);
+    Writer::cleanup_after_crash(&env);
+    assert!(data.join("works/mine.json").is_file());
+    assert!(!data.join("works/theirs.json").exists());
+    assert_eq!(std::fs::read(data.join("consent.json")).unwrap(), b"mine");
+    // 鍵を入れた後：新しい方で終える
+    let aside = env.aside_dir("w3");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::rename(data.join("works"), aside.join("works")).unwrap();
+    std::fs::create_dir_all(data.join("works")).unwrap();
+    std::fs::write(data.join("works/theirs.json"), b"theirs").unwrap();
+    progress(Phase::KeysImported, &aside);
+    Writer::cleanup_after_crash(&env);
+    assert!(data.join("works/theirs.json").is_file());
+    assert!(!aside.exists());
+    assert!(!env.progress_path().exists());
+}
+
+// ---------------------------------------------------------------------------
+// 引き継ぎ
+
+/// 第1章 13、決め31・33：引き継ぎは鍵を入れず、印を書く。同じルートの新しい控えで開き直せ、違うルートは BAK-007。
 #[test]
 fn successor_opens_read_only_without_keys() {
     let root = tempdir();
-    let env = env_in(&root, true);
+    let env = env_in(&root.join("a"), true);
     let (dest, secret) = add_dest(&env, &root, "usb");
     let secret = secret.unwrap();
     set_passphrase(&env, PASS).unwrap();
-    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
-    let root2 = tempdir();
-    let env2 = env_in(&root2, false);
+    append_status(&env, 1);
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Full));
+    let env2 = env_in(&root.join("handover"), false);
     let r = Reader::new(&env2)
         .open_as_successor(&f1.path, &secret)
         .unwrap();
     assert!(!r.keys_imported);
     assert!(!env2.keystore.has_keys().unwrap());
+    assert!(RecoveryKey::ready(&env2).is_err(), "no recovery key either");
     assert!(Reader::is_successor(&env2));
     assert!(r.applied.contains(&"successor".into()));
-    // 記録のある端末では引き継ぎとして開けない
+    // 同じルートの新しい控えで開き直す
+    append_status(&env, 2);
+    let f2 = written(Writer::new(&env).create(&dest, BackupKind::Diff));
+    env2.identity.reload().unwrap();
+    let r2 = Reader::new(&env2)
+        .open_as_successor(&f2.path, &secret)
+        .unwrap();
     assert_eq!(
-        Reader::new(&env)
+        r2.policy,
+        Some(MergePolicy::Fresh),
+        "replaced, not merged (no keys)"
+    );
+    assert_eq!(r2.applied_seqs, vec![1, 2]);
+    assert!(env2
+        .paths
+        .data_dir()
+        .join("cases")
+        .join(case_id(2))
+        .is_dir());
+    assert!(!env2.keystore.has_keys().unwrap());
+    // 違うルートの記録のある置き場では開けない
+    let env3 = env_in(&root.join("c"), true);
+    assert_eq!(
+        Reader::new(&env3)
             .open_as_successor(&f1.path, &secret)
             .unwrap_err()
             .number_text(),
         "BAK-007"
     );
 }
+
+// ---------------------------------------------------------------------------
+// 置き場・自動の控え・確かめ
 
 #[test]
 fn destinations_detect_sysfs_and_cloud_folders() {
@@ -691,26 +1546,55 @@ fn destinations_detect_sysfs_and_cloud_folders() {
     assert_eq!(d1b.id, d1.id);
 }
 
-/// BAK-009、5.5 の7日、5.6 のまとめ直し
+/// 決め39：同じ個人のルートの全体の控えが3つ以上なら、最も古い物を「消してよい」と示す。
 #[test]
-fn scheduler_run_due_unreachable_days_and_consolidate() {
+fn prunable_is_the_oldest_full_of_three() {
     let root = tempdir();
     let env = env_in(&root, true);
-    let (dest, _) = add_dest(&env, &root, "usb");
-    set_passphrase(&env, PASS).unwrap();
+    let dest = ready_dest(&env, &root, "usb");
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Full));
+    written(Writer::new(&env).create(&dest, BackupKind::Full));
+    let st = || {
+        Destinations::new(&env)
+            .list()
+            .into_iter()
+            .find(|s| s.dest.id == dest.id)
+            .unwrap()
+    };
+    assert_eq!(st().prunable, None, "two fulls");
+    written(Writer::new(&env).create(&dest, BackupKind::Full));
+    assert_eq!(st().prunable, Some(f1.path.clone()));
+    // 覚えた要点で2度目は目録を開かない（同じ答え）
+    assert_eq!(st().prunable, Some(f1.path));
+    assert_eq!(DestState::load(&env, &dest.id).seen.len(), 3);
+}
+
+/// 決め29・30：自動の控えは1時間ごと、変わった物が無ければ書かない。止まれば理由を添えて知らせる。
+#[test]
+fn scheduler_run_due_and_status() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dest = ready_dest(&env, &root, "usb");
     let sch = Scheduler::new(&env);
     assert!(sch.schedule(false), "自動の控えは切れない");
     let now = time::OffsetDateTime::now_utc();
-    assert!(
-        sch.run_due(now, false).unwrap().is_empty(),
-        "変化が無ければ作らない"
-    );
-    let made = sch.run_due(now, true).unwrap();
+    let made = sch.run_due(now);
     assert_eq!(made.len(), 1);
+    assert!(matches!(made[0].1, Ok(BackupOutcome::Written { .. })));
     assert!(!sch.is_due(now), "1時間は空ける");
-    assert!(sch.run_due(now, true).unwrap().is_empty());
-    assert_eq!(sch.unreachable_days(now), 0);
-    // 届かない置き場
+    assert!(sch.run_due(now).is_empty());
+    // 閉じる時は間隔を見ない（変わった物があれば作る。BM14）
+    append_status(&env, 1);
+    let closing = sch.run_all();
+    assert!(matches!(closing[0].1, Ok(BackupOutcome::Written { .. })));
+    let later = now + time::Duration::hours(2);
+    let r = sch.run_due(later);
+    assert!(matches!(r[0].1, Ok(BackupOutcome::UpToDate)), "{r:?}");
+    assert!(!sch.status(now).stale);
+    let week = now + time::Duration::days(8);
+    assert!(sch.status(week).stale);
+    assert_eq!(sch.status(week).reason, None);
+    // 届かない
     std::fs::remove_dir_all(&dest.path).unwrap();
     assert_eq!(
         Writer::new(&env)
@@ -719,33 +1603,54 @@ fn scheduler_run_due_unreachable_days_and_consolidate() {
             .number_text(),
         "BAK-009"
     );
-    let later = now + time::Duration::hours(2);
-    assert!(sch.run_due(later, true).unwrap().is_empty());
+    assert_eq!(sch.status(week).reason, Some(StaleReason::NoneReachable));
+    // 届くが失敗し続ける
+    std::fs::create_dir_all(&dest.path).unwrap();
     env.settings
         .set(
-            keys::LAST_REACHABLE_AT,
-            Value::String(crate::rfc3339(now - time::Duration::days(8))),
+            keys::LAST_ERROR,
+            json!({"number": "BAK-013", "at": "2026-12-01T00:00:00Z"}),
         )
         .unwrap();
-    assert_eq!(sch.unreachable_days(now), 8);
-    std::fs::create_dir_all(&dest.path).unwrap();
-    assert_eq!(sch.unreachable_days(now), 0);
-    // まとめ直し：差分を消して full を残す（置き場を作り直したので full から）
-    let f0 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
+    assert_eq!(
+        sch.status(week).reason,
+        Some(StaleReason::Error {
+            number: "BAK-013".into()
+        })
+    );
+    // 置き場が無い
+    Destinations::new(&env).remove(&dest.id).unwrap();
+    let s = sch.status(now);
+    assert!(s.stale);
+    assert_eq!(s.reason, Some(StaleReason::NoDestination));
+}
+
+/// 5.6 のまとめ直し：全体を作り、この端末が書いた差分のうち最後の全体より前の物を消す。全体は残す。
+#[test]
+fn consolidate_keeps_fulls_and_removes_older_diffs() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let dest = ready_dest(&env, &root, "usb");
+    let sch = Scheduler::new(&env);
+    let f0 = written(Writer::new(&env).create(&dest, BackupKind::Full));
     append_status(&env, 1);
-    let d1 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
+    let d1 = written(Writer::new(&env).create(&dest, BackupKind::Diff));
     assert_eq!(d1.manifest.kind, BackupKind::Diff);
-    assert!(f0.path.exists());
-    let before = crate::destinations::list_backups(&dest.path).len();
-    assert_eq!(before, 2);
-    let full = sch.consolidate(&[]).unwrap();
+    // どこからも参照されない素材はまとめ直しの前に掃除する（第1章 8.4）
+    let assets = env.paths.data_dir().join("assets");
+    std::fs::create_dir_all(&assets).unwrap();
+    let orphan = assets.join("b".repeat(64));
+    std::fs::write(&orphan, b"orphan").unwrap();
+    let full = sch.consolidate().unwrap();
+    assert!(!orphan.exists(), "unreferenced asset swept");
     assert_eq!(full.len(), 1);
     assert_eq!(full[0].manifest.kind, BackupKind::Full);
-    let after = crate::destinations::list_backups(&dest.path);
-    assert_eq!(after.len(), 2, "古い full は残し、差分は消す");
+    let after = list_backups(&dest.path);
+    assert_eq!(after.len(), 2, "古い全体は残し、差分は消す");
     assert!(after.iter().all(|b| b.seq == 1));
+    assert!(f0.path.exists());
     assert!(!d1.path.exists());
-    assert!(!sch.consolidate_due(now));
+    assert!(!sch.consolidate_due(time::OffsetDateTime::now_utc()));
 }
 
 /// 5.5 の月1の確かめ（通る・BAK-011）
@@ -753,12 +1658,11 @@ fn scheduler_run_due_unreachable_days_and_consolidate() {
 fn verify_monthly_restores_in_temp_and_reports() {
     let root = tempdir();
     let env = env_in(&root, true);
-    let (dest, _) = add_dest(&env, &root, "usb");
-    set_passphrase(&env, PASS).unwrap();
+    let dest = ready_dest(&env, &root, "usb");
     append_status(&env, 1);
-    let f1 = Writer::new(&env).create(&dest, BackupKind::Full).unwrap();
+    let f1 = written(Writer::new(&env).create(&dest, BackupKind::Full));
     append_status(&env, 2);
-    let _f2 = Writer::new(&env).create(&dest, BackupKind::Diff).unwrap();
+    written(Writer::new(&env).create(&dest, BackupKind::Diff));
     let now = time::OffsetDateTime::now_utc();
     let r = Scheduler::new(&env).verify_monthly(now);
     assert_eq!(r.len(), 1);
@@ -767,6 +1671,7 @@ fn verify_monthly_restores_in_temp_and_reports() {
     assert_eq!(r[0].files.len(), 2);
     let verified = env.settings.get(keys::LAST_VERIFIED).unwrap();
     assert!(verified.get(&dest.id).is_some());
+    assert!(is_empty_dir(&env.work_dir()));
     // 壊す → BAK-011
     let mut bytes = std::fs::read(&f1.path).unwrap();
     let n = bytes.len();
@@ -777,8 +1682,12 @@ fn verify_monthly_restores_in_temp_and_reports() {
     assert_eq!(r[0].error.as_deref(), Some("BAK-011"));
 }
 
+// ---------------------------------------------------------------------------
+// 緊急キット・後片付け
+
 #[test]
 fn emergency_kit_is_pdf_with_qr() {
+    core_common::text::init(&i18n_dir());
     let root = tempdir();
     let env = env_in(&root, true);
     let (dest, secret) = add_dest(&env, &root, "usb");
@@ -805,6 +1714,20 @@ fn emergency_kit_is_pdf_with_qr() {
     }
 }
 
+/// 決め26：緊急キットの文は文言のファイル（3言語）から。
+#[test]
+fn kit_texts_come_from_message_files() {
+    core_common::text::init(&i18n_dir());
+    for lang in [Lang::Ja, Lang::ZhHans, Lang::En] {
+        for k in KIT_KEYS {
+            let key = format!("core.backup.kit.{k}");
+            let t = core_common::text::text(&key, &BTreeMap::new(), lang);
+            assert_ne!(t, key, "{key} in {}", lang.tag());
+            assert!(!t.trim().is_empty());
+        }
+    }
+}
+
 #[test]
 fn cleanup_after_crash_removes_temp_files() {
     let root = tempdir();
@@ -812,8 +1735,10 @@ fn cleanup_after_crash_removes_temp_files() {
     let tmp = root.join("dest").join(".backup-x.tmp");
     std::fs::create_dir_all(tmp.parent().unwrap()).unwrap();
     std::fs::write(&tmp, b"partial").unwrap();
-    let work = env.work_dir().join("w1");
-    std::fs::create_dir_all(&work).unwrap();
+    let snap = env.snap_root().join("w1");
+    std::fs::create_dir_all(&snap).unwrap();
+    let stray = env.stage_root().join("w0");
+    std::fs::create_dir_all(&stray).unwrap();
     crate::writer::write_progress(
         &env,
         &crate::writer::Progress {
@@ -822,7 +1747,8 @@ fn cleanup_after_crash_removes_temp_files() {
             creating: Some(crate::writer::Creating {
                 temp_path: tmp.to_string_lossy().into_owned(),
                 dest_id: "d".into(),
-                work_dir: Some(work.to_string_lossy().into_owned()),
+                work_dir: None,
+                snap_dir: Some(snap.to_string_lossy().into_owned()),
             }),
             restoring: None,
         },
@@ -831,6 +1757,7 @@ fn cleanup_after_crash_removes_temp_files() {
     let removed = Writer::cleanup_after_crash(&env);
     assert!(removed.contains(&tmp));
     assert!(!tmp.exists());
-    assert!(!work.exists());
+    assert!(!snap.exists());
+    assert!(!stray.exists());
     assert!(!env.progress_path().exists());
 }

@@ -214,7 +214,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |G-01“Welcome”|G-02“Consent”|“Start”|
 |G-01“Welcome”|G-06“Restore from Backup”|“Restore from backup”|
 |G-01“Welcome”|G-13“Verify”|“Use only to verify”|
-|G-02“Consent”, then G-03“Signing Information”, then G-04“Posting the Notice”, then G-05“Create Backup”|G-07“Home”|“Back” is possible at each step. Even if stopped midway, input is saved and continues at the next start. G-05 can be skipped (if skipped there is no backup location, and the 7-day notice of Chapter 8, 5.5 appears on Home)|
+|G-02“Consent”, then G-03“Signing Information”, then G-04“Posting the Notice”, then G-05“Create Backup”|G-07“Home”|“Back” is possible at each step. Even if stopped midway, input is saved and continues at the next start. G-05 can be skipped (if skipped there is no backup location, and a notice saying so appears on Home; Chapter 8, 5.5)|
 |G-13“Verify”|G-24“Compare Clues”|When there is someone else's C2PA signature and it relates to one's own watermark or work data|
 |G-24“Compare Clues”|G-17“Action Guide”|“See possible actions”|
 |G-07“Home”|G-08“Export: Photos and Purpose”, then G-09“Export: Batch Application”, then (for delivery) G-10“Export: Permitted Scope”, then G-11“Export: Run and Results”|For social media only, G-10“Export: Permitted Scope” is skipped|
@@ -384,14 +384,14 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 - The screen title is “Backup” (the same word as Time Machine and Windows File History; the design term is not changed).
 - Elements: choose one location (external storage, the Cloud sync folder, another device of one's own; those reachable are detected and shown; several may be chosen), print the emergency kit (a single PDF: the QR code and text of the recovery key, the locations, how to restore, and the procedure for the person taking over; Chapter 8, 5.1), passphrase (entered twice, masked, an estimate of strength and a guide to the time to crack it; Chapter 8, 5.2), whether to include the Originals (default: include), “Back up now”. Afterwards it is automatic every hour and on closing (Chapter 8, 5.5) (2026-09-30, NRSD's requirement).
 - Guidance: the “3-2-1” way of keeping backups (three copies, two kinds of media, one in a separate place; Chapter 8, 5.6 “Guidance on where to keep backups”) is shown in one line and a figure. When a location on the same PC is chosen as the destination, “If this PC breaks, the backup will be lost too” is shown.
-- States: progress (N MB of M MB, estimated remaining time), completion (destination and creation date/time).
+- States: progress (N MB of M MB, estimated remaining time), completion (destination and creation date/time), and “Your backups are up to date” when nothing has changed. For each location, when there are three or more full backups of the same personal root, the oldest is shown as one that may be deleted (Chapter 8, 5.6). When this PC lacks the recovery key (it was remade on another device, and so on), a field to enter the passphrase once is shown (Chapter 8, 5.1).
 - Errors: not enough free space, passphrase too short or commonly used.
 - Exits: G-07“Home”, G-20“Settings”.
 
 #### G-06 Restore from Backup
 
 - Purpose: restore from a backup file (Chapter 8, 5.3 “How it is restored (import)”).
-- Elements: choosing the file (drag allowed), passphrase, “Restore”. “Restore with the emergency kit” (read the recovery key's QR code or type its text), “Open as a handover” (read-only; Chapter 8, 5.3). The choice when the personal root differs (replace, cancel; Chapter 8, 5.3 “How it is restored (import)”).
+- Elements: choosing the backup file from the point in time to restore (drag allowed; the full backup and diffs in the same place are applied in order), passphrase, “Restore”. “Restore with the emergency kit” (read the recovery key's QR code or type its text), “Open as a handover” (read-only, in a separate window and data location; reopen or remove handovers opened before from a list; Chapter 8, 5.3). The choice when the personal root differs (replace, cancel; Chapter 8, 5.3 “How it is restored (import)”). When a diff is missing, the missing number and “Restore up to the gap”. In the handover window, it opens only with the backup file and the recovery key.
 - States: progress, completion (number imported, list of records that failed verification).
 - Errors: wrong passphrase or broken file (Chapter 8, 8 “Handling Failures”).
 - Exits: G-07“Home”. When coming from G-01“Welcome” at first start, after restoring it proceeds via G-02“Consent” to G-07“Home” (Chapter 12, DD-12-3“Consent gates only the fetching of reference information”).
@@ -781,7 +781,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Signing information|Authorizations and joint rights, keys and notice code|To G-18“Authorizations and Joint Rights”, G-19“Keys and Notice Code”|
 |Updates|Do not download update distributables on metered or data-saver connections (connection judgment in Chapter 1, 4.2 “Communication with the outside”)|On|
 |Data|“Backup”: locations (several; external storage, the Cloud sync folder, another device), automatic every hour and on closing (cannot be turned off), printing the emergency kit, whether to include the Originals, “Back up now” (Chapter 8, 5.5)|Decided at first run|
-|Data|The public key of the recovery key (independent of the device; made when the backup location is first decided, and the private key is placed only in the printed emergency kit; “Remake the recovery key”; Chapter 8, 5.1)|Made at first run|
+|Data|The public key of the recovery key and the passphrase-wrapped private key (independent of the device; made when the backup location is first decided, and the private key is placed in each device's OS key store and in the printed emergency kit; “Remake the recovery key” shows that old backups open only with the old emergency kit, has the User choose a new passphrase, makes the key, and goes straight on to printing the emergency kit; Chapter 8, 5.1)|Made at first run|
 |Data|“Devices” (Chapter 8, 5.4 “Device-to-device synchronization”; the list shows the name, the time of the last sync, and “Remove this device”)|—|
 |Data|Portable kit (the app and reference information to USB), importing reference information and updates from files (Chapter 9, 5, 4.5)|—|
 |Reference information|Exchange reference information with one's other devices and verified counterparties (Chapter 8, 3.4). Use relays for direct connections (when off, only the same network and the Cloud sync folder)|On|

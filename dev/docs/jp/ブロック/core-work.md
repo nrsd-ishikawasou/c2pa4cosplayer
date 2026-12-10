@@ -174,6 +174,7 @@ classDiagram
     +list(target) [(HistoryStep, bool)]  %% 新しい順、説明の文、効いているか
     +goto(target, seq, doc: Json) bool
     +position(target) (usize, usize)
+    +clear()  %% 記憶の段を捨てる（控えの取り込みの後に app-client。ファイルは残す）
     %% coalesce：第4章 10.2。同じ coalesce_key（move:<まとまり>、text:<層> 等）が1秒以内に続けば前の段に畳む。一括は1段
   }
   class StepLabel {
@@ -277,7 +278,7 @@ classDiagram
 |---|---|---|---|
 |B-140|`Templates`（`assets_gc_candidates` は backup が使う）|app-client・backup|第4章 8、15.1、第1章 8.4|
 |B-141|`Sessions`（作成・開く・保存・復旧・差し替え・外し・読むだけの確かめ）|app-client・sign|第4章 11、12.1、15.2|
-|B-142|`History`|app-client|第4章 10|
+|B-142|`History`（ファイルの名 `history::LOG_FILE` は core-backup が追記の記録として写すのにも使う）|app-client・backup|第4章 10|
 |B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
 |B-144|`Editor::preview`（他のまとまりの枠も返し、吸着の線は ui が計算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
 |B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、テンプレートを直す状態の `apply_to_template_kept`・`step_label`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|

@@ -61,6 +61,8 @@ classDiagram
     +verify(stream) ChainReport  %% at startup from the heads (Chapter 8, 4; only from the verified row inside Startup). Only bad signatures or forms are quarantined; a prev mismatch is a mark
     +read_merged(streams: [stream]) MergedRead  %% several chains, including copies from other devices, in one sequence by clock and monotonic number; the ordered rows and whether any stream is marked broken (the status rows of a case; core-case)
     +all_streams() [stream]
+    +inspect(stream) ChainReport  %% reports only, without quarantining (in the import's temporary place)
+    +snapshot_stream(stream, into) [SnapFile]  %% B-035. Copies the pair under the stream's lock
     +own_tip(device) Option~OwnTip~  %% the row of that device with the largest monotonic number (clock.mono) (app-client passes it to Clock::raise_floor)
     +quarantine(stream, seq)
     +merge_rows(stream, rows: [Row]) MergeReport  %% rows of another device go to that device's stream. Rows that do not continue the head are not added
@@ -129,6 +131,7 @@ classDiagram
     +all() Map  %% all saved items (backup, sync and the settings screen)
     +is_device_scoped(key) bool  %% the device. prefix
     +merge_remote(entries: [SettingEntry])  %% device-independent items take the newer one (Chapter 10, 10)
+    +adopt_remote(entries: [SettingEntry])  %% device-independent items become the other side's (a new device or a replacing import of a backup)
     +KEYS [key]  %% all keys of the defaults table
     +default_for(key) Value  %% the fixed default of the table in Chapter 10, 10
   }
@@ -141,6 +144,12 @@ classDiagram
     +zip_write(entries, limits) Path
     +zip_write_paths(files, limits) Path  %% streams from files without loading them into memory
     +zip_read(path, limits) [Entry]
+    +zip_entries(reader: Read+Seek, limits, f)  %% the streaming port. Hands entries one by one to f (not held in memory)
+  }
+  class Snapshot {
+    <<module>>
+    +take(chain, into, want, append_only) Snapshot  %% B-035. The list of chain heads, then the chain pairs, then the rest. Hard links, copies when not possible. Append-only logs up to the last newline
+    +[SnapFile] files  %% rel, path, size, mtime_ns, linked
   }
   class ZipLimits {
     +u32 max_entries
@@ -191,6 +200,7 @@ classDiagram
   Startup ..> WorkIndex
   Retention ..> Paths
   SafeArchive ..> ZipLimits
+  Snapshot ..> Chain
 ```
 
 ## Bridges (operations owned by this block)
@@ -198,15 +208,16 @@ classDiagram
 |---|---|---|---|
 |B-020|`Paths`|all writers, app-client|Chapter 1, 9.1; Chapter 8, 2.1|
 |B-021|`AtomicFile::rename_final` (finalizing outputs; never overwrites an existing file; 2026-12-09). `atomic_write`, which replaces without validating a record, was taken off the bridge: records use the write gateway of B-024, files that are not records use core-common's B-017. The current callers (app-operator, backup, case, sign, sync, work) move in their own audits|sign|Chapter 1, 10.2|
-|B-022|`Chain` (append, read, verify, head, quarantine, reconcile, signatures inside JSON, listing all streams `all_streams`, the device's last row `own_tip`; the clock comes through `ClockSource`)|sign, case, identity, sync, backup, rights, app-client (`own_tip` to `Clock::raise_floor`)|Chapter 1, 8.3 and 10.7; Chapter 8, 4; Chapter 2, DD-2-10|
+|B-022|`Chain` (append, read, verify, head, quarantine, reconcile, signatures inside JSON, listing all streams `all_streams`, the device's last row `own_tip`, checking without quarantining `inspect`; the clock comes through `ClockSource`)|sign, case, identity, sync, backup, rights, app-client (`own_tip` to `Clock::raise_floor`)|Chapter 1, 8.3 and 10.7; Chapter 8, 4; Chapter 2, DD-2-10|
 |B-023|`RecordSigner` (definition; implemented by core-identity)|identity|Chapter 1, 8.3|
 |B-024|`Schema` (the record read and write gateway `read_record` and `write_record`, registering and running migrations, the implementation of `RecordCheck`)|all readers and writers of records, app-client (registration and `migrate_all`)|Chapter 1, 8.3 and 10.9; Chapter 9, 4.4; Overall Implementation Design 4.2 and 4.3|
-|B-025|`Settings` (including the keys and defaults of `defaults`)|all readers|Chapter 10, 10; Chapter 1, 10.8|
+|B-025|`Settings` (including the keys and defaults of `defaults`. The other side's settings come in by `merge_remote` (synchronization, a backup of the same root) and `adopt_remote` (a new device, a replacing backup))|all readers|Chapter 10, 10; Chapter 1, 10.8|
 |B-026|`RunMarker`|app-client|Chapter 8, 2.1|
-|B-027|`SafeArchive`|work, backup, case, sync, ref, app-client|Chapter 1, 10.2|
+|B-027|`SafeArchive` (the streaming port `zip_entries` is used by backup to read the ZIP inside the age stream)|work, backup, case, sync, ref, app-client|Chapter 1, 10.2|
 |B-028|`Retention::sweep` (at start; the cleanup of leftover temporary files is also in it), `sweep_assets(unreferenced)` (at backup consolidation; core-backup passes the candidates from core-work's `assets_gc_candidates`)|app-client, backup|Chapter 1, 8.4; Chapter 8, 6.1|
 |B-033|`Jcs`, `Jws` (the form of record signatures; the `signatures` of authorizations and the WACZ signature have the same form; certificate helpers `x5c_der`, `spki_der_of`, `cert_signed_by`)|identity, case, sign, rights, sync, app-client|Chapter 1, 8.3|
 |B-034|`Minisign` (the form of the update signature; verification in app-client, signing in app-operator)|app-client, app-operator|Chapter 9, 4.1 and 4.3; DD-9-4|
+|B-035|`snapshot::take`, `Chain::snapshot_stream` (the snapshot that aligns a backup to one point in time; the caller makes and removes the snapshot's place)|backup|Chapter 8, 5.2|
 |B-029|`WorkIndex` (`open(chain)`; app-client calls `flush` and `invalidate`)|case, sign, app-client (`lookup_by_text_hash` is used when listing corrected versions; it has no caller now, to be checked in the app-client and core-case audits)|Chapter 8, 2.1; Chapter 5, 2.4|
 |B-030|`SessionLock`|work|Chapter 1, 10.2|
 |B-031|`Space::free_space`, `Space::low` (the free-space threshold and its check of Chapter 8, 6.1 are here; app-client gives the notice)|backup, app-client|Chapter 8, 6.1|

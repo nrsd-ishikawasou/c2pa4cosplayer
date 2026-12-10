@@ -6,5 +6,6 @@
   "terms_changed": false,
   "keystore_locked": false,
   "last_exit_was_clean": true,
-  "has_identity": false
+  "has_identity": false,
+  "successor_instance": false
 }

@@ -46,7 +46,7 @@ SPDX-License-Identifier: Apache-2.0
     rights: ['rights.countries', 'rights.default_scope'],
     identity: ['identity.notice_posted', 'device.identity.os_auth'],
     update: ['device.update.skip_on_metered'],
-    data: ['device.backup.include_originals', 'device.sync.use_relay'],
+    data: ['backup.include_originals', 'device.sync.use_relay'],
   };
   const CHOICES: Record<string, string[]> = {
     'device.display.language': ['ja', 'zh', 'en'],
@@ -70,6 +70,30 @@ SPDX-License-Identifier: Apache-2.0
   let failure = $state<string | null>(null);
   let done = $state('');
   let consented = $state<boolean>(store.appState !== 'no_consent');
+  // 回復の鍵を作り直す（第8章 5.1、第10章 10。core-backup の段1設計 決め36）
+  let recreating = $state(false);
+  let newPass = $state('');
+  let newPass2 = $state('');
+  let newSecret = $state<string | null>(null);
+  async function recreateRecovery() {
+    failure = null;
+    if (newPass !== newPass2) {
+      failure = 'BAK-002';
+      return;
+    }
+    try {
+      newSecret = await commands.recreate_recovery_key(newPass);
+      newPass = '';
+      newPass2 = '';
+      recreating = false;
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'BAK-000';
+    }
+  }
+  async function printKit() {
+    const p = await commands.emergency_kit();
+    await commands.open_url(p);
+  }
 
   async function load() {
     settings = await commands.get_settings();
@@ -297,7 +321,30 @@ SPDX-License-Identifier: Apache-2.0
     <div class="row">
       <Button onclick={() => router.go('G05')}>{t('g05.title')}</Button>
       <Button onclick={() => router.go('G06')}>{t('g06.title')}</Button>
+      <Button disabled={readOnly} onclick={() => (recreating = true)}>{t('g20.recreate_recovery')}</Button>
     </div>
+    {#if recreating}
+      <p class="warn">{t('g20.recreate_recovery_warning')}</p>
+      <Field
+        id="rk-pp"
+        type="password"
+        label={t('g05.passphrase')}
+        help={t('g05.passphrase_help')}
+        bind:value={newPass}
+      />
+      <Field id="rk-pp2" type="password" label={t('g05.passphrase2')} bind:value={newPass2} />
+      <div class="row">
+        <Button variant="primary" disabled={!newPass} onclick={recreateRecovery}
+          >{t('g20.recreate_recovery_confirm')}</Button
+        >
+        <Button variant="link" onclick={() => (recreating = false)}>{t('common.cancel')}</Button>
+      </div>
+    {/if}
+    {#if newSecret}
+      <p class="warn" role="status">{t('g20.recreate_recovery_done')}</p>
+      <p class="code" lang="en">{newSecret}</p>
+      <Button variant="primary" onclick={printKit}>{t('g05.print_kit')}</Button>
+    {/if}
     <h3>{t('g20.devices')}</h3>
     <ul>
       {#each devices as d (d.id)}<li class="row">
@@ -385,6 +432,10 @@ SPDX-License-Identifier: Apache-2.0
   }
   .warn {
     color: var(--c-warn);
+  }
+  .code {
+    font-family: ui-monospace, monospace;
+    user-select: all;
   }
   .danger-zone {
     border: 2px solid var(--c-danger);

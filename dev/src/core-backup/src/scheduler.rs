@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 自動の控え・月1の確かめ・まとめ直し（第8章 5.5・5.6。B-240・B-246）。
+//! 自動の控え・控えが止まった知らせ・月1の確かめ・まとめ直し（第8章 5.5・5.6。B-240・B-246。段1設計 決め29・30、
+//! 段2設計 7）。
 
 use std::path::PathBuf;
 
@@ -14,12 +15,17 @@ use core_store::work_index::WorkIndex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::container::{self, Secret};
-use crate::destinations::{list_backups, Dest, Destinations};
+use crate::container::Secret;
+use crate::destinations::{list_backups, parse_backup_name, Dest, Destinations};
+use crate::job::{create_lock, is_cancelled, Job};
 use crate::manifest::BackupKind;
+use crate::reader::Reader;
 use crate::recovery::RecoveryKey;
-use crate::writer::{dest_state, save_dest_state, BackupFile, Writer};
-use crate::{bak, keys, now, parse_rfc3339, rfc3339, sto, BackupEnv, INTERVAL_SECS, MONTHLY_DAYS};
+use crate::writer::{BackupOutcome, DestState, Writer};
+use crate::{
+    bak, keys, now, parse_rfc3339, rfc3339, sto, BackupEnv, INTERVAL_SECS, MONTHLY_DAYS,
+    STALE_NOTICE_DAYS,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifyReport {
@@ -30,13 +36,53 @@ pub struct VerifyReport {
     pub error: Option<String>,
 }
 
+/// 控えが止まった理由（段1設計 決め30）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StaleReason {
+    NoDestination,
+    NoneReachable,
+    Error { number: String },
+}
+
+/// 控えの様子（ホームの知らせ。段1設計 決め30）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct BackupHealth {
+    /// 控えが最新になった日時（決め29）。
+    pub last_ok_at: Option<String>,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
+    pub days: i64,
+    /// 知らせるか（置き場が無い、または最新になってから7日）。
+    pub stale: bool,
+    pub reason: Option<StaleReason>,
+}
+
 pub struct Scheduler<'a> {
     pub env: &'a BackupEnv,
+    job: Job,
 }
 
 impl<'a> Scheduler<'a> {
+    /// 裏の処理（作成の鍵を待たない。段1設計 決め43）。
     pub fn new(env: &'a BackupEnv) -> Scheduler<'a> {
-        Scheduler { env }
+        Scheduler {
+            env,
+            job: Job {
+                wait_for_lock: false,
+                ..Job::default()
+            },
+        }
+    }
+
+    /// 裏の印（利用者の控えの処理が始まると app-client が立てる。決め43）。鍵は待たないまま。
+    pub fn with_job(mut self, job: Job) -> Scheduler<'a> {
+        self.job = Job {
+            wait_for_lock: false,
+            ..job
+        };
+        self
     }
 
     /// B-240：自動の控えは切れない（第10章 10）。`on` が偽でも入のまま。
@@ -45,86 +91,117 @@ impl<'a> Scheduler<'a> {
         true
     }
 
-    fn last_backup_at(&self) -> Option<time::OffsetDateTime> {
+    fn setting_time(&self, key: &str) -> Option<time::OffsetDateTime> {
         self.env
             .settings
-            .get(keys::LAST_BACKUP_AT)
+            .get(key)
             .and_then(|v| v.as_str().and_then(parse_rfc3339))
     }
 
     /// 1時間（初期値）経ったか。
     pub fn is_due(&self, now_at: time::OffsetDateTime) -> bool {
-        match self.last_backup_at() {
+        match self.setting_time(keys::LAST_BACKUP_AT) {
             None => true,
             Some(t) => (now_at - t).whole_seconds() >= INTERVAL_SECS,
         }
     }
 
-    /// B-240：`changed` が真で期限が来ていれば、届く置き場ごとに差分を作る。届かない置き場は飛ばす。
+    /// B-240：期限が来ていれば、届く置き場ごとに差分を作る（変わった物が無ければ書かない。決め29）。届かない
+    /// 置き場は飛ばす。戻りは置き場の番号ごとの結果（帳簿は writer が書く）。
     pub fn run_due(
         &self,
         now_at: time::OffsetDateTime,
-        changed: bool,
-    ) -> Result<Vec<BackupFile>, Event> {
-        let mut out = Vec::new();
-        if !changed || !self.is_due(now_at) {
-            return Ok(out);
+    ) -> Vec<(String, Result<BackupOutcome, Event>)> {
+        if !self.is_due(now_at) {
+            return Vec::new();
         }
-        let dests = Destinations::new(self.env).all();
-        let mut any_reachable = false;
-        for d in dests {
+        self.run_all()
+    }
+
+    /// 間隔を見ずに作る（閉じる時。第8章 5.5「1時間ごとと閉じる時に」。段2設計の監査 BM14）。
+    pub fn run_all(&self) -> Vec<(String, Result<BackupOutcome, Event>)> {
+        let mut out = Vec::new();
+        // 他の作成が鍵を持つ・取り消された時は今回を飛ばす（失敗に数えない。決め43）
+        let Ok(Some(_lock)) = create_lock(self.env, &self.job) else {
+            return out;
+        };
+        for d in Destinations::new(self.env).all() {
             if !d.reachable() {
                 continue;
             }
-            any_reachable = true;
-            match Writer::new(self.env).create(&d, BackupKind::Diff) {
-                Ok(f) => out.push(f),
-                Err(e) => {
-                    tracing::warn!(dest = %d.id, error = %e.number_text(), "auto backup failed")
+            let r = Writer::new(self.env)
+                .with_job(self.job.clone())
+                .create_locked(&d, BackupKind::Diff);
+            if let Err(e) = &r {
+                if is_cancelled(e) {
+                    break;
                 }
+                tracing::warn!(dest = %d.id, error = %e.number_text(), "auto backup failed");
             }
+            out.push((d.id.clone(), r));
         }
-        if any_reachable {
+        out
+    }
+
+    /// 控えが止まったか（段1設計 決め30）：置き場が無い、または控えが最新になってから7日（初期値。まだ一度も
+    /// 最新になっていなければ最初の置き場を足した時から）。理由は、置き場が無い、1つも届かない、最後の失敗の番号。
+    pub fn status(&self, now_at: time::OffsetDateTime) -> BackupHealth {
+        let dests = Destinations::new(self.env).all();
+        let last = self.setting_time(keys::LAST_BACKUP_AT);
+        let last_ok_at = last.map(rfc3339);
+        if dests.is_empty() {
+            return BackupHealth {
+                last_ok_at,
+                days: 0,
+                stale: true,
+                reason: Some(StaleReason::NoDestination),
+            };
+        }
+        let since = last.or_else(|| {
+            dests
+                .iter()
+                .filter_map(|d| parse_rfc3339(&d.added_at))
+                .min()
+        });
+        let days = since.map(|t| (now_at - t).whole_days().max(0)).unwrap_or(0);
+        let stale = days >= STALE_NOTICE_DAYS;
+        let reason = if !stale {
+            None
+        } else if !dests.iter().any(Dest::reachable) {
+            Some(StaleReason::NoneReachable)
+        } else {
             self.env
                 .settings
-                .set(keys::LAST_REACHABLE_AT, Value::String(rfc3339(now_at)))?;
-        }
-        Ok(out)
-    }
-
-    /// 置き場が1つも届かない日数（設定の `last_reachable_at` から。7日で知らせるのは呼ぶ側）。
-    pub fn unreachable_days(&self, now_at: time::OffsetDateTime) -> i64 {
-        let dests = Destinations::new(self.env).all();
-        if dests.is_empty() {
-            return 0;
-        }
-        if dests.iter().any(|d| d.reachable()) {
-            return 0;
-        }
-        let last = self
-            .env
-            .settings
-            .get(keys::LAST_REACHABLE_AT)
-            .and_then(|v| v.as_str().and_then(parse_rfc3339));
-        match last {
-            Some(t) => (now_at - t).whole_days().max(0),
-            None => 0,
+                .get(keys::LAST_ERROR)
+                .and_then(|v| v.get("number").and_then(|n| n.as_str()).map(String::from))
+                .map(|number| StaleReason::Error { number })
+        };
+        BackupHealth {
+            last_ok_at,
+            days,
+            stale,
+            reason,
         }
     }
 
-    /// 置き場の最新の連なり（自分が書いた `full` 以後）。
-    fn latest_chain(&self, d: &Dest) -> Vec<PathBuf> {
-        let st = dest_state(self.env, &d.id);
-        let written: Vec<PathBuf> = st
+    /// 置き場の最新の連なり（この端末が最後に書いた控え、無ければ名の新しい物を選んだ扱いで集める）。
+    fn latest_chain(&self, d: &Dest, secret: &str) -> Result<Vec<PathBuf>, Event> {
+        let st = DestState::load(self.env, &d.id);
+        let newest = st
             .written
             .iter()
+            .rev()
             .map(PathBuf::from)
-            .filter(|p| p.is_file())
-            .collect();
-        if !written.is_empty() {
-            return written;
+            .find(|p| p.is_file())
+            .or_else(|| list_backups(&d.path).into_iter().last().map(|b| b.path));
+        let Some(newest) = newest else {
+            return Ok(Vec::new());
+        };
+        let (plan, _) = Reader::new(self.env).plan_chain(&newest, &Secret::RecoveryKey(secret))?;
+        if plan.missing.is_some() {
+            return Err(bak(11));
         }
-        list_backups(&d.path).into_iter().map(|b| b.path).collect()
+        Ok(plan.files.into_iter().map(|(p, _)| p).collect())
     }
 
     /// B-246：月1の戻しの確かめ。一時の場所に控えの2倍の空きが無ければ BAK-008。通らなければ BAK-011。
@@ -152,7 +229,23 @@ impl<'a> Scheduler<'a> {
             if !d.reachable() {
                 continue;
             }
-            let files = self.latest_chain(&d);
+            let files = match self.latest_chain(&d, &secret) {
+                Ok(f) => f,
+                Err(e) => {
+                    out.push(VerifyReport {
+                        dest_id: d.id.clone(),
+                        files: vec![],
+                        ok: false,
+                        rows_checked: 0,
+                        error: Some(if e.number_text() == "BAK-011" {
+                            e.number_text()
+                        } else {
+                            bak(11).number_text()
+                        }),
+                    });
+                    continue;
+                }
+            };
             if files.is_empty() {
                 continue;
             }
@@ -173,8 +266,9 @@ impl<'a> Scheduler<'a> {
                 });
                 continue;
             }
-            let r = self.verify_chain_in_temp(&files, &secret);
-            match r {
+            match self.verify_chain_in_temp(&files, &secret, total * 2) {
+                // 利用者の控えの処理のために止めた：報告も済みの日時も残さず次の回へ（決め43）
+                Err(e) if is_cancelled(&e) => break,
                 Ok(rows) => {
                     verified.insert(d.id.clone(), Value::String(rfc3339(now_at)));
                     out.push(VerifyReport {
@@ -201,8 +295,13 @@ impl<'a> Scheduler<'a> {
         out
     }
 
-    /// 一時の場所に戻し、全記録の連鎖を確かめる（core-store の起動の検証）。
-    fn verify_chain_in_temp(&self, files: &[PathBuf], secret: &str) -> Result<u64, Event> {
+    /// 一時の場所に連なりを展開し（鍵は書かない）、全記録の連鎖を確かめる（core-store の起動の検証）。
+    fn verify_chain_in_temp(
+        &self,
+        files: &[PathBuf],
+        secret: &str,
+        max: u64,
+    ) -> Result<u64, Event> {
         let root = self
             .env
             .work_dir()
@@ -210,30 +309,12 @@ impl<'a> Scheduler<'a> {
         let data = root.join("data");
         std::fs::create_dir_all(&data).map_err(|_| sto(6))?;
         let r = (|| {
-            let mut sorted: Vec<(u32, PathBuf)> = Vec::new();
+            let mut chain_files = Vec::new();
             for f in files {
-                let inner = root.join(format!("{}.inner.zip", sorted.len()));
-                container::decrypt_payload(f, secret, &inner)?;
-                let m = container::read_manifest(&inner)?;
-                sorted.push((m.seq, inner));
+                chain_files.push((f.clone(), crate::container::read_manifest(f, secret)?));
             }
-            sorted.sort();
-            for (_, inner) in &sorted {
-                let m = container::read_manifest(inner)?;
-                let x = root.join("x");
-                container::extract_inner_zip(inner, &x, &m)?;
-                // data/ を重ねる（後の差分が上書き）
-                let mut files_in: Vec<(String, PathBuf)> = Vec::new();
-                walk_rel(&x.join("data"), &x.join("data"), &mut files_in);
-                for (rel, p) in files_in {
-                    let dest = data.join(&rel);
-                    if let Some(pp) = dest.parent() {
-                        std::fs::create_dir_all(pp).map_err(|_| sto(6))?;
-                    }
-                    std::fs::copy(&p, &dest).map_err(|_| sto(6))?;
-                }
-                let _ = std::fs::remove_dir_all(&x);
-            }
+            let reader = Reader::new(self.env).with_job(self.job.clone());
+            let _keys = reader.stage(&chain_files, secret, &data, max)?;
             let paths = Paths::new(&data, &root.join("cache"), &root.join("log"));
             let chain = std::sync::Arc::new(Chain::with_clock(
                 paths.clone(),
@@ -259,37 +340,46 @@ impl<'a> Scheduler<'a> {
         r
     }
 
-    /// B-246：まとめ直し。置き場ごとに `full` を作り、前の連なりの自分の差分を消す。素材の掃除はその前に（core-work → core-store）。
-    pub fn consolidate(
-        &self,
-        unreferenced_assets: &[core_common::Hash],
-    ) -> Result<Vec<BackupFile>, Event> {
-        let _ = core_store::retention::sweep_assets(&self.env.paths, unreferenced_assets);
+    /// B-246：まとめ直し。置き場ごとに全体を作り、この端末が書いた差分のうち最後の全体より前の物を消す（全体は
+    /// 消さない。第8章 5.6）。素材の掃除はその前に（呼ぶ側が core-work の候補を渡す → core-store）。
+    pub fn consolidate(&self) -> Result<Vec<crate::writer::BackupFile>, Event> {
         let mut out = Vec::new();
+        // 作成の鍵を全体の作成から差分を消し終えるまで持つ（決め43）。取れなければ次の回に
+        let Some(_lock) = create_lock(self.env, &self.job)? else {
+            return Ok(out);
+        };
+        let _ = core_store::retention::sweep_assets(&self.env.paths, &self.unreferenced_assets());
         for d in Destinations::new(self.env).all() {
             if !d.reachable() {
                 continue;
             }
-            let before = dest_state(self.env, &d.id);
-            let old_diffs: Vec<PathBuf> = before
-                .written
-                .iter()
-                .map(PathBuf::from)
-                .filter(|p| {
-                    p.file_name()
-                        .and_then(|n| n.to_str())
-                        .and_then(crate::destinations::parse_backup_name)
-                        .is_some_and(|(_, seq)| seq > 1)
-                })
-                .collect();
-            let f = Writer::new(self.env).create(&d, BackupKind::Full)?;
-            for p in old_diffs {
-                let _ = std::fs::remove_file(&p);
+            match Writer::new(self.env)
+                .with_job(self.job.clone())
+                .create_locked(&d, BackupKind::Full)
+            {
+                Ok(BackupOutcome::Written { file }) => out.push(*file),
+                Ok(_) => {}
+                // 利用者の控えの処理のために止めた：消さずに次の回へ（済みの日時も進めない）
+                Err(e) if is_cancelled(&e) => return Ok(out),
+                Err(e) => return Err(e),
             }
-            let mut st = dest_state(self.env, &d.id);
+            let mut st = DestState::load(self.env, &d.id);
+            let seq_of = |w: &String| {
+                PathBuf::from(w)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(parse_backup_name)
+                    .map(|(_, seq)| seq)
+            };
+            if let Some(last_full) = st.written.iter().rposition(|w| seq_of(w) == Some(1)) {
+                for w in &st.written[..last_full] {
+                    if seq_of(w).is_some_and(|s| s > 1) {
+                        let _ = std::fs::remove_file(w);
+                    }
+                }
+            }
             st.written.retain(|w| PathBuf::from(w).is_file());
-            save_dest_state(self.env, &d.id, &st)?;
-            out.push(f);
+            st.save(self.env, &d.id)?;
         }
         self.env
             .settings
@@ -297,14 +387,30 @@ impl<'a> Scheduler<'a> {
         Ok(out)
     }
 
+    /// どのテンプレート・作業からも参照されない素材（第1章 8.4。core-work の候補 → core-store の掃除）。
+    fn unreferenced_assets(&self) -> Vec<core_common::Hash> {
+        let data = self.env.paths.data_dir();
+        let sessions = core_work::sessions::Sessions::new(data, self.env.schema.clone());
+        let templates = core_work::templates::Templates::new(data, self.env.schema.clone());
+        templates
+            .assets_gc_candidates(&sessions.referenced_assets())
+            .iter()
+            .filter_map(|hex| {
+                if hex.len() != 64 {
+                    return None;
+                }
+                let mut h = [0u8; 32];
+                for (i, slot) in h.iter_mut().enumerate() {
+                    *slot = u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()?;
+                }
+                Some(h)
+            })
+            .collect()
+    }
+
     /// 月1（初期値）の期限。
     pub fn consolidate_due(&self, now_at: time::OffsetDateTime) -> bool {
-        match self
-            .env
-            .settings
-            .get(keys::LAST_CONSOLIDATED)
-            .and_then(|v| v.as_str().and_then(parse_rfc3339))
-        {
+        match self.setting_time(keys::LAST_CONSOLIDATED) {
             None => true,
             Some(t) => (now_at - t).whole_days() >= MONTHLY_DAYS,
         }
@@ -318,32 +424,9 @@ impl<'a> Scheduler<'a> {
         match passphrase {
             Some(p) => {
                 let blob = crate::recovery::wrapped_blob(self.env)?;
-                container::unwrap_recovery(&blob, p)
+                crate::container::unwrap_recovery(&blob, p)
             }
             None => RecoveryKey::secret(self.env),
-        }
-    }
-}
-
-fn walk_rel(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, PathBuf)>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            walk_rel(&p, root, out);
-        } else if let Ok(rel) = p.strip_prefix(root) {
-            out.push((rel.to_string_lossy().replace('\\', "/"), p));
-        }
-    }
-}
-
-impl Secret<'_> {
-    pub fn describe(&self) -> &'static str {
-        match self {
-            Secret::Passphrase(_) => "passphrase",
-            Secret::RecoveryKey(_) => "recovery_key",
         }
     }
 }

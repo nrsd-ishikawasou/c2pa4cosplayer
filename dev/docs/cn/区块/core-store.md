@@ -61,6 +61,8 @@ classDiagram
     +verify(stream) ChainReport  %% 启动时从末端开始（第8章 4。在Startup中只从已验证的行之后）。只隔离签名、形式不正的行，prev不符仅加标记
     +read_merged(streams: [stream]) MergedRead  %% 把含其他终端副本的多条链按时钟与单调编号排成1条。排好的行与有无“链断开”标记（案件的状况行。core-case）
     +all_streams() [stream]
+    +inspect(stream) ChainReport  %% 不隔离只报告（在导入的临时位置）
+    +snapshot_stream(stream, into) [SnapFile]  %% B-035。在stream的锁下复制组
     +own_tip(device) Option~OwnTip~  %% 该终端的行中单调编号（clock.mono）最大的行（app-client传给Clock::raise_floor）
     +quarantine(stream, seq)
     +merge_rows(stream, rows: [Row]) MergeReport  %% 其他终端的行进入该终端的stream。不接续末端的行不添加
@@ -129,6 +131,7 @@ classDiagram
     +all() Map  %% 已保存的全部项目（备份・同步・设置画面）
     +is_device_scoped(key) bool  %% device.的前缀
     +merge_remote(entries: [SettingEntry])  %% 不依赖终端的项目取较新者（第10章 10）
+    +adopt_remote(entries: [SettingEntry])  %% 不依赖终端的项目改为对方的（备份的新终端・替换的导入）
     +KEYS [key]  %% defaults表的全部键
     +default_for(key) Value  %% 第10章 10的表的固定默认值
   }
@@ -141,6 +144,12 @@ classDiagram
     +zip_write(entries, limits) Path
     +zip_write_paths(files, limits) Path  %% 不载入内存，从文件流入
     +zip_read(path, limits) [Entry]
+    +zip_entries(reader: Read+Seek, limits, f)  %% 流式的口。把项目逐个交给f（不载入内存）
+  }
+  class Snapshot {
+    <<module>>
+    +take(chain, into, want, append_only) Snapshot  %% B-035。链末端一览 → 链的组 → 其他。硬链接，不行则复制。追加的记录到最后的换行为止
+    +[SnapFile] files  %% rel, path, size, mtime_ns, linked
   }
   class ZipLimits {
     +u32 max_entries
@@ -191,6 +200,7 @@ classDiagram
   Startup ..> WorkIndex
   Retention ..> Paths
   SafeArchive ..> ZipLimits
+  Snapshot ..> Chain
 ```
 
 ## 桥（本区块所有的操作）
@@ -198,15 +208,16 @@ classDiagram
 |---|---|---|---|
 |B-020|`Paths`|全部写入者、app-client|第1章 9.1、第8章 2.1|
 |B-021|`AtomicFile::rename_final`（输出的确定。已存在则不覆盖。2026-12-09）。不验证记录就替换的`atomic_write`已从桥中移除：记录用B-024的写入入口，不是记录的文件用core-common的B-017。现在的调用方（app-operator・backup・case・sign・sync・work）在各自的审计中迁移|sign|第1章 10.2|
-|B-022|`Chain`（追加・读取・验证・末端・隔离・对齐・JSON内的签名、全部stream的列举`all_streams`、该终端的最后一行`own_tip`。时钟经`ClockSource`接受）|sign・case・identity・sync・backup・rights、app-client（把`own_tip`传给`Clock::raise_floor`）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
+|B-022|`Chain`（追加・读取・验证・末端・隔离・对齐・JSON内的签名、全部stream的列举`all_streams`、该终端的最后一行`own_tip`、不隔离的确认`inspect`。时钟经`ClockSource`接受）|sign・case・identity・sync・backup・rights、app-client（把`own_tip`传给`Clock::raise_floor`）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定义。实现在core-identity）|identity|第1章 8.3|
 |B-024|`Schema`（记录的读取入口・写入入口`read_record`・`write_record`、迁移的登记与执行、`RecordCheck`的实现）|记录的全部读取者与写入者、app-client（登记与`migrate_all`）|第1章 8.3、10.9、第9章 4.4、整体实现设计书 4.2・4.3|
-|B-025|`Settings`（包括`defaults`的键与默认值）|全部读取者|第10章 10、第1章 10.8|
+|B-025|`Settings`（包括`defaults`的键与默认值。对方的设置以`merge_remote`（同步、同一根的备份）与`adopt_remote`（新终端、替换的备份）取入）|全部读取者|第10章 10、第1章 10.8|
 |B-026|`RunMarker`|app-client|第8章 2.1|
-|B-027|`SafeArchive`|work・backup・case・sync・ref・app-client|第1章 10.2|
+|B-027|`SafeArchive`（流式的口`zip_entries`由backup用于读取age流中的ZIP）|work・backup・case・sync・ref・app-client|第1章 10.2|
 |B-028|`Retention::sweep`（启动时。残留的临时文件的清理也在其中）、`sweep_assets(unreferenced)`（备份归并时。候选由core-backup从core-work的`assets_gc_candidates`传入）|app-client・backup|第1章 8.4、第8章 6.1|
 |B-033|`Jcs`、`Jws`（记录电子签名的形式。授权书的`signatures`・WACZ的签名也是同一形式。证书的辅助`x5c_der`・`spki_der_of`・`cert_signed_by`）|identity・case・sign・rights・sync、app-client|第1章 8.3|
 |B-034|`Minisign`（更新电子签名的形式。验证在app-client，签名在app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
+|B-035|`snapshot::take`、`Chain::snapshot_stream`（使备份对齐到一个时点的快照。快照的位置由调用方制作与删除）|backup|第8章 5.2|
 |B-029|`WorkIndex`（`open(chain)`。调用`flush`・`invalidate`的是app-client）|case・sign、app-client（`lookup_by_text_hash`在列举订正版时使用。现在没有调用方，在app-client・core-case的审计中确认）|第8章 2.1、第5章 2.4|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`、`Space::low`（第8章 6.1的空闲阈值与判定在此。通知由app-client）|backup、app-client|第8章 6.1|

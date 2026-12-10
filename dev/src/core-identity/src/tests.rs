@@ -344,6 +344,16 @@ pub mod certs_tests {
 pub mod keystore_tests {
     use super::*;
 
+    /// OS の鍵保管の service は構成から受ける（段1設計 決め20）。本人のアプリの既定は今までの値のまま
+    /// （名を変えると今ある鍵が読めなくなる）。OS の鍵保管そのものはこの機械の試験では開かない。
+    #[test]
+    fn os_store_uses_the_given_service() {
+        use crate::keystore::OsStore;
+        assert_eq!(crate::DEFAULT_KEYSTORE_SERVICE, "jp.nrsd.c2pa4cosplayer");
+        let s = OsStore::new("jp.nrsd.c2pa4cosplayer.successor.ab12");
+        assert_eq!(s.service(), "jp.nrsd.c2pa4cosplayer.successor.ab12");
+    }
+
     #[test]
     fn memory_store_keys_batch_and_wipe() {
         let ks = Keystore::memory();

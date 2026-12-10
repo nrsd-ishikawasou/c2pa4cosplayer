@@ -250,6 +250,8 @@ pub struct BuildOpts {
     /// 公開ページ（手元の TUF の置き場。core-ref の `testing::build_repo` と `serve`）と、その root（S-07c）。
     pub sources: Option<Vec<Url>>,
     pub trusted_root: Option<Vec<u8>>,
+    /// 引き継ぎの窓の名（S-08。core-backup の段1設計 決め31）。
+    pub successor: Option<String>,
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
@@ -293,8 +295,17 @@ pub fn build_with(o: BuildOpts) -> Fx {
         sync_in_memory: true,
         self_update,
         tsa_override: o.tsa,
+        identifier: match &o.successor {
+            Some(n) => crate::commands::backup::successor_identifier(n),
+            None => crate::APP_IDENTIFIER.into(),
+        },
+        successor: o.successor.clone(),
     };
     let app = App::build(cfg).unwrap();
+    // 試験では OS の本人の確かめ（polkit の窓）を出さない（取り込み・記録の消去。第2章 7.4 の設定 G-20）
+    app.settings
+        .set("device.identity.os_auth", serde_json::json!(false))
+        .unwrap();
     cmd_startup::set_webview_info(
         &app,
         WebviewInfo {
@@ -616,9 +627,12 @@ fn normalize(v: &mut serde_json::Value, ids: &mut std::collections::HashMap<Stri
 pub fn assert_clean(fx: &Fx) {
     // 1日1回の印に依らず毎回全件を見る
     let _ = std::fs::remove_file(fx.app.paths.state_dir().join("last-verify.json"));
-    let report =
-        core_store::startup::verify_all_on_startup(&fx.app.paths, &fx.app.chain, &fx.app.work_index)
-            .unwrap();
+    let report = core_store::startup::verify_all_on_startup(
+        &fx.app.paths,
+        &fx.app.chain,
+        &fx.app.work_index,
+    )
+    .unwrap();
     let c = &report.chains;
     assert!(
         c.quarantined.is_empty() && c.broken.is_empty() && c.head_mismatch.is_empty(),

@@ -16,6 +16,7 @@ use core_sign::inspector::{ExistingSignature, Inspector};
 use core_sign::naming::{Naming, OsNameSanitizer};
 use core_work::editor::{Editor, RenderCtx};
 use core_work::exporting::Exporting;
+use core_work::history::LOG_FILE;
 use core_work::model::{InsertContext, Role, Session, SessionSnapshot, Stage, WorkParty as Party};
 use core_work::presets::{ExportPreset, PresetId};
 use core_work::saliency::{ProbMap, SaliencyModel, SimplePlacer, U2netp};
@@ -394,7 +395,7 @@ pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
         // 全体で履歴の1段（第4章 10.2。core-work の段1設計 決め29）
         let ht = core_work::history::HistoryTarget::Session(*id);
         app.history
-            .open(ht.clone(), &app.sessions().dir_of(id).join("history.log"))?;
+            .open(ht.clone(), &app.sessions().dir_of(id).join(LOG_FILE))?;
         app.events().progress("auto_place", 0, total, None);
         // 1枚ごとの進み（第1章 10.5）。取り消しの釦と裏の処理への移しは app-client の通しで（進捗.md の行）
         let r = Editor::auto_place_recorded(
@@ -430,7 +431,7 @@ pub fn bulk_edit(app: &App, id: &Uuid, photos: &[u32], op: &BulkOp) -> Result<()
         let ctx = render_ctx(app, &fonts, lang);
         let ht = core_work::history::HistoryTarget::Session(*id);
         app.history
-            .open(ht.clone(), &app.sessions().dir_of(id).join("history.log"))?;
+            .open(ht.clone(), &app.sessions().dir_of(id).join(LOG_FILE))?;
         Editor::apply_bulk(
             &ctx,
             s,
@@ -451,7 +452,7 @@ pub fn adopt_template_version(app: &App, id: &Uuid) -> Result<SessionView, Event
     // 取り込みは履歴の1段（第4章 10.2。core-work の段2設計 Y13）
     let ht = core_work::history::HistoryTarget::Session(*id);
     app.history
-        .open(ht.clone(), &app.sessions().dir_of(id).join("history.log"))?;
+        .open(ht.clone(), &app.sessions().dir_of(id).join(LOG_FILE))?;
     with_session(app, id, |s| {
         Editor::adopt_template_version(s, &t, &app.history, &ht)?;
         app.sessions().save(s)?;
@@ -714,6 +715,8 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     let id = *id;
     let out = out_dir.to_path_buf();
     std::thread::spawn(move || {
+        // データの門の読みの鍵（控えの取り込みが待つ。core-backup の段1設計 決め41）
+        let _gate = app2.data_gate.read().unwrap_or_else(|e| e.into_inner());
         if let Err(e) = run_export(&app2, &id, &out) {
             app2.events()
                 .notice("notice.export_failed", Some(&e.number_text()), vec![]);

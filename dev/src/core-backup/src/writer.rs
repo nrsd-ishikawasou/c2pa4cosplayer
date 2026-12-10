@@ -2,32 +2,36 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! 控えの作成（第8章 5.2・5.5・5.6。B-240）。差分、逐次の処理、読み直し。
+//! 控えの作成（第8章 5.2 の順。段1設計 決め20・27・29・36・38・42、段2設計 5）。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use core_common::error::Event;
+use core_common::error::{Category, Event};
+use core_common::hash::hex;
 use core_sign::works::{Query, Works};
+use core_store::snapshot::{mtime_ns, SnapFile};
 use core_store::space::free_space;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use zeroize::Zeroizing;
 
 use crate::container;
 use crate::destinations::Dest;
-use crate::manifest::{plan_data, plan_originals, ref_versions_of, BackupKind, Manifest, Planned};
+use crate::job::{create_lock, is_cancelled, Job, Meter};
+use crate::manifest::{
+    plan_originals, ref_versions_of, selects, walk_selected, BackupKind, Manifest,
+};
 use crate::recovery::{wrapped_blob, RecoveryKey};
-use crate::{bak, keys, now, rfc3339, sha256_file_hex, sto, BackupEnv, EXT, SCHEMA_PROGRESS};
+use crate::{
+    bak, keys, now, rfc3339, sha256_hex, sto, BackupEnv, EXT, MAX_ENTRIES, SCHEMA_DEST_STATE,
+    SCHEMA_PROGRESS,
+};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct BackupFile {
-    pub path: PathBuf,
-    pub manifest: Manifest,
-    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
-    pub size: u64,
-}
+/// 同じ名が有る時に1秒ずつ進める回数の上限（置き場に同じ名が並び続けても止まる）。
+const MAX_NAME_TRIES: u32 = 1000;
 
-/// `state/backup-progress.json`（`nrsd.backup_progress/1`）。
+/// 中断の印 `state/backup-progress.json`（`nrsd.backup_progress/1`）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Progress {
     pub schema: String,
@@ -38,85 +42,323 @@ pub struct Progress {
     pub restoring: Option<Restoring>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Creating {
     pub temp_path: String,
     pub dest_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snap_dir: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// 取り込みの段（段1設計 決め21）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    Staged,
+    MovedAside,
+    Applied,
+    KeysImported,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Restoring {
+    /// 展開の一時の場所（`state/restore-stage/<作業>`）。
     pub temp_dir: String,
     pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<Phase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aside_dir: Option<String>,
 }
 
 pub fn write_progress(env: &BackupEnv, p: &Progress) -> Result<(), Event> {
     let v = serde_json::to_value(p).map_err(|_| sto(6))?;
-    env.schema.validate(SCHEMA_PROGRESS, &v)?;
     std::fs::create_dir_all(env.paths.state_dir()).map_err(|_| sto(6))?;
-    core_store::atomic::atomic_write(
-        &env.progress_path(),
-        &serde_json::to_vec_pretty(&v).map_err(|_| sto(6))?,
-    )
-    .map_err(|_| sto(6))
+    env.schema
+        .write_record(&env.progress_path(), SCHEMA_PROGRESS, &v)
+}
+
+pub fn read_progress(env: &BackupEnv) -> Option<Progress> {
+    match env
+        .schema
+        .read_record(&env.progress_path(), "nrsd.backup_progress")
+    {
+        Ok(Some(r)) => serde_json::from_value(r.value).ok(),
+        _ => None,
+    }
 }
 
 pub fn clear_progress(env: &BackupEnv) {
     let _ = std::fs::remove_file(env.progress_path());
 }
 
-/// 置き場ごとの最後の目録と、自分が書いた控えの一覧（`state/backup/<id>/`）。
+/// `known` の1つ（段2設計 1。決め42）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Known {
+    pub sha256: String,
+    #[serde(default)]
+    pub size: Option<u64>,
+    #[serde(default)]
+    pub mtime_ns: Option<i128>,
+}
+
+/// 置き場の控えの目録の要点（段1設計 決め39）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    pub size: u64,
+    /// 回復の鍵で開けたか（開けない物は他の人の控え、または壊れた控え）。
+    #[serde(default)]
+    pub readable: bool,
+    #[serde(default)]
+    pub kind: Option<BackupKind>,
+    #[serde(default)]
+    pub notice_code: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub chain_id: Option<String>,
+    #[serde(default)]
+    pub seq: Option<u32>,
+}
+
+/// 置き場ごとの状態 `state/backup/<置き場の番号>/state.json`（`nrsd.backup_dest_state/1`。段1設計 決め34）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DestState {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub chain_public: Option<String>,
+    #[serde(default)]
     pub last_manifest: Option<Manifest>,
     #[serde(default)]
     pub last_manifest_sha256: Option<String>,
+    /// この端末が書いた控えの道（書いた順）。
     #[serde(default)]
     pub written: Vec<String>,
-    /// 連なり（full と差分）に入っている物の累計（ZIP の中の名前 → SHA-256）。差分の判定に使う。
     #[serde(default)]
-    pub known: std::collections::BTreeMap<String, String>,
+    pub known: BTreeMap<String, Known>,
+    #[serde(default)]
+    pub seen: BTreeMap<String, Seen>,
 }
 
-pub fn dest_state(env: &BackupEnv, dest_id: &str) -> DestState {
-    std::fs::read_to_string(env.state_dir_for(dest_id).join("state.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// 形の名を持たない前の state.json（`known` は名 → SHA-256）。
+#[derive(Deserialize)]
+struct LegacyState {
+    #[serde(default)]
+    last_manifest: Option<Manifest>,
+    #[serde(default)]
+    last_manifest_sha256: Option<String>,
+    #[serde(default)]
+    written: Vec<String>,
+    #[serde(default)]
+    known: BTreeMap<String, String>,
 }
 
-pub fn save_dest_state(env: &BackupEnv, dest_id: &str, st: &DestState) -> Result<(), Event> {
-    let dir = env.state_dir_for(dest_id);
-    std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
-    core_store::atomic::atomic_write(
-        &dir.join("state.json"),
-        &serde_json::to_vec_pretty(st).map_err(|_| sto(6))?,
+impl DestState {
+    fn path(env: &BackupEnv, dest_id: &str) -> PathBuf {
+        env.state_dir_for(dest_id).join("state.json")
+    }
+
+    /// 読む（無い・読めない時は空。前の形は移す。読めなかった事は記録に残す）。
+    pub fn load(env: &BackupEnv, dest_id: &str) -> DestState {
+        let p = DestState::path(env, dest_id);
+        let Ok(bytes) = std::fs::read(&p) else {
+            return DestState::default();
+        };
+        let Ok(v) = serde_json::from_slice::<Value>(&bytes) else {
+            tracing::warn!(
+                dest = dest_id,
+                "backup dest state unreadable; next backup is full"
+            );
+            return DestState::default();
+        };
+        if v.get("schema").is_none() {
+            return match serde_json::from_value::<LegacyState>(v) {
+                Ok(l) => DestState {
+                    chain_public: None,
+                    last_manifest: l.last_manifest,
+                    last_manifest_sha256: l.last_manifest_sha256,
+                    written: l.written,
+                    known: l
+                        .known
+                        .into_iter()
+                        .map(|(k, sha256)| {
+                            (
+                                k,
+                                Known {
+                                    sha256,
+                                    size: None,
+                                    mtime_ns: None,
+                                },
+                            )
+                        })
+                        .collect(),
+                    seen: BTreeMap::new(),
+                },
+                Err(_) => DestState::default(),
+            };
+        }
+        match env.schema.read_record(&p, "nrsd.backup_dest_state") {
+            Ok(Some(r)) => serde_json::from_value(r.value).unwrap_or_else(|_| {
+                tracing::warn!(
+                    dest = dest_id,
+                    "backup dest state form; next backup is full"
+                );
+                DestState::default()
+            }),
+            _ => {
+                tracing::warn!(
+                    dest = dest_id,
+                    "backup dest state set aside; next backup is full"
+                );
+                DestState::default()
+            }
+        }
+    }
+
+    pub fn save(&self, env: &BackupEnv, dest_id: &str) -> Result<(), Event> {
+        let dir = env.state_dir_for(dest_id);
+        std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
+        let mut v = serde_json::to_value(self).map_err(|_| sto(6))?;
+        if let Value::Object(m) = &mut v {
+            m.insert("schema".into(), Value::String(SCHEMA_DEST_STATE.into()));
+        }
+        env.schema
+            .write_record(&DestState::path(env, dest_id), SCHEMA_DEST_STATE, &v)
+    }
+}
+
+/// 作った控え。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct BackupFile {
+    pub path: PathBuf,
+    pub manifest: Manifest,
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
+    pub size: u64,
+    /// 作品データの値と違うため入れなかった原本の作品（識別番号の表示。段1設計 決め27）。
+    #[serde(default)]
+    pub originals_skipped: Vec<String>,
+}
+
+/// 作った結果（段2設計 5）。変わった物が無ければ書かない（段1設計 決め29）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BackupOutcome {
+    Written {
+        file: Box<BackupFile>,
+    },
+    UpToDate,
+    /// 作成の鍵を他の作成が持っていたので、待たずに今回を飛ばした（裏の作成だけ。帳簿は変えない。決め43）。
+    Skipped,
+}
+
+/// 入れる原本と大きさ、入れなかった作品（`pick_originals` の戻り）。
+pub(crate) type PickedOriginals = (Vec<(crate::manifest::PlannedOriginal, u64)>, Vec<String>);
+/// 鍵保管から記憶に読んだ鍵（ZIP の中の名と中身）。
+type KeyItems = Vec<(String, Zeroizing<Vec<u8>>)>;
+
+/// 名の日時（`t` を時差 `offset` の地方時で。段1設計 決め38）。
+pub fn stamp_at(t: time::OffsetDateTime, offset: time::UtcOffset) -> String {
+    let l = t.to_offset(offset);
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        l.year(),
+        u8::from(l.month()),
+        l.day(),
+        l.hour(),
+        l.minute(),
+        l.second()
     )
-    .map_err(|_| sto(6))
+}
+
+/// 端末の地方時の名の日時。
+pub fn stamp_local(t: time::OffsetDateTime) -> String {
+    stamp_at(t, core_common::clock::local_offset(t))
+}
+
+/// `settings.json` の、控えの帳簿（`device.backup.*`）を除いた項目のハッシュ（変わったかの判定。段2設計 1）。
+pub(crate) fn settings_effective_hash(path: &Path) -> String {
+    let Ok(bytes) = std::fs::read(path) else {
+        return String::new();
+    };
+    #[derive(Deserialize)]
+    struct File {
+        #[serde(default)]
+        entries: BTreeMap<String, Value>,
+    }
+    match serde_json::from_slice::<File>(&bytes) {
+        Ok(f) => {
+            let kept: BTreeMap<&String, &Value> = f
+                .entries
+                .iter()
+                .filter(|(k, _)| !k.starts_with(keys::BOOKKEEPING_PREFIX))
+                .collect();
+            sha256_hex(&serde_json::to_vec(&kept).unwrap_or_default())
+        }
+        Err(_) => sha256_hex(&bytes),
+    }
+}
+
+/// 入れる原本（段1設計 決め27・42）：差分では名が `known` にある物は読まない。読んだ物は今の SHA-256 が作品
+/// データの値と同じ時だけ入れ、違えば作品の番号を返す。戻りは（入れる物と大きさ、入れなかった作品）。
+pub(crate) fn pick_originals(
+    originals: Vec<crate::manifest::PlannedOriginal>,
+    known: &BTreeMap<String, Known>,
+    full: bool,
+) -> Result<PickedOriginals, Event> {
+    let mut skipped = Vec::new();
+    let mut picked = Vec::new();
+    for o in originals {
+        if !full && known.contains_key(&o.zip_path) {
+            continue;
+        }
+        let h = core_common::hash::sha256_file(&o.source).map_err(|_| sto(7))?;
+        if hex(&h) != o.sha256 {
+            skipped.push(o.work.clone());
+            continue;
+        }
+        let size = std::fs::metadata(&o.source).map_err(|_| sto(7))?.len();
+        picked.push((o, size));
+    }
+    Ok((picked, skipped))
+}
+
+/// 控えの帳簿：控えが最新になった（決め29）。
+pub(crate) fn mark_up_to_date(env: &BackupEnv) -> Result<(), Event> {
+    env.settings
+        .set(keys::LAST_BACKUP_AT, Value::String(rfc3339(now())))?;
+    env.settings.set(keys::LAST_ERROR, Value::Null)
+}
+
+/// 控えの帳簿：最後の失敗（決め30）。
+pub(crate) fn record_error(env: &BackupEnv, e: &Event) {
+    let _ = env.settings.set(
+        keys::LAST_ERROR,
+        serde_json::json!({"number": e.number_text(), "at": rfc3339(now())}),
+    );
 }
 
 pub struct Writer<'a> {
     pub env: &'a BackupEnv,
-}
-
-fn stamp(t: time::OffsetDateTime) -> String {
-    format!(
-        "{:04}{:02}{:02}-{:02}{:02}{:02}",
-        t.year(),
-        u8::from(t.month()),
-        t.day(),
-        t.hour(),
-        t.minute(),
-        t.second()
-    )
+    job: Job,
 }
 
 impl<'a> Writer<'a> {
     pub fn new(env: &'a BackupEnv) -> Writer<'a> {
-        Writer { env }
+        Writer {
+            env,
+            job: Job::default(),
+        }
+    }
+
+    /// 進み・取り消し・鍵の待ち方（段1設計 決め43）。
+    pub fn with_job(mut self, job: Job) -> Writer<'a> {
+        self.job = job;
+        self
     }
 
     fn works(&self) -> Vec<core_sign::model::WorkView> {
@@ -128,19 +370,13 @@ impl<'a> Writer<'a> {
         .works(&Query::default())
     }
 
-    /// 鍵を一時の場所に書く（`keys/root.pkcs8`・`keys/signing.pkcs8`・`keys/tsa/<id>`）。
-    fn write_keys(&self, dir: &Path) -> Result<Vec<Planned>, Event> {
-        std::fs::create_dir_all(dir.join("tsa")).map_err(|_| sto(6))?;
+    /// 鍵（`keys/root.pkcs8`・`keys/signing.pkcs8`・`keys/tsa/<id>`）を鍵保管から記憶に読む。
+    fn key_items(&self) -> Result<KeyItems, Event> {
         let pair = self.env.keystore.export_keys()?;
-        let mut out = Vec::new();
-        for (name, bytes) in [("root.pkcs8", &pair.root), ("signing.pkcs8", &pair.signing)] {
-            let p = dir.join(name);
-            std::fs::write(&p, bytes.as_slice()).map_err(|_| sto(6))?;
-            out.push(Planned {
-                zip_path: format!("keys/{name}"),
-                source: p,
-            });
-        }
+        let mut out = vec![
+            ("keys/root.pkcs8".to_string(), pair.root),
+            ("keys/signing.pkcs8".to_string(), pair.signing),
+        ];
         let ids: Vec<String> = self
             .env
             .settings
@@ -149,35 +385,59 @@ impl<'a> Writer<'a> {
             .unwrap_or_default();
         for id in ids {
             if let Some(secret) = self.env.keystore.get_secret(&format!("tsa-{id}"))? {
-                let p = dir.join("tsa").join(&id);
-                std::fs::write(&p, secret.as_slice()).map_err(|_| sto(6))?;
-                out.push(Planned {
-                    zip_path: format!("keys/tsa/{id}"),
-                    source: p,
-                });
+                out.push((format!("keys/tsa/{id}"), secret));
             }
         }
         Ok(out)
     }
 
-    /// B-240：第8章 5.2 の順1〜5。`kind` が `Diff` でも最後の目録が無ければ `Full`。
-    pub fn create(&self, dest: &Dest, kind: BackupKind) -> Result<BackupFile, Event> {
+    /// B-240：第8章 5.2 の順1〜5。`kind` が `Diff` でも、連なりが無い・連なりの鍵が設定と違えば `Full`。
+    pub fn create(&self, dest: &Dest, kind: BackupKind) -> Result<BackupOutcome, Event> {
+        let Some(_lock) = create_lock(self.env, &self.job)? else {
+            return Ok(BackupOutcome::Skipped);
+        };
+        self.create_locked(dest, kind)
+    }
+
+    /// 作成の鍵を持つ呼び手から（裏の作成・まとめ直し）。
+    pub(crate) fn create_locked(
+        &self,
+        dest: &Dest,
+        kind: BackupKind,
+    ) -> Result<BackupOutcome, Event> {
+        self.create_with(dest, kind, &|_| {})
+    }
+
+    /// `before_readback` は書き終えて読み直す前に呼ぶ（試験が途中の状態を見る）。
+    pub(crate) fn create_with(
+        &self,
+        dest: &Dest,
+        requested: BackupKind,
+        before_readback: &dyn Fn(&Path),
+    ) -> Result<BackupOutcome, Event> {
         if !dest.reachable() {
             return Err(bak(9));
         }
-        let public = RecoveryKey::from_settings(self.env).ok_or_else(|| bak(3))?;
+        let identity = self.env.identity.current().ok_or_else(|| bak(14))?;
+        let (key, secret) = RecoveryKey::ready(self.env)?;
         let wrapped = wrapped_blob(self.env)?;
-        let identity = self.env.identity.current().ok_or_else(|| bak(3))?;
         let device = self.env.chain.signer().device_id().display();
-        let st = dest_state(self.env, &dest.id);
-        let (kind, chain_id, seq, parent) = match (&kind, &st.last_manifest) {
-            (BackupKind::Diff, Some(m)) => (
-                BackupKind::Diff,
+        let mut st = DestState::load(self.env, &dest.id);
+        let full = requested == BackupKind::Full
+            || st.last_manifest.is_none()
+            || st.chain_public.as_deref() != Some(key.public.as_str());
+        let kind = if full {
+            BackupKind::Full
+        } else {
+            BackupKind::Diff
+        };
+        let (chain_id, seq, parent) = match (&st.last_manifest, full) {
+            (Some(m), false) => (
                 m.chain_id.clone(),
                 m.seq + 1,
                 st.last_manifest_sha256.clone(),
             ),
-            _ => (BackupKind::Full, uuid::Uuid::now_v7().to_string(), 1, None),
+            _ => (uuid::Uuid::now_v7().to_string(), 1, None),
         };
         let include_originals = self
             .env
@@ -186,16 +446,71 @@ impl<'a> Writer<'a> {
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
             && !dest.is_cloud();
-        // 計画（第8章 2.1 の「含む」、原本、鍵）
         let works = self.works();
-        let work = self.env.work_dir().join(uuid::Uuid::now_v7().to_string());
-        std::fs::create_dir_all(&work).map_err(|_| sto(6))?;
-        let mut planned = plan_data(self.env.paths.data_dir(), &ref_versions_of(&works));
-        if include_originals {
-            planned.extend(plan_originals(&works));
+        let refs = ref_versions_of(&works);
+        let data_dir = self.env.paths.data_dir().to_path_buf();
+        let key_items = self.key_items()?;
+        let known = st.known.clone();
+        // 変わったか（大きさと更新の日時。設定は帳簿を除いたハッシュ。決め42）
+        let changed = |rel: &str, size: u64, mtime: i128, path: &Path| -> bool {
+            match known.get(&format!("data/{rel}")) {
+                None => true,
+                Some(k) if rel == "settings.json" => k.sha256 != settings_effective_hash(path),
+                Some(k) => k.size != Some(size) || k.mtime_ns != Some(mtime),
+            }
+        };
+        let key_changed =
+            |zp: &str, b: &[u8]| known.get(zp).is_none_or(|k| k.sha256 != sha256_hex(b));
+        let live = walk_selected(&data_dir, &refs);
+        let originals = if include_originals {
+            plan_originals(&works)
+        } else {
+            Vec::new()
+        };
+        if !full {
+            let any = live
+                .iter()
+                .any(|(rel, p, m)| changed(rel, m.len(), mtime_ns(m), p))
+                || originals.iter().any(|o| !known.contains_key(&o.zip_path))
+                || key_items.iter().any(|(zp, b)| key_changed(zp, b));
+            if !any {
+                mark_up_to_date(self.env)?;
+                return Ok(BackupOutcome::UpToDate);
+            }
         }
-        planned.extend(self.write_keys(&work.join("keys"))?);
-        let mut manifest = Manifest::new(
+        let (originals_in, originals_skipped) = pick_originals(originals, &known, full)?;
+        // 置き場の空き（第8章 8）
+        let need: u64 = live
+            .iter()
+            .filter(|(rel, p, m)| full || changed(rel, m.len(), mtime_ns(m), p))
+            .map(|(_, _, m)| m.len())
+            .sum::<u64>()
+            + originals_in.iter().map(|(_, s)| *s).sum::<u64>()
+            + 1024 * 1024;
+        if free_space(&dest.path).map(|f| f < need).unwrap_or(false) {
+            return Err(bak(8));
+        }
+        // 入れる物の大きさ（進みの全体。決め43）
+        let planned = need - 1024 * 1024;
+        self.job.check()?;
+        let work = uuid::Uuid::now_v7().to_string();
+        let snap_dir = self.env.snap_root().join(&work);
+        let tmp_out = dest.path.join(format!(".backup-{work}.tmp"));
+        write_progress(
+            self.env,
+            &Progress {
+                schema: SCHEMA_PROGRESS.into(),
+                started_at: rfc3339(now()),
+                creating: Some(Creating {
+                    temp_path: tmp_out.to_string_lossy().into_owned(),
+                    dest_id: dest.id.clone(),
+                    work_dir: None,
+                    snap_dir: Some(snap_dir.to_string_lossy().into_owned()),
+                }),
+                restoring: None,
+            },
+        )?;
+        let manifest0 = Manifest::new(
             rfc3339(now()),
             self.env.app_version.clone(),
             identity.notice_code.display(),
@@ -206,157 +521,217 @@ impl<'a> Writer<'a> {
             parent,
             include_originals,
         );
-        let mut entries: Vec<Planned> = Vec::new();
-        for p in planned {
-            let size = std::fs::metadata(&p.source).map_err(|_| sto(7))?.len();
-            let sha = sha256_file_hex(&p.source)?;
-            if kind == BackupKind::Diff && st.known.get(&p.zip_path) == Some(&sha) {
-                continue;
-            }
-            manifest.files.push(crate::manifest::FileEntry {
-                path: p.zip_path.clone(),
-                size,
-                sha256: sha,
-            });
-            entries.push(p);
-        }
-        // 置き場の空き（第8章 8）
-        let need = manifest.total_size() + 1024 * 1024;
-        if free_space(&dest.path).map(|f| f < need).unwrap_or(false) {
-            let _ = std::fs::remove_dir_all(&work);
-            return Err(bak(8));
-        }
-        // 名前は秒まで。同じ秒に2つ作る時は次の秒の名前にする
-        let mut t = now();
-        while dest
-            .path
-            .join(format!("backup-{}-{seq}.{EXT}", stamp(t)))
-            .exists()
-        {
-            t += time::Duration::seconds(1);
-        }
-        let name = format!("backup-{}-{seq}.{EXT}", stamp(t));
-        let tmp_out = dest.path.join(format!(".{name}.tmp"));
-        write_progress(
-            self.env,
-            &Progress {
-                schema: SCHEMA_PROGRESS.into(),
-                started_at: rfc3339(now()),
-                creating: Some(Creating {
-                    temp_path: tmp_out.to_string_lossy().into_owned(),
-                    dest_id: dest.id.clone(),
-                    work_dir: Some(work.to_string_lossy().into_owned()),
-                }),
-                restoring: None,
-            },
-        )?;
-        let result = (|| {
-            let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(|_| sto(6))?;
-            self.env.schema.validate(
-                crate::SCHEMA_MANIFEST,
-                &serde_json::to_value(&manifest).unwrap_or(Value::Null),
+        let log_suffix = format!("/{}", core_work::history::LOG_FILE);
+        let result = (|| -> Result<(PathBuf, Manifest, BTreeMap<String, Known>), Event> {
+            // 時点を揃える写し（決め20）
+            self.job.check()?;
+            let snap = core_store::snapshot::take(
+                &self.env.chain,
+                &snap_dir,
+                &|rel, meta| {
+                    selects(rel, &refs)
+                        && (full || changed(rel, meta.len(), mtime_ns(meta), &data_dir.join(rel)))
+                },
+                &|rel| rel.ends_with(&log_suffix),
             )?;
-            let inner = work.join("inner.zip");
-            container::build_inner_zip(&inner, &manifest_json, &entries)?;
-            container::encrypt_to_container(&tmp_out, &inner, &public.public, &wrapped)?;
+            let mut added: Vec<SnapFile> = Vec::new();
+            // 済みは書いた量と読み直した量の和、示す全体は入れる物の大きさ（段2設計 19）
+            let mut meter = Meter::new(&self.job, planned.saturating_mul(2), planned);
+            let manifest = container::write_container(&tmp_out, &key.public, &wrapped, |w| {
+                for f in &snap.files {
+                    if !selects(&f.rel, &refs) {
+                        continue;
+                    }
+                    if !full && !changed(&f.rel, f.size, f.mtime_ns, &f.path) {
+                        continue;
+                    }
+                    self.job.check()?;
+                    let mut r = std::fs::File::open(&f.path).map_err(|_| sto(7))?;
+                    let e = w.add(&format!("data/{}", f.rel), &mut r, true)?;
+                    meter.add(e.size);
+                    added.push(f.clone());
+                }
+                for (o, _) in &originals_in {
+                    self.job.check()?;
+                    let mut r = std::fs::File::open(&o.source).map_err(|_| sto(7))?;
+                    let e = w.add(&o.zip_path, &mut r, false)?;
+                    if e.sha256 != o.sha256 {
+                        return Err(bak(6));
+                    }
+                    meter.add(e.size);
+                }
+                for (zp, b) in &key_items {
+                    if full || key_changed(zp, b) {
+                        w.add_bytes(zp, b)?;
+                    }
+                }
+                Ok(manifest0.clone())
+            })?;
+            before_readback(&tmp_out);
+            self.job.check()?;
             // 読み直し（5.2 の4）
-            let secret = RecoveryKey::secret(self.env)?;
-            let back = self.verify_readback(&tmp_out, &secret)?;
-            if back != manifest {
+            let mut a = container::open_inner(&tmp_out, &secret)?;
+            if container::read_manifest_from(&mut a)? != manifest {
                 return Err(bak(6));
             }
-            let final_path = dest.path.join(&name);
-            std::fs::rename(&tmp_out, &final_path).map_err(|_| sto(6))?;
-            Ok(final_path)
+            container::check_inner(
+                &mut a,
+                &manifest,
+                core_store::archive::ZipLimits {
+                    max_entries: MAX_ENTRIES,
+                    max_total_bytes: manifest.total_size() + 64 * 1024 * 1024,
+                },
+                &mut |e, _| {
+                    self.job.check()?;
+                    meter.add(e.size);
+                    Ok(())
+                },
+            )?;
+            meter.finish();
+            // known に入れる値（写しの元の大きさと日時。設定は帳簿を除いたハッシュ）
+            let by_path: BTreeMap<&str, &crate::manifest::FileEntry> = manifest
+                .files
+                .iter()
+                .map(|e| (e.path.as_str(), e))
+                .collect();
+            let mut new_known: BTreeMap<String, Known> = BTreeMap::new();
+            for f in &added {
+                let zp = format!("data/{}", f.rel);
+                let sha256 = if f.rel == "settings.json" {
+                    settings_effective_hash(&f.path)
+                } else {
+                    by_path
+                        .get(zp.as_str())
+                        .map(|e| e.sha256.clone())
+                        .unwrap_or_default()
+                };
+                new_known.insert(
+                    zp,
+                    Known {
+                        sha256,
+                        size: Some(f.size),
+                        mtime_ns: Some(f.mtime_ns),
+                    },
+                );
+            }
+            for (o, size) in &originals_in {
+                new_known.insert(
+                    o.zip_path.clone(),
+                    Known {
+                        sha256: o.sha256.clone(),
+                        size: Some(*size),
+                        mtime_ns: None,
+                    },
+                );
+            }
+            for (zp, b) in &key_items {
+                if by_path.contains_key(zp.as_str()) {
+                    new_known.insert(
+                        zp.clone(),
+                        Known {
+                            sha256: sha256_hex(b),
+                            size: None,
+                            mtime_ns: None,
+                        },
+                    );
+                }
+            }
+            // 名（地方時。同じ名が有れば1秒進める。決め38）。置き場は他の端末も書く（Cloud の同期フォルダー）ので、
+            // 有るかを見てから置くのでなく、上書きしない置き換え（core-store の B-021）で置く（第8章 5.6。BM15）。
+            let mut t = now();
+            let mut placed = None;
+            for _ in 0..MAX_NAME_TRIES {
+                let p = dest
+                    .path
+                    .join(format!("backup-{}-{seq}.{EXT}", stamp_local(t)));
+                match core_store::atomic::rename_final(&tmp_out, &p) {
+                    Ok(()) => {
+                        placed = Some(p);
+                        break;
+                    }
+                    Err(e) if e.category == Category::STO && e.number == 11 => {
+                        t += time::Duration::seconds(1);
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            let final_path = placed.ok_or_else(|| sto(11))?;
+            Ok((final_path, manifest, new_known))
         })();
-        let _ = std::fs::remove_dir_all(&work);
-        let final_path = match result {
-            Ok(p) => p,
+        let _ = std::fs::remove_dir_all(&snap_dir);
+        let (final_path, manifest, new_known) = match result {
+            Ok(v) => v,
             Err(e) => {
                 let _ = std::fs::remove_file(&tmp_out);
                 clear_progress(self.env);
+                // 取り消しは失敗に数えない（決め30 の知らせ。決め43）
+                if !is_cancelled(&e) {
+                    record_error(self.env, &e);
+                }
                 return Err(e);
             }
         };
         let size = std::fs::metadata(&final_path).map_err(|_| sto(7))?.len();
-        let manifest_sha = {
-            let bytes = serde_json::to_vec_pretty(&manifest).map_err(|_| sto(6))?;
-            crate::hex(&core_common::hash::sha256(&bytes))
-        };
-        let mut st2 = st;
-        if kind == BackupKind::Full {
-            st2.written.clear();
-            st2.known.clear();
+        if full {
+            st.known.clear();
         }
-        for f in &manifest.files {
-            st2.known.insert(f.path.clone(), f.sha256.clone());
-        }
-        st2.written.push(final_path.to_string_lossy().into_owned());
-        st2.last_manifest = Some(manifest.clone());
-        st2.last_manifest_sha256 = Some(manifest_sha);
-        save_dest_state(self.env, &dest.id, &st2)?;
-        self.env
-            .settings
-            .set(keys::LAST_BACKUP_AT, Value::String(rfc3339(now())))?;
+        st.known.extend(new_known);
+        st.chain_public = Some(key.public.clone());
+        st.written.push(final_path.to_string_lossy().into_owned());
+        st.last_manifest_sha256 = Some(manifest.sha256());
+        st.last_manifest = Some(manifest.clone());
+        st.save(self.env, &dest.id)?;
+        mark_up_to_date(self.env)?;
         clear_progress(self.env);
-        Ok(BackupFile {
-            path: final_path,
-            manifest,
-            size,
+        Ok(BackupOutcome::Written {
+            file: Box::new(BackupFile {
+                path: final_path,
+                manifest,
+                size,
+                originals_skipped,
+            }),
         })
     }
 
-    /// 5.2 の4：外側を開き、`payload.age` を復号し、各ファイルの SHA-256 を目録と照らす。通れば目録。
-    pub fn verify_readback(&self, file: &Path, secret_key: &str) -> Result<Manifest, Event> {
-        let work = self
-            .env
-            .work_dir()
-            .join(format!("verify-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&work).map_err(|_| sto(6))?;
-        let r = (|| {
-            let inner = work.join("inner.zip");
-            container::decrypt_payload(file, secret_key, &inner)?;
-            let m = container::read_manifest(&inner)?;
-            container::extract_inner_zip(&inner, &work.join("x"), &m)?;
-            Ok(m)
-        })();
-        let _ = std::fs::remove_dir_all(&work);
-        r
-    }
-
-    /// 起動の時：作成中の一時のファイルと作業の場所を消す（第1章 7.8）。
+    /// 起動の時：作成中の一時のファイルと写し、取り込みの途中の物を片付ける（第1章 7.8。段1設計 決め21）。
     pub fn cleanup_after_crash(env: &BackupEnv) -> Vec<PathBuf> {
         let mut removed = Vec::new();
-        if let Ok(s) = std::fs::read_to_string(env.progress_path()) {
-            if let Ok(p) = serde_json::from_str::<Progress>(&s) {
-                if let Some(c) = p.creating {
-                    let t = PathBuf::from(&c.temp_path);
-                    if t.exists() && std::fs::remove_file(&t).is_ok() {
-                        removed.push(t);
-                    }
-                    if let Some(w) = c.work_dir {
-                        let w = PathBuf::from(w);
-                        if w.exists() && std::fs::remove_dir_all(&w).is_ok() {
-                            removed.push(w);
-                        }
-                    }
-                }
-                if let Some(r) = p.restoring {
-                    let t = PathBuf::from(&r.temp_dir);
-                    if t.exists() && std::fs::remove_dir_all(&t).is_ok() {
+        if let Some(p) = read_progress(env) {
+            if let Some(c) = p.creating {
+                for t in [Some(c.temp_path), c.work_dir, c.snap_dir]
+                    .into_iter()
+                    .flatten()
+                {
+                    let t = PathBuf::from(t);
+                    let ok = if t.is_dir() {
+                        std::fs::remove_dir_all(&t).is_ok()
+                    } else {
+                        t.exists() && std::fs::remove_file(&t).is_ok()
+                    };
+                    if ok {
                         removed.push(t);
                     }
                 }
             }
-            clear_progress(env);
+            if let Some(r) = p.restoring {
+                removed.extend(crate::reader::Reader::recover_after_crash(env, &r));
+            }
         }
-        if let Ok(rd) = std::fs::read_dir(env.work_dir()) {
-            for e in rd.flatten() {
-                if std::fs::remove_dir_all(e.path()).is_ok() {
-                    removed.push(e.path());
+        clear_progress(env);
+        for root in [env.snap_root(), env.stage_root(), env.work_dir()] {
+            if let Ok(rd) = std::fs::read_dir(&root) {
+                for e in rd.flatten() {
+                    if std::fs::remove_dir_all(e.path()).is_ok() {
+                        removed.push(e.path());
+                    }
                 }
             }
         }
         removed
     }
+}
+
+/// 置き場の状態（呼ぶ側の読み）。
+pub fn dest_state(env: &BackupEnv, dest_id: &str) -> DestState {
+    DestState::load(env, dest_id)
 }

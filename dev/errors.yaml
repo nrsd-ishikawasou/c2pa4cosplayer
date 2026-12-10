@@ -918,30 +918,30 @@ entries:
   - number: BAK-008
     kind: normal
     category: BAK
-    condition: 控えの保存先、または月1の確かめの一時の場所の空きが足りない
-    detection: 作る前の見積もりと空き容量の比較（第8章 8、5.5）
-    handling: 始めない。別の保存先を選ぶよう示す
+    condition: 控えの保存先、月1の確かめの一時の場所、または取り込みの展開の一時の場所の空きが足りない
+    detection: 作る前・展開する前の見積もりと空き容量の比較（第8章 8、5.3、5.5）
+    handling: 始めない。別の保存先を選ぶよう示す（取り込みは空きを作ってからやり直す）
     effect: なし
     message_key: err.BAK-008
-    test: core_backup::tests::scheduler_run_due_unreachable_days_and_consolidate
+    test: core_backup::tests::restore_needs_room_to_stage
   - number: BAK-009
     kind: normal
     category: BAK
     condition: 控えの置き場が届かない（存在しない、または書けない）
     detection: 作る前の存在と書き込みの確かめ
-    handling: その回は作らず次の機会に作る。7日続けばホームに知らせる（第8章 5.5）
+    handling: その回は作らず次の機会に作る。控えが7日最新にならなければ理由を添えてホームに知らせる（第8章 5.5）。置き換えの前の控えなら、置き換えずに置き場を選ぶよう示す（第8章 5.3）
     effect: なし
     message_key: err.BAK-009
-    test: core_backup::tests::scheduler_run_due_unreachable_days_and_consolidate
+    test: core_backup::tests::scheduler_run_due_and_status
   - number: BAK-010
     kind: normal
     category: BAK
     condition: 全体と差分の連なりに欠け・入れ替えがある（seq が飛ぶ、parent_sha256 が合わない、full が無い）
-    detection: manifest.json の chain_id・seq・parent_sha256 の照合（第8章 5.1）
-    handling: そこで止めて「差分 N が欠けています」と示し、欠けの手前までで戻す選択を示す
+    detection: 選んだ控えと同じ場所の manifest.json の chain_id・seq・parent_sha256 の照合（第8章 5.1・5.5。欠けた seq を引数に）
+    handling: 何も当てずに止めて「差分 N が欠けています」と示し、欠けの手前までで戻す選択を示す
     effect: なし
     message_key: err.BAK-010
-    test: core_backup::tests::restore_chain_requires_full_first_and_detects_gaps
+    test: core_backup::tests::chain_gap_applies_nothing_unless_stop_at_gap
   - number: BAK-011
     kind: normal
     category: BAK
@@ -960,6 +960,42 @@ entries:
     effect: なし
     message_key: err.BAK-012
     test: core_backup::tests::destinations_detect_sysfs_and_cloud_folders
+  - number: BAK-013
+    kind: normal
+    category: BAK
+    condition: この端末に、控えを暗号化し確かめる回復の鍵が揃っていない（設定に公開鍵が無い、または鍵保管に公開鍵と合う秘密鍵が無い。別の端末で作り直した、同期でリンクしただけ等）
+    detection: RecoveryKey::ready（秘密鍵から作った公開鍵と設定の公開鍵の照合。第8章 5.1）
+    handling: 控えを作らず、合言葉を1度入れるよう示す（合言葉で包んだ回復の鍵を開いて鍵保管に入れる）
+    effect: なし
+    message_key: err.BAK-013
+    test: core_backup::tests::key_recreated_elsewhere_needs_unlock_then_full
+  - number: BAK-014
+    kind: normal
+    category: BAK
+    condition: 個人のルートがまだ無い端末で控えを作ろうとした
+    detection: Writer::create の身元の確かめ
+    handling: 作らない（初回の入力を終えてから作る）
+    effect: なし
+    message_key: err.BAK-014
+    test: core_backup::tests::preconditions_bak013_bak014
+  - number: BAK-015
+    kind: normal
+    category: BAK
+    condition: 利用者が控えの作成・取り込み・引き継ぎの開きを取り消した。または利用者の控えの処理を先にするため裏の控え（自動の作成・まとめ直し・月1の確かめ）を止めた（第1章 10.5）
+    detection: Job::check（中の ZIP の1項目ごと。取り込みは今の記録に触れる前まで）
+    handling: 書きかけの一時のファイル・写し・展開した物を消して止める。置き場の状態・帳簿・今の記録は元のまま。失敗に数えない（裏の控えは次の回にやり直す）
+    effect: なし
+    message_key: err.BAK-015
+    test: core_backup::tests::cancelled_create_leaves_nothing
+  - number: BAK-016
+    kind: normal
+    category: BAK
+    condition: 控えの取り込み（引き継ぎの開きを含む）の途中に、控えの設定と鍵を書く命令（置き場の追加・削除、原本を含めるか、緊急キット、合言葉で回復の鍵を開く、回復の鍵の作り直し）を使った（取り込みの間に記録を書かない）
+    detection: 取り込みが持つデータの門の書きの鍵（app-client の backup.rs の not_during_restore）
+    handling: 待たずに断る。取り込みが終われば使える
+    effect: なし
+    message_key: err.BAK-016
+    test: app_client::tests::backup_key_commands_refuse_during_a_restore
   - number: SYN-001
     kind: normal
     category: SYN

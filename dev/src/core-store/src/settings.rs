@@ -130,6 +130,27 @@ impl Settings {
         }
         Ok(taken)
     }
+    /// 端末に依らない項目を相手の物で置き換える（新しい端末と、違う個人のルートの控えでの置き換えの取り込み。
+    /// 段1設計 決め50）。相手に無い端末に依らない項目は消し、端末ごとの項目は今の端末のものを残す。戻りは採った数。
+    pub fn adopt_remote(&self, remote: BTreeMap<String, SettingEntry>) -> Result<u32, Event> {
+        let mut entries = self.entries.lock().unwrap();
+        let mut next: BTreeMap<String, SettingEntry> = entries
+            .iter()
+            .filter(|(k, _)| Settings::is_device_scoped(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let mut taken = 0;
+        for (k, e) in remote {
+            if Settings::is_device_scoped(&k) {
+                continue;
+            }
+            next.insert(k, e);
+            taken += 1;
+        }
+        self.save(&next)?;
+        *entries = next;
+        Ok(taken)
+    }
     pub fn all(&self) -> BTreeMap<String, SettingEntry> {
         self.entries.lock().unwrap().clone()
     }

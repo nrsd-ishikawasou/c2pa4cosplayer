@@ -24,21 +24,28 @@ use crate::{App, AppState, CHECK_INTERVAL_HOURS};
 
 pub struct BackgroundJobs;
 
-fn job(f: impl Fn() -> Result<(), Event> + Send + Sync + 'static) -> Job {
-    Arc::new(f)
+/// 裏の処理はデータの門の読みの鍵を持って走る（控えの取り込みが書きの鍵で待つ。core-backup の段1設計 決め41）。
+fn job(app: &Arc<App>, f: impl Fn() -> Result<(), Event> + Send + Sync + 'static) -> Job {
+    let a = app.clone();
+    Arc::new(move || {
+        let _gate = a.data_gate.read().unwrap_or_else(|e| e.into_inner());
+        f()
+    })
 }
 
 impl BackgroundJobs {
-    /// 第1章 7 の裏の順に積む。読み取り専用の状態（移行の失敗・引き継ぎ）は検証だけ。
+    /// 第1章 7 の裏の順に積む。読み取り専用の状態（移行の失敗・引き継ぎ）と引き継ぎの窓は検証だけ（引き継ぎの窓は
+    /// 開く前の初回の前の状態で起動する。core-backup の段2設計の実装の監査 BM19）。
     pub fn schedule_all(app: &Arc<App>, last_exit_was_clean: bool) {
         let s = &app.scheduler;
-        let read_only = matches!(app.state(), AppState::MigrationFailed | AppState::Successor);
+        let read_only = app.successor.is_some()
+            || matches!(app.state(), AppState::MigrationFailed | AppState::Successor);
         if !last_exit_was_clean {
             let a = app.clone();
             s.schedule(
                 JobKind::CleanupAfterCrash,
                 Target::Direct,
-                job(move || {
+                job(app, move || {
                     Self::cleanup_after_crash(&a);
                     Ok(())
                 }),
@@ -49,7 +56,7 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::VerifyChains,
                 Target::Direct,
-                job(move || {
+                job(app, move || {
                     let r = core_store::startup::verify_all_on_startup(
                         &a.paths,
                         &a.chain,
@@ -82,20 +89,20 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::PendingTimestamps,
                 Target::Tsa,
-                job(move || Self::pending_timestamps(&a)),
+                job(app, move || Self::pending_timestamps(&a)),
             );
             let a = app.clone();
             s.schedule(
                 JobKind::ChainHeadTimestamp,
                 Target::Tsa,
-                job(move || Self::chain_head_timestamp(&a)),
+                job(app, move || Self::chain_head_timestamp(&a)),
             );
             let a = app.clone();
             s.every(
                 Duration::from_secs(CHECK_INTERVAL_HOURS as u64 * 3600),
                 JobKind::RefAndUpdate,
                 Target::Reference,
-                job(move || Self::ref_and_update(&a)),
+                job(app, move || Self::ref_and_update(&a)),
             );
         }
         {
@@ -103,32 +110,32 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::VerifyOriginals,
                 Target::Direct,
-                job(move || Self::verify_originals(&a)),
+                job(app, move || Self::verify_originals(&a)),
             );
             let a = app.clone();
             s.schedule(
                 JobKind::VerifyEvidence,
                 Target::Direct,
-                job(move || Self::verify_evidence(&a)),
+                job(app, move || Self::verify_evidence(&a)),
             );
             let a = app.clone();
             s.schedule(
                 JobKind::Retention,
                 Target::Direct,
-                job(move || Self::retention(&a)),
+                job(app, move || Self::retention(&a)),
             );
             let a = app.clone();
             s.every(
                 Duration::from_secs(core_backup::INTERVAL_SECS as u64),
                 JobKind::Backup,
                 Target::Direct,
-                job(move || Self::backup_due(&a)),
+                job(app, move || Self::backup_due(&a)),
             );
             let a = app.clone();
             s.schedule(
                 JobKind::DeviceSync,
                 Target::Direct,
-                job(move || {
+                job(app, move || {
                     Self::device_sync(&a);
                     Ok(())
                 }),
@@ -138,7 +145,7 @@ impl BackgroundJobs {
                 Duration::from_secs(24 * 3600),
                 JobKind::Alarms,
                 Target::Direct,
-                job(move || {
+                job(app, move || {
                     Self::alarms(&a);
                     Ok(())
                 }),
@@ -147,7 +154,7 @@ impl BackgroundJobs {
             s.schedule(
                 JobKind::Renewals,
                 Target::Direct,
-                job(move || Self::renewals(&a)),
+                job(app, move || Self::renewals(&a)),
             );
         }
         // 回線の復帰：保留の時刻証明と同期を積み直す
@@ -158,13 +165,13 @@ impl BackgroundJobs {
                 a.scheduler.schedule(
                     JobKind::PendingTimestamps,
                     Target::Tsa,
-                    job(move || BackgroundJobs::pending_timestamps(&b)),
+                    job(&a, move || BackgroundJobs::pending_timestamps(&b)),
                 );
                 let b = a.clone();
                 a.scheduler.schedule(
                     JobKind::DeviceSync,
                     Target::Direct,
-                    job(move || {
+                    job(&a, move || {
                         BackgroundJobs::device_sync(&b);
                         Ok(())
                     }),
@@ -225,21 +232,39 @@ impl BackgroundJobs {
         Ok(())
     }
 
-    /// 自動の控え（S-07e → S-08a）、届かない置き場の知らせ、月1の確かめとまとめ直し。
+    /// 自動の控え（S-07e → S-08a）、月1の確かめとまとめ直し。控えが止まった知らせは知らせの一覧（`Notices`）。
     pub fn backup_due(app: &Arc<App>) -> Result<(), Event> {
-        let env = app.backup_env();
-        let sch = BackupScheduler::new(&env);
-        let _ = sch.run_due(crate::now(), true);
-        let days = sch.unreachable_days(crate::now());
-        if days >= core_backup::UNREACHABLE_NOTICE_DAYS {
-            app.events().notice(
-                "notice.backup_unreachable",
-                None,
-                vec![core_common::error::Arg::Number(days)],
-            );
+        use std::sync::atomic::Ordering;
+        // 引き継ぎの窓は読み取り専用（core-backup の段2設計の実装の監査 BM19）
+        if app.successor.is_some() {
+            return Ok(());
         }
+        // 書き出し・登録・利用者の控えの処理の途中は作らない（第8章 5.2 の2、第1章 10.5。次の回に。
+        // core-backup の段1設計 決め41・43）
+        let busy = || {
+            app.export_running.load(Ordering::SeqCst)
+                || app.registering.load(Ordering::SeqCst)
+                || app.backup_user_active.load(Ordering::SeqCst)
+        };
+        if busy() {
+            return Ok(());
+        }
+        // 走る間の印を立て、裏の印を新しくしてから、利用者の処理が始まっていないかを見直す（利用者の処理は
+        // 印を立ててから裏の印を立てるので、どちらの順でも裏は止まる。段2設計 19）
+        let _running = crate::Raised::raise(&app.backup_bg_running);
+        let cancel = core_common::progress::Cancel::new();
+        *app.backup_bg_cancel.lock().unwrap() = cancel.clone();
+        if busy() {
+            return Ok(());
+        }
+        let env = app.backup_env();
+        let sch = BackupScheduler::new(&env).with_job(core_backup::job::Job {
+            cancel: Some(cancel),
+            ..Default::default()
+        });
+        let _ = sch.run_due(crate::now());
         if sch.consolidate_due(crate::now()) {
-            let _ = sch.consolidate(&[]);
+            let _ = sch.consolidate();
             for r in sch.verify_monthly(crate::now()) {
                 if !r.ok {
                     app.events()

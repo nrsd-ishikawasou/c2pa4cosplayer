@@ -119,10 +119,25 @@ fn check_passphrase(app: State<Arc<App>>, passphrase: String) -> R<Value> {
 fn set_backup_options(app: State<Arc<App>>, include_originals: bool) -> R<()> {
     guarded(&app, "set_backup_options", || c::backup::set_backup_options(&app, include_originals)).map_err(e)
 }
+// 控えの作成・取り込み・引き継ぎの開きは長い処理：主スレッドを止めないよう別のスレッドで走らせ、進みは知らせで
+// 写す（第1章 10.5、全体実装設計書 2.2。core-backup の段1設計 決め43）
 #[tauri::command]
-fn create_backup(app: State<Arc<App>>, dest_id: String, passphrase: Option<String>) -> R<Value> {
-    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
-    v(guarded(&app, "create_backup", || c::backup::create_backup(&app, &dest_id, passphrase.as_deref())))
+async fn create_backup(app: State<'_, Arc<App>>, dest_id: String, passphrase: Option<String>) -> R<Value> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
+        v(guarded(&app, "create_backup", || c::backup::create_backup(&app, &dest_id, passphrase.as_deref())))
+    })
+    .await
+    .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
+}
+#[tauri::command]
+fn cancel_backup(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "cancel_backup", || {
+        c::backup::cancel_backup(&app);
+        Ok(())
+    })
+    .map_err(e)
 }
 #[tauri::command]
 fn set_backup_schedule(app: State<Arc<App>>, on: bool) -> R<bool> {
@@ -133,16 +148,46 @@ fn emergency_kit(app: State<Arc<App>>) -> R<PathBuf> {
     guarded(&app, "emergency_kit", || c::backup::emergency_kit(&app)).map_err(e)
 }
 #[tauri::command]
-fn restore_backup(app: State<Arc<App>>, path: PathBuf, secret: c::backup::SecretInput, merge: Option<core_backup::reader::MergePolicy>) -> R<Value> {
-    v(guarded(&app, "restore_backup", || c::backup::restore_backup(&app, &path, &secret, merge)))
+async fn restore_backup(app: State<'_, Arc<App>>, path: PathBuf, secret: c::backup::SecretInput, merge: Option<core_backup::reader::MergePolicy>, stop_at_gap: bool) -> R<Value> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        v(guarded(&app, "restore_backup", || c::backup::restore_backup(&app, &path, &secret, merge, stop_at_gap)))
+    })
+    .await
+    .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
 }
 #[tauri::command]
 fn decode_recovery_qr(app: State<Arc<App>>, image: PathBuf) -> R<String> {
     guarded(&app, "decode_recovery_qr", || c::backup::decode_recovery_qr(&app, &image)).map_err(e)
 }
 #[tauri::command]
-fn open_as_successor(app: State<Arc<App>>, path: PathBuf, recovery_key: String) -> R<Value> {
-    v(guarded(&app, "open_as_successor", || c::backup::open_as_successor(&app, &path, &recovery_key)))
+async fn open_as_successor(app: State<'_, Arc<App>>, path: PathBuf, recovery_key: String) -> R<Value> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        v(guarded(&app, "open_as_successor", || c::backup::open_as_successor(&app, &path, &recovery_key)))
+    })
+    .await
+    .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
+}
+#[tauri::command]
+fn open_successor_window(app: State<Arc<App>>, name: Option<String>) -> R<String> {
+    guarded(&app, "open_successor_window", || c::backup::open_successor_window(&app, name)).map_err(e)
+}
+#[tauri::command]
+fn list_successors(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "list_successors", || Ok(c::backup::list_successors(&app))))
+}
+#[tauri::command]
+fn remove_successor(app: State<Arc<App>>, name: String) -> R<()> {
+    guarded(&app, "remove_successor", || c::backup::remove_successor(&app, &name)).map_err(e)
+}
+#[tauri::command]
+fn unlock_backup_key(app: State<Arc<App>>, passphrase: String) -> R<()> {
+    guarded(&app, "unlock_backup_key", || c::backup::unlock_backup_key(&app, &passphrase)).map_err(e)
+}
+#[tauri::command]
+fn recreate_recovery_key(app: State<Arc<App>>, passphrase: String) -> R<String> {
+    guarded(&app, "recreate_recovery_key", || c::backup::recreate_recovery_key(&app, &passphrase)).map_err(e)
 }
 
 // B-283
@@ -730,6 +775,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         restore_backup,
         decode_recovery_qr,
         open_as_successor,
+        cancel_backup,
+        open_successor_window,
+        list_successors,
+        remove_successor,
+        unlock_backup_key,
+        recreate_recovery_key,
         home_summary,
         recover_after_crash,
         pending_timestamps,

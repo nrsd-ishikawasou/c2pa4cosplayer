@@ -1193,6 +1193,52 @@ pub mod settings {
         assert_eq!(s.merge_remote(remote).unwrap(), 0);
         assert_eq!(s.get("edit.undo_steps"), Some(json!(300)));
     }
+
+    /// 置き換え・新しい端末の取り込み（段1設計 決め50）：端末に依らない項目は相手の物（後から書いた手元の物も
+    /// 捨てる）、相手に無い端末に依らない項目は消え、端末ごとの項目は手元の物が残る。
+    #[test]
+    fn settings_adopt_remote_replaces_independent_keeps_device() {
+        let root = tempdir();
+        let s = Settings::open(
+            paths_in(&root),
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
+        s.set("export.default_preset", json!("mine")).unwrap();
+        s.set("rights.default_scope", json!("P1")).unwrap();
+        s.set("device.display.theme", json!("dark")).unwrap();
+        let remote_dev = DeviceId::from_pubkey(&[2; 32]);
+        let earlier = time::OffsetDateTime::now_utc() - time::Duration::seconds(3600);
+        let mut remote = BTreeMap::new();
+        remote.insert(
+            "export.default_preset".to_string(),
+            SettingEntry {
+                value: json!("theirs"),
+                updated_at: earlier,
+                device: remote_dev,
+            },
+        );
+        remote.insert(
+            "device.display.theme".to_string(),
+            SettingEntry {
+                value: json!("light"),
+                updated_at: earlier,
+                device: remote_dev,
+            },
+        );
+        assert_eq!(s.adopt_remote(remote).unwrap(), 1);
+        assert_eq!(s.get("export.default_preset"), Some(json!("theirs")));
+        assert_eq!(s.get("device.display.theme"), Some(json!("dark")));
+        assert!(!s.all().contains_key("rights.default_scope"));
+        // 書いた物を読み直しても同じ
+        let again = Settings::open(
+            paths_in(&root),
+            DeviceId::from_pubkey(&[1; 32]),
+            Arc::new(Schema::new()),
+        );
+        assert_eq!(again.get("export.default_preset"), Some(json!("theirs")));
+        assert!(!again.all().contains_key("rights.default_scope"));
+    }
 }
 
 pub mod archive {
@@ -1274,6 +1320,154 @@ pub mod archive {
         ));
         let p = raw_zip(&root, &[("big", 2000)]);
         assert!(err_is(&zip_read(&p, limits()).unwrap_err(), 8));
+    }
+
+    /// 流しの口（段1設計 決め49）：Seek できる読み手から順に渡し、フォルダーは渡さない。読み残しも読み切って
+    /// 申告と照らす。中身を書き換えた項目は CRC の不一致で STO-007。名の確かめと上限は `zip_read` と同じ。
+    #[test]
+    fn zip_entries_limits_names_and_sizes() {
+        use crate::archive::zip_entries;
+        use std::io::{Cursor, Write};
+        let mut buf = Vec::new();
+        {
+            let mut w = zip::ZipWriter::new(Cursor::new(&mut buf));
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            w.add_directory("d/", opts).unwrap();
+            w.start_file("d/a.txt", opts).unwrap();
+            w.write_all(b"hello").unwrap();
+            w.start_file("b.txt", opts).unwrap();
+            w.write_all(b"world!").unwrap();
+            w.finish().unwrap();
+        }
+        let mut seen = Vec::new();
+        let mut a = zip::ZipArchive::new(Cursor::new(buf.clone())).unwrap();
+        zip_entries(&mut a, limits(), &mut |name, r| {
+            // 1バイトだけ読んで残す（口が読み切る）
+            let mut one = [0u8; 1];
+            r.read_exact(&mut one).unwrap();
+            seen.push((name.to_string(), one[0]));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            vec![("d/a.txt".to_string(), b'h'), ("b.txt".to_string(), b'w')]
+        );
+        // 中身の1バイトを変える（圧縮なしなので "world!" の w を探す）
+        let pos = buf.windows(6).position(|x| x == b"world!").unwrap();
+        let mut bad = buf.clone();
+        bad[pos] = b'W';
+        let mut a = zip::ZipArchive::new(Cursor::new(bad)).unwrap();
+        let e = zip_entries(&mut a, limits(), &mut |_, _| Ok(())).unwrap_err();
+        assert!(err_is(&e, 7));
+        // 合計の上限
+        let mut a = zip::ZipArchive::new(Cursor::new(buf)).unwrap();
+        let e = zip_entries(
+            &mut a,
+            ZipLimits {
+                max_entries: 10,
+                max_total_bytes: 8,
+            },
+            &mut |_, _| Ok(()),
+        )
+        .unwrap_err();
+        assert!(err_is(&e, 8));
+    }
+}
+
+/// B-028 の写しの口と `Chain::inspect`（段1設計 決め47・48）。
+pub mod snapshot {
+    use super::*;
+    use crate::snapshot::{take, CHAIN_HEADS};
+
+    fn stream_chain(root: &Path) -> Chain {
+        chain_for(root, Arc::new(TestSigner::new(7)), test_schema())
+    }
+
+    /// 写しの後に行を足しても、写しの組（`.jsonl`・`.sig`）は揃ったままで、足した行を含まない。
+    #[test]
+    fn snapshot_keeps_a_stream_and_its_head_together() {
+        let root = tempdir();
+        let chain = stream_chain(&root);
+        chain.append("works/w1/chain", body(1)).unwrap();
+        chain.append("works/w1/chain", body(2)).unwrap();
+        let into = chain.paths().state_dir().join("backup-snap").join("t1");
+        let snap = take(&chain, &into, &|_, _| true, &|_| false).unwrap();
+        chain.append("works/w1/chain", body(3)).unwrap();
+        let rels: Vec<&str> = snap.files.iter().map(|f| f.rel.as_str()).collect();
+        assert!(rels.contains(&"works/w1/chain.jsonl"));
+        assert!(rels.contains(&"works/w1/chain.sig"));
+        // 写しを置き場にした連鎖で確かめる
+        let sp = Paths::new(&into, &root.join("snap-cache"), &root.join("snap-logs"));
+        std::fs::create_dir_all(root.join("snap-state")).unwrap();
+        let clock = Clock::open_for_test(&root.join("snap-state"));
+        let sc = Chain::with_clock(
+            sp,
+            Arc::new(TestSigner::new(8)),
+            test_schema(),
+            ClockSource::Own(clock),
+        );
+        let r = sc.inspect("works/w1/chain").unwrap();
+        assert!(r.quarantined.is_empty() && r.head_mismatch.is_empty() && r.broken.is_empty());
+        assert_eq!(r.rows_checked, 2);
+        assert_eq!(chain.read("works/w1/chain").unwrap().rows.len(), 3);
+    }
+
+    /// 先端の一覧が最初、結んだ物は後の置き換えで変わらない、`want` の外は写さない、追記の記録は最後の改行まで。
+    #[test]
+    fn snapshot_links_or_copies_and_cuts_append_only_logs() {
+        let root = tempdir();
+        let chain = stream_chain(&root);
+        let data = chain.paths().data_dir().to_path_buf();
+        std::fs::write(data.join(CHAIN_HEADS), b"{\"heads\":1}").unwrap();
+        std::fs::create_dir_all(data.join("sessions/s1")).unwrap();
+        std::fs::write(data.join("sessions/s1/history.log"), b"a\nb\npart").unwrap();
+        std::fs::create_dir_all(data.join("assets")).unwrap();
+        std::fs::write(data.join("assets/x.png"), b"old").unwrap();
+        std::fs::write(data.join("assets/skip.png"), b"skip").unwrap();
+        let into = chain.paths().state_dir().join("backup-snap").join("t2");
+        let snap = take(&chain, &into, &|rel, _| rel != "assets/skip.png", &|rel| {
+            rel.ends_with("/history.log")
+        })
+        .unwrap();
+        let rels: Vec<&str> = snap.files.iter().map(|f| f.rel.as_str()).collect();
+        assert!(rels.contains(&CHAIN_HEADS));
+        assert!(!rels.contains(&"assets/skip.png"));
+        let log = snap
+            .files
+            .iter()
+            .find(|f| f.rel == "sessions/s1/history.log")
+            .unwrap();
+        assert!(!log.linked);
+        assert_eq!(std::fs::read(&log.path).unwrap(), b"a\nb\n");
+        assert_eq!(log.size, 8);
+        let x = snap.files.iter().find(|f| f.rel == "assets/x.png").unwrap();
+        assert!(x.linked, "hard link on the same file system");
+        core_common::atomic::replace_file(&data.join("assets/x.png"), b"new").unwrap();
+        assert_eq!(std::fs::read(&x.path).unwrap(), b"old");
+        // `state/` の下（写し自身を含む）は歩かない
+        assert!(!rels.iter().any(|r| r.starts_with("state/")));
+    }
+
+    /// `inspect` は壊れた行を報告するが、隔離もファイルの書き換えもしない（`verify` は隔離する）。
+    #[test]
+    fn inspect_reports_without_moving() {
+        let root = tempdir();
+        let chain = stream_chain(&root);
+        chain.append("cases/c1/status", body(1)).unwrap();
+        let file = chain.paths().data_dir().join("cases/c1/status.jsonl");
+        let mut bytes = std::fs::read(&file).unwrap();
+        bytes.extend_from_slice(b"{\"not\":\"a row\"}\n");
+        std::fs::write(&file, &bytes).unwrap();
+        let r = chain.inspect("cases/c1/status").unwrap();
+        assert!(!r.quarantined.is_empty() || !r.head_mismatch.is_empty());
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+        assert!(!chain
+            .paths()
+            .data_dir()
+            .join("cases/c1/status/quarantine")
+            .exists());
     }
 }
 
@@ -1458,11 +1652,7 @@ pub mod work_index {
 
     /// 連鎖と、その連鎖で開いた索引。
     fn opened(root: &Path) -> (Arc<Chain>, WorkIndex) {
-        let c = Arc::new(chain_for(
-            root,
-            Arc::new(TestSigner::new(1)),
-            test_schema(),
-        ));
+        let c = Arc::new(chain_for(root, Arc::new(TestSigner::new(1)), test_schema()));
         let idx = WorkIndex::open(c.clone());
         (c, idx)
     }
@@ -1651,7 +1841,10 @@ pub mod work_index {
             idx.lookup(WorkId::from_bits(n + 1)).unwrap().unwrap().line,
             1
         );
-        assert_eq!(read_json(&file)["by_work_id"].as_object().unwrap().len(), 20_003);
+        assert_eq!(
+            read_json(&file)["by_work_id"].as_object().unwrap().len(),
+            20_003
+        );
     }
 
     /// 決め44：`flush` の前に止まっても、次に開いた時に大きさの変わった stream を連鎖から畳み込む。
@@ -1684,10 +1877,16 @@ pub mod work_index {
         c.schema()
             .write_record(&file, crate::work_index::SCHEMA, &v)
             .unwrap();
-        assert_eq!(WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line, 7);
+        assert_eq!(
+            WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line,
+            7
+        );
         c.append(B1, work_body(&WorkId::random(), &h(2), &h(102), &h(99)))
             .unwrap();
-        assert_eq!(WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line, 1);
+        assert_eq!(
+            WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line,
+            1
+        );
     }
 
     /// 決め36・43：隔離で stream が縮めば、次に開いた時に読み直す（隔離した行は消え、残りは `seq` のまま）。

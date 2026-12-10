@@ -170,6 +170,17 @@ pub fn register_case(app: &App, input: &Input) -> Result<RegisterResult, Event> 
         paths.push(w.clone());
     }
     Guard::allow(app, &paths);
+    // 登録の間は控えを作らない印とデータの門の読みの鍵（core-backup の段1設計 決め41）。抜ける時に必ず下ろす
+    struct Registering<'a>(&'a std::sync::atomic::AtomicBool);
+    impl Drop for Registering<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let _gate = app.data_gate.read().unwrap_or_else(|e| e.into_inner());
+    app.registering
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let _registering = Registering(&app.registering);
     let refs = case_refs(app)?;
     let works = app.works.works(&Query::default());
     let env = app.case_env();

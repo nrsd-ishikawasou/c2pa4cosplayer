@@ -80,6 +80,22 @@ pub(crate) fn sto(n: u16) -> Event {
     Event::new(Category::STO, n)
 }
 
+/// 処理の間だけ立てる印。抜ける時（誤りでも）に必ず下ろす。
+pub(crate) struct Raised<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl<'a> Raised<'a> {
+    pub(crate) fn raise(flag: &'a std::sync::atomic::AtomicBool) -> Raised<'a> {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        Raised(flag)
+    }
+}
+
+impl Drop for Raised<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// アプリの識別子（第1章 9.1）。
 pub const APP_IDENTIFIER: &str = "jp.nrsd.c2pa4cosplayer";
 pub const APP_NAME: &str = "c2pa4cosplayer";
@@ -161,6 +177,11 @@ pub struct AppConfig {
     pub sync_in_memory: bool,
     /// 試験の手元の TSA（段1設計 23。`Some` なら参照情報の `tsa.json` の代わりにこれを使う）。
     pub tsa_override: Option<Vec<core_sign::timestamps::TsaCredential>>,
+    /// 窓の識別子（本人のアプリは `APP_IDENTIFIER`、引き継ぎの窓は `<APP_IDENTIFIER>.successor.<名>`）。
+    /// OS の鍵保管の service も同じ名（core-backup の段1設計 決め31、core-identity の段1設計 決め20）。
+    pub identifier: String,
+    /// 引き継ぎの窓の名（本人のアプリは `None`）。
+    pub successor: Option<String>,
 }
 
 /// 全 core の部品を束ねた物（段1設計 2）。
@@ -207,6 +228,23 @@ pub struct App {
     pub cancel: Mutex<Cancel>,
     /// 書き出しが動いている印（第1章 10.5「種類ごとに1つ」。INP-022）。
     pub export_running: std::sync::atomic::AtomicBool,
+    /// 窓の識別子と引き継ぎの窓の名（`AppConfig` の同じ欄）。
+    pub identifier: String,
+    pub successor: Option<String>,
+    /// 登録が動いている印（控えは書き出し・登録の途中に作らない。第8章 5.2 の2。core-backup の段2設計 12）。
+    pub registering: std::sync::atomic::AtomicBool,
+    /// データの門：裏の処理・書き出し・登録は読みの鍵を持って走り、控えの取り込みは書きの鍵で待つ
+    /// （取り込みの間に記録を書かせない。core-backup の段1設計 決め41）。読みの鍵は1度だけ取る。
+    pub data_gate: std::sync::RwLock<()>,
+    /// 利用者の控えの処理（作成・取り込み・引き継ぎの開き）の取り消しの印。書き出しの `cancel` と別に持つ
+    /// （core-backup の段1設計 決め43）。
+    pub backup_cancel: Mutex<Cancel>,
+    /// 裏の控え（自動の作成・まとめ直し・月1の確かめ）の取り消しの印。利用者の控えの処理が始まると立てる。
+    pub backup_bg_cancel: Mutex<Cancel>,
+    /// 利用者の控えの処理の間の印（裏の控えは飛ばす）。
+    pub backup_user_active: std::sync::atomic::AtomicBool,
+    /// 裏の控えが走る間の印（利用者の控えの処理はこれが下りるまで待つ。core-backup の段2設計の監査 BM17）。
+    pub backup_bg_running: std::sync::atomic::AtomicBool,
     /// 起動の直列の結果（`get_startup_state`）。
     pub startup_report: Mutex<Option<startup::StartupReport>>,
     /// 利用者が選んだ・落としたパス（`Guard::scope`）。
@@ -244,7 +282,7 @@ impl App {
             Box::new(core_common::clock::migrate_clock_1_to_2),
         );
         let keystore = Arc::new(match cfg.keystore {
-            KeystoreKind::Os => Keystore::os(),
+            KeystoreKind::Os => Keystore::os(&cfg.identifier),
             KeystoreKind::File => Keystore::file(FileStore::new(paths.data_dir())),
             KeystoreKind::Memory => Keystore::memory(),
         });
@@ -361,9 +399,22 @@ impl App {
             webview: Mutex::new(WebviewInfo::default()),
             state: Mutex::new(AppState::BeforeFirstRun),
             events: cfg.events,
-            os: cfg.os,
+            // 引き継ぎの窓は OS の知らせを出さない（core-backup の段2設計の実装の監査 BM21）
+            os: if cfg.successor.is_some() {
+                Arc::new(osbridge::QuietNotify(cfg.os))
+            } else {
+                cfg.os
+            },
             cancel: Mutex::new(Cancel::new()),
             export_running: std::sync::atomic::AtomicBool::new(false),
+            identifier: cfg.identifier.clone(),
+            successor: cfg.successor.clone(),
+            registering: std::sync::atomic::AtomicBool::new(false),
+            data_gate: std::sync::RwLock::new(()),
+            backup_cancel: Mutex::new(Cancel::new()),
+            backup_bg_cancel: Mutex::new(Cancel::new()),
+            backup_user_active: std::sync::atomic::AtomicBool::new(false),
+            backup_bg_running: std::sync::atomic::AtomicBool::new(false),
             startup_report: Mutex::new(None),
             picked: Mutex::new(Vec::new()),
             open_sessions: Mutex::new(HashMap::new()),

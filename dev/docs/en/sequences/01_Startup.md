@@ -70,10 +70,11 @@ sequenceDiagram
   participant BK as core-backup
   participant SY as core-sync
   participant UI as ui
-  AC->>Q: schedule (the background order of Chapter 1, 7; a single queue)
+  AC->>Q: schedule (the background order of Chapter 1, 7; a single queue; the handover window only verifies)
   Q->>ST: RunMarker (if the previous run exited abnormally)
   alt previous run not closed properly
     Q->>SG: Exporter::cleanup_after_crash (B-168; deletes only the temporary names in export-queue.json)
+    Q->>BK: cleanup after an interrupted backup (B-240; deletes the creation's temporary files, and rolls back or finishes an import according to its phase)
     Q->>WK: Sessions::recover (B-141; Chapter 4, 11.5)
     Q->>CS: Registrar::resume_pending (B-194; continues from the step marks)
     Q->>UI: notice "The previous run did not end properly" (open from where it left off)
@@ -90,7 +91,7 @@ sequenceDiagram
   Q->>SG: Works::verify_originals (B-169)
   Q->>CS: Cases::verify_evidence_files (B-195)
   Q->>ST: Retention::sweep (B-028)
-  Q->>BK: Scheduler::run_due (B-240)
+  Q->>BK: the hourly automatic backup (B-240; skipped during a user's backup task, and stops at an entry boundary when one starts)
   Q->>SY: Sync::sync_now (B-264)
   Q->>AC: Alarms (core-guidance B-202 alarms, then notice and OS notification; including unread ones from days not running)
 ```
@@ -128,7 +129,7 @@ sequenceDiagram
   UI->>AC: close (the User's operation)
   AC->>AC: "Restart and update now" cannot be pressed during a batch, registration, or backup
   AC->>WK: Sessions::autosave (B-141)
-  AC->>BK: Scheduler::run_due (the automatic backup on close)
+  AC->>BK: Scheduler::run_all (the automatic backup on close; ignores the interval; not in the handover window)
   AC->>ST: RunMarker::clean_exit
   alt update ready
     AC->>AC: Updater::apply_on(Close)

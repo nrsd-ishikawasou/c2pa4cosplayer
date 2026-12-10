@@ -500,6 +500,32 @@ impl Chain {
         self.verify_from(stream, 0, GENESIS_PREV)
     }
 
+    /// 全行を確かめ、報告だけを返す（隔離しない。控えを一時の場所で確かめる。段1設計 決め48）。
+    pub fn inspect(&self, stream: &str) -> Result<ChainReport, Event> {
+        self.verify_from_opts(stream, 0, GENESIS_PREV, false)
+    }
+
+    /// B-035：stream の組（`.jsonl`・`.sig`）を鍵の下で `into` の同じ相対の道へ写す（段1設計 決め47）。
+    pub fn snapshot_stream(
+        &self,
+        stream: &str,
+        into: &Path,
+    ) -> Result<Vec<crate::snapshot::SnapFile>, Event> {
+        let lock = self.lock_for(stream);
+        let _guard = lock.lock().unwrap();
+        let mut out = Vec::new();
+        for (src, ext) in [
+            (self.file(stream), "jsonl"),
+            (self.head_file(stream), "sig"),
+        ] {
+            if src.is_file() {
+                let rel = format!("{stream}.{ext}");
+                out.push(crate::snapshot::link_or_copy(&src, into, &rel, false)?);
+            }
+        }
+        Ok(out)
+    }
+
     /// 検証済みの行（`from_seq` とその保存したバイト列の SHA-256）から先端までを確かめる（第8章 4）。
     /// 検証済みの行が見つからなければ全件。署名・本文の形の不正な行は `<stream>/quarantine/` に移し（段1設計 26）、
     /// prev の不一致は印だけ付けて残す。新しい版の本文の行は確かめずに残す。読み取り専用の間は移さず報告だけ。
@@ -508,6 +534,16 @@ impl Chain {
         stream: &str,
         from_seq: u64,
         from_sha256: &str,
+    ) -> Result<ChainReport, Event> {
+        self.verify_from_opts(stream, from_seq, from_sha256, true)
+    }
+
+    fn verify_from_opts(
+        &self,
+        stream: &str,
+        from_seq: u64,
+        from_sha256: &str,
+        allow_writes: bool,
     ) -> Result<ChainReport, Event> {
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
@@ -557,7 +593,7 @@ impl Chain {
             }
             prev = sha_hex(bytes);
         }
-        if !quarantined.is_empty() && self.schema.writable() {
+        if !quarantined.is_empty() && allow_writes && self.schema.writable() {
             let qdir = self.quarantine_dir(stream);
             std::fs::create_dir_all(&qdir).map_err(|_| sto(6))?;
             for (seq, bytes) in &quarantined {

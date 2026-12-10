@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use core_common::error::Event;
 use core_common::url::AppUrl;
+use core_identity::osauth::{AuthOutcome, OsAuth};
 
 use crate::events::Event as Ev;
 use crate::guard::Guard;
@@ -24,6 +25,10 @@ pub trait OsBridge: Send + Sync {
     fn pick_folder(&self) -> Option<PathBuf>;
     fn restart(&self);
     fn exit(&self);
+    /// OS の本人の確かめ（第2章 7.4）。実体は core-identity の `OsAuth`（試験は決めた答え）。
+    fn user_verify(&self, enabled: bool, reason: &str) -> Result<AuthOutcome, Event> {
+        OsAuth::os_user_verify(enabled, reason)
+    }
 }
 
 #[derive(Default)]
@@ -31,6 +36,8 @@ pub struct RecordingBridge {
     pub calls: Mutex<Vec<String>>,
     pub pick_files_result: Mutex<Vec<PathBuf>>,
     pub pick_folder_result: Mutex<Option<PathBuf>>,
+    /// OS の本人の確かめの答え（無ければ通る）。
+    pub verify_result: Mutex<Option<AuthOutcome>>,
 }
 
 impl RecordingBridge {
@@ -68,6 +75,50 @@ impl OsBridge for RecordingBridge {
     }
     fn exit(&self) {
         self.calls.lock().unwrap().push("exit".into());
+    }
+    fn user_verify(&self, enabled: bool, reason: &str) -> Result<AuthOutcome, Event> {
+        if !enabled {
+            return Ok(AuthOutcome::Verified);
+        }
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("user_verify:{reason}"));
+        Ok(self
+            .verify_result
+            .lock()
+            .unwrap()
+            .unwrap_or(AuthOutcome::Verified))
+    }
+}
+
+/// 引き継ぎの窓の OS との接点：OS の知らせだけ出さない（tauri-plugin-notification 2.6.0 は構成の識別子を Windows の
+/// AUMID と macOS の `set_application` に使い（desktop.rs 123・496・501〜505行）、引き継ぎの窓の識別子は OS に登録されて
+/// いない。core-backup の段2設計 12・実装の敵対的監査 BM21）。ほかは元の実体へ渡す。
+pub struct QuietNotify(pub Arc<dyn OsBridge>);
+
+impl OsBridge for QuietNotify {
+    fn notify(&self, _kind: &str, _text: &str) {}
+    fn open_url(&self, url: &str) -> Result<(), Event> {
+        self.0.open_url(url)
+    }
+    fn open_mailto(&self, to: &str, subject: &str, body: &str) -> Result<(), Event> {
+        self.0.open_mailto(to, subject, body)
+    }
+    fn pick_files(&self, filter: &[&str]) -> Vec<PathBuf> {
+        self.0.pick_files(filter)
+    }
+    fn pick_folder(&self) -> Option<PathBuf> {
+        self.0.pick_folder()
+    }
+    fn restart(&self) {
+        self.0.restart()
+    }
+    fn exit(&self) {
+        self.0.exit()
+    }
+    fn user_verify(&self, enabled: bool, reason: &str) -> Result<AuthOutcome, Event> {
+        self.0.user_verify(enabled, reason)
     }
 }
 

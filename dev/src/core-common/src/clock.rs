@@ -245,6 +245,20 @@ pub(crate) fn local_date_in(t: OffsetDateTime, tz: &jiff::tz::TimeZone) -> time:
         .unwrap_or_else(|| t.date())
 }
 
+/// `t` の時点の端末の地方時の時差（夏時間を含む）。利用者に見える名前の日時に使う（core-backup の控えの名。
+/// core-backup の段1設計 決め38）。時刻帯は `local_date` と同じ。
+pub fn local_offset(t: OffsetDateTime) -> time::UtcOffset {
+    local_offset_in(t, &jiff::tz::TimeZone::system())
+}
+
+/// `t` の時点の時差。変換できなければ UTC。
+pub(crate) fn local_offset_in(t: OffsetDateTime, tz: &jiff::tz::TimeZone) -> time::UtcOffset {
+    let Ok(ts) = jiff::Timestamp::from_second(t.unix_timestamp()) else {
+        return time::UtcOffset::UTC;
+    };
+    time::UtcOffset::from_whole_seconds(tz.to_offset(ts).seconds()).unwrap_or(time::UtcOffset::UTC)
+}
+
 /// ビルドの日時（build.rs が SOURCE_DATE_EPOCH、無ければビルドの時刻で埋める）。
 pub fn build_time() -> OffsetDateTime {
     let secs: i64 = env!("BUILD_TIME_UNIX").parse().expect("BUILD_TIME_UNIX");

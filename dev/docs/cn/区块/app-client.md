@@ -5,7 +5,7 @@
 - [第2章 2.1 输入的步骤](../../../../docs/cn/design/02_基本设计书_签名信息与比对.md#21-输入的步骤)
 - 第9章：[2.3 “清除此终端的记录”的步骤](../../../../docs/cn/design/09_基本设计书_分发与更新.md#23-清除此终端的记录的步骤)、[4.1 流程与状态](../../../../docs/cn/design/09_基本设计书_分发与更新.md#41-流程与状态)、[4.5 失败与劫持](../../../../docs/cn/design/09_基本设计书_分发与更新.md#45-失败与盗用)、[5 获取途径](../../../../docs/cn/design/09_基本设计书_分发与更新.md#5-获取途径)（随身套件的制作）
 - [第10章 8 与OS的集成](../../../../docs/cn/design/10_基本设计书_界面与设计.md#8-与操作系统的集成)
-- [第1章 13 终端与人](../../../../docs/cn/design/01_基本设计书_整体结构.md#13-终端与人)（多台终端・继承・仅用于核验的人的状态。备份的内容为core-backup，对齐为core-sync）
+- [第1章 13 终端与人](../../../../docs/cn/design/01_基本设计书_整体结构.md#13-终端与人)（多台终端・交接・仅用于核验的人的状态。备份的内容为core-backup，对齐为core-sync）
 - 只读：第10章 3.1・3.2（界面与迁移。命令的群组与界面对应）、第1章 10.6（输入的确认）、第11章 4.1（Tauri的插件）。
 
 ## 依赖
@@ -27,7 +27,7 @@ classDiagram
     Over20Years
     BelowMinimumVersion
     MigrationFailed
-    Successor  %% 作为继承打开（只读。第8章 5.3）
+    Successor  %% 作为交接打开（只读。第8章 5.3）
   }
   class App {
     +build(cfg: AppConfig) App  %% 捆绑全部core组件（paths・schema・keystore・identity・chain・settings・http・reach・scheduler・ref_store・consent・fetcher・timestamps・works・fonts・onnx・sync）
@@ -37,8 +37,16 @@ classDiagram
     +sync_env() SyncEnv
     +start_sync()  %% 密钥存储解锁后启动core-sync的Node，并把PeerBundleSource加入core-ref
     +take_inbound()
+    +RwLock data_gate  %% 后台处理・导出・登记持读锁，备份的导入持写锁（导入期间不让写记录）
+    +AtomicBool registering  %% 登记途中不制作备份（第8章 5.2）
+    +Cancel backup_cancel  %% 取消使用者的备份制作・导入・交接的打开（与导出的标记分开。第1章 10.5）
+    +Cancel backup_bg_cancel  %% 停止后台备份的标记（使用者的备份处理开始时设立）
+    +AtomicBool backup_user_active  %% 使用者的备份处理期间（后台备份跳过）
+    +AtomicBool backup_bg_running  %% 后台备份运行期间（使用者的处理等待其结束）
   }
   class AppConfig {
+    +String identifier  %% 窗口的标识符与OS密钥保管的service（交接窗口为jp.nrsd.c2pa4cosplayer.successor.名称）
+    +Option~String~ successor  %% 交接窗口的名称（外壳的--successor。第8章 5.3）
     +Paths paths
     +Path assets_dir
     +String app_version
@@ -134,6 +142,7 @@ classDiagram
     +pick_folder() Path
     +restart()
     +exit()
+    +user_verify(enabled, reason) AuthOutcome  %% OS的本人确认（默认为core-identity的OsAuth。第2章 7.4）。交接窗口不发出OS的通知
   }
   class OsBridgeOps {
     +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → 仅Downloads或监视文件夹之下（INP-020）→ import_capture
@@ -177,7 +186,7 @@ classDiagram
 |---|---|---|---|
 |B-280|`get_startup_state`、`verify_only`、`set_language`、`get_terms`、`record_consent`|G-01、G-02|第1章 7.1|
 |B-281|`validate_identity_input`、`identity_draft_save`／`load`、`create_identity`、`keystore_status`、`set_keystore_passphrase`、`unlock_keystore`、`notice_code`、`notice_texts(level, lang, platform)`|G-03、G-04|第2章 2.1|
-|B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge)`、`decode_recovery_qr(image)`、`open_as_successor`|G-05、G-06|第1章 7.7|
+|B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge, stop_at_gap)`、`decode_recovery_qr(image)`、`open_as_successor`（仅在交接窗口中）、`open_successor_window(name)`、`list_successors`、`remove_successor(name)`、`unlock_backup_key(passphrase)`、`recreate_recovery_key(passphrase)`、`cancel_backup`|G-05、G-06、G-20|第1章 7.7・13|
 |B-283|`home_summary`、`recover_after_crash`、`pending_timestamps`、`session_rename`、`session_delete`|G-07|第1章 7.8、7.9|
 |B-284|`probe_photos`、`create_session`、`open_session`、`list_presets`、`session_grid`、`auto_place_all`、`bulk_edit`、`adopt_template_version`、`get_scope_options`、`available_countries`、`set_scope`、`preview_enclosure`、`precheck`、`start_export`、`cancel_export`、`export_result`、`platform_residual(preset)`、`open_output_folder`|G-08〜G-11|第1章 7.2|
 |B-285|`list_works`、`work_detail`、`regenerate_enclosure`、`corrections_pending`、`errata`、`correct_work`、`record_published`、`link_original`、`search_urls`、`inspect_image`、`match_image`、`verify_enclosure_folder`、`clues`、`export_clues`|G-12、G-13、G-24|第1章 7.4|

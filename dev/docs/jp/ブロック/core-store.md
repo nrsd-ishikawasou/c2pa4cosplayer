@@ -61,6 +61,8 @@ classDiagram
     +verify(stream) ChainReport  %% 起動の時は先端から（第8章 4。Startup の中で検証済みの行から先だけ）。隔離は署名・形の不正だけ、prev の不一致は印
     +read_merged(streams: [stream]) MergedRead  %% 別の端末の写しを含む複数の連鎖を時計と単調な番号で1本に。並べた行と「切れた」印の有無（事件の状況の行。core-case）
     +all_streams() [stream]
+    +inspect(stream) ChainReport  %% 隔離せず報告だけ（取り込みの一時の場所で）
+    +snapshot_stream(stream, into) [SnapFile]  %% B-035。組を stream の鍵の下で写す
     +own_tip(device) Option~OwnTip~  %% その端末の行で単調な番号（clock.mono）が最大の行（app-client が Clock::raise_floor へ）
     +quarantine(stream, seq)
     +merge_rows(stream, rows: [Row]) MergeReport  %% 別の端末の行はその端末の stream へ。先端に続かない行は足さない
@@ -129,6 +131,7 @@ classDiagram
     +all() Map  %% 保存された項目の全部（控え・同期・設定の画面）
     +is_device_scoped(key) bool  %% device. の接頭辞
     +merge_remote(entries: [SettingEntry])  %% 端末に依らない項目は新しい方（第10章 10）
+    +adopt_remote(entries: [SettingEntry])  %% 端末に依らない項目を相手の物に（控えの新しい端末・置き換えの取り込み）
     +KEYS [key]  %% defaults の表の鍵の全部
     +default_for(key) Value  %% 第10章 10 の表の固定の既定
   }
@@ -141,6 +144,12 @@ classDiagram
     +zip_write(entries, limits) Path
     +zip_write_paths(files, limits) Path  %% 記憶に載せずファイルから流し込む
     +zip_read(path, limits) [Entry]
+    +zip_entries(reader: Read+Seek, limits, f)  %% 流しの口。項目を1つずつ f へ（記憶に載せない）
+  }
+  class Snapshot {
+    <<module>>
+    +take(chain, into, want, append_only) Snapshot  %% B-035。先端の一覧 → 連鎖の組 → ほか。固い結び、無理なら写し。追記の記録は最後の改行まで
+    +[SnapFile] files  %% rel, path, size, mtime_ns, linked
   }
   class ZipLimits {
     +u32 max_entries
@@ -191,6 +200,7 @@ classDiagram
   Startup ..> WorkIndex
   Retention ..> Paths
   SafeArchive ..> ZipLimits
+  Snapshot ..> Chain
 ```
 
 ## 橋（このブロックが所有する操作）
@@ -198,15 +208,16 @@ classDiagram
 |---|---|---|---|
 |B-020|`Paths`|書き手の全部、app-client|第1章 9.1、第8章 2.1|
 |B-021|`AtomicFile::rename_final`（出力の確定。既にあれば上書きしない。2026-12-09）。記録を検証せずに置き換える `atomic_write` は橋から外した：記録は B-024 の書き口、記録でないファイルは core-common の B-017。今の呼び手（app-operator・backup・case・sign・sync・work）はそれぞれの監査で移す|sign|第1章 10.2|
-|B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名、全 stream の列挙 `all_streams`、その端末の最後の行 `own_tip`。時計は `ClockSource` で受ける）|sign・case・identity・sync・backup・rights、app-client（`own_tip` を `Clock::raise_floor` へ）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
+|B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名、全 stream の列挙 `all_streams`、その端末の最後の行 `own_tip`、隔離しない確かめ `inspect`。時計は `ClockSource` で受ける）|sign・case・identity・sync・backup・rights、app-client（`own_tip` を `Clock::raise_floor` へ）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定義。実装は core-identity）|identity|第1章 8.3|
 |B-024|`Schema`（記録の読み口・書き口 `read_record`・`write_record`、移行の登録と実行、`RecordCheck` の実装）|記録の読み手と書き手の全部、app-client（登録と `migrate_all`）|第1章 8.3、10.9、第9章 4.4、全体実装設計書 4.2・4.3|
-|B-025|`Settings`（`defaults` の鍵と既定を含む）|読み手の全部|第10章 10、第1章 10.8|
+|B-025|`Settings`（`defaults` の鍵と既定を含む。相手の設定は `merge_remote`（同期・同じルートの控え）と `adopt_remote`（新しい端末・置き換えの控え））|読み手の全部|第10章 10、第1章 10.8|
 |B-026|`RunMarker`|app-client|第8章 2.1|
-|B-027|`SafeArchive`|work・backup・case・sync・ref・app-client|第1章 10.2|
+|B-027|`SafeArchive`（流しの口 `zip_entries` は backup が age の流しの中の ZIP を読むのに使う）|work・backup・case・sync・ref・app-client|第1章 10.2|
 |B-028|`Retention::sweep`（起動の時。残った一時のファイルの掃除もこの中）、`sweep_assets(unreferenced)`（控えのまとめ直しの時。候補は core-backup が core-work の `assets_gc_candidates` から渡す）|app-client・backup|第1章 8.4、第8章 6.1|
 |B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形。証明書の補助 `x5c_der`・`spki_der_of`・`cert_signed_by`）|identity・case・sign・rights・sync、app-client|第1章 8.3|
 |B-034|`Minisign`（更新の電子署名の形。検証は app-client、署名は app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
+|B-035|`snapshot::take`、`Chain::snapshot_stream`（控えの時点を揃える写し。写しの置き場を作るのも消すのも呼ぶ側）|backup|第8章 5.2|
 |B-029|`WorkIndex`（`open(chain)`。`flush`・`invalidate` を呼ぶのは app-client）|case・sign、app-client（`lookup_by_text_hash` は訂正版の列挙で使う側。今は呼び手が無く、app-client・core-case の監査で確かめる）|第8章 2.1、第5章 2.4|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`、`Space::low`（第8章 6.1 の空きのしきい値と判定はここ。知らせは app-client）|backup、app-client|第8章 6.1|

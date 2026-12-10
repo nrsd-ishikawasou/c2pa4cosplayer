@@ -13,7 +13,7 @@ use core_common::text::Lang;
 use core_identity::osauth::{AuthOutcome, OsAuth};
 use serde::{Deserialize, Serialize};
 
-use crate::{inp, App, APP_IDENTIFIER};
+use crate::{inp, App};
 
 /// 消す前に示す物（第9章 2.3 の2）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,7 +138,8 @@ impl Wipe {
                     PathBuf::from(home)
                         .join("Library")
                         .join("WebKit")
-                        .join(APP_IDENTIFIER),
+                        // 窓の識別子（引き継ぎの窓は別。core-backup の段2設計 12）
+                        .join(&app.identifier),
                 );
             }
         }

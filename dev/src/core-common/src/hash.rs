@@ -42,6 +42,26 @@ pub fn sha256_file(path: &Path) -> std::io::Result<Hash> {
     Ok(out)
 }
 
+/// 流しの SHA-256（読みながら・書きながら数える。core-backup の控えの項目。core-backup の段1設計 決め25）。
+#[derive(Clone, Default)]
+pub struct Sha256Stream(Sha256);
+
+impl Sha256Stream {
+    pub fn new() -> Sha256Stream {
+        Sha256Stream(Sha256::new())
+    }
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+    pub fn finish(self) -> Hash {
+        let d = self.0.finalize();
+        let d: &[u8] = d.as_ref();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(d);
+        out
+    }
+}
+
 /// 小文字の16進。
 pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";

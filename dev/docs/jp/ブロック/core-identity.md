@@ -78,6 +78,7 @@ classDiagram
     +bool unverifiable
   }
   class Keystore {
+    +os(service) Keystore  %% OS の鍵保管の service は app-client の構成から（引き継ぎの窓は別の service。第2章 7.5）
     +status() KeystoreStatus
     +create(passphrase)  %% 合言葉のファイルを新しく始める（状態 file_unset の時）
     +unlock(passphrase)
@@ -158,7 +159,7 @@ classDiagram
 |B-087|`IdentityStore::expiry_status`、`set_epoch`|app-client・sign|第2章 3.4、8|
 |B-088|`Grants`|app-client・sync・sign|第2章 5、5.3|
 |B-089|`NoticeCodeCalc::expected_notice_code`|sign・case・P-6（同じ計算）|第2章 4.1、DD-2-9|
-|B-090|`Keystore`（状態、合言葉のファイルの作成と解除、端末の鍵、秘密の項目、消去）|app-client・sync|第2章 7.5、8|
+|B-090|`Keystore`（OS の鍵保管の service を受ける `os(service)`、状態、合言葉のファイルの作成と解除、端末の鍵、秘密の項目、消去）|app-client・sync|第2章 7.5、8|
 |B-091|`Keystore::export_keys`／`import_keys`|backup・sync（端末のリンクで線上で渡す）|第2章 7.1、第8章 5.4|
 |B-092|`OsAuth::os_user_verify`、`verify_with_password`|backup・sync・app-client|第2章 7.4|
 |B-093|`Validator::skeleton`|sign|第2章 4.1|

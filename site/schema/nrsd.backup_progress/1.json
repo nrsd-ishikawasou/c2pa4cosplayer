@@ -13,15 +13,19 @@
       "properties": {
         "temp_path": { "type": "string" },
         "dest_id": { "type": "string" },
-        "work_dir": { "type": "string" }
+        "work_dir": { "type": "string" },
+        "snap_dir": { "type": ["string", "null"] }
       }
     },
     "restoring": {
       "type": ["object", "null"],
       "required": ["temp_dir", "source"],
       "properties": {
-        "temp_dir": { "type": "string" },
-        "source": { "type": "string" }
+        "temp_dir": { "type": "string", "description": "展開の一時の場所（state/restore-stage/<作業>）" },
+        "source": { "type": "string" },
+        "phase": { "enum": ["staged", "moved_aside", "applied", "keys_imported", null] },
+        "policy": { "type": ["string", "null"] },
+        "aside_dir": { "type": ["string", "null"], "description": "置き換えで今の記録を移した場所（設定の写しも置く）" }
       }
     }
   }

@@ -54,7 +54,13 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "emergency_kit"
         | "restore_backup"
         | "decode_recovery_qr"
-        | "open_as_successor" => B282Backup,
+        | "open_as_successor"
+        | "unlock_backup_key"
+        | "recreate_recovery_key"
+        | "open_successor_window"
+        | "list_successors"
+        | "remove_successor"
+        | "cancel_backup" => B282Backup,
         "home_summary"
         | "recover_after_crash"
         | "pending_timestamps"
@@ -415,6 +421,11 @@ impl Guard {
                 "create_backup" | "backup_destinations" | "emergency_kit" => matches!(
                     state,
                     BeforeFirstRun | Normal | NoConsent | BelowMinimumVersion
+                ),
+                // 作成と取り込み・引き継ぎの開きを止める（core-backup の段2設計 19・監査 BM18）
+                "cancel_backup" => matches!(
+                    state,
+                    BeforeFirstRun | Normal | NoConsent | BelowMinimumVersion | Successor
                 ),
                 _ => matches!(state, BeforeFirstRun | Normal | NoConsent),
             },

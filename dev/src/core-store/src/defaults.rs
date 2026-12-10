@@ -37,8 +37,8 @@ pub fn default_for(key: &str) -> Option<Value> {
         "device.update.skip_on_metered" => json!(true),
         // データ
         "device.backup.destinations" => json!([]),
-        "device.backup.include_originals" => json!(true),
-        "backup.recovery_pubkey" => json!(null),
+        "backup.include_originals" => json!(true),
+        "backup.recovery_public_key" => json!(null),
         // 参照情報・端末どうし
         "device.sync.use_relay" => json!(true),
         // お知らせ
@@ -74,8 +74,8 @@ pub const KEYS: &[&str] = &[
     "rights.notice_text",
     "device.update.skip_on_metered",
     "device.backup.destinations",
-    "device.backup.include_originals",
-    "backup.recovery_pubkey",
+    "backup.include_originals",
+    "backup.recovery_public_key",
     "device.sync.use_relay",
     "notices.read",
 ];

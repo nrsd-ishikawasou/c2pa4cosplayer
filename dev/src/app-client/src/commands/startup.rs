@@ -21,6 +21,8 @@ pub struct StartupState {
     pub keystore_locked: bool,
     pub last_exit_was_clean: bool,
     pub has_identity: bool,
+    /// 引き継ぎの窓（本人のアプリと別の置き場。core-backup の段1設計 決め31）。
+    pub successor_instance: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +65,7 @@ pub fn get_startup_state(app: &App) -> StartupState {
         keystore_locked: report.as_ref().is_some_and(|r| r.keystore_locked),
         last_exit_was_clean: report.as_ref().is_none_or(|r| r.last_exit_was_clean),
         has_identity: app.identity.current().is_some(),
+        successor_instance: app.successor.is_some(),
     }
 }
 

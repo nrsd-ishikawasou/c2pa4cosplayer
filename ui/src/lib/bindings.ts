@@ -33,9 +33,18 @@ export namespace T {
 					detected: T.core_backup.destinations.Detected[],
 					has_recovery_key: boolean,
 					has_kit: boolean,
+					/**  この端末に回復の鍵の秘密鍵が揃っていない（合言葉を1度入れる。BAK-013。決め33）。 */
+					needs_unlock: boolean,
 				};
 
 				export type SecretInput = { kind: "passphrase"; value: string } | { kind: "recovery_key"; value: string };
+
+				/**  前に開いた引き継ぎ（決め31）。 */
+				export type SuccessorEntry = {
+					name: string,
+					notice_code: string | null,
+					opened_at: string | null,
+				};
 			}
 
 			export namespace cases {
@@ -411,6 +420,8 @@ export namespace T {
 					keystore_locked: boolean,
 					last_exit_was_clean: boolean,
 					has_identity: boolean,
+					/**  引き継ぎの窓（本人のアプリと別の置き場。core-backup の段1設計 決め31）。 */
+					successor_instance: boolean,
 				};
 
 				export type TermsView = {
@@ -562,6 +573,8 @@ export namespace T {
 				reachable: boolean,
 				last_verified: string | null,
 				backups: T.core_backup.destinations.BackupName[],
+				/**  同じ個人のルートの全体の控えが3つ以上ある時の最も古い物（消してよい旨を示すだけ。第8章 5.6。段1設計 決め39）。 */
+				prunable?: string | null,
 			};
 
 			/**  検出した候補（まだ追加していない）。 */
@@ -615,7 +628,7 @@ export namespace T {
 "fresh" | 
 			/**  同じ個人のルート：統合する（5.4 の規則）。 */
 "same_root" | 
-			/**  違う個人のルート：先に控えを作ってから今の記録を置き換える（呼ぶ側が選ぶ）。 */
+			/**  違う個人のルート：先に今の記録の控えを作ってから置き換える（呼ぶ側が選ぶ）。 */
 "replace_after_backup" | "cancel";
 
 			export type RestoreReport = {
@@ -631,15 +644,29 @@ export namespace T {
 				keys_imported: boolean,
 				originals: number,
 				applied: string[],
+				/**  確かめに通らず置かなかった連鎖（段1設計 決め24。第8章 5.3 の7）。 */
+				rejected_streams?: string[],
+				/**  読めず置かなかった記録（データの置き場からの相対の道）。 */
+				rejected_files?: string[],
+				/**  当てた控えの `seq`（連なりの順）。 */
+				applied_seqs?: number[],
 			};
 		}
 
 		export namespace writer {
+			/**  作った控え。 */
 			export type BackupFile = {
 				path: string,
 				manifest: T.core_backup.manifest.Manifest,
 				size: number,
+				/**  作品データの値と違うため入れなかった原本の作品（識別番号の表示。段1設計 決め27）。 */
+				originals_skipped?: string[],
 			};
+
+			/**  作った結果（段2設計 5）。変わった物が無ければ書かない（段1設計 決め29）。 */
+			export type BackupOutcome = { kind: "written"; file: T.core_backup.writer.BackupFile } | { kind: "up_to_date" } | 
+			/**  作成の鍵を他の作成が持っていたので、待たずに今回を飛ばした（裏の作成だけ。帳簿は変えない。決め43）。 */
+{ kind: "skipped" };
 		}
 	}
 
@@ -2654,8 +2681,8 @@ export const commands = {
   set_backup_options(includeOriginals: boolean): Promise<null> {
     return getInvoke()<null>('set_backup_options', { includeOriginals });
   },
-  create_backup(destId: string, passphrase: string | null): Promise<T.core_backup.writer.BackupFile> {
-    return getInvoke()<T.core_backup.writer.BackupFile>('create_backup', { destId, passphrase });
+  create_backup(destId: string, passphrase: string | null): Promise<T.core_backup.writer.BackupOutcome> {
+    return getInvoke()<T.core_backup.writer.BackupOutcome>('create_backup', { destId, passphrase });
   },
   set_backup_schedule(on: boolean): Promise<boolean> {
     return getInvoke()<boolean>('set_backup_schedule', { on });
@@ -2663,14 +2690,32 @@ export const commands = {
   emergency_kit(): Promise<string> {
     return getInvoke()<string>('emergency_kit', {});
   },
-  restore_backup(path: string, secret: T.app_client.commands.backup.SecretInput, merge: T.core_backup.reader.MergePolicy | null): Promise<T.core_backup.reader.RestoreReport> {
-    return getInvoke()<T.core_backup.reader.RestoreReport>('restore_backup', { path, secret, merge });
+  restore_backup(path: string, secret: T.app_client.commands.backup.SecretInput, merge: T.core_backup.reader.MergePolicy | null, stopAtGap: boolean): Promise<T.core_backup.reader.RestoreReport> {
+    return getInvoke()<T.core_backup.reader.RestoreReport>('restore_backup', { path, secret, merge, stopAtGap });
   },
   decode_recovery_qr(image: string): Promise<string> {
     return getInvoke()<string>('decode_recovery_qr', { image });
   },
   open_as_successor(path: string, recoveryKey: string): Promise<T.core_backup.reader.RestoreReport> {
     return getInvoke()<T.core_backup.reader.RestoreReport>('open_as_successor', { path, recoveryKey });
+  },
+  open_successor_window(name: string | null): Promise<string> {
+    return getInvoke()<string>('open_successor_window', { name });
+  },
+  list_successors(): Promise<T.app_client.commands.backup.SuccessorEntry[]> {
+    return getInvoke()<T.app_client.commands.backup.SuccessorEntry[]>('list_successors', {});
+  },
+  remove_successor(name: string): Promise<null> {
+    return getInvoke()<null>('remove_successor', { name });
+  },
+  unlock_backup_key(passphrase: string): Promise<null> {
+    return getInvoke()<null>('unlock_backup_key', { passphrase });
+  },
+  recreate_recovery_key(passphrase: string): Promise<string> {
+    return getInvoke()<string>('recreate_recovery_key', { passphrase });
+  },
+  cancel_backup(): Promise<void> {
+    return getInvoke()<void>('cancel_backup', {});
   },
   normalize_url(url: string): Promise<T.core_case.model.Hint> {
     return getInvoke()<T.core_case.model.Hint>('normalize_url', { url });

@@ -17,6 +17,7 @@ pub mod run_marker;
 pub mod schema;
 pub mod session_lock;
 pub mod settings;
+pub mod snapshot;
 pub mod space;
 pub mod startup;
 pub mod work_index;

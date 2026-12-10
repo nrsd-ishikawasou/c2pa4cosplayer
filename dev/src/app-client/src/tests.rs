@@ -474,12 +474,14 @@ fn backup_flow_destination_kit_and_create() {
     let kit = backup::emergency_kit(&f.app).unwrap();
     assert!(std::fs::read(&kit).unwrap().starts_with(b"%PDF"));
     assert!(!backup::check_passphrase(&f.app, "short").accepted);
-    let file = backup::create_backup(
+    let core_backup::writer::BackupOutcome::Written { file } = backup::create_backup(
         &f.app,
         &added.dest.id,
         Some("correct horse battery staple 2026"),
     )
-    .unwrap();
+    .unwrap() else {
+        panic!("the first backup is written");
+    };
     assert!(file.path.exists());
     assert!(f.os.take().iter().any(|c| c == "notify:backup:backup.done"));
     assert!(
@@ -493,6 +495,322 @@ fn backup_flow_destination_kit_and_create() {
         1
     );
     assert!(home::home_summary(&f.app).last_backup_at.is_some());
+    cleanup(f);
+}
+
+/// core-backup の段1設計 決め41：取り込みはデータの門の書きの鍵を取るので、裏の処理（読みの鍵）が終わるまで待つ。
+#[test]
+fn restore_waits_for_jobs_holding_the_data_gate() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let app = f.app.clone();
+    let reader = f.app.data_gate.read().unwrap();
+    let missing = f.root.join("none.nrsdbak");
+    let h = std::thread::spawn(move || {
+        backup::restore_backup(
+            &app,
+            &missing,
+            &backup::SecretInput::Passphrase {
+                value: "correct horse battery staple 2026".into(),
+            },
+            None,
+            false,
+        )
+    });
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    assert!(!h.is_finished(), "waits while a job holds the gate");
+    drop(reader);
+    assert!(
+        h.join().unwrap().is_err(),
+        "the missing file fails after the wait"
+    );
+    cleanup(f);
+}
+
+/// core-backup の段1設計 決め30：控えが止まれば知らせの一覧に理由つきで出る（初回の入力の前は出さない）。
+#[test]
+fn stale_backups_are_noticed_with_the_reason() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let keys = |f: &Fx| -> Vec<String> {
+        crate::notices::Notices::all(&f.app)
+            .into_iter()
+            .map(|n| n.key)
+            .collect()
+    };
+    assert!(
+        !keys(&f).contains(&"notice.backup_stale".to_string()),
+        "no identity yet"
+    );
+    create_identity(&f);
+    let n = crate::notices::Notices::all(&f.app)
+        .into_iter()
+        .find(|n| n.key == "notice.backup_stale")
+        .expect("no destination is stale");
+    assert_eq!(n.kind, "backup");
+    assert_eq!(n.detail["reason"], json!("no_destination"));
+    cleanup(f);
+}
+
+/// 第8章 5.2 の2：手の控えは書き出し・登録の途中なら終わるまで待つ。
+#[test]
+fn create_backup_waits_for_export_and_registration() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let dest = f.root.join("usb");
+    std::fs::create_dir_all(&dest).unwrap();
+    let added = backup::add_destination(
+        &f.app,
+        core_backup::destinations::DestKind::Removable {
+            label: "USB".into(),
+        },
+        Some(&dest),
+    )
+    .unwrap();
+    f.app.registering.store(true, Ordering::SeqCst);
+    let app = f.app.clone();
+    let id = added.dest.id.clone();
+    let h = std::thread::spawn(move || {
+        backup::create_backup(&app, &id, Some("correct horse battery staple 2026"))
+    });
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert!(!h.is_finished(), "waits while a registration runs");
+    f.app.registering.store(false, Ordering::SeqCst);
+    assert!(matches!(
+        h.join().unwrap(),
+        Ok(core_backup::writer::BackupOutcome::Written { .. })
+    ));
+    cleanup(f);
+}
+
+/// core-backup の段1設計 決め43：利用者の控えの処理は裏の控えを止めてその終わりを待ち、その間の裏の控えは飛ばす。
+/// 待つ間も取り消せ（BAK-015）、裏の控えが終われば作る。
+#[test]
+fn user_backup_stops_background_backup() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let dest = f.root.join("usb");
+    std::fs::create_dir_all(&dest).unwrap();
+    let added = backup::add_destination(
+        &f.app,
+        core_backup::destinations::DestKind::Removable {
+            label: "USB".into(),
+        },
+        Some(&dest),
+    )
+    .unwrap();
+    // 裏の控えが走っている形（走る印と、その時の裏の印）
+    f.app.backup_bg_running.store(true, Ordering::SeqCst);
+    let bg = f.app.backup_bg_cancel.lock().unwrap().clone();
+    let app = f.app.clone();
+    let id = added.dest.id.clone();
+    let h = std::thread::spawn(move || {
+        backup::create_backup(&app, &id, Some("correct horse battery staple 2026"))
+    });
+    // 合言葉を包む（scrypt）間は待つ。利用者の印が立ってから見る
+    let t0 = std::time::Instant::now();
+    while !f.app.backup_user_active.load(Ordering::SeqCst) {
+        assert!(t0.elapsed() < std::time::Duration::from_secs(300));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1000));
+    assert!(bg.is_requested(), "the background backup is asked to stop");
+    assert!(!h.is_finished(), "waits for the background backup to end");
+    // 利用者の処理の間、裏の控えは飛ばす（走る印を立て直さない）
+    crate::jobs::BackgroundJobs::backup_due(&f.app).unwrap();
+    assert!(f.app.backup_bg_running.load(Ordering::SeqCst));
+    assert!(backups_in(&dest).is_empty());
+    // 待つ間の取り消し
+    backup::cancel_backup(&f.app);
+    fixture("cancel_backup", &());
+    assert_eq!(h.join().unwrap().unwrap_err().number_text(), "BAK-015");
+    assert!(!f.app.backup_user_active.load(Ordering::SeqCst));
+    assert!(f.sink.take().iter().any(|e| matches!(
+        e,
+        Ev::Progress { op, done: 1, total: 1, .. } if op == "backup"
+    )));
+    // 裏の控えが終われば作る
+    f.app.backup_bg_running.store(false, Ordering::SeqCst);
+    assert!(matches!(
+        backup::create_backup(&f.app, &added.dest.id, None),
+        Ok(core_backup::writer::BackupOutcome::Written { .. })
+    ));
+    assert_eq!(backups_in(&dest).len(), 1);
+    cleanup(f);
+}
+
+/// core-backup の段1設計 決め28（第2章 7.4）：取り込みと新しい引き継ぎの開きは、何かに触れる前に OS の本人の確かめを
+/// 通る。断られれば AUT-003 で何も始めない。設定で切れば求めない。
+#[test]
+fn restore_requires_os_verification() {
+    use core_identity::osauth::AuthOutcome;
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let bogus = f.root.join("backup-20261210-120000-1.nrsdbak");
+    std::fs::write(&bogus, b"not a backup").unwrap();
+    let secret = backup::SecretInput::Passphrase {
+        value: "correct horse battery staple 2026".into(),
+    };
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(true))
+        .unwrap();
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Denied);
+    f.os.take();
+    let e = backup::restore_backup(&f.app, &bogus, &secret, None, false).unwrap_err();
+    assert_eq!(e.number_text(), "AUT-003");
+    assert_eq!(f.os.take(), vec!["user_verify:restore".to_string()]);
+    assert!(!f.app.backup_user_active.load(Ordering::SeqCst));
+    let e = backup::open_successor_window(&f.app, None).unwrap_err();
+    assert_eq!(e.number_text(), "AUT-003");
+    // 求めて通れば先へ進む（壊れた控えなので確かめの後の誤り）
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Verified);
+    let e = backup::restore_backup(&f.app, &bogus, &secret, None, false).unwrap_err();
+    assert_ne!(e.number_text(), "AUT-003");
+    // 設定で切れば求めない
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(false))
+        .unwrap();
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Denied);
+    f.os.take();
+    let e = backup::restore_backup(&f.app, &bogus, &secret, None, false).unwrap_err();
+    assert_ne!(e.number_text(), "AUT-003");
+    assert!(f.os.take().is_empty());
+    cleanup(f);
+}
+
+/// core-backup の段1設計 決め41：取り込みの間は同期を止め、終われば（失敗・取り消しでも）始め直す。
+#[test]
+fn restore_stops_and_restarts_sync() {
+    let f = build_with(BuildOpts {
+        lookup: Some(std::sync::Arc::new(core_sync::lookup::MemoryLookup::new())),
+        directory: Some(std::sync::Arc::new(
+            core_sync::codephrase::MemoryDirectory::new(),
+        )),
+        device_name: Some("A".into()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    f.app.arc().start_sync();
+    let before = f.app.sync_node().expect("sync started");
+    let bogus = f.root.join("backup-20261210-120000-1.nrsdbak");
+    std::fs::write(&bogus, b"not a backup").unwrap();
+    let e = backup::restore_backup(
+        &f.app,
+        &bogus,
+        &backup::SecretInput::Passphrase {
+            value: "correct horse battery staple 2026".into(),
+        },
+        None,
+        false,
+    )
+    .unwrap_err();
+    assert_ne!(e.number_text(), "AUT-003");
+    let after = f.app.sync_node().expect("sync restarted after the restore");
+    assert!(
+        !std::sync::Arc::ptr_eq(&before, &after),
+        "the node was stopped and a new one started"
+    );
+    cleanup(f);
+}
+
+/// core-backup の段2設計 12（実装の監査 BM21）：引き継ぎの窓は OS の知らせを出さない（窓の識別子は OS に登録されて
+/// いない）。本人のアプリは出す。
+#[test]
+fn successor_window_sends_no_os_notifications() {
+    let s = build_with(BuildOpts {
+        successor: Some("t2".into()),
+        ..Default::default()
+    });
+    s.app.os.notify("export", "export.done");
+    assert!(s.os.take().is_empty());
+    let f = fx();
+    f.app.os.notify("export", "export.done");
+    assert_eq!(f.os.take(), vec!["notify:export:export.done".to_string()]);
+    cleanup(s);
+    cleanup(f);
+}
+
+/// core-backup の段1設計 決め41（段2設計の実装の監査 BM22）：取り込みが門の書きの鍵を持つ間、控えの設定と鍵を書く
+/// 短い命令は待たずに BAK-016 で断り、終われば通る。
+#[test]
+fn backup_key_commands_refuse_during_a_restore() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let restoring = f.app.data_gate.write().unwrap();
+    for e in [
+        backup::unlock_backup_key(&f.app, "x").unwrap_err(),
+        backup::recreate_recovery_key(&f.app, "x").unwrap_err(),
+        backup::set_backup_options(&f.app, false).unwrap_err(),
+        backup::remove_destination(&f.app, "none").unwrap_err(),
+        backup::emergency_kit(&f.app).unwrap_err(),
+    ] {
+        assert_eq!(e.number_text(), "BAK-016");
+    }
+    drop(restoring);
+    backup::set_backup_options(&f.app, false).unwrap();
+    assert_ne!(
+        backup::unlock_backup_key(&f.app, "x")
+            .unwrap_err()
+            .number_text(),
+        "BAK-016"
+    );
+    cleanup(f);
+}
+
+fn backups_in(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().and_then(|x| x.to_str()) == Some(core_backup::EXT))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// core-backup の段1設計 決め31：前に開いた引き継ぎの一覧と消し方、窓の名の規則。
+#[test]
+fn successor_entries_are_listed_and_removed() {
+    use crate::commands::backup::{successor_identifier, valid_successor_name};
+    assert!(valid_successor_name("ab12-cd"));
+    assert!(!valid_successor_name(""));
+    assert!(!valid_successor_name("AB"));
+    assert!(!valid_successor_name("../x"));
+    assert!(!valid_successor_name(&"a".repeat(33)));
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let parent = f.app.paths.data_dir().parent().unwrap().to_path_buf();
+    let dir = parent.join(successor_identifier("ab12"));
+    std::fs::create_dir_all(dir.join("state")).unwrap();
+    std::fs::write(
+        dir.join("state/successor"),
+        json!({"notice_code": "NRSD-X", "opened_at": "2026-12-10T00:00:00Z"}).to_string(),
+    )
+    .unwrap();
+    let l = backup::list_successors(&f.app);
+    assert_eq!(l.len(), 1);
+    assert_eq!(l[0].name, "ab12");
+    assert_eq!(l[0].notice_code.as_deref(), Some("NRSD-X"));
+    fixture("list_successors", &l);
+    // 窓を開く命令は殻を起動するので試験では呼ばない（戻りの形だけ）
+    fixture("open_successor_window", &"ab12".to_string());
+    assert_eq!(
+        backup::remove_successor(&f.app, "../x")
+            .unwrap_err()
+            .number_text(),
+        "INP-001"
+    );
+    backup::remove_successor(&f.app, "ab12").unwrap();
+    fixture("remove_successor", &());
+    assert!(!dir.exists());
+    assert!(backup::list_successors(&f.app).is_empty());
     cleanup(f);
 }
 

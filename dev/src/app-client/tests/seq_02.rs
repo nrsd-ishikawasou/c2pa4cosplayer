@@ -88,13 +88,16 @@ fn s02_first_run_from_terms_to_backup() {
     let kit = backup::emergency_kit(&f.app).unwrap();
     fixture("emergency_kit", &kit);
     assert!(std::fs::read(&kit).unwrap().starts_with(b"%PDF"));
-    let file = backup::create_backup(
+    let out = backup::create_backup(
         &f.app,
         &added.dest.id,
         Some("correct horse battery staple 2026"),
     )
     .unwrap();
-    fixture("create_backup", &file);
+    fixture("create_backup", &out);
+    let core_backup::writer::BackupOutcome::Written { file } = out else {
+        panic!("the first backup is written");
+    };
     assert!(file.path.exists());
     fixture(
         "set_backup_schedule",

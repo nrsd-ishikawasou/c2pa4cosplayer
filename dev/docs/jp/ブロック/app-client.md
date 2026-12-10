@@ -37,8 +37,16 @@ classDiagram
     +sync_env() SyncEnv
     +start_sync()  %% 鍵保管が解けた後に core-sync の Node を起こし、PeerBundleSource を core-ref に足す
     +take_inbound()
+    +RwLock data_gate  %% 裏の処理・書き出し・登録は読みの鍵、控えの取り込みは書きの鍵（取り込みの間に記録を書かせない）
+    +AtomicBool registering  %% 登録の途中は控えを作らない（第8章 5.2）
+    +Cancel backup_cancel  %% 利用者の控えの作成・取り込み・引き継ぎの開きの取り消し（書き出しの印と別。第1章 10.5）
+    +Cancel backup_bg_cancel  %% 裏の控えを止める印（利用者の控えの処理が始まると立てる）
+    +AtomicBool backup_user_active  %% 利用者の控えの処理の間（裏の控えは飛ばす）
+    +AtomicBool backup_bg_running  %% 裏の控えが走る間（利用者の処理はその終わりを待つ）
   }
   class AppConfig {
+    +String identifier  %% 窓の識別子と OS の鍵保管の service（引き継ぎの窓は jp.nrsd.c2pa4cosplayer.successor.名）
+    +Option~String~ successor  %% 引き継ぎの窓の名（殻の --successor。第8章 5.3）
     +Paths paths
     +Path assets_dir
     +String app_version
@@ -134,6 +142,7 @@ classDiagram
     +pick_folder() Path
     +restart()
     +exit()
+    +user_verify(enabled, reason) AuthOutcome  %% OS の本人の確かめ（既定は core-identity の OsAuth。第2章 7.4）。引き継ぎの窓は OS の知らせを出さない
   }
   class OsBridgeOps {
     +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → Downloads か監視のフォルダーの下だけ（INP-020）→ import_capture
@@ -177,7 +186,7 @@ classDiagram
 |---|---|---|---|
 |B-280|`get_startup_state`、`verify_only`、`set_language`、`get_terms`、`record_consent`|G-01、G-02|第1章 7.1|
 |B-281|`validate_identity_input`、`identity_draft_save`／`load`、`create_identity`、`keystore_status`、`set_keystore_passphrase`、`unlock_keystore`、`notice_code`、`notice_texts(level, lang, platform)`|G-03、G-04|第2章 2.1|
-|B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge)`、`decode_recovery_qr(image)`、`open_as_successor`|G-05、G-06|第1章 7.7|
+|B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge, stop_at_gap)`、`decode_recovery_qr(image)`、`open_as_successor`（引き継ぎの窓の中だけ）、`open_successor_window(name)`、`list_successors`、`remove_successor(name)`、`unlock_backup_key(passphrase)`、`recreate_recovery_key(passphrase)`、`cancel_backup`|G-05、G-06、G-20|第1章 7.7・13|
 |B-283|`home_summary`、`recover_after_crash`、`pending_timestamps`、`session_rename`、`session_delete`|G-07|第1章 7.8、7.9|
 |B-284|`probe_photos`、`create_session`、`open_session`、`list_presets`、`session_grid`、`auto_place_all`、`bulk_edit`、`adopt_template_version`、`get_scope_options`、`available_countries`、`set_scope`、`preview_enclosure`、`precheck`、`start_export`、`cancel_export`、`export_result`、`platform_residual(preset)`、`open_output_folder`|G-08〜G-11|第1章 7.2|
 |B-285|`list_works`、`work_detail`、`regenerate_enclosure`、`corrections_pending`、`errata`、`correct_work`、`record_published`、`link_original`、`search_urls`、`inspect_image`、`match_image`、`verify_enclosure_folder`、`clues`、`export_clues`|G-12、G-13、G-24|第1章 7.4|

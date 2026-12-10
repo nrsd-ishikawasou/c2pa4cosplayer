@@ -44,11 +44,12 @@
 ### 2.1 Processes
 |Process|Role|Launch|Basis|
 |---|---|---|---|
-|Main (`c2pa4cosplayer`)|Shell (app-tauri) and core (app-client and core-*). One per machine|OS. A second launch passes its arguments to the first and exits|Chapter 1 9.3; S-01a|
+|Main (`c2pa4cosplayer`)|Shell (app-tauri) and core (app-client and core-*). One per machine per identifier|OS. A second launch passes its arguments to the first and exits|Chapter 1 9.3; S-01a|
+|Handover window (the same executable with `--successor <name>`)|Runs the same shell and core as the main one under the identifier `jp.nrsd.c2pa4cosplayer.successor.<name>`. The data, cache and log locations, the single-instance lock and the OS key store's service are separated by that identifier, and it runs side by side with the owner's app. It has no self-update and no deep links|The owner's app, G-06 (`open_successor_window`)|Chapter 8 5.3; Chapter 1 13|
 |Crash report child (the same executable with `--crash-handler`)|Writes minidumps. Also writes when the main process requests one on a fault|Started first by the main process|Chapter 1 10.3|
 |WebView (OS component)|Screens. Display and input only|The shell creates the window|Chapter 1 6.1; DD-1-8|
 |Operator tool (`nrsd-operator`, app-operator-tauri)|M-01 and M-02. A separate executable not distributed to users|Operator|Chapter 1 19|
-- Decision: the core runs inside one process; no separate worker processes are started. Per-photo parallelism in image processing is done with the threads of 2.2. Reason: keep one writer per record (Chapter 1 10.2).
+- Decision: the core runs inside one process; no separate worker processes are started. Per-photo parallelism in image processing is done with the threads of 2.2. Reason: keep one writer per record (Chapter 1 10.2). The handover window has a separate data location, so there is still one writer per location.
 
 ### 2.2 Threads and queues
 - Decision: one async runtime, Tauri's (tokio). On it, processing is split into the four kinds below, each with its own concurrency.
@@ -103,7 +104,7 @@
 |Registration stage (`case_progress`)|Marks for intake, capture, match, record, timestamp|core-case `Registrar` (interruptions resume with `resume_pending`)|`state/case-<id>.json`|Chapter 6 2.1; Chapter 1 7.8|
 |Case status (`StatusKind`)|registered → (filed → response) / removed / reposted / checked / timestamped / withdrawn. Append only|core-case `Status` (app-client calls `append_status` from G-16 and G-17; core-guidance writes no records)|`cases/<id>/status/<device>.jsonl`|Chapter 6 6.1, 7|
 |Grant document (`Document`)|Valid, out of term, revoked, renewal proposed (30 days before)|core-identity `Grants`|`approvals/`|Chapter 2 5; S-11c|
-|Backup chain|Full → differential × n → consolidation. Per destination: reachable or unreachable (notice after 7 days)|core-backup `Scheduler`, `Writer`|`state/backup/<dest>/state.json`, settings `backup.*`|Chapter 8 5.5; S-08|
+|Backup chain|Full → differential × n → consolidation (the next one is full when the recovery key changes). A notice with the reason (no location, none reachable, the last failure) 7 days after backups were last up to date. An import leaves its phase in a marker (extracted → current records moved aside → applied → keys put in), and after an interruption it is rolled back or finished according to the phase|core-backup `Scheduler`, `Writer`, `Reader`|`state/backup/<dest>/state.json`, `state/backup-progress.json`, settings `backup.*` and `device.backup.*`|Chapter 8 5.3 and 5.5; S-08|
 |Update (`Updater`)|Checked → downloading → verified (staged) → time of replacement (on close, now, next start)|app-client `Updater`|Settings `device.update.staged`, `state/update-pending`|Chapter 9 4.1; S-07c; S-01d|
 |Contact (`PeerState`) and devices|Contact: pending → confirmed. Device: linked → removed|core-sync `Contacts`, `Link`|`peers.json`|Chapter 8 5.4; Chapter 2 5.5; S-09|
 |Background queue (`JobKind`)|The background order of Chapter 1 7. Memory only|core-net `Scheduler`|Re-queued from the owners' records on every start-up|Chapter 1 7, 4.2|
@@ -132,7 +133,7 @@
 |Past root (core-identity)|`cert`, `period`|`root` rows in `identity/history/`|`unverifiable` mark if they disagree|core-identity `PastRoots`|
 |Device list `peers.json` (core-sync)|Device IDs|`<device>.jsonl` of each stream|Chains of removed devices remain readable|core-store `Chain::read_merged`|
 |Chain heads `chain-heads.json` (core-sign)|`heads[]`|Heads of all streams|A new leaf at the next bundling when a head advances|core-sign `timestamp_chain_head` (S-07b)|
-|Backup manifest (core-backup)|`parent_sha256`, `seq`, `chain_id`|The previous backup|Stops at a gap and asks (BAK-010)|core-backup `Reader::restore_chain`|
+|Backup manifest (core-backup)|`parent_sha256`, `seq`, `chain_id`|The previous backup|Stops at a gap and asks (BAK-010)|core-backup `Reader::plan_chain` (before `restore`)|
 |Settings (core-store)|`notices.read`|Notice numbers in the reference information `notices.json`|Unknown numbers ignored|app-client `Notices`|
 |Consent (core-ref)|`version`|Reference information `terms.json`|Re-consent if the version changed|core-ref `terms_changed_since` (S-01a)|
 |Staged update (app-client)|Location and SHA-256 in `device.update.staged`|File in `kits/`|Missing or different → discard and re-check|app-client `Updater::apply_pending`|
