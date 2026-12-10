@@ -112,8 +112,8 @@ classDiagram
     +import(bytes) ImportResult  %% the five checks of Chapter 2, 5.4. Result and date/time go to approvals/<device>.jsonl
     +list() [Document]
     +renewals_due() [Document]  %% 30 days before expiry
-    +auto_renew() [Document]  %% automatically makes a new authorization with renews 30 days before (Chapter 2, 5.1). Sending is app-client via core-sync
-    +active_for(root_fp, shoot, date) [Document]  %% the shoot name is an exact, case-insensitive match after NFC and trimming; the term is in calendar days, both ends inclusive (Chapter 2, 5.3)
+    +renew(id) Document  %% “Renew” in G-18 (Chapter 2, 5.1; outside the window, AUT-017)
+    +fits(id, root_fp, shoot, shot) bool  %% per photo (Chapter 2, 5.3 and 5.4; a photo without a shooting date uses the export date). Revocation is checked by the caller with is_revoked
     +is_revoked(grant_id) bool
     +by_hash(sha256) Option~Document~  %% looked up from the authorization hash in the manifest (the mark in G-13)
     +bytes_of(id) Option~Bytes~  %% the bytes of the document file (export uses them for the summary hash and the ingredient; Chapter 2, 5.1)

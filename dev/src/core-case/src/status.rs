@@ -119,6 +119,7 @@ impl<'a> Status<'a> {
                 http,
                 user_agent: self.env.page_user_agent.clone(),
                 accept_language: self.env.page_accept_language.clone(),
+                cancel: None,
             }
             .fetch_page(&url, &mut sink)?,
             None => crate::capture::Fetched {

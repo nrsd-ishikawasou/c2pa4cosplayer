@@ -49,7 +49,7 @@ Word version: [01_Test Design_Policy and Plan.docx](01_Test%20Design_Policy%20an
 - Techniques: boundary values and equivalence partitioning (sections with input limits; Chapter 1 10.6), state transitions (the state machines of Overall Implementation Design 3 and Chapter 10 3.2), decision tables (the command gate: command group × 8 states), scenarios (S-numbers), experience-based (attempts per threat in Chapter 13 3.1).
 - Regression: all levels are run on every change (Chapter 11 8.1). Updates of rendering, colour and watermark components compare output images (Chapter 11 5.4).
 - Automation: L0 to L5 are fully automated (CI). Only L6 is a procedure (real machines).
-- Risk register (7.2.6): the declared breaks of Chapter 13 4.1 (H-1 to H-50) and the "Risk:" items of each chapter are the test risks and are not copied into this document set. Those that can be confirmed by tests are linked to items in Chapter 3; those that cannot remain as declared breaks.
+- Risk register (7.2.6): the declared breaks of Chapter 13 4.1 (H-1 to H-51) and the "Risk:" items of each chapter are the test risks and are not copied into this document set. Those that can be confirmed by tests are linked to items in Chapter 3; those that cannot remain as declared breaks.
 - Suspension and resumption (IEEE 829 9): while CI `test` (L0, L1) is red, L4 and L5 are not run (so as not to multiply the causes of reds in upper levels). Resumption is when the block owning the red has been rolled back to the step and turned green. Reds by design (on the list) are not a reason for suspension.
 
 ## 4. Pass criteria

@@ -244,7 +244,7 @@ pub fn create_backup(
     // 進みの表示を閉じる（成功・失敗・取り消しのどれでも）
     app.events().progress("backup", 1, 1, None);
     if matches!(r, Ok(BackupOutcome::Written { .. })) {
-        app.os.notify("backup", "backup.done");
+        crate::osbridge::notify_text(app, "backup");
     }
     r
 }
@@ -290,7 +290,7 @@ pub fn restore_backup(
     if app.successor.is_some() {
         return Err(inp(19));
     }
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     os_verify(app, "restore")?;
     let env = app.backup_env();
     let s = match secret {
@@ -382,7 +382,7 @@ pub fn open_successor_window(app: &App, name: Option<String>) -> Result<String, 
     }
     let name = match name {
         Some(n) if valid_successor_name(&n) => n,
-        Some(_) => return Err(inp(1)),
+        Some(_) => return Err(inp(24)),
         None => {
             os_verify(app, "successor")?;
             uuid::Uuid::now_v7().simple().to_string()[20..].to_string()
@@ -444,7 +444,7 @@ pub fn list_successors(app: &App) -> Vec<SuccessorEntry> {
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn remove_successor(app: &App, name: &str) -> Result<(), Event> {
     if app.successor.is_some() || !valid_successor_name(name) {
-        return Err(inp(1));
+        return Err(inp(24));
     }
     let id = successor_identifier(name);
     for root in [
@@ -475,7 +475,7 @@ pub fn open_as_successor(
     if app.successor.is_none() {
         return Err(inp(19));
     }
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     // 利用者の控えの処理（決め43）：門の書きの鍵、進みと取り消し
     let (_active, cancel) = begin_user_backup(app);
     app.events().progress("restore", 0, 1, None);

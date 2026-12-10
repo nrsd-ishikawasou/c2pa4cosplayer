@@ -126,6 +126,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g17-title">
   <h1 id="g17-title">{t('g17.title')}</h1>
+  {#if options?.reference_overdue}<p class="warn" role="status">{t('g17.reference_overdue')}</p>{/if}
   {#if options?.weak_match}<p class="warn" role="alert">
       {t(`core.guidance.warning.weak_match.${options.weak_match}`)}
     </p>{/if}

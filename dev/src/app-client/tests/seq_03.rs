@@ -59,7 +59,7 @@ fn s03_export_sns_and_delivery_then_inspect() {
     Startup::run(&f.app).unwrap();
     create_identity(&f);
     st::record_consent(&f.app, "1", true).unwrap();
-    let dir = f.root.join("photos");
+    let dir = f.root.join(PHOTOS);
     let p1 = photo_jpeg(&dir, "a.jpg", 640, 480);
     let p2 = photo_jpeg(&dir, "b.jpg", 480, 640);
     // S-03a
@@ -173,7 +173,7 @@ fn s03e_cancel_then_resume_skips_done() {
     let f = build("0.1.0", true);
     Startup::run(&f.app).unwrap();
     create_identity(&f);
-    let dir = f.root.join("photos");
+    let dir = f.root.join(PHOTOS);
     let photos: Vec<PathBuf> = (0..4)
         .map(|i| photo_jpeg(&dir, &format!("p{i}.jpg"), 320 + i * 8, 240))
         .collect();

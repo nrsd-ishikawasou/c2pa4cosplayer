@@ -15,9 +15,12 @@ use p256::ecdsa::SigningKey;
 use p256::pkcs8::DecodePrivateKey;
 use uuid::Uuid;
 
-use crate::enclosure::{
-    line_diff, EnclosureBuilder, Holder, Party, RightsRecord, ERRATA, ERRATA_SIG, README,
-};
+use crate::enclosure::{line_diff, EnclosureBuilder, Holder, Party, RightsRecord, README};
+
+/// 前の名（2026-12-10 より前の訂正版）。確かめは名の接頭で見るので、配った前の名の訂正版も通る（段1設計 RA1）。
+/// 下の試験は前の名で書いて、その事を確かめ続ける。
+const ERRATA: &str = "00_RIGHTS_ERRATA.txt";
+const ERRATA_SIG: &str = "00_RIGHTS_ERRATA.txt.sig";
 use crate::rights_text::{Deed, NoticeLevel, RightsText};
 use crate::scope::{Addon, Base, PermittedScope};
 use crate::verify::{EnclosureVerifier, ErrataVerdict};
@@ -457,16 +460,38 @@ fn errata_lists_changed_files_and_is_signed() {
     let corr = Correction {
         file: "texts/country.JP.ja.md".into(),
         since: 1,
+        fixed: 2,
         reason: Text3 {
             ja: "窓口の訂正".into(),
             zh: "窗口订正".into(),
             en: "Contact fix".into(),
         },
     };
-    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer, &[])
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, std::slice::from_ref(&corr), &signer, &[])
         .unwrap()
         .unwrap();
     assert_eq!(er.changed, vec!["00_RIGHTS_JP.txt"]);
+    // 決め20：名は新しい包みの版。当てはまる行の理由を全部書く（errata_lists_every_reason_and_names_by_new_version）
+    assert_eq!(er.name, crate::enclosure::errata_name(2));
+    assert_eq!(er.name, "00_RIGHTS_ERRATA_2.txt");
+    let corr2 = Correction {
+        file: "texts/common.ja.md".into(),
+        since: 1,
+        fixed: 2,
+        reason: Text3 {
+            ja: "文言の訂正".into(),
+            zh: "文言订正".into(),
+            en: "Wording fix".into(),
+        },
+    };
+    let both = EnclosureBuilder::errata(&rec, &b1, &b2, &[corr2, corr.clone()], &signer, &[])
+        .unwrap()
+        .unwrap();
+    let both_text = String::from_utf8(both.text).unwrap();
+    // 理由の行は訂正の版・ファイルの順（`texts/common…` が `texts/country…` より先）
+    assert!(both_text.contains(
+        "reason: 文言の訂正 / 文言订正 / Wording fix\r\nreason: 窓口の訂正 / 窗口订正 / Contact fix\r\n"
+    ));
     let text = String::from_utf8(er.text.clone()).unwrap();
     assert!(text.starts_with("c2pa4cosplayer errata\r\nreference: 1 -> 2\r\nreason: 窓口の訂正 / 窗口订正 / Contact fix\r\n"));
     let jp_hash = core_common::hash::hex(&enc.hashes[1].1);
@@ -483,9 +508,35 @@ fn errata_lists_changed_files_and_is_signed() {
     );
     // 変わらなければ無し。
     assert!(
-        EnclosureBuilder::errata(&rec, &b1, &b1, &corr, &signer, &[])
+        EnclosureBuilder::errata(&rec, &b1, &b1, std::slice::from_ref(&corr), &signer, &[])
             .unwrap()
             .is_none()
+    );
+}
+
+/// 決め19：訂正の行は、誤りを含む版から訂正の前の版までで書き出し、その文言のファイルを使った作品にだけ効く（第5章 2.4）。
+#[test]
+fn errata_applies_bounds() {
+    use crate::enclosure::errata_applies;
+    let c = Correction {
+        file: "texts/country.JP.ja.md".into(),
+        since: 3,
+        fixed: 6,
+        reason: Text3 {
+            ja: "訂正".into(),
+            zh: "订正".into(),
+            en: "Fix".into(),
+        },
+    };
+    let used = vec![("texts/country.JP.ja.md".to_string(), "0".repeat(64))];
+    assert!(!errata_applies(2, &used, &c), "誤りの入る前の版");
+    assert!(errata_applies(3, &used, &c));
+    assert!(errata_applies(5, &used, &c));
+    assert!(!errata_applies(6, &used, &c), "訂正した版で書き出した作品");
+    let other = vec![("texts/common.ja.md".to_string(), "0".repeat(64))];
+    assert!(
+        !errata_applies(4, &other, &c),
+        "そのファイルを使っていない作品"
     );
 }
 
@@ -543,9 +594,10 @@ fn verify_judges_errata() {
     let corr = Correction {
         file: "texts/common.en.md".into(),
         since: 1,
+        fixed: 2,
         reason: Text3::default(),
     };
-    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &signer, &[])
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, std::slice::from_ref(&corr), &signer, &[])
         .unwrap()
         .unwrap();
     let out = tempdir();
@@ -640,6 +692,7 @@ fn errata_after_root_rotation_follows_the_statements() {
     let corr = Correction {
         file: "texts/common.en.md".into(),
         since: 1,
+        fixed: 2,
         reason: Text3::default(),
     };
     // s1：画像を署名した時、s2：20年の作り直しの後、s3：漏れの疑いの作り直しの後
@@ -649,7 +702,7 @@ fn errata_after_root_rotation_follows_the_statements() {
     let out = tempdir();
     write_all(&out, &enc);
     let put = |signer: &TestSigner, ts: &[Transition]| {
-        let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, signer, ts)
+        let er = EnclosureBuilder::errata(&rec, &b1, &b2, std::slice::from_ref(&corr), signer, ts)
             .unwrap()
             .unwrap();
         std::fs::write(out.join(ERRATA), &er.text).unwrap();
@@ -718,7 +771,7 @@ fn errata_after_root_rotation_follows_the_statements() {
     assert_eq!(put(&s2, &vec![t12.clone(); 17]), not("transitions"));
     // 形の崩れた `transitions`（実装の監査 I1。公開ページの JS と同じ理由）：配列でなければ `.sig` ごと読めず、
     // ルートが一致していても `signature`。壊れた要素は `transition <番号>`
-    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &s1, &[])
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, std::slice::from_ref(&corr), &s1, &[])
         .unwrap()
         .unwrap();
     std::fs::write(out.join(ERRATA), &er.text).unwrap();
@@ -735,7 +788,7 @@ fn errata_after_root_rotation_follows_the_statements() {
         raw(&s1, serde_json::json!([])),
         ErrataVerdict::Legitimate(vec![])
     );
-    let er2 = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, &s2, &[])
+    let er2 = EnclosureBuilder::errata(&rec, &b1, &b2, std::slice::from_ref(&corr), &s2, &[])
         .unwrap()
         .unwrap();
     assert_eq!(er2.text, er.text);
@@ -768,11 +821,12 @@ fn errata_verdict_for(
     let corr = Correction {
         file: "texts/common.en.md".into(),
         since: 1,
+        fixed: 2,
         reason: Text3::default(),
     };
     let out = tempdir();
     write_all(&out, &enc);
-    let er = EnclosureBuilder::errata(&rec, &b1, &b2, &corr, signer, ts)
+    let er = EnclosureBuilder::errata(&rec, &b1, &b2, std::slice::from_ref(&corr), signer, ts)
         .unwrap()
         .unwrap();
     std::fs::write(out.join(ERRATA), &er.text).unwrap();

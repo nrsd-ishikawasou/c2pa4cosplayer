@@ -84,15 +84,22 @@ pub fn templates_reorder(app: &App, ids: &[Uuid]) -> Result<(), Event> {
     app.templates().reorder(ids)
 }
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn templates_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<PathBuf, Event> {
-    Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
+pub fn templates_export(
+    app: &App,
+    id: &Uuid,
+    out_dir: &Path,
+    include_fonts: bool,
+) -> Result<PathBuf, Event> {
+    Guard::scope(app, out_dir)?;
     std::fs::create_dir_all(out_dir).map_err(|_| crate::sto(6))?;
-    // 持ち込みのフォントは入れない（第4章 8.3 の既定。入れる選択は画面の通しで足す）
-    app.templates().export_tpl(id, out_dir, false)
+    // 持ち込みのフォントは利用者が選んだ時だけ入れる（第4章 8.3。既定は入れない。段1設計 決め45）
+    app.templates().export_tpl(id, out_dir, include_fonts)
 }
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_import(app: &App, path: &Path) -> ImportTplResult {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    if let Err(e) = Guard::scope(app, path) {
+        return ImportTplResult::Rejected(e);
+    }
     app.templates().import_tpl(path)
 }
 
@@ -133,8 +140,9 @@ pub fn open_edit(app: &App, target: &EditTarget) -> Result<(), Event> {
             app.open_templates.lock().unwrap().insert(*id, t);
         }
         EditTarget::Session { id, .. } => {
-            let s = app.sessions().open(id)?.session;
-            app.open_sessions.lock().unwrap().insert(*id, s);
+            // 開く口は1つ（使用中の印を取る。core-work の決め27）
+            let o = super::exporting::open_fresh(app, id)?;
+            app.open_sessions.lock().unwrap().insert(*id, o.session);
         }
     }
     app.history.open(htarget(target), &history_log(app, target))
@@ -153,17 +161,13 @@ fn with_template<T>(
     f(open.get_mut(id).ok_or_else(|| crate::sto(14))?)
 }
 
+/// 作業の表の口は1つ（開く時に使用中の印を取る。core-work の決め27。段1設計 決め45）。
 fn with_session<T>(
     app: &App,
     id: &Uuid,
     f: impl FnOnce(&mut Session) -> Result<T, Event>,
 ) -> Result<T, Event> {
-    let mut open = app.open_sessions.lock().unwrap();
-    if !open.contains_key(id) {
-        let s = app.sessions().open(id)?.session;
-        open.insert(*id, s);
-    }
-    f(open.get_mut(id).ok_or_else(|| crate::sto(14))?)
+    super::exporting::with_session(app, id, f)
 }
 
 /// テンプレートを見本の写真の上に置いた作業の形（プレビューと手直しの共通の土台）。
@@ -174,7 +178,7 @@ fn session_for_template(app: &App, t: &Template, kind: &str) -> Result<Session, 
         .get(kind)
         .or_else(|| local.sample_photos.values().next())
         .map(PathBuf::from)
-        .ok_or_else(|| inp(1))?;
+        .ok_or_else(|| inp(24))?;
     let ctx = template_inserts(app)?;
     let tmp = app.paths.cache_dir().join("template-preview");
     std::fs::create_dir_all(&tmp).map_err(|_| crate::sto(6))?;
@@ -271,7 +275,7 @@ pub fn preview(
         EditTarget::Template { id } => {
             let t = with_template(app, id, |t| Ok(t.clone()))?;
             let s = session_for_template(app, &t, sample_kind.unwrap_or("bright"))?;
-            let photo = s.photos.first().ok_or_else(|| inp(1))?;
+            let photo = s.photos.first().ok_or_else(|| inp(24))?;
             let c = ctx(app, &fonts, lang);
             let dir = cache.join(format!("t-{id}"));
             let _ = std::fs::create_dir_all(&dir);
@@ -286,7 +290,7 @@ pub fn preview(
                 .photos
                 .iter()
                 .find(|p| p.index == idx)
-                .ok_or_else(|| inp(1))?;
+                .ok_or_else(|| inp(24))?;
             let c = ctx(app, &fonts, lang);
             let dir = cache.join(format!("s-{id}-{idx}"));
             let _ = std::fs::create_dir_all(&dir);
@@ -339,6 +343,98 @@ pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Eve
             r
         }),
     }
+}
+
+/// 複数の編集を1段で（第4章 9.1 の揃え・等間隔を履歴の1段にする。core-work の `apply_edits`。段1設計 決め45）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn apply_edits(app: &App, target: &EditTarget, ops: Vec<EditOp>) -> Result<(), Event> {
+    let Some(first) = ops.first() else {
+        return Ok(());
+    };
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let ht = htarget(target);
+    app.history.open(ht.clone(), &history_log(app, target))?;
+    match target {
+        EditTarget::Template { id } => with_template(app, id, |t| {
+            let before = serde_json::to_value(&*t).map_err(|_| inp(15))?;
+            let label = step_label(first, t, None, StepScope::Template);
+            // 1つでも断られたら元のまま（当てる前の写しに戻す）
+            let saved = t.clone();
+            for op in &ops {
+                let r = match op {
+                    EditOp::MoveLayerToBlock {
+                        keep_on: Some(_), ..
+                    } => {
+                        let c = ctx(app, &fonts, lang);
+                        apply_to_template_kept(&c, t, op, &template_inserts(app)?)
+                    }
+                    _ => apply_to_template(t, op),
+                };
+                if let Err(e) = r {
+                    *t = saved;
+                    return Err(e);
+                }
+            }
+            let after = serde_json::to_value(&*t).map_err(|_| inp(15))?;
+            app.history.record(&ht, &before, &after, &label, None)?;
+            app.templates().draft_autosave(t)
+        }),
+        EditTarget::Session { id, photo } => with_session(app, id, |s| {
+            let c = ctx(app, &fonts, lang);
+            let t = match photo {
+                Some(p) => Target::Photo(*p),
+                None => Target::Template,
+            };
+            Editor::apply_edits(&c, s, &t, &ops, &app.history, &ht, None)?;
+            let changed: Vec<u32> = photo.iter().copied().collect();
+            let r = app.sessions().autosave(s, &changed);
+            app.events().emit(Ev::SaveState {
+                session: s.id.to_string(),
+                saved_at: crate::rfc3339(crate::now()),
+                ok: r.is_ok(),
+            });
+            r
+        }),
+    }
+}
+
+/// 格子の縮小の画像（第4章 12.1・12.4。core-work の `grid_thumbnail`）。可視署名を重ねた JPEG をキャッシュに書いて
+/// その場所を返す（プレビューと同じく画面はファイルを読む。バイト列を橋で渡さない）。写真の状態が変わった時だけ記録を
+/// 書く（読むだけで開いた作業では書かない。core-work の決め37）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn grid_thumbnail(app: &App, id: &Uuid, index: u32) -> Result<PathBuf, Event> {
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let cache = app.paths.cache_dir().join("thumbs");
+    let out = app
+        .paths
+        .cache_dir()
+        .join("grid")
+        .join(format!("{id}-{index}.jpg"));
+    with_session(app, id, |s| {
+        let c = ctx(app, &fonts, lang);
+        let (jpeg, changed) = Editor::grid_thumbnail(&c, s, index, &cache)?;
+        if let Some(dir) = out.parent() {
+            std::fs::create_dir_all(dir).map_err(|_| crate::sto(6))?;
+        }
+        core_common::atomic::replace_file(&out, &jpeg).map_err(|_| crate::sto(6))?;
+        // 読むだけで開いた作業と読み取り専用の状態（移行の失敗・引き継ぎの窓）では書かない（見るためには使える）
+        let ro_state = matches!(
+            app.state(),
+            crate::AppState::MigrationFailed | crate::AppState::Successor
+        );
+        if changed && !s.read_only && !ro_state {
+            app.sessions().autosave(s, &[index])?;
+        }
+        Ok(out.clone())
+    })
+}
+
+/// 作業の形からテンプレートを保存する（G-25「作業から保存」。core-work の `save_from_session`。段1設計 決め45）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn save_from_session(app: &App, id: &Uuid) -> Result<Template, Event> {
+    with_session(app, id, |s| app.templates().save_from_session(s))
 }
 
 fn apply_doc(app: &App, target: &EditTarget, doc: serde_json::Value) -> Result<(), Event> {
@@ -416,14 +512,14 @@ pub fn goto(app: &App, target: &EditTarget, seq: core_common::num::U64) -> Resul
 /// 画像の層の素材（PNG・JPEG。第4章 5）。戻りは素材の SHA-256。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_layer_image(app: &App, path: &Path) -> Result<String, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     app.templates().add_asset(path)
 }
 
 /// 持ち込みのフォント（TTF・OTF。第4章 6.4）：`data/fonts/` に写して読み直す。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_font(app: &App, path: &Path) -> Result<String, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     let dir = app.paths.data_dir().join("fonts");
     std::fs::create_dir_all(&dir).map_err(|_| crate::sto(6))?;
     let dest = dir.join(crate::file_name(path));
@@ -471,7 +567,7 @@ pub fn missing_glyphs(app: &App, text: &str, family: Option<&str>, vertical: boo
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_sample_photo(app: &App, id: &Uuid, kind: &str, path: &Path) -> Result<(), Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     app.templates().set_sample_photo(id, kind, path)
 }
 

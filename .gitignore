@@ -11,6 +11,7 @@ __pycache__/
 *.pyc
 # app-tauri は workspace の外（自分の target）
 dev/src/app-tauri/target/
+dev/src/app-operator-tauri/target/
 # 配布の時に tools/build_licenses.py が作る（release.yml）
 assets/licenses.txt
 ui/e2e/out/

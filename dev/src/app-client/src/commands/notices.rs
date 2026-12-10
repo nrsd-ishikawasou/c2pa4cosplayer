@@ -96,7 +96,7 @@ pub fn compose_feedback(app: &App, kind: &str, body: &str, attach_info: bool) ->
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_mailto(app: &App, to: &str, subject: &str, body: &str) -> Result<(), Event> {
     if OsBridgeOps::mailto_url(to, subject, body).is_none() {
-        return Err(crate::inp(1));
+        return Err(crate::inp(24));
     }
     app.os.open_mailto(to, subject, body)
 }
@@ -123,8 +123,8 @@ pub fn crash_reports() -> Vec<CrashReportView> {
 /// 「送る（電子メールに添える）」は文面を作って `keep`、「送らない」は `discard`。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn send_crash_report(app: &App, id: &str, send: bool) -> Result<Option<Feedback>, Event> {
-    let cr = CrashReport::try_global().ok_or_else(|| crate::inp(1))?;
-    let uuid = uuid::Uuid::parse_str(id).map_err(|_| crate::inp(1))?;
+    let cr = CrashReport::try_global().ok_or_else(|| crate::inp(24))?;
+    let uuid = uuid::Uuid::parse_str(id).map_err(|_| crate::inp(24))?;
     if !send {
         cr.discard(uuid);
         return Ok(None);

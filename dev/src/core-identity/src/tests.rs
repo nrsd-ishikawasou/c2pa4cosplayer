@@ -1035,6 +1035,30 @@ pub mod identity_tests {
 pub mod grants_tests {
     use super::*;
 
+    /// 発行者・撮影の名前・撮影日に合い、取り消されていない承認書（`fits` と `is_revoked` を組んだ物。
+    /// app-client の選べる承認書と前の確かめと同じ組み。段2設計 2026-12-10 の実装の監査 KA4）。
+    trait ActiveFor {
+        fn active_for(
+            &self,
+            issuer: &str,
+            shoot: &str,
+            shot: Option<time::Date>,
+        ) -> Vec<crate::grants::Document>;
+    }
+    impl ActiveFor for Grants<'_> {
+        fn active_for(
+            &self,
+            issuer: &str,
+            shoot: &str,
+            shot: Option<time::Date>,
+        ) -> Vec<crate::grants::Document> {
+            self.list()
+                .into_iter()
+                .filter(|d| !self.is_revoked(&d.id) && self.fits(&d.id, issuer, shoot, shot))
+                .collect()
+        }
+    }
+
     fn two() -> (PathBuf, IdentityStore, PathBuf, IdentityStore) {
         let ra = tempdir();
         let a = store_in(&ra);
@@ -1053,7 +1077,7 @@ pub mod grants_tests {
             notice_code: id.notice_code.display(),
         }
     }
-    /// 個人のルートの指紋の16進（`active_for` の発行者。段1設計 決め23）。
+    /// 個人のルートの指紋の16進（`fits` の発行者。段1設計 決め23）。
     fn root_fp(st: &IdentityStore) -> String {
         core_common::hash::hex(
             &core_store::jws::root_fingerprint(&st.current().unwrap().root_cert).unwrap(),
@@ -1137,21 +1161,26 @@ pub mod grants_tests {
             ImportResult::OutOfTerm(_)
         ));
         // 範囲：撮影の名前は NFC・空白・大文字小文字を区別しない
-        let today = OffsetDateTime::now_utc().date();
+        // 承認書の今日は端末の地方時の暦の日（段2設計 JB4。UTC の日では日本の0時〜9時に既定の期限の始まりの前になる）
+        let today = core_common::clock::local_today();
         assert_eq!(
-            gb.active_for(&root_fp(&a), "  summer shoot ", today).len(),
+            gb.active_for(&root_fp(&a), "  summer shoot ", Some(today))
+                .len(),
             1
         );
-        assert!(gb.active_for(&root_fp(&a), "Winter", today).is_empty());
         assert!(gb
-            .active_for(&root_fp(&b), "Summer Shoot", today)
+            .active_for(&root_fp(&a), "Winter", Some(today))
+            .is_empty());
+        assert!(gb
+            .active_for(&root_fp(&b), "Summer Shoot", Some(today))
             .is_empty());
         // 発行者が後で延ばしても（同じ鍵、別の証明書）同じ発行者として合う（段1設計 決め23）
         let before_ext = a.current().unwrap().root_cert;
         a.set_epoch(date!(2026 - 12 - 01)).unwrap();
         assert_ne!(a.current().unwrap().root_cert, before_ext);
         assert_eq!(
-            gb.active_for(&root_fp(&a), "Summer Shoot", today).len(),
+            gb.active_for(&root_fp(&a), "Summer Shoot", Some(today))
+                .len(),
             1,
             "active_for_matches_extended_issuer_roots"
         );
@@ -1163,7 +1192,7 @@ pub mod grants_tests {
         ));
         assert!(gb.is_revoked(&doc.id));
         assert!(gb
-            .active_for(&root_fp(&a), "Summer Shoot", today)
+            .active_for(&root_fp(&a), "Summer Shoot", Some(today))
             .is_empty());
         // 文の長さ（AUT-005）
         assert!(is(
@@ -1234,14 +1263,68 @@ pub mod grants_tests {
 
     /// 期限の30日前に更新の書類を自動で作る（第2章 5.1）。
     #[test]
-    fn auto_renew_creates_renews_document() {
+    fn renew_creates_one_renewal_once() {
         let (_ra, a, _rb, b) = two();
         let ga = Grants::new(&a);
-        let today = OffsetDateTime::now_utc().date();
+        // 承認書の今日は地方時の暦の日（段2設計 JB4）
+        let today = core_common::clock::local_today();
         let term = Term {
             start: (today - time::Duration::days(80)).to_string(),
             end: (today + time::Duration::days(10)).to_string(),
         };
+        let all = Scope {
+            all: true,
+            ..Default::default()
+        };
+        let doc = ga
+            .create_grant(&to(&b), all.clone(), Some(term), "更新前", None)
+            .unwrap();
+        // 窓の外（期限の30日前より前）
+        let far = ga
+            .create_grant(
+                &to(&b),
+                all,
+                Some(Term {
+                    start: today.to_string(),
+                    end: (today + time::Duration::days(80)).to_string(),
+                }),
+                "まだ先",
+                None,
+            )
+            .unwrap();
+        assert_eq!(ga.renewals_due().len(), 1);
+        let renewed = ga.renew(&doc.id).unwrap();
+        assert_eq!(renewed.renews.as_deref(), Some(doc.id.as_str()));
+        assert_eq!(renewed.text, "更新前");
+        assert_eq!(
+            renewed.term.as_ref().unwrap().start,
+            (today + time::Duration::days(11)).to_string()
+        );
+        assert!(ga.renewals_due().is_empty());
+        // 2度目（更新済み）と窓の外は AUT-017
+        assert!(is(&ga.renew(&doc.id).unwrap_err(), Category::AUT, 17));
+        assert!(is(&ga.renew(&far.id).unwrap_err(), Category::AUT, 17));
+        assert!(is(&ga.renew("no-such").unwrap_err(), Category::AUT, 17));
+    }
+
+    /// 決め30 (b)：EXIF の形と作業の形の撮影日を読み、読めない物は無し。
+    #[test]
+    fn shot_day_reads_exif_and_iso() {
+        use crate::grants::shot_day;
+        assert_eq!(shot_day("2026:05:01 10:00:00"), Some(date!(2026 - 05 - 01)));
+        assert_eq!(shot_day("2026-05-01"), Some(date!(2026 - 05 - 01)));
+        assert_eq!(shot_day("0000:00:00 00:00:00"), None);
+        assert_eq!(shot_day(""), None);
+        assert_eq!(shot_day("2026:13:01 00:00:00"), None);
+        assert_eq!(shot_day("あいうえお"), None);
+    }
+
+    /// 決め30 (a)：取り消しを取り込んだ後も `fits` は合い（途中の取り消しは次の書き出しから。第2章 5.4）、
+    /// `active_for` は取り消された物を除く。
+    #[test]
+    fn fits_ignores_revocation_and_active_for_excludes_it() {
+        let (_ra, a, _rb, b) = two();
+        let (ga, gb) = (Grants::new(&a), Grants::new(&b));
         let doc = ga
             .create_grant(
                 &to(&b),
@@ -1249,20 +1332,77 @@ pub mod grants_tests {
                     all: true,
                     ..Default::default()
                 },
-                Some(term),
-                "更新前",
+                None,
+                "全作品",
                 None,
             )
             .unwrap();
-        assert_eq!(ga.renewals_due().len(), 1);
-        let renewed = ga.auto_renew().unwrap();
-        assert_eq!(renewed.len(), 1);
-        assert_eq!(renewed[0].renews.as_deref(), Some(doc.id.as_str()));
+        gb.import(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        let today = core_common::clock::local_today();
+        assert!(gb.fits(&doc.id, &root_fp(&a), "どれでも", Some(today)));
+        let rev = ga.create_revoke(&doc.id, "終わり").unwrap();
+        gb.import(&serde_json::to_vec(&rev).unwrap()).unwrap();
+        assert!(gb.fits(&doc.id, &root_fp(&a), "どれでも", Some(today)));
+        assert!(gb
+            .active_for(&root_fp(&a), "どれでも", Some(today))
+            .is_empty());
+        // 発行者の違う指紋・見つからない書類は合わない
+        assert!(!gb.fits(&doc.id, &root_fp(&b), "どれでも", Some(today)));
+        assert!(!gb.fits("no-such", &root_fp(&a), "どれでも", Some(today)));
+    }
+
+    /// 決め30 (a)(c)：撮影日の無い写真は承認書の今日（地方時の暦の日）と比べる（第2章 5.3、第13章 H-51）。
+    #[test]
+    fn fits_without_shot_date_uses_local_today() {
+        let (_ra, a, _rb, b) = two();
+        let (ga, gb) = (Grants::new(&a), Grants::new(&b));
+        let today = core_common::clock::local_today();
+        let make = |end: time::Date| {
+            let d = ga
+                .create_grant(
+                    &to(&b),
+                    Scope {
+                        all: true,
+                        ..Default::default()
+                    },
+                    Some(Term {
+                        start: (today - time::Duration::days(60)).to_string(),
+                        end: end.to_string(),
+                    }),
+                    "期限",
+                    None,
+                )
+                .unwrap();
+            gb.import(&serde_json::to_vec(&d).unwrap()).unwrap();
+            d
+        };
+        let ends_today = make(today);
+        let ended = make(today - time::Duration::days(1));
+        assert!(gb.fits(&ends_today.id, &root_fp(&a), "x", None));
+        assert!(!gb.fits(&ended.id, &root_fp(&a), "x", None));
         assert_eq!(
-            renewed[0].term.as_ref().unwrap().start,
-            (today + time::Duration::days(11)).to_string()
+            gb.fits(&ended.id, &root_fp(&a), "x", None),
+            gb.fits(&ended.id, &root_fp(&a), "x", Some(today))
         );
-        assert!(ga.renewals_due().is_empty());
+    }
+
+    /// 決め31 (b)：書類のファイルの名は `<kind>-<id>.nrsdgrant`（第2章 5.3）。
+    #[test]
+    fn file_name_is_kind_and_id() {
+        let (_ra, a, _rb, b) = two();
+        let ga = Grants::new(&a);
+        let g = ga
+            .create_grant(&to(&b), Scope::default(), None, "名", None)
+            .unwrap();
+        assert_eq!(
+            crate::grants::file_name(&g),
+            format!("grant-{}.nrsdgrant", g.id)
+        );
+        let r = ga.create_revoke(&g.id, "").unwrap();
+        assert_eq!(
+            crate::grants::file_name(&r),
+            format!("revoke-{}.nrsdgrant", r.id)
+        );
     }
 
     /// 共同の権利の書面：下書き → 相手の署名 → 双方が取り込む（第2章 5.2）。

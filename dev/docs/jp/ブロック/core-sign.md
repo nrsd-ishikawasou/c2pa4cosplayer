@@ -6,9 +6,9 @@
 - 役割と外部の部品：[第11章 7.1](../../../../docs/jp/design/11_基本設計書_開発基盤.md#71-rust-の部品の分け方)
 
 ## 依存
-- 下：[core-common](core-common.md)、[core-store](core-store.md)（`Chain`、`AtomicFile`、`WorkIndex`、`Space`）、[core-net](core-net.md)（`post_timestamp`、`Scheduler`）、[core-hash](core-hash.md)、[core-image](core-image.md)、[core-identity](core-identity.md)（`current`、`with_signing_key`、`PastRoots`、`Grants::is_revoked`、`skeleton`、`expected_notice_code`）、[core-mark](core-mark.md)、[core-render](core-render.md)（`composite`）、[core-rights](core-rights.md)（`EnclosureBuilder::build`、`RightsText::rights_fields`、`EnclosureVerifier::verify`）、[core-work](core-work.md)（`export_plan`、`render_export`、`mark_exported`、`parallelism`）。
+- 下：[core-common](core-common.md)、[core-store](core-store.md)（`Chain`、`AtomicFile`、`WorkIndex`、`Space`）、[core-net](core-net.md)（`post_timestamp`、`Scheduler`）、[core-hash](core-hash.md)、[core-image](core-image.md)、[core-identity](core-identity.md)（`current`、`with_signing_key`、`PastRoots`、`Grants::fits`・`is_revoked`、`skeleton`、`expected_notice_code`）、[core-mark](core-mark.md)、[core-render](core-render.md)（`composite`）、[core-rights](core-rights.md)（`EnclosureBuilder::build`、`RightsText::rights_fields`、`EnclosureVerifier::verify`）、[core-work](core-work.md)（`export_plan`、`render_export`、`mark_exported`、`parallelism`）。
 - 外部との境界 B-332（TSA。core-net 経由）。
-- 承認書の取り消しの確かめ（第2章 5.4「一括の書き出しの開始の時」）は app-client が `Grants::is_revoked` で開始の時に1回行い、本ブロックは写真ごとには確かめない。
+- 承認書の取り消しの確かめ（第2章 5.4「一括の書き出しの開始の時」）は app-client が `Grants::is_revoked` で開始の時に1回行い、本ブロックは写真ごとに `Grants::fits`（期限・範囲。取り消しは見ない。撮影日の無い写真は書き出しの日）だけを確かめる（途中で届いた取り消しは次の書き出しから効く）。
 - `InsertContext`（差し込み）は本ブロックが作品の識別番号を足して core-work に渡す。TSA の一覧 `tsa.json` は呼ぶ側が参照情報から渡す（本ブロックは core-ref に依存しない。`TsaEntry` を `TsaCredential` に写す）。権利の記載の値（`RightsFields`）も呼ぶ側が core-rights で1回作って `ExportEnv` に入れる。
 - 境界に出る型（`Changed`・`Published`・`Query`・`Inspection`・`WorkView` とその入れ子）は feature `specta` の下で `specta::Type` を derive する（全体実装設計書 第17稿 5。既定は切り、配布物に入らない）。64ビットの欄は core-common の `Num64`、`serde_json::Value` の欄は `Unknown`、識別番号・告知コードは文字に写す。
 

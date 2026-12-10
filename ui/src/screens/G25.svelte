@@ -131,7 +131,8 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function exportTpl(tp: Template) {
     const d = await commands.pick_folder();
-    if (d) await commands.templates_export(tp.id, d);
+    // 持ち込みのフォントを入れる選択は ui の通しで足す（app-client の段1設計 決め45。今は既定の「入れない」）
+    if (d) await commands.templates_export(tp.id, d, false);
   }
   async function importTpl() {
     const f = await commands.pick_files(['nrsdtpl']);

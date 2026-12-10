@@ -1,4 +1,7 @@
 {
   "files": [],
-  "untraceable": false
+  "untraceable": false,
+  "name": "",
+  "needs_dest": false,
+  "default_dest": null
 }

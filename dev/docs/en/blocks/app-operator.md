@@ -25,8 +25,8 @@ classDiagram
     +validate(ws, schema) [Issue]  %% schema, three languages, front matter, insertions, terms version, placement
   }
   class BundleBuilder {
-    +build(ws, schema, signer, issued_at, corrections) BuildReport  %% version+1; Writer::write_bundle → diff_bundle → budget_check
-    +mark_errata(ws, signer, issued_at, items) BuildReport  %% rewrites the index of the same version
+    +build(ws, schema, signer, issued_at, corrections) BuildReport  %% version+1; carries forward the previous version's correction rows; Writer::write_bundle → diff_bundle → budget_check
+    +mark_errata(ws, signer, issued_at, items: [ErrataItem]) BuildReport  %% rewrites the index of the same version. fixed is that version. since of 0, at or above that version, or an unknown file is REF-017
     +write_dev_bundle(repo_root, out, issued_at) DevBundle  %% for development and tests. Builds the package and the TUF chain (root, targets, release, snapshot, timestamp) from the sources with fixed-seed keys. The shell's resources for preview builds and L4 while NRSD's root does not exist
   }
   class IanaBootstrap {

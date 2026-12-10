@@ -65,7 +65,7 @@ classDiagram
   }
   class Startup {
     +cpu_supported() bool  %% x86-64-v3 の機能を全部見る（第11章 3.1）。殻は単一起動の登録の直後（setup の先頭、窓の前）に呼び、対応しなければ dialog で示して終了（第1章 7）
-    +run(app) StartupReport  %% 直列：update-pending → 記録 → RunMarker → 同意・規約の変更 → 移行 → 最低限の版 → 署名の情報と鍵保管 → 状態
+    +run(app) StartupReport  %% 直列：update-pending → 記録・時計の版 → RunMarker → 同意・規約の変更 → 移行 →（通れば）時計の床・既定・設定の移行 → 最低限の版 → モデルの照合 → 範囲 → 署名の情報と鍵保管 → 状態
     +second_instance(app, args) [Path]  %% 2つ目の起動から受けた写真・フォルダー → dropped_files
     +on_close(app) bool  %% 作業の保存、閉じる時の控え、印を消す。控えた更新があれば真
     +on_os_exit(app)  %% 作業の保存と update-pending の印だけ
@@ -105,7 +105,7 @@ classDiagram
   class Guard {
     +check_state(cmd, state) Result  %% ui.md の表（群 × 8状態。読み取り専用は記録を変える命令を断る。INP-019）
     +scope(app, path) Result  %% アプリの場所の下か、選んだ・落としたパスの下（INP-020）
-    +allow(app, paths)  %% pick_files・pick_folder・drop で範囲に足す
+    +allow(app, paths)  %% 選ぶ窓・落とす・深いリンク・監視のフォルダー・既定の書き出し先だけが範囲に足す（第1章 6.2。.. を含む道は断る）
   }
   class EventSink {
     <<trait>>
@@ -126,7 +126,8 @@ classDiagram
     +download(available) Staged  %% 従量制なら取らない、空き2倍、500MB・30分、取得後に SHA-256 と大きさ（UPD-001・002）
     +verify(staged) Staged  %% minisign（Ed・ED）と版の一致（UPD-003）。通れば device.update.staged
     +apply_on(trigger: Close | Now | NextStart)  %% 入れ替えは app-tauri（plugin の install と restart）
-    +apply_pending() bool  %% 起動の先頭：update-pending の印があれば
+    +pending() bool  %% 起動の先頭：update-pending の印と控えがあれば真（殻が画面の前に入れ替える）
+    +clear_pending_marker()  %% 入れ替えの後（成功・失敗とも）
     +import_update_file(path) Staged  %% 持ち出しキット：500MB、キットの TUF、CodeSignVerifier、minisign（UPD-004・005）
   }
   class CodeSignVerifier {
@@ -135,11 +136,12 @@ classDiagram
   }
   class OsBridge {
     <<trait>>
-    +notify(kind, text)  %% 完了と期限だけ
+    +notify(kind, title, body)  %% 完了と期限だけ（文言の鍵 core.client.notify.＜名＞）
     +open_url(url)
     +open_mailto(to, subject, body)
     +pick_files(filter) [Path]
     +pick_folder() Path
+    +pick_folder_from(start) Option~Path~  %% 訂正版の置き場（既定は元の場所の親）
     +restart()
     +exit()
     +user_verify(enabled, reason) AuthOutcome  %% OS の本人の確かめ（既定は core-identity の OsAuth。第2章 7.4）。引き継ぎの窓は OS の知らせを出さない
@@ -188,20 +190,20 @@ classDiagram
 |B-281|`validate_identity_input`、`identity_draft_save`／`load`、`create_identity`、`keystore_status`、`set_keystore_passphrase`、`unlock_keystore`、`notice_code`、`notice_texts(level, lang, platform)`|G-03、G-04|第2章 2.1|
 |B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge, stop_at_gap)`、`decode_recovery_qr(image)`、`open_as_successor`（引き継ぎの窓の中だけ）、`open_successor_window(name)`、`list_successors`、`remove_successor(name)`、`unlock_backup_key(passphrase)`、`recreate_recovery_key(passphrase)`、`cancel_backup`|G-05、G-06、G-20|第1章 7.7・13|
 |B-283|`home_summary`、`recover_after_crash`、`pending_timestamps`、`session_rename`、`session_delete`|G-07|第1章 7.8、7.9|
-|B-284|`probe_photos`、`create_session`、`open_session`、`list_presets`、`session_grid`、`auto_place_all`、`bulk_edit`、`adopt_template_version`、`get_scope_options`、`available_countries`、`set_scope`、`preview_enclosure`、`precheck`、`start_export`、`cancel_export`、`export_result`、`platform_residual(preset)`、`open_output_folder`|G-08〜G-11|第1章 7.2|
-|B-285|`list_works`、`work_detail`、`regenerate_enclosure`、`corrections_pending`、`errata`、`correct_work`、`record_published`、`link_original`、`search_urls`、`inspect_image`、`match_image`、`verify_enclosure_folder`、`clues`、`export_clues`|G-12、G-13、G-24|第1章 7.4|
-|B-286|`normalize_url`、`match_image`、`import_capture`、`register_case`、`tsa_accounts`、`list_cases`、`case_detail`、`check_now`、`record_status(id, kind, fields)`（事業者の応答・削除・再掲載）、`export_bundle`、`withdraw_case`、`case_deadlines`、`export_ics`|G-14〜G-16|第1章 7.3、第6章 6.1|
+|B-284|`probe_photos`、`create_session`、`open_session`、`list_presets`、`session_grid`、`auto_place_all`、`cancel_auto_place`、`relink_photo`、`relink_folder`、`remove_photo`、`photo_extensions`、`bulk_edit`、`adopt_template_version`、`get_scope_options`、`available_countries`、`set_scope`、`preview_enclosure`、`precheck`、`start_export`、`cancel_export`、`export_result`、`platform_residual(preset)`、`open_output_folder`|G-08〜G-11|第1章 7.2|
+|B-285|`list_works`、`work_detail`、`regenerate_enclosure`、`corrections_pending`、`errata(id, dest)`、`correct_work`、`record_published`、`link_original`、`search_urls`、`inspect_image`、`match_image`、`verify_enclosure_folder`、`clues`、`export_clues`|G-12、G-13、G-24|第1章 7.4|
+|B-286|`normalize_url`、`match_image`、`import_capture`、`register_case`、`cancel_register`、`tsa_accounts`、`list_cases`、`case_detail`、`check_now`、`record_status(id, kind, fields)`（事業者の応答・削除・再掲載）、`export_bundle`、`withdraw_case`、`case_deadlines`、`export_ics`|G-14〜G-16|第1章 7.3、第6章 6.1|
 |B-287|`guidance_options`、`guidance_draft`、`record_filing`、`references`、`operator_steps`|G-17|第7章|
-|B-288|`list_grants`、`create_grant`、`create_revoke`、`co_rights_draft`、`co_rights_countersign`、`import_grant`、`renewals_due`、`send_document`、`contact_qr`、`contact_passphrase`、`add_contact`、`safety_number`、`confirm_contact`、`remove_contact`、`send_template`、`peers`|G-18|第2章 5|
+|B-288|`list_grants`、`create_grant`、`create_revoke`、`co_rights_draft`、`co_rights_countersign`、`import_grant`、`renewals_due`、`renew_grant(id, out_dir)`、`usable_grants(shoot, taken_at)`（G-08 の選べる承認書）、`send_document`、`contact_qr`、`contact_passphrase`、`add_contact`、`safety_number`、`confirm_contact`、`remove_contact`、`send_template`、`peers`|G-18|第2章 5|
 |B-289|`identity_status`、`update_identity`、`rotate_root`（作り直しの行は端末の同期で他の端末へ）、`identity_history`、`add_past_root_from_image`|G-19|第2章 3.4、3.6|
 |B-290|`get_settings`、`set_setting`、`open_log_dir`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（鍵保管へ。`settings.json` には番号と名前だけ）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
 |B-291|`notices`（参照情報・訂正・更新・控え・期限・空き・VEX・鍵の期限をまとめる）、`mark_read`、`help(screen)`、`compose_feedback`、`open_mailto`、`crash_reports`、`send_crash_report`、`about`（自身のコード署名の発行元を含む）、`licenses`、`terms_full`|G-21〜G-23|第10章 6.3、9|
-|B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`|G-25|第4章 9、13|
-|B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（落とされたファイルの経路）、`verify_os_password`（第2章 7.4 の PAM）|全画面|第1章 6.2、第10章 8、第2章 7.4|
+|B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`apply_edits`（揃え・等間隔を1段）、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`、`save_from_session`、`grid_thumbnail`（G-09 の格子の縮小の画像）|G-25|第4章 9、13|
+|B-293|`open_url`、`pick_files`／`pick_folder`／`pick_folder_from(start)`、`dropped`（落とされたファイルの経路）、`verify_os_password`（第2章 7.4 の PAM）|全画面|第1章 6.2、第10章 8、第2章 7.4|
 |B-294|知らせ：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。core-sync の `Endpoint::accept` から）（CPU の窓だけは画面の前に OS の dialog）|全画面|第1章 6.2|
 |B-295|起動時の値 `webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
 - 命令と型の生成（第1章 6.2、第17稿 5.1）：本ブロックの命令の署名と境界の型（Rust）が正。binary `gen-bindings`（feature `bindings`）が `ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名前・引数・戻り・群・許す状態・画面）・`dev/generated/screens.json`（`guard.rs` の `SCREEN_STATES`。ui.md の表と1対1）を書く。鮮度は試験 `bindings_up_to_date`、表との一致は P-13 の `tools/bridges.py --check`。L1 の試験（`tests/seq_01〜12.rs`）が全命令の戻りを `dev/generated/fixtures/<命令>.json` に書く（第17稿 5.7。設計上失敗する命令は `{"error": {number, args}}` の形）。
-- 長い処理は種類ごとに1つ（第1章 10.5）：`start_export` は動作中の印 `App.export_running` を見て、動いていれば INP-022。写真ごとの並列は `std::thread::scope`（`Exporting::parallelism` の数。第17稿 2.2）。
+- 長い処理は種類ごとに1つ（第1章 10.5）：`start_export`・`register_case`・`auto_place_all` はそれぞれの動作中の印（`App.export_running`・`registering`・`auto_place_running`）を見て、動いていれば INP-022。登録と自動配置は取り消せる（`cancel_register`・`cancel_auto_place`。殻では裏の糸で走らせ、画面を止めない）。写真ごとの並列は `std::thread::scope`（`Exporting::parallelism` の数。第17稿 2.2）。
 
 ## 算法（trait の後ろ）
 - 本ブロックは算法を持たない。CPU の確かめ（第11章 3.1）と単一起動（tauri-plugin-single-instance）は部品の呼び出し。更新の電子署名の検証は core-store の `Minisign`（B-034）を呼び、OS のコード署名の検証は `CodeSignVerifier`（B-341）。

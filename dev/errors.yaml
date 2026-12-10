@@ -519,6 +519,15 @@ entries:
     effect: なし
     message_key: err.AUT-016
     test: app_client::tests::os_password_path_retries_the_guarded_command
+  - number: AUT-017
+    kind: normal
+    category: AUT
+    condition: 更新を頼んだ承認書が、期限の30日前から終わりの日までの自分の承認書でない（見つからない・自分の発行でない・取り消し済み・更新済み・時期の外。第2章 5.1）
+    detection: core-identity の Grants::renew（renewals_due に無い、または相手・範囲・期限が無い）
+    handling: 新しい書類を作らない。画面は一覧を引き直す
+    effect: なし
+    message_key: err.AUT-017
+    test: core_identity::tests::grants_tests::renew_creates_one_renewal_once
   - number: SIG-001
     kind: normal
     category: SIG
@@ -810,9 +819,9 @@ entries:
   - number: SIG-008
     kind: normal
     category: SIG
-    condition: 作業の承認書が見つからない、取り消された、または範囲（撮影の名前・期間）と期限が写真の撮影日（無ければ書き出しの日）と作業の撮影の名前に合わない（第2章 5.4「合わない承認書では書き出せない」）
-    detection: Exporter::rights_documents（core-identity の Grants::active_for）
-    handling: その1枚を止め、理由を一覧に出す。他は続ける（core-sign の段1設計 決め23）
+    condition: 作業の承認書が見つからない、一括の開始の時に取り消されていた、または範囲（撮影の名前・期間）と期限が写真の撮影日（無ければ書き出しの日。端末の地方時の暦の日）と作業の撮影の名前に合わない（第2章 5.3・5.4）
+    detection: 写真ごとは Exporter::rights_documents（core-identity の Grants::fits。取り消しは見ない）、開始の時の取り消しと全部の写真が合わない時は app-client の precheck・start_export
+    handling: その1枚を止め、理由を一覧に出す。他は続ける（core-sign の段1設計 決め23・44）。開始の時は始めない
     effect: なし
     message_key: err.SIG-008
     test: core_sign::tests::rights_documents_refuse_missing_grant_and_skip_coholder_without_document
@@ -906,6 +915,15 @@ entries:
     effect: なし
     message_key: err.CAS-006
     test: core_case::tests::status_check_now_filing_copy_withdraw_and_bundle
+  - number: CAS-007
+    kind: normal
+    category: CAS
+    condition: 利用者が登録を取り消した（記録の段より前。第1章 10.5、第6章 2.1）
+    detection: core-case の Registrar::register_ctl（段の境と写真の取得の1枚ごと）
+    handling: その登録の証拠と再開の記録を消して止める。失敗に数えない。時刻証明の段で取り消した時は事件を残し、時刻証明を後付けに回す（この番号は出さない）
+    effect: なし
+    message_key: err.CAS-007
+    test: core_case::tests::cancelled_registration_leaves_nothing
   - number: BAK-002
     kind: normal
     category: BAK
@@ -1188,9 +1206,9 @@ entries:
   - number: INP-022
     kind: normal
     category: INP
-    condition: 同じ種類の長い処理（書き出し）が既に動いている時に、もう1つ始めようとした（第1章 10.5「種類ごとに1つ」）
-    detection: start_export の動作中の印（App.export_running）
-    handling: 断る。画面は書き出しの間、入口を押せなくする（G-11 の進み）
+    condition: 同じ種類の長い処理（書き出し・登録・自動配置）が既に動いている時に、もう1つ始めようとした（第1章 10.5「種類ごとに1つ」）
+    detection: start_export・register_case・auto_place_all の動作中の印（App.export_running・registering・auto_place_running）
+    handling: 断る。画面はその処理の間、入口を押せなくする（G-11・G-14・G-09 の進み）
     effect: なし
     message_key: err.INP-022
     test: app_client::tests::start_export_refuses_second_run_of_same_kind
@@ -1203,6 +1221,42 @@ entries:
     effect: なし
     message_key: err.INP-023
     test: core_work::tests::out_of_range_tiling_is_rejected
+  - number: INP-024
+    kind: normal
+    category: INP
+    condition: 命令の引数が受け付ける値でない（形・範囲・組み合わせ。知らない言語、書けない設定、引き継ぎの名の形、書き出しの型が1つも無い等。第10章 9 の命令の境）
+    detection: app-client の各命令の引数の確かめ（画面が先に確かめる値の、中心の側の確かめ）
+    handling: 断る。記録は元のまま
+    effect: なし
+    message_key: err.INP-024
+    test: app_client::tests::argument_errors_use_their_own_numbers
+  - number: INP-025
+    kind: normal
+    category: INP
+    condition: 過去の個人のルートを取り出すために選んだ画像に、C2PA署名の証明書の連なりが無い（第2章 3.6）
+    detection: app-client の add_past_root_from_image（Inspector の署名者が無い、または連なりが空）
+    handling: 取り出さない。過去のルートの一覧は元のまま
+    effect: なし
+    message_key: err.INP-025
+    test: app_client::tests::argument_errors_use_their_own_numbers
+  - number: INP-026
+    kind: normal
+    category: INP
+    condition: 要手直しの写真（第4章 12.2 の確かめに当たる）を残したまま一括の書き出しを始めようとした
+    detection: app-client の start_export（前の確かめの止める理由。core-work の Issue::NeedsFix）
+    handling: 始めない。画面は要手直しの写真を示す（G-11）
+    effect: なし
+    message_key: err.INP-026
+    test: app_client::tests::precheck_lists_photos_outside_the_grant_and_refuses_with_reason
+  - number: INP-027
+    kind: normal
+    category: INP
+    condition: 書き出し先が原本と同じフォルダー（第4章 14.5、第3章 8.3）
+    detection: app-client の precheck・start_export（core-work の Issue::SameFolderAsOriginal）
+    handling: 始めない。画面は書き出し先を選び直させる
+    effect: なし
+    message_key: err.INP-027
+    test: app_client::tests::precheck_lists_photos_outside_the_grant_and_refuses_with_reason
   - number: REF-013
     kind: normal
     category: REF
@@ -1239,6 +1293,15 @@ entries:
     effect: なし
     message_key: err.REF-016
     test: app_operator::tests::git_commit_in_clone
+  - number: REF-017
+    kind: normal
+    category: REF
+    condition: 訂正の印の行が誤り（誤りを含む最初の版が1未満か印を付ける版以上、またはファイルが目録に無い。第8章 3.4）
+    detection: app-operator の BundleBuilder::mark_errata
+    handling: 印を付けず、目録と委任 reference は元のまま
+    effect: なし
+    message_key: err.REF-017
+    test: app_operator::tests::errata_refuses_bad_rows
   - number: UPD-006
     kind: normal
     category: UPD

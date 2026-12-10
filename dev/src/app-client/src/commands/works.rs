@@ -21,7 +21,7 @@ use core_sign::works::Query;
 use serde::{Deserialize, Serialize};
 
 use crate::guard::Guard;
-use crate::{inp, App};
+use crate::App;
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn list_works(app: &App, q: &Query) -> Vec<WorkData> {
@@ -89,7 +89,7 @@ pub fn rights_record(app: &App, w: &WorkView) -> Result<RightsRecord, Event> {
                     notice_code: String::new(),
                 }),
         },
-        batch_id: uuid::Uuid::parse_str(&w.data.batch_id).map_err(|_| inp(1))?,
+        batch_id: uuid::Uuid::parse_str(&w.data.batch_id).map_err(|_| crate::sto(2))?,
         work_ids: vec![WorkId::parse(&w.data.id.display)?],
         ref_version: w.data.rights.ref_version,
         enclosure_hashes: hashes,
@@ -103,7 +103,7 @@ pub fn regenerate_enclosure(
     id: &str,
     dest: &Path,
 ) -> Result<(PathBuf, Vec<String>), Event> {
-    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    Guard::scope(app, dest)?;
     let w = app.works.work(id).ok_or_else(|| crate::sto(14))?;
     let record = rights_record(app, &w)?;
     let pinned = app
@@ -124,22 +124,89 @@ pub fn regenerate_enclosure(
 pub struct PendingCorrection {
     pub work_id: String,
     pub file: String,
+    /// 誤りを含む最初の版。
     pub since: u32,
+    /// 訂正した版。
+    pub fixed: u32,
+    /// 訂正の理由（利用者の言語）。
+    pub reason: String,
 }
 
-/// 参照情報の訂正が効く作品（第5章 2.4）。
+/// 作品データの訂正の行で、作った訂正版の参照情報の版を記録する欄の名（第5章 2.4。段1設計 決め51）。
+pub const ERRATA_FIELD: &str = "rights.errata";
+/// 作品データの訂正の行で、足した出力の場所を記録する欄の名（第5章 2.4、第3章 7.2）。
+pub const LOCATIONS_FIELD: &str = "output.locations";
+
+/// 作品データに記録した訂正版の参照情報の版（無ければ 0）。
+fn errata_recorded(w: &WorkView) -> u32 {
+    w.corrections
+        .iter()
+        .flat_map(|c| c.changed.iter())
+        .filter(|ch| ch.field == ERRATA_FIELD)
+        .filter_map(|ch| ch.after.as_u64())
+        .max()
+        .unwrap_or(0) as u32
+}
+
+/// 作品の出力の場所（書き出しの時の場所に、訂正の行で足した場所を後ろに並べる。第3章 7.2）。
+pub fn output_locations(w: &WorkView) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = w.data.output.locations.iter().map(PathBuf::from).collect();
+    for ch in w.corrections.iter().flat_map(|c| c.changed.iter()) {
+        if ch.field == LOCATIONS_FIELD {
+            for p in ch.after.as_array().into_iter().flatten() {
+                if let Some(s) = p.as_str().map(PathBuf::from) {
+                    if !v.contains(&s) {
+                        v.push(s);
+                    }
+                }
+            }
+        }
+    }
+    v
+}
+
+/// 作品に効く訂正の行（第5章 2.4。段1設計 決め51）：core-rights の `errata_applies`（誤りを含む版から訂正の前の版
+/// までで書き出し、そのファイルを使った）が真で、作品データに記録した訂正版の版より後に訂正した行。
+fn applicable(app: &App, w: &WorkView) -> Vec<core_ref::Correction> {
+    if w.data.rights.enclosure_hashes.is_none() {
+        return Vec::new();
+    }
+    let done = errata_recorded(w);
+    app.ref_store
+        .corrections()
+        .into_iter()
+        .filter(|c| {
+            c.fixed > done
+                && core_rights::errata_applies(
+                    w.data.rights.ref_version,
+                    &w.data.rights.text_file_hashes,
+                    c,
+                )
+        })
+        .collect()
+}
+
+fn text3(t: &core_ref::Text3, lang: core_common::text::Lang) -> String {
+    match lang {
+        core_common::text::Lang::Ja => t.ja.clone(),
+        core_common::text::Lang::ZhHans => t.zh.clone(),
+        core_common::text::Lang::En => t.en.clone(),
+    }
+}
+
+/// 参照情報の訂正が効く作品（第5章 2.4。段1設計 決め51）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
+    let lang = app.lang();
     let mut out = Vec::new();
     for w in app.works.works(&Query::default()) {
-        if w.data.rights.enclosure_hashes.is_none() {
-            continue;
-        }
-        for c in app.ref_store.corrections_since(w.data.rights.ref_version) {
+        for c in applicable(app, &w) {
             out.push(PendingCorrection {
                 work_id: w.data.id.display.clone(),
-                file: c.file,
+                file: c.file.clone(),
                 since: c.since,
+                fixed: c.fixed,
+                reason: text3(&c.reason, lang),
             });
         }
     }
@@ -155,14 +222,40 @@ pub struct ErrataMade {
     /// 作品を書き出した後に個人のルートを作り直していて、今のルートまでの作り直しの宣言が手元に無く添えられなかった
     /// （購入者の確かめで正当と示されない。第5章 2.4、第13章 H-43）。
     pub untraceable: bool,
+    /// 書いた訂正版の名（`00_RIGHTS_ERRATA_<版>.txt`。書かなければ空）。
+    pub name: String,
+    /// 作品の出力の場所が無く、置き場所を選ぶ必要がある（何も書いていない。第5章 2.4）。
+    pub needs_dest: bool,
+    /// 選ぶ窓の始めの場所（消えた出力の場所の親。第5章 2.4 の既定）。
+    pub default_dest: Option<PathBuf>,
 }
 
-/// 訂正版の同封文書（`00_RIGHTS_ERRATA.txt` と `.sig`）。作り直しを経ていれば、作品の C2PA署名のルートから今の
-/// ルートまでの作り直しの宣言を、全端末の変更の履歴から選んで添える（第5章 2.4、第2章 3.6）。
+/// 訂正版の同封文書（`00_RIGHTS_ERRATA_<版>.txt` と `.sig`）を作品の出力の場所に作る。`dest` が無く出力の場所も無い時は
+/// 書かずに `needs_dest`（第5章 2.4。段1設計 決め51）。作り直しを経ていれば、作品の C2PA署名のルートから今のルートまでの
+/// 作り直しの宣言を、全端末の変更の履歴から選んで添える（第2章 3.6）。作ったら作品データに版（と新しい場所）を記録する。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn errata(app: &App, id: &str, dest: &Path) -> Result<ErrataMade, Event> {
-    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+pub fn errata(app: &App, id: &str, dest: Option<&Path>) -> Result<ErrataMade, Event> {
     let w = app.works.work(id).ok_or_else(|| crate::sto(14))?;
+    let locations = output_locations(&w);
+    let dir = match dest {
+        Some(d) => Guard::scope(app, d)?,
+        None => match locations.iter().find(|p| p.is_dir()) {
+            Some(p) => p.clone(),
+            None => {
+                return Ok(ErrataMade {
+                    needs_dest: true,
+                    default_dest: locations
+                        .first()
+                        .and_then(|l| l.parent().map(Path::to_path_buf)),
+                    ..Default::default()
+                })
+            }
+        },
+    };
+    let rows = applicable(app, &w);
+    if rows.is_empty() {
+        return Ok(ErrataMade::default());
+    }
     let record = rights_record(app, &w)?;
     let current = app
         .identity
@@ -183,23 +276,46 @@ pub fn errata(app: &App, id: &str, dest: &Path) -> Result<ErrataMade, Event> {
         .pinned(record.ref_version)
         .ok_or_else(|| Event::new(core_common::error::Category::REF, 11))?;
     let new = app.bundle()?;
-    let mut changed = Vec::new();
-    std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
-    for c in app.ref_store.corrections_since(record.ref_version) {
-        if let Some(e) =
-            EnclosureBuilder::errata(&record, &old, &new, &c, app.chain.signer(), &transitions)?
-        {
-            core_common::atomic::replace_file(&dest.join("00_RIGHTS_ERRATA.txt"), &e.text)
-                .map_err(|_| crate::sto(6))?;
-            core_common::atomic::replace_file(&dest.join("00_RIGHTS_ERRATA.txt.sig"), &e.sig)
-                .map_err(|_| crate::sto(6))?;
-            changed.extend(e.changed);
-        }
+    // 作品ごとに1回に1つ。当てはまる行の理由を全部書き、名は今の参照情報の版（core-rights の決め20）
+    let made =
+        EnclosureBuilder::errata(&record, &old, &new, &rows, app.chain.signer(), &transitions)?;
+    let mut out = ErrataMade::default();
+    if let Some(e) = made {
+        std::fs::create_dir_all(&dir).map_err(|_| crate::sto(6))?;
+        core_common::atomic::replace_file(&dir.join(&e.name), &e.text)
+            .map_err(|_| crate::sto(6))?;
+        core_common::atomic::replace_file(&dir.join(format!("{}.sig", e.name)), &e.sig)
+            .map_err(|_| crate::sto(6))?;
+        out = ErrataMade {
+            untraceable: untraceable && !e.changed.is_empty(),
+            files: e.changed,
+            name: e.name,
+            ..Default::default()
+        };
     }
-    Ok(ErrataMade {
-        untraceable: untraceable && !changed.is_empty(),
-        files: changed,
-    })
+    // 作った版を作品データに記録する（差が無かった時も、その版までの訂正では再び並べない）。新しい場所なら追記する
+    let mut changed = vec![Changed {
+        field: ERRATA_FIELD.into(),
+        before: serde_json::json!(errata_recorded(&w)),
+        after: serde_json::json!(new.version()),
+    }];
+    if !out.name.is_empty() && !locations.contains(&dir) {
+        let mut after: Vec<String> = locations
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        after.push(dir.to_string_lossy().into_owned());
+        changed.push(Changed {
+            field: LOCATIONS_FIELD.into(),
+            before: serde_json::json!(locations
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()),
+            after: serde_json::json!(after),
+        });
+    }
+    app.works.correct(id, changed, &app.app_version)?;
+    Ok(out)
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -214,7 +330,7 @@ pub fn record_published(app: &App, id: &str, published: Published) -> Result<(),
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn link_original(app: &App, id: &str, path: &Path) -> Result<(), Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     app.works.link_original(id, path)
 }
 
@@ -226,12 +342,14 @@ pub fn search_urls(app: &App) -> Vec<String> {
 /// G-13：C2PA署名・時刻証明・透かし・照合・手がかり（判定はしない）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn inspect_image(app: &App, path: &Path) -> Result<Inspection, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     let own = app.identity.current().map(|i| i.handle);
+    // 透かしは処理の間だけ持つ（段1設計 決め41）
+    let watermark = app.watermark().ok();
     Inspector::inspect(
         path,
         Some(&app.identity),
-        app.watermark.as_deref(),
+        watermark.as_deref(),
         &app.known_roots(),
         own.as_deref(),
     )
@@ -295,7 +413,7 @@ impl ErrataView {
 /// 受け渡しのフォルダー（画像と同封文書）の確かめ（第3章 10.2、第5章 4）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify, Event> {
-    Guard::allow(app, std::slice::from_ref(&folder.to_path_buf()));
+    Guard::scope(app, folder)?;
     let mut images = Vec::new();
     let mut hashes: Vec<(String, [u8; 32])> = Vec::new();
     let mut root: Option<Vec<u8>> = None;
@@ -346,13 +464,14 @@ pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify,
 /// G-24：手がかりを並べる（第2章 4.4。判定はしない）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn clues(app: &App, path: &Path) -> Result<Clues, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     let works = app.works.works(&Query::default());
+    let watermark = app.watermark().ok();
     Matcher::clues(
         path,
         &works,
         Some(&app.identity),
-        app.watermark.as_deref(),
+        watermark.as_deref(),
         &app.known_roots(),
     )
 }
@@ -360,10 +479,10 @@ pub fn clues(app: &App, path: &Path) -> Result<Clues, Event> {
 /// 手がかりの一覧を PDF（PDF/A）と TXT に書き出す。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_clues(app: &App, path: &Path, dest: &Path) -> Result<(PathBuf, PathBuf), Event> {
-    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    Guard::scope(app, dest)?;
     let c = clues(app, path)?;
     std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
-    let text = serde_json::to_string_pretty(&c).map_err(|_| inp(1))?;
+    let text = serde_json::to_string_pretty(&c).map_err(|_| crate::sto(6))?;
     let txt = dest.join("clues.txt");
     core_common::atomic::replace_file(&txt, text.as_bytes()).map_err(|_| crate::sto(6))?;
     let d = crate::today();

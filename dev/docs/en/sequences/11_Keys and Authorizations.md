@@ -64,19 +64,21 @@ sequenceDiagram
   AC->>ID: Grants::import(bytes) (Chapter 2, 5.4: format, signature, notice code, counterpart (current or past root), term)
   ID->>ID: PastRoots (B-085; one addressed to an old code marked as suspected leak is confirmed with the User)
   UI->>AC: co_rights_countersign(doc) (B-288), then ID Grants::co_rights_countersign
-  UI->>AC: renewals_due (B-288), then ID Grants::renewals_due (a renewal document is made automatically 30 days before expiry, with a proposal to send it to the confirmed contact)
+  UI->>AC: renewals_due (B-288), then ID Grants::renewals_due (authorizations 30 days before expiry)
+  UI->>AC: renew_grant(id, out_dir) (B-288; OS identity verification), then ID Grants::renew (B-088). send_document to a confirmed contact, otherwise written to out_dir
   Note over UI: corrected versions (G-12, G-21)
   UI->>AC: corrections_pending (B-285)
-  AC->>RF: Store::corrections_since(version) (B-227)
+  AC->>RF: Store::corrections() (B-227; all rows, including those carried forward into the index of later versions)
   AC->>SG: Works::works(query=the wording files and versions used) (B-167)
-  UI->>AC: errata(work_ids) (B-285)
+  AC->>RT: errata_applies(work's version, files used, row) (B-126; the version is at least since and below fixed; versions at or below the recorded corrected version are excluded)
+  UI->>AC: errata(id, dest) (B-285; if there is no output location and no dest, needs_dest, and the UI calls pick_folder_from)
   AC->>ID: IdentityStore::root_transitions (B-084; the statements in the root rows of all devices)
   AC->>RT: transition_path(the work's signer.root_sha256 (fingerprint), the current root, statements) (B-126; re-exported from core-store's B-033; if there is none, the UI is told it cannot be followed)
-  AC->>RT: EnclosureBuilder::errata(work_ids, correction, transitions) (B-126; 00_RIGHTS_ERRATA.txt and .sig)
-  AC->>SG: Works::correct(id, correction) (B-167; the appended correction row)
+  AC->>RT: EnclosureBuilder::errata(work, old, new, applicable rows, transitions) (B-126; 00_RIGHTS_ERRATA_＜current version＞.txt and .sig)
+  AC->>SG: Works::correct(id, …) (B-167; rights.errata and, for a new location, output.locations)
   UI->>AC: regenerate_enclosure(work_id) (B-285), then RT EnclosureBuilder::regenerate (B-126; the version at the time, Store::pinned B-225)
 ```
 
 ## Gaps (found later and fixed)
 - The index for looking up `Works::works(query)` by “the SHA-256 of the wording files used” was not in core-sign's data design (it is in the `rights` field of the work data), so `lookup_by_text_hash(sha256)` was added to `WorkIndex` (core-store B-029) (core-store.md).
-- The trigger for “automatically making” the renewal document of an authorization (`renews`) (Chapter 2, 5.1) was not in the background queue, so `Grants::renewals_due` is run on the same tick as S-07f and the documents made are shown in G-21 (“proposal to renew authorizations (Chapter 2, 5.1)” was added to “deadline notices” at the end of the background order in Chapter 1, 7).
+- The trigger for “automatically making” the renewal document of an authorization (`renews`) (Chapter 2, 5.1) was not in the background queue, so `Grants::renewals_due` is run on the same tick as S-07f and notified in G-21 (“proposal to renew authorizations (Chapter 2, 5.1)” was added to “deadline notices” at the end of the background order in Chapter 1, 7). On 2026-12-10 this was changed so that the document is made only when the User chooses it in G-18 (Chapter 2, 5.1).

@@ -478,7 +478,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 
 ### 12.1 Flow
 
-1. Choose photos (a folder, or several photos) and a template (Chapter 10, G-08“Export: Photos and Purpose”).
+1. Choose photos (a folder, or several photos) and a template (Chapter 10, G-08“Export: Photos and Purpose”). When a folder is chosen, the photos directly inside it (the file types selectable in G-08, excluding names starting with `.`) are added in name order, and subfolders are not included (so that earlier export folders are not picked up as photos; 2026-12-10).
 2. Create reduced images of the photos (14.3 “Resizing, color conversion, and JPEG export”), and apply auto-placement (7.2) to all photos.
 3. In the photo list (grid), show reduced images with the Visible Signature overlaid, and their status (12.2) (Chapter 10, G-09“Export: Batch Application”).
 4. Open photos to be fixed and adjust them (the operations of 9). Several photos can be selected and fixed together (12.3).

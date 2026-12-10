@@ -155,15 +155,6 @@ fn year_of(iso: &str) -> i32 {
     iso.get(..4).and_then(|y| y.parse().ok()).unwrap_or(2026)
 }
 
-/// EXIF の DateTimeOriginal（`YYYY:MM:DD HH:MM:SS`）の日。
-pub(crate) fn exif_day(s: &str) -> Option<time::Date> {
-    let mut it = s.get(..10)?.split(':');
-    let y: i32 = it.next()?.parse().ok()?;
-    let m: u8 = it.next()?.parse().ok()?;
-    let d: u8 = it.next()?.parse().ok()?;
-    time::Date::from_calendar_date(y, time::Month::try_from(m).ok()?, d).ok()
-}
-
 impl Exporter {
     /// B-161：1枚の書き出し（第3章 8.1 段1〜14）。`enclosure` は受け渡し用（先に作る）。
     #[allow(clippy::too_many_arguments)]
@@ -633,8 +624,8 @@ impl Exporter {
         })
     }
 
-    /// 承認書の要旨と共同の権利の書面（第2章 5.1・5.4。段1設計 決め23、段2設計 項2・B2）。承認書が写真の撮影日・作業の
-    /// 撮影の名前に合わない、取り消された、見つからなければ SIG-008（撮影日が無い写真は書き出しの日で見る）。共同の権利の
+    /// 承認書の要旨と共同の権利の書面（第2章 5.1・5.4。段1設計 決め23・44、段2設計 項2・B2）。承認書が写真の撮影日・作業の
+    /// 撮影の名前に合わない、見つからなければ SIG-008（撮影日が無い写真の代わりの日は core-identity が決める）。共同の権利の
     /// 書面は、相手の告知コードが作業の共同の権利者と同じで、取り消されておらず、両者の署名がそろった物（無ければ無し）。
     pub(crate) fn rights_documents(
         identity: &IdentityStore,
@@ -644,7 +635,7 @@ impl Exporter {
         use core_identity::grants::{GrantKind, Grants};
         let grants = Grants::new(identity);
         let sha = |b: &[u8]| core_common::hash::hex(&core_common::hash::sha256(b));
-        // 個人のルートの指紋（core-identity の `active_for` と同じ：公開鍵の SHA-256。core-identity の段1設計 決め23）
+        // 個人のルートの指紋（core-identity の `fits` の発行者と同じ：公開鍵の SHA-256。core-identity の段1設計 決め23）
         let root_fp = |b64: &str| {
             base64::engine::general_purpose::STANDARD
                 .decode(b64)
@@ -659,17 +650,14 @@ impl Exporter {
                 let doc = grants.by_id(&id).ok_or_else(|| sig(8))?;
                 let bytes = grants.bytes_of(&id).ok_or_else(|| sig(8))?;
                 let issuer = root_fp(&doc.issuer.root_cert).ok_or_else(|| sig(8))?;
-                let day = capture
+                // 撮影日は原本の EXIF の日（無ければ渡さない。代わりの日は core-identity が決める。段1設計 決め44）。
+                // 取り消しは見ない：開始の前に app-client の precheck が見る（第2章 5.4「途中で届いた取り消しは次の書き出しから」）
+                let shot = capture
                     .date_time_original
                     .as_deref()
-                    .and_then(exif_day)
-                    .unwrap_or_else(|| now().date());
+                    .and_then(core_identity::grants::shot_day);
                 let shoot = session.inserts.shoot.clone().unwrap_or_default();
-                if !grants
-                    .active_for(&issuer, &shoot, day)
-                    .iter()
-                    .any(|d| d.id == id)
-                {
+                if !grants.fits(&id, &issuer, &shoot, shot) {
                     return Err(sig(8));
                 }
                 let summary = GrantSummary {

@@ -22,9 +22,22 @@ use core_store::transition::Transition;
 
 pub const README: &str = "00_RIGHTS_README.txt";
 pub const ODRL_FILE: &str = "00_RIGHTS.json";
-pub const ERRATA: &str = "00_RIGHTS_ERRATA.txt";
-pub const ERRATA_SIG: &str = "00_RIGHTS_ERRATA.txt.sig";
 pub const PREFIX: &str = "00_RIGHTS";
+
+/// 訂正版の名（第5章 2.4・3.4：作った時の参照情報の版ごと。前の訂正版を上書きしない。署名は名に `.sig` を足した
+/// ファイル。段1設計 決め20）。確かめ（verify.rs、公開ページ）は `00_RIGHTS_ERRATA` で始まる `.txt` を全部見る。
+pub fn errata_name(version: u32) -> String {
+    format!("00_RIGHTS_ERRATA_{version}.txt")
+}
+
+/// 参照情報の訂正の行が作品に効くか（第5章 2.4：誤りを含む版から訂正の前の版までで書き出し、その文言のファイルを
+/// 使った作品。段1設計 決め19）。`used` は作品データの `text_file_hashes`（使った原稿のパス（`texts::text_path` の形）
+/// と SHA-256）。
+pub fn errata_applies(work_ref_version: u32, used: &[(String, String)], c: &Correction) -> bool {
+    c.since <= work_ref_version
+        && work_ref_version < c.fixed
+        && used.iter().any(|(path, _)| *path == c.file)
+}
 /// 言語の区切り（段1設計 5）。
 const SEPARATOR: &str = "\n\n----------\n\n";
 
@@ -98,14 +111,16 @@ pub struct Regenerated {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Errata {
-    /// `00_RIGHTS_ERRATA.txt` の中身（CRLF）。
+    /// 訂正版の名（`errata_name(新しい包みの版)`）。署名は名に `.sig` を足したファイル。
+    pub name: String,
+    /// 訂正版の中身（CRLF）。
     pub text: Vec<u8>,
-    /// `00_RIGHTS_ERRATA.txt.sig` の中身（JWS detached の JSON。作り直しを経た時は `transitions` も）。
+    /// 署名のファイルの中身（JWS detached の JSON。作り直しを経た時は `transitions` も）。
     pub sig: Vec<u8>,
     pub changed: Vec<String>,
 }
 
-/// `00_RIGHTS_ERRATA.txt.sig` の形（第5章 3.4。段2設計 5）：JWS の `protected`・`signature` と、画像のルートから
+/// 訂正版の署名のファイル（訂正版の名に `.sig`）の形（第5章 3.4。段2設計 5）：JWS の `protected`・`signature` と、画像のルートから
 /// 署名のルートまでの作り直しの宣言の列（RFC 7515 7.2.1 の、定めの無い member。空なら書かない）。
 #[derive(serde::Serialize)]
 pub(crate) struct ErrataSig {
@@ -298,7 +313,7 @@ impl EnclosureBuilder {
         record: &RightsRecord,
         old: &RefBundle,
         new: &RefBundle,
-        correction: &Correction,
+        corrections: &[Correction],
         signer: &dyn RecordSigner,
         transitions: &[Transition],
     ) -> Result<Option<Errata>, Event> {
@@ -318,10 +333,15 @@ impl EnclosureBuilder {
             old.version(),
             new.version()
         ));
-        out.push_str(&format!(
-            "reason: {} / {} / {}\n",
-            correction.reason.ja, correction.reason.zh, correction.reason.en
-        ));
+        // 当てはまる訂正の理由を全部（訂正の版・ファイルの順。段1設計 決め20：作品ごとに1回に1つ）
+        let mut rows: Vec<&Correction> = corrections.iter().collect();
+        rows.sort_by(|a, b| (a.fixed, &a.file).cmp(&(b.fixed, &b.file)));
+        for c in rows {
+            out.push_str(&format!(
+                "reason: {} / {} / {}\n",
+                c.reason.ja, c.reason.zh, c.reason.en
+            ));
+        }
         let mut changed = Vec::new();
         for f in &after.files {
             let Some(o) = before.files.iter().find(|b| b.name == f.name) else {
@@ -358,7 +378,12 @@ impl EnclosureBuilder {
             transitions: transitions.to_vec(),
         })
         .expect("jws");
-        Ok(Some(Errata { text, sig, changed }))
+        Ok(Some(Errata {
+            name: errata_name(new.version()),
+            text,
+            sig,
+            changed,
+        }))
     }
 }
 

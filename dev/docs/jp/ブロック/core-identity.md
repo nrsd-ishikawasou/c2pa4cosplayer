@@ -112,8 +112,8 @@ classDiagram
     +import(bytes) ImportResult  %% 第2章 5.4 の5つの確かめ。結果と日時を approvals/<端末>.jsonl に
     +list() [Document]
     +renewals_due() [Document]  %% 期限の30日前
-    +auto_renew() [Document]  %% 30日前に renews つきの新しい承認書を自動で作る（第2章 5.1）。送るのは app-client が core-sync で
-    +active_for(root_fp, shoot, date) [Document]  %% 撮影の名前は NFC・前後の空白を除き大文字小文字を区別しない完全一致、期限は暦の日で両端を含む（第2章 5.3）
+    +renew(id) Document  %% G-18 の「更新する」（第2章 5.1。窓の外は AUT-017）
+    +fits(id, root_fp, shoot, shot) bool  %% 写真ごと（第2章 5.3、5.4。撮影日が無ければ書き出しの日）。取り消しは呼ぶ側が is_revoked で
     +is_revoked(grant_id) bool
     +by_hash(sha256) Option~Document~  %% マニフェストの承認書のハッシュから引く（G-13 の印）
     +bytes_of(id) Option~Bytes~  %% 書類のファイルのバイト（書き出しが要旨のハッシュと素材に使う。第2章 5.1）

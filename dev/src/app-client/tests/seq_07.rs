@@ -12,7 +12,7 @@ use app_client::startup::Startup;
 use app_client::testing::*;
 
 fn export_sns(f: &Fx, n: usize) {
-    let dir = f.root.join("photos");
+    let dir = f.root.join(PHOTOS);
     let photos: Vec<_> = (0..n)
         .map(|i| photo_jpeg(&dir, &format!("p{i}.jpg"), 320, 240))
         .collect();
@@ -188,5 +188,100 @@ fn s07df_originals_retention_and_alarms() {
     BackgroundJobs::retention(&f.app.arc()).unwrap();
     BackgroundJobs::alarms(&f.app.arc());
     assert_clean(&f);
+    cleanup(f);
+}
+
+/// S-07c の訂正（app-client の段1設計 決め51・(33)）：訂正の行の付いた版を取ると、誤りを含む版で書き出しその文言の
+/// ファイルを使った作品だけが並び、訂正版は作品の出力の場所に作られ、作品データに記録されて並ばなくなる。
+#[test]
+fn s07c_corrections_list_affected_works_and_errata_records() {
+    let key = core_ref::testing::gen_key();
+    let dir = core_ref::testing::tempdir();
+    // 版2：同封の共通の文言を直し、訂正の行（誤りを含む最初の版1・訂正した版2）を付ける
+    let mut files = fixture_files();
+    for (p, b) in files.iter_mut() {
+        if p == "texts/common.ja.md" {
+            b.extend_from_slice("\n訂正した文。\n".as_bytes());
+        }
+    }
+    let mut o = core_ref::testing::Opts::v(2);
+    o.files = files;
+    o.corrections = vec![core_ref::Correction {
+        file: "texts/common.ja.md".into(),
+        since: 1,
+        fixed: 2,
+        reason: core_ref::Text3 {
+            ja: "文言の訂正".into(),
+            zh: "文言订正".into(),
+            en: "Wording fix".into(),
+        },
+    }];
+    let repo = core_ref::testing::build_repo(&dir, &key, o);
+    let base = core_ref::testing::serve(repo.dir.clone());
+    let f = build_with(BuildOpts {
+        online: true,
+        with_models: true,
+        sources: Some(vec![base]),
+        trusted_root: Some(repo.root.clone()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    // 同梱の版1で受け渡し用を1枚書き出す（同封の文言のファイルを使う）
+    let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 480, 360);
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p],
+            template_id: t.id,
+            purpose: ex::Purpose::Delivery,
+            shoot: Some("夏".into()),
+            id_in_filename: false,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+        },
+    )
+    .unwrap();
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    ex::start_export(&f.app, &s.id, &out).unwrap();
+    for _ in 0..900 {
+        if !ex::export_result(&f.app, &s.id).unwrap().running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let r = ex::export_result(&f.app, &s.id).unwrap();
+    assert!(r.failures.is_empty(), "{:?}", r.failures);
+    let w = works::list_works(&f.app, &Default::default())
+        .into_iter()
+        .next()
+        .expect("作品");
+    assert_eq!(w.rights.ref_version, 1);
+    assert!(
+        works::corrections_pending(&f.app).is_empty(),
+        "訂正の無い版"
+    );
+    // 版2を取ると、版1で書き出しそのファイルを使った作品が並ぶ
+    BackgroundJobs::ref_and_update(&f.app.arc()).unwrap();
+    assert_eq!(f.app.ref_store.current_version(), 2);
+    let pend = works::corrections_pending(&f.app);
+    assert_eq!(pend.len(), 1, "{pend:?}");
+    assert_eq!((pend[0].since, pend[0].fixed), (1, 2));
+    // 訂正版は作品の出力の場所に作られ、名は今の版。作った版が作品データに入り、並ばなくなる
+    let made = works::errata(&f.app, &w.id.display, None).unwrap();
+    assert!(!made.needs_dest);
+    assert_eq!(made.name, "00_RIGHTS_ERRATA_2.txt");
+    let loc = std::path::PathBuf::from(&w.output.locations[0]);
+    assert!(loc.join(&made.name).exists() && loc.join(format!("{}.sig", made.name)).exists());
+    assert!(
+        works::corrections_pending(&f.app).is_empty(),
+        "作った後は並ばない"
+    );
     cleanup(f);
 }

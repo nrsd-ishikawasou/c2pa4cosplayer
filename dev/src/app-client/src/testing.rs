@@ -252,6 +252,8 @@ pub struct BuildOpts {
     pub trusted_root: Option<Vec<u8>>,
     /// 引き継ぎの窓の名（S-08。core-backup の段1設計 決め31）。
     pub successor: Option<String>,
+    /// 既にある試験の根で組み直す（時計の記録が消えた時の起動の試験。段2設計 項1）。無ければ新しい根。
+    pub root: Option<PathBuf>,
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
@@ -262,7 +264,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
     };
     let with_models = o.with_models;
     let self_update = o.self_update;
-    let root = tempdir();
+    let root = o.root.clone().unwrap_or_else(tempdir);
     let sink = Arc::new(MemorySink::default());
     let os = Arc::new(RecordingBridge::default());
     let key = signing_key();
@@ -303,6 +305,8 @@ pub fn build_with(o: BuildOpts) -> Fx {
         successor: o.successor.clone(),
     };
     let app = App::build(cfg).unwrap();
+    // 試験の根は利用者が選んだ場所に当たる（命令は受けたパスの範囲を確かめるだけ。第1章 6.2。段2設計 項2）
+    crate::guard::Guard::allow(&app, std::slice::from_ref(&root));
     // 試験では OS の本人の確かめ（polkit の窓）を出さない（取り込み・記録の消去。第2章 7.4 の設定 G-20）
     app.settings
         .set("device.identity.os_auth", serde_json::json!(false))
@@ -323,6 +327,18 @@ pub fn build_with(o: BuildOpts) -> Fx {
         update_key: key,
     }
 }
+
+/// 試験の根の外のパス（別の試験の App の控え、リポジトリの素材）を、利用者が選んだ物として範囲に足す（第1章 6.2。
+/// 命令は範囲を確かめるだけ。段2設計 項2）。
+pub fn pick(app: &App, path: &Path) {
+    crate::guard::Guard::allow(app, &[path.to_path_buf()]);
+}
+
+/// L1 の写真のフォルダーの名（D-10 の目印を含む。写真の場所はファイル名だけを記録に出す。第1章 10.4。T-L1-17）。
+pub const PHOTOS: &str = "photos-D10MARKPHOTO";
+
+/// D-10 の目印（写真のフォルダー名・合言葉・転載ページの中身。試験の設計書 試験_04 の D-10、T-L1-17）。記録に出てはならない。
+pub const MARKS: [&str; 3] = ["D10MARKPHOTO", "D10MARKPASS", "D10MARKPAGE"];
 
 pub fn fx() -> Fx {
     build("0.1.0", false)
@@ -404,7 +420,7 @@ pub fn jpeg_bytes(w: u32, h: u32, seed: u8) -> Vec<u8> {
 fn html_page(base: &str) -> Vec<u8> {
     format!(
         r#"<!doctype html><html><head><meta property="og:image" content="{base}/og.jpg"><title>t</title></head>
-<body><img src="/small.jpg" srcset="/small.jpg 320w, {base}/big.jpg 1280w"><footer>沪ICP备12345678号-2</footer></body></html>"#
+<body><p>D10MARKPAGE</p><img src="/small.jpg" srcset="/small.jpg 320w, {base}/big.jpg 1280w"><footer>沪ICP备12345678号-2</footer></body></html>"#
     )
     .into_bytes()
 }
@@ -549,7 +565,29 @@ pub fn fixture<T: serde::Serialize>(command: &str, value: &T) {
     let mut v = serde_json::to_value(value).unwrap();
     normalize(&mut v, &mut std::collections::HashMap::new());
     let text = serde_json::to_string_pretty(&v).unwrap() + "\n";
-    std::fs::write(dir.join(format!("{command}.json")), text).unwrap();
+    let path = dir.join(format!("{command}.json"));
+    // 形（鍵と型）が今のファイルと同じなら書かない（fixtures は形の見本で、値の揺れで書き換えない。全体実装設計書 5.7。
+    // app-client の段2設計 DA9）
+    let old = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+    if old.as_ref().map(shape) == Some(shape(&v)) {
+        return;
+    }
+    std::fs::write(path, text).unwrap();
+}
+
+/// 値の形（鍵と型。配列は最初の要素の形）。
+fn shape(v: &serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Null => Value::from("null"),
+        Value::Bool(_) => Value::from("bool"),
+        Value::Number(_) => Value::from("num"),
+        Value::String(_) => Value::from("str"),
+        Value::Array(a) => Value::Array(a.first().map(shape).into_iter().collect()),
+        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), shape(x))).collect()),
+    }
 }
 
 /// 値を固定する。識別子は同じ fixture の中で出た順に `fixed-1`, `fixed-2`…（元が同じなら同じ値。画面の keyed each が重複の鍵で落ちないため）。
@@ -656,6 +694,9 @@ pub fn assert_clean(fx: &Fx) {
         fx.app.export_queue.temps().is_empty(),
         "書き出しの一時の名前が残っている"
     );
+    // T-L1-17：記録（ログ）に D-10 の目印が1つも無い（写真の場所はファイル名だけ。第1章 10.4）
+    let hits = core_common::logging::find_in_logs(fx.app.paths.log_dir(), &MARKS);
+    assert!(hits.is_empty(), "記録に目印が出ている {hits:?}");
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.flatten() {

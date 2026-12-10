@@ -532,10 +532,35 @@ fn store_pinned_corrections_and_bundled() {
         vec![Correction {
             file: "notices.json".into(),
             since: 1,
+            fixed: 2,
             reason: text3("誤り"),
         }],
     );
     assert_eq!(marked.corrections.len(), 1);
+    // 決め20：同じファイルの別の訂正（別の `fixed`）は残し、同じ `fixed` は置き換える（mark_errata_keeps_rows_of_other_fixed）
+    let again = Writer::mark_errata(
+        marked.clone(),
+        vec![
+            Correction {
+                file: "notices.json".into(),
+                since: 2,
+                fixed: 3,
+                reason: text3("2度目の誤り"),
+            },
+            Correction {
+                file: "notices.json".into(),
+                since: 1,
+                fixed: 2,
+                reason: text3("理由を直した"),
+            },
+        ],
+    );
+    assert_eq!(again.corrections.len(), 2);
+    assert!(again
+        .corrections
+        .iter()
+        .any(|c| c.fixed == 2 && c.reason == text3("理由を直した")));
+    assert!(again.corrections.iter().any(|c| c.fixed == 3));
     let warns = Writer::budget_check(&marked);
     assert!(warns.is_empty());
     let diff = Writer::diff_bundle(

@@ -161,12 +161,12 @@ classDiagram
 |G-03 to G-04|B-281|—|Before first run, normal (when correcting from G-19)|
 |G-05 to G-06|B-282|progress, dropped_files (G-06)|Before first run (G-06 from G-01), normal, below the minimum version (creating backups only), successor (G-05 not allowed)|
 |G-07|B-283|notice (the top banner), update_ready, dropped_files|Normal, no consent, over 20 years (the export and registration entrances cannot be pressed), below the minimum version (same), migration failed and successor (read only)|
-|G-08 to G-11|B-284, B-292 (touch-ups in G-09)|progress, save_state, notice (needs fixing, free space)|Normal, no consent|
-|G-12|B-285|notice (linking Originals, corrected versions)|Normal, no consent, over 20 years, below the minimum version, migration failed and successor (read only; regenerating the Enclosed Document is allowed)|
+|G-08 to G-11|B-284, B-292 (touch-ups in G-09), B-293 (choosing photos and the export destination)|progress, save_state, notice (needs fixing, free space)|Normal, no consent|
+|G-12|B-285, B-293 (location of a corrected version)|notice (linking Originals, corrected versions)|Normal, no consent, over 20 years, below the minimum version, migration failed and successor (read only; regenerating the Enclosed Document is allowed)|
 |G-13|B-285, B-293|dropped_files|All states (leaves no records)|
 |G-14 to G-16|B-286, B-293|progress (fetching, timestamp), dropped_files (G-14), notice (deadlines)|Normal, no consent (G-14 to G-16). Over 20 years and below the minimum version: G-14 not allowed, exporting the evidence set from G-16 allowed. Migration failed and successor: G-15 and G-16 read only (export allowed)|
 |G-17|B-287, B-293|—|Normal, no consent (the reference information is the local version; a notice at the top if old)|
-|G-18|B-288|peer_event (a document or template arrived)|Normal, no consent|
+|G-18|B-288, B-293 (importing documents and the location of renewal documents)|peer_event (a document or template arrived)|Normal, no consent|
 |G-19|B-289|notice (key expiry)|Normal, no consent, over 20 years (the entrance for remaking)|
 |G-20|B-290|peer_event (connection from a counterpart device), notice|Normal, no consent, over 20 years, below the minimum version (portable kit, update from a file). Migration failed and successor: read only|
 |G-21 to G-23|B-291, B-293|notice|All states (G-21 before first run only when the Terms changed)|

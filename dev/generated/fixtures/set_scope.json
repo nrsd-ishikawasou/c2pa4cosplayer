@@ -10,5 +10,10 @@
   "rights": "P1",
   "template_id": "fixed-2",
   "template_version": 1,
-  "template_newer": false
+  "template_newer": false,
+  "missing": [],
+  "changed": [],
+  "broken": [],
+  "restored_from": null,
+  "read_only": false
 }

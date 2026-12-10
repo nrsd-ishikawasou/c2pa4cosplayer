@@ -1535,6 +1535,103 @@ fn rights_documents_refuse_missing_grant_and_skip_coholder_without_document() {
     assert_eq!((e.category, e.number), (Category::SIG, 8));
 }
 
+/// 主たる権利者 A が承認を受けた者 B へ作った承認書を B が取り込み、B の作業の承認書にする（決め44 の試験の組み立て）。
+fn grantee_with_grant(term: Option<core_identity::grants::Term>) -> GrantFixture {
+    use core_identity::grants::{Counterparty, Grants, Scope};
+    let (ra, rb) = (tempdir(), tempdir());
+    let a = identity_in(&ra, "あや", Role::Cosplayer);
+    let b = identity_in(&rb, "けい", Role::Authorized);
+    let to = Counterparty {
+        handle: "けい".into(),
+        notice_code: b.store.current().unwrap().notice_code.display(),
+    };
+    let all = Scope {
+        all: true,
+        ..Default::default()
+    };
+    let doc = Grants::new(&a.store)
+        .create_grant(&to, all, term, "全作品", None)
+        .unwrap();
+    Grants::new(&b.store)
+        .import(&serde_json::to_vec(&doc).unwrap())
+        .unwrap();
+    let schema = Arc::new(Schema::new());
+    let photos = rb.join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    let p = write_jpeg(&photos, "IMG_0001.jpg", 320, 240);
+    let templates = core_work::Templates::new(b.paths.data_dir(), schema.clone());
+    let t = templates.create(Lang::Ja).unwrap();
+    let ctx = core_work::InsertContext {
+        handle: "けい".into(),
+        role: core_work::Role::Authorized,
+        accounts: vec!["https://x.com/aya".into()],
+        grantor: None,
+        grant_id: Some(uuid::Uuid::parse_str(&doc.id).unwrap()),
+        coholder: None,
+        coholder_role: None,
+        shoot: Some("aki".into()),
+        export_date: "2026-10-03".into(),
+        license_short: None,
+        work_id: core_work::SAMPLE_WORK_ID.into(),
+    };
+    let s = core_work::Sessions::new(b.paths.data_dir(), schema)
+        .create("作業", &[p], &t, vec![], true, ctx)
+        .unwrap();
+    GrantFixture {
+        a,
+        b,
+        doc,
+        session: s,
+    }
+}
+
+struct GrantFixture {
+    a: Ident,
+    b: Ident,
+    doc: core_identity::grants::Document,
+    session: core_work::Session,
+}
+
+/// 決め44・段2設計 SC1：一括の開始の後に取り込んだ取り消し書では残りの写真を止めない（第2章 5.4「途中で届いた取り消しは
+/// 次の書き出しから効く」）。取り消しの確かめは開始の前（app-client の `precheck`）。
+#[test]
+fn rights_documents_ignore_revocation_after_start() {
+    use core_identity::grants::Grants;
+    let f = grantee_with_grant(None);
+    let cap = core_image::exif::CaptureFields::default();
+    Exporter::rights_documents(&f.b.store, &f.session, &cap).expect("開始の時に合う");
+    let rev = Grants::new(&f.a.store)
+        .create_revoke(&f.doc.id, "終わり")
+        .unwrap();
+    let gb = Grants::new(&f.b.store);
+    gb.import(&serde_json::to_vec(&rev).unwrap()).unwrap();
+    assert!(gb.is_revoked(&f.doc.id));
+    let docs = Exporter::rights_documents(&f.b.store, &f.session, &cap)
+        .expect("一括の途中で届いた取り消しは次の書き出しから効く");
+    assert!(docs.grant.is_some());
+}
+
+/// 決め44・段2設計 SC3：撮影日の無い写真は書き出しの日（端末の地方時の暦の日）で承認書の期限と比べる（第2章 5.3）。
+#[test]
+fn rights_documents_undated_photo_uses_local_today() {
+    use core_identity::grants::Term;
+    let today = core_common::clock::local_today();
+    let cap = core_image::exif::CaptureFields::default();
+    let ok = grantee_with_grant(Some(Term {
+        start: (today - time::Duration::days(10)).to_string(),
+        end: today.to_string(),
+    }));
+    Exporter::rights_documents(&ok.b.store, &ok.session, &cap).expect("今日まで");
+    let ended = grantee_with_grant(Some(Term {
+        start: (today - time::Duration::days(10)).to_string(),
+        end: (today - time::Duration::days(1)).to_string(),
+    }));
+    let e = Exporter::rights_documents(&ended.b.store, &ended.session, &cap)
+        .err()
+        .expect("昨日まで");
+    assert_eq!((e.category, e.number), (Category::SIG, 8));
+}
+
 /// 決め33：第3章 10.2 の表の10個の番号の言葉が文言ファイル（3言語）にある。
 #[test]
 fn status_words_are_in_messages() {

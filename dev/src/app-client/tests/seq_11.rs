@@ -70,7 +70,8 @@ fn s11_identity_update_rotate_grants_and_errata() {
     let list = grants::list_grants(&f.app);
     fixture("list_grants", &list);
     assert!(list.iter().any(|d| d.id == doc.id));
-    let imp = grants::import_grant(&f.app, &out.join(format!("{}.nrsdgrant", doc.id))).unwrap();
+    let imp =
+        grants::import_grant(&f.app, &out.join(format!("grant-{}.nrsdgrant", doc.id))).unwrap();
     fixture("import_grant", &imp);
     let due = grants::renewals_due(&f.app);
     fixture("renewals_due", &due);

@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 use crate::events::{Event as Ev, PeerEventKind};
 use crate::guard::Guard;
-use crate::{inp, App};
+use crate::App;
 
 fn node(app: &App) -> Result<Arc<Node>, Event> {
     app.sync_node()
@@ -66,12 +66,14 @@ pub fn create_grant(
     Ok(d)
 }
 
+/// 書類を利用者の選んだフォルダーに書く。名は core-identity の `file_name`（第2章 5.3 の `<kind>-<id>.nrsdgrant`。
+/// 段1設計 決め50）。
 fn write_doc(app: &App, d: &Document, out_dir: Option<&Path>) -> Result<(), Event> {
     if let Some(dir) = out_dir {
-        Guard::allow(app, std::slice::from_ref(&dir.to_path_buf()));
-        std::fs::create_dir_all(dir).map_err(|_| crate::sto(6))?;
-        let bytes = serde_json::to_vec_pretty(d).map_err(|_| inp(1))?;
-        core_common::atomic::replace_file(&dir.join(format!("{}.nrsdgrant", d.id)), &bytes)
+        let dir = Guard::scope(app, dir)?;
+        std::fs::create_dir_all(&dir).map_err(|_| crate::sto(6))?;
+        let bytes = serde_json::to_vec_pretty(d).map_err(|_| crate::sto(6))?;
+        core_common::atomic::replace_file(&dir.join(core_identity::grants::file_name(d)), &bytes)
             .map_err(|_| crate::sto(6))?;
     }
     Ok(())
@@ -120,8 +122,8 @@ pub fn co_rights_countersign(
 /// ファイルからの取り込み（第2章 5.4 の確かめ）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_grant(app: &App, path: &Path) -> Result<ImportResult, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
-    let bytes = std::fs::read(path).map_err(|_| crate::sto(6))?;
+    let path = Guard::scope(app, path)?;
+    let bytes = std::fs::read(&path).map_err(|_| crate::sto(6))?;
     Grants::new(&app.identity).import(&bytes)
 }
 
@@ -130,11 +132,90 @@ pub fn renewals_due(app: &App) -> Vec<Document> {
     Grants::new(&app.identity).renewals_due()
 }
 
+/// 承認書の更新（第2章 5.1。段1設計 決め46）：利用者が選んだ時に、本人を確かめて（7.4 の書類の作成）前の承認書と同じ
+/// 中身で期限だけ次の期間の書類を作る。`out_dir` があればそこに書く（確認済みの相手へは画面が `send_document`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn renew_grant(app: &App, id: &str, out_dir: Option<&Path>) -> Result<Document, Event> {
+    crate::osbridge::os_verify(app, "document")?;
+    let d = Grants::new(&app.identity).renew(id)?;
+    write_doc(app, &d, out_dir)?;
+    Ok(d)
+}
+
+/// 書き出しに使える承認書と、合う写真の数（第2章 5.4。段1設計 決め49）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct UsableGrant {
+    pub doc: Document,
+    /// 選んだ写真のうち、この承認書に合う枚数。
+    pub fits: u32,
+}
+
+/// G-08 で選べる承認書（第2章 5.4。段1設計 決め49）：自分の今と過去の個人のルートで発行した物を除き、取り消されて
+/// いない承認書のうち、写真の撮影日（`taken_at` は EXIF か作業の形。無ければ書き出しの日）と撮影の名前に少なくとも
+/// 1枚が合う物。撮影日の違う物ごとに1回だけ比べる（段2設計 DA3）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn usable_grants(
+    app: &App,
+    shoot: Option<String>,
+    taken_at: Vec<Option<String>>,
+) -> Vec<UsableGrant> {
+    use base64::Engine as _;
+    let b64 = |s: &str| base64::engine::general_purpose::STANDARD.decode(s).ok();
+    let mut mine: Vec<Vec<u8>> = app
+        .identity
+        .current()
+        .map(|c| c.root_cert)
+        .into_iter()
+        .collect();
+    mine.extend(
+        app.identity
+            .past_roots()
+            .iter()
+            .filter_map(|p| b64(&p.cert)),
+    );
+    let shoot = shoot.unwrap_or_default();
+    let mut days: std::collections::BTreeMap<Option<time::Date>, u32> =
+        std::collections::BTreeMap::new();
+    for t in &taken_at {
+        *days
+            .entry(t.as_deref().and_then(core_identity::grants::shot_day))
+            .or_insert(0) += 1;
+    }
+    let grants = Grants::new(&app.identity);
+    let all = grants.list();
+    let mut out = Vec::new();
+    for d in all
+        .into_iter()
+        .filter(|d| d.kind == core_identity::grants::GrantKind::Grant)
+    {
+        let Some(root) = b64(&d.issuer.root_cert) else {
+            continue;
+        };
+        if mine.iter().any(|m| core_store::jws::same_root(m, &root)) || grants.is_revoked(&d.id) {
+            continue;
+        }
+        let Ok(fp) = core_store::jws::root_fingerprint(&root) else {
+            continue;
+        };
+        let issuer = core_common::hash::hex(&fp);
+        let fits: u32 = days
+            .iter()
+            .filter(|(day, _)| grants.fits(&d.id, &issuer, &shoot, **day))
+            .map(|(_, n)| *n)
+            .sum();
+        if fits > 0 {
+            out.push(UsableGrant { doc: d, fits });
+        }
+    }
+    out
+}
+
 /// 確認済みの相手へ直接（届くまで待ち行列。第2章 5.5）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn send_document(app: &App, peer: &Uuid, doc: &Document) -> Result<Queued, Event> {
     let n = node(app)?;
-    let v = serde_json::to_value(doc).map_err(|_| inp(1))?;
+    let v = serde_json::to_value(doc).map_err(|_| crate::sto(6))?;
     let q = Transfer::new(&n).send_document(peer, &v)?;
     let _ = Transfer::new(&n).flush();
     Ok(q)

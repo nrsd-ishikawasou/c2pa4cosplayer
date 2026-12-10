@@ -65,7 +65,7 @@ classDiagram
   }
   class Startup {
     +cpu_supported() bool  %% 检查x86-64-v3的全部特性（第11章 3.1）。外壳在登记单一启动之后立即调用（setup开头、创建窗口之前），不支持时以dialog提示并退出（第1章 7）
-    +run(app) StartupReport  %% 串行：update-pending → 日志 → RunMarker → 同意・条款变更 → 迁移 → 最低版本 → 签名信息与密钥存储 → 状态
+    +run(app) StartupReport  %% 串行：update-pending → 日志・时钟文件的版本 → RunMarker → 同意・条款变更 → 迁移 →（通过时）时钟的下限・默认・设置的迁移 → 最低版本 → 模型的核对 → 范围 → 签名信息与密钥存储 → 状态
     +second_instance(app, args) [Path]  %% 第2次启动收到的照片・文件夹 → dropped_files
     +on_close(app) bool  %% 保存作业、关闭时的备份、删除标记。有暂存的更新则为真
     +on_os_exit(app)  %% 仅保存作业并放置update-pending标记
@@ -105,7 +105,7 @@ classDiagram
   class Guard {
     +check_state(cmd, state) Result  %% ui.md的表（群组×8状态。只读状态拒绝改变记录的命令。INP-019）
     +scope(app, path) Result  %% 应用的位置之下，或所选・拖放的路径之下（INP-020）
-    +allow(app, paths)  %% pick_files・pick_folder・drop加入范围
+    +allow(app, paths)  %% 仅选择窗口・拖入・深度链接・监视的文件夹・默认的导出目标加入范围（第1章 6.2。含..的路径拒绝）
   }
   class EventSink {
     <<trait>>
@@ -126,7 +126,8 @@ classDiagram
     +download(available) Staged  %% 计量网络不取、空闲2倍、500MB・30分钟、取得后核对SHA-256与大小（UPD-001・002）
     +verify(staged) Staged  %% minisign（Ed・ED）与版本一致（UPD-003）。通过则device.update.staged
     +apply_on(trigger: Close | Now | NextStart)  %% 替换由app-tauri进行（plugin的install与restart）
-    +apply_pending() bool  %% 启动开头：若有update-pending标记
+    +pending() bool  %% 启动开头：若有update-pending标记与暂存则为真（外壳在窗口前替换）
+    +clear_pending_marker()  %% 替换之后（成功・失败均是）
     +import_update_file(path) Staged  %% 随身套件：500MB、套件的TUF、CodeSignVerifier、minisign（UPD-004・005）
   }
   class CodeSignVerifier {
@@ -135,11 +136,12 @@ classDiagram
   }
   class OsBridge {
     <<trait>>
-    +notify(kind, text)  %% 仅完成与期限
+    +notify(kind, title, body)  %% 仅完成与期限（文字的键core.client.notify.＜名＞）
     +open_url(url)
     +open_mailto(to, subject, body)
     +pick_files(filter) [Path]
     +pick_folder() Path
+    +pick_folder_from(start) Option~Path~  %% 订正版的位置（默认为原位置的上级）
     +restart()
     +exit()
     +user_verify(enabled, reason) AuthOutcome  %% OS的本人确认（默认为core-identity的OsAuth。第2章 7.4）。交接窗口不发出OS的通知
@@ -188,20 +190,20 @@ classDiagram
 |B-281|`validate_identity_input`、`identity_draft_save`／`load`、`create_identity`、`keystore_status`、`set_keystore_passphrase`、`unlock_keystore`、`notice_code`、`notice_texts(level, lang, platform)`|G-03、G-04|第2章 2.1|
 |B-282|`backup_destinations`、`add_destination`、`remove_destination`、`check_passphrase`、`set_backup_options(include_originals)`、`create_backup`、`set_backup_schedule`、`emergency_kit`、`restore_backup(path, secret, merge, stop_at_gap)`、`decode_recovery_qr(image)`、`open_as_successor`（仅在交接窗口中）、`open_successor_window(name)`、`list_successors`、`remove_successor(name)`、`unlock_backup_key(passphrase)`、`recreate_recovery_key(passphrase)`、`cancel_backup`|G-05、G-06、G-20|第1章 7.7・13|
 |B-283|`home_summary`、`recover_after_crash`、`pending_timestamps`、`session_rename`、`session_delete`|G-07|第1章 7.8、7.9|
-|B-284|`probe_photos`、`create_session`、`open_session`、`list_presets`、`session_grid`、`auto_place_all`、`bulk_edit`、`adopt_template_version`、`get_scope_options`、`available_countries`、`set_scope`、`preview_enclosure`、`precheck`、`start_export`、`cancel_export`、`export_result`、`platform_residual(preset)`、`open_output_folder`|G-08〜G-11|第1章 7.2|
-|B-285|`list_works`、`work_detail`、`regenerate_enclosure`、`corrections_pending`、`errata`、`correct_work`、`record_published`、`link_original`、`search_urls`、`inspect_image`、`match_image`、`verify_enclosure_folder`、`clues`、`export_clues`|G-12、G-13、G-24|第1章 7.4|
-|B-286|`normalize_url`、`match_image`、`import_capture`、`register_case`、`tsa_accounts`、`list_cases`、`case_detail`、`check_now`、`record_status(id, kind, fields)`（事业者的应答・删除・再发布）、`export_bundle`、`withdraw_case`、`case_deadlines`、`export_ics`|G-14〜G-16|第1章 7.3、第6章 6.1|
+|B-284|`probe_photos`、`create_session`、`open_session`、`list_presets`、`session_grid`、`auto_place_all`、`cancel_auto_place`、`relink_photo`、`relink_folder`、`remove_photo`、`photo_extensions`、`bulk_edit`、`adopt_template_version`、`get_scope_options`、`available_countries`、`set_scope`、`preview_enclosure`、`precheck`、`start_export`、`cancel_export`、`export_result`、`platform_residual(preset)`、`open_output_folder`|G-08〜G-11|第1章 7.2|
+|B-285|`list_works`、`work_detail`、`regenerate_enclosure`、`corrections_pending`、`errata(id, dest)`、`correct_work`、`record_published`、`link_original`、`search_urls`、`inspect_image`、`match_image`、`verify_enclosure_folder`、`clues`、`export_clues`|G-12、G-13、G-24|第1章 7.4|
+|B-286|`normalize_url`、`match_image`、`import_capture`、`register_case`、`cancel_register`、`tsa_accounts`、`list_cases`、`case_detail`、`check_now`、`record_status(id, kind, fields)`（事业者的应答・删除・再发布）、`export_bundle`、`withdraw_case`、`case_deadlines`、`export_ics`|G-14〜G-16|第1章 7.3、第6章 6.1|
 |B-287|`guidance_options`、`guidance_draft`、`record_filing`、`references`、`operator_steps`|G-17|第7章|
-|B-288|`list_grants`、`create_grant`、`create_revoke`、`co_rights_draft`、`co_rights_countersign`、`import_grant`、`renewals_due`、`send_document`、`contact_qr`、`contact_passphrase`、`add_contact`、`safety_number`、`confirm_contact`、`remove_contact`、`send_template`、`peers`|G-18|第2章 5|
+|B-288|`list_grants`、`create_grant`、`create_revoke`、`co_rights_draft`、`co_rights_countersign`、`import_grant`、`renewals_due`、`renew_grant(id, out_dir)`、`usable_grants(shoot, taken_at)`（G-08中可选的授权书）、`send_document`、`contact_qr`、`contact_passphrase`、`add_contact`、`safety_number`、`confirm_contact`、`remove_contact`、`send_template`、`peers`|G-18|第2章 5|
 |B-289|`identity_status`、`update_identity`、`rotate_root`（重新制作的行通过终端同步发往其他终端）、`identity_history`、`add_past_root_from_image`|G-19|第2章 3.4、3.6|
 |B-290|`get_settings`、`set_setting`、`open_log_dir`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（存入密钥存储。`settings.json`只有编号与名称）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
 |B-291|`notices`（汇总参考信息・订正・更新・备份・期限・空余・VEX・密钥的期限）、`mark_read`、`help(screen)`、`compose_feedback`、`open_mailto`、`crash_reports`、`send_crash_report`、`about`（含自身代码签名的发布者）、`licenses`、`terms_full`|G-21〜G-23|第10章 6.3、9|
-|B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`|G-25|第4章 9、13|
-|B-293|`open_url`、`pick_files`／`pick_folder`、`dropped`（拖入文件的路径）、`verify_os_password`（第2章 7.4 的 PAM）|全部界面|第1章 6.2、第10章 8、第2章 7.4|
+|B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`apply_edits`（对齐・等间距作为1步）、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`、`save_from_session`、`grid_thumbnail`（G-09的网格缩略图）|G-25|第4章 9、13|
+|B-293|`open_url`、`pick_files`／`pick_folder`／`pick_folder_from(start)`、`dropped`（拖入文件的路径）、`verify_os_password`（第2章 7.4 的 PAM）|全部界面|第1章 6.2、第10章 8、第2章 7.4|
 |B-294|通知：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。来自core-sync的`Endpoint::accept`）（只有CPU的窗口是界面之前的OS dialog）|全部界面|第1章 6.2|
 |B-295|启动时的值`webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
 - 命令与类型的生成（第1章 6.2、第17稿 5.1）：以本区块的命令签名与边界的类型（Rust）为准。binary `gen-bindings`（feature `bindings`）写出`ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名称・参数・返回・组・允许的状态・界面）・`dev/generated/screens.json`（`guard.rs`的`SCREEN_STATES`。与ui.md的表1对1）。新鲜度由测试`bindings_up_to_date`、与表的一致由P-13的`tools/bridges.py --check`确认。L1的测试（`tests/seq_01〜12.rs`）把全部命令的返回写入`dev/generated/fixtures/<命令>.json`（第17稿 5.7。设计上会失败的命令为`{"error": {number, args}}`的形式）。
-- 长处理每种1个（第1章 10.5）：`start_export`查看运行中的标记`App.export_running`，若在运行则INP-022。按照片并行用`std::thread::scope`（`Exporting::parallelism`的数。第17稿 2.2）。
+- 长处理每种1个（第1章 10.5）：`start_export`・`register_case`・`auto_place_all`各自查看运行中的标记（`App.export_running`・`registering`・`auto_place_running`），若在运行则INP-022。登记与自动配置可取消（`cancel_register`・`cancel_auto_place`。外壳在后台线程运行，不阻塞界面）。按照片并行用`std::thread::scope`（`Exporting::parallelism`的数。第17稿 2.2）。
 
 ## 算法（trait之后）
 - 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。更新电子签名的验证调用core-store的`Minisign`（B-034），OS代码签名的验证为`CodeSignVerifier`（B-341）。

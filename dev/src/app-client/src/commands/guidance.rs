@@ -32,6 +32,8 @@ pub struct GuidanceOptions {
     pub standing_choices: Vec<Standing>,
     /// 照合の結果が弱い時の段（第7章 3.2.1 の上端の注意）。
     pub weak_match: Option<MatchLevel>,
+    /// 委任 `reference` の期限から30日を過ぎた（G-17 の上端に示す。第8章 3.4 の表の5。core-ref の決め17。段1設計 決め40）。
+    pub reference_overdue: bool,
 }
 
 fn case_view(app: &App, case_id: Option<&str>) -> Result<Option<CaseView>, Event> {
@@ -67,6 +69,7 @@ pub fn guidance_options(
             .as_ref()
             .map(|v| v.case.match_level)
             .filter(|l| weak_match(*l)),
+        reference_overdue: app.ref_store.reference_overdue(),
     })
 }
 
@@ -104,7 +107,7 @@ fn find_venue(
     Venues::options(view, &bundle.platforms(), whois, standing)
         .into_iter()
         .find(|v| v.id == venue_id)
-        .ok_or_else(|| inp(1))
+        .ok_or_else(|| inp(24))
 }
 
 /// 4〜6：確認の文を先に返し、チェックの後にひな形（原文と訳、警告、空けた欄）。

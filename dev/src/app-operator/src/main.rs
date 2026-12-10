@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use app_operator::builder::BundleBuilder;
+use app_operator::builder::{BundleBuilder, ErrataItem};
 use app_operator::config::OperatorConfig;
 use app_operator::editor::Editor;
 use app_operator::iana::IanaBootstrap;
@@ -20,7 +20,7 @@ use app_operator::tuf::{Expiry, ReleaseTarget, RoleKeySet, TufRepo};
 use app_operator::workspace::Workspace;
 use clap::{Parser, Subcommand};
 use core_common::error::Event;
-use core_ref::{BundleSigner, Correction, Text3};
+use core_ref::{BundleSigner, Text3};
 use core_store::schema::Schema;
 
 #[derive(Parser)]
@@ -387,7 +387,7 @@ fn run(cli: Cli) -> Result<(), Event> {
                 &w,
                 signer,
                 &app_operator::now_rfc3339(),
-                vec![Correction {
+                vec![ErrataItem {
                     file,
                     since,
                     reason: Text3 { ja, zh, en },

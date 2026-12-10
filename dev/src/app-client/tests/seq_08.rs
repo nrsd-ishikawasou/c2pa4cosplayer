@@ -12,7 +12,8 @@ use core_backup::destinations::DestKind;
 use core_backup::reader::MergePolicy;
 use core_backup::writer::{BackupFile, BackupOutcome};
 
-const PASS: &str = "correct horse battery staple 2026";
+// D-10 の目印を含む合言葉（記録に出てはならない。T-L1-17）
+const PASS: &str = "correct horse battery staple D10MARKPASS";
 
 fn written(o: BackupOutcome) -> BackupFile {
     match o {
@@ -53,6 +54,7 @@ fn epoch_hook_is_quiet_in_a_successor_window() {
         ..Default::default()
     });
     Startup::run(&s.app).unwrap();
+    pick(&s.app, &full.path);
     backup::open_as_successor(&s.app, &full.path, &secret).unwrap();
     assert!(
         s.app.identity.current().is_some(),
@@ -109,6 +111,10 @@ fn s08_create_diff_restore_and_successor() {
     // 別の端末（空の記録）に戻す：全体 → 差分の順で連鎖が揃い、検証が通る
     let g = fx();
     Startup::run(&g.app).unwrap();
+    // 別の App の置き場の控えは、利用者が選んだ物として範囲に足す（段2設計 項2）
+    pick(&g.app, &full.path);
+    pick(&g.app, &diff.path);
+    pick(&g.app, &f.root);
     let r = backup::restore_backup(
         &g.app,
         &full.path,
@@ -158,6 +164,7 @@ fn s08_create_diff_restore_and_successor() {
     let h = fx();
     Startup::run(&h.app).unwrap();
     create_identity(&h);
+    pick(&h.app, &full.path);
     let e = backup::restore_backup(
         &h.app,
         &full.path,
@@ -185,6 +192,7 @@ fn s08_create_diff_restore_and_successor() {
     );
     Startup::run(&s.app).unwrap();
     assert!(st::get_startup_state(&s.app).successor_instance);
+    pick(&s.app, &full.path);
     let rep = backup::open_as_successor(&s.app, &full.path, &secret).unwrap();
     fixture("open_as_successor", &rep);
     assert_eq!(s.app.state(), AppState::Successor);

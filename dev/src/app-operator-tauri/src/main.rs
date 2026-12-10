@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use app_operator::builder::BundleBuilder;
+use app_operator::builder::{BundleBuilder, ErrataItem};
 use app_operator::config::OperatorConfig;
 use app_operator::editor::Editor;
 use app_operator::iana::IanaBootstrap;
@@ -105,7 +105,7 @@ fn mark_errata(pin: String, file: String, since: u32, ja: String, zh: String, en
         &w,
         bundle_signer(&pin)?,
         &app_operator::now_rfc3339(),
-        vec![core_ref::Correction {
+        vec![ErrataItem {
             file,
             since,
             reason: core_ref::Text3 { ja, zh, en },

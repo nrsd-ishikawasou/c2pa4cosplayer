@@ -327,10 +327,13 @@ impl Writer {
         w
     }
 
-    /// 訂正の印（第5章 2.4）。同じファイルの印は新しい方で置き換える。
+    /// 訂正の印（第5章 2.4、第8章 3.4）。同じファイルで同じ訂正の版（`fixed`）の印だけを置き換え、同じファイルの別の
+    /// 訂正は残す（段1設計 決め20）。
     pub fn mark_errata(mut index: Index, items: Vec<Correction>) -> Index {
         for c in items {
-            index.corrections.retain(|x| x.file != c.file);
+            index
+                .corrections
+                .retain(|x| !(x.file == c.file && x.fixed == c.fixed));
             index.corrections.push(c);
         }
         index

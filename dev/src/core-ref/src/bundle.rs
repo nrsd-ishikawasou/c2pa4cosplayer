@@ -47,7 +47,10 @@ pub struct FileEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Correction {
     pub file: String,
+    /// 誤りを含む最初の版。
     pub since: u32,
+    /// 訂正した版（第8章 3.4。行は後の版の目録にも受け継ぐ。段1設計 決め20）。
+    pub fixed: u32,
     pub reason: Text3,
 }
 

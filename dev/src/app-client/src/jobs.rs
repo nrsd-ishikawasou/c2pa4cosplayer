@@ -37,6 +37,10 @@ impl BackgroundJobs {
     /// 第1章 7 の裏の順に積む。読み取り専用の状態（移行の失敗・引き継ぎ）と引き継ぎの窓は検証だけ（引き継ぎの窓は
     /// 開く前の初回の前の状態で起動する。core-backup の段2設計の実装の監査 BM19）。
     pub fn schedule_all(app: &Arc<App>, last_exit_was_clean: bool) {
+        // 回線の復帰の見張りは裏の処理を積む前に始める（core-net の段1設計 C7・決め18。段1設計 決め36）
+        if let Err(e) = app.reach.start_watch() {
+            tracing::warn!(error_number = %e.number_text(), "reachability watch");
+        }
         let s = &app.scheduler;
         let read_only = app.successor.is_some()
             || matches!(app.state(), AppState::MigrationFailed | AppState::Successor);
@@ -225,14 +229,13 @@ impl BackgroundJobs {
     /// 保持の掃除と空き（第1章 8.4、S-07d）。
     pub fn retention(app: &Arc<App>) -> Result<(), Event> {
         let _ = core_store::retention::sweep(&app.paths);
-        if let Ok(free) = core_store::space::free_space(app.paths.data_dir()) {
-            if free < crate::FREE_SPACE_NOTICE {
-                app.events().notice(
-                    "notice.free_space",
-                    Some("STO-031"),
-                    vec![("bytes", core_common::error::Arg::Number(free as i64))],
-                );
-            }
+        // 閾値は core-store の `space::low` の1か所（段1設計 決め40）
+        if let Some(free) = core_store::space::low(&app.paths) {
+            app.events().notice(
+                "notice.free_space",
+                Some("STO-031"),
+                vec![("bytes", core_common::error::Arg::Number(free as i64))],
+            );
         }
         Ok(())
     }
@@ -396,7 +399,6 @@ impl BackgroundJobs {
                 }
             }
         }
-        let before = app.ref_store.current_version();
         let outcome = app.fetcher.read().unwrap().refresh();
         match outcome {
             core_ref::fetch::Outcome::Updated(v) => {
@@ -405,22 +407,26 @@ impl BackgroundJobs {
                     None,
                     vec![("version", core_common::error::Arg::Number(v as i64))],
                 );
-                let corrections = app.ref_store.corrections_since(before);
-                if !corrections.is_empty() {
+                // 訂正が効く作品の数（第5章 2.4。段1設計 決め51：版と使ったファイルで引き、訂正版を作った物は除く）
+                let mut works: Vec<String> = crate::commands::works::corrections_pending(app)
+                    .into_iter()
+                    .map(|p| p.work_id)
+                    .collect();
+                works.sort();
+                works.dedup();
+                if !works.is_empty() {
                     app.events().notice(
                         "notice.reference_corrections",
                         None,
-                        vec![(
-                            "n",
-                            core_common::error::Arg::Number(corrections.len() as i64),
-                        )],
+                        vec![("n", core_common::error::Arg::Number(works.len() as i64))],
                     );
                 }
             }
             core_ref::fetch::Outcome::Stale(_) => {
                 if app.ref_store.reference_expired() {
+                    // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）
                     app.events()
-                        .notice("notice.reference_expired", Some("REF-004"), vec![]);
+                        .notice("notice.reference_expired", Some("REF-006"), vec![]);
                 }
             }
             core_ref::fetch::Outcome::Rejected(e) => {
@@ -507,7 +513,13 @@ impl BackgroundJobs {
                 core_common::text::Lang::ZhHans => d.text.zh.clone(),
                 core_common::text::Lang::En => d.text.en.clone(),
             };
-            app.os.notify("deadline", &text);
+            // 題は文言、本文は参照情報の期限の文（第10章 5。段1設計 決め40 (d)）
+            let title = core_common::text::text(
+                "core.client.notify.deadline.title",
+                &Default::default(),
+                app.lang(),
+            );
+            app.os.notify("deadline", &title, &text);
             app.events().emit(Ev::Notice {
                 key: match a.kind {
                     core_guidance::deadlines::AlarmKind::ThreeDaysBefore => {

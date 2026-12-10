@@ -90,6 +90,7 @@ classDiagram
   }
   class Registrar {
     +register(input: CaseInput, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 第6段（intake → capture → match → record → timestamp）。按段在state/做标记。证据的合计在获取前（估算）与获取后（实测）确认，超过上限则CAS-002
+    +register_ctl(input, refs, works, progress, cancel) Result~RegisterResult, Event~  %% 按段的进度与取消（第1章 10.5）。保存前的取消不留下任何东西（CAS-007），保存后可信时间戳为保留
     +CaseEnv env  %% paths、chain、identity、keystore、http、dns、watermark、timestamps、app_version、WebView的请求头、lang、known_roots、evidence_limit
     +CaseRefs refs  %% platforms（规则与c2pa_survives）、clearurls、rdap（ipv4・ipv6・dns）、tsa_free・tsa_paid（TsaCredential。不知道core-ref的类型）
     +normalize_and_hint(url, refs) Hint
@@ -159,7 +160,7 @@ classDiagram
 ## 桥（本区块所有的操作）
 |编号|操作（上图）|使用方|由来|
 |---|---|---|---|
-|B-180|`Registrar::register`|app-client|第6章 2.1、2.4|
+|B-180|`Registrar::register`、`register_ctl`|app-client|第6章 2.1、2.4、第1章 10.5|
 |B-181|`Registrar::normalize_and_hint`|app-client|第6章 2.1、第2章 2.3|
 |B-182|`wacz::import`|app-client|第6章 2.2.2、第1章 4.1|
 |B-183|`Matcher::match_image`|app-client|第6章 4.1|

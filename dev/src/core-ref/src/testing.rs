@@ -174,6 +174,8 @@ pub struct Opts {
     pub reference_days: i64,
     /// (配布物の名前, 中身, 版, 最低限の版)
     pub release: Vec<(String, Vec<u8>, String, Option<String>)>,
+    /// 目録の訂正の行（第8章 3.4。app-client の S-07c の訂正の場面）。
+    pub corrections: Vec<crate::Correction>,
 }
 impl Opts {
     pub fn v(version: u32) -> Opts {
@@ -188,6 +190,7 @@ impl Opts {
                 "1.2.3".into(),
                 Some("0.2.0".into()),
             )],
+            corrections: Vec::new(),
         }
     }
 }
@@ -253,7 +256,7 @@ pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
         o.version,
         "2026-10-03T00:00:00Z",
         o.reference_days,
-        Vec::new(),
+        o.corrections.clone(),
         signer,
         o.version as u64,
     )

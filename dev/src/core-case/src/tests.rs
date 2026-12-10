@@ -1680,6 +1680,98 @@ fn list_orders_priority_first_and_groups_by_host() {
     assert!(!list[1].priority);
 }
 
+/// 決め40・段2設計 項5：取り込みの後で取り消すと CAS-007 で、事件の場所と再開の記録が残らず、一覧にも無い。
+#[test]
+fn cancelled_registration_leaves_nothing() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, None);
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let reg = Registrar::new(&env);
+    let cancel = core_common::progress::Cancel::new();
+    let c2 = cancel.clone();
+    let e = reg
+        .register_ctl(
+            &input("http://127.0.0.1:1/a", None, None, false),
+            &refs,
+            &[],
+            &move |p| {
+                if p.done == 1 {
+                    c2.request()
+                }
+            },
+            &cancel,
+        )
+        .unwrap_err();
+    assert_eq!(
+        (e.category, e.number),
+        (core_common::error::Category::CAS, 7)
+    );
+    assert!(Cases::new(&env).list(false).is_empty());
+    assert_eq!(reg.pending_count(), 0);
+    let left = std::fs::read_dir(id.paths.data_dir().join("cases"))
+        .map(|rd| rd.count())
+        .unwrap_or(0);
+    assert_eq!(left, 0, "事件の場所が残らない");
+}
+
+/// 決め40・段2設計 項5：記録の段の後（時刻証明の段）の取り消しは、事件を残し時刻証明を後付けに回す（第6章 2.1）。
+#[test]
+fn cancel_at_timestamp_keeps_the_case() {
+    let base = serve_site();
+    let tsa = fake_tsa();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, Some(&tsa));
+    let reg = Registrar::new(&env);
+    // 取り消さなければ時刻証明が付く組み立て
+    let plain = reg
+        .register(&input(&format!("{base}/a"), None, None, false), &refs, &[])
+        .unwrap();
+    assert!(!plain.timestamp_pending);
+    let cancel = core_common::progress::Cancel::new();
+    let c2 = cancel.clone();
+    let r = reg
+        .register_ctl(
+            &input(&format!("{base}/b"), None, None, false),
+            &refs,
+            &[],
+            &move |p| {
+                if p.done == 4 {
+                    c2.request()
+                }
+            },
+            &cancel,
+        )
+        .unwrap();
+    assert!(r.timestamp_pending);
+    assert_eq!(Cases::new(&env).list(false)[0].count, 2);
+}
+
+/// 決め40：取り消さなければ進みは1〜5 の順に来る（全体は5）。
+#[test]
+fn register_reports_five_steps() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, None);
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let seen = std::sync::Mutex::new(Vec::new());
+    Registrar::new(&env)
+        .register_ctl(
+            &input("http://127.0.0.1:1/a", None, None, false),
+            &refs,
+            &[],
+            &|p| seen.lock().unwrap().push((p.done, p.total)),
+            &core_common::progress::Cancel::new(),
+        )
+        .unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![(1, 5), (2, 5), (3, 5), (4, 5), (5, 5)]
+    );
+}
+
 /// 拡張（extension/）が Node で組み立てた .wacz を取り込める（P-14 段1設計 9 の相互の確かめ。Node が無ければ落ちる）。
 #[test]
 fn extension_wacz_from_node_imports() {

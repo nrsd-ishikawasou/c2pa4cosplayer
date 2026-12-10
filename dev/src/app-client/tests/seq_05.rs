@@ -16,7 +16,7 @@ use core_case::model::{
 };
 
 fn export_one(f: &Fx) -> PathBuf {
-    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 480, 360);
+    let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 480, 360);
     let t = editor::templates_create(&f.app).unwrap();
     let s = ex::create_session(
         &f.app,

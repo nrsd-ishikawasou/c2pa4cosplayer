@@ -87,7 +87,8 @@ pub struct IdentityCreated {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn create_identity(app: &App, input: &Input) -> Result<IdentityCreated, Event> {
-    let n = normalize(app, input).map_err(|_| inp(1))?;
+    // 形の確かめは画面が先に行う。通らない入力は引数の誤り（段1設計 決め44）
+    let n = normalize(app, input).map_err(|_| inp(24))?;
     let id = app.identity.create(&n)?;
     app.identity.draft_clear();
     app.arc().start_sync();

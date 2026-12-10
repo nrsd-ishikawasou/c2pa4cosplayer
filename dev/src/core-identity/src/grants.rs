@@ -133,6 +133,20 @@ fn date(s: &str) -> Result<Date, Event> {
 fn fmt_date(d: Date) -> String {
     d.format(&Iso8601::DATE).unwrap()
 }
+/// 写真の撮影日（第2章 5.3：EXIF の日付。時差なし）。EXIF の `YYYY:MM:DD HH:MM:SS` と作業の `YYYY-MM-DD` の
+/// どちらも先頭10字で読む。字の境で切れない・読めない（EXIF の `0000:00:00` も）は `None`（段1設計 決め30）。
+pub fn shot_day(s: &str) -> Option<Date> {
+    let head = s.get(..10)?.replace(':', "-");
+    date(&head).ok()
+}
+/// 書類のファイルの名（第2章 5.3 の `<kind>-<id>.nrsdgrant`。置き場も app-client の書き出しもこれを使う。決め31）。
+pub fn file_name(doc: &Document) -> String {
+    format!("{}-{}.{FILE_EXT}", kind_name(doc.kind), doc.id)
+}
+/// 承認書の今日（端末の地方時の暦の日。第2章 5.3。既定の期限の始まり、更新の30日前、撮影日の無い写真の代わりの日）。
+fn grant_today() -> Date {
+    core_common::clock::local_today()
+}
 /// 撮影の名前の比べ方（第2章 5.3）：NFC、前後の空白、大文字小文字を区別しない。
 pub(crate) fn shoot_key(s: &str) -> String {
     s.nfc().collect::<String>().trim().to_lowercase()
@@ -192,9 +206,7 @@ impl<'a> Grants<'a> {
     }
     /// 書類を置く（記録の書き口。段1設計 決め13）。読み取り専用は STO-013、書けなければ STO-006。
     fn save(&self, doc: &Document) -> Result<PathBuf, Event> {
-        let p = self
-            .docs_dir()
-            .join(format!("{}-{}.{FILE_EXT}", kind_name(doc.kind), doc.id));
+        let p = self.docs_dir().join(file_name(doc));
         self.store.write_rec(&p, SCHEMA_GRANT, doc)?;
         Ok(p)
     }
@@ -208,7 +220,7 @@ impl<'a> Grants<'a> {
         text: &str,
         renews: Option<&str>,
     ) -> Result<Document, Event> {
-        let today = self.now().date();
+        let today = grant_today();
         let term = term.unwrap_or(Term {
             start: fmt_date(today),
             end: fmt_date(today + Duration::days(DEFAULT_TERM_DAYS)),
@@ -488,7 +500,7 @@ impl<'a> Grants<'a> {
     }
     /// 期限の30日前に入った承認書（自分が発行したもの）。一覧は1度だけ読む（段2設計の内側14）。
     pub fn renewals_due(&self) -> Vec<Document> {
-        let today = self.now().date();
+        let today = grant_today();
         let me = self
             .store
             .current()
@@ -514,49 +526,44 @@ impl<'a> Grants<'a> {
             .cloned()
             .collect()
     }
-    /// 30日前に `renews` つきの新しい承認書を自動で作る（第2章 5.1）。送るのは app-client。
-    pub fn auto_renew(&self) -> Result<Vec<Document>, Event> {
-        let mut out = Vec::new();
-        for d in self.renewals_due() {
-            let (Some(to), Some(scope), Some(term)) =
-                (d.counterparty.clone(), d.scope.clone(), d.term.clone())
-            else {
-                continue;
-            };
-            let old_end = date(&term.end)?;
-            let new_term = Term {
-                start: fmt_date(old_end + Duration::days(1)),
-                end: fmt_date(old_end + Duration::days(1 + DEFAULT_TERM_DAYS)),
-            };
-            out.push(self.create_grant(&to, scope, Some(new_term), &d.text, Some(&d.id))?);
-        }
-        Ok(out)
+    /// 1つの承認書を利用者の操作で更新する（第2章 5.1。段1設計 決め31）：相手・範囲・条件の文は前の物、期限は前の終わりの
+    /// 次の日から既定の日数、`renews` に前の `id`。期限の30日前の自分の物（`renewals_due`）でなければ AUT-017。
+    /// 本人の確かめは呼ぶ側（app-client の書類の作成。第2章 7.4）。
+    pub fn renew(&self, id: &str) -> Result<Document, Event> {
+        let d = self
+            .renewals_due()
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or_else(|| aut(17))?;
+        let (Some(to), Some(scope), Some(term)) = (d.counterparty, d.scope, d.term) else {
+            return Err(aut(17));
+        };
+        let old_end = date(&term.end)?;
+        let new_term = Term {
+            start: fmt_date(old_end + Duration::days(1)),
+            end: fmt_date(old_end + Duration::days(1 + DEFAULT_TERM_DAYS)),
+        };
+        self.create_grant(&to, scope, Some(new_term), &d.text, Some(&d.id))
     }
-    /// 発行者の個人のルート（指紋の16進。core-store の `root_fingerprint`。同じ鍵で延ばした証明書も同じ。段1設計 決め23）・
-    /// 撮影の名前・撮影日に合う、取り消されていない承認書。
-    pub fn active_for(&self, issuer_root_sha256: &str, shoot: &str, day: Date) -> Vec<Document> {
-        let key = shoot_key(shoot);
-        let all = self.list();
-        let revoked = revoked_ids(&all);
-        all.into_iter()
-            .filter(|d| d.kind == GrantKind::Grant && !revoked.contains(d.id.as_str()))
-            .filter(|d| {
-                unb64(&d.issuer.root_cert)
-                    .ok()
-                    .and_then(|r| core_store::jws::root_fingerprint(&r).ok())
-                    .is_some_and(|f| hash::hex(&f) == issuer_root_sha256)
-            })
-            .filter(|d| {
-                d.term
-                    .as_ref()
-                    .map(|t| self.in_term(t, day))
-                    .unwrap_or(false)
-            })
-            .filter(|d| {
-                let Some(s) = &d.scope else { return false };
-                if s.all {
-                    return true;
-                }
+    /// 承認書の種類・発行者の個人のルート（指紋の16進。core-store の `root_fingerprint`。同じ鍵で延ばした証明書も同じ。
+    /// 段1設計 決め23）・期限・範囲（撮影の名前・期間）が合うか。取り消しは見ない（段1設計 決め30）。
+    fn matches(&self, d: &Document, issuer_root_sha256: &str, key: &str, day: Date) -> bool {
+        if d.kind != GrantKind::Grant {
+            return false;
+        }
+        let issuer_ok = unb64(&d.issuer.root_cert)
+            .ok()
+            .and_then(|r| core_store::jws::root_fingerprint(&r).ok())
+            .is_some_and(|f| hash::hex(&f) == issuer_root_sha256);
+        let term_ok = d
+            .term
+            .as_ref()
+            .map(|t| self.in_term(t, day))
+            .unwrap_or(false);
+        let scope_ok = match &d.scope {
+            None => false,
+            Some(s) if s.all => true,
+            Some(s) => {
                 let shoot_ok = s.shoots.iter().any(|x| shoot_key(x) == key);
                 let period_ok = s
                     .period
@@ -564,8 +571,23 @@ impl<'a> Grants<'a> {
                     .map(|p| self.in_term(p, day))
                     .unwrap_or(true);
                 shoot_ok && period_ok
-            })
-            .collect()
+            }
+        };
+        issuer_ok && term_ok && scope_ok
+    }
+    /// 作業の承認書（`id`）が、発行者・撮影の名前・写真の撮影日に合うか（第2章 5.4 の写真ごとの比べ）。撮影日が無ければ
+    /// 承認書の今日（書き出しの日）と比べる（第2章 5.3。第13章 H-51）。取り消しは見ない：取り消しは一括の開始の前に
+    /// 呼ぶ側が `is_revoked` で見る（途中で届いた取り消しは次の書き出しから効く。第2章 5.4）。
+    pub fn fits(
+        &self,
+        id: &str,
+        issuer_root_sha256: &str,
+        shoot: &str,
+        shot: Option<Date>,
+    ) -> bool {
+        let day = shot.unwrap_or_else(grant_today);
+        self.by_id(id)
+            .is_some_and(|d| self.matches(&d, issuer_root_sha256, &shoot_key(shoot), day))
     }
 }
 

@@ -103,7 +103,8 @@ SPDX-License-Identifier: Apache-2.0
     revokeTarget = null;
   }
   async function importDoc() {
-    const f = await commands.pick_files(['json']);
+    // 書類は `.nrsdgrant`（第2章 5.3。ui の段1設計 決め32）
+    const f = await commands.pick_files(['nrsdgrant']);
     if (!f[0]) return;
     failure = null;
     try {
@@ -173,6 +174,28 @@ SPDX-License-Identifier: Apache-2.0
     await commands.send_document(peerId, d);
     done = t('g18.sent');
   }
+  /** 承認書の更新（第2章 5.1）：相手が確認済みなら作って送り、そうでなければ先に場所を選んで作る（UC1・UF1）。 */
+  async function renew(d: GrantDocument) {
+    failure = null;
+    try {
+      const peer = peers.find(
+        (p) => p.state === 'confirmed' && p.notice_code === d.counterparty?.notice_code,
+      );
+      if (peer) {
+        const doc = await commands.renew_grant(d.id, null);
+        await commands.send_document(peer.id, doc);
+        done = t('g18.sent');
+      } else {
+        const dir = await commands.pick_folder();
+        if (!dir) return;
+        await commands.renew_grant(d.id, dir);
+        done = t('g18.created');
+      }
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
 </script>
 
 <section aria-labelledby="g18-title">
@@ -191,7 +214,15 @@ SPDX-License-Identifier: Apache-2.0
   {#if failure}<ErrorView number={failure} />{/if}
   {#if done}<p role="status">{done}</p>{/if}
   {#if renewals.length}
-    <div class="card" role="status">{t('g18.renewals', { n: renewals.length })}</div>
+    <div class="card" role="status">
+      {t('g18.renewals', { n: renewals.length })}
+      <ul>
+        {#each renewals as r (r.id)}<li class="row">
+            <span class="grow">{r.counterparty?.handle ?? ''} ・ {r.term?.end ?? ''}</span>
+            <Button testid="g18-renew" onclick={() => renew(r)}>{t('g18.renew')}</Button>
+          </li>{/each}
+      </ul>
+    </div>
   {/if}
   {#if tab === 'grants'}
     <div class="card">

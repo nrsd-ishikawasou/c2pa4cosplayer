@@ -106,7 +106,7 @@ fn s01b_background_queue_runs_in_order_after_unclean_exit() {
 fn s01c_second_instance_drop_and_deep_link() {
     let f = fx();
     Startup::run(&f.app).unwrap();
-    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 64, 48);
     let got = Startup::second_instance(&f.app, &[p.to_string_lossy().to_string()]);
     assert_eq!(got, vec![p.clone()]);
     assert!(f

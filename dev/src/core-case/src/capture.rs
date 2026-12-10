@@ -32,6 +32,8 @@ pub struct Capture<'a> {
     pub http: &'a Http,
     pub user_agent: String,
     pub accept_language: String,
+    /// 登録の取り消し（写真の取得の1枚ごとに見て、立っていれば残りを取らない。第1章 10.5。段1設計 決め40）。
+    pub cancel: Option<&'a core_common::progress::Cancel>,
 }
 
 const LOGIN_PATHS: [&str; 7] = [
@@ -137,6 +139,9 @@ impl Capture<'_> {
     ) -> Result<Vec<FetchedImage>, Event> {
         let mut out = Vec::new();
         for u in urls {
+            if self.cancel.is_some_and(|c| c.is_requested()) {
+                break;
+            }
             let at = now_rfc3339();
             let Ok(r) = self
                 .http

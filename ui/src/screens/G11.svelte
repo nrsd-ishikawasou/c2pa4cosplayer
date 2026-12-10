@@ -95,6 +95,12 @@ SPDX-License-Identifier: Apache-2.0
       </ul>
       {#if pre.stop20}<p class="warn">{t('notice.root_20y.text')}</p>{/if}
       {#if pre.grant_revoked}<p class="warn">{t('g11.grant_revoked')}</p>{/if}
+      {#if pre.grant_mismatch.length}<p class="warn">
+          {t('g11.grant_mismatch', {
+            n: pre.grant_mismatch.length,
+            photos: pre.grant_mismatch.map((i) => i + 1).join(', '),
+          })}
+        </p>{/if}
       <div class="row">
         {#if pre.issues.length}<Button onclick={backToFix}>{t('g11.back_to_fix')}</Button>{/if}
         <Button variant="primary" testid="g11-start" disabled={!pre.can_start} onclick={start}
@@ -114,6 +120,9 @@ SPDX-License-Identifier: Apache-2.0
       />
       {#if result.pending_timestamps}<p class="note">
           {t('g11.pending_timestamps', { n: result.pending_timestamps })}
+        </p>{/if}
+      {#if result.finish_failures.length}<p class="warn">
+          {t('g11.finish_failed', { numbers: result.finish_failures.join(', ') })}
         </p>{/if}
     {/if}
     {#each uniqueFailures as n (n)}

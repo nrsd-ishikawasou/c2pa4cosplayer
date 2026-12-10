@@ -164,16 +164,11 @@ impl Store {
         v
     }
 
-    /// 版 `since` 以降に出た訂正（第5章 2.4）。
-    pub fn corrections_since(&self, since: u32) -> Vec<Correction> {
+    /// 今の包みの訂正の行の全部（第8章 3.4。前の版の行も受け継がれている）。どの行がどの作品に効くかは core-rights の
+    /// `errata_applies`（第5章 2.4。段1設計 決め20）。
+    pub fn corrections(&self) -> Vec<Correction> {
         self.current()
-            .map(|b| {
-                b.index
-                    .corrections
-                    .into_iter()
-                    .filter(|c| c.since >= since)
-                    .collect()
-            })
+            .map(|b| b.index.corrections)
             .unwrap_or_default()
     }
 

@@ -298,6 +298,8 @@
      "dev/src/app-client/tests/seq_01.rs"
     ],
     "T-L1-17": [
+     "dev/src/app-client/src/testing.rs",
+     "dev/src/app-client/tests/seq_08.rs",
      "dev/src/core-common/src/logging.rs",
      "dev/src/core-common/src/tests.rs"
     ]

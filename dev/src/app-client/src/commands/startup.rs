@@ -74,7 +74,7 @@ pub fn get_startup_state(app: &App) -> StartupState {
 pub fn set_language(app: &App, code: &str) -> Result<(), Event> {
     let v = match code {
         "ja" | "zh" | "en" | "system" => code,
-        _ => return Err(crate::inp(1)),
+        _ => return Err(crate::inp(24)),
     };
     app.settings
         .set(keys::LANGUAGE, serde_json::Value::String(v.into()))

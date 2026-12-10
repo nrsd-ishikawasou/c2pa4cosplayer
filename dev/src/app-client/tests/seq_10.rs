@@ -21,7 +21,7 @@ fn s10_template_edit_preview_import_export_roundtrip() {
     let target = editor::EditTarget::Template { id: t.id };
     editor::open_edit(&f.app, &target).unwrap();
     fixture("open_edit", &());
-    let sample = photo_jpeg(&f.root.join("photos"), "s.jpg", 640, 480);
+    let sample = photo_jpeg(&f.root.join(PHOTOS), "s.jpg", 640, 480);
     editor::set_sample_photo(&f.app, &t.id, "bright", &sample).unwrap();
     fixture("set_sample_photo", &());
     let block = t.blocks[0].id.clone();
@@ -56,8 +56,12 @@ fn s10_template_edit_preview_import_export_roundtrip() {
         .iter()
         .all(|b| b.path.exists() && std::fs::read(&b.path).unwrap().starts_with(b"\x89PNG")));
     // 持ち込み
+    // 範囲は `..` を含む道を断るので、選んだファイルと同じく正規の道にする（第1章 6.2）
     let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../assets/fonts/klee-one/KleeOne-Regular.ttf");
+        .join("../../../assets/fonts/klee-one/KleeOne-Regular.ttf")
+        .canonicalize()
+        .unwrap();
+    pick(&f.app, &font);
     let fam = editor::import_font(&f.app, &font).unwrap();
     fixture("import_font", &fam);
     let glyphs = editor::missing_glyphs(&f.app, "あいう abc", Some(&fam), false);
@@ -76,7 +80,7 @@ fn s10_template_edit_preview_import_export_roundtrip() {
     editor::templates_reorder(&f.app, &[dup.id, t.id]).unwrap();
     fixture("templates_reorder", &());
     let out = f.root.join("tpl");
-    let file = editor::templates_export(&f.app, &dup.id, &out).unwrap();
+    let file = editor::templates_export(&f.app, &dup.id, &out, false).unwrap();
     fixture("templates_export", &file);
     editor::templates_delete(&f.app, &dup.id).unwrap();
     fixture("templates_delete", &());

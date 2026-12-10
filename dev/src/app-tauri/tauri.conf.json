@@ -17,7 +17,8 @@
         "title": "c2pa4cosplayer",
         "width": 1280,
         "height": 800,
-        "dragDropEnabled": true
+        "dragDropEnabled": true,
+        "create": false
       }
     ]
   },

@@ -116,7 +116,7 @@
 |Holding record (owner)|Field|Target|When the target is missing or differs|Who checks and when|
 |---|---|---|---|---|
 |Session (core-work)|`template` (copy), `template_id`, `template_version`|Template|Works from the copy. If the original is newer, "a newer version exists"|core-work `Sessions::open`|
-|Session|`grant`|Grant document (core-identity)|Export does not start if revoked or out of term|app-client `precheck` (`Grants::is_revoked`, `active_for`)|
+|Session|`grant`|Grant document (core-identity)|Export does not start if revoked or if all photos are outside the term or scope (only the photos that do not match are left out)|app-client `precheck` (`Grants::is_revoked`, `fits` per photo)|
 |Session|`coholder`|Counterparty of the co-rights document (core-identity)|No co-rights holder if missing|app-client `create_session`|
 |Session|`reference` (`RefPin`: version and SHA-256 of text files)|`reference/<version>/texts/` and the copy inside the session|Use the copy (pinned)|core-work `pin_reference`, core-rights `EnclosureBuilder`|
 |Session photo|`exports[].work_id`|Work data (core-sign)|An identification number not in the chain cannot be looked up in the index → re-export|core-sign `mark_exported` is called only after `Chain::append` (guaranteed by order; S-03d)|
@@ -136,7 +136,7 @@
 |Backup manifest (core-backup)|`parent_sha256`, `seq`, `chain_id`|The previous backup|Stops at a gap and asks (BAK-010)|core-backup `Reader::plan_chain` (before `restore`)|
 |Settings (core-store)|`notices.read`|Notice numbers in the reference information `notices.json`|Unknown numbers ignored|app-client `Notices`|
 |Consent (core-ref)|`version`|Reference information `terms.json`|Re-consent if the version changed|core-ref `terms_changed_since` (S-01a)|
-|Staged update (app-client)|Location and SHA-256 in `device.update.staged`|File in `kits/`|Missing or different → discard and re-check|app-client `Updater::apply_pending`|
+|Staged update (app-client)|Location and SHA-256 in `device.update.staged`|File in `kits/`|Missing or different → discard and re-check|app-client `Updater::pending` (the swap is done by the shell)|
 ### 4.2 Uniqueness of writers
 - Decision: one writing process per family of records (Chapter 1 10.2).
 |Record|Writing process (one)|How others ask|

@@ -23,7 +23,7 @@ sequenceDiagram
   UI->>AC: list_presets (B-284), then WK Exporting::presets (B-146)
   UI->>AC: create_session(photos, template, purpose, shoot, id_in_filename, coholder, dest) (B-284)
   AC->>ID: IdentityStore::current (B-080)
-  AC->>ID: Grants::active_for(root, shoot, date) (B-088; for an authorized person)
+  Note over UI,AC: an authorized person first chooses with usable_grants(shoot, taken_at) (B-288). Revoked ones and those of the User's own roots are excluded, and Grants::fits (B-088) per shooting date counts the matching photos
   AC->>RF: Store::current (B-221)
   AC->>WK: Sessions::create(photos, template, purpose, InsertContext) (B-141)
   AC->>WK: Sessions::pin_reference(session, bundle) (B-150; the pinning of Chapter 5, 4)
@@ -46,6 +46,9 @@ sequenceDiagram
   WK->>RD: Layouter::layout (B-111; judging "needs fixing")
   WK->>WK: Sessions::autosave (every 2 seconds)
   AC-->>UI: progress / save_state (B-294)
+  opt the User cancels
+    UI->>AC: cancel_auto_place (B-284; the photos already placed stay, the rest are not placed)
+  end
   loop touch-ups
     UI->>AC: apply_edit / bulk_edit (B-284)
     AC->>WK: Editor::apply_edit / apply_bulk (B-145)
@@ -94,7 +97,7 @@ sequenceDiagram
   AC->>WK: Sessions::precheck (B-148; needs fixing, missing glyphs, free space, same folder as the Original)
   AC->>ST: Space::free_space (B-031)
   AC->>ID: IdentityStore::expiry_status (B-087; not started if Stop20)
-  AC->>ID: Grants::is_revoked (B-088; checked at the start)
+  AC->>ID: Grants::is_revoked and Grants::fits per photo (B-088; checked at the start. Photos that do not match are shown with the reason; if all photos do not match or the authorization is revoked, SIG-008 and it does not start)
   UI->>AC: start_export (B-284)
   AC->>SG: Exporter::queue().push(session, preset) (export-queue.json)
   AC->>WK: Exporting::export_plan(session) (B-146)

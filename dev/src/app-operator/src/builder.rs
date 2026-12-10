@@ -29,6 +29,15 @@ pub struct BuildReport {
 
 pub struct BundleBuilder;
 
+/// 訂正の印の1行（訂正した版 `fixed` は印を付ける版。運営の命令に引数を足さない。段1設計 決め10）。
+#[derive(Clone, Debug)]
+pub struct ErrataItem {
+    pub file: String,
+    /// 誤りを含む最初の版（印を付ける版より前）。
+    pub since: u32,
+    pub reason: core_ref::Text3,
+}
+
 impl BundleBuilder {
     /// `site/reference/latest.json` の版。
     pub fn latest_version(ws: &Workspace) -> Option<u32> {
@@ -64,6 +73,22 @@ impl BundleBuilder {
         let sources = ws.sources()?;
         let previous = Self::latest_version(ws);
         let version = previous.unwrap_or(0) + 1;
+        // 前の版の訂正の行を受け継ぐ（第8章 3.4。版を飛ばして更新したアプリにも届く。段1設計 決め10）。前の版の目録が
+        // 開けなければ止める（受け継ぎを落として配らない。段1設計 OP1）。足す行の訂正した版は新しい版
+        let added: Vec<Correction> = corrections
+            .into_iter()
+            .map(|c| Correction {
+                fixed: version,
+                ..c
+            })
+            .collect();
+        let corrections = match previous {
+            Some(v) => {
+                let prev = RefBundle::open(&ws.reference_dir().join(v.to_string()))?;
+                Writer::mark_errata(prev.index, added).corrections
+            }
+            None => added,
+        };
         Self::write(
             ws,
             &sources.files,
@@ -80,11 +105,25 @@ impl BundleBuilder {
         ws: &Workspace,
         signer: Arc<dyn BundleSigner>,
         issued_at: &str,
-        items: Vec<Correction>,
+        items: Vec<ErrataItem>,
     ) -> Result<BuildReport, Event> {
         let version = Self::latest_version(ws).ok_or_else(|| r#ref(13))?;
         let current = RefBundle::open(&ws.reference_dir().join(version.to_string()))?;
-        let merged = Writer::mark_errata(current.index.clone(), items).corrections;
+        // 行の確かめ（段2設計 項1）：誤りを含む最初の版は1以上で印を付ける版より前、ファイルは目録にある（REF-017）
+        let mut rows = Vec::new();
+        for it in items {
+            let known = current.index.files.iter().any(|f| f.path == it.file);
+            if it.since == 0 || it.since >= version || !known {
+                return Err(r#ref(17));
+            }
+            rows.push(Correction {
+                file: it.file,
+                since: it.since,
+                fixed: version,
+                reason: it.reason,
+            });
+        }
+        let merged = Writer::mark_errata(current.index.clone(), rows).corrections;
         let files: Vec<(String, Vec<u8>)> = current
             .index
             .files

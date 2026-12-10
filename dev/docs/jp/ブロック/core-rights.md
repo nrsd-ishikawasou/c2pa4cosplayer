@@ -9,7 +9,7 @@
 ## 依存
 - 下：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`、同封文書の SHA-256 の B-003）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：訂正版の署名と確かめ）、[core-ref](core-ref.md)（文言 `texts/`、文例、投稿先の表、`pinned` の版）。
 - 設定に依存しない：同封する国・言語は呼ぶ側（core-sign・app-client）が設定から読んで渡す。
-- 訂正版：影響する作品の列挙は app-client（core-sign の作品データと core-ref の `corrections_since` から）、生成は本ブロック、署名は core-store の `RecordSigner::sign`（TXT のバイト列への JWS detached。`RecordSigner` は core-identity）。作り直しの宣言を作って集めるのは core-identity（`rotate_root`・`root_transitions`）、添える道の選びと確かめのたどりは本ブロック（第5章 2.4・3.4）。
+- 訂正版：影響する作品の列挙は app-client（core-sign の作品データと core-ref の `corrections` の行を、本ブロックの `errata_applies` で当てる）、生成は本ブロック、署名は core-store の `RecordSigner::sign`（TXT のバイト列への JWS detached。`RecordSigner` は core-identity）。作り直しの宣言を作って集めるのは core-identity（`rotate_root`・`root_transitions`）、添える道の選びと確かめのたどりは本ブロック（第5章 2.4・3.4）。
 
 ## クラス図
 ```mermaid
@@ -28,7 +28,9 @@ classDiagram
   class EnclosureBuilder {
     +build(scope, countries: [Country], holder: Holder, batch_id: Uuid, work_ids: [WorkId], ref_pinned: RefBundle) Enclosure
     +regenerate(record: RightsRecord, pinned: RefBundle) Regenerated  %% 当時の版で作り直し、記録のハッシュと違う名前を differs に
-    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner, transitions: [Transition]) Option~Errata~  %% 変わった同封ファイルが無ければ無し。transitions は作品のルートから今のルートまでの作り直しの宣言
+    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, corrections: [Correction], signer: RecordSigner, transitions: [Transition]) Option~Errata~  %% 当てはまる行の理由を全部書く。変わった同封ファイルが無ければ無し。transitions は作品のルートから今のルートまでの作り直しの宣言
+    +errata_applies(work_ref_version, used_files, row: Correction) bool  %% 版が since 以上で fixed 未満、かつ作品がその行のファイルを使った（第5章 2.4）
+    +errata_name(version) String  %% 00_RIGHTS_ERRATA_＜版＞.txt
   }
   class Transition {
     +String payload  %% nrsd.root_transition/1 の本文（JCS）の base64url
@@ -56,8 +58,9 @@ classDiagram
     +[(String, Hash)] enclosure_hashes
   }
   class Errata {
-    +Bytes text  %% 00_RIGHTS_ERRATA.txt
-    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig（JWS detached の JSON。作り直しを経た時は transitions も）
+    +String name  %% 00_RIGHTS_ERRATA_＜作った時の版＞.txt（前の訂正版を上書きしない）
+    +Bytes text
+    +Bytes sig  %% 名に .sig を足したファイル（JWS detached の JSON。作り直しを経た時は transitions も）
     +[String] changed
   }
   class Holder {
@@ -131,7 +134,7 @@ classDiagram
 |`00_RIGHTS_README.txt`|TXT（UTF-8、BOM なし、CRLF）。日・中・英|第5章 3.2 の10項目|第5章 3.1、3.2|
 |`00_RIGHTS_<国>.txt`|TXT|国別部（文言は参照情報 `texts/`。P-7）|第5章 3.1、3.3|
 |`00_RIGHTS.json`|ODRL 2.2 JSON-LD（Offer）|第5章 3.6 の表と例（`@context` は odrl.jsonld と `nrsd:`・`name` の文脈の2つ）。`uid`・`assigner`・`target` の URI は `https://c2pa4cosplayer.nrsd.jp/id/…`|第5章 3.6|
-|`00_RIGHTS_ERRATA.txt`＋`.sig`|TXT（CRLF）、JWS detached の JSON（`protected`・`signature`。作り直しを経た時は `transitions`：画像のルートから署名のルートまでの作り直しの宣言の列）|1行目 `c2pa4cosplayer errata`、`reference: <元の版> -> <訂正の版>`、`reason:`、変わったファイルごとに `file:`・`original-sha256:`・`corrected-sha256:` と行の差分（` `・`-`・`+`）。署名は本文のバイト列に対する|第5章 2.4、3.4|
+|`00_RIGHTS_ERRATA_<版>.txt`＋`.sig`|TXT（CRLF）、JWS detached の JSON（`protected`・`signature`。作り直しを経た時は `transitions`：画像のルートから署名のルートまでの作り直しの宣言の列）|1行目 `c2pa4cosplayer errata`、`reference: <元の版> -> <訂正の版>`、当てはまる訂正ごとに `reason: 日 / 中 / 英`（訂正の版・ファイルの順）、変わったファイルごとに `file:`・`original-sha256:`・`corrected-sha256:` と行の差分（` `・`-`・`+`）。署名は本文のバイト列に対する|第5章 2.4、3.4|
 |`RightsFields`（XMP・EXIF の値）|core-image の型|第3章 3.6 の表の欄|第3章 3.6|
 - 許可範囲の記録先は作品データ `rights`（core-sign の頁）とマニフェスト `jp.nrsd.rights`・`cawg.metadata`・`cawg.training-mining`（第3章 3.1）。
 - 同封文書の本文は参照情報の `texts/common.<言語>.md`・`texts/country.<国>.<言語>.md`（第5章 4）の差し込み `{handle}`・`{account}`・`{scope}`・`{url}`・`{coholder}`・`{grantor}` を埋めて作る。許可範囲の説明と Deed は `texts/scope.<言語>.md`、告知の文例は `texts/notice.<言語>.md`（第5章 4、6.1）。言語の符号は `ja`・`zh`・`en`（規則は第4章 3.1 と同じ。core-work の差し込みの規則を本ブロックは使わず、同じ規則を core-common の `Text` 側に置く）。

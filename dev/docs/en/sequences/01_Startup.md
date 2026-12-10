@@ -23,7 +23,8 @@ sequenceDiagram
   end
   AC->>AC: launches itself as a child process with --crash-handler, then core-common CrashReport::init (Chapter 1, 10.3)
   AC->>ST: Paths::ensure_layout (B-020)
-  AC->>AC: core-common Logging::init_logging(log_dir), Clock::init(state_dir) (the locations are passed from Paths)
+  AC->>AC: Updater::pending (if the update-pending marker and a staged update exist, the shell swaps them and restarts before creating the window; a failure is notified; Chapter 9, 4.1)
+  AC->>AC: core-common Logging::init_logging(log_dir), Clock::init(state_dir) (the locations are passed from Paths; if clock.json is a newer, unknown version, it is only read and a notice is shown)
   AC->>ST: RunMarker::last_exit_was_clean (B-026)
   AC->>ST: RunMarker::start
   AC->>ST: Settings::get (B-025; language, display)
@@ -32,11 +33,16 @@ sequenceDiagram
   AC->>ST: Schema::version_of / migrate (B-024; Chapter 9, 4.4)
   alt migration failed
     AC->>AC: state = migration failed (read-only)
+  else migration passed
+    AC->>ST: Chain::own_tip, then Clock::raise_floor (the clock floor from the last row of the own chain; Chapter 1, 10.7)
+    AC->>AC: default templates and the backup settings migration (records are written only after the migration)
   end
   AC->>RF: Store::minimum_version (B-224)
   alt version below
     AC->>AC: state = below the minimum version
   end
+  AC->>MK: Onnx::verify_runtime (a notice if the check fails; the watermark is opened only when needed)
+  AC->>AC: Guard::allow (the default export destination and the watch folder; Chapter 1, 6.2)
   AC->>ID: IdentityStore::current (B-080)
   alt none
     AC->>AC: state = before first run (S-02)

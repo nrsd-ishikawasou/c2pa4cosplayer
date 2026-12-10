@@ -90,6 +90,7 @@ classDiagram
   }
   class Registrar {
     +register(input: CaseInput, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% 段6（intake → capture → match → record → timestamp）。段ごとに state/ に印。証拠の合計を取得の前（見積もり）と後（実測）に確かめ、上限を超えれば CAS-002
+    +register_ctl(input, refs, works, progress, cancel) Result~RegisterResult, Event~  %% 段ごとの進みと取り消し（第1章 10.5）。保存の前の取り消しは何も残さず CAS-007、保存の後は時刻証明を保留
     +CaseEnv env  %% paths、chain、identity、keystore、http、dns、watermark、timestamps、app_version、WebView の見出し、lang、known_roots、evidence_limit
     +CaseRefs refs  %% platforms（規則と c2pa_survives）、clearurls、rdap（ipv4・ipv6・dns）、tsa_free・tsa_paid（TsaCredential。core-ref の型を知らない）
     +normalize_and_hint(url, refs) Hint
@@ -159,7 +160,7 @@ classDiagram
 ## 橋（このブロックが所有する操作）
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
-|B-180|`Registrar::register`|app-client|第6章 2.1、2.4|
+|B-180|`Registrar::register`、`register_ctl`|app-client|第6章 2.1、2.4、第1章 10.5|
 |B-181|`Registrar::normalize_and_hint`|app-client|第6章 2.1、第2章 2.3|
 |B-182|`wacz::import`|app-client|第6章 2.2.2、第1章 4.1|
 |B-183|`Matcher::match_image`|app-client|第6章 4.1|

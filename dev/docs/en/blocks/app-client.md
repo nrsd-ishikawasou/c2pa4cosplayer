@@ -65,7 +65,7 @@ classDiagram
   }
   class Startup {
     +cpu_supported() bool  %% checks all x86-64-v3 features (Chapter 11, 3.1); the shell calls it right after registering single-instance (top of setup, before any window) and exits with a dialog if unsupported (Chapter 1, 7)
-    +run(app) StartupReport  %% serial: update-pending, logging, RunMarker, consent and terms change, migration, minimum version, signing information and keystore, state
+    +run(app) StartupReport  %% serial: update-pending, logging and the clock file's version, RunMarker, consent and terms change, migration, (if it passed) the clock floor, defaults and settings migration, minimum version, model check, scope, signing information and keystore, state
     +second_instance(app, args) [Path]  %% photos and folders from the second launch, as dropped_files
     +on_close(app) bool  %% saves sessions, backup at close, clears the marker; true if an update is staged
     +on_os_exit(app)  %% only saves sessions and places the update-pending marker
@@ -105,7 +105,7 @@ classDiagram
   class Guard {
     +check_state(cmd, state) Result  %% the table in ui.md (group x 8 states; read-only states refuse commands that change records; INP-019)
     +scope(app, path) Result  %% under the app's locations, or under a picked or dropped path (INP-020)
-    +allow(app, paths)  %% pick_files, pick_folder and drop add to the scope
+    +allow(app, paths)  %% only the pickers, drops, deep links, the watch folder and the default export destination add to the scope (Chapter 1, 6.2; paths containing .. are refused)
   }
   class EventSink {
     <<trait>>
@@ -126,7 +126,8 @@ classDiagram
     +download(available) Staged  %% not on metered networks, twice the free space, 500MB and 30 minutes, SHA-256 and size after download (UPD-001, 002)
     +verify(staged) Staged  %% minisign (Ed and ED) and version match (UPD-003); on success device.update.staged
     +apply_on(trigger: Close | Now | NextStart)  %% the swap is done by app-tauri (plugin install and restart)
-    +apply_pending() bool  %% at the head of start-up, if the update-pending marker exists
+    +pending() bool  %% at the head of start-up: true if the update-pending marker and a staged update exist (the shell swaps them before the window)
+    +clear_pending_marker()  %% after the swap (whether it succeeded or failed)
     +import_update_file(path) Staged  %% portable kit: 500MB, the kit's TUF, CodeSignVerifier, minisign (UPD-004, 005)
   }
   class CodeSignVerifier {
@@ -135,11 +136,12 @@ classDiagram
   }
   class OsBridge {
     <<trait>>
-    +notify(kind, text)  %% only completion and deadlines
+    +notify(kind, title, body)  %% only completion and deadlines (wording keys core.client.notify.＜name＞)
     +open_url(url)
     +open_mailto(to, subject, body)
     +pick_files(filter) [Path]
     +pick_folder() Path
+    +pick_folder_from(start) Option~Path~  %% location of a corrected version (default: the parent of the original location)
     +restart()
     +exit()
     +user_verify(enabled, reason) AuthOutcome  %% the OS user check (by default core-identity's OsAuth; Chapter 2, 7.4). The handover window sends no OS notifications
@@ -188,20 +190,20 @@ classDiagram
 |B-281|`validate_identity_input`, `identity_draft_save` / `load`, `create_identity`, `keystore_status`, `set_keystore_passphrase`, `unlock_keystore`, `notice_code`, `notice_texts(level, lang, platform)`|G-03, G-04|Chapter 2, 2.1|
 |B-282|`backup_destinations`, `add_destination`, `remove_destination`, `check_passphrase`, `set_backup_options(include_originals)`, `create_backup`, `set_backup_schedule`, `emergency_kit`, `restore_backup(path, secret, merge, stop_at_gap)`, `decode_recovery_qr(image)`, `open_as_successor` (inside the handover window only), `open_successor_window(name)`, `list_successors`, `remove_successor(name)`, `unlock_backup_key(passphrase)`, `recreate_recovery_key(passphrase)`, `cancel_backup`|G-05, G-06, G-20|Chapter 1, 7.7 and 13|
 |B-283|`home_summary`, `recover_after_crash`, `pending_timestamps`, `session_rename`, `session_delete`|G-07|Chapter 1, 7.8 and 7.9|
-|B-284|`probe_photos`, `create_session`, `open_session`, `list_presets`, `session_grid`, `auto_place_all`, `bulk_edit`, `adopt_template_version`, `get_scope_options`, `available_countries`, `set_scope`, `preview_enclosure`, `precheck`, `start_export`, `cancel_export`, `export_result`, `platform_residual(preset)`, `open_output_folder`|G-08 to G-11|Chapter 1, 7.2|
-|B-285|`list_works`, `work_detail`, `regenerate_enclosure`, `corrections_pending`, `errata`, `correct_work`, `record_published`, `link_original`, `search_urls`, `inspect_image`, `match_image`, `verify_enclosure_folder`, `clues`, `export_clues`|G-12, G-13, G-24|Chapter 1, 7.4|
-|B-286|`normalize_url`, `match_image`, `import_capture`, `register_case`, `tsa_accounts`, `list_cases`, `case_detail`, `check_now`, `record_status(id, kind, fields)` (provider's response, removal, reposting), `export_bundle`, `withdraw_case`, `case_deadlines`, `export_ics`|G-14 to G-16|Chapter 1, 7.3; Chapter 6, 6.1|
+|B-284|`probe_photos`, `create_session`, `open_session`, `list_presets`, `session_grid`, `auto_place_all`, `cancel_auto_place`, `relink_photo`, `relink_folder`, `remove_photo`, `photo_extensions`, `bulk_edit`, `adopt_template_version`, `get_scope_options`, `available_countries`, `set_scope`, `preview_enclosure`, `precheck`, `start_export`, `cancel_export`, `export_result`, `platform_residual(preset)`, `open_output_folder`|G-08 to G-11|Chapter 1, 7.2|
+|B-285|`list_works`, `work_detail`, `regenerate_enclosure`, `corrections_pending`, `errata(id, dest)`, `correct_work`, `record_published`, `link_original`, `search_urls`, `inspect_image`, `match_image`, `verify_enclosure_folder`, `clues`, `export_clues`|G-12, G-13, G-24|Chapter 1, 7.4|
+|B-286|`normalize_url`, `match_image`, `import_capture`, `register_case`, `cancel_register`, `tsa_accounts`, `list_cases`, `case_detail`, `check_now`, `record_status(id, kind, fields)` (provider's response, removal, reposting), `export_bundle`, `withdraw_case`, `case_deadlines`, `export_ics`|G-14 to G-16|Chapter 1, 7.3; Chapter 6, 6.1|
 |B-287|`guidance_options`, `guidance_draft`, `record_filing`, `references`, `operator_steps`|G-17|Chapter 7|
-|B-288|`list_grants`, `create_grant`, `create_revoke`, `co_rights_draft`, `co_rights_countersign`, `import_grant`, `renewals_due`, `send_document`, `contact_qr`, `contact_passphrase`, `add_contact`, `safety_number`, `confirm_contact`, `remove_contact`, `send_template`, `peers`|G-18|Chapter 2, 5|
+|B-288|`list_grants`, `create_grant`, `create_revoke`, `co_rights_draft`, `co_rights_countersign`, `import_grant`, `renewals_due`, `renew_grant(id, out_dir)`, `usable_grants(shoot, taken_at)` (the authorizations selectable in G-08), `send_document`, `contact_qr`, `contact_passphrase`, `add_contact`, `safety_number`, `confirm_contact`, `remove_contact`, `send_template`, `peers`|G-18|Chapter 2, 5|
 |B-289|`identity_status`, `update_identity`, `rotate_root` (the remaking row reaches the other devices through device sync), `identity_history`, `add_past_root_from_image`|G-19|Chapter 2, 3.4 and 3.6|
 |B-290|`get_settings`, `set_setting`, `open_log_dir`, `link_device`, `devices`, `remove_device`, `portable_kit`, `import_update_file`, `import_reference_file`, `set_tsa_account` / `remove_tsa_account` (to the keystore; `settings.json` holds only the number and name), `wipe_device`, `consent`, `retention_notice`|G-20|Chapter 9, 2.3 and 5; Chapter 10, 10|
 |B-291|`notices` (gathers reference information, corrections, updates, backups, deadlines, free space, VEX, key expiry), `mark_read`, `help(screen)`, `compose_feedback`, `open_mailto`, `crash_reports`, `send_crash_report`, `about` (including the publisher of its own code signature), `licenses`, `terms_full`|G-21 to G-23|Chapter 10, 6.3 and 9|
-|B-292|`templates_*`, `open_edit`, `preview`, `apply_edit`, `undo`, `redo`, `history`, `goto`, `import_layer_image`, `import_font`, `missing_glyphs`, `set_sample_photo`, `save_template`|G-25|Chapter 4, 9 and 13|
-|B-293|`open_url`, `pick_files` / `pick_folder`, `dropped` (paths of dropped files), `verify_os_password` (PAM in Chapter 2, 7.4)|All screens|Chapter 1, 6.2; Chapter 10, 8; Chapter 2, 7.4|
+|B-292|`templates_*`, `open_edit`, `preview`, `apply_edit`, `apply_edits` (align and distribute as one step), `undo`, `redo`, `history`, `goto`, `import_layer_image`, `import_font`, `missing_glyphs`, `set_sample_photo`, `save_template`, `save_from_session`, `grid_thumbnail` (grid thumbnails in G-09)|G-25|Chapter 4, 9 and 13|
+|B-293|`open_url`, `pick_files` / `pick_folder` / `pick_folder_from(start)`, `dropped` (paths of dropped files), `verify_os_password` (PAM in Chapter 2, 7.4)|All screens|Chapter 1, 6.2; Chapter 10, 8; Chapter 2, 7.4|
 |B-294|Notifications: `progress`, `notice`, `save_state`, `update_ready`, `startup_prompt`, `dropped_files`, `peer_event` (`inbound_document`, `inbound_template`, `sync_request`; from core-sync's `Endpoint::accept`) (only the CPU dialog is an OS dialog before the screen)|All screens|Chapter 1, 6.2|
 |B-295|Start-up value `webview_info { user_agent, accept_language, lang }`|—|Chapter 1, 6.2|
 - Generation of commands and types (Chapter 1, 6.2; 17th draft 5.1): this block's command signatures and boundary types (Rust) are the source of truth. The binary `gen-bindings` (feature `bindings`) writes `ui/src/lib/bindings.ts`, `dev/generated/commands.json` (version 2: name, arguments, return, group, allowed states, screens) and `dev/generated/screens.json` (`SCREEN_STATES` in `guard.rs`, one to one with the table in ui.md). Freshness is checked by the test `bindings_up_to_date`, agreement with the tables by P-13's `tools/bridges.py --check`. The L1 tests (`tests/seq_01` to `seq_12.rs`) write every command's return to `dev/generated/fixtures/<command>.json` (17th draft 5.7; a command that fails by design is recorded as `{"error": {number, args}}`).
-- One long process per kind (Chapter 1, 10.5): `start_export` checks the running mark `App.export_running` and answers INP-022 while one is running. Photos run in parallel with `std::thread::scope` (as many as `Exporting::parallelism`; 17th draft 2.2).
+- One long process per kind (Chapter 1, 10.5): `start_export`, `register_case` and `auto_place_all` each check their running mark (`App.export_running`, `registering`, `auto_place_running`) and answer INP-022 while one is running. Registration and auto-placement can be cancelled (`cancel_register`, `cancel_auto_place`; the shell runs them on a background thread so the window is not blocked). Photos run in parallel with `std::thread::scope` (as many as `Exporting::parallelism`; 17th draft 2.2).
 
 ## Algorithms (behind traits)
 - This block holds no algorithms. The CPU check (Chapter 11, 3.1) and the single instance (tauri-plugin-single-instance) are calls to components. Verification of the update signature calls core-store's `Minisign` (B-034); verification of the OS code signature is `CodeSignVerifier` (B-341).

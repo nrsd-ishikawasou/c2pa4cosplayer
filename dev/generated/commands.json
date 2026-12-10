@@ -485,6 +485,24 @@
       ]
     },
     {
+      "name": "cancel_register",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-286",
+      "group": "B286Cases",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-14",
+        "G-15",
+        "G-16"
+      ]
+    },
+    {
       "name": "tsa_accounts",
       "args": [],
       "ret": "T.app_client.commands.settings.TsaAccount[]",
@@ -857,6 +875,11 @@
           "name": "out_dir",
           "key": "outDir",
           "ts": "string"
+        },
+        {
+          "name": "include_fonts",
+          "key": "includeFonts",
+          "ts": "boolean"
         }
       ],
       "ret": "string",
@@ -955,6 +978,76 @@
         }
       ],
       "ret": "null",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
+      "name": "apply_edits",
+      "args": [
+        {
+          "name": "target",
+          "key": "target",
+          "ts": "T.app_client.commands.editor.EditTarget"
+        },
+        {
+          "name": "ops",
+          "key": "ops",
+          "ts": "T.core_work.editor.EditOp_Deserialize[]"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
+      "name": "grid_thumbnail",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "index",
+          "key": "index",
+          "ts": "number"
+        }
+      ],
+      "ret": "string",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
+      "name": "save_from_session",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.core_work.model.Template_Serialize",
       "bridge": "B-292",
       "group": "B292Editor",
       "states": [
@@ -1289,6 +1382,129 @@
         }
       ],
       "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "cancel_auto_place",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "relink_photo",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "index",
+          "key": "index",
+          "ts": "number"
+        },
+        {
+          "name": "file",
+          "key": "file",
+          "ts": "string"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "relink_folder",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "folder",
+          "key": "folder",
+          "ts": "string"
+        }
+      ],
+      "ret": "number[]",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "remove_photo",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "index",
+          "key": "index",
+          "ts": "number"
+        }
+      ],
+      "ret": "null",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
+      "name": "photo_extensions",
+      "args": [],
+      "ret": "string[]",
       "bridge": "B-284",
       "group": "B284Export",
       "states": [
@@ -1748,6 +1964,56 @@
       "name": "renewals_due",
       "args": [],
       "ret": "T.core_identity.grants.Document_Serialize[]",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "renew_grant",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        },
+        {
+          "name": "out_dir",
+          "key": "outDir",
+          "ts": "string | null"
+        }
+      ],
+      "ret": "T.core_identity.grants.Document_Serialize",
+      "bridge": "B-288",
+      "group": "B288Grants",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-18"
+      ]
+    },
+    {
+      "name": "usable_grants",
+      "args": [
+        {
+          "name": "shoot",
+          "key": "shoot",
+          "ts": "string | null"
+        },
+        {
+          "name": "taken_at",
+          "key": "takenAt",
+          "ts": "(string | null)[]"
+        }
+      ],
+      "ret": "T.app_client.commands.grants.UsableGrant_Serialize[]",
       "bridge": "B-288",
       "group": "B288Grants",
       "states": [
@@ -2767,6 +3033,32 @@
       ]
     },
     {
+      "name": "pick_folder_from",
+      "args": [
+        {
+          "name": "start",
+          "key": "start",
+          "ts": "string"
+        }
+      ],
+      "ret": "string | null",
+      "bridge": "B-293",
+      "group": "B293Os",
+      "states": [
+        "before_first_run",
+        "verify_only",
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "*"
+      ]
+    },
+    {
       "name": "dropped",
       "args": [
         {
@@ -3434,7 +3726,7 @@
         {
           "name": "dest",
           "key": "dest",
-          "ts": "string"
+          "ts": "string | null"
         }
       ],
       "ret": "T.app_client.commands.works.ErrataMade",
@@ -3444,9 +3736,7 @@
         "no_consent",
         "normal",
         "over20_years",
-        "below_minimum_version",
-        "migration_failed",
-        "successor"
+        "below_minimum_version"
       ],
       "screens": [
         "G-12",

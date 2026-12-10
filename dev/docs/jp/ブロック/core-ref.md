@@ -43,6 +43,7 @@ classDiagram
   class Correction {
     +String file
     +u32 since
+    +u32 fixed  %% 訂正した版。行は後の版の目録に受け継ぐ（第8章 3.4）
     +Text3 reason
   }
   class Fetcher {
@@ -84,7 +85,7 @@ classDiagram
     +open(data_dir, bundled: Option~Path~, schema) Store
     +current() RefBundle
     +pinned(version) RefBundle
-    +corrections_since(version) [Correction]
+    +corrections() [Correction]  %% 今の包みの行の全部（当てるのは core-rights の errata_applies）
     +minimum_version() SemVer
     +bundled_version() u32  %% P-8 の同梱の包み
     +reference_expiry() Option~Rfc3339~
@@ -119,7 +120,7 @@ classDiagram
     +diff_bundle(old: RefBundle, new: RefBundle) Diff  %% 前の版との違い（M-01）
     +iana_bootstrap_diff(fetched, current) Diff
     +budget_check(bundle) [Warning]  %% 各ファイルの予算と合計16MB の80%
-    +mark_errata(bundle, items: [Correction]) RefBundle  %% 訂正の印（第5章 2.4）
+    +mark_errata(index, items: [Correction]) Index  %% 訂正の印（第5章 2.4）。同じファイルで同じ fixed の行だけ置き換え、他は残す
   }
   Fetcher ..> BundleVerifier
   Fetcher ..> BundleSource
@@ -144,7 +145,7 @@ classDiagram
 |B-224|`Store::minimum_version`|app-client|第9章 4.2|
 |B-225|`Store::pinned`|work|第5章 4|
 |B-226|`Fetcher::import_bundle`・`export_bundle`（ファイル・同期・持ち出しキット。初回の起動は同梱の包みをこれで取り込む）|app-client・sync|第8章 3.4|
-|B-227|`Store::corrections_since`|app-client・rights|第8章 3.4|
+|B-227|`Store::corrections`|app-client・rights|第8章 3.4|
 |B-228|`BundleSource`（定義。実装は core-sync）|sync|第8章 3.4|
 |B-229|`RefBundle` の形と `Writer::write_bundle`|app-operator|第8章 3.4|
 |B-310 の一部|`BundleSigner`（定義。実装は app-operator）|app-operator|第8章 3.4|

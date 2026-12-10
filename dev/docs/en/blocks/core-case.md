@@ -90,6 +90,7 @@ classDiagram
   }
   class Registrar {
     +register(input: CaseInput, refs: CaseRefs, works: [WorkView]) Result~RegisterResult, Event~  %% step 6 (intake, capture, match, record, timestamp). A mark in state/ per step. The evidence total is checked before fetching (estimate) and after (measured); CAS-002 if over the limit
+    +register_ctl(input, refs, works, progress, cancel) Result~RegisterResult, Event~  %% progress per step and cancellation (Chapter 1, 10.5). A cancel before saving leaves nothing (CAS-007); after saving, the timestamp is pending
     +CaseEnv env  %% paths, chain, identity, keystore, http, dns, watermark, timestamps, app_version, the WebView headers, lang, known_roots, evidence_limit
     +CaseRefs refs  %% platforms (rule and c2pa_survives), clearurls, rdap (ipv4, ipv6, dns), tsa_free and tsa_paid (TsaCredential; does not know core-ref's types)
     +normalize_and_hint(url, refs) Hint
@@ -159,7 +160,7 @@ classDiagram
 ## Bridges (operations owned by this block)
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
-|B-180|`Registrar::register`|app-client|Chapter 6, 2.1 and 2.4|
+|B-180|`Registrar::register`, `register_ctl`|app-client|Chapter 6, 2.1 and 2.4; Chapter 1, 10.5|
 |B-181|`Registrar::normalize_and_hint`|app-client|Chapter 6, 2.1; Chapter 2, 2.3|
 |B-182|`wacz::import`|app-client|Chapter 6, 2.2.2; Chapter 1, 4.1|
 |B-183|`Matcher::match_image`|app-client|Chapter 6, 4.1|

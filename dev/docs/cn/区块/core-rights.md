@@ -9,7 +9,7 @@
 ## 依赖
 - 下层：[core-common](core-common.md)（`Text::text`、`NoticeCode`、`WorkId`、随附文件的SHA-256的B-003）、[core-store](core-store.md)（`RecordSigner::sign`・`jws::verify`：订正版的签名与确认）、[core-ref](core-ref.md)（文字`texts/`、例文、发布网站的表、`pinned`的版本）。
 - 不依赖设置：随附的国家・语言由调用方（core-sign・app-client）从设置读取后传入。
-- 订正版：受影响作品的列举为app-client（从core-sign的作品数据与core-ref的`corrections_since`），生成为本区块，签名为core-store的`RecordSigner::sign`（对TXT字节串的JWS detached。`RecordSigner`为core-identity）。重新生成宣告的生成与收集为core-identity（`rotate_root`・`root_transitions`），附加路径的选择与核验中的追溯为本区块（第5章 2.4・3.4）。
+- 订正版：受影响作品的列举为app-client（以本区块的`errata_applies`把core-ref的`corrections`行对应到core-sign的作品数据），生成为本区块，签名为core-store的`RecordSigner::sign`（对TXT字节串的JWS detached。`RecordSigner`为core-identity）。重新生成宣告的生成与收集为core-identity（`rotate_root`・`root_transitions`），附加路径的选择与核验中的追溯为本区块（第5章 2.4・3.4）。
 
 ## 类图
 ```mermaid
@@ -28,7 +28,9 @@ classDiagram
   class EnclosureBuilder {
     +build(scope, countries: [Country], holder: Holder, batch_id: Uuid, work_ids: [WorkId], ref_pinned: RefBundle) Enclosure
     +regenerate(record: RightsRecord, pinned: RefBundle) Regenerated  %% 以当时的版本重新生成，与记录的哈希不同的名称放入differs
-    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, correction: Correction, signer: RecordSigner, transitions: [Transition]) Option~Errata~  %% 没有变化的随附文件则为无。transitions为从作品的根证书到当前根证书的重新生成宣告
+    +errata(record: RightsRecord, old: RefBundle, new: RefBundle, corrections: [Correction], signer: RecordSigner, transitions: [Transition]) Option~Errata~  %% 写入所有适用行的理由。没有变化的随附文件则为无。transitions为从作品的根证书到当前根证书的重新生成宣告
+    +errata_applies(work_ref_version, used_files, row: Correction) bool  %% 版本在since以上且低于fixed，并且作品使用了该行的文件（第5章 2.4）
+    +errata_name(version) String  %% 00_RIGHTS_ERRATA_＜版本＞.txt
   }
   class Transition {
     +String payload  %% nrsd.root_transition/1的正文（JCS）的base64url
@@ -56,8 +58,9 @@ classDiagram
     +[(String, Hash)] enclosure_hashes
   }
   class Errata {
-    +Bytes text  %% 00_RIGHTS_ERRATA.txt
-    +Bytes sig  %% 00_RIGHTS_ERRATA.txt.sig（JWS detached的JSON。经过重新生成时还有transitions）
+    +String name  %% 00_RIGHTS_ERRATA_＜制作时的版本＞.txt（不覆盖以前的订正版）
+    +Bytes text
+    +Bytes sig  %% 在名称后加.sig的文件（JWS detached的JSON。经过重新生成时还有transitions）
     +[String] changed
   }
   class Holder {
@@ -131,7 +134,7 @@ classDiagram
 |`00_RIGHTS_README.txt`|TXT（UTF-8、无BOM、CRLF）。日・中・英|第5章 3.2的10项|第5章 3.1、3.2|
 |`00_RIGHTS_<国家>.txt`|TXT|各国部分（文字为参考信息的`texts/`。P-7）|第5章 3.1、3.3|
 |`00_RIGHTS.json`|ODRL 2.2 JSON-LD（Offer）|第5章 3.6的表与例（`@context`为odrl.jsonld与`nrsd:`・`name`的上下文两个）。`uid`・`assigner`・`target`的URI为`https://c2pa4cosplayer.nrsd.jp/id/…`|第5章 3.6|
-|`00_RIGHTS_ERRATA.txt`＋`.sig`|TXT（CRLF）、JWS detached的JSON（`protected`・`signature`。经过重新生成时还有`transitions`：从图像的根证书到签名的根证书的重新生成宣告的列）|第1行`c2pa4cosplayer errata`、`reference: <原版本> -> <订正版本>`、`reason:`、每个变化的文件为`file:`・`original-sha256:`・`corrected-sha256:`与行的差异（` `・`-`・`+`）。签名针对正文的字节串|第5章 2.4、3.4|
+|`00_RIGHTS_ERRATA_<版本>.txt`＋`.sig`|TXT（CRLF）、JWS detached的JSON（`protected`・`signature`。经过重新生成时还有`transitions`：从图像的根证书到签名的根证书的重新生成宣告的列）|第1行`c2pa4cosplayer errata`、`reference: <原版本> -> <订正版本>`、每个适用的订正为`reason: 日 / 中 / 英`（按订正的版本、文件的顺序）、每个变化的文件为`file:`・`original-sha256:`・`corrected-sha256:`与行的差异（` `・`-`・`+`）。签名针对正文的字节串|第5章 2.4、3.4|
 |`RightsFields`（XMP・EXIF的值）|core-image的类型|第3章 3.6的表的栏|第3章 3.6|
 - 许可范围的记录处为作品数据`rights`（core-sign的页面）与清单`jp.nrsd.rights`・`cawg.metadata`・`cawg.training-mining`（第3章 3.1）。
 - 随附文件的正文由参考信息的`texts/common.<语言>.md`・`texts/country.<国家>.<语言>.md`（第5章 4）填入插入`{handle}`・`{account}`・`{scope}`・`{url}`・`{coholder}`・`{grantor}`生成。许可范围的说明与Deed来自`texts/scope.<语言>.md`，声明的文字示例来自`texts/notice.<语言>.md`（第5章 4、6.1）。语言的符号为`ja`・`zh`・`en`（规则与第4章 3.1相同。本区块不使用core-work的插入规则，而把同一规则放在core-common的`Text`一侧）。

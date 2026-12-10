@@ -28,7 +28,12 @@ pub struct StartupReport {
     /// 鍵保管の解除を待っている（合言葉の窓）。
     pub keystore_locked: bool,
     pub migrated_files: u32,
+    /// 入れ替えを待つ控えがある（殻が画面を出す前に入れ替える。第9章 4.1。段1設計 決め48）。
     pub applied_pending_update: bool,
+    /// `state/clock.json` が知らない新しい版（読むだけにして更新を促す。第1章 8.3。段1設計 決め36）。
+    pub clock_newer: bool,
+    /// 同梱の ONNX ランタイム・モデルの照合の失敗の番号（SIG-003。書き出しは同じ番号で断る。段1設計 決め41）。
+    pub model_fault: Option<String>,
 }
 
 pub struct Startup;
@@ -59,24 +64,20 @@ impl Startup {
     /// 画面を出すまでの直列（CPU・単一起動・子プロセスは app-tauri が先に済ませる）。
     pub fn run(app: &Arc<App>) -> Result<StartupReport, Event> {
         let paths = &app.paths;
-        // update-pending があれば、検証済みの配布物で入れ替える（第9章 4.1）
-        let applied = Updater::new(app).apply_pending()?;
+        // update-pending の印と控えがあれば、殻が画面を出す前に入れ替える（第9章 4.1。印は入れ替えの後に消す。決め48）
+        let pending = Updater::new(app).pending();
         core_common::logging::init_logging(paths.log_dir(), &app.app_version);
-        // 時計は App::build が1つ開いた物（検証の受け口は core-store の Schema。B-018）。新しい版の clock.json を
-        // 画面へ出して更新を促すのと、連鎖の最大で raise_floor するのは app-client の通しで（今は記録に残すだけ）。
-        if app.clock.report().newer_clock_file {
+        // 時計は App::build が1つ開いた物（検証の受け口は core-store の Schema。B-018）。新しい版の clock.json は読むだけ
+        // にして更新を促す（第1章 8.3。段1設計 決め36・AT1）
+        let clock_newer = app.clock.report().newer_clock_file;
+        if clock_newer {
             tracing::warn!(op = "clock_file", "state/clock.json が知らない新しい版");
+            app.events().notice("notice.clock_newer", None, vec![]);
         }
         let marker = RunMarker::new(paths);
         let last_clean = marker.last_exit_was_clean();
         marker.start().map_err(|_| crate::sto(6))?;
-        // 初回は第4章 8.4 の既定のテンプレートを置く（無ければ）
-        app.templates().ensure_defaults(app.lang())?;
-        // 控えの設定の前の名を移す（core-backup の段1設計 決め33、段2設計の監査 BM10）
-        if let Err(e) = core_backup::migrate_settings(&app.backup_env()) {
-            tracing::warn!(error_number = %e.number_text(), "backup settings migration");
-        }
-        // 設定・同意・規約の変更（第12章 4.3）
+        // 設定・同意・規約の変更（読むだけ。第12章 4.3）
         let consent = app.consent.consent_state();
         let terms_changed = consent
             .version
@@ -93,15 +94,51 @@ impl Startup {
                 0
             }
         };
-        // 最低限の版（第9章 4.2）
+        if state.is_none() {
+            // 連鎖の自分の最後の行の時計で床を上げる（どの行を書くより前。core-store の段1設計 決め21）
+            if let Ok(device) = app.keystore.device_id() {
+                if let Ok(Some(tip)) = app.chain.own_tip(&device) {
+                    app.clock.raise_floor(tip.mono, Some(tip.wall));
+                }
+            }
+            // 書く処理は移行の後（第1章 7。読むだけの状態では書かない。段2設計 DA1）：初回は第4章 8.4 の既定の
+            // テンプレートを置き、控えの設定の前の名を移す（core-backup の段1設計 決め33、段2設計の監査 BM10）
+            app.templates().ensure_defaults(app.lang())?;
+            if let Err(e) = core_backup::migrate_settings(&app.backup_env()) {
+                tracing::warn!(error_number = %e.number_text(), "backup settings migration");
+            }
+        }
+        // 最低限の版（第9章 4.2 のプレビュー版の比べ。core-ref の `update::below_minimum`。段1設計 決め36）
         if state.is_none() {
             let release_min = app.fetcher.read().unwrap().release_minimum_version();
             if let Some(min) = app.ref_store.minimum_version(release_min) {
                 if let Ok(me) = semver::Version::parse(&app.app_version) {
-                    if me < min {
+                    if core_ref::update::below_minimum(&me, &min) {
                         state = Some(AppState::BelowMinimumVersion);
                     }
                 }
+            }
+        }
+        // 同梱の ONNX ランタイムとモデルの照合（第3章 5）。失敗は番号を報告と知らせに残す（段1設計 決め41）
+        let model_fault = app
+            .onnx
+            .as_ref()
+            .and_then(|o| o.verify_runtime().err())
+            .map(|f| Event::new(f.category, f.number).number_text());
+        if let Some(n) = &model_fault {
+            app.events().notice("notice.model_fault", Some(n), vec![]);
+        }
+        // 範囲：起動の時に設定から読む利用者の選んだ場所（書き出し先、監視のフォルダー。第1章 6.2。段1設計 決め37）
+        for key in [
+            crate::commands::exporting::OUTPUT_DIR_KEY,
+            crate::osbridge::WATCH_FOLDER_KEY,
+        ] {
+            if let Some(p) = app
+                .settings
+                .get(key)
+                .and_then(|v| v.as_str().map(PathBuf::from))
+            {
+                crate::guard::Guard::allow(app, std::slice::from_ref(&p));
             }
         }
         let mut keystore_locked = false;
@@ -147,7 +184,9 @@ impl Startup {
             terms_changed,
             keystore_locked,
             migrated_files: migrated,
-            applied_pending_update: applied,
+            applied_pending_update: pending,
+            clock_newer,
+            model_fault,
         };
         *app.startup_report.lock().unwrap() = Some(report.clone());
         Ok(report)

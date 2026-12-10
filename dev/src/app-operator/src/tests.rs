@@ -7,11 +7,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use core_ref::{BundleSigner, BundleVerifier, Correction, Text3, Tough};
+use core_ref::{BundleSigner, BundleVerifier, Text3, Tough};
 use core_store::schema::Schema;
 use serde_json::json;
 
-use crate::builder::BundleBuilder;
+use crate::builder::{BundleBuilder, ErrataItem};
 use crate::config::OperatorConfig;
 use crate::editor::{placeholder_names, Editor};
 use crate::iana::IanaBootstrap;
@@ -168,7 +168,7 @@ fn validate_build_diff_budget_and_errata() {
         &ws,
         soft(1),
         "2026-10-06T00:00:00Z",
-        vec![Correction {
+        vec![ErrataItem {
             file: "platforms.json".into(),
             since: 1,
             reason: Text3 {
@@ -181,11 +181,46 @@ fn validate_build_diff_budget_and_errata() {
     .unwrap();
     assert_eq!(r3.out.version, 2);
     assert_eq!(r3.out.index.corrections.len(), 1);
+    assert_eq!(r3.out.index.corrections[0].fixed, 2, "訂正した版は印を付ける版");
     assert!(ws.tuf_dir().join("3.reference.json").exists());
     let idx: serde_json::Value =
         serde_json::from_slice(&std::fs::read(ws.reference_dir().join("2/index.json")).unwrap())
             .unwrap();
     assert_eq!(idx["corrections"][0]["file"], "platforms.json");
+    // 決め10：次の版へ訂正の行を受け継ぐ（版を飛ばして更新したアプリにも届く。第8章 3.4）
+    let r4 = BundleBuilder::build(&ws, &schema, soft(1), "2026-10-07T00:00:00Z", Vec::new()).unwrap();
+    assert_eq!(r4.out.version, 3);
+    assert_eq!(r4.out.index.corrections.len(), 1, "build_carries_corrections_forward");
+    assert_eq!(r4.out.index.corrections[0].fixed, 2);
+}
+
+/// 決め10・段1設計 OP2：誤りを含む最初の版が印を付ける版以上、または目録に無いファイルは REF-017。
+#[test]
+fn errata_refuses_bad_rows() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let schema = Schema::new();
+    BundleBuilder::build(&ws, &schema, soft(1), "2026-10-04T00:00:00Z", Vec::new()).unwrap();
+    BundleBuilder::build(&ws, &schema, soft(1), "2026-10-05T00:00:00Z", Vec::new()).unwrap();
+    let item = |file: &str, since: u32| ErrataItem {
+        file: file.into(),
+        since,
+        reason: Text3 {
+            ja: "誤り".into(),
+            zh: "错误".into(),
+            en: "wrong".into(),
+        },
+    };
+    for (file, since) in [("platforms.json", 2), ("platforms.json", 0), ("no-such.json", 1)] {
+        let e = BundleBuilder::mark_errata(&ws, soft(1), "2026-10-06T00:00:00Z", vec![item(file, since)])
+            .unwrap_err();
+        assert_eq!(
+            (e.category, e.number),
+            (core_common::error::Category::REF, 17),
+            "{file} {since}"
+        );
+    }
+    BundleBuilder::mark_errata(&ws, soft(1), "2026-10-06T00:00:00Z", vec![item("platforms.json", 1)])
+        .unwrap();
 }
 
 #[test]

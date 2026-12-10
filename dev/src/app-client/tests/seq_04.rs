@@ -11,7 +11,7 @@ use app_client::startup::Startup;
 use app_client::testing::*;
 
 fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
-    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 480, 360);
+    let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 480, 360);
     let t = editor::templates_create(&f.app).unwrap();
     let s = ex::create_session(
         &f.app,
@@ -187,7 +187,7 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
         dir.join("00_RIGHTS_README.txt").exists() && dir.join("00_RIGHTS.json").exists(),
         "{dir:?} {files:?}"
     );
-    let errata = works::errata(&f.app, &id, &f.root.join("errata"));
+    let errata = works::errata(&f.app, &id, Some(&f.root.join("errata")));
     fixture("errata", &errata.clone().unwrap_or_default());
     let past = app_client::commands::identity_status::add_past_root_from_image(&f.app, &out_file);
     fixture("add_past_root_from_image", &past.as_ref().ok().cloned());

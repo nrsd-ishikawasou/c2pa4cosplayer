@@ -43,6 +43,7 @@ classDiagram
   class Correction {
     +String file
     +u32 since
+    +u32 fixed  %% the correcting version. Rows are carried forward into the index of later versions (Chapter 8, 3.4)
     +Text3 reason
   }
   class Fetcher {
@@ -84,7 +85,7 @@ classDiagram
     +open(data_dir, bundled: Option~Path~, schema) Store
     +current() RefBundle
     +pinned(version) RefBundle
-    +corrections_since(version) [Correction]
+    +corrections() [Correction]  %% all rows of the current bundle (applied by core-rights' errata_applies)
     +minimum_version() SemVer
     +bundled_version() u32  %% the bundled package of P-8
     +reference_expiry() Option~Rfc3339~
@@ -119,7 +120,7 @@ classDiagram
     +diff_bundle(old: RefBundle, new: RefBundle) Diff  %% difference from the previous version (M-01)
     +iana_bootstrap_diff(fetched, current) Diff
     +budget_check(bundle) [Warning]  %% each file's budget and 80% of the 16 MB total
-    +mark_errata(bundle, items: [Correction]) RefBundle  %% correction marks (Chapter 5, 2.4)
+    +mark_errata(index, items: [Correction]) Index  %% correction marks (Chapter 5, 2.4). Only rows with the same file and the same fixed are replaced; the others stay
   }
   Fetcher ..> BundleVerifier
   Fetcher ..> BundleSource
@@ -144,7 +145,7 @@ classDiagram
 |B-224|`Store::minimum_version`|app-client|Chapter 9, 4.2|
 |B-225|`Store::pinned`|work|Chapter 5, 4|
 |B-226|`Fetcher::import_bundle`, `export_bundle` (file, sync, portable kit. The first start imports the bundled package with this)|app-client, sync|Chapter 8, 3.4|
-|B-227|`Store::corrections_since`|app-client, rights|Chapter 8, 3.4|
+|B-227|`Store::corrections`|app-client, rights|Chapter 8, 3.4|
 |B-228|`BundleSource` (definition; implemented by core-sync)|sync|Chapter 8, 3.4|
 |B-229|The form of `RefBundle` and `Writer::write_bundle`|app-operator|Chapter 8, 3.4|
 |Part of B-310|`BundleSigner` (definition; implemented by app-operator)|app-operator|Chapter 8, 3.4|

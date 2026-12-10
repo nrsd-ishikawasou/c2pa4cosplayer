@@ -67,7 +67,7 @@ pub fn update_identity(app: &App, input: &Input) -> Result<IdentityStatus, Event
         .map(|b| b.platform_rules())
         .unwrap_or_default();
     let n =
-        Validator::validate_input(input, &WhatwgNormalizer, &rules).map_err(|_| crate::inp(1))?;
+        Validator::validate_input(input, &WhatwgNormalizer, &rules).map_err(|_| crate::inp(24))?;
     app.identity.update_profile(&n)?;
     identity_status(app)
 }
@@ -126,12 +126,12 @@ pub struct HistoryEntry {
 pub fn add_past_root_from_image(app: &App, path: &Path) -> Result<PastRoot, Event> {
     Guard::scope(app, path)?;
     let insp = Inspector::inspect(path, Some(&app.identity), None, &[], None)?;
-    let signer = insp.signer.ok_or_else(|| crate::inp(1))?;
+    let signer = insp.signer.ok_or_else(|| crate::inp(25))?;
     let root = signer
         .cert_chain_der
         .last()
         .cloned()
-        .ok_or_else(|| crate::inp(1))?;
+        .ok_or_else(|| crate::inp(25))?;
     let spki = core_store::jws::spki_der_of(&root)?;
     let code = core_common::ids::NoticeCode::from_spki_der(&spki).display();
     use base64::Engine as _;

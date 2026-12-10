@@ -144,6 +144,8 @@ export namespace T {
 				export type ExportResult = {
 					exported: ([number, string, string])[],
 					failures: T.app_client.commands.exporting.ExportFailureView[],
+					/**  一括の終わりの書き（索引・配るファイル・作品の索引）の失敗の番号（写真に結び付かない。段2設計 DA4）。 */
+					finish_failures: string[],
 					notes: T.app_client.commands.exporting.ExportNoteView[],
 					pending_timestamps: number,
 					output_dirs: string[],
@@ -169,7 +171,11 @@ export namespace T {
 					issues: string[],
 					stop20: boolean,
 					grant_revoked: boolean,
+					/**  作業の承認書に合わない写真の番号（その写真は書き出さない。第2章 5.4。段1設計 決め39・AT10）。 */
+					grant_mismatch: number[],
 					can_start: boolean,
+					/**  始めない理由の番号（`can_start` が偽の時。段2設計 項4 (c)・項18）。 */
+					refuse: string | null,
 				};
 
 				export type Purpose = "sns" | "delivery" | "both";
@@ -197,6 +203,16 @@ export namespace T {
 					template_id: string,
 					template_version: number,
 					template_newer: boolean,
+					/**  開いた時に記録の場所に無かった写真（選び直すか除く。第4章 11.6。段1設計 決め45）。 */
+					missing: number[],
+					/**  中身が変わっていた写真（11.6 の2行目）。 */
+					changed: number[],
+					/**  記録が読めず控えにも無かった写真（外した）。 */
+					broken: number[],
+					/**  work.json が読めず控えの版で開いた（その連番）。 */
+					restored_from: number | null,
+					/**  読むだけで開いた（別の窓・別の処理が使用中の印を持つ。第4章 11.7。core-work の決め27）。 */
+					read_only: boolean,
 				};
 			}
 
@@ -222,6 +238,23 @@ export namespace T {
 					term: T.core_identity.grants.Term | null,
 					text: string,
 					renews: string | null,
+				};
+
+				/**  書き出しに使える承認書と、合う写真の数（第2章 5.4。段1設計 決め49）。 */
+				export type UsableGrant = T.app_client.commands.grants.UsableGrant_Serialize | T.app_client.commands.grants.UsableGrant_Deserialize;
+
+				/**  書き出しに使える承認書と、合う写真の数（第2章 5.4。段1設計 決め49）。 */
+				export type UsableGrant_Deserialize = {
+					doc: T.core_identity.grants.Document_Deserialize,
+					/**  選んだ写真のうち、この承認書に合う枚数。 */
+					fits: number,
+				};
+
+				/**  書き出しに使える承認書と、合う写真の数（第2章 5.4。段1設計 決め49）。 */
+				export type UsableGrant_Serialize = {
+					doc: T.core_identity.grants.Document_Serialize,
+					/**  選んだ写真のうち、この承認書に合う枚数。 */
+					fits: number,
 				};
 			}
 
@@ -271,6 +304,8 @@ export namespace T {
 					standing_choices: T.core_case.model.Standing[],
 					/**  照合の結果が弱い時の段（第7章 3.2.1 の上端の注意）。 */
 					weak_match: T.core_case.model.MatchLevel | null,
+					/**  委任 `reference` の期限から30日を過ぎた（G-17 の上端に示す。第8章 3.4 の表の5。core-ref の決め17。段1設計 決め40）。 */
+					reference_overdue: boolean,
 				};
 
 				export type GuidanceOptions_Serialize = {
@@ -280,6 +315,8 @@ export namespace T {
 					standing_choices: T.core_case.model.Standing[],
 					/**  照合の結果が弱い時の段（第7章 3.2.1 の上端の注意）。 */
 					weak_match: T.core_case.model.MatchLevel | null,
+					/**  委任 `reference` の期限から30日を過ぎた（G-17 の上端に示す。第8章 3.4 の表の5。core-ref の決め17。段1設計 決め40）。 */
+					reference_overdue: boolean,
 				};
 
 				export type References = {
@@ -451,6 +488,12 @@ export namespace T {
 					 *  （購入者の確かめで正当と示されない。第5章 2.4、第13章 H-43）。
 					 */
 					untraceable: boolean,
+					/**  書いた訂正版の名（`00_RIGHTS_ERRATA_<版>.txt`。書かなければ空）。 */
+					name: string,
+					/**  作品の出力の場所が無く、置き場所を選ぶ必要がある（何も書いていない。第5章 2.4）。 */
+					needs_dest: boolean,
+					/**  選ぶ窓の始めの場所（消えた出力の場所の親。第5章 2.4 の既定）。 */
+					default_dest: string | null,
 				};
 
 				/**  訂正版1つの判定と、正当でない理由・経た作り直し（第5章 3.4）。 */
@@ -476,7 +519,12 @@ export namespace T {
 				export type PendingCorrection = {
 					work_id: string,
 					file: string,
+					/**  誤りを含む最初の版。 */
 					since: number,
+					/**  訂正した版。 */
+					fixed: number,
+					/**  訂正の理由（利用者の言語）。 */
+					reason: string,
 				};
 			}
 		}
@@ -2763,6 +2811,9 @@ export const commands = {
   register_case(input: T.core_case.model.CaseInput_Deserialize): Promise<T.core_case.registrar.RegisterResult_Serialize> {
     return getInvoke()<T.core_case.registrar.RegisterResult_Serialize>('register_case', { input });
   },
+  cancel_register(): Promise<void> {
+    return getInvoke()<void>('cancel_register', {});
+  },
   tsa_accounts(): Promise<T.app_client.commands.settings.TsaAccount[]> {
     return getInvoke()<T.app_client.commands.settings.TsaAccount[]>('tsa_accounts', {});
   },
@@ -2808,8 +2859,8 @@ export const commands = {
   templates_reorder(ids: string[]): Promise<null> {
     return getInvoke()<null>('templates_reorder', { ids });
   },
-  templates_export(id: string, outDir: string): Promise<string> {
-    return getInvoke()<string>('templates_export', { id, outDir });
+  templates_export(id: string, outDir: string, includeFonts: boolean): Promise<string> {
+    return getInvoke()<string>('templates_export', { id, outDir, includeFonts });
   },
   templates_import(path: string): Promise<T.core_work.templates.ImportTplResult_Serialize> {
     return getInvoke()<T.core_work.templates.ImportTplResult_Serialize>('templates_import', { path });
@@ -2822,6 +2873,15 @@ export const commands = {
   },
   apply_edit(target: T.app_client.commands.editor.EditTarget, op: T.core_work.editor.EditOp_Deserialize): Promise<null> {
     return getInvoke()<null>('apply_edit', { target, op });
+  },
+  apply_edits(target: T.app_client.commands.editor.EditTarget, ops: T.core_work.editor.EditOp_Deserialize[]): Promise<null> {
+    return getInvoke()<null>('apply_edits', { target, ops });
+  },
+  grid_thumbnail(id: string, index: number): Promise<string> {
+    return getInvoke()<string>('grid_thumbnail', { id, index });
+  },
+  save_from_session(id: string): Promise<T.core_work.model.Template_Serialize> {
+    return getInvoke()<T.core_work.model.Template_Serialize>('save_from_session', { id });
   },
   undo(target: T.app_client.commands.editor.EditTarget): Promise<T.core_work.history.HistoryStep_Serialize | null> {
     return getInvoke()<T.core_work.history.HistoryStep_Serialize | null>('undo', { target });
@@ -2867,6 +2927,21 @@ export const commands = {
   },
   auto_place_all(id: string): Promise<null> {
     return getInvoke()<null>('auto_place_all', { id });
+  },
+  cancel_auto_place(): Promise<void> {
+    return getInvoke()<void>('cancel_auto_place', {});
+  },
+  relink_photo(id: string, index: number, file: string): Promise<null> {
+    return getInvoke()<null>('relink_photo', { id, index, file });
+  },
+  relink_folder(id: string, folder: string): Promise<number[]> {
+    return getInvoke()<number[]>('relink_folder', { id, folder });
+  },
+  remove_photo(id: string, index: number): Promise<null> {
+    return getInvoke()<null>('remove_photo', { id, index });
+  },
+  photo_extensions(): Promise<string[]> {
+    return getInvoke()<string[]>('photo_extensions', {});
   },
   bulk_edit(id: string, photos: number[], op: T.core_work.editor.BulkOp): Promise<null> {
     return getInvoke()<null>('bulk_edit', { id, photos, op });
@@ -2924,6 +2999,12 @@ export const commands = {
   },
   renewals_due(): Promise<T.core_identity.grants.Document_Serialize[]> {
     return getInvoke()<T.core_identity.grants.Document_Serialize[]>('renewals_due', {});
+  },
+  renew_grant(id: string, outDir: string | null): Promise<T.core_identity.grants.Document_Serialize> {
+    return getInvoke()<T.core_identity.grants.Document_Serialize>('renew_grant', { id, outDir });
+  },
+  usable_grants(shoot: string | null, takenAt: (string | null)[]): Promise<T.app_client.commands.grants.UsableGrant_Serialize[]> {
+    return getInvoke()<T.app_client.commands.grants.UsableGrant_Serialize[]>('usable_grants', { shoot, takenAt });
   },
   send_document(peer: string, doc: T.core_identity.grants.Document_Deserialize): Promise<T.core_sync.transfer.Queued> {
     return getInvoke()<T.core_sync.transfer.Queued>('send_document', { peer, doc });
@@ -3063,6 +3144,9 @@ export const commands = {
   pick_folder(): Promise<string | null> {
     return getInvoke()<string | null>('pick_folder', {});
   },
+  pick_folder_from(start: string): Promise<string | null> {
+    return getInvoke()<string | null>('pick_folder_from', { start });
+  },
   dropped(paths: string[], screen: string | null): Promise<void> {
     return getInvoke()<void>('dropped', { paths, screen });
   },
@@ -3144,7 +3228,7 @@ export const commands = {
   corrections_pending(): Promise<T.app_client.commands.works.PendingCorrection[]> {
     return getInvoke()<T.app_client.commands.works.PendingCorrection[]>('corrections_pending', {});
   },
-  errata(id: string, dest: string): Promise<T.app_client.commands.works.ErrataMade> {
+  errata(id: string, dest: string | null): Promise<T.app_client.commands.works.ErrataMade> {
     return getInvoke()<T.app_client.commands.works.ErrataMade>('errata', { id, dest });
   },
   correct_work(id: string, changed: T.core_sign.model.Changed[]): Promise<null> {

@@ -15,14 +15,33 @@ use crate::events::Event as Ev;
 use crate::guard::Guard;
 use crate::{inp, App};
 
+/// OS の知らせ（題と本文は文言 `core.client.notify.<名>.title`・`.body`。第10章 5 の鍵の形。段1設計 決め40 (d)）。
+pub fn notify_text(app: &App, name: &str) {
+    let lang = app.lang();
+    let t = |part: &str| {
+        core_common::text::text(
+            &format!("core.client.notify.{name}.{part}"),
+            &Default::default(),
+            lang,
+        )
+    };
+    app.os.notify(name, &t("title"), &t("body"));
+}
+
 /// 実体（app-tauri が plugin で実装。試験は記憶）。
 pub trait OsBridge: Send + Sync {
-    /// OS の通知（完了と期限だけ）。
-    fn notify(&self, kind: &str, text: &str);
+    /// OS の通知（完了と期限だけ）。`kind` は種類の名（記録と試験）、`title`・`body` は利用者の言語の文（段1設計 決め40）。
+    fn notify(&self, kind: &str, title: &str, body: &str);
     fn open_url(&self, url: &str) -> Result<(), Event>;
     fn open_mailto(&self, to: &str, subject: &str, body: &str) -> Result<(), Event>;
     fn pick_files(&self, filter: &[&str]) -> Vec<PathBuf>;
     fn pick_folder(&self) -> Option<PathBuf>;
+    /// 始めの場所を決めてフォルダーを選ぶ（訂正版の置き場所の既定。第5章 2.4。段1設計 決め51）。実体の無い所は始めの
+    /// 場所を使わない。
+    fn pick_folder_from(&self, start: &Path) -> Option<PathBuf> {
+        let _ = start;
+        self.pick_folder()
+    }
     fn restart(&self);
     fn exit(&self);
     /// OS の本人の確かめ（第2章 7.4）。`reason` は名（記録と試験）、`text` は窓に示す利用者の言語の文（段1設計 決め35）。
@@ -94,11 +113,11 @@ impl RecordingBridge {
 }
 
 impl OsBridge for RecordingBridge {
-    fn notify(&self, kind: &str, text: &str) {
+    fn notify(&self, kind: &str, _title: &str, body: &str) {
         self.calls
             .lock()
             .unwrap()
-            .push(format!("notify:{kind}:{text}"));
+            .push(format!("notify:{kind}:{body}"));
     }
     fn open_url(&self, url: &str) -> Result<(), Event> {
         self.calls.lock().unwrap().push(format!("open_url:{url}"));
@@ -154,7 +173,7 @@ impl OsBridge for RecordingBridge {
 pub struct QuietNotify(pub Arc<dyn OsBridge>);
 
 impl OsBridge for QuietNotify {
-    fn notify(&self, _kind: &str, _text: &str) {}
+    fn notify(&self, _kind: &str, _title: &str, _body: &str) {}
     fn open_url(&self, url: &str) -> Result<(), Event> {
         self.0.open_url(url)
     }

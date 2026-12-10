@@ -88,6 +88,16 @@ pub struct SessionView {
     pub template_id: Uuid,
     pub template_version: u32,
     pub template_newer: bool,
+    /// 開いた時に記録の場所に無かった写真（選び直すか除く。第4章 11.6。段1設計 決め45）。
+    pub missing: Vec<u32>,
+    /// 中身が変わっていた写真（11.6 の2行目）。
+    pub changed: Vec<u32>,
+    /// 記録が読めず控えにも無かった写真（外した）。
+    pub broken: Vec<u32>,
+    /// work.json が読めず控えの版で開いた（その連番）。
+    pub restored_from: Option<u32>,
+    /// 読むだけで開いた（別の窓・別の処理が使用中の印を持つ。第4章 11.7。core-work の決め27）。
+    pub read_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +142,8 @@ pub struct ExportNoteView {
 pub struct ExportResult {
     pub exported: Vec<(u32, String, String)>,
     pub failures: Vec<ExportFailureView>,
+    /// 一括の終わりの書き（索引・配るファイル・作品の索引）の失敗の番号（写真に結び付かない。段2設計 DA4）。
+    pub finish_failures: Vec<String>,
     pub notes: Vec<ExportNoteView>,
     pub pending_timestamps: u32,
     pub output_dirs: Vec<PathBuf>,
@@ -159,36 +171,87 @@ fn view(app: &App, s: &Session) -> SessionView {
         template_id: s.template.source_id,
         template_version: s.template.source_version,
         template_newer: newer,
+        missing: Vec::new(),
+        changed: Vec::new(),
+        broken: Vec::new(),
+        restored_from: None,
+        read_only: s.read_only,
     }
 }
 
-/// 写真の確かめ（形式・大きさ・既存の C2PA署名）。同じ写真は SHA-256 で1度だけ。
+/// G-08 で選べる写真のファイルの種類（拡張子。小文字）。フォルダーを広げる時も同じ並び（第4章 12.1。段1設計 決め52）。
+pub const PHOTO_EXTS: [&str; 11] = [
+    "jpg", "jpeg", "png", "tif", "tiff", "webp", "heic", "cr2", "nef", "arw", "dng",
+];
+
+/// 画面の写真の選びの絞り（`PHOTO_EXTS`。画面と中心で同じ並びを使う。段2設計 項17）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn photo_extensions() -> Vec<String> {
+    PHOTO_EXTS.iter().map(|s| s.to_string()).collect()
+}
+
+/// フォルダーは直下の写真（`PHOTO_EXTS`。`.` で始まる物を除く）を名前の順に広げ、下のフォルダーは含めない
+/// （前の書き出しのフォルダーを写真として拾わない。第4章 12.1。段1設計 決め52）。
+fn expand_folder(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|f| f.is_file() && !crate::file_name(f).starts_with('.'))
+        .filter(|f| {
+            f.extension()
+                .and_then(|x| x.to_str())
+                .is_some_and(|x| PHOTO_EXTS.contains(&x.to_ascii_lowercase().as_str()))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+fn bad_probe(p: &Path, e: Event) -> PhotoProbe {
+    PhotoProbe {
+        path: p.to_path_buf(),
+        ok: false,
+        width: 0,
+        height: 0,
+        format: None,
+        bytes: 0,
+        taken_at: None,
+        sha256: None,
+        existing: "none".into(),
+        blocked: false,
+        error: Some(e.number_text()),
+    }
+}
+
+/// 写真の確かめ（形式・大きさ・既存の C2PA署名）。同じ写真は SHA-256 で1度だけ。受けたパスは範囲を確かめ（選んだ・
+/// 落とした物。第1章 6.2）、フォルダーは広げる（決め52）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
-    Guard::allow(app, paths);
+    let mut targets: Vec<Result<PathBuf, PhotoProbe>> = Vec::new();
+    for p in paths {
+        match Guard::scope(app, p) {
+            Err(e) => targets.push(Err(bad_probe(p, e))),
+            Ok(_) if p.is_dir() => targets.extend(expand_folder(p).into_iter().map(Ok)),
+            Ok(_) => targets.push(Ok(p.clone())),
+        }
+    }
     let mut seen: Vec<String> = Vec::new();
     let own_handle = app.identity.current().map(|i| i.handle);
     let known = app.known_roots();
-    paths
-        .iter()
-        .filter_map(|p| {
+    let watermark = app.watermark().ok();
+    targets
+        .into_iter()
+        .filter_map(|t| {
+            let p = match t {
+                Ok(p) => p,
+                Err(bad) => return Some(bad),
+            };
+            let p = &p;
             let probe = match core_image::Decoder::probe(p) {
                 Ok(h) => h,
-                Err(e) => {
-                    return Some(PhotoProbe {
-                        path: p.clone(),
-                        ok: false,
-                        width: 0,
-                        height: 0,
-                        format: None,
-                        bytes: 0,
-                        taken_at: None,
-                        sha256: None,
-                        existing: "none".into(),
-                        blocked: false,
-                        error: Some(e.number_text()),
-                    })
-                }
+                Err(e) => return Some(bad_probe(p, e)),
             };
             let sha = core_common::hash::sha256_file(p)
                 .ok()
@@ -202,7 +265,7 @@ pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
             let insp = Inspector::inspect(
                 p,
                 Some(&app.identity),
-                app.watermark.as_deref(),
+                watermark.as_deref(),
                 &known,
                 own_handle.as_deref(),
             )
@@ -278,12 +341,27 @@ fn insert_context(app: &App, input: &CreateSessionInput) -> Result<InsertContext
     })
 }
 
-/// 作業を作る（第4章 11）。参照情報の文言を固定する（第5章 4）。
+/// 作業の既定の書き出し先（最初の写真のフォルダーの親。第10章 10 の既定。写真は選んだ物なので、その親も選んだ物から
+/// 決まる。段1設計 決め37）。親が無ければ無し。
+pub(crate) fn default_dest(photos: &[PathBuf]) -> Option<PathBuf> {
+    photos.first()?.parent()?.parent().map(Path::to_path_buf)
+}
+
+/// 作業を作る（第4章 11）。参照情報の文言を固定する（第5章 4）。写真と書き出し先は範囲を確かめ（第1章 6.2）、書き出し先が
+/// 無ければ既定（`default_dest`）を範囲に足す。既定も無ければ INP-024（画面は書き出し先を選ばせる。段2設計 DA2）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionView, Event> {
-    Guard::allow(app, &input.photos);
-    if let Some(d) = &input.dest {
-        Guard::allow(app, std::slice::from_ref(d));
+    for p in &input.photos {
+        Guard::scope(app, p)?;
+    }
+    match &input.dest {
+        Some(d) => {
+            Guard::scope(app, d)?;
+        }
+        None => {
+            let d = default_dest(&input.photos).ok_or_else(|| inp(24))?;
+            Guard::allow(app, std::slice::from_ref(&d));
+        }
     }
     let templates = app.templates();
     let template = templates.load(&input.template_id)?;
@@ -303,7 +381,7 @@ pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionVi
         }
     }
     if presets.is_empty() {
-        return Err(inp(1));
+        return Err(inp(24));
     }
     let ctx = insert_context(app, input)?;
     let sessions = app.sessions();
@@ -320,31 +398,99 @@ pub fn create_session(app: &App, input: &CreateSessionInput) -> Result<SessionVi
     }
     sessions.save(&mut s)?;
     let v = view(app, &s);
+    // 作った作業も表にある間は使用中の印を持つ（core-work の決め27。表にある作業は必ず印を持つ）
+    if let Ok(l) = sessions.lock(&s.id) {
+        app.open_locks.lock().unwrap().insert(s.id, l);
+    }
     app.open_sessions.lock().unwrap().insert(s.id, s);
     Ok(v)
 }
 
+/// 作業を開く（使用中の印を取り、取れなければ読むだけ。第4章 11.7。core-work の決め27）。読めるようになった写真は
+/// 自動配置で置き直す（第4章 12.2。core-work の Y9。読むだけでは書かない。段1設計 決め45）。
+pub(crate) fn open_fresh(app: &App, id: &Uuid) -> Result<core_work::sessions::Opened, Event> {
+    let mut o = app.sessions().open(id)?;
+    {
+        let mut locks = app.open_locks.lock().unwrap();
+        if !locks.contains_key(id) {
+            match app.sessions().lock(id) {
+                Ok(l) => {
+                    locks.insert(*id, l);
+                }
+                Err(_) => o.session.read_only = true,
+            }
+        }
+    }
+    if !o.readable_again.is_empty() && !o.session.read_only {
+        let again = o.readable_again.clone();
+        if let Err(e) = place_photos(app, &mut o.session, &again, &|_| {}, &Default::default()) {
+            tracing::warn!(error_number = %e.number_text(), "place readable photos");
+        }
+    }
+    Ok(o)
+}
+
+/// 開いている作業の使用中の印は表が持つので取り直さない（取り直すと自分の印に当たる。core-work の決め27）。開いて
+/// いなければ取る（書き出し・作業の削除）。
+pub(crate) fn session_lock_for(
+    app: &App,
+    id: &Uuid,
+) -> Result<Option<core_store::session_lock::SessionLock>, Event> {
+    if app.open_locks.lock().unwrap().contains_key(id) {
+        return Ok(None);
+    }
+    app.sessions().lock(id).map(Some)
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_session(app: &App, id: &Uuid) -> Result<SessionView, Event> {
-    // 無い・変わった・読めない写真の知らせ（第4章 11.4・11.6）は app-client の通しで画面へ渡す（進捗.md の行）
-    let s = app.sessions().open(id)?.session;
-    let v = view(app, &s);
-    app.open_sessions.lock().unwrap().insert(*id, s);
+    // 表にあればそれを使う（同じ App で2度開いても自分の印に当たらない。段2設計 DA5）
+    if let Some(s) = app.open_sessions.lock().unwrap().get(id) {
+        return Ok(view(app, s));
+    }
+    // 無い・変わった・読めない写真と控えの版で開いた事を画面へ渡す（第4章 11.4・11.6。段1設計 決め45）
+    let o = open_fresh(app, id)?;
+    let mut v = view(app, &o.session);
+    v.missing = o.missing;
+    v.changed = o.changed;
+    v.broken = o.broken;
+    v.restored_from = o.restored_from;
+    app.open_sessions.lock().unwrap().insert(*id, o.session);
     Ok(v)
 }
 
-fn with_session<T>(
+pub(crate) fn with_session<T>(
     app: &App,
     id: &Uuid,
     f: impl FnOnce(&mut Session) -> Result<T, Event>,
 ) -> Result<T, Event> {
     let mut open = app.open_sessions.lock().unwrap();
     if !open.contains_key(id) {
-        let s = app.sessions().open(id)?.session;
-        open.insert(*id, s);
+        let o = open_fresh(app, id)?;
+        open.insert(*id, o.session);
     }
     let s = open.get_mut(id).ok_or_else(|| crate::sto(14))?;
     f(s)
+}
+
+/// 写真の場所の選び直し（第4章 11.6 の1行目。SHA-256 が記録と同じ時だけ。core-work の決め20）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn relink_photo(app: &App, id: &Uuid, index: u32, file: &Path) -> Result<(), Event> {
+    Guard::scope(app, file)?;
+    with_session(app, id, |s| app.sessions().relink_photo(s, index, file))
+}
+
+/// フォルダーの中の写真を SHA-256 でまとめて探して選び直す（第4章 11.6）。戻りは選び直した写真の番号。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn relink_folder(app: &App, id: &Uuid, folder: &Path) -> Result<Vec<u32>, Event> {
+    Guard::scope(app, folder)?;
+    with_session(app, id, |s| app.sessions().relink_folder(s, folder))
+}
+
+/// 写真を作業から除く（第4章 11.6 の3行目）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn remove_photo(app: &App, id: &Uuid, index: u32) -> Result<(), Event> {
+    with_session(app, id, |s| app.sessions().remove_photo(s, index))
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -382,34 +528,22 @@ fn render_ctx<'a>(
 /// 全部を自動で置き直す（第4章 7.2）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
-    let fonts = app.fonts();
-    let lang = app.lang();
-    let saliency: Box<dyn SaliencyModel> = match &app.onnx {
-        Some(o) => Box::new(U2netp::new(o.clone())),
-        None => Box::new(FlatSaliency),
-    };
+    // 自動配置は種類ごとに1つ（第1章 10.5。INP-022）で取り消せる（core-work の Y。段1設計 決め38）
+    let _running = crate::RunFlag::take(&app.auto_place_running).ok_or_else(|| inp(22))?;
+    let cancel = core_common::progress::Cancel::new();
+    *app.auto_place_cancel.lock().unwrap() = cancel.clone();
     with_session(app, id, |s| {
-        let ctx = render_ctx(app, &fonts, lang);
         let photos: Vec<u32> = s.photos.iter().map(|p| p.index).collect();
-        let total = photos.len() as u32;
-        // 全体で履歴の1段（第4章 10.2。core-work の段1設計 決め29）
-        let ht = core_work::history::HistoryTarget::Session(*id);
-        app.history
-            .open(ht.clone(), &app.sessions().dir_of(id).join(LOG_FILE))?;
-        app.events().progress("auto_place", 0, total, None);
-        // 1枚ごとの進み（第1章 10.5）。取り消しの釦と裏の処理への移しは app-client の通しで（進捗.md の行）
-        let r = Editor::auto_place_recorded(
-            &ctx,
+        app.events()
+            .progress("auto_place", 0, photos.len() as u32, None);
+        // 1枚ごとの進みと取り消し（第1章 10.5。取り消した時は置いた分だけが1段に残る。core-work の決め29）
+        place_photos(
+            app,
             s,
             &photos,
-            saliency.as_ref(),
-            &SimplePlacer,
-            &app.history,
-            &ht,
             &|p| app.events().progress("auto_place", p.done, p.total, p.eta),
-            &core_common::progress::Cancel::new(),
+            &cancel,
         )?;
-        app.sessions().autosave(s, &r.placed)?;
         app.events().emit(Ev::SaveState {
             session: s.id.to_string(),
             saved_at: crate::rfc3339(crate::now()),
@@ -417,6 +551,46 @@ pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
         });
         Ok(())
     })
+}
+
+/// 写真を絞って自動配置し、履歴の1段に残して自動保存する（第4章 7.2・10.2。全部の置き直しと、読めるようになった写真の
+/// 置き直しの共通。core-work の段1設計 決め29・Y9）。戻りは置いた写真の番号。
+fn place_photos(
+    app: &App,
+    s: &mut Session,
+    photos: &[u32],
+    progress: &dyn Fn(core_common::progress::Progress),
+    cancel: &core_common::progress::Cancel,
+) -> Result<Vec<u32>, Event> {
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let saliency: Box<dyn SaliencyModel> = match &app.onnx {
+        Some(o) => Box::new(U2netp::new(o.clone())),
+        None => Box::new(FlatSaliency),
+    };
+    let ctx = render_ctx(app, &fonts, lang);
+    let ht = core_work::history::HistoryTarget::Session(s.id);
+    app.history
+        .open(ht.clone(), &app.sessions().dir_of(&s.id).join(LOG_FILE))?;
+    let r = Editor::auto_place_recorded(
+        &ctx,
+        s,
+        photos,
+        saliency.as_ref(),
+        &SimplePlacer,
+        &app.history,
+        &ht,
+        progress,
+        cancel,
+    )?;
+    app.sessions().autosave(s, &r.placed)?;
+    Ok(r.placed)
+}
+
+/// 動いている自動配置を取り消す（第1章 10.5。段1設計 決め38）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn cancel_auto_place(app: &App) {
+    app.auto_place_cancel.lock().unwrap().request();
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -539,7 +713,7 @@ pub fn set_scope(
     let s = PermittedScope::parse(scope)?;
     app.settings.set(
         COUNTRIES_KEY,
-        serde_json::to_value(countries).map_err(|_| inp(1))?,
+        serde_json::to_value(countries).map_err(|_| crate::sto(6))?,
     )?;
     with_session(app, id, |sess| {
         sess.rights = Some(s.clone());
@@ -620,29 +794,102 @@ pub struct PrecheckView {
     pub issues: Vec<String>,
     pub stop20: bool,
     pub grant_revoked: bool,
+    /// 作業の承認書に合わない写真の番号（その写真は書き出さない。第2章 5.4。段1設計 決め39・AT10）。
+    pub grant_mismatch: Vec<u32>,
     pub can_start: bool,
+    /// 始めない理由の番号（`can_start` が偽の時。段2設計 項4 (c)・項18）。
+    pub refuse: Option<String>,
+}
+
+/// 承認書の発行者の個人のルートの指紋（16進。core-store の `root_fingerprint`。読めなければ無し）。
+pub(crate) fn issuer_fingerprint(d: &core_identity::grants::Document) -> Option<String> {
+    use base64::Engine as _;
+    let der = base64::engine::general_purpose::STANDARD
+        .decode(&d.issuer.root_cert)
+        .ok()?;
+    core_store::jws::root_fingerprint(&der)
+        .ok()
+        .map(|f| core_common::hash::hex(&f))
 }
 
 /// 書き出しの前の確かめ（第4章 12.2・14.5・16、第2章 3.4・5.4）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn precheck(app: &App, id: &Uuid, out_dir: Option<&Path>) -> Result<PrecheckView, Event> {
+    Ok(precheck_inner(app, id, out_dir)?.0)
+}
+
+/// 前の確かめの本体。始めない時はその理由の番号も返す：開始の時の取り消しと全部の写真が合わない承認書 → SIG-008、
+/// 20年 → AUT-010、空き → STO-006、要手直し → INP-026、原本と同じフォルダー → INP-027（段2設計 項4 (c)・項18）。
+fn precheck_inner(
+    app: &App,
+    id: &Uuid,
+    out_dir: Option<&Path>,
+) -> Result<(PrecheckView, Option<Event>), Event> {
+    use core_common::error::Category;
     let free = out_dir.and_then(|d| core_store::space::free_space(d).ok());
     with_session(app, id, |s| {
         let issues: Vec<Issue> = app.sessions().precheck(s, out_dir, free);
         let stop20 = app.identity.expiry_status() == ExpiryStatus::Stop20;
-        let revoked = s
-            .grant
-            .map(|g| core_identity::grants::Grants::new(&app.identity).is_revoked(&g.to_string()))
-            .unwrap_or(false);
-        let blocking = issues
+        let grants = core_identity::grants::Grants::new(&app.identity);
+        let readable: Vec<&core_work::model::Photo> = s
+            .photos
             .iter()
-            .any(|i| matches!(i, Issue::NeedsFix(_) | Issue::NotEnoughSpace { .. }));
-        Ok(PrecheckView {
-            issues: issues.iter().map(|i| format!("{i:?}")).collect(),
-            stop20,
-            grant_revoked: revoked,
-            can_start: !blocking && !stop20 && !revoked,
-        })
+            .filter(|p| p.status != core_work::model::PhotoStatus::Unreadable)
+            .collect();
+        let (revoked, mismatch) = match s.grant {
+            None => (false, Vec::new()),
+            Some(g) => {
+                let gid = g.to_string();
+                let issuer = grants.by_id(&gid).and_then(|d| issuer_fingerprint(&d));
+                let shoot = s.inserts.shoot.clone().unwrap_or_default();
+                // 写真ごとの比べ（撮影日の違う物ごとに1回。段2設計 DA3）
+                let mut seen: std::collections::BTreeMap<Option<time::Date>, bool> =
+                    std::collections::BTreeMap::new();
+                let mismatch = readable
+                    .iter()
+                    .filter(|p| {
+                        let day = p
+                            .taken_at
+                            .as_deref()
+                            .and_then(core_identity::grants::shot_day);
+                        !*seen.entry(day).or_insert_with(|| {
+                            issuer
+                                .as_deref()
+                                .is_some_and(|i| grants.fits(&gid, i, &shoot, day))
+                        })
+                    })
+                    .map(|p| p.index)
+                    .collect::<Vec<u32>>();
+                (grants.is_revoked(&gid), mismatch)
+            }
+        };
+        let all_mismatch =
+            s.grant.is_some() && !readable.is_empty() && mismatch.len() == readable.len();
+        let has = |f: fn(&Issue) -> bool| issues.iter().any(f);
+        let refuse = if revoked || all_mismatch {
+            Some(Event::new(Category::SIG, 8))
+        } else if stop20 {
+            Some(Event::new(Category::AUT, 10))
+        } else if has(|i| matches!(i, Issue::NotEnoughSpace { .. })) {
+            Some(crate::sto(6))
+        } else if has(|i| matches!(i, Issue::NeedsFix(_))) {
+            Some(inp(26))
+        } else if has(|i| matches!(i, Issue::SameFolderAsOriginal)) {
+            Some(inp(27))
+        } else {
+            None
+        };
+        Ok((
+            PrecheckView {
+                issues: issues.iter().map(|i| format!("{i:?}")).collect(),
+                stop20,
+                grant_revoked: revoked,
+                grant_mismatch: mismatch,
+                can_start: refuse.is_none(),
+                refuse: refuse.as_ref().map(|e| e.number_text()),
+            },
+            refuse,
+        ))
     })
 }
 
@@ -651,10 +898,8 @@ fn export_env(
     lang: core_common::text::Lang,
     rights_fields: Option<core_rights::RightsFields>,
 ) -> Result<ExportEnv, Event> {
-    let watermark = app
-        .watermark
-        .clone()
-        .ok_or_else(|| Event::new(core_common::error::Category::SIG, 2))?;
+    // 透かしは一括の間だけ持つ。照合に通らなければ起動の報告と同じ番号で断る（SIG-003。段1設計 決め41）
+    let watermark = app.watermark()?;
     Ok(ExportEnv {
         paths: app.paths.clone(),
         chain: app.chain.clone(),
@@ -683,6 +928,21 @@ fn export_env(
 /// 一括の書き出し（第3章 8・9）。裏のスレッドで動き、進みを知らせる。続きからは済んだ分を飛ばす。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
+    // 書き出し先の範囲（選んだ物・設定の書き出し先、または作業の既定。再起動の後の続きは既定で通る。段1設計 決め37）
+    if Guard::scope(app, out_dir).is_err() {
+        let photos = with_session(app, id, |s| {
+            Ok(s.photos
+                .iter()
+                .map(|p| PathBuf::from(&p.path))
+                .collect::<Vec<_>>())
+        })?;
+        let same = default_dest(&photos)
+            .is_some_and(|d| std::path::absolute(&d).ok() == std::path::absolute(out_dir).ok());
+        if !same {
+            return Err(inp(20));
+        }
+        Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
+    }
     // C2PA署名の一括は開始の1回だけ OS の本人の確かめ（第2章 7.4。段1設計 決め35）
     crate::osbridge::os_verify(app, "export")?;
     // 第1章 10.5：同じ種類の長い処理は1つ（INP-022）
@@ -698,19 +958,14 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     {
         return Err(inp(22));
     }
-    Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
-    let pre = match precheck(app, id, Some(out_dir)) {
-        Ok(p) => p,
-        Err(e) => {
-            app.export_running
-                .store(false, std::sync::atomic::Ordering::Release);
-            return Err(e);
-        }
+    let refuse = match precheck_inner(app, id, Some(out_dir)) {
+        Ok((_, refuse)) => refuse,
+        Err(e) => Some(e),
     };
-    if !pre.can_start {
+    if let Some(e) = refuse {
         app.export_running
             .store(false, std::sync::atomic::Ordering::Release);
-        return Err(inp(1));
+        return Err(e);
     }
     *app.cancel.lock().unwrap() = core_common::progress::Cancel::new();
     let app2 = app.arc();
@@ -736,7 +991,8 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
 
 fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     let sessions = app.sessions();
-    let _lock = sessions.lock(id)?;
+    // 開いている作業なら表の印を使う（取り直さない。core-work の決め27）。取った印は終わりに作業と一緒に表へ移す
+    let lock = session_lock_for(app, id)?;
     let mut s = sessions.open(id)?.session;
     let lang = app.lang();
     let exists = |w: WorkId| app.work_index.lookup(w).ok().flatten().is_some();
@@ -888,19 +1144,38 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
         start = end;
     }
     app.keystore.end_batch();
+    // 一括の終わりの書き（索引・配るファイル・作品の索引）の失敗は、写真の失敗と分けて結果と知らせに出す（段2設計 項4・DA4）
+    let mut finish: Vec<String> = Vec::new();
     if let Some(folder) = planned
         .iter()
         .find(|p| p.seq > 0)
         .and_then(|p| p.final_path.parent().map(|d| d.to_path_buf()))
     {
         if !delivery_rows.is_empty() {
-            let _ = Naming::write_index(&folder, &delivery_rows);
+            if let Err(e) = Naming::write_index(&folder, &delivery_rows) {
+                finish.push(e.number_text());
+            }
             if let Some(enc) = &enclosure {
                 for f in &enc.files {
-                    let _ = core_common::atomic::replace_file(&folder.join(&f.name), &f.bytes);
+                    if core_common::atomic::replace_file(&folder.join(&f.name), &f.bytes).is_err() {
+                        finish.push(crate::sto(6).number_text());
+                    }
                 }
             }
         }
+    }
+    // 一括の終わりに作品の索引を書く（`add` は記憶だけ。core-store の決め34〜46）
+    if let Err(e) = app.work_index.flush() {
+        finish.push(e.number_text());
+    }
+    if let Some(first) = finish.first() {
+        app.events()
+            .notice("notice.export_finish_failed", Some(first), vec![]);
+    }
+    {
+        let mut ff = app.export_finish_failures.lock().unwrap();
+        ff.retain(|(sid, _)| sid != id);
+        ff.extend(finish.into_iter().map(|n| (*id, n)));
     }
     let all_done = s.photos.iter().all(|p| {
         s.export_presets.iter().all(|pr| p.exported(&pr.id))
@@ -910,11 +1185,14 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
         s.stage = Stage::Exported;
     }
     sessions.save(&mut s)?;
+    if let Some(l) = lock {
+        app.open_locks.lock().unwrap().insert(*id, l);
+    }
     app.open_sessions.lock().unwrap().insert(*id, s);
     *app.export_failures.lock().unwrap() = failures;
     *app.export_notes.lock().unwrap() = notes;
     app.events().progress("export", total, total, None);
-    app.os.notify("export", "export.done");
+    crate::osbridge::notify_text(app, "export");
     Ok(())
 }
 
@@ -952,6 +1230,14 @@ pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
             .iter()
             .filter(|f| &f.session == id)
             .cloned()
+            .collect(),
+        finish_failures: app
+            .export_finish_failures
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(sid, _)| sid == id)
+            .map(|(_, n)| n.clone())
             .collect(),
         notes: app
             .export_notes
@@ -992,6 +1278,22 @@ pub fn platform_residual(app: &App, preset: &PresetId) -> Option<bool> {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn open_output_folder(app: &App, dir: &Path) -> Result<(), Event> {
-    let p = Guard::scope(app, dir)?;
+    // 作品データの出力の場所（訂正の行で足した場所も）か、範囲に通る場所だけを OS へ渡す（`file://` を開くので、記録に
+    // 無い場所を開かない。再起動の後も過去の作品の場所は開ける。段2設計 項2）
+    let abs = std::path::absolute(dir).map_err(|_| inp(20))?;
+    let recorded = app
+        .works
+        .works(&core_sign::works::Query::default())
+        .iter()
+        .any(|w| {
+            super::works::output_locations(w)
+                .iter()
+                .any(|l| std::path::absolute(l).ok().as_ref() == Some(&abs))
+        });
+    let p = if recorded {
+        abs
+    } else {
+        Guard::scope(app, dir)?
+    };
     app.os.open_url(&format!("file://{}", p.to_string_lossy()))
 }

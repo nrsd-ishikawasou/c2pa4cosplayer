@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { T } from '$lib/bindings';
   type CreateSessionInput = T.app_client.commands.exporting.CreateSessionInput;
   type GrantDocument = T.core_identity.grants.Document;
+  type UsableGrant = T.app_client.commands.grants.UsableGrant;
   type Party = T.core_work.model.WorkParty;
   type PhotoProbe = T.app_client.commands.exporting.PhotoProbe;
   type PresetId = T.core_work.presets.PresetId;
@@ -38,8 +39,14 @@ SPDX-License-Identifier: Apache-2.0
   let idInFilename = $state<boolean>(store.setting<boolean>('export.id_in_filename') ?? true);
   let templates = $state<Template[]>([]);
   let templateId = $state('');
-  let grants = $state<GrantDocument[]>([]);
+  // 書き出しに使える承認書と合う枚数（第2章 5.4。app-client の段1設計 決め49。ui の段1設計 決め31）
+  let grants = $state<UsableGrant[]>([]);
   let grantId = $state('');
+  let exts = $state<string[]>([]);
+  const selectedGrant = $derived(grants.find((g) => g.doc.id === grantId));
+  const grantMismatch = $derived(
+    selectedGrant ? Math.max(0, probes.filter((p) => p.ok && !p.blocked).length - selectedGrant.fits) : 0,
+  );
   let coholders = $state<Party[]>([]);
   let coholder = $state('');
   let dest = $state('');
@@ -82,8 +89,8 @@ SPDX-License-Identifier: Apache-2.0
       .map((p) => ({ id: p.id, label: typeof p.id === 'string' ? p.id : p.id.custom }));
     const def = store.setting<string>('export.default_preset');
     presets = def ? [def] : ['x'];
-    const docs = await commands.list_grants().catch(() => []);
-    grants = docs.filter((d) => d.kind === 'grant' && d.counterparty);
+    exts = await commands.photo_extensions().catch(() => []);
+    const docs: GrantDocument[] = await commands.list_grants().catch(() => []);
     coholders = docs
       .filter((d) => d.kind === 'co_rights' && d.co_party)
       .map((d) => ({ handle: d.co_party!.handle, notice_code: d.co_party!.notice_code }));
@@ -102,21 +109,23 @@ SPDX-License-Identifier: Apache-2.0
   async function setPhotos(paths: string[]) {
     photos = Array.from(new Set(paths));
     probes = await commands.probe_photos(photos);
+    await refreshGrants();
+  }
+  /** 撮影の名前と写真の撮影日で引き直す（写真が0枚の間は引かない。選んでいた物が無くなれば選びを空にする。UB1〜UB3）。 */
+  async function refreshGrants() {
+    const ok = probes.filter((p) => p.ok && !p.blocked);
+    if (!ok.length) return;
+    grants = await commands
+      .usable_grants(
+        shoot || null,
+        ok.map((p) => p.taken_at ?? null),
+      )
+      .catch(() => []);
+    if (grantId && !grants.some((g) => g.doc.id === grantId)) grantId = '';
   }
   async function pickPhotos() {
-    const f = await commands.pick_files([
-      'jpg',
-      'jpeg',
-      'png',
-      'tif',
-      'tiff',
-      'webp',
-      'heic',
-      'cr2',
-      'nef',
-      'arw',
-      'dng',
-    ]);
+    // 選べる種類は中心の `photo_extensions`（フォルダーを広げる時と同じ並び。app-client の段1設計 決め52）
+    const f = await commands.pick_files(exts);
     if (f.length) await setPhotos([...photos, ...f]);
   }
   async function pickFolder() {
@@ -211,7 +220,13 @@ SPDX-License-Identifier: Apache-2.0
       bind:value={presets}
     />
   {/if}
-  <Field id="shoot" label={t('g08.shoot')} help={t('g08.shoot_help')} bind:value={shoot} />
+  <Field
+    id="shoot"
+    label={t('g08.shoot')}
+    help={t('g08.shoot_help')}
+    bind:value={shoot}
+    onblur={refreshGrants}
+  />
   <Choice kind="switch" name="idfn" legend={t('g08.id_in_filename')} bind:value={idInFilename} />
   {#if !single}
     <label class="sel"
@@ -226,10 +241,14 @@ SPDX-License-Identifier: Apache-2.0
       >{t('g08.grant')}（{t('common.required')}）
       <select bind:value={grantId}>
         <option value="">—</option>
-        {#each grants as g (g.id)}<option value={g.id}>{g.issuer.handle} ・ {g.term?.end ?? ''}</option
+        {#each grants as g (g.doc.id)}<option value={g.doc.id}
+            >{g.doc.issuer.handle} ・ {g.doc.term?.end ?? ''}</option
           >{/each}
       </select>
     </label>
+    {#if grantMismatch > 0}<p class="note" role="status">
+        {t('g08.grant_mismatch', { n: grantMismatch })}
+      </p>{/if}
     {#if grants.length === 0}<p class="note">
         {t('g08.no_grant')}
         <Button variant="link" onclick={() => router.go('G18')}>{t('nav.grants')}</Button>

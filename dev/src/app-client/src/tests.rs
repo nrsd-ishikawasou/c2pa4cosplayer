@@ -308,8 +308,12 @@ fn updater_offline_check_and_staged_flow() {
     assert!(!u.pending_marker().exists());
     u.apply_on(ApplyTrigger::NextStart).unwrap();
     assert!(u.pending_marker().exists());
-    assert!(u.apply_pending().unwrap());
+    // 決め48（pending_update_marker_is_kept_until_cleared）：印は入れ替えの後まで残す
+    assert!(u.pending());
+    assert!(u.pending_marker().exists());
+    u.clear_pending_marker();
     assert!(!u.pending_marker().exists());
+    assert!(!u.pending());
     // OS の終了：印を置くだけ
     Startup::on_os_exit(&f.app).unwrap();
     assert!(u.pending_marker().exists());
@@ -488,7 +492,18 @@ fn backup_flow_destination_kit_and_create() {
         panic!("the first backup is written");
     };
     assert!(file.path.exists());
-    assert!(f.os.take().iter().any(|c| c == "notify:backup:backup.done"));
+    // 本文は文言から（鍵のままでない。段1設計 決め40 (d)。os_notify_uses_text）
+    let body = core_common::text::text(
+        "core.client.notify.backup.body",
+        &Default::default(),
+        f.app.lang(),
+    );
+    assert_ne!(body, "core.client.notify.backup.body");
+    assert!(f
+        .os
+        .take()
+        .iter()
+        .any(|c| *c == format!("notify:backup:{body}")));
     assert!(
         backup::set_backup_schedule(&f.app, false),
         "自動の控えは切れない"
@@ -733,11 +748,11 @@ fn successor_window_sends_no_os_notifications() {
         successor: Some("t2".into()),
         ..Default::default()
     });
-    s.app.os.notify("export", "export.done");
+    s.app.os.notify("export", "題", "本文");
     assert!(s.os.take().is_empty());
     let f = fx();
-    f.app.os.notify("export", "export.done");
-    assert_eq!(f.os.take(), vec!["notify:export:export.done".to_string()]);
+    f.app.os.notify("export", "題", "本文");
+    assert_eq!(f.os.take(), vec!["notify:export:本文".to_string()]);
     cleanup(s);
     cleanup(f);
 }
@@ -810,7 +825,8 @@ fn successor_entries_are_listed_and_removed() {
         backup::remove_successor(&f.app, "../x")
             .unwrap_err()
             .number_text(),
-        "INP-001"
+        "INP-024",
+        "命令の引数の誤りは INP-024（段1設計 決め44）"
     );
     backup::remove_successor(&f.app, "ab12").unwrap();
     fixture("remove_successor", &());
@@ -892,7 +908,7 @@ fn settings_tsa_account_devices_and_link_qr() {
         )
         .unwrap_err()
         .number_text(),
-        "INP-001"
+        "INP-024"
     );
     // 端末のリンク（読む側。新しい端末の QR は `device_link_qr_refuses_with_identity`）
     assert!(settings::devices(&f.app).is_empty());
@@ -928,7 +944,7 @@ fn settings_tsa_account_devices_and_link_qr() {
     assert!(f
         .root
         .join("out")
-        .join(format!("{}.nrsdgrant", doc.id))
+        .join(format!("grant-{}.nrsdgrant", doc.id))
         .exists());
     assert_eq!(grants::list_grants(&f.app).len(), 1);
     cleanup(f);
@@ -964,7 +980,7 @@ fn editor_template_edit_undo_redo_and_fonts() {
     let dup = editor::templates_duplicate(&f.app, &t.id).unwrap();
     editor::templates_rename(&f.app, &dup.id, "写し").unwrap();
     let out = f.root.join("tpl");
-    let file = editor::templates_export(&f.app, &dup.id, &out).unwrap();
+    let file = editor::templates_export(&f.app, &dup.id, &out, false).unwrap();
     assert!(file.extension().is_some_and(|e| e == "nrsdtpl"));
     editor::templates_delete(&f.app, &dup.id).unwrap();
     assert!(matches!(
@@ -987,7 +1003,7 @@ fn export_session_flow_with_models() {
     let f = build("0.1.0", true);
     Startup::run(&f.app).unwrap();
     create_identity(&f);
-    assert!(f.app.watermark.is_some(), "同梱のモデルと ONNX ランタイム");
+    assert!(f.app.watermark().is_ok(), "同梱のモデルと ONNX ランタイム");
     let photos_dir = f.root.join("photos");
     let p1 = photo_jpeg(&photos_dir, "a.jpg", 640, 480);
     let p2 = photo_jpeg(&photos_dir, "b.jpg", 480, 640);
@@ -1050,7 +1066,16 @@ fn export_session_flow_with_models() {
         works::list_works(&f.app, &core_sign::works::Query::default()).len(),
         2
     );
-    assert!(f.os.take().iter().any(|c| c == "notify:export:export.done"));
+    let body = core_common::text::text(
+        "core.client.notify.export.body",
+        &Default::default(),
+        f.app.lang(),
+    );
+    assert!(f
+        .os
+        .take()
+        .iter()
+        .any(|c| *c == format!("notify:export:{body}")));
     // 出力を G-13 で確かめると自分のルート
     let w = f.app.works.works(&core_sign::works::Query::default());
     assert!(!r.output_dirs.is_empty());
@@ -1388,5 +1413,521 @@ fn known_roots_are_fingerprints() {
     );
     assert_eq!(f.app.known_roots(), vec![mine.clone()]);
     assert_eq!(mine.len(), 64);
+    cleanup(f);
+}
+
+// ---- 通しの17番目（段1設計 決め36〜53、段2設計 項1〜18）----
+
+/// 決め36：起動の後、時計の番号は連鎖の自分の最後の行より上（床を上げる配線。core-store の段1設計 決め21）。時計の記録が
+/// 消えた場面は、試験の記憶の鍵保管が App ごとに端末の番号を変えるので作れない（実装の敵対的監査に書いた）。
+#[test]
+fn startup_raises_clock_floor_from_own_tip() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    // 連鎖に自分の行を置く（承認書の取り込みは `approvals/<端末>` に追記する）
+    let (g, _) = grant_from_other(&f, vec![], None);
+    cleanup(g);
+    let device = f.app.keystore.device_id().unwrap();
+    let tip = f.app.chain.own_tip(&device).unwrap().expect("自分の行");
+    Startup::run(&f.app).unwrap();
+    assert!(
+        f.app.clock.monotonic_seq().unwrap() > tip.mono,
+        "床は連鎖の自分の最後の行より上"
+    );
+    cleanup(f);
+}
+
+/// 決め36・段2設計 DA1：移行に失敗した時は既定のテンプレート等を書かない（読むだけの状態で書かない）。
+#[test]
+fn startup_writes_settings_only_after_migration() {
+    let f = fx();
+    let tdir = f.app.paths.data_dir().join("templates");
+    std::fs::create_dir_all(&tdir).unwrap();
+    // 移行の登録の無い古い版の記録（core-store の migrate_all の②で STO-013）
+    std::fs::write(tdir.join("old.json"), br#"{"schema":"nrsd.template/1"}"#).unwrap();
+    let r = Startup::run(&f.app).unwrap();
+    assert_eq!(r.state, AppState::MigrationFailed);
+    assert!(
+        editor::templates_list(&f.app).is_empty(),
+        "既定のテンプレートを置かない"
+    );
+    cleanup(f);
+}
+
+/// 決め36・AT1：知らない新しい版の clock.json は起動の報告と知らせに出す（第1章 8.3）。
+#[test]
+fn startup_reports_newer_clock_file() {
+    let f = fx();
+    let root = f.root.clone();
+    drop(f);
+    let state = root.join("data").join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join("clock.json"), br#"{"schema":"nrsd.clock/99"}"#).unwrap();
+    let g = build_with(BuildOpts {
+        root: Some(root),
+        ..Default::default()
+    });
+    let r = Startup::run(&g.app).unwrap();
+    assert!(r.clock_newer);
+    assert!(g
+        .sink
+        .take()
+        .iter()
+        .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.clock_newer")));
+    cleanup(g);
+}
+
+/// 決め36・(17)：起動と同じ登録で、最新に届かない移行が無い（core-store の段1設計 決め28）。
+#[test]
+fn startup_registers_all_migrations() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    assert!(
+        f.app.schema.missing_migrations().is_empty(),
+        "{:?}",
+        f.app.schema.missing_migrations()
+    );
+    cleanup(f);
+}
+
+/// 決め37：命令は受けたパスの範囲を確かめるだけで、選んでいない場所は INP-020（第1章 6.2）。
+#[test]
+fn commands_refuse_paths_not_picked() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let outside = tempdir();
+    let img = photo_jpeg(&outside, "x.jpg", 64, 48);
+    let n = |e: core_common::error::Event| e.number_text();
+    assert_eq!(
+        n(works::inspect_image(&f.app, &img).unwrap_err()),
+        "INP-020"
+    );
+    assert_eq!(
+        n(grants::import_grant(&f.app, &img).unwrap_err()),
+        "INP-020"
+    );
+    let t = editor::templates_create(&f.app).unwrap();
+    assert_eq!(
+        n(editor::templates_export(&f.app, &t.id, &outside, false).unwrap_err()),
+        "INP-020"
+    );
+    assert_eq!(
+        n(exporting::open_output_folder(&f.app, &outside).unwrap_err()),
+        "INP-020"
+    );
+    let _ = std::fs::remove_dir_all(&outside);
+    cleanup(f);
+}
+
+/// 決め37・段2設計 項2：書き出し先を選ばなければ既定（最初の写真のフォルダーの親）を範囲に足す。
+#[test]
+fn default_dest_needs_no_pick() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let outside = tempdir();
+    let p = photo_jpeg(&outside.join("shoot"), "a.jpg", 64, 48);
+    pick(&f.app, &p);
+    let t = editor::templates_create(&f.app).unwrap();
+    exporting::create_session(
+        &f.app,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p.clone()],
+            template_id: t.id,
+            purpose: exporting::Purpose::Sns,
+            shoot: None,
+            id_in_filename: false,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+        },
+    )
+    .unwrap();
+    assert!(Guard::scope(&f.app, &outside).is_ok(), "既定の書き出し先");
+    let _ = std::fs::remove_dir_all(&outside);
+    cleanup(f);
+}
+
+/// 決め38：登録・自動配置は種類ごとに1つ（INP-022）。取り消しの命令は動いている処理の印を立てる。
+#[test]
+fn long_jobs_are_one_per_kind_and_cancellable() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    // register_second_run_is_inp22
+    f.app
+        .registering
+        .store(true, std::sync::atomic::Ordering::Release);
+    let input = core_case::model::CaseInput {
+        url: "https://x.com/a/status/1".into(),
+        image: None,
+        screenshots: vec![],
+        wacz: None,
+        capture_page: false,
+        notes: Default::default(),
+        tsa: core_case::model::TsaChoice::Free,
+        screen_opened_at: "2026-10-11T00:00:00Z".into(),
+    };
+    assert_eq!(
+        commands::cases::register_case(&f.app, &input)
+            .unwrap_err()
+            .number_text(),
+        "INP-022"
+    );
+    // cancel_register_requests_the_running_token
+    let token = f.app.register_cancel.lock().unwrap().clone();
+    commands::cases::cancel_register(&f.app);
+    assert!(token.is_requested());
+    fixture("cancel_register", &());
+    fixture("cancel_auto_place", &());
+    // auto_place_second_run_is_inp22・cancel_auto_place_requests_the_running_token
+    f.app
+        .auto_place_running
+        .store(true, std::sync::atomic::Ordering::Release);
+    assert_eq!(
+        exporting::auto_place_all(&f.app, &uuid::Uuid::now_v7())
+            .unwrap_err()
+            .number_text(),
+        "INP-022"
+    );
+    let token = f.app.auto_place_cancel.lock().unwrap().clone();
+    exporting::cancel_auto_place(&f.app);
+    assert!(token.is_requested());
+    cleanup(f);
+}
+
+fn sns_session(
+    f: &Fx,
+    photos: Vec<PathBuf>,
+    grant: Option<uuid::Uuid>,
+    shoot: &str,
+) -> exporting::SessionView {
+    let t = editor::templates_create(&f.app).unwrap();
+    exporting::create_session(
+        &f.app,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos,
+            template_id: t.id,
+            purpose: exporting::Purpose::Sns,
+            shoot: Some(shoot.into()),
+            id_in_filename: false,
+            presets: vec![],
+            coholder: None,
+            grant_id: grant,
+            dest: None,
+        },
+    )
+    .unwrap()
+}
+
+/// 主たる権利者 g が f へ作った承認書を f が取り込む（決め46・49・39 の試験の組み立て）。
+fn grant_from_other(
+    f: &Fx,
+    shoots: Vec<String>,
+    term: Option<core_identity::grants::Term>,
+) -> (Fx, core_identity::grants::Document) {
+    let g = fx();
+    Startup::run(&g.app).unwrap();
+    create_identity(&g);
+    let to = core_identity::grants::Counterparty {
+        handle: "あや".into(),
+        notice_code: f.app.identity.current().unwrap().notice_code.display(),
+    };
+    let inbox = f.root.join("inbox");
+    pick(&g.app, &f.root);
+    let d = grants::create_grant(
+        &g.app,
+        &grants::GrantInput {
+            to,
+            scope: core_identity::grants::Scope {
+                all: shoots.is_empty(),
+                shoots,
+                period: None,
+            },
+            term,
+            text: "使ってよい".into(),
+            renews: None,
+        },
+        Some(&inbox),
+    )
+    .unwrap();
+    grants::import_grant(&f.app, &inbox.join(core_identity::grants::file_name(&d))).unwrap();
+    (g, d)
+}
+
+/// 決め39 (c)・AT10・53：前の確かめは承認書に合わない写真を番号で示し、全部が合わなければ SIG-008 で始めない。原本と同じ
+/// フォルダーは INP-027、要手直しの写真が残れば INP-026（台帳の INP-026・INP-027 の試験はこの関数）。
+#[test]
+fn precheck_lists_photos_outside_the_grant_and_refuses_with_reason() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let (g, doc) = grant_from_other(&f, vec!["秋".into()], None);
+    let dir = f.root.join("photos");
+    let p = photo_jpeg(&dir, "a.jpg", 64, 48);
+    let gid = uuid::Uuid::parse_str(&doc.id).unwrap();
+    let s = sns_session(&f, vec![p.clone()], Some(gid), "夏");
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let pre = exporting::precheck(&f.app, &s.id, Some(&out)).unwrap();
+    assert_eq!(pre.grant_mismatch.len(), 1, "撮影の名前の合わない写真");
+    assert!(!pre.can_start);
+    assert_eq!(pre.refuse.as_deref(), Some("SIG-008"));
+    assert_eq!(
+        exporting::start_export(&f.app, &s.id, &out)
+            .unwrap_err()
+            .number_text(),
+        "SIG-008"
+    );
+    // 承認書の無い作業で、書き出し先が原本と同じフォルダー
+    let s2 = sns_session(&f, vec![p], None, "夏");
+    let pre2 = exporting::precheck(&f.app, &s2.id, Some(&dir)).unwrap();
+    assert_eq!(pre2.refuse.as_deref(), Some("INP-027"));
+    assert_eq!(
+        exporting::start_export(&f.app, &s2.id, &dir)
+            .unwrap_err()
+            .number_text(),
+        "INP-027"
+    );
+    // 要手直しの写真を残したまま始めようとすると INP-026（第4章 12.2）
+    exporting::with_session(&f.app, &s2.id, |s| {
+        s.photos[0].status = core_work::model::PhotoStatus::NeedsFix;
+        Ok(())
+    })
+    .unwrap();
+    let pre3 = exporting::precheck(&f.app, &s2.id, Some(&out)).unwrap();
+    assert_eq!(pre3.refuse.as_deref(), Some("INP-026"));
+    assert_eq!(
+        exporting::start_export(&f.app, &s2.id, &out)
+            .unwrap_err()
+            .number_text(),
+        "INP-026"
+    );
+    cleanup(g);
+    cleanup(f);
+}
+
+/// 決め49：G-08 の承認書は、自分の発行でなく取り消されていない物のうち、撮影の名前と写真の撮影日に1枚でも合う物。
+#[test]
+fn usable_grants_filters_by_issuer_shoot_and_dates() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let (g, doc) = grant_from_other(&f, vec!["夏".into()], None);
+    // 自分が作った承認書は出ない
+    grants::create_grant(&f.app, &grant_input(), Some(&f.root.join("out"))).unwrap();
+    let u = grants::usable_grants(
+        &f.app,
+        Some("夏".into()),
+        vec![None, Some("2026:05:01 10:00:00".into())],
+    );
+    assert_eq!(u.len(), 1);
+    assert_eq!(u[0].doc.id, doc.id);
+    assert_eq!(u[0].fits, 1, "撮影日の無い1枚だけが今日の期限に合う");
+    fixture("usable_grants", &u);
+    assert!(grants::usable_grants(&f.app, Some("冬".into()), vec![None]).is_empty());
+    cleanup(g);
+    cleanup(f);
+}
+
+/// 決め46・50：更新は期限の30日前の自分の承認書だけを作り直し、書類の名は `<kind>-<id>.nrsdgrant`。2度目は AUT-017
+/// （renew_grant_creates_and_writes_with_kind_name・renew_grant_twice_is_aut17）。
+#[test]
+fn renew_grant_creates_and_writes_with_kind_name_once() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let today = core_common::clock::local_today();
+    let mut input = grant_input();
+    input.term = Some(core_identity::grants::Term {
+        start: (today - time::Duration::days(80)).to_string(),
+        end: (today + time::Duration::days(10)).to_string(),
+    });
+    let d = grants::create_grant(&f.app, &input, None).unwrap();
+    let out = f.root.join("renewed");
+    let r = grants::renew_grant(&f.app, &d.id, Some(&out)).unwrap();
+    assert_eq!(r.renews.as_deref(), Some(d.id.as_str()));
+    fixture("renew_grant", &r);
+    assert!(out.join(format!("grant-{}.nrsdgrant", r.id)).exists());
+    assert_eq!(
+        grants::renew_grant(&f.app, &d.id, None)
+            .unwrap_err()
+            .number_text(),
+        "AUT-017"
+    );
+    cleanup(f);
+}
+
+/// 決め44：命令の引数の誤りは INP-024、署名の無い画像からの過去のルートは INP-025（台帳の両方の試験はこの関数）。
+#[test]
+fn argument_errors_use_their_own_numbers() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    assert_eq!(
+        cmd_startup::set_language(&f.app, "xx")
+            .unwrap_err()
+            .number_text(),
+        "INP-024"
+    );
+    let img = photo_jpeg(&f.root.join("photos"), "plain.jpg", 64, 48);
+    assert_eq!(
+        commands::identity_status::add_past_root_from_image(&f.app, &img)
+            .unwrap_err()
+            .number_text(),
+        "INP-025"
+    );
+    cleanup(f);
+}
+
+/// 決め43：消去は有料の TSA の資格（OS の鍵保管の `tsa-<番号>`）を消す（wipe_removes_tsa_secrets）。
+#[test]
+fn wipe_removes_tsa_secrets() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    settings::set_tsa_account(&f.app, "t1", "有料", "https://tsa.example/", "u", "p").unwrap();
+    assert!(f.app.keystore.get_secret("tsa-t1").unwrap().is_some());
+    Wipe::wipe_device(&f.app, crate::wipe::confirm_word(f.app.lang())).unwrap();
+    assert!(f.app.keystore.get_secret("tsa-t1").unwrap().is_none());
+    cleanup(f);
+}
+
+/// 決め52：フォルダーは直下の写真だけを名前の順に広げ、`.` で始まる物と下のフォルダーは入れない。
+#[test]
+fn probe_photos_expands_folder_non_recursively() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let dir = f.root.join("shoot");
+    // 大きさを変える（同じ中身は SHA-256 で1度だけになる）
+    photo_jpeg(&dir, "b.jpg", 64, 48);
+    photo_jpeg(&dir, "a.JPG", 48, 64);
+    std::fs::write(dir.join("._a.jpg"), b"x").unwrap();
+    std::fs::write(dir.join("note.txt"), b"x").unwrap();
+    photo_jpeg(&dir.join("sub"), "c.jpg", 64, 48);
+    fixture("photo_extensions", &exporting::photo_extensions());
+    fixture("pick_folder_from", &os::pick_folder_from(&f.app, &dir));
+    let probes = exporting::probe_photos(&f.app, std::slice::from_ref(&dir));
+    let names: Vec<String> = probes.iter().map(|p| crate::file_name(&p.path)).collect();
+    assert_eq!(names, vec!["a.JPG".to_string(), "b.jpg".to_string()]);
+    assert!(probes.iter().all(|p| p.ok));
+    cleanup(f);
+}
+
+/// 決め45：作業の命令（relink_and_remove_photo_commands・open_session_reports_missing_and_read_only・
+/// grid_thumbnail_returns_jpeg・save_from_session_command）。
+#[test]
+fn session_commands_relink_remove_lock_grid_and_save() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let dir = f.root.join("photos");
+    let a = photo_jpeg(&dir, "a.jpg", 64, 48);
+    let b = photo_jpeg(&dir, "b.jpg", 64, 48);
+    let s = sns_session(&f, vec![a.clone(), b.clone()], None, "夏");
+    // 格子の縮小の画像は JPEG のファイル
+    let thumb = editor::grid_thumbnail(&f.app, &s.id, 0).unwrap();
+    assert!(std::fs::read(&thumb).unwrap().starts_with(&[0xFF, 0xD8]));
+    fixture("grid_thumbnail", &thumb);
+    // 作業の写しを元のテンプレートの新しい版として確定する（第4章 13.1）
+    let saved = editor::save_from_session(&f.app, &s.id).unwrap();
+    assert_eq!(saved.id, s.template_id);
+    assert!(saved.version > s.template_version);
+    fixture("save_from_session", &saved);
+    // 2つ目の App（同じ根）は印に当たって読むだけで開き、書く命令は断られる
+    let g = build_with(BuildOpts {
+        root: Some(f.root.clone()),
+        ..Default::default()
+    });
+    let v = exporting::open_session(&g.app, &s.id).unwrap();
+    assert!(v.read_only);
+    assert!(exporting::remove_photo(&g.app, &s.id, 1).is_err());
+    drop(g);
+    // 写真を動かして開き直すと無い写真に出て、選び直せる。もう1枚は除ける
+    f.app.open_sessions.lock().unwrap().clear();
+    f.app.open_locks.lock().unwrap().clear();
+    let moved = f.root.join("moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    std::fs::rename(&a, moved.join("a.jpg")).unwrap();
+    let v = exporting::open_session(&f.app, &s.id).unwrap();
+    assert_eq!(v.missing.len(), 1);
+    exporting::relink_photo(&f.app, &s.id, v.missing[0], &moved.join("a.jpg")).unwrap();
+    fixture("relink_photo", &());
+    // 選び直した後は無い写真が残らないので、フォルダーで探しても選び直す物は無い
+    let again = exporting::relink_folder(&f.app, &s.id, &moved).unwrap();
+    assert!(again.is_empty());
+    fixture("relink_folder", &again);
+    let other = if v.missing[0] == 0 { 1 } else { 0 };
+    exporting::remove_photo(&f.app, &s.id, other).unwrap();
+    fixture("remove_photo", &());
+    assert_eq!(exporting::session_grid(&f.app, &s.id).photos.len(), 1);
+    cleanup(f);
+}
+
+/// 決め45：複数の編集は履歴の1段（第4章 9.1 の揃えのため。apply_edits_is_one_history_step）。
+#[test]
+fn apply_edits_is_one_history_step() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let t = editor::templates_create(&f.app).unwrap();
+    let block = t.blocks[0].id.clone();
+    let rot0 = t.blocks[0].rotation;
+    let target = editor::EditTarget::Template { id: t.id };
+    let n0 = editor::history(&f.app, &target).len();
+    editor::apply_edits(
+        &f.app,
+        &target,
+        vec![
+            core_work::EditOp::SetBlockRotation {
+                block: block.clone(),
+                rotation: 10.0,
+            },
+            core_work::EditOp::SetBlockRotation {
+                block: block.clone(),
+                rotation: 20.0,
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(editor::history(&f.app, &target).len(), n0 + 1);
+    fixture("apply_edits", &());
+    editor::undo(&f.app, &target).unwrap();
+    let after = editor::templates_list(&f.app)
+        .into_iter()
+        .find(|x| x.id == t.id)
+        .unwrap();
+    assert_eq!(after.blocks[0].rotation, rot0, "1回の取り消しで2つとも戻る");
+    cleanup(f);
+}
+
+/// 決め40 (c)：案内の戻りに委任の期限から30日を過ぎた印（新しい包みでは偽。guidance_reports_reference_overdue）。
+#[test]
+fn guidance_reports_reference_overdue() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let o = guidance::guidance_options(&f.app, None, None).unwrap();
+    assert!(!o.reference_overdue);
+    cleanup(f);
+}
+
+/// 決め41：App は透かしを持ち続けない（使う時に取り、手放せば core-mark の持つ分だけ。watermark_is_not_held_by_app）。
+#[test]
+fn watermark_is_not_held_by_app() {
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    let w = f.app.watermark().unwrap();
+    let held = std::sync::Arc::strong_count(&w);
+    drop(w);
+    let w2 = f.app.watermark().unwrap();
+    assert_eq!(
+        std::sync::Arc::strong_count(&w2),
+        held,
+        "取るたびに増えない"
+    );
     cleanup(f);
 }

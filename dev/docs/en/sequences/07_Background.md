@@ -64,7 +64,7 @@ sequenceDiagram
     RF->>NT: Http::fetch(reference/latest.json, only the changed files)
     RF->>RF: BundleVerifier::verify (size limit, then TUF, then version greater than local, then each file's SHA-256, then the 120-day expiry mark)
     RF->>ST: AtomicFile (replaces reference/<version>/)
-    AC->>RF: Store::corrections_since(version) (B-227)
+    AC->>AC: corrections_pending (applies core-ref's correction rows to works with core-rights' errata_applies; S-11c)
     alt corrections present
       AC->>UI: notice (reference information corrections; listing the affected works is S-11c)
     end
@@ -100,7 +100,7 @@ sequenceDiagram
   AC->>CS: Cases::list (B-184; cases with a complaint filed)
   AC->>RF: Store::current().deadlines / holidays
   AC->>GD: Deadlines::events, deadlines, then alarms(local_today) (B-202; the 3-days-before alarm until the day before the deadline, the same-day alarm on the deadline; those missed while not running remain)
-  AC->>AC: core-identity Grants::auto_renew (B-088; authorizations 30 days before expiry; the proposal to send to confirmed contacts goes to G-21)
+  AC->>AC: core-identity Grants::renewals_due (B-088; authorizations 30 days before expiry are notified in G-21; the document is made by renew_grant in G-18; S-11c)
   AC->>OS: notify (B-339)
   AC->>UI: notice (G-21, G-16)
 ```

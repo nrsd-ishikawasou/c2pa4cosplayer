@@ -255,14 +255,24 @@ impl<'a> Updater<'a> {
         Ok(Some(s))
     }
 
-    /// 起動の直列の先頭：印があり控えがあれば入れ替える（app-tauri に委ねる。本体は印を消し、控えを返す）。
-    pub fn apply_pending(&self) -> Result<bool, Event> {
+    /// 起動の直列の先頭：印があり控えがあれば、殻が画面を出す前に入れ替える（第9章 4.1。段1設計 決め48）。印はここで
+    /// 消さず、入れ替えの後（成功・失敗とも）に `clear_pending_marker` で消す（途中で落ちても次の起動で試す。監査 AU1）。
+    /// 控えが無ければ印だけ消して偽（入れ替えの輪にしない。監査 AU2）。
+    pub fn pending(&self) -> bool {
         let marker = self.pending_marker();
         if !marker.exists() {
-            return Ok(false);
+            return false;
         }
-        let _ = std::fs::remove_file(&marker);
-        Ok(self.staged().is_some())
+        if self.staged().is_none() {
+            self.clear_pending_marker();
+            return false;
+        }
+        true
+    }
+
+    /// 起動の入れ替えの印を消す（入れ替えの後）。
+    pub fn clear_pending_marker(&self) {
+        let _ = std::fs::remove_file(self.pending_marker());
     }
 
     /// 控えを捨てる（入れ替えの後・古い版）。

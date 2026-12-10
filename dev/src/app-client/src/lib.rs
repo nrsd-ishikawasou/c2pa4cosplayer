@@ -103,8 +103,6 @@ pub const APP_NAME: &str = "c2pa4cosplayer";
 pub const HISTORY_LIMIT: usize = 200;
 /// 更新・参照情報の確かめの間隔（第1章 7.5、第9章 4.1）。
 pub const CHECK_INTERVAL_HOURS: i64 = 24;
-/// 空きの知らせの下限（第8章 6）。
-pub const FREE_SPACE_NOTICE: u64 = 1024 * 1024 * 1024;
 
 /// 設定の鍵（第10章 10）。
 pub mod keys {
@@ -219,8 +217,9 @@ pub struct App {
     pub works: Arc<Works>,
     pub export_queue: ExportQueue,
     pub fonts: RwLock<Arc<Fonts>>,
+    /// ONNX のモデル。透かしは持ち続けず、使う時に `watermark()` で取る（core-mark の5分の解放と u2netp と同時に持たない
+    /// 決まりを効かせる。第3章 5、第4章 14.4。段1設計 決め41）。
     pub onnx: Option<Arc<Onnx>>,
-    pub watermark: Option<Arc<dyn Watermark>>,
     pub sync: Mutex<Option<Arc<Node>>>,
     pub run_marker: RunMarker,
     pub history: History,
@@ -235,7 +234,17 @@ pub struct App {
     pub identifier: String,
     pub successor: Option<String>,
     /// 登録が動いている印（控えは書き出し・登録の途中に作らない。第8章 5.2 の2。core-backup の段2設計 12）。
+    /// 登録は種類ごとに1つ（第1章 10.5。INP-022）の印も兼ねる。
     pub registering: std::sync::atomic::AtomicBool,
+    /// 登録の取り消しの印（`cancel_register`。段1設計 決め38）。
+    pub register_cancel: Mutex<Cancel>,
+    /// 自動配置が動いている印と取り消しの印（第1章 10.5。段1設計 決め38）。
+    pub auto_place_running: std::sync::atomic::AtomicBool,
+    pub auto_place_cancel: Mutex<Cancel>,
+    /// 一括の書き出しの終わりの書きの失敗（作業の番号と番号。段2設計 DA4）。
+    pub export_finish_failures: Mutex<Vec<(Uuid, String)>>,
+    /// 開いている作業の使用中の印（第4章 11.7。core-work の段1設計 決め27。取れなければ読むだけで開く）。
+    pub open_locks: Mutex<HashMap<Uuid, core_store::session_lock::SessionLock>>,
     /// データの門：裏の処理・書き出し・登録は読みの鍵を持って走り、控えの取り込みは書きの鍵で待つ
     /// （取り込みの間に記録を書かせない。core-backup の段1設計 決め41）。読みの鍵は1度だけ取る。
     pub data_gate: Arc<std::sync::RwLock<()>>,
@@ -383,10 +392,6 @@ impl App {
         let onnx = cfg
             .with_models
             .then(|| Arc::new(Onnx::new(&cfg.assets_dir)));
-        let watermark: Option<Arc<dyn Watermark>> = onnx
-            .as_ref()
-            .and_then(|o| o.watermark().ok())
-            .map(|w| w as Arc<dyn Watermark>);
         let app = Arc::new_cyclic(|me| App {
             me: me.clone(),
             paths: paths.clone(),
@@ -417,7 +422,6 @@ impl App {
             export_queue,
             fonts: RwLock::new(Arc::new(fonts)),
             onnx,
-            watermark,
             sync: Mutex::new(None),
             run_marker: RunMarker::new(&paths),
             history: History::new(HISTORY_LIMIT),
@@ -435,6 +439,11 @@ impl App {
             identifier: cfg.identifier.clone(),
             successor: cfg.successor.clone(),
             registering: std::sync::atomic::AtomicBool::new(false),
+            register_cancel: Mutex::new(Cancel::new()),
+            auto_place_running: std::sync::atomic::AtomicBool::new(false),
+            auto_place_cancel: Mutex::new(Cancel::new()),
+            export_finish_failures: Mutex::new(Vec::new()),
+            open_locks: Mutex::new(HashMap::new()),
             data_gate,
             backup_cancel: Mutex::new(Cancel::new()),
             backup_bg_cancel: Mutex::new(Cancel::new()),
@@ -514,6 +523,16 @@ impl App {
             .collect()
     }
 
+    /// 透かしのモデル（使う時に取り、その処理の間だけ持つ。段1設計 決め41）。モデルが無ければ SIG-002、同梱のランタイム・
+    /// モデルの照合に通らなければ core-mark の番号（SIG-003）。
+    pub fn watermark(&self) -> Result<Arc<dyn Watermark>, Event> {
+        let onnx = self
+            .onnx
+            .as_ref()
+            .ok_or_else(|| Event::new(core_common::error::Category::SIG, 2))?;
+        Ok(onnx.watermark()? as Arc<dyn Watermark>)
+    }
+
     pub fn case_env(&self) -> CaseEnv {
         let wv = self.webview.lock().unwrap().clone();
         CaseEnv {
@@ -523,7 +542,8 @@ impl App {
             keystore: self.keystore.clone(),
             http: self.http(),
             dns: self.dns.clone(),
-            watermark: self.watermark.clone(),
+            // 透かしは処理の間だけ持つ（段1設計 決め41）
+            watermark: self.watermark().ok(),
             timestamps: self.timestamps.clone(),
             app_version: self.app_version.clone(),
             page_user_agent: wv.user_agent,
@@ -617,8 +637,32 @@ pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
     t.format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default()
 }
+/// 今日（端末の地方時の暦の日。書き出しのフォルダーの日付・差し込みの書き出しの日・手がかりの日。段1設計 決め39 (b)）。
 pub(crate) fn today() -> time::Date {
-    now().date()
+    core_common::clock::local_today()
+}
+
+/// 種類ごとに1つの長い処理の印（第1章 10.5）。取れた時だけ持ち、落とすと下ろす。
+pub(crate) struct RunFlag<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl<'a> RunFlag<'a> {
+    /// 印が下りていれば立てて持つ。既に立っていれば無し（呼ぶ側は INP-022）。
+    pub(crate) fn take(flag: &'a std::sync::atomic::AtomicBool) -> Option<RunFlag<'a>> {
+        flag.compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .ok()
+        .map(|_| RunFlag(flag))
+    }
+}
+
+impl Drop for RunFlag<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 pub(crate) fn file_name(p: &Path) -> String {
     p.file_name()

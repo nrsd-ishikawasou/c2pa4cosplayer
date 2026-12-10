@@ -48,6 +48,12 @@ SPDX-License-Identifier: Apache-2.0
   let open = $state(false);
   let failure = $state<string | null>(null);
   let busy = $state(false);
+  let cancelled = $state(false);
+  /** 登録の段（core-case の `Step` の順。進みの `done` が済んだ段の数。ui の段2設計 UF3）。 */
+  const step = $derived(store.progress?.op === 'register' ? Math.min(store.progress.done + 1, 5) : 1);
+  async function cancelRegister() {
+    await commands.cancel_register();
+  }
 
   onMount(async () => {
     accounts = await commands.tsa_accounts().catch(() => []);
@@ -135,10 +141,13 @@ SPDX-License-Identifier: Apache-2.0
         screen_opened_at: openedAt,
       };
       store.busy = 'register';
+      cancelled = false;
       const r = await commands.register_case(input);
       router.replace('G16', { case: r.case.case_id, pending: r.timestamp_pending });
     } catch (e) {
-      failure = e instanceof AppError ? e.number : 'CAS-000';
+      // 取り消しは利用者の操作の結果で、失敗の色で出さない（ui の段1設計 UE2）
+      if (e instanceof AppError && e.number === 'CAS-007') cancelled = true;
+      else failure = e instanceof AppError ? e.number : 'CAS-000';
     } finally {
       store.busy = null;
       busy = false;
@@ -237,6 +246,11 @@ SPDX-License-Identifier: Apache-2.0
   </details>
   <p class="note">{t('g14.save_warning')}</p>
   {#if failure}<ErrorView number={failure} />{/if}
+  {#if cancelled}<p class="note" role="status">{t('g14.cancelled')}</p>{/if}
+  {#if busy}<div class="row" role="status">
+      <span class="note">{t(`g14.step.${step}`)}</span>
+      <Button testid="g14-cancel" onclick={cancelRegister}>{t('g14.cancel')}</Button>
+    </div>{/if}
   <div class="row">
     {#if evidenceThin}<span class="note">{t('g14.thin_evidence')}</span>{/if}
     <Button variant="primary" testid="g14-register" {busy} disabled={!url} onclick={register}

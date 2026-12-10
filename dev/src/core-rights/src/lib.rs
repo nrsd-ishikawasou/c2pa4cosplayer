@@ -17,7 +17,8 @@ pub mod violations;
 mod tests;
 
 pub use enclosure::{
-    Enclosure, EnclosureBuilder, EnclosureFile, Errata, Holder, Party, Regenerated, RightsRecord,
+    errata_applies, errata_name, Enclosure, EnclosureBuilder, EnclosureFile, Errata, Holder, Party,
+    Regenerated, RightsRecord,
 };
 pub use rights_text::{Deed, DeedTable, NoticeLevel, NoticeText, RightsFields, RightsText};
 pub use scope::{Addon, Base, PermittedScope};

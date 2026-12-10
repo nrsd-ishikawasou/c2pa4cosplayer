@@ -107,7 +107,16 @@ impl Wipe {
             node.shutdown();
         }
         *app.sync.lock().unwrap() = None;
-        // 2. 鍵
+        // 2. 鍵：設定を消す前に、有料の TSA の資格（OS の鍵保管の `tsa-<番号>`）を一覧から引いて消す（第9章 2.3 の4。
+        //    core-identity の段2設計 U3。段1設計 決め43）
+        for a in crate::commands::settings::tsa_accounts(app) {
+            if let Err(e) = app.keystore.delete_secret(&format!("tsa-{}", a.id)) {
+                report.failed.push((
+                    PathBuf::from(format!("keystore/tsa-{}", a.id)),
+                    e.number_text(),
+                ));
+            }
+        }
         match app.keystore.wipe_keys() {
             Ok(()) => report.keys_wiped = true,
             Err(e) => report

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use core_common::error::Event;
+use core_common::progress::{Cancel, Progress as StepProgress};
 use core_common::url::{platforms, UrlKind, UrlNormalizer};
 use core_sign::model::WorkView;
 use url::Url;
@@ -105,17 +106,31 @@ impl<'a> Registrar<'a> {
         })
     }
 
-    /// B-180：段6。
+    /// B-180：段6（進みと取り消しの無い形）。
     pub fn register(
         &self,
         input: &CaseInput,
         refs: &CaseRefs,
         works: &[WorkView],
     ) -> Result<RegisterResult, Event> {
+        self.register_ctl(input, refs, works, &|_| {}, &Cancel::new())
+    }
+
+    /// B-180：段6。段ごと（取り込み・取得・照合・記録・時刻証明）に `progress`（全体は5）を知らせ、段の境で取り消しを
+    /// 見る（第1章 10.5。段1設計 決め40）。記録の段より前の取り消しは証拠と印を消して CAS-007、時刻証明の段の取り消しは
+    /// 時刻証明を後付けに回して終える（第6章 2.1）。
+    pub fn register_ctl(
+        &self,
+        input: &CaseInput,
+        refs: &CaseRefs,
+        works: &[WorkView],
+        progress: &dyn Fn(StepProgress),
+        cancel: &Cancel,
+    ) -> Result<RegisterResult, Event> {
         let id = core_common::ids::misc::case_id();
         let mut p = Progress::new(&id, input.clone(), now_rfc3339());
         self.save_progress(&p)?;
-        self.run(&mut p, Source::Manual, refs, works)
+        self.run(&mut p, Source::Manual, refs, works, progress, cancel)
     }
 
     /// B-191：第2段からの登録（利用者が承認した後に呼ぶ。第6章 2.6）。
@@ -128,7 +143,7 @@ impl<'a> Registrar<'a> {
         let id = core_common::ids::misc::case_id();
         let mut p = Progress::new(&id, input.clone(), now_rfc3339());
         self.save_progress(&p)?;
-        self.run(&mut p, Source::Auto, refs, works)
+        self.run(&mut p, Source::Auto, refs, works, &|_| {}, &Cancel::new())
     }
 
     /// B-194：途中で止まった登録を記録した段から続ける（第1章 7.8 の4）。
@@ -160,7 +175,8 @@ impl<'a> Registrar<'a> {
                 continue;
             };
             let source = p.draft.as_ref().map(|d| d.source).unwrap_or(Source::Manual);
-            out.push(self.run(&mut p, source, refs, works));
+            // 起動の裏の続きは利用者の取り消しの外（段2設計 EC3）
+            out.push(self.run(&mut p, source, refs, works, &|_| {}, &Cancel::new()));
         }
         out
     }
@@ -232,9 +248,20 @@ impl<'a> Registrar<'a> {
         }
     }
 
+    /// 再開の記録を先に消し、次に事件の場所（場所の消しに失敗しても印が無いので次の起動は続けない。残った場所は行の無い
+    /// 場所で一覧に出ない。段2設計 項3）。
     fn abort(&self, id: &str) {
-        let _ = std::fs::remove_dir_all(self.env.case_dir(id));
         let _ = std::fs::remove_file(self.progress_path(id));
+        let _ = std::fs::remove_dir_all(self.env.case_dir(id));
+    }
+
+    /// 記録の段より前の取り消し（第1章 10.5、第6章 2.1）：証拠と印を消して CAS-007。
+    fn cancelled(&self, id: &str, cancel: &Cancel) -> Result<(), Event> {
+        if cancel.is_requested() {
+            self.abort(id);
+            return Err(cas(7));
+        }
+        Ok(())
     }
 
     fn run(
@@ -243,7 +270,16 @@ impl<'a> Registrar<'a> {
         source: Source,
         refs: &CaseRefs,
         works: &[WorkView],
+        progress: &dyn Fn(StepProgress),
+        cancel: &Cancel,
     ) -> Result<RegisterResult, Event> {
+        let step = |done: u32| {
+            progress(StepProgress {
+                done,
+                total: 5,
+                eta: None,
+            })
+        };
         let id = p.case_id.clone();
         let identity = self
             .env
@@ -321,6 +357,8 @@ impl<'a> Registrar<'a> {
             p.done.push(Step::Intake);
             self.save_progress(p)?;
         }
+        step(1);
+        self.cancelled(&id, cancel)?;
 
         // 段 capture
         if !p.is_done(Step::Capture) {
@@ -343,6 +381,7 @@ impl<'a> Registrar<'a> {
                         http,
                         user_agent: self.env.page_user_agent.clone(),
                         accept_language: self.env.page_accept_language.clone(),
+                        cancel: Some(cancel),
                     };
                     let f = cap.fetch_page(&target_url, &mut sink)?;
                     fetch_outcome = f.outcome;
@@ -400,6 +439,13 @@ impl<'a> Registrar<'a> {
                     fetch_outcome = FetchOutcome::Unreachable;
                 }
             }
+            // 取得の中の区切り（ページと写真の取得の後。写真は1枚ごとに `Capture` が見る。段2設計 項2）
+            if cancel.is_requested() {
+                // 開いた WARC を閉じてから消す（Windows は開いたファイルのあるフォルダーを消せない）
+                drop(sink);
+                self.abort(&id);
+                return Err(cas(7));
+            }
             let whois = Whois {
                 http: self.env.http.as_deref(),
                 dns: self.env.dns.as_deref(),
@@ -416,6 +462,8 @@ impl<'a> Registrar<'a> {
             );
             let cdxj = sink.cdxj();
             let (warc_path, _, _) = sink.finish()?;
+            // 取得の中の区切り（RDAP・DNS の後、WACZ を作る前）
+            self.cancelled(&id, cancel)?;
             let screenshots: Vec<(String, PathBuf)> = p
                 .evidence
                 .iter()
@@ -504,6 +552,8 @@ impl<'a> Registrar<'a> {
             p.done.push(Step::Capture);
             self.save_progress(p)?;
         }
+        step(2);
+        self.cancelled(&id, cancel)?;
 
         // 段 match
         if !p.is_done(Step::Match) {
@@ -540,8 +590,10 @@ impl<'a> Registrar<'a> {
             p.done.push(Step::Match);
             self.save_progress(p)?;
         }
+        step(3);
+        self.cancelled(&id, cancel)?;
 
-        // 段 record
+        // 段 record（行を書く間は1つの組で、取り消しを見ない。段2設計 項2）
         let device = self.env.chain.signer().device_id().display();
         let status_stream = format!("cases/{id}/status/{device}");
         let mut seq = 0;
@@ -576,12 +628,13 @@ impl<'a> Registrar<'a> {
             p.done.push(Step::Record);
             self.save_progress(p)?;
         }
+        step(4);
 
-        // 段 timestamp
+        // 段 timestamp（取り消しが立っていれば取りに行かず後付けに回す。行は消せないので登録は終える。第6章 2.1）
         let draft = p.draft.clone().ok_or_else(|| sto(2))?;
         let mut pending = true;
         if !p.is_done(Step::Timestamp) {
-            if let Some(http) = self.env.http.as_deref() {
+            if let Some(http) = self.env.http.as_deref().filter(|_| !cancel.is_requested()) {
                 // 時計を持つ口で（core-sign の段1設計 決め25）
                 if let Ok(resps) = self.env.timestamps.timestamp(
                     http,
@@ -602,6 +655,7 @@ impl<'a> Registrar<'a> {
             }
             p.done.push(Step::Timestamp);
         }
+        step(5);
         let _ = std::fs::remove_file(self.progress_path(&id));
         Ok(RegisterResult {
             case: draft,

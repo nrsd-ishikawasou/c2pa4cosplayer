@@ -161,14 +161,22 @@ impl Notices {
                 );
             }
             let v = b.version();
-            for c in app.ref_store.corrections_since(v.saturating_sub(1)) {
+            // 訂正の行ごとに、効く作品の数（第5章 2.4。段1設計 決め51。効く作品の無い行は出さない）
+            let mut rows: std::collections::BTreeMap<(u32, String), (u32, String, usize)> =
+                std::collections::BTreeMap::new();
+            for p in crate::commands::works::corrections_pending(app) {
+                rows.entry((p.fixed, p.file.clone()))
+                    .or_insert((p.since, p.reason.clone(), 0))
+                    .2 += 1;
+            }
+            for ((fixed, file), (since, reason, n)) in rows {
                 push(
-                    format!("correction:{}:{}", c.since, c.file),
+                    format!("correction:{fixed}:{file}"),
                     "correction",
                     "notice.reference_corrections",
                     None,
                     None,
-                    serde_json::json!({"file": c.file, "since": c.since, "reason": c.reason}),
+                    serde_json::json!({"file": file, "since": since, "fixed": fixed, "reason": reason, "n": n}),
                 );
             }
             if let Some(vex) = b.vex() {
@@ -181,7 +189,8 @@ impl Notices {
                 "reference",
                 "notice.reference_expired",
                 app.ref_store.reference_expiry(),
-                Some("REF-004".into()),
+                // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）
+                Some("REF-006".into()),
                 serde_json::Value::Null,
             );
         }
@@ -245,18 +254,16 @@ impl Notices {
                 }),
             );
         }
-        // 空き
-        if let Ok(free) = core_store::space::free_space(app.paths.data_dir()) {
-            if free < crate::FREE_SPACE_NOTICE {
-                push(
-                    "free-space".into(),
-                    "space",
-                    "notice.free_space",
-                    None,
-                    Some("STO-031".into()),
-                    serde_json::json!({"free": free}),
-                );
-            }
+        // 空き（閾値は core-store の `space::low` の1か所。段1設計 決め40）
+        if let Some(free) = core_store::space::low(&app.paths) {
+            push(
+                "free-space".into(),
+                "space",
+                "notice.free_space",
+                None,
+                Some("STO-031".into()),
+                serde_json::json!({"free": free}),
+            );
         }
         // 鍵の期限
         match app.identity.expiry_status() {

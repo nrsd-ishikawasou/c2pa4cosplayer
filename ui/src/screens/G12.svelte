@@ -71,11 +71,18 @@ SPDX-License-Identifier: Apache-2.0
     await commands.regenerate_enclosure(detail.data.id.display, d);
     done = t('g12.regenerated');
   }
+  /** 訂正版（第5章 2.4）：作品の出力の場所に作り、無い時だけ既定の場所（消えた場所の親）から選ばせる（ui の段1設計 決め33）。 */
   async function errata() {
     if (!detail) return;
-    const d = await commands.pick_folder();
-    if (!d) return;
-    const made = await commands.errata(detail.data.id.display, d);
+    const id = detail.data.id.display;
+    let made = await commands.errata(id, null);
+    if (made.needs_dest) {
+      const d = made.default_dest
+        ? await commands.pick_folder_from(made.default_dest)
+        : await commands.pick_folder();
+      if (!d) return;
+      made = await commands.errata(id, d);
+    }
     done = t('g12.errata_done', { n: made.files.length });
     untraceable = made.untraceable;
     await load();

@@ -40,7 +40,11 @@ sequenceDiagram
   participant ID as core-identity
   participant ST as core-store
   UI->>AC: register_case(input, tsa_choice) (B-286)
-  AC->>CS: Registrar::register(input, refs) (B-180)
+  AC->>CS: Registrar::register_ctl (B-180; with progress and cancel; one at a time, a second one is INP-022)
+  CS-->>AC: progress (steps 1 to 5; AC sends them to the UI with B-294)
+  opt the User cancels (the cancel button in G-14, then cancel_register)
+    Note over CS: before the case record is saved, the evidence and stage marks are deleted and CAS-007; after it is saved, the case is kept and the timestamp is pending (Chapter 6, 2.1)
+  end
   CS->>ST: state/case-<id>.json (step marks)
   alt capture the page record (default)
     CS->>NT: Headers::for_page (B-043), then Http::fetch(RepostPage, url) (B-040; each hop of the redirects)

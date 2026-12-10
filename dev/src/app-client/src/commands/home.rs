@@ -115,8 +115,10 @@ pub fn session_delete(app: &App, id: &Uuid) -> Result<(), Event> {
     let sessions = app.sessions();
     let dir = sessions.dir_of(id);
     {
-        let _lock = sessions.lock(id)?;
+        // 開いている作業なら表の印を使い（取り直さない。core-work の決め27）、消す時に表と印を外す
+        let _lock = super::exporting::session_lock_for(app, id)?;
         app.open_sessions.lock().unwrap().remove(id);
+        app.open_locks.lock().unwrap().remove(id);
     }
     std::fs::remove_dir_all(&dir).map_err(|_| crate::sto(6))
 }

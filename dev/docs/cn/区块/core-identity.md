@@ -112,8 +112,8 @@ classDiagram
     +import(bytes) ImportResult  %% 第2章 5.4的5项确认。结果与日期时间记入approvals/<终端>.jsonl
     +list() [Document]
     +renewals_due() [Document]  %% 期限的30天前
-    +auto_renew() [Document]  %% 30天前自动制作带renews的新授权书（第2章 5.1）。发送由app-client经core-sync进行
-    +active_for(root_fp, shoot, date) [Document]  %% 拍摄名称为NFC・去除前后空白后不区分大小写的完全一致，期限按日历日且含两端（第2章 5.3）
+    +renew(id) Document  %% G-18的“更新”（第2章 5.1。窗口之外为AUT-017）
+    +fits(id, root_fp, shoot, shot) bool  %% 按照片（第2章 5.3、5.4。没有拍摄日则用导出日）。撤销由调用方用is_revoked确认
     +is_revoked(grant_id) bool
     +by_hash(sha256) Option~Document~  %% 从清单中授权书的哈希查找（G-13的标记）
     +bytes_of(id) Option~Bytes~  %% 书面文件的字节（导出用于要旨的哈希与素材。第2章 5.1）

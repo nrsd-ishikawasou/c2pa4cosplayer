@@ -101,9 +101,10 @@ pub fn normalize_url(app: &App, url: &str) -> Result<Hint, Event> {
 /// 第6章 4.1 の6段（透かし → PDQ → ISCC）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn match_image(app: &App, path: &Path) -> Result<MatchResult, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     let works = app.works.works(&Query::default());
-    Matcher::match_image(path, &works, app.watermark.as_deref())
+    let watermark = app.watermark().ok();
+    Matcher::match_image(path, &works, watermark.as_deref())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,7 +122,7 @@ pub struct CaptureView {
 /// 拡張の `.wacz`（B-182）：確かめて（compat・ZIP・ハッシュ・署名）登録の入力に渡す。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_capture(app: &App, path: &Path) -> Result<CaptureView, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     let env = app.case_env();
     let id = app
         .identity
@@ -169,25 +170,34 @@ pub fn register_case(app: &App, input: &Input) -> Result<RegisterResult, Event> 
     if let Some(w) = &input.wacz {
         paths.push(w.clone());
     }
-    Guard::allow(app, &paths);
-    // 登録の間は控えを作らない印とデータの門の読みの鍵（core-backup の段1設計 決め41）。抜ける時に必ず下ろす
-    struct Registering<'a>(&'a std::sync::atomic::AtomicBool);
-    impl Drop for Registering<'_> {
-        fn drop(&mut self) {
-            self.0.store(false, std::sync::atomic::Ordering::SeqCst);
-        }
+    // 範囲は確かめるだけ（選んだ・落とした物だけが範囲にある。第1章 6.2。段1設計 決め37）
+    for p in &paths {
+        Guard::scope(app, p)?;
     }
+    // 登録は種類ごとに1つ（第1章 10.5。INP-022）。印は登録の間は控えを作らない印も兼ね（core-backup の段1設計 決め41）、
+    // 抜ける時に必ず下ろす。データの門の読みの鍵を持って走る
+    let _registering = crate::RunFlag::take(&app.registering).ok_or_else(|| inp(22))?;
     let _gate = app.data_gate.read().unwrap_or_else(|e| e.into_inner());
-    app.registering
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    let _registering = Registering(&app.registering);
+    let cancel = core_common::progress::Cancel::new();
+    *app.register_cancel.lock().unwrap() = cancel.clone();
     let refs = case_refs(app)?;
     let works = app.works.works(&Query::default());
     let env = app.case_env();
     app.events().progress("register", 0, 5, None);
-    let r = Registrar::new(&env).register(input, &refs, &works)?;
-    app.events().progress("register", 5, 5, None);
-    Ok(r)
+    // 段ごとの進みと取り消し（core-case の決め40。段1設計 決め38）
+    Registrar::new(&env).register_ctl(
+        input,
+        &refs,
+        &works,
+        &|p| app.events().progress("register", p.done, p.total, p.eta),
+        &cancel,
+    )
+}
+
+/// 動いている登録を取り消す（第1章 10.5。記録の段より前なら CAS-007 で止まる。段1設計 決め38）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn cancel_register(app: &App) {
+    app.register_cancel.lock().unwrap().request();
 }
 
 /// 有料の TSA の選択肢（第3章 4.3）。
@@ -255,7 +265,7 @@ pub fn record_status(app: &App, id: &str, input: &StatusInput) -> Result<StatusR
         "response" => StatusKind::Response,
         "removed" => StatusKind::Removed,
         "reposted" => StatusKind::Reposted,
-        _ => return Err(inp(1)),
+        _ => return Err(inp(24)),
     };
     let response = if kind == StatusKind::Response {
         Some(ResponseRec {
@@ -270,7 +280,7 @@ pub fn record_status(app: &App, id: &str, input: &StatusInput) -> Result<StatusR
                 Some("counter_forwarded") => ResponseResult::CounterForwarded,
                 Some("other") | None => ResponseResult::Other,
                 // 画面は5つの選択で送る。ほかの語は記録しない（自由入力で反論の転送が「その他」になった。CG3 (e)）
-                Some(_) => return Err(inp(1)),
+                Some(_) => return Err(inp(24)),
             },
             memo: input.memo.clone(),
             venue: input.venue.clone(),
@@ -303,7 +313,7 @@ pub fn export_bundle(
     user_fields: &BTreeMap<String, String>,
     include_clues: bool,
 ) -> Result<PathBuf, Event> {
-    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    Guard::scope(app, dest)?;
     let env = app.case_env();
     let works = app.works.works(&Query::default());
     let clues = if include_clues {
@@ -345,7 +355,7 @@ pub fn case_deadlines(app: &App, id: &str) -> Vec<DeadlineDue> {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_ics(app: &App, id: &str, dest: &Path) -> Result<PathBuf, Event> {
-    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    Guard::scope(app, dest)?;
     let due = case_deadlines(app, id);
     let bytes = Deadlines::ics(id, &due, app.lang(), &app.app_version, crate::now());
     std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;

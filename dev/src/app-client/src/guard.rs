@@ -74,6 +74,11 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "list_presets"
         | "session_grid"
         | "auto_place_all"
+        | "cancel_auto_place"
+        | "relink_photo"
+        | "relink_folder"
+        | "remove_photo"
+        | "photo_extensions"
         | "bulk_edit"
         | "adopt_template_version"
         | "get_scope_options"
@@ -99,9 +104,11 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "verify_enclosure_folder"
         | "clues"
         | "export_clues" => B285Works,
-        "normalize_url" | "match_image" | "import_capture" | "register_case" | "tsa_accounts"
-        | "list_cases" | "case_detail" | "check_now" | "record_status" | "export_bundle"
-        | "withdraw_case" | "case_deadlines" | "export_ics" => B286Cases,
+        "normalize_url" | "match_image" | "import_capture" | "register_case"
+        | "cancel_register" | "tsa_accounts" | "list_cases" | "case_detail" | "check_now"
+        | "record_status" | "export_bundle" | "withdraw_case" | "case_deadlines" | "export_ics" => {
+            B286Cases
+        }
         "guidance_options" | "guidance_draft" | "record_filing" | "references"
         | "operator_steps" => B287Guidance,
         "list_grants"
@@ -111,6 +118,8 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "co_rights_countersign"
         | "import_grant"
         | "renewals_due"
+        | "renew_grant"
+        | "usable_grants"
         | "send_document"
         | "contact_qr"
         | "contact_passphrase"
@@ -152,6 +161,9 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "open_edit"
         | "preview"
         | "apply_edit"
+        | "apply_edits"
+        | "grid_thumbnail"
+        | "save_from_session"
         | "undo"
         | "redo"
         | "history"
@@ -163,7 +175,8 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "save_template" => B292Editor,
         // OS の利用者のパスワードでの本人の確かめ（polkit の無い時。第2章 7.4。段1設計 決め35）は、確かめを求める
         // どの画面からも呼ぶ
-        "open_url" | "pick_files" | "pick_folder" | "dropped" | "verify_os_password" => B293Os,
+        "open_url" | "pick_files" | "pick_folder" | "pick_folder_from" | "dropped"
+        | "verify_os_password" => B293Os,
         _ => return None,
     };
     Some(g)
@@ -189,6 +202,14 @@ const READ_ONLY_DENIED: &[&str] = &[
     "wipe_device",
     "consent",
     "mark_read",
+    // 記録を変える新しい命令（段2設計 DA8）。格子の縮小の画像は見るためにも使うので断らず、読むだけの状態では書かない
+    "relink_photo",
+    "relink_folder",
+    "remove_photo",
+    "apply_edits",
+    "save_from_session",
+    "renew_grant",
+    "errata",
 ];
 
 /// G-13（確かめる）の命令はすべての状態で使える（記録を残さない）。

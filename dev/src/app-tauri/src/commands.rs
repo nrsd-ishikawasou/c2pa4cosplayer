@@ -247,8 +247,36 @@ fn session_grid(app: State<Arc<App>>, id: Uuid) -> R<Value> {
     v(guarded(&app, "session_grid", || Ok(c::exporting::session_grid(&app, &id))))
 }
 #[tauri::command]
-fn auto_place_all(app: State<Arc<App>>, id: Uuid) -> R<()> {
-    guarded(&app, "auto_place_all", || c::exporting::auto_place_all(&app, &id)).map_err(e)
+async fn auto_place_all(app: State<'_, Arc<App>>, id: Uuid) -> R<()> {
+    // 長い処理は主スレッドの外で（Tauri の同期の命令は主スレッドで走り、画面が止まる。第1章 10.5。段1設計 決め38）
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "auto_place_all", || c::exporting::auto_place_all(&app, &id)).map_err(e)).await
+}
+#[tauri::command]
+fn cancel_auto_place(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "cancel_auto_place", || {
+        c::exporting::cancel_auto_place(&app);
+        Ok(())
+    })
+    .map_err(e)
+}
+#[tauri::command]
+async fn relink_photo(app: State<'_, Arc<App>>, id: Uuid, index: u32, file: PathBuf) -> R<()> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "relink_photo", || c::exporting::relink_photo(&app, &id, index, &file)).map_err(e)).await
+}
+#[tauri::command]
+async fn relink_folder(app: State<'_, Arc<App>>, id: Uuid, folder: PathBuf) -> R<Vec<u32>> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "relink_folder", || c::exporting::relink_folder(&app, &id, &folder)).map_err(e)).await
+}
+#[tauri::command]
+fn remove_photo(app: State<Arc<App>>, id: Uuid, index: u32) -> R<()> {
+    guarded(&app, "remove_photo", || c::exporting::remove_photo(&app, &id, index)).map_err(e)
+}
+#[tauri::command]
+fn photo_extensions(app: State<Arc<App>>) -> R<Vec<String>> {
+    guarded(&app, "photo_extensions", || Ok(c::exporting::photo_extensions())).map_err(e)
 }
 #[tauri::command]
 fn adopt_template_version(app: State<Arc<App>>, id: Uuid) -> R<Value> {
@@ -318,8 +346,9 @@ fn corrections_pending(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "corrections_pending", || Ok(c::works::corrections_pending(&app))))
 }
 #[tauri::command]
-fn errata(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Value> {
-    v(guarded(&app, "errata", || c::works::errata(&app, &id, &dest)))
+async fn errata(app: State<'_, Arc<App>>, id: String, dest: Option<PathBuf>) -> R<Value> {
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "errata", || c::works::errata(&app, &id, dest.as_deref())))).await
 }
 #[tauri::command]
 fn correct_work(app: State<Arc<App>>, id: String, changed: Vec<core_sign::model::Changed>) -> R<()> {
@@ -369,9 +398,19 @@ fn import_capture(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
     v(guarded(&app, "import_capture", || c::cases::import_capture(&app, &path)))
 }
 #[tauri::command]
-fn register_case(app: State<Arc<App>>, input: core_case::model::CaseInput) -> R<Value> {
-    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
-    v(guarded(&app, "register_case", || c::cases::register_case(&app, &input)))
+async fn register_case(app: State<'_, Arc<App>>, input: core_case::model::CaseInput) -> R<Value> {
+    // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）。
+    // 長い処理は主スレッドの外で（第1章 10.5。段1設計 決め38）
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "register_case", || c::cases::register_case(&app, &input)))).await
+}
+#[tauri::command]
+fn cancel_register(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "cancel_register", || {
+        c::cases::cancel_register(&app);
+        Ok(())
+    })
+    .map_err(e)
 }
 #[tauri::command]
 fn tsa_accounts(app: State<Arc<App>>) -> R<Value> {
@@ -477,6 +516,16 @@ fn import_grant(app: State<Arc<App>>, path: PathBuf) -> R<Value> {
 #[tauri::command]
 fn renewals_due(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "renewals_due", || Ok(c::grants::renewals_due(&app))))
+}
+#[tauri::command]
+async fn renew_grant(app: State<'_, Arc<App>>, id: String, out_dir: Option<PathBuf>) -> R<Value> {
+    // OS の本人の確かめの窓を出すので主スレッドの外で（create_grant と同じ。第2章 7.4）
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "renew_grant", || c::grants::renew_grant(&app, &id, out_dir.as_deref())))).await
+}
+#[tauri::command]
+fn usable_grants(app: State<Arc<App>>, shoot: Option<String>, taken_at: Vec<Option<String>>) -> R<Value> {
+    v(guarded(&app, "usable_grants", || Ok(c::grants::usable_grants(&app, shoot, taken_at))))
 }
 #[tauri::command]
 fn send_document(app: State<Arc<App>>, peer: Uuid, doc: core_identity::grants::Document) -> R<Value> {
@@ -682,8 +731,8 @@ fn templates_reorder(app: State<Arc<App>>, ids: Vec<Uuid>) -> R<()> {
     guarded(&app, "templates_reorder", || c::editor::templates_reorder(&app, &ids)).map_err(e)
 }
 #[tauri::command]
-fn templates_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf) -> R<PathBuf> {
-    guarded(&app, "templates_export", || c::editor::templates_export(&app, &id, &out_dir)).map_err(e)
+fn templates_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf, include_fonts: bool) -> R<PathBuf> {
+    guarded(&app, "templates_export", || c::editor::templates_export(&app, &id, &out_dir, include_fonts)).map_err(e)
 }
 #[tauri::command]
 fn templates_import(app: State<Arc<App>>, path: PathBuf) -> R<String> {
@@ -700,6 +749,19 @@ fn preview(app: State<Arc<App>>, target: c::editor::EditTarget, viewport: core_w
 #[tauri::command]
 fn apply_edit(app: State<Arc<App>>, target: c::editor::EditTarget, op: core_work::EditOp) -> R<()> {
     guarded(&app, "apply_edit", || c::editor::apply_edit(&app, &target, &op)).map_err(e)
+}
+#[tauri::command]
+fn apply_edits(app: State<Arc<App>>, target: c::editor::EditTarget, ops: Vec<core_work::EditOp>) -> R<()> {
+    guarded(&app, "apply_edits", || c::editor::apply_edits(&app, &target, ops)).map_err(e)
+}
+#[tauri::command]
+async fn grid_thumbnail(app: State<'_, Arc<App>>, id: Uuid, index: u32) -> R<PathBuf> {
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "grid_thumbnail", || c::editor::grid_thumbnail(&app, &id, index)).map_err(e)).await
+}
+#[tauri::command]
+fn save_from_session(app: State<Arc<App>>, id: Uuid) -> R<Value> {
+    v(guarded(&app, "save_from_session", || c::editor::save_from_session(&app, &id)))
 }
 #[tauri::command]
 fn bulk_edit(app: State<Arc<App>>, id: Uuid, photos: Vec<u32>, op: core_work::BulkOp) -> R<()> {
@@ -755,6 +817,15 @@ async fn pick_files(app: State<'_, Arc<App>>, filter: Vec<String>) -> R<Vec<Path
     tauri::async_runtime::spawn_blocking(move || {
         let f: Vec<&str> = filter.iter().map(|s| s.as_str()).collect();
         guarded(&app, "pick_files", || Ok(c::os::pick_files(&app, &f))).map_err(e)
+    })
+    .await
+    .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
+}
+#[tauri::command]
+async fn pick_folder_from(app: State<'_, Arc<App>>, start: PathBuf) -> R<Option<PathBuf>> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        guarded(&app, "pick_folder_from", || Ok(c::os::pick_folder_from(&app, &start))).map_err(e)
     })
     .await
     .unwrap_or_else(|_| Err(e(core_common::error::Event::new(core_common::error::Category::INP, 0))))
@@ -818,6 +889,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         list_presets,
         session_grid,
         auto_place_all,
+        cancel_auto_place,
+        relink_photo,
+        relink_folder,
+        remove_photo,
+        photo_extensions,
         bulk_edit,
         adopt_template_version,
         get_scope_options,
@@ -847,6 +923,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         normalize_url,
         import_capture,
         register_case,
+        cancel_register,
         tsa_accounts,
         list_cases,
         case_detail,
@@ -868,6 +945,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         co_rights_countersign,
         import_grant,
         renewals_due,
+        renew_grant,
+        usable_grants,
         send_document,
         contact_qr,
         contact_passphrase,
@@ -919,6 +998,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         open_edit,
         preview,
         apply_edit,
+        apply_edits,
+        grid_thumbnail,
+        save_from_session,
         undo,
         redo,
         history,
@@ -931,6 +1013,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         open_url,
         pick_files,
         pick_folder,
+        pick_folder_from,
         dropped,
     ]
 }

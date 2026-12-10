@@ -93,7 +93,7 @@ pub fn get_settings(app: &App) -> Vec<SettingView> {
 pub fn set_setting(app: &App, key: &str, value: JsonValue) -> Result<(), Event> {
     let value = value.0;
     if key.is_empty() || key.starts_with("device.update.staged") {
-        return Err(inp(1));
+        return Err(inp(24));
     }
     // OS の本人の確かめを入から切にする時も確かめる（開いた PC の前の他人が切ってから署名できないように。段1設計 決め35）
     if key == "device.identity.os_auth"
@@ -176,20 +176,20 @@ pub fn remove_device(app: &App, id: &str) -> Result<bool, Event> {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn portable_kit(app: &App, dest: &Path) -> Result<KitReport, Event> {
-    Guard::allow(app, std::slice::from_ref(&dest.to_path_buf()));
+    Guard::scope(app, dest)?;
     PortableKit::portable_kit(&app.arc(), dest)
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_update_file(app: &App, path: &Path) -> Result<Staged, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     Updater::new(&app.arc()).import_update_file(path)
 }
 
 /// 参照情報の包みをファイルから（TUF の検証は core-ref。timestamp 切れは印だけ）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn import_reference_file(app: &App, path: &Path) -> Result<u32, Event> {
-    Guard::allow(app, std::slice::from_ref(&path.to_path_buf()));
+    Guard::scope(app, path)?;
     let bytes = std::fs::read(path).map_err(|_| crate::sto(6))?;
     match app.fetcher.read().unwrap().import_bundle(&bytes) {
         core_ref::fetch::Outcome::Updated(v) => Ok(v),
@@ -230,7 +230,7 @@ pub fn set_tsa_account(
     });
     app.settings.set(
         keys::TSA_ACCOUNTS,
-        serde_json::to_value(list).map_err(|_| inp(1))?,
+        serde_json::to_value(list).map_err(|_| crate::sto(6))?,
     )
 }
 
@@ -241,7 +241,7 @@ pub fn remove_tsa_account(app: &App, id: &str) -> Result<(), Event> {
     list.retain(|a| a.id != id);
     app.settings.set(
         keys::TSA_ACCOUNTS,
-        serde_json::to_value(list).map_err(|_| inp(1))?,
+        serde_json::to_value(list).map_err(|_| crate::sto(6))?,
     )
 }
 

@@ -43,6 +43,7 @@ classDiagram
   class Correction {
     +String file
     +u32 since
+    +u32 fixed  %% 订正的版本。行继承到后续版本的目录中（第8章 3.4）
     +Text3 reason
   }
   class Fetcher {
@@ -84,7 +85,7 @@ classDiagram
     +open(data_dir, bundled: Option~Path~, schema) Store
     +current() RefBundle
     +pinned(version) RefBundle
-    +corrections_since(version) [Correction]
+    +corrections() [Correction]  %% 当前包的全部行（对应由core-rights的errata_applies进行）
     +minimum_version() SemVer
     +bundled_version() u32  %% P-8随附的信息包
     +reference_expiry() Option~Rfc3339~
@@ -119,7 +120,7 @@ classDiagram
     +diff_bundle(old: RefBundle, new: RefBundle) Diff  %% 与前一版本的差异（M-01）
     +iana_bootstrap_diff(fetched, current) Diff
     +budget_check(bundle) [Warning]  %% 各文件的预算与合计16MB的80%
-    +mark_errata(bundle, items: [Correction]) RefBundle  %% 订正的标记（第5章 2.4）
+    +mark_errata(index, items: [Correction]) Index  %% 订正的标记（第5章 2.4）。仅替换同一文件且同一fixed的行，其他保留
   }
   Fetcher ..> BundleVerifier
   Fetcher ..> BundleSource
@@ -144,7 +145,7 @@ classDiagram
 |B-224|`Store::minimum_version`|app-client|第9章 4.2|
 |B-225|`Store::pinned`|work|第5章 4|
 |B-226|`Fetcher::import_bundle`・`export_bundle`（文件・同步・随身套件。首次启动以此导入随附的信息包）|app-client・sync|第8章 3.4|
-|B-227|`Store::corrections_since`|app-client・rights|第8章 3.4|
+|B-227|`Store::corrections`|app-client・rights|第8章 3.4|
 |B-228|`BundleSource`（定义。实现在core-sync）|sync|第8章 3.4|
 |B-229|`RefBundle`的形式与`Writer::write_bundle`|app-operator|第8章 3.4|
 |B-310的一部分|`BundleSigner`（定义。实现在app-operator）|app-operator|第8章 3.4|

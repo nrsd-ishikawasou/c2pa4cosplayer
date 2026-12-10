@@ -165,6 +165,28 @@ fn main() {
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                 }
             });
+            // 次の起動の入れ替え（OS の終了で置いた印。画面を出す前。第9章 4.1。段1設計 決め48）。印は入れ替えの後に消し、
+            // 失敗したら知らせて古い版のまま起動する（閉じる時の入れ替えは控えのまま残る）
+            if report.applied_pending_update {
+                let done = tauri::async_runtime::block_on(bridge::install_staged(&handle, &app_state));
+                app_client::updater::Updater::new(&app_state).clear_pending_marker();
+                if done {
+                    handle.restart();
+                }
+                app_state
+                    .events()
+                    .notice("notice.update_install_failed", None, vec![]);
+            }
+            // 窓は起動の直列と状態の登録の後に作る（第1章 7。tauri は設定の窓を setup の前に作るので、設定の窓は
+            // `create: false`。tauri 2.12.3 の app.rs 2691〜2698行。段1設計 AT19）
+            let win = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .ok_or("no window in tauri.conf.json")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &win)?.build()?;
             Ok(())
         })
         .on_window_event(|window, event| {

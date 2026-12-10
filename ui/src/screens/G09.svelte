@@ -214,6 +214,11 @@ SPDX-License-Identifier: Apache-2.0
   </section>
   <footer class="bottom row">
     <Button onclick={() => (askAuto = true)}>{t('g09.auto_all')}</Button>
+    <!-- 動いている間だけ取り消せる（第1章 10.5。置いた分は残る。ui の段1設計 決め34・UE1） -->
+    {#if store.busy === 'autoplace'}<Button
+        testid="g09-cancel-auto"
+        onclick={() => commands.cancel_auto_place()}>{t('g09.cancel_auto_place')}</Button
+      >{/if}
     <div class="grow"></div>
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     <Button variant="primary" testid="g09-next" onclick={next}>{t('common.next')}</Button>

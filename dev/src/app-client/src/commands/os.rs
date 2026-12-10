@@ -35,6 +35,15 @@ pub fn pick_folder(app: &App) -> Option<PathBuf> {
     Some(p)
 }
 
+/// 始めの場所を決めてフォルダーを選ぶ（訂正版の置き場所。第5章 2.4。段1設計 決め51）。始めの場所は窓の開く所だけで、
+/// 範囲に足すのは利用者が選んだフォルダー。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn pick_folder_from(app: &App, start: &std::path::Path) -> Option<PathBuf> {
+    let p = app.os.pick_folder_from(start)?;
+    Guard::allow(app, std::slice::from_ref(&p));
+    Some(p)
+}
+
 /// B-293：落とされたファイル（殻の `dropped` の本体。`OsBridgeOps::drop`）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn dropped(app: &App, paths: Vec<PathBuf>, screen: Option<String>) {
