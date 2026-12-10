@@ -123,6 +123,23 @@ class TauriBundle(unittest.TestCase):
             self.assertIn(f'"{sub}"', main)
         self.assertIn("asset_protocol_scope()", main)
 
+    def test_windows_manifest_is_long_path_aware(self):
+        # 第3章 10.1「Windows では長いパスを扱う（longPathAware）」。P-9 の段1設計 決め19。tauri の dialog のために
+        # Common-Controls v6 の依存（tauri-build の既定）も残す。名前空間は Microsoft「Maximum Path Length Limitation」
+        build = (TAURI / "build.rs").read_text(encoding="utf-8")
+        self.assertIn('app_manifest(include_str!("windows-app-manifest.xml"))', build)
+        root = ET.parse(TAURI / "windows-app-manifest.xml").getroot()
+        asm1, asm3 = "{urn:schemas-microsoft-com:asm.v1}", "{urn:schemas-microsoft-com:asm.v3}"
+        ws2 = "{http://schemas.microsoft.com/SMI/2016/WindowsSettings}"
+        self.assertEqual(root.tag, asm1 + "assembly")
+        lpa = root.find(f"{asm3}application/{asm3}windowsSettings/{ws2}longPathAware")
+        self.assertIsNotNone(lpa)
+        self.assertEqual(lpa.text.strip(), "true")
+        cc = root.find(f"{asm1}dependency/{asm1}dependentAssembly/{asm1}assemblyIdentity")
+        self.assertIsNotNone(cc)
+        self.assertEqual(cc.get("name"), "Microsoft.Windows.Common-Controls")
+        self.assertEqual(cc.get("version"), "6.0.0.0")
+
 
 class Flatpak(unittest.TestCase):
     def manifest(self):
