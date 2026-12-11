@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { err, t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type CaseInput = T.core_case.model.CaseInput_Deserialize;
   type CommercialKind = T.core_case.model.CommercialKind;
@@ -86,8 +86,20 @@ SPDX-License-Identifier: Apache-2.0
       } else screenshots = addShots(d.paths);
     }
   });
+  /** 転載の URL の欄の下の理由（台帳 INP-006「欄の下に理由を示す」。ui の決め105 (c)）。 */
+  let urlError = $state<string | null>(null);
   async function onUrl() {
-    hint = url ? await commands.normalize_url(url).catch(() => null) : null;
+    urlError = null;
+    if (!url) {
+      hint = null;
+      return;
+    }
+    try {
+      hint = await commands.normalize_url(url);
+    } catch (e) {
+      hint = null;
+      if (e instanceof AppError) urlError = err(e.number).what;
+    }
   }
   async function pickImage() {
     const f = await commands.pick_files(['jpg', 'jpeg', 'png', 'webp']);
@@ -173,6 +185,7 @@ SPDX-License-Identifier: Apache-2.0
     } catch (e) {
       // 取り消しは利用者の操作の結果で、失敗の色で出さない（ui の段1設計 UE2）
       if (e instanceof AppError && e.number === 'CAS-007') cancelled = true;
+      else if (e instanceof AppError && e.number === 'INP-006') urlError = err(e.number).what;
       else failure = e instanceof AppError ? e.number : 'CAS-000';
     } finally {
       store.busy = null;
@@ -184,7 +197,16 @@ SPDX-License-Identifier: Apache-2.0
 <section aria-labelledby="g14-title">
   <h1 id="g14-title">{t('g14.title')}</h1>
   <p class="note">{t('g13.probability')}</p>
-  <Field id="url" testid="g14-url" type="url" label={t('g14.url')} required bind:value={url} onblur={onUrl} />
+  <Field
+    id="url"
+    testid="g14-url"
+    type="url"
+    label={t('g14.url')}
+    required
+    bind:value={url}
+    error={urlError}
+    onblur={onUrl}
+  />
   <!-- 常に1行分の場所を取る：欄を離れた時に行が増えて下の押す物がずれ、押し始めと押し終わりの要素が変わって押せない（L4 で露見） -->
   <p class="note hint" role="status">
     {#if hint}

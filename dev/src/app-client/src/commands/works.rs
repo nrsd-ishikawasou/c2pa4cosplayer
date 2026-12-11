@@ -37,6 +37,13 @@ pub fn work_detail(app: &App, id: &str) -> Option<WorkView> {
     app.works.work(id)
 }
 
+/// G-12 の識別番号の欄（第10章 3.5、台帳 INP-001・002・005）：打った識別番号を読み、正規の表記を返す。小文字・区切り無し・
+/// I L O の取り違えは読む（Crockford の Base32）。検査の字が合わなければ INP-002（打ち間違いの可能性）。段1設計 決め100 (b)。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn check_work_id(_app: &App, text: &str) -> Result<String, Event> {
+    Ok(WorkId::parse(text)?.display())
+}
+
 /// 作品の縮小の画像（G-07・G-12。段1設計 決め56、段2設計 項3）：書き出した出力（無ければ原本）を中心が読み、
 /// キャッシュに縮小の画像を作って場所を返す。画面は利用者のファイルを直に読まない（第1章 6.1・6.2）。出力は訂正の後の
 /// 場所、原本は結び付け直しの後の場所で探す（段1設計 決め85）。

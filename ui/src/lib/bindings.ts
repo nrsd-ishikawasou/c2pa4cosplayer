@@ -455,8 +455,11 @@ export namespace T {
 
 			export namespace identity {
 				export type FieldErrorView = {
+					/**  画面の欄の名（`handle`、`role`、`accounts[<番号>]`、一覧の誤りは `accounts`。段1設計 決め100 (d)）。 */
 					field: string,
 					number: string,
+					/**  形の合わない主な投稿先の URL の例（INP-011。第2章 2.3。core-identity の決め39）。 */
+					example?: string | null,
 				};
 
 				/**
@@ -474,6 +477,8 @@ export namespace T {
 					handle: string | null,
 					accounts: string[],
 					errors: T.app_client.commands.identity.FieldErrorView[],
+					/**  受け付けるが主な投稿先でない告知先アカウントの、入力の並びの番号（画面が確かめの一言を出す。第2章 2.3）。 */
+					unknown_hosts?: number[],
 				};
 			}
 
@@ -3523,6 +3528,9 @@ export const commands = {
   },
   work_detail(id: string): Promise<T.core_sign.model.WorkView_Serialize | null> {
     return getInvoke()<T.core_sign.model.WorkView_Serialize | null>('work_detail', { id });
+  },
+  check_work_id(text: string): Promise<string> {
+    return getInvoke()<string>('check_work_id', { text });
   },
   work_thumbnail(id: string): Promise<string | null> {
     return getInvoke()<string | null>('work_thumbnail', { id });

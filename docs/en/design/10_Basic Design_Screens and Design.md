@@ -482,7 +482,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-18 Authorizations and Joint Rights
 
 - Purpose: create and import authorizations, revocations, and joint-rights documents (Chapter 2, 5 “Authorizations and Joint Rights”).
-- Elements: create (the counterparty's notice code, scope, term, condition text), import (file; the result of the check; Chapter 2, 5.4 “Checking documents”), list (valid, outside the term, revoked). “Add a counterparty” (show one's own QR code, read the counterparty's QR code, or a short passphrase; once connected, the same safety number appears on both sides, and comparing them marks the counterparty “verified”; the same flow as Signal's safety numbers; Chapter 2, 5.5). The list of verified counterparties (“Remove this counterparty”). Documents are delivered directly to verified counterparties. “Renew” for each authorization 30 days before its term ends (Chapter 2, 5.1 “Authorization”).
+- Elements: create (the counterparty (chosen from the confirmed contacts, or typed as a handle name and notice code; Chapter 2, 5.5), scope, term, condition text), import (file; the result of the check; Chapter 2, 5.4 “Checking documents”), list (valid, outside the term, revoked). “Add a counterparty” (show one's own QR code, read the counterparty's QR code, or a short passphrase; once connected, the same safety number appears on both sides, and comparing them marks the counterparty “verified”; the same flow as Signal's safety numbers; Chapter 2, 5.5). The list of verified counterparties (“Remove this counterparty”). Documents are delivered directly to verified counterparties. “Renew” for each authorization 30 days before its term ends (Chapter 2, 5.1 “Authorization”).
 - Exit: G-20“Settings”.
 
 #### G-19 Keys and Notice Code

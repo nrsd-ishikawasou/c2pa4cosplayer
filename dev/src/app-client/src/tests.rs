@@ -2814,3 +2814,66 @@ fn template_batch_moves_coalesce() {
     );
     cleanup(f);
 }
+
+/// 段1設計 決め100（(27A)。台帳 INP-001〜006・011 の「欄の下に理由」「打ち間違いの可能性」「例を示す」）：欄の誤りは画面の
+/// 欄の名で例つき、知らないホストの番号、打った識別番号を読む命令、承認書の相手の告知コードは OS の本人の確かめの前に読み
+/// 正規の表記で書く。
+#[test]
+fn ledger_fields_reach_the_screen() {
+    use core_identity::osauth::AuthOutcome;
+    use core_identity::validator::{IdentityInput, Role};
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    // (c)(d) 欄の名・例・知らないホスト
+    let v = commands::identity::validate_identity_input(
+        &f.app,
+        &IdentityInput {
+            handle: String::new(),
+            role: Some(Role::Cosplayer),
+            accounts: vec![
+                "https://x.com/aya".into(),
+                "https://x.com/aya/status/1".into(),
+                "https://example.org/me/".into(),
+            ],
+        },
+    );
+    assert!(!v.ok);
+    let fields: Vec<&str> = v.errors.iter().map(|e| e.field.as_str()).collect();
+    assert_eq!(fields, vec!["handle", "accounts[1]"]);
+    assert_eq!(v.errors[1].number, "INP-011");
+    assert_eq!(v.errors[1].example.as_deref(), Some("https://x.com/…"));
+    assert_eq!(v.unknown_hosts, vec![2]);
+    // fixture は seq_02 の通る答えが書く（2つの試験で同じ fixture を書かない）
+    // (b) 打った識別番号
+    let id = core_common::ids::WorkId::from_bits(0x1604_F408_204C_92C5).display();
+    let typed = id.replace('-', "").to_lowercase();
+    assert_eq!(works::check_work_id(&f.app, &typed).unwrap(), id);
+    fixture("check_work_id", &id);
+    let first = if id.starts_with('0') { "1" } else { "0" };
+    let wrong = format!("{first}{}", &typed[1..]);
+    let num = |t: &str| works::check_work_id(&f.app, t).unwrap_err().number_text();
+    assert_eq!(num(&wrong), "INP-002");
+    assert_eq!(num(&typed[..12]), "INP-001");
+    assert_eq!(num(&format!("u{}", &typed[1..])), "INP-005");
+    // (a) 承認書の相手の告知コード
+    create_identity(&f);
+    let out = f.root.join("out");
+    let mut input = grant_input();
+    input.to.notice_code = "nrsd-00000-00000-00000-00000".into();
+    let doc = grants::create_grant(&f.app, &input, Some(&out)).unwrap();
+    assert_eq!(
+        doc.counterparty.unwrap().notice_code,
+        "NRSD-00000-00000-00000-00000"
+    );
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(true))
+        .unwrap();
+    *f.os.verify_result.lock().unwrap() = Some(AuthOutcome::Denied);
+    f.os.take();
+    input.to.notice_code = "NRSD-UUUUU-UUUUU-UUUUU-UUUUU".into();
+    let e = grants::create_grant(&f.app, &input, Some(&out)).unwrap_err();
+    assert_eq!(e.number_text(), "INP-005");
+    assert!(f.os.take().is_empty(), "OS の本人の確かめの前に断る");
+    cleanup(f);
+}

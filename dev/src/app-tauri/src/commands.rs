@@ -351,6 +351,10 @@ fn work_detail(app: State<Arc<App>>, id: String) -> R<Value> {
     v(guarded(&app, "work_detail", || Ok(c::works::work_detail(&app, &id))))
 }
 #[tauri::command]
+fn check_work_id(app: State<Arc<App>>, text: String) -> R<Value> {
+    v(guarded(&app, "check_work_id", || c::works::check_work_id(&app, &text)))
+}
+#[tauri::command]
 fn regenerate_enclosure(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<Value> {
     v(guarded(&app, "regenerate_enclosure", || c::works::regenerate_enclosure(&app, &id, &dest)))
 }
@@ -1009,6 +1013,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         open_output_folder,
         list_works,
         work_detail,
+        check_work_id,
         regenerate_enclosure,
         corrections_pending,
         original_issues,

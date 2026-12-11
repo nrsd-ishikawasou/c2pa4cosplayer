@@ -98,6 +98,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "save_custom_preset" => B284Export,
         "list_works"
         | "work_detail"
+        | "check_work_id"
         | "work_thumbnail"
         | "session_of_work"
         | "regenerate_enclosure"
@@ -484,6 +485,7 @@ impl Guard {
                 "regenerate_enclosure"
                 | "list_works"
                 | "work_detail"
+                | "check_work_id"
                 | "errata"
                 | "corrections_pending"
                 | "original_issues"

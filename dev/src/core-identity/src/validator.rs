@@ -6,7 +6,8 @@
 
 use core_common::error::{Category, Event};
 use core_common::url::{
-    platforms, NormalizedUrl, PlatformId, PlatformRule, TrackingRules, UrlKind, UrlNormalizer,
+    platforms, NormalizedUrl, PathKind, PlatformId, PlatformRule, TrackingRules, UrlKind,
+    UrlNormalizer,
 };
 use unicode_normalization::UnicodeNormalization;
 use unicode_security::{
@@ -50,6 +51,8 @@ pub enum Field {
     Handle,
     Role,
     Account(usize),
+    /// 告知先アカウントの一覧の誤り（数の上限。欄ごとの誤りと分ける。段1設計 決め39）。
+    Accounts,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -115,8 +118,57 @@ impl Validator {
         let url = normalizer
             .normalize(t, UrlKind::Account, &TrackingRules::default())
             .map_err(|_| inp(11))?;
-        let platform = platforms::detect(&url, platforms_table).map(|(id, _)| id);
+        let platform = match platforms::detect(&url, platforms_table) {
+            Some((id, Some(PathKind::Profile))) => Some(id),
+            // 主な投稿先のホストで、道がアカウントの形でない（投稿の URL 等）：例を添えて受けない（第2章 2.3。決め39）
+            Some((id, _)) => {
+                let mut e = inp(11);
+                if let Some(x) = Self::account_example(platforms_table, &id, &url.host_punycode) {
+                    e.args.push(core_common::error::Arg::Text(x));
+                }
+                return Err(e);
+            }
+            None => None,
+        };
         Ok(Account { url, platform })
+    }
+
+    /// 主な投稿先のアカウントの URL の例：打ったホストと、`profile` の道のうち `*` を含む最初の物（無ければ最初の物）。
+    fn account_example(
+        platforms_table: &[PlatformRule],
+        id: &PlatformId,
+        host: &str,
+    ) -> Option<String> {
+        let rule = platforms_table.iter().find(|r| &r.id == id)?;
+        let profiles: Vec<&str> = rule
+            .paths
+            .iter()
+            .filter(|p| p.kind == PathKind::Profile)
+            .map(|p| p.glob.as_str())
+            .collect();
+        let glob = profiles
+            .iter()
+            .find(|g| g.contains('*'))
+            .or(profiles.first())?;
+        Some(format!("https://{host}{}", glob.replace('*', "…")))
+    }
+
+    /// 受け付けるが主な投稿先でない告知先アカウントの、入力の並びの番号（画面が確かめの一言を出す。第2章 2.3）。
+    pub fn unknown_hosts(
+        input: &IdentityInput,
+        normalizer: &dyn UrlNormalizer,
+        platforms_table: &[PlatformRule],
+    ) -> Vec<usize> {
+        input
+            .accounts
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                Self::normalize_account(a, normalizer, platforms_table)
+                    .is_ok_and(|acc| acc.platform.is_none())
+            })
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// 3つの入力をまとめて確かめる。通らない欄を全部返す。同じ URL は1つにまとめる。
@@ -165,7 +217,7 @@ impl Validator {
         }
         if accounts.len() > ACCOUNTS_MAX {
             errors.push(FieldError {
-                field: Field::Account(ACCOUNTS_MAX),
+                field: Field::Accounts,
                 reason: inp(11),
             });
         }

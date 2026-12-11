@@ -57,14 +57,22 @@ fn i18n_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n")
 }
 
+/// 参照情報の platforms.yaml の x と同じ道（アカウント `/*`、投稿 `/*/status/*`）。告知先アカウントはアカウントの形を
+/// 確かめる（core-identity の段1設計 決め39）。
 fn rules() -> Vec<PlatformRule> {
     vec![PlatformRule {
         id: PlatformId("x".into()),
         hosts: vec![HostPattern("x.com".into())],
-        paths: vec![PathPattern {
-            kind: PathKind::Post,
-            glob: "/*/status/*".into(),
-        }],
+        paths: vec![
+            PathPattern {
+                kind: PathKind::Profile,
+                glob: "/*".into(),
+            },
+            PathPattern {
+                kind: PathKind::Post,
+                glob: "/*/status/*".into(),
+            },
+        ],
     }]
 }
 

@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { err, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type ContactQr = T.app_client.commands.grants.ContactQr;
@@ -30,6 +30,10 @@ SPDX-License-Identifier: Apache-2.0
   let tab = $state<string>('grants');
   let gHandle = $state('');
   let gCode = $state('');
+  /** 確認済みの相手の選び（未選択から始める。欄を打つと未選択に戻す。ui の段1設計 決め105 の UD4）。 */
+  let pick = $state('');
+  /** 相手の告知コードの欄の下の理由（台帳 INP-003・005「欄の下に理由を示す」）。 */
+  let codeError = $state<string | null>(null);
   let gAll = $state(true);
   let gShoots = $state('');
   let gStart = $state('');
@@ -65,8 +69,19 @@ SPDX-License-Identifier: Apache-2.0
     if (d.term && (d.term.end < now || d.term.start > now)) return 'out_of_term';
     return 'valid';
   }
+  const confirmed = $derived(peers.filter((p) => p.state === 'confirmed'));
+  function choosePartner(id: string) {
+    pick = id;
+    codeError = null;
+    const p = confirmed.find((x) => x.id === id);
+    if (p) {
+      gHandle = p.name;
+      gCode = p.notice_code;
+    }
+  }
   async function createGrant() {
     failure = null;
+    codeError = null;
     try {
       const out = await commands.pick_folder();
       await commands.create_grant(
@@ -91,7 +106,11 @@ SPDX-License-Identifier: Apache-2.0
       done = t('g18.created');
       await load();
     } catch (e) {
-      failure = e instanceof AppError ? e.number : 'AUT-000';
+      // 告知コードの形の誤りは欄の下に（台帳 INP-003・005）
+      if (e instanceof AppError && (e.number === 'INP-003' || e.number === 'INP-005')) {
+        const x = err(e.number);
+        codeError = `${x.what} ${x.next}`;
+      } else failure = e instanceof AppError ? e.number : 'AUT-000';
     }
   }
   async function revoke(v: string | null) {
@@ -265,8 +284,40 @@ SPDX-License-Identifier: Apache-2.0
     </div>
     <div class="card">
       <h2>{t('g18.create')}</h2>
-      <Field id="g-handle" label={t('g18.to_handle')} required bind:value={gHandle} />
-      <Field id="g-code" label={t('g18.to_code')} required bind:value={gCode} lang="en" />
+      <!-- 相手は確認済みの相手から選ぶのが既定の道（第2章 5.5「告知コードの手入力は残すが、既定は QR か合い言葉」）。
+           選ぶと欄に入り、欄は打っても直してもよい（ui の決め105 (a)） -->
+      {#if confirmed.length}
+        <label class="sel"
+          >{t('g18.pick_partner')}
+          <select
+            data-testid="g18-pick-partner"
+            value={pick}
+            onchange={(e) => choosePartner((e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">{t('g18.pick_none')}</option>
+            {#each confirmed as p (p.id)}<option value={p.id}>{p.name} ・ {p.notice_code}</option>{/each}
+          </select></label
+        >
+      {/if}
+      <Field
+        id="g-handle"
+        label={t('g18.to_handle')}
+        required
+        bind:value={gHandle}
+        oninput={() => (pick = '')}
+      />
+      <Field
+        id="g-code"
+        label={t('g18.to_code')}
+        required
+        bind:value={gCode}
+        lang="en"
+        error={codeError}
+        oninput={() => {
+          pick = '';
+          codeError = null;
+        }}
+      />
       <Choice kind="switch" name="g-all" legend={t('g18.scope_all')} bind:value={gAll} />
       {#if !gAll}<Field
           id="g-shoots"

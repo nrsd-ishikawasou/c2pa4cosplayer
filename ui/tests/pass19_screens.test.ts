@@ -2277,3 +2277,129 @@ describe('settings_readers', () => {
     expect(scopeOf(plain)).toBe('P1');
   });
 });
+
+// ui の決め105（(27A)。台帳 INP-001〜006・011 の「欄の下に理由」「打ち間違いの可能性」「例を示す」）：欄の誤りは欄の下に出し、
+// G-18 は確認済みの相手から選べる。
+describe('ledger_fields', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const errText = (root: ParentNode, id: string) => root.querySelector(`#${id}-err`)?.textContent ?? '';
+  const blur = (el: Element) => {
+    el.dispatchEvent(new FocusEvent('blur'));
+    flushSync();
+  };
+  const peer = (id: string, name: string, code: string, state: 'confirmed' | 'pending') => ({
+    id,
+    notice_code: code,
+    root_sha256: '00',
+    root_cert: '',
+    name,
+    state,
+    confirmed_at: null,
+    devices: [],
+  });
+
+  it('G-18 は確認済みの相手だけを選びに出し、選ぶと相手が入る。INP-005 は告知コードの欄の下に', async () => {
+    const peers = () => [
+      peer('p1', 'ちえ', 'NRSD-AAAAA-BBBBB-CCCCC-DDDDD', 'confirmed'),
+      peer('p2', 'まだ', 'NRSD-EEEEE-FFFFF-GGGGG-HHHHH', 'pending'),
+    ];
+    const calls = record({ peers, pick_folder: () => '/out' });
+    const { target } = mountScreen('G18');
+    await settle();
+    const sel = byTestId<HTMLSelectElement>(target, 'g18-pick-partner');
+    expect([...sel.options].map((o) => o.value)).toEqual(['', 'p1']);
+    setValue(sel, 'p1', 'change');
+    expect(target.querySelector<HTMLInputElement>('#g-handle')!.value).toBe('ちえ');
+    expect(target.querySelector<HTMLInputElement>('#g-code')!.value).toBe('NRSD-AAAAA-BBBBB-CCCCC-DDDDD');
+    button(target, words['g18.create']!).click();
+    await settle();
+    expect((argsOf(calls, 'create_grant').at(-1) as { input: { to: unknown } }).input.to).toEqual({
+      handle: 'ちえ',
+      notice_code: 'NRSD-AAAAA-BBBBB-CCCCC-DDDDD',
+    });
+    record({
+      peers,
+      pick_folder: () => '/out',
+      create_grant: () => {
+        throw new AppError('INP-005');
+      },
+    });
+    button(target, words['g18.create']!).click();
+    await settle();
+    expect(errText(target, 'g-code')).toContain(JA['err.INP-005.what']!);
+    expect(target.querySelector('[data-testid="error-view"]')).toBeNull();
+  });
+
+  it('G-12 の識別番号の欄：通れば1件に絞り、INP-002 は欄の下に打ち間違いの可能性', async () => {
+    const w = (fixtureOf('list_works') as Record<string, unknown>[])[0]!;
+    record({
+      list_works: () => [
+        { ...w, id: 'AAAAA-BBBBB-CCC' },
+        { ...w, id: 'DDDDD-EEEEE-FFF' },
+      ],
+      check_work_id: () => 'DDDDD-EEEEE-FFF',
+    });
+    const { target } = mountScreen('G12');
+    await settle();
+    const wid = target.querySelector<HTMLInputElement>('#wid')!;
+    setValue(wid, 'ddddd eeeee fff');
+    blur(wid);
+    await settle();
+    expect(target.textContent).toContain('DDDDD-EEEEE-FFF');
+    expect(target.textContent).not.toContain('AAAAA-BBBBB-CCC');
+    record({
+      list_works: () => [{ ...w, id: 'AAAAA-BBBBB-CCC' }],
+      check_work_id: () => {
+        throw new AppError('INP-002');
+      },
+    });
+    setValue(wid, 'ddddd eeeee ffg');
+    blur(wid);
+    await settle();
+    expect(errText(target, 'wid')).toContain(JA['err.INP-002.next']!);
+  });
+
+  it('G-14 の転載の URL：正規化の INP-006 は欄の下に', async () => {
+    record({
+      normalize_url: () => {
+        throw new AppError('INP-006');
+      },
+    });
+    const { target } = mountScreen('G14');
+    await settle();
+    const url = target.querySelector<HTMLInputElement>('#url')!;
+    setValue(url, 'not a url');
+    blur(url);
+    await settle();
+    expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
+  });
+
+  it('G-03 は中心の欄の名（handle・accounts[0]）で理由と例を出し、知らないホストに一言', async () => {
+    const st = fixtureOf('identity_status') as Record<string, unknown>;
+    record({
+      identity_status: () => ({ ...st, accounts: ['https://x.com/aya/status/1', 'https://example.org/me/'] }),
+      validate_identity_input: () => ({
+        ok: false,
+        handle: null,
+        accounts: [],
+        errors: [
+          { field: 'handle', number: 'INP-010', example: null },
+          { field: 'accounts[0]', number: 'INP-011', example: 'https://x.com/…' },
+        ],
+        unknown_hosts: [1],
+      }),
+    });
+    const { target } = mountScreen('G03');
+    await settle();
+    blur(target.querySelector('#acc-0')!);
+    await settle();
+    expect(errText(target, 'handle')).toContain(JA['err.INP-010.what']!);
+    expect(errText(target, 'acc-0')).toContain(JA['err.INP-011.what']!);
+    expect(errText(target, 'acc-0')).toContain('https://x.com/…');
+    expect(byTestId(target, 'g03-unknown-host-1').textContent).toContain(words['g03.account_unknown_host']!);
+  });
+});

@@ -146,7 +146,18 @@ fn identity_in(root: &Path) -> Ident {
             accounts: vec!["https://x.com/aya".into()],
         },
         &WhatwgNormalizer,
-        &rules("x.com"),
+        // 告知先アカウントはアカウントの形を確かめる（core-identity の段1設計 決め39）ので、x のアカウントの道を足した表
+        &{
+            let mut r = rules("x.com");
+            r[0].paths.insert(
+                0,
+                PathPattern {
+                    kind: PathKind::Profile,
+                    glob: "/*".into(),
+                },
+            );
+            r
+        },
     )
     .unwrap();
     store.create(&n).unwrap();

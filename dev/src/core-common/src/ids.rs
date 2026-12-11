@@ -84,7 +84,8 @@ impl NoticeCode {
             .filter(|p| p.eq_ignore_ascii_case("NRSD-"))
             .map(|_| &t[5..])
             .ok_or_else(|| inp(3))?;
-        let syms = base32::decode(rest).map_err(|_| inp(3))?;
+        // 表に無い字は復号の INP-005 のまま（台帳の見つけ方。段1設計 決め43）
+        let syms = base32::decode(rest)?;
         if syms.len() != 20 {
             return Err(inp(3));
         }
@@ -122,7 +123,7 @@ impl DeviceId {
             .collect()
     }
     pub fn parse(text: &str) -> Result<DeviceId, Event> {
-        let syms = base32::decode(text).map_err(|_| inp(4))?;
+        let syms = base32::decode(text)?;
         if syms.len() != 8 {
             return Err(inp(4));
         }

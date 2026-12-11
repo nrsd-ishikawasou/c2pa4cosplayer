@@ -42,7 +42,10 @@ SPDX-License-Identifier: Apache-2.0
   }
   function fieldError(field: string): string | null {
     const e = validated?.errors.find((x) => x.field === field);
-    return e ? t(`err.${e.number}.what`) : null;
+    if (!e) return null;
+    // 形の合わない主な投稿先の URL には例を添える（第2章 2.3、台帳 INP-011。ui の決め105 (d)）
+    const what = t(`err.${e.number}.what`);
+    return e.example ? `${what} ${t('g03.account_example', { example: e.example })}` : what;
   }
   async function validate() {
     validated = await commands.validate_identity_input(input());
@@ -175,6 +178,10 @@ SPDX-License-Identifier: Apache-2.0
               saveDraft();
             }}
           />
+          <!-- 知らないホストは受け付けるが確かめの一言（第2章 2.3「それ以外のホスト名は、確かめの一言を示して受け付ける」） -->
+          {#if validated?.unknown_hosts?.includes(i)}<p class="note" data-testid={`g03-unknown-host-${i}`}>
+              {t('g03.account_unknown_host')}
+            </p>{/if}
         </div>
         <Button
           ariaLabel={t('common.remove')}

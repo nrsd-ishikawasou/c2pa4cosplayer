@@ -8,7 +8,7 @@ use core_backup::passphrase::{PassphrasePolicy, StandardPolicy, Strength};
 use core_common::algo::WhatwgNormalizer;
 use core_common::error::Event;
 use core_identity::keystore::KeystoreStatus;
-use core_identity::validator::{IdentityInput as Input, Normalized, Validator};
+use core_identity::validator::{Field, IdentityInput as Input, Normalized, Validator};
 use core_rights::{NoticeLevel, NoticeText, RightsText};
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +17,22 @@ use crate::{inp, App, AppState};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct FieldErrorView {
+    /// 画面の欄の名（`handle`、`role`、`accounts[<番号>]`、一覧の誤りは `accounts`。段1設計 決め100 (d)）。
     pub field: String,
     pub number: String,
+    /// 形の合わない主な投稿先の URL の例（INP-011。第2章 2.3。core-identity の決め39）。
+    #[serde(default)]
+    pub example: Option<String>,
+}
+
+/// core-identity の欄を画面の欄の名に（G-03 の `fieldError` の引き方。Debug の字を画面に出さない。8.6）。
+fn field_name(f: &Field) -> String {
+    match f {
+        Field::Handle => "handle".into(),
+        Field::Role => "role".into(),
+        Field::Account(i) => format!("accounts[{i}]"),
+        Field::Accounts => "accounts".into(),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +42,9 @@ pub struct Validated {
     pub handle: Option<String>,
     pub accounts: Vec<String>,
     pub errors: Vec<FieldErrorView>,
+    /// 受け付けるが主な投稿先でない告知先アカウントの、入力の並びの番号（画面が確かめの一言を出す。第2章 2.3）。
+    #[serde(default)]
+    pub unknown_hosts: Vec<u32>,
 }
 
 fn rules(app: &App) -> Vec<core_common::url::PlatformRule> {
@@ -41,8 +58,12 @@ fn normalize(app: &App, input: &Input) -> Result<Normalized, Vec<FieldErrorView>
     Validator::validate_input(input, &WhatwgNormalizer, &rules(app)).map_err(|errs| {
         errs.into_iter()
             .map(|e| FieldErrorView {
-                field: format!("{:?}", e.field),
+                field: field_name(&e.field),
                 number: e.reason.number_text(),
+                example: e.reason.args.iter().find_map(|a| match a {
+                    core_common::error::Arg::Text(t) => Some(t.clone()),
+                    _ => None,
+                }),
             })
             .collect()
     })
@@ -50,18 +71,25 @@ fn normalize(app: &App, input: &Input) -> Result<Normalized, Vec<FieldErrorView>
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn validate_identity_input(app: &App, input: &Input) -> Validated {
+    // 誤りの時も知らないホストの一言は出す（入力から別に数える。段2設計 CL13）
+    let unknown_hosts = Validator::unknown_hosts(input, &WhatwgNormalizer, &rules(app))
+        .into_iter()
+        .map(|i| i as u32)
+        .collect();
     match normalize(app, input) {
         Ok(n) => Validated {
             ok: true,
             handle: Some(n.handle),
             accounts: n.accounts.iter().map(|a| a.url.canonical.clone()).collect(),
             errors: vec![],
+            unknown_hosts,
         },
         Err(errors) => Validated {
             ok: false,
             handle: None,
             accounts: vec![],
             errors,
+            unknown_hosts,
         },
     }
 }

@@ -108,6 +108,67 @@ pub mod validator {
         assert_eq!(Validator::skeleton("pаypal"), Validator::skeleton("paypal"));
     }
 
+    /// 段1設計 決め39：主な投稿先のホストで形の外の URL は INP-011 と例、知らないホストは受けて番号を返す。数の上限は
+    /// 一覧の誤り（11個目の欄の誤りと分ける）。
+    #[test]
+    fn account_shape_example_and_unknown_hosts() {
+        use crate::validator::{Field, FieldError};
+        use core_common::error::Arg;
+        let input = |accounts: Vec<String>| IdentityInput {
+            handle: "ok".into(),
+            role: Some(Role::Cosplayer),
+            accounts,
+        };
+        let one = |u: &str| input(vec![u.to_string()]);
+        let example_of = |e: &FieldError| match e.reason.args.first() {
+            Some(Arg::Text(t)) => Some(t.clone()),
+            _ => None,
+        };
+        // 道の種類が無い（`/*` に当たらない）
+        let err = Validator::validate_input(
+            &one("https://x.com/aya/status/1"),
+            &WhatwgNormalizer,
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].field, Field::Account(0));
+        assert!(is(&err[0].reason, Category::INP, 11));
+        assert_eq!(example_of(&err[0]).as_deref(), Some("https://x.com/…"));
+        // 投稿の道（`post`）でも同じ
+        let mut with_post = rules();
+        with_post[0].paths.push(PathPattern {
+            kind: PathKind::Post,
+            glob: "/*/status/*".into(),
+        });
+        let err = Validator::validate_input(
+            &one("https://x.com/aya/status/1"),
+            &WhatwgNormalizer,
+            &with_post,
+        )
+        .unwrap_err();
+        assert_eq!(example_of(&err[0]).as_deref(), Some("https://x.com/…"));
+        // 知らないホストは受けて、入力の並びの番号を返す
+        let ok = input(vec![
+            "https://x.com/aya".into(),
+            "https://example.org/me/".into(),
+        ]);
+        assert!(Validator::validate_input(&ok, &WhatwgNormalizer, &rules()).is_ok());
+        assert_eq!(
+            Validator::unknown_hosts(&ok, &WhatwgNormalizer, &rules()),
+            vec![1]
+        );
+        // 数の上限は一覧の誤り
+        let many = input(
+            (0..11)
+                .map(|i| format!("https://example.org/{i}"))
+                .collect(),
+        );
+        let err = Validator::validate_input(&many, &WhatwgNormalizer, &rules()).unwrap_err();
+        assert!(err.iter().any(|e| e.field == Field::Accounts));
+        assert!(!err.iter().any(|e| e.field == Field::Account(10)));
+    }
+
     #[test]
     fn accounts_require_https_and_dedupe_and_detect_platform() {
         let n = normalized(

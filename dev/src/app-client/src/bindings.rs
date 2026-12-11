@@ -192,6 +192,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::startup::verify_only,
         crate::commands::works::list_works,
         crate::commands::works::work_detail,
+        crate::commands::works::check_work_id,
         crate::commands::works::work_thumbnail,
         crate::commands::works::session_of_work,
         crate::commands::works::regenerate_enclosure,

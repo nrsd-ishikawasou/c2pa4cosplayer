@@ -53,10 +53,17 @@ pub fn create_grant(
     input: &GrantInput,
     out_dir: Option<&Path>,
 ) -> Result<Document, Event> {
+    // 打った相手の告知コードを先に読む（INP-003・005 は欄の下に。OS の本人の確かめを無駄に求めない）。書類には正規の
+    // 表記を書く（書類の形は大文字と `-` の表記だけを受ける。段1設計 決め100 (a)）
+    let code = core_common::ids::NoticeCode::parse(&input.to.notice_code)?;
+    let to = core_identity::grants::Counterparty {
+        handle: input.to.handle.clone(),
+        notice_code: code.display(),
+    };
     // 書類の作成の直前に OS の本人の確かめ（第2章 7.4。段1設計 決め35）
     crate::osbridge::os_verify(app, "document")?;
     let d = Grants::new(&app.identity).create_grant(
-        &input.to,
+        &to,
         input.scope.clone(),
         input.term.clone(),
         &input.text,

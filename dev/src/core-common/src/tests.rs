@@ -109,6 +109,15 @@ pub mod ids {
         assert_eq!((e.category, e.number), (Category::INP, 4));
     }
 
+    /// 段1設計 決め43：Base32 の表に無い字は INP-005 のまま（台帳の見つけ方。`WorkId::parse` と同じ）。U は表に無い。
+    #[test]
+    fn notice_and_device_ids_keep_inp005() {
+        let e = NoticeCode::parse("NRSD-UUUUU-UUUUU-UUUUU-UUUUU").unwrap_err();
+        assert_eq!((e.category, e.number), (Category::INP, 5));
+        let e = DeviceId::parse("UUUUUUUU").unwrap_err();
+        assert_eq!((e.category, e.number), (Category::INP, 5));
+    }
+
     #[test]
     fn case_id_and_filename() {
         assert!(misc::case_id().starts_with('C'));

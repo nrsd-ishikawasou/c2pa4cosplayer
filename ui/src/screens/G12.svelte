@@ -10,7 +10,8 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
-  import { t } from '$lib/t.svelte';
+  import { AppError } from '$lib/runtime';
+  import { err, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type PendingCorrection = T.app_client.commands.works.PendingCorrection;
@@ -71,10 +72,33 @@ SPDX-License-Identifier: Apache-2.0
     copiedId = true;
   }
 
+  // 識別番号の欄（第10章 3.5 の検索の1つ）：中心が読み（小文字・区切り無しも読む）、正規の表記で絞る。読めない時は欄の
+  // 下に何が起きたかと次にすること（台帳 INP-001・002 の「打ち間違いの可能性」。ui の決め105 (b)）
+  let wid = $state('');
+  let widFilter = $state<string | null>(null);
+  let widError = $state<string | null>(null);
+  async function checkWid() {
+    widError = null;
+    if (!wid.trim()) {
+      widFilter = null;
+      return;
+    }
+    try {
+      widFilter = await commands.check_work_id(wid);
+    } catch (e) {
+      widFilter = null;
+      if (e instanceof AppError) {
+        const x = err(e.number);
+        widError = `${x.what} ${x.next}`;
+      }
+    }
+  }
   const filtered = $derived(
-    q
-      ? works.filter((w) => `${w.id} ${w.shoot ?? ''} ${w.file_name}`.toLowerCase().includes(q.toLowerCase()))
-      : works,
+    works.filter(
+      (w) =>
+        (!widFilter || w.id === widFilter) &&
+        (!q || `${w.id} ${w.shoot ?? ''} ${w.file_name}`.toLowerCase().includes(q.toLowerCase())),
+    ),
   );
 
   async function load() {
@@ -186,6 +210,14 @@ SPDX-License-Identifier: Apache-2.0
     <h1 id="g12-title">{t('g12.title')}</h1>
     <div class="row">
       <Field id="q" label={t('g12.search')} bind:value={q} />
+      <Field
+        id="wid"
+        label={t('g12.search_id')}
+        lang="en"
+        bind:value={wid}
+        error={widError}
+        onblur={checkWid}
+      />
       <Field id="shoot" label={t('g12.shoot')} bind:value={shoot} onblur={load} />
       <Field id="from" type="date" label={t('g12.from')} bind:value={from} onblur={load} />
       <Field id="to" type="date" label={t('g12.to')} bind:value={to} onblur={load} />
