@@ -475,6 +475,37 @@ fn template_kind_by_standing_and_country() {
     assert_eq!(lang_code(Lang::ZhHans), "zh");
 }
 
+/// 段1設計 決め31：作品の説明の撮影の名前は、表示の訂正の後の名前（第3章 7.2 の correction。core-sign の `shoot_now`）。
+#[test]
+fn draft_uses_corrected_shoot_name() {
+    let p = platforms();
+    let cv = case_view(Some("x"), MatchLevel::Watermark, None);
+    let venue = Venues::options(Some(&cv), &p, None, Standing::CopyrightHolder).remove(0);
+    let mut w = work(Some("https://x.com/aya/status/1"));
+    w.shoot_now = Some("秋の撮影".into());
+    let src = templates();
+    let uf: BTreeMap<String, String> = BTreeMap::new();
+    let d = Drafter::draft(
+        &src,
+        &DraftInput {
+            case: Some(&cv),
+            work: Some(&w),
+            venue: &venue,
+            standing: Standing::CopyrightHolder,
+            user_fields: &uf,
+            lang: Lang::Ja,
+            today: "2026-10-03".into(),
+        },
+    )
+    .unwrap();
+    assert!(
+        d.text
+            .contains("Original work: 秋の撮影 / IMG_0001.jpg 4000x3000."),
+        "{}",
+        d.text
+    );
+}
+
 #[test]
 fn draft_fills_app_fields_leaves_user_fields_and_redacts() {
     let p = platforms();

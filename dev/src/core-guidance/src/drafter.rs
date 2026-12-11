@@ -413,10 +413,10 @@ impl Drafter {
             v.insert("id", w.data.id.display.clone());
             v.insert(
                 "work_description",
+                // 撮影の名前は表示の訂正の後（第3章 7.2 の correction。段1設計 決め31）
                 format!(
                     "{}{} {}x{}",
-                    w.data
-                        .shoot
+                    w.shoot_now
                         .as_deref()
                         .map(|s| format!("{s} / "))
                         .unwrap_or_default(),
