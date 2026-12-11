@@ -491,11 +491,16 @@ impl Bundle<'_> {
         let data = work.join("data");
         std::fs::create_dir_all(&data).map_err(|_| sto(6))?;
         let case_dir = self.env.case_dir(id);
-        // 事件記録・状況・証拠・申立ての写し
-        self.copy_into(&case_dir.join("case.jsonl"), &data, "case.jsonl")?;
-        if case_dir.join("case.sig").exists() {
-            self.copy_into(&case_dir.join("case.sig"), &data, "case.sig")?;
-        }
+        // 事件記録・状況・証拠・申立ての写し。流れ（`.jsonl` と `.sig` の組）は流れの錠の下で最後の改行まで写し、写した
+        // 物の先端を持つ（段1設計 決め42。流れは末尾に足す形なので、錠の外で写すと書いている途中の行が入る）
+        let mut tips: BTreeMap<String, core_common::Hash> = BTreeMap::new();
+        let case_stream = format!("cases/{id}/case");
+        let tip = self
+            .env
+            .chain
+            .copy_stream(&case_stream, &data, "case")?
+            .ok_or_else(|| sto(7))?;
+        tips.insert(case_stream.clone(), tip);
         for sub in ["status", "evidence", "filings"] {
             if let Ok(rd) = std::fs::read_dir(case_dir.join(sub)) {
                 for e in rd.flatten() {
@@ -503,6 +508,20 @@ impl Bundle<'_> {
                         let name = e.file_name().to_string_lossy().into_owned();
                         if name.starts_with('.') {
                             continue;
+                        }
+                        if let Some(stem) = name.strip_suffix(".jsonl") {
+                            let s = format!("cases/{id}/{sub}/{stem}");
+                            let rel = format!("{sub}/{stem}");
+                            if let Some(h) = self.env.chain.copy_stream(&s, &data, &rel)? {
+                                tips.insert(s, h);
+                            }
+                            continue;
+                        }
+                        // 流れの `.sig` は流れと組で写した
+                        if let Some(stem) = name.strip_suffix(".sig") {
+                            if e.path().with_file_name(format!("{stem}.jsonl")).is_file() {
+                                continue;
+                            }
                         }
                         self.copy_into(&e.path(), &data, &format!("{sub}/{name}"))?;
                     }
@@ -561,23 +580,18 @@ impl Bundle<'_> {
             self.copy_into(&heads, &data, "chain-heads.json")?;
         }
         let mut ers_files: Vec<(String, Vec<u8>)> = Vec::new();
-        let mut streams = vec![format!("cases/{id}/case")];
-        if let Ok(rd) = std::fs::read_dir(case_dir.join("status")) {
-            for e in rd.flatten() {
-                let n = e.file_name().to_string_lossy().into_owned();
-                if let Some(d) = n.strip_suffix(".jsonl") {
-                    streams.push(format!("cases/{id}/status/{d}"));
-                }
+        // ERS は事件の記録と状況の流れの、写した物の先端で探す（段1設計 決め42。`chain.head` を別に読むと、間に足された
+        // 行の先端になり、束の `.jsonl` の末尾と合わない）
+        let status_prefix = format!("cases/{id}/status/");
+        for (s, h) in &tips {
+            if *s != case_stream && !s.starts_with(&status_prefix) {
+                continue;
             }
-        }
-        for s in &streams {
-            if let Ok(h) = self.env.chain.head(s) {
-                let leaf = core_common::hash::sha256(hex(&h).as_bytes());
-                if let Ok(Some(der)) = self.env.timestamps.ers_for(&leaf) {
-                    let name = format!("ers/{}.ers", hex(&leaf));
-                    self.write_into(&data, &name, &der)?;
-                    ers_files.push((name, der));
-                }
+            let leaf = core_common::hash::sha256(hex(h).as_bytes());
+            if let Ok(Some(der)) = self.env.timestamps.ers_for(&leaf) {
+                let name = format!("ers/{}.ers", hex(&leaf));
+                self.write_into(&data, &name, &der)?;
+                ers_files.push((name, der));
             }
         }
         if let Some(cl) = clues {

@@ -208,7 +208,7 @@ classDiagram
 |---|---|---|---|
 |B-020|`Paths`|書き手の全部、app-client|第1章 9.1、第8章 2.1|
 |B-021|`AtomicFile::rename_final`（出力の確定。既にあれば上書きしない。2026-12-09）。記録を検証せずに置き換える `atomic_write` は橋から外した：記録は B-024 の書き口、記録でないファイルは core-common の B-017。2026-12-10 に最後の呼び手（app-operator・sync）を移して消した|sign|第1章 10.2|
-|B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名、全 stream の列挙 `all_streams`、その端末の最後の行 `own_tip`、隔離しない確かめ `inspect`。時計は `ClockSource` で受ける）|sign・case・identity・sync・backup・rights、app-client（`own_tip` を `Clock::raise_floor` へ）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
+|B-022|`Chain`（追記・読み・検証・先端・隔離・揃え・JSON の中の署名、全 stream の列挙 `all_streams`、その端末の最後の行 `own_tip`、隔離しない確かめ `inspect`、流れの組を錠の下で最後の改行まで写す `copy_stream`（証拠一式。2026-12-11）。時計は `ClockSource` で受ける）|sign・case・identity・sync・backup・rights、app-client（`own_tip` を `Clock::raise_floor` へ）|第1章 8.3、10.2、10.7、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定義。実装は core-identity）|identity|第1章 8.3|
 |B-024|`Schema`（記録の読み口・書き口 `read_record`・`write_record`、移行の登録と実行、`RecordCheck` の実装）|記録の読み手と書き手の全部、app-client（登録と `migrate_all`）|第1章 8.3、10.9、第9章 4.4、全体実装設計書 4.2・4.3|
 |B-025|`Settings`（`defaults` の鍵と既定を含む。相手の設定は `merge_remote`（同期・同じルートの控え）と `adopt_remote`（新しい端末・置き換えの控え））|読み手の全部|第10章 10、第1章 10.8|

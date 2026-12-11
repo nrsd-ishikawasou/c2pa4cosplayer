@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! T-L1-14（第1章 14.2 の1・2、7.8、10.2）：書き出しと保存の途中で一時のファイルと `state/running` を残した記録から起動すると、
-//! 後始末が走り、原本は変わらず、記録は壊れず、続きから書き出せる。
+//! 後始末が走り、原本は変わらず、記録は壊れず、続きから書き出せる。行を足す途中で連鎖の流れの末尾に残った書きかけ
+//! （第1章 10.2 の追記）は隔離の場所へ退き、壊れた記録としては知らせない。
 
 use app_client::commands::{editor, exporting as ex, startup as st, works};
 use app_client::jobs::BackgroundJobs;
@@ -74,6 +75,45 @@ fn power_cut_during_export_is_cleaned_up_and_resumable() {
     }
     let res = ex::export_result(&f.app, &s.id).unwrap();
     assert!(res.failures.is_empty(), "{:?}", res.failures);
+    assert_eq!(
+        works::list_works(&f.app, &core_sign::works::Query::default()).len(),
+        1
+    );
+    // 連鎖の流れは末尾に足して書く（第1章 10.2）ので、行を足す途中の電源断の跡は流れの末尾の書きかけ。次の起動で
+    // 退け、確定していない行なので壊れた記録としては知らせない（第1章 14.2「壊れた記録はない」）
+    let data = f.app.paths.data_dir().to_path_buf();
+    let stream = core_store::chain::all_streams(&data)
+        .into_iter()
+        .find(|s| s.starts_with("works/"))
+        .expect("書き出しの後の作品の流れ");
+    let mut torn = std::fs::OpenOptions::new()
+        .append(true)
+        .open(data.join(format!("{stream}.jsonl")))
+        .unwrap();
+    std::io::Write::write_all(&mut torn, b"{\"prev\":\"9a\0\0").unwrap();
+    drop(torn);
+    let _ = std::fs::remove_file(f.app.paths.state_dir().join("last-verify.json"));
+    Startup::run(&f.app).unwrap();
+    // 裏の検証の仕事（jobs.rs の VerifyChains）と同じ確かめを直に呼ぶ（裏のスレッドは1度目の起動で動いていて、
+    // 積んだ仕事の終わりを待つ口が無い）。隔離した行か先端の不一致があれば「連鎖が壊れた」を知らせる条件
+    let rep =
+        core_store::startup::verify_all_on_startup(&f.app.paths, &f.app.chain, &f.app.work_index)
+            .unwrap()
+            .chains;
+    assert!(
+        rep.quarantined.is_empty() && rep.head_mismatch.is_empty(),
+        "{:?} {:?}",
+        rep.quarantined,
+        rep.head_mismatch
+    );
+    assert_eq!(rep.torn, vec![stream.clone()]);
+    assert_eq!(
+        std::fs::read_dir(data.join(&stream).join("quarantine"))
+            .unwrap()
+            .count(),
+        1,
+        "書きかけを隔離の場所へ退ける"
+    );
     assert_eq!(
         works::list_works(&f.app, &core_sign::works::Query::default()).len(),
         1

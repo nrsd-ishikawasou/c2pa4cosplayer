@@ -90,7 +90,8 @@ pub(crate) fn link_or_copy(
 }
 
 /// 控えの時点の写しを `into`（呼ぶ側がデータの置き場の `state/` の下に作る。消すのも呼ぶ側）に取る。
-/// `want(rel, metadata)` は先端の一覧と連鎖の組の外のファイルを写すか。`append_only(rel)` は追記の記録か。
+/// `want(rel, metadata)` は先端の一覧の外のファイルと連鎖の組を写すか（組は `.jsonl` の道と属性で決め、外す時は
+/// `.sig` も外す。段1設計 SD11）。`append_only(rel)` は追記の記録か。
 pub fn take(
     chain: &Chain,
     into: &Path,
@@ -107,8 +108,17 @@ pub fn take(
         files.push(link_or_copy(&heads, into, CHAIN_HEADS, false)?);
         done.insert(CHAIN_HEADS.to_string());
     }
-    // 2. 連鎖の組（stream の鍵の下）
+    // 2. 連鎖の組（stream の鍵の下）。`want` が `.jsonl` を外す組は写さず、3 でも拾わない（段1設計 SD11。流れは結ばず
+    // に写すので、控えの書き手が入れない変わっていない流れまで写さない）
     for s in all_streams(&data) {
+        let jsonl = format!("{s}.jsonl");
+        if let Ok(meta) = std::fs::metadata(data.join(&jsonl)) {
+            if !want(&jsonl, &meta) {
+                done.insert(jsonl);
+                done.insert(format!("{s}.sig"));
+                continue;
+            }
+        }
         for f in chain.snapshot_stream(&s, into)? {
             done.insert(f.rel.clone());
             files.push(f);

@@ -28,6 +28,69 @@ fn sha_hex(bytes: &[u8]) -> String {
     hex(&sha256(bytes))
 }
 
+/// ファイルの中身。無ければ空。読めなければ STO-002。
+fn read_or_empty(path: &Path) -> Result<Vec<u8>, Event> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(_) => Err(sto(2)),
+    }
+}
+
+/// 改行で分けた行（空の行は飛ばす）と解いた Row。解けない行は None。
+fn split_lines(bytes: &[u8]) -> Vec<RawLine> {
+    bytes
+        .split(|b| *b == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| (l.to_vec(), serde_json::from_slice::<Row>(l).ok()))
+        .collect()
+}
+
+/// 確定した行の長さ（最後の改行まで。段1設計 決め58 (f)）。
+fn committed_len(bytes: &[u8]) -> usize {
+    bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1)
+}
+
+/// 確定した行の終わりの位置（段1設計 決め58 (c)・(f)、SD8・SD12・SD13）：最後の改行までのうち、末尾から続く JSON の
+/// オブジェクトとして解けない行（電源断の書きかけ：途中で切れた JSON、ゼロ、ごみ。改行のバイトを含み得る）を除いた長さ。
+/// その後ろは書きかけで、行に数えない。オブジェクトとして解けるが行の形でない行は書きかけでなく、壊れた行（検証が
+/// 隔離して知らせる）。
+fn torn_cut(bytes: &[u8]) -> usize {
+    let mut keep = committed_len(bytes);
+    while keep > 0 {
+        let start = bytes[..keep - 1]
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .map_or(0, |i| i + 1);
+        if serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes[start..keep - 1]).is_ok()
+        {
+            break;
+        }
+        keep = start;
+    }
+    keep
+}
+
+/// ファイルを `len` に切り詰めて書き切る（書きかけを退けた後。第1章 10.2 の追記の項の2）。
+fn truncate_to(path: &Path, len: usize) -> Result<(), Event> {
+    let f = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map_err(|_| sto(6))?;
+    f.set_len(len as u64).map_err(|_| sto(6))?;
+    f.sync_all().map_err(|_| sto(6))
+}
+
+/// 16進の SHA-256 を `Hash` に。
+fn hash_of_hex(s: &str) -> Result<Hash, Event> {
+    let mut h = [0u8; 32];
+    for (i, slot) in h.iter_mut().enumerate() {
+        let pair = s.get(i * 2..i * 2 + 2).ok_or_else(|| sto(2))?;
+        *slot = u8::from_str_radix(pair, 16).map_err(|_| sto(2))?;
+    }
+    Ok(h)
+}
+
 /// 連鎖の1行（第1章 8.3 の行の形）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Row {
@@ -118,6 +181,9 @@ pub struct ChainReport {
     /// 署名は通るが、署名者の個人のルートが今か過去の自分のルートでない行（stream, seq。先端の記録は seq 0）。
     /// 隔離せず残す（作り直した別の端末の行は身元を入れた後に使う）。STO-017（段1設計 決め54）。
     pub untrusted: Vec<(String, u64)>,
+    /// 末尾の書きかけ（電源断の残り。確定していない行）を退けた stream。壊れた行には数えず、知らせない（第1章
+    /// 10.2・14.2。段1設計 SD12）。
+    pub torn: Vec<String>,
 }
 
 impl ChainReport {
@@ -128,6 +194,7 @@ impl ChainReport {
         self.broken.extend(other.broken);
         self.head_mismatch.extend(other.head_mismatch);
         self.untrusted.extend(other.untrusted);
+        self.torn.extend(other.torn);
     }
 }
 
@@ -213,6 +280,13 @@ struct StreamState {
     last_sha256: String,
     /// 末尾の行の端末（この stream の持ち主）。
     device: Option<DeviceId>,
+    /// 自分より新しい版の本文の行がある（その stream には足さない。STO-005）。追記の道の状態だけが数える（段1設計 決め58）。
+    has_newer: bool,
+    /// 状態を作った時の流れのファイルの長さ。追記の前に今の長さと比べ、違えば読み直す（段1設計 SD2）。追記の道の
+    /// 状態のほかは0（次の追記で読み直す）。
+    file_len: u64,
+    /// 末尾の行のバイトの長さ（改行を除く）。追記の前に末尾の行を読み、`last_sha256` と比べる（段1設計 SD7）。
+    last_len: u64,
 }
 
 pub struct Chain {
@@ -269,18 +343,11 @@ impl Chain {
             .clone()
     }
 
-    /// ファイルの行（バイト列と解いた Row）。解けない行は None。
-    fn raw_lines(&self, path: &PathBuf) -> Result<Vec<RawLine>, Event> {
-        let bytes = match std::fs::read(path) {
-            Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(_) => return Err(sto(2)),
-        };
-        Ok(bytes
-            .split(|b| *b == b'\n')
-            .filter(|l| !l.is_empty())
-            .map(|l| (l.to_vec(), serde_json::from_slice::<Row>(l).ok()))
-            .collect())
+    /// 確定した行だけ（`torn_cut` まで）。錠を取らずに読む口が使う：行は改行を含まないので、書いている途中の行の頭は
+    /// 最後の改行の後ろにだけ現れ、電源断の書きかけは末尾から続く解けない行になる（段1設計 決め58 (f)・SD9・SD12）。
+    fn settled_lines(&self, path: &Path) -> Result<Vec<RawLine>, Event> {
+        let bytes = read_or_empty(path)?;
+        Ok(split_lines(&bytes[..torn_cut(&bytes)]))
     }
 
     /// 行の署名（STO-001）と形（STO-002）。戻りは確かめた見出し（ルートを見る所が使う）。
@@ -320,6 +387,9 @@ impl Chain {
             seq: 0,
             last_sha256: GENESIS_PREV.to_string(),
             device: None,
+            has_newer: false,
+            file_len: 0,
+            last_len: 0,
         };
         for (bytes, row) in lines {
             if let Some(r) = row {
@@ -376,8 +446,90 @@ impl Chain {
         })
     }
 
+    /// 確定した行（末尾の書きかけを除く）からの状態（段1設計 SD14）。
     fn load_state(&self, stream: &str) -> Result<StreamState, Event> {
-        Ok(Self::state_of(&self.raw_lines(&self.file(stream))?))
+        Ok(Self::state_of(&self.settled_lines(&self.file(stream))?))
+    }
+
+    /// 追記の道の状態（段1設計 決め58・SD8、段2設計 2026-12-11 の項1・2）。ファイルを1回読み、末尾の書きかけ（最後の
+    /// 改行の後ろの残りと、その前に続く解けない行。電源断の後の書きかけ・ごみ・ゼロの埋まりは改行のバイトを含み得る）を
+    /// `quarantine/` に移して、解ける最後の行の境まで切り詰めてから作る。解ける行の署名は見ない（書きかけは完全な JSON
+    /// にならない。署名の通らない行は検証の道が隔離して知らせる。STO-001）。
+    fn append_state(&self, stream: &str) -> Result<StreamState, Event> {
+        let path = self.file(stream);
+        let bytes = read_or_empty(&path)?;
+        let keep = torn_cut(&bytes);
+        let lines = split_lines(&bytes[..keep]);
+        let mut st = Self::state_of(&lines);
+        if keep < bytes.len() {
+            self.set_aside_torn(stream, st.seq, &bytes[keep..])?;
+            truncate_to(&path, keep)?;
+        }
+        st.has_newer = lines
+            .iter()
+            .any(|(_, r)| r.as_ref().is_some_and(|r| self.is_newer_body(&r.body)));
+        st.file_len = keep as u64;
+        st.last_len = lines.last().map_or(0, |(b, _)| b.len() as u64);
+        Ok(st)
+    }
+
+    /// 記憶の状態が流れのファイルの今と合うか（段1設計 決め58 (a)・SD2・SD7）：長さと、末尾の行（とその前の改行）の
+    /// バイトのハッシュ。同じ根のほかの連鎖（身元の連鎖と app の連鎖）の書き直しや控えからの戻しで、同じ長さのまま
+    /// 中身が変わっても見分ける。読むのは末尾の1行だけ。
+    fn state_is_current(path: &Path, st: &StreamState) -> bool {
+        use std::io::{Read as _, Seek as _, SeekFrom};
+        if st.file_len == 0 || st.last_len == 0 || st.last_len + 1 > st.file_len {
+            return false;
+        }
+        let Ok(mut f) = std::fs::File::open(path) else {
+            return false;
+        };
+        if f.metadata().map(|m| m.len()).ok() != Some(st.file_len) {
+            return false;
+        }
+        let lead = u64::from(st.file_len > st.last_len + 1);
+        let n = st.last_len + 1 + lead;
+        if f.seek(SeekFrom::Start(st.file_len - n)).is_err() {
+            return false;
+        }
+        let mut buf = vec![0u8; n as usize];
+        if f.read_exact(&mut buf).is_err() {
+            return false;
+        }
+        let (before, line) = buf.split_at(lead as usize);
+        (lead == 0 || before == b"\n")
+            && line.last() == Some(&b'\n')
+            && sha_hex(&line[..line.len() - 1]) == st.last_sha256
+    }
+
+    /// 行を流れの末尾に足して書き切る（段1設計 決め58 (b)。前の行のバイトは書き換えない）。ファイルを新しく作った時は
+    /// 親のフォルダーも書き切る（第1章 10.2 の4）。
+    fn append_line(&self, path: &Path, bytes: &[u8]) -> Result<(), Event> {
+        use std::io::Write as _;
+        let parent = path.parent();
+        if let Some(p) = parent {
+            std::fs::create_dir_all(p).map_err(|_| sto(6))?;
+        }
+        let created = !path.exists();
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|_| sto(6))?;
+        let mut buf = Vec::with_capacity(bytes.len() + 1);
+        buf.extend_from_slice(bytes);
+        buf.push(b'\n');
+        f.write_all(&buf).map_err(|_| sto(6))?;
+        f.sync_all().map_err(|_| sto(6))?;
+        #[cfg(unix)]
+        if created {
+            if let Some(dir) = parent.and_then(|p| std::fs::File::open(p).ok()) {
+                dir.sync_all().map_err(|_| sto(6))?;
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = created;
+        Ok(())
     }
 
     /// 全文を一時のファイルに書き切って置き換える（第1章 10.2）。
@@ -408,14 +560,20 @@ impl Chain {
         self.schema.validate(&format!("{name}/{ver}"), &body)?;
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
-        let lines = self.raw_lines(&self.file(stream))?;
-        if lines
-            .iter()
-            .any(|(_, r)| r.as_ref().is_some_and(|r| self.is_newer_body(&r.body)))
-        {
+        // 記憶の状態を使い、ファイルの全部を読まない。無いか、今のファイルと合わなければ（ほかの連鎖が足した・書き
+        // 直した、控えから戻した）1回読み直す（段1設計 決め58 (a)、SD2・SD7）。断る時も記憶は残す
+        let path = self.file(stream);
+        let mut st = match guard.as_ref() {
+            Some(s) if Self::state_is_current(&path, s) => s.clone(),
+            _ => {
+                let s = self.append_state(stream)?;
+                *guard = Some(s.clone());
+                s
+            }
+        };
+        if st.has_newer {
             return Err(sto(5));
         }
-        let mut st = Self::state_of(&lines);
         // 端末の番号が取れなければ持ち主の確かめの前にその誤り（鍵保管が読めない等。段1設計 決め57）
         let own = self.signer.try_device_id()?;
         if st.device.is_some_and(|d| d != own) {
@@ -434,12 +592,12 @@ impl Chain {
         };
         row.sig = self.signer.sign(&row.payload())?;
         let bytes = row.stored_bytes();
-        let mut all: Vec<Vec<u8>> = lines.into_iter().map(|(b, _)| b).collect();
-        all.push(bytes.clone());
-        self.write_lines(stream, &all)?;
+        self.append_line(&path, &bytes)?;
         st.seq = row.seq;
         st.last_sha256 = sha_hex(&bytes);
         st.device = Some(own);
+        st.file_len += bytes.len() as u64 + 1;
+        st.last_len = bytes.len() as u64;
         self.write_head_locked(stream, &st)?;
         *guard = Some(st);
         Ok(row)
@@ -462,8 +620,10 @@ impl Chain {
 
     /// 署名の通る行を返す。prev が合わない所から「切れた」印。本文は読む時に新しい版へ直す（第9章 4.4）。
     /// 署名者のルートが自分のルートでない行は使わず `untrusted` に（段1設計 決め54）。
+    /// 錠を取らずに読むので、確定した行（`torn_cut` まで）だけを読む（書いている途中の行と電源断の書きかけを「切れた」と
+    /// しない。段1設計 SD9・SD12。書きかけは起動の検証と追記が退ける）。
     pub fn read(&self, stream: &str) -> Result<ChainRead, Event> {
-        let lines = self.raw_lines(&self.file(stream))?;
+        let lines = self.settled_lines(&self.file(stream))?;
         let trusted = self.trusted_roots();
         let mut rows = Vec::new();
         let mut broken_after = None;
@@ -528,14 +688,36 @@ impl Chain {
         Ok(MergedRead { rows, broken })
     }
 
+    /// 流れの先端（最後の行のバイト列の SHA-256）。錠を取らずに読むので、確定した行（`torn_cut` まで）の最後の行
+    /// （段1設計 SD9・SD12）。
     pub fn head(&self, stream: &str) -> Result<Hash, Event> {
-        let st = self.load_state(stream)?;
-        let mut h = [0u8; 32];
-        for (i, slot) in h.iter_mut().enumerate() {
-            *slot =
-                u8::from_str_radix(&st.last_sha256[i * 2..i * 2 + 2], 16).map_err(|_| sto(2))?;
+        let lines = self.settled_lines(&self.file(stream))?;
+        hash_of_hex(&Self::state_of(&lines).last_sha256)
+    }
+
+    /// 流れの組（`.jsonl`・`.sig`）を流れの錠の下で `into/<rel>.jsonl`・`into/<rel>.sig` へ写す（段1設計 決め58 (g)・
+    /// SD9。core-case の証拠の束）。`.jsonl` は確定した行（`torn_cut` まで）だけを写すので、書いている途中の行と書きかけは
+    /// 入らず、`.sig` と同じ時点になる。戻りは写した行の先端（`head` と同じ見方）。流れのファイルが無ければ写さずに None。
+    pub fn copy_stream(&self, stream: &str, into: &Path, rel: &str) -> Result<Option<Hash>, Event> {
+        let lock = self.lock_for(stream);
+        let _guard = lock.lock().unwrap();
+        let bytes = match std::fs::read(self.file(stream)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(sto(7)),
+        };
+        let committed = &bytes[..torn_cut(&bytes)];
+        let dest = into.join(format!("{rel}.jsonl"));
+        if let Some(p) = dest.parent() {
+            std::fs::create_dir_all(p).map_err(|_| sto(6))?;
         }
-        Ok(h)
+        core_common::atomic::replace_file(&dest, committed).map_err(|_| sto(6))?;
+        let sig = self.head_file(stream);
+        if sig.is_file() {
+            std::fs::copy(&sig, into.join(format!("{rel}.sig"))).map_err(|_| sto(6))?;
+        }
+        let lines = split_lines(committed);
+        hash_of_hex(&Self::state_of(&lines).last_sha256).map(Some)
     }
 
     /// 全行を確かめる。
@@ -557,13 +739,20 @@ impl Chain {
         let lock = self.lock_for(stream);
         let _guard = lock.lock().unwrap();
         let mut out = Vec::new();
-        for (src, ext) in [
-            (self.file(stream), "jsonl"),
-            (self.head_file(stream), "sig"),
+        // 流れは末尾に足して書く（段1設計 決め58）ので、結ぶと後の追記が写しにも入る。写して最後の改行で切る。
+        // 先端は置き換えで書くので結んでよい
+        for (src, ext, append_only) in [
+            (self.file(stream), "jsonl", true),
+            (self.head_file(stream), "sig", false),
         ] {
             if src.is_file() {
                 let rel = format!("{stream}.{ext}");
-                out.push(crate::snapshot::link_or_copy(&src, into, &rel, false)?);
+                out.push(crate::snapshot::link_or_copy(
+                    &src,
+                    into,
+                    &rel,
+                    append_only,
+                )?);
             }
         }
         Ok(out)
@@ -590,11 +779,19 @@ impl Chain {
     ) -> Result<ChainReport, Event> {
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
-        let lines = self.raw_lines(&self.file(stream))?;
+        // 末尾の書きかけ（電源断の残り。確定していない行）は追記の道と同じ見分けで切り分け、壊れた行には数えない
+        // （段1設計 SD10・SD12、第1章 14.2）
+        let path = self.file(stream);
+        let all = read_or_empty(&path)?;
+        let cut = torn_cut(&all);
+        let lines = split_lines(&all[..cut]);
         let mut report = ChainReport {
             streams_checked: 1,
             ..Default::default()
         };
+        if cut < all.len() {
+            report.torn.push(stream.to_string());
+        }
         let start = if from_seq == 0 {
             0
         } else {
@@ -607,7 +804,9 @@ impl Chain {
                 .unwrap_or(0)
         };
         let trusted = self.trusted_roots();
-        match self.check_head_bytes(stream, &lines) {
+        // 先端は書きかけを除いた行と比べる（段1設計 SD10）
+        let tip = Self::state_of(&lines);
+        match self.check_head_bytes(stream, tip.seq, &tip.last_sha256) {
             Err(_) => report.head_mismatch.push(stream.to_string()),
             // 先端の署名は通るが自分のルートでない（段1設計 決め54）：切り落としとは言えないので別に知らせる
             Ok(h) if !Self::root_trusted(&h, &trusted) => {
@@ -647,7 +846,8 @@ impl Chain {
             }
             prev = sha_hex(bytes);
         }
-        if !quarantined.is_empty() && allow_writes && self.schema.writable() {
+        let torn = &all[cut..];
+        if (!quarantined.is_empty() || !torn.is_empty()) && allow_writes && self.schema.writable() {
             let qdir = self.quarantine_dir(stream);
             std::fs::create_dir_all(&qdir).map_err(|_| sto(6))?;
             for (seq, bytes) in &quarantined {
@@ -657,14 +857,39 @@ impl Chain {
                 )
                 .map_err(|_| sto(6))?;
             }
-            self.write_lines(stream, &keep)?;
-            let st = self.load_state(stream)?;
-            self.write_head_locked(stream, &st)?;
-            *guard = Some(st);
-        } else {
-            *guard = Some(Self::state_of(&lines));
+            if !torn.is_empty() {
+                self.set_aside_torn(stream, tip.seq, torn)?;
+            }
+            if quarantined.is_empty() {
+                // 書きかけだけ：確定した行は書き換えず、切り詰める（追記の道と同じ）
+                truncate_to(&path, cut)?;
+            } else {
+                self.write_lines(stream, &keep)?;
+                let st = self.load_state(stream)?;
+                self.write_head_locked(stream, &st)?;
+            }
         }
+        // 追記の記憶は次の追記で読み直す（段1設計 決め58 (a)）
+        *guard = None;
         Ok(report)
+    }
+
+    /// 末尾の書きかけを `quarantine/<前の行の seq + 1>-<uuid>.json` に1つにまとめて残す（段1設計 決め58 (c)・SD12。
+    /// 操作の記録には値を書かず大きさだけ）。
+    fn set_aside_torn(&self, stream: &str, last_seq: u64, torn: &[u8]) -> Result<(), Event> {
+        let qdir = self.quarantine_dir(stream);
+        std::fs::create_dir_all(&qdir).map_err(|_| sto(6))?;
+        core_common::atomic::replace_file(
+            &qdir.join(format!("{}-{}.json", last_seq + 1, uuid::Uuid::now_v7())),
+            torn,
+        )
+        .map_err(|_| sto(6))?;
+        tracing::warn!(
+            op = "chain_torn_tail",
+            bytes = torn.len(),
+            "連鎖の流れの末尾の書きかけを退けた"
+        );
+        Ok(())
     }
 
     /// 1行を隔離する（core-sync が呼ぶ）。移行の失敗の後は断る（STO-013。段2設計 M1）。
@@ -674,7 +899,13 @@ impl Chain {
         }
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
-        let lines = self.raw_lines(&self.file(stream))?;
+        // 末尾の書きかけは行に数えず、書き直す前に隔離の場所へ残す（段1設計 SD14）
+        let all = read_or_empty(&self.file(stream))?;
+        let cut = torn_cut(&all);
+        let lines = split_lines(&all[..cut]);
+        if cut < all.len() {
+            self.set_aside_torn(stream, Self::state_of(&lines).seq, &all[cut..])?;
+        }
         let qdir = self.quarantine_dir(stream);
         std::fs::create_dir_all(&qdir).map_err(|_| sto(6))?;
         let mut keep = Vec::new();
@@ -700,25 +931,28 @@ impl Chain {
     fn check_head_bytes(
         &self,
         stream: &str,
-        lines: &[RawLine],
+        seq: u64,
+        last_sha256: &str,
     ) -> Result<jws::ProtectedHeader, Event> {
         let head: Head =
             serde_json::from_slice(&std::fs::read(self.head_file(stream)).map_err(|_| sto(4))?)
                 .map_err(|_| sto(4))?;
         let header = jws::verify(&head.sig, &Head::payload(head.seq, &head.last_bytes_sha256))
             .map_err(|_| sto(4))?;
-        let st = Self::state_of(lines);
-        if head.seq != st.seq || head.last_bytes_sha256 != st.last_sha256 {
+        if head.seq != seq || head.last_bytes_sha256 != last_sha256 {
             return Err(sto(4));
         }
         Ok(header)
     }
 
-    /// `.sig` の先端と末尾の行の一致（切り落としの検出。STO-004）。本体は `verify_from` の中で見る。
+    /// `.sig` の先端と末尾の行の一致（切り落としの検出。STO-004）。本体は `verify_from` の中で見る。確定した行
+    /// （`torn_cut` まで）の最後の行と比べる（段1設計 SD9・SD10）。
     #[cfg(test)]
     pub(crate) fn check_head(&self, stream: &str) -> Result<(), Event> {
-        let lines = self.raw_lines(&self.file(stream))?;
-        self.check_head_bytes(stream, &lines).map(|_| ())
+        let lines = self.settled_lines(&self.file(stream))?;
+        let tip = Self::state_of(&lines);
+        self.check_head_bytes(stream, tip.seq, &tip.last_sha256)
+            .map(|_| ())
     }
 
     /// 別の端末・控えから来た行を、その端末の stream に揃える（第8章 5.3・5.4）。
@@ -730,8 +964,12 @@ impl Chain {
         }
         let lock = self.lock_for(stream);
         let mut guard = lock.lock().unwrap();
-        let lines = self.raw_lines(&self.file(stream))?;
+        // 末尾の書きかけは行に数えない（先端を断片にしない）。行を足して書き直す時は先に隔離の場所へ残す（段1設計 SD14）
+        let all = read_or_empty(&self.file(stream))?;
+        let cut = torn_cut(&all);
+        let lines = split_lines(&all[..cut]);
         let mut st = Self::state_of(&lines);
+        let base_seq = st.seq;
         let mut report = MergeReport::default();
         let known: HashMap<(DeviceId, u64), Row> = lines
             .iter()
@@ -774,6 +1012,9 @@ impl Chain {
             report.added += 1;
         }
         if report.added > 0 {
+            if cut < all.len() {
+                self.set_aside_torn(stream, base_seq, &all[cut..])?;
+            }
             self.write_lines(stream, &keep)?;
             self.write_head_locked(stream, &st)?;
         }

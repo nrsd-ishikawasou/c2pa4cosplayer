@@ -359,6 +359,210 @@ pub mod chain {
         assert_eq!(c.read(STREAM).unwrap().rows.len(), 2);
     }
 
+    /// 追記は流れの末尾に足し、前の行のバイトを書き換えない（段1設計 決め58。置き換えでは一括の枚数の2乗）。
+    #[test]
+    fn append_keeps_earlier_bytes() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        c.append(STREAM, body(1)).unwrap();
+        c.append(STREAM, body(2)).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let before = std::fs::read(&path).unwrap();
+        #[cfg(unix)]
+        let ino = {
+            use std::os::unix::fs::MetadataExt;
+            std::fs::metadata(&path).unwrap().ino()
+        };
+        c.append(STREAM, body(3)).unwrap();
+        let after = std::fs::read(&path).unwrap();
+        assert_eq!(&after[..before.len()], &before[..]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().ino(),
+                ino,
+                "置き換えでなく末尾に足す"
+            );
+        }
+        assert_eq!(c.read(STREAM).unwrap().rows.len(), 3);
+    }
+
+    /// 末尾の書きかけ（改行の無いごみ）は、次に足す時に退けてから足す（決め58 (c)、段2設計 項2）。
+    #[test]
+    fn append_after_a_torn_tail() {
+        let root = tempdir();
+        let s: Arc<dyn RecordSigner> = Arc::new(TestSigner::new(1));
+        let a = chain_for(&root, s.clone(), test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        a.append(STREAM, body(2)).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\":\"0b1f").unwrap();
+        drop(f);
+        let b = chain_for(&root, s, test_schema());
+        b.append(STREAM, body(3)).unwrap();
+        let r = b.read(STREAM).unwrap();
+        assert_eq!(r.rows.len(), 3);
+        assert_eq!(r.broken_after, None, "連なりが切れない");
+        b.check_head(STREAM).unwrap();
+        let q = paths_in(&root).data_dir().join(STREAM).join("quarantine");
+        assert_eq!(
+            std::fs::read_dir(&q).unwrap().count(),
+            1,
+            "書きかけを退ける"
+        );
+    }
+
+    /// 同じ根の2つの `Chain` が交互に足しても連なりが切れない（記憶の状態はファイルの長さで読み直す。段1設計 SD2）。
+    #[test]
+    fn two_chains_on_one_root_append_in_turn() {
+        let root = tempdir();
+        // 同じ利用者の2つの App：署名の口（鍵と個人のルート）を共有する（`TestSigner::new` は呼ぶたびに別のルート）
+        let s: Arc<dyn RecordSigner> = Arc::new(TestSigner::new(1));
+        let a = chain_for(&root, s.clone(), test_schema());
+        let b = chain_for(&root, s, test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        b.append(STREAM, body(2)).unwrap();
+        a.append(STREAM, body(3)).unwrap();
+        b.append(STREAM, body(4)).unwrap();
+        let r = a.read(STREAM).unwrap();
+        assert_eq!(r.rows.len(), 4);
+        assert_eq!(r.broken_after, None);
+        a.check_head(STREAM).unwrap();
+    }
+
+    /// 記憶の状態は長さだけでなく末尾の行のバイトでも今のファイルと比べる。同じ長さで書き換わった（ほかの連鎖の
+    /// 書き直し・控えからの戻し）時に、古い記憶の `prev` で足さない（段1設計 SD7）。
+    #[test]
+    fn append_notices_a_same_length_rewrite() {
+        let root = tempdir();
+        let a = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        a.append(STREAM, body(2)).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let mut bytes = std::fs::read(&path).unwrap();
+        let len = bytes.len();
+        // 末尾の行の電子署名の1字を同じ長さで替える
+        let key = b"\"signature\":\"";
+        let at = bytes.windows(key.len()).rposition(|w| w == key).unwrap() + key.len();
+        bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len() as usize, len);
+        let last = bytes[..len - 1]
+            .split(|b| *b == b'\n')
+            .next_back()
+            .unwrap()
+            .to_vec();
+        let row = a.append(STREAM, body(3)).unwrap();
+        assert_eq!(row.prev, sha_hex(&last), "今の末尾の行に連ねる");
+    }
+
+    /// 書きかけの範囲は改行のバイトを含み得る（ごみ・順の違う書き込み）。末尾から解ける行に当たるまで全部退ける
+    /// （段1設計 SD8）。
+    #[test]
+    fn append_after_a_torn_tail_with_newlines() {
+        let root = tempdir();
+        let s: Arc<dyn RecordSigner> = Arc::new(TestSigner::new(1));
+        let a = chain_for(&root, s.clone(), test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        a.append(STREAM, body(2)).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\n\0\0\0\n\n{\"se").unwrap();
+        drop(f);
+        let b = chain_for(&root, s, test_schema());
+        b.append(STREAM, body(3)).unwrap();
+        let r = b.read(STREAM).unwrap();
+        assert_eq!(r.rows.len(), 3);
+        assert_eq!(r.broken_after, None, "連なりが切れない");
+        b.check_head(STREAM).unwrap();
+        let q = paths_in(&root).data_dir().join(STREAM).join("quarantine");
+        assert_eq!(
+            std::fs::read_dir(&q).unwrap().count(),
+            1,
+            "書きかけを1つにまとめて退ける"
+        );
+    }
+
+    /// 流れの末尾に改行の無い断片（書いている途中の行の頭、電源断の書きかけ）があっても、錠を取らずに読む口は
+    /// 最後の改行までだけを読む（段1設計 SD9）。
+    #[test]
+    fn read_and_head_skip_an_unfinished_line() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        c.append(STREAM, body(1)).unwrap();
+        c.append(STREAM, body(2)).unwrap();
+        let head = c.head(STREAM).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\":\"9a").unwrap();
+        drop(f);
+        let r = c.read(STREAM).unwrap();
+        assert_eq!((r.rows.len(), r.broken_after), (2, None));
+        assert_eq!(c.head(STREAM).unwrap(), head);
+    }
+
+    /// 電源断の書きかけを退けた起動の検証は、先端を残す行の末尾と比べ、切り落としの知らせを出さない（段1設計 SD10）。
+    /// 書きかけは隔離の場所へ1つにまとめて移すが、壊れた行には数えない（`torn` に入れる。SD12、第1章 14.2）。
+    #[test]
+    fn verify_after_a_torn_tail_keeps_the_head() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        c.append(STREAM, body(1)).unwrap();
+        c.append(STREAM, body(2)).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\":\"9a\n\0\0").unwrap();
+        drop(f);
+        let rep = c.verify(STREAM).unwrap();
+        assert!(rep.head_mismatch.is_empty(), "{:?}", rep.head_mismatch);
+        assert!(rep.quarantined.is_empty(), "{:?}", rep.quarantined);
+        assert_eq!(rep.torn, vec![STREAM.to_string()]);
+        let q = paths_in(&root).data_dir().join(STREAM).join("quarantine");
+        assert_eq!(std::fs::read_dir(&q).unwrap().count(), 1);
+        assert!(std::fs::read(&path).unwrap().ends_with(b"\n"), "切り詰める");
+        c.check_head(STREAM).unwrap();
+        assert_eq!(c.read(STREAM).unwrap().rows.len(), 2);
+    }
+
+    /// 流れの組を錠の下で写す口：写しは最後の改行まで、`.sig` も写り、先端は写した行の物（段1設計 SD9。core-case の
+    /// 証拠の束が使う）。
+    #[test]
+    fn copy_stream_copies_a_committed_pair() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        c.append(STREAM, body(1)).unwrap();
+        c.append(STREAM, body(2)).unwrap();
+        let head = c.head(STREAM).unwrap();
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let committed = std::fs::read(&path).unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\":\"9a").unwrap();
+        drop(f);
+        let into = root.join("bag");
+        assert_eq!(c.copy_stream(STREAM, &into, "s/case").unwrap(), Some(head));
+        assert_eq!(std::fs::read(into.join("s/case.jsonl")).unwrap(), committed);
+        assert!(into.join("s/case.sig").is_file());
+        assert_eq!(c.copy_stream("cases/none", &into, "none").unwrap(), None);
+        assert!(!into.join("none.jsonl").exists());
+    }
+
     /// 1本の stream は1つの端末だけが書く（STO-012）。
     #[test]
     fn append_rejects_other_device_stream() {
@@ -445,6 +649,64 @@ pub mod chain {
         let rep = b.merge_rows(STREAM, later[3..].to_vec()).unwrap();
         assert_eq!(rep.added, 2);
         assert_eq!(b.read(STREAM).unwrap().rows.len(), 5);
+    }
+
+    /// 末尾に書きかけのある流れへの揃え：書きかけを退けてから足す（段1設計 SD14。書きかけを行に数えると、先端が断片の
+    /// ハッシュになり、続く行を全部「続かない」として飛ばす）。
+    #[test]
+    fn merge_rows_after_a_torn_tail() {
+        let root_a = tempdir();
+        let sa = TestSigner::new(1);
+        let sb = sa.sibling(2);
+        let a = chain_for(&root_a, Arc::new(sa), test_schema());
+        let rows: Vec<Row> = (1..=3)
+            .map(|i| a.append(STREAM, body(i)).unwrap())
+            .collect();
+        let root_b = tempdir();
+        let b = chain_for(&root_b, Arc::new(sb), test_schema());
+        assert_eq!(b.merge_rows(STREAM, rows[..2].to_vec()).unwrap().added, 2);
+        let data_b = root_b.join("data");
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(data_b.join(format!("{STREAM}.jsonl")))
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\":\"9a").unwrap();
+        drop(f);
+        let rep = b.merge_rows(STREAM, rows[2..].to_vec()).unwrap();
+        assert_eq!((rep.added, rep.skipped.clone()), (1, vec![]));
+        let r = b.read(STREAM).unwrap();
+        assert_eq!((r.rows.len(), r.broken_after), (3, None));
+        b.check_head(STREAM).unwrap();
+        let q = data_b.join(STREAM).join("quarantine");
+        assert_eq!(std::fs::read_dir(&q).unwrap().count(), 1, "書きかけを残す");
+    }
+
+    /// 末尾に書きかけのある流れで1行を隔離しても、書きかけを行として書き戻さず、先端は確定した最後の行（SD14）。
+    #[test]
+    fn quarantine_after_a_torn_tail_keeps_the_head() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        for i in 1..=3 {
+            c.append(STREAM, body(i)).unwrap();
+        }
+        let path = paths_in(&root).data_dir().join(format!("{STREAM}.jsonl"));
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"{\"prev\":\"9a").unwrap();
+        drop(f);
+        c.quarantine(STREAM, 2).unwrap();
+        c.check_head(STREAM).unwrap();
+        assert!(c.verify(STREAM).unwrap().head_mismatch.is_empty());
+        assert_eq!(
+            std::fs::read(&path)
+                .unwrap()
+                .iter()
+                .filter(|b| **b == b'\n')
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -1687,6 +1949,28 @@ pub mod snapshot {
         assert!(r.quarantined.is_empty() && r.head_mismatch.is_empty() && r.broken.is_empty());
         assert_eq!(r.rows_checked, 2);
         assert_eq!(chain.read("works/w1/chain").unwrap().rows.len(), 3);
+    }
+
+    /// `want` が流れの `.jsonl` を外す組は写さない（`.sig` も。段1設計 SD11：流れは結ばずに写すので、控えの書き手が
+    /// 使わない変わっていない流れまで写さない）。
+    #[test]
+    fn snapshot_skips_a_stream_pair_outside_want() {
+        let root = tempdir();
+        let chain = stream_chain(&root);
+        chain.append("works/w1/chain", body(1)).unwrap();
+        chain.append("works/w2/chain", body(1)).unwrap();
+        let into = chain.paths().state_dir().join("backup-snap").join("t2");
+        let snap = take(
+            &chain,
+            &into,
+            &|rel, _| !rel.starts_with("works/w2/"),
+            &|_| false,
+        )
+        .unwrap();
+        let rels: Vec<&str> = snap.files.iter().map(|f| f.rel.as_str()).collect();
+        assert!(rels.contains(&"works/w1/chain.jsonl") && rels.contains(&"works/w1/chain.sig"));
+        assert!(!rels.iter().any(|r| r.starts_with("works/w2/")), "{rels:?}");
+        assert!(!into.join("works/w2").exists());
     }
 
     /// 先端の一覧が最初、結んだ物は後の置き換えで変わらない、`want` の外は写さない、追記の記録は最後の改行まで。

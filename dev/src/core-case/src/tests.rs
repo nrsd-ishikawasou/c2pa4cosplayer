@@ -1649,6 +1649,55 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     assert_eq!(cases.case("C0").unwrap_err().number_text(), "CAS-006");
 }
 
+/// 証拠の束は事件の流れを流れの錠の下で写す：書いている途中の行（最後の改行の後ろの断片）は束に入らず、`.sig` と
+/// 組で入る（段1設計 決め42。core-store の決め58 で流れは末尾に足す形）。
+#[test]
+fn bundle_copies_only_committed_stream_lines() {
+    init_messages();
+    let base = serve_site();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, None);
+    let r = Registrar::new(&env)
+        .register(
+            &input(&format!("{base}/post"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    let cid = r.case.case_id.clone();
+    let live = env.case_dir(&cid).join("case.jsonl");
+    let committed = std::fs::read(&live).unwrap();
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&live)
+        .unwrap();
+    f.write_all(b"{\"prev\":\"9a").unwrap();
+    drop(f);
+    let mut fonts = core_render::Fonts::new();
+    fonts.load_bundled(&assets()).unwrap();
+    let bundle = Bundle {
+        env: &env,
+        fonts: &fonts,
+    };
+    let zip = bundle
+        .export_bundle(&cid, &root.join("out"), &BTreeMap::new(), &[], None)
+        .unwrap();
+    let entries = zip_read(
+        &zip,
+        ZipLimits {
+            max_entries: 10_000,
+            max_total_bytes: 1 << 30,
+        },
+    )
+    .unwrap();
+    let bag = zip.file_stem().unwrap().to_str().unwrap().to_string();
+    let get = |n: &str| entries.iter().find(|e| e.path == format!("{bag}/data/{n}"));
+    assert_eq!(get("case.jsonl").unwrap().bytes, committed);
+    assert!(get("case.sig").is_some());
+}
+
 #[test]
 fn list_orders_priority_first_and_groups_by_host() {
     let root = tempdir();

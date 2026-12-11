@@ -208,7 +208,7 @@ classDiagram
 |---|---|---|---|
 |B-020|`Paths`|全部写入者、app-client|第1章 9.1、第8章 2.1|
 |B-021|`AtomicFile::rename_final`（输出的确定。已存在则不覆盖。2026-12-09）。不验证记录就替换的`atomic_write`已从桥中移除：记录用B-024的写入入口，不是记录的文件用core-common的B-017。2026-12-10迁移了最后的调用方（app-operator・sync）并删除|sign|第1章 10.2|
-|B-022|`Chain`（追加・读取・验证・末端・隔离・对齐・JSON内的签名、全部stream的列举`all_streams`、该终端的最后一行`own_tip`、不隔离的确认`inspect`。时钟经`ClockSource`接受）|sign・case・identity・sync・backup・rights、app-client（把`own_tip`传给`Clock::raise_floor`）|第1章 8.3、10.7、第8章 4、第2章 DD-2-10|
+|B-022|`Chain`（追加・读取・验证・末端・隔离・对齐・JSON内的签名、全部stream的列举`all_streams`、该终端的最后一行`own_tip`、不隔离的确认`inspect`、在锁下把流的一组复制到最后一个换行符为止的`copy_stream`（证据包。2026-12-11）。时钟经`ClockSource`接受）|sign・case・identity・sync・backup・rights、app-client（把`own_tip`传给`Clock::raise_floor`）|第1章 8.3、10.2、10.7、第8章 4、第2章 DD-2-10|
 |B-023|`RecordSigner`（定义。实现在core-identity）|identity|第1章 8.3|
 |B-024|`Schema`（记录的读取入口・写入入口`read_record`・`write_record`、迁移的登记与执行、`RecordCheck`的实现）|记录的全部读取者与写入者、app-client（登记与`migrate_all`）|第1章 8.3、10.9、第9章 4.4、整体实现设计书 4.2・4.3|
 |B-025|`Settings`（包括`defaults`的键与默认值。对方的设置以`merge_remote`（同步、同一根的备份）与`adopt_remote`（新终端、替换的备份）取入）|全部读取者|第10章 10、第1章 10.8|
