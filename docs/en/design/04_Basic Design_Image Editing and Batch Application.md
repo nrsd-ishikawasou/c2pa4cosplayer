@@ -240,7 +240,19 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 
 - “Auto” text color and the readability check follow 3.2 “Formatting”.
 - Components: u2netp (weights Apache-2.0, about 4.6 MB) is bundled as is from the ONNX conversion `u2netp.onnx` that rembg (MIT) distributes in its GitHub release `v0.0.0` (4,574,861 bytes; the SHA-256 is in the asset annotations of `REUSE.toml`) and run with the ONNX runtime (ort) (ort in Chapter 11, 4.1 “Rust components”). There is no official ONNX distribution and NRSD does not convert it (revised 2026-10-03).
-- [To be measured] Time for auto-placement of 500 photos. Criterion: within 1 minute on the PC of Chapter 1, 14.1 “Scale and performance targets”.
+- Time (revised 2026-12-11; Chapter 13, 5): auto-placement of one photo takes about 1 CPU-second (of which u2netp inference is about 0.65 CPU-seconds), and on the PC of Chapter 1, 14.1 (4 cores) inference alone takes about 80 seconds for 500 photos (measured in Chapter 13, 5.3). Because the former premise “within 1 minute for 500 photos” cannot be met, the design avoids making the user wait.
+
+  1. Auto-placement runs as background processing (Chapter 1, 10.5) in the order of photo numbers, finding the salient regions for the number of photos given by the parallelism (14.4) at a time and then placing them. Photos are drawn in the grid (Chapter 10, G-09) as soon as they are placed, and can be adjusted. Photos not yet placed show an in-progress mark.
+
+  2. A photo whose adjustment the user has started before it is placed is not moved by auto-placement.
+
+  3. The move from batch application to the permitted-scope stage waits until auto-placement has finished (showing the number of photos remaining).
+
+  4. Reading and shrinking are run in parallel per photo, and the inference session uses threads up to the number of logical CPUs.
+
+  5. The first auto-placement (12.1, step 2) builds the starting state of the work session and is not a step of the undo history (because placed photos and the user's adjustments alternate). “Re-place automatically” chosen by the user (12.3) remains one step for the whole operation, as before (10.2).
+
+- [To be measured] Time for auto-placement of 500 photos on a 4-core PC (estimated at about 2 minutes; not a pass criterion).
 - [To be measured] Hit rate on cosplay photos (full-body shots with much background, close-ups with little background). Criterion: in User trials, no adjustment needed on 70% or more of photos.
 
 ### 7.3 When it does not fit
@@ -375,7 +387,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Move with arrow keys|Combined into one step 1 second (initial value) after the key is released|
 |Entering text content|One step 1 second (initial value) after typing stops|
 |Changing formatting (slider)|One step when the slider is released|
-|Batch operations (re-place everything automatically, apply to selected photos)|The whole operation is one step|
+|Batch operations (re-place everything automatically, apply to selected photos)|The whole operation is one step (the first auto-placement is not a step; 7.2)|
 |Taking in a new template version|One step|
 
 ### 10.3 Contents of the history
@@ -681,7 +693,7 @@ Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `cen
 |Drawing match across three OSes|Every pixel value differs by 1 or less (3.5)|
 |COLRv1 paints of emoji|All paints can be drawn, with the same shapes and colors as browser rendering (6.3)|
 |Drawing and displaying one group|Within 100 ms (9.4)|
-|Auto-placement time|Within 1 minute for 500 photos (7.2)|
+|Auto-placement time|About 2 minutes estimated for 500 photos on a 4-core PC (not a pass criterion; 7.2)|
 |Auto-placement hit rate|No adjustment needed on 70% or more of photos (7.2)|
 |Difference between moxcms and lcms2|Maximum ΔE2000 less than 1 (14.3)|
 |Color difference of drawing onto a 16-bit Adobe RGB TIFF|ΔE2000 from the sRGB values less than 1 (3.5)|

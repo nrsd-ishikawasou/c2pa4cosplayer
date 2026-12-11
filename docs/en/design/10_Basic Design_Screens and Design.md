@@ -421,7 +421,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 - Purpose: apply the Visible Signature to all photos and adjust per photo (Chapter 4, 12 “Batch Application”; layout in 3.3).
 - Elements: photo grid (status marks; Chapter 4, 12.2 “Photo status”), filtering by status, selecting photos (several), adjusting together (Chapter 4, 12.3 “Adjusting together”), enlargement of the selected photo and adjustment tools, history list, save state.
-- State: auto-placement progress (which photo).
+- State: auto-placement progress (which photo). Photos are drawn in the grid as soon as they are placed, and photos not yet placed show an in-progress mark (Chapter 4, 7.2 “Time”). While auto-placement is in progress, the screen does not move to the exits (G-10, G-11) and shows the number of photos remaining.
 - Exits: G-10“Export: Permitted Scope” (if there is delivery), G-11“Export: Run and Results”, G-25“Image Editing” (“Edit Visible Signature”; edit-the-work-session state).
 
 #### G-10 Export: Permitted Scope

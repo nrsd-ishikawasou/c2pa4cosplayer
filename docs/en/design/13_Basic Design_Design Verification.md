@@ -411,6 +411,7 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |Exporting 500 images for social media|Chapter 1, 14.1 “Scale and performance targets”|
 
 - Measured (2026-10-12, Linux development machine, release build): exporting one 24-megapixel image for social media took 2.6 s (target 10 s in Chapter 3, 5; T-P-03 of Test Design Document 03; 21.6 s in a debug build). The four rows of this table are measured by the weekly `perf` workflow in CI (T-P-02, 04 to 07), which keeps the records.
+- Measured (2026-12-11, the same development machine (20 logical CPUs, 62 GB of memory, NVMe), release build): exporting 500 photos (24-megapixel JPEG) for SNS took 336.1 seconds (guideline 30 minutes). Automatic placement of 500 photos took 283.1 seconds, missing the premise "within 1 minute" of Chapter 4, 7.2 (per photo: reading 0.244 seconds, saliency 0.300 seconds (shrinking 0.107 seconds, u2netp inference about 0.19 seconds); photos are processed one at a time, and inference uses one session in turn). The first display of a list of 10,000 works took 0.15 seconds, saving a 5,000-photo work session 0.18 seconds and loading it 0.08 seconds, and exporting one photo 3.51 seconds. The 5 GB backup was not measured because the development machine lacked free disk space.
 
 ### 5.4 Checked before posting and publication
 
