@@ -91,7 +91,10 @@ SPDX-License-Identifier: Apache-2.0
     <Field id="fb-body" label={t('g22.body')} multiline rows={6} bind:value={body} />
     <Choice kind="switch" name="attach" legend={t('g22.attach')} bind:value={attach} />
     <p class="note">{t('g22.attach_help')}</p>
-    <Button variant="primary" disabled={!body} onclick={compose}>{t('g22.compose')}</Button>
+    <!-- 文面ができた後は「電子メールのソフトで開く」が主（第10章 2.6。ui の決め93） -->
+    <Button variant={fb ? 'secondary' : 'primary'} disabled={!body} onclick={compose}
+      >{t('g22.compose')}</Button
+    >
     {#if fb}
       <p class="note">
         {t(fb.privacy_key)}

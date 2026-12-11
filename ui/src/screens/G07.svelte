@@ -137,9 +137,8 @@ SPDX-License-Identifier: Apache-2.0
                   })}</span
                 ></span
               >
-              <Button variant="primary" disabled={readOnly} onclick={() => resume(s)}
-                >{t('g07.resume')}</Button
-              >
+              <!-- 行ごとの続きは従のボタン（主は「書き出す」の1つ。第10章 2.6。ui の決め93） -->
+              <Button disabled={readOnly} onclick={() => resume(s)}>{t('g07.resume')}</Button>
               <Button
                 onclick={() => {
                   renaming = s;

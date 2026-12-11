@@ -1627,3 +1627,127 @@ describe('g22_glossary_lists_every_term', () => {
     expect(terms.filter((term) => !shown.includes(term))).toEqual([]);
   });
 });
+
+/** G-17 で立場・場所・同意を選んで「ひな形を表示」を押す（ui の決め93・94 の試験）。 */
+async function showG17Draft(target: HTMLElement, settle: () => Promise<void>) {
+  const words = ja as Record<string, string>;
+  target.querySelector<HTMLInputElement>('input[name="standing"]')!.click();
+  await settle();
+  target.querySelector<HTMLInputElement>('input[name="venue"]')!.click();
+  await settle();
+  for (const box of target.querySelectorAll<HTMLInputElement>('.card input[type="checkbox"]')) box.click();
+  flushSync();
+  button(target, words['g17.show_draft']!).click();
+  await settle();
+}
+
+// ui の決め94：G-17 は文面を受けた時に利用者の欄の全部の値を用意してから描く（文字の欄を値なしで Field に結ぶと Svelte が
+// props_invalid_value を投げ、文面の欄が描けない）
+describe('g17_draft_shows_text_fields', () => {
+  it('ひな形を表示すると文面の欄と空の文字の欄が出る', async () => {
+    record({});
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      flushSync();
+    };
+    await settle();
+    await showG17Draft(target, settle);
+    const words = ja as Record<string, string>;
+    expect([...target.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toContain(
+      words['g17.draft'],
+    );
+    const id = target.querySelector<HTMLInputElement>('[id="uf-id"]');
+    expect(id).not.toBeNull();
+    expect(id!.value).toBe('');
+  });
+});
+
+// ui の決め93：主のボタンは確かめの窓の外で同時に1つまで（第10章 2.6「画面で1つだけの主な操作…1画面に1つ」）。区画の中の副の
+// 操作は従、段が進んで主の操作が移る時は前の段のボタンを従にする。危ない操作のボタンは確かめの窓を通る物だけ
+describe('one_primary_button', () => {
+  const primaries = (root: ParentNode) =>
+    [...root.querySelectorAll('button.btn.primary')].filter((b) => !b.closest('[role="dialog"]')).length;
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+
+  it('G-07 の作業中の行の「続きから」は従', async () => {
+    record({});
+    const { target } = mountScreen('G07');
+    await settle();
+    expect(target.textContent).toContain('撮影');
+    expect(primaries(target)).toBe(1);
+  });
+
+  it('G-01 のリンクの途中は「始める」が従', async () => {
+    record({ keystore_status: () => 'file_unset' });
+    const { target } = mountScreen('G01', {}, 'before_first_run');
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g01-link').click();
+    await settle();
+    expect(target.querySelector('#g01-link-title')).not.toBeNull();
+    expect(primaries(target)).toBe(1);
+  });
+
+  it('G-08 の独自の形の欄の「保存」は従', async () => {
+    record({});
+    const { target } = mountScreen('G08');
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g08-custom-open').click();
+    await settle();
+    expect(byTestId(target, 'g08-custom')).not.toBeNull();
+    expect(primaries(target)).toBe(1);
+  });
+
+  it('G-17 の文面を作った後は「文面を作る」が従', async () => {
+    record({});
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    await showG17Draft(target, settle);
+    // 「ひな形」の字はボタン「ひな形を表示」にも含まれるので、文面の欄が出たことは見出しで確かめる（段2設計 決め94 の項2）
+    expect([...target.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toContain(
+      words['g17.draft'],
+    );
+    expect(primaries(target)).toBe(1);
+  });
+
+  it('G-18 の安全番号の確かめ待ちの間は「追加」が従', async () => {
+    record({});
+    const { target } = mountScreen('G18');
+    await settle();
+    target.querySelector<HTMLInputElement>('input[value="peers"]')!.click();
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#src')!, 'NRSD-400P6-78AVQ-V66VC-2GZ51');
+    button(target, words['common.add']!).click();
+    await settle();
+    expect(button(target, words['g18.mark_confirmed']!)).toBeTruthy();
+    expect(primaries(target)).toBe(1);
+  });
+
+  it('G-22 の文面の後は「文面を作る」が従', async () => {
+    record({});
+    const { target } = mountScreen('G22');
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#fb-body')!, '動かない');
+    button(target, words['g22.compose']!).click();
+    await settle();
+    expect(button(target, words['g22.open_mail']!)).toBeTruthy();
+    expect(primaries(target)).toBe(1);
+  });
+
+  it('G-20 の TSA のアカウントを外すボタンは危ない操作の色にしない（確かめの窓が無い）', async () => {
+    record({ tsa_accounts: () => [{ id: 't1', name: '認定 TSA', url: 'https://tsa.example.jp/' }] });
+    const { target } = mountScreen('G20');
+    await settle();
+    const remove = [...target.querySelectorAll<HTMLButtonElement>('li button')].find(
+      (b) =>
+        b.closest('li')?.textContent?.includes('認定 TSA') &&
+        b.textContent?.includes(words['common.remove']!),
+    );
+    expect(remove).toBeTruthy();
+    expect(remove!.classList.contains('danger')).toBe(false);
+  });
+});

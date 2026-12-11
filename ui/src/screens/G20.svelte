@@ -361,8 +361,8 @@ SPDX-License-Identifier: Apache-2.0
     <h2>{t('g20.group.tsa')}</h2>
     <ul>
       {#each tsa as a (a.id)}<li class="row">
-          <span class="grow">{a.name} <span class="note" lang="en">{a.url}</span></span><Button
-            variant="danger"
+          <span class="grow">{a.name} <span class="note" lang="en">{a.url}</span></span
+          ><!-- 入れ直せば戻せるので従のボタン（危ない操作の色は確かめの窓を通る取り消せない操作だけ。第10章 2.6・3.6。ui の決め93） --><Button
             disabled={readOnly}
             onclick={async () => {
               await commands.remove_tsa_account(a.id);

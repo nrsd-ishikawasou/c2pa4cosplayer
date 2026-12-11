@@ -138,8 +138,12 @@ SPDX-License-Identifier: Apache-2.0
   <p class="note">{t('g01.pc_encryption')} {t(`g01.pc_encryption_${os}`)}</p>
   <p class="note">{t('g01.records_on_pc')}</p>
   <div class="row">
-    <Button variant="primary" testid="g01-start" disabled={!acknowledged} onclick={() => router.go('G02')}
-      >{t('g01.start')}</Button
+    <!-- リンクの途中は区画の「次へ」が主（第10章 2.6。ui の決め93） -->
+    <Button
+      variant={linking ? 'secondary' : 'primary'}
+      testid="g01-start"
+      disabled={!acknowledged}
+      onclick={() => router.go('G02')}>{t('g01.start')}</Button
     >
     <Button onclick={verifyOnly}>{t('g01.verify_only')}</Button>
     <Button onclick={() => router.go('G06')}>{t('g01.restore')}</Button>

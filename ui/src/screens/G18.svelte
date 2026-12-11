@@ -339,7 +339,10 @@ SPDX-License-Identifier: Apache-2.0
       <Field id="src" label={t('g18.source')} help={t('g18.source_help')} bind:value={source} />
       <div class="row">
         <Button testid="g18-read-qr" onclick={readQr}>{t('g06.read_qr')}</Button>
-        <Button variant="primary" disabled={!source} onclick={add}>{t('common.add')}</Button>
+        <!-- 安全番号の確かめ待ちの間は「確かめた」が主（第10章 2.6。ui の決め93） -->
+        <Button variant={pendingSafety ? 'secondary' : 'primary'} disabled={!source} onclick={add}
+          >{t('common.add')}</Button
+        >
       </div>
       {#if pendingSafety}
         <div class="card" role="status">

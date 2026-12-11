@@ -314,11 +314,9 @@ SPDX-License-Identifier: Apache-2.0
           bind:value={customFormat}
         />
         <div class="row">
-          <Button
-            variant="primary"
-            testid="g08-custom-save"
-            disabled={!customName.trim()}
-            onclick={saveCustom}>{t('common.save')}</Button
+          <!-- 区画の中の保存は従のボタン（主は「次へ」の1つ。第10章 2.6。ui の決め93） -->
+          <Button testid="g08-custom-save" disabled={!customName.trim()} onclick={saveCustom}
+            >{t('common.save')}</Button
           >
           <Button variant="link" onclick={() => (customOpen = false)}>{t('common.cancel')}</Button>
         </div>

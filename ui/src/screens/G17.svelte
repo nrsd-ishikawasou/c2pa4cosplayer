@@ -88,8 +88,10 @@ SPDX-License-Identifier: Apache-2.0
         user_fields: fields,
         consented: consentPersonal && consentConfirm,
       });
+      // 欄の全部に値を用意してから描く（値の無い欄を Field に結ぶと props_invalid_value で描けない。ui の決め94）。
+      // 選択は最初の選び、文字は空。入れた値は残す
       for (const f of view.draft?.user_fields ?? [])
-        if (typeof f.kind === 'object' && !fields[f.name]) fields[f.name] = f.kind.choice[0] ?? '';
+        if (!fields[f.name]) fields[f.name] = typeof f.kind === 'object' ? (f.kind.choice[0] ?? '') : '';
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
     }
@@ -230,8 +232,11 @@ SPDX-License-Identifier: Apache-2.0
           ><input type="checkbox" bind:checked={consentConfirm} />
           {t(consentView.consent.confirm)}</label
         >
-        <Button variant="primary" disabled={!consentPersonal || !consentConfirm} onclick={draft}
-          >{t('g17.show_draft')}</Button
+        <!-- 文面ができた後は「申立て済みを記録」が主（第10章 2.6。ui の決め93） -->
+        <Button
+          variant={view?.draft ? 'secondary' : 'primary'}
+          disabled={!consentPersonal || !consentConfirm}
+          onclick={draft}>{t('g17.show_draft')}</Button
         >
       </div>
     {/if}
