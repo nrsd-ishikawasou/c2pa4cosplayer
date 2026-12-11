@@ -280,7 +280,13 @@ SPDX-License-Identifier: Apache-2.0
             ・ {r.tsa_id} {formatDate(store.lang, r.gen_time, { withOffset: true })}{/each}
         </dd>
         <dt>{t('g12.d_scope')}</dt>
-        <dd>{d.rights.scope_id} <span class="note">{t('g12.scope_fixed')}</span></dd>
+        <dd>
+          {d.rights.scope_id} <span class="note">{t('g12.scope_fixed')}</span>
+          <!-- 読めない許可範囲（新しい版のアプリが書いた等。台帳 INP-013。ui の決め108 (c)） -->
+          {#if detail.scope_unreadable}<br /><span class="warn" data-testid="g12-scope-unreadable"
+              >{t('g12.scope_unreadable')}</span
+            >{/if}
+        </dd>
         <!-- 同封文書を作った参照情報の版（第10章 4 の R-5-3-1。決め95） -->
         <dt>{t('g12.d_enclosure_version')}</dt>
         <dd>{t('common.reference_version_value', { n: d.rights.ref_version })}</dd>

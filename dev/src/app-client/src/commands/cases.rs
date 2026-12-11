@@ -225,6 +225,9 @@ pub struct CaseDetail {
     pub deadlines: Vec<DeadlineDue>,
     #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Num64))]
     pub evidence_size: u64,
+    /// ファイルの無い証拠の SHA-256（G-16 の「証拠のファイルがありません」。台帳 CAS-005。段1設計 決め101）。
+    #[serde(default)]
+    pub missing_evidence: Vec<String>,
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -235,6 +238,7 @@ pub fn case_detail(app: &App, id: &str) -> Result<CaseDetail, Event> {
     Ok(CaseDetail {
         deadlines: case_deadlines(app, id),
         evidence_size: cases.evidence_size(id),
+        missing_evidence: cases.missing_evidence(id),
         view,
     })
 }

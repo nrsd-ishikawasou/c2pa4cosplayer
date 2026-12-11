@@ -8,7 +8,16 @@ SPDX-License-Identifier: Apache-2.0
   // エラーの型（第10章 DD-10-8・6.3）：何が起きたか／原本と記録は無事か／次にすること／番号。
   import { err, t } from '$lib/t.svelte';
   import Mascot from './Mascot.svelte';
-  let { number, withMascot = false }: { number: string; withMascot?: boolean } = $props();
+  let {
+    number,
+    detail = null,
+    withMascot = false,
+  }: {
+    number: string;
+    /** 誤りの引数の字（無いファイルの道、読み戻しのどの確かめか等。ui の段1設計 決め108 (a)）。 */
+    detail?: string | null;
+    withMascot?: boolean;
+  } = $props();
   const parts = $derived(err(number));
   const offline = $derived(number.startsWith('NET-'));
 </script>
@@ -27,6 +36,8 @@ SPDX-License-Identifier: Apache-2.0
     </dd>
     <dt>{t('error.number')}</dt>
     <dd class="num">{parts.number}</dd>
+    {#if detail}<dt>{t('error.detail')}</dt>
+      <dd class="num" lang="en" data-testid="error-detail">{detail}</dd>{/if}
   </dl>
 </div>
 

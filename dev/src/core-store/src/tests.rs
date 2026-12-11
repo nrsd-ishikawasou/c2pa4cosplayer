@@ -2066,11 +2066,34 @@ pub mod atomic {
         std::fs::write(root.join("a/~$x.json.tmp"), b"").unwrap();
         std::fs::write(root.join("a/x.json"), b"").unwrap();
         std::fs::write(root.join("a/out/~$y.jpg.tmp"), b"").unwrap();
-        let removed = sweep_temps(&root, &[root.join("a/out")]);
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        let removed = sweep_temps(&root, &[root.join("a/out")], later);
         assert_eq!(removed, vec![root.join("a/~$x.json.tmp")]);
         assert!(root.join("a/x.json").exists() && root.join("a/out/~$y.jpg.tmp").exists());
         core_common::atomic::replace_file(&root.join("a/x.json"), b"{}").unwrap();
         assert_eq!(std::fs::read(root.join("a/x.json")).unwrap(), b"{}");
+    }
+
+    /// 段1設計 決め65（第1章 8.4・7.8「起動の時に残った `~$*.tmp`」）：始まりより後に書かれた一時の名（この工程の書き手が
+    /// 置き換える前の物）は消さない。始まりより前の物は消す。
+    #[test]
+    fn sweep_temps_keeps_temps_made_after_start() {
+        let root = tempdir();
+        std::fs::create_dir_all(&root).unwrap();
+        let old = root.join("~$old.json.tmp");
+        std::fs::write(&old, b"").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        let started = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        let young = root.join("~$young.json.tmp");
+        std::fs::write(&young, b"").unwrap();
+        let removed = sweep_temps(&root, &[], started);
+        assert_eq!(removed, vec![old.clone()]);
+        assert!(young.exists(), "始まりより後の一時の名は残す");
     }
 }
 
@@ -2164,12 +2187,14 @@ pub mod retention {
         std::fs::write(paths.data_dir().join("~$settings.json.tmp"), b"").unwrap();
         std::fs::create_dir_all(paths.data_dir().join("sessions/S1")).unwrap();
         std::fs::write(paths.data_dir().join("sessions/S1/~$session.json.tmp"), b"").unwrap();
+        // 始まりを今より後にして、今ある一時の名を「残った」物として消す（段1設計 決め65 の前の言明のまま）
         let removed = sweep_with(
             &paths,
             Limits {
                 thumb_cache_bytes: 2,
                 ..Limits::default()
             },
+            SystemTime::now() + Duration::from_secs(60),
         );
         let count = |r: Reason| removed.iter().filter(|x| x.reason == r).count();
         assert_eq!(count(Reason::LogAge), 1);

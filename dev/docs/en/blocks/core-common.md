@@ -106,6 +106,7 @@ classDiagram
     +replace_file(path, bytes) Result  %% Chapter 1, 10.2 steps 1 to 4. On Windows the write-through flag is also given
     +rename_noreplace(from, to) Result  %% AlreadyExists if it exists (core-store's rename_final also uses this)
     +set_aside(path) Result~Path~  %% the .bad of Chapter 1, 8.3 (.bad.2… on collision)
+    +take_set_aside_under(root) [Path]  %% takes the set-aside paths per data folder (app-client gives the notice)
     +temp_path(path) Path  %% the temporary name of Chapter 1, 10.2 step 1 (with the writer number)
   }
   class UrlKind {

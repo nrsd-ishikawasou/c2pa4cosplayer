@@ -157,7 +157,7 @@ classDiagram
     +u64 max_total_bytes
   }
   class Retention {
-    +sweep() [Removed]  %% 起動の時：ログ90日、落ちた時の報告10件・30日、縮小の画像1GB超、移行の写し（済みの印から30日。印の無い物は消さない）、残った一時のファイル（~$*.tmp。sessions/ と出力フォルダーは対象外）
+    +sweep(started) [Removed]  %% 一時の名は工程の始まりより前の物だけ。起動の時：ログ90日、落ちた時の報告10件・30日、縮小の画像1GB超、移行の写し（済みの印から30日。印の無い物は消さない）、残った一時のファイル（~$*.tmp。sessions/ と出力フォルダーは対象外）
     +sweep_assets(unreferenced: [Hash]) [Removed]  %% 控えのまとめ直しの時だけ（第1章 8.4）。候補は core-backup が core-work から集める
   }
   class WorkIndex {

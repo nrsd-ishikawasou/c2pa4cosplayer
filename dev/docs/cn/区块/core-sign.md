@@ -120,7 +120,7 @@ classDiagram
   class Inspector {
     +inspect(path, identity: Option~IdentityStore~, watermark: Option~Watermark~, known_roots: [Hash], own_handle: Option~String~) Inspection  %% 验证的编号、签名者、期望的声明码、是否自身的根证书、素材、水印、PDQ
     +status_word_key(code) String
-    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006
+    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006（参数中带未通过的确认的名称）
   }
   class Inspection {
     +ExistingSignature existing  %% 第3章 2的表的①〜⑤（outsideValidity不停止，只标记）

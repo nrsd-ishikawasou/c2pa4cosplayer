@@ -937,6 +937,24 @@ fn index_keeps_real_work_rows_after_flush_and_reopen() {
     assert!(reopened.lookup(wid).unwrap().is_some(), "開き直した後");
 }
 
+/// 段1設計 決め56（台帳 INP-013「作品データの rights の読み取りでは行を壊れたものとして示す」）：読めない許可範囲の印。
+#[test]
+fn unreadable_scope_is_marked() {
+    let root = tempdir();
+    let (works, _index, _chain, photo) = works_with_fold(&root);
+    let batch = uuid::Uuid::now_v7().to_string();
+    let a = WorkId::from_bits(91);
+    let b = WorkId::from_bits(92);
+    let mut wa = sample_work(a, &photo, &batch);
+    wa.rights.scope_id = "P1+A9".into();
+    works.append_work(&wa, 2026).unwrap();
+    let mut wb = sample_work(b, &photo, &batch);
+    wb.rights.scope_id = "P2+A1".into();
+    works.append_work(&wb, 2026).unwrap();
+    assert!(works.work(&a.display()).unwrap().scope_unreadable);
+    assert!(!works.work(&b.display()).unwrap().scope_unreadable);
+}
+
 /// 作品の流れの組（作品データの索引を core-sign の畳み方で開く）。
 fn works_with_fold(root: &Path) -> (Works, Arc<WorkIndex>, Arc<Chain>, PathBuf) {
     let id = identity_in(root, "あや", Role::Cosplayer);
@@ -1860,6 +1878,18 @@ fn export_one_end_to_end_sns_and_delivery() {
         .err()
         .unwrap();
     assert_eq!((e.category, e.number), (Category::SIG, 6));
+    // 決め57：通らなかった確かめの名を引数に（透かしの番号の違い → watermark、PDQ の違い → pdq）
+    let why = |e: &core_common::error::Event| match e.args.first() {
+        Some(core_common::error::Arg::Text(t)) => t.clone(),
+        _ => String::new(),
+    };
+    assert_eq!(why(&e), "watermark");
+    let mut wrong_pdq = results[x_item].clone();
+    wrong_pdq.output.pdq = "00".repeat(32);
+    let e = Inspector::verify_readback(x_path, &wrong_pdq, env.watermark.as_ref())
+        .err()
+        .unwrap();
+    assert_eq!(why(&e), "pdq");
     // 他人の身元の記録を持つ画像は書き出さない（SIG-004）。
     let b = identity_in(&root.join("b"), "別の人", Role::Photographer);
     let mut mb =
@@ -2214,20 +2244,22 @@ fn export_notes_from_strip_report_and_color() {
         removed: vec![Removed::Gps, Removed::Serials],
     };
     let color = core_common::error::Event::new(Category::IMG, 9);
-    let notes = crate::exporter::notes_of(&report, Some(&color));
+    // 決め55：下限の品質でも容量の上限を超えた写真（台帳 INP-018「知らせて出す」）
+    let notes = crate::exporter::notes_of(&report, Some(&color), true);
     let keys: Vec<&str> = notes.iter().map(|n| n.key.as_str()).collect();
     assert_eq!(
         keys,
         vec![
             "core.sign.note.location_removed",
             "core.sign.note.device_removed",
-            "core.sign.note.icc_unusable"
+            "core.sign.note.icc_unusable",
+            "core.sign.note.over_size_limit"
         ]
     );
     for k in keys {
         assert_ne!(core_common::text::text(k, &Default::default(), Lang::Ja), k);
     }
-    assert!(crate::exporter::notes_of(&StripReport::default(), None).is_empty());
+    assert!(crate::exporter::notes_of(&StripReport::default(), None, false).is_empty());
 }
 
 /// 決め32：ISCC の誤りでは写真を止めず「なし」で続ける（台帳 IMG-002）。

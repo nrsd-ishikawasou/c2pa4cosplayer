@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use core_common::error::Event;
+use core_common::error::{Arg, Category, Event};
 use core_net::headers::Headers;
 use core_net::limits::{Limits, Target};
 use core_net::sources::CheckKind;
@@ -33,10 +33,12 @@ pub struct Available {
     pub length: u64,
     pub signature: String,
     pub notes: String,
+    /// 案内を取った取得先の元（失敗した取得先を後ろに回す。第9章 4.3。段1設計 決め102）。
+    pub source: Url,
 }
 
-impl From<Verified> for Available {
-    fn from(v: Verified) -> Available {
+impl Available {
+    fn from_verified(v: Verified, source: Url) -> Available {
         Available {
             version: v.version,
             url: v.url.to_string(),
@@ -44,8 +46,70 @@ impl From<Verified> for Available {
             length: v.length,
             signature: v.signature,
             notes: v.notes,
+            source,
         }
     }
+}
+
+/// 取得先ごとに続けて失敗した数の上限（第1章 4.2 末尾の共通の再試行の3回。第9章 4.1 の段2）。
+pub const FAILURES_PER_SOURCE: u32 = 3;
+
+/// 更新の状態（第9章 4.1 の段2・3。G-21 の行と知らせの材料。記憶だけ。段1設計 決め102）。
+#[derive(Clone, Debug, Default)]
+pub struct UpdateStatus {
+    /// 取得している版（段2「更新を準備しています」）。
+    pub preparing: Option<String>,
+    /// 取れない理由（UPD-001：`metered`・`space`・`unreachable`。G-21 に1行）。
+    pub waiting: Option<String>,
+    /// 取得先ごとの続けて失敗した数（鍵は取得先の元の URL）。
+    pub failures: BTreeMap<String, u32>,
+    /// 最後の失敗の番号（UPD-002：全部の取得先で3回ずつ、UPD-003：検証）。
+    pub failed: Option<String>,
+    /// 取る案内（確かめは24時間に1度なので、取り直しに覚えておく）。
+    pub available: Option<Available>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// 取り直す（その取得先が3回に届いていれば後ろに回す）。
+    Retry { rotate: bool },
+    /// 全部の取得先が3回ずつ続けて失敗した：知らせて諦める。
+    GiveUp,
+}
+
+impl UpdateStatus {
+    /// 取得の失敗を1つ数える（純な関数。段2設計 決め102 の項3）。
+    pub fn on_failure(&mut self, source: &str, sources: &[String]) -> Next {
+        let n = self.failures.entry(source.to_string()).or_insert(0);
+        *n += 1;
+        let rotate = *n >= FAILURES_PER_SOURCE;
+        let all = !sources.is_empty()
+            && sources
+                .iter()
+                .all(|s| self.failures.get(s).copied().unwrap_or(0) >= FAILURES_PER_SOURCE);
+        if all {
+            self.failures.clear();
+            self.available = None;
+            self.failed = Some("UPD-002".into());
+            Next::GiveUp
+        } else {
+            Next::Retry { rotate }
+        }
+    }
+    /// 取得と検証が通った。
+    pub fn on_success(&mut self) {
+        self.failures.clear();
+        self.waiting = None;
+        self.failed = None;
+        self.available = None;
+    }
+}
+
+/// UPD-001 に理由の字を添える（G-21 の1行。`metered`・`space`）。
+fn upd_why(why: &str) -> Event {
+    let mut e = upd(1);
+    e.args.push(Arg::Text(why.into()));
+    e
 }
 
 /// 控えた配布物（検証済み。`device.update.staged`）。
@@ -114,6 +178,16 @@ impl<'a> Updater<'a> {
         ) {
             return Ok(None);
         }
+        self.check_now()
+    }
+
+    /// 24時間の飛ばしをしない確かめ（取得の取り直し。失敗した取得先は後ろに回してあるので、次の取得先の案内（その
+    /// 取得先の配布物を指す）で取る。第9章 4.3。段1設計 決め102）。
+    pub fn check_now(&self) -> Result<Option<Available>, Event> {
+        let app = self.app;
+        if !app.online {
+            return Ok(None);
+        }
         let headers = Headers::for_app(&app.app_version);
         let mut last = upd(1);
         for s in app.sources.ordered() {
@@ -132,7 +206,8 @@ impl<'a> Updater<'a> {
                             let _ = app.sources.mark_checked(&s.base, CheckKind::Update);
                             let me =
                                 semver::Version::parse(&app.app_version).map_err(|_| upd(3))?;
-                            return Ok((v.version > me).then(|| v.into()));
+                            return Ok((v.version > me)
+                                .then(|| Available::from_verified(v, s.base.clone())));
                         }
                         Err(e) => {
                             let _ = app.sources.report_bad_content(&s.base);
@@ -161,13 +236,13 @@ impl<'a> Updater<'a> {
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
         if skip_metered && app.reach.is_metered() {
-            return Err(upd(1));
+            return Err(upd_why("metered"));
         }
         let dir = self.temp_dir();
         std::fs::create_dir_all(&dir).map_err(|_| crate::sto(6))?;
         if let Ok(free) = core_store::space::free_space(&dir) {
             if free < av.length.saturating_mul(2) {
-                return Err(upd(1));
+                return Err(upd_why("space"));
             }
         }
         let url = Url::parse(&av.url).map_err(|_| upd(2))?;
@@ -179,9 +254,16 @@ impl<'a> Updater<'a> {
             .to_string();
         let dest = dir.join(format!("{}-{}", av.version, name));
         let headers = Headers::for_app(&app.app_version);
+        // 接続・時間切れ・2xx でない（NET）は NET のまま返す（裏の仕事の再試行。第1章 4.2 末尾）。それ以外は UPD-002
         app.http
             .fetch_to_file(Target::Distributable, &url, &headers, &dest)
-            .map_err(|_| upd(2))?;
+            .map_err(|e| {
+                if e.category == Category::NET {
+                    e
+                } else {
+                    upd(2)
+                }
+            })?;
         let staged = Staged {
             version: av.version.to_string(),
             path: dest,
@@ -225,6 +307,93 @@ impl<'a> Updater<'a> {
             serde_json::to_value(&s).map_err(|_| upd(3))?,
         )?;
         Ok(s)
+    }
+
+    /// 2 取得する・3 検証する（第9章 4.1 の段2・3。状態と知らせ。段1設計 決め102）。取り直しが要る時は NET-001 を
+    /// 返す（呼ぶ側が裏の仕事の再試行に積む）。
+    pub fn attempt(&self, av: &Available) -> Result<(), Event> {
+        {
+            let mut st = self.app.update_status.lock().unwrap();
+            st.preparing = Some(av.version.to_string());
+            st.available = Some(av.clone());
+        }
+        let r = self.attempt_inner(av);
+        self.app.update_status.lock().unwrap().preparing = None;
+        r
+    }
+
+    fn attempt_inner(&self, av: &Available) -> Result<(), Event> {
+        let app = self.app;
+        match self.download(av) {
+            Ok(staged) => match self.verify(&staged) {
+                Ok(_) => {
+                    app.update_status.lock().unwrap().on_success();
+                    app.events().emit(crate::events::Event::UpdateReady {
+                        version: av.version.to_string(),
+                    });
+                    Ok(())
+                }
+                // 検証に通らなければ捨てる。操作の記録に残し「更新を検証できませんでした」（段3。台帳 UPD-003）
+                Err(e) => {
+                    tracing::warn!(error_number = "UPD-003", cause = %e.number_text(), version = %av.version, "update not verified");
+                    let _ = std::fs::remove_file(&staged.path);
+                    {
+                        let mut st = app.update_status.lock().unwrap();
+                        st.failures.clear();
+                        st.available = None;
+                        st.failed = Some("UPD-003".into());
+                    }
+                    app.events()
+                        .notice("notice.update_unverified", Some("UPD-003"), vec![]);
+                    Ok(())
+                }
+            },
+            // 取れる状態にない（従量制・空き）：次の確かめで試す。G-21 に1行（台帳 UPD-001）
+            Err(e) if e.category == Category::UPD && e.number == 1 => {
+                let why = e
+                    .args
+                    .iter()
+                    .find_map(|a| match a {
+                        Arg::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "unreachable".into());
+                app.update_status.lock().unwrap().waiting = Some(why);
+                Ok(())
+            }
+            // 取得の失敗：取得先ごとに数え、3回で後ろに回す。全部で3回ずつ続いたら知らせる（段2。台帳 UPD-002）
+            Err(e)
+                if e.category == Category::NET
+                    || (e.category == Category::UPD && e.number == 2) =>
+            {
+                tracing::info!(error_number = %e.number_text(), source = %av.source, "update download failed");
+                let sources: Vec<String> = app
+                    .sources
+                    .ordered()
+                    .iter()
+                    .map(|s| s.base.to_string())
+                    .collect();
+                let next = app
+                    .update_status
+                    .lock()
+                    .unwrap()
+                    .on_failure(av.source.as_str(), &sources);
+                match next {
+                    Next::GiveUp => {
+                        app.events()
+                            .notice("notice.update_failed", Some("UPD-002"), vec![]);
+                        Ok(())
+                    }
+                    Next::Retry { rotate } => {
+                        if rotate {
+                            let _ = app.sources.report_failure(&av.source);
+                        }
+                        Err(Event::new(Category::NET, 1))
+                    }
+                }
+            }
+            Err(e) => Err(e),
+        }
     }
 
     pub fn staged(&self) -> Option<Staged> {

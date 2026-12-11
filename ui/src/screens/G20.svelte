@@ -86,6 +86,11 @@ SPDX-License-Identifier: Apache-2.0
   let newPass = $state('');
   let newPass2 = $state('');
   let newSecret = $state<string | null>(null);
+  /** 新しい合言葉の強さ（理由と解読の時間の目安。第8章 5.2 の1、台帳 BAK-002。ui の決め108 (b)）。G-05 と同じく打つたびに確かめる。 */
+  let newStrength = $state<T.core_backup.passphrase.Strength | null>(null);
+  async function checkNewPass() {
+    newStrength = newPass ? await commands.check_passphrase(newPass).catch(() => null) : null;
+  }
   async function recreateRecovery() {
     failure = null;
     if (newPass !== newPass2) {
@@ -409,11 +414,20 @@ SPDX-License-Identifier: Apache-2.0
         label={t('g05.passphrase')}
         help={t('g05.passphrase_help')}
         bind:value={newPass}
+        oninput={checkNewPass}
+        error={newStrength && !newStrength.accepted
+          ? t(`g05.weak_${newStrength.reasons[0] ?? 'weak'}`)
+          : null}
       />
+      {#if newStrength && newStrength.crack_time_secs > 0}<p class="note" data-testid="g20-crack-time">
+          {t('g05.crack_time', { seconds: newStrength.crack_time_secs })}
+        </p>{/if}
       <Field id="rk-pp2" type="password" label={t('g05.passphrase2')} bind:value={newPass2} />
       <div class="row">
-        <Button variant="primary" disabled={!newPass} onclick={recreateRecovery}
-          >{t('g20.recreate_recovery_confirm')}</Button
+        <Button
+          variant="primary"
+          disabled={!newPass || newStrength?.accepted === false}
+          onclick={recreateRecovery}>{t('g20.recreate_recovery_confirm')}</Button
         >
         <Button variant="link" onclick={() => (recreating = false)}>{t('common.cancel')}</Button>
       </div>

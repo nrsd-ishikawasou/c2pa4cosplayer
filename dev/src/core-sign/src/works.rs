@@ -147,6 +147,8 @@ impl Works {
                 WorkRow::Work(w) => views.push(WorkView {
                     shoot_now: w.shoot.clone(),
                     coholder_now: w.co_rights.as_ref().map(|c| c.handle.clone()),
+                    scope_unreadable: core_rights::PermittedScope::parse(&w.rights.scope_id)
+                        .is_err(),
                     originals: originals_of_work(&w, &device),
                     data: *w,
                     corrections: Vec::new(),

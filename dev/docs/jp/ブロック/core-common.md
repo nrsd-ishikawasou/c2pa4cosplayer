@@ -106,6 +106,7 @@ classDiagram
     +replace_file(path, bytes) Result  %% 第1章 10.2 の1〜4。Windows は WRITE_THROUGH も付ける
     +rename_noreplace(from, to) Result  %% 既にあれば AlreadyExists（core-store の rename_final もこれ）
     +set_aside(path) Result~Path~  %% 第1章 8.3 の .bad（重なれば .bad.2…）
+    +take_set_aside_under(root) [Path]  %% 退けた道を置き場ごとに取り出す（知らせは app-client）
     +temp_path(path) Path  %% 第1章 10.2 の1の一時の名前（書き手の番号つき）
   }
   class UrlKind {

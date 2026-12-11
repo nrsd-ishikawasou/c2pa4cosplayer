@@ -374,58 +374,56 @@ impl Inspector {
         }
     }
 
-    /// 第3章 8.1 段13：C2PA署名、透かし（元の向き）、XMP・EXIF の権利の項目、PDQ。通らなければ SIG-006。
+    /// 第3章 8.1 段13：C2PA署名、透かし（元の向き）、XMP・EXIF の権利の項目、PDQ。通らなければ SIG-006 に通らなかった
+    /// 確かめの名（`manifest`、`validation:<番号,…>`、`watermark`、`rights`、`pdq`）を添える（失敗の一覧で理由が分かる。
+    /// 段1設計 決め57）。
     pub fn verify_readback(
         temp_path: &Path,
         expected: &WorkData,
         watermark: &dyn Watermark,
     ) -> Result<(), Event> {
+        let sig6 = |why: String| {
+            tracing::warn!(why = %why, "readback");
+            #[cfg(test)]
+            eprintln!("readback: {why}");
+            let mut e = sig(6);
+            e.args.push(core_common::error::Arg::Text(why));
+            e
+        };
         let reader = Reader::from_context(context()?)
             .with_file(temp_path)
             .map_err(|e| {
                 tracing::warn!(error = %e, "readback: manifest");
-                #[cfg(test)]
-                eprintln!("readback: manifest {e}");
-                sig(6)
+                sig6("manifest".into())
             })?;
         if let Some(results) = reader.validation_results() {
             if let Some(active) = results.active_manifest() {
-                if active.failure().iter().any(|s| !tolerated(s.code())) {
-                    tracing::warn!(codes = ?active.failure().iter().map(|s| s.code().to_string()).collect::<Vec<_>>(), "readback: failure");
-                    #[cfg(test)]
-                    eprintln!(
-                        "readback: failure {:?}",
-                        active
-                            .failure()
-                            .iter()
-                            .map(|s| s.code().to_string())
-                            .collect::<Vec<_>>()
-                    );
-                    return Err(sig(6));
+                let bad: Vec<String> = active
+                    .failure()
+                    .iter()
+                    .filter(|s| !tolerated(s.code()))
+                    .map(|s| s.code().to_string())
+                    .collect();
+                if !bad.is_empty() {
+                    return Err(sig6(format!("validation:{}", bad.join(","))));
                 }
             }
         }
-        let img = core_image::Decoder::decode(temp_path).map_err(|_| sig(6))?;
-        let id = Embedder::extract_image(watermark, &img, false).map_err(|_| sig(6))?;
+        let img = core_image::Decoder::decode(temp_path).map_err(|_| sig6("watermark".into()))?;
+        let id = Embedder::extract_image(watermark, &img, false)
+            .map_err(|_| sig6("watermark".into()))?;
         if id.map(|i| i.display()) != Some(expected.id.display.clone()) {
-            tracing::warn!("readback: watermark");
-            #[cfg(test)]
-            eprintln!("readback: watermark {:?}", id.map(|i| i.display()));
-            return Err(sig(6));
+            return Err(sig6("watermark".into()));
         }
-        let bytes = std::fs::read(temp_path).map_err(|_| sig(6))?;
-        let (fields, _) =
-            core_image::metadata::Metadata::read_rights_metadata(&bytes).map_err(|_| sig(6))?;
+        let bytes = std::fs::read(temp_path).map_err(|_| sig6("rights".into()))?;
+        let (fields, _) = core_image::metadata::Metadata::read_rights_metadata(&bytes)
+            .map_err(|_| sig6("rights".into()))?;
         if fields.dc_creator.is_empty() || fields.dc_rights.is_empty() {
-            tracing::warn!("readback: rights fields");
-            return Err(sig(6));
+            return Err(sig6("rights".into()));
         }
-        let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8()).map_err(|_| sig(6))?;
+        let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8()).map_err(|_| sig6("pdq".into()))?;
         if pdq.to_hex() != expected.output.pdq {
-            tracing::warn!("readback: pdq");
-            #[cfg(test)]
-            eprintln!("readback: pdq");
-            return Err(sig(6));
+            return Err(sig6("pdq".into()));
         }
         Ok(())
     }

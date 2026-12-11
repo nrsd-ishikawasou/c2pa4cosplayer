@@ -27,7 +27,13 @@ fn is_temp_name(name: &std::ffi::OsStr) -> bool {
 }
 
 /// 起動の時に残った `~$*.tmp` を消す（第1章 8.4、7.8）。`exclude` の下（出力フォルダー）は触らない。Retention の中から。
-pub(crate) fn sweep_temps(root: &Path, exclude: &[PathBuf]) -> Vec<PathBuf> {
+/// 残った物＝変わった時刻が `before`（工程の始まり）より前の物。後の物はこの工程の書き手が置き換える前の物なので
+/// 消さない（裏の仕事の時機に依らない。時刻が読めない物も消さない。段1設計 決め65）。
+pub(crate) fn sweep_temps(
+    root: &Path,
+    exclude: &[PathBuf],
+    before: std::time::SystemTime,
+) -> Vec<PathBuf> {
     let mut removed = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -44,6 +50,9 @@ pub(crate) fn sweep_temps(root: &Path, exclude: &[PathBuf]) -> Vec<PathBuf> {
                 stack.push(p);
             } else if ft.is_file()
                 && is_temp_name(&e.file_name())
+                && e.metadata()
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|t| t < before)
                 && std::fs::remove_file(&p).is_ok()
             {
                 removed.push(p);

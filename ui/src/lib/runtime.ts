@@ -36,6 +36,22 @@ export class AppError extends Error {
   }
 }
 
+/** 誤りの引数の字（Rust の `Arg` の `{Text: 字}`）を「、」でつなぐ。無ければ null（誤りの表示の「詳しく」。ui の段1設計
+ *  決め108 (a)）。数の引数（BAK-010 の欠けの番号等）は入れない。 */
+export function argText(e: unknown): string | null {
+  if (!(e instanceof AppError)) return null;
+  const texts = e.args
+    .map((a) =>
+      typeof a === 'string'
+        ? a
+        : a && typeof a === 'object' && 'Text' in a
+          ? String((a as { Text: unknown }).Text)
+          : null,
+    )
+    .filter((x): x is string => x !== null);
+  return texts.length ? texts.join('、') : null;
+}
+
 /** 殻から届いた失敗を `AppError` に包む（形が違えば INP-000：異常検出の予約の番号）。 */
 export function toAppError(e: unknown): AppError {
   if (e instanceof AppError) return e;

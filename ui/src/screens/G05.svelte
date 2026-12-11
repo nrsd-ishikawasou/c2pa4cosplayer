@@ -216,7 +216,9 @@ SPDX-License-Identifier: Apache-2.0
       oninput={checkStrength}
       error={strength && !strength.accepted ? t(`g05.weak_${strength.reasons[0] ?? 'weak'}`) : null}
     />
-    {#if strength?.accepted}<p class="note">
+    <!-- 推定した解読の時間の目安は、受け付けるかに依らず示す（第8章 5.2 の1、台帳 BAK-002。ui の決め108 (b)）。
+         中心が推定できなかった時（0）は出さない -->
+    {#if strength && strength.crack_time_secs > 0}<p class="note" data-testid="g05-crack-time">
         {t('g05.crack_time', { seconds: strength.crack_time_secs })}
       </p>{/if}
     <Field id="bk-pp2" type="password" label={t('g05.passphrase2')} required bind:value={passphrase2} />

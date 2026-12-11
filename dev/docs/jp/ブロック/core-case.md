@@ -137,6 +137,7 @@ classDiagram
     +case(id) CaseView
     +list(include_withdrawn) [DomainSummary]  %% ドメインごと、件数、最初・最後、状況、優先の印。優先が上、次に最後に確かめた日の古い順
     +verify_evidence_files() [Missing]  %% CAS-005
+    +missing_evidence(id) [String]  %% G-16 の印（有無だけ）
     +evidence_size(id) u64  %% 1GB の上限
     +pending_timestamps() [PendingTarget]  %% timestamped の無い事件と checked の行
     +attach_timestamps(target, responses)  %% Timestamps::attach_pending_timestamps の on_attached
@@ -176,7 +177,7 @@ classDiagram
 |B-192|`Registrar::search_urls`|app-client|第6章 2.1、第10章 G-12|
 |B-193|`Whois::lookup`|guidance|第6章 5、第7章 5|
 |B-194|`Registrar::resume_pending`|app-client|第1章 7.8、第6章 2.1|
-|B-195|`Cases::verify_evidence_files`|app-client|第8章 4、第6章 7|
+|B-195|`Cases::verify_evidence_files`、`Cases::missing_evidence`（1つの事件。G-16）|app-client|第8章 4、第6章 7|
 
 ## 算法（trait の後ろ）
 |trait|実装|切り替え|由来|

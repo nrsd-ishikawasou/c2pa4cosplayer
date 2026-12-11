@@ -8,6 +8,8 @@ SPDX-License-Identifier: Apache-2.0
   // G-10 書き出し：許可範囲（第10章 3.3・3.5、第5章 2・3・5）。P1・P2、A1〜A3、常に含む条件、同封文書の国とプレビュー。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
+  import { AppError, argText } from '$lib/runtime';
+  import ErrorView from '$components/ErrorView.svelte';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
@@ -44,18 +46,34 @@ SPDX-License-Identifier: Apache-2.0
     }
     await refresh();
   });
+  /** 同封文書の作りの誤り（参照情報の文言のファイルが無い REF-012 等。無いファイルの道を詳しくに。ui の決め108 (a)）。 */
+  let failure = $state<string | null>(null);
+  let failureDetail = $state<string | null>(null);
   async function refresh() {
+    failure = null;
+    failureDetail = null;
     if (!countries.length) {
       preview = [];
       return;
     }
-    await commands.set_scope(sessionId, scope, countries);
-    preview = await commands.preview_enclosure(sessionId);
-    previewName = preview[0]?.[0] ?? '';
+    try {
+      await commands.set_scope(sessionId, scope, countries);
+      preview = await commands.preview_enclosure(sessionId);
+      previewName = preview[0]?.[0] ?? '';
+    } catch (e) {
+      preview = [];
+      failure = e instanceof AppError ? e.number : 'REF-000';
+      failureDetail = argText(e);
+    }
   }
   async function next() {
-    await commands.set_scope(sessionId, scope, countries);
-    router.replace('G11', { ...router.params });
+    try {
+      await commands.set_scope(sessionId, scope, countries);
+      router.replace('G11', { ...router.params });
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+      failureDetail = argText(e);
+    }
   }
 </script>
 
@@ -126,6 +144,7 @@ SPDX-License-Identifier: Apache-2.0
         onchange={refresh}
       />
     {/if}
+    {#if failure}<ErrorView number={failure} detail={failureDetail} />{/if}
     <h2>{t('g10.preview')}</h2>
     <!-- 版0は参照情報が無い（書き出しは REF-011 で止まる）ので示さない -->
     {#if refVersion}<p class="note" data-testid="g10-enclosure-version">

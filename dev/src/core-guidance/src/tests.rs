@@ -288,6 +288,7 @@ fn work(published: Option<&str>) -> WorkView {
             .unwrap_or_default(),
         shoot_now: Some("秋".into()),
         coholder_now: None,
+        scope_unreadable: false,
         originals: Vec::new(),
         stream: "works/2026/b".into(),
         seq: 1,
@@ -738,6 +739,12 @@ fn draft_form_a_choice_warnings_agent_form_and_missing_template() {
     )
     .unwrap_err();
     assert_eq!(e.number_text(), "REF-012");
+    // 段1設計 決め32：無いひな形の道（台帳 REF-012「無いファイルの名前と言語を示し」）
+    assert!(
+        matches!(e.args.first(), Some(core_common::error::Arg::Text(t)) if t.starts_with("templates/") && t.ends_with(".md")),
+        "{:?}",
+        e.args
+    );
 }
 
 fn rules() -> Vec<Rule> {

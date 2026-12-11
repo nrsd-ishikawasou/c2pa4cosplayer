@@ -118,6 +118,7 @@ pub struct Exported {
 pub(crate) fn notes_of(
     strip: &core_image::metadata::StripReport,
     color: Option<&Event>,
+    over_limit: bool,
 ) -> Vec<ExportNote> {
     use core_image::metadata::Removed;
     let note = |k: &str| ExportNote { key: k.into() };
@@ -139,6 +140,10 @@ pub(crate) fn notes_of(
     }
     if color.is_some() {
         v.push(note("core.sign.note.icc_unusable"));
+    }
+    // 下限の品質でも投稿先の容量の上限を超えた（台帳 INP-018「知らせて出す」、第4章 14.1。段1設計 決め55）
+    if over_limit {
+        v.push(note("core.sign.note.over_size_limit"));
     }
     v
 }
@@ -362,6 +367,7 @@ impl Exporter {
             )
             .map_err(|e| fail(Stage::Encode, e))?;
         actions.push(ActionSpec::Transcoded);
+        let over_limit = fitted.over_limit;
         let mut bytes = fitted.bytes;
         if format != Format::Tiff {
             // 段5：撮影情報の除去と権利の記載（第3章 3.6・8.4）。出力は画素から書き直したので撮影の項目を持たない。
@@ -620,7 +626,7 @@ impl Exporter {
         // 段15（撮影の記録への書き込み）は呼ぶ側（app-client）が `Exporting::mark_exported` で行う（段1設計 20。本関数は撮影を読むだけ）。
         Ok(Exported {
             data,
-            notes: notes_of(&strip_report, color_note.as_ref()),
+            notes: notes_of(&strip_report, color_note.as_ref(), over_limit),
         })
     }
 

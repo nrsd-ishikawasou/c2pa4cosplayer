@@ -137,6 +137,35 @@ pub struct ExportFailureView {
     pub preset: String,
     pub stage: String,
     pub number: String,
+    /// 誤りの引数の字（読み戻しのどの確かめか等。core-sign の段1設計 決め57。段1設計 決め103）。
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
+/// 書き出しの失敗の行（段1設計 決め103）：誤りの引数の `Text` を「、」でつないで `detail` に。
+pub fn failure_view(
+    session: Uuid,
+    photo: u32,
+    preset: &PresetId,
+    f: &core_sign::exporter::ExportFailure,
+) -> ExportFailureView {
+    let texts: Vec<String> = f
+        .event
+        .args
+        .iter()
+        .filter_map(|a| match a {
+            core_common::error::Arg::Text(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect();
+    ExportFailureView {
+        session,
+        photo,
+        preset: format!("{preset:?}"),
+        stage: format!("{:?}", f.stage),
+        number: f.event.number_text(),
+        detail: (!texts.is_empty()).then(|| texts.join("、")),
+    }
 }
 
 /// 処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）。`key` は文言の鍵。
@@ -1468,13 +1497,7 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
                     }
                     let _ = sessions.autosave(&mut s, &[item.photo]);
                 }
-                Err(f) => failures.push(ExportFailureView {
-                    session: *id,
-                    photo: item.photo,
-                    preset: format!("{:?}", item.preset),
-                    stage: format!("{:?}", f.stage),
-                    number: f.event.number_text(),
-                }),
+                Err(f) => failures.push(failure_view(*id, item.photo, &item.preset, &f)),
             }
             app.events().progress("export", n, total, None);
         }

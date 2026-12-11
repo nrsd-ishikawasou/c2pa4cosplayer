@@ -273,6 +273,23 @@ impl<'a> Cases<'a> {
         self.env.case_dir(id).join("evidence").join(file)
     }
 
+    /// 1つの事件の証拠のうちファイルの無い物の SHA-256（G-16 の「証拠のファイルがありません」の材料。台帳 CAS-005）。
+    /// 有無だけを見る（開くたびに証拠を全部読まない。ハッシュの食い違いは起動の時の確かめ）。取り下げた事件は空。
+    /// 段1設計 決め49 (a)。
+    pub fn missing_evidence(&self, id: &str) -> Vec<String> {
+        let Ok(v) = self.case(id) else {
+            return Vec::new();
+        };
+        if v.withdrawn {
+            return Vec::new();
+        }
+        self.evidence_files(&v)
+            .into_iter()
+            .filter(|(file, _)| !self.evidence_path(id, file).exists())
+            .map(|(_, sha)| sha)
+            .collect()
+    }
+
     /// B-195：取り下げていない事件の証拠のファイルの有無（第8章 4、第6章 7）。無ければ CAS-005 の材料。
     pub fn verify_evidence_files(&self) -> Vec<Missing> {
         let mut out = Vec::new();

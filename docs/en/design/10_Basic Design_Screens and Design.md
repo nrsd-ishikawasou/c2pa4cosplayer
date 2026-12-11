@@ -583,7 +583,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |A contact recreated their key|Notice bar|When a confirmed contact recreates their key and the safety number changes (Chapter 2, 5.5 “Adding contacts (handover of documents)”)|
 |A received document was not taken in|Notice bar|When a document received directly from a confirmed contact did not pass the check (Chapter 2, 5.4 “Checking documents”. AUT-008, SYN-006)|
 |Authorization renewal|Notice bar, G-18“Authorizations and Joint Rights”|When there is an authorization within 30 days of its end (Chapter 2, 5.1 “Authorization”)|
-|Evidence file missing|Notice bar|When the background check after startup finds that the evidence file of a case that has not been withdrawn is missing (Chapter 6, 7 “Corrections”. CAS-005)|
+|Evidence file missing|Notice bar, G-16“Case Details” (a mark on each missing evidence row)|When the background check after startup finds that the evidence file of a case that has not been withdrawn is missing (Chapter 6, 7 “Corrections”. CAS-005)|
 |Original not found at its location|Notice bar|When the background check of originals after startup finds no original at the recorded location (Chapter 2, 4.2 “Original”)|
 |Reference information notice|G-21“Notifications” (title and body)|When the `notices.json` of the reference information package has a row within its period (Chapter 8, 3.4 “Reference information package”)|
 |Reference information not used|Notice bar|When the fetched reference information package did not pass verification (Chapter 8, 3.4 “Reference information package”. REF-006)|
@@ -592,6 +592,9 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Export failure|Notice bar, G-11“Export: Run and Results”|When some photos failed to export, and when writing at the end of the export (the index and the files to hand out) failed (Chapter 3, 9 “Batch Processing”)|
 |Clock record version is newer|Notice bar|When the clock record was written by a newer version than this app (Chapter 1, 8.3 “Formats and versions”, Chapter 9, 4.1 “Flow and states”)|
 |Bundled model check failed|Notice bar|When the bundled models do not pass the check at startup (Chapter 3, 5 “Invisible Watermark”)|
+|Update being prepared, download waiting|G-21“Notifications”|While the update's distributable is being downloaded (“Preparing the update”), and when it cannot be downloaded because of a metered connection, a lack of free space, or an unreachable public page (Chapter 9, 4.1 “Flow and states”, step 2. UPD-001)|
+|Update download or verification failed|Notice bar, G-21“Notifications”|When the download failed three times in a row at every source (with guidance to reinstall by hand), and when the update did not pass verification (Chapter 9, 4.1 “Flow and states”, steps 2 and 3. UPD-002, UPD-003)|
+|Unreadable records set aside|Notice bar, G-21“Notifications”|When an unreadable record is moved aside to `<name>.bad` (the count and the name of the first record; it can be restored from a backup. Chapter 1, 8.3 “Formats and versions”. STO-002)|
 |Update at startup failed|Notice bar|When replacing with the update at startup failed and the app runs at the current version (Chapter 9, 4.1 “Flow and states”)|
 |Work session opened from a version backup|Top of G-09“Export: Batch Application”|When the work session file could not be read and it was opened from a version backup (Chapter 4, 11.4 “Version backups”)|
 |Photo not at its recorded location|Top of G-09“Export: Batch Application”|When opening a work session and a photo is not at its recorded location. Shows locate, search a folder and remove from the work session (Chapter 4, 11.6 “Replacing or moving photos”)|

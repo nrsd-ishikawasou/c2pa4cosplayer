@@ -211,6 +211,12 @@ pub struct App {
     pub dns: Option<Arc<Dns>>,
     pub reach: Arc<Reachability>,
     pub scheduler: Arc<Scheduler>,
+    /// 更新の取得・検証の状態（G-21 の行。第9章 4.1 の段2・3。段1設計 決め102）。
+    pub update_status: Mutex<updater::UpdateStatus>,
+    /// この起動の間に退けた記録の名（台帳 STO-002 の知らせ。段1設計 決め102 (e)）。
+    pub set_aside: Mutex<Vec<String>>,
+    /// 工程の始まり（残った一時の名だけを掃除する。core-store の段1設計 決め65、段1設計 決め104）。
+    pub started: std::time::SystemTime,
     pub ref_store: Arc<Store>,
     pub consent: Arc<Consent>,
     pub sources: Arc<Sources>,
@@ -288,6 +294,8 @@ impl App {
     }
     /// 全部を組む（起動の直列の中で `Startup::run` が呼ぶ前提の物は作らない）。
     pub fn build(cfg: AppConfig) -> Result<Arc<App>, Event> {
+        // 工程の始まり（この時より前の一時の名だけが「残った」物。段1設計 決め104）
+        let started = std::time::SystemTime::now();
         // 文言（core-common の B-009）：書き出しの見出し・報告書・緊急キット・OS の確かめの窓の文（段1設計 決め35）
         core_common::text::init(&cfg.messages_dir);
         let paths = cfg.paths.clone();
@@ -437,6 +445,9 @@ impl App {
             dns,
             reach,
             scheduler,
+            update_status: Mutex::new(updater::UpdateStatus::default()),
+            set_aside: Mutex::new(Vec::new()),
+            started,
             ref_store,
             consent,
             sources,

@@ -624,6 +624,8 @@ impl Bundle<'_> {
             self.copy_into(&heads, &data, "chain-heads.json")?;
         }
         let mut ers_files: Vec<(String, Vec<u8>)> = Vec::new();
+        // 読めない・確かめに通らない ERS（台帳 TSA-003）は「未取得」と分けて報告書に書く（段1設計 決め49 (b)）
+        let mut ers_failed = false;
         // ERS は事件の記録と状況の流れの、写した物の先端で探す（段1設計 決め42。`chain.head` を別に読むと、間に足された
         // 行の先端になり、束の `.jsonl` の末尾と合わない）
         let status_prefix = format!("cases/{id}/status/");
@@ -632,10 +634,14 @@ impl Bundle<'_> {
                 continue;
             }
             let leaf = core_common::hash::sha256(hex(h).as_bytes());
-            if let Ok(Some(der)) = self.env.timestamps.ers_for(&leaf) {
-                let name = format!("ers/{}.ers", hex(&leaf));
-                self.write_into(&data, &name, &der)?;
-                ers_files.push((name, der));
+            match self.env.timestamps.ers_for(&leaf) {
+                Ok(Some(der)) => {
+                    let name = format!("ers/{}.ers", hex(&leaf));
+                    self.write_into(&data, &name, &der)?;
+                    ers_files.push((name, der));
+                }
+                Ok(None) => {}
+                Err(_) => ers_failed = true,
             }
         }
         if let Some(cl) = clues {
@@ -648,7 +654,9 @@ impl Bundle<'_> {
         // 報告書（TXT）
         let lang = self.env.lang;
         let mut sections = self.report_sections(&v, user_fields, clues, lang);
-        if ers_files.is_empty() {
+        if ers_failed {
+            sections.push(Section::Paragraph(t(lang, "ers_failed")));
+        } else if ers_files.is_empty() {
             sections.push(Section::Paragraph(t(lang, "ers_missing")));
         }
         self.write_into(

@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
   // 窓口の絞りと並べ方、確認の文、警告・添える物・欄の見出しの鍵は core-guidance が決める（段1設計 決め22〜24）。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
-  import { AppError } from '$lib/runtime';
+  import { AppError, argText } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { langAttr, t } from '$lib/t.svelte';
   import { asLang, LANG_ATTR } from '$lib/i18n';
@@ -38,6 +38,7 @@ SPDX-License-Identifier: Apache-2.0
   let fields = $state<Record<string, string>>({});
   let refs = $state<References | null>(null);
   let failure = $state<string | null>(null);
+  let failureDetail = $state<string | null>(null);
   let copied = $state(false);
   let filed = $state(false);
   /** ひな形の表示で伏せる事件の URL（表示の配慮。写し・メールは元の文。ui の段1設計 決め47）。 */
@@ -77,6 +78,7 @@ SPDX-License-Identifier: Apache-2.0
       });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
+      failureDetail = argText(e);
     }
   }
   async function draft() {
@@ -95,6 +97,8 @@ SPDX-License-Identifier: Apache-2.0
         if (!fields[f.name]) fields[f.name] = typeof f.kind === 'object' ? (f.kind.choice[0] ?? '') : '';
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
+      // 無いひな形の道（台帳 REF-012。ui の決め108 (a)）
+      failureDetail = argText(e);
     }
   }
   function warningText(w: Warning): string {
@@ -241,7 +245,7 @@ SPDX-License-Identifier: Apache-2.0
         >
       </div>
     {/if}
-    {#if failure}<ErrorView number={failure} />{/if}
+    {#if failure}<ErrorView number={failure} detail={failureDetail} />{/if}
     {#if view?.draft}
       {@const d = view.draft}
       <div class="card">

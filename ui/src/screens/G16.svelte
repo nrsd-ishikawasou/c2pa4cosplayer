@@ -11,7 +11,8 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
-  import { t } from '$lib/t.svelte';
+  import { err, t } from '$lib/t.svelte';
+  import { LOCALE } from '$lib/i18n';
   import { formatBytes, formatDate } from '$lib/format';
   import { maskUrl } from '$lib/privacy';
   import type { T } from '$lib/bindings';
@@ -122,9 +123,23 @@ SPDX-License-Identifier: Apache-2.0
     statusMemo = '';
     await load();
   }
-  const whois = $derived(
-    (d?.view.case.whois ?? null) as { ip_rdap?: { country?: string; org?: string }[]; icp?: string } | null,
+  const whois = $derived((d?.view.case.whois ?? null) as T.core_case.model.WhoisResult | null);
+  /** ファイルの無い証拠（台帳 CAS-005。ui の決め106 (a)）。 */
+  const missing = $derived(new Set(d?.missing_evidence ?? []));
+  /** 取れなかった問い合わせ（core-case の whois.rs の `<種類> [<相手>] <番号|no-bootstrap>`）を、重ねずに文に。 */
+  const whoisFailures = $derived(
+    Array.from(
+      new Set(
+        (whois?.failures ?? []).map((f) => {
+          const last = f.split(' ').at(-1) ?? '';
+          return /^[A-Z]{3}-\d{3}$/.test(last) ? err(last).what : t('g16.whois_no_bootstrap');
+        }),
+      ),
+    ),
   );
+  /** 窓口のメールと電話を画面の言語の並べ方で（G-05 の置き場の並べと同じ `Intl.ListFormat`）。 */
+  const contacts = (emails?: string[], tels?: string[]) =>
+    new Intl.ListFormat(LOCALE[store.lang], { type: 'unit' }).format([...(emails ?? []), ...(tels ?? [])]);
 </script>
 
 <section aria-labelledby="g16-title">
@@ -147,6 +162,11 @@ SPDX-License-Identifier: Apache-2.0
     <div class="grid">
       <div class="card">
         <h2>{t('g16.evidence')} <span class="note">{formatBytes(store.lang, d.evidence_size)}</span></h2>
+        <!-- 証拠のファイルが無い（台帳 CAS-005「事件の画面に…示し、控えから戻すよう案内する」。ui の決め106 (a)） -->
+        {#if missing.size}<p class="warn" role="status" data-testid="g16-evidence-missing">
+            {err('CAS-005').what}
+            {err('CAS-005').next}
+          </p>{/if}
         <ul>
           {#each c.evidence as e (e.sha256)}
             <li>
@@ -154,6 +174,7 @@ SPDX-License-Identifier: Apache-2.0
               <span class="note"
                 >{formatBytes(store.lang, e.size)}{e.truncated ? ` ・ ${t('g16.truncated')}` : ''}</span
               >
+              {#if missing.has(e.sha256)}<span class="warn">{t('g16.evidence_file_missing')}</span>{/if}
             </li>
           {/each}
         </ul>
@@ -171,10 +192,32 @@ SPDX-License-Identifier: Apache-2.0
         {#if c.violations?.length}<p>{t('g16.violations', { n: c.violations.length })}</p>{/if}
         <h2>{t('g16.who_where')}</h2>
         {#if whois}
+          <!-- 第6章 5：IP の国・組織と不正利用の窓口、ドメインの登録事業者と窓口、ICP、取れなかった問い合わせと手で
+               調べる一言（台帳 NET-007・008。ui の決め106 (b)） -->
           <ul>
-            {#each whois.ip_rdap ?? [] as ip, i (i)}<li>{ip.country ?? '—'} ・ {ip.org ?? '—'}</li>{/each}
+            {#each whois.ip_rdap ?? [] as ip, i (i)}<li>
+                <span lang="en">{ip.ip}</span> ・ {ip.country ?? '—'} ・ {ip.org ?? '—'}
+                {#if contacts(ip.abuse_email, ip.abuse_tel)}<br /><span class="note"
+                    >{t('g16.whois_abuse', { contacts: contacts(ip.abuse_email, ip.abuse_tel) })}</span
+                  >{/if}
+              </li>{/each}
+            {#if whois.domain_rdap}<li>
+                {t('g16.whois_registrar', { name: whois.domain_rdap.registrar ?? '—' })}
+                {#if contacts(whois.domain_rdap.abuse_email, whois.domain_rdap.abuse_tel)}<br /><span
+                    class="note"
+                    >{t('g16.whois_abuse', {
+                      contacts: contacts(whois.domain_rdap.abuse_email, whois.domain_rdap.abuse_tel),
+                    })}</span
+                  >{/if}
+              </li>{/if}
             {#if whois.icp}<li>ICP {whois.icp}</li>{/if}
           </ul>
+          {#if whoisFailures.length}
+            <ul class="note" data-testid="g16-whois-failures">
+              {#each whoisFailures as f, i (i)}<li>{f}</li>{/each}
+            </ul>
+            <p class="note">{t('g16.whois_manual')}</p>
+          {/if}
         {:else}
           <p class="note">{t('g16.whois_none')}</p>
         {/if}

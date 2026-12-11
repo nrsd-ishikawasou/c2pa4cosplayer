@@ -137,6 +137,7 @@ classDiagram
     +case(id) CaseView
     +list(include_withdrawn) [DomainSummary]  %% per domain, count, first and last, status, priority mark. Priority first, then the oldest last check
     +verify_evidence_files() [Missing]  %% CAS-005
+    +missing_evidence(id) [String]  %% the G-16 mark (presence only)
     +evidence_size(id) u64  %% the 1 GB limit
     +pending_timestamps() [PendingTarget]  %% cases without a timestamped row, and checked rows
     +attach_timestamps(target, responses)  %% the on_attached of Timestamps::attach_pending_timestamps
@@ -176,7 +177,7 @@ classDiagram
 |B-192|`Registrar::search_urls`|app-client|Chapter 6, 2.1; Chapter 10, G-12|
 |B-193|`Whois::lookup`|guidance|Chapter 6, 5; Chapter 7, 5|
 |B-194|`Registrar::resume_pending`|app-client|Chapter 1, 7.8; Chapter 6, 2.1|
-|B-195|`Cases::verify_evidence_files`|app-client|Chapter 8, 4; Chapter 6, 7|
+|B-195|`Cases::verify_evidence_files`, `Cases::missing_evidence` (one case; G-16)|app-client|Chapter 8, 4; Chapter 6, 7|
 
 ## Algorithms (behind traits)
 |Trait|Implementation|Switching|Origin|

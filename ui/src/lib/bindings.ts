@@ -65,12 +65,16 @@ export namespace T {
 					view: T.core_case.cases.CaseView_Deserialize,
 					deadlines: T.core_guidance.deadlines.DeadlineDue[],
 					evidence_size: number,
+					/**  ファイルの無い証拠の SHA-256（G-16 の「証拠のファイルがありません」。台帳 CAS-005。段1設計 決め101）。 */
+					missing_evidence?: string[],
 				};
 
 				export type CaseDetail_Serialize = {
 					view: T.core_case.cases.CaseView_Serialize,
 					deadlines: T.core_guidance.deadlines.DeadlineDue[],
 					evidence_size: number,
+					/**  ファイルの無い証拠の SHA-256（G-16 の「証拠のファイルがありません」。台帳 CAS-005。段1設計 決め101）。 */
+					missing_evidence: string[],
 				};
 
 				export type StatusInput = {
@@ -214,6 +218,8 @@ export namespace T {
 					preset: string,
 					stage: string,
 					number: string,
+					/**  誤りの引数の字（読み戻しのどの確かめか等。core-sign の段1設計 決め57。段1設計 決め103）。 */
+					detail?: string | null,
 				};
 
 				/**  処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）。`key` は文言の鍵。 */
@@ -2652,6 +2658,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				shoot_now: string | null,
 				/**  訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。 */
 				coholder_now: string | null,
+				/**  許可範囲の表記が読めない（新しい版のアプリが書いた等。G-12 の印。台帳 INP-013。段1設計 決め56）。 */
+				scope_unreadable: boolean,
 				/**  原本のファイル（本体と RAW・現像し直しの版。今の場所とそれを記録した端末。段1設計 決め50）。 */
 				originals?: T.core_sign.model.OriginalFile[],
 				/**  連鎖の中の場所（stream、seq）。 */
@@ -2668,6 +2676,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				shoot_now: string | null,
 				/**  訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。 */
 				coholder_now: string | null,
+				/**  許可範囲の表記が読めない（新しい版のアプリが書いた等。G-12 の印。台帳 INP-013。段1設計 決め56）。 */
+				scope_unreadable: boolean,
 				/**  原本のファイル（本体と RAW・現像し直しの版。今の場所とそれを記録した端末。段1設計 決め50）。 */
 				originals: T.core_sign.model.OriginalFile[],
 				/**  連鎖の中の場所（stream、seq）。 */

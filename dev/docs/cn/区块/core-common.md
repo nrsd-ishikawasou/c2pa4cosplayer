@@ -106,6 +106,7 @@ classDiagram
     +replace_file(path, bytes) Result  %% 第1章 10.2的1〜4。Windows也附加直写的指定
     +rename_noreplace(from, to) Result  %% 已存在则AlreadyExists（core-store的rename_final也用它）
     +set_aside(path) Result~Path~  %% 第1章 8.3的.bad（重名时为.bad.2…）
+    +take_set_aside_under(root) [Path]  %% 按存放处取出移开的路径（通知由app-client发出）
     +temp_path(path) Path  %% 第1章 10.2的1的临时名称（带写入者的编号）
   }
   class UrlKind {

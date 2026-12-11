@@ -2403,3 +2403,202 @@ describe('ledger_fields', () => {
     expect(byTestId(target, 'g03-unknown-host-1').textContent).toContain(words['g03.account_unknown_host']!);
   });
 });
+
+// ui の決め106（(27B)。台帳 CAS-005・NET-007・008、第6章 5）：G-16 の証拠の無い印と「誰が・どこで」。
+describe('case_evidence_and_whois', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  type Detail = {
+    view: { case: { case_id: string; evidence: { sha256: string }[] } & Record<string, unknown> };
+  };
+  const detail = () => fixtureOf('case_detail') as Detail & Record<string, unknown>;
+
+  it('G-16 は証拠のファイルが無い行に印を付け、控えから戻す1行を出す', async () => {
+    const d = detail();
+    record({ case_detail: () => ({ ...d, missing_evidence: [d.view.case.evidence[0]!.sha256] }) });
+    const { target } = mountScreen('G16', { case: d.view.case.case_id });
+    await settle();
+    expect(byTestId(target, 'g16-evidence-missing').textContent).toContain(JA['err.CAS-005.what']!);
+    expect(target.textContent).toContain(words['g16.evidence_file_missing']!);
+  });
+
+  it('G-16 の誰が・どこでに窓口・登録事業者・取れなかった問い合わせと手で調べる一言', async () => {
+    const d = detail();
+    const whois = {
+      host: 'loop.test',
+      ip_rdap: [
+        {
+          ip: '127.0.0.1',
+          rdap_url: 'http://rdap.test/ip',
+          http_status: 200,
+          country: 'JP',
+          org: 'Loop Hosting',
+          abuse_email: ['abuse@loop.test'],
+          abuse_tel: [],
+          asn: [],
+        },
+      ],
+      domain_rdap: {
+        rdap_url: 'http://rdap.test/domain',
+        http_status: 200,
+        registrar: 'Example Registrar',
+        abuse_email: ['abuse@registrar.test'],
+        abuse_tel: ['+81.300000000'],
+        status: [],
+      },
+      failures: ['dns NET-007', 'rdap domain no-bootstrap'],
+    };
+    record({ case_detail: () => ({ ...d, view: { ...d.view, case: { ...d.view.case, whois } } }) });
+    const { target } = mountScreen('G16', { case: d.view.case.case_id });
+    await settle();
+    const text = target.textContent ?? '';
+    expect(text).toContain('abuse@loop.test');
+    expect(text).toContain('Example Registrar');
+    expect(text).toContain('abuse@registrar.test');
+    expect(text).toContain(JA['err.NET-007.what']!);
+    expect(text).toContain(words['g16.whois_no_bootstrap']!);
+    expect(text).toContain(words['g16.whois_manual']!);
+  });
+});
+
+// ui の決め107（(27C)。第9章 4.1 の段2・3、台帳 UPD-001〜003・STO-002）：G-21 は中心の新しい項目を文で出す（鍵の字を
+// 出さない）。理由の3つの選びも文になる。
+describe('update_and_record_notices', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const item = (id: string, kind: string, key: string, detail: Record<string, unknown>) => ({
+    id,
+    kind,
+    key,
+    date: null,
+    number: null,
+    detail,
+    read: false,
+  });
+  it('更新の準備・待ち（3つの理由）・失敗・検証の失敗と、退けた記録', async () => {
+    record({
+      notices: () => [
+        item('a', 'update', 'notice.update_preparing', { version: '9.9.9' }),
+        item('b', 'update', 'notice.update_waiting_metered', {}),
+        item('c', 'update', 'notice.update_waiting_space', {}),
+        item('d', 'update', 'notice.update_waiting_unreachable', {}),
+        item('e', 'update', 'notice.update_failed', {}),
+        item('f', 'update', 'notice.update_unverified', {}),
+        item('g', 'records', 'notice.records_set_aside', { n: 2, name: 'works.json' }),
+      ],
+    });
+    const { target } = mountScreen('G21');
+    await settle();
+    const text = target.textContent ?? '';
+    expect(text).not.toContain('notice.');
+    expect(text).not.toContain('notice_kind.');
+    expect(text).toContain('9.9.9');
+    expect(text).toContain('works.json');
+    const rows = [...target.querySelectorAll('button.notice')].map((b) => b.textContent ?? '');
+    expect(new Set(rows.slice(1, 4)).size).toBe(3);
+  });
+});
+
+// ui の決め108（(27D)。台帳 REF-012・BAK-002・INP-013・SIG-006）：誤りの詳しく、断る合言葉にも解読の時間、読めない許可範囲の
+// 印、書き出しの失敗の理由。
+describe('error_details_and_passphrase', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const errText = (root: ParentNode, id: string) => root.querySelector(`#${id}-err`)?.textContent ?? '';
+
+  it('G-10 は参照情報の文言のファイルが無い時に誤りの表示と無いファイルの道', async () => {
+    const opts = fixtureOf('get_scope_options') as T.app_client.commands.exporting.ScopeOptions;
+    record({
+      get_scope_options: () => ({ ...opts, current_countries: ['JP'] }),
+      preview_enclosure: () => {
+        throw new AppError('REF-012', [{ Text: 'texts/country/JP.ja.md' }]);
+      },
+    });
+    const { target } = mountScreen('G10', { session: SESSION.id });
+    await settle();
+    const ev = byTestId(target, 'error-view');
+    expect(ev.getAttribute('data-number')).toBe('REF-012');
+    expect(ev.textContent).toContain('texts/country/JP.ja.md');
+  });
+
+  it('G-05 は断る合言葉にも解読の時間の目安を出す', async () => {
+    record({
+      check_passphrase: () => ({ accepted: false, reasons: ['too_short'], score: 0, crack_time_secs: 3 }),
+    });
+    const { target } = mountScreen('G05');
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#bk-pp')!, 'abc');
+    await settle();
+    expect(byTestId(target, 'g05-crack-time').textContent).toContain('3');
+  });
+
+  it('G-20 の回復の鍵の作り直しは弱い合言葉に理由と解読の時間を出し、作り直すを押せない', async () => {
+    record({
+      check_passphrase: () => ({ accepted: false, reasons: ['common'], score: 0, crack_time_secs: 1 }),
+    });
+    const { target } = mountScreen('G20');
+    await settle();
+    button(target, words['g20.recreate_recovery']!).click();
+    flushSync();
+    const pp = target.querySelector<HTMLInputElement>('#rk-pp')!;
+    setValue(pp, 'password123');
+    pp.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(errText(target, 'rk-pp')).toContain(words['g05.weak_common']!);
+    expect(byTestId(target, 'g20-crack-time')).toBeTruthy();
+    // 「作り直す」は「回復の鍵を作り直す」にも含まれるので、字の一致で選ぶ（8.7）
+    const confirm = [...target.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === words['g20.recreate_recovery_confirm'],
+    );
+    expect(confirm?.disabled).toBe(true);
+  });
+
+  it('G-12 は読めない許可範囲に印を付ける', async () => {
+    const detail = fixtureOf('work_detail') as Record<string, unknown>;
+    record({ work_detail: () => ({ ...detail, scope_unreadable: true }) });
+    const { target } = mountScreen('G12', { work: 'fixed-1' });
+    await settle();
+    expect(target.textContent).toContain(words['g12.scope_unreadable']!);
+  });
+
+  it('G-11 は書き出しの失敗の理由（読み戻しのどの確かめか）を誤りの表示に添える', async () => {
+    const pre = fixtureOf('precheck') as Record<string, unknown>;
+    const res = fixtureOf('export_result') as Record<string, unknown>;
+    record({
+      open_session: () => ({ ...SESSION, dest: '/rec' }),
+      platform_residual: () => null,
+      precheck: () => ({ ...pre, issues: [], can_start: true, refuse: null }),
+      export_result: () => ({
+        ...res,
+        running: false,
+        failures: [
+          {
+            session: SESSION.id,
+            photo: 0,
+            preset: 'X',
+            stage: 'Readback',
+            number: 'SIG-006',
+            detail: 'watermark',
+          },
+        ],
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g11-start').click();
+    await new Promise((r) => setTimeout(r, 1200));
+    flushSync();
+    const ev = byTestId(target, 'error-view');
+    expect(ev.getAttribute('data-number')).toBe('SIG-006');
+    expect(ev.textContent).toContain('watermark');
+    store.busy = null;
+  });
+});

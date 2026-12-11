@@ -124,6 +124,8 @@ classDiagram
   }
   class Updater {
     +check() Option~Available~  %% update/latest.json in Sources order, verified with core-ref's TUF; skipped within 24 hours
+    +check_now() Option~Available~  %% the check without skipping (retry)
+    +attempt(av)  %% download and verification, the state (G-21 lines) and notices; a retry returns NET
     +download(available) Staged  %% not on metered networks, twice the free space, 500MB and 30 minutes, SHA-256 and size after download (UPD-001, 002)
     +verify(staged) Staged  %% minisign (Ed and ED) and version match (UPD-003); on success device.update.staged
     +apply_on(trigger: Close | Now | NextStart)  %% the swap is done by app-tauri (plugin install and restart)

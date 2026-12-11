@@ -2877,3 +2877,161 @@ fn ledger_fields_reach_the_screen() {
     assert!(f.os.take().is_empty(), "OS の本人の確かめの前に断る");
     cleanup(f);
 }
+
+/// 段1設計 決め103（(27D)）：書き出しの失敗の行に誤りの引数の字（読み戻しのどの確かめか。core-sign の決め57）。
+#[test]
+fn export_failure_view_keeps_the_reason() {
+    use core_common::error::{Arg, Category, Event};
+    use core_sign::exporter::{ExportFailure, Stage};
+    let mut ev = Event::new(Category::SIG, 6);
+    ev.args.push(Arg::Text("watermark".into()));
+    let id = uuid::Uuid::now_v7();
+    let preset = core_work::presets::PresetId::X;
+    let v = exporting::failure_view(
+        id,
+        0,
+        &preset,
+        &ExportFailure {
+            stage: Stage::Readback,
+            event: ev,
+        },
+    );
+    assert_eq!(v.number, "SIG-006");
+    assert_eq!(v.detail.as_deref(), Some("watermark"));
+    let plain = exporting::failure_view(
+        id,
+        0,
+        &preset,
+        &ExportFailure {
+            stage: Stage::Readback,
+            event: Event::new(Category::SIG, 6),
+        },
+    );
+    assert_eq!(plain.detail, None);
+}
+
+/// 段1設計 決め102（(27C)。第9章 4.1 の段2「ミラーでも3回続けて失敗したら」）：取得先ごとに3回で回し、全部の取得先が
+/// 3回ずつ続いたら諦める。成功で数が消える。
+#[test]
+fn update_failure_counts_per_source() {
+    use crate::updater::{Next, UpdateStatus};
+    let mut s = UpdateStatus::default();
+    let srcs = vec!["https://a/".to_string(), "https://b/".to_string()];
+    assert_eq!(
+        s.on_failure("https://a/", &srcs),
+        Next::Retry { rotate: false }
+    );
+    assert_eq!(
+        s.on_failure("https://a/", &srcs),
+        Next::Retry { rotate: false }
+    );
+    assert_eq!(
+        s.on_failure("https://a/", &srcs),
+        Next::Retry { rotate: true }
+    );
+    assert_eq!(
+        s.on_failure("https://b/", &srcs),
+        Next::Retry { rotate: false }
+    );
+    assert_eq!(
+        s.on_failure("https://b/", &srcs),
+        Next::Retry { rotate: false }
+    );
+    assert_eq!(s.on_failure("https://b/", &srcs), Next::GiveUp);
+    assert_eq!(s.failed.as_deref(), Some("UPD-002"));
+    assert!(s.failures.is_empty());
+    s.on_failure("https://a/", &srcs);
+    s.on_success();
+    assert!(s.failures.is_empty() && s.failed.is_none());
+}
+
+/// 段1設計 決め102（(27C)。台帳 UPD-001〜003・STO-002）：検証に通らない配布物は捨てて知らせ、取得の失敗は NET で
+/// 取り直しに回し、状態は G-21 の行になる。退けた記録は帯と G-21 に出る。
+#[test]
+fn update_and_set_aside_notices() {
+    use crate::updater::{Available, Updater};
+    let bytes = b"distributable".to_vec();
+    let base = serve_site(vec![Route {
+        path: "/dist.bin".into(),
+        status: 200,
+        headers: vec![],
+        body: bytes.clone(),
+    }]);
+    let f = build_with(BuildOpts {
+        online: true,
+        site_base: Some(base.clone()),
+        ..Default::default()
+    });
+    let av = |path: &str| Available {
+        version: semver::Version::new(9, 9, 9),
+        url: format!("{base}{path}"),
+        sha256: core_common::hash::hex(&core_common::hash::sha256(&bytes)),
+        length: bytes.len() as u64,
+        signature: "not a minisign signature".into(),
+        notes: String::new(),
+        source: url::Url::parse(&format!("{base}/")).unwrap(),
+    };
+    let key_in = |evs: &[Ev], k: &str| {
+        evs.iter()
+            .any(|e| matches!(e, Ev::Notice { key, .. } if key == k))
+    };
+    let keys = |f: &Fx| -> Vec<String> {
+        notices::notices(&f.app)
+            .into_iter()
+            .map(|i| i.key)
+            .collect()
+    };
+    let u = Updater::new(&f.app);
+    // 検証に通らない：取ったファイルを捨て、記録に残して知らせる（UPD-003）
+    f.sink.take();
+    u.attempt(&av("/dist.bin")).unwrap();
+    assert_eq!(
+        f.app.update_status.lock().unwrap().failed.as_deref(),
+        Some("UPD-003")
+    );
+    assert!(key_in(&f.sink.take(), "notice.update_unverified"));
+    assert!(!f
+        .app
+        .paths
+        .cache_dir()
+        .join("update")
+        .join("9.9.9-dist.bin")
+        .exists());
+    assert!(keys(&f).contains(&"notice.update_unverified".to_string()));
+    // 取得の失敗（404）は NET で返して取り直しに回す。数は取得先ごと
+    let e = u.attempt(&av("/missing.bin")).unwrap_err();
+    assert_eq!(e.category, core_common::error::Category::NET);
+    assert_eq!(
+        f.app
+            .update_status
+            .lock()
+            .unwrap()
+            .failures
+            .values()
+            .sum::<u32>(),
+        1
+    );
+    assert!(f.app.update_status.lock().unwrap().preparing.is_none());
+    // 準備中と待ちの理由は G-21 の行
+    {
+        let mut st = f.app.update_status.lock().unwrap();
+        st.preparing = Some("9.9.9".into());
+        st.waiting = Some("metered".into());
+    }
+    let k = keys(&f);
+    assert!(k.contains(&"notice.update_preparing".to_string()));
+    assert!(k.contains(&"notice.update_waiting_metered".to_string()));
+    // 退けた記録（台帳 STO-002「知らせる」）
+    let p = f.app.paths.data_dir().join("broken.json");
+    std::fs::write(&p, b"{").unwrap();
+    core_common::atomic::set_aside(&p).unwrap();
+    f.sink.take();
+    let items = notices::notices(&f.app);
+    let it = items
+        .iter()
+        .find(|i| i.key == "notice.records_set_aside")
+        .expect("退けた記録の行");
+    assert_eq!(it.detail["n"], 1);
+    assert!(key_in(&f.sink.take(), "notice.records_set_aside"));
+    cleanup(f);
+}

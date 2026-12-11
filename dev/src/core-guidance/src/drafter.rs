@@ -547,8 +547,16 @@ impl Drafter {
     pub fn draft(src: &dyn TemplateSource, input: &DraftInput<'_>) -> Result<Draft, Event> {
         let kind = Venues::template_kind(input.venue, input.standing);
         let send = lang_of_country(input.venue.country.as_deref());
-        // ひな形が無い：REF-012（参照情報に要るファイルが無い。台帳）
-        let t = Self::templates(src, kind, lang_code(send)).ok_or_else(|| crate::r#ref(12))?;
+        // ひな形が無い：REF-012（参照情報に要るファイルが無い。台帳）。無いファイルの道（言語は送る文の言語）を引数に
+        // （台帳「無いファイルの名前と言語を示し」。段1設計 決め32。道の形は第7章のひな形の置き場）
+        let t = Self::templates(src, kind, lang_code(send)).ok_or_else(|| {
+            let mut e = crate::r#ref(12);
+            e.args.push(core_common::error::Arg::Text(format!(
+                "templates/{kind}.{}.md",
+                lang_code(send)
+            )));
+            e
+        })?;
         let app = Self::app_values(input.case, input.work, input.venue, send, &input.today);
         let mut warnings = Vec::new();
         if !t.standing.is_empty() && !t.standing.contains(&input.standing) {

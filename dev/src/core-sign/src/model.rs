@@ -343,6 +343,8 @@ pub struct WorkView {
     pub shoot_now: Option<String>,
     /// 訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。
     pub coholder_now: Option<String>,
+    /// 許可範囲の表記が読めない（新しい版のアプリが書いた等。G-12 の印。台帳 INP-013。段1設計 決め56）。
+    pub scope_unreadable: bool,
     /// 原本のファイル（本体と RAW・現像し直しの版。今の場所とそれを記録した端末。段1設計 決め50）。
     #[serde(default)]
     pub originals: Vec<OriginalFile>,

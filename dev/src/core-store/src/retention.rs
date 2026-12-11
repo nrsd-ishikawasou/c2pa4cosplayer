@@ -107,11 +107,16 @@ fn dir_size(dir: &Path) -> u64 {
 }
 
 /// 起動の時。
-pub fn sweep(paths: &Paths) -> Vec<Removed> {
-    sweep_with(paths, Limits::default())
+/// `started` は呼ぶ工程の始まり（それより後に変わった一時の名は、この工程の書き手の物なので消さない。段1設計 決め65）。
+pub fn sweep(paths: &Paths, started: std::time::SystemTime) -> Vec<Removed> {
+    sweep_with(paths, Limits::default(), started)
 }
 
-pub(crate) fn sweep_with(paths: &Paths, limits: Limits) -> Vec<Removed> {
+pub(crate) fn sweep_with(
+    paths: &Paths,
+    limits: Limits,
+    started: std::time::SystemTime,
+) -> Vec<Removed> {
     let mut removed = Vec::new();
     // 操作の記録
     for p in entries(paths.log_dir()) {
@@ -178,7 +183,7 @@ pub(crate) fn sweep_with(paths: &Paths, limits: Limits) -> Vec<Removed> {
     }
     // 残った一時のファイル（sessions/ は core-work の事柄）
     let exclude = vec![paths.data_dir().join("sessions")];
-    for p in crate::atomic::sweep_temps(paths.data_dir(), &exclude) {
+    for p in crate::atomic::sweep_temps(paths.data_dir(), &exclude, started) {
         removed.push(Removed {
             path: p,
             reason: Reason::TempFile,

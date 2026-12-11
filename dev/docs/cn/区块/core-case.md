@@ -137,6 +137,7 @@ classDiagram
     +case(id) CaseView
     +list(include_withdrawn) [DomainSummary]  %% 按域名、件数、最初・最后、状况、优先的标记。优先在上，其次按最后确认日的旧序
     +verify_evidence_files() [Missing]  %% CAS-005
+    +missing_evidence(id) [String]  %% G-16 的标记（只看有无）
     +evidence_size(id) u64  %% 1GB的上限
     +pending_timestamps() [PendingTarget]  %% 无timestamped的案件与checked的行
     +attach_timestamps(target, responses)  %% Timestamps::attach_pending_timestamps的on_attached
@@ -176,7 +177,7 @@ classDiagram
 |B-192|`Registrar::search_urls`|app-client|第6章 2.1、第10章 G-12|
 |B-193|`Whois::lookup`|guidance|第6章 5、第7章 5|
 |B-194|`Registrar::resume_pending`|app-client|第1章 7.8、第6章 2.1|
-|B-195|`Cases::verify_evidence_files`|app-client|第8章 4、第6章 7|
+|B-195|`Cases::verify_evidence_files`、`Cases::missing_evidence`（单个案件。G-16）|app-client|第8章 4、第6章 7|
 
 ## 算法（trait之后）
 |trait|实现|切换|由来|

@@ -120,7 +120,7 @@ classDiagram
   class Inspector {
     +inspect(path, identity: Option~IdentityStore~, watermark: Option~Watermark~, known_roots: [Hash], own_handle: Option~String~) Inspection  %% validation codes, signer, expected notice code, whether own root, ingredients, watermark, PDQ
     +status_word_key(code) String
-    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006
+    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006 (the failed check's name as an argument)
   }
   class Inspection {
     +ExistingSignature existing  %% 1 to 5 of the table in Chapter 3, 2 (outsideValidity is a mark, not a stop)

@@ -146,6 +146,12 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// 退けた先の道（工程全体。知らせる側が `take_set_aside` で取り出す。台帳 STO-002「知らせる」。段1設計 決め44）。
+static SET_ASIDE: std::sync::Mutex<std::collections::VecDeque<std::path::PathBuf>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+/// 残す道の数の上限（古い物から捨てる）。
+const SET_ASIDE_KEEP: usize = 100;
+
 /// 読めない記録（第1章 8.3）を同じフォルダーの `<名前>.bad`（あれば `.bad.2`〜`.bad.1000`）へ移し、移した先を返す。
 pub fn set_aside(path: &Path) -> std::io::Result<std::path::PathBuf> {
     let name = path
@@ -160,12 +166,28 @@ pub fn set_aside(path: &Path) -> std::io::Result<std::path::PathBuf> {
         }
         let dest = path.with_file_name(bad);
         match rename_noreplace(path, &dest) {
-            Ok(()) => return Ok(dest),
+            Ok(()) => {
+                let mut kept = SET_ASIDE.lock().unwrap_or_else(|p| p.into_inner());
+                kept.push_back(dest.clone());
+                while kept.len() > SET_ASIDE_KEEP {
+                    kept.pop_front();
+                }
+                return Ok(dest);
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         }
     }
     Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists))
+}
+
+/// この工程で `root` の下に退けた記録の道を取り出す（取り出した物は並びから消える。app-client が自分のデータの置き場
+/// で取り出して知らせる。1つの工程に2つの App がある試験でも、互いの物を取らない。段1設計 決め44）。
+pub fn take_set_aside_under(root: &Path) -> Vec<std::path::PathBuf> {
+    let mut kept = SET_ASIDE.lock().unwrap_or_else(|p| p.into_inner());
+    let (mine, rest): (Vec<_>, Vec<_>) = kept.drain(..).partition(|p| p.starts_with(root));
+    kept.extend(rest);
+    mine
 }
 
 #[cfg(unix)]

@@ -124,6 +124,8 @@ classDiagram
   }
   class Updater {
     +check() Option~Available~  %% 按Sources的顺序取update/latest.json → 以core-ref的TUF验证。24小时内跳过
+    +check_now() Option~Available~  %% 不跳过的确认（重试）
+    +attempt(av)  %% 获取与验证、状态（G-21的行）与通知。重试时以NET返回
     +download(available) Staged  %% 计量网络不取、空闲2倍、500MB・30分钟、取得后核对SHA-256与大小（UPD-001・002）
     +verify(staged) Staged  %% minisign（Ed・ED）与版本一致（UPD-003）。通过则device.update.staged
     +apply_on(trigger: Close | Now | NextStart)  %% 替换由app-tauri进行（plugin的install与restart）

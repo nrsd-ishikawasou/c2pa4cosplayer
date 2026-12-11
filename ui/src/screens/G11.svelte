@@ -90,6 +90,15 @@ SPDX-License-Identifier: Apache-2.0
     copied = true;
   }
   const uniqueFailures = $derived(Array.from(new Set((result?.failures ?? []).map((f) => f.number))));
+  /** 番号ごとの失敗の理由（読み戻しのどの確かめか等。重ねない。ui の決め108、app-client の決め103）。 */
+  function detailsOf(n: string): string | null {
+    const d = Array.from(
+      new Set(
+        (result?.failures ?? []).filter((f) => f.number === n && f.detail).map((f) => f.detail as string),
+      ),
+    );
+    return d.length ? d.join('、') : null;
+  }
   // 処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）
   const uniqueNotes = $derived(Array.from(new Set((result?.notes ?? []).map((n) => n.key))));
 </script>
@@ -146,7 +155,7 @@ SPDX-License-Identifier: Apache-2.0
         </p>{/if}
     {/if}
     {#each uniqueFailures as n (n)}
-      <ErrorView number={n} />
+      <ErrorView number={n} detail={detailsOf(n)} />
       <p class="note">
         {t('g11.failed_photos', {
           list: result.failures

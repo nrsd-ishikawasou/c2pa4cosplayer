@@ -302,6 +302,7 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
     WorkView {
         shoot_now: data.shoot.clone(),
         coholder_now: data.co_rights.as_ref().map(|c| c.handle.clone()),
+        scope_unreadable: false,
         originals: Vec::new(),
         data,
         corrections: vec![],
@@ -1811,11 +1812,17 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     assert_eq!(missing.len(), 1);
     assert_eq!(missing[0].reason, "CAS-005");
     assert_eq!(missing[0].file, *file);
+    // 決め49 (a)：1つの事件の証拠の有無（G-16 の印の材料。ハッシュは見ず有無だけ）
+    assert_eq!(cases.missing_evidence(&cid), vec![files[0].1.clone()]);
     // 7 取り下げ → OS のごみ箱、以後の追記は CAS-006、一覧から除く
     std::env::set_var("XDG_DATA_HOME", root.join("xdg"));
     let notice = st.withdraw(&cid, WithdrawReason::Mistaken).unwrap();
     assert!(notice.evidence_trashed);
     assert!(!env.case_dir(&cid).join("evidence").exists());
+    assert!(
+        cases.missing_evidence(&cid).is_empty(),
+        "取り下げた事件は証拠の無いのが正常"
+    );
     assert_eq!(notice.message_keys.len(), 3);
     let e = st
         .append_status(
@@ -1891,6 +1898,54 @@ fn bundle_copies_only_committed_stream_lines() {
     let get = |n: &str| entries.iter().find(|e| e.path == format!("{bag}/data/{n}"));
     assert_eq!(get("case.jsonl").unwrap().bytes, committed);
     assert!(get("case.sig").is_some());
+}
+
+/// 段1設計 決め49 (b)（台帳 TSA-003「確かめは失敗として示す」）：読めない ERS は「未取得」でなく「読めないか確かめに
+/// 通らない」と報告書に書く。
+#[test]
+fn unreadable_ers_is_reported_as_failed() {
+    init_messages();
+    let base = serve_site();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, None);
+    let r = Registrar::new(&env)
+        .register(
+            &input(&format!("{base}/post"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    let cid = r.case.case_id.clone();
+    std::fs::write(env.paths.state_dir().join("ers.json"), b"not json").unwrap();
+    let mut fonts = core_render::Fonts::new();
+    fonts.load_bundled(&assets()).unwrap();
+    let zip = Bundle {
+        env: &env,
+        fonts: &fonts,
+    }
+    .export_bundle(&cid, &root.join("out"), &BTreeMap::new(), &[], None)
+    .unwrap();
+    let entries = zip_read(
+        &zip,
+        ZipLimits {
+            max_entries: 10_000,
+            max_total_bytes: 1 << 30,
+        },
+    )
+    .unwrap();
+    let bag = zip.file_stem().unwrap().to_str().unwrap().to_string();
+    let report = entries
+        .iter()
+        .find(|e| e.path == format!("{bag}/data/report.txt"))
+        .map(|e| String::from_utf8(e.bytes.clone()).unwrap())
+        .unwrap();
+    let text = |k: &str| {
+        core_common::text::text(&format!("core.case.report.{k}"), &BTreeMap::new(), env.lang)
+    };
+    assert!(report.contains(&text("ers_failed")), "{report}");
+    assert!(!report.contains(&text("ers_missing")));
 }
 
 #[test]

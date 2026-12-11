@@ -157,7 +157,7 @@ classDiagram
     +u64 max_total_bytes
   }
   class Retention {
-    +sweep() [Removed]  %% at start: logs 90 days, crash reports 10 and 30 days, thumbnails over 1 GB, migration copies (30 days from the completion marker; copies without it are not deleted), leftover temporary files (~$*.tmp; sessions/ and output folders are out of scope)
+    +sweep(started) [Removed]  %% temp names only when older than the process start; at start: logs 90 days, crash reports 10 and 30 days, thumbnails over 1 GB, migration copies (30 days from the completion marker; copies without it are not deleted), leftover temporary files (~$*.tmp; sessions/ and output folders are out of scope)
     +sweep_assets(unreferenced: [Hash]) [Removed]  %% only at backup consolidation (Chapter 1, 8.4). core-backup collects the candidates from core-work
   }
   class WorkIndex {

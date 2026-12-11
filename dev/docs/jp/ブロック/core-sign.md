@@ -120,7 +120,7 @@ classDiagram
   class Inspector {
     +inspect(path, identity: Option~IdentityStore~, watermark: Option~Watermark~, known_roots: [Hash], own_handle: Option~String~) Inspection  %% 検証の番号、署名者、期待される告知コード、自分のルートか、素材、透かし、PDQ
     +status_word_key(code) String
-    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006
+    +verify_readback(temp_path, expected: WorkData, watermark: Watermark) Result  %% SIG-006（引数に通らなかった確かめの名）
   }
   class Inspection {
     +ExistingSignature existing  %% 第3章 2 の表の①〜⑤（outsideValidity は止めずに印）

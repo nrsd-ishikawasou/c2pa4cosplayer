@@ -85,6 +85,8 @@ impl BackgroundJobs {
                         a.events()
                             .notice("notice.chain_untrusted", Some("STO-017"), vec![]);
                     }
+                    // 起動の確かめで読めずに退けた記録（台帳 STO-002「知らせる」。段1設計 決め102 (e)）
+                    crate::notices::Notices::drain_set_aside(&a);
                     Ok(())
                 }),
             );
@@ -235,7 +237,8 @@ impl BackgroundJobs {
 
     /// 保持の掃除と空き（第1章 8.4、S-07d）。
     pub fn retention(app: &Arc<App>) -> Result<(), Event> {
-        let _ = core_store::retention::sweep(&app.paths);
+        // 始まりより前の一時の名だけを消す（core-store の段1設計 決め65。段1設計 決め104）
+        let _ = core_store::retention::sweep(&app.paths, app.started);
         // 閾値は core-store の `space::low` の1か所（段1設計 決め40）
         if let Some(free) = core_store::space::low(&app.paths) {
             app.events().notice(
@@ -391,19 +394,50 @@ impl BackgroundJobs {
         Ok(())
     }
 
+    /// 更新の取り直し（第9章 4.1 の段2。参照情報は取り直さない。段1設計 決め102、段2設計 CL28）：失敗した取得先は
+    /// 後ろに回してあるので、24時間の飛ばしをせずに確かめ直して次の取得先の配布物を取る。NET の誤りは裏の予定表が
+    /// 1・4・16秒、その後は回線の復帰と1時間ごとに積み直す（core-net の `Target::Distributable`）。
+    fn schedule_update_retry(app: &Arc<App>) {
+        let a = app.clone();
+        app.scheduler.schedule(
+            JobKind::RefAndUpdate,
+            Target::Distributable,
+            job(app, move || {
+                let u = Updater::new(&a);
+                match u.check_now() {
+                    Ok(Some(av)) => u.attempt(&av),
+                    Ok(None) => Ok(()),
+                    // 案内に届かない間は回線の待ちに任せる
+                    Err(e) if e.category == core_common::error::Category::UPD && e.number == 1 => {
+                        a.update_status.lock().unwrap().waiting = Some("unreachable".into());
+                        Err(Event::new(core_common::error::Category::NET, 1))
+                    }
+                    Err(e) => Err(e),
+                }
+            }),
+        );
+    }
+
     /// 更新の案内と参照情報（第1章 7.5・7.6）。同意に依らず更新は確かめ、参照情報は同意ありの時だけ。
     pub fn ref_and_update(app: &Arc<App>) -> Result<(), Event> {
         // Flatpak の版は Flathub が更新する（第9章 2.1）。
         if app.self_update {
+            // 確かめ → 取得 → 検証（第9章 4.1 の段1〜3。失敗は状態と知らせ。段1設計 決め102）
             let u = Updater::new(app);
-            if let Ok(Some(av)) = u.check() {
-                if let Ok(staged) = u.download(&av) {
-                    if u.verify(&staged).is_ok() {
-                        app.events().emit(Ev::UpdateReady {
-                            version: av.version.to_string(),
-                        });
+            match u.check() {
+                Ok(Some(av)) => {
+                    if let Err(e) = u.attempt(&av) {
+                        if e.category == core_common::error::Category::NET {
+                            Self::schedule_update_retry(app);
+                        }
                     }
                 }
+                Ok(None) => app.update_status.lock().unwrap().waiting = None,
+                // 案内に届かない（台帳 UPD-001。G-21 に1行）
+                Err(e) if e.category == core_common::error::Category::UPD && e.number == 1 => {
+                    app.update_status.lock().unwrap().waiting = Some("unreachable".into())
+                }
+                Err(_) => {}
             }
         }
         let outcome = app.fetcher.read().unwrap().refresh();

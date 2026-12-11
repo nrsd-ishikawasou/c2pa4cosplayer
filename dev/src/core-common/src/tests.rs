@@ -987,6 +987,28 @@ pub mod atomic {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// 段1設計 決め44：退けた先の道を工程の中に残し、置き場の下の物だけを `take_set_aside_under` で取り出す（知らせは
+    /// app-client）。ほかの置き場の物は残る。
+    #[test]
+    fn set_aside_paths_are_kept_for_notice() {
+        let dir = super::clock::tempdir();
+        let other = super::clock::tempdir();
+        let p = dir.join("works.json");
+        let q = other.join("works.json");
+        std::fs::write(&p, b"{broken").unwrap();
+        std::fs::write(&q, b"{broken").unwrap();
+        let to = crate::atomic::set_aside(&p).unwrap();
+        let to_other = crate::atomic::set_aside(&q).unwrap();
+        assert_eq!(crate::atomic::take_set_aside_under(&dir), vec![to]);
+        assert!(
+            crate::atomic::take_set_aside_under(&dir).is_empty(),
+            "取り出すと空"
+        );
+        assert_eq!(crate::atomic::take_set_aside_under(&other), vec![to_other]);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&other);
+    }
 }
 
 pub mod record_check {

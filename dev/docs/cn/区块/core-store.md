@@ -157,7 +157,7 @@ classDiagram
     +u64 max_total_bytes
   }
   class Retention {
-    +sweep() [Removed]  %% 启动时：日志90天、崩溃时的报告10件・30天、缩小图像超过1GB、迁移的副本（自完成标记起30天。没有标记的不删除）、残留的临时文件（~$*.tmp。sessions/与输出文件夹不在对象内）
+    +sweep(started) [Removed]  %% 临时名只删早于进程开始的。启动时：日志90天、崩溃时的报告10件・30天、缩小图像超过1GB、迁移的副本（自完成标记起30天。没有标记的不删除）、残留的临时文件（~$*.tmp。sessions/与输出文件夹不在对象内）
     +sweep_assets(unreferenced: [Hash]) [Removed]  %% 仅在备份归并时（第1章 8.4）。候选由core-backup从core-work收集
   }
   class WorkIndex {

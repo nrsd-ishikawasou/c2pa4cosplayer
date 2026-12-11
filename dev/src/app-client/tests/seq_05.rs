@@ -153,6 +153,15 @@ fn s05_register_check_withdraw_and_bundle() {
     let detail = cases::case_detail(&f.app, &id).unwrap();
     fixture("case_detail", &detail);
     assert!(detail.evidence_size > 0);
+    // 段1設計 決め101（台帳 CAS-005「事件の画面に…示し」）：ファイルの無い証拠の SHA-256
+    assert!(detail.missing_evidence.is_empty());
+    let ev = detail.view.case.evidence[0].clone();
+    let at = core_case::cases::Cases::new(&f.app.case_env()).evidence_path(&id, &ev.file_name());
+    let away = at.with_extension("away");
+    std::fs::rename(&at, &away).unwrap();
+    let gone = cases::case_detail(&f.app, &id).unwrap();
+    assert_eq!(gone.missing_evidence, vec![ev.sha256.clone()]);
+    std::fs::rename(&away, &at).unwrap();
     let checked = cases::check_now(&f.app, &id).unwrap();
     fixture("check_now", &checked);
     let row = cases::record_status(

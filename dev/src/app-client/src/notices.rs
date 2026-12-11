@@ -248,7 +248,35 @@ impl Notices {
     }
 
     /// 第10章 3.7 の全部を1つの一覧に。
+    /// 退けた記録を取り出して覚え、取り出した物があれば帯で知らせる（台帳 STO-002「知らせる」。段1設計 決め102 (e)）。
+    /// 取り出すのは自分のデータの置き場の下の物だけ（core-common の `take_set_aside_under`）。
+    pub fn drain_set_aside(app: &Arc<App>) {
+        let got = core_common::atomic::take_set_aside_under(app.paths.data_dir());
+        if got.is_empty() {
+            return;
+        }
+        let names: Vec<String> = got
+            .iter()
+            .map(|p| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let first = names[0].clone();
+        app.set_aside.lock().unwrap().extend(names);
+        app.events().notice(
+            "notice.records_set_aside",
+            Some("STO-002"),
+            vec![
+                ("n", core_common::error::Arg::Number(got.len() as i64)),
+                ("name", core_common::error::Arg::Text(first)),
+            ],
+        );
+    }
+
     pub fn all(app: &Arc<App>) -> Vec<NoticeItem> {
+        Self::drain_set_aside(app);
         let read = Self::read_ids(app);
         let mut out: Vec<NoticeItem> = Vec::new();
         let mut push = |id: String,
@@ -362,6 +390,64 @@ impl Notices {
                 None,
                 None,
                 serde_json::json!({"version": s.version}),
+            );
+        }
+        // 更新の取得・検証の状態（第9章 4.1 の段2・3、台帳 UPD-001〜003。段1設計 決め102 (d)）
+        let st = app.update_status.lock().unwrap().clone();
+        if let Some(v) = &st.preparing {
+            push(
+                format!("update_preparing:{v}"),
+                "update",
+                "notice.update_preparing",
+                None,
+                None,
+                serde_json::json!({"version": v}),
+            );
+        }
+        if let Some(r) = &st.waiting {
+            // 理由ごとの鍵（文言の1文を60字に収める。ICU の select は字数に入る。ui の段2設計 決め107 に足した）
+            let why = match r.as_str() {
+                "metered" | "space" => r.as_str(),
+                _ => "unreachable",
+            };
+            push(
+                format!("update_waiting:{why}"),
+                "update",
+                &format!("notice.update_waiting_{why}"),
+                None,
+                Some("UPD-001".into()),
+                serde_json::json!({}),
+            );
+        }
+        match st.failed.as_deref() {
+            Some("UPD-002") => push(
+                "update_failed".into(),
+                "update",
+                "notice.update_failed",
+                None,
+                Some("UPD-002".into()),
+                serde_json::json!({}),
+            ),
+            Some("UPD-003") => push(
+                "update_unverified".into(),
+                "update",
+                "notice.update_unverified",
+                None,
+                Some("UPD-003".into()),
+                serde_json::json!({}),
+            ),
+            _ => {}
+        }
+        // この起動の間に退けた記録（台帳 STO-002。段1設計 決め102 (e)）
+        let names = app.set_aside.lock().unwrap().clone();
+        if let Some(first) = names.first() {
+            push(
+                format!("records_set_aside:{}", names.len()),
+                "records",
+                "notice.records_set_aside",
+                None,
+                Some("STO-002".into()),
+                serde_json::json!({"n": names.len(), "name": first}),
             );
         }
         // 控えが止まった（置き場が無い・届かない・失敗し続ける。第8章 5.5。core-backup の段1設計 決め30）。
