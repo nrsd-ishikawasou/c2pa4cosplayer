@@ -51,6 +51,9 @@ describe('message files', () => {
         '旧コード（今日の日付まで）',
         '古いコードは今日以降使わない',
         'Valid（改ざんはないが、署名者は保証されていない）',
+        // ブラウザのページ全体の画面の記録の機能の名（第6章 2.2.2。ui の決め103）
+        'ページ全体を保存',
+        'フルサイズのスクリーンショット',
       ],
       en: [
         'Keep evidence',
@@ -58,6 +61,8 @@ describe('message files', () => {
         '..',
         "old code (until today's date)",
         'the old code is not used from today on',
+        'Save full page',
+        'Capture full size screenshot',
       ],
       zh: [
         '编辑主页',
@@ -66,6 +71,8 @@ describe('message files', () => {
         '旧码（到今天为止）',
         '旧码自今日起不再使用',
         'Valid（未被篡改，但签名者未经担保）',
+        '保存整个页面',
+        '截取完整尺寸的屏幕截图',
       ],
     };
     const quote: Record<Lang, RegExp> = {

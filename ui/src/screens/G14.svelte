@@ -164,7 +164,12 @@ SPDX-License-Identifier: Apache-2.0
       store.busy = 'register';
       cancelled = false;
       const r = await commands.register_case(input);
-      router.replace('G16', { case: r.case.case_id, pending: r.timestamp_pending });
+      // 画面の画像の撮った日時が登録と24時間以上違う時は、G-16 で確かめを求める（第6章 2.2.2。ui の決め103 (b)）
+      router.replace('G16', {
+        case: r.case.case_id,
+        pending: r.timestamp_pending,
+        dateCheck: r.date_confirm_needed,
+      });
     } catch (e) {
       // 取り消しは利用者の操作の結果で、失敗の色で出さない（ui の段1設計 UE2）
       if (e instanceof AppError && e.number === 'CAS-007') cancelled = true;
@@ -225,7 +230,10 @@ SPDX-License-Identifier: Apache-2.0
         {t('g14.screenshots')}
         {#if hint?.platform}<span class="note">({t('g14.screenshots_required_login')})</span>{/if}
       </h2>
-      <p class="note">{t('g14.screenshots_howto')}</p>
+      <!-- 撮り方の3つ（第6章 2.2.2 の1〜3。ui の決め103 (b)） -->
+      <ol class="note">
+        {#each [1, 2, 3] as i (i)}<li>{t(`g14.shot_howto_${i}`)}</li>{/each}
+      </ol>
       <Button onclick={pickShots}>{t('common.choose_file')}</Button>
       <ul>
         {#each screenshots as s (s)}<li class="note">{s}</li>{/each}

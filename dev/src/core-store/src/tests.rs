@@ -1566,6 +1566,9 @@ pub mod settings {
             Some(serde_json::Value::Null)
         );
         assert!(!Settings::is_device_scoped("export.default_template"));
+        // 段1設計 決め64：読み手の無い鍵を一覧に置かない（告知の文例は参照情報から作り、利用者の値を持たない。第5章 6.1）
+        assert!(!crate::defaults::KEYS.contains(&"rights.notice_text"));
+        assert_eq!(crate::defaults::default_for("rights.notice_text"), None);
     }
 
     #[test]

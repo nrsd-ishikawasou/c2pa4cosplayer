@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { ScreenProps } from './index';
   import VexRows from '$components/VexRows.svelte';
   import Button from '$components/Button.svelte';
+  import { restartForUpdate } from '$lib/update';
   let { router }: ScreenProps = $props();
   /** 規約の変更の行に添える変更点（規約の前付けの要約。無ければ出さない。項16）。 */
   let termsSummary = $state<string | null>(null);
@@ -102,6 +103,8 @@ SPDX-License-Identifier: Apache-2.0
     <div class="card" role="status">
       <p>{t('notice.update_ready.text', { version: store.updateReady })}</p>
       <p class="note">{t('g21.update_on_close')}</p>
+      <!-- 上端と同じ「今すぐ再起動して更新」。一括処理・登録・控えの作成の途中は押せない（第10章 3.5、第9章 DD-9-5。決め103 (c)） -->
+      <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
     </div>
   {/if}
   {#if store.appState === 'below_minimum_version'}

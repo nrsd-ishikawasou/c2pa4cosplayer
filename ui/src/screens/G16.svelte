@@ -128,6 +128,8 @@ SPDX-License-Identifier: Apache-2.0
 </script>
 
 <section aria-labelledby="g16-title">
+  <!-- 登録の直後だけ：画面の画像の撮った日時が登録と24時間以上違う（第6章 2.2.2 の「確かめを求める」。ui の決め103 (b)） -->
+  {#if router.params.dateCheck}<p class="warn" role="alert">{t('g16.date_check')}</p>{/if}
   {#if d}
     {@const c = d.view.case}
     <div class="top row">

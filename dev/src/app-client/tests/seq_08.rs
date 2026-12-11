@@ -141,6 +141,61 @@ fn epoch_hook_is_quiet_in_a_successor_window() {
     cleanup(f);
 }
 
+/// app-client の段1設計 決め99：手動の「控えから戻す」も、控えの身元を入れた結果を知らせる（裏の追いつき・同期と同じ
+/// `identity_notices`。台帳の AUT-013・014 の「入れずに知らせる」も同じ口）。元の端末で表示の名を直してから差分を作り、
+/// 別の端末で全体→差分の順に戻す（core-backup の `catch_up_adopts_newer_identity` と同じ場面）。
+#[test]
+fn s08_restore_notices_the_identity() {
+    use app_client::commands::identity_status;
+    use app_client::events::Event as Ev;
+    use core_identity::validator::{IdentityInput, Role};
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let (dest_id, full, _secret) = first_backup(&f);
+    identity_status::update_identity(
+        &f.app,
+        &IdentityInput {
+            handle: "あや2".into(),
+            role: Some(Role::Cosplayer),
+            accounts: vec!["https://x.com/aya".into()],
+        },
+    )
+    .unwrap();
+    let diff = written(backup::create_backup(&f.app, &dest_id, Some(PASS)).unwrap());
+    let g = fx();
+    Startup::run(&g.app).unwrap();
+    pick(&g.app, &full.path);
+    pick(&g.app, &diff.path);
+    pick(&g.app, &f.root);
+    let pass = || backup::SecretInput::Passphrase { value: PASS.into() };
+    backup::restore_backup(&g.app, &full.path, &pass(), Some(MergePolicy::Fresh), false).unwrap();
+    g.sink.take();
+    let r2 = backup::restore_backup(
+        &g.app,
+        &diff.path,
+        &pass(),
+        Some(MergePolicy::SameRoot),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        r2.identity,
+        Some(core_identity::identity::AdoptOutcome::Adopted {
+            root_changed: false
+        })
+    );
+    let evs = g.sink.take();
+    assert!(
+        evs.iter()
+            .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.identity_adopted")),
+        "{evs:?}"
+    );
+    cleanup(g);
+    cleanup(f);
+}
+
 #[test]
 fn s08_create_diff_restore_and_successor() {
     let f = fx();

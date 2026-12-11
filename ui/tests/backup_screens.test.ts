@@ -15,6 +15,7 @@ import { AppError } from '../src/lib/runtime';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf, useFixtures } from './fixtures';
 import { stampDate } from '../src/lib/backup';
+import ja from '../../i18n/ja.json';
 
 const STARTUP = fixtureOf('get_startup_state') as T.app_client.commands.startup.StartupState;
 const tick = () => new Promise((r) => setTimeout(r, 30));
@@ -343,6 +344,37 @@ describe('backup progress and cancel', () => {
     );
     expect(target.querySelector('[data-testid="error-view"]')).toBeNull();
     expect(store.busy).toBeNull();
+    unmount(app);
+  });
+});
+
+// ui の決め103 (a)：G-06 の完了に確かめに通らなかった記録の一覧と身元の理由（第10章 3.5、第8章 5.3 の7）
+describe('G-06 rejected records', () => {
+  it('lists the rejected streams, rows and files and the identity reason', async () => {
+    useFixtures({
+      restore_backup: () => ({
+        ...(fixtureOf('restore_backup') as object),
+        rejected_streams: ['works/AAAA'],
+        rows_rejected: [['cases/BBBB', 3]],
+        rejected_files: ['works/broken.json'],
+        identity_error: 'AUT-013',
+      }),
+    });
+    store.dropped = { screen: 'G06', paths: ['/media/usb/backup-20261210-120000-3.nrsdbak'] };
+    const { target, app } = mountScreen('G06');
+    await tick();
+    const pass = target.querySelector<HTMLInputElement>('#rs-pp')!;
+    pass.value = 'correct horse battery staple 2026';
+    pass.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    [...target.querySelectorAll('button')].find((b) => b.textContent?.includes('戻す'))!.click();
+    await tick();
+    flushSync();
+    const text = target.textContent ?? '';
+    expect(text).toContain('works/AAAA');
+    expect(text).toContain('cases/BBBB');
+    expect(text).toContain('works/broken.json');
+    expect(text).toContain((ja as Record<string, string>)['err.AUT-013.what']!);
     unmount(app);
   });
 });

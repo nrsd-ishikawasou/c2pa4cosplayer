@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { err, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type MergePolicy = T.core_backup.reader.MergePolicy;
@@ -32,6 +32,15 @@ SPDX-License-Identifier: Apache-2.0
   /** 利用者が取り消した（BAK-015。誤りの画面にしない。core-backup の段1設計 決め43）。 */
   let cancelled = $state(false);
   let result = $state<Record<string, unknown> | null>(null);
+  /** 確かめに通らなかった記録の一覧（連鎖、行（連鎖 #番号）、読めなかった記録。第8章 5.3 の7。ui の決め103 (a)）。 */
+  function rejectedOf(r: Record<string, unknown>): string[] {
+    const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+    return [
+      ...list(r.rejected_streams).map(String),
+      ...list(r.rows_rejected).map((x) => (Array.isArray(x) ? `${x[0]} #${x[1]}` : String(x))),
+      ...list(r.rejected_files).map(String),
+    ];
+  }
   let askReplace = $state(false);
   let gap = $state<number | null>(null);
   let busy = $state(false);
@@ -184,11 +193,19 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {/if}
     {#if result}
+      {@const rejected = rejectedOf(result)}
       <div class="card" role="status">
         <p>{t('g06.done', { count: Number(result.rows_added ?? 0) })}</p>
-        {#if Array.isArray(result.rejected_streams) && result.rejected_streams.length}
-          <p class="note">{t('g06.rejected', { count: result.rejected_streams.length })}</p>
+        {#if rejected.length}
+          <p class="note">{t('g06.rejected', { count: rejected.length })}</p>
+          <ul data-testid="g06-rejected">
+            {#each rejected as r, i (i)}<li lang="en">{r}</li>{/each}
+          </ul>
         {/if}
+        <!-- 控えの身元を入れなかった理由（台帳の AUT-013・014。知らせと同じ番号の文。ui の決め103 (a)） -->
+        {#if typeof result.identity_error === 'string'}<p class="warn">
+            {err(result.identity_error).what}
+          </p>{/if}
         <Button variant="primary" onclick={next}>{t('common.next')}</Button>
       </div>
     {:else}
@@ -234,5 +251,8 @@ SPDX-License-Identifier: Apache-2.0
   ul {
     list-style: none;
     padding: 0;
+  }
+  .warn {
+    color: var(--c-warn);
   }
 </style>

@@ -34,7 +34,6 @@ pub fn default_for(key: &str) -> Option<Value> {
         // 権利文書
         "rights.countries" => json!([]),
         "rights.default_scope" => json!("P1"),
-        "rights.notice_text" => json!(null),
         // 登録：拡張の保存の場所（null は Downloads の下の `c2pa4cosplayer/`。意味は app-client。段1設計 決め55）
         "device.registration.watch_folder" => json!(null),
         // 更新
@@ -76,7 +75,6 @@ pub const KEYS: &[&str] = &[
     "device.identity.os_auth",
     "rights.countries",
     "rights.default_scope",
-    "rights.notice_text",
     "device.registration.watch_folder",
     "device.update.skip_on_metered",
     "device.backup.destinations",

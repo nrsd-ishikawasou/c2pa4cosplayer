@@ -60,6 +60,12 @@
     "device_scoped": true
   },
   {
+    "key": "device.registration.watch_folder",
+    "value": null,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
     "key": "device.sync.use_relay",
     "value": true,
     "is_default": true,
@@ -102,6 +108,12 @@
     "device_scoped": false
   },
   {
+    "key": "export.default_template",
+    "value": null,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
     "key": "export.id_in_filename",
     "value": true,
     "is_default": true,
@@ -134,12 +146,6 @@
   {
     "key": "rights.default_scope",
     "value": "P1",
-    "is_default": true,
-    "device_scoped": false
-  },
-  {
-    "key": "rights.notice_text",
-    "value": null,
     "is_default": true,
     "device_scoped": false
   }

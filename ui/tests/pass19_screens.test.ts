@@ -2134,3 +2134,146 @@ describe('g07_cases_next_step', () => {
     expect(router.params.case).toBe('c2');
   });
 });
+
+// ui の決め103 (b)(c)：G-14 の撮り方の案内と撮った日時の確かめ（第6章 2.2.2）、G-21 の先頭の更新のボタン（第10章 3.5）
+describe('screen_elements_recheck', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+
+  it('G-14 は画面の画像の撮り方を3つ示す', async () => {
+    record({});
+    const { target } = mountScreen('G14');
+    await settle();
+    for (const i of [1, 2, 3]) {
+      expect(words[`g14.shot_howto_${i}`], `${i}`).toBeTruthy();
+      expect(target.textContent).toContain(words[`g14.shot_howto_${i}`]!);
+    }
+  });
+
+  it('G-14 の登録の結果の印で G-16 に撮った日時の確かめの文、印が無ければ出ない', async () => {
+    const reg = fixtureOf('register_case') as Record<string, unknown>;
+    record({ register_case: () => ({ ...reg, date_confirm_needed: true }) });
+    // 初めてのページの記録の確かめの窓は済んだものとする（G14.svelte の register）
+    sessionStorage.setItem('capture_confirmed', '1');
+    const { target, router } = mountScreen('G14');
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#url')!, 'https://example.com/p/1');
+    byTestId<HTMLButtonElement>(target, 'g14-register').click();
+    await settle();
+    sessionStorage.removeItem('capture_confirmed');
+    expect(router.current).toBe('G16');
+    expect(router.params.dateCheck).toBe(true);
+    expect(words['g16.date_check']).toBeTruthy();
+    const g16 = mountScreen('G16', { case: 'fixed-1', dateCheck: true });
+    await settle();
+    expect(g16.target.textContent).toContain(words['g16.date_check']!);
+    const plain = mountScreen('G16', { case: 'fixed-1' });
+    await settle();
+    expect(plain.target.textContent).not.toContain(words['g16.date_check']!);
+  });
+
+  it('G-21 の先頭の更新の欄に今すぐ再起動のボタン、忙しい間は押せない', async () => {
+    record({});
+    store.updateReady = '2026.12.2';
+    const { target } = mountScreen('G21');
+    await settle();
+    const card = target.querySelector('section > .card[role="status"]')!;
+    const b = [...card.querySelectorAll('button')].find((x) =>
+      x.textContent?.includes(words['g21.restart_now']!),
+    );
+    expect(b).toBeTruthy();
+    expect(b!.disabled).toBe(false);
+    store.busy = 'backup';
+    flushSync();
+    expect(b!.disabled).toBe(true);
+    store.busy = null;
+    store.updateReady = null;
+  });
+});
+
+// ui の決め104（(26)）：設定の項目の読み手。G-20 の権利文書の告知の文例（第10章 10「3段の写し（G-04 と同じ）」）と、
+// G-10 の許可範囲の始め（作業の許可範囲、無ければ設定の既定と「AI の学習の既定」）。
+describe('settings_readers', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const opts = fixtureOf('get_scope_options') as T.app_client.commands.exporting.ScopeOptions;
+  // fixture の id は正規化で `fixed-N` になるので、本物の id（P1・P2、A1〜A3）に直す
+  const OPTIONS = {
+    ...opts,
+    bases: opts.bases.map((b, i) => ({ ...b, id: ['P1', 'P2'][i]! })),
+    addons: opts.addons.map((a, i) => ({ ...a, id: ['A1', 'A2', 'A3'][i]! })),
+    current_countries: ['JP'],
+  };
+  const scopeOf = (calls: Call[]) =>
+    (argsOf(calls, 'set_scope').at(-1) as { scope?: string } | undefined)?.scope;
+
+  it('G-20 の権利文書に告知の文例の見出し・文・写す', async () => {
+    const calls = record({});
+    const { target } = mountScreen('G20');
+    await settle();
+    const sec = byTestId(target, 'g20-notice-texts');
+    expect(sec.querySelector('h3')?.textContent).toBe(words['g20.notice_texts']);
+    expect(sec.querySelector('pre')?.textContent).toBe((fixtureOf('notice_texts') as { text: string }).text);
+    expect(button(sec, words['common.copy']!)).toBeTruthy();
+    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'short', lang: 'ja', platform: 'x' });
+  });
+
+  it('G-04 は掲げ方の投稿先と文例の段を変えると文例を引き直す（部品に移した後も）', async () => {
+    const calls = record({});
+    const { target } = mountScreen('G04');
+    await settle();
+    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'short', lang: 'ja', platform: 'x' });
+    target.querySelector<HTMLInputElement>('input[type="radio"][value="weibo"]')!.click();
+    await settle();
+    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'short', lang: 'ja', platform: 'weibo' });
+    target.querySelector<HTMLInputElement>('input[type="radio"][value="long"]')!.click();
+    await settle();
+    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'long', lang: 'ja', platform: 'weibo' });
+  });
+
+  it('G-20 は門が文例を断る状態（引き継ぎの窓）では文例を呼ばない', async () => {
+    store.startup = { ...STARTUP, state: 'successor', has_identity: true, successor_instance: true };
+    const calls = record({});
+    const { target } = mountScreen('G20', {}, 'successor');
+    await settle();
+    expect(target.querySelector('[data-testid="g20-notice-texts"]')).toBeNull();
+    expect(argsOf(calls, 'notice_texts')).toEqual([]);
+  });
+
+  it('G-10 は作業の許可範囲（P2+A1）で始める', async () => {
+    const calls = record({
+      get_scope_options: () => OPTIONS,
+      open_session: () => ({ ...SESSION, rights: 'P2+A1' }),
+    });
+    mountScreen('G10', { session: SESSION.id });
+    await settle();
+    expect(scopeOf(calls)).toBe('P2+A1');
+  });
+
+  it('G-10 は作業に許可範囲が無ければ設定の既定で始め、AI の学習の既定が真なら A3 を入れる', async () => {
+    store.settings = [
+      { key: 'export.ai_training', value: true, is_default: false, device_scoped: false },
+    ] as never;
+    const calls = record({
+      get_scope_options: () => OPTIONS,
+      open_session: () => ({ ...SESSION, rights: null }),
+    });
+    mountScreen('G10', { session: SESSION.id });
+    await settle();
+    expect(scopeOf(calls)).toBe('P1+A3');
+    store.settings = [];
+    const plain = record({
+      get_scope_options: () => OPTIONS,
+      open_session: () => ({ ...SESSION, rights: null }),
+    });
+    mountScreen('G10', { session: SESSION.id });
+    await settle();
+    expect(scopeOf(plain)).toBe('P1');
+  });
+});

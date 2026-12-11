@@ -31,7 +31,17 @@ SPDX-License-Identifier: Apache-2.0
   onMount(async () => {
     options = await commands.get_scope_options();
     countries = [...(options.current_countries ?? [])];
-    refVersion = (await commands.open_session(sessionId).catch(() => null))?.reference_version ?? null;
+    const s = await commands.open_session(sessionId).catch(() => null);
+    refVersion = s?.reference_version ?? null;
+    // 作業に許可範囲（`P2+A1` の形）があればそれで始める（直しに戻る・続きからで選び直しを既定に戻さない）。無ければ設定の
+    // 既定の P に、「AI の学習の既定」が真なら A3 を入れる（第10章 10、第5章 A3。ui の決め104 (b)(c)）
+    if (s?.rights) {
+      const [b, ...a] = s.rights.split('+');
+      base = b || base;
+      addons = a;
+    } else if (store.setting<boolean>('export.ai_training')) {
+      addons = ['A3'];
+    }
     await refresh();
   });
   async function refresh() {

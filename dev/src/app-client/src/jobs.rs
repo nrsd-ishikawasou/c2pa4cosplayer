@@ -447,7 +447,9 @@ impl BackgroundJobs {
 
     /// 身元の揃えの結果を知らせる（core-sync の段2設計 2、core-backup の決め44）：別の端末の身元を入れた（作り直しを
     /// 含む）、別々に変わっている（利用者がどちらかで直す）、入れなかった（AUT-013・AUT-014。番号を添える）。
-    fn identity_notices(
+    /// 控え・同期で受けた身元の結果と、入れなかった理由（AUT-013・014）の知らせ（裏の追いつき、同期、手動の戻しの
+    /// 3つが使う1つの口。段1設計 決め99）。
+    pub(crate) fn identity_notices(
         app: &Arc<App>,
         outcome: Option<core_identity::identity::AdoptOutcome>,
         error: Option<&str>,

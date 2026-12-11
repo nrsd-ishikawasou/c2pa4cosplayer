@@ -17,6 +17,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { BannerItem } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { MIN_WINDOW } from '$lib/a11y';
+  import { restartForUpdate } from '$lib/update';
   import Nav from '$components/Nav.svelte';
   import Banner from '$components/Banner.svelte';
   import Stepper from '$components/Stepper.svelte';
@@ -151,12 +152,6 @@ SPDX-License-Identifier: Apache-2.0
     if (store.startup) store.startup = { ...store.startup, state: st };
     store.startupPrompt = null;
     router.replace('G13');
-  }
-
-  async function restartForUpdate() {
-    // 入れ替えは閉じる時か利用者が押した時（第9章 DD-9-5）。窓を閉じると殻（app-tauri）の on_close が入れ替える。
-    const { getCurrentWindow } = await import('@tauri-apps/api/window');
-    await getCurrentWindow().close();
   }
 
   async function crashChoice(v: string | null) {

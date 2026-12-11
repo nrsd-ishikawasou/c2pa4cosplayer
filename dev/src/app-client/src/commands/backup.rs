@@ -352,6 +352,12 @@ pub fn restore_backup(
         None,
         vec![("rows", core_common::error::Arg::Number(r.rows_added as i64))],
     );
+    // 控えの身元を入れた結果と入れなかった理由（台帳の AUT-013・014 の「入れずに知らせる」。段1設計 決め99）
+    crate::jobs::BackgroundJobs::identity_notices(
+        &app.arc(),
+        r.identity,
+        r.identity_error.as_deref(),
+    );
     Ok(r)
 }
 

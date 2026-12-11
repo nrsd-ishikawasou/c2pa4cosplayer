@@ -26,6 +26,7 @@ SPDX-License-Identifier: Apache-2.0
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
+  import NoticeTexts from '$components/NoticeTexts.svelte';
   let { router }: ScreenProps = $props();
   const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
   const GROUPS: Record<string, string[]> = {
@@ -337,6 +338,16 @@ SPDX-License-Identifier: Apache-2.0
           <p class="note">{t(`settings.${key}.help`)}</p>
         </div>
       {/each}
+      {#if group === 'rights' && !readOnly}
+        <!-- 告知の文例（第10章 10「3段の写し（G-04 と同じ）」。ui の決め104 (a)）。門（guard.rs の check_state）は文例の命令
+             （B-281）を、G-20 の開ける状態のうち読み取り専用でない状態（通常・同意なし）でだけ通す。断られる状態では置かない
+             （台帳の INP-019「画面はその入口を押せなくする」）。 -->
+        <div class="setting" data-testid="g20-notice-texts">
+          <h3>{t('g20.notice_texts')}</h3>
+          <p class="note">{t('g20.notice_texts_help')}</p>
+          <NoticeTexts />
+        </div>
+      {/if}
     </div>
   {/each}
   <div class="card">
