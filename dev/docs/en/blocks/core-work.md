@@ -316,7 +316,7 @@ classDiagram
 |`sessions/<number>/photos/<number>.json` (`nrsd.session_photo/1`)|JSON|The fields of `Photo`|Chapter 4, 11.3|
 |`sessions/<number>/history.log`|JSON Lines (one step per line; RFC 6902)|`seq`, `at`, `at_ms`, `label` (`StepLabel`), `forward`, `back`, `coalesce_key`; a position line `{position}` after undo and redo|Chapter 4, 10.3 and 11.3|
 |`sessions/<number>/snapshot.json` (`nrsd.session_snapshot/1`)|JSON|Index for the list (can be regenerated)|Chapter 4, 11.3|
-|`sessions/<number>/versions/<save sequence>[-remote]/`, `lock`|Copies (work.json and the photo records; `-remote` is the other side's version kept on sync), the OS lock|Chapter 4, 11.4 and 11.7|Chapter 4, 11.8|
+|`sessions/<number>/versions/<save sequence>[-remote].json` (`nrsd.session_version/1`), `lock`|A copy in one file (work.json and all the photo records; `-remote` is the other side's version kept on sync), the OS lock|Chapter 4, 11.4 and 11.7|Chapter 4, 11.8|
 |`sessions/<number>/reference/texts/`|Copies|The pinned text files (Chapter 5, 4)|Chapter 4, 11.8|
 |`templates/<number>/versions/<version>.json`|Copies|The older side kept on reconciliation|Chapter 4, 8.2|
 |`assets/<SHA-256 hex>` (no extension)|Image and font files|Assets brought in|Chapter 4, 5 and 6.4|

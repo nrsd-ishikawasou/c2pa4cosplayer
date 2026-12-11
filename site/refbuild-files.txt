@@ -115,6 +115,8 @@ schema/nrsd.session_photo/1
 schema/nrsd.session_photo/1.json
 schema/nrsd.session_snapshot/1
 schema/nrsd.session_snapshot/1.json
+schema/nrsd.session_version/1
+schema/nrsd.session_version/1.json
 schema/nrsd.settings/1
 schema/nrsd.settings/1.json
 schema/nrsd.status/1

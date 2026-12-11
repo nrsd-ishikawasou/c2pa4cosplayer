@@ -454,6 +454,51 @@ fn asset_rejects_bad_image() {
 
 // ---- sessions
 
+/// 段1設計 決め49：保存は、書く物のバイト列が今のファイルと違う写真の記録だけを書く（第4章 11.3「書く量は変更の量に
+/// 比例し、写真の数に比例しない」）。置き換えたファイルは番号（inode）が変わる。
+#[cfg(unix)]
+#[test]
+fn save_writes_only_changed_photo_records() {
+    use std::os::unix::fs::MetadataExt as _;
+    let fx = Fx::new();
+    let mut s = fx.session(3);
+    fx.sessions.save(&mut s).unwrap();
+    let dir = fx.sessions.dir_of(&s.id).join("photos");
+    let ino = |i: u32| {
+        std::fs::metadata(dir.join(format!("{i}.json")))
+            .unwrap()
+            .ino()
+    };
+    let before: Vec<u64> = (0..3).map(ino).collect();
+    s.photos[1].status = PhotoStatus::Edited;
+    fx.sessions.save(&mut s).unwrap();
+    let after: Vec<u64> = (0..3).map(ino).collect();
+    assert_eq!(after[0], before[0], "変えていない写真は書かない");
+    assert_ne!(after[1], before[1], "変えた写真は書く");
+    assert_eq!(after[2], before[2], "変えていない写真は書かない");
+    let opened = fx.sessions.open(&s.id).unwrap().session;
+    assert_eq!(opened.photos[1].status, PhotoStatus::Edited);
+}
+
+/// 段1設計 決め49：控えの版は、保存の前の作業の全体（ヘッダと写真の記録の全部）を1つのファイル `versions/<連番>.json`
+/// に書く（写真の数だけ書き切らない。第1章 10.2）。
+#[test]
+fn save_keeps_one_version_file() {
+    let fx = Fx::new();
+    let mut s = fx.session(3);
+    fx.sessions.save(&mut s).unwrap();
+    let vdir = fx.sessions.dir_of(&s.id).join("versions");
+    assert!(
+        !vdir.join("1").exists(),
+        "写真ごとのファイルのフォルダーを作らない"
+    );
+    let v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(vdir.join("1.json")).unwrap()).unwrap();
+    assert_eq!(v["schema"], "nrsd.session_version/1");
+    assert_eq!(v["work"]["id"], s.id.to_string());
+    assert_eq!(v["photos"].as_array().unwrap().len(), 3);
+}
+
 #[test]
 fn session_create_save_versions_and_open() {
     let fx = Fx::new();
@@ -1355,7 +1400,7 @@ fn merge_remote_templates_and_sessions() {
     assert!(fx
         .sessions
         .dir_of(&s.id)
-        .join("versions/9-remote/work.json")
+        .join("versions/9-remote.json")
         .is_file());
 }
 

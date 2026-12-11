@@ -429,7 +429,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 
 ### 11.4 Version backups
 
-- Each time it is saved, the immediately preceding version is kept as a backup. Up to 5 backups (initial value) are kept, oldest removed first.
+- Each time it is saved, the immediately preceding version is kept as a backup. Up to 5 backups (initial value) are kept, oldest removed first. A backup holds the whole work session before the save (the header and all photo records) in one file (`versions/<number>.json`, form `nrsd.session_version/1`), so that flushing to storage under Chapter 1, 10.2 is done once. Copying to one file per photo record multiplied the flushes by the number of photos, and saving a 5,000-photo work session far exceeded the 2-second guideline (test T-P-07) (2026-12-11).
 - If the work session file is broken when opening (cannot be read as JSON, does not match the format), the User is told, and it is opened with the newest backup version that can be opened.
 
 ### 11.5 After abnormal termination

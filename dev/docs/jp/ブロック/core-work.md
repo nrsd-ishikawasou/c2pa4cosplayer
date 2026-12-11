@@ -316,7 +316,7 @@ classDiagram
 |`sessions/<番号>/photos/<番号>.json`（`nrsd.session_photo/1`）|JSON|`Photo` の欄|第4章 11.3|
 |`sessions/<番号>/history.log`|JSON Lines（1段1行。RFC 6902）|`seq`、`at`、`at_ms`、`label`（`StepLabel`）、`forward`、`back`、`coalesce_key`。取り消し・やり直しの後の位置の行 `{position}`|第4章 10.3、11.3|
 |`sessions/<番号>/snapshot.json`（`nrsd.session_snapshot/1`）|JSON|一覧の索引（作り直せる）|第4章 11.3|
-|`sessions/<番号>/versions/<保存の連番>[-remote]/`、`lock`|写し（work.json と写真の記録。`-remote` は揃えで残した相手の版）、OS の鍵|第4章 11.4、11.7|第4章 11.8|
+|`sessions/<番号>/versions/<保存の連番>[-remote].json`（`nrsd.session_version/1`）、`lock`|1つのファイルの写し（work.json と写真の記録の全部。`-remote` は揃えで残した相手の版）、OS の鍵|第4章 11.4、11.7|第4章 11.8|
 |`sessions/<番号>/reference/texts/`|写し|固定した文言のファイル（第5章 4）|第4章 11.8|
 |`templates/<番号>/versions/<版>.json`|写し|揃えで古い方を残す|第4章 8.2|
 |`assets/<SHA-256 の16進>`（拡張子なし）|画像・フォントのファイル|持ち込みの素材|第4章 5、6.4|

@@ -19,6 +19,8 @@ pub(crate) const SCHEMA_TEMPLATE_LOCAL: &str = "nrsd.template_local/1";
 pub(crate) const SCHEMA_SESSION: &str = "nrsd.session/1";
 pub(crate) const SCHEMA_SESSION_PHOTO: &str = "nrsd.session_photo/1";
 pub(crate) const SCHEMA_SESSION_SNAPSHOT: &str = "nrsd.session_snapshot/1";
+/// 作業の控えの版（保存の前の作業の全体を1つのファイルに。段1設計 決め49）。
+pub(crate) const SCHEMA_SESSION_VERSION: &str = "nrsd.session_version/1";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

@@ -20,12 +20,13 @@ use crate::model::*;
 use crate::presets::{ExportPreset, PresetId};
 use crate::{now, rfc3339, sto};
 
-/// 控えの版（`versions/<連番>/`、揃えの相手側は `versions/<連番>-remote/`。段1設計 決め21・23）。
+/// 控えの版（`versions/<連番>.json`、揃えの相手側は `versions/<連番>-remote.json`。段1設計 決め21・23・49）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version {
     pub seq: u32,
     pub remote: bool,
-    /// 控えのフォルダー（`work.json` と `photos/<番号>.json`）。
+    /// 控えのファイル（作業の全体。`nrsd.session_version/1`）。前の形（写真ごとのファイルのフォルダー）は消すためだけに
+    /// 並べ、読まない（段1設計 決め49 CX6）。
     pub path: PathBuf,
 }
 
@@ -242,9 +243,13 @@ impl Sessions {
             return Ok((s, None));
         }
         for v in self.versions(id).into_iter().rev().filter(|v| !v.remote) {
-            if let Ok(Some((mut s, newer))) =
-                self.read_json::<Session>(&v.path.join("work.json"), SCHEMA_SESSION)
-            {
+            let Some(mut doc) = self.read_version(&v.path) else {
+                continue;
+            };
+            let Some(work) = doc.get_mut("work").map(Value::take) else {
+                continue;
+            };
+            if let Some((mut s, newer)) = self.embedded::<Session>(work, SCHEMA_SESSION) {
                 tracing::warn!(
                     error_number = "STO-014",
                     seq = v.seq,
@@ -255,6 +260,37 @@ impl Sessions {
             }
         }
         Err(sto(14))
+    }
+
+    /// 控えの版のファイルを読む（読み口が包みの形を確かめる。前の形のフォルダーは読まない。段1設計 決め49）。
+    fn read_version(&self, path: &Path) -> Option<Value> {
+        if !path.is_file() {
+            return None;
+        }
+        self.read_json::<Value>(path, SCHEMA_SESSION_VERSION)
+            .ok()
+            .flatten()
+            .map(|(v, _)| v)
+    }
+
+    /// 控えの中の記録を、その記録の形で確かめて型にする。読み口と同じく、自分より新しい版は確かめずに読み、読むだけの
+    /// 印を返す。古い版は移していないので使わない（段2設計 決め49 の CY4：中の形を上げる時は包みの形も上げて移す）。
+    fn embedded<T: serde::de::DeserializeOwned>(
+        &self,
+        v: Value,
+        schema_id: &str,
+    ) -> Option<(T, bool)> {
+        let (name, ver) = schema_id.rsplit_once('/')?;
+        let ver: u32 = ver.parse().ok()?;
+        let (vn, vv) = Schema::version_of(&v)?;
+        if vn != name || vv < ver {
+            return None;
+        }
+        if vv > ver {
+            return serde_json::from_value(v).ok().map(|t| (t, true));
+        }
+        self.schema.validate(schema_id, &v).ok()?;
+        serde_json::from_value(v).ok().map(|t| (t, false))
     }
 
     /// 開く（第4章 11.4・11.6。段1設計 決め20・21）：ヘッダ、写真の記録の全部（番号の順。読めない記録は控えから
@@ -361,37 +397,44 @@ impl Sessions {
                     photos.push(p);
                 }
                 Ok(None) => {}
-                Err(_) => match self.photo_from_versions(id, i) {
-                    Some(p) => {
+                Err(_) => broken.push(i),
+            }
+        }
+        // 読めない記録は、相手側でない控えを新しい順に1つずつ1度だけ読んで戻す（段1設計 決め49 (c)）
+        if !broken.is_empty() {
+            for v in self.versions(id).into_iter().rev().filter(|v| !v.remote) {
+                if broken.is_empty() {
+                    break;
+                }
+                let Some(mut doc) = self.read_version(&v.path) else {
+                    continue;
+                };
+                let Some(Value::Array(kept)) = doc.get_mut("photos").map(Value::take) else {
+                    continue;
+                };
+                for rec in kept {
+                    let Some(i) = rec.get("index").and_then(Value::as_u64) else {
+                        continue;
+                    };
+                    let Some(pos) = broken.iter().position(|b| u64::from(*b) == i) else {
+                        continue;
+                    };
+                    if let Some((p, _)) = self.embedded::<Photo>(rec, SCHEMA_SESSION_PHOTO) {
                         tracing::warn!(
                             error_number = "STO-014",
                             photo = i,
                             "photo record restored from a kept version"
                         );
+                        let path = dir.join(format!("{i}.json"));
                         let _ = self.write_json(&path, SCHEMA_SESSION_PHOTO, &p);
                         photos.push(p);
+                        broken.remove(pos);
                     }
-                    None => broken.push(i),
-                },
+                }
             }
+            photos.sort_by_key(|p| p.index);
         }
         (photos, broken, newer)
-    }
-
-    fn photo_from_versions(&self, id: &Uuid, index: u32) -> Option<Photo> {
-        self.versions(id)
-            .into_iter()
-            .rev()
-            .filter(|v| !v.remote)
-            .find_map(|v| {
-                self.read_json::<Photo>(
-                    &v.path.join("photos").join(format!("{index}.json")),
-                    SCHEMA_SESSION_PHOTO,
-                )
-                .ok()
-                .flatten()
-                .map(|(p, _)| p)
-            })
     }
 
     /// 写真のファイルの確かめ（第4章 11.6）。大きさと変更の日時が記録と同じなら読まない。違えば SHA-256 を取り
@@ -459,20 +502,29 @@ impl Sessions {
     }
 
     /// 保存：連番を上げ、直前の作業の全体を `versions/` に残す（第4章 11.4）。
-    /// 保存（第4章 11.3・11.4）：書く前に今の作業の全体（work.json と写真の記録の全部）を `versions/<今の連番>/`
-    /// に写し、控えは5つまで（段1設計 決め21）。
+    /// 保存（第4章 11.3・11.4）：書く前に今の作業の全体（work.json と写真の記録の全部）を1つのファイル
+    /// `versions/<今の連番>.json` に写し（控えは5つまで。段1設計 決め21・49）、写真の記録は今のファイルと違う物だけを
+    /// 書く（書く量は変更の量に比例し、写真の数に比例しない。決め49）。
     pub fn save(&self, s: &mut Session) -> Result<(), Event> {
         Self::writable(s)?;
         let dir = self.dir_of(&s.id);
         let work = dir.join("work.json");
+        let on_disk = self.photo_files(&s.id);
         if work.exists() {
-            self.copy_version(&s.id, &s.save_seq.to_string())?;
+            self.copy_version(&s.id, &s.save_seq.to_string(), &on_disk)?;
         }
         s.save_seq += 1;
         s.updated_at = rfc3339(now());
         s.photo_count = s.photos.len() as u32;
         self.write_json(&work, SCHEMA_SESSION, s)?;
         for p in &s.photos {
+            // `write_json` が書くのと同じバイト列（値にしてから整えて並べる）で比べる（段2設計 決め49 の CY1）
+            let bytes = serde_json::to_value(p)
+                .and_then(|v| serde_json::to_vec_pretty(&v))
+                .map_err(|_| sto(2))?;
+            if on_disk.get(&p.index) == Some(&bytes) {
+                continue;
+            }
             self.write_json(
                 &dir.join("photos").join(format!("{}.json", p.index)),
                 SCHEMA_SESSION_PHOTO,
@@ -480,6 +532,21 @@ impl Sessions {
             )?;
         }
         self.write_snapshot(s)
+    }
+
+    /// 写真の記録のファイルの中身（`photos/<番号>.json` の全部。番号の順。段1設計 決め49）。
+    fn photo_files(&self, id: &Uuid) -> std::collections::BTreeMap<u32, Vec<u8>> {
+        let dir = self.dir_of(id).join("photos");
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return Default::default();
+        };
+        rd.flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_str()?.to_string();
+                let index: u32 = name.strip_suffix(".json")?.parse().ok()?;
+                Some((index, std::fs::read(e.path()).ok()?))
+            })
+            .collect()
     }
 
     fn write_snapshot(&self, s: &Session) -> Result<(), Event> {
@@ -494,57 +561,78 @@ impl Sessions {
         )
     }
 
-    /// 今の作業の全体を控えのフォルダーに写す（記録は読み口と書き口を通す）。控えを5つまでにする。
-    fn copy_version(&self, id: &Uuid, name: &str) -> Result<(), Event> {
-        let dir = self.dir_of(id);
-        let vdir = dir.join("versions").join(name);
-        if let Ok(Some((v, _))) = self.read_json::<Value>(&dir.join("work.json"), SCHEMA_SESSION) {
-            self.write_json(&vdir.join("work.json"), SCHEMA_SESSION, &v)?;
-        }
-        if let Ok(rd) = std::fs::read_dir(dir.join("photos")) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().to_string();
-                if !name.ends_with(".json") {
-                    continue;
-                }
-                if let Ok(Some((v, _))) = self.read_json::<Value>(&e.path(), SCHEMA_SESSION_PHOTO) {
-                    self.write_json(&vdir.join("photos").join(&name), SCHEMA_SESSION_PHOTO, &v)?;
-                }
-            }
-        }
+    /// 今の作業の全体（読み口で読んだ work.json と、写真の記録のファイルのうち JSON として解ける物）を1つの控えの
+    /// ファイルに写す。work.json が読めなければ控えを書かない（ヘッダの無い控えは戻せない。段2設計 決め49 の 2 (c)）。
+    fn copy_version(
+        &self,
+        id: &Uuid,
+        name: &str,
+        on_disk: &std::collections::BTreeMap<u32, Vec<u8>>,
+    ) -> Result<(), Event> {
+        let Ok(Some((work, _))) =
+            self.read_json::<Value>(&self.dir_of(id).join("work.json"), SCHEMA_SESSION)
+        else {
+            return Ok(());
+        };
+        let photos = on_disk
+            .values()
+            .filter_map(|b| serde_json::from_slice::<Value>(b).ok())
+            .collect();
+        self.write_version(id, name, work, photos)
+    }
+
+    /// 控えの版を1つのファイル `versions/<名>.json` に書き口で1度だけ書き（第1章 10.2 の書き切りは1回）、控えを
+    /// 5つまでにする（段1設計 決め21・49）。
+    fn write_version(
+        &self,
+        id: &Uuid,
+        name: &str,
+        work: Value,
+        photos: Vec<Value>,
+    ) -> Result<(), Event> {
+        let doc = serde_json::json!({
+            "schema": SCHEMA_SESSION_VERSION,
+            "work": work,
+            "photos": photos,
+        });
+        let path = self
+            .dir_of(id)
+            .join("versions")
+            .join(format!("{name}.json"));
+        self.write_json(&path, SCHEMA_SESSION_VERSION, &doc)?;
         let mut vs = self.versions(id);
         while vs.len() > limits::SESSION_VERSIONS {
             let old = vs.remove(0);
-            let _ = std::fs::remove_dir_all(old.path);
+            let _ = if old.path.is_dir() {
+                std::fs::remove_dir_all(&old.path)
+            } else {
+                std::fs::remove_file(&old.path)
+            };
         }
         Ok(())
     }
 
-    /// 揃えで中身の違う相手側の作業を `versions/<連番>-remote/` に残す（第4章 8.2。段1設計 決め23）。
+    /// 揃えで中身の違う相手側の作業を `versions/<連番>-remote.json` に残す（第4章 8.2。段1設計 決め23・49）。
     pub(crate) fn keep_remote(&self, local_id: &Uuid, remote: &Session) -> Result<(), Event> {
-        let vdir = self
-            .dir_of(local_id)
-            .join("versions")
-            .join(format!("{}-remote", remote.save_seq));
-        self.write_json(&vdir.join("work.json"), SCHEMA_SESSION, remote)?;
-        for p in &remote.photos {
-            self.write_json(
-                &vdir.join("photos").join(format!("{}.json", p.index)),
-                SCHEMA_SESSION_PHOTO,
-                p,
-            )?;
-        }
-        let mut vs = self.versions(local_id);
-        while vs.len() > limits::SESSION_VERSIONS {
-            let old = vs.remove(0);
-            let _ = std::fs::remove_dir_all(old.path);
-        }
-        Ok(())
+        let work = serde_json::to_value(remote).map_err(|_| sto(2))?;
+        let photos = remote
+            .photos
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| sto(2))?;
+        self.write_version(
+            local_id,
+            &format!("{}-remote", remote.save_seq),
+            work,
+            photos,
+        )
     }
 
     /// 揃えで古い方の手元の作業を控えに残す（第4章 8.2）。
     pub(crate) fn keep_local(&self, id: &Uuid, save_seq: u32) -> Result<(), Event> {
-        self.copy_version(id, &save_seq.to_string())
+        let on_disk = self.photo_files(id);
+        self.copy_version(id, &save_seq.to_string(), &on_disk)
     }
 
     /// 自動の保存：ヘッダと変わった写真だけ（連番は上げない。第4章 11.3）。
@@ -575,9 +663,14 @@ impl Sessions {
         };
         let mut v: Vec<Version> = rd
             .flatten()
-            .filter(|e| e.path().is_dir())
             .filter_map(|e| {
-                let name = e.file_name().to_str()?.to_string();
+                // 1つのファイルの版（`<連番>.json`）と、前の形のフォルダー（消すため。段1設計 決め49 CX6）
+                let file = e.file_name().to_str()?.to_string();
+                let name = if e.path().is_dir() {
+                    file
+                } else {
+                    file.strip_suffix(".json")?.to_string()
+                };
                 let (seq, remote) = match name.strip_suffix("-remote") {
                     Some(n) => (n.parse().ok()?, true),
                     None => (name.parse().ok()?, false),

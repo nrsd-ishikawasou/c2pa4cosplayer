@@ -316,7 +316,7 @@ classDiagram
 |`sessions/<编号>/photos/<编号>.json`（`nrsd.session_photo/1`）|JSON|`Photo`的栏|第4章 11.3|
 |`sessions/<编号>/history.log`|JSON Lines（1步1行。RFC 6902）|`seq`、`at`、`at_ms`、`label`（`StepLabel`）、`forward`、`back`、`coalesce_key`。撤销・重做之后的位置的行`{position}`|第4章 10.3、11.3|
 |`sessions/<编号>/snapshot.json`（`nrsd.session_snapshot/1`）|JSON|一览的索引（可重新生成）|第4章 11.3|
-|`sessions/<编号>/versions/<保存的连号>[-remote]/`、`lock`|副本（work.json与照片的记录。`-remote`为同步时保留的对方的版本）、OS的锁|第4章 11.4、11.7|第4章 11.8|
+|`sessions/<编号>/versions/<保存的连号>[-remote].json`（`nrsd.session_version/1`）、`lock`|1个文件的副本（work.json与全部照片的记录。`-remote`为同步时保留的对方的版本）、OS的锁|第4章 11.4、11.7|第4章 11.8|
 |`sessions/<编号>/reference/texts/`|副本|固定的文字文件（第5章 4）|第4章 11.8|
 |`templates/<编号>/versions/<版本>.json`|副本|对齐时保留较旧的一方|第4章 8.2|
 |`assets/<SHA-256的16进制>`（无扩展名）|图片・字体的文件|自带的素材|第4章 5、6.4|

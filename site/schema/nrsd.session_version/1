@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.session_version/1",
+  "title": "作業の控えの版（第4章 11.4）",
+  "description": "保存の前の作業の全体を1つのファイルにした控え。中のヘッダと写真の記録は、戻す時にそれぞれの形（nrsd.session/1、nrsd.session_photo/1）で確かめる。",
+  "type": "object",
+  "required": [
+    "schema",
+    "work",
+    "photos"
+  ],
+  "properties": {
+    "schema": {
+      "const": "nrsd.session_version/1"
+    },
+    "work": {
+      "type": "object"
+    },
+    "photos": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "additionalProperties": false
+}

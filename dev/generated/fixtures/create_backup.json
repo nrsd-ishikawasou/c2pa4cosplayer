@@ -47,6 +47,7 @@
         "nrsd.session": 1,
         "nrsd.session_photo": 1,
         "nrsd.session_snapshot": 1,
+        "nrsd.session_version": 1,
         "nrsd.settings": 1,
         "nrsd.status": 1,
         "nrsd.template": 2,
@@ -55,8 +56,8 @@
         "nrsd.work": 1,
         "nrsd.work_index": 1
       },
-      "notice_code": "NRSD-3F0GR-1T4W7-1ZWC3-7RJHS",
-      "device": "ENGMARXX",
+      "notice_code": "NRSD-7VDBT-76G2S-QNM8K-WS4DF",
+      "device": "6W9FWG3V",
       "kind": "full",
       "chain_id": "fixed-1",
       "seq": 1,
@@ -80,7 +81,7 @@
         },
         {
           "path": "/fixed/path",
-          "size": 364,
+          "size": 363,
           "sha256": "0000000000000000000000000000000000000000000000000000000000000005"
         },
         {
@@ -90,7 +91,7 @@
         },
         {
           "path": "/fixed/path",
-          "size": 1564,
+          "size": 1565,
           "sha256": "0000000000000000000000000000000000000000000000000000000000000007"
         },
         {
@@ -135,7 +136,7 @@
         }
       ]
     },
-    "size": 11807,
+    "size": 11851,
     "originals_skipped": []
   }
 }
