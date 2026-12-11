@@ -7,8 +7,10 @@ import json
 import os
 import re
 import subprocess
+import tarfile
 import tempfile
 import tomllib
+import unicodedata
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -55,6 +57,74 @@ class TauriBundle(unittest.TestCase):
             p = TAURI / f
             self.assertTrue(p.is_file(), f)
             self.assertIn("deleteAppData", p.read_text(encoding="utf-8"), "DD-9-7 の欄の文")
+
+    # tauri-cli 2.11.5（第11章 7.1。`--locked` で tauri-bundler 2.9.4）の組み込みの言語のファイルの文の名（P-9 の段1設計 決め20）
+    TAURI_MESSAGES = {
+        "addOrReinstall", "alreadyInstalled", "alreadyInstalledLong", "appRunning", "appRunningOkKill",
+        "chooseMaintenanceOption", "choowHowToInstall", "createDesktop", "dontUninstall", "dontUninstallDowngrade",
+        "failedToKillApp", "installingWebview2", "newerVersionInstalled", "older", "olderOrUnknownVersionInstalled",
+        "silentDowngrades", "unableToUninstall", "uninstallApp", "uninstallBeforeInstalling", "unknown",
+        "webview2AbortError", "webview2DownloadError", "webview2DownloadSuccess", "webview2Downloading",
+        "webview2InstallError", "webview2InstallSuccess", "deleteAppData",
+    }
+    BUNDLER = "tauri-bundler-2.9.4"
+    NSIS_LANG = {"Japanese": "LANG_JAPANESE", "English": "LANG_ENGLISH", "SimpChinese": "LANG_SIMPCHINESE"}
+    LANG_STRING = re.compile(r'LangString (\w+) \$\{(\w+)\} "(.*)"$')
+
+    def lang_strings(self, text):
+        return {m.group(1): (m.group(2), m.group(3)) for m in map(self.LANG_STRING.match, text.splitlines()) if m}
+
+    def bundler_language_file(self, lang):
+        """cargo の cache の tauri-bundler の crate の中の言語のファイル（cargo が取得の時に確かめた物。無ければ None）。"""
+        home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+        for crate in sorted(home.glob(f"registry/cache/*/{self.BUNDLER}.crate")):
+            with tarfile.open(crate) as t:
+                f = t.extractfile(f"{self.BUNDLER}/src/bundle/windows/nsis/languages/{lang}.nsh")
+                return f.read().decode("utf-8") if f else None
+        return None
+
+    def test_nsis_language_files_have_all_tauri_messages(self):
+        """カスタムの言語のファイルは組み込みの文の一式と入れ替わる（2.9.4 の mod.rs 460〜475行）ので、Tauri の文を全部
+        持ち、替えるのは欄の字と確かめの窓の文だけ（第9章 2.3。P-9 の段1設計 決め20）。"""
+        files = conf()["bundle"]["windows"]["nsis"]["customLanguageFiles"]
+        for lang, f in files.items():
+            got = self.lang_strings((TAURI / f).read_text(encoding="utf-8"))
+            self.assertEqual(set(got), self.TAURI_MESSAGES | {"deleteAppDataConfirm"}, lang)
+            self.assertEqual({v[0] for v in got.values()}, {self.NSIS_LANG[lang]}, lang)
+            src = self.bundler_language_file(lang)
+            if src is None:
+                continue
+            want = self.lang_strings(src)
+            self.assertEqual(set(want), self.TAURI_MESSAGES, f"{self.BUNDLER} {lang}")
+            for name, v in want.items():
+                if name != "deleteAppData":
+                    self.assertEqual(got[name], v, f"{lang} {name} は字句のまま写す")
+
+    def test_nsis_delete_app_data_label_fits_one_line(self):
+        """欄は幅 400 を DPI で拡大した1行（2.9.4 の installer.nsi 429〜456行）。字の幅を全角2・半角1で数えて60以下
+        （P-9 の段1設計 決め21 の PO4。描かれた幅は Windows の CI で見る）。"""
+        files = conf()["bundle"]["windows"]["nsis"]["customLanguageFiles"]
+        for lang, f in files.items():
+            label = self.lang_strings((TAURI / f).read_text(encoding="utf-8"))["deleteAppData"][1]
+            width = sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in label)
+            self.assertLessEqual(width, 60, f"{lang}: {label}")
+
+    def test_nsis_uninstall_asks_before_deleting_records(self):
+        """欄を選んで進めた時は、データを消す判定より前の hook で確かめの窓を出し、いいえなら欄の選びを外す（第9章 2.3、
+        第10章 3.6。P-9 の段1設計 決め21）。窓の文は画面の「この端末の記録を消す」の名を引く。"""
+        nsis = conf()["bundle"]["windows"]["nsis"]
+        self.assertEqual(nsis.get("installerHooks"), "./nsis/hooks.nsh")
+        hooks = (TAURI / "nsis" / "hooks.nsh").read_text(encoding="utf-8")
+        m = re.search(r"!macro NSIS_HOOK_PREUNINSTALL\n(.*?)!macroend", hooks, re.S)
+        self.assertIsNotNone(m, "NSIS_HOOK_PREUNINSTALL")
+        for needle in ("$DeleteAppDataCheckboxState = 1", "$UpdateMode <> 1", "MB_YESNO", "MB_DEFBUTTON2",
+                       '"$(deleteAppDataConfirm)"', "/SD IDYES", "IDNO", "StrCpy $DeleteAppDataCheckboxState 0"):
+            self.assertIn(needle, m.group(1))
+        ui = {"Japanese": "ja", "English": "en", "SimpChinese": "zh"}
+        for lang, f in nsis["customLanguageFiles"].items():
+            text = self.lang_strings((TAURI / f).read_text(encoding="utf-8"))["deleteAppDataConfirm"][1]
+            words = json.loads((ROOT / "i18n" / f"{ui[lang]}.json").read_text(encoding="utf-8"))
+            self.assertIn(words["dialog.wipe.title"], text, lang)
 
     def test_resources_map_and_one_runtime_per_os(self):
         res = conf()["bundle"]["resources"]

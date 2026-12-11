@@ -85,7 +85,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |trustmark, ort|trustmark 0.4.0 (checked on crates.io on 2026-10-03; 4.4). ort is the 2.0.0-rc.10 (ONNX Runtime 1.22.0) that trustmark pins, with the `load-dynamic` feature added|trustmark MIT. ort MIT OR Apache-2.0. ONNX runtime MIT|Invisible watermark, running the auto-placement model|Chapter 3, Chapter 4|
 |tauri-plugin-updater|2.12.0 or later (the first version with `requireSignedVersion`; confirmed in the crates.io distribution)|MIT OR Apache-2.0|Self-update (Chapter 9, 4 “Updates”)|Chapter 9|
 |tauri-plugin-process|2 series|MIT OR Apache-2.0|Restart after updating (“Restart now to update”; Chapter 9, 4.1 “Flow and states”)|Chapter 9|
-|tauri-cli (development tool)|2.11.5 or later (the first version with `tauri signer sign --app-version`; confirmed in the crates.io distribution)|MIT OR Apache-2.0|Build, update signatures (operator's PC)|Chapter 9, 6.1 “Procedure”|
+|tauri-cli (development tool)|2.11.5 (the first version with `tauri signer sign --app-version`; confirmed in the crates.io distribution. The same version is pinned in CI and on the developer's machine. This version uses tauri-bundler 2.9.4, and the language files of the Windows uninstaller are tied to its built-in texts (Chapter 9, 2.3). 2026-12-12)|MIT OR Apache-2.0|Build, update signatures (operator's PC)|Chapter 9, 6.1 “Procedure”|
 |pdq-rs (bundles the original C++; cc and bindgen)|1.0.0|MIT OR Apache-2.0|Matching hash (result of the DD-11-4 check)|Chapter 3|
 |image|0.25.10|MIT OR Apache-2.0|Reading and writing images (except JPEG export)|Chapter 3, Chapter 4|
 |jpeg-encoder|0.7.1|(MIT OR Apache-2.0) AND IJG|JPEG export|Chapter 4, 14.3 “Resizing, color conversion, and JPEG export”|
@@ -165,6 +165,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |(In-house) Export of iCalendar (RFC 5545) VTODO and VALARM|—|—|The `.ics` of procedural deadlines (Chapter 7, 6.3). No reading is done, so no component is brought in|Chapter 7|
 
 - For “latest stable”, the version is decided at the start of implementation and pinned in Cargo.lock.
+- The development tools installed in CI (tauri-cli, tauri-driver, cargo-about, cargo-auditable, cargo-cyclonedx) are pinned with `cargo install <name>@<version> --locked` in the workflows; to raise a version, the distribution is first built and checked on the developer's machine, and then all workflows are raised together (2026-12-12).
 - Versions stated explicitly are those confirmed in the research for Chapter 4.
 
 ### 4.2 Screen components

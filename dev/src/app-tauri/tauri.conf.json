@@ -63,7 +63,8 @@
           "Japanese": "./nsis/ja.nsh",
           "SimpChinese": "./nsis/zh.nsh",
           "English": "./nsis/en.nsh"
-        }
+        },
+        "installerHooks": "./nsis/hooks.nsh"
       }
     },
     "linux": {

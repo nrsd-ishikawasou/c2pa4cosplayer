@@ -53,7 +53,7 @@ class Workflows(unittest.TestCase):
         names = [m["name"] for m in jobs["e2e"]["strategy"]["matrix"]["include"]]
         self.assertEqual(names, ["linux", "windows"])
         e2e_runs = "\n".join(str(st.get("run", "")) for st in jobs["e2e"]["steps"])
-        self.assertIn("tauri-driver --version 2.0.6", e2e_runs)
+        self.assertIn("tauri-driver@2.0.6", e2e_runs)
         self.assertIn("xvfb-run", e2e_runs)
         self.assertIn("dev-bundle", e2e_runs)
         dist_runs = "\n".join(str(st.get("run", "")) for st in jobs["dist"]["steps"])
@@ -204,6 +204,31 @@ class Workflows(unittest.TestCase):
                 if p is None or (len(bins) > 1 and not p.get("default_run")):
                     bad.append(f"{wf.name}:{n} {m.group(1)} {bins}")
         self.assertEqual(bad, [])
+
+    # 第11章 7.1 と「版を固定し、上げる時に試す」（P-10 の段1設計 決め21）
+    PINNED_TOOLS = {"tauri-cli": "2.11.5", "tauri-driver": "2.0.6", "cargo-about": "0.9.2",
+                    "cargo-auditable": "0.7.8", "cargo-cyclonedx": "0.5.10"}
+
+    def test_cargo_install_tools_are_pinned(self):
+        """workflow と README の自分で組む手順の `cargo install` は、`--path` の物を除き、全部の道具を `<名>@<X.Y.Z>` で
+        入れ、同じ道具はどこでも同じ版（P-10 の段1設計 決め21、段2設計 PE7）。"""
+        seen, bad = {}, []
+        for f in sorted(WF.glob("*.yml")) + [ROOT / "README.md"]:
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                for m in re.finditer(r"cargo install\s+([^&;`|]*)", line):
+                    args = m.group(1).split()
+                    if "--path" in args:
+                        continue
+                    if "--version" in args:
+                        bad.append(f"{f.name}:{n} --version")
+                    for w in (a for a in args if not a.startswith("-")):
+                        mm = re.fullmatch(r"([\w-]+)@(\d+\.\d+\.\d+)", w)
+                        if mm is None:
+                            bad.append(f"{f.name}:{n} {w}")
+                        else:
+                            seen.setdefault(mm.group(1), set()).add(mm.group(2))
+        self.assertEqual(bad, [])
+        self.assertEqual({k: sorted(v) for k, v in seen.items()}, {k: [v] for k, v in self.PINNED_TOOLS.items()})
 
 
 class DenyAndDependabot(unittest.TestCase):

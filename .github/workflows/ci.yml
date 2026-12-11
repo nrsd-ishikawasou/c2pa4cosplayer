@@ -193,7 +193,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - run: cargo install tauri-cli --version '^2' --locked
+      - run: cargo install tauri-cli@2.11.5 --locked
       - run: npm --prefix ui ci
       - run: tools/fetch_onnxruntime.sh
         shell: bash
@@ -201,7 +201,7 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about --locked
+          cargo install cargo-about@0.9.2 --locked
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
@@ -234,7 +234,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - run: cargo install tauri-cli --version '^2' --locked
+      - run: cargo install tauri-cli@2.11.5 --locked
       - run: npm --prefix ui ci
       - run: tools/fetch_onnxruntime.sh
       # README の第三者の手順と同じ（第9章 3.2）：SOURCE_DATE_EPOCH はコミットの日時、経路は /src に揃える
@@ -297,7 +297,7 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about --locked
+          cargo install cargo-about@0.9.2 --locked
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
@@ -355,14 +355,14 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about --locked
+          cargo install cargo-about@0.9.2 --locked
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
       - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
         shell: bash
       # WebDriver（第11章 4.1）：tauri-driver 2.0.6（external）。Windows の Edge WebDriver は @wdio/tauri-service が取る
-      - run: cargo install tauri-driver --version 2.0.6 --locked
+      - run: cargo install tauri-driver@2.0.6 --locked
         shell: bash
       - run: cargo build --release --manifest-path dev/src/app-tauri/Cargo.toml
         shell: bash
@@ -419,14 +419,14 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about --locked
+          cargo install cargo-about@0.9.2 --locked
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
       - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
         shell: bash
-      - run: cargo install tauri-cli --version '^2' --locked
-      - run: cargo install tauri-driver --version 2.0.6 --locked
+      - run: cargo install tauri-cli@2.11.5 --locked
+      - run: cargo install tauri-driver@2.0.6 --locked
       - run: cargo tauri build --config tauri.unsigned.conf.json
         working-directory: dev/src/app-tauri
         env:
