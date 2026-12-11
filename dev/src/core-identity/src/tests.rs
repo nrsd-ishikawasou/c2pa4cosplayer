@@ -26,16 +26,7 @@ use crate::keystore::{FileStore, Keystore, KeystoreStatus};
 use crate::validator::{IdentityInput, Normalized, Role, Validator};
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!(
-        "c2pa4cosplayer-identity-{}-{t}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("identity")
 }
 
 fn paths_in(root: &Path) -> Paths {
@@ -1712,8 +1703,7 @@ pub mod osauth_tests {
     /// Flatpak の砂箱の印（`/.flatpak-info`）。
     #[test]
     fn flatpak_marker() {
-        let root = std::env::temp_dir().join(format!("osauth-flatpak-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = super::tempdir();
         assert!(!crate::osauth::judge::in_flatpak(&root));
         std::fs::write(root.join(".flatpak-info"), "[Application]\n").unwrap();
         assert!(crate::osauth::judge::in_flatpak(&root));

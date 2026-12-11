@@ -56,7 +56,7 @@ windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com"] 
 bindings = ["dep:specta", "dep:specta-typescript", "dep:specta-serde", "core-backup/specta", "core-case/specta", "core-common/bindgen", "core-guidance/specta", "core-identity/specta", "core-image/specta", "core-mark/specta", "core-net/specta", "core-ref/specta", "core-render/specta", "core-rights/specta", "core-sign/specta", "core-store/specta", "core-sync/specta", "core-work/specta"]
 
 # `tests/seq_*.rs`（L1）が `app_client::testing` を使うための feature。
-test-support = ["core-sign/test-support", "core-ref/test-support", "core-case/test-support"]
+test-support = ["core-sign/test-support", "core-ref/test-support", "core-case/test-support", "core-common/test-support"]
 
 [[bin]]
 name = "gen-bindings"

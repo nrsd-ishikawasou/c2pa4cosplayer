@@ -23,13 +23,7 @@ fn assets() -> PathBuf {
 }
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-mark-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("mark")
 }
 
 /// 写真のような画像（なだらかな勾配＋決まった乱数の粒＋円）。

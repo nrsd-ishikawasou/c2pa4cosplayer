@@ -29,5 +29,8 @@ uuid = { version = "1", features = ["v5", "v7", "serde"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
 tracing = "0.1"
 
+[dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
+
 [features]
 specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-image/specta", "core-render/specta", "core-mark/specta", "core-rights/specta", "core-ref/specta"]

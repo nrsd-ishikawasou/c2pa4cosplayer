@@ -26,5 +26,8 @@ serde_json = "1"
 toml = "1"
 tracing = "0.1"
 
+[dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
+
 [features]
 specta = ["dep:specta", "core-common/specta", "core-image/specta"]

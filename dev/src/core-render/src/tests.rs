@@ -42,13 +42,7 @@ fn fonts() -> &'static Fonts {
 }
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-render-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("render")
 }
 
 fn bg(w: u32, h: u32, v: u8) -> Pixels8 {

@@ -39,13 +39,7 @@ use crate::{keys, SyncEnv, MAX_DEVICES};
 // 足場
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-sync-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("sync")
 }
 
 fn rules() -> Vec<PlatformRule> {

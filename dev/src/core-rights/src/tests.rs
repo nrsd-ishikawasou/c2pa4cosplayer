@@ -30,13 +30,7 @@ use crate::violations::{
 use core_store::transition::{transition_path, Hop, Transition, TransitionReason};
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-rights-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("rights")
 }
 
 struct TestSigner {

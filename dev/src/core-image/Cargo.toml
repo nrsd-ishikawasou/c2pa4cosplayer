@@ -34,6 +34,9 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
+[dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
+
 [features]
 specta = ["dep:specta", "core-common/specta"]
 lcms2 = ["dep:lcms2"]

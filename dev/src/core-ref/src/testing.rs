@@ -28,13 +28,7 @@ use crate::bundle::Text3;
 use crate::writer::{BundleSigner, SignerKey, Writer};
 
 pub fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-ref-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("ref")
 }
 
 pub fn now_plus_days(days: i64) -> jiff::Timestamp {

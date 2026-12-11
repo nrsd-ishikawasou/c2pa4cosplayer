@@ -40,13 +40,7 @@ fn root() -> PathBuf {
 }
 
 fn tempdir(tag: &str) -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("refbuild-{tag}-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir(&format!("refbuild-{tag}"))
 }
 
 fn text(out: &crate::Output, p: &str) -> String {

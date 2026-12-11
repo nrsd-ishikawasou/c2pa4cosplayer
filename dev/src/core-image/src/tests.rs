@@ -18,13 +18,7 @@ use crate::resample::{Lanczos3, Resampler, Size};
 use crate::xmp::RightsFields;
 
 fn tempdir() -> PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-image-{}-{t}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("image")
 }
 
 /// 決まった模様（RGB 8ビット）。

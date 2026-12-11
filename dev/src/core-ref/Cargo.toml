@@ -34,7 +34,10 @@ bytes = "1"
 futures-util = { version = "0.3", default-features = false }
 tracing = "0.1"
 
+[dev-dependencies]
+core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
+
 [features]
-# 上のブロックの試験のための TUF の置き場と手元の HTTP（app-client の L1）。
-test-support = []
+# 上のブロックの試験のための TUF の置き場と手元の HTTP（app-client の L1）。作業の場所は core-common の試験だけの口。
+test-support = ["core-common/test-support"]
 specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-net/specta"]

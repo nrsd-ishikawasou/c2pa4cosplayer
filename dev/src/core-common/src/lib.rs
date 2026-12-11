@@ -20,6 +20,8 @@ pub mod record_check;
 pub mod secret;
 #[cfg(feature = "specta")]
 pub mod specta;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 pub mod text;
 pub mod url;
 

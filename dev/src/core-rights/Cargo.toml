@@ -29,6 +29,7 @@ tracing = "0.1"
 [dev-dependencies]
 rcgen = "0.14"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
 
 [features]
 specta = ["dep:specta", "core-common/specta", "core-store/specta", "core-ref/specta"]

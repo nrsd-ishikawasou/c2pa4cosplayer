@@ -46,13 +46,7 @@ use crate::{keys, migrate_settings, BackupEnv, EXT};
 // 足場
 
 fn tempdir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!(
-        "c2pa4cosplayer-backup-{}-{}",
-        std::process::id(),
-        uuid::Uuid::now_v7()
-    ));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("backup")
 }
 
 fn assets() -> PathBuf {

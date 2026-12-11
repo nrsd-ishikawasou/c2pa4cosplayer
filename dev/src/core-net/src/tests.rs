@@ -23,16 +23,7 @@ fn is(e: &Event, cat: Category, n: u16) -> bool {
 }
 
 fn tempdir() -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-net-test-{}", uuid_like()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-fn uuid_like() -> String {
-    format!(
-        "{:x}{:x}",
-        getrandom::u64().unwrap(),
-        getrandom::u32().unwrap()
-    )
+    core_common::testing::tempdir("net-test")
 }
 
 /// 要求を1本ずつ読み、経路で応答を変える小さな HTTP サーバー。

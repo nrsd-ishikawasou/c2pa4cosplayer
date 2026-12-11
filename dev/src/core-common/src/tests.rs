@@ -862,9 +862,7 @@ pub mod clock {
     }
 
     pub(super) fn tempdir() -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("c2pa4cosplayer-test-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir_all(&d).unwrap();
-        d
+        crate::testing::tempdir("test")
     }
 }
 
@@ -873,11 +871,7 @@ pub mod atomic {
     #[test]
     fn replace_file_survives_concurrent_writers() {
         // 隣の試験と別のフォルダー（同じ名前だと向こうの掃除で消える）
-        let d = std::env::temp_dir().join(format!(
-            "c2pa4cosplayer-atomic-concurrent-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&d).unwrap();
+        let d = super::clock::tempdir();
         let p = d.join("peers.json");
         let handles: Vec<_> = (0..8u8)
             .map(|i| {
@@ -1370,5 +1364,62 @@ pub mod i18n_crosscheck {
         if let Some(p) = std::env::var_os("NRSD_I18N_OUT") {
             std::fs::write(&p, serde_json::to_string_pretty(&out).unwrap()).unwrap();
         }
+    }
+}
+
+/// L1 の作業の場所の後始末（試験の設計書 04。段1設計 決め42、段2設計 決め42 の 4）。
+pub mod testing {
+    use crate::testing::{sweep_dirs, sweep_stale_test_dirs};
+    use std::time::{Duration, SystemTime};
+
+    /// 境より前のフォルダーだけを前置きで選んで消し、ファイル・別の前置き・記号のリンクとその先は残す。門は前置きごとに1回。
+    #[test]
+    fn sweep_removes_only_old_dirs_once() {
+        let root = super::clock::tempdir();
+        let p = "c2pa4cosplayer-sweep-";
+        let dir = root.join(format!("{p}a"));
+        std::fs::create_dir_all(dir.join("inner")).unwrap();
+        std::fs::write(dir.join("inner/x.json"), b"{}").unwrap();
+        // 本番の取り込みの zip の形（前置きの合うファイル）
+        let file = root.join(format!("{p}import.zip"));
+        std::fs::write(&file, b"PK").unwrap();
+        let other = root.join("c2pa4cosplayer-other-b");
+        std::fs::create_dir(&other).unwrap();
+        #[cfg(unix)]
+        let (link, target) = {
+            let target = root.join("target-of-link");
+            std::fs::create_dir(&target).unwrap();
+            let link = root.join(format!("{p}link"));
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            (link, target)
+        };
+        let hour = Duration::from_secs(60 * 60);
+
+        // 境が1時間前なら、どれも新しいので残る
+        sweep_dirs(&root, p, SystemTime::now() - hour);
+        assert!(
+            dir.join("inner/x.json").is_file(),
+            "新しいフォルダーを消した"
+        );
+
+        // 境が1時間先なら、前置きの合うフォルダーだけが消える
+        sweep_dirs(&root, p, SystemTime::now() + hour);
+        assert!(!dir.exists(), "古いフォルダーが残った");
+        assert!(file.is_file(), "前置きの合うファイルを消した");
+        assert!(other.is_dir(), "別の前置きのフォルダーを消した");
+        #[cfg(unix)]
+        {
+            assert!(
+                std::fs::symlink_metadata(&link).is_ok(),
+                "前置きの合う記号のリンクを消した"
+            );
+            assert!(target.is_dir(), "記号のリンクの先を消した");
+        }
+
+        // 門：同じ前置きで1度目は掃き、2度目は掃かない
+        let q = format!("c2pa4cosplayer-sweep-once-{}-", uuid::Uuid::now_v7());
+        assert!(sweep_stale_test_dirs(&q), "1度目に掃かなかった");
+        assert!(!sweep_stale_test_dirs(&q), "2度目も掃いた");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

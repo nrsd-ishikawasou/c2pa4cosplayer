@@ -20,12 +20,7 @@ use crate::paths::Paths;
 use crate::schema::Schema;
 
 fn tempdir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!(
-        "c2pa4cosplayer-store-test-{}",
-        uuid::Uuid::now_v7()
-    ));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    core_common::testing::tempdir("store-test")
 }
 
 /// 保存したバイト列の SHA-256 の16進（core-common の B-003）。
