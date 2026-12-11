@@ -38,6 +38,53 @@ describe('message files', () => {
   it('every message parses as ICU MessageFormat', () => {
     for (const l of LANGS) expect({ lang: l, broken: brokenMessages(l) }).toEqual({ lang: l, broken: [] });
   });
+  // ui の決め89（第10章 5 の用語の統一）：文言の中で「」で引く画面の名は、画面が出す名（どこかの文言の値か、その始まり）
+  // と同じ字。外の名（他のアプリ・拡張の部品）、字句、利用者が告知に書く字は決まった一覧。
+  it('screen names quoted in messages are the names the screens show', () => {
+    // 外の名：Instagram の部品、ブラウザの拡張の釦、告知コードの頭と道の字句、利用者が告知に書く字、外の検証サイトの表示
+    const outside: Record<Lang, string[]> = {
+      ja: [
+        'プロフィールを編集',
+        '証拠を残す',
+        'NRSD-',
+        '..',
+        '旧コード（今日の日付まで）',
+        '古いコードは今日以降使わない',
+        'Valid（改ざんはないが、署名者は保証されていない）',
+      ],
+      en: [
+        'Keep evidence',
+        'Edit profile',
+        '..',
+        "old code (until today's date)",
+        'the old code is not used from today on',
+      ],
+      zh: [
+        '编辑主页',
+        '保存证据',
+        '..',
+        '旧码（到今天为止）',
+        '旧码自今日起不再使用',
+        'Valid（未被篡改，但签名者未经担保）',
+      ],
+    };
+    const quote: Record<Lang, RegExp> = {
+      ja: /「([^」{}]{1,40})」/g,
+      en: /[“"]([^”"{}]{1,40})[”"]/g,
+      zh: /[“「]([^”」{}]{1,40})[”」]/g,
+    };
+    const bad: string[] = [];
+    for (const l of LANGS) {
+      const values = Object.values(MESSAGES[l]).map((v) => v.trim());
+      for (const [k, v] of Object.entries(MESSAGES[l]))
+        for (const q of v.matchAll(quote[l])) {
+          const name = q[1]!;
+          if (outside[l].includes(name) || values.some((x) => x === name || x.startsWith(name))) continue;
+          bad.push(`${l} ${k}: ${name}`);
+        }
+    }
+    expect(bad).toEqual([]);
+  });
   it('keys are lower-case letters, digits, dots, underscores and hyphens (第10章 5)', () => {
     for (const k of Object.keys(MESSAGES.ja))
       // 外の識別子をそのままの綴りで鍵に持つ物は例外（C2PA の検証の状態の番号 `core.sign.status.<番号>` は
