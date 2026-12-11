@@ -1549,7 +1549,7 @@
   "g25.letter_spacing": "字距（%）",
   "g25.line_height": "行距",
   "g25.lock": "锁定",
-  "g25.missing_glyphs": "此字体缺少的字：{chars}",
+  "g25.missing_glyphs": "所有字体都没有的字：{chars}（导出时不绘制）",
   "g25.new_block": "组 {n}",
   "g25.new_template": "新建",
   "g25.new_text": "文字",

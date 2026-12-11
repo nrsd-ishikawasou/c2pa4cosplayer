@@ -49,6 +49,9 @@ SPDX-License-Identifier: Apache-2.0
   let fontNotice = $state(false);
   let fontsList = $state<FontInfo[]>([]);
   let missing = $state<string[]>([]);
+  /** 足りない字を調べた層の中身（字の下の印の行に写す。決め86）。 */
+  let glyphText = $state('');
+  const glyphMarks = $derived([...glyphText].map((ch) => ({ ch, miss: missing.includes(ch) })));
   let canvas = $state<Canvas | null>(null);
   /** 名前の窓（決め58）：テンプレートの名前の変更・作業の名前の確定・別名で保存。 */
   let naming = $state<{ kind: 'rename' | 'session' | 'save_as'; value: string; id?: string } | null>(null);
@@ -384,12 +387,12 @@ SPDX-License-Identifier: Apache-2.0
   async function checkGlyphs() {
     const b = template?.blocks.find((x) => x.id === selected[0]);
     const l = b?.layers.find((x) => x.id === selectedLayer);
-    if (l && l.kind === 'text')
-      missing = await commands.missing_glyphs(
-        l.content,
-        l.style.fonts[0]?.name ?? null,
-        l.style.direction === 'vertical',
-      );
+    if (l && l.kind === 'text') {
+      // 書式のフォントの並びを渡し、配置と同じ鎖で見る（決め86・app-client の決め91）
+      const text = l.content;
+      missing = await commands.missing_glyphs(text, l.style.fonts, l.style.direction === 'vertical');
+      glyphText = text;
+    }
   }
   $effect(() => {
     void selectedLayer;
@@ -572,9 +575,15 @@ SPDX-License-Identifier: Apache-2.0
           : null}
         onop={applyOrScope}
       />
-      {#if missing.length}<p class="warn" role="alert">
+      {#if missing.length}
+        <!-- 層の中身を写し、足りない字の下に印（第4章 3.4。読み上げは下の警告の行。決め86） -->
+        <p class="glyph-marks" aria-hidden="true" data-testid="g25-glyph-marks">
+          {#each glyphMarks as m, n (n)}<span class:miss={m.miss}>{m.ch}</span>{/each}
+        </p>
+        <p class="warn" role="alert">
           {t('g25.missing_glyphs', { chars: missing.join(' ') })}
-        </p>{/if}
+        </p>
+      {/if}
     {:else}
       <p class="note">{t('g25.select_hint')}</p>
     {/if}
@@ -724,6 +733,13 @@ SPDX-License-Identifier: Apache-2.0
   }
   .warn {
     color: var(--c-warn);
+  }
+  .glyph-marks {
+    white-space: pre-wrap;
+  }
+  .glyph-marks .miss {
+    text-decoration: underline wavy var(--c-danger);
+    text-underline-offset: 4px;
   }
   .chk {
     display: flex;

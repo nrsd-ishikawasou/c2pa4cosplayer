@@ -1549,7 +1549,7 @@
   "g25.letter_spacing": "Letter spacing (%)",
   "g25.line_height": "Line height",
   "g25.lock": "Lock",
-  "g25.missing_glyphs": "Characters missing from this font: {chars}",
+  "g25.missing_glyphs": "Characters that no font has: {chars} (left out of the export)",
   "g25.new_block": "Group {n}",
   "g25.new_template": "New",
   "g25.new_text": "Text",

@@ -17,6 +17,7 @@ classDiagram
     +bundled() [FontId]
     +fallback_chain(direction, lang) [FontId]  %% 6.2 の既定（中国語は LXGW WenKai を先頭）
     +missing_glyphs(text, chain: [FontId]) [char]
+    +text_chain(fonts: [FontRefSpec], direction, lang) ([FontId], bool)  %% 配置と足りない字の命令が同じ鎖（6.2、6.4）
     +supports_vertical(font) bool  %% vert を持たないフォント（Caveat）は縦書きの主のフォントに選べない（3.3）
     +resolve(family, sha256) Option~FontId~  %% 無ければ None → Layout の Issue::FontMissing
   }

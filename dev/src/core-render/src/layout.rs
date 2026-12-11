@@ -10,7 +10,7 @@ use core_common::qr::Pixels8;
 use core_common::text::{fill, Lang};
 
 use crate::contrast::{average_color, ContrastRule, MIN_CONTRAST};
-use crate::fonts::{FontId, Fonts};
+use crate::fonts::Fonts;
 use crate::shape::{ShapedText, Shaper};
 use crate::snapshot::{Inserts, LayerKind, RgbaImage, TemplateSnapshot};
 use crate::style::{Color, ColorSpec, Outline, Recolor, TextStyle, Tiling, OUTLINE_DEFAULT};
@@ -137,34 +137,11 @@ impl Layouter {
                 match &layer.kind {
                     LayerKind::Text { text: t } => {
                         let filled = fill(&t.content, &inserts.values);
-                        let mut chain: Vec<FontId> = Vec::new();
-                        let mut font_missing = false;
-                        for f in &t.style.fonts {
-                            match fonts.resolve(&f.name, f.sha256.as_deref()) {
-                                Some(id) => chain.push(id),
-                                None => font_missing = true,
-                            }
-                        }
+                        // フォントの鎖は足りない字の命令と同じ口（段1設計 決め20）
+                        let (chain, font_missing) =
+                            fonts.text_chain(&t.style.fonts, t.style.direction, lang);
                         if font_missing {
                             out.issues.push((bi, Some(li), Issue::FontMissing));
-                        }
-                        let dir = t.style.direction;
-                        if chain.is_empty() {
-                            chain = fonts.fallback_chain(dir, lang);
-                        } else {
-                            for f in fonts.fallback_chain(dir, lang) {
-                                if !chain.contains(&f) {
-                                    chain.push(f);
-                                }
-                            }
-                        }
-                        if dir == crate::style::Direction::Vertical {
-                            // 縦書きの字形を持たないフォントは主にしない（第4章 3.3）
-                            if let Some(p) = chain.iter().position(|&f| fonts.supports_vertical(f))
-                            {
-                                let f = chain.remove(p);
-                                chain.insert(0, f);
-                            }
                         }
                         let size_px = t.style.size_ratio * short;
                         let shaped = shaper.shape(fonts, &filled.text, &t.style, &chain, size_px);

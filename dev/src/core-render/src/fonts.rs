@@ -14,7 +14,7 @@ use skrifa::raw::types::NameId;
 use skrifa::{FontRef, MetadataProvider};
 
 use crate::inp;
-use crate::style::Direction;
+use crate::style::{Direction, FontRefSpec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FontId(pub usize);
@@ -190,6 +190,42 @@ impl Fonts {
             }
         };
         names.iter().filter_map(|n| self.by_family(n)).collect()
+    }
+
+    /// 文字の層のフォントの鎖（第4章 3.3・6.2・6.4。配置と足りない字の命令が同じ鎖で見る。段1設計 決め20）：書式の
+    /// フォントを名と SHA-256 で引き（無い物があれば2つ目が真で `FontMissing`）、既定の並びを後ろに足し、縦書きは縦の
+    /// 字形を持つフォントを主にする。
+    pub fn text_chain(
+        &self,
+        fonts: &[FontRefSpec],
+        direction: Direction,
+        lang: Lang,
+    ) -> (Vec<FontId>, bool) {
+        let mut chain: Vec<FontId> = Vec::new();
+        let mut font_missing = false;
+        for f in fonts {
+            match self.resolve(&f.name, f.sha256.as_deref()) {
+                Some(id) => chain.push(id),
+                None => font_missing = true,
+            }
+        }
+        if chain.is_empty() {
+            chain = self.fallback_chain(direction, lang);
+        } else {
+            for f in self.fallback_chain(direction, lang) {
+                if !chain.contains(&f) {
+                    chain.push(f);
+                }
+            }
+        }
+        if direction == Direction::Vertical {
+            // 縦書きの字形を持たないフォントは主にしない（第4章 3.3）
+            if let Some(p) = chain.iter().position(|&f| self.supports_vertical(f)) {
+                let f = chain.remove(p);
+                chain.insert(0, f);
+            }
+        }
+        (chain, font_missing)
     }
 
     pub fn supports_vertical(&self, id: FontId) -> bool {

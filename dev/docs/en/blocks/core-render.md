@@ -17,6 +17,7 @@ classDiagram
     +bundled() [FontId]
     +fallback_chain(direction, lang) [FontId]  %% the defaults of 6.2 (LXGW WenKai first for Chinese)
     +missing_glyphs(text, chain: [FontId]) [char]
+    +text_chain(fonts: [FontRefSpec], direction, lang) ([FontId], bool)  %% the same chain for the layout and the missing-character command (6.2, 6.4)
     +supports_vertical(font) bool  %% a font without vert (Caveat) cannot be chosen as the main font for vertical writing (3.3)
     +resolve(family, sha256) Option~FontId~  %% None if absent, then Layout's Issue::FontMissing
   }

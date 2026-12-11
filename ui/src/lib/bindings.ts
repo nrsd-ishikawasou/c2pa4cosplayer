@@ -3129,8 +3129,8 @@ export const commands = {
   import_font(path: string): Promise<string> {
     return getInvoke()<string>('import_font', { path });
   },
-  missing_glyphs(text: string, family: string | null, vertical: boolean): Promise<string[]> {
-    return getInvoke()<string[]>('missing_glyphs', { text, family, vertical });
+  missing_glyphs(text: string, fonts: T.core_render.style.FontRefSpec_Deserialize[], vertical: boolean): Promise<string[]> {
+    return getInvoke()<string[]>('missing_glyphs', { text, fonts, vertical });
   },
   set_sample_photo(id: string, kind: string, path: string): Promise<null> {
     return getInvoke()<null>('set_sample_photo', { id, kind, path });

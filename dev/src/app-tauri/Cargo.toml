@@ -28,6 +28,7 @@ core-store = { path = "../core-store" }
 core-sync = { path = "../core-sync" }
 core-sign = { path = "../core-sign" }
 core-work = { path = "../core-work" }
+core-render = { path = "../core-render" }
 core-identity = { path = "../core-identity" }
 core-backup = { path = "../core-backup" }
 core-case = { path = "../core-case" }

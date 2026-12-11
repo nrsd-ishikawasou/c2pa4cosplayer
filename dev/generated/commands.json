@@ -1192,9 +1192,9 @@
           "ts": "string"
         },
         {
-          "name": "family",
-          "key": "family",
-          "ts": "string | null"
+          "name": "fonts",
+          "key": "fonts",
+          "ts": "T.core_render.style.FontRefSpec_Deserialize[]"
         },
         {
           "name": "vertical",

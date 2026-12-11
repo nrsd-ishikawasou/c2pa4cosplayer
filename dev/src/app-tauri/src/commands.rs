@@ -817,8 +817,8 @@ fn import_font(app: State<Arc<App>>, path: PathBuf) -> R<String> {
     guarded(&app, "import_font", || c::editor::import_font(&app, &path)).map_err(e)
 }
 #[tauri::command]
-fn missing_glyphs(app: State<Arc<App>>, text: String, family: Option<String>, vertical: bool) -> R<Vec<char>> {
-    guarded(&app, "missing_glyphs", || Ok(c::editor::missing_glyphs(&app, &text, family.as_deref(), vertical))).map_err(e)
+fn missing_glyphs(app: State<Arc<App>>, text: String, fonts: Vec<core_render::style::FontRefSpec>, vertical: bool) -> R<Vec<char>> {
+    guarded(&app, "missing_glyphs", || Ok(c::editor::missing_glyphs(&app, &text, fonts, vertical))).map_err(e)
 }
 #[tauri::command]
 fn set_sample_photo(app: State<Arc<App>>, id: Uuid, kind: String, path: PathBuf) -> R<()> {

@@ -1341,6 +1341,52 @@ describe('preset_and_relationship_words', () => {
   });
 });
 
+// 決め86（第4章 3.4「その字の下に印を付けて知らせる」、第10章 G-25「足りない字の印」）：層の中身を写した行で足りない字に
+// 印を付け、命令には層の書式のフォントの並びを渡す（配置と同じ鎖。app-client の決め91）。
+describe('g25_missing_glyph_marks', () => {
+  it('層の中身の足りない字に印を付け、警告の行は「どのフォントにも無い字」', async () => {
+    type Layer = { id: string; content?: string; style?: { fonts: unknown[] } };
+    const tpl = DOC.template as { blocks: { id: string; layers: Layer[] }[] };
+    const layer = { ...tpl.blocks[0]!.layers[0]!, content: 'a\u{13000}b' };
+    const doc = { ...DOC, template: { ...DOC.template, blocks: [{ ...tpl.blocks[0]!, layers: [layer] }] } };
+    const calls = record({
+      edit_document: () => doc,
+      missing_glyphs: () => ['\u{13000}'],
+    });
+    const id = DOC.template.id as string;
+    const { target } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    target.querySelector<HTMLButtonElement>('.lname')!.click();
+    await tick();
+    flushSync();
+    const marks = byTestId(target, 'g25-glyph-marks');
+    expect(marks.textContent).toBe('a\u{13000}b');
+    expect([...marks.querySelectorAll('.miss')].map((e) => e.textContent)).toEqual(['\u{13000}']);
+    expect(JA['g25.missing_glyphs']).toContain('どのフォントにも無い字');
+    expect(argsOf(calls, 'missing_glyphs').at(-1)).toEqual({
+      text: 'a\u{13000}b',
+      fonts: layer.style!.fonts,
+      vertical: false,
+    });
+  });
+});
+
+// 決め87：G-04 の投稿先の名は presetLabel（`1dbe0d8` で `platform.*` を消した戻り）。
+describe('g04_platform_words', () => {
+  it('投稿先の選びと掲げ方の画像の名は文言（微博・小紅書）で、鍵の字を出さない', async () => {
+    record({});
+    const { target } = mountScreen('G04');
+    await tick();
+    flushSync();
+    const text = target.textContent ?? '';
+    expect(text).toContain(JA['preset.weibo']);
+    expect(text).toContain(JA['preset.xiaohongshu']);
+    expect(text).not.toContain('platform.');
+    expect(target.querySelector('.howto-image')?.getAttribute('aria-label') ?? '').not.toContain('platform.');
+  });
+});
+
 // 決め85（第10章 5）：配置の知らせは種類の文言で示し、鍵の字を出さない。同じまとまりに同じ種類が2つあっても止まらない。
 describe('layout_issue_words', () => {
   it('G-25 のプレビューの知らせ（同じまとまりの字が小さすぎる2つと足りない字）', async () => {

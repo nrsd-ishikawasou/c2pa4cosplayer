@@ -17,6 +17,7 @@ classDiagram
     +bundled() [FontId]
     +fallback_chain(direction, lang) [FontId]  %% 6.2的默认（中文以LXGW WenKai为首）
     +missing_glyphs(text, chain: [FontId]) [char]
+    +text_chain(fonts: [FontRefSpec], direction, lang) ([FontId], bool)  %% 排版与缺字命令使用同一字体链（6.2、6.4）
     +supports_vertical(font) bool  %% 不持有vert的字体（Caveat）不能选为竖排的主字体（3.3）
     +resolve(family, sha256) Option~FontId~  %% 没有则None → Layout的Issue::FontMissing
   }

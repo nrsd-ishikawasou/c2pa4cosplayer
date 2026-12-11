@@ -1093,7 +1093,8 @@ fn editor_template_edit_undo_redo_and_fonts() {
         core_work::templates::ImportTplResult::Imported(_)
     ));
     // 字の有無（同梱のフォント）
-    assert!(editor::missing_glyphs(&f.app, "あいう abc", None, false).is_empty());
+    // 書式のフォントが空なら既定の並びだけで見る（決め91）
+    assert!(editor::missing_glyphs(&f.app, "あいう abc", Vec::new(), false).is_empty());
     // 写す前にフォントとして読むので、無いファイルは INP-012（読めない。台帳。段2設計 項8 で STO-006 から変わった）
     assert_eq!(
         editor::import_font(&f.app, &f.root.join("no.ttf"))

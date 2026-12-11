@@ -1549,7 +1549,7 @@
   "g25.letter_spacing": "字間（%）",
   "g25.line_height": "行間",
   "g25.lock": "固定する",
-  "g25.missing_glyphs": "このフォントに無い字：{chars}",
+  "g25.missing_glyphs": "どのフォントにも無い字：{chars}（書き出しでは描きません）",
   "g25.new_block": "まとまり {n}",
   "g25.new_template": "新しく作る",
   "g25.new_text": "文字",

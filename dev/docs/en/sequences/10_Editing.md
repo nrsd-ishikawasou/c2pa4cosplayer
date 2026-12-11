@@ -29,7 +29,7 @@ sequenceDiagram
   end
   UI->>AC: import_font(path) (B-292)
   AC->>RD: Fonts::load (B-110; up to 50 MB; the one-line license notice shown once)
-  UI->>AC: missing_glyphs(text) (B-292), then RD Fonts::missing_glyphs
+  UI->>AC: missing_glyphs(text, fonts) (B-292), then RD Fonts::text_chain and missing_glyphs
   UI->>AC: import_layer_image(path) (B-292)
   AC->>IM: Decoder::validate_image (B-070; the limits of Chapter 4, 5)
   AC->>WK: into assets/ (referenced by Hash)

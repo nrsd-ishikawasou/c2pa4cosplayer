@@ -10,12 +10,13 @@ SPDX-License-Identifier: Apache-2.0
   import { commands, type T } from '$lib/bindings';
   type NoticeLevel = T.core_rights.rights_text.NoticeLevel;
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { t, presetLabel } from '$lib/t.svelte';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
   let { router }: ScreenProps = $props();
-  const PLATFORMS = ['x', 'instagram', 'weibo', 'xiaohongshu'];
+  /** 投稿先（名は組み込みの書き出しの型と同じ。名付けは presetLabel の1つの口。決め87）。 */
+  const PLATFORMS: T.core_work.presets.PresetId[] = ['x', 'instagram', 'weibo', 'xiaohongshu'];
   let code = $state('');
   let level = $state<NoticeLevel>('short');
   let lang = $state<string>(store.lang);
@@ -90,7 +91,7 @@ SPDX-License-Identifier: Apache-2.0
       kind="radio"
       name="platform"
       legend={t('g04.platform')}
-      options={PLATFORMS.map((p) => ({ value: p, label: t(`platform.${p}`) }))}
+      options={PLATFORMS.map((p) => ({ value: p as string, label: presetLabel(p) }))}
       bind:value={platform}
       onchange={load}
     />
@@ -102,7 +103,9 @@ SPDX-License-Identifier: Apache-2.0
     <figure
       class="howto-image"
       role="img"
-      aria-label={t('g04.howto_image_alt', { platform: t(`platform.${platform}`) })}
+      aria-label={t('g04.howto_image_alt', {
+        platform: presetLabel(platform as T.core_work.presets.PresetId),
+      })}
     ></figure>
     <p class="note">{t('g04.pinned_post')}</p>
     <p class="note">{t('g04.keep_posted')}</p>

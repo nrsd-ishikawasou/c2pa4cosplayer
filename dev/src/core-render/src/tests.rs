@@ -285,6 +285,55 @@ fn missing_glyph_is_not_drawn() {
     );
 }
 
+/// 決め20：文字の層のフォントの鎖は1つの口（`text_chain`）で作り、書式の2つ目以降のフォントも見る（配置と足りない字の
+/// 命令が同じ鎖）。持ち込みの Resource Han Rounded CN（画面のフォントのファイル）にだけ有る U+4E4A「乊」で見る。
+#[test]
+fn text_chain_uses_every_style_font() {
+    let mut f = Fonts::new();
+    f.load_bundled(&assets()).unwrap();
+    let rh = f
+        .load(&assets().join("fonts/resource-han-rounded-cn/ResourceHanRoundedCN-Regular.ttf"))
+        .unwrap();
+    let spec = vec![
+        FontRefSpec {
+            name: "Klee One".into(),
+            sha256: None,
+        },
+        FontRefSpec {
+            name: f.get(rh).family.clone(),
+            sha256: Some(f.get(rh).sha256.clone()),
+        },
+    ];
+    let (chain, font_missing) = f.text_chain(&spec, Direction::Horizontal, Lang::Ja);
+    assert!(!font_missing);
+    assert!(f.missing_glyphs("\u{4E4A}", &chain).is_empty());
+    let fallback = f.fallback_chain(Direction::Horizontal, Lang::Ja);
+    assert_eq!(f.missing_glyphs("\u{4E4A}", &fallback), vec!['\u{4E4A}']);
+    let snap = TemplateSnapshot {
+        blocks: vec![block(
+            vec![text_layer(
+                "\u{4E4A}",
+                style_with(|s| s.fonts = spec.clone()),
+            )],
+            Anchor::TopLeft,
+        )],
+    };
+    let l = Layouter::layout(
+        &f,
+        &HarfRustShaper,
+        &Wcag,
+        &snap,
+        (1000, 800),
+        &inserts(),
+        None,
+        Lang::Ja,
+    );
+    assert!(!l
+        .issues
+        .iter()
+        .any(|(_, _, i)| matches!(i, Issue::MissingGlyph(_))));
+}
+
 #[test]
 fn horizontal_shaping_mixes_fonts_by_grapheme() {
     let f = fonts();

@@ -266,6 +266,7 @@ dependencies = [
  "core-case",
  "core-common",
  "core-identity",
+ "core-render",
  "core-rights",
  "core-sign",
  "core-store",

@@ -91,8 +91,31 @@ fn s10_template_edit_preview_import_export_roundtrip() {
     pick(&f.app, &font);
     let fam = editor::import_font(&f.app, &font).unwrap();
     fixture("import_font", &fam);
-    let glyphs = editor::missing_glyphs(&f.app, "あいう abc", Some(&fam), false);
+    let spec = |name: &str, sha256: Option<String>| core_render::style::FontRefSpec {
+        name: name.into(),
+        sha256,
+    };
+    let glyphs = editor::missing_glyphs(&f.app, "あいう abc", vec![spec(&fam, None)], false);
     fixture("missing_glyphs", &glyphs);
+    // 決め91：足りない字の命令は配置と同じ鎖（書式の全部のフォント）で見る。持ち込みの2つ目のフォントにだけ有る
+    // U+4E4A「乊」は足りない字にしない（今までは最初のフォントの名と既定の並びだけを見た）
+    let rh_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../assets/fonts/resource-han-rounded-cn/ResourceHanRoundedCN-Regular.ttf")
+        .canonicalize()
+        .unwrap();
+    pick(&f.app, &rh_path);
+    let rh = editor::import_font(&f.app, &rh_path).unwrap();
+    let sha = editor::fonts_list(&f.app)
+        .into_iter()
+        .find(|x| x.family == rh && !x.bundled)
+        .unwrap()
+        .sha256;
+    let both = vec![spec("Klee One", None), spec(&rh, Some(sha))];
+    assert!(editor::missing_glyphs(&f.app, "\u{4E4A}", both, false).is_empty());
+    assert_eq!(
+        editor::missing_glyphs(&f.app, "\u{4E4A}", vec![spec("Klee One", None)], false),
+        vec!['\u{4E4A}']
+    );
     let layer_img = photo_jpeg(&f.root.join("layers"), "logo.jpg", 64, 64);
     let asset = editor::import_layer_image(&f.app, &layer_img).unwrap();
     fixture("import_layer_image", &asset);

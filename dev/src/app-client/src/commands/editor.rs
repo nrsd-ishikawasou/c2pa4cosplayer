@@ -690,20 +690,23 @@ fn check_fonts(app: &App, op: &EditOp) -> Result<(), Event> {
     Ok(())
 }
 
-/// 字がないフォント（第4章 6.4）。
+/// どのフォントにも無い字（第4章 3.4・6.4）。層の書式のフォントの並びを受け、配置と同じ鎖（core-render の
+/// `text_chain`）で見る（段1設計 決め91）。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn missing_glyphs(app: &App, text: &str, family: Option<&str>, vertical: bool) -> Vec<char> {
-    let fonts = app.fonts();
+pub fn missing_glyphs(
+    app: &App,
+    text: &str,
+    fonts: Vec<core_render::style::FontRefSpec>,
+    vertical: bool,
+) -> Vec<char> {
+    let loaded = app.fonts();
     let dir = if vertical {
         Direction::Vertical
     } else {
         Direction::Horizontal
     };
-    let mut chain = fonts.fallback_chain(dir, app.lang());
-    if let Some(f) = family.and_then(|f| fonts.by_family(f)) {
-        chain.insert(0, f);
-    }
-    fonts.missing_glyphs(text, &chain)
+    let (chain, _) = loaded.text_chain(&fonts, dir, app.lang());
+    loaded.missing_glyphs(text, &chain)
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
