@@ -400,20 +400,9 @@ export namespace T {
 			}
 
 			export namespace home {
-				export type HomeSummary = T.app_client.commands.home.HomeSummary_Serialize | T.app_client.commands.home.HomeSummary_Deserialize;
-
-				export type HomeSummary_Deserialize = {
-					recent_works: T.core_sign.model.WorkData_Deserialize[],
-					sessions_in_progress: T.app_client.commands.home.SessionBrief[],
-					cases: T.core_case.cases.DomainSummary[],
-					unread_notices: number,
-					pending_timestamps: number,
-					last_backup_at: string | null,
-					last_exit_was_clean: boolean,
-				};
-
-				export type HomeSummary_Serialize = {
-					recent_works: T.core_sign.model.WorkData_Serialize[],
+				export type HomeSummary = {
+					/**  最近の作品（一覧の要約の新しい10件。全部の作品を読まない。段1設計 決め77）。 */
+					recent_works: T.core_sign.model.WorkSummary[],
 					sessions_in_progress: T.app_client.commands.home.SessionBrief[],
 					cases: T.core_case.cases.DomainSummary[],
 					unread_notices: number,
@@ -2511,6 +2500,23 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				hex: string,
 			};
 
+			/**
+			 *  作品の一覧の要約（段1設計 決め46 (a)。G-12 の一覧と検索、`Query` の絞り、保留の時刻証明に要る欄だけ）。作品データの
+			 *  索引に畳み込んだ写しとして持ち（core-store の決め59）、一覧は連鎖の行を読まない。
+			 */
+			export type WorkSummary = {
+				/**  識別番号の表示（13文字）。 */
+				id: string,
+				created_at: string,
+				/**  訂正の後の撮影の名前。 */
+				shoot: string | null,
+				/**  出力のファイル名。 */
+				file_name: string,
+				tsa_state: T.core_sign.model.TsaState,
+				original_sha256: string,
+				output_sha256: string,
+			};
+
 			/**  作品の畳んだ姿（`work` の行に追記の行を当てたもの）。 */
 			export type WorkView = T.core_sign.model.WorkView_Serialize | T.core_sign.model.WorkView_Deserialize;
 
@@ -2519,6 +2525,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				data: T.core_sign.model.WorkData_Deserialize,
 				corrections: T.core_sign.model.Correction[],
 				published: T.core_sign.model.Published_Deserialize[],
+				/**  訂正の後の撮影の名前（第3章 7.2 の表示の訂正を順に当てた値。訂正が無ければ `data.shoot`。段1設計 決め46 (c)）。 */
+				shoot_now: string | null,
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
@@ -2529,6 +2537,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				data: T.core_sign.model.WorkData_Serialize,
 				corrections: T.core_sign.model.Correction[],
 				published: T.core_sign.model.Published_Serialize[],
+				/**  訂正の後の撮影の名前（第3章 7.2 の表示の訂正を順に当てた値。訂正が無ければ `data.shoot`。段1設計 決め46 (c)）。 */
+				shoot_now: string | null,
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
@@ -3183,8 +3193,8 @@ export const commands = {
   operator_steps(caseId: string): Promise<T.core_guidance.operator.OperatorStep_Serialize[]> {
     return getInvoke()<T.core_guidance.operator.OperatorStep_Serialize[]>('operator_steps', { caseId });
   },
-  home_summary(): Promise<T.app_client.commands.home.HomeSummary_Serialize> {
-    return getInvoke()<T.app_client.commands.home.HomeSummary_Serialize>('home_summary', {});
+  home_summary(): Promise<T.app_client.commands.home.HomeSummary> {
+    return getInvoke()<T.app_client.commands.home.HomeSummary>('home_summary', {});
   },
   recover_after_crash(): Promise<T.app_client.commands.home.SessionBrief[]> {
     return getInvoke()<T.app_client.commands.home.SessionBrief[]>('recover_after_crash', {});
@@ -3357,8 +3367,8 @@ export const commands = {
   verify_only(): Promise<T.app_client.AppState> {
     return getInvoke()<T.app_client.AppState>('verify_only', {});
   },
-  list_works(q: T.core_sign.works.Query): Promise<T.core_sign.model.WorkData_Serialize[]> {
-    return getInvoke()<T.core_sign.model.WorkData_Serialize[]>('list_works', { q });
+  list_works(q: T.core_sign.works.Query): Promise<T.core_sign.model.WorkSummary[]> {
+    return getInvoke()<T.core_sign.model.WorkSummary[]>('list_works', { q });
   },
   work_detail(id: string): Promise<T.core_sign.model.WorkView_Serialize | null> {
     return getInvoke()<T.core_sign.model.WorkView_Serialize | null>('work_detail', { id });

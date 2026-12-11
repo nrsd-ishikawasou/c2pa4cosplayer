@@ -150,12 +150,16 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     fixture("match_image", &m);
     // 記録の訂正・元の投稿（第2章 4.2、第3章 7.2）
     // 受け渡し用の作品（同封文書を持つ方。並列の書き出しでは並びが揺れるので stream で選ぶ）
+    // 一覧は要約（app-client の決め76）なので、受け渡し用かは詳細で見る
     let all = works::list_works(&f.app, &core_sign::works::Query::default());
-    let w = all
+    let id = all
         .iter()
-        .find(|w| w.stream == core_sign::model::Stream::Delivery)
+        .map(|s| s.id.clone())
+        .find(|id| {
+            works::work_detail(&f.app, id)
+                .is_some_and(|d| d.data.stream == core_sign::model::Stream::Delivery)
+        })
         .expect("受け渡し用の作品");
-    let id = w.id.display.clone();
     works::record_published(
         &f.app,
         &id,
@@ -181,6 +185,40 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     let d = works::work_detail(&f.app, &id).unwrap();
     assert_eq!(d.published.len(), 1);
     assert_eq!(d.corrections.len(), 1);
+    // 撮影の名前の表示の訂正をもう1度：一覧の要約・詳細・撮影の名前の絞りは訂正の後の値（第3章 7.2、G-12。
+    // core-sign の決め46 (c)、app-client の決め76）
+    works::correct_work(
+        &f.app,
+        &id,
+        vec![core_sign::model::Changed {
+            field: "shoot".into(),
+            before: serde_json::json!("夏"),
+            after: serde_json::json!("夏の撮影"),
+        }],
+    )
+    .unwrap();
+    let d2 = works::work_detail(&f.app, &id).unwrap();
+    assert_eq!(d2.shoot_now.as_deref(), Some("夏の撮影"));
+    let listed = works::list_works(&f.app, &core_sign::works::Query::default());
+    assert_eq!(
+        listed
+            .iter()
+            .find(|s| s.id == id)
+            .and_then(|s| s.shoot.clone())
+            .as_deref(),
+        Some("夏の撮影")
+    );
+    let by_shoot = core_sign::works::Query {
+        shoot: Some("夏の撮影".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        works::list_works(&f.app, &by_shoot)
+            .iter()
+            .map(|s| s.id.clone())
+            .collect::<Vec<_>>(),
+        vec![id.clone()]
+    );
     let (dir, files) = works::regenerate_enclosure(&f.app, &id, &f.root.join("regen")).unwrap();
     fixture("regenerate_enclosure", &(dir.clone(), files.clone()));
     // 戻りの2つ目は当時の版と違ったファイルの一覧（同じ版なら空）。再生成した同封文書は置き場にある

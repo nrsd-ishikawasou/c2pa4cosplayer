@@ -39,6 +39,26 @@
       "description": "連鎖の stream の名前 → 写しが畳み込んだ時点の .jsonl の大きさ（バイト）。記録の無い stream は開く時に読み直す",
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "summaries": {
+      "description": "連鎖の stream の名前 → 一覧の要約の並び（作品の行の seq の順。値の中身は畳み方が決める。第8章 2.1）",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["seq", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "seq": { "type": "integer", "minimum": 1 },
+            "value": {}
+          }
+        }
+      }
+    },
+    "summary_fold": {
+      "description": "索引の行と要約を畳んだ畳み方の名と版。開く口の物と違えば全部の stream を畳み直す",
+      "type": "string"
     }
   }
 }

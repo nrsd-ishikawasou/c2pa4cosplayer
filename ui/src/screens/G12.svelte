@@ -20,10 +20,11 @@ SPDX-License-Identifier: Apache-2.0
   import VirtualList from '$components/VirtualList.svelte';
   import Thumb from '$components/Thumb.svelte';
   let { router }: ScreenProps = $props();
-  type WorkData = T.core_sign.model.WorkData_Serialize;
+  /** 一覧は作品データの索引の要約（決め75。連鎖の行を読まず、作品データを丸ごと受けない）。 */
+  type WorkSummary = T.core_sign.model.WorkSummary;
   type WorkDetail = T.core_sign.model.WorkView_Serialize;
   const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
-  let works = $state<WorkData[]>([]);
+  let works = $state<WorkSummary[]>([]);
   let q = $state('');
   let shoot = $state('');
   let from = $state('');
@@ -41,9 +42,7 @@ SPDX-License-Identifier: Apache-2.0
 
   const filtered = $derived(
     q
-      ? works.filter((w) =>
-          `${w.id.display} ${w.shoot ?? ''} ${w.output.file_name}`.toLowerCase().includes(q.toLowerCase()),
-        )
+      ? works.filter((w) => `${w.id} ${w.shoot ?? ''} ${w.file_name}`.toLowerCase().includes(q.toLowerCase()))
       : works,
   );
 
@@ -63,7 +62,8 @@ SPDX-License-Identifier: Apache-2.0
   onMount(load);
   async function open(id: string) {
     detail = (await commands.work_detail(id)) as unknown as WorkDetail | null;
-    newShoot = detail?.data.shoot ?? '';
+    // 表示の訂正の後の撮影の名前から（第3章 7.2。決め75）
+    newShoot = detail?.shoot_now ?? '';
     untraceable = false;
   }
   /** 作品から作業へ（決め68）：見つかれば写真1枚なら G-25、そうでなければ G-09。 */
@@ -103,9 +103,9 @@ SPDX-License-Identifier: Apache-2.0
     await load();
   }
   async function correct() {
-    if (!detail || newShoot === (detail.data.shoot ?? '')) return;
+    if (!detail || newShoot === (detail.shoot_now ?? '')) return;
     await commands.correct_work(detail.data.id.display, [
-      { field: 'shoot', before: detail.data.shoot, after: newShoot },
+      { field: 'shoot', before: detail.shoot_now, after: newShoot },
     ]);
     await open(detail.data.id.display);
   }
@@ -153,22 +153,13 @@ SPDX-License-Identifier: Apache-2.0
     {:else}
       <VirtualList items={filtered} rowHeight={72} height={520} ariaLabel={t('g12.title')}>
         {#snippet row(w, _i)}
-          <button
-            class="work"
-            class:active={detail?.data.id.display === w.id.display}
-            onclick={() => open(w.id.display)}
-          >
-            <Thumb
-              key={`work:${w.id.display}`}
-              load={() => commands.work_thumbnail(w.id.display)}
-              alt=""
-              size={56}
-            />
+          <button class="work" class:active={detail?.data.id.display === w.id} onclick={() => open(w.id)}>
+            <Thumb key={`work:${w.id}`} load={() => commands.work_thumbnail(w.id)} alt="" size={56} />
             <span class="col">
-              <span lang="en">{w.id.display}</span>
+              <span lang="en">{w.id}</span>
               <span class="note"
                 >{w.shoot ?? ''} ・ {formatDate(store.lang, w.created_at, { dateOnly: true })} ・ {t(
-                  `timestamp_state.${w.tsa.state}`,
+                  `timestamp_state.${w.tsa_state}`,
                 )}</span
               >
             </span>
@@ -183,7 +174,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2 lang="en">{d.id.display}</h2>
       <dl>
         <dt>{t('g12.d_shoot')}</dt>
-        <dd>{d.shoot ?? '—'}</dd>
+        <dd>{detail.shoot_now ?? '—'}</dd>
         <dt>{t('g12.d_created')}</dt>
         <dd>{formatDate(store.lang, d.created_at, { withOffset: true })}</dd>
         <dt>{t('g12.d_signature')}</dt>

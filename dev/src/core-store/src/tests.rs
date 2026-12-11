@@ -2192,7 +2192,7 @@ pub mod retention {
 
 pub mod work_index {
     use super::*;
-    use crate::work_index::{IndexEntry, Location, WorkIndex};
+    use crate::work_index::{IndexEntry, Location, SummaryRow, WorkFold, WorkIndex};
     use core_common::ids::WorkId;
 
     const B1: &str = "works/2026/B1";
@@ -2209,11 +2209,145 @@ pub mod work_index {
         serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
     }
 
+    /// 試験の畳み方（段1設計 決め59・SI6）。作品の行の形は試験の本文（`id` は文字）。要約は識別番号と `n`、
+    /// `touch` の行が当たった数。
+    struct TestFold(&'static str);
+    impl WorkFold for TestFold {
+        fn id(&self) -> &str {
+            self.0
+        }
+        fn entry(&self, body: &Value, file: &str, line: u64) -> Option<IndexEntry> {
+            let id = WorkId::parse(body.get("id")?.as_str()?).ok()?;
+            let text = body
+                .pointer("/rights/text_file_hashes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.get(1).and_then(|h| h.as_str()).map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(IndexEntry {
+                work_id: id,
+                location: Location {
+                    file: file.to_string(),
+                    line,
+                },
+                original_sha256: body.pointer("/original/sha256")?.as_str()?.to_string(),
+                output_sha256: body.pointer("/output/sha256")?.as_str()?.to_string(),
+                text_sha256: text,
+            })
+        }
+        fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value) {
+            if let Some(id) = body.get("id").and_then(|v| v.as_str()) {
+                let n = body.get("n").cloned().unwrap_or(Value::Null);
+                let n = if self.0 == "test/2" {
+                    json!(n.as_i64().unwrap_or(0) * 2)
+                } else {
+                    n
+                };
+                rows.push(SummaryRow {
+                    seq,
+                    value: json!({"id": id, "n": n, "touched": 0}),
+                });
+            } else if let Some(id) = body.get("touch").and_then(|v| v.as_str()) {
+                for r in rows.iter_mut().filter(|r| r.value["id"] == id) {
+                    let t = r.value["touched"].as_i64().unwrap_or(0);
+                    r.value["touched"] = json!(t + 1);
+                }
+            }
+        }
+    }
+
+    fn test_fold() -> Arc<dyn WorkFold> {
+        Arc::new(TestFold("test/1"))
+    }
+
     /// 連鎖と、その連鎖で開いた索引。
     fn opened(root: &Path) -> (Arc<Chain>, WorkIndex) {
         let c = Arc::new(chain_for(root, Arc::new(TestSigner::new(1)), test_schema()));
-        let idx = WorkIndex::open(c.clone());
+        let idx = WorkIndex::open_with(c.clone(), test_fold());
         (c, idx)
+    }
+
+    /// 要約は畳み方で当て、`summaries` は流れと seq の順。`apply` は索引の行も入れる。`flush` の後に同じ畳み方で開き
+    /// 直すと写しの要約を使う（段1設計 決め59、段2設計 項7 (a)）。
+    #[test]
+    fn index_summaries_fold_apply_and_flush() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::from_bits(11);
+        let b = WorkId::from_bits(12);
+        for (id, n) in [(a, 1u8), (b, 2u8)] {
+            let body = work_body(&id, &h(n), &h(100 + n), &h(99));
+            let row = c.append("works/2026/S1", body.clone()).unwrap();
+            idx.apply("works/2026/S1", row.seq, &row.body).unwrap();
+        }
+        let touch = json!({"schema": TEST_SCHEMA, "n": 3, "touch": a.display_compact()});
+        let row = c.append("works/2026/S1", touch).unwrap();
+        idx.apply("works/2026/S1", row.seq, &row.body).unwrap();
+        let got: Vec<(u64, i64)> = idx
+            .summaries()
+            .unwrap()
+            .iter()
+            .map(|(l, v)| (l.line, v["touched"].as_i64().unwrap()))
+            .collect();
+        assert_eq!(got, vec![(1, 1), (2, 0)]);
+        assert_eq!(
+            idx.lookup(b).unwrap().unwrap().line,
+            2,
+            "索引の行も畳み方で入る"
+        );
+        idx.flush().unwrap();
+        let file = read_json(&c.paths().data_dir().join("works/index.json"));
+        assert_eq!(file["summary_fold"], "test/1");
+        assert_eq!(
+            file["summaries"]["works/2026/S1"].as_array().unwrap().len(),
+            2
+        );
+        let again = WorkIndex::open_with(c.clone(), test_fold());
+        assert_eq!(again.summaries().unwrap(), idx.summaries().unwrap());
+    }
+
+    /// 写しの畳み方の名が開く口と違えば、全部の流れを畳み直す（決め59 (b)、項7 (b)）。
+    #[test]
+    fn index_refolds_when_the_fold_changes() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::from_bits(21);
+        let row = c
+            .append("works/2026/S2", work_body(&a, &h(1), &h(101), &h(99)))
+            .unwrap();
+        idx.apply("works/2026/S2", row.seq, &row.body).unwrap();
+        idx.flush().unwrap();
+        let other = WorkIndex::open_with(c.clone(), Arc::new(TestFold("test/2")));
+        let v = other.summaries().unwrap();
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].1["n"], 2, "新しい畳み方で畳み直した");
+        assert!(other.lookup(a).unwrap().is_some());
+    }
+
+    /// 写しの要約が連鎖から畳んだ物と違えば、照合が見つけて直す（決め59 (f)、項7 (c)）。
+    #[test]
+    fn index_verify_rebuilds_differing_summaries() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::from_bits(31);
+        let row = c
+            .append("works/2026/S3", work_body(&a, &h(1), &h(101), &h(99)))
+            .unwrap();
+        idx.apply("works/2026/S3", row.seq, &row.body).unwrap();
+        idx.flush().unwrap();
+        let path = c.paths().data_dir().join("works/index.json");
+        let mut file = read_json(&path);
+        file["summaries"]["works/2026/S3"][0]["value"]["n"] = json!(77);
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+        let again = WorkIndex::open_with(c.clone(), test_fold());
+        assert_eq!(again.summaries().unwrap()[0].1["n"], 77, "写しを読む");
+        let rep = again.verify().unwrap();
+        assert_eq!(rep.summaries_differ, vec!["works/2026/S3".to_string()]);
+        assert!(rep.rebuilt);
+        assert_eq!(again.summaries().unwrap()[0].1["n"], 1);
     }
 
     /// 書き出しと同じ順（連鎖に足してから `add`。行の番号は `seq`）。出力のハッシュは `h(100 + n)`。
@@ -2417,7 +2551,7 @@ pub mod work_index {
         idx.flush().unwrap();
         append_and_add(&c, &idx, B1, b, 2);
         drop(idx);
-        let again = WorkIndex::open(c.clone());
+        let again = WorkIndex::open_with(c.clone(), test_fold());
         assert_eq!(again.lookup(a).unwrap().unwrap().line, 1);
         assert_eq!(again.lookup(b).unwrap().unwrap().line, 2);
     }
@@ -2437,13 +2571,21 @@ pub mod work_index {
             .write_record(&file, crate::work_index::SCHEMA, &v)
             .unwrap();
         assert_eq!(
-            WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line,
+            WorkIndex::open_with(c.clone(), test_fold())
+                .lookup(a)
+                .unwrap()
+                .unwrap()
+                .line,
             7
         );
         c.append(B1, work_body(&WorkId::random(), &h(2), &h(102), &h(99)))
             .unwrap();
         assert_eq!(
-            WorkIndex::open(c.clone()).lookup(a).unwrap().unwrap().line,
+            WorkIndex::open_with(c.clone(), test_fold())
+                .lookup(a)
+                .unwrap()
+                .unwrap()
+                .line,
             1
         );
     }
@@ -2459,7 +2601,7 @@ pub mod work_index {
         }
         idx.flush().unwrap();
         c.quarantine(B1, 2).unwrap();
-        let again = WorkIndex::open(c.clone());
+        let again = WorkIndex::open_with(c.clone(), test_fold());
         assert!(again.lookup(ids[1]).unwrap().is_none());
         assert!(again.lookup_by_hash(&h(101)).unwrap().is_empty());
         assert_eq!(again.lookup(ids[2]).unwrap().unwrap().line, 3);

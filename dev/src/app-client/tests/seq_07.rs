@@ -72,14 +72,15 @@ fn s07ab_pending_timestamps_attach_and_chain_head_ers() {
     let rep =
         core_store::startup::verify_all_on_startup(&f.app.paths, &f.app.chain, &f.app.work_index)
             .unwrap();
+    // 一覧は要約（app-client の決め76）。応答の数は詳細で見る
     let states: Vec<(String, String)> =
         works::list_works(&f.app, &core_sign::works::Query::default())
             .iter()
-            .map(|w| {
-                (
-                    w.id.display.clone(),
-                    format!("{:?}/{}", w.tsa.state, w.tsa.responses.len()),
-                )
+            .map(|s| {
+                let n = works::work_detail(&f.app, &s.id)
+                    .map(|d| d.data.tsa.responses.len())
+                    .unwrap_or(0);
+                (s.id.clone(), format!("{:?}/{n}", s.tsa_state))
             })
             .collect();
     assert_eq!(
@@ -93,10 +94,15 @@ fn s07ab_pending_timestamps_attach_and_chain_head_ers() {
     let all = works::list_works(&f.app, &core_sign::works::Query::default());
     assert!(all
         .iter()
-        .all(|w| w.tsa.state == core_sign::model::TsaState::Attached));
+        .all(|s| s.tsa_state == core_sign::model::TsaState::Attached));
     assert!(
         all.iter()
-            .all(|w| w.tsa.responses.iter().all(|r| r.root_sha256.is_some())),
+            .all(|s| works::work_detail(&f.app, &s.id).is_some_and(|d| d
+                .data
+                .tsa
+                .responses
+                .iter()
+                .all(|r| r.root_sha256.is_some()))),
         "根の SHA-256 が残る（第3章 4）"
     );
     // 束ねた時刻証明と ERS
@@ -167,7 +173,10 @@ fn s07df_originals_retention_and_alarms() {
     Startup::run(&f.app).unwrap();
     create_identity(&f);
     export_sns(&f, 1);
-    let w = &works::list_works(&f.app, &core_sign::works::Query::default())[0];
+    let first = works::list_works(&f.app, &core_sign::works::Query::default())[0]
+        .id
+        .clone();
+    let w = &works::work_detail(&f.app, &first).unwrap().data;
     // 原本を動かす → 確かめで「無い」
     let orig = std::path::PathBuf::from(&w.original.path);
     let moved = orig.with_file_name("moved.jpg");
@@ -266,10 +275,12 @@ fn s07c_corrections_list_affected_works_and_errata_records() {
     }
     let r = ex::export_result(&f.app, &s.id).unwrap();
     assert!(r.failures.is_empty(), "{:?}", r.failures);
-    let w = works::list_works(&f.app, &Default::default())
+    let first = works::list_works(&f.app, &Default::default())
         .into_iter()
         .next()
-        .expect("作品");
+        .expect("作品")
+        .id;
+    let w = works::work_detail(&f.app, &first).unwrap().data;
     assert_eq!(w.rights.ref_version, 1);
     assert!(
         works::corrections_pending(&f.app).is_empty(),

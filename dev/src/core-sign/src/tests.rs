@@ -162,7 +162,7 @@ use crate::naming::{shoot_ascii, unique_folder, NameSanitizer, Naming, OsNameSan
 use crate::queue::ExportQueue;
 use crate::signer::{NrsdSigner, TsHook};
 use crate::timestamps::{PendingTarget, Timestamps, TsaCredential};
-use crate::works::{IssueKind, Query, Works};
+use crate::works::{IssueKind, Query, WorkSummaryFold, Works};
 
 fn tempdir() -> PathBuf {
     let t = std::time::SystemTime::now()
@@ -736,7 +736,7 @@ fn chain_head_ers_update_and_extract() {
     ));
     let works = Works::new(
         chain.clone(),
-        Arc::new(WorkIndex::open(chain)),
+        Arc::new(WorkIndex::open_with(chain, Arc::new(WorkSummaryFold))),
         id.paths.data_dir(),
     );
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
@@ -967,6 +967,181 @@ fn sample_work(id: WorkId, original: &Path, batch: &str) -> WorkData {
 }
 
 #[test]
+fn index_keeps_real_work_rows_after_flush_and_reopen() {
+    // 本物の作品の行（`id` は表示と16進の組）でも、`flush` と開き直しの畳み込みの後に索引から引ける（core-store の
+    // 段1設計 決め59 の監査で見つけた）
+    let root = tempdir();
+    let id = identity_in(&root, "あや", Role::Cosplayer);
+    let schema = Arc::new(Schema::new());
+    let chain = Arc::new(Chain::with_clock(
+        id.paths.clone(),
+        id.store.signer(),
+        schema.clone(),
+        ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
+    ));
+    let index = Arc::new(WorkIndex::open_with(
+        chain.clone(),
+        Arc::new(WorkSummaryFold),
+    ));
+    let works = Works::new(chain.clone(), index.clone(), id.paths.data_dir());
+    let photo = write_jpeg(&root, "orig.jpg", 64, 48);
+    let wid = WorkId::from_bits(78);
+    let batch = uuid::Uuid::now_v7().to_string();
+    works
+        .append_work(&sample_work(wid, &photo, &batch), 2026)
+        .unwrap();
+    index.flush().unwrap();
+    assert!(index.lookup(wid).unwrap().is_some(), "flush の後");
+    let reopened = WorkIndex::open_with(chain, Arc::new(WorkSummaryFold));
+    assert!(reopened.lookup(wid).unwrap().is_some(), "開き直した後");
+}
+
+/// 作品の流れの組（作品データの索引を core-sign の畳み方で開く）。
+fn works_with_fold(root: &Path) -> (Works, Arc<WorkIndex>, Arc<Chain>, PathBuf) {
+    let id = identity_in(root, "あや", Role::Cosplayer);
+    let schema = Arc::new(Schema::new());
+    let chain = Arc::new(Chain::with_clock(
+        id.paths.clone(),
+        id.store.signer(),
+        schema,
+        ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
+    ));
+    let index = Arc::new(WorkIndex::open_with(
+        chain.clone(),
+        Arc::new(WorkSummaryFold),
+    ));
+    let works = Works::new(chain.clone(), index.clone(), id.paths.data_dir());
+    let photo = write_jpeg(root, "orig.jpg", 64, 48);
+    (works, index, chain, photo)
+}
+
+fn shoot_change(before: &str, after: &str) -> Vec<Changed> {
+    vec![Changed {
+        field: "shoot".into(),
+        before: serde_json::json!(before),
+        after: serde_json::json!(after),
+    }]
+}
+
+/// 一覧の要約は作品の畳んだ姿と同じ当て方（時刻証明は同じ識別番号の全部、訂正は最初の1つ。撮影の名前は訂正の後。
+/// 段1設計 決め46、段2設計 項6 (a)）。
+#[test]
+fn summaries_follow_views() {
+    let root = tempdir();
+    let (works, _index, _chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(81);
+    let b = WorkId::from_bits(82);
+    let batch = uuid::Uuid::now_v7().to_string();
+    let mut wa = sample_work(a, &photo, &batch);
+    wa.shoot = Some("S1".into());
+    works.append_work(&wa, 2026).unwrap();
+    works
+        .append_work(&sample_work(b, &photo, &batch), 2026)
+        .unwrap();
+    works.record_timestamps(&a.display(), &[]).unwrap();
+    works
+        .correct(&a.display(), shoot_change("S1", "S2"), "0.1.0")
+        .unwrap();
+    works
+        .correct(&a.display(), shoot_change("S2", "S3"), "0.1.0")
+        .unwrap();
+    works.append_work(&wa, 2026).unwrap();
+    let sums = works.summaries(&Query::default());
+    let got: Vec<(String, Option<String>, TsaState)> = sums
+        .iter()
+        .map(|s| (s.id.clone(), s.shoot.clone(), s.tsa_state))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (a.display(), Some("S3".into()), TsaState::Attached),
+            (b.display(), Some("秋".into()), TsaState::Pending),
+            (a.display(), Some("S1".into()), TsaState::Pending),
+        ]
+    );
+    let views: Vec<(String, Option<String>, TsaState)> = works
+        .works(&Query::default())
+        .iter()
+        .map(|v| {
+            (
+                v.data.id.display.clone(),
+                v.shoot_now.clone(),
+                v.data.tsa.state,
+            )
+        })
+        .collect();
+    assert_eq!(views, got, "作品の畳んだ姿と同じ");
+}
+
+/// 撮影の名前の絞りは訂正の後の値（段2設計 項6 (b)。今の `works()` は元の値で絞る）。
+#[test]
+fn queries_use_the_corrected_shoot() {
+    let root = tempdir();
+    let (works, _index, _chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(83);
+    let batch = uuid::Uuid::now_v7().to_string();
+    let mut wa = sample_work(a, &photo, &batch);
+    wa.shoot = Some("S1".into());
+    works.append_work(&wa, 2026).unwrap();
+    works
+        .correct(&a.display(), shoot_change("S1", "S3"), "0.1.0")
+        .unwrap();
+    let q = |s: &str| Query {
+        shoot: Some(s.into()),
+        ..Default::default()
+    };
+    assert_eq!(works.works(&q("S3")).len(), 1);
+    assert_eq!(works.summaries(&q("S3")).len(), 1);
+    assert!(works.works(&q("S1")).is_empty());
+    assert!(works.summaries(&q("S1")).is_empty());
+}
+
+/// `flush` の後に索引を開き直しても同じ要約（段2設計 項6 (c)）。
+#[test]
+fn summaries_after_reopen() {
+    let root = tempdir();
+    let (works, index, chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(84);
+    let batch = uuid::Uuid::now_v7().to_string();
+    works
+        .append_work(&sample_work(a, &photo, &batch), 2026)
+        .unwrap();
+    works.record_timestamps(&a.display(), &[]).unwrap();
+    index.flush().unwrap();
+    let before = works.summaries(&Query::default());
+    let again = Works::new(
+        chain.clone(),
+        Arc::new(WorkIndex::open_with(
+            chain.clone(),
+            Arc::new(WorkSummaryFold),
+        )),
+        chain.paths().data_dir(),
+    );
+    assert_eq!(again.summaries(&Query::default()), before);
+}
+
+/// 保留の時刻証明の数えと保留の作品は要約から（段1設計 決め46 (f)、段2設計 項6 (d)）。
+#[test]
+fn pending_counts_from_summaries() {
+    let root = tempdir();
+    let (works, _index, _chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(85);
+    let b = WorkId::from_bits(86);
+    let batch = uuid::Uuid::now_v7().to_string();
+    works
+        .append_work(&sample_work(a, &photo, &batch), 2026)
+        .unwrap();
+    let wb = sample_work(b, &photo, &batch);
+    works.append_work(&wb, 2026).unwrap();
+    works.record_timestamps(&a.display(), &[]).unwrap();
+    assert_eq!(works.pending_timestamps_count(), 1);
+    assert_eq!(
+        works.pending(),
+        vec![(b.display(), wb.output.sha256.clone())]
+    );
+}
+
+#[test]
 fn works_rows_fold_and_originals() {
     let root = tempdir();
     let id = identity_in(&root, "あや", Role::Cosplayer);
@@ -977,7 +1152,10 @@ fn works_rows_fold_and_originals() {
         schema.clone(),
         ClockSource::Own(Clock::open_for_test(&id.paths.state_dir())),
     ));
-    let index = Arc::new(WorkIndex::open(chain.clone()));
+    let index = Arc::new(WorkIndex::open_with(
+        chain.clone(),
+        Arc::new(WorkSummaryFold),
+    ));
     let works = Works::new(chain, index.clone(), id.paths.data_dir());
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
     let wid = WorkId::from_bits(77);
@@ -1013,15 +1191,22 @@ fn works_rows_fold_and_originals() {
     let v = works.work(&wid.display()).unwrap();
     assert_eq!(v.corrections.len(), 1);
     assert_eq!(v.published[0].url, "https://x.com/aya/status/1");
+    // 撮影の名前の絞りは表示の訂正の後の値（段1設計 決め46 (c)。第3章 7.2）
     assert_eq!(
         works
             .works(&Query {
-                shoot: Some("秋".into()),
+                shoot: Some("秋の撮影".into()),
                 ..Default::default()
             })
             .len(),
         1
     );
+    assert!(works
+        .works(&Query {
+            shoot: Some("秋".into()),
+            ..Default::default()
+        })
+        .is_empty());
     assert!(works
         .works(&Query {
             original_sha256: Some("f".repeat(64)),
@@ -1075,7 +1260,10 @@ fn export_env(id: &Ident) -> (ExportEnv, Arc<Chain>, Arc<WorkIndex>, Arc<Schema>
         schema.clone(),
         ClockSource::Own(Clock::open_for_test(&paths.state_dir())),
     ));
-    let index = Arc::new(WorkIndex::open(chain.clone()));
+    let index = Arc::new(WorkIndex::open_with(
+        chain.clone(),
+        Arc::new(WorkSummaryFold),
+    ));
     let onnx = core_mark::Onnx::new(&assets());
     let watermark: Arc<dyn core_mark::Watermark> = onnx.watermark().unwrap();
     let mut fonts = core_render::Fonts::new();

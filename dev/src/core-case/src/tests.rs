@@ -295,6 +295,7 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
         batch_id: "b".into(),
     };
     WorkView {
+        shoot_now: data.shoot.clone(),
         data,
         corrections: vec![],
         published: vec![],

@@ -333,8 +333,11 @@ impl App {
             },
             schema.clone(),
         ));
-        // 索引は連鎖の畳み込み（core-store の段1設計 決め42）
-        let work_index = Arc::new(WorkIndex::open(chain.clone()));
+        // 索引は連鎖の畳み込み（core-store の段1設計 決め42）。作品の行の意味は core-sign の畳み方（決め59。一覧の要約）
+        let work_index = Arc::new(WorkIndex::open_with(
+            chain.clone(),
+            Arc::new(core_sign::works::WorkSummaryFold),
+        ));
         let http = Arc::new(Http::new(&cfg.app_version)?);
         let dns = if cfg.online {
             Dns::system().ok().map(Arc::new)

@@ -1176,7 +1176,6 @@ fn export_session_flow_with_models() {
     // 作品の縮小の画像は中心がキャッシュに作る（画面は利用者のファイルを直に読まない。段1設計 決め56）
     let w0 = works::list_works(&f.app, &core_sign::works::Query::default())[0]
         .id
-        .display
         .clone();
     let thumb = works::work_thumbnail(&f.app, &w0);
     assert!(thumb
@@ -1205,6 +1204,18 @@ fn export_session_flow_with_models() {
     );
     assert!(insp.watermark_id.is_some());
     assert!(home::home_summary(&f.app).recent_works.len() == 2);
+    // ホームの最近の作品は一覧と同じ要約の新しい順（段1設計 決め77。全部の作品を読まない）
+    let recent: Vec<String> = home::home_summary(&f.app)
+        .recent_works
+        .iter()
+        .map(|w| w.id.clone())
+        .collect();
+    let listed: Vec<String> = works::list_works(&f.app, &core_sign::works::Query::default())
+        .iter()
+        .take(2)
+        .map(|s| s.id.clone())
+        .collect();
+    assert_eq!(recent, listed);
     assert_eq!(
         home::home_summary(&f.app).pending_timestamps,
         2,

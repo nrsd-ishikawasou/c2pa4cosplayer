@@ -411,6 +411,48 @@ pub mod keystore_tests {
 
     /// 合言葉のファイル（Secret Service の無い Linux。AUT-004）。
     #[test]
+    fn file_store_refuses_excessive_work_as_unreadable() {
+        // 解除の scrypt の強さの上限は決まった 2^22（段1設計 決め38。age の既定は作った時に測った速さに4を足した上限で、
+        // 機械が混むと正しい合言葉でも断る）。上限を超える見出しは本アプリが書いた物でないので AUT-002（鍵保管から読めない）
+        let root = tempdir();
+        let ks = Keystore::file(FileStore::new(&root));
+        ks.create("correct horse battery staple!").unwrap();
+        ks.set_root_key(b"root").unwrap();
+        let path = root.join("keystore/key.age");
+        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        let line = text
+            .lines()
+            .find(|l| l.starts_with("-> scrypt "))
+            .expect("scrypt の見出し")
+            .to_string();
+        let mut parts: Vec<&str> = line.split(' ').collect();
+        let last = parts.len() - 1;
+        parts[last] = "30";
+        let bytes = std::fs::read(&path).unwrap();
+        let edited = {
+            let s = bytes.clone();
+            let at = s
+                .windows(line.len())
+                .position(|w| w == line.as_bytes())
+                .unwrap();
+            let mut out = s[..at].to_vec();
+            out.extend_from_slice(parts.join(" ").as_bytes());
+            out.extend_from_slice(&s[at + line.len()..]);
+            out
+        };
+        std::fs::write(&path, edited).unwrap();
+        let locked = Keystore::file(FileStore::new(&root));
+        assert!(
+            is(
+                &locked.unlock("correct horse battery staple!").unwrap_err(),
+                Category::AUT,
+                2
+            ),
+            "強さが上限を超える鍵のファイルは読めない物"
+        );
+    }
+
+    #[test]
     fn file_store_uses_age_and_rejects_wrong_passphrase() {
         let root = tempdir();
         let fs = FileStore::new(&root);

@@ -387,8 +387,8 @@ entries:
   - number: AUT-002
     kind: normal
     category: AUT
-    condition: 鍵保管から読めない（OS が拒否した、鍵がない）
-    detection: 鍵保管の読み取りの戻り値
+    condition: 鍵保管から読めない（OS が拒否した、鍵がない、鍵のファイルの scrypt の強さが 2^22 を超える）
+    detection: 鍵保管の読み取りの戻り値、鍵のファイルの age の復号の ExcessiveWork
     handling: 署名を始めず理由を示し、控えからの戻しを案内する（第2章 7.6、8）
     effect: なし
     message_key: err.AUT-002

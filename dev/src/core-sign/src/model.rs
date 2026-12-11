@@ -339,8 +339,42 @@ pub struct WorkView {
     pub data: WorkData,
     pub corrections: Vec<Correction>,
     pub published: Vec<Published>,
+    /// 訂正の後の撮影の名前（第3章 7.2 の表示の訂正を順に当てた値。訂正が無ければ `data.shoot`。段1設計 決め46 (c)）。
+    pub shoot_now: Option<String>,
     /// 連鎖の中の場所（stream、seq）。
     pub stream: String,
     #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
+}
+
+/// 作品の一覧の要約（段1設計 決め46 (a)。G-12 の一覧と検索、`Query` の絞り、保留の時刻証明に要る欄だけ）。作品データの
+/// 索引に畳み込んだ写しとして持ち（core-store の決め59）、一覧は連鎖の行を読まない。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct WorkSummary {
+    /// 識別番号の表示（13文字）。
+    pub id: String,
+    pub created_at: String,
+    /// 訂正の後の撮影の名前。
+    pub shoot: Option<String>,
+    /// 出力のファイル名。
+    pub file_name: String,
+    pub tsa_state: TsaState,
+    pub original_sha256: String,
+    pub output_sha256: String,
+}
+
+impl WorkSummary {
+    /// 作品の行から（撮影の名前は訂正の前。訂正は畳み方が当てる）。
+    pub fn of(w: &WorkData) -> WorkSummary {
+        WorkSummary {
+            id: w.id.display.clone(),
+            created_at: w.created_at.clone(),
+            shoot: w.shoot.clone(),
+            file_name: w.output.file_name.clone(),
+            tsa_state: w.tsa.state,
+            original_sha256: w.original.sha256.clone(),
+            output_sha256: w.output.sha256.clone(),
+        }
+    }
 }

@@ -745,6 +745,73 @@ describe('g12_open_session', () => {
   });
 });
 
+describe('g07_recent_summaries', () => {
+  it('ホームの最近の作品は要約で、押すとその識別番号で G-12 へ（決め75、app-client の決め77）', async () => {
+    const summary: T.core_sign.model.WorkSummary = {
+      id: 'AAAAA-BBBBB-CCC',
+      created_at: '2026-12-11T00:00:00+09:00',
+      shoot: null,
+      file_name: 'a.jpg',
+      tsa_state: 'attached',
+      original_sha256: '0'.repeat(64),
+      output_sha256: '1'.repeat(64),
+    };
+    record({
+      home_summary: () => ({
+        ...(fixtureOf('home_summary') as object),
+        recent_works: [summary],
+        sessions_in_progress: [],
+      }),
+      notices: () => [],
+    });
+    const { target, router } = mountScreen('G07');
+    await tick();
+    flushSync();
+    expect(target.textContent).toContain(summary.id);
+    const thumb = [...target.querySelectorAll<HTMLButtonElement>('button.thumb')].find((b) =>
+      b.textContent?.includes(summary.id),
+    );
+    thumb!.click();
+    expect(router.current).toBe('G12');
+    expect(router.params).toMatchObject({ work: summary.id });
+  });
+});
+
+describe('g12_summaries', () => {
+  it('一覧は要約の欄で出し、詳細の撮影の名前と訂正の before は訂正の後の値（決め75）', async () => {
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const id = detail.data.id.display;
+    const summary: T.core_sign.model.WorkSummary = {
+      id,
+      created_at: '2026-12-11T00:00:00+09:00',
+      shoot: '一覧の撮影',
+      file_name: 'a_X.jpg',
+      tsa_state: 'pending',
+      original_sha256: '0'.repeat(64),
+      output_sha256: '1'.repeat(64),
+    };
+    const calls = record({
+      // 同じ識別番号の重複の写真が並んでも止まらない（UJ1・SM3）
+      list_works: () => [summary, { ...summary }],
+      work_detail: () => ({ ...detail, data: { ...detail.data, shoot: 'S1' }, shoot_now: 'S2' }),
+      correct_work: () => null,
+    });
+    const { target } = mountScreen('G12', { work: id });
+    await tick();
+    flushSync();
+    expect(target.textContent).toContain('一覧の撮影');
+    expect(target.textContent).toContain(id);
+    const field = target.querySelector<HTMLInputElement>('#newshoot')!;
+    expect(field.value).toBe('S2');
+    setValue(field, 'S3');
+    button(target, '訂正を記録する').click();
+    await tick();
+    expect(argsOf(calls, 'correct_work')).toEqual([
+      { id, changed: [{ field: 'shoot', before: 'S2', after: 'S3' }] },
+    ]);
+  });
+});
+
 describe('qr_image', () => {
   it('G-18 の相手の追加と G-20 の端末をつなぐは QR の画像を読んで欄に入れる（決め67）', async () => {
     const calls = record({

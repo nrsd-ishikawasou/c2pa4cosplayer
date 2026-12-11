@@ -171,6 +171,7 @@ classDiagram
   class Works {
     +works(query: Query) [WorkView]  %% 识别编号・原图的SHA-256・拍摄名称・期间
     +work(id) WorkData
+    +summaries(query: Query) [WorkSummary]  %% 一览的摘要（来自索引的副本。拍摄名称为订正之后）
     +correct(id, changed: [Changed], app_version)  %% kind: correction的行
     +record_timestamps(id, responses: [TsResponse])  %% kind: timestamp的行
     +pending() [(id, output_sha256)]
@@ -230,7 +231,7 @@ classDiagram
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|
 |B-165|`Timestamps::ers_for`|case|第3章 4|
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
-|B-167|`Works`（检索・详情・订正・原帖子・原图的关联・保留的数量）|app-client・backup|第3章 7.2、第2章 4.2|
+|B-167|`Works`（检索・详情・订正・原帖子・原图的关联・保留的数量、一览的摘要`summaries`。索引的折叠方式`WorkSummaryFold`。2026-12-11）|app-client・backup|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
 |B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
 

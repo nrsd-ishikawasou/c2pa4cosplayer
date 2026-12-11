@@ -137,6 +137,9 @@ pub struct FileStore {
 }
 
 pub const SCRYPT_LOG_N: u8 = 18;
+/// 解除で受け付ける scrypt の強さの上限（2^22。第8章 5.3 の2 の控えと同じ。age の公式の Go の実装が受け入れる上限。
+/// 機械の今の速さに依らない。段1設計 決め38）。
+pub const SCRYPT_MAX_LOG_N: u8 = 22;
 
 /// 端末ごとの鍵の置き場（データの置き場の直下の `keystore/`）。控え・同期・置き換えの取り込みのどれにも入らない
 /// （段1設計 決め33。第8章 2.1）。
@@ -190,11 +193,17 @@ impl FileStore {
         passphrase: &str,
     ) -> Result<BTreeMap<String, Zeroizing<Vec<u8>>>, Event> {
         use age::secrecy::SecretString;
-        let identity = age::scrypt::Identity::new(SecretString::from(passphrase.to_string()));
+        // 強さの上限は決まった値（段1設計 決め38。age の既定は作った時に測ったこの機械の速さに4を足した上限で、CPU と
+        // 記憶が混むと正しい合言葉でも断る）。上限を超える見出しは本アプリが書いた鍵のファイルではないので AUT-002
+        let mut identity = age::scrypt::Identity::new(SecretString::from(passphrase.to_string()));
+        identity.set_max_work_factor(SCRYPT_MAX_LOG_N);
         let dec = age::Decryptor::new(bytes).map_err(|_| aut(2))?;
         let mut r = dec
             .decrypt(std::iter::once(&identity as &dyn age::Identity))
-            .map_err(|_| aut(4))?;
+            .map_err(|e| match e {
+                age::DecryptError::ExcessiveWork { .. } => aut(2),
+                _ => aut(4),
+            })?;
         let mut json = Vec::new();
         r.read_to_end(&mut json).map_err(|_| aut(2))?;
         let raw: BTreeMap<String, String> = serde_json::from_slice(&json).map_err(|_| aut(2))?;

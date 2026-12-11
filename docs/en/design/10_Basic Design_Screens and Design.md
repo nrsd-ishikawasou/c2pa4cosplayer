@@ -338,6 +338,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 - Works (G-12“Works”) and the grid (G-09“Export: Batch Application”) are lists that draw only the visible rows (virtual lists), and reduced images are saved on the device and reused.
 - [To be measured] Time to first display of a list of 10,000 works, and scrolling a grid of 500 images. Assumption: within 1 second, smooth (around 60 frames per second). Criterion: first display within 2 seconds, no perceptible stutter when scrolling (checked in trials).
+- The list of works (G-12 "Works"), and the recent works and the number of pending trusted timestamps on the home screen (G-07 "Home" and notices) are taken from the summaries in the index of work data (Chapter 8, 2.1), without reading the rows of the chain. Only the summaries are sent to the screen (2026-12-11; reading the whole chain of 10,000 works and verifying the record signatures was measured at about 6 seconds, and sending the whole work data at about 400 MB). When the details of a work are opened, the chain of that work is read and verified (Chapter 8, 4).
 
 ### 3.5 Specifications per screen
 

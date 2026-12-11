@@ -218,7 +218,7 @@ classDiagram
 |B-033|`Jcs`、`Jws`（記録の電子署名の形。承認書の `signatures`・WACZ の署名も同じ形。証明書の補助 `x5c_der`・`spki_der_of`・`cert_signed_by`。個人のルートを鍵で見る `root_fingerprint`・`same_root`。作り直しの宣言の確かめとたどり `transition`（`open`・`follow`・`transition_path`、上限16）。2026-12-10）|identity・case・sign・rights・sync・backup、app-client|第1章 8.3、第2章 2.4・3.6|
 |B-034|`Minisign`（更新の電子署名の形。検証は app-client、署名は app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
 |B-035|`snapshot::take`、`Chain::snapshot_stream`（控えの時点を揃える写し。写しの置き場を作るのも消すのも呼ぶ側）|backup|第8章 5.2|
-|B-029|`WorkIndex`（`open(chain)`。`flush`・`invalidate` を呼ぶのは app-client）|case・sign、app-client（`lookup_by_text_hash` は訂正版の列挙で使う側。今は呼び手が無く、app-client・core-case の監査で確かめる）|第8章 2.1、第5章 2.4|
+|B-029|`WorkIndex`（`open_with(chain, fold)`：作品の行の意味は畳み方 `WorkFold` で受ける（core-sign の `WorkSummaryFold`。2026-12-11）、`apply` で追記を当て、`summaries` で一覧の要約を引く。`open(chain)` は何も取らない既定。`flush`・`invalidate` を呼ぶのは app-client）|case・sign、app-client（`lookup_by_text_hash` は訂正版の列挙で使う側。今は呼び手が無く、app-client・core-case の監査で確かめる）|第8章 2.1、第5章 2.4|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`、`Space::low`（第8章 6.1 の空きのしきい値と判定はここ。知らせは app-client）|backup、app-client|第8章 6.1|
 |B-032|`Startup::verify_all_on_startup(paths, chain, index)`（戻りは `StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引の照合は全件の時だけ）|app-client、backup（控えの確かめ）|第8章 4|
@@ -239,7 +239,7 @@ classDiagram
 |隔離 `<stream>/quarantine/`|元の行のまま|—|第1章 8.3|
 |衝突 `<stream>/conflict/`|揃えで `device`・`seq` が同じで中身が違った行のまま|—|第1章 8.3「両方を残して違いを示す」|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10 の表の `区分.項目` → `{value, updated_at, device}`。端末ごとの項目は `device.` の接頭辞|第10章 10|
-|`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{識別番号 → file, line（seq）}`、`by_sha256{ハッシュ → [識別番号]}`、`by_text_sha256{文言のファイルのハッシュ → [識別番号]}`、`streams{stream → 畳み込んだ時点の .jsonl の大きさ}`|第8章 2.1|
+|`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{識別番号 → file, line（seq）}`、`by_sha256{ハッシュ → [識別番号]}`、`by_text_sha256{文言のファイルのハッシュ → [識別番号]}`、`streams{stream → 畳み込んだ時点の .jsonl の大きさ}`、`summaries{stream → [seq と一覧の要約]}`、`summary_fold`（畳み方の名と版）|第8章 2.1|
 |`state/running`、`state/seq`、`state/last-verify.json`（`nrsd.last_verify/1`）|印、整数、JSON（全件の検証の日時と stream ごとの検証済みの行）|`seq` は core-common の `Clock::monotonic_seq` が書く（置き場は app-client が `Clock::open(state_dir, ..)` で渡す。時計は App ごとに1つ）|第8章 2.1|
 |`state/last-version`|文字列|移行を終えた最後のアプリの版（写しの名前の `<元の版>`）|第9章 4.4|
 |`migration-backup/<元の版>/`|1回の移行の元のファイルの写し（data からの相対のパスのまま）と済みの印 `done`|印の無い物は途中で落ちた移行（次の起動で元に戻す）|第9章 4.4|

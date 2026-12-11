@@ -139,7 +139,13 @@ fn t_p_05_list_of_10000_works_within_2s() {
     let s = session_for(&f, photos_24mp(&f, 1), ex::Purpose::Sns);
     ex::auto_place_all(&f.app, &s.id).unwrap();
     export_and_wait(&f, &s);
-    let one = works::list_works(&f.app, &core_sign::works::Query::default()).remove(0);
+    // 作品データが要るので詳細の畳み（一覧は要約。app-client の決め76）
+    let one = f
+        .app
+        .works
+        .works(&core_sign::works::Query::default())
+        .remove(0)
+        .data;
     for i in 1..10_000u64 {
         let mut d = one.clone();
         let id = core_common::ids::WorkId::from_bits(i);

@@ -16,18 +16,20 @@ use core_rights::{
     VerifyReport,
 };
 use core_sign::inspector::{Inspection, Inspector};
-use core_sign::model::{Changed, Published, WorkData, WorkView};
+use core_sign::model::{Changed, Published, WorkSummary, WorkView};
 use core_sign::works::Query;
 use serde::{Deserialize, Serialize};
 
 use crate::guard::Guard;
 use crate::App;
 
+/// 作品の一覧（G-12）：作品データの索引の要約を作った日の新しい順で（連鎖の行を読まない。作品データを丸ごと送らない。
+/// 段1設計 決め76、第10章 3.4）。詳細は `work_detail`。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn list_works(app: &App, q: &Query) -> Vec<WorkData> {
-    let mut v = app.works.works(q);
-    v.sort_by(|a, b| b.data.created_at.cmp(&a.data.created_at));
-    v.into_iter().map(|w| w.data).collect()
+pub fn list_works(app: &App, q: &Query) -> Vec<WorkSummary> {
+    let mut v = app.works.summaries(q);
+    v.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    v
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]

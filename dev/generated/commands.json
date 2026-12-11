@@ -2471,7 +2471,7 @@
     {
       "name": "home_summary",
       "args": [],
-      "ret": "T.app_client.commands.home.HomeSummary_Serialize",
+      "ret": "T.app_client.commands.home.HomeSummary",
       "bridge": "B-283",
       "group": "B283Home",
       "states": [
@@ -3836,7 +3836,7 @@
           "ts": "T.core_sign.works.Query"
         }
       ],
-      "ret": "T.core_sign.model.WorkData_Serialize[]",
+      "ret": "T.core_sign.model.WorkSummary[]",
       "bridge": "B-285",
       "group": "B285Works",
       "states": [

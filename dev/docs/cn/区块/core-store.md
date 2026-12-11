@@ -218,7 +218,7 @@ classDiagram
 |B-033|`Jcs`、`Jws`（记录电子签名的形式。授权书的`signatures`・WACZ的签名也是同一形式。证书的辅助`x5c_der`・`spki_der_of`・`cert_signed_by`。按密钥判断个人根证书的`root_fingerprint`・`same_root`。重新生成声明的核验与追溯`transition`（`open`・`follow`・`transition_path`，上限16）。2026-12-10）|identity・case・sign・rights・sync・backup、app-client|第1章 8.3、第2章 2.4・3.6|
 |B-034|`Minisign`（更新电子签名的形式。验证在app-client，签名在app-operator）|app-client・app-operator|第9章 4.1・4.3、DD-9-4|
 |B-035|`snapshot::take`、`Chain::snapshot_stream`（使备份对齐到一个时点的快照。快照的位置由调用方制作与删除）|backup|第8章 5.2|
-|B-029|`WorkIndex`（`open(chain)`。调用`flush`・`invalidate`的是app-client）|case・sign、app-client（`lookup_by_text_hash`在列举订正版时使用。现在没有调用方，在app-client・core-case的审计中确认）|第8章 2.1、第5章 2.4|
+|B-029|`WorkIndex`（`open_with(chain, fold)`：作品的行的含义通过折叠方式`WorkFold`接受（core-sign的`WorkSummaryFold`。2026-12-11），以`apply`应用追加的行，以`summaries`取得一览的摘要。`open(chain)`是不取任何东西的默认。调用`flush`・`invalidate`的是app-client）|case・sign、app-client（`lookup_by_text_hash`在列举订正版时使用。现在没有调用方，在app-client・core-case的审计中确认）|第8章 2.1、第5章 2.4|
 |B-030|`SessionLock`|work|第1章 10.2|
 |B-031|`Space::free_space`、`Space::low`（第8章 6.1的空闲阈值与判定在此。通知由app-client）|backup、app-client|第8章 6.1|
 |B-032|`Startup::verify_all_on_startup(paths, chain, index)`（返回`StartupReport { chains: ChainReport, index: Option<IndexReport> }`。索引的核对只在全部验证时）|app-client、backup（备份的确认）|第8章 4|
@@ -239,7 +239,7 @@ classDiagram
 |隔离`<stream>/quarantine/`|原行原样|—|第1章 8.3|
 |冲突`<stream>/conflict/`|同步时`device`、`seq`相同而内容不同的行原样|—|第1章 8.3“两者都保留并显示差异”|
 |`settings.json`（`nrsd.settings/1`）|JSON|第10章 10的表的`区分.项目` → `{value, updated_at, device}`。按终端的项目带`device.`前缀|第10章 10|
-|`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{识别编号 → file, line（seq）}`、`by_sha256{哈希 → [识别编号]}`、`by_text_sha256{文字文件的哈希 → [识别编号]}`、`streams{stream → 折叠时点的.jsonl的大小}`|第8章 2.1|
+|`works/index.json`（`nrsd.work_index/1`）|JSON|`by_work_id{识别编号 → file, line（seq）}`、`by_sha256{哈希 → [识别编号]}`、`by_text_sha256{文字文件的哈希 → [识别编号]}`、`streams{stream → 折叠时点的.jsonl的大小}`、`summaries{stream → [seq与一览的摘要]}`、`summary_fold`（折叠方式的名称与版本）|第8章 2.1|
 |`state/running`、`state/seq`、`state/last-verify.json`（`nrsd.last_verify/1`）|标记、整数、JSON（全部验证的日期时间与按stream的已验证行）|`seq`由core-common的`Clock::monotonic_seq`写入（存放处由app-client经`Clock::open(state_dir, ..)`传入。时钟每个App一个）|第8章 2.1|
 |`state/last-version`|字符串|完成迁移的最后的应用版本（副本名称中的`<原版本>`）|第9章 4.4|
 |`migration-backup/<原版本>/`|1次迁移的原文件的副本（保持自data的相对路径）与完成标记`done`|没有标记的是中途崩溃的迁移（下次启动时还原）|第9章 4.4|

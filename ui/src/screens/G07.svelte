@@ -158,15 +158,11 @@ SPDX-License-Identifier: Apache-2.0
         {#if summary.recent_works.length === 0}<p class="note">{t('g07.none')}</p>{/if}
         <div class="row">
           {#each summary.recent_works.slice(0, 10) as w, i (i)}
-            <button class="thumb" onclick={() => router.go('G12', { work: w.id.display })}>
+            <!-- 最近の作品は一覧の要約（決め75、app-client の決め77） -->
+            <button class="thumb" onclick={() => router.go('G12', { work: w.id })}>
               <!-- 中心がキャッシュに作った縮小の画像（利用者のファイルを直に読まない。決め54） -->
-              <Thumb
-                key={`work:${w.id.display}`}
-                load={() => commands.work_thumbnail(w.id.display)}
-                alt=""
-                size={96}
-              />
-              <span class="note">{w.id.display}</span>
+              <Thumb key={`work:${w.id}`} load={() => commands.work_thumbnail(w.id)} alt="" size={96} />
+              <span class="note">{w.id}</span>
             </button>
           {/each}
         </div>

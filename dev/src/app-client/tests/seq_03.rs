@@ -139,8 +139,9 @@ fn s03_export_sns_and_delivery_then_inspect() {
             && delivery_dir.join("00_RIGHTS.json").exists(),
         "同封文書（第5章 3）"
     );
-    // G-13 で確かめると自分のルートと告知コード（第1章 14.2 の4）
-    let w = &all[0];
+    // G-13 で確かめると自分のルートと告知コード（第1章 14.2 の4）。一覧は要約なので、出力の場所は詳細から
+    let detail = works::work_detail(&f.app, &all[0].id).unwrap();
+    let w = &detail.data;
     let out_file = PathBuf::from(&w.output.locations[0]).join(&w.output.file_name);
     let insp = works::inspect_image(&f.app, &out_file).unwrap();
     fixture("inspect_image", &insp);
@@ -150,7 +151,6 @@ fn s03_export_sns_and_delivery_then_inspect() {
     );
     assert!(insp.expected_notice_code.is_some());
     assert!(insp.watermark_id.is_some());
-    let detail = works::work_detail(&f.app, &w.id.display).unwrap();
     fixture("work_detail", &detail);
     assert_eq!(
         home::home_summary(&f.app).pending_timestamps,

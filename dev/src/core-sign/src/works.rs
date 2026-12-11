@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use core_common::error::Event;
 use core_store::chain::Chain;
-use core_store::work_index::{IndexEntry, Location, WorkIndex};
+use core_store::work_index::{IndexEntry, Location, SummaryRow, WorkFold, WorkIndex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -91,27 +91,14 @@ impl Works {
         out
     }
 
-    /// 作品の行を追記し、索引に加える。
+    /// 作品の行を追記し、索引に当てる（索引の行と一覧の要約は畳み方 `WorkSummaryFold` が作る。段1設計 決め46 (e)）。
     pub fn append_work(&self, data: &WorkData, year: i32) -> Result<(String, u64), Event> {
+        data.id.work_id().ok_or_else(|| sto(2))?;
         let stream = Self::stream_of(year, &data.batch_id);
         let body =
             serde_json::to_value(WorkRow::Work(Box::new(data.clone()))).map_err(|_| sto(2))?;
         let row = self.chain.append(&stream, body)?;
-        self.index.add(IndexEntry {
-            work_id: data.id.work_id().ok_or_else(|| sto(2))?,
-            location: Location {
-                file: stream.clone(),
-                line: row.seq,
-            },
-            original_sha256: data.original.sha256.clone(),
-            output_sha256: data.output.sha256.clone(),
-            text_sha256: data
-                .rights
-                .text_file_hashes
-                .iter()
-                .map(|(_, h)| h.clone())
-                .collect(),
-        })?;
+        self.index.apply(&stream, row.seq, &row.body)?;
         Ok((stream, row.seq))
     }
 
@@ -129,45 +116,40 @@ impl Works {
             .collect()
     }
 
-    /// 1本の stream を畳む。
+    /// 1本の stream を畳む（当てる先は `targets`。一覧の要約の畳み方と同じ。段1設計 決め46 (b)）。
     fn views_of(&self, stream: &str) -> Vec<WorkView> {
         let mut views: Vec<WorkView> = Vec::new();
         for (seq, row) in self.rows_of(stream) {
+            let at = targets(views.iter().map(|v| v.data.id.display.as_str()), &row);
             match row {
                 WorkRow::Work(w) => views.push(WorkView {
+                    shoot_now: w.shoot.clone(),
                     data: *w,
                     corrections: Vec::new(),
                     published: Vec::new(),
                     stream: stream.to_string(),
                     seq,
                 }),
-                WorkRow::Correction {
-                    work_id,
-                    correction,
-                    ..
-                } => {
-                    if let Some(v) = views.iter_mut().find(|v| v.data.id.display == work_id) {
-                        v.corrections.push(correction);
+                WorkRow::Correction { correction, .. } => {
+                    for i in at {
+                        let v = &mut views[i];
+                        v.shoot_now = shoot_after(v.shoot_now.take(), &correction);
+                        v.corrections.push(correction.clone());
                     }
                 }
-                WorkRow::Published {
-                    work_id, published, ..
-                } => {
-                    if let Some(v) = views.iter_mut().find(|v| v.data.id.display == work_id) {
-                        v.published.push(published);
+                WorkRow::Published { published, .. } => {
+                    for i in at {
+                        views[i].published.push(published.clone());
                     }
                 }
-                WorkRow::Timestamp { work_id, tsa, .. } => {
-                    // 同じ識別番号の行（同じ写真の重複。第3章 9）は全部に効く（2026-10-12 L1 で露見：片方が保留のまま残った）
-                    for v in views.iter_mut().filter(|v| v.data.id.display == work_id) {
-                        v.data.tsa = tsa.clone();
+                WorkRow::Timestamp { tsa, .. } => {
+                    for i in at {
+                        views[i].data.tsa = tsa.clone();
                     }
                 }
-                WorkRow::OriginalVersion {
-                    work_id, version, ..
-                } => {
-                    if let Some(v) = views.iter_mut().find(|v| v.data.id.display == work_id) {
-                        v.data.original.versions.push(version);
+                WorkRow::OriginalVersion { version, .. } => {
+                    for i in at {
+                        views[i].data.original.versions.push(version.clone());
                     }
                 }
             }
@@ -180,33 +162,68 @@ impl Works {
         let mut out = Vec::new();
         for s in self.streams() {
             for v in self.views_of(&s) {
-                if q.work_id
-                    .as_ref()
-                    .is_some_and(|id| *id != v.data.id.display && *id != v.data.id.hex)
-                {
-                    continue;
+                let d = &v.data;
+                if Self::matches(
+                    q,
+                    &d.id.display,
+                    &d.id.hex,
+                    &d.original.sha256,
+                    v.shoot_now.as_deref(),
+                    &d.created_at,
+                ) {
+                    out.push(v);
                 }
-                if q.original_sha256
-                    .as_ref()
-                    .is_some_and(|h| *h != v.data.original.sha256)
-                {
-                    continue;
-                }
-                if q.shoot
-                    .as_ref()
-                    .is_some_and(|s| v.data.shoot.as_deref() != Some(s.as_str()))
-                {
-                    continue;
-                }
-                if q.from.as_ref().is_some_and(|f| v.data.created_at < *f)
-                    || q.to.as_ref().is_some_and(|t| v.data.created_at > *t)
-                {
-                    continue;
-                }
-                out.push(v);
             }
         }
         out
+    }
+
+    /// `Query` の絞り（`works` と `summaries` が共有する。撮影の名前は訂正の後。段1設計 決め46 (c)・(d)）。
+    fn matches(
+        q: &Query,
+        display: &str,
+        hex: &str,
+        original_sha256: &str,
+        shoot: Option<&str>,
+        created_at: &str,
+    ) -> bool {
+        !(q.work_id
+            .as_ref()
+            .is_some_and(|id| id != display && id != hex)
+            || q.original_sha256
+                .as_ref()
+                .is_some_and(|h| h != original_sha256)
+            || q.shoot.as_ref().is_some_and(|s| shoot != Some(s.as_str()))
+            || q.from.as_ref().is_some_and(|f| created_at < f.as_str())
+            || q.to.as_ref().is_some_and(|t| created_at > t.as_str()))
+    }
+
+    /// B-167：作品の一覧の要約（段1設計 決め46 (d)）。作品データの索引の写しから引き、連鎖の行を読まない。絞りは
+    /// `works` と同じ。索引を読めなければ警告して空（`works` が読めない流れを飛ばすのと同じ扱い）。
+    pub fn summaries(&self, q: &Query) -> Vec<WorkSummary> {
+        let rows = match self.index.summaries() {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(error_number = %e.number_text(), "作品の一覧の要約を読めない");
+                return Vec::new();
+            }
+        };
+        rows.into_iter()
+            .filter_map(|(_, v)| serde_json::from_value::<WorkSummary>(v).ok())
+            .filter(|s| {
+                let hex = core_common::ids::WorkId::parse(&s.id)
+                    .map(|w| WorkIdRecord::of(w).hex)
+                    .unwrap_or_default();
+                Self::matches(
+                    q,
+                    &s.id,
+                    &hex,
+                    &s.original_sha256,
+                    s.shoot.as_deref(),
+                    &s.created_at,
+                )
+            })
+            .collect()
     }
 
     pub fn work(&self, id: &str) -> Option<WorkView> {
@@ -229,9 +246,11 @@ impl Works {
         .next()
     }
 
+    /// 作品に続く行（訂正・公開・時刻証明・原本の版）を追記し、索引の要約に当てる（段1設計 決め46 (e)）。
     fn append_to(&self, view: &WorkView, row: WorkRow) -> Result<(), Event> {
         let body = serde_json::to_value(row).map_err(|_| sto(2))?;
-        self.chain.append(&view.stream, body).map(|_| ())
+        let appended = self.chain.append(&view.stream, body)?;
+        self.index.apply(&view.stream, appended.seq, &appended.body)
     }
 
     /// B-167：表示の訂正（`kind: correction`）。元の行は変えない。
@@ -288,21 +307,20 @@ impl Works {
         )
     }
 
+    /// 保留の時刻証明の数（一覧の要約から。連鎖の行を読まない。段1設計 決め46 (f)）。
     pub fn pending_timestamps_count(&self) -> u32 {
-        self.works(&Query::default())
+        self.summaries(&Query::default())
             .iter()
-            .filter(|v| v.data.tsa.state == TsaState::Pending)
+            .filter(|s| s.tsa_state == TsaState::Pending)
             .count() as u32
     }
 
-    /// 保留の作品（識別番号と出力の SHA-256）。
+    /// 保留の作品（識別番号と出力の SHA-256。同じ識別番号は1つ）。一覧の要約から（決め46 (f)）。
     pub fn pending(&self) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = Vec::new();
-        for v in self.works(&Query::default()) {
-            if v.data.tsa.state == TsaState::Pending
-                && !out.iter().any(|(id, _)| *id == v.data.id.display)
-            {
-                out.push((v.data.id.display, v.data.output.sha256));
+        for s in self.summaries(&Query::default()) {
+            if s.tsa_state == TsaState::Pending && !out.iter().any(|(id, _)| *id == s.id) {
+                out.push((s.id, s.output_sha256));
             }
         }
         out
@@ -415,6 +433,110 @@ impl Works {
 
     pub fn to_json(v: &WorkView) -> Value {
         serde_json::to_value(&v.data).unwrap_or_default()
+    }
+}
+
+/// 行が当たる作品の位置（段1設計 決め46 (b)。`views_of` と一覧の要約の畳み方が共有する）：作品の行は無し（足す側）、
+/// 時刻証明は同じ識別番号の全部（同じ写真の重複。第3章 9。2026-10-12 L1 で露見：片方が保留のまま残った）、訂正・
+/// 公開・原本の版は最初の1つ。
+fn targets<'a>(ids: impl Iterator<Item = &'a str>, row: &WorkRow) -> Vec<usize> {
+    if matches!(row, WorkRow::Work(_)) {
+        return Vec::new();
+    }
+    let all = matches!(row, WorkRow::Timestamp { .. });
+    let want = row.work_id();
+    let mut out = Vec::new();
+    for (i, id) in ids.enumerate() {
+        if id == want {
+            out.push(i);
+            if !all {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// 表示の訂正を撮影の名前に当てる（第3章 7.2 の `correction`。`changed` の `shoot` を順に。文字なら値、`null` なら
+/// 無し、ほかの形は当てない。段1設計 決め46 (c)）。
+fn shoot_after(mut now: Option<String>, c: &Correction) -> Option<String> {
+    for ch in c.changed.iter().filter(|ch| ch.field == "shoot") {
+        match &ch.after {
+            Value::String(s) => now = Some(s.clone()),
+            Value::Null => now = None,
+            _ => {}
+        }
+    }
+    now
+}
+
+/// 作品の行の索引の行（識別番号、原本と出力の SHA-256、使った文言のファイルの SHA-256）。
+fn index_entry(w: &WorkData, file: &str, seq: u64) -> Option<IndexEntry> {
+    Some(IndexEntry {
+        work_id: w.id.work_id()?,
+        location: Location {
+            file: file.to_string(),
+            line: seq,
+        },
+        original_sha256: w.original.sha256.clone(),
+        output_sha256: w.output.sha256.clone(),
+        text_sha256: w
+            .rights
+            .text_file_hashes
+            .iter()
+            .map(|(_, h)| h.clone())
+            .collect(),
+    })
+}
+
+/// 作品データの索引の畳み方（core-store の `WorkFold`。段1設計 決め46 (b)、core-store の決め59・SI6）：作品の行から索引の
+/// 行と一覧の要約を作り、時刻証明と訂正の行を `views_of` と同じ当て方で要約に当てる。本文は写さずに解く。
+pub struct WorkSummaryFold;
+
+impl WorkFold for WorkSummaryFold {
+    fn id(&self) -> &str {
+        "core-sign.work_summary/1"
+    }
+    fn entry(&self, body: &Value, file: &str, seq: u64) -> Option<IndexEntry> {
+        match WorkRow::deserialize(body).ok()? {
+            WorkRow::Work(w) => index_entry(&w, file, seq),
+            _ => None,
+        }
+    }
+    fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value) {
+        let Ok(row) = WorkRow::deserialize(body) else {
+            return;
+        };
+        let at = targets(
+            rows.iter()
+                .map(|r| r.value.get("id").and_then(Value::as_str).unwrap_or("")),
+            &row,
+        );
+        match row {
+            WorkRow::Work(w) => {
+                if let Ok(value) = serde_json::to_value(WorkSummary::of(&w)) {
+                    rows.push(SummaryRow { seq, value });
+                }
+            }
+            WorkRow::Timestamp { tsa, .. } => {
+                let state = serde_json::to_value(tsa.state).unwrap_or(Value::Null);
+                for i in at {
+                    rows[i].value["tsa_state"] = state.clone();
+                }
+            }
+            WorkRow::Correction { correction, .. } => {
+                for i in at {
+                    let now = rows[i]
+                        .value
+                        .get("shoot")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    rows[i].value["shoot"] =
+                        serde_json::to_value(shoot_after(now, &correction)).unwrap_or(Value::Null);
+                }
+            }
+            WorkRow::Published { .. } | WorkRow::OriginalVersion { .. } => {}
+        }
     }
 }
 

@@ -8,6 +8,8 @@
 //! 畳み込んだ時点の `.jsonl` の大きさを持つ。索引は記憶に持ち、`add` は記憶だけを変える。写しを書くのは `flush`
 //! （書き出しの一括の終わり）、開く時の畳み込み、照合と作り直し。大きさの記録は、その stream を読んで記憶が連鎖と
 //! 合うと確かめた時だけ置く（Kafka Streams の checkpoint と同じ考え。段1設計の先例 (2)）。
+//! 作品の行の意味（索引の行の取り方と一覧の要約。段1設計 決め59）は畳み方の口 `WorkFold` で受け（core-sign が実装する）、
+//! core-store は作品の行の欄を読まない。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -15,8 +17,40 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use core_common::error::{Category, Event};
 use core_common::ids::WorkId;
+use serde_json::Value;
 
 use crate::chain::{streams_in, Chain};
+
+/// 作品の流れの行の意味（段1設計 決め59・SI6）：作品の行から索引の行を取り、行を一覧の要約に当てる。core-sign が
+/// 実装する（`Chain` が並べ方を `MergePolicy` で受けるのと同じ分け）。
+pub trait WorkFold: Send + Sync {
+    /// 畳み方の名と版。写しの `summary_fold` と違えば全部の流れを畳み直す（決め59 (b)）。
+    fn id(&self) -> &str;
+    /// 作品の行なら索引の行（識別番号とハッシュ）。作品でない行は `None`。
+    fn entry(&self, body: &Value, file: &str, seq: u64) -> Option<IndexEntry>;
+    /// 1つの流れの行を seq の順に一覧の要約の並びへ当てる。
+    fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value);
+}
+
+/// 一覧の要約の1行（作品の行の seq と、畳み方が決める値）。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SummaryRow {
+    pub seq: u64,
+    pub value: Value,
+}
+
+/// 何も取らない畳み方（`open` の既定。控えの一時の写しの確かめのように索引を引かない開き方）。
+pub struct NoFold;
+
+impl WorkFold for NoFold {
+    fn id(&self) -> &str {
+        ""
+    }
+    fn entry(&self, _body: &Value, _file: &str, _seq: u64) -> Option<IndexEntry> {
+        None
+    }
+    fn apply(&self, _rows: &mut Vec<SummaryRow>, _seq: u64, _body: &Value) {}
+}
 
 pub const SCHEMA: &str = "nrsd.work_index/1";
 const NAME: &str = "nrsd.work_index";
@@ -47,6 +81,12 @@ struct File {
     by_text_sha256: BTreeMap<String, Vec<String>>,
     /// stream → 畳み込んだ時点の `<stream>.jsonl` の大きさ（バイト）。記録の無い stream は次に読み直す（決め44）。
     streams: BTreeMap<String, u64>,
+    /// stream → 一覧の要約の並び（seq の順。決め59）。
+    #[serde(default)]
+    summaries: BTreeMap<String, Vec<SummaryRow>>,
+    /// 索引の行と要約を畳んだ畳み方の名と版（決め59 (b)）。
+    #[serde(default)]
+    summary_fold: String,
 }
 
 /// 索引の記憶（決め42）。
@@ -54,6 +94,9 @@ struct State {
     file: File,
     /// `add` で行を足した stream（大きさの記録を持たない。`flush` で読み直す）。
     changed: BTreeSet<String>,
+    /// stream → 連鎖から畳んだか `apply` で当てた最後の行の seq（記憶だけ）。`apply` はこれ以下の行を当てない（足した
+    /// 行を、`apply` の前に畳み込みが読んで当てた時に二度数えない。決め59 (d)）。
+    folded: BTreeMap<String, u64>,
     /// 記憶が写しと違う。
     dirty: bool,
 }
@@ -63,10 +106,14 @@ struct Read {
     /// 読む前に測った大きさ。ファイルが無ければ `None`。
     len: Option<u64>,
     entries: Vec<IndexEntry>,
+    summaries: Vec<SummaryRow>,
+    /// 読んだ行の最後の seq（行が無ければ0）。
+    last_seq: u64,
 }
 
 pub struct WorkIndex {
     chain: Arc<Chain>,
+    fold: Arc<dyn WorkFold>,
     state: Mutex<Option<State>>,
 }
 
@@ -79,6 +126,8 @@ pub struct IndexReport {
     pub missing: Vec<(String, u64, String)>,
     /// 連鎖にあって索引に無い識別番号。
     pub stale: Vec<String>,
+    /// 写しの要約が連鎖から畳んだ物と違った stream（決め59 (f)）。
+    pub summaries_differ: Vec<String>,
     /// 合わない物があって作り直した。
     pub rebuilt: bool,
 }
@@ -88,10 +137,15 @@ fn sto(n: u16) -> Event {
 }
 
 impl WorkIndex {
-    /// 連鎖から開く（paths と schema は連鎖の物。決め42）。記憶は最初に使う時に写しを読んで畳み込む。
+    /// 連鎖から何も取らない畳み方で開く（`NoFold`。索引の行も要約も持たない）。
     pub fn open(chain: Arc<Chain>) -> WorkIndex {
+        WorkIndex::open_with(chain, Arc::new(NoFold))
+    }
+    /// 連鎖から畳み方を渡して開く（paths と schema は連鎖の物。決め42・59）。記憶は最初に使う時に写しを読んで畳み込む。
+    pub fn open_with(chain: Arc<Chain>, fold: Arc<dyn WorkFold>) -> WorkIndex {
         WorkIndex {
             chain,
+            fold,
             state: Mutex::new(None),
         }
     }
@@ -149,18 +203,33 @@ impl WorkIndex {
                     Read {
                         len,
                         entries: Vec::new(),
+                        summaries: Vec::new(),
+                        last_seq: 0,
                     },
                 );
                 continue;
             }
             match self.chain.read(s) {
                 Ok(r) => {
-                    let entries = r
-                        .rows
-                        .iter()
-                        .filter_map(|row| Self::entry_of(&row.body, s, row.seq))
-                        .collect();
-                    out.insert(s.clone(), Read { len, entries });
+                    // 索引の行と要約は畳み方で取る（決め59・SI6。core-store は作品の行の欄を読まない）
+                    let mut entries = Vec::new();
+                    let mut summaries = Vec::new();
+                    for row in &r.rows {
+                        if let Some(e) = self.fold.entry(&row.body, s, row.seq) {
+                            entries.push(e);
+                        }
+                        self.fold.apply(&mut summaries, row.seq, &row.body);
+                    }
+                    let last_seq = r.rows.iter().map(|row| row.seq).max().unwrap_or(0);
+                    out.insert(
+                        s.clone(),
+                        Read {
+                            len,
+                            entries,
+                            summaries,
+                            last_seq,
+                        },
+                    );
                 }
                 Err(e) => errors.push((s.clone(), e)),
             }
@@ -204,9 +273,13 @@ impl WorkIndex {
             match r.len {
                 Some(n) => {
                     st.file.streams.insert(s.clone(), n);
+                    st.file.summaries.insert(s.clone(), r.summaries);
+                    st.folded.insert(s.clone(), r.last_seq);
                 }
                 None => {
                     st.file.streams.remove(&s);
+                    st.file.summaries.remove(&s);
+                    st.folded.remove(&s);
                 }
             }
             st.changed.remove(&s);
@@ -220,15 +293,26 @@ impl WorkIndex {
             let mut st = State {
                 file: self.read_snapshot()?,
                 changed: BTreeSet::new(),
+                folded: BTreeMap::new(),
                 dirty: false,
             };
             let fs = self.works_streams();
+            // 写しを畳んだ畳み方が開く口の物と違えば、全部の流れを畳み直す（決め59 (b)。古い写しは名が空）
+            let refold = st.file.summary_fold != self.fold.id();
             let mut targets: BTreeSet<String> = fs
                 .iter()
-                .filter(|s| st.file.streams.get(*s).copied() != self.stream_len(s))
+                .filter(|s| refold || st.file.streams.get(*s).copied() != self.stream_len(s))
                 .cloned()
                 .collect();
             targets.extend(st.file.streams.keys().filter(|s| !fs.contains(*s)).cloned());
+            if refold {
+                // ファイルの無い流れを指す索引の行は今と同じく触らない（決め36）
+                targets.extend(st.file.summaries.keys().cloned());
+                st.file.summary_fold = self.fold.id().to_string();
+                st.dirty = true;
+            }
+            // 写しを書くのは畳み直した流れがある時だけ（作品の無い時に空の写しを作らない。畳み方の名だけの変わりは
+            // 次の `flush` で書く）
             if !targets.is_empty() {
                 let (reads, errors) = self.read_streams(&targets);
                 for (s, e) in &errors {
@@ -294,6 +378,50 @@ impl WorkIndex {
         st.dirty = true;
         Ok(())
     }
+    /// 作品の流れに1行足した時に core-sign が呼ぶ（決め59 (d)）。畳み方で索引の行と一覧の要約に当てる。記憶だけを
+    /// 変え、写しは書かない（`add` と同じ。決め44）。
+    pub fn apply(&self, stream: &str, seq: u64, body: &Value) -> Result<(), Event> {
+        let mut g = self.state()?;
+        let st = g.as_mut().expect("state() は記憶を置いて返す");
+        // 畳み込みが既に読んで当てた行（記憶を作る時の畳み込みや `flush` が、足した後で当てる前に読んだ）は当てない
+        if st.folded.get(stream).is_some_and(|&upto| seq <= upto) {
+            return Ok(());
+        }
+        st.folded.insert(stream.to_string(), seq);
+        if let Some(e) = self.fold.entry(body, stream, seq) {
+            Self::insert(&mut st.file, &e);
+        }
+        self.fold.apply(
+            st.file.summaries.entry(stream.to_string()).or_default(),
+            seq,
+            body,
+        );
+        st.file.streams.remove(stream);
+        st.changed.insert(stream.to_string());
+        st.dirty = true;
+        Ok(())
+    }
+    /// 一覧の要約の全部（流れの名の順、その中は seq の順。決め59 (e)）。連鎖を読まない。
+    pub fn summaries(&self) -> Result<Vec<(Location, Value)>, Event> {
+        let g = self.state()?;
+        let st = g.as_ref().expect("state() は記憶を置いて返す");
+        Ok(st
+            .file
+            .summaries
+            .iter()
+            .flat_map(|(s, rows)| {
+                rows.iter().map(move |r| {
+                    (
+                        Location {
+                            file: s.clone(),
+                            line: r.seq,
+                        },
+                        r.value.clone(),
+                    )
+                })
+            })
+            .collect())
+    }
     /// 写しを書く（決め44）。`add` で変えた stream を連鎖から読み直して当ててから書く。いつ呼んでもよい
     /// （app-client は書き出しの一括の終わりに呼ぶ）。読めなかった stream は変えたまま残し、最初の誤りを返す。
     pub fn flush(&self) -> Result<(), Event> {
@@ -320,31 +448,6 @@ impl WorkIndex {
     /// （連鎖が正なので、一括の途中に捨てても足した行は畳み込みで戻る）。
     pub fn invalidate(&self) {
         *self.state.lock().unwrap() = None;
-    }
-    /// 作品データの行（core-sign の `WorkData` の欄）から索引の行を作る。作品でない行（`work_id` だけを持つ）は拾わない。
-    fn entry_of(body: &serde_json::Value, file: &str, line: u64) -> Option<IndexEntry> {
-        let id = WorkId::parse(body.get("id")?.as_str()?).ok()?;
-        let original = body.pointer("/original/sha256")?.as_str()?.to_string();
-        let output = body.pointer("/output/sha256")?.as_str()?.to_string();
-        let text = body
-            .pointer("/rights/text_file_hashes")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.get(1).and_then(|h| h.as_str()).map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        Some(IndexEntry {
-            work_id: id,
-            location: Location {
-                file: file.to_string(),
-                line,
-            },
-            original_sha256: original,
-            output_sha256: output,
-            text_sha256: text,
-        })
     }
     /// 照らす・作り直すために読む stream：works の全部と、記憶の行と記録が指す stream（ファイルの無い物も）。
     fn all_targets(&self) -> Result<BTreeSet<String>, Event> {
@@ -398,7 +501,15 @@ impl WorkIndex {
                 }
             }
         }
-        rep.rebuilt = !rep.missing.is_empty() || !rep.stale.is_empty();
+        // 要約：写しの物と、読んだ行から畳み直した物（決め59 (f)。写しに無く畳んだ物も空なら同じ）
+        for (s, r) in &stable {
+            let stored = st.file.summaries.get(s).map(Vec::as_slice).unwrap_or(&[]);
+            if stored != r.summaries.as_slice() {
+                rep.summaries_differ.push(s.clone());
+            }
+        }
+        rep.rebuilt =
+            !rep.missing.is_empty() || !rep.stale.is_empty() || !rep.summaries_differ.is_empty();
         // 合わなければ置き換える。合っていても、記録の大きさが今と違えば置き直す（記憶が連鎖と合うと確かめたので）
         let recorded = stable
             .iter()

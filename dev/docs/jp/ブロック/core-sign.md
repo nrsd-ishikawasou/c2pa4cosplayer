@@ -171,6 +171,7 @@ classDiagram
   class Works {
     +works(query: Query) [WorkView]  %% 識別番号・原本の SHA-256・撮影名・期間
     +work(id) WorkData
+    +summaries(query: Query) [WorkSummary]  %% 一覧の要約（索引の写しから。撮影名は訂正の後）
     +correct(id, changed: [Changed], app_version)  %% kind: correction の行
     +record_timestamps(id, responses: [TsResponse])  %% kind: timestamp の行
     +pending() [(id, output_sha256)]
@@ -230,7 +231,7 @@ classDiagram
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|
 |B-165|`Timestamps::ers_for`|case|第3章 4|
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
-|B-167|`Works`（検索・詳細・訂正・元の投稿・原本の結び付け・保留の数）|app-client・backup|第3章 7.2、第2章 4.2|
+|B-167|`Works`（検索・詳細・訂正・元の投稿・原本の結び付け・保留の数、一覧の要約 `summaries`。索引の畳み方 `WorkSummaryFold`。2026-12-11）|app-client・backup|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
 |B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
 

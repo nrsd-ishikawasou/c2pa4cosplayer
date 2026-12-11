@@ -113,7 +113,11 @@ fn env_in(root: &Path, with_identity: bool) -> BackupEnv {
     };
     BackupEnv {
         settings: Arc::new(Settings::open(paths.clone(), device, schema.clone())),
-        work_index: Arc::new(WorkIndex::open(chain.clone())),
+        // 本番（app-client の `App::build`）と同じ畳み方で開く（core-store の決め59）
+        work_index: Arc::new(WorkIndex::open_with(
+            chain.clone(),
+            Arc::new(core_sign::works::WorkSummaryFold),
+        )),
         paths,
         chain,
         schema,

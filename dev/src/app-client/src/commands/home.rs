@@ -30,7 +30,8 @@ pub struct SessionBrief {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct HomeSummary {
-    pub recent_works: Vec<core_sign::model::WorkData>,
+    /// 最近の作品（一覧の要約の新しい10件。全部の作品を読まない。段1設計 決め77）。
+    pub recent_works: Vec<core_sign::model::WorkSummary>,
     pub sessions_in_progress: Vec<SessionBrief>,
     pub cases: Vec<DomainSummary>,
     pub unread_notices: u32,
@@ -72,8 +73,8 @@ fn brief(app: &App, s: &Session) -> SessionBrief {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn home_summary(app: &App) -> HomeSummary {
-    let mut works = app.works.works(&Query::default());
-    works.sort_by(|a, b| b.data.created_at.cmp(&a.data.created_at));
+    let mut works = app.works.summaries(&Query::default());
+    works.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     works.truncate(10);
     let sessions = app
         .sessions()
@@ -84,7 +85,7 @@ pub fn home_summary(app: &App) -> HomeSummary {
         .collect();
     let env = app.case_env();
     HomeSummary {
-        recent_works: works.iter().map(|w| w.data.clone()).collect(),
+        recent_works: works,
         sessions_in_progress: sessions,
         cases: Cases::new(&env).list(false),
         unread_notices: Notices::all(&app.arc()).iter().filter(|n| !n.read).count() as u32,

@@ -283,6 +283,7 @@ fn work(published: Option<&str>) -> WorkView {
                 }]
             })
             .unwrap_or_default(),
+        shoot_now: Some("秋".into()),
         stream: "works/2026/b".into(),
         seq: 1,
     }
