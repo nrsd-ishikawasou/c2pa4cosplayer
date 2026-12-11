@@ -1705,6 +1705,8 @@ fn export_one_end_to_end_sns_and_delivery() {
             insert_ctx(),
         )
         .unwrap();
+    // 決め53：作業の役割（撮影者）は署名の情報の役割（コスプレイヤー）と違ってよい（第2章 2.3）
+    session.inserts.role = core_work::Role::Photographer;
     let items = core_work::Exporting::export_plan(&session, &|_| false);
     assert_eq!(items.len(), 4);
     let out_root = root.join("out");
@@ -1813,6 +1815,12 @@ fn export_one_end_to_end_sns_and_delivery() {
         .with_file(x_path)
         .unwrap();
     let m = reader.active_manifest().unwrap();
+    // 決め53：マニフェストの CAWG の役割は作業の役割（撮影者 → cawg.creator）。署名の情報の役割（jp.nrsd.subject）でない
+    let json = reader.json();
+    assert!(
+        json.contains("cawg.creator") && !json.contains("jp.nrsd.subject"),
+        "CAWG の役割"
+    );
     let r: NrsdRights = m.find_assertion("jp.nrsd.rights").unwrap();
     assert_eq!(r.scope_id, "P2+A1");
     assert!(r.watermark);

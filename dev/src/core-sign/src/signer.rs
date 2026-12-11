@@ -16,12 +16,13 @@ use core_net::http::Http;
 use crate::sig;
 use crate::timestamps::{Timestamps, TsResponse, TsaCredential};
 
-/// 役割（第3章 3.1 の cawg.identity）。
-pub fn cawg_role(role: core_identity::validator::Role) -> &'static str {
+/// 役割（第3章 3.1 の cawg.identity）。作業の役割から作る（第2章 2.3「マニフェスト（`cawg.identity` の役割）にはその作業の
+/// 役割を書く」。署名の情報の役割は作業の既定にすぎない。段1設計 決め53）。
+pub fn cawg_role(role: core_work::Role) -> &'static str {
     match role {
-        core_identity::validator::Role::Photographer => "cawg.creator",
-        core_identity::validator::Role::Cosplayer => "jp.nrsd.subject",
-        core_identity::validator::Role::Authorized => "cawg.publisher",
+        core_work::Role::Photographer => "cawg.creator",
+        core_work::Role::Cosplayer => "jp.nrsd.subject",
+        core_work::Role::Authorized => "cawg.publisher",
     }
 }
 

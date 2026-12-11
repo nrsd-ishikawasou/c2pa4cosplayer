@@ -204,6 +204,8 @@ export namespace T {
 					 *  段1設計 決め70）。
 					 */
 					editing?: boolean,
+					/**  この作業の役割（第2章 2.3、G-08。無ければ署名の情報の役割。マニフェストの CAWG の役割になる。段1設計 決め92）。 */
+					role?: T.core_identity.validator.Role | null,
 				};
 
 				export type ExportFailureView = {

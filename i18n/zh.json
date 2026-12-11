@@ -1035,6 +1035,8 @@
   "g08.purpose_both": "两者",
   "g08.purpose_delivery": "用于交付",
   "g08.purpose_sns": "用于 SNS",
+  "g08.role": "本次导出的角色",
+  "g08.role_help": "默认为签名信息中的角色。图片的记录（清单）写入这里选择的角色。",
   "g08.same_folder": "不能选择与原片相同的文件夹。",
   "g08.shoot": "拍摄名称",
   "g08.shoot_help": "用于作品检索与随附文书（可选）。",

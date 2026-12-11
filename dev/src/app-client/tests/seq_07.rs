@@ -31,6 +31,7 @@ fn export_sns(f: &Fx, n: usize) {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();
@@ -323,6 +324,7 @@ fn s07c_corrections_list_affected_works_and_errata_records() {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();

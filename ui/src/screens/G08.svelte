@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0
   type PresetId = T.core_work.presets.PresetId;
   type OutputFormat = T.core_work.presets.OutputFormat;
   type Purpose = T.app_client.commands.exporting.Purpose;
+  type Role = T.core_identity.validator.Role;
   type SessionView = T.app_client.commands.exporting.SessionView;
   type SnapshotRow = T.core_work.model.SnapshotRow;
   type Template = T.core_work.model.Template;
@@ -90,8 +91,11 @@ SPDX-License-Identifier: Apache-2.0
     store.startup?.has_identity && grants.length > 0 && grantId === '' && roleAuthorized(),
   );
 
+  /** この作業の役割（第2章 2.3。既定は署名の情報の役割。マニフェストの CAWG の役割になる。決め88）。 */
+  const ROLES: Role[] = ['cosplayer', 'photographer', 'authorized'];
+  let role = $state<Role | ''>('');
   function roleAuthorized(): boolean {
-    return (store.screens['identity_role'] as { role?: string } | undefined)?.role === 'authorized';
+    return role === 'authorized';
   }
 
   function setPresetList(list: { id: PresetId }[]) {
@@ -116,7 +120,7 @@ SPDX-License-Identifier: Apache-2.0
       .filter((d) => d.kind === 'co_rights' && d.co_party)
       .map((d) => ({ handle: d.co_party!.handle, notice_code: d.co_party!.notice_code }));
     const st = await commands.identity_status().catch(() => null);
-    if (st) store.screens['identity_role'] = { role: st.role };
+    if (st && ROLES.includes(st.role as Role)) role = st.role as Role;
     if (sessionTarget) await refreshGrants();
   });
 
@@ -207,9 +211,11 @@ SPDX-License-Identifier: Apache-2.0
         id_in_filename: idInFilename,
         presets: purpose === 'delivery' ? [] : presetIds(),
         coholder: coholders.find((c) => c.notice_code === coholder) ?? null,
-        grant_id: grantId || null,
+        // 承認書は承認を受けた者の作業だけ（役割を戻した時に選んだ承認書を残さない。決め88）
+        grant_id: roleAuthorized() ? grantId || null : null,
         dest,
         editing: false,
+        role: role || null,
       };
       // 1枚の書き出しは選びを作業に入れる（写真とテンプレートは替えない。段は一括適用へ。項14、決め71）
       const s = sessionTarget
@@ -335,6 +341,14 @@ SPDX-License-Identifier: Apache-2.0
       </select>
     </label>
   {/if}
+  <Choice
+    kind="radio"
+    name="role"
+    legend={t('g08.role')}
+    options={ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))}
+    bind:value={role}
+  />
+  <p class="note">{t('g08.role_help')}</p>
   {#if roleAuthorized()}
     <label class="sel"
       >{t('g08.grant')}（{t('common.required')}）

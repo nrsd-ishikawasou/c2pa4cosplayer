@@ -32,6 +32,7 @@ fn export_one(f: &Fx) -> PathBuf {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();

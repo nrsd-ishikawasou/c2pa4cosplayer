@@ -49,6 +49,7 @@ fn session(f: &Fx, photos: Vec<PathBuf>, purpose: ex::Purpose) -> ex::SessionVie
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap()
@@ -248,6 +249,7 @@ fn s03_screen_sends_the_default_dest() {
         grant_id: None,
         dest: Some(dest),
         editing: false,
+        role: None,
     };
     let e = ex::create_session(&f.app, &input(outside.clone())).unwrap_err();
     assert_eq!(e.number_text(), "INP-020", "既定でも選んだ物でもない");

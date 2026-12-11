@@ -21,7 +21,7 @@ sequenceDiagram
     AC->>SG: Inspector::inspect(path) (B-160; an existing C2PA signature: if it is someone else's identity record, export is not possible; Chapter 2, 4.6)
   end
   UI->>AC: list_presets (B-284), then WK Exporting::presets (B-146)
-  UI->>AC: create_session(photos, template, purpose, shoot, id_in_filename, coholder, dest) (B-284)
+  UI->>AC: create_session(photos, template, purpose, shoot, id_in_filename, coholder, dest, role) (B-284)
   AC->>ID: IdentityStore::current (B-080)
   Note over UI,AC: an authorized person first chooses with usable_grants(shoot, taken_at) (B-288). Revoked ones and those of the User's own roots are excluded, and Grants::fits (B-088) per shooting date counts the matching photos
   AC->>RF: Store::current (B-221)

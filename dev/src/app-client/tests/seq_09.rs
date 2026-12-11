@@ -210,6 +210,7 @@ fn export_one_sns(f: &Fx) {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();

@@ -35,6 +35,7 @@ fn power_cut_during_export_is_cleaned_up_and_resumable() {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();

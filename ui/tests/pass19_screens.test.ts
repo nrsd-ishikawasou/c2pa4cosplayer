@@ -1341,6 +1341,47 @@ describe('preset_and_relationship_words', () => {
   });
 });
 
+// 決め88（第2章 2.3「書き出しの作業ごとに G-08 で変えられ」、第10章 G-08「この作業の役割（既定は署名の情報の役割）」）：
+// 役割の選びは署名の情報の役割で始まり、承認を受けた者を選ぶと承認書の欄が出て、選んだ役割を作業に渡す。
+describe('g08_session_role', () => {
+  it('役割は署名の情報の役割で始まり、選んだ役割を作業に渡す', async () => {
+    const calls = record({
+      session_grid: () => ({
+        schema: 'nrsd.session_snapshot/1',
+        photos: [
+          { index: 0, name: 'one.jpg', status: 'auto', exported: [], taken_at: '2026-05-01T10:00:00' },
+        ],
+      }),
+      open_session: () => ({ ...SESSION, photo_count: 1, dest: '/rec' }),
+      identity_status: () => ({ ...(fixtureOf('identity_status') as object), role: 'cosplayer' }),
+      usable_grants: () => fixtureOf('usable_grants'),
+      configure_session: () => ({ ...SESSION, photo_count: 1, stage: 'apply' }),
+    });
+    const { target } = mountScreen('G08', { session: SESSION.id });
+    await tick();
+    flushSync();
+    const radio = (v: string) => target.querySelector<HTMLInputElement>(`input[name="role"][value="${v}"]`);
+    expect(radio('cosplayer')?.checked).toBe(true);
+    const grantShown = () =>
+      [...target.querySelectorAll('label')].some((l) => l.textContent?.trim().startsWith(JA['g08.grant']!));
+    expect(grantShown()).toBe(false);
+    radio('authorized')!.click();
+    flushSync();
+    expect(grantShown()).toBe(true);
+    // 承認書を選んでから撮影者に戻すと、承認書は作業に渡らない（承認書は承認を受けた者の時だけ）
+    const grantSelect = [...target.querySelectorAll('label')]
+      .find((l) => l.textContent?.trim().startsWith(JA['g08.grant']!))!
+      .querySelector('select')!;
+    setValue(grantSelect, 'fixed-1', 'change');
+    radio('photographer')!.click();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g08-next').click();
+    await tick();
+    const c = argsOf(calls, 'configure_session')[0] as { input: Record<string, unknown> };
+    expect(c.input).toMatchObject({ role: 'photographer', grant_id: null });
+  });
+});
+
 // 決め86（第4章 3.4「その字の下に印を付けて知らせる」、第10章 G-25「足りない字の印」）：層の中身を写した行で足りない字に
 // 印を付け、命令には層の書式のフォントの並びを渡す（配置と同じ鎖。app-client の決め91）。
 describe('g25_missing_glyph_marks', () => {

@@ -446,7 +446,7 @@ impl Exporter {
 
         // 段10：C2PA署名と時刻証明。
         let certs = vec![identity.signing_cert.clone(), identity.root_cert.clone()];
-        let role = cawg_role(identity.role);
+        let role = cawg_role(session.inserts.role);
         let hook = env.http.as_ref().map(|h| TsHook {
             http: h.as_ref(),
             tsa_set: env.tsa_set.clone(),

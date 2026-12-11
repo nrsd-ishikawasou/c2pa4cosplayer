@@ -1132,6 +1132,7 @@ fn export_session_flow_with_models() {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();
@@ -1679,6 +1680,7 @@ fn default_dest_needs_no_pick() {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();
@@ -1756,9 +1758,52 @@ fn sns_session(
             grant_id: grant,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap()
+}
+
+/// 決め92：作業の役割は作る入力の役割で、無ければ署名の情報の役割（第2章 2.3「書き出しの作業ごとに G-08 で変えられ」）。
+#[test]
+fn session_role_comes_from_the_input_or_the_identity() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let role =
+        |id: &uuid::Uuid| exporting::with_session(&f.app, id, |s| Ok(s.inserts.role)).unwrap();
+    let default = sns_session(&f, vec![p.clone()], None, "夏");
+    assert_eq!(
+        role(&default.id),
+        core_work::Role::Cosplayer,
+        "署名の情報の役割"
+    );
+    let t = editor::templates_create(&f.app).unwrap();
+    let chosen = exporting::create_session(
+        &f.app,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p],
+            template_id: t.id,
+            purpose: exporting::Purpose::Sns,
+            shoot: Some("夏".into()),
+            id_in_filename: false,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+            role: Some(core_identity::validator::Role::Photographer),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        role(&chosen.id),
+        core_work::Role::Photographer,
+        "作業の役割"
+    );
+    cleanup(f);
 }
 
 /// 主たる権利者 g が f へ作った承認書を f が取り込む（決め46・49・39 の試験の組み立て）。
@@ -2418,6 +2463,7 @@ fn configure_session_and_defaults_follow_the_settings() {
             grant_id: None,
             dest: Some(out),
             editing: false,
+            role: None,
         },
     )
     .unwrap();
@@ -2454,6 +2500,7 @@ fn sessions_record_stage_and_dest() {
         grant_id: None,
         dest,
         editing,
+        role: None,
     };
     let e = exporting::create_session(&f.app, &input(true, None)).unwrap();
     assert_eq!(e.stage, Stage::Photos, "G-25 の「写真を開く」は写真の選択");
@@ -2494,6 +2541,7 @@ fn reopened_session_allows_its_dest() {
             grant_id: None,
             dest: Some(outside.clone()),
             editing: false,
+            role: None,
         },
     )
     .unwrap();

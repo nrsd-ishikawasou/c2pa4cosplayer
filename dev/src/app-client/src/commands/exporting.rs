@@ -78,6 +78,9 @@ pub struct CreateSessionInput {
     /// 段1設計 決め70）。
     #[serde(default)]
     pub editing: bool,
+    /// この作業の役割（第2章 2.3、G-08。無ければ署名の情報の役割。マニフェストの CAWG の役割になる。段1設計 決め92）。
+    #[serde(default)]
+    pub role: Option<core_identity::validator::Role>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -317,7 +320,8 @@ fn insert_context(app: &App, input: &CreateSessionInput) -> Result<InsertContext
         .identity
         .current()
         .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
-    let role = match id.role {
+    // 作業の役割は入力の役割、無ければ署名の情報の役割（第2章 2.3。段1設計 決め92）
+    let role = match input.role.unwrap_or(id.role) {
         core_identity::validator::Role::Cosplayer => Role::Cosplayer,
         core_identity::validator::Role::Photographer => Role::Photographer,
         core_identity::validator::Role::Authorized => Role::Authorized,

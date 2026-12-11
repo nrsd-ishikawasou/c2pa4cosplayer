@@ -1035,6 +1035,8 @@
   "g08.purpose_both": "Both",
   "g08.purpose_delivery": "For delivery",
   "g08.purpose_sns": "For SNS",
+  "g08.role": "Role for this export",
+  "g08.role_help": "The default is the role in your signing information. The image's record (manifest) states the role chosen here.",
   "g08.same_folder": "The destination cannot be the same folder as the originals.",
   "g08.shoot": "Shoot name",
   "g08.shoot_help": "Used for searching works and in the enclosed document (optional).",

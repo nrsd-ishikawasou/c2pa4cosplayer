@@ -27,6 +27,7 @@ fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();
@@ -280,6 +281,7 @@ fn s04_place_pending_places_without_history() {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();
@@ -336,6 +338,7 @@ fn s04_readable_again_is_placed_without_history() {
             grant_id: None,
             dest: None,
             editing: false,
+            role: None,
         },
     )
     .unwrap();
