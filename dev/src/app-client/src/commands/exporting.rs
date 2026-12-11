@@ -1371,8 +1371,8 @@ pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
     for p in &s.photos {
         for e in &p.exports {
             if let Some(w) = app.works.work(&e.work_id) {
-                for loc in &w.data.output.locations {
-                    let d = PathBuf::from(loc);
+                // 訂正の後の出力の場所（開く命令が許す場所と同じ並び。段1設計 決め84）
+                for d in super::works::output_locations(&w) {
                     if !dirs.contains(&d) {
                         dirs.push(d);
                     }

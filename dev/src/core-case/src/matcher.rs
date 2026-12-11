@@ -308,12 +308,13 @@ impl Matcher {
             .collect())
     }
 
-    /// 転載の画像が、照合した作品の出力（`output.locations` に残っていれば）と画素まで同じか。無ければ偽。
+    /// 転載の画像が、照合した作品の出力（出力の場所に残っていれば。場所は訂正の後：段1設計 決め44）と画素まで同じか。
+    /// 無ければ偽。
     pub(crate) fn pixels_identical(repost: &Path, work: &WorkView) -> bool {
         let Ok(a) = core_image::Decoder::decode(repost) else {
             return false;
         };
-        for loc in &work.data.output.locations {
+        for loc in &core_sign::works::output_locations(work) {
             let p = Path::new(loc).join(&work.data.output.file_name);
             if !p.exists() {
                 continue;

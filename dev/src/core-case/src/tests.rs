@@ -1063,6 +1063,106 @@ fn violations_follow_chapter5_rules() {
     assert!(!Matcher::pixels_identical(&a, &w));
 }
 
+/// 出力の場所を足す訂正の行（app-client の訂正版の口が出力のフォルダーの外に訂正版を作った時と同じ形。第3章 7.2）。
+fn location_correction(dir: &Path) -> core_sign::model::Correction {
+    core_sign::model::Correction {
+        action: "edited".into(),
+        when: "2026-12-11T00:00:00Z".into(),
+        software_agent: "test".into(),
+        changed: vec![core_sign::model::Changed {
+            field: core_sign::works::LOCATIONS_FIELD.into(),
+            before: serde_json::json!(null),
+            after: serde_json::json!([dir.to_string_lossy()]),
+        }],
+    }
+}
+
+/// 段1設計 決め44：出力の場所は訂正の後で読む。書き出しの時の場所が無く、訂正の行で足した場所に出力がある作品で、
+/// 同じ画素の転載は画素まで同じと分かる（照合データの除去の候補の材料）。
+#[test]
+fn pixels_identical_follows_corrected_location() {
+    let root = tempdir();
+    let a = write_jpeg(&root, "a.jpg", 64, 48, 1);
+    let moved = root.join("moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    std::fs::copy(&a, moved.join("a.jpg")).unwrap();
+    let mut w = sample_work(WorkId::random(), &a, &"0".repeat(64), "x");
+    w.data.output.locations = vec![root.join("gone").to_string_lossy().into_owned()];
+    w.corrections.push(location_correction(&moved));
+    assert!(Matcher::pixels_identical(&a, &w));
+}
+
+/// 段1設計 決め44：証拠の束の同封文書の写しは、訂正の行で足した出力の場所からも写す（出力のフォルダーを移して、そこに
+/// 訂正版を作った作品）。
+#[test]
+fn bundle_copies_enclosure_from_corrected_location() {
+    init_messages();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, Some(Arc::new(FakeWm(Mutex::new(None)))));
+    let img = root.join("repost.png");
+    let bytes = Encoder::encode(
+        &textured(96, 72),
+        Format::Png,
+        &EncodeSettings::for_delivery(Format::Png),
+        None,
+    )
+    .unwrap();
+    std::fs::write(&img, bytes).unwrap();
+    let pdq = core_hash::pdq::Pdq::hash(&core_image::Decoder::decode(&img).unwrap().to_pixels8())
+        .unwrap()
+        .to_hex();
+    let moved = root.join("moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    let name = "00_RIGHTS_ja.txt";
+    std::fs::write(moved.join(name), b"rights").unwrap();
+    let sha = core_common::hash::hex(&core_common::hash::sha256(b"rights"));
+    let mut w = sample_work(WorkId::from_bits(31), &img, &pdq, "");
+    w.data.output.locations = vec![root.join("gone").to_string_lossy().into_owned()];
+    w.data.rights.enclosure_hashes = Some(vec![(name.to_string(), sha)]);
+    w.corrections.push(location_correction(&moved));
+    let works = vec![w];
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let r = Registrar::new(&env)
+        .register(
+            &input("http://127.0.0.1:1/p", Some(img.clone()), None, true),
+            &refs,
+            &works,
+        )
+        .unwrap();
+    assert_eq!(r.case.work_refs.len(), 1);
+    let mut fonts = core_render::Fonts::new();
+    fonts.load_bundled(&assets()).unwrap();
+    let bundle = Bundle {
+        env: &env,
+        fonts: &fonts,
+    };
+    let zip = bundle
+        .export_bundle(
+            &r.case.case_id,
+            &root.join("out"),
+            &BTreeMap::new(),
+            &works,
+            None,
+        )
+        .unwrap();
+    let entries = zip_read(
+        &zip,
+        ZipLimits {
+            max_entries: 10_000,
+            max_total_bytes: 1 << 30,
+        },
+    )
+    .unwrap();
+    let bag = zip.file_stem().unwrap().to_str().unwrap().to_string();
+    let want = format!("{bag}/data/enclosure/{name}");
+    assert!(
+        entries.iter().any(|e| e.path == want),
+        "{:?}",
+        entries.iter().map(|e| &e.path).collect::<Vec<_>>()
+    );
+}
+
 // ---------------------------------------------------------------------------
 // 登録（第6章 2.1 の段6、3.2、第1章 7.8）
 

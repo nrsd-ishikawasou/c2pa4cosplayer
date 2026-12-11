@@ -532,8 +532,10 @@ impl Bundle<'_> {
                 let json = serde_json::to_vec_pretty(&Works::to_json(&w)).map_err(|_| sto(6))?;
                 self.write_into(&data, &format!("works/{}.json", r.work_id), &json)?;
                 if let Some(enc) = &w.data.rights.enclosure_hashes {
+                    // 出力の場所は訂正の後（訂正版を作った場所も。第3章 7.2。段1設計 決め44）
+                    let locations = core_sign::works::output_locations(&w);
                     for (name, sha) in enc {
-                        for loc in &w.data.output.locations {
+                        for loc in &locations {
                             let p = Path::new(loc).join(name);
                             if p.exists() {
                                 if let Ok(h) = core_common::hash::sha256_file(&p) {

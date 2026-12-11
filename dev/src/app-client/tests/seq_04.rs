@@ -283,6 +283,10 @@ fn s04_summaries_answer_without_chain() {
             "0.1.0",
         )
         .unwrap();
+    // G-11 の出力のフォルダーの並びも訂正の後の場所（開く命令が許す場所と同じ。段1設計 決め84）
+    let sid = f.app.sessions().recover()[0].id;
+    let dirs = ex::export_result(&f.app, &sid).unwrap().output_dirs;
+    assert!(dirs.contains(&outside), "{dirs:?}");
     // 作品の流れ（works/<年>/…）を退ける。索引の写しと記憶は残る
     let works_dir = f.app.paths.data_dir().join("works");
     let moved = f.root.join("works_moved");
