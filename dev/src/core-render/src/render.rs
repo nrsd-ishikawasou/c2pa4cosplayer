@@ -90,7 +90,8 @@ impl OutlinePen for PenBuilder {
     }
 }
 
-/// 字の輪郭（画素の大きさ、原点は字の原点、y 下向き）。
+/// 字の輪郭（画素の大きさ、原点は字の原点、y 下向き）。字形の番号 0（.notdef。どのフォントにも無い字が当たる）は
+/// 描かない（第4章 3.4「四角のまま書き出さない」、6.3 の描けない字と同じ扱い。送りの幅は残る。段1設計 決め19）。
 fn glyph_path(
     fonts: &Fonts,
     font: FontId,
@@ -98,6 +99,9 @@ fn glyph_path(
     size_px: f32,
     weight: Option<u16>,
 ) -> Option<Path> {
+    if gid == 0 {
+        return None;
+    }
     let fref = fonts.font_ref(font);
     let coords = fonts.location(font, weight);
     let outline = fref.outline_glyphs().get(GlyphId::new(gid))?;

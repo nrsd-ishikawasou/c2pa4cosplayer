@@ -66,6 +66,22 @@ fn s10_template_edit_preview_import_export_roundtrip() {
     let b = pv2.blocks.iter().find(|x| x.id == b0.id).unwrap();
     assert!(b.x < 0, "外接の矩形が見え方の左にはみ出す");
     assert!(((b.x - b0.x) as f32 - (b.frame.x - b0.frame.x)).abs() <= 1.0);
+    // 配置の知らせは種類の名と足りない字（Rust の字でなく。画面が文言を引く。段1設計 決め90）
+    let layer = t.blocks[0].layers[0].id.clone();
+    let set = core_work::EditOp::SetText {
+        layer,
+        content: "\u{13000}".into(),
+    };
+    editor::apply_edit(&f.app, &target, &set).unwrap();
+    let pv3 = editor::preview(&f.app, &target, &vp, Some("bright")).unwrap();
+    let miss = pv3
+        .issues
+        .iter()
+        .find(|i| i.kind == "MissingGlyph")
+        .expect("足りない字の知らせ");
+    assert_eq!(miss.chars, vec!["\u{13000}".to_string()]);
+    assert!(!miss.block.is_empty());
+    editor::undo(&f.app, &target).unwrap();
     // 持ち込み
     // 範囲は `..` を含む道を断るので、選んだファイルと同じく正規の道にする（第1章 6.2）
     let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

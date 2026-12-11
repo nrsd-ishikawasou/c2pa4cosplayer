@@ -246,6 +246,45 @@ fn missing_glyphs_are_reported() {
         .any(|(_, _, i)| matches!(i, Issue::MissingGlyph(v) if v == &vec!['\u{13000}'])));
 }
 
+/// 決め19（第4章 3.4「四角（いわゆる豆腐）のまま書き出さない」、6.3「その字を描かずに…3.4 の足りない字と同じ扱い」）：
+/// どのフォントにも無い字は .notdef（字形の番号 0）を描かない。送りの幅は残す（描けない色の字と同じ）。同梱のどの
+/// フォントを主にしても同じ（.notdef の形はフォントごとに違う）。
+#[test]
+fn missing_glyph_is_not_drawn() {
+    let f = fonts();
+    let bare = |family: &str, text: &str| {
+        let style = style_with(|s| {
+            s.fonts = vec![FontRefSpec {
+                name: family.into(),
+                sha256: None,
+            }];
+            s.outline = None;
+            s.shadow = None;
+            s.plate = None;
+        });
+        let l = layout_of(
+            &TemplateSnapshot {
+                blocks: vec![block(vec![text_layer(text, style)], Anchor::TopLeft)],
+            },
+            (800, 600),
+            None,
+        );
+        Renderer::render_block(f, &l, 0).unwrap()
+    };
+    for id in f.bundled() {
+        let family = f.get(id).family.clone();
+        let painted = count_alpha(&bare(&family, "\u{13000}").image);
+        assert_eq!(painted, 0, "{family}：四角が描かれた（{painted} 画素）");
+    }
+    let with = bare("Klee One", "あ\u{13000}い");
+    let without = bare("Klee One", "あい");
+    assert!(count_alpha(&with.image) > 0);
+    assert!(
+        with.image.width > without.image.width,
+        "足りない字の幅を残す"
+    );
+}
+
 #[test]
 fn horizontal_shaping_mixes_fonts_by_grapheme() {
     let f = fonts();

@@ -163,7 +163,7 @@ classDiagram
     +remove_photo(session, index)  %% 番号は詰めない
     +writable(session)  %% 読むだけで開いた作業なら STO-016
     +pin_reference(session, bundle: RefBundle)  %% texts/ を reference/texts/ に写す
-    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 要手直し・読めない・位置を見直す・Instagram の縦横比・空きの見積もり（1枚の見積もり×枚数）・原本と同じフォルダー（第4章 14.5、16）
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 置く前・要手直し・読めない・位置を見直す・Instagram の縦横比・空きの見積もり（1枚の見積もり×枚数）・原本と同じフォルダー（第4章 12.2、14.5、16）。字の無い写真（3.4）は app-client が足す
     +referenced_assets() [Hash]
   }
   class HistoryTarget {
@@ -195,6 +195,7 @@ classDiagram
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
     +adopt_template_version(session, template, history, htarget)  %% 手直しは残し、状態を Auto に。履歴の1段（第4章 10.2）
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 写真ごとの背景で状態を求め直す（第4章 12.2、3.2）
+    +missing_glyph_photos(ctx, session) [index]  %% 要手直しの写真を背景なしで組み直す（第4章 3.4）
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 格子の縮小の画像に可視署名を重ねる（第4章 12.1、12.4、11.8）
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% par 枚ずつ並べ、進みは1枚ごと、取り消しは束の境（第1章 10.5、第4章 7.2）
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% 全体で履歴の1段（第4章 10.2）
@@ -295,7 +296,7 @@ classDiagram
 |B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、テンプレートを直す状態の `apply_to_template_kept`・`step_label`、`document`・`insert_values`（開いている文書と差し込みの値）、`batch_coalesce_key`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
 |B-146|`Exporting::export_plan`（各 `ExportItem` に識別番号を振って持つ。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
-|B-148|`Sessions::precheck`|app-client|第4章 12.2、14.5、16|
+|B-148|`Sessions::precheck`、`Editor::missing_glyph_photos`|app-client|第4章 3.4、12.2、14.5、16|
 |B-149|`Exporting::parallelism`|sign|第4章 14.4|
 |B-150|`Sessions::pin_reference`|app-client|第5章 4、第4章 11.2|
 |B-151|`Merge::merge_remote`|sync・backup|第4章 8.2|

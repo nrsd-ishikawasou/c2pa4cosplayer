@@ -163,7 +163,7 @@ classDiagram
     +remove_photo(session, index)  %% numbers are not closed up
     +writable(session)  %% STO-016 if the session was opened read-only
     +pin_reference(session, bundle: RefBundle)  %% copies texts/ to reference/texts/
-    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% needs fixing, unreadable, reposition, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 14.5 and 16)
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% before placement, needs fixing, unreadable, reposition, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 12.2, 14.5 and 16). app-client adds photos with missing characters (3.4)
     +referenced_assets() [Hash]
   }
   class HistoryTarget {
@@ -195,6 +195,7 @@ classDiagram
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
     +adopt_template_version(session, template, history, htarget)  %% fixes are kept and the status becomes Auto; one history step (Chapter 4, 10.2)
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% recomputes the status with the background of each photo (Chapter 4, 12.2 and 3.2)
+    +missing_glyph_photos(ctx, session) [index]  %% lays out the photos that need fixing again without a background (Chapter 4, 3.4)
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8)
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% par photos at a time in parallel; progress per photo, cancellation at batch boundaries (Chapter 1, 10.5; Chapter 4, 7.2)
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% one history step for the whole (Chapter 4, 10.2)
@@ -295,7 +296,7 @@ classDiagram
 |B-145|`Editor::apply_edit`, `apply_edits`, `apply_bulk`, `adopt_template_version`, `recheck`, and for the template-editing state `apply_to_template_kept` and `step_label`, `document` and `insert_values` (the open document and the placeholder values), `batch_coalesce_key`|app-client|Chapter 4, 4.2, 4.3, 3.2, 9.1, 10.2, and 10.3|
 |B-146|`Exporting::export_plan` (assigns and holds an identification number per `ExportItem`; Chapter 3, 9), `presets`|sign, app-client|Chapter 4, 14.1 and 14.6; Chapter 3, 9|
 |B-147|`Exporting::mark_exported`, `exported`|sign|Chapter 3, 9; Chapter 4, 14.6|
-|B-148|`Sessions::precheck`|app-client|Chapter 4, 12.2, 14.5, and 16|
+|B-148|`Sessions::precheck`, `Editor::missing_glyph_photos`|app-client|Chapter 4, 3.4, 12.2, 14.5, and 16|
 |B-149|`Exporting::parallelism`|sign|Chapter 4, 14.4|
 |B-150|`Sessions::pin_reference`|app-client|Chapter 5, 4; Chapter 4, 11.2|
 |B-151|`Merge::merge_remote`|sync, backup|Chapter 4, 8.2|

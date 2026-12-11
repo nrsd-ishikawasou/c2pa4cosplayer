@@ -33,7 +33,7 @@ classDiagram
     <<enumeration>>
     TooSmall  %% 字が 1.5% 未満（7.3）
     LowContrast  %% 3:1 未満。縁取りを自動で付けた上で印（3.2）
-    MissingGlyph  %% どのフォントにも無い字（3.4）
+    MissingGlyph  %% どのフォントにも無い字（3.4。描かずに幅を残す）
     UndrawableGlyph  %% COLRv1 の描けない塗り（6.3）
     FontMissing  %% 持ち込みのフォントが無い端末（6.4）
   }

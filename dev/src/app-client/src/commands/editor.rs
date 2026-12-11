@@ -42,7 +42,35 @@ pub struct PreviewOut {
     /// 倍率を超えた時の原寸の切り出し（PNG。キャッシュ）。
     pub region: Option<PathBuf>,
     pub blocks: Vec<PreviewBlock>,
-    pub issues: Vec<String>,
+    pub issues: Vec<LayoutIssueView>,
+}
+
+/// 配置の知らせ1つ（第4章 7.2・7.3・3.4・6.3、第10章 5。段1設計 決め90）：`block` はまとまりの id、`kind` は core-render の
+/// `Issue` の種類の名（画面の文言の鍵 `layout_issue.<kind>`）、`chars` は足りない字（1字ずつ）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct LayoutIssueView {
+    pub block: String,
+    pub kind: String,
+    pub chars: Vec<String>,
+}
+
+impl LayoutIssueView {
+    fn of(block: &str, i: &core_render::layout::Issue) -> LayoutIssueView {
+        use core_render::layout::Issue as I;
+        let (kind, chars) = match i {
+            I::TooSmall => ("TooSmall", Vec::new()),
+            I::LowContrast => ("LowContrast", Vec::new()),
+            I::MissingGlyph(v) => ("MissingGlyph", v.iter().map(|c| c.to_string()).collect()),
+            I::UndrawableGlyph => ("UndrawableGlyph", Vec::new()),
+            I::FontMissing => ("FontMissing", Vec::new()),
+        };
+        LayoutIssueView {
+            block: block.to_string(),
+            kind: kind.to_string(),
+            chars,
+        }
+    }
 }
 
 /// まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。`x`〜`h` は絵を置く所
@@ -345,7 +373,7 @@ fn frame_out(f: PreviewFrame, dir: &Path) -> Result<PreviewOut, Event> {
         issues: f
             .issues
             .iter()
-            .map(|(n, i)| format!("{n}: {i:?}"))
+            .map(|(n, i)| LayoutIssueView::of(n, i))
             .collect(),
     })
 }

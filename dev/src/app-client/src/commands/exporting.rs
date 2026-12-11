@@ -1085,6 +1085,7 @@ impl PrecheckIssue {
         use core_work::sessions::Issue as I;
         let (kind, photos, preset) = match i {
             I::Pending(v) => ("Pending", v.clone(), None),
+            I::MissingGlyph(v) => ("MissingGlyph", v.clone(), None),
             I::NeedsFix(v) => ("NeedsFix", v.clone(), None),
             I::Unreadable(v) => ("Unreadable", v.clone(), None),
             I::Reposition(v) => ("Reposition", v.clone(), None),
@@ -1147,7 +1148,17 @@ fn precheck_inner(
     use core_common::error::Category;
     let free = out_dir.and_then(|d| core_store::space::free_space(d).ok());
     with_session(app, id, |s| {
-        let issues: Vec<Issue> = app.sessions().precheck(s, out_dir, free);
+        let mut issues: Vec<Issue> = app.sessions().precheck(s, out_dir, free);
+        // 字の無い写真（第4章 3.4。要手直しの写真を組み直して見る。止める理由にはしない。段1設計 決め90）
+        let fonts = app.fonts();
+        let glyphs = Editor::missing_glyph_photos(&render_ctx(app, &fonts, app.lang()), s);
+        if !glyphs.is_empty() {
+            let at = issues
+                .iter()
+                .position(|i| matches!(i, Issue::NeedsFix(_)))
+                .unwrap_or(issues.len());
+            issues.insert(at, Issue::MissingGlyph(glyphs));
+        }
         let stop20 = app.identity.expiry_status() == ExpiryStatus::Stop20;
         let grants = core_identity::grants::Grants::new(&app.identity);
         let readable: Vec<&core_work::model::Photo> = s

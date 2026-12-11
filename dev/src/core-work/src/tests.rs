@@ -748,6 +748,34 @@ fn precheck_lists_pending_photos() {
     assert!(issues.contains(&Issue::Pending(vec![0, 1])), "{issues:?}");
 }
 
+/// 決め53：字の無い写真は、要手直しの写真を組み直して見つける（第4章 3.4「書き出しの前に、足りない字のある写真の
+/// 一覧を示し、確かめを求める」）。理由の別な要手直しの写真は入れない。
+#[test]
+fn missing_glyph_photos_lists_photos_with_missing_chars() {
+    let fx = Fx::new();
+    let mut s = fx.session(2);
+    let c = ctx(&fx.dir);
+    let h = History::new(200);
+    let ht = HistoryTarget::Session(s.id);
+    h.open(ht.clone(), &fx.sessions.dir_of(&s.id).join("history.log"))
+        .unwrap();
+    for op in [
+        EditOp::AddLayer {
+            block: "credit".into(),
+            layer: text_layer("extra", "追加"),
+        },
+        EditOp::SetText {
+            layer: "extra".into(),
+            content: "\u{13000}".into(),
+        },
+    ] {
+        Editor::apply_edit(&c, &mut s, &Target::Photo(0), &op, &h, &ht, None).unwrap();
+    }
+    assert_eq!(s.photos[0].status, PhotoStatus::NeedsFix);
+    s.photos[1].status = PhotoStatus::NeedsFix;
+    assert_eq!(Editor::missing_glyph_photos(&c, &s), vec![0]);
+}
+
 // ---- editor
 
 #[test]

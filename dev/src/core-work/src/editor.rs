@@ -1377,6 +1377,31 @@ impl Editor {
         history.record(htarget, &before, &after, &label, key.as_deref())
     }
 
+    /// 足りない字のある写真（第4章 3.4「書き出しの前に、足りない字のある写真の一覧を示し、確かめを求める」。段1設計
+    /// 決め53）。写真の記録は要手直しの理由を持たないので、要手直しの写真を背景なしで組み直して見る（字を組むだけで
+    /// 画素は読まない）。
+    pub fn missing_glyph_photos(ctx: &RenderCtx<'_>, session: &Session) -> Vec<u32> {
+        session
+            .photos
+            .iter()
+            .filter(|p| p.status == PhotoStatus::NeedsFix)
+            .filter(|p| {
+                let l = layout_for(
+                    ctx,
+                    session,
+                    Some(p),
+                    (p.width, p.height),
+                    None,
+                    SAMPLE_WORK_ID,
+                );
+                l.issues
+                    .iter()
+                    .any(|(_, _, i)| matches!(i, LayoutIssue::MissingGlyph(_)))
+            })
+            .map(|p| p.index)
+            .collect()
+    }
+
     /// 写真1枚の状態を、その写真の背景（格子の縮小の画像の画素）で組み立て直す（第4章 12.2・3.2。段1設計
     /// 決め37）。確かめに当たれば「要手直し」、当たらなくなった「要手直し」は手直しが有れば「手直し済み」、無ければ
     /// 「自動」に戻す。読めない写真は触らない。変わったかを返す。

@@ -163,7 +163,7 @@ classDiagram
     +remove_photo(session, index)  %% 编号不前移
     +writable(session)  %% 以只读方式打开的作业则为STO-016
     +pin_reference(session, bundle: RefBundle)  %% 把texts/复制到reference/texts/
-    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 需修改・读不出・重新确认位置・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 14.5、16）
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 摆放前・需修改・读不出・重新确认位置・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 12.2、14.5、16）。缺字的照片（3.4）由 app-client 添加
     +referenced_assets() [Hash]
   }
   class HistoryTarget {
@@ -195,6 +195,7 @@ classDiagram
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
     +adopt_template_version(session, template, history, htarget)  %% 保留调整，状态变为Auto。历史的1步（第4章 10.2）
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 以每张照片的背景重新求状态（第4章 12.2、3.2）
+    +missing_glyph_photos(ctx, session) [index]  %% 不带背景重新排版需修改的照片（第4章 3.4）
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 在网格的缩略图上叠加可视签名（第4章 12.1、12.4、11.8）
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% 每次par张并行，进度按每张，取消在批的边界（第1章 10.5、第4章 7.2）
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% 整体为历史的1步（第4章 10.2）
@@ -295,7 +296,7 @@ classDiagram
 |B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、编辑模板状态的`apply_to_template_kept`・`step_label`、`document`・`insert_values`（打开中的文档与插入字段的值）、`batch_coalesce_key`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
 |B-146|`Exporting::export_plan`（为各`ExportItem`编识别编号并持有。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
-|B-148|`Sessions::precheck`|app-client|第4章 12.2、14.5、16|
+|B-148|`Sessions::precheck`、`Editor::missing_glyph_photos`|app-client|第4章 3.4、12.2、14.5、16|
 |B-149|`Exporting::parallelism`|sign|第4章 14.4|
 |B-150|`Sessions::pin_reference`|app-client|第5章 4、第4章 11.2|
 |B-151|`Merge::merge_remote`|sync・backup|第4章 8.2|

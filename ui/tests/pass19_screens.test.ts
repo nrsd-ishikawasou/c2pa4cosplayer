@@ -1341,6 +1341,51 @@ describe('preset_and_relationship_words', () => {
   });
 });
 
+// 決め85（第10章 5）：配置の知らせは種類の文言で示し、鍵の字を出さない。同じまとまりに同じ種類が2つあっても止まらない。
+describe('layout_issue_words', () => {
+  it('G-25 のプレビューの知らせ（同じまとまりの字が小さすぎる2つと足りない字）', async () => {
+    record({
+      preview: () => ({
+        photo_preview: null,
+        region: null,
+        blocks: [],
+        issues: [
+          { block: 'b1', kind: 'TooSmall', chars: [] },
+          { block: 'b1', kind: 'TooSmall', chars: [] },
+          { block: 'b2', kind: 'MissingGlyph', chars: ['\u{13000}'] },
+        ],
+      }),
+    });
+    const id = DOC.template.id as string;
+    const { target } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    const shown = [...target.querySelectorAll('.issue')].map((e) => e.textContent ?? '');
+    expect(shown).toHaveLength(3);
+    expect(shown.filter((s) => s === JA['layout_issue.TooSmall'])).toHaveLength(2);
+    expect(shown[2]).toContain('\u{13000}');
+    expect(shown.join('')).not.toContain('layout_issue.');
+  });
+  it('G-11 の確かめは字の無い写真を文言と番号で示す', async () => {
+    const pre = fixtureOf('precheck') as Record<string, unknown>;
+    record({
+      open_session: () => ({ ...SESSION, dest: '/rec' }),
+      platform_residual: () => null,
+      precheck: () => ({
+        ...pre,
+        issues: [{ kind: 'MissingGlyph', photos: [1], preset: null }],
+        can_start: true,
+        refuse: null,
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(JA['g11.issue.MissingGlyph']).toBeTruthy();
+    expect(target.textContent).toContain(`${JA['g11.issue.MissingGlyph']}（2）`);
+  });
+});
+
 describe('g11_dest', () => {
   it('書き出し先は画面の引数、無ければ作業の記録、どちらも無ければ選ばせる（決め71・UG9・UG10）', async () => {
     let dest: string | null = '/rec';

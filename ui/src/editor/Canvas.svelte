@@ -486,7 +486,10 @@ SPDX-License-Identifier: Apache-2.0
     {/each}
     {#if guides.x !== null}<div class="guide v" style={`left:${guides.x * width}px`}></div>{/if}
     {#if guides.y !== null}<div class="guide h" style={`top:${guides.y * height}px`}></div>{/if}
-    {#each out.issues as i (i)}<span class="issue">{t(`layout_issue.${i}`)}</span>{/each}
+    <!-- 配置の知らせ（決め85）：種類の文言と足りない字。同じまとまりに同じ種類が並び得るので番号を鍵にする -->
+    {#each out.issues as i, n (n)}<span class="issue"
+        >{t(`layout_issue.${i.kind}`, { chars: i.chars.join(' ') })}</span
+      >{/each}
     {#each layerMarks as m (m.id)}<div
         class="layer-sel"
         data-testid="g25-layer-mark"

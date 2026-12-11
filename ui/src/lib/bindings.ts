@@ -129,6 +129,16 @@ export namespace T {
 				};
 
 				/**
+				 *  配置の知らせ1つ（第4章 7.2・7.3・3.4・6.3、第10章 5。段1設計 決め90）：`block` はまとまりの id、`kind` は core-render の
+				 *  `Issue` の種類の名（画面の文言の鍵 `layout_issue.<kind>`）、`chars` は足りない字（1字ずつ）。
+				 */
+				export type LayoutIssueView = {
+					block: string,
+					kind: string,
+					chars: string[],
+				};
+
+				/**
 				 *  まとまりの透過の画像（PNG。キャッシュ）と枠（表示の座標）。第17稿 5.5（2026-10-11）。`x`〜`h` は絵を置く所
 				 *  （回した後の外接の矩形に余白を足した物）。当たり・寄せ・揃えは `frame`・`rotation`・`layers`（段1設計 決め58）。
 				 */
@@ -165,7 +175,7 @@ export namespace T {
 					/**  倍率を超えた時の原寸の切り出し（PNG。キャッシュ）。 */
 					region: string | null,
 					blocks: T.app_client.commands.editor.PreviewBlock[],
-					issues: string[],
+					issues: T.app_client.commands.editor.LayoutIssueView[],
 				};
 
 				export type PreviewRect = {

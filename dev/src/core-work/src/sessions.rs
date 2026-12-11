@@ -69,6 +69,9 @@ fn record_name(schema_id: &str) -> &str {
 pub enum Issue {
     /// 置く前の写真が残っている（最初の自動配置を取り消した時。第4章 12.2。段1設計 決め52）。止める理由ではない。
     Pending(Vec<u32>),
+    /// どのフォントにも無い字のある写真（第4章 3.4。作るのは app-client の前の確かめで、`Sessions::precheck` はフォントを
+    /// 持たないので作らない。段1設計 決め53）。止める理由ではない。
+    MissingGlyph(Vec<u32>),
     NeedsFix(Vec<u32>),
     Unreadable(Vec<u32>),
     Reposition(Vec<u32>),

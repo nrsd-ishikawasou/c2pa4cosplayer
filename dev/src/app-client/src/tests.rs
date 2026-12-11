@@ -1845,6 +1845,25 @@ fn precheck_lists_photos_outside_the_grant_and_refuses_with_reason() {
         .find(|i| i.kind == "NeedsFix")
         .expect("要手直しの知らせ");
     assert_eq!(fix.photos, vec![0]);
+    // 字の無い写真は種類 MissingGlyph と番号で知らせ、止めない（第4章 3.4。決め90）
+    exporting::with_session(&f.app, &s2.id, |s| {
+        let core_render::snapshot::LayerKind::Text { text } =
+            &mut s.template.template.blocks[0].layers[0].kind
+        else {
+            panic!("文字の層")
+        };
+        text.content = "\u{13000}".into();
+        Ok(())
+    })
+    .unwrap();
+    let pre4 = exporting::precheck(&f.app, &s2.id, Some(&out)).unwrap();
+    assert!(pre4.can_start, "{pre4:?}");
+    let glyph = pre4
+        .issues
+        .iter()
+        .find(|i| i.kind == "MissingGlyph")
+        .expect("字の無い写真の知らせ");
+    assert_eq!(glyph.photos, vec![0]);
     cleanup(g);
     cleanup(f);
 }

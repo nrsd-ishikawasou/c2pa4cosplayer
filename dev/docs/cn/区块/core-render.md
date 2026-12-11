@@ -33,7 +33,7 @@ classDiagram
     <<enumeration>>
     TooSmall  %% 字小于1.5%（7.3）
     LowContrast  %% 小于3:1。自动加描边之后再标记（3.2）
-    MissingGlyph  %% 任何字体都没有的字（3.4）
+    MissingGlyph  %% 任何字体都没有的字（3.4。不绘制，保留其宽度）
     UndrawableGlyph  %% COLRv1无法绘制的填充（6.3）
     FontMissing  %% 没有自带字体的终端（6.4）
   }

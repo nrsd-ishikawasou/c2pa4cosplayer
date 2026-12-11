@@ -33,7 +33,7 @@ classDiagram
     <<enumeration>>
     TooSmall  %% text under 1.5% (7.3)
     LowContrast  %% under 3:1. Marked after adding an outline automatically (3.2)
-    MissingGlyph  %% a character in no font (3.4)
+    MissingGlyph  %% a character in no font (3.4. Not drawn; its advance is kept)
     UndrawableGlyph  %% a COLRv1 fill that cannot be drawn (6.3)
     FontMissing  %% a device without the brought-in font (6.4)
   }
