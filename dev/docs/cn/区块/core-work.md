@@ -173,6 +173,7 @@ classDiagram
   }
   class History {
     +new(limit) History  %% 设置edit.undo_steps（50〜1,000）
+    +set_limit(n)  %% 在界面上更改步数时（调低时在下一步删除最旧的步）
     +forget(target)  %% 另存为之后去除原来的对象
     +open(target: HistoryTarget, log: Path)  %% 读history.log。超过上限2倍则重写
     +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% 差分作为1步。撤销之后的步被丢弃。作业的文档包含照片的记录（第4章 10.1）

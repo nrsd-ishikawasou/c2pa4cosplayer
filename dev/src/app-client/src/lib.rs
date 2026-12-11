@@ -410,6 +410,12 @@ impl App {
         let onnx = cfg
             .with_models
             .then(|| Arc::new(Onnx::new(&cfg.assets_dir)));
+        // 設定の取り消しの段数（無ければ既定。第4章 10.4、第10章 10。段1設計 決め98）
+        let undo_steps = settings
+            .get("edit.undo_steps")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(HISTORY_LIMIT);
         let app = Arc::new_cyclic(|me| App {
             me: me.clone(),
             paths: paths.clone(),
@@ -442,7 +448,7 @@ impl App {
             onnx,
             sync: Mutex::new(None),
             run_marker: RunMarker::new(&paths),
-            history: History::new(HISTORY_LIMIT),
+            history: History::new(undo_steps),
             webview: Mutex::new(WebviewInfo::default()),
             state: Mutex::new(AppState::BeforeFirstRun),
             events: cfg.events,

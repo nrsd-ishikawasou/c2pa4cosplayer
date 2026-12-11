@@ -1556,6 +1556,18 @@ pub mod settings {
         assert!(!Settings::is_device_scoped("export.default_preset"));
     }
 
+    /// 段1設計 決め63：設定の鍵の一覧（第10章 10 の全項目）に既定のテンプレート（既定は null＝最後に使った物）。
+    /// 端末に依らない項目（第10章 10 の「保存」）。
+    #[test]
+    fn keys_cover_the_settings_table_items() {
+        assert!(crate::defaults::KEYS.contains(&"export.default_template"));
+        assert_eq!(
+            crate::defaults::default_for("export.default_template"),
+            Some(serde_json::Value::Null)
+        );
+        assert!(!Settings::is_device_scoped("export.default_template"));
+    }
+
     #[test]
     fn set_persists_and_validates_against_schema() {
         let root = tempdir();

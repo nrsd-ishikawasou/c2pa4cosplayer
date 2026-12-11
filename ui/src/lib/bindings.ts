@@ -900,6 +900,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				url: string,
 				registered_at: string,
 				latest_kind: T.core_case.model.StatusKind,
+				/**  事件の今の状況（`CaseView::state_kind`）。 */
+				state_kind: T.core_case.model.StatusKind,
 				last_checked: string | null,
 				priority: boolean,
 				unconfirmed: boolean,
@@ -920,6 +922,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				timestamp_pending: boolean,
 				last_checked: string | null,
 				latest_kind: T.core_case.model.StatusKind,
+				/**  事件の今の状況（「確かめた」と時刻証明の行を除いた最後の種類。ホームの次にすることの一言。段1設計 決め48）。 */
+				state_kind: T.core_case.model.StatusKind,
 				/**  連鎖が切れた印（core-store）。 */
 				chain_broken: boolean,
 				/**  一致を原本の SHA-256 で束ねた物（第6章 4.1。記録に書かず、読む時に一致の行から作る。段1設計 決め43 (e)）。 */
@@ -937,6 +941,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				timestamp_pending: boolean,
 				last_checked: string | null,
 				latest_kind: T.core_case.model.StatusKind,
+				/**  事件の今の状況（「確かめた」と時刻証明の行を除いた最後の種類。ホームの次にすることの一言。段1設計 決め48）。 */
+				state_kind: T.core_case.model.StatusKind,
 				/**  連鎖が切れた印（core-store）。 */
 				chain_broken: boolean,
 				/**  一致を原本の SHA-256 で束ねた物（第6章 4.1。記録に書かず、読む時に一致の行から作る。段1設計 決め43 (e)）。 */

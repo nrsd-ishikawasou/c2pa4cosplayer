@@ -106,7 +106,14 @@ pub fn set_setting(app: &App, key: &str, value: JsonValue) -> Result<(), Event> 
     {
         crate::osbridge::os_verify(app, "settings")?;
     }
-    app.settings.set(key, value)
+    let undo_steps = (key == "edit.undo_steps").then(|| value.as_u64()).flatten();
+    app.settings.set(key, value)?;
+    // 取り消しの段数は履歴の上限に当てる（第4章 10.4。段1設計 決め98）
+    if let Some(n) = undo_steps {
+        app.history
+            .set_limit(usize::try_from(n).unwrap_or(usize::MAX));
+    }
+    Ok(())
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]

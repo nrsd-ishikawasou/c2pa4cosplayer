@@ -204,6 +204,7 @@ fn case_view(platform: Option<&str>, level: MatchLevel, whois: Option<WhoisResul
         timestamp_pending: false,
         last_checked: None,
         latest_kind: StatusKind::Registered,
+        state_kind: StatusKind::Registered,
         chain_broken: false,
         groups: Vec::new(),
     }

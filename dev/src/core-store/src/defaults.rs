@@ -20,6 +20,8 @@ pub fn default_for(key: &str) -> Option<Value> {
         "device.export.output_dir" => json!(null),
         "export.default_preset" => json!("x"),
         "export.presets" => json!([]),
+        // 既定のテンプレート（null は最後に使った物。第10章 10。段1設計 決め63）
+        "export.default_template" => json!(null),
         "export.id_in_filename" => json!(true),
         "export.ai_training" => json!(false),
         // 編集
@@ -64,6 +66,7 @@ pub const KEYS: &[&str] = &[
     "device.export.output_dir",
     "export.default_preset",
     "export.presets",
+    "export.default_template",
     "export.id_in_filename",
     "export.ai_training",
     "edit.undo_steps",

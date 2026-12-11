@@ -2138,3 +2138,47 @@ fn clue_report_is_readable() {
         assert!(!text.contains(bad), "{bad} が出る：\n{text}");
     }
 }
+
+/// 段1設計 決め48：事件の今の状況は「確かめた」と時刻証明の行を除いた最後の種類（ホームの次にすることの一言。
+/// 第10章 3.3）。最新の行（`latest_kind`）は今のまま。
+#[test]
+fn case_state_kind_skips_checks() {
+    init_messages();
+    let base = serve_site();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, None);
+    let r = Registrar::new(&env)
+        .register(
+            &input(&format!("{base}/post"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    let cid = r.case.case_id.clone();
+    let st = Status::new(&env);
+    let cases = Cases::new(&env);
+    assert_eq!(cases.case(&cid).unwrap().state_kind, StatusKind::Registered);
+    st.append_status(
+        &cid,
+        StatusRow::new(StatusKind::Filed, crate::now_rfc3339()),
+        None,
+    )
+    .unwrap();
+    st.check_now(&cid, &refs).unwrap();
+    let v = cases.case(&cid).unwrap();
+    assert_eq!(v.latest_kind, StatusKind::Checked);
+    assert_eq!(
+        v.state_kind,
+        StatusKind::Filed,
+        "確かめた行で申立て済みが隠れない"
+    );
+    let s = cases
+        .list(false)
+        .into_iter()
+        .flat_map(|d| d.cases)
+        .find(|c| c.case_id == cid)
+        .unwrap();
+    assert_eq!(s.state_kind, StatusKind::Filed);
+}

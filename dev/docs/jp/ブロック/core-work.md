@@ -173,6 +173,7 @@ classDiagram
   }
   class History {
     +new(limit) History  %% 設定 edit.undo_steps（50〜1,000）
+    +set_limit(n)  %% 画面から段数を変えた時（下げた時は次の段で古い段から消す）
     +forget(target)  %% 別名で保存の後に元の対象を除く
     +open(target: HistoryTarget, log: Path)  %% history.log を読む。上限の2倍を超えていれば書き直す
     +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% 差分を1段に。取り消した後の段は消える。作業の文書は写真の記録を含む（第4章 10.1）

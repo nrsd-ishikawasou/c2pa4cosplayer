@@ -285,6 +285,31 @@ fn history_coalesces_and_caps() {
     assert_eq!(h.position(&t).1, 50, "上限を超えたら古い段から消す");
 }
 
+/// 段1設計 決め55：段の上限は後から変えられ（設定 `edit.undo_steps`）、50〜1,000 に収まる。下げた後は次の段で古い段から
+/// 消す（第4章 10.4）。
+#[test]
+fn set_limit_trims_on_next_push() {
+    let h = History::new(60);
+    let t = HistoryTarget::Template(Uuid::now_v7());
+    let mut doc = json!({"y": 0});
+    for i in 1..=60 {
+        let before = doc.clone();
+        doc["y"] = json!(i);
+        h.record(&t, &before, &doc, &lbl("y"), None).unwrap();
+    }
+    assert_eq!(h.position(&t).1, 60);
+    h.set_limit(50);
+    assert_eq!(h.limit(), 50);
+    let before = doc.clone();
+    doc["y"] = json!(61);
+    h.record(&t, &before, &doc, &lbl("y"), None).unwrap();
+    assert_eq!(h.position(&t).1, 50, "下げた上限は次の段で効く");
+    h.set_limit(10);
+    assert_eq!(h.limit(), 50, "下の限り");
+    h.set_limit(5000);
+    assert_eq!(h.limit(), 1000, "上の限り");
+}
+
 #[test]
 fn history_log_rewritten_when_over_twice_limit() {
     let dir = tempdir();

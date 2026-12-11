@@ -25,6 +25,14 @@ SPDX-License-Identifier: Apache-2.0
   let { router }: ScreenProps = $props();
   const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
   let summary = $state<HomeSummary | null>(null);
+  /** 進行中の事件（取り下げを除き登録の新しい順に5件。状況と次にすることの一言。第10章 3.3。ui の決め101）。 */
+  const activeCases = $derived(
+    (summary?.cases ?? [])
+      .flatMap((d) => d.cases.map((c) => ({ ...c, host: d.host })))
+      .filter((c) => !c.withdrawn)
+      .sort((a, b) => b.registered_at.localeCompare(a.registered_at))
+      .slice(0, 5),
+  );
   let crashed = $state<SessionBrief[]>([]);
   let deleting = $state<SessionBrief | null>(null);
   let renaming = $state<SessionBrief | null>(null);
@@ -188,6 +196,21 @@ SPDX-License-Identifier: Apache-2.0
             </li>
           {/each}
         </ul>
+        {#if activeCases.length}
+          <ul>
+            {#each activeCases as c (c.case_id)}
+              <li>
+                <button
+                  class="link"
+                  data-testid="g07-case-row"
+                  data-case={c.case_id}
+                  onclick={() => router.go('G16', { case: c.case_id })}
+                  >{c.host} ・ {t(`status.${c.state_kind}`)} ・ {t(`g07.next.${c.state_kind}`)}</button
+                >
+              </li>
+            {/each}
+          </ul>
+        {/if}
         <h2>{t('g07.notices')}</h2>
         <Button onclick={() => router.go('G21')}>{t('g07.unread', { n: summary.unread_notices })}</Button>
       </div>

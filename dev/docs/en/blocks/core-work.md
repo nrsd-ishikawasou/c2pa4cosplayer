@@ -173,6 +173,7 @@ classDiagram
   }
   class History {
     +new(limit) History  %% setting edit.undo_steps (50 to 1,000)
+    +set_limit(n)  %% when the number of steps is changed on the screen (a lower limit drops the oldest steps at the next step)
     +forget(target)  %% drop the original target after save-as
     +open(target: HistoryTarget, log: Path)  %% reads history.log; rewritten when over twice the limit
     +record(target, before: Json, after: Json, label: StepLabel, coalesce_key: Option~String~)  %% the diff becomes one step; steps after an undo are discarded; the session document includes the photo records (Chapter 4, 10.1)

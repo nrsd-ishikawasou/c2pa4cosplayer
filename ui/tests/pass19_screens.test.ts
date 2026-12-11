@@ -2078,3 +2078,59 @@ describe('chapters3to13_returns_to_screens', () => {
     expect(top.textContent).toContain(words['g07.not_verified']!);
   });
 });
+
+// ui の決め101・core-case の決め48：G-07 の右に、進行中の事件を状況と次にすることの一言で（第10章 3.3）
+describe('g07_cases_next_step', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+
+  it('取り下げを除く新しい順に5件、状況と次にすること、押すと G-16', async () => {
+    const h = fixtureOf('home_summary') as Record<string, unknown>;
+    const c = (id: string, at: string, kind: string, withdrawn = false) => ({
+      case_id: id,
+      url: `https://ex.com/${id}`,
+      registered_at: at,
+      latest_kind: kind === 'filed' ? 'checked' : kind,
+      state_kind: kind,
+      last_checked: null,
+      priority: false,
+      unconfirmed: false,
+      withdrawn,
+      timestamp_pending: false,
+    });
+    const cases = [
+      c('c1', '2026-12-01T00:00:00Z', 'registered'),
+      c('c2', '2026-12-02T00:00:00Z', 'filed'),
+      c('c3', '2026-12-03T00:00:00Z', 'response'),
+      c('c4', '2026-12-04T00:00:00Z', 'removed'),
+      c('c5', '2026-12-05T00:00:00Z', 'reposted'),
+      c('c6', '2026-12-06T00:00:00Z', 'filed', true),
+      c('c0', '2026-11-30T00:00:00Z', 'registered'),
+    ];
+    const domain = {
+      host: 'ex.com',
+      count: cases.length,
+      first_registered: '2026-11-30T00:00:00Z',
+      last_checked: null,
+      priority: false,
+      unconfirmed: false,
+      cases,
+    };
+    for (const k of ['registered', 'filed', 'response', 'removed', 'reposted'])
+      expect(words[`g07.next.${k}`], k).toBeTruthy();
+    record({ home_summary: () => ({ ...h, cases: [domain] }) });
+    const { target, router } = mountScreen('G07');
+    await settle();
+    const rows = [...target.querySelectorAll<HTMLButtonElement>('[data-testid="g07-case-row"]')];
+    expect(rows.map((r) => r.dataset.case)).toEqual(['c5', 'c4', 'c3', 'c2', 'c1']);
+    expect(rows[3]!.textContent).toContain(words['status.filed']!);
+    expect(rows[3]!.textContent).toContain(words['g07.next.filed']!);
+    rows[3]!.click();
+    await settle();
+    expect(router.current).toBe('G16');
+    expect(router.params.case).toBe('c2');
+  });
+});

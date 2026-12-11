@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatBytes, formatDate } from '$lib/format';
-  import { destLabel } from '$lib/backup';
+  import { destLabel, stampDate } from '$lib/backup';
   import type { T } from '$lib/bindings';
   type DestinationsView = T.app_client.commands.backup.DestinationsView;
   type Detected = T.core_backup.destinations.Detected;
@@ -20,6 +20,8 @@ SPDX-License-Identifier: Apache-2.0
   type OriginalsEstimate = T.core_backup.writer.OriginalsEstimate;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
+  import Rule321 from '$components/Rule321.svelte';
+  import { LOCALE } from '$lib/i18n';
   import Choice from '$components/Choice.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import ErrorView from '$components/ErrorView.svelte';
@@ -38,7 +40,8 @@ SPDX-License-Identifier: Apache-2.0
   /** 利用者が取り消した（BAK-015。誤りの画面にしない。core-backup の段1設計 決め43）。 */
   let cancelled = $state(false);
   let recoverySecret = $state<string | null>(null);
-  let done = $state<string | null>(null);
+  /** 完了：書いた置き場の名と作った日時（第10章 3.5 の G-05「完了（保存先と作った日時）」。ui の決め102 (b)）。 */
+  let done = $state<{ at: string; dests: string[] } | null>(null);
   let upToDate = $state(false);
   let samePc = $state(false);
   let unlockPass = $state('');
@@ -110,15 +113,15 @@ SPDX-License-Identifier: Apache-2.0
     try {
       store.busy = 'backup';
       await commands.set_backup_options(includeOriginals);
-      let wrote = false;
+      const written: string[] = [];
       for (const c of view.configured) {
         const r = await commands.create_backup(c.dest.id, passphrase || null);
-        if (r.kind === 'written') wrote = true;
+        if (r.kind === 'written') written.push(destLabel(c.dest));
       }
       await commands.set_backup_schedule(true);
       // 変わった物が無ければ書かない（控えは最新。決め29）
-      upToDate = !wrote;
-      done = wrote ? new Date().toISOString() : null;
+      upToDate = written.length === 0;
+      done = written.length ? { at: new Date().toISOString(), dests: written } : null;
       await load();
     } catch (e) {
       const n = e instanceof AppError ? e.number : 'BAK-000';
@@ -136,12 +139,19 @@ SPDX-License-Identifier: Apache-2.0
   <div class="card">
     <h2>{t('g05.destinations')}</h2>
     <p class="note">{t('g05.rule_321')}</p>
+    <Rule321 />
     {#if view}
       <ul>
         {#each view.configured as c (c.dest.id)}
           <li class="row">
             <span class="grow"
               >{destLabel(c.dest)} <span class="note">{c.dest.path}</span>
+              <!-- 最後に作った日（第10章 3.1 の G-05。控えの名の地方時。ui の決め102 (c)） -->
+              {#if c.backups.length}{@const last = stampDate(
+                  c.backups[c.backups.length - 1]!.stamp,
+                )}{#if last}<span class="note">
+                    ・{t('g05.last_created', { date: formatDate(store.lang, last) })}</span
+                  >{/if}{/if}
               {#if c.last_verified}<span class="note">
                   ・{t('g05.last_verified', { date: formatDate(store.lang, c.last_verified) })}</span
                 >{/if}
@@ -217,7 +227,12 @@ SPDX-License-Identifier: Apache-2.0
   {#if cancelled}
     <p role="status" data-testid="backup-cancelled">{t('err.BAK-015.what')} {t('err.BAK-015.safe')}</p>
   {/if}
-  {#if done}<p role="status">{t('g05.done', { date: formatDate(store.lang, done) })}</p>{/if}
+  {#if done}<p role="status">
+      {t('g05.done', {
+        dests: new Intl.ListFormat(LOCALE[store.lang], { type: 'conjunction' }).format(done.dests),
+        date: formatDate(store.lang, done.at),
+      })}
+    </p>{/if}
   {#if upToDate}<p role="status">{t('g05.up_to_date')}</p>{/if}
   <div class="row">
     <Button

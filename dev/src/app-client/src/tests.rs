@@ -1275,6 +1275,23 @@ fn req_table_answers_versions_and_data_location() {
     fixture("open_data_dir", &());
 }
 
+/// 段1設計 決め98：設定の取り消しの段数（`edit.undo_steps`）を履歴の上限に当てる（第4章 10.4、第10章 10）。画面から
+/// 変えた時と、次に起動した時。
+#[test]
+fn undo_steps_setting_sets_the_history_limit() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    assert_eq!(f.app.history.limit(), crate::HISTORY_LIMIT);
+    settings::set_setting(&f.app, "edit.undo_steps", settings::JsonValue(json!(60))).unwrap();
+    assert_eq!(f.app.history.limit(), 60, "画面から変えた時");
+    let g = build_with(BuildOpts {
+        root: Some(f.root.clone()),
+        ..Default::default()
+    });
+    assert_eq!(g.app.history.limit(), 60, "次に起動した時");
+    drop(g);
+}
+
 #[test]
 fn os_bridge_open_url_and_pick() {
     let f = fx();

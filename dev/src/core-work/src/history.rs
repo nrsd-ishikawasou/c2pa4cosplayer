@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use core_common::error::Event;
@@ -90,8 +91,8 @@ pub const LOG_FILE: &str = "history.log";
 /// 作業・テンプレートごとの履歴（記憶）と `history.log`。
 pub struct History {
     tracks: Mutex<HashMap<HistoryTarget, Track>>,
-    /// 段の上限（設定 `edit.undo_steps`）。
-    pub limit: usize,
+    /// 段の上限（設定 `edit.undo_steps`。50〜1,000。後から変えられる。段1設計 決め55）。
+    limit: AtomicUsize,
     /// 畳む時間（ミリ秒。第4章 10.2 の1秒）。
     pub coalesce_ms: i64,
     /// 今の時刻（ミリ秒）。試験で差し替える。
@@ -117,10 +118,20 @@ impl History {
     pub fn new(limit: usize) -> History {
         History {
             tracks: Mutex::new(HashMap::new()),
-            limit: limit.clamp(50, 1000),
+            limit: AtomicUsize::new(limit.clamp(50, 1000)),
             coalesce_ms: 1_000,
             clock: now_ms,
         }
+    }
+
+    /// 段の上限。
+    pub fn limit(&self) -> usize {
+        self.limit.load(Ordering::Relaxed)
+    }
+    /// 段の上限を変える（設定の取り消しの段数。第4章 10.4「設定で50〜1,000段を選べる」）。下げた時は、次に段を
+    /// 足す時に古い段から消す。
+    pub fn set_limit(&self, n: usize) {
+        self.limit.store(n.clamp(50, 1000), Ordering::Relaxed);
     }
 
     #[cfg(test)]
@@ -157,8 +168,9 @@ impl History {
             }
         }
         let mut position = position.unwrap_or(steps.len()).min(steps.len());
-        if lines > self.limit * 2 {
-            let drop = steps.len().saturating_sub(self.limit);
+        let limit = self.limit();
+        if lines > limit * 2 {
+            let drop = steps.len().saturating_sub(limit);
             steps.drain(..drop);
             position = position.saturating_sub(drop);
             Self::rewrite(log, &steps, position)?;
@@ -253,8 +265,9 @@ impl History {
                 };
                 t.steps.push(step.clone());
                 // 上限を超えた段は記憶の上だけで捨てる（ファイルは開く時に書き直す。第4章 11.3）
-                if t.steps.len() > self.limit {
-                    let drop = t.steps.len() - self.limit;
+                let limit = self.limit();
+                if t.steps.len() > limit {
+                    let drop = t.steps.len() - limit;
                     t.steps.drain(..drop);
                 }
                 step

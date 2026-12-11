@@ -4,10 +4,10 @@
       "schema": "nrsd.case/1",
       "case_id": "fixed-1",
       "source": "manual",
-      "url": "http://127.0.0.1:41363/post",
-      "url_normalized": "http://127.0.0.1:41363/post",
+      "url": "http://127.0.0.1:43827/post",
+      "url_normalized": "http://127.0.0.1:43827/post",
       "host": "127.0.0.1",
-      "final_url": "http://127.0.0.1:41363/post",
+      "final_url": "http://127.0.0.1:43827/post",
       "platform": "loop",
       "fetch_outcome": "ok",
       "page_capture_declined": false,
@@ -24,10 +24,10 @@
       ],
       "evidence": [
         {
-          "original_name": "a_DJVAXAFRSP1T3.jpg",
+          "original_name": "a_R5H0C5DCYJFJR.jpg",
           "kind": "image",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000004",
-          "size": 85563,
+          "size": 85507,
           "provenance": "user_provided",
           "truncated": false
         },
@@ -45,7 +45,7 @@
           "original_name": "ext.wacz",
           "kind": "wacz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000006",
-          "size": 2737,
+          "size": 2372,
           "provenance": "extension",
           "taken_at": "2026-01-01T00:00:00Z",
           "truncated": false
@@ -54,7 +54,7 @@
           "original_name": "capture-1.wacz",
           "kind": "wacz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-          "size": 15570,
+          "size": 15522,
           "provenance": "app_fetched",
           "taken_at": "2026-01-01T00:00:00Z",
           "truncated": false
@@ -70,7 +70,7 @@
         "ip_rdap": [
           {
             "ip": "127.0.0.1",
-            "rdap_url": "http://127.0.0.1:41363/rdap/ip/127.0.0.1",
+            "rdap_url": "http://127.0.0.1:43827/rdap/ip/127.0.0.1",
             "http_status": 200,
             "name": "LOOPBACK",
             "handle": "NET-127",
@@ -110,16 +110,16 @@
       ],
       "signer": {
         "cert_serial": "fixed-9",
-        "notice_code": "NRSD-QT9EK-65YXH-NDYST-TN9C8"
+        "notice_code": "NRSD-Q80CR-YSVJR-R6MP5-KMS8T"
       },
       "collection": {
         "collector_handle": "あや",
-        "collector_code": "NRSD-QT9EK-65YXH-NDYST-TN9C8",
+        "collector_code": "NRSD-Q80CR-YSVJR-R6MP5-KMS8T",
         "started_at": "2026-01-01T00:00:00Z",
         "finished_at": "2026-01-01T00:00:00Z",
         "target_urls": [
-          "http://127.0.0.1:41363/post",
-          "http://127.0.0.1:41363/post"
+          "http://127.0.0.1:43827/post",
+          "http://127.0.0.1:43827/post"
         ],
         "server_ips": [
           "127.0.0.1"
@@ -131,7 +131,7 @@
         },
         "fetched_images": [
           {
-            "url": "http://127.0.0.1:41363/big.jpg",
+            "url": "http://127.0.0.1:43827/big.jpg",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000010",
             "size": 4969,
             "mime": "image/jpeg",
@@ -140,7 +140,7 @@
             "pdq": "0000000000000000000000000000000000000000000000000000000000000011"
           },
           {
-            "url": "http://127.0.0.1:41363/og.jpg",
+            "url": "http://127.0.0.1:43827/og.jpg",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000012",
             "size": 2852,
             "mime": "image/jpeg",
@@ -155,16 +155,16 @@
             "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b"
           ],
           [
-            "6f2bd94072eb7af716caf02f5280fef9740480caa54ff9c1fd5df51e8c54b609.wacz",
-            "6f2bd94072eb7af716caf02f5280fef9740480caa54ff9c1fd5df51e8c54b609"
+            "6bdc18169af85ccd17c5e4ce0ae9bc89e001d646cc0d2170551e32161ae9851b.wacz",
+            "6bdc18169af85ccd17c5e4ce0ae9bc89e001d646cc0d2170551e32161ae9851b"
           ],
           [
-            "a4b65a90f778a2e1bed8310c9669511aa28cb3714265cbbc3be15f02c1141e04.wacz",
-            "a4b65a90f778a2e1bed8310c9669511aa28cb3714265cbbc3be15f02c1141e04"
+            "cca50d40cee10d1b369bf2f3482e64cb18f00e25c9c3e75c171fec992db28d0f.wacz",
+            "cca50d40cee10d1b369bf2f3482e64cb18f00e25c9c3e75c171fec992db28d0f"
           ],
           [
-            "afe3130989733d4ef226c5f3c17255b49ab486ec11812a966e8c1319906adf14.jpg",
-            "afe3130989733d4ef226c5f3c17255b49ab486ec11812a966e8c1319906adf14"
+            "fb0cd1d0994651a3e0af1fc4bc858f76dcca2281e22c9c9ae89472c432da4bc5.jpg",
+            "fb0cd1d0994651a3e0af1fc4bc858f76dcca2281e22c9c9ae89472c432da4bc5"
           ]
         ],
         "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
@@ -183,12 +183,12 @@
       "icp": "沪ICP备12345678号-2"
     },
     "seq": 1,
-    "device": "JPMK00N2",
+    "device": "KRE0F8P6",
     "clock": {
-      "wall": "2026-12-11T05:29:36.983189192Z",
+      "wall": "2026-12-11T19:44:42.045507254Z",
       "skew": [
         0,
-        -96779754
+        -201067810
       ],
       "mono": 3,
       "estimated": true,
@@ -203,13 +203,13 @@
           "timestamps": [],
           "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
         },
-        "device": "JPMK00N2",
+        "device": "KRE0F8P6",
         "seq": 1,
         "clock": {
-          "wall": "2026-12-11T05:29:37.019241328Z",
+          "wall": "2026-12-11T19:44:42.069837642Z",
           "skew": [
             0,
-            -96779754
+            -201067810
           ],
           "mono": 4,
           "estimated": true,
@@ -225,19 +225,19 @@
             {
               "tsa_id": "fixed-15",
               "gen_time": "2026-01-01T00:00:00Z",
-              "response_b64": "MIIErDADAgEAMIIEowYJKoZIhvcNAQcCoIIElDCCBJACAQMxDTALBglghkgBZQMEAgEwbQYLKoZIhvcNAQkQAQSgXgRcMFoCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQg/ple20DXDhbKYVv0cH5T1Oji4TWbYHI6AzZqjfAayAkCAUIYDzIwMjYxMjExMDUyOTM3WgIIamThKovmMMCgggMfMIIBdjCCARygAwIBAgIUWVYl9xdf+hRpmujrta6e7ox8avwwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAgFw03NTAxMDEwMDAwMDBaGA80MDk2MDEwMTAwMDAwMFowGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBlXTfJiO86kNf5RUglH/iigPW78aNAD3voB44a70hg4UVwpRvZNFr8IijSJYw5OrfaA9WoreYVXmikF73LXeAmjQjBAMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUgJ9yd+Mg8s9bYosrxbMpltaziMEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiBPqpIF2Qw4MxIjPthNn1NMkSxWVi34PQ0s3k97Nxeo9wIhAKeU09aGH5ZarHVDxbBaPvu4fXlp+bjvWBnIN1SFaqXuMIIBoTCCAUigAwIBAgIUUzHkfZHzWfeHO3aTdFZ0B3O+QsQwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAeFw03NTAxMDEwMDAwMDBaFw0yODEyMTAwNTI5MjhaMBMxETAPBgNVBAMMCFRlc3QgVFNBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEE3ry1eCu8hm+MuGyIyt8X9m1OwuZGDZwWRtNSX9iezhQwI69TgZSP79a92UiPfZ72/lzsjvlgFw7XEkZtkrXnKN1MHMwHwYDVR0jBBgwFoAUgJ9yd+Mg8s9bYosrxbMpltaziMEwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMIMB0GA1UdDgQWBBSRvH62U7cDyKqRUP0XPK5dmeiOHzAMBgNVHRMBAf8EAjAAMAoGCCqGSM49BAMCA0cAMEQCICs2AFc1eiU6VcpRTxrRSoefNdP59ZRFSEtt6xT874eEAiBpDvJNq5h3YqeXrC9D9/xXOB52G97Xqr4rKAxfI81RVDGB6TCB5gIBATAwMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QCFFMx5H2R81n3hzt2k3RWdAdzvkLEMAsGCWCGSAFlAwQCAaBNMBoGCSqGSIb3DQEJAzENBgsqhkiG9w0BCRABBDAvBgkqhkiG9w0BCQQxIgQg66kmJMFebxR24V+K4fhYROI1tV/WFzwGSJIsPsHR+icwCgYIKoZIzj0EAwIERzBFAiBlERKrQoqq3sgtD5utpaVoKqKRNtiuZ8JO6BQOkibpCwIhAPUflLgFJZL3X/Uz14t1R+epgT5pDxkQMOfBeMj4R9Cw",
+              "response_b64": "MIIEqzADAgEAMIIEogYJKoZIhvcNAQcCoIIEkzCCBI8CAQMxDTALBglghkgBZQMEAgEwbQYLKoZIhvcNAQkQAQSgXgRcMFoCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQgIa+p9zlQwGWczz2jmZPGPc5wTCRGQ9zo3ouU6HI4L/ICAUIYDzIwMjYxMjExMTk0NDQyWgIILWTLhKgRap+gggMeMIIBdjCCARygAwIBAgIUQdMExEzzoSTMr02GAp53MvKeRskwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAgFw03NTAxMDEwMDAwMDBaGA80MDk2MDEwMTAwMDAwMFowGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABKXk97HBVKxMEq1tagJRwp+0qou8UfIBNFtbzESAb2VGRt81NZYl6bEmmCCsmFORB3iNU8AJIfJwLiUWCeOsPRujQjBAMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUSnWZTts3pF7M0d2GdNeoL2rF+iUwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiEA2v/euyeNJ59wXZaNBQBxXwW/vWoh5dWwLuX9USvCVsoCIFntzvDdgYnpkPrW5KR+aGeVoygZNcfdywoibOLtjP+KMIIBoDCCAUigAwIBAgIUYBiP0p+kvaUFHTEyRZii8bdbTjIwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAeFw03NTAxMDEwMDAwMDBaFw0yODEyMTAxOTQ0MzNaMBMxETAPBgNVBAMMCFRlc3QgVFNBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElHZh12s1NfPodd64kKoRbjYmFM3Y5+gzZ1KzOX2mg4An/lMkQEppnpodNF9rBgH1Br7mCm66dpNWbZ9Dd19sZaN1MHMwHwYDVR0jBBgwFoAUSnWZTts3pF7M0d2GdNeoL2rF+iUwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMIMB0GA1UdDgQWBBShtLbOxFs+vndS3JuuDAvO0UhHiDAMBgNVHRMBAf8EAjAAMAoGCCqGSM49BAMCA0YAMEMCIFTik89pn/iKRK7jhEBNkLR7xyJeq+xB86FIzL17yiLtAh8ZNjqVedR+PFSwxMlUtdJ5fTctz/hrT3ELFyjiFO5OMYHpMIHmAgEBMDAwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdAIUYBiP0p+kvaUFHTEyRZii8bdbTjIwCwYJYIZIAWUDBAIBoE0wGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMC8GCSqGSIb3DQEJBDEiBCDzX1vpuyrzyvS0VVVznLeGUHsEX4kAgdrV8qPrT3gM7jAKBggqhkjOPQQDAgRHMEUCIQCZ5/r0b8s6rwA6NV2Fomx/HynqaLfVOyK0PIBTbhblggIgQGFgYooLUVq1Y05QNNogt07Y565PLB1g5OAj5aftL18=",
               "root_sha256": "0000000000000000000000000000000000000000000000000000000000000016"
             }
           ],
           "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
         },
-        "device": "JPMK00N2",
+        "device": "KRE0F8P6",
         "seq": 2,
         "clock": {
-          "wall": "2026-12-11T05:29:37.183836435Z",
+          "wall": "2026-12-11T19:44:42.201283848Z",
           "skew": [
             0,
-            -73093046
+            -100411824
           ],
           "mono": 5,
           "estimated": true,
@@ -249,16 +249,17 @@
     "timestamp_pending": false,
     "last_checked": null,
     "latest_kind": "registered",
+    "state_kind": "registered",
     "chain_broken": false,
     "groups": [
       {
         "original_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
         "work_ids": [
-          "DJVAX-AFRSP-1T3"
+          "R5H0C-5DCYJ-FJR"
         ]
       }
     ]
   },
   "deadlines": [],
-  "evidence_size": 108905
+  "evidence_size": 108436
 }

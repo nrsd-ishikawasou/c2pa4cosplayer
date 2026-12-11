@@ -44,6 +44,8 @@ pub struct CaseView {
     pub timestamp_pending: bool,
     pub last_checked: Option<String>,
     pub latest_kind: StatusKind,
+    /// 事件の今の状況（「確かめた」と時刻証明の行を除いた最後の種類。ホームの次にすることの一言。段1設計 決め48）。
+    pub state_kind: StatusKind,
     /// 連鎖が切れた印（core-store）。
     pub chain_broken: bool,
     /// 一致を原本の SHA-256 で束ねた物（第6章 4.1。記録に書かず、読む時に一致の行から作る。段1設計 決め43 (e)）。
@@ -58,6 +60,8 @@ pub struct CaseSummary {
     pub url: String,
     pub registered_at: String,
     pub latest_kind: StatusKind,
+    /// 事件の今の状況（`CaseView::state_kind`）。
+    pub state_kind: StatusKind,
     pub last_checked: Option<String>,
     pub priority: bool,
     pub unconfirmed: bool,
@@ -157,6 +161,13 @@ impl<'a> Cases<'a> {
             .find(|s| s.row.kind != StatusKind::Timestamped)
             .map(|s| s.row.kind)
             .unwrap_or(StatusKind::Registered);
+        // 今の状況：「確かめた」で申立て済み等が隠れないよう、確かめた行も除く（段1設計 決め48）
+        let state_kind = status
+            .iter()
+            .rev()
+            .find(|s| !matches!(s.row.kind, StatusKind::Timestamped | StatusKind::Checked))
+            .map(|s| s.row.kind)
+            .unwrap_or(StatusKind::Registered);
         let groups = crate::matcher::group_refs(&case.work_refs);
         Ok(CaseView {
             case,
@@ -168,6 +179,7 @@ impl<'a> Cases<'a> {
             timestamp_pending,
             last_checked,
             latest_kind,
+            state_kind,
             chain_broken: broken,
             groups,
         })
@@ -179,6 +191,7 @@ impl<'a> Cases<'a> {
             url: v.case.url_normalized.clone(),
             registered_at: crate::rfc3339(v.clock.wall),
             latest_kind: v.latest_kind,
+            state_kind: v.state_kind,
             last_checked: v.last_checked.clone(),
             priority: v.case.user_notes.is_commercial(),
             unconfirmed: v.case.match_level == MatchLevel::Unconfirmed,

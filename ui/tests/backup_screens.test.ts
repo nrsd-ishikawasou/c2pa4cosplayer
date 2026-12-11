@@ -14,6 +14,7 @@ import Progress from '../src/components/Progress.svelte';
 import { AppError } from '../src/lib/runtime';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf, useFixtures } from './fixtures';
+import { stampDate } from '../src/lib/backup';
 
 const STARTUP = fixtureOf('get_startup_state') as T.app_client.commands.startup.StartupState;
 const tick = () => new Promise((r) => setTimeout(r, 30));
@@ -221,6 +222,58 @@ describe('G-05 originals in the first backup', () => {
     expect(target.querySelector('[role="dialog"]')).toBeNull();
     expect(created).toHaveLength(1);
     unmount(app);
+  });
+
+  // ui の決め102：完了の文に保存先（第10章 3.5 の G-05「完了（保存先と作った日時）」）
+  it('names the destination in the done message', async () => {
+    const { target, app } = await pressBackup(
+      { kind: 'cloud_folder', provider: 'Dropbox' },
+      { count: 0, bytes: 0 },
+    );
+    const done = [...target.querySelectorAll('[role="status"]')].find((e) =>
+      e.textContent?.includes('作りました'),
+    );
+    expect(done?.textContent).toContain('Dropbox');
+    unmount(app);
+  });
+});
+
+// ui の決め102：G-05 の 3-2-1 の図と、置き場ごとの最後に作った日（第10章 3.1・3.5、第8章 5.6）
+describe('G-05 rule figure and last created', () => {
+  it('shows the 3-2-1 figure as a named image', async () => {
+    const { target, app } = mountScreen('G05');
+    await tick();
+    flushSync();
+    const fig = target.querySelector('svg[role="img"]');
+    expect(fig).not.toBeNull();
+    expect(fig!.querySelector('title')?.textContent).toContain('3-2-1');
+    unmount(app);
+  });
+
+  it('shows when the last backup in each destination was made', async () => {
+    const view = fixtureOf('backup_destinations') as {
+      configured: Record<string, unknown>[];
+    } & Record<string, unknown>;
+    const first = view.configured[0]!;
+    const backup = {
+      path: '/m/backup-20261211-093000-1.nrsdbak',
+      stamp: '20261211-093000',
+      seq: 1,
+      size: 10,
+    };
+    useFixtures({ backup_destinations: () => ({ ...view, configured: [{ ...first, backups: [backup] }] }) });
+    const { target, app } = mountScreen('G05');
+    await tick();
+    flushSync();
+    expect(target.textContent).toContain('最後に作った');
+    expect(target.textContent).toMatch(/2026\/12\/11/);
+    unmount(app);
+  });
+
+  it('reads the local time of a backup name', () => {
+    expect(stampDate('20261211-093000')).toBe('2026-12-11T09:30:00');
+    expect(stampDate('2026121-093000')).toBeNull();
+    expect(stampDate('20261211T093000')).toBeNull();
   });
 });
 
