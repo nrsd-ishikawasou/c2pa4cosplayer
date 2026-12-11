@@ -122,7 +122,7 @@ classDiagram
     +u32 width
     +u32 height
     +Option~Rfc3339~ taken_at  %% {shot_date} (core-image's Header)
-    +PhotoStatus status  %% Auto | Edited | NeedsFix | Reposition | Unreadable (Chapter 4, 12.2)
+    +PhotoStatus status  %% Pending | Auto | Edited | NeedsFix | Reposition | Unreadable (Chapter 4, 12.2)
     +Overrides overrides
     +[ExportRecord] exports
   }
@@ -198,6 +198,8 @@ classDiagram
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8)
     +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% progress and cancellation per photo (Chapter 1, 10.5)
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% one history step for the whole (Chapter 4, 10.2)
+    +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% found in parallel per batch with threads, without touching the work session (Chapter 4, 7.2)
+    +place_prepared(ctx, session, prepared, placer, only_pending) [index]  %% places only photos before placement, not a history step (Chapter 4, 7.2)
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {

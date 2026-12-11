@@ -254,6 +254,12 @@ async fn auto_place_all(app: State<'_, Arc<App>>, id: Uuid) -> R<()> {
     blocking(move || guarded(&app, "auto_place_all", || c::exporting::auto_place_all(&app, &id)).map_err(e)).await
 }
 #[tauri::command]
+async fn place_pending(app: State<'_, Arc<App>>, id: Uuid) -> R<u32> {
+    // 最初の自動配置も長い処理なので主スレッドの外で（第1章 10.5。段1設計 決め86）
+    let app = app.inner().clone();
+    blocking(move || guarded(&app, "place_pending", || c::exporting::place_pending(&app, &id)).map_err(e)).await
+}
+#[tauri::command]
 fn cancel_auto_place(app: State<Arc<App>>) -> R<()> {
     guarded(&app, "cancel_auto_place", || {
         c::exporting::cancel_auto_place(&app);
@@ -972,6 +978,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         list_presets,
         session_grid,
         auto_place_all,
+        place_pending,
         cancel_auto_place,
         relink_photo,
         relink_folder,

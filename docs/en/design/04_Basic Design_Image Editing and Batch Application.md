@@ -502,6 +502,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 
 |Status|Meaning|When it is set|
 |---|---|---|
+|Before placement|Not yet auto-placed (in-progress mark; 7.2 “Time”)|When the photo enters the work session, when it becomes readable|
 |Auto|As auto-placed|After auto-placement|
 |Adjusted|The User has adjusted it|After adjustment|
 |Needs adjustment|Does not fit, missing glyphs, hard to read|Checks of 7.3, 3.4, 7.2|

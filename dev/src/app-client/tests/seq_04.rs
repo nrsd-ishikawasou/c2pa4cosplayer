@@ -252,6 +252,64 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
 }
 
 /// 照合と記録した出力の場所は作品の要約から答え、連鎖の行を読まない（第10章 3.4。段1設計 決め80、段2設計 項5 (a)）。
+/// 段1設計 決め86：作業に入った写真は置く前で、`place_pending` が全部を置き、取り消しの履歴の段を増やさない（第4章 7.2 の
+/// 「時間」の1・5）。置く前が無ければ0。
+#[test]
+fn s04_place_pending_places_without_history() {
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let dir = f.root.join(PHOTOS);
+    let photos = vec![
+        photo_jpeg(&dir, "a.jpg", 480, 360),
+        photo_jpeg(&dir, "b.jpg", 480, 360),
+    ];
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos,
+            template_id: t.id,
+            purpose: ex::Purpose::Sns,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+        },
+    )
+    .unwrap();
+    let pending = |f: &Fx| {
+        f.app
+            .sessions()
+            .photos_of(&s.id)
+            .iter()
+            .filter(|p| p.status == core_work::model::PhotoStatus::Pending)
+            .count()
+    };
+    assert_eq!(pending(&f), 2, "作業に入った写真は置く前");
+    let target = editor::EditTarget::Session {
+        id: s.id,
+        photo: None,
+    };
+    let steps = editor::history(&f.app, &target).len();
+    let n = ex::place_pending(&f.app, &s.id).unwrap();
+    fixture("place_pending", &n);
+    assert_eq!(n, 2);
+    assert_eq!(pending(&f), 0, "全部を置いた");
+    assert_eq!(
+        editor::history(&f.app, &target).len(),
+        steps,
+        "最初の自動配置は段にしない"
+    );
+    assert_eq!(ex::place_pending(&f.app, &s.id).unwrap(), 0);
+    cleanup(f);
+}
+
 /// 書き出した後に作品の流れのフォルダーを退けても、照合は一致を返し、記録した範囲の外の出力の場所を開ける。
 #[test]
 fn s04_summaries_answer_without_chain() {

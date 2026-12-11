@@ -122,7 +122,7 @@ classDiagram
     +u32 width
     +u32 height
     +Option~Rfc3339~ taken_at  %% {shot_date}（core-image の Header）
-    +PhotoStatus status  %% Auto | Edited | NeedsFix | Reposition | Unreadable（第4章 12.2）
+    +PhotoStatus status  %% Pending | Auto | Edited | NeedsFix | Reposition | Unreadable（第4章 12.2）
     +Overrides overrides
     +[ExportRecord] exports
   }
@@ -198,6 +198,8 @@ classDiagram
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 格子の縮小の画像に可視署名を重ねる（第4章 12.1、12.4、11.8）
     +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% 1枚ごとの進みと取り消し（第1章 10.5）
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% 全体で履歴の1段（第4章 10.2）
+    +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% 束ごとに糸で並べて求め、作業に触れない（第4章 7.2）
+    +place_prepared(ctx, session, prepared, placer, only_pending) [index]  %% 置く前の写真だけに置き、段にしない（第4章 7.2）
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {

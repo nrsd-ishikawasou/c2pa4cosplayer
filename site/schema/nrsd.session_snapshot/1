@@ -33,6 +33,7 @@
           },
           "status": {
             "enum": [
+              "pending",
               "auto",
               "edited",
               "needs-fix",

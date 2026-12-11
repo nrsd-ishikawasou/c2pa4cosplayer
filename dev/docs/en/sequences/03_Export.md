@@ -39,8 +39,8 @@ sequenceDiagram
   participant MK as core-mark
   participant RD as core-render
   UI->>AC: session_grid (B-284)
-  UI->>AC: auto_place_all (B-284)
-  AC->>WK: Editor::auto_place(session, photos) (B-143)
+  UI->>AC: place_pending (B-284; when G-09 opens with photos before placement)
+  AC->>WK: Editor::prepare_batch and place_prepared (B-143; per batch)
   WK->>MK: Onnx::session(U2netp) (B-102)
   WK->>WK: SaliencyModel::saliency, then Placer::place (Chapter 4, 7.2)
   WK->>RD: Layouter::layout (B-111; judging "needs fixing")

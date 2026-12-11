@@ -187,6 +187,36 @@ describe('g09_grid', () => {
   });
 });
 
+// 決め82（第4章 7.2 の「時間」の1・3、第10章 G-09）：置く前の写真がある作業を開くと最初の自動配置を裏で始め、その間は
+// 「次へ」を止めて残りの枚数を出す。終わると格子を読み直す。
+describe('g09_places_pending_on_open', () => {
+  it('置く前の写真があれば place_pending を呼び、終わるまで次へを止める', async () => {
+    const grid = fixtureOf('session_grid') as T.core_work.model.SessionSnapshot_Serialize;
+    const pendingRows = grid.photos.map((p) => ({ ...p, status: 'pending' as const }));
+    let finish: (n: number) => void = () => {};
+    let placed = false;
+    const calls = record({
+      session_grid: () => ({ ...grid, photos: placed ? grid.photos : pendingRows }),
+      place_pending: () => new Promise<number>((r) => (finish = r)),
+    });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'place_pending')).toEqual([{ id: SESSION.id }]);
+    expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(true);
+    expect(byTestId(target, 'g09-placing').textContent).toContain(String(pendingRows.length));
+    const gridLoads = argsOf(calls, 'session_grid').length;
+    placed = true;
+    finish(pendingRows.length);
+    await tick();
+    flushSync();
+    await tick();
+    flushSync();
+    expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(false);
+    expect(argsOf(calls, 'session_grid').length).toBeGreaterThan(gridLoads);
+  });
+});
+
 describe('g09_banner', () => {
   it('読むだけ・控えの版・欠け・変化・壊れを示し、読むだけなら手直しと次へを押せない（決め38・UG1）', async () => {
     record({

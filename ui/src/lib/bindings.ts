@@ -2810,7 +2810,9 @@ keep_on?: [number, number] | null }) & { anchor?: never; auto_place?: never; col
 				name?: string | null,
 			};
 
-			export type PhotoStatus = "auto" | "edited" | "needs-fix" | "reposition" | "unreadable";
+			export type PhotoStatus = 
+			/**  置く前（作業に入って、まだ自動配置していない。第4章 7.2 の「時間」の1、12.2。段1設計 決め50）。 */
+"pending" | "auto" | "edited" | "needs-fix" | "reposition" | "unreadable";
 
 			/**  `snapshot.json`：一覧の索引（作り直せる）。 */
 			export type SessionSnapshot = T.core_work.model.SessionSnapshot_Serialize | T.core_work.model.SessionSnapshot_Deserialize;
@@ -3140,6 +3142,9 @@ export const commands = {
   },
   auto_place_all(id: string): Promise<null> {
     return getInvoke()<null>('auto_place_all', { id });
+  },
+  place_pending(id: string): Promise<number> {
+    return getInvoke()<number>('place_pending', { id });
   },
   cancel_auto_place(): Promise<void> {
     return getInvoke()<void>('cancel_auto_place', {});

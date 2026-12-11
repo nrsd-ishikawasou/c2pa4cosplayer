@@ -505,7 +505,7 @@ fn session_create_save_versions_and_open() {
     let mut s = fx.session(3);
     assert_eq!(s.photos.len(), 3);
     assert_eq!(s.photos[0].width, 640);
-    assert_eq!(s.photos[0].status, PhotoStatus::Auto);
+    assert_eq!(s.photos[0].status, PhotoStatus::Pending);
     assert_eq!(s.save_seq, 1);
     for _ in 0..7 {
         fx.sessions.save(&mut s).unwrap();
@@ -998,12 +998,14 @@ fn apply_edit_records_history_and_updates_status() {
     .unwrap();
     assert_eq!(s.template.template.blocks[0].anchor, Anchor::TopLeft);
     assert_eq!(h.position(&ht), (1, 1));
-    // テンプレートへの操作は写真の手直しでない：状態は変えず、写真ごとの背景で `recheck` する（決め37）
-    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Auto));
+    // テンプレートへの操作は写真の手直しでない：状態は変えず（作った時の「置く前」のまま。決め50）、写真ごとの背景で
+    // `recheck` する（決め37）
+    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Pending));
     for i in [0u32, 1] {
         Editor::recheck(&c, &mut s, i, None);
     }
-    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Auto));
+    // 置く前の写真は確かめ直さない（置く時に確かめる。決め50）
+    assert!(s.photos.iter().all(|p| p.status == PhotoStatus::Pending));
     // どのフォントにも無い字 → 要手直し（第4章 3.4、12.2）。
     Editor::apply_edit(
         &c,
@@ -1032,7 +1034,7 @@ fn apply_edit_records_history_and_updates_status() {
     )
     .unwrap();
     assert_eq!(s.photos[0].status, PhotoStatus::NeedsFix);
-    assert_eq!(s.photos[1].status, PhotoStatus::Auto);
+    assert_eq!(s.photos[1].status, PhotoStatus::Pending);
     assert_eq!(
         h.position(&ht),
         (3, 3),
@@ -1061,6 +1063,8 @@ fn apply_edit_records_history_and_updates_status() {
     .unwrap();
     assert!(s.photos[0].overrides.extra_layers.is_empty());
     assert_eq!(s.photos[0].status, PhotoStatus::Auto);
+    // 置く前の写真は手直しを消しても置く前のまま（「自動」にすると自動配置が置かなくなる。決め50）
+    assert_eq!(s.photos[1].status, PhotoStatus::Pending);
     Editor::apply_bulk(
         &c,
         &mut s,
@@ -1613,6 +1617,86 @@ fn move_layer_to_block_keeps_visual_position() {
     );
 }
 
+/// 決め50 の試験の顕著性（どこも目立たない）。
+struct FlatMap;
+impl crate::saliency::SaliencyModel for FlatMap {
+    fn saliency(&self, _: &Image) -> Result<ProbMap, core_common::error::Event> {
+        Ok(ProbMap {
+            width: MODEL_SIDE,
+            height: MODEL_SIDE,
+            values: vec![0.0; (MODEL_SIDE * MODEL_SIDE) as usize],
+        })
+    }
+}
+
+/// 決め50：作業に入った読める写真は「置く前」で始まる（第4章 7.2 の「時間」の1。置いた写真と見分ける）。
+#[test]
+fn new_photos_start_pending() {
+    let fx = Fx::new();
+    let s = fx.session(2);
+    assert!(
+        s.photos.iter().all(|p| p.status == PhotoStatus::Pending),
+        "{:?}",
+        s.photos.iter().map(|p| p.status).collect::<Vec<_>>()
+    );
+}
+
+/// 決め50：顕著性は写真の道だけで求め（作業に触れない）、番号の対応を保ち、読めないファイルは誤りで返す。
+#[test]
+fn prepare_batch_keeps_indices_and_marks_unreadable() {
+    let fx = Fx::new();
+    let s = fx.session(2);
+    let broken = fx.dir.join("broken.jpg");
+    std::fs::write(&broken, b"not an image").unwrap();
+    let photos = vec![
+        (s.photos[1].index, PathBuf::from(&s.photos[1].path)),
+        (7, broken),
+    ];
+    let r = Editor::prepare_batch(
+        &photos,
+        &FlatMap,
+        2,
+        &core_common::progress::Cancel::new(),
+        &|_| {},
+    );
+    assert_eq!(r.len(), 2);
+    assert_eq!(r[0].0, s.photos[1].index);
+    assert!(r[0].1.is_ok());
+    assert_eq!(r[1].0, 7);
+    assert!(r[1].1.is_err());
+}
+
+/// 決め50：置く口は、置く前の写真だけに置く。顕著性を求めた後に利用者が手直しを始めた写真は動かさない
+/// （第4章 7.2 の「時間」の2）。最初の自動配置は履歴の段にしない（同じく5）。
+#[test]
+fn place_prepared_skips_photos_edited_before() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(2);
+    let photos: Vec<(u32, PathBuf)> = s
+        .photos
+        .iter()
+        .map(|p| (p.index, PathBuf::from(&p.path)))
+        .collect();
+    let prepared = Editor::prepare_batch(
+        &photos,
+        &FlatMap,
+        2,
+        &core_common::progress::Cancel::new(),
+        &|_| {},
+    );
+    s.photos[1].status = PhotoStatus::Edited;
+    let before = s.photos[1].overrides.clone();
+    let placed = Editor::place_prepared(&c, &mut s, prepared, &SimplePlacer, true);
+    assert_eq!(placed, vec![s.photos[0].index]);
+    assert_ne!(s.photos[0].status, PhotoStatus::Pending);
+    assert_eq!(s.photos[1].status, PhotoStatus::Edited);
+    assert_eq!(
+        s.photos[1].overrides, before,
+        "手直しを始めた写真は動かさない"
+    );
+}
+
 /// 決め29：自動配置は1枚ごとに進みを知らせ、取り消すと残りは元のまま。記録つきは1段で戻せる（第1章 10.5、
 /// 第4章 10.2）。
 #[test]
@@ -2080,7 +2164,8 @@ fn y9_readable_again_is_reported_for_placing() {
     write_jpeg(paths[1].parent().unwrap(), "IMG_0001.jpg", 640, 480);
     let o = fx.sessions.open(&s.id).unwrap();
     assert_eq!(o.readable_again, vec![1]);
-    assert_eq!(o.session.photos[1].status, PhotoStatus::Auto);
+    // 読めるようになった写真は置き直す前なので「置く前」（決め50）
+    assert_eq!(o.session.photos[1].status, PhotoStatus::Pending);
 }
 
 /// Y10 (a)：写真を除いた後も、その写真に触れた前の段を取り消せ、それより前の段も戻せる（第4章 10.1、11.6）。

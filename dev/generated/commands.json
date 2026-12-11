@@ -1495,6 +1495,29 @@
       ]
     },
     {
+      "name": "place_pending",
+      "args": [
+        {
+          "name": "id",
+          "key": "id",
+          "ts": "string"
+        }
+      ],
+      "ret": "number",
+      "bridge": "B-284",
+      "group": "B284Export",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-08",
+        "G-09",
+        "G-10",
+        "G-11"
+      ]
+    },
+    {
       "name": "cancel_auto_place",
       "args": [],
       "ret": "void",

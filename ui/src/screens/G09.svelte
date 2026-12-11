@@ -56,9 +56,13 @@ SPDX-License-Identifier: Apache-2.0
    *  上げない（上げると頼んだ直後に同じ絵を頼み直す）。 */
   let gridVersion = $state(0);
   let loadedOnce = false;
+  /** 最初の自動配置が動いている間（第4章 7.2 の「時間」の1・3。決め82）。取り消した後は、この画面のうちは始め直さない。 */
+  let placing = $state(false);
+  let placingTried = false;
 
-  const STATUSES: PhotoStatus[] = ['auto', 'edited', 'needs-fix', 'reposition', 'unreadable'];
+  const STATUSES: PhotoStatus[] = ['pending', 'auto', 'edited', 'needs-fix', 'reposition', 'unreadable'];
   const shown = $derived(filter === 'all' ? rows : rows.filter((r) => r.status === filter));
+  const pendingCount = $derived(rows.filter((r) => r.status === 'pending').length);
   const needsFix = $derived(rows.filter((r) => r.status === 'needs-fix').length);
   const readOnly = $derived(session?.read_only === true);
   const showSaved = $derived(store.setting<boolean>('edit.show_save_state') !== false);
@@ -82,7 +86,25 @@ SPDX-License-Identifier: Apache-2.0
         : null;
     if (loadedOnce) gridVersion++;
     loadedOnce = true;
+    if (!placingTried && !readOnly && rows.some((r) => r.status === 'pending')) startPlacing();
   }
+  /** 置く前の写真に最初の自動配置を裏で流す（待たない。終わったら読み直す。決め82）。 */
+  function startPlacing() {
+    placingTried = true;
+    placing = true;
+    commands
+      .place_pending(sessionId)
+      .catch(() => null)
+      .finally(() => {
+        placing = false;
+        void load();
+      });
+  }
+  // 置けた束ごとの保存の知らせで格子を読み直す（置けた写真から描く。第10章 G-09。決め82）
+  $effect(() => {
+    const s = store.saveState;
+    if (placing && s && s.session === sessionId) void load();
+  });
   onMount(load);
   onDestroy(() => thumbs.clear());
 
@@ -171,15 +193,17 @@ SPDX-License-Identifier: Apache-2.0
     router.replace(delivery ? 'G10' : 'G11', { ...router.params });
   }
   function statusIcon(s: PhotoStatus): string {
-    return s === 'needs-fix'
-      ? '⚠'
-      : s === 'edited'
-        ? '✎'
-        : s === 'reposition'
-          ? '↻'
-          : s === 'unreadable'
-            ? '✕'
-            : '';
+    return s === 'pending'
+      ? '…'
+      : s === 'needs-fix'
+        ? '⚠'
+        : s === 'edited'
+          ? '✎'
+          : s === 'reposition'
+            ? '↻'
+            : s === 'unreadable'
+              ? '✕'
+              : '';
   }
 </script>
 
@@ -378,7 +402,12 @@ SPDX-License-Identifier: Apache-2.0
     <div class="grow"></div>
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     <!-- 読むだけの作業は書き出せない（使用中の印が要る。段2設計 UG1） -->
-    <Button variant="primary" testid="g09-next" disabled={readOnly} onclick={next}>{t('common.next')}</Button>
+    {#if placing}<p class="note" data-testid="g09-placing" aria-live="polite">
+        {t('g09.placing_remaining', { n: pendingCount })}
+      </p>{/if}
+    <Button variant="primary" testid="g09-next" disabled={readOnly || placing} onclick={next}
+      >{t('common.next')}</Button
+    >
   </footer>
   <ConfirmDialog
     open={askAuto !== null}

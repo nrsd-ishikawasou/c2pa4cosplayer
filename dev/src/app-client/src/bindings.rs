@@ -86,6 +86,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::exporting::open_session,
         crate::commands::exporting::session_grid,
         crate::commands::exporting::auto_place_all,
+        crate::commands::exporting::place_pending,
         crate::commands::exporting::cancel_auto_place,
         crate::commands::exporting::relink_photo,
         crate::commands::exporting::relink_folder,

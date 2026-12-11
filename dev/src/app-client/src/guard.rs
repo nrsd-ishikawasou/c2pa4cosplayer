@@ -74,6 +74,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "list_presets"
         | "session_grid"
         | "auto_place_all"
+        | "place_pending"
         | "cancel_auto_place"
         | "relink_photo"
         | "relink_folder"

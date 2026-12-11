@@ -27,7 +27,7 @@ use core_render::Fonts;
 
 use crate::history::{History, HistoryTarget, StepLabel, StepScope};
 use crate::model::*;
-use crate::saliency::{candidate_rect, Placer, SaliencyModel};
+use crate::saliency::{Placer, SaliencyModel};
 use crate::sessions::Sessions;
 use crate::{inp, limits, SAMPLE_WORK_ID};
 
@@ -435,6 +435,21 @@ pub struct Viewport {
 pub struct AutoPlaced {
     pub placed: Vec<u32>,
     pub cancelled: bool,
+}
+
+/// 自動配置のために写真1枚から求めた物（作業に触れずに求める。段1設計 決め50）。
+pub struct Prepared {
+    pub size: (u32, u32),
+    pub map: crate::saliency::ProbMap,
+    /// 文字の色の「自動」の背景（第4章 3.2）。
+    pub background: Pixels8,
+}
+
+/// 求められなかった訳：写真が読めない（状態を「読めない」に）か、顕著性のモデルの誤り（写真は置く前のまま）。
+#[derive(Debug)]
+pub enum PrepareFailure {
+    Unreadable,
+    Model(Event),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1006,6 +1021,9 @@ pub fn to_rgba(img: &Image) -> RgbaImage {
 fn status_after_fix(p: &Photo, layout: &Layout, fixed: PhotoStatus) -> PhotoStatus {
     if p.status == PhotoStatus::Unreadable {
         PhotoStatus::Unreadable
+    } else if p.status == PhotoStatus::Pending && fixed == PhotoStatus::Auto {
+        // 置く前の写真は手直しを消しても置く前のまま（置く時に確かめる。段1設計 決め50 の CB5）
+        PhotoStatus::Pending
     } else if !layout.issues.is_empty() {
         PhotoStatus::NeedsFix
     } else {
@@ -1371,7 +1389,12 @@ impl Editor {
         let Some(i) = session.photos.iter().position(|p| p.index == index) else {
             return false;
         };
-        if session.photos[i].status == PhotoStatus::Unreadable {
+        // 読めない写真と、まだ置く前の写真は確かめ直さない（置く前の写真は置く時に確かめる。「要手直し」にすると自動配置が
+        // 置かなくなる。段1設計 決め50）
+        if matches!(
+            session.photos[i].status,
+            PhotoStatus::Unreadable | PhotoStatus::Pending
+        ) {
             return false;
         }
         // 背景の画素の大きさで組み立てる（割合は短辺に対するので大きさによらない。縮小の画像でも同じ判定）
@@ -1685,9 +1708,12 @@ impl Editor {
                 });
             }
             let path = PathBuf::from(&session.photos[i].path);
-            let image = match core_image::Decoder::decode(&path) {
-                Ok(im) => im,
-                Err(_) => {
+            match Self::prepare_one(&path, saliency) {
+                Ok(p) => {
+                    Self::place_one(ctx, session, i, &p, placer);
+                    placed.push(session.photos[i].index);
+                }
+                Err(PrepareFailure::Unreadable) => {
                     session.photos[i].status = PhotoStatus::Unreadable;
                     progress(Progress {
                         done: n as u32 + 1,
@@ -1696,47 +1722,8 @@ impl Editor {
                     });
                     continue;
                 }
-            };
-            let map = saliency.saliency(&image)?;
-            let size = (image.width, image.height);
-            // 位置の手直しを消してから組み立て、まとまりの枠の大きさを得る。
-            session.photos[i].overrides.blocks.clear();
-            let pc = session.photos[i].clone();
-            let bg = image.to_pixels8();
-            let layout = layout_for(ctx, session, Some(&pc), size, Some(&bg), SAMPLE_WORK_ID);
-            let template = &session.template.template;
-            let targets: Vec<(usize, (f32, f32, bool, Anchor))> = layout
-                .blocks
-                .iter()
-                .filter(|pb| {
-                    let b = &template.blocks[pb.block];
-                    b.auto_place && b.placement == Placement::Single
-                })
-                .map(|pb| {
-                    let b = &template.blocks[pb.block];
-                    let vertical = b.layers.iter().any(|l| matches!(&l.kind, LayerKind::Text { text: t } if t.style.direction == Direction::Vertical));
-                    (pb.block, (pb.bounds_px.w, pb.bounds_px.h, vertical, b.anchor))
-                })
-                .collect();
-            let chosen = placer.place(&targets.iter().map(|t| t.1).collect::<Vec<_>>(), &map, size);
-            let p = &mut session.photos[i];
-            for ((bi, _), c) in targets.iter().zip(chosen.iter()) {
-                let id = template.blocks[*bi].id.clone();
-                let o = p.overrides.blocks.entry(id).or_default();
-                o.anchor = Some(c.anchor);
-                // 辺の 1/4・3/4 は余白で表す（基準点は Left/Right のまま、縦の余白に dy を足す）。
-                let short = size.0.min(size.1) as f32;
-                let r = candidate_rect(c, (0.0, 0.0), size);
-                let _ = r;
-                let dy = c.dy_ratio * size.1 as f32 / short;
-                o.inset = Some((c.inset.0, c.inset.1 + dy));
+                Err(PrepareFailure::Model(e)) => return Err(e),
             }
-            p.status = if layout.issues.is_empty() {
-                PhotoStatus::Auto
-            } else {
-                PhotoStatus::NeedsFix
-            };
-            placed.push(p.index);
             let done = n as u32 + 1;
             let eta = (done < total).then(|| {
                 let per = started.elapsed().as_secs_f64() / done as f64;
@@ -1748,6 +1735,142 @@ impl Editor {
             placed,
             cancelled: false,
         })
+    }
+
+    /// 写真の道から、自動配置に要る物を `par` 枚ずつ糸で並べて求める（読み込み・8ビットの写し・顕著性。作業に触れない。
+    /// 第4章 7.2 の「時間」の1・4、14.4 の並行の数。段1設計 決め50）。束の境で取り消しを見る。`progress` は求め終えた枚数。
+    /// 推論は会話の錠で順になる（core-mark の `Onnx`）。
+    pub fn prepare_batch(
+        photos: &[(u32, PathBuf)],
+        saliency: &dyn SaliencyModel,
+        par: usize,
+        cancel: &Cancel,
+        progress: &(dyn Fn(u32) + Sync),
+    ) -> Vec<(u32, Result<Prepared, PrepareFailure>)> {
+        let done = std::sync::atomic::AtomicU32::new(0);
+        let mut out = Vec::with_capacity(photos.len());
+        for chunk in photos.chunks(par.max(1)) {
+            if cancel.is_requested() {
+                break;
+            }
+            std::thread::scope(|sc| {
+                let handles: Vec<_> = chunk
+                    .iter()
+                    .map(|(_, path)| {
+                        let done = &done;
+                        sc.spawn(move || {
+                            let r = Self::prepare_one(path, saliency);
+                            progress(done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
+                            r
+                        })
+                    })
+                    .collect();
+                for ((index, _), h) in chunk.iter().zip(handles) {
+                    // 糸が落ちた時は、その写真を読めない扱いにする（ほかの写真は続ける）
+                    out.push((*index, h.join().unwrap_or(Err(PrepareFailure::Unreadable))));
+                }
+            });
+        }
+        out
+    }
+
+    fn prepare_one(path: &Path, saliency: &dyn SaliencyModel) -> Result<Prepared, PrepareFailure> {
+        let image = core_image::Decoder::decode(path).map_err(|_| PrepareFailure::Unreadable)?;
+        let map = saliency.saliency(&image).map_err(PrepareFailure::Model)?;
+        Ok(Prepared {
+            size: (image.width, image.height),
+            map,
+            background: image.to_pixels8(),
+        })
+    }
+
+    /// 求めた物で置く（第4章 7.2。段1設計 決め50）。`only_pending` なら「置く前」の写真だけに置き、求めた後に利用者が
+    /// 手直しを始めて状態が変わった写真は動かさない（7.2 の「時間」の2）。読めなかった写真は「読めない」にし、モデルの
+    /// 誤りの写真は置く前のまま。履歴は残さない（最初の自動配置は段にしない。同じく5）。戻りは置いた写真と読めなく
+    /// なった写真の番号（呼ぶ側が書く写真）。
+    pub fn place_prepared(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        prepared: Vec<(u32, Result<Prepared, PrepareFailure>)>,
+        placer: &dyn Placer,
+        only_pending: bool,
+    ) -> Vec<u32> {
+        let mut changed = Vec::new();
+        for (index, r) in prepared {
+            let Some(i) = session.photos.iter().position(|p| p.index == index) else {
+                continue;
+            };
+            if only_pending && session.photos[i].status != PhotoStatus::Pending {
+                continue;
+            }
+            match r {
+                Ok(p) => {
+                    Self::place_one(ctx, session, i, &p, placer);
+                    changed.push(index);
+                }
+                Err(PrepareFailure::Unreadable) => {
+                    session.photos[i].status = PhotoStatus::Unreadable;
+                    changed.push(index);
+                }
+                Err(PrepareFailure::Model(_)) => {}
+            }
+        }
+        changed
+    }
+
+    /// 写真1枚に置く（位置の手直しを消してから組み立て、まとまりの枠の大きさを得て候補を選ぶ）。
+    fn place_one(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        i: usize,
+        prepared: &Prepared,
+        placer: &dyn Placer,
+    ) {
+        let size = prepared.size;
+        session.photos[i].overrides.blocks.clear();
+        let pc = session.photos[i].clone();
+        let layout = layout_for(
+            ctx,
+            session,
+            Some(&pc),
+            size,
+            Some(&prepared.background),
+            SAMPLE_WORK_ID,
+        );
+        let template = &session.template.template;
+        let targets: Vec<(usize, (f32, f32, bool, Anchor))> = layout
+            .blocks
+            .iter()
+            .filter(|pb| {
+                let b = &template.blocks[pb.block];
+                b.auto_place && b.placement == Placement::Single
+            })
+            .map(|pb| {
+                let b = &template.blocks[pb.block];
+                let vertical = b.layers.iter().any(|l| matches!(&l.kind, LayerKind::Text { text: t } if t.style.direction == Direction::Vertical));
+                (pb.block, (pb.bounds_px.w, pb.bounds_px.h, vertical, b.anchor))
+            })
+            .collect();
+        let chosen = placer.place(
+            &targets.iter().map(|t| t.1).collect::<Vec<_>>(),
+            &prepared.map,
+            size,
+        );
+        let p = &mut session.photos[i];
+        for ((bi, _), c) in targets.iter().zip(chosen.iter()) {
+            let id = template.blocks[*bi].id.clone();
+            let o = p.overrides.blocks.entry(id).or_default();
+            o.anchor = Some(c.anchor);
+            // 辺の 1/4・3/4 は余白で表す（基準点は Left/Right のまま、縦の余白に dy を足す）。
+            let short = size.0.min(size.1) as f32;
+            let dy = c.dy_ratio * size.1 as f32 / short;
+            o.inset = Some((c.inset.0, c.inset.1 + dy));
+        }
+        p.status = if layout.issues.is_empty() {
+            PhotoStatus::Auto
+        } else {
+            PhotoStatus::NeedsFix
+        };
     }
 
     /// B-144：プレビュー（第4章 9.4）。`cache_dir` は縮小の画像の置き場、`display_icc` は Linux の画面の ICC。

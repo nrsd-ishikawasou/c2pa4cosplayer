@@ -207,7 +207,8 @@ impl Sessions {
             Ok(hd) if hd.kind == core_image::InputKind::Decodable => (
                 hd.width,
                 hd.height,
-                PhotoStatus::Auto,
+                // 作業に入った読める写真は「置く前」で始める（第4章 7.2 の「時間」の1。段1設計 決め50）
+                PhotoStatus::Pending,
                 // EXIF の `YYYY:MM:DD HH:MM:SS` → `YYYY-MM-DD`（第4章 3.1 の `{shot_date}`）。
                 hd.taken_at
                     .as_deref()
@@ -462,10 +463,10 @@ impl Sessions {
         if probed.status == PhotoStatus::Unreadable {
             p.status = PhotoStatus::Unreadable;
         } else if p.status == PhotoStatus::Unreadable {
-            // 読めなかった写真が読めるようになった：「自動」に戻し、呼ぶ側が置き直す（12.2 の状態の移り）
+            // 読めなかった写真が読めるようになった：「置く前」に戻し、呼ぶ側が置き直す（12.2 の状態の移り。決め50）
             p.width = probed.width;
             p.height = probed.height;
-            p.status = PhotoStatus::Auto;
+            p.status = PhotoStatus::Pending;
             check = PhotoCheck::Readable;
         } else if probed.width != p.width || probed.height != p.height {
             p.width = probed.width;
@@ -796,8 +797,9 @@ impl Sessions {
     }
 
     fn relinked(p: &mut Photo, probed: Photo) {
+        // 読めなかった写真を選び直した：まだ置いていないので「置く前」（段1設計 決め50）
         if p.status == PhotoStatus::Unreadable {
-            p.status = PhotoStatus::Auto;
+            p.status = PhotoStatus::Pending;
         }
         p.path = probed.path;
         p.bytes = probed.bytes;

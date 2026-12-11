@@ -188,6 +188,8 @@ pub enum Stage {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum PhotoStatus {
+    /// 置く前（作業に入って、まだ自動配置していない。第4章 7.2 の「時間」の1、12.2。段1設計 決め50）。
+    Pending,
     Auto,
     Edited,
     NeedsFix,

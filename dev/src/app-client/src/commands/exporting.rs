@@ -717,6 +717,79 @@ pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
     })
 }
 
+/// 最初の自動配置（第4章 7.2 の「時間」の1〜3・5。段1設計 決め86、core-work の決め50）：作業の置く前の写真を、並行の数
+/// （14.4）の枚数ずつ作業の錠の外で顕著性を求め、束ごとに錠を短く取って置く前の写真だけに置いて自動保存し、保存の知らせを
+/// 出す（画面は置けた写真から格子に描く）。履歴の段にしない。「自動で置き直す」と同じ印で種類ごとに1つ（INP-022）、
+/// 取り消しは束の境。戻りは置いた写真の数（置く前が無ければ0）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
+    let _running = crate::RunFlag::take(&app.auto_place_running).ok_or_else(|| inp(22))?;
+    let cancel = core_common::progress::Cancel::new();
+    *app.auto_place_cancel.lock().unwrap() = cancel.clone();
+    let todo: Vec<(u32, PathBuf, (u32, u32, u32))> = with_session(app, id, |s| {
+        core_work::sessions::Sessions::writable(s)?;
+        Ok(s.photos
+            .iter()
+            .filter(|p| p.status == core_work::model::PhotoStatus::Pending)
+            .map(|p| {
+                // 1画素のバイト数は書き出しと同じく見出しの深さで（第4章 14.4。読めなければ8）
+                let b = match core_image::Decoder::probe(Path::new(&p.path)) {
+                    Ok(h) if h.bit_depth <= 8 => 4,
+                    _ => 8,
+                };
+                (p.index, PathBuf::from(&p.path), (p.width, p.height, b))
+            })
+            .collect())
+    })?;
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    let sizes: Vec<(u32, u32, u32)> = todo.iter().map(|t| t.2).collect();
+    let par = Exporting::parallelism(&sizes, None).max(1) as usize;
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let saliency: Box<dyn SaliencyModel> = match &app.onnx {
+        Some(o) => Box::new(U2netp::new(o.clone())),
+        None => Box::new(FlatSaliency),
+    };
+    let ctx = render_ctx(app, &fonts, lang);
+    let photos: Vec<(u32, PathBuf)> = todo.into_iter().map(|t| (t.0, t.1)).collect();
+    let total = photos.len() as u32;
+    let started = std::time::Instant::now();
+    let mut done = 0u32;
+    let mut placed = 0u32;
+    app.events().progress("auto_place", 0, total, None);
+    for chunk in photos.chunks(par) {
+        if cancel.is_requested() {
+            break;
+        }
+        let base = done;
+        let report = |n: u32| {
+            let d = base + n;
+            let eta = (d < total).then(|| {
+                let per = started.elapsed().as_secs_f64() / d.max(1) as f64;
+                (per * (total - d) as f64).ceil() as u64
+            });
+            app.events().progress("auto_place", d, total, eta);
+        };
+        let prepared = Editor::prepare_batch(chunk, saliency.as_ref(), par, &cancel, &report);
+        done += chunk.len() as u32;
+        let changed = with_session(app, id, |s| {
+            let changed = Editor::place_prepared(&ctx, s, prepared, &SimplePlacer, true);
+            app.sessions().autosave(s, &changed)?;
+            Ok(changed)
+        })?;
+        placed += changed.len() as u32;
+        app.events().emit(Ev::SaveState {
+            session: id.to_string(),
+            saved_at: crate::rfc3339(crate::now()),
+            ok: true,
+        });
+    }
+    app.events().progress("auto_place", total, total, None);
+    Ok(placed)
+}
+
 /// 写真を絞って自動配置し、履歴の1段に残して自動保存する（第4章 7.2・10.2。全部の置き直しと、読めるようになった写真の
 /// 置き直しの共通。core-work の段1設計 決め29・Y9）。戻りは置いた写真の番号。
 fn place_photos(
