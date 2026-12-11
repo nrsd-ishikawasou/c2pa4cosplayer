@@ -59,6 +59,7 @@ classDiagram
     +read(stream) ChainRead  %% 古い版の本文は登録の移行で読む時に直し、最新の形で確かめる（合わなければ隔離）
     +head(stream) Hash
     +verify(stream) ChainReport  %% 起動の時は先端から（第8章 4。Startup の中で検証済みの行から先だけ）。隔離は署名・形の不正だけ、prev の不一致は印
+    +read_group(base: stream) GroupRead  %% base とその下の端末ごとの流れを流れの名と一緒に1本に（作品の追記の流れ。決め61）
     +read_merged(streams: [stream]) MergedRead  %% 別の端末の写しを含む複数の連鎖を時計と単調な番号で1本に。並べた行と「切れた」印の有無（事件の状況の行。core-case）
     +all_streams() [stream]
     +inspect(stream) ChainReport  %% 隔離せず報告だけ（取り込みの一時の場所で）

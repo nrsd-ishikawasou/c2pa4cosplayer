@@ -142,6 +142,23 @@ pub struct ChainRead {
     pub untrusted: Vec<u64>,
 }
 
+/// 流れの組の読み（`read_group`。決め61）：行は流れの名と一緒に第1章 8.3 の並べ方で1本。
+#[derive(Clone, Debug, Default)]
+pub struct GroupRead {
+    pub rows: Vec<(String, Row)>,
+    /// 読めた流れ（とファイルの無い `base`）。読む前に測った大きさ（無ければ `None`）と最後の seq。
+    pub members: Vec<GroupMember>,
+    /// どれかの流れに「連鎖が切れた」印がある。
+    pub broken: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupMember {
+    pub stream: String,
+    pub len: Option<u64>,
+    pub last_seq: u64,
+}
+
 /// 複数の stream を第1章 8.3 の並べ方（`MergePolicy::order`）で1本にした読み（`read_merged`）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct MergedRead {
@@ -686,6 +703,47 @@ impl Chain {
         }
         rows.sort_by(|a, b| self.policy.order(a, b));
         Ok(MergedRead { rows, broken })
+    }
+
+    /// 流れの組を読む：`base` の流れと、そのフォルダーの下の端末ごとの流れ（`<base>/<端末>`。作品の追記の流れ。決め61）。
+    /// 流れごとに大きさを先に測ってから読み（索引の読み直しと同じ順。段2設計 項3）、行は流れの名と一緒に
+    /// `read_merged` と同じ並べ方で1本にする。`base` が読めなければ誤り、下の流れが読めなければその流れを飛ばす
+    /// （大きさも記録しないので、索引は次に開く時に読み直す）。
+    pub fn read_group(&self, base: &str) -> Result<GroupRead, Event> {
+        let root = self.paths.data_dir();
+        let mut streams = vec![base.to_string()];
+        streams.extend(streams_in(root, &root.join(base)));
+        let mut out = GroupRead::default();
+        for s in streams {
+            let len = std::fs::metadata(self.file(&s)).ok().map(|m| m.len());
+            if len.is_none() {
+                out.members.push(GroupMember {
+                    stream: s,
+                    len: None,
+                    last_seq: 0,
+                });
+                continue;
+            }
+            match self.read(&s) {
+                Ok(r) => {
+                    out.broken |= r.broken_after.is_some();
+                    let last_seq = r.rows.iter().map(|row| row.seq).max().unwrap_or(0);
+                    out.members.push(GroupMember {
+                        stream: s.clone(),
+                        len,
+                        last_seq,
+                    });
+                    out.rows
+                        .extend(r.rows.into_iter().map(|row| (s.clone(), row)));
+                }
+                Err(e) if s == base => return Err(e),
+                Err(e) => {
+                    tracing::warn!(stream = %s, error_number = %e.number_text(), "組の下の流れを読めない（次に読み直す）");
+                }
+            }
+        }
+        out.rows.sort_by(|a, b| self.policy.order(&a.1, &b.1));
+        Ok(out)
     }
 
     /// 流れの先端（最後の行のバイト列の SHA-256）。錠を取らずに読むので、確定した行（`torn_cut` まで）の最後の行

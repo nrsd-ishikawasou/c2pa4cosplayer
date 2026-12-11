@@ -248,7 +248,7 @@ classDiagram
 ## データ設計（このブロックが形を持つ記録と出力）
 |記録|形|欄|由来|
 |---|---|---|---|
-|`works/<年>/<一括処理の番号>.jsonl`＋`.sig`（`nrsd.work/1`。連鎖）|JSON Lines|第3章 7.2 の表（`WorkData`。行は `kind` で分ける：`work`・`correction`・`published`・`timestamp`（保留の後付け）・`original_version`）|第3章 7.2|
+|`works/<年>/<一括処理の番号>.jsonl`＋`.sig`（`nrsd.work/1`。連鎖）。後から足す行は端末ごとの追記の連鎖（第3章 7.2）|JSON Lines|第3章 7.2 の表（`WorkData`。行は `kind` で分ける：`work`・`correction`・`published`・`timestamp`（保留の後付け）・`original_version`）|第3章 7.2|
 |`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（`session`、`preset`、`batch_id`（再開で同じ一括処理の ID））、`temps[]`（一時の名前の絶対パス）|第3章 9|
 |`state/ers.json`（`nrsd.ers/1`）|JSON|`chains[].ats[]`（`der_b64`、`leaves_hex`、`tsa_id`、`gen_time`、`tsa_not_after`）、`next_renewal`|第3章 4|
 |`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|`at`、`heads[]`（`stream`、`seq`、`last_bytes_sha256`）。葉は `last_bytes_sha256` の SHA-256|第3章 4、第8章 2.1|

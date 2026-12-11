@@ -102,18 +102,28 @@ impl Works {
         Ok((stream, row.seq))
     }
 
+    /// 作品の組（一括の流れと、その下の端末ごとの追記の流れ。段1設計 決め49、core-store の決め61）の行。作品の行（一括の
+    /// 流れの物だけ）を先に全部、次に残りの行を第1章 8.3 の並べ方で返す（時計のずれで追記の行が作品の行より前に並んで
+    /// も当たる。索引の畳み込みと同じ当て方）。
     fn rows_of(&self, stream: &str) -> Vec<(u64, WorkRow)> {
-        let Ok(read) = self.chain.read(stream) else {
+        let Ok(read) = self.chain.read_group(stream) else {
             return Vec::new();
         };
-        read.rows
-            .into_iter()
-            .filter_map(|r| {
-                serde_json::from_value::<WorkRow>(r.body)
-                    .ok()
-                    .map(|w| (r.seq, w))
-            })
-            .collect()
+        let mut works = Vec::new();
+        let mut rest = Vec::new();
+        for (s, r) in read.rows {
+            let Ok(row) = serde_json::from_value::<WorkRow>(r.body) else {
+                continue;
+            };
+            match (&row, s == stream) {
+                (WorkRow::Work(_), true) => works.push((r.seq, row)),
+                // 作品の行は一括の流れにだけある（追記の流れの作品の行は使わない）
+                (WorkRow::Work(_), false) => {}
+                _ => rest.push((r.seq, row)),
+            }
+        }
+        works.extend(rest);
+        works
     }
 
     /// 1本の stream を畳む（当てる先は `targets`。一覧の要約の畳み方と同じ。段1設計 決め46 (b)）。
@@ -301,8 +311,11 @@ impl Works {
     /// 作品に続く行（訂正・公開・時刻証明・原本の版）を追記し、索引の要約に当てる（段1設計 決め46 (e)）。
     fn append_to(&self, view: &WorkView, row: WorkRow) -> Result<(), Event> {
         let body = serde_json::to_value(row).map_err(|_| sto(2))?;
-        let appended = self.chain.append(&view.stream, body)?;
-        self.index.apply(&view.stream, appended.seq, &appended.body)
+        // 書く端末の、その一括の追記の流れ（第1章 8.3 の書き手の端末ごとに1本。別の端末の作品にも足せる。段1設計 決め49）
+        let device = self.chain.signer().try_device_id()?;
+        let follow = format!("{}/{}", view.stream, device.display());
+        let appended = self.chain.append(&follow, body)?;
+        self.index.apply(&follow, appended.seq, &appended.body)
     }
 
     /// B-167：表示の訂正（`kind: correction`）。元の行は変えない。
@@ -725,7 +738,20 @@ impl WorkFold for WorkSummaryFold {
         );
         match row {
             WorkRow::Work(w) => {
-                if let Ok(value) = serde_json::to_value(SummaryValue::of(&w)) {
+                let mut s = SummaryValue::of(&w);
+                // 時刻証明は同じ識別番号の全部に当たる（段1設計 決め46）。重複の行が先に付いた時刻証明の後に足された時も、
+                // 作品の見え方（作品の行を先に全部当てる）と同じく付いた状態にする（決め49）
+                if w.duplicate_of.is_some() {
+                    let attached = rows.iter().any(|r| {
+                        r.value.get("id").and_then(Value::as_str) == Some(s.summary.id.as_str())
+                            && r.value.get("tsa_state")
+                                == serde_json::to_value(TsaState::Attached).ok().as_ref()
+                    });
+                    if attached {
+                        s.summary.tsa_state = TsaState::Attached;
+                    }
+                }
+                if let Ok(value) = serde_json::to_value(s) {
                     rows.push(SummaryRow { seq, value });
                 }
             }

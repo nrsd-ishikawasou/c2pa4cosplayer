@@ -19,7 +19,7 @@ use core_common::error::{Category, Event};
 use core_common::ids::WorkId;
 use serde_json::Value;
 
-use crate::chain::{streams_in, Chain};
+use crate::chain::{streams_in, Chain, GroupMember};
 
 /// 作品の流れの行の意味（段1設計 決め59・SI6）：作品の行から索引の行を取り、行を一覧の要約に当てる。core-sign が
 /// 実装する（`Chain` が並べ方を `MergePolicy` で受けるのと同じ分け）。
@@ -96,13 +96,38 @@ struct State {
 }
 
 /// 1つの stream を読んだ物（段2設計 項3）。
+/// 組（一括の流れと、その下の端末ごとの追記の流れ。決め61）の読み。
 struct Read {
-    /// 読む前に測った大きさ。ファイルが無ければ `None`。
-    len: Option<u64>,
+    /// 組の流れごとの、読む前に測った大きさ（ファイルが無ければ `None`）と最後の seq。
+    members: Vec<GroupMember>,
     entries: Vec<IndexEntry>,
     summaries: Vec<SummaryRow>,
-    /// 読んだ行の最後の seq（行が無ければ0）。
-    last_seq: u64,
+}
+
+impl Read {
+    /// 読んだ後に組のどの流れも大きさが変わっていない。
+    fn stable(&self, ix: &WorkIndex) -> bool {
+        self.members
+            .iter()
+            .all(|m| ix.stream_len(&m.stream) == m.len)
+    }
+    /// 一括の流れの大きさ（ファイルが無ければ `None`）。
+    fn base_len(&self, base: &str) -> Option<u64> {
+        self.members
+            .iter()
+            .find(|m| m.stream == base)
+            .and_then(|m| m.len)
+    }
+}
+
+/// 作品の組の一括の流れの名（決め61）：`works/<年>/<一括>` はその名、`works/<年>/<一括>/<端末>` は前の3つ。ほかの形は
+/// その流れ自身を組とする。
+fn group_of(stream: &str) -> String {
+    let parts: Vec<&str> = stream.split('/').collect();
+    match parts.as_slice() {
+        ["works", y, b, _] => format!("works/{y}/{b}"),
+        _ => stream.to_string(),
+    }
 }
 
 pub struct WorkIndex {
@@ -182,63 +207,64 @@ impl WorkIndex {
             .schema()
             .write_record(&self.path(), SCHEMA, &value)
     }
-    /// stream ごとに大きさを先に測ってから連鎖を読む（段2設計 項3）。読めない stream は誤りの側へ。
+    /// 流れの組ごとに読む（決め61。流れごとに大きさを先に測ってから読む。段2設計 項3）。読めない組は誤りの側へ。
+    /// 組の行は第1章 8.3 の並べ方で1本にし、2回当てる：1回目は一括の流れの作品の行（畳み方の `entry` が有る行）を索引
+    /// の行と要約に、2回目は残りの行を要約に（時計のずれで追記の行が作品の行より前に並んでも当たる）。
     fn read_streams(
         &self,
         streams: &BTreeSet<String>,
     ) -> (BTreeMap<String, Read>, Vec<(String, Event)>) {
         let mut out = BTreeMap::new();
         let mut errors = Vec::new();
-        for s in streams {
-            let len = self.stream_len(s);
-            if len.is_none() {
-                out.insert(
-                    s.clone(),
-                    Read {
-                        len,
-                        entries: Vec::new(),
-                        summaries: Vec::new(),
-                        last_seq: 0,
-                    },
-                );
-                continue;
-            }
-            match self.chain.read(s) {
-                Ok(r) => {
+        let groups: BTreeSet<String> = streams.iter().map(|s| group_of(s)).collect();
+        for g in groups {
+            match self.chain.read_group(&g) {
+                Ok(gr) => {
                     // 索引の行と要約は畳み方で取る（決め59・SI6。core-store は作品の行の欄を読まない）
                     let mut entries = Vec::new();
                     let mut summaries = Vec::new();
-                    for row in &r.rows {
-                        if let Some(e) = self.fold.entry(&row.body, s, row.seq) {
-                            entries.push(e);
+                    let mut work_row = vec![false; gr.rows.len()];
+                    for (i, (s, row)) in gr.rows.iter().enumerate() {
+                        if *s != g {
+                            continue;
                         }
-                        self.fold.apply(&mut summaries, row.seq, &row.body);
+                        if let Some(e) = self.fold.entry(&row.body, &g, row.seq) {
+                            entries.push(e);
+                            self.fold.apply(&mut summaries, row.seq, &row.body);
+                            work_row[i] = true;
+                        }
                     }
-                    let last_seq = r.rows.iter().map(|row| row.seq).max().unwrap_or(0);
+                    for (i, (_, row)) in gr.rows.iter().enumerate() {
+                        if !work_row[i] {
+                            self.fold.apply(&mut summaries, row.seq, &row.body);
+                        }
+                    }
                     out.insert(
-                        s.clone(),
+                        g,
                         Read {
-                            len,
+                            members: gr.members,
                             entries,
                             summaries,
-                            last_seq,
                         },
                     );
                 }
-                Err(e) => errors.push((s.clone(), e)),
+                Err(e) => errors.push((g, e)),
             }
         }
         (out, errors)
     }
-    /// 鎖の中：読んだ stream を記憶に当てる（段2設計 項4）。読んだ後に大きさの変わった stream は当てずに `changed` へ。
+    /// 鎖の中：読んだ組を記憶に当てる（段2設計 項4、決め61）。読んだ後に組のどれかの流れの大きさが変わった組は当てずに
+    /// その流れを `changed` へ。要約と索引の行は一括の流れの名の下、大きさと最後の seq は流れごと。
     fn apply_reads(&self, st: &mut State, reads: BTreeMap<String, Read>) {
         let mut stable = BTreeMap::new();
-        for (s, r) in reads {
-            if self.stream_len(&s) == r.len {
-                stable.insert(s, r);
+        for (g, r) in reads {
+            if r.stable(self) {
+                stable.insert(g, r);
             } else {
-                st.file.streams.remove(&s);
-                st.changed.insert(s);
+                for m in &r.members {
+                    st.file.streams.remove(&m.stream);
+                    st.changed.insert(m.stream.clone());
+                }
             }
         }
         if stable.is_empty() {
@@ -254,23 +280,28 @@ impl WorkIndex {
         if !gone.is_empty() {
             st.file.by_work_id.retain(|id, _| !gone.contains(id));
         }
-        for (s, r) in stable {
+        for (g, r) in stable {
             for e in &r.entries {
                 Self::insert(&mut st.file, e);
             }
-            match r.len {
-                Some(n) => {
-                    st.file.streams.insert(s.clone(), n);
-                    st.file.summaries.insert(s.clone(), r.summaries);
-                    st.folded.insert(s.clone(), r.last_seq);
-                }
-                None => {
-                    st.file.streams.remove(&s);
-                    st.file.summaries.remove(&s);
-                    st.folded.remove(&s);
-                }
+            if r.base_len(&g).is_some() {
+                st.file.summaries.insert(g.clone(), r.summaries);
+            } else {
+                st.file.summaries.remove(&g);
             }
-            st.changed.remove(&s);
+            for m in &r.members {
+                match m.len {
+                    Some(n) => {
+                        st.file.streams.insert(m.stream.clone(), n);
+                        st.folded.insert(m.stream.clone(), m.last_seq);
+                    }
+                    None => {
+                        st.file.streams.remove(&m.stream);
+                        st.folded.remove(&m.stream);
+                    }
+                }
+                st.changed.remove(&m.stream);
+            }
         }
         st.dirty = true;
     }
@@ -351,14 +382,15 @@ impl WorkIndex {
             return Ok(());
         }
         st.folded.insert(stream.to_string(), seq);
-        if let Some(e) = self.fold.entry(body, stream, seq) {
-            Self::insert(&mut st.file, &e);
+        // 追記の流れ（`<一括>/<端末>`）の行は組の要約に当て、索引の行は一括の流れの作品の行だけ（決め61）
+        let g = group_of(stream);
+        if g == stream {
+            if let Some(e) = self.fold.entry(body, stream, seq) {
+                Self::insert(&mut st.file, &e);
+            }
         }
-        self.fold.apply(
-            st.file.summaries.entry(stream.to_string()).or_default(),
-            seq,
-            body,
-        );
+        self.fold
+            .apply(st.file.summaries.entry(g).or_default(), seq, body);
         st.file.streams.remove(stream);
         st.changed.insert(stream.to_string());
         st.dirty = true;
@@ -431,10 +463,8 @@ impl WorkIndex {
         }
         let mut g = self.state()?;
         let st = g.as_mut().expect("state() は記憶を置いて返す");
-        let stable: BTreeMap<String, Read> = reads
-            .into_iter()
-            .filter(|(s, r)| self.stream_len(s) == r.len)
-            .collect();
+        let stable: BTreeMap<String, Read> =
+            reads.into_iter().filter(|(_, r)| r.stable(self)).collect();
         // 連鎖の側：stream → (seq → 識別番号)
         let in_chain: BTreeMap<&str, BTreeMap<u64, String>> = stable
             .iter()
@@ -474,9 +504,11 @@ impl WorkIndex {
         rep.rebuilt =
             !rep.missing.is_empty() || !rep.stale.is_empty() || !rep.summaries_differ.is_empty();
         // 合わなければ置き換える。合っていても、記録の大きさが今と違えば置き直す（記憶が連鎖と合うと確かめたので）
-        let recorded = stable
-            .iter()
-            .all(|(s, r)| st.file.streams.get(s).copied() == r.len && !st.changed.contains(s));
+        let recorded = stable.values().all(|r| {
+            r.members.iter().all(|m| {
+                st.file.streams.get(&m.stream).copied() == m.len && !st.changed.contains(&m.stream)
+            })
+        });
         if rep.rebuilt || !recorded {
             self.apply_reads(st, stable);
         }

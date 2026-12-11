@@ -1045,7 +1045,11 @@ fn summaries_follow_views() {
     works
         .correct(&a.display(), shoot_change("S2", "S3"), "0.1.0")
         .unwrap();
-    works.append_work(&wa, 2026).unwrap();
+    // 重複の行（同じ識別番号。第3章 9）を時刻証明の後に足す：時刻証明は同じ識別番号の全部に当たるので付いた状態
+    // （作品の行を先に全部当てる。段1設計 決め49。前は流れの順に依り保留のままだった）
+    let mut dup = wa.clone();
+    dup.duplicate_of = Some(a.display());
+    works.append_work(&dup, 2026).unwrap();
     let sums = works.summaries(&Query::default());
     let got: Vec<(String, Option<String>, TsaState)> = sums
         .iter()
@@ -1056,7 +1060,7 @@ fn summaries_follow_views() {
         vec![
             (a.display(), Some("S3".into()), TsaState::Attached),
             (b.display(), Some("秋".into()), TsaState::Pending),
-            (a.display(), Some("S1".into()), TsaState::Pending),
+            (a.display(), Some("S1".into()), TsaState::Attached),
         ]
     );
     let views: Vec<(String, Option<String>, TsaState)> = works
@@ -1213,6 +1217,50 @@ fn keys_are_one_per_work() {
         crate::works::WorkSource::match_keys(views.as_slice()).len(),
         1
     );
+}
+
+/// 段1設計 決め49：作品の追記の行（ここでは表示の訂正）は書く端末の追記の流れ `<一括>/<端末>` に入り、一括の流れの
+/// ファイルは作品の行だけのまま。作品の見え方と要約は追記の流れの行を当て、写しを書いて開き直しても同じ。
+#[test]
+fn follow_ups_go_to_own_follow_up_stream() {
+    let root = tempdir();
+    let (works, index, chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(95);
+    let (stream, _) = works
+        .append_work(
+            &sample_work(a, &photo, &uuid::Uuid::now_v7().to_string()),
+            2026,
+        )
+        .unwrap();
+    let data = chain.paths().data_dir();
+    let batch_file = data.join(format!("{stream}.jsonl"));
+    let len = std::fs::metadata(&batch_file).unwrap().len();
+    works
+        .correct(&a.display(), shoot_change("秋", "冬"), "0.1.0")
+        .unwrap();
+    assert_eq!(
+        std::fs::metadata(&batch_file).unwrap().len(),
+        len,
+        "一括の流れは作品の行だけ"
+    );
+    let device = chain.signer().device_id().display();
+    assert!(data.join(format!("{stream}/{device}.jsonl")).is_file());
+    assert_eq!(
+        works.work(&a.display()).unwrap().shoot_now.as_deref(),
+        Some("冬")
+    );
+    let shoot = |w: &Works| w.summaries(&Query::default())[0].shoot.clone();
+    assert_eq!(shoot(&works).as_deref(), Some("冬"));
+    index.flush().unwrap();
+    let again = Works::new(
+        chain.clone(),
+        Arc::new(WorkIndex::open_with(
+            chain.clone(),
+            Arc::new(WorkSummaryFold),
+        )),
+        chain.paths().data_dir(),
+    );
+    assert_eq!(shoot(&again).as_deref(), Some("冬"));
 }
 
 /// 共同の権利者の名の表示の訂正（段1設計 決め47）：見せる名は訂正の後、作品データの `co_rights` は元のまま。

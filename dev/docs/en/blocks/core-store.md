@@ -59,6 +59,7 @@ classDiagram
     +read(stream) ChainRead  %% bodies of an older version are converted by the registered migrations when read and checked against the latest form (quarantined if they do not match)
     +head(stream) Hash
     +verify(stream) ChainReport  %% at startup from the heads (Chapter 8, 4; only from the verified row inside Startup). Only bad signatures or forms are quarantined; a prev mismatch is a mark
+    +read_group(base: stream) GroupRead  %% base and the per-device streams under it in one sequence with stream names (works' follow-up streams; decision 61)
     +read_merged(streams: [stream]) MergedRead  %% several chains, including copies from other devices, in one sequence by clock and monotonic number; the ordered rows and whether any stream is marked broken (the status rows of a case; core-case)
     +all_streams() [stream]
     +inspect(stream) ChainReport  %% reports only, without quarantining (in the import's temporary place)

@@ -248,7 +248,7 @@ classDiagram
 ## 数据设计（本区块持有形式的记录与输出）
 |记录|形式|栏|由来|
 |---|---|---|---|
-|`works/<年>/<批处理编号>.jsonl`＋`.sig`（`nrsd.work/1`。链）|JSON Lines|第3章 7.2的表（`WorkData`。行以`kind`区分：`work`・`correction`・`published`・`timestamp`（保留的事后附加）・`original_version`）|第3章 7.2|
+|`works/<年>/<批处理编号>.jsonl`＋`.sig`（`nrsd.work/1`。链）。之后追加的行在每个终端的追记链（第3章 7.2）|JSON Lines|第3章 7.2的表（`WorkData`。行以`kind`区分：`work`・`correction`・`published`・`timestamp`（保留的事后附加）・`original_version`）|第3章 7.2|
 |`state/export-queue.json`（`nrsd.export_queue/1`）|JSON|`items[]`（`session`、`preset`、`batch_id`（恢复时用同一批处理的ID））、`temps[]`（临时名称的绝对路径）|第3章 9|
 |`state/ers.json`（`nrsd.ers/1`）|JSON|`chains[].ats[]`（`der_b64`、`leaves_hex`、`tsa_id`、`gen_time`、`tsa_not_after`）、`next_renewal`|第3章 4|
 |`chain-heads.json`（`nrsd.chain_heads/1`）|JSON|`at`、`heads[]`（`stream`、`seq`、`last_bytes_sha256`）。叶为`last_bytes_sha256`的SHA-256|第3章 4、第8章 2.1|

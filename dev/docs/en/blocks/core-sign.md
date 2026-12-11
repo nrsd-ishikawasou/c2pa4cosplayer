@@ -248,7 +248,7 @@ classDiagram
 ## Data design (records and outputs whose form this block holds)
 |Record|Form|Fields|Origin|
 |---|---|---|---|
-|`works/<year>/<batch number>.jsonl` + `.sig` (`nrsd.work/1`; chain)|JSON Lines|The table in Chapter 3, 7.2 (`WorkData`; rows are distinguished by `kind`: `work`, `correction`, `published`, `timestamp` (later attachment of a pending timestamp), `original_version`)|Chapter 3, 7.2|
+|`works/<year>/<batch number>.jsonl` + `.sig` (`nrsd.work/1`; chain); rows added later go to the per-device follow-up chains (Chapter 3, 7.2)|JSON Lines|The table in Chapter 3, 7.2 (`WorkData`; rows are distinguished by `kind`: `work`, `correction`, `published`, `timestamp` (later attachment of a pending timestamp), `original_version`)|Chapter 3, 7.2|
 |`state/export-queue.json` (`nrsd.export_queue/1`)|JSON|`items[]` (`session`, `preset`, `batch_id` (the same batch ID on resuming)), `temps[]` (absolute paths of temporary names)|Chapter 3, 9|
 |`state/ers.json` (`nrsd.ers/1`)|JSON|`chains[].ats[]` (`der_b64`, `leaves_hex`, `tsa_id`, `gen_time`, `tsa_not_after`), `next_renewal`|Chapter 3, 4|
 |`chain-heads.json` (`nrsd.chain_heads/1`)|JSON|`at`, `heads[]` (`stream`, `seq`, `last_bytes_sha256`); the leaves are the SHA-256 of `last_bytes_sha256`|Chapter 3, 4; Chapter 8, 2.1|

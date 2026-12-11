@@ -2297,6 +2297,50 @@ pub mod work_index {
         assert_eq!(again.summaries().unwrap(), idx.summaries().unwrap());
     }
 
+    /// 決め61：一括の流れの作品に、別の端末の追記の流れ（`<一括>/<端末>`）の行を当てる。写しを書いて開き直しても、
+    /// 写しが無く連鎖から畳んでも同じ。
+    #[test]
+    fn follow_up_stream_applies_to_batch() {
+        let root = tempdir();
+        // 同じ人の別の端末（同じ個人のルート。別の人の行は読む側が使わない：STO-017）
+        let s1 = TestSigner::new(1);
+        let s2 = s1.sibling(2);
+        let c = Arc::new(chain_for(&root, Arc::new(s1), test_schema()));
+        let idx = WorkIndex::open_with(c.clone(), test_fold());
+        let other = chain_for(&root, Arc::new(s2), test_schema());
+        let a = WorkId::from_bits(31);
+        let s = "works/2026/S9";
+        let row = c.append(s, work_body(&a, &h(1), &h(101), &h(99))).unwrap();
+        idx.apply(s, row.seq, &row.body).unwrap();
+        let follow = format!("{s}/{}", other.signer().device_id().display());
+        let touch = json!({"schema": TEST_SCHEMA, "n": 3, "touch": a.display_compact()});
+        let row = other.append(&follow, touch).unwrap();
+        idx.apply(&follow, row.seq, &row.body).unwrap();
+        let touched = |i: &WorkIndex| -> Vec<i64> {
+            i.summaries()
+                .unwrap()
+                .iter()
+                .map(|(_, v)| v["touched"].as_i64().unwrap())
+                .collect()
+        };
+        assert_eq!(
+            touched(&idx),
+            vec![1],
+            "追記の流れの行が一括の流れの作品に当たる"
+        );
+        idx.flush().unwrap();
+        assert_eq!(
+            touched(&WorkIndex::open_with(c.clone(), test_fold())),
+            vec![1]
+        );
+        std::fs::remove_file(c.paths().data_dir().join("works/index.json")).unwrap();
+        assert_eq!(
+            touched(&WorkIndex::open_with(c.clone(), test_fold())),
+            vec![1],
+            "写しが無くても連鎖から同じに畳む"
+        );
+    }
+
     /// 写しの畳み方の名が開く口と違えば、全部の流れを畳み直す（決め59 (b)、項7 (b)）。
     #[test]
     fn index_refolds_when_the_fold_changes() {

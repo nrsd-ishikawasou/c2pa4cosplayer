@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use app_client::commands::{editor, grants, settings, startup as st};
+use app_client::commands::{editor, exporting as ex, grants, home, settings, startup as st, works};
 use app_client::events::{Event as Ev, PeerEventKind};
 use app_client::jobs::BackgroundJobs;
 use app_client::startup::Startup;
@@ -186,6 +186,121 @@ fn s09bc_contacts_documents_and_templates() {
     let r = grants::remove_contact(&b.app, &peer_on_b.id);
     fixture("remove_contact", &());
     r.unwrap();
+    assert_clean(&a);
+    assert_clean(&b);
+    cleanup(a);
+    cleanup(b);
+}
+
+/// SNS 用に1枚書き出す（seq_07 の `export_sns` と同じ形）。
+fn export_one_sns(f: &Fx) {
+    let p = photo_jpeg(&f.root.join(PHOTOS), "p0.jpg", 320, 240);
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p],
+            template_id: t.id,
+            purpose: ex::Purpose::Sns,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+        },
+    )
+    .unwrap();
+    ex::auto_place_all(&f.app, &s.id).unwrap();
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    ex::start_export(&f.app, &s.id, &out).unwrap();
+    for _ in 0..900 {
+        if !ex::export_result(&f.app, &s.id).unwrap().running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    assert!(ex::export_result(&f.app, &s.id)
+        .unwrap()
+        .failures
+        .is_empty());
+}
+
+/// 別の端末の作品に足す行（段1設計 決め81、core-sign の決め49、core-store の決め61）：TSA を持たない A が書き出した作品
+/// （時刻証明は保留）を揃えで受けた B は、撮影の名前の表示の訂正と保留の時刻証明を足せる（書く端末の追記の流れに入る。
+/// 1本の流れは1つの端末だけが書く：台帳 STO-012）。揃えを戻した A も同じ見え方になる。
+#[test]
+fn s09e_rows_for_works_of_another_device() {
+    let lookup = Arc::new(MemoryLookup::new());
+    let directory = Arc::new(MemoryDirectory::new());
+    let tsa = core_sign::testing::fake_tsa();
+    let a = build_with(BuildOpts {
+        lookup: Some(lookup.clone()),
+        directory: Some(directory.clone()),
+        device_name: Some("A".into()),
+        with_models: true,
+        ..Default::default()
+    });
+    let b = build_with(BuildOpts {
+        lookup: Some(lookup),
+        directory: Some(directory),
+        device_name: Some("B".into()),
+        tsa: Some(vec![tsa.credential(1)]),
+        ..Default::default()
+    });
+    Startup::run(&a.app).unwrap();
+    create_identity(&a);
+    st::record_consent(&a.app, "1", true).unwrap();
+    Startup::run(&b.app).unwrap();
+    b.app.arc().start_sync();
+    let (_, phrase) = settings::device_link_qr(&b.app).unwrap();
+    settings::link_device(&a.app, &phrase).unwrap();
+    assert!(drain_until(&b, PeerEventKind::Linked), "B にリンクの知らせ");
+    st::record_consent(&b.app, "1", true).unwrap();
+    // A：TSA を持たないので時刻証明は保留
+    export_one_sns(&a);
+    let q = core_sign::works::Query::default();
+    let id = works::list_works(&a.app, &q)[0].id.clone();
+    assert_eq!(home::pending_timestamps(&a.app), 1);
+    BackgroundJobs::device_sync(&a.app.arc());
+    BackgroundJobs::device_sync(&b.app.arc());
+    // B：A の作品が届き、表示の訂正と保留の時刻証明を足せる
+    assert!(
+        works::work_detail(&b.app, &id).is_some(),
+        "揃えで A の作品が届く"
+    );
+    works::correct_work(
+        &b.app,
+        &id,
+        vec![core_sign::model::Changed {
+            field: "shoot".into(),
+            before: serde_json::json!(null),
+            after: serde_json::json!("B で直した"),
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        works::work_detail(&b.app, &id)
+            .unwrap()
+            .shoot_now
+            .as_deref(),
+        Some("B で直した")
+    );
+    BackgroundJobs::pending_timestamps(&b.app.arc()).unwrap();
+    assert_eq!(
+        home::pending_timestamps(&b.app),
+        0,
+        "B が A の作品の時刻証明を付けた"
+    );
+    // 揃えを戻した A も同じ見え方
+    BackgroundJobs::device_sync(&b.app.arc());
+    BackgroundJobs::device_sync(&a.app.arc());
+    let d = works::work_detail(&a.app, &id).unwrap();
+    assert_eq!(d.shoot_now.as_deref(), Some("B で直した"));
+    assert_eq!(home::pending_timestamps(&a.app), 0);
     assert_clean(&a);
     assert_clean(&b);
     cleanup(a);
