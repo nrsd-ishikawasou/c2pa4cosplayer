@@ -182,6 +182,29 @@ class Workflows(unittest.TestCase):
         self.assertIn("scorecard_fetch.py", runs)
         self.assertIn("refbuild -- build", runs)
 
+    def test_workflow_cargo_run_picks_one_binary(self):
+        """workflow の `cargo run` は動かす実行物を決められる（P-10 の段1設計 決め20）：`--bin` が無ければ、`-p` の crate の
+        実行物が1つか `default_run` がある。実行物は Cargo 自身の答え（`src/bin/*.rs` の自動の拾いを含む）で数える。"""
+        out = subprocess.run(
+            ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"],
+            cwd=ROOT / "dev" / "src", check=True, capture_output=True, text=True,
+        ).stdout
+        pkgs = {p["name"]: p for p in json.loads(out)["packages"]}
+        bad = []
+        for wf in sorted(WF.glob("*.yml")):
+            for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+                if "cargo run" not in line or "--bin" in line:
+                    continue
+                m = re.search(r"(?:-p|--package)\s+([\w-]+)", line)
+                if not m:
+                    bad.append(f"{wf.name}:{n} 名指しが無い")
+                    continue
+                p = pkgs.get(m.group(1))
+                bins = [t["name"] for t in p["targets"] if "bin" in t["kind"]] if p else []
+                if p is None or (len(bins) > 1 and not p.get("default_run")):
+                    bad.append(f"{wf.name}:{n} {m.group(1)} {bins}")
+        self.assertEqual(bad, [])
+
 
 class DenyAndDependabot(unittest.TestCase):
     def test_deny_allow_list_equals_chapter_11_5_1_and_about_toml(self):
