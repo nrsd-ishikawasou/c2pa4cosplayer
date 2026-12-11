@@ -30,6 +30,22 @@ class Bridges(unittest.TestCase):
         self.assertEqual(b.expand("`templates_*`、`open_edit`"), (["open_edit"], ["templates_"]))
         self.assertEqual(b.expand("`pick_files`／`pick_folder`"), (["pick_files", "pick_folder"], []))
 
+    def test_shell_returns_reads_types_and_debug_strings(self):
+        """殻の包みの戻りの字句と Debug の字句を、複数行の引数・async・入れ子の型・戻りの無い包みで読む（P-13 の決め12）。"""
+        b = load("bridges")
+        text = (
+            "use x;\n#[tauri::command]\nfn a(app: State<Arc<App>>) -> R<String> {\n"
+            '    guarded(&app, "a", || Ok(format!("{:?}", c::x(&app)))).map_err(e)\n}\n'
+            "#[tauri::command]\nasync fn b(\n    app: State<'_, Arc<App>>,\n    x: f32,\n) -> R<Vec<String>> {\n"
+            "    let app = app.inner().clone();\n    blocking(move || {\n        Ok(vec![])\n    })\n    .await\n}\n"
+            "#[tauri::command]\nfn c(app: State<Arc<App>>, paths: Vec<PathBuf>) {\n    c::os::dropped(&app, paths);\n}\n"
+            "#[tauri::command]\nfn d(app: State<Arc<App>>) -> R<()> {\n    Ok(())\n}\n"
+        )
+        rets, debug, seen = b.shell_returns(text)
+        self.assertEqual(rets, {"a": "String", "b": "Vec<String>", "c": None, "d": "()"})
+        self.assertEqual(debug, ["a"])
+        self.assertEqual(seen, {"a", "b", "c", "d"})
+
     def test_generated_commands_match_the_ui_and_the_shell(self):
         b = load("bridges")
         self.assertEqual(b.check(), [])

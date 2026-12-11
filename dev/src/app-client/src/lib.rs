@@ -300,7 +300,9 @@ impl App {
             Box::new(core_common::clock::migrate_clock_1_to_2),
         );
         let keystore = Arc::new(match cfg.keystore {
-            KeystoreKind::Os => Keystore::os(&cfg.identifier),
+            // 端末の公開鍵のファイル（core-identity の段1設計 決め34。合言葉のファイルは鍵のファイルの隣を既定にする）
+            KeystoreKind::Os => Keystore::os(&cfg.identifier)
+                .with_device_file(core_identity::keystore::device_file(paths.data_dir())),
             KeystoreKind::File => Keystore::file(FileStore::new(paths.data_dir())),
             KeystoreKind::Memory => Keystore::memory(),
         });
@@ -322,8 +324,15 @@ impl App {
             schema.clone(),
             ClockSource::Shared(clock.clone()),
         ));
-        let device = keystore.device_id()?;
-        let settings = Arc::new(Settings::open(paths.clone(), device, schema.clone()));
+        // 組み立ては端末の番号を読まない（鍵保管が解除の前・断る間も立つ。段1設計 決め73）。設定は書く時に取る（core-store の決め56）
+        let settings = Arc::new(Settings::open_with(
+            paths.clone(),
+            {
+                let ks = keystore.clone();
+                Arc::new(move || ks.device_id())
+            },
+            schema.clone(),
+        ));
         // 索引は連鎖の畳み込み（core-store の段1設計 決め42）
         let work_index = Arc::new(WorkIndex::open(chain.clone()));
         let http = Arc::new(Http::new(&cfg.app_version)?);

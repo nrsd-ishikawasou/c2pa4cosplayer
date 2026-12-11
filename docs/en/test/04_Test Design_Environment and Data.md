@@ -27,6 +27,7 @@ Word version: [04_Test Design_Environment and Data.docx](04_Test%20Design_Enviro
 |E-9|Network (TSA, public page, mirror, DHT, relay)|L6 only (reachability of iroh in Chapter 13 5.1; mainland China in 5.4)|NRSD (real machines)|L0 to L5 never go to the network (E-5 substitutes)|
 
 - Environment record: the L6 records (Chapter 5) state the machine name, OS version and application version of E-4 and E-7.
+- Isolation of L4: the end-to-end tests move the record locations (the XDG folders on Linux, LOCALAPPDATA and APPDATA on Windows) and the User's Downloads to a per-test location, and on Linux run the shell on a private session D-Bus (`dbus-daemon --session`), so that they do not touch the development machine user's keystore (Secret Service), file associations or single-instance peer (2026-12-11. The end-to-end tests of 2026-10-12 left keys in the development machine's keystore, and later tests stopped at “previous keys remain” (AUT-012)). Since the OS user verification (Chapter 2 7.4) needs the User's password and is checked on real machines in L6 (T-L6-08), L4 places `device.identity.os_auth` as false in the settings record (`settings.json`) of the test location before the first start (the same value as the L1 build; turning it off from the screen requires the verification).
 
 ## 2. Test data
 

@@ -218,3 +218,42 @@ fn s03e_cancel_then_resume_skips_done() {
     assert_clean(&f);
     cleanup(f);
 }
+
+/// 画面（G-08 の `effectiveDest`）は写真のフォルダーの親を書き出し先として明示で送る。写真だけを選んだ時（落とした・
+/// 2つ目の起動の引数）もその既定は範囲に入り、既定でも選んだ物でもない道は INP-020（段1設計 決め75。L4 の流れ3で露見）。
+#[test]
+fn s03_screen_sends_the_default_dest() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    // 試験の根は丸ごと範囲に入るので、写真は根の外に置き、写真のファイルだけを範囲に足す
+    let outside = tempdir();
+    let shoot = outside.join("shoot");
+    let photos: Vec<PathBuf> = (0..2)
+        .map(|i| photo_jpeg(&shoot.join("photos"), &format!("p{i}.jpg"), 320, 240))
+        .collect();
+    for p in &photos {
+        pick(&f.app, p);
+    }
+    let t = editor::templates_create(&f.app).unwrap();
+    let input = |dest: PathBuf| ex::CreateSessionInput {
+        name: "撮影".into(),
+        photos: photos.clone(),
+        template_id: t.id,
+        purpose: ex::Purpose::Sns,
+        shoot: None,
+        id_in_filename: true,
+        presets: vec![],
+        coholder: None,
+        grant_id: None,
+        dest: Some(dest),
+        editing: false,
+    };
+    let e = ex::create_session(&f.app, &input(outside.clone())).unwrap_err();
+    assert_eq!(e.number_text(), "INP-020", "既定でも選んだ物でもない");
+    let s = ex::create_session(&f.app, &input(shoot.clone()))
+        .expect("写真のフォルダーの親（既定）は範囲に入る");
+    assert_eq!(s.id.get_version_num(), 7);
+    let _ = std::fs::remove_dir_all(&outside);
+    cleanup(f);
+}

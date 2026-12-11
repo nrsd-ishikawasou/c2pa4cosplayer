@@ -89,8 +89,9 @@ fn create_identity(app: State<Arc<App>>, input: core_identity::validator::Identi
     v(guarded(&app, "create_identity", || c::identity::create_identity(&app, &input)))
 }
 #[tauri::command]
-fn keystore_status(app: State<Arc<App>>) -> R<String> {
-    guarded(&app, "keystore_status", || Ok(format!("{:?}", c::identity::keystore_status(&app)))).map_err(e)
+fn keystore_status(app: State<Arc<App>>) -> R<core_identity::keystore::KeystoreStatus> {
+    // 生成した型をそのまま返す（Debug の字句にしない。app-client の段1設計 決め74）
+    guarded(&app, "keystore_status", || Ok(c::identity::keystore_status(&app))).map_err(e)
 }
 #[tauri::command]
 fn set_keystore_passphrase(app: State<Arc<App>>, passphrase: String) -> R<Value> {
@@ -735,8 +736,8 @@ fn templates_export(app: State<Arc<App>>, id: Uuid, out_dir: PathBuf, include_fo
     guarded(&app, "templates_export", || c::editor::templates_export(&app, &id, &out_dir, include_fonts)).map_err(e)
 }
 #[tauri::command]
-fn templates_import(app: State<Arc<App>>, path: PathBuf) -> R<String> {
-    guarded(&app, "templates_import", || Ok(format!("{:?}", c::editor::templates_import(&app, &path)))).map_err(e)
+fn templates_import(app: State<Arc<App>>, path: PathBuf) -> R<core_work::templates::ImportTplResult> {
+    guarded(&app, "templates_import", || Ok(c::editor::templates_import(&app, &path))).map_err(e)
 }
 #[tauri::command]
 fn open_edit(app: State<Arc<App>>, target: c::editor::EditTarget) -> R<()> {

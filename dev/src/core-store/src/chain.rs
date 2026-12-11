@@ -416,7 +416,8 @@ impl Chain {
             return Err(sto(5));
         }
         let mut st = Self::state_of(&lines);
-        let own = self.signer.device_id();
+        // 端末の番号が取れなければ持ち主の確かめの前にその誤り（鍵保管が読めない等。段1設計 決め57）
+        let own = self.signer.try_device_id()?;
         if st.device.is_some_and(|d| d != own) {
             return Err(sto(12));
         }

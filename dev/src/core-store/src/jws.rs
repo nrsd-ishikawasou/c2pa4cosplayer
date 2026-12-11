@@ -84,6 +84,10 @@ pub trait RecordSigner: Send + Sync {
     /// 今と過去の個人のルートの証明書（第2章 3.6）。
     fn own_roots(&self) -> Vec<CertDer>;
     fn device_id(&self) -> DeviceId;
+    /// 端末の番号。取れない（鍵保管が読めない）時はその誤り（段1設計 決め57）。既定は `device_id`。
+    fn try_device_id(&self) -> Result<DeviceId, Event> {
+        Ok(self.device_id())
+    }
 }
 
 /// DER の証明書から公開鍵（P-256）。

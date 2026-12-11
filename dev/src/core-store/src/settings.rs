@@ -33,16 +33,24 @@ struct File {
     entries: BTreeMap<String, SettingEntry>,
 }
 
+/// 端末の番号を返す口（段1設計 決め56）。鍵保管が読めない間は誤りを返し、設定はその間書かない。
+pub type DeviceSource = Arc<dyn Fn() -> Result<DeviceId, Event> + Send + Sync>;
+
 pub struct Settings {
     paths: Paths,
-    device: DeviceId,
+    device: DeviceSource,
     schema: Arc<Schema>,
     entries: Mutex<BTreeMap<String, SettingEntry>>,
 }
 
 impl Settings {
-    /// 読めなければ（`.bad` に退いた）STO-010 を記録して空で続ける（既定で動く）。新しい版は読めるだけ読み、書き口が断る。
+    /// 決まった端末の番号で開く（`open_with` を値を返す口で包む）。
     pub fn open(paths: Paths, device: DeviceId, schema: Arc<Schema>) -> Settings {
+        Settings::open_with(paths, Arc::new(move || Ok(device)), schema)
+    }
+    /// 読めなければ（`.bad` に退いた）STO-010 を記録して空で続ける（既定で動く）。新しい版は読めるだけ読み、書き口が断る。
+    /// 端末の番号は書く時に `device` から取る（決め56）。
+    pub fn open_with(paths: Paths, device: DeviceSource, schema: Arc<Schema>) -> Settings {
         let path = paths.data_dir().join("settings.json");
         let entries = match schema.read_record(&path, NAME) {
             Ok(Some(r)) => match r.value.get("entries").cloned().map(serde_json::from_value) {
@@ -88,7 +96,9 @@ impl Settings {
             .or_else(|| crate::defaults::default_for(key))
     }
     /// `updated_at` と `device` を付けて保存。保存が通ってから記憶を変える（断られた時に食い違わない）。
+    /// 端末の番号は項目の錠の前に口から取り、取れなければ書かずにその誤りを返す（段1設計 決め56、段2設計 SC1）。
     pub fn set(&self, key: &str, value: Value) -> Result<(), Event> {
+        let device = (self.device)()?;
         let mut entries = self.entries.lock().unwrap();
         let mut next = entries.clone();
         next.insert(
@@ -96,7 +106,7 @@ impl Settings {
             SettingEntry {
                 value,
                 updated_at: core_common::clock::now(),
-                device: self.device,
+                device,
             },
         );
         self.save(&next)?;

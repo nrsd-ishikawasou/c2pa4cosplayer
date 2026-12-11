@@ -132,6 +132,32 @@ def shell_args():
     return out
 
 
+# 殻の包みの戻りの字句と、生成物の ret（TypeScript の型）の写しが決まる組（P-13 の段1設計 決め12 (b)）。
+# 中心の関数が戻りを持たない時の生成物は void（線の上はどちらも null）
+WIRE = {"String": {"string"}, "PathBuf": {"string"}, "()": {"null", "void"}, "bool": {"boolean"}}
+
+
+def shell_returns(text=None):
+    """殻の包みの戻りの字句（`R<…>` の中。無ければ None）、Debug の字句を返す包みの名、読めた名（決め12）。
+    源を `#[tauri::command]` の印で切ってから1つずつ読む（1つの正規表現で全部を拾うと、戻りの無い包みから次の包みを飲み込む）。"""
+    t = HANDLER.read_text(encoding="utf-8") if text is None else text
+    rets, debug, seen = {}, [], set()
+    for chunk in t.split("#[tauri::command]\n")[1:]:
+        m = re.match(r"(?:async )?fn ([a-z0-9_]+)\(", chunk)
+        if not m:
+            continue
+        name = m.group(1)
+        seen.add(name)
+        end = re.search(r"\n\}\n", chunk)
+        body = chunk[: end.start()] if end else chunk
+        sig = body.split("{\n", 1)[0]
+        r = re.search(r"->\s*R<(.+)>\s*$", sig, re.S)
+        rets[name] = r.group(1).strip() if r else None
+        if 'format!("{:?}"' in body:
+            debug.append(name)
+    return rets, debug, seen
+
+
 def ui_screens():
     """ui.md「画面の収め方」の表の画面（G-01〜G-25 の行。範囲は展開）。"""
     t = UI_PAGE.read_text(encoding="utf-8")
@@ -190,6 +216,17 @@ def check(gen=None):
             hand.append(m.group(1))
     if hand:
         problems.append(f"殻の包みが JSON を手で組んでいる（生成した型をそのまま返す）：{hand}")
+    # 殻の包みは Debug の字句で返さず、戻りの字句が生成物の ret と食い違わない（決め12。2026-12-11 の L4 で露見）
+    rets, debug, seen = shell_returns()
+    if debug:
+        problems.append(f"殻の包みが Debug の字句を返している（生成した型をそのまま返す）：{debug}")
+    if sorted(seen) != rs:
+        problems.append(f"殻の包みを読み落とした：{sorted(set(rs) - seen)}")
+    for c in cur["commands"]:
+        r = rets.get(c["name"])
+        want = WIRE.get(r) if r is not None else None
+        if want is not None and c["ret"] not in want:
+            problems.append(f"殻の包みの戻りが生成物と違う：{c['name']} 殻 R<{r}> 生成物 {c['ret']}")
     # 殻の包みの引数の名前
     sa = shell_args()
     for c in cur["commands"]:

@@ -126,6 +126,121 @@ fn s02_first_run_from_terms_to_backup() {
     cleanup(f);
 }
 
+/// 合言葉のファイルの鍵保管（Secret Service の無い Linux。第2章 7.5）：解除の前でも組み立てが通り、端末の番号は
+/// 合言葉の前後と次の起動で同じで、控えに鍵のファイルも公開鍵のファイルも入らない（段1設計 決め73、core-identity の
+/// 決め33〜36。P-14 の L4 で露見）。
+#[test]
+fn s02_file_keystore_first_run_restart_and_backup() {
+    use core_backup::container::{open_identity, open_inner, Secret};
+    use core_identity::keystore::KeystoreStatus;
+    const PP: &str = "correct horse battery staple 2026";
+    let f = build_with(BuildOpts {
+        keystore: Some(app_client::KeystoreKind::File),
+        ..Default::default()
+    });
+    let report = Startup::run(&f.app).unwrap();
+    assert!(
+        !report.keystore_locked,
+        "ファイルがまだ無い初回は解除を求めない"
+    );
+    assert_eq!(identity::keystore_status(&f.app), KeystoreStatus::FileUnset);
+    let first = f.app.keystore.device_id().unwrap();
+    st::record_consent(&f.app, "1", true).unwrap();
+    identity::set_keystore_passphrase(&f.app, PP).unwrap();
+    let data = f.root.join("data");
+    assert!(
+        data.join("keystore/key.age").is_file(),
+        "合言葉を決めた時に端末の鍵を書く"
+    );
+    assert_eq!(
+        std::fs::read(data.join("keystore/device.pub"))
+            .unwrap()
+            .len(),
+        32
+    );
+    assert!(!data.join("identity/key.age").exists());
+    identity::create_identity(&f.app, &input("あや", "https://x.com/aya")).unwrap();
+    assert_eq!(
+        f.app.keystore.device_id().unwrap(),
+        first,
+        "合言葉の前と同じ端末の番号"
+    );
+    // 控え：鍵のファイルも公開鍵のファイルも入らない（第8章 2.1、第2章 7.1）
+    let dest = f.root.join("usb");
+    std::fs::create_dir_all(&dest).unwrap();
+    let added = backup::add_destination(
+        &f.app,
+        core_backup::destinations::DestKind::Removable {
+            label: "USB".into(),
+        },
+        Some(&dest),
+    )
+    .unwrap();
+    let out = backup::create_backup(&f.app, &added.dest.id, Some(PP)).unwrap();
+    let core_backup::writer::BackupOutcome::Written { file } = out else {
+        panic!("the first backup is written");
+    };
+    let secret = open_identity(&file.path, &Secret::Passphrase(PP)).unwrap();
+    let inner = open_inner(&file.path, &secret).unwrap();
+    let names: Vec<String> = inner.file_names().map(str::to_string).collect();
+    assert!(
+        names.iter().any(|n| n.starts_with("data/identity/")),
+        "{names:?}"
+    );
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.contains("key.age") || n.contains("device.pub")),
+        "{names:?}"
+    );
+    // 次の起動（同じ根の2つ目の App）：施錠のまま組み立てが通り、番号が同じで、合言葉を求める
+    let g = build_with(BuildOpts {
+        keystore: Some(app_client::KeystoreKind::File),
+        root: Some(f.root.clone()),
+        ..Default::default()
+    });
+    assert_eq!(
+        identity::keystore_status(&g.app),
+        KeystoreStatus::FileLocked
+    );
+    assert_eq!(g.app.keystore.device_id().unwrap(), first);
+    let report = Startup::run(&g.app).unwrap();
+    assert!(report.keystore_locked, "次の起動は合言葉を求める");
+    identity::unlock_keystore(&g.app, PP).unwrap();
+    assert_eq!(g.app.keystore.device_id().unwrap(), first);
+    assert!(
+        g.app
+            .keystore
+            .with_signing_key(|k| Ok(!k.is_empty()))
+            .unwrap(),
+        "解除の後に署名用の鍵を読める"
+    );
+    drop(g);
+    // 公開鍵のファイルが無い施錠：組み立ては通り、設定は解除まで書けず、解除で番号とファイルが戻る
+    std::fs::remove_file(data.join("keystore/device.pub")).unwrap();
+    let h = build_with(BuildOpts {
+        keystore: Some(app_client::KeystoreKind::File),
+        root: Some(f.root.clone()),
+        ..Default::default()
+    });
+    let e = h
+        .app
+        .settings
+        .set("export.default_preset", serde_json::json!("instagram"))
+        .unwrap_err();
+    assert_eq!(e.number_text(), "AUT-004");
+    identity::unlock_keystore(&h.app, PP).unwrap();
+    assert_eq!(h.app.keystore.device_id().unwrap(), first);
+    assert!(data.join("keystore/device.pub").is_file(), "解除で書き直る");
+    h.app
+        .settings
+        .set("export.default_preset", serde_json::json!("instagram"))
+        .unwrap();
+    assert_clean(&f);
+    drop(h);
+    cleanup(f);
+}
+
 /// 不同意：参照情報を取らず、他（身元の作成・書き出しの入口）は動く（第12章 DD-12-3）。
 #[test]
 fn s02_decline_consent_keeps_everything_but_fetching() {

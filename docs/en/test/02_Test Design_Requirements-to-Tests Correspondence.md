@@ -107,7 +107,7 @@ Word version: [02_Test Design_Requirements-to-Tests Correspondence.docx](02_Test
 |R-5-5-1|Example Notice texts (three languages) can be shown.|Chapter 5 6|T-L1-02; L0: core-rights, ui, Reference information|
 |R-5-5-2|The information needed for Entitlement matching can be included in the Notice.|Chapter 5 6|T-L1-02; L0: core-rights, ui, Reference information|
 |R-6-1-1|Registration can be done with one button.|Chapter 6 2|T-L1-05, T-L4-04, T-U-03; L0: core-case|
-|R-6-1-2|For pages that require login, what the User obtained themselves can be imported.|Chapter 6 2|T-L1-05 (.wacz), T-L6-08 (extension stores); L0: core-case, Browser extension|
+|R-6-1-2|For pages that require login, what the User obtained themselves can be imported.|Chapter 6 2|T-L1-05 (.wacz), T-L4-06 (hand-off from the extension), T-L6-08 (extension stores); L0: core-case, Browser extension|
 |R-6-1-3|Registrations are recorded on the User's device and do not affect other Users' records.|Chapter 6 2|T-L1-05, T-L1-07, T-L4-04; L0: core-case, Browser extension|
 |R-6-1-4|There is room to accept Registrations from Phase 2.|Chapter 6 2|T-L1-05 (accept_auto); L0: core-case, Browser extension|
 |R-6-2-1|The matters to be shown later (Design Plan 10.3) can be kept.|Chapter 6 2.2 3.1 3.3|T-L1-05, T-L1-07, T-L4-04; L0: core-case, Browser extension|

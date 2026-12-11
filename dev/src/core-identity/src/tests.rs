@@ -434,7 +434,7 @@ pub mod keystore_tests {
         ks.create("correct horse battery staple!").unwrap();
         assert_eq!(ks.status(), KeystoreStatus::FileUnlocked);
         assert!(
-            !root.join("identity/key.age").exists(),
+            !root.join("keystore/key.age").exists(),
             "最初の鍵の書き込みまでファイルを作らない"
         );
         assert!(is(
@@ -443,7 +443,9 @@ pub mod keystore_tests {
             4
         ));
         ks.set_root_key(b"root-pkcs8").unwrap();
-        let bytes = std::fs::read(root.join("identity/key.age")).unwrap();
+        // 鍵のファイルは控えに丸ごと入る `identity/` の外（段1設計 決め33。第8章 2.1）
+        assert!(!root.join("identity/key.age").exists());
+        let bytes = std::fs::read(root.join("keystore/key.age")).unwrap();
         assert!(bytes.starts_with(b"age-encryption.org/v1"));
         assert!(!bytes.windows(10).any(|w| w == b"root-pkcs8"));
         let again = FileStore::new(&root);
@@ -462,6 +464,134 @@ pub mod keystore_tests {
         assert_eq!(again.get_raw("root-key").unwrap().as_slice(), b"root-pkcs8");
         again.lock();
         assert!(is(&again.get_raw_err("root-key"), Category::AUT, 4));
+    }
+
+    const PP: &str = "correct horse battery staple!";
+
+    /// 端末の番号は合言葉の前（初回の記憶の鍵）と施錠の時（公開鍵のファイル）にも取れ、解除の前後で同じ
+    /// （段1設計 決め34〜36）。
+    #[test]
+    fn device_id_before_and_after_unlock() {
+        let root = tempdir();
+        let key_file = root.join("keystore/key.age");
+        let pub_file = root.join("keystore/device.pub");
+        let ks = Keystore::file(FileStore::new(&root));
+        assert_eq!(ks.status(), KeystoreStatus::FileUnset);
+        let first = ks.device_id().expect("合言葉の前でも端末の番号が取れる");
+        assert_eq!(ks.device_id().unwrap(), first);
+        assert!(
+            !key_file.exists() && !pub_file.exists(),
+            "合言葉の前は何も書かない"
+        );
+        ks.create(PP).unwrap();
+        assert!(key_file.exists(), "合言葉を決めた時に端末の鍵を書く");
+        let pk = std::fs::read(&pub_file).unwrap();
+        assert_eq!(
+            pk.as_slice(),
+            ks.device_key()
+                .unwrap()
+                .verifying_key()
+                .to_bytes()
+                .as_slice()
+        );
+        assert_eq!(ks.device_id().unwrap(), first);
+        // 次の起動（施錠）：公開鍵のファイルから同じ番号。解除の後も同じ
+        let locked = Keystore::file(FileStore::new(&root));
+        assert_eq!(locked.status(), KeystoreStatus::FileLocked);
+        assert_eq!(locked.device_id().unwrap(), first);
+        locked.unlock(PP).unwrap();
+        assert_eq!(locked.device_id().unwrap(), first);
+        // 公開鍵のファイルが無い施錠：解除まで分からない（AUT-004）。解除でファイルが書き直る
+        std::fs::remove_file(&pub_file).unwrap();
+        let bare = Keystore::file(FileStore::new(&root));
+        assert!(is(&bare.device_id().unwrap_err(), Category::AUT, 4));
+        bare.unlock(PP).unwrap();
+        assert_eq!(bare.device_id().unwrap(), first);
+        assert_eq!(std::fs::read(&pub_file).unwrap(), pk);
+    }
+
+    /// 公開鍵のファイルは形を確かめ、解除で秘密鍵に合わせて直す（決め34・35）。
+    #[test]
+    fn device_public_file_is_checked_and_healed() {
+        let root = tempdir();
+        let pub_file = root.join("keystore/device.pub");
+        let ks = Keystore::file(FileStore::new(&root));
+        let real = ks.device_id().unwrap();
+        ks.create(PP).unwrap();
+        let real_pk = std::fs::read(&pub_file).unwrap();
+        // 別の正しい公開鍵：施錠ではその番号（確かめは解除の時）。解除で本当の番号に替わり、ファイルも直る
+        let other = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32])
+            .verifying_key()
+            .to_bytes();
+        std::fs::write(&pub_file, other).unwrap();
+        let locked = Keystore::file(FileStore::new(&root));
+        assert_eq!(
+            locked.device_id().unwrap(),
+            core_common::ids::DeviceId::from_pubkey(&other)
+        );
+        locked.unlock(PP).unwrap();
+        assert_eq!(locked.device_id().unwrap(), real);
+        assert_eq!(std::fs::read(&pub_file).unwrap(), real_pk);
+        // 長さの違う物と、曲線の上に無い32バイトは、無い物と同じ（AUT-004）
+        let off_curve = (0u8..=255)
+            .map(|i| {
+                let mut b = [0u8; 32];
+                b[0] = i;
+                b
+            })
+            .find(|b| ed25519_dalek::VerifyingKey::from_bytes(b).is_err())
+            .expect("an encoding that is not on the curve");
+        for bad in [real_pk[..31].to_vec(), off_curve.to_vec()] {
+            std::fs::write(&pub_file, &bad).unwrap();
+            let k = Keystore::file(FileStore::new(&root));
+            assert!(is(&k.device_id().unwrap_err(), Category::AUT, 4));
+        }
+    }
+
+    /// 消去は公開鍵のファイルと記憶の番号も消す（決め35 (e)）。
+    #[test]
+    fn wipe_removes_device_file() {
+        let root = tempdir();
+        let pub_file = root.join("keystore/device.pub");
+        let ks = Keystore::file(FileStore::new(&root));
+        let before = ks.device_id().unwrap();
+        ks.create(PP).unwrap();
+        assert!(pub_file.exists());
+        ks.wipe_keys().unwrap();
+        assert!(!pub_file.exists(), "消去で公開鍵のファイルも消す");
+        assert_ne!(ks.device_id().unwrap(), before, "消去の後は新しい端末の鍵");
+    }
+
+    /// OS の鍵保管の道の代わり（試験に Secret Service が無い）：公開鍵のファイルの置き場を足すと、最初の
+    /// `device_id` で書く（決め34）。
+    #[test]
+    fn memory_keystore_with_device_file_writes_it() {
+        let root = tempdir();
+        let p = crate::keystore::device_file(&root);
+        assert_eq!(p, root.join("keystore/device.pub"));
+        let ks = Keystore::memory().with_device_file(p.clone());
+        let id = ks.device_id().unwrap();
+        let pk: [u8; 32] = std::fs::read(&p).unwrap().as_slice().try_into().unwrap();
+        assert_eq!(pk, ks.device_key().unwrap().verifying_key().to_bytes());
+        assert_eq!(core_common::ids::DeviceId::from_pubkey(&pk), id);
+    }
+
+    /// 番号が取れない時、連鎖の署名の口は鍵保管の誤りを返し（決め37）、失敗を返せない口は今のままゼロ。
+    #[test]
+    fn signer_try_device_id_reports_keystore_error() {
+        use core_store::jws::RecordSigner;
+        let root = tempdir();
+        let ks = Keystore::file(FileStore::new(&root));
+        ks.device_id().unwrap();
+        ks.create(PP).unwrap();
+        std::fs::remove_file(root.join("keystore/device.pub")).unwrap();
+        let locked = Arc::new(Keystore::file(FileStore::new(&root)));
+        let signer = crate::signer::IdentitySigner::new(locked, Default::default());
+        assert!(is(&signer.try_device_id().unwrap_err(), Category::AUT, 4));
+        assert_eq!(
+            signer.device_id(),
+            core_common::ids::DeviceId::from_pubkey(&[0; 32])
+        );
     }
 }
 

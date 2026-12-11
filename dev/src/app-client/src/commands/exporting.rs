@@ -354,6 +354,22 @@ pub(crate) fn default_dest(photos: &[PathBuf]) -> Option<PathBuf> {
     photos.first()?.parent()?.parent().map(Path::to_path_buf)
 }
 
+/// 書き出し先の範囲（第1章 6.2。段1設計 決め37・75）：選んだ物・アプリの場所・設定の書き出し先の下か、範囲を確かめた写真
+/// から決まる既定（`default_dest`）と同じなら範囲に足して通す。それ以外は INP-020。作る・選び直す・始める命令が使う。
+fn dest_in_scope(app: &App, dest: &Path, photos: &[PathBuf]) -> Result<PathBuf, Event> {
+    if let Ok(p) = Guard::scope(app, dest) {
+        return Ok(p);
+    }
+    let abs = std::path::absolute(dest).map_err(|_| inp(20))?;
+    let same =
+        default_dest(photos).is_some_and(|d| std::path::absolute(&d).ok() == Some(abs.clone()));
+    if !same {
+        return Err(inp(20));
+    }
+    Guard::allow(app, std::slice::from_ref(&abs));
+    Ok(abs)
+}
+
 /// 書き出しの選びの確かめ（書き出し先・型・差し込みの文脈）。`create_session` と `configure_session` が使う
 /// （1枚の書き出しだけ確かめが抜けないように。段2設計 項10・DC9）。`photos` は書き出し先の既定に使う写真。戻りの
 /// 書き出し先（絶対のパス）は作業に記録する（段1設計 決め70）。
@@ -363,7 +379,8 @@ fn resolve_settings(
     photos: &[PathBuf],
 ) -> Result<(Vec<ExportPreset>, InsertContext, PathBuf), Event> {
     let dest = match &input.dest {
-        Some(d) => Guard::scope(app, d)?,
+        // 画面は既定（写真のフォルダーの親）も明示で送る（G-08 の `effectiveDest`。決め75）
+        Some(d) => dest_in_scope(app, d, photos)?,
         None => {
             let d = default_dest(photos).ok_or_else(|| inp(24))?;
             Guard::allow(app, std::slice::from_ref(&d));
@@ -1083,12 +1100,7 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
                 .map(|p| PathBuf::from(&p.path))
                 .collect::<Vec<_>>())
         })?;
-        let same = default_dest(&photos)
-            .is_some_and(|d| std::path::absolute(&d).ok() == std::path::absolute(out_dir).ok());
-        if !same {
-            return Err(inp(20));
-        }
-        Guard::allow(app, std::slice::from_ref(&out_dir.to_path_buf()));
+        dest_in_scope(app, out_dir, &photos)?;
     }
     // C2PA署名の一括は開始の1回だけ OS の本人の確かめ（第2章 7.4。段1設計 決め35）
     crate::osbridge::os_verify(app, "export")?;

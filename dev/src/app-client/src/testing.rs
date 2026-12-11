@@ -255,6 +255,8 @@ pub struct BuildOpts {
     pub successor: Option<String>,
     /// 既にある試験の根で組み直す（時計の記録が消えた時の起動の試験。段2設計 項1）。無ければ新しい根。
     pub root: Option<PathBuf>,
+    /// 鍵保管の種類（無ければ記憶。合言葉のファイルの試験。段2設計 2026-12-11 の項2）。
+    pub keystore: Option<KeystoreKind>,
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
@@ -276,7 +278,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
         messages_dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"),
         app_version,
         platform: "linux-x86_64".into(),
-        keystore: KeystoreKind::Memory,
+        keystore: o.keystore.unwrap_or(KeystoreKind::Memory),
         online: o.online,
         with_models,
         sources: o.sources.unwrap_or_else(|| {
@@ -308,10 +310,18 @@ pub fn build_with(o: BuildOpts) -> Fx {
     let app = App::build(cfg).unwrap();
     // 試験の根は利用者が選んだ場所に当たる（命令は受けたパスの範囲を確かめるだけ。第1章 6.2。段2設計 項2）
     crate::guard::Guard::allow(&app, std::slice::from_ref(&root));
-    // 試験では OS の本人の確かめ（polkit の窓）を出さない（取り込み・記録の消去。第2章 7.4 の設定 G-20）
-    app.settings
+    // 試験では OS の本人の確かめ（polkit の窓）を出さない（取り込み・記録の消去。第2章 7.4 の設定 G-20）。
+    // 合言葉のファイルの施錠で公開鍵のファイルが無い間は端末の番号が分からず書けない（段1設計 決め73。その試験だけ）
+    if let Err(e) = app
+        .settings
         .set("device.identity.os_auth", serde_json::json!(false))
-        .unwrap();
+    {
+        assert_eq!(
+            app.keystore.status(),
+            core_identity::keystore::KeystoreStatus::FileLocked,
+            "{e:?}"
+        );
+    }
     cmd_startup::set_webview_info(
         &app,
         WebviewInfo {

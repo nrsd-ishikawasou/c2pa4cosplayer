@@ -84,4 +84,8 @@ impl RecordSigner for IdentitySigner {
             .device_id()
             .unwrap_or_else(|_| DeviceId::from_pubkey(&[0; 32]))
     }
+    /// 鍵保管の端末の番号の誤りをそのまま返す（段1設計 決め37。連鎖の追記が使う）。
+    fn try_device_id(&self) -> Result<DeviceId, Event> {
+        self.keystore.device_id()
+    }
 }

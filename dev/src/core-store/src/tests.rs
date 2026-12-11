@@ -370,6 +370,34 @@ pub mod chain {
         assert_eq!(a.read(STREAM).unwrap().rows.len(), 1);
     }
 
+    /// 端末の番号が取れない署名の口（鍵保管が読めない）では、流れの持ち主の確かめの前にその誤りを返す
+    /// （段1設計 決め57。ゼロの番号で STO-012 にしない）。
+    #[test]
+    fn append_reports_device_error_before_owner_check() {
+        struct Unknown(TestSigner);
+        impl RecordSigner for Unknown {
+            fn sign(&self, _payload: &[u8]) -> Result<Jws, Event> {
+                Err(Event::new(Category::AUT, 4))
+            }
+            fn own_roots(&self) -> Vec<CertDer> {
+                self.0.own_roots()
+            }
+            fn device_id(&self) -> DeviceId {
+                DeviceId::from_pubkey(&[0; 32])
+            }
+            fn try_device_id(&self) -> Result<DeviceId, Event> {
+                Err(Event::new(Category::AUT, 4))
+            }
+        }
+        let root = tempdir();
+        let a = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        a.append(STREAM, body(1)).unwrap();
+        let b = chain_for(&root, Arc::new(Unknown(TestSigner::new(1))), test_schema());
+        let e = b.append(STREAM, body(2)).unwrap_err();
+        assert_eq!((e.category, e.number), (Category::AUT, 4), "{e:?}");
+        assert_eq!(a.read(STREAM).unwrap().rows.len(), 1);
+    }
+
     /// 別の端末の行をその端末の stream に揃える（第1章 8.3、第8章 5.4）。
     #[test]
     fn merge_rows_copies_other_device_chain() {
@@ -1293,6 +1321,41 @@ pub mod settings {
             Arc::new(Schema::new()),
         );
         assert_eq!(again.get("export.default_preset"), Some(json!("instagram")));
+    }
+
+    /// 端末の番号は書く時に口から取る。取れない間は書かずにその誤りを返し、読むのは通る（段1設計 決め56）。
+    #[test]
+    fn settings_refuse_write_while_device_unknown() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let known = Arc::new(AtomicBool::new(false));
+        let dev = DeviceId::from_pubkey(&[3; 32]);
+        let k = known.clone();
+        let s = Settings::open_with(
+            paths.clone(),
+            Arc::new(move || {
+                if k.load(Ordering::SeqCst) {
+                    Ok(dev)
+                } else {
+                    Err(Event::new(Category::AUT, 4))
+                }
+            }),
+            Arc::new(Schema::new()),
+        );
+        let e = s
+            .set("export.default_preset", json!("instagram"))
+            .unwrap_err();
+        assert_eq!((e.category, e.number), (Category::AUT, 4));
+        assert!(!paths.data_dir().join("settings.json").exists(), "書かない");
+        assert_eq!(
+            s.get("export.default_preset"),
+            Some(json!("x")),
+            "記憶も変えない"
+        );
+        known.store(true, Ordering::SeqCst);
+        s.set("export.default_preset", json!("instagram")).unwrap();
+        assert_eq!(s.all()["export.default_preset"].device, dev);
     }
 
     /// 自分より新しい版の記録は書き換えずに読むだけ（第1章 8.3）。2026-12-09 の段1設計の敵対的監査 S8 の再現。

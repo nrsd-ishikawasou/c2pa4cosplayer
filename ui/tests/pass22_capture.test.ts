@@ -92,9 +92,9 @@ describe('capture_banner', () => {
     flushSync();
     const banners = [...document.querySelectorAll('.banner')];
     expect(banners).toHaveLength(2);
-    expect(banners[0].querySelector('.open')).toBeNull();
-    expect(banners[1].textContent).toContain('拡張の記録が届きました（site.test）');
-    (banners[1].querySelector('.open') as HTMLButtonElement).click();
+    expect(banners[0]!.querySelector('.open')).toBeNull();
+    expect(banners[1]!.textContent).toContain('拡張の記録が届きました（site.test）');
+    (banners[1]!.querySelector('.open') as HTMLButtonElement).click();
     await tick();
     flushSync();
     expect(document.querySelector('#g14-title')).not.toBeNull();

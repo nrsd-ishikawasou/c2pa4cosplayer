@@ -2098,11 +2098,15 @@
    ],
    "tests": [
     "T-L1-05",
+    "T-L4-06",
     "T-L6-08"
    ],
    "where": {
     "T-L1-05": [
      "dev/src/app-client/tests/seq_05.rs"
+    ],
+    "T-L4-06": [
+     "ui/e2e/specs/05_capture.e2e.ts"
     ],
     "T-L6-08": [
      "tools/runbooks/10_試行と受け入れの記録.md"

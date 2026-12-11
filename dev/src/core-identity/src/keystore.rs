@@ -138,10 +138,21 @@ pub struct FileStore {
 
 pub const SCRYPT_LOG_N: u8 = 18;
 
+/// 端末ごとの鍵の置き場（データの置き場の直下の `keystore/`）。控え・同期・置き換えの取り込みのどれにも入らない
+/// （段1設計 決め33。第8章 2.1）。
+fn keystore_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("keystore")
+}
+
+/// 端末の公開鍵のファイル（暗号化しない。端末の番号を合言葉の前に示す。段1設計 決め34）。
+pub fn device_file(data_dir: &Path) -> PathBuf {
+    keystore_dir(data_dir).join("device.pub")
+}
+
 impl FileStore {
     pub fn new(data_dir: &Path) -> FileStore {
         FileStore {
-            path: data_dir.join("identity").join("key.age"),
+            path: keystore_dir(data_dir).join("key.age"),
             passphrase: Mutex::new(None),
             cache: Mutex::new(BTreeMap::new()),
         }
@@ -330,6 +341,12 @@ pub struct Keystore {
     pin: Mutex<Option<Pinned>>,
     /// 一括が連なりを写す今の証明書（`IdentityStore::open` が渡す）。
     certs: Mutex<Option<Arc<RwLock<CertState>>>>,
+    /// 端末の公開鍵のファイル（段1設計 決め34。記憶の鍵保管は無し）。
+    device_file: Option<PathBuf>,
+    /// この起動で取れた端末の番号（決め35 (a)）。
+    device: Mutex<Option<DeviceId>>,
+    /// 合言葉が決まる前（`FileUnset`）の端末の鍵。合言葉を決めた時に鍵のファイルへ書く（決め36）。
+    pending_device: Mutex<Option<Zeroizing<[u8; 32]>>>,
 }
 
 impl Keystore {
@@ -340,7 +357,15 @@ impl Keystore {
             batch: Mutex::new(None),
             pin: Mutex::new(None),
             certs: Mutex::new(None),
+            device_file: None,
+            device: Mutex::new(None),
+            pending_device: Mutex::new(None),
         }
+    }
+    /// 端末の公開鍵のファイルの置き場を足す（OS の鍵保管は呼ぶ側が `device_file(データの置き場)` を渡す。決め34）。
+    pub fn with_device_file(mut self, path: PathBuf) -> Keystore {
+        self.device_file = Some(path);
+        self
     }
     /// OS の鍵保管（`service` は構成の名。本人のアプリは `DEFAULT_KEYSTORE_SERVICE`）。
     pub fn os(service: &str) -> Keystore {
@@ -354,7 +379,9 @@ impl Keystore {
         } else {
             KeystoreStatus::FileLocked
         };
-        Keystore::with_store(Box::new(store), status)
+        // 公開鍵のファイルは鍵のファイルの隣（決め34）
+        let device_file = store.path.with_file_name("device.pub");
+        Keystore::with_store(Box::new(store), status).with_device_file(device_file)
     }
     pub fn memory() -> Keystore {
         Keystore::with_store(Box::new(MemoryStore::default()), KeystoreStatus::Memory)
@@ -366,12 +393,40 @@ impl Keystore {
     pub fn unlock(&self, passphrase: &str) -> Result<(), Event> {
         self.store.unlock(passphrase)?;
         self.mark_unlocked();
+        // 秘密鍵で端末の番号と公開鍵のファイルを合わせる（段1設計 決め35 (d)）。解除はできているので、誤りは記録に残すだけ
+        if let Err(e) = self.device_key() {
+            tracing::warn!(error_number = %e.number_text(), "解除の後に端末の鍵を読めなかった");
+        }
         Ok(())
     }
     /// 合言葉のファイルを新しく始める（B-090。段1設計 決め17）。合言葉の強さは呼ぶ側が先に確かめる。
     pub fn create(&self, passphrase: &str) -> Result<(), Event> {
+        let was_unset = self.status() == KeystoreStatus::FileUnset;
         self.store.create(passphrase)?;
         self.mark_unlocked();
+        // 合言葉の前に記憶に作った端末の鍵を鍵のファイルへ書く（決め36）。書けなければ記憶の鍵を残し、次の `create` で書く。
+        // 記憶の鍵が無ければ何もしない（端末の鍵は要る時に作る。最初の鍵の書き込みまでファイルを作らない。決め17、段2設計 項5）
+        let reconcile = if was_unset {
+            let mut pending = self.pending_device.lock().unwrap();
+            match pending.as_ref() {
+                Some(seed) => {
+                    if self.store.get(ITEM_DEVICE_KEY)?.is_none() {
+                        self.store.set(ITEM_DEVICE_KEY, seed.as_ref())?;
+                    }
+                    *pending = None;
+                    true
+                }
+                None => false,
+            }
+        } else {
+            // 有るファイルへの `create` は解除と同じ
+            true
+        };
+        if reconcile {
+            if let Err(e) = self.device_key() {
+                tracing::warn!(error_number = %e.number_text(), "合言葉を決めた後に端末の鍵を読めなかった");
+            }
+        }
         Ok(())
     }
     fn mark_unlocked(&self) {
@@ -485,21 +540,80 @@ impl Keystore {
         self.store.set(ITEM_SIGNING_KEY, &pair.signing)
     }
 
-    /// 端末の鍵（Ed25519）。無ければ作る。控えに含めず同期しない（第2章 7.1）。
+    /// 端末の鍵（Ed25519）。無ければ作る。控えに含めず同期しない（第2章 7.1）。合言葉が決まる前（`FileUnset`）は
+    /// 記憶にだけ作って持つ（段1設計 決め36）。鍵保管から読めた時は端末の番号と公開鍵のファイルを合わせる（決め35 (d)）。
     pub fn device_key(&self) -> Result<ed25519_dalek::SigningKey, Event> {
-        if let Some(seed) = self.store.get(ITEM_DEVICE_KEY)? {
-            let bytes: [u8; 32] = seed.as_slice().try_into().map_err(|_| aut(2))?;
-            return Ok(ed25519_dalek::SigningKey::from_bytes(&bytes));
+        {
+            // 錠を先に取ってから状態を見る（`create` が記憶の鍵を書く間に別の鍵を作らない。段2設計 DK1）
+            let mut pending = self.pending_device.lock().unwrap();
+            if self.status() == KeystoreStatus::FileUnset {
+                if pending.is_none() {
+                    let mut seed = Zeroizing::new([0u8; 32]);
+                    getrandom::fill(seed.as_mut()).map_err(|_| aut(1))?;
+                    *pending = Some(seed);
+                }
+                let seed = pending.as_ref().expect("set above");
+                return Ok(ed25519_dalek::SigningKey::from_bytes(seed));
+            }
         }
-        let mut seed = Zeroizing::new([0u8; 32]);
-        getrandom::fill(seed.as_mut()).map_err(|_| aut(1))?;
-        self.store.set(ITEM_DEVICE_KEY, seed.as_ref())?;
-        Ok(ed25519_dalek::SigningKey::from_bytes(&seed))
+        let key = if let Some(seed) = self.store.get(ITEM_DEVICE_KEY)? {
+            let bytes: [u8; 32] = seed.as_slice().try_into().map_err(|_| aut(2))?;
+            ed25519_dalek::SigningKey::from_bytes(&bytes)
+        } else {
+            let mut seed = Zeroizing::new([0u8; 32]);
+            getrandom::fill(seed.as_mut()).map_err(|_| aut(1))?;
+            self.store.set(ITEM_DEVICE_KEY, seed.as_ref())?;
+            ed25519_dalek::SigningKey::from_bytes(&seed)
+        };
+        self.note_device(&key);
+        Ok(key)
     }
+    /// 端末の番号（段1設計 決め35）：この起動で取れた値、鍵保管の秘密鍵、公開鍵のファイルの順に見る。どれも無ければ
+    /// 鍵保管の誤り（解除の前は AUT-004）。
     pub fn device_id(&self) -> Result<DeviceId, Event> {
-        Ok(DeviceId::from_pubkey(
-            &self.device_key()?.verifying_key().to_bytes(),
-        ))
+        if let Some(id) = *self.device.lock().unwrap() {
+            return Ok(id);
+        }
+        let id = match self.device_key() {
+            Ok(k) => DeviceId::from_pubkey(&k.verifying_key().to_bytes()),
+            Err(e) => self.read_device_file().ok_or(e)?,
+        };
+        *self.device.lock().unwrap() = Some(id);
+        Ok(id)
+    }
+    /// 鍵保管から読めた端末の鍵で、記憶の番号と公開鍵のファイルを合わせる（決め35 (b)(d)。値は記録に書かない）。
+    fn note_device(&self, key: &ed25519_dalek::SigningKey) {
+        let pk = key.verifying_key().to_bytes();
+        let id = DeviceId::from_pubkey(&pk);
+        {
+            let mut cur = self.device.lock().unwrap();
+            if cur.is_some_and(|c| c != id) {
+                tracing::warn!(
+                    "端末の番号が鍵保管の端末の鍵と食い違ったので、鍵保管の物に合わせた"
+                );
+            }
+            *cur = Some(id);
+        }
+        let Some(path) = &self.device_file else {
+            return;
+        };
+        if std::fs::read(path).ok().as_deref() == Some(pk.as_slice()) {
+            return;
+        }
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| core_common::atomic::replace_file(path, &pk));
+        if written.is_err() {
+            tracing::warn!("端末の公開鍵のファイルを書けなかった");
+        }
+    }
+    /// 公開鍵のファイル（32バイトで、曲線の上の点の物だけ。決め35 (c)）。
+    fn read_device_file(&self) -> Option<DeviceId> {
+        let bytes = std::fs::read(self.device_file.as_ref()?).ok()?;
+        let pk: [u8; 32] = bytes.as_slice().try_into().ok()?;
+        ed25519_dalek::VerifyingKey::from_bytes(&pk).ok()?;
+        Some(DeviceId::from_pubkey(&pk))
     }
 
     /// 秘密の項目（`tsa-<事業者の番号>` 等）。
@@ -519,6 +633,16 @@ impl Keystore {
         self.unpin();
         for n in self.store.names()? {
             self.store.delete(&n)?;
+        }
+        // 端末の番号と公開鍵のファイルも消す（段1設計 決め35 (e)）
+        *self.device.lock().unwrap() = None;
+        *self.pending_device.lock().unwrap() = None;
+        if let Some(p) = &self.device_file {
+            if let Err(e) = std::fs::remove_file(p) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    tracing::warn!("端末の公開鍵のファイルを消せなかった");
+                }
+            }
         }
         Ok(())
     }

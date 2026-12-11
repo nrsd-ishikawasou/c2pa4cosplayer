@@ -6,7 +6,7 @@
 // 組んだ殻（release の binary）を tauri-driver（external）で動かす。Linux は webkit2gtk-driver、Windows は Edge WebDriver。
 // macOS は tauri-driver が無い（@wdio/tauri-service の Platform Support の表）ので回さない。
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,12 +17,71 @@ import { startSite, stopSite } from './helpers/site.ts';
 
 const bin = binPath();
 
+/** 私的なセッションの D-Bus の番号（終わりに止める）。 */
+let privateBusPid: number | null = null;
+
+/**
+ * Linux：私的なセッションの D-Bus を起こし、殻・単一起動・2つ目の起動をそこで動かす（試験設計書 04 の「L4 の切り離し」）。
+ * 利用者の鍵保管（Secret Service）に触らない。設定はサービスの置き場（servicedir）を持たないので、鍵保管のデーモンも
+ * 自動では起きない（殻は Secret Service が無いので合言葉のファイルの鍵保管を使う）。
+ */
+function startPrivateBus(home: string): void {
+  const conf = join(home, 'session-bus.conf');
+  writeFileSync(
+    conf,
+    [
+      '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"',
+      ' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">',
+      '<busconfig>',
+      '  <type>session</type>',
+      '  <listen>unix:tmpdir=/tmp</listen>',
+      '  <auth>EXTERNAL</auth>',
+      '  <policy context="default">',
+      '    <allow send_destination="*" eavesdrop="true"/>',
+      '    <allow eavesdrop="true"/>',
+      '    <allow own="*"/>',
+      '  </policy>',
+      '</busconfig>',
+      '',
+    ].join('\n'),
+  );
+  const r = spawnSync(
+    'dbus-daemon',
+    [`--config-file=${conf}`, '--fork', '--print-address=1', '--print-pid=1'],
+    {
+      encoding: 'utf8',
+      timeout: 10_000,
+    },
+  );
+  if (r.status !== 0) throw new Error(`dbus-daemon failed: ${r.stderr}`);
+  const [address, pid] = r.stdout.trim().split('\n');
+  process.env.DBUS_SESSION_BUS_ADDRESS = address;
+  privateBusPid = Number(pid);
+}
+
+const IDENT = 'jp.nrsd.c2pa4cosplayer';
+
+/**
+ * OS の本人の確かめ（第2章 7.4）は利用者のパスワードを要し実機の L6（実機だけの確かめの行）で見るので、初めの起動の前に試験の場所の
+ * 設定の記録（`nrsd.settings/1`）で切る（試験設計書 04 の「L4 の切り離し」。L1 の組み立てと同じ値。画面から切るには
+ * 本人の確かめが要る）。
+ */
+function seedSettings(dataDir: string): void {
+  mkdirSync(dataDir, { recursive: true });
+  const entry = { value: false, updated_at: '2026-01-01T00:00:00Z', device: '00000000' };
+  writeFileSync(
+    join(dataDir, 'settings.json'),
+    `${JSON.stringify({ schema: 'nrsd.settings/1', entries: { 'device.identity.os_auth': entry } })}\n`,
+  );
+}
+
 /** 記録の場所を試験ごとに空にする：OS の標準の環境変数で app_local_data_dir 等の根を替える（freedesktop の XDG、Windows の LOCALAPPDATA）。 */
 export function isolateHome(): string {
   const home = mkdtempSync(join(tmpdir(), 'c2pa4cosplayer-e2e-'));
   if (process.platform === 'win32') {
     process.env.LOCALAPPDATA = join(home, 'Local');
     process.env.APPDATA = join(home, 'Roaming');
+    seedSettings(join(home, 'Local', IDENT));
   } else {
     // GTK は WAYLAND_DISPLAY を DISPLAY より先に使うので、Xvfb（X11）に窓を出させる（2026-10-12：殻の窓が本物の机に出て xdotool が見えなかった）
     process.env.GDK_BACKEND = 'x11';
@@ -30,6 +89,13 @@ export function isolateHome(): string {
     process.env.XDG_DATA_HOME = join(home, 'data');
     process.env.XDG_CACHE_HOME = join(home, 'cache');
     process.env.XDG_CONFIG_HOME = join(home, 'config');
+    // 利用者の Downloads も試験の場所に（app-client の downloads_dir は $XDG_CONFIG_HOME/user-dirs.dirs を読む。
+    // 拡張からの受け渡しの試験が使い、利用者の本物の Downloads に触らない）
+    mkdirSync(join(home, 'config'), { recursive: true });
+    mkdirSync(join(home, 'Downloads'), { recursive: true });
+    writeFileSync(join(home, 'config', 'user-dirs.dirs'), `XDG_DOWNLOAD_DIR="${join(home, 'Downloads')}"\n`);
+    seedSettings(join(home, 'data', IDENT));
+    startPrivateBus(home);
   }
   process.env.C2PA4COSPLAYER_E2E_HOME = home;
   return home;
@@ -71,6 +137,13 @@ export const config: WebdriverIO.Config = {
   },
   onComplete: async () => {
     await stopSite();
+    if (privateBusPid) {
+      try {
+        process.kill(privateBusPid);
+      } catch {
+        /* もう止まっている */
+      }
+    }
   },
   // 殻が残ると次の起動は単一起動で1つ目へ送って終わり、WebDriver の session が作れない（AppImage は展開した子が残る）
   afterSession: () => {
