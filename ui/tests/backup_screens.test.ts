@@ -154,6 +154,76 @@ describe('G-05 unlock', () => {
   });
 });
 
+// ui の決め90：「初回の控えに原本を含める」の窓は、原本を入れる置き場（外部の記憶媒体・別の端末）に初めて控える時で、
+// 原本が1つ以上ある時だけ出し、文に見積もり（数と大きさ）を差し込む（第8章 5.5、第10章 3.6）
+describe('G-05 originals in the first backup', () => {
+  async function pressBackup(dest: Record<string, unknown>, estimate: { count: number; bytes: number }) {
+    const view = fixtureOf('backup_destinations') as {
+      configured: Record<string, unknown>[];
+    } & Record<string, unknown>;
+    const first = view.configured[0]!;
+    const created: unknown[] = [];
+    useFixtures({
+      backup_destinations: () => ({
+        ...view,
+        configured: [{ ...first, dest: { ...(first.dest as object), ...dest }, backups: [] }],
+      }),
+      backup_originals_estimate: () => estimate,
+      create_backup: (a) => {
+        created.push(a);
+        return fixtureOf('create_backup');
+      },
+    });
+    const { target, app } = mountScreen('G05');
+    await tick();
+    flushSync();
+    for (const id of ['#bk-pp', '#bk-pp2']) {
+      const el = target.querySelector<HTMLInputElement>(id)!;
+      el.value = 'correct horse battery staple 2026';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    flushSync();
+    await tick();
+    const button = [...target.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('今すぐバックアップ'),
+    )!;
+    button.click();
+    await tick();
+    flushSync();
+    return { target, app, created };
+  }
+
+  it('asks with the estimate before the first backup to a removable drive', async () => {
+    const { target, app, created } = await pressBackup(
+      { kind: 'removable', label: 'USB' },
+      { count: 3, bytes: 3 * 1024 * 1024 },
+    );
+    expect(target.textContent).toContain('原本（3 枚、約 3 MB）を含めます');
+    expect(created).toHaveLength(0);
+    unmount(app);
+  });
+
+  it('does not ask when the only destination is a cloud sync folder', async () => {
+    const { target, app, created } = await pressBackup(
+      { kind: 'cloud_folder', provider: 'Dropbox' },
+      { count: 3, bytes: 3 * 1024 * 1024 },
+    );
+    expect(target.querySelector('[role="dialog"]')).toBeNull();
+    expect(created).toHaveLength(1);
+    unmount(app);
+  });
+
+  it('does not ask when there are no originals yet', async () => {
+    const { target, app, created } = await pressBackup(
+      { kind: 'removable', label: 'USB' },
+      { count: 0, bytes: 0 },
+    );
+    expect(target.querySelector('[role="dialog"]')).toBeNull();
+    expect(created).toHaveLength(1);
+    unmount(app);
+  });
+});
+
 // 決め36：回復の鍵の作り直しは、古い控えは古い緊急キットでしか開けない旨 → 新しい合言葉 → 作り直し → 緊急キットへ
 describe('G-20 recreate the recovery key', () => {
   it('warns, asks a new passphrase and offers the emergency kit', async () => {

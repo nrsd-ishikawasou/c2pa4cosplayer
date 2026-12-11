@@ -305,7 +305,7 @@
   "dialog.font_license.body": "You are responsible for checking the font's terms of use (license). The app does not check them.",
   "dialog.font_license.ok": "I have checked",
   "dialog.font_license.title": "Import a font",
-  "dialog.include_originals.body": "Originals will be included. The first run takes time, and uses space in a cloud sync folder.",
+  "dialog.include_originals.body": "The originals will be included ({n} in total, about {size}). The first run takes time. They are not included in a cloud sync folder.",
   "dialog.include_originals.exclude": "Don't include",
   "dialog.include_originals.include": "Include",
   "dialog.include_originals.title": "Include originals in the first backup",

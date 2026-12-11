@@ -549,7 +549,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Remove a verified counterparty|From now on, documents with this counterparty are not delivered directly. Imported documents remain|Remove, Cancel|
 |Remove a device|Stops syncing records and backing up with this device. The device's records are not erased (to erase them, use “Erase this device's records” on that device)|Remove, Cancel|
 |Export a template with imported fonts|Imported fonts will be put in the `.nrsdtpl`. Make sure the font license allows redistribution (Chapter 4, 8.3 “Passing on (export and import)”. 2026-12-10)|Export with fonts, Export without fonts, Cancel|
-|Include the Originals in the first backup|Includes the Originals (N photos, about M GB). The first time takes a while, and in a Cloud sync folder it uses capacity|Include, Do not include|
+|Include the Originals in the first backup (the first backup to a location that holds Originals, that is, external storage or another device, when there is at least one Original. 2026-12-12)|Includes the Originals (N photos, about M GB). The first time takes a while. They are not included in Cloud sync folders (Chapter 8, 5.5 “Backup locations and automatic backups”)|Include, Do not include|
 
 - The default button of a confirmation dialog is never the irreversible side (so that pressing Enter does not erase).
 

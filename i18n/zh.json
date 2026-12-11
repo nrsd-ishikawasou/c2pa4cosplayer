@@ -305,7 +305,7 @@
   "dialog.font_license.body": "字体的使用条件（许可）请你自行确认。应用不做确认。",
   "dialog.font_license.ok": "已确认",
   "dialog.font_license.title": "导入字体",
-  "dialog.include_originals.body": "将包含原片。首次耗时较长，云同步文件夹会占用容量。",
+  "dialog.include_originals.body": "将包含原图（共 {n} 张，约 {size}）。首次耗时较长。云同步文件夹中不包含原图。",
   "dialog.include_originals.exclude": "不包含",
   "dialog.include_originals.include": "包含",
   "dialog.include_originals.title": "首次备份包含原片",

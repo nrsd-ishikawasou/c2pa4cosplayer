@@ -37,8 +37,8 @@ use crate::reader::{MergePolicy, Reader};
 use crate::recovery::{set_passphrase, RecoveryKey};
 use crate::scheduler::{Scheduler, StaleReason};
 use crate::writer::{
-    dest_state, pick_originals, stamp_at, BackupFile, BackupOutcome, DestState, Known, Phase,
-    Writer,
+    dest_state, pick_originals, stamp_at, BackupFile, BackupOutcome, DestState, Known,
+    OriginalsEstimate, Phase, Writer,
 };
 use crate::{keys, migrate_settings, BackupEnv, EXT};
 
@@ -888,6 +888,57 @@ fn backup_plan_includes_raw_and_relinked_originals() {
     assert!(
         names.contains(&format!("data/originals/{sha_raw}.cr3")),
         "RAW の版 {names:?}"
+    );
+}
+
+/// 決め49：原本の見積もりは、控えに入れる原本の集合（決め47）の数と今のファイルの大きさの和（同じ SHA-256 は1つ）。
+#[test]
+fn originals_estimate_counts_planned_files() {
+    use core_common::ids::WorkId;
+    use core_sign::model::OriginalVersion;
+    use core_sign::works::Works;
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let works = Works::new(
+        env.chain.clone(),
+        env.work_index.clone(),
+        env.paths.data_dir(),
+    );
+    let write = |p: &Path, b: &[u8]| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b).unwrap();
+        core_common::hash::hex(&core_common::hash::sha256(b))
+    };
+    // 作品データに原本が無い時は0
+    assert_eq!(
+        Writer::new(&env).originals_estimate(),
+        OriginalsEstimate { count: 0, bytes: 0 }
+    );
+    let p1 = root.join("photos/a.jpg");
+    write(&p1, b"original-a");
+    let w1 = core_sign::testing::sample_work(WorkId::from_bits(1), &p1, "B1");
+    works.append_work(&w1, 2026).unwrap();
+    let p2 = root.join("photos/b.jpg");
+    write(&p2, b"original-b2");
+    let raw = root.join("photos/b.cr3");
+    let sha_raw = write(&raw, b"raw-b");
+    let mut w2 = core_sign::testing::sample_work(WorkId::from_bits(2), &p2, "B1");
+    w2.original.versions.push(OriginalVersion {
+        sha256: sha_raw,
+        path: raw.to_string_lossy().to_string(),
+        kind: "raw".into(),
+        at: "2026-10-03T00:00:00Z".into(),
+    });
+    works.append_work(&w2, 2026).unwrap();
+    // 作品1と同じファイルを原本に持つ作品3（同じ SHA-256 は1つに数える）
+    let w3 = core_sign::testing::sample_work(WorkId::from_bits(3), &p1, "B2");
+    works.append_work(&w3, 2026).unwrap();
+    assert_eq!(
+        Writer::new(&env).originals_estimate(),
+        OriginalsEstimate {
+            count: 3,
+            bytes: (b"original-a".len() + b"original-b2".len() + b"raw-b".len()) as u64
+        }
     );
 }
 

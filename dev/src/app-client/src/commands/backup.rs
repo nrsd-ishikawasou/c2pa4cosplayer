@@ -192,6 +192,13 @@ pub fn check_passphrase(app: &App, passphrase: &str) -> Strength {
     StandardPolicy::load(&app.assets_dir).check(passphrase, has_kit(app))
 }
 
+/// 控えに入れる原本の見積もり（数と大きさ。G-05 の「初回の控えに原本を含める」の窓。第8章 5.5、第10章 3.6。段1設計
+/// 決め93）。読むだけなので控えの取り込みの門は取らない（core-backup の段2設計 BE5）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn backup_originals_estimate(app: &App) -> core_backup::writer::OriginalsEstimate {
+    Writer::new(&app.backup_env()).originals_estimate()
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn set_backup_options(app: &App, include_originals: bool) -> Result<(), Event> {
     let _gate = not_during_restore(app)?;

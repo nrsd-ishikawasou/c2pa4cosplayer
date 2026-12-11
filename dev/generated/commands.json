@@ -91,6 +91,22 @@
       ]
     },
     {
+      "name": "backup_originals_estimate",
+      "args": [],
+      "ret": "T.core_backup.writer.OriginalsEstimate",
+      "bridge": "B-282",
+      "group": "B282Backup",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-05",
+        "G-06"
+      ]
+    },
+    {
       "name": "set_backup_options",
       "args": [
         {

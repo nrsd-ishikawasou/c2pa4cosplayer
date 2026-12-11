@@ -305,7 +305,7 @@
   "dialog.font_license.body": "フォントの利用の条件（ライセンス）は、あなた自身が確かめてください。アプリは確かめません。",
   "dialog.font_license.ok": "確かめた",
   "dialog.font_license.title": "フォントを取り込む",
-  "dialog.include_originals.body": "原本を含めます。初回は時間がかかり、Cloud の同期フォルダーでは容量を使います。",
+  "dialog.include_originals.body": "原本（{n} 枚、約 {size}）を含めます。初回は時間がかかります。Cloud の同期フォルダーには含めません。",
   "dialog.include_originals.exclude": "含めない",
   "dialog.include_originals.include": "含める",
   "dialog.include_originals.title": "初回の控えに原本を含める",

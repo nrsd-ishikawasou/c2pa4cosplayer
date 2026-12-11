@@ -342,6 +342,17 @@ pub(crate) fn pick_originals(
     Ok((picked, skipped))
 }
 
+/// 控えに入れる原本の見積もり（第8章 5.5「初回に見積もり（枚数と GB）を示す」、第10章 3.6。段1設計 決め49）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct OriginalsEstimate {
+    /// 原本のファイルの数（同じ SHA-256 は1つ）。
+    pub count: u32,
+    /// 今のファイルの大きさの和（バイト）。
+    #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
+    pub bytes: u64,
+}
+
 /// 原本が入っている控えの置き場（第2章 4.2「控えの置き場から探す」。段1設計 決め48）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -404,6 +415,22 @@ impl<'a> Writer<'a> {
     pub fn with_job(mut self, job: Job) -> Writer<'a> {
         self.job = job;
         self
+    }
+
+    /// 控えに入れる原本の見積もり（段1設計 決め49）：集合は作成と同じ（決め47）。見積もりなので中身は読まず（SHA-256 を
+    /// 計算しない）、大きさは今のファイルの物。鍵・置き場・帳簿は読まない。
+    pub fn originals_estimate(&self) -> OriginalsEstimate {
+        let device = self.env.chain.signer().device_id().display();
+        let planned = plan_originals(&self.works().own_original_files(&device));
+        let bytes = planned
+            .iter()
+            .filter_map(|o| std::fs::metadata(&o.source).ok())
+            .map(|m| m.len())
+            .sum();
+        OriginalsEstimate {
+            count: u32::try_from(planned.len()).unwrap_or(u32::MAX),
+            bytes,
+        }
     }
 
     /// 作品データ（要約から引く口だけを使う。全部の作品の見え方を読まない。段1設計 決め47）。

@@ -128,6 +128,12 @@ fn check_passphrase(app: State<Arc<App>>, passphrase: String) -> R<Value> {
     v(guarded(&app, "check_passphrase", || Ok(c::backup::check_passphrase(&app, &passphrase))))
 }
 #[tauri::command]
+async fn backup_originals_estimate(app: State<'_, Arc<App>>) -> R<Value> {
+    // 作品が多いと集合を作るのに時間がかかるので主スレッドの外で（第1章 10.5。app-client の段1設計 決め93）
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "backup_originals_estimate", || Ok(c::backup::backup_originals_estimate(&app))))).await
+}
+#[tauri::command]
 fn set_backup_options(app: State<Arc<App>>, include_originals: bool) -> R<()> {
     guarded(&app, "set_backup_options", || c::backup::set_backup_options(&app, include_originals)).map_err(e)
 }
@@ -954,6 +960,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         add_destination,
         remove_destination,
         check_passphrase,
+        backup_originals_estimate,
         set_backup_options,
         create_backup,
         set_backup_schedule,

@@ -11,11 +11,12 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
-  import { formatDate } from '$lib/format';
+  import { formatBytes, formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type DestinationsView = T.app_client.commands.backup.DestinationsView;
   type Detected = T.core_backup.destinations.Detected;
   type Strength = T.core_backup.passphrase.Strength;
+  type OriginalsEstimate = T.core_backup.writer.OriginalsEstimate;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -30,6 +31,8 @@ SPDX-License-Identifier: Apache-2.0
   let strength = $state<Strength | null>(null);
   let includeOriginals = $state(true);
   let askOriginals = $state(false);
+  /** 初回の控えに入れる原本の見積もり（窓の文の数と大きさ。ui の決め90）。 */
+  let estimate = $state<OriginalsEstimate | null>(null);
   let failure = $state<string | null>(null);
   /** 利用者が取り消した（BAK-015。誤りの画面にしない。core-backup の段1設計 決め43）。 */
   let cancelled = $state(false);
@@ -95,9 +98,18 @@ SPDX-License-Identifier: Apache-2.0
       strength = { accepted: false, reasons: ['weak'], score: 0, crack_time_secs: 0 };
       return;
     }
-    if (includeOriginals && !confirmedOriginals && !view.configured[0]!.backups.length) {
-      askOriginals = true;
-      return;
+    // 原本を入れる置き場（Cloud の同期フォルダーでない物）にまだ控えが無く、原本が1つ以上ある時だけ問う（第8章 5.5、
+    // 第10章 3.6。ui の決め90）
+    const firstForOriginals = view.configured.some(
+      (c) => c.dest.kind !== 'cloud_folder' && c.backups.length === 0,
+    );
+    if (includeOriginals && !confirmedOriginals && firstForOriginals) {
+      const est = await commands.backup_originals_estimate();
+      if (est.count > 0) {
+        estimate = est;
+        askOriginals = true;
+        return;
+      }
     }
     try {
       store.busy = 'backup';
@@ -225,7 +237,10 @@ SPDX-License-Identifier: Apache-2.0
   <ConfirmDialog
     open={askOriginals}
     title={t('dialog.include_originals.title')}
-    body={t('dialog.include_originals.body')}
+    body={t('dialog.include_originals.body', {
+      n: estimate?.count ?? 0,
+      size: formatBytes(store.lang, estimate?.bytes ?? 0),
+    })}
     cancelLabel={t('dialog.include_originals.exclude')}
     actions={[{ value: 'include', label: t('dialog.include_originals.include') }]}
     onchoose={(v) => {

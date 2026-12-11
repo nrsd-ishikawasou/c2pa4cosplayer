@@ -4,16 +4,80 @@
 
 //! L1 S-08 控え（T-L1-08）：作って読み直し、差分、戻して連鎖の検証が通る、壊した控え、回復の鍵の QR、違うルートの控え、引き継ぎとして開く。
 
-use app_client::commands::{backup, editor, startup as st};
+use app_client::commands::{backup, editor, exporting as ex, startup as st};
 use app_client::startup::Startup;
 use app_client::testing::*;
 use app_client::AppState;
 use core_backup::destinations::DestKind;
 use core_backup::reader::MergePolicy;
-use core_backup::writer::{BackupFile, BackupOutcome};
+use core_backup::writer::{BackupFile, BackupOutcome, OriginalsEstimate};
 
 // D-10 の目印を含む合言葉（記録に出てはならない。T-L1-17）
 const PASS: &str = "correct horse battery staple D10MARKPASS";
+
+/// 写真を1枚 SNS 用に書き出し、原本の道を返す（seq_05 の `export_one` と同じ形）。
+fn export_one(f: &Fx) -> std::path::PathBuf {
+    let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 480, 360);
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p.clone()],
+            template_id: t.id,
+            purpose: ex::Purpose::Sns,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+            role: None,
+        },
+    )
+    .unwrap();
+    ex::auto_place_all(&f.app, &s.id).unwrap();
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    ex::start_export(&f.app, &s.id, &out).unwrap();
+    for _ in 0..900 {
+        if !ex::export_result(&f.app, &s.id).unwrap().running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let r = ex::export_result(&f.app, &s.id).unwrap();
+    assert!(r.failures.is_empty(), "{:?}", r.failures);
+    assert_eq!(r.exported.len(), 1, "1枚書き出した");
+    p
+}
+
+/// core-backup の決め49・app-client の決め93：初回の控えに原本を含める窓の見積もり（第8章 5.5、第10章 3.6）。身元を
+/// 作った直後は原本が無いので0、1枚書き出した後はその原本1つとファイルの大きさ。
+#[test]
+fn s08_originals_estimate_counts_exported_originals() {
+    // 書き出しは透かしと自動配置の模型が要る（seq_05 と同じ）
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    assert_eq!(
+        backup::backup_originals_estimate(&f.app),
+        OriginalsEstimate { count: 0, bytes: 0 }
+    );
+    let original = export_one(&f);
+    let est = backup::backup_originals_estimate(&f.app);
+    assert_eq!(
+        est,
+        OriginalsEstimate {
+            count: 1,
+            bytes: std::fs::metadata(&original).unwrap().len()
+        }
+    );
+    fixture("backup_originals_estimate", &est);
+    cleanup(f);
+}
 
 fn written(o: BackupOutcome) -> BackupFile {
     match o {

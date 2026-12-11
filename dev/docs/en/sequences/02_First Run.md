@@ -60,6 +60,8 @@ sequenceDiagram
   AC->>BK: EmergencyKit::emergency_kit (B-243)
   BK->>CM: Qr::encode(Recovery) (B-013)
   BK->>RD: PdfWriter::pdf_a (B-115; PDF/A-2u + PDF/UA-1)
+  UI->>AC: backup_originals_estimate (B-282; on the first backup to a location that holds Originals; if the count is 1 or more, the dialog "Include the Originals in the first backup")
+  AC->>BK: Writer::originals_estimate (count and size)
   UI->>AC: create_backup(dest, passphrase)
   AC->>BK: Writer::create (B-240; S-08a)
   UI->>AC: route(G-07)

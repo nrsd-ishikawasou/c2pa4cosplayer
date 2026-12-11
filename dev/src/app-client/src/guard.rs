@@ -50,6 +50,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "add_destination"
         | "remove_destination"
         | "check_passphrase"
+        | "backup_originals_estimate"
         | "set_backup_options"
         | "create_backup"
         | "set_backup_schedule"

@@ -864,6 +864,14 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				/**  今届くか（置き場のフォルダーが有って書ける）。 */
 				reachable: boolean,
 			};
+
+			/**  控えに入れる原本の見積もり（第8章 5.5「初回に見積もり（枚数と GB）を示す」、第10章 3.6。段1設計 決め49）。 */
+			export type OriginalsEstimate = {
+				/**  原本のファイルの数（同じ SHA-256 は1つ）。 */
+				count: number,
+				/**  今のファイルの大きさの和（バイト）。 */
+				bytes: number,
+			};
 		}
 	}
 
@@ -2989,6 +2997,9 @@ export const commands = {
   },
   check_passphrase(passphrase: string): Promise<T.core_backup.passphrase.Strength> {
     return getInvoke()<T.core_backup.passphrase.Strength>('check_passphrase', { passphrase });
+  },
+  backup_originals_estimate(): Promise<T.core_backup.writer.OriginalsEstimate> {
+    return getInvoke()<T.core_backup.writer.OriginalsEstimate>('backup_originals_estimate', {});
   },
   set_backup_options(includeOriginals: boolean): Promise<null> {
     return getInvoke()<null>('set_backup_options', { includeOriginals });

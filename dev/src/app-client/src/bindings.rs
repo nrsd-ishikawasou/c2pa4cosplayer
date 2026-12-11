@@ -26,6 +26,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::backup::add_destination,
         crate::commands::backup::remove_destination,
         crate::commands::backup::check_passphrase,
+        crate::commands::backup::backup_originals_estimate,
         crate::commands::backup::set_backup_options,
         crate::commands::backup::create_backup,
         crate::commands::backup::set_backup_schedule,
