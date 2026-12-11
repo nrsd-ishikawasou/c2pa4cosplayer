@@ -18,7 +18,6 @@ use core_guidance::laws::LawRefs;
 use core_guidance::operator::{OperatorStep as Step, OperatorSteps};
 use core_guidance::venues::{Venue, Venues};
 use core_ref::bundle::Law;
-use core_sign::works::Query;
 use serde::{Deserialize, Serialize};
 
 use crate::{inp, App};
@@ -126,19 +125,17 @@ pub fn guidance_draft(app: &App, req: &DraftRequest) -> Result<DraftView, Event>
             attachments,
         });
     }
-    let works = app.works.works(&Query::default());
-    let work = view.as_ref().and_then(|v| {
-        v.case
-            .work_refs
-            .first()
-            .and_then(|r| works.iter().find(|w| w.data.id.display == r.work_id))
-    });
+    // 事件の作品は索引で流れを引いて1つだけ読む（全部の作品を読まない。段1設計 決め78 (b)）
+    let work = view
+        .as_ref()
+        .and_then(|v| v.case.work_refs.first())
+        .and_then(|r| app.works.work(&r.work_id));
     let d = core_common::clock::local_today();
     let draft = Drafter::draft(
         &bundle,
         &DraftInput {
             case: view.as_ref(),
-            work,
+            work: work.as_ref(),
             venue: &venue,
             standing: req.standing,
             user_fields: &req.user_fields,

@@ -124,6 +124,7 @@ impl Works {
             match row {
                 WorkRow::Work(w) => views.push(WorkView {
                     shoot_now: w.shoot.clone(),
+                    coholder_now: w.co_rights.as_ref().map(|c| c.handle.clone()),
                     data: *w,
                     corrections: Vec::new(),
                     published: Vec::new(),
@@ -133,7 +134,12 @@ impl Works {
                 WorkRow::Correction { correction, .. } => {
                     for i in at {
                         let v = &mut views[i];
-                        v.shoot_now = shoot_after(v.shoot_now.take(), &correction);
+                        v.shoot_now = display_after("shoot", v.shoot_now.take(), &correction);
+                        // 共同の権利者の名は共同の権利の書面がある作品だけ（段1設計 決め47）
+                        if v.data.co_rights.is_some() {
+                            v.coholder_now =
+                                display_after("coholder", v.coholder_now.take(), &correction);
+                        }
                         v.corrections.push(correction.clone());
                     }
                 }
@@ -457,10 +463,14 @@ fn targets<'a>(ids: impl Iterator<Item = &'a str>, row: &WorkRow) -> Vec<usize> 
     out
 }
 
-/// 表示の訂正を撮影の名前に当てる（第3章 7.2 の `correction`。`changed` の `shoot` を順に。文字なら値、`null` なら
-/// 無し、ほかの形は当てない。段1設計 決め46 (c)）。
-fn shoot_after(mut now: Option<String>, c: &Correction) -> Option<String> {
-    for ch in c.changed.iter().filter(|ch| ch.field == "shoot") {
+/// 表示の訂正の欄（第3章 7.2 の `correction`。撮影の名前と共同の権利者の名。許可範囲は訂正しない：第5章 2.4。段1設計
+/// 決め47）。app-client の訂正の命令はこの欄だけを受ける。
+pub const DISPLAY_FIELDS: [&str; 2] = ["shoot", "coholder"];
+
+/// 表示の訂正を1つの欄に当てる（`changed` の同じ欄を順に。文字なら値、`null` なら無し、ほかの形は当てない。段1設計
+/// 決め46 (c)・47）。
+fn display_after(field: &str, mut now: Option<String>, c: &Correction) -> Option<String> {
+    for ch in c.changed.iter().filter(|ch| ch.field == field) {
         match &ch.after {
             Value::String(s) => now = Some(s.clone()),
             Value::Null => now = None,
@@ -532,7 +542,8 @@ impl WorkFold for WorkSummaryFold {
                         .and_then(Value::as_str)
                         .map(str::to_string);
                     rows[i].value["shoot"] =
-                        serde_json::to_value(shoot_after(now, &correction)).unwrap_or(Value::Null);
+                        serde_json::to_value(display_after("shoot", now, &correction))
+                            .unwrap_or(Value::Null);
                 }
             }
             WorkRow::Published { .. } | WorkRow::OriginalVersion { .. } => {}

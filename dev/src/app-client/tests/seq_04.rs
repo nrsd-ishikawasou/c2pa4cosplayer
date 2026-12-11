@@ -219,6 +219,23 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
             .collect::<Vec<_>>(),
         vec![id.clone()]
     );
+    // 訂正の命令は表示の訂正の欄（撮影の名前・共同の権利者の名）だけを受ける。許可範囲は訂正しない（第5章 2.4。
+    // app-client の決め79）。共同の権利の書面の無い作品の共同の権利者の訂正も断る
+    let refused = |field: &str| {
+        works::correct_work(
+            &f.app,
+            &id,
+            vec![core_sign::model::Changed {
+                field: field.into(),
+                before: serde_json::json!(null),
+                after: serde_json::json!("x"),
+            }],
+        )
+        .unwrap_err()
+        .number_text()
+    };
+    assert_eq!(refused("rights.scope_id"), "INP-024");
+    assert_eq!(refused("coholder"), "INP-024");
     let (dir, files) = works::regenerate_enclosure(&f.app, &id, &f.root.join("regen")).unwrap();
     fixture("regenerate_enclosure", &(dir.clone(), files.clone()));
     // 戻りの2つ目は当時の版と違ったファイルの一覧（同じ版なら空）。再生成した同封文書は置き場にある

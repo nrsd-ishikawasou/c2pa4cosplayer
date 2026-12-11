@@ -35,6 +35,7 @@ SPDX-License-Identifier: Apache-2.0
   let pending = $state<PendingCorrection[]>([]);
   let pubUrl = $state('');
   let newShoot = $state('');
+  let newCoholder = $state('');
   let urls = $state<string[]>([]);
   let done = $state('');
   // 訂正版に作り直しの宣言を添えられなかった（第5章 2.4）
@@ -62,8 +63,9 @@ SPDX-License-Identifier: Apache-2.0
   onMount(load);
   async function open(id: string) {
     detail = (await commands.work_detail(id)) as unknown as WorkDetail | null;
-    // 表示の訂正の後の撮影の名前から（第3章 7.2。決め75）
+    // 表示の訂正の後の撮影の名前・共同の権利者の名から（第3章 7.2。決め75・76）
     newShoot = detail?.shoot_now ?? '';
+    newCoholder = detail?.coholder_now ?? '';
     untraceable = false;
   }
   /** 作品から作業へ（決め68）：見つかれば写真1枚なら G-25、そうでなければ G-09。 */
@@ -109,6 +111,23 @@ SPDX-License-Identifier: Apache-2.0
     ]);
     await open(detail.data.id.display);
   }
+  /** 共同の権利者の名の表示の訂正（共同の権利の書面がある作品だけ。決め76）。 */
+  async function correctCoholder() {
+    if (!detail || newCoholder === (detail.coholder_now ?? '')) return;
+    await commands.correct_work(detail.data.id.display, [
+      { field: 'coholder', before: detail.coholder_now, after: newCoholder },
+    ]);
+    await open(detail.data.id.display);
+  }
+  /** 表示の訂正の履歴（撮影の名前・共同の権利者の名。訂正版の版や出力の場所の記録は並べない。決め76）。 */
+  function displayHistory(d: WorkDetail) {
+    return d.corrections.flatMap((c) =>
+      c.changed
+        .filter((ch) => ch.field === 'shoot' || ch.field === 'coholder')
+        .map((ch) => ({ field: ch.field, before: shown(ch.before), after: shown(ch.after), when: c.when })),
+    );
+  }
+  const shown = (v: unknown) => (typeof v === 'string' ? v : v == null ? '—' : JSON.stringify(v));
   async function addPublished() {
     if (!detail || !pubUrl) return;
     await commands.record_published(detail.data.id.display, {
@@ -175,6 +194,10 @@ SPDX-License-Identifier: Apache-2.0
       <dl>
         <dt>{t('g12.d_shoot')}</dt>
         <dd>{detail.shoot_now ?? '—'}</dd>
+        {#if detail.data.co_rights}
+          <dt>{t('g12.d_coholder')}</dt>
+          <dd>{detail.coholder_now ?? '—'}</dd>
+        {/if}
         <dt>{t('g12.d_created')}</dt>
         <dd>{formatDate(store.lang, d.created_at, { withOffset: true })}</dd>
         <dt>{t('g12.d_signature')}</dt>
@@ -210,6 +233,28 @@ SPDX-License-Identifier: Apache-2.0
       <h3>{t('g12.correct')}</h3>
       <Field id="newshoot" label={t('g12.d_shoot')} bind:value={newShoot} />
       <Button disabled={readOnly} onclick={correct}>{t('g12.correct_save')}</Button>
+      {#if detail.data.co_rights}
+        <Field id="newcoholder" label={t('g12.d_coholder')} bind:value={newCoholder} />
+        <Button disabled={readOnly} onclick={correctCoholder} testid="g12-correct-coholder"
+          >{t('g12.correct_save')}</Button
+        >
+      {/if}
+      {@const history = displayHistory(detail)}
+      {#if history.length}
+        <h3>{t('g12.history')}</h3>
+        <ul data-testid="g12-history">
+          {#each history as h, i (i)}
+            <li>
+              {t('g12.history_row', {
+                field: h.field === 'shoot' ? t('g12.d_shoot') : t('g12.d_coholder'),
+                before: h.before,
+                after: h.after,
+                when: formatDate(store.lang, h.when, { withOffset: true }),
+              })}
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <h3>{t('g12.published')}</h3>
       <ul>
         {#each detail.published as p (p.url)}<li lang="en">{p.url}</li>{/each}

@@ -745,6 +745,52 @@ describe('g12_open_session', () => {
   });
 });
 
+describe('g12_coholder_and_history', () => {
+  it('共同の権利者の名は訂正の後で示して訂正でき、履歴は表示の訂正だけを並べる（決め76）', async () => {
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const id = detail.data.id.display;
+    const change = (field: string, before: string | null, after: string | number) => ({
+      action: 'edited',
+      when: '2026-12-11T10:00:00+09:00',
+      softwareAgent: 'c2pa4cosplayer/0.1.0',
+      changed: [{ field, before, after }],
+    });
+    const calls = record({
+      work_detail: () => ({
+        ...detail,
+        data: {
+          ...detail.data,
+          shoot: 'S1',
+          co_rights: { handle: 'B', root_sha256: '0'.repeat(64), document_sha256: '1'.repeat(64) },
+        },
+        shoot_now: 'S2',
+        coholder_now: 'C',
+        corrections: [
+          change('shoot', 'S1', 'S2'),
+          change('coholder', 'B', 'C'),
+          change('rights.errata', null, 2),
+        ],
+      }),
+      correct_work: () => null,
+    });
+    const { target } = mountScreen('G12', { work: id });
+    await tick();
+    flushSync();
+    const history = byTestId(target, 'g12-history');
+    expect(history.querySelectorAll('li').length).toBe(2);
+    expect(history.textContent).toContain('B');
+    expect(history.textContent).toContain('C');
+    const field = target.querySelector<HTMLInputElement>('#newcoholder')!;
+    expect(field.value).toBe('C');
+    setValue(field, 'D');
+    byTestId<HTMLButtonElement>(target, 'g12-correct-coholder').click();
+    await tick();
+    expect(argsOf(calls, 'correct_work')).toEqual([
+      { id, changed: [{ field: 'coholder', before: 'C', after: 'D' }] },
+    ]);
+  });
+});
+
 describe('g07_recent_summaries', () => {
   it('ホームの最近の作品は要約で、押すとその識別番号で G-12 へ（決め75、app-client の決め77）', async () => {
     const summary: T.core_sign.model.WorkSummary = {

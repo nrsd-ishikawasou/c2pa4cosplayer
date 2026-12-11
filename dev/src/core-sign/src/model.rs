@@ -341,6 +341,8 @@ pub struct WorkView {
     pub published: Vec<Published>,
     /// 訂正の後の撮影の名前（第3章 7.2 の表示の訂正を順に当てた値。訂正が無ければ `data.shoot`。段1設計 決め46 (c)）。
     pub shoot_now: Option<String>,
+    /// 訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。
+    pub coholder_now: Option<String>,
     /// 連鎖の中の場所（stream、seq）。
     pub stream: String,
     #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]

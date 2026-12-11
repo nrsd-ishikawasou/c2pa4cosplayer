@@ -1120,6 +1120,46 @@ fn summaries_after_reopen() {
     assert_eq!(again.summaries(&Query::default()), before);
 }
 
+/// 共同の権利者の名の表示の訂正（段1設計 決め47）：見せる名は訂正の後、作品データの `co_rights` は元のまま。
+/// 共同の権利者の無い作品は無し。
+#[test]
+fn coholder_display_correction() {
+    let root = tempdir();
+    let (works, _index, _chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(87);
+    let b = WorkId::from_bits(88);
+    let batch = uuid::Uuid::now_v7().to_string();
+    let mut wa = sample_work(a, &photo, &batch);
+    wa.co_rights = Some(CoRights {
+        handle: "B".into(),
+        root_sha256: "0".repeat(64),
+        document_sha256: "1".repeat(64),
+    });
+    works.append_work(&wa, 2026).unwrap();
+    works
+        .append_work(&sample_work(b, &photo, &batch), 2026)
+        .unwrap();
+    works
+        .correct(
+            &a.display(),
+            vec![Changed {
+                field: "coholder".into(),
+                before: serde_json::json!("B"),
+                after: serde_json::json!("C"),
+            }],
+            "0.1.0",
+        )
+        .unwrap();
+    let va = works.work(&a.display()).unwrap();
+    assert_eq!(va.coholder_now.as_deref(), Some("C"));
+    assert_eq!(
+        va.data.co_rights.unwrap().handle,
+        "B",
+        "作品データは元のまま"
+    );
+    assert_eq!(works.work(&b.display()).unwrap().coholder_now, None);
+}
+
 /// 保留の時刻証明の数えと保留の作品は要約から（段1設計 決め46 (f)、段2設計 項6 (d)）。
 #[test]
 fn pending_counts_from_summaries() {

@@ -21,7 +21,7 @@ use core_sign::works::Query;
 use serde::{Deserialize, Serialize};
 
 use crate::guard::Guard;
-use crate::App;
+use crate::{inp, App};
 
 /// 作品の一覧（G-12）：作品データの索引の要約を作った日の新しい順で（連鎖の行を読まない。作品データを丸ごと送らない。
 /// 段1設計 決め76、第10章 3.4）。詳細は `work_detail`。
@@ -210,14 +210,13 @@ pub fn output_locations(w: &WorkView) -> Vec<PathBuf> {
 
 /// 作品に効く訂正の行（第5章 2.4。段1設計 決め51）：core-rights の `errata_applies`（誤りを含む版から訂正の前の版
 /// までで書き出し、そのファイルを使った）が真で、作品データに記録した訂正版の版より後に訂正した行。
-fn applicable(app: &App, w: &WorkView) -> Vec<core_ref::Correction> {
+fn applicable(corrections: &[core_ref::Correction], w: &WorkView) -> Vec<core_ref::Correction> {
     if w.data.rights.enclosure_hashes.is_none() {
         return Vec::new();
     }
     let done = errata_recorded(w);
-    app.ref_store
-        .corrections()
-        .into_iter()
+    corrections
+        .iter()
         .filter(|c| {
             c.fixed > done
                 && core_rights::errata_applies(
@@ -226,6 +225,7 @@ fn applicable(app: &App, w: &WorkView) -> Vec<core_ref::Correction> {
                     c,
                 )
         })
+        .cloned()
         .collect()
 }
 
@@ -242,8 +242,13 @@ fn text3(t: &core_ref::Text3, lang: core_common::text::Lang) -> String {
 pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
     let lang = app.lang();
     let mut out = Vec::new();
+    // 参照情報に訂正が無ければ作品を読まない（G-12 を開くたびの全部の読みを、普段は無くす。段1設計 決め78 (a)）
+    let corrections = app.ref_store.corrections();
+    if corrections.is_empty() {
+        return out;
+    }
     for w in app.works.works(&Query::default()) {
-        for c in applicable(app, &w) {
+        for c in applicable(&corrections, &w) {
             out.push(PendingCorrection {
                 work_id: w.data.id.display.clone(),
                 file: c.file.clone(),
@@ -295,7 +300,7 @@ pub fn errata(app: &App, id: &str, dest: Option<&Path>) -> Result<ErrataMade, Ev
             }
         },
     };
-    let rows = applicable(app, &w);
+    let rows = applicable(&app.ref_store.corrections(), &w);
     if rows.is_empty() {
         return Ok(ErrataMade::default());
     }
@@ -363,6 +368,24 @@ pub fn errata(app: &App, id: &str, dest: Option<&Path>) -> Result<ErrataMade, Ev
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn correct_work(app: &App, id: &str, changed: Vec<Changed>) -> Result<(), Event> {
+    // 表示の訂正の欄（撮影の名前・共同の権利者の名）だけを受ける。許可範囲は訂正しない（第5章 2.4）。共同の権利者の名は
+    // 共同の権利の書面のある作品だけ（段1設計 決め79、core-sign の決め47）。内部の記録（訂正版の版・出力の場所）は
+    // 訂正版の口が core-sign の `correct` を直に呼ぶ
+    if changed
+        .iter()
+        .any(|ch| !core_sign::works::DISPLAY_FIELDS.contains(&ch.field.as_str()))
+    {
+        return Err(inp(24));
+    }
+    if changed.iter().any(|ch| ch.field == "coholder") {
+        let w = app
+            .works
+            .work(id)
+            .ok_or_else(|| Event::new(core_common::error::Category::STO, 2))?;
+        if w.data.co_rights.is_none() {
+            return Err(inp(24));
+        }
+    }
     app.works.correct(id, changed, &app.app_version)
 }
 

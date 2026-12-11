@@ -2527,6 +2527,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				published: T.core_sign.model.Published_Deserialize[],
 				/**  訂正の後の撮影の名前（第3章 7.2 の表示の訂正を順に当てた値。訂正が無ければ `data.shoot`。段1設計 決め46 (c)）。 */
 				shoot_now: string | null,
+				/**  訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。 */
+				coholder_now: string | null,
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
@@ -2539,6 +2541,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				published: T.core_sign.model.Published_Serialize[],
 				/**  訂正の後の撮影の名前（第3章 7.2 の表示の訂正を順に当てた値。訂正が無ければ `data.shoot`。段1設計 決め46 (c)）。 */
 				shoot_now: string | null,
+				/**  訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。 */
+				coholder_now: string | null,
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
