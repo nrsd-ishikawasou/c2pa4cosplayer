@@ -61,7 +61,7 @@ SPDX-License-Identifier: Apache-2.0
     <p class="note">{t('g22.pre_app_photos')}</p>
     <h3>{t('g22.glossary')}</h3>
     <dl>
-      {#each ['identifier', 'notice_code', 'scope', 'enclosure', 'case', 'repost', 'manifest', 'timestamp'] as term (term)}
+      {#each ['identifier', 'notice_code', 'scope', 'enclosure', 'case', 'repost', 'c2pa_signature', 'manifest', 'timestamp', 'original'] as term (term)}
         <dt>{t(`glossary.${term}.term`)}</dt>
         <dd>{t(`glossary.${term}.def`)}</dd>
       {/each}

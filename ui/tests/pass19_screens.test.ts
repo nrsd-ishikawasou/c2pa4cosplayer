@@ -1612,3 +1612,18 @@ describe('g25_import', () => {
     expect(root.querySelector('[data-testid="g25-notice"]')).toBeNull();
   });
 });
+
+// ui の決め92：G-22 の用語は、文言の用語集（`glossary.<名>.term`。第10章 2.7・5）の語を全部出す（並びは画面が決める）
+describe('g22_glossary_lists_every_term', () => {
+  it('G-22 の用語に用語集の全部の語が出る', async () => {
+    record({});
+    const { target } = mountScreen('G22');
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+    const shown = [...target.querySelectorAll('dt')].map((e) => e.textContent?.trim());
+    const terms = Object.entries(ja as Record<string, string>)
+      .filter(([k]) => k.startsWith('glossary.') && k.endsWith('.term'))
+      .map(([, v]) => v);
+    expect(terms.filter((term) => !shown.includes(term))).toEqual([]);
+  });
+});

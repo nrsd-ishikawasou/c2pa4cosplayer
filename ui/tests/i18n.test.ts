@@ -85,6 +85,29 @@ describe('message files', () => {
     }
     expect(bad).toEqual([]);
   });
+  // ui の決め91・92：用語集（第10章 5「用語の統一」。`glossary.<名>.term`）の語を含む文言は、英中も用語集の語を使う
+  // （英語は大文字小文字と、複合の形の `-` を区別しない。中国語は字と漢字の間の空白を区別しない）
+  it('glossary words are used in every language', () => {
+    const ja = MESSAGES.ja as Record<string, string>;
+    const en = MESSAGES.en as Record<string, string>;
+    const zh = MESSAGES.zh as Record<string, string>;
+    const names = Object.keys(ja)
+      .filter((k) => k.startsWith('glossary.') && k.endsWith('.term'))
+      .map((k) => k.slice('glossary.'.length, -'.term'.length));
+    const bad: string[] = [];
+    for (const n of names) {
+      const key = `glossary.${n}.term`;
+      const [jaTerm, enTerm, zhTerm] = [ja[key]!, en[key]!.toLowerCase(), zh[key]!];
+      for (const [k, v] of Object.entries(ja)) {
+        if (k.startsWith('glossary.') || !v.includes(jaTerm)) continue;
+        if (!(en[k] ?? '').toLowerCase().replaceAll('-', ' ').includes(enTerm))
+          bad.push(`en ${k}: ${enTerm}`);
+        if (!(zh[k] ?? '').replaceAll(' ', '').includes(zhTerm.replaceAll(' ', '')))
+          bad.push(`zh ${k}: ${zhTerm}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
   it('keys are lower-case letters, digits, dots, underscores and hyphens (第10章 5)', () => {
     for (const k of Object.keys(MESSAGES.ja))
       // 外の識別子をそのままの綴りで鍵に持つ物は例外（C2PA の検証の状態の番号 `core.sign.status.<番号>` は
