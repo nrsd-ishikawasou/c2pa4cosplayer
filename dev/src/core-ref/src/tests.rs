@@ -411,6 +411,12 @@ fn expired_timestamp_fails_from_network_but_imports_with_stale_mark() {
     let zip = export_dir(&repo.dir, 1);
     assert!(matches!(a.fetcher.import_bundle(&zip), Outcome::Updated(1)));
     assert!(a.store.stale_check().is_some(), "確かめの日付が古い印");
+    // 受けた時の UTC の RFC 3339（第1章 10.7。段1設計 決め23）
+    let mark = a.store.stale_check().unwrap();
+    assert!(
+        time::OffsetDateTime::parse(&mark, &time::format_description::well_known::Rfc3339).is_ok(),
+        "{mark}"
+    );
     // 網から取れた時に印は消える（同じ版なら UpToDate で消す）
     let good = build_repo(&tempdir(), &key, Opts::v(1));
     let b = app(&[serve(good.dir.clone())], &good.root, true);

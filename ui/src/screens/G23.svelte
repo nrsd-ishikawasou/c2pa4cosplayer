@@ -15,6 +15,8 @@ SPDX-License-Identifier: Apache-2.0
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import VexRows from '$components/VexRows.svelte';
+  import { formatDate } from '$lib/format';
+  import { store } from '$lib/store.svelte';
   let { router }: ScreenProps = $props();
   let about = $state<About | null>(null);
   let show = $state<string>((router.params.show as string | undefined) ?? '');
@@ -44,7 +46,15 @@ SPDX-License-Identifier: Apache-2.0
       <dt>{t('g23.code_signer')}</dt>
       <dd>{about.code_signer ?? t('g23.code_signer_unknown')}</dd>
       <dt>{t('g23.reference_version')}</dt>
-      <dd>{about.reference_version}</dd>
+      <dd>
+        {about.reference_version}
+        <!-- 同期・ファイルから受けた包みの印（第8章 3.4。網から取れたら無し。決め109 (b)） -->
+        {#if about.reference_stale_check}<span class="note" data-testid="g23-stale-check"
+            >{t('g23.reference_stale_check', {
+              date: formatDate(store.lang, about.reference_stale_check, { dateOnly: true }),
+            })}</span
+          >{/if}
+      </dd>
       <!-- 仕様の版（DD-3-7。第10章 4 の R-3-2-2。決め95） -->
       <dt>{t('g23.c2pa_version')}</dt>
       <dd>{t('g23.c2pa_version_value', { version: about.c2pa_version, claim: about.claim_version })}</dd>

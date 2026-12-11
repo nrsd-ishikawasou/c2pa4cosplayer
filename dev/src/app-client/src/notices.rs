@@ -163,6 +163,14 @@ pub struct NoticeItem {
     pub read: bool,
 }
 
+/// 参照情報を網で最後に確かめた日時（RFC 3339。まだなら「—」）。G-21 の行と帯の `{date}`（第8章 3.4 の確かめの表の5。段1設計 決め105）。
+pub(crate) fn last_ref_check(app: &App) -> String {
+    app.sources
+        .last_checked(core_net::sources::CheckKind::Ref)
+        .map(crate::rfc3339)
+        .unwrap_or_else(|| "—".into())
+}
+
 pub struct Notices;
 
 impl Notices {
@@ -378,7 +386,8 @@ impl Notices {
                 app.ref_store.reference_expiry(),
                 // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）
                 Some("REF-006".into()),
-                serde_json::Value::Null,
+                // 最終の確かめの日付（第8章 3.4 の確かめの表の5。段1設計 決め105）
+                serde_json::json!({ "date": last_ref_check(app) }),
             );
         }
         // 更新

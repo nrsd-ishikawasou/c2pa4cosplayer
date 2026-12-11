@@ -7,7 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 知らせの帯（第10章 2.6・3.7）：閉じるまで残る。自動で消さない。
   import { t } from '$lib/t.svelte';
-  import type { BannerItem } from '$lib/store.svelte';
+  import { store, type BannerItem } from '$lib/store.svelte';
+  import { formatDate } from '$lib/format';
   import Icon from './Icon.svelte';
   let {
     items,
@@ -33,6 +34,13 @@ SPDX-License-Identifier: Apache-2.0
       return 'warn';
     return 'info';
   }
+  // 差し込みの日付は G-21 の行と同じく整える（中心は UTC の RFC 3339 で渡す。ui の段1設計 決め109）
+  function argsOf(b: BannerItem): Record<string, string | number> {
+    const d = b.args.date;
+    return typeof d === 'string'
+      ? { ...b.args, date: formatDate(store.lang, d, { dateOnly: true }) }
+      : b.args;
+  }
 </script>
 
 {#each items as b (b.id)}
@@ -40,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0
   <div class={`banner ${kind}`} role="status">
     <Icon name={kind === 'danger' ? 'error' : kind === 'warn' ? 'warn' : 'info'} />
     <span class="text">
-      {t(`${b.key}.text`, b.args)}
+      {t(`${b.key}.text`, argsOf(b))}
       {#if b.number}<span class="num">{b.number}</span>{/if}
     </span>
     {#if onopen && (!opens || opens(b))}

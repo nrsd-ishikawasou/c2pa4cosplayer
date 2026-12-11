@@ -33,6 +33,9 @@ pub struct GuidanceOptions {
     pub weak_match: Option<MatchLevel>,
     /// 委任 `reference` の期限から30日を過ぎた（G-17 の上端に示す。第8章 3.4 の表の5。core-ref の決め17。段1設計 決め40）。
     pub reference_overdue: bool,
+    /// 参照情報を網で最後に確かめた日時（上端の文の `{date}`。RFC 3339、まだなら「—」。段1設計 決め105 (c)）。
+    #[serde(default)]
+    pub reference_last_check: String,
 }
 
 fn case_view(app: &App, case_id: Option<&str>) -> Result<Option<CaseView>, Event> {
@@ -69,6 +72,7 @@ pub fn guidance_options(
             .map(|v| v.case.match_level)
             .filter(|l| weak_match(*l)),
         reference_overdue: app.ref_store.reference_overdue(),
+        reference_last_check: crate::notices::last_ref_check(app),
     })
 }
 

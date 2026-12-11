@@ -122,8 +122,8 @@ impl Store {
     pub fn current_version(&self) -> u32 {
         self.current().map(|b| b.version()).unwrap_or(0)
     }
-    #[cfg(test)]
-    pub(crate) fn stale_check(&self) -> Option<String> {
+    /// 同期・ファイルから受けた包みの確かめの日付（第8章 3.4「確かめの日付が古い」の印。網から取れたら消える。G-23 が示す。段1設計 決め22）。
+    pub fn stale_check(&self) -> Option<String> {
         self.latest().and_then(|l| l.stale_check)
     }
     pub fn reference_expiry(&self) -> Option<String> {

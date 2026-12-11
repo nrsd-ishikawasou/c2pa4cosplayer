@@ -52,6 +52,9 @@ pub struct About {
     pub c2pa_version: String,
     /// マニフェストのクレームの版（core-sign の `CLAIM_VERSION`）。
     pub claim_version: u8,
+    /// 同期・ファイルから受けた参照情報の確かめの日付（第8章 3.4「確かめの日付が古い」の印。網から取れたら無し。段1設計 決め105）。
+    #[serde(default)]
+    pub reference_stale_check: Option<String>,
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -163,6 +166,7 @@ pub fn about(app: &App) -> About {
             .unwrap_or_default(),
         c2pa_version: core_sign::C2PA_VERSION.into(),
         claim_version: core_sign::CLAIM_VERSION,
+        reference_stale_check: app.ref_store.stale_check(),
     }
 }
 

@@ -413,6 +413,8 @@ export namespace T {
 					weak_match: T.core_case.model.MatchLevel | null,
 					/**  委任 `reference` の期限から30日を過ぎた（G-17 の上端に示す。第8章 3.4 の表の5。core-ref の決め17。段1設計 決め40）。 */
 					reference_overdue: boolean,
+					/**  参照情報を網で最後に確かめた日時（上端の文の `{date}`。RFC 3339、まだなら「—」。段1設計 決め105 (c)）。 */
+					reference_last_check?: string,
 				};
 
 				export type GuidanceOptions_Serialize = {
@@ -424,6 +426,8 @@ export namespace T {
 					weak_match: T.core_case.model.MatchLevel | null,
 					/**  委任 `reference` の期限から30日を過ぎた（G-17 の上端に示す。第8章 3.4 の表の5。core-ref の決め17。段1設計 決め40）。 */
 					reference_overdue: boolean,
+					/**  参照情報を網で最後に確かめた日時（上端の文の `{date}`。RFC 3339、まだなら「—」。段1設計 決め105 (c)）。 */
+					reference_last_check: string,
 				};
 
 				export type References = {
@@ -520,6 +524,8 @@ export namespace T {
 					c2pa_version: string,
 					/**  マニフェストのクレームの版（core-sign の `CLAIM_VERSION`）。 */
 					claim_version: number,
+					/**  同期・ファイルから受けた参照情報の確かめの日付（第8章 3.4「確かめの日付が古い」の印。網から取れたら無し。段1設計 決め105）。 */
+					reference_stale_check?: string | null,
 				};
 
 				export type CrashReportView = {

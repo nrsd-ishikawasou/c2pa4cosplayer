@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { langAttr, t } from '$lib/t.svelte';
   import { asLang, LANG_ATTR } from '$lib/i18n';
+  import { formatDate } from '$lib/format';
   import { maskIn } from '$lib/privacy';
   import type { T } from '$lib/bindings';
   type DraftView = T.app_client.commands.guidance.DraftView;
@@ -140,7 +141,11 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g17-title">
   <h1 id="g17-title">{t('g17.title')}</h1>
-  {#if options?.reference_overdue}<p class="warn" role="status">{t('g17.reference_overdue')}</p>{/if}
+  {#if options?.reference_overdue}<p class="warn" role="status">
+      {t('g17.reference_overdue', {
+        date: formatDate(store.lang, options.reference_last_check, { dateOnly: true }),
+      })}
+    </p>{/if}
   {#if options?.weak_match}<p class="warn" role="alert">
       {t(`core.guidance.warning.weak_match.${options.weak_match}`)}
     </p>{/if}

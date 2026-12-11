@@ -1100,7 +1100,7 @@ entries:
     category: SYN
     condition: 合い言葉でつながらない（形が違う、DHT に記録が無い、10分を過ぎた、SPAKE2 の確認が合わない）
     detection: CodePhrase::parse・resolve、server の PakeConfirm
-    handling: 作り直した合い言葉を伝え直す（1回限り）
+    handling: 作り直した合い言葉を伝え直す（1回限り）。それでもつながらなければ QR かファイルでの受け渡しを案内する（第1章 4.2 の DHT の行）
     effect: なし
     message_key: err.SYN-005
     test: core_sync::tests::codephrase_parse_derive_and_pake

@@ -21,6 +21,9 @@ export function offsetLabel(date: Date, timeZone?: string): string {
   return m[3] === '00' ? `UTC${m[1]}${h}` : `UTC${m[1]}${h}:${m[3]}`;
 }
 
+/** 暦の日の字（`2026-12-01`。期限・効力の日。時刻を持たない）。 */
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 /** 日時（証拠に関わる物は `withOffset`）。読めない文字列はそのまま返す。 */
 export function formatDate(
   lang: Lang,
@@ -28,6 +31,12 @@ export function formatDate(
   opts: { withOffset?: boolean; dateOnly?: boolean; timeZone?: string } = {},
 ): string {
   if (!iso) return '';
+  // 暦の日は中心が端末の地方時の日で作った字。どの時刻帯でもその日のまま描く（第1章 10.7。段1設計 決め109 (d)）
+  const day = CALENDAR_DATE.exec(iso);
+  if (day) {
+    const at = new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])));
+    return new Intl.DateTimeFormat(LOCALE[lang], { dateStyle: 'medium', timeZone: 'UTC' }).format(at);
+  }
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const f = new Intl.DateTimeFormat(LOCALE[lang], {

@@ -14,8 +14,10 @@ import { maskIn, maskUrl } from '../src/lib/privacy';
 import * as thumbs from '../src/lib/thumbqueue';
 import * as clip from '../src/editor/clipboard';
 import App from '../src/App.svelte';
+import Banner from '../src/components/Banner.svelte';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf } from './fixtures';
+import { formatDate } from '../src/lib/format';
 import ja from '../../i18n/ja.json';
 
 const JA = ja as Record<string, string>;
@@ -2600,5 +2602,78 @@ describe('error_details_and_passphrase', () => {
     expect(ev.getAttribute('data-number')).toBe('SIG-006');
     expect(ev.textContent).toContain('watermark');
     store.busy = null;
+  });
+});
+
+// ui の決め109（(28)。第8章 3.4 の確かめの表の5・届いた包みの印、第1章 4.2 の DHT の行）。
+describe('reference_dates', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const checked = '2026-12-01T03:00:00Z';
+  it('G-21 の参照情報の古さの行に最終の確かめの日付', async () => {
+    record({
+      notices: () => [
+        {
+          id: 'ref-expired',
+          kind: 'reference',
+          key: 'notice.reference_expired',
+          date: null,
+          number: 'REF-006',
+          detail: { date: checked },
+          read: false,
+        },
+      ],
+    });
+    const { target } = mountScreen('G21');
+    await settle();
+    expect(target.textContent ?? '').toContain(formatDate(store.lang, checked, { dateOnly: true }));
+  });
+  it('G-23 の参照情報の版に確かめの日付が古い印（無ければ出さない）', async () => {
+    record({ about: () => ({ ...(fixtureOf('about') as object), reference_stale_check: checked }) });
+    let { target } = mountScreen('G23');
+    await settle();
+    const mark = target.querySelector('[data-testid="g23-stale-check"]');
+    expect(mark?.textContent ?? '').toContain(formatDate(store.lang, checked, { dateOnly: true }));
+    record({ about: () => ({ ...(fixtureOf('about') as object), reference_stale_check: null }) });
+    ({ target } = mountScreen('G23'));
+    await settle();
+    expect(target.querySelector('[data-testid="g23-stale-check"]')).toBeNull();
+  });
+  it('G-17 の上端（期限から30日を過ぎた時）にも最終の確かめの日付', async () => {
+    record({
+      guidance_options: () => ({
+        ...(fixtureOf('guidance_options') as object),
+        reference_overdue: true,
+        reference_last_check: checked,
+      }),
+    });
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    const warn = [...target.querySelectorAll('p.warn')].map((p) => p.textContent ?? '').join(' ');
+    expect(warn).toContain(formatDate(store.lang, checked, { dateOnly: true }));
+  });
+  it('帯の日付も整える（RFC 3339 の字のまま出さない）', () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const c = mount(Banner, {
+      target,
+      props: {
+        items: [{ id: 1, key: 'notice.reference_expired', number: 'REF-006', args: { date: checked } }],
+        onclose: () => {},
+      },
+    });
+    flushSync();
+    const text = target.textContent ?? '';
+    expect(text).toContain(formatDate(store.lang, checked, { dateOnly: true }));
+    expect(text).not.toContain(checked);
+    unmount(c);
+    target.remove();
+  });
+  it('合い言葉でつながらない時は QR とファイルの道も示す（SYN-005）', () => {
+    const next = (ja as Record<string, string>)['err.SYN-005.next'];
+    expect(next).toContain('QR');
+    expect(next).toContain('ファイル');
   });
 });

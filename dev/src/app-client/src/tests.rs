@@ -2878,6 +2878,53 @@ fn ledger_fields_reach_the_screen() {
     cleanup(f);
 }
 
+/// 段1設計 決め105（(28)。第8章 3.4 の確かめの表の5「最終の確かめ：日付」と、届いた包みの「確かめの日付が古い」の印）。
+/// 記録 `reference/latest.json` は core-ref の試験と同じく直に書く（期限を過去に、印の日付を置く）。
+#[test]
+fn reference_notices_carry_dates() {
+    let f = fx();
+    // 参照情報の取得は同意の後だけ（第12章 DD-12-3。core-ref の `refresh` の入口）
+    create_identity(&f);
+    cmd_startup::record_consent(&f.app, "1", true).unwrap();
+    let dir = f.app.paths.data_dir().join("reference");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("latest.json"),
+        serde_json::to_vec(&json!({
+            "schema": "nrsd.ref_latest/1",
+            "version": 1,
+            "index_sha256": "0".repeat(64),
+            "reference_expiry": "2000-01-01T00:00:00Z",
+            "stale_check": "2026-12-01",
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let items = notices::notices(&f.app);
+    let it = items
+        .iter()
+        .find(|i| i.key == "notice.reference_expired")
+        .expect("参照情報の古さの行");
+    assert_eq!(it.detail["date"], "—", "網でまだ確かめていない");
+    let about = notices::about(&f.app);
+    assert_eq!(about.reference_stale_check.as_deref(), Some("2026-12-01"));
+    // G-17 の上端にも同じ日付（決め105 (c)）
+    let o = guidance::guidance_options(&f.app, None, None).unwrap();
+    assert_eq!(o.reference_last_check, "—");
+    // 帯も同じ `{date}` を渡す（取得の元が無い試験の組み立ては `Stale` の道。段2設計 CL46）
+    f.sink.take();
+    crate::jobs::BackgroundJobs::ref_and_update(&f.app.arc()).unwrap();
+    let ev = f
+        .sink
+        .take()
+        .into_iter()
+        .find(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.reference_expired"))
+        .expect("帯の知らせ");
+    let v = serde_json::to_value(&ev).unwrap();
+    assert_eq!(v["args"], json!({"date": {"Text": "—"}}));
+    cleanup(f);
+}
+
 /// 段1設計 決め103（(27D)）：書き出しの失敗の行に誤りの引数の字（読み戻しのどの確かめか。core-sign の決め57）。
 #[test]
 fn export_failure_view_keeps_the_reason() {

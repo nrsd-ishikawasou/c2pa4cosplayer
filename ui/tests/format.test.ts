@@ -24,6 +24,17 @@ describe('formatDate', () => {
   it('offset label for UTC', () => {
     expect(offsetLabel(new Date('2026-01-01T00:00:00Z'), 'UTC')).toBe('UTC+0');
   });
+  // 暦の日（期限・効力の日）はどの時刻帯でもその日のまま（第1章 10.7。ui の段1設計 決め109 (d)）
+  it('keeps a calendar date on its day in any time zone', () => {
+    expect(formatDate('en', '2026-12-01', { dateOnly: true, timeZone: 'America/New_York' })).toBe(
+      'Dec 1, 2026',
+    );
+    expect(formatDate('en', '2026-12-01', { timeZone: 'America/New_York' })).toBe('Dec 1, 2026');
+    // 時刻つきの字は今のまま地方時に直す
+    expect(formatDate('en', '2026-12-01T03:00:00Z', { dateOnly: true, timeZone: 'America/New_York' })).toBe(
+      'Nov 30, 2026',
+    );
+  });
 });
 
 describe('numbers', () => {

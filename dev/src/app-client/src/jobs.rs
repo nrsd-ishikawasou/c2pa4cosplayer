@@ -465,9 +465,13 @@ impl BackgroundJobs {
             }
             core_ref::fetch::Outcome::Stale(_) => {
                 if app.ref_store.reference_expired() {
-                    // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）
-                    app.events()
-                        .notice("notice.reference_expired", Some("REF-006"), vec![]);
+                    // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）。最終の確かめの日付（決め105）
+                    let date = crate::notices::last_ref_check(app);
+                    app.events().notice(
+                        "notice.reference_expired",
+                        Some("REF-006"),
+                        vec![("date", core_common::error::Arg::Text(date))],
+                    );
                 }
             }
             core_ref::fetch::Outcome::Rejected(e) => {

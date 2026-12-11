@@ -159,10 +159,10 @@ impl Fetcher {
         Ok(set)
     }
 
-    fn today() -> String {
+    /// 受けた時の UTC の RFC 3339（第1章 10.7「記録には UTC の RFC 3339」。画面が地方時の日に直す。段1設計 決め23）。
+    fn now_stamp() -> String {
         core_common::clock::now()
-            .date()
-            .format(&time::format_description::well_known::Iso8601::DATE)
+            .format(&time::format_description::well_known::Rfc3339)
             .unwrap()
     }
 
@@ -394,7 +394,7 @@ impl Fetcher {
             let raw = self.check_file(&loaded, v, entry, &zst)?;
             files.push((entry.path.clone(), zst, raw));
         }
-        let stale = loaded.timestamp_expired.then(Self::today);
+        let stale = loaded.timestamp_expired.then(Self::now_stamp);
         let b = VerifiedBundle {
             version: v,
             index_bytes,
