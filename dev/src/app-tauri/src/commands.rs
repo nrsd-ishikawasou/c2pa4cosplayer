@@ -351,6 +351,20 @@ fn original_issues(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "original_issues", || Ok(c::works::original_issues(&app))))
 }
 #[tauri::command]
+async fn find_originals(app: State<'_, Arc<App>>, dir: PathBuf) -> R<Value> {
+    // 長い処理は主スレッドの外で（第1章 10.5。段1設計 決め83）
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "find_originals", || c::works::find_originals(&app, &dir)))).await
+}
+#[tauri::command]
+fn cancel_find_originals(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "cancel_find_originals", || {
+        c::works::cancel_find_originals(&app);
+        Ok(())
+    })
+    .map_err(e)
+}
+#[tauri::command]
 async fn errata(app: State<'_, Arc<App>>, id: String, dest: Option<PathBuf>) -> R<Value> {
     let app = app.inner().clone();
     blocking(move || v(guarded(&app, "errata", || c::works::errata(&app, &id, dest.as_deref())))).await
@@ -980,6 +994,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         regenerate_enclosure,
         corrections_pending,
         original_issues,
+        find_originals,
+        cancel_find_originals,
         errata,
         correct_work,
         record_published,

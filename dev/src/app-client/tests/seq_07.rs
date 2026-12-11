@@ -195,6 +195,18 @@ fn s07df_originals_retention_and_alarms() {
     fixture("original_issues", &checks);
     assert_eq!(checks.issues.len(), 1, "{checks:?}");
     assert_eq!(checks.issues[0].work_id, w.id.display);
+    // 動いていない時の取り消しは次の探しを止めない（探しは始めに新しい取り消しの印を置く。段1設計 決め83）
+    works::cancel_find_originals(&f.app);
+    fixture("cancel_find_originals", &());
+    // 原本を探す（段1設計 決め83）：動かした先のフォルダーを選んで探すと結び付け直し、印が消える
+    let found = works::find_originals(&f.app, moved.parent().unwrap()).unwrap();
+    fixture("find_originals", &found);
+    assert_eq!(found.linked, 1, "{found:?}");
+    assert!(found.missing.is_empty());
+    assert!(
+        works::original_issues(&f.app).issues.is_empty(),
+        "印が消える"
+    );
     works::link_original(&f.app, &w.id.display, &moved).unwrap();
     fixture("link_original", &());
     f.sink.take();

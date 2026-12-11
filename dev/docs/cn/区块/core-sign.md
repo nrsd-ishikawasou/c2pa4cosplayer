@@ -186,7 +186,8 @@ classDiagram
     +own_original_files(own) [OriginalFile]  %% 来自摘要（备份）
     +link_original(id, path)  %% SHA-256一致则作为原图的新版本记录
     +paired_raw(photo) Option~Path~  %% 同一基名的RAW（第2章 4.2）
-    +find_original(sha256, roots: [Path]) Option~Path~
+    +missing_originals(own) [OriginalFile]  %% 终端记录中有问题的原图（决定51）
+    +find_originals(dir, wanted, cancel) [Path]  %% 按大小筛选，按SHA-256匹配（决定51）
   }
   class OriginalIssue {
     +WorkId work_id
@@ -238,7 +239,7 @@ classDiagram
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
 |B-167|`Works`（检索・详情・订正・原帖子・原图的关联・保留的数量、一览的摘要`summaries`。索引的折叠方式`WorkSummaryFold`。2026-12-11。询问全部作品的途径的值`match_keys`・`errata_keys`・`is_output_location`，以及询问作品的接口`WorkSource`（比对的值与单件查找。core-case接受）。2026-12-11）|app-client・backup・case|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
-|B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
+|B-169|`Works::verify_originals`、`link_original`、`missing_originals`、`find_originals`|app-client・case・backup|第2章 4.2|
 
 ## 算法（trait之后）
 |trait|实现|切换|由来|

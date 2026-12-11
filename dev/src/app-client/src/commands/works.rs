@@ -259,6 +259,85 @@ pub fn original_issues(app: &App) -> OriginalChecks {
     }
 }
 
+/// 見つからない原本（段1設計 決め83）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct MissingOriginal {
+    pub sha256: String,
+    /// `original`・`raw`・`redeveloped`。
+    pub file_kind: String,
+    pub work_ids: Vec<String>,
+    /// この端末がその原本を入れた控えの置き場（帳簿から。core-backup の決め48）。
+    pub in_backups: Vec<core_backup::writer::DestHit>,
+}
+
+/// 原本を探した結果（段1設計 決め83）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct FoundOriginals {
+    /// 結び付け直した原本の数。
+    pub linked: u32,
+    pub missing: Vec<MissingOriginal>,
+}
+
+/// 原本を探す（第2章 4.2「同じ SHA-256 のものを端末と控えの置き場から探す」。段1設計 決め83、core-sign の決め51）：
+/// 選んだフォルダーの下で、この端末の確かめの記録で問題のある原本の全部を大きさで絞って探し、見つかった物を、それを使う
+/// 作品ごとに結び付け直す（SHA-256 が合う時だけ）。その後に確かめの記録を読み直す。見つからない原本には、この端末が
+/// 入れた控えの置き場を添える。種類ごとに1つ（INP-022）、進み `find_originals` と取り消し（`cancel_find_originals`）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn find_originals(app: &App, dir: &Path) -> Result<FoundOriginals, Event> {
+    let dir = Guard::scope(app, dir)?;
+    let _running = crate::RunFlag::take(&app.finding_originals).ok_or_else(|| inp(22))?;
+    let cancel = core_common::progress::Cancel::new();
+    *app.find_cancel.lock().unwrap() = cancel.clone();
+    let Ok(own) = app.keystore.device_id() else {
+        return Ok(FoundOriginals::default());
+    };
+    let own = own.display();
+    let missing = app.works.missing_originals(&own);
+    let wanted: Vec<(String, Option<u64>)> = missing
+        .iter()
+        .map(|(f, _, size)| (f.sha256.clone(), *size))
+        .collect();
+    let total = wanted.len() as u32;
+    app.events().progress("find_originals", 0, total, None);
+    let found = core_sign::works::Works::find_originals(&dir, &wanted, &cancel, &|_| {});
+    let mut linked = 0u32;
+    for (sha, path) in &found {
+        if let Some((_, ids, _)) = missing.iter().find(|(f, _, _)| f.sha256 == *sha) {
+            for id in ids {
+                app.works.link_original(id, path)?;
+            }
+            linked += 1;
+        }
+    }
+    app.events().progress("find_originals", total, total, None);
+    // 結び付けた原本の印を消す（記録を読み直す）
+    let _ = app.works.verify_originals(&own, crate::now());
+    let env = app.backup_env();
+    let out = app
+        .works
+        .missing_originals(&own)
+        .into_iter()
+        .map(|(f, work_ids, _)| MissingOriginal {
+            in_backups: core_backup::writer::originals_in_destinations(&env, &f.sha256),
+            sha256: f.sha256,
+            file_kind: f.kind,
+            work_ids,
+        })
+        .collect();
+    Ok(FoundOriginals {
+        linked,
+        missing: out,
+    })
+}
+
+/// 原本を探す処理を取り消す（段1設計 決め83）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn cancel_find_originals(app: &App) {
+    app.find_cancel.lock().unwrap().request();
+}
+
 /// 訂正版を作った結果（第5章 2.4）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]

@@ -186,7 +186,8 @@ classDiagram
     +own_original_files(own) [OriginalFile]  %% from the summaries (backup)
     +link_original(id, path)  %% recorded as a new version of the Original when the SHA-256 matches
     +paired_raw(photo) Option~Path~  %% the RAW with the same base name (Chapter 2, 4.2)
-    +find_original(sha256, roots: [Path]) Option~Path~
+    +missing_originals(own) [OriginalFile]  %% Originals with a problem in the device's record (decision 51)
+    +find_originals(dir, wanted, cancel) [Path]  %% filter by size, match by SHA-256 (decision 51)
   }
   class OriginalIssue {
     +WorkId work_id
@@ -238,7 +239,7 @@ classDiagram
 |B-166|`Inspector::status_word_key`|app-client|Chapter 3, 10.2|
 |B-167|`Works` (search, details, corrections, original post, linking Originals, pending count, summaries for the list `summaries`; the index fold `WorkSummaryFold`; 2026-12-11; the values for the routes that ask about all works `match_keys`, `errata_keys`, `is_output_location`, and the interface for asking about works `WorkSource` (matching values and single lookups; core-case takes it); 2026-12-11)|app-client, backup, case|Chapter 3, 7.2; Chapter 2, 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|Chapter 3, 9|
-|B-169|`Works::verify_originals`, `link_original`, `find_original`|app-client, case, backup|Chapter 2, 4.2|
+|B-169|`Works::verify_originals`, `link_original`, `missing_originals`, `find_originals`|app-client, case, backup|Chapter 2, 4.2|
 
 ## Algorithms (behind traits)
 |Trait|Implementation|Switching|Origin|

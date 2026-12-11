@@ -3999,6 +3999,48 @@
       ]
     },
     {
+      "name": "find_originals",
+      "args": [
+        {
+          "name": "dir",
+          "key": "dir",
+          "ts": "string"
+        }
+      ],
+      "ret": "T.app_client.commands.works.FoundOriginals",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
+      "name": "cancel_find_originals",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-285",
+      "group": "B285Works",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version"
+      ],
+      "screens": [
+        "G-12",
+        "G-13",
+        "G-24"
+      ]
+    },
+    {
       "name": "errata",
       "args": [
         {

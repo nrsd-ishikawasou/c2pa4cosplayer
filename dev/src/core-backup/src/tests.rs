@@ -897,6 +897,29 @@ fn backup_plan_includes_raw_and_relinked_originals() {
     );
 }
 
+/// 決め48：原本が入っている置き場は、置き場ごとの帳簿の名 `data/originals/<SHA-256>.<拡張子>` から（控えを開かない）。
+#[test]
+fn originals_in_destinations_reads_ledger() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let (d, _) = add_dest(&env, &root, "usb");
+    let sha = "a".repeat(64);
+    let mut st = DestState::load(&env, &d.id);
+    st.known.insert(
+        format!("data/originals/{sha}.cr3"),
+        Known {
+            sha256: sha.clone(),
+            size: Some(4),
+            mtime_ns: None,
+        },
+    );
+    st.save(&env, &d.id).unwrap();
+    let hits = crate::writer::originals_in_destinations(&env, &sha);
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].path, d.path.to_string_lossy());
+    assert!(crate::writer::originals_in_destinations(&env, &"b".repeat(64)).is_empty());
+}
+
 /// 決め34：置き場ごとの状態は形の名を持ち、前の形（`known` が名 → SHA-256）は読んで移す。読めなければ空。
 #[test]
 fn dest_state_has_schema_and_legacy_state_is_read() {

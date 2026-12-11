@@ -499,14 +499,75 @@ impl Works {
         issues_of(&files, &checks)
     }
 
-    /// B-169：同じ SHA-256 のファイルを探す（再帰）。
-    pub fn find_original(sha256_hex: &str, roots: &[PathBuf]) -> Option<PathBuf> {
-        for r in roots {
-            if let Some(p) = find_in(r, sha256_hex) {
-                return Some(p);
+    /// 端末の記録で問題のある原本（自分の端末が今の場所を記録した物）と、それを使う作品の識別番号、前に確かめた時の
+    /// 大きさ（知らなければ無し。段1設計 決め51）。
+    pub fn missing_originals(&self, own: &str) -> Vec<(OriginalFile, Vec<String>, Option<u64>)> {
+        let checks = crate::originals::Checks::new(self.chain.clone()).read();
+        self.own_original_files(own)
+            .into_iter()
+            .filter_map(|(f, ids)| {
+                let c = checks.get(&f.sha256).filter(|c| c.path == f.path)?;
+                c.state.issue()?;
+                let size = (c.size > 0).then_some(c.size);
+                Some((f, ids, size))
+            })
+            .collect()
+    }
+
+    /// B-169：`dir` の下で求める原本（SHA-256 と前に確かめた時の大きさ）を探す（第2章 4.2。段1設計 決め51）。隠しフォルダー
+    /// （名が `.` で始まる）とシンボリックリンクは辿らない。大きさが求める物のどれかと同じファイル（大きさを知らない物が
+    /// あれば全部のファイル）だけ SHA-256 を計算する。全部見つかるか取り消されたら止まる。`progress` は見たファイルの数。
+    pub fn find_originals(
+        dir: &Path,
+        wanted: &[(String, Option<u64>)],
+        cancel: &core_common::progress::Cancel,
+        progress: &dyn Fn(u64),
+    ) -> Vec<(String, PathBuf)> {
+        let mut left: Vec<(String, Option<u64>)> = wanted.to_vec();
+        let mut found = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        let mut seen: u64 = 0;
+        while let Some(d) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
+            for e in rd.flatten() {
+                if left.is_empty() || cancel.is_requested() {
+                    return found;
+                }
+                let p = e.path();
+                let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                    continue;
+                };
+                if meta.file_type().is_symlink() {
+                    continue;
+                }
+                if meta.is_dir() {
+                    if !e.file_name().to_string_lossy().starts_with('.') {
+                        stack.push(p);
+                    }
+                    continue;
+                }
+                if !meta.is_file() {
+                    continue;
+                }
+                seen += 1;
+                progress(seen);
+                let size = meta.len();
+                if !left.iter().any(|(_, s)| s.is_none_or(|s| s == size)) {
+                    continue;
+                }
+                let Ok(h) = core_common::hash::sha256_file(&p) else {
+                    continue;
+                };
+                let hex = core_common::hash::hex(&h);
+                if let Some(i) = left.iter().position(|(sha, _)| *sha == hex) {
+                    let (sha, _) = left.remove(i);
+                    found.push((sha, p));
+                }
             }
         }
-        None
+        found
     }
 
     /// 同じフォルダーの同じ基底の名前の RAW（第2章 4.2）。
@@ -887,21 +948,4 @@ impl WorkFold for WorkSummaryFold {
             WorkRow::Published { .. } => {}
         }
     }
-}
-
-fn find_in(dir: &Path, sha256_hex: &str) -> Option<PathBuf> {
-    let rd = std::fs::read_dir(dir).ok()?;
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            if let Some(f) = find_in(&p, sha256_hex) {
-                return Some(f);
-            }
-        } else if let Ok(h) = core_common::hash::sha256_file(&p) {
-            if core_common::hash::hex(&h) == sha256_hex {
-                return Some(p);
-            }
-        }
-    }
-    None
 }

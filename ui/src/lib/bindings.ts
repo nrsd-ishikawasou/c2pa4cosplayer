@@ -580,6 +580,23 @@ export namespace T {
 					errata: T.app_client.commands.works.ErrataView[],
 				};
 
+				/**  原本を探した結果（段1設計 決め83）。 */
+				export type FoundOriginals = {
+					/**  結び付け直した原本の数。 */
+					linked: number,
+					missing: T.app_client.commands.works.MissingOriginal[],
+				};
+
+				/**  見つからない原本（段1設計 決め83）。 */
+				export type MissingOriginal = {
+					sha256: string,
+					/**  `original`・`raw`・`redeveloped`。 */
+					file_kind: string,
+					work_ids: string[],
+					/**  この端末がその原本を入れた控えの置き場（帳簿から。core-backup の決め48）。 */
+					in_backups: T.core_backup.writer.DestHit[],
+				};
+
 				/**  G-12 の原本の印の材料（段1設計 決め82）。 */
 				export type OriginalChecks = {
 					/**  この端末の番号（表示の形）。原本のファイルの `device` と違えば、その原本はこの端末では確かめない。 */
@@ -816,6 +833,14 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 			export type BackupOutcome = { kind: "written"; file: T.core_backup.writer.BackupFile } | { kind: "up_to_date" } | 
 			/**  作成の鍵を他の作成が持っていたので、待たずに今回を飛ばした（裏の作成だけ。帳簿は変えない。決め43）。 */
 { kind: "skipped" };
+
+			/**  原本が入っている控えの置き場（第2章 4.2「控えの置き場から探す」。段1設計 決め48）。 */
+			export type DestHit = {
+				/**  置き場のフォルダー。 */
+				path: string,
+				/**  今届くか（置き場のフォルダーが有って書ける）。 */
+				reachable: boolean,
+			};
 		}
 	}
 
@@ -3439,6 +3464,12 @@ export const commands = {
   },
   original_issues(): Promise<T.app_client.commands.works.OriginalChecks> {
     return getInvoke()<T.app_client.commands.works.OriginalChecks>('original_issues', {});
+  },
+  find_originals(dir: string): Promise<T.app_client.commands.works.FoundOriginals> {
+    return getInvoke()<T.app_client.commands.works.FoundOriginals>('find_originals', { dir });
+  },
+  cancel_find_originals(): Promise<void> {
+    return getInvoke()<void>('cancel_find_originals', {});
   },
   errata(id: string, dest: string | null): Promise<T.app_client.commands.works.ErrataMade> {
     return getInvoke()<T.app_client.commands.works.ErrataMade>('errata', { id, dest });

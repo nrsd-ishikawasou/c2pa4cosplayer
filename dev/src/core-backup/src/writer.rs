@@ -342,6 +342,36 @@ pub(crate) fn pick_originals(
     Ok((picked, skipped))
 }
 
+/// 原本が入っている控えの置き場（第2章 4.2「控えの置き場から探す」。段1設計 決め48）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct DestHit {
+    /// 置き場のフォルダー。
+    pub path: String,
+    /// 今届くか（置き場のフォルダーが有って書ける）。
+    pub reachable: bool,
+}
+
+/// その SHA-256 の原本を、この端末が控えに入れた記録がある置き場（置き場ごとの帳簿 `known` の名
+/// `data/originals/<SHA-256>.<拡張子>` から。控えを開かず、合言葉も要らない。段1設計 決め48）。
+pub fn originals_in_destinations(env: &BackupEnv, sha256: &str) -> Vec<DestHit> {
+    let prefix = format!("data/originals/{sha256}.");
+    crate::destinations::Destinations::new(env)
+        .all()
+        .into_iter()
+        .filter(|d| {
+            DestState::load(env, &d.id)
+                .known
+                .keys()
+                .any(|k| k.starts_with(&prefix))
+        })
+        .map(|d| DestHit {
+            path: d.path.to_string_lossy().into_owned(),
+            reachable: d.reachable(),
+        })
+        .collect()
+}
+
 /// 控えの帳簿：控えが最新になった（決め29）。
 pub(crate) fn mark_up_to_date(env: &BackupEnv) -> Result<(), Event> {
     env.settings

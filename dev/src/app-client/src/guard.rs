@@ -101,6 +101,8 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "regenerate_enclosure"
         | "corrections_pending"
         | "original_issues"
+        | "find_originals"
+        | "cancel_find_originals"
         | "errata"
         | "correct_work"
         | "record_published"

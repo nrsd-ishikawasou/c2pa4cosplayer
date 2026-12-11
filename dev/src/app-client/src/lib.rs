@@ -240,6 +240,9 @@ pub struct App {
     pub registering: std::sync::atomic::AtomicBool,
     /// 登録の取り消しの印（`cancel_register`。段1設計 決め38）。
     pub register_cancel: Mutex<Cancel>,
+    /// 原本を探す処理が動いている印（種類ごとに1つ。INP-022）と取り消しの印（段1設計 決め83）。
+    pub finding_originals: std::sync::atomic::AtomicBool,
+    pub find_cancel: Mutex<Cancel>,
     /// 自動配置が動いている印と取り消しの印（第1章 10.5。段1設計 決め38）。
     pub auto_place_running: std::sync::atomic::AtomicBool,
     pub auto_place_cancel: Mutex<Cancel>,
@@ -455,6 +458,8 @@ impl App {
             successor: cfg.successor.clone(),
             registering: std::sync::atomic::AtomicBool::new(false),
             register_cancel: Mutex::new(Cancel::new()),
+            finding_originals: std::sync::atomic::AtomicBool::new(false),
+            find_cancel: Mutex::new(Cancel::new()),
             auto_place_running: std::sync::atomic::AtomicBool::new(false),
             auto_place_cancel: Mutex::new(Cancel::new()),
             export_finish_failures: Mutex::new(Vec::new()),

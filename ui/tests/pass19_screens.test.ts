@@ -833,6 +833,47 @@ describe('match_groups', () => {
   });
 });
 
+// 決め80（第2章 4.2「同じ SHA-256 のものを端末と控えの置き場から探す」）：印のある作品で「原本を探す」→ フォルダーを選ぶ
+// （始めは記録した場所の親）→ 探す → 結び付けた数と、見つからない原本が入っている控えの置き場。
+describe('g12_find_originals', () => {
+  it('選んだフォルダーで探し、結果に控えの置き場を示す', async () => {
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const id = detail.data.id.display;
+    const R = 'b'.repeat(64);
+    const calls = record({
+      original_issues: () => ({
+        device: 'DEV-ME',
+        issues: [{ work_id: id, kind: 'missing', recorded_path: '/p/b.cr3', sha256: R, file_kind: 'raw' }],
+      }),
+      work_detail: () => ({
+        ...detail,
+        originals: [{ sha256: R, kind: 'raw', path: '/p/b.cr3', device: 'DEV-ME' }],
+      }),
+      pick_folder_from: () => '/picked',
+      find_originals: () => ({
+        linked: 0,
+        missing: [
+          {
+            sha256: R,
+            file_kind: 'raw',
+            work_ids: [id],
+            in_backups: [{ path: '/media/usb', reachable: true }],
+          },
+        ],
+      }),
+    });
+    const { target } = mountScreen('G12', { work: id });
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g12-find-originals').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'pick_folder_from')).toEqual([{ start: '/p' }]);
+    expect(argsOf(calls, 'find_originals')).toEqual([{ dir: '/picked' }]);
+    expect(byTestId(target, 'g12-find-result').textContent).toContain('/media/usb');
+  });
+});
+
 // 決め79（第2章 4.2「無い・変わった原本は G-12『作品』に印を付け」）：原本に問題のある作品は一覧の行に印、詳細に原本の
 // ファイルごとの状態。別の端末が場所を記録した原本は「この端末では確かめない」。
 describe('g12_original_marks', () => {

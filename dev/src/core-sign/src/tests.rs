@@ -1297,6 +1297,76 @@ fn unchanged_files_are_not_read() {
     assert!(issues.is_empty(), "読まずに前の確かめを使う {issues:?}");
 }
 
+/// 段1設計 決め51：探す口は大きさが同じファイルだけを読む。大きさの違う読めないファイルで落ちず、大きさが同じで中身の
+/// 違うファイルは合わず、動かした本物だけが見つかる。
+#[cfg(unix)]
+#[test]
+fn find_originals_by_size() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempdir();
+    let dir = root.join("search/sub");
+    std::fs::create_dir_all(&dir).unwrap();
+    let real = dir.join("real.jpg");
+    std::fs::write(&real, b"0123456789").unwrap();
+    let sha = core_common::hash::hex(&core_common::hash::sha256(b"0123456789"));
+    let same_size = root.join("search/same.jpg");
+    std::fs::write(&same_size, b"abcdefghij").unwrap();
+    let locked = root.join("search/locked.jpg");
+    std::fs::write(&locked, b"different size").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let found = Works::find_originals(
+        &root.join("search"),
+        &[(sha.clone(), Some(10))],
+        &core_common::progress::Cancel::new(),
+        &|_| {},
+    );
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(found, vec![(sha, real)]);
+}
+
+/// 段1設計 決め51：探す口はファイルごとに取り消しを見る。取り消した後は、本物があっても探さない。
+#[test]
+fn find_originals_stops_when_cancelled() {
+    let root = tempdir();
+    let dir = root.join("search");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("real.jpg"), b"0123456789").unwrap();
+    let sha = core_common::hash::hex(&core_common::hash::sha256(b"0123456789"));
+    let cancel = core_common::progress::Cancel::new();
+    cancel.request();
+    let found = Works::find_originals(&dir, &[(sha.clone(), Some(10))], &cancel, &|_| {});
+    assert!(found.is_empty(), "{found:?}");
+    let found = Works::find_originals(
+        &dir,
+        &[(sha.clone(), Some(10))],
+        &core_common::progress::Cancel::new(),
+        &|_| {},
+    );
+    assert_eq!(found.len(), 1, "取り消していなければ見つかる");
+}
+
+/// 段1設計 決め51：確かめの記録は「無い」になっても前に確かめた時の大きさを残す（探す時に大きさで候補を絞る）。
+#[test]
+fn missing_keeps_last_size() {
+    let root = tempdir();
+    let (works, _index, chain, _photo) = works_with_fold(&root);
+    let (_id, main, _raw) = work_with_raw(&works, &root, 5);
+    let size = std::fs::metadata(&main).unwrap().len();
+    let me = own_device(&chain);
+    assert!(works.verify_originals(&me, crate::now()).is_empty());
+    std::fs::remove_file(&main).unwrap();
+    assert_eq!(works.verify_originals(&me, crate::now()).len(), 1);
+    let rec = crate::originals::Checks::new(chain.clone()).read();
+    let e = rec
+        .values()
+        .find(|e| e.path == main.to_string_lossy())
+        .unwrap();
+    assert_eq!(
+        (e.state, e.size),
+        (crate::originals::CheckState::Missing, size)
+    );
+}
+
 /// 段1設計 決め50 (c)：大きさと更新の日時を保って中身を替えても、全部を読んでから30日未満は読まず、30日を過ぎると読み
 /// 直して「変わった」と言う（決まった間隔の確かめ）。
 #[test]
@@ -1478,9 +1548,19 @@ fn works_rows_fold_and_originals() {
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0].kind, IssueKind::Missing);
     let sha = core_common::hash::hex(&core_common::hash::sha256_file(&moved).unwrap());
+    let wanted: Vec<(String, Option<u64>)> = works
+        .missing_originals(&me)
+        .into_iter()
+        .map(|(f, _, size)| (f.sha256, size))
+        .collect();
     assert_eq!(
-        Works::find_original(&sha, std::slice::from_ref(&root)),
-        Some(moved.clone())
+        Works::find_originals(
+            &root,
+            &wanted,
+            &core_common::progress::Cancel::new(),
+            &|_| {}
+        ),
+        vec![(sha, moved.clone())]
     );
     std::fs::write(root.join("moved.CR2"), b"raw").unwrap();
     assert_eq!(

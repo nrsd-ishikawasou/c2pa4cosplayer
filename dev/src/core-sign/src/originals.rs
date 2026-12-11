@@ -117,13 +117,18 @@ fn entry(f: &OriginalFile, size: u64, mtime_ns: i64, at: &str, state: CheckState
 /// 計算する。
 pub fn check_one(f: &OriginalFile, prev: Option<&CheckEntry>, now: OffsetDateTime) -> CheckEntry {
     let at = crate::rfc3339(now);
+    // 「無い」でも同じ場所の前の記録の大きさを残す（探す時に大きさで候補を絞る。段1設計 決め51）
+    let last_size = prev
+        .filter(|p| p.path == f.path)
+        .map(|p| p.size)
+        .unwrap_or(0);
     let meta = match std::fs::metadata(&f.path) {
         Ok(m) if m.is_file() => m,
-        Ok(_) => return entry(f, 0, 0, &at, CheckState::Missing),
+        Ok(_) => return entry(f, last_size, 0, &at, CheckState::Missing),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return entry(f, 0, 0, &at, CheckState::Missing)
+            return entry(f, last_size, 0, &at, CheckState::Missing)
         }
-        Err(_) => return entry(f, 0, 0, &at, CheckState::Unreadable),
+        Err(_) => return entry(f, last_size, 0, &at, CheckState::Unreadable),
     };
     let size = meta.len();
     let mtime_ns = meta

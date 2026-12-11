@@ -186,7 +186,8 @@ classDiagram
     +own_original_files(own) [OriginalFile]  %% 要約から（控え）
     +link_original(id, path)  %% SHA-256 が合えば原本の新しい版として記録
     +paired_raw(photo) Option~Path~  %% 同じ基底の名前の RAW（第2章 4.2）
-    +find_original(sha256, roots: [Path]) Option~Path~
+    +missing_originals(own) [OriginalFile]  %% 端末の記録で問題のある原本（決め51）
+    +find_originals(dir, wanted, cancel) [Path]  %% 大きさで絞って SHA-256 で合わせる（決め51）
   }
   class OriginalIssue {
     +WorkId work_id
@@ -238,7 +239,7 @@ classDiagram
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
 |B-167|`Works`（検索・詳細・訂正・元の投稿・原本の結び付け・保留の数、一覧の要約 `summaries`。索引の畳み方 `WorkSummaryFold`。2026-12-11。全部の作品について問う道の値 `match_keys`・`errata_keys`・`is_output_location` と、作品について問う口 `WorkSource`（照合の値と1件の引き。core-case が受ける）。2026-12-11）|app-client・backup・case|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
-|B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
+|B-169|`Works::verify_originals`、`link_original`、`missing_originals`、`find_originals`|app-client・case・backup|第2章 4.2|
 
 ## 算法（trait の後ろ）
 |trait|実装|切り替え|由来|

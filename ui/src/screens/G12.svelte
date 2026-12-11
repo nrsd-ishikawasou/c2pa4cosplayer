@@ -38,6 +38,25 @@ SPDX-License-Identifier: Apache-2.0
   let checks = $state<T.app_client.commands.works.OriginalChecks>({ device: '', issues: [] });
   /** 作品ごとの最初の原本の問題（一覧の行の印）。 */
   const issueByWork = $derived(new Map(checks.issues.map((i) => [i.work_id, i] as const).reverse()));
+  /** 原本を探した結果と、探している間の印（決め80）。 */
+  let findResult = $state<T.app_client.commands.works.FoundOriginals | null>(null);
+  let finding = $state(false);
+  /** 原本を探す（第2章 4.2。決め80）：フォルダーを選ぶ（始めは記録した場所の親）→ 探す → 印と詳細を読み直す。 */
+  async function findOriginals(recorded: string) {
+    if (!detail) return;
+    const start = recorded.replace(/[\\/][^\\/]*$/, '');
+    const dir = await commands.pick_folder_from(start);
+    if (!dir) return;
+    finding = true;
+    findResult = null;
+    try {
+      findResult = await commands.find_originals(dir);
+    } finally {
+      finding = false;
+    }
+    checks = (await commands.original_issues().catch(() => null)) ?? { device: '', issues: [] };
+    await open(detail.data.id.display);
+  }
   let pubUrl = $state('');
   let newShoot = $state('');
   let newCoholder = $state('');
@@ -243,6 +262,34 @@ SPDX-License-Identifier: Apache-2.0
             </li>
           {/each}
         </ul>
+        {@const firstIssue = checks.issues.find((x) => x.work_id === d.id.display)}
+        {#if firstIssue}
+          <Button
+            disabled={readOnly || finding}
+            busy={finding}
+            testid="g12-find-originals"
+            onclick={() => findOriginals(firstIssue.recorded_path)}>{t('g12.find_originals')}</Button
+          >
+          {#if finding}
+            <Button onclick={() => commands.cancel_find_originals()}>{t('g12.find_cancel')}</Button>
+          {/if}
+        {/if}
+        {#if findResult}
+          <div data-testid="g12-find-result">
+            <p>{t('g12.find_linked', { n: findResult.linked })}</p>
+            {#each findResult.missing as m, i (i)}
+              <p>
+                {t(`g12.original_kind_${m.file_kind}`)} ・
+                {#if m.in_backups.length}
+                  {t('g12.find_in_backup', { path: m.in_backups.map((b) => b.path).join(', ') })}
+                  <Button variant="link" onclick={() => router.go('G06')}>{t('g12.find_restore')}</Button>
+                {:else}
+                  {t('g12.find_none')}
+                {/if}
+              </p>
+            {/each}
+          </div>
+        {/if}
       {/if}
       <div class="row">
         <!-- 書き出した作業を開く（第4章 11.9。押した時だけ引く。決め68） -->
