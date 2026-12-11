@@ -748,6 +748,28 @@ fn precheck_lists_pending_photos() {
     assert!(issues.contains(&Issue::Pending(vec![0, 1])), "{issues:?}");
 }
 
+/// 決め54：可視署名の `{coholder_role}` の字は画面と共通の役割の名（`role.<名>`）。文言のファイルに無い鍵の字を描かない。
+#[test]
+fn coholder_role_insert_is_a_word() {
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
+    let ins = crate::editor::inserts_for(
+        &insert_ctx(),
+        None,
+        core_render::style::DateFormat::Iso,
+        None,
+        Lang::Ja,
+    );
+    let got = ins
+        .values
+        .get("coholder_role")
+        .cloned()
+        .flatten()
+        .unwrap_or_default();
+    let want = core_common::text::text("role.photographer", &BTreeMap::new(), Lang::Ja);
+    assert_ne!(want, "role.photographer", "鍵が無い");
+    assert_eq!(got, want);
+}
+
 /// 決め53：字の無い写真は、要手直しの写真を組み直して見つける（第4章 3.4「書き出しの前に、足りない字のある写真の
 /// 一覧を示し、確かめを求める」）。理由の別な要手直しの写真は入れない。
 #[test]

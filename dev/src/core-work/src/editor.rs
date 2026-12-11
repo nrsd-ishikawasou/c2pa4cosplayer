@@ -835,13 +835,11 @@ pub(crate) fn inserts_for(
         "coholder",
         present(ctx.coholder.as_ref().map(|p| p.handle.as_str())),
     );
-    let role_text = ctx.coholder_role.map(|r| {
-        text::text(
-            &format!("core.work.role.{}", r.key()),
-            &BTreeMap::new(),
-            lang,
-        )
-    });
+    // 役割の名は画面と共通の鍵 `role.<名>`（`core.work.role.` の鍵は文言のファイルに無く、鍵の字が描かれていた。
+    // 段1設計 決め54）
+    let role_text = ctx
+        .coholder_role
+        .map(|r| text::text(&format!("role.{}", r.key()), &BTreeMap::new(), lang));
     ins.set("coholder_role", present(role_text.as_deref()));
     ins.set(
         "grantor",
