@@ -167,6 +167,51 @@ fn s07c_reference_refresh_from_local_tuf_and_update_check() {
 }
 
 /// S-07d・f：原本の確かめ（無い・違う）、掃除と空き、期限の知らせ。
+/// 段1設計 決め85：作品の縮小の画像は、訂正の後の出力の場所と、結び付け直した後の原本から探す（書き出しの時の場所に
+/// 出力も原本も無い作品）。
+#[test]
+fn s07dg_thumbnail_follows_moved_output_and_original() {
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    export_sns(&f, 1);
+    let id = works::list_works(&f.app, &core_sign::works::Query::default())[0]
+        .id
+        .clone();
+    let w = works::work_detail(&f.app, &id).unwrap();
+    // 原本を結び付けずに動かし、出力のフォルダーを移して、移した先を訂正の行で足す（訂正版の口と同じ形）
+    let orig = std::path::PathBuf::from(&w.data.original.path);
+    let moved = orig.with_file_name("moved.jpg");
+    std::fs::rename(&orig, &moved).unwrap();
+    let out_dir = std::path::PathBuf::from(&w.data.output.locations[0]);
+    let moved_out = f.root.join("moved_out");
+    std::fs::rename(&out_dir, &moved_out).unwrap();
+    f.app
+        .works
+        .correct(
+            &id,
+            vec![core_sign::model::Changed {
+                field: core_sign::works::LOCATIONS_FIELD.into(),
+                before: serde_json::json!(null),
+                after: serde_json::json!([moved_out.to_string_lossy()]),
+            }],
+            "0.1.0",
+        )
+        .unwrap();
+    assert!(
+        works::work_thumbnail(&f.app, &id).is_some(),
+        "訂正の後の出力の場所から"
+    );
+    // 出力を消し、原本を結び付け直す
+    std::fs::remove_dir_all(&moved_out).unwrap();
+    works::link_original(&f.app, &id, &moved).unwrap();
+    assert!(
+        works::work_thumbnail(&f.app, &id).is_some(),
+        "結び付け直した原本から"
+    );
+    cleanup(f);
+}
+
 #[test]
 fn s07df_originals_retention_and_alarms() {
     let f = build("0.1.0", true);

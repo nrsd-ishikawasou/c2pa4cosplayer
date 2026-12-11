@@ -38,18 +38,21 @@ pub fn work_detail(app: &App, id: &str) -> Option<WorkView> {
 }
 
 /// 作品の縮小の画像（G-07・G-12。段1設計 決め56、段2設計 項3）：書き出した出力（無ければ原本）を中心が読み、
-/// キャッシュに縮小の画像を作って場所を返す。画面は利用者のファイルを直に読まない（第1章 6.1・6.2）。
+/// キャッシュに縮小の画像を作って場所を返す。画面は利用者のファイルを直に読まない（第1章 6.1・6.2）。出力は訂正の後の
+/// 場所、原本は結び付け直しの後の場所で探す（段1設計 決め85）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn work_thumbnail(app: &App, id: &str) -> Option<PathBuf> {
     let w = app.works.work(id)?;
-    let out = w
-        .data
-        .output
-        .locations
-        .iter()
-        .map(|l| Path::new(l).join(&w.data.output.file_name))
+    let out = output_locations(&w)
+        .into_iter()
+        .map(|l| l.join(&w.data.output.file_name))
         .find(|p| p.is_file());
-    let src = out.or_else(|| Some(PathBuf::from(&w.data.original.path)).filter(|p| p.is_file()))?;
+    let original = w
+        .originals
+        .iter()
+        .find(|f| f.kind == "original")
+        .map(|f| PathBuf::from(&f.path));
+    let src = out.or_else(|| original.filter(|p| p.is_file()))?;
     let cache = app.paths.cache_dir().join("thumbs");
     std::fs::create_dir_all(&cache).ok()?;
     core_image::thumbs::Thumbs::thumbnail(&src, THUMB_SHORT_SIDE, &cache)
