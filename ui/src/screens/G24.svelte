@@ -70,7 +70,8 @@ SPDX-License-Identifier: Apache-2.0
         <p>{t('g24.signer')}：{c.signer_handle ?? '—'}</p>
         <p>{t('g24.expected_code')}：<span lang="en">{c.expected_notice_code ?? '—'}</span></p>
         <p>{t('g24.own_code')}：<span lang="en">{c.own_notice_code ?? '—'}</span></p>
-        {#each c.signer_accounts as a (a)}<Button
+        <!-- 外の画像の値は重なりうるので番号を鍵にする（ui の段1設計 決め81） -->
+        {#each c.signer_accounts as a, i (i)}<Button
             variant="link"
             onclick={() => commands.open_url(a.startsWith('http') ? a : `https://${a}`)}>{maskUrl(a)}</Button
           >{/each}

@@ -332,7 +332,8 @@ SPDX-License-Identifier: Apache-2.0
       {/if}
       <h3>{t('g12.published')}</h3>
       <ul>
-        {#each detail.published as p (p.url)}<li lang="en">{p.url}</li>{/each}
+        <!-- 2つの端末が同じ URL を記録すると重なるので番号を鍵にする（ui の段1設計 決め81） -->
+        {#each detail.published as p, i (i)}<li lang="en">{p.url}</li>{/each}
       </ul>
       <Field id="puburl" type="url" label={t('g12.published_url')} bind:value={pubUrl} />
       <Button disabled={readOnly || !pubUrl} onclick={addPublished}>{t('common.add')}</Button>

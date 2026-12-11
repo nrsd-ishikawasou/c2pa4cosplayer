@@ -92,6 +92,80 @@ function record(answers: Record<string, Answer>): Call[] {
 }
 const argsOf = (calls: Call[], cmd: string) => calls.filter((c) => c.cmd === cmd).map((c) => c.args);
 
+// 決め81（CLAUDE.local.md 8.7：鍵付きの each は鍵が重なると例外で止まる。Svelte 5.57.1 は本番でも投げる）：
+// 外の画像のマニフェスト・2つの端末の記録・利用者の選び直しで重なりうる値を鍵にしない。重なる行は全部示す。
+describe('dup_keys_do_not_stop', () => {
+  const countText = (root: ParentNode, sel: string, text: string) =>
+    [...root.querySelectorAll(sel)].filter((e) => e.textContent?.includes(text)).length;
+  it('G-13 の署名者のアカウントと題の無い素材', async () => {
+    const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
+    const ing = { title: '', relationship: 'ParentOf', has_identity: false, signer_root_sha256: null };
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({
+        ...insp,
+        signer: { ...insp.signer!, accounts: ['https://x.com/dup', 'https://x.com/dup'] },
+        ingredients: [ing, ing],
+      }),
+      match_image: () => null,
+    });
+    const { target } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await tick();
+    flushSync();
+    expect(countText(target, 'button', 'x.com/dup')).toBe(2);
+    expect(countText(target, 'li', '・ ParentOf')).toBe(2);
+  });
+  it('G-13 の添える物の確かめで同じ名', async () => {
+    const f = fixtureOf('verify_enclosure_folder') as Record<string, unknown>;
+    record({
+      pick_folder: () => '/f',
+      verify_enclosure_folder: () => ({ ...f, mismatched: ['x.jpg', 'x.jpg'], missing: ['y.jpg', 'y.jpg'] }),
+    });
+    const { target } = mountScreen('G13');
+    button(target, '同封文書のフォルダーを選ぶ').click();
+    await tick();
+    flushSync();
+    expect(countText(target, 'li.warn', '✕ x.jpg')).toBe(2);
+    expect(countText(target, 'li.warn', '? y.jpg')).toBe(2);
+  });
+  it('G-24 の署名者のアカウント', async () => {
+    const c = fixtureOf('clues') as Record<string, unknown>;
+    record({ clues: () => ({ ...c, signer_accounts: ['x.com/dup', 'x.com/dup'] }) });
+    const { target } = mountScreen('G24', { path: '/a.jpg' });
+    await tick();
+    flushSync();
+    expect(countText(target, 'button', 'x.com/dup')).toBe(2);
+  });
+  it('G-12 の公開の記録に同じ URL', async () => {
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const u = { url: 'https://x.com/p/1' };
+    record({ work_detail: () => ({ ...detail, published: [u, u] }) });
+    const { target } = mountScreen('G12', { work: detail.data.id.display });
+    await tick();
+    flushSync();
+    expect(countText(target, 'li', 'https://x.com/p/1')).toBe(2);
+  });
+  it('G-14 の画面の写しは同じファイルを2度足さない', async () => {
+    let n = 0;
+    record({ pick_files: () => (n++ === 0 ? ['/s.png'] : ['/s.png', '/t.png']) });
+    const { target } = mountScreen('G14');
+    await tick();
+    flushSync();
+    const pick = [...target.querySelectorAll('button')].filter((b) =>
+      b.textContent?.includes('ファイルを選ぶ'),
+    )[1]!;
+    pick.click();
+    await tick();
+    flushSync();
+    pick.click();
+    await tick();
+    flushSync();
+    expect(countText(target, 'li.note', '/s.png')).toBe(1);
+    expect(countText(target, 'li.note', '/t.png')).toBe(1);
+  });
+});
+
 describe('g09_grid', () => {
   it('格子の縮小の画像は1つずつ頼み、画面を離れると出していない頼みを捨てる（決め37・UG2）', async () => {
     let release: (v: string | null) => void = () => {};

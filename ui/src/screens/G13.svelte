@@ -111,7 +111,8 @@ SPDX-License-Identifier: Apache-2.0
           </dd>
           <dt>{t('g13.accounts')}</dt>
           <dd>
-            {#each insp.signer.accounts as a (a)}
+            <!-- 外の画像の値は重なりうるので番号を鍵にする（ui の段1設計 決め81） -->
+            {#each insp.signer.accounts as a, i (i)}
               <!-- 表示の配慮は表示だけ伏せる（開くのは元の値。ui の段1設計 決め47） -->
               <Button variant="link" onclick={() => commands.open_url(accountUrl(a))}>{maskUrl(a)}</Button>
             {/each}
@@ -155,7 +156,7 @@ SPDX-License-Identifier: Apache-2.0
       {#if insp.ingredients.length}
         <h2>{t('g13.ingredients')}</h2>
         <ul>
-          {#each insp.ingredients as g (g.title)}<li>
+          {#each insp.ingredients as g, i (i)}<li>
               {g.title} ・ {g.relationship}{g.has_identity ? ` ・ ${t('g13.has_identity')}` : ''}
             </li>{/each}
         </ul>
@@ -224,8 +225,8 @@ SPDX-License-Identifier: Apache-2.0
         {/if}
       {/each}
       <ul>
-        {#each folder.mismatched as m (m)}<li class="warn">✕ {m}</li>{/each}
-        {#each folder.missing as m (m)}<li class="warn">? {m}</li>{/each}
+        {#each folder.mismatched as m, i (i)}<li class="warn">✕ {m}</li>{/each}
+        {#each folder.missing as m, i (i)}<li class="warn">? {m}</li>{/each}
       </ul>
     </div>
   {/if}

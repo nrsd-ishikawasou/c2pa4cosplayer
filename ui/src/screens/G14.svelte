@@ -83,7 +83,7 @@ SPDX-License-Identifier: Apache-2.0
       if (!imageFile) {
         imageFile = d.paths[0];
         doMatch();
-      } else screenshots = [...screenshots, ...d.paths];
+      } else screenshots = addShots(d.paths);
     }
   });
   async function onUrl() {
@@ -99,9 +99,13 @@ SPDX-License-Identifier: Apache-2.0
   async function doMatch() {
     match = imageFile ? await commands.match_image(imageFile).catch(() => null) : null;
   }
+  /** 画面の写しを足す。同じ道は2度入れない（証拠は増えず、並びの鍵が重なる。ui の段1設計 決め81）。 */
+  function addShots(paths: string[]): string[] {
+    return [...new Set([...screenshots, ...paths])];
+  }
   async function pickShots() {
     const f = await commands.pick_files(['png', 'jpg', 'jpeg']);
-    screenshots = [...screenshots, ...f];
+    screenshots = addShots(f);
   }
   async function pickWacz() {
     const f = await commands.pick_files(['wacz']);
