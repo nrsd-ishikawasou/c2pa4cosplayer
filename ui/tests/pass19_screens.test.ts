@@ -916,3 +916,51 @@ describe('privacy', () => {
     expect(target.textContent).toContain(`${new URL(url).host}/…`);
   });
 });
+
+// 決め74（第4章 9.2、第1章 10.3）：テンプレートの取り込みの結果を、取り込んだ・新しい版・写し・既にあるは知らせの文に、
+// 断った理由は誤りの表示に出す。開いている文書は替えず、取り込んだ時は一覧を読み直す。
+describe('g25_import', () => {
+  const TPL = (fixtureOf('templates_import') as { Imported: { name: string; version: number } }).Imported;
+  async function importWith(answer: unknown) {
+    const calls = record({ pick_files: () => ['/in/a.nrsdtpl'], templates_import: () => answer });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    const listedBefore = argsOf(calls, 'templates_list').length;
+    byTestId<HTMLButtonElement>(root, 'g25-import').click();
+    await tick();
+    flushSync();
+    return { calls, root, id, listedBefore };
+  }
+
+  it('取り込んだ時は名前を知らせ、一覧を読み直し、開いている文書は替えない', async () => {
+    const { calls, root, id, listedBefore } = await importWith({ Imported: TPL });
+    expect(argsOf(calls, 'templates_import')).toEqual([{ path: '/in/a.nrsdtpl' }]);
+    expect(byTestId(root, 'g25-notice').textContent).toContain(TPL.name);
+    expect(argsOf(calls, 'templates_list').length).toBe(listedBefore + 1);
+    expect(argsOf(calls, 'open_edit')).toEqual([{ target: { kind: 'template', id } }]);
+    expect(root.querySelector('[data-testid="error-view"]')).toBeNull();
+  });
+
+  it('新しい版は名前と版を、写しは名前を知らせる', async () => {
+    const v = await importWith({ NewVersion: { ...TPL, version: 7 } });
+    const text = byTestId(v.root, 'g25-notice').textContent ?? '';
+    expect(text).toContain(TPL.name);
+    expect(text).toContain('7');
+    const c = await importWith({ ImportedAsCopy: { ...TPL, name: `${TPL.name}（取り込み）` } });
+    expect(byTestId(c.root, 'g25-notice').textContent).toContain(`${TPL.name}（取り込み）`);
+  });
+
+  it('既にある時は取り込まなかったことを知らせ、一覧は読み直さない', async () => {
+    const { calls, root, listedBefore } = await importWith('AlreadyHave');
+    expect(byTestId(root, 'g25-notice').textContent?.length).toBeGreaterThan(0);
+    expect(argsOf(calls, 'templates_list').length).toBe(listedBefore);
+  });
+
+  it('断った理由は誤りの表示に番号で出す', async () => {
+    const { root } = await importWith({ Rejected: { category: 'INP', number: 16, args: [] } });
+    expect(byTestId(root, 'error-view').getAttribute('data-number')).toBe('INP-016');
+    expect(root.querySelector('[data-testid="g25-notice"]')).toBeNull();
+  });
+});

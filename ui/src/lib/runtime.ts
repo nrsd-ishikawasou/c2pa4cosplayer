@@ -7,6 +7,16 @@
 
 import { convertFileSrc, invoke as tauriInvoke } from '@tauri-apps/api/core';
 
+import type { T } from './bindings';
+
+/**
+ * 戻りの値の中の誤り（中心の `Event` を serde のまま包んだ物。例：テンプレートの取り込みの `Rejected`）を、線上の番号の
+ * 字句（`INP-016`）にする（ui の段1設計 決め74。命令の失敗は殻が既にこの字句で送る）。
+ */
+export function eventNumber(e: T.core_common.error.Event): string {
+  return `${e.category}-${String(e.number).padStart(3, '0')}`;
+}
+
 /** 失敗の線上の形（第1章 10.3：番号と差し込みの値）。 */
 export interface WireError {
   number: string;

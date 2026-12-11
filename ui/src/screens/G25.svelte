@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
   // G-25 画像編集（第10章 3.3・3.5、第4章 8・9・10.5・11・13.1）。「テンプレートを直す」と「作業を直す」の2つの状態。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
-  import { AppError } from '$lib/runtime';
+  import { AppError, eventNumber } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { stepText, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
@@ -310,11 +310,30 @@ SPDX-License-Identifier: Apache-2.0
     if (!a || v === null) return;
     await commands.templates_export(a.tp.id, a.dir, v === 'with_fonts');
   }
+  /** 取り込みの結果を示す（決め74。第4章 9.2）：断った理由は誤りの表示、ほかは知らせの文。開いている文書は替えない。 */
   async function importTpl() {
     const f = await commands.pick_files(['nrsdtpl']);
-    if (f[0]) {
-      await commands.templates_import(f[0]);
+    if (!f[0]) return;
+    failure = null;
+    notice = null;
+    try {
+      const r = await commands.templates_import(f[0]);
+      if (r === 'AlreadyHave') {
+        notice = t('g25.import_already_have');
+        return;
+      }
+      // 生成した型は、ほかの場合の鍵を「無いはず」（`?: never`）として持つので、値の有無で場合を分ける
+      if (r.Rejected) {
+        failure = eventNumber(r.Rejected);
+        return;
+      }
+      if (r.Imported) notice = t('g25.import_done', { name: r.Imported.name });
+      else if (r.NewVersion)
+        notice = t('g25.import_new_version', { name: r.NewVersion.name, version: r.NewVersion.version });
+      else if (r.ImportedAsCopy) notice = t('g25.import_as_copy', { name: r.ImportedAsCopy.name });
       await loadTemplates();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
     }
   }
   async function importFont() {
@@ -457,7 +476,7 @@ SPDX-License-Identifier: Apache-2.0
           <Button onclick={() => exportTpl(template!)}>{t('g25.export_tpl')}</Button>
           <Button variant="danger" onclick={() => (deleting = template)}>{t('common.delete')}</Button>
         {/if}
-        <Button onclick={importTpl}>{t('g25.import_tpl')}</Button>
+        <Button testid="g25-import" onclick={importTpl}>{t('g25.import_tpl')}</Button>
       </div>
       <h3>{t('g25.sample')}</h3>
       <div class="row">
@@ -573,7 +592,7 @@ SPDX-License-Identifier: Apache-2.0
   </section>
   <footer class="bottom row">
     {#if failure}<ErrorView number={failure} />{/if}
-    {#if notice}<p class="note" role="status">{notice}</p>{/if}
+    {#if notice}<p class="note" role="status" data-testid="g25-notice">{notice}</p>{/if}
     <div class="grow"></div>
     {#if mode === 'template' && target}
       <Button variant="primary" onclick={() => router.go('G08', { template: target!.id })}
