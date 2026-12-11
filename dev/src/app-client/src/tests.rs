@@ -620,6 +620,27 @@ fn backup_flow_destination_kit_and_create() {
         1
     );
     assert!(home::home_summary(&f.app).last_backup_at.is_some());
+    // 置き場ごとの最後に検証が通った日時（第10章 3.5 の G-07、第8章 5.5。段1設計 決め97）
+    let dest_id = backup::backup_destinations(&f.app).configured[0]
+        .dest
+        .id
+        .clone();
+    let mut m = serde_json::Map::new();
+    m.insert(
+        dest_id.clone(),
+        serde_json::Value::String("2026-12-01T00:00:00Z".into()),
+    );
+    f.app
+        .settings
+        .set(
+            core_backup::keys::LAST_VERIFIED,
+            serde_json::Value::Object(m),
+        )
+        .unwrap();
+    let v = home::home_summary(&f.app).backup_verified;
+    assert_eq!(v.len(), 1);
+    assert_eq!(v[0].dest.id, dest_id);
+    assert_eq!(v[0].last_verified.as_deref(), Some("2026-12-01T00:00:00Z"));
     cleanup(f);
 }
 

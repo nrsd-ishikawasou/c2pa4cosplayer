@@ -376,12 +376,7 @@ impl<'a> Scheduler<'a> {
                 }]
             }
         };
-        let mut verified: serde_json::Map<String, Value> = self
-            .env
-            .settings
-            .get(keys::LAST_VERIFIED)
-            .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default();
+        let mut verified = Destinations::new(self.env).verified_map();
         for d in Destinations::new(self.env).all() {
             if !d.reachable() {
                 continue;

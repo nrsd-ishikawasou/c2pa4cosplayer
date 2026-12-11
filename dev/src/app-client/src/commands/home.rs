@@ -37,6 +37,8 @@ pub struct HomeSummary {
     pub unread_notices: u32,
     pub pending_timestamps: u32,
     pub last_backup_at: Option<String>,
+    /// 控えの置き場ごとの最後に検証が通った日時（第10章 3.5 の G-07、第8章 5.5。控えのフォルダーは読まない。段1設計 決め97）。
+    pub backup_verified: Vec<core_backup::destinations::DestVerified>,
     pub last_exit_was_clean: bool,
 }
 
@@ -94,6 +96,7 @@ pub fn home_summary(app: &App) -> HomeSummary {
             .settings
             .get(core_backup::keys::LAST_BACKUP_AT)
             .and_then(|v| v.as_str().map(|s| s.to_string())),
+        backup_verified: core_backup::destinations::Destinations::new(&app.backup_env()).verified(),
         last_exit_was_clean: app
             .startup_report
             .lock()

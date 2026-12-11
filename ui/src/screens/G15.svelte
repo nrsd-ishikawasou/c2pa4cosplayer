@@ -80,7 +80,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2>
         {d.host} <span class="note">{t('g07.case_count', { n: d.count })}</span>
         {#if d.priority}<span class="badge">{t('status.priority')}</span>{/if}
-        {#if d.unconfirmed}<span class="note">・{t('match_level.unconfirmed')}</span>{/if}
+        {#if d.unconfirmed}<span class="note">・{t('g15.unconfirmed_registration')}</span>{/if}
       </h2>
       <p class="note">{t('g15.last_checked', { date: formatDate(store.lang, d.last_checked) || '—' })}</p>
       <ul>

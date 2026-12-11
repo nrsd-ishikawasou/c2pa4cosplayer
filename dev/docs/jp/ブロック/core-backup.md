@@ -76,6 +76,7 @@ classDiagram
     +detect() [Dest]  %% Removable（UDisks2、届かなければ sysfs。GetDriveType / DiskArbitration は未実装 BAK-012）| CloudFolder（Dropbox の info.json、環境変数 OneDrive、Google Drive の名前、iCloud の場所）（初回）、Device（リンク後）
     +add(kind, path) (Dest, Option~AgeSecretKey~)
     +remove(id)
+    +verified() [DestVerified]  %% 置き場と最後に検証が通った日時だけ（控えのフォルダーを読まない。ホームの上端）
     +list() [DestStatus]  %% reachable, last_verified, backups, prunable（同じルートの全体が3つ以上の時の最も古い物）
   }
   class Scheduler {
@@ -114,7 +115,7 @@ classDiagram
 |B-241|`Reader::plan_chain`、`restore`（`stop_at_gap`。`with_job` で進みと取り消し）|app-client|第8章 5.3、第1章 10.5|
 |B-242|`Reader::open_as_successor`（引き継ぎの窓の中だけ）|app-client|第8章 5.3、第1章 13|
 |B-243|`EmergencyKit::emergency_kit`|app-client|第8章 5.1|
-|B-244|`Destinations`（`detect`・`add`・`remove`・`list`（`prunable`）。最初の `add` で `RecoveryKey::setup`）|app-client|第8章 5.5、5.1、5.6|
+|B-244|`Destinations`（`detect`・`add`・`remove`・`list`（`prunable`）・`verified`（ホーム）。最初の `add` で `RecoveryKey::setup`）|app-client|第8章 5.5、5.1、5.6|
 |B-245|`PassphrasePolicy::check`|app-client|第8章 5.2|
 |B-246|`Scheduler::verify_monthly`、`consolidate`|app-client|第8章 5.5、5.6|
 |B-247|`RecoveryKey`（`ready`・`unlock`・`recreate`・`secret`（緊急キットの印刷）・`set_passphrase`。`adopt` は `restore` の中）|app-client|第8章 5.1|

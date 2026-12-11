@@ -137,6 +137,33 @@ fn add_dest(
         .unwrap()
 }
 
+/// 段1設計 決め50：置き場ごとの最後に検証が通った日時を、控えのフォルダーを読まずに返す（第10章 3.5 の G-07、
+/// 第8章 5.5）。足した順に並び、日時は検証が通った置き場だけ。
+#[test]
+fn verified_dates_without_listing() {
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let (a, _) = add_dest(&env, &root, "a");
+    let (b, _) = add_dest(&env, &root, "b");
+    let mut m = serde_json::Map::new();
+    m.insert(
+        b.id.clone(),
+        serde_json::Value::String("2026-12-01T00:00:00Z".into()),
+    );
+    env.settings
+        .set(keys::LAST_VERIFIED, serde_json::Value::Object(m))
+        .unwrap();
+    // 置き場のフォルダーを消しても答えは同じ（届くかも控えの一覧も見ない）
+    std::fs::remove_dir_all(root.join("a")).unwrap();
+    let v = Destinations::new(&env).verified();
+    assert_eq!(
+        v.iter().map(|x| x.dest.id.clone()).collect::<Vec<_>>(),
+        vec![a.id.clone(), b.id.clone()]
+    );
+    assert_eq!(v[0].last_verified, None);
+    assert_eq!(v[1].last_verified.as_deref(), Some("2026-12-01T00:00:00Z"));
+}
+
 /// 置き場を足し、合言葉を決める（最初の置き場で回復の鍵ができる）。
 fn ready_dest(env: &BackupEnv, root: &Path, name: &str) -> crate::destinations::Dest {
     let (d, _) = add_dest(env, root, name);

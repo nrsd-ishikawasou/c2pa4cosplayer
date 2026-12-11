@@ -120,6 +120,14 @@ pub struct DestStatus {
     pub prunable: Option<PathBuf>,
 }
 
+/// 置き場と、最後に検証が通った日時（控えのフォルダーは読まない。ホーム（G-07）の上端。段1設計 決め50）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct DestVerified {
+    pub dest: Dest,
+    pub last_verified: Option<String>,
+}
+
 /// 検出した候補（まだ追加していない）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -185,14 +193,32 @@ impl<'a> Destinations<'a> {
         self.save(&dests)
     }
 
-    /// B-244：届くか、最後に検証が通った日時、置き場にある控え。
-    pub fn list(&self) -> Vec<DestStatus> {
-        let verified: serde_json::Map<String, Value> = self
-            .env
+    /// 置き場の番号ごとの最後に検証が通った日時（設定 `device.backup.last_verified`）。読みはここだけ（段2設計 決め50 の項1）。
+    pub(crate) fn verified_map(&self) -> serde_json::Map<String, Value> {
+        self.env
             .settings
             .get(keys::LAST_VERIFIED)
             .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// 置き場ごとの最後に検証が通った日時。届くかも控えの一覧も見ない（ホームの要約。段1設計 決め50）。
+    pub fn verified(&self) -> Vec<DestVerified> {
+        let verified = self.verified_map();
+        self.all()
+            .into_iter()
+            .map(|d| DestVerified {
+                last_verified: verified
+                    .get(&d.id)
+                    .and_then(|v| v.as_str().map(String::from)),
+                dest: d,
+            })
+            .collect()
+    }
+
+    /// B-244：届くか、最後に検証が通った日時、置き場にある控え。
+    pub fn list(&self) -> Vec<DestStatus> {
+        let verified = self.verified_map();
         self.all()
             .into_iter()
             .map(|d| {

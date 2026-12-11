@@ -76,6 +76,7 @@ classDiagram
     +detect() [Dest]  %% Removable（UDisks2，不可达则sysfs。GetDriveType / DiskArbitration未实现：BAK-012）| CloudFolder（Dropbox的info.json、环境变量OneDrive、Google Drive的名称、iCloud的位置）（首次）、Device（链接后）
     +add(kind, path) (Dest, Option~AgeSecretKey~)
     +remove(id)
+    +verified() [DestVerified]  %% 只有存放处与最后一次验证通过的时间（不读取备份文件夹。主页的上端）
     +list() [DestStatus]  %% reachable, last_verified, backups, prunable（同一根的完整备份有3个以上时最旧的）
   }
   class Scheduler {
@@ -114,7 +115,7 @@ classDiagram
 |B-241|`Reader::plan_chain`、`restore`（`stop_at_gap`。以`with_job`给出进度与取消）|app-client|第8章 5.3、第1章 10.5|
 |B-242|`Reader::open_as_successor`（只在交接窗口中）|app-client|第8章 5.3、第1章 13|
 |B-243|`EmergencyKit::emergency_kit`|app-client|第8章 5.1|
-|B-244|`Destinations`（`detect`・`add`・`remove`・`list`（`prunable`）。最初的`add`时`RecoveryKey::setup`）|app-client|第8章 5.5、5.1、5.6|
+|B-244|`Destinations`（`detect`・`add`・`remove`・`list`（`prunable`）・`verified`（主页）。最初的`add`时`RecoveryKey::setup`）|app-client|第8章 5.5、5.1、5.6|
 |B-245|`PassphrasePolicy::check`|app-client|第8章 5.2|
 |B-246|`Scheduler::verify_monthly`、`consolidate`|app-client|第8章 5.5、5.6|
 |B-247|`RecoveryKey`（`ready`・`unlock`・`recreate`・`secret`（紧急套件的打印）・`set_passphrase`。`adopt`在`restore`之中）|app-client|第8章 5.1|

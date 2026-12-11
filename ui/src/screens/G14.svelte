@@ -213,6 +213,11 @@ SPDX-License-Identifier: Apache-2.0
         <p><strong>{t(`match_level.${match.level}`)}</strong></p>
         {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
         <MatchGroups groups={match.groups} refs={match.work_refs} distance />
+        <!-- 他の人の番号の透かしは G-24 へ案内する（第6章 4.1。登録の前の入力は残らない。決め100 (b)） -->
+        {#if match.level === 'other_owner' && imageFile}
+          <p class="note">{t('g14.other_owner_hint')}</p>
+          <Button onclick={() => router.go('G24', { path: imageFile })}>{t('g13.to_clues')}</Button>
+        {/if}
       {/if}
     </div>
     <div class="card">

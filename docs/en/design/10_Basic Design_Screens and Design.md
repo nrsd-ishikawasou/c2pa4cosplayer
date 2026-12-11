@@ -216,7 +216,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |G-01“Welcome”|G-13“Verify”|“Use only to verify”|
 |G-01“Welcome”|G-02“Consent”|When the identity is received through “Connect to another device”|
 |G-02“Consent”, then G-03“Signing Information”, then G-04“Posting the Notice”, then G-05“Create Backup”|G-07“Home”|“Back” is possible at each step. Even if stopped midway, input is saved and continues at the next start. G-05 can be skipped (if skipped there is no backup location, and a notice saying so appears on Home; Chapter 8, 5.5)|
-|G-13“Verify”|G-24“Compare Clues”|When there is someone else's C2PA signature and it relates to one's own watermark or work data|
+|G-13“Verify”|G-24“Compare Clues”|When there is someone else's C2PA signature and it relates to one's own watermark or work data. When the matching result is “Watermark with someone else's number” (Chapter 6, 4.1)|
 |G-24“Compare Clues”|G-17“Action Guide”|“See possible actions”|
 |G-07“Home”|G-08“Export: Photos and Purpose”, then G-09“Export: Batch Application”, then (for delivery) G-10“Export: Permitted Scope”, then G-11“Export: Run and Results”|For social media only, G-10“Export: Permitted Scope” is skipped|
 |G-07“Home” and navigation|G-12“Works”, G-13“Verify”, G-15“Reposts (Case List)”|—|
@@ -229,6 +229,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |At start|Notice at the top of G-07“Home”|When the previous session did not end properly (Chapter 4, 11.5 “After abnormal termination”). “Continue” opens the work session or template draft|
 |G-15“Reposts (Case List)”|G-14“Register a Repost”|“Register a repost”|
 |G-14“Register a Repost”|G-16“Case Details”|After registration|
+|G-14“Register a Repost”|G-24“Compare Clues”|When the matching result is “Watermark with someone else's number” (Chapter 6, 4.1; moving there does not keep what was entered before registration)|
 |G-16“Case Details”|G-17“Action Guide”|“Take action”|
 |G-17“Action Guide”|G-16“Case Details”|After recording “complaint made”|
 |G-12“Works”, G-13“Verify”|G-14“Register a Repost”|“Register this repost” from the matching result (only if first-run input has been completed)|

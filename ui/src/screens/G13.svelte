@@ -65,6 +65,8 @@ SPDX-License-Identifier: Apache-2.0
       (insp.existing === 'Stranger' || insp.existing === 'KnownParty') &&
       (!!insp.watermark_id || (match?.work_refs.length ?? 0) > 0),
   );
+  /** G-24 への道：他人の C2PA署名に自分の痕跡がある時と、他の人の番号の透かし（第6章 4.1。決め100 (b)）。 */
+  const toClues = $derived(strangerWithOwnTrace || match?.level === 'other_owner');
   function accountUrl(a: string) {
     return a.startsWith('http') ? a : `https://${a}`;
   }
@@ -172,7 +174,7 @@ SPDX-License-Identifier: Apache-2.0
       {:else if insp.own_grant}<p class="note" data-testid="g13-own-grant">{t('g13.own_grant')}</p>{/if}
     </div>
     <div class="row">
-      {#if strangerWithOwnTrace}<Button variant="primary" onclick={() => router.go('G24', { path })}
+      {#if toClues}<Button variant="primary" onclick={() => router.go('G24', { path })}
           >{t('g13.to_clues')}</Button
         >{/if}
       {#if hasIdentity}
@@ -185,10 +187,16 @@ SPDX-License-Identifier: Apache-2.0
       {/if}
     </div>
   {/if}
-  {#if folder}
+  {#if folder && folder.images.length === 0}
+    <!-- フォルダーだけを入れて画像が1枚も無い（第5章 4 の DD-5-4 の項。決め100 (c)） -->
     <div class="card">
       <h2>{t('g13.enclosure')}</h2>
-      <p>
+      <p class="warn">{t('g13.no_images')}</p>
+    </div>
+  {:else if folder}
+    <div class="card">
+      <h2>{t('g13.enclosure')}</h2>
+      <p data-testid="g13-folder-counts">
         {t('g13.enclosure_result', {
           matched: folder.matched.length,
           mismatched: folder.mismatched.length,

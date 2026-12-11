@@ -4,7 +4,7 @@
     {
       "id": "fixed-1",
       "name": "撮影",
-      "stage": "photos",
+      "stage": "apply",
       "updated_at": "2026-01-01T00:00:00Z",
       "photos": 4,
       "exported": 0,
@@ -15,5 +15,6 @@
   "unread_notices": 3,
   "pending_timestamps": 0,
   "last_backup_at": null,
+  "backup_verified": [],
   "last_exit_was_clean": true
 }

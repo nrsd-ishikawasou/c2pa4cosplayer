@@ -900,7 +900,8 @@ describe('match_groups', () => {
     expect(rows[0]?.textContent).toContain('受け渡し用');
     expect(rows[0]?.textContent).toContain('同じ写真の他の書き出し 1 件');
     expect(rows[1]?.textContent).toContain('CCCCC-CCCCC-CCC');
-    expect(rows[1]?.textContent).not.toContain('同じ写真');
+    // 束の注記の字で見る（段の名「似ている（見た目の指紋）：加工された同じ写真の可能性」にも「同じ写真」の字がある。決め100 (b)）
+    expect(rows[1]?.textContent).not.toContain('同じ写真の他の書き出し');
   }
   it('G-13', async () => {
     record({
@@ -1959,5 +1960,121 @@ describe('chapter2_returns_to_screens', () => {
     const { target } = mountScreen('G19');
     await settle();
     expect(hasText(target, 'p.note', words['g19.edit_during_export'])).toBe(true);
+  });
+});
+
+// ui の決め100・app-client の決め97・core-backup の決め50：第3〜13章が画面に返す物（(21)）
+describe('chapters3to13_returns_to_screens', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const hasText = (root: ParentNode, sel: string, text: string | undefined) =>
+    !!text && [...root.querySelectorAll(sel)].some((e) => e.textContent?.includes(text));
+
+  it('G-12 の作品の詳細の識別番号を写せる（第3章 7.1）', async () => {
+    let written = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (s: string) => void (written = s) },
+      configurable: true,
+    });
+    try {
+      record({});
+      const { target } = mountScreen('G12', { work: 'fixed-1' });
+      await settle();
+      const id = target.querySelector('h2[lang="en"]')!.textContent!.trim();
+      byTestId<HTMLButtonElement>(target, 'g12-copy-id').click();
+      await settle();
+      expect(written).toBe(id);
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('照合の段の名と事件の一覧の印は第6章 4.1 の表示の文', () => {
+    expect(words['match_level.watermark']).toBe('一致（透かし）');
+    expect(words['match_level.pdq_near']).toBe('ほぼ一致（見た目の指紋）');
+    expect(words['match_level.pdq_similar']).toBe('似ている（見た目の指紋）：加工された同じ写真の可能性');
+    expect(words['match_level.iscc']).toBe('ほぼ一致（内容の符号）');
+    expect(words['match_level.other_owner']).toBe('他の人の番号の透かし');
+    expect(words['match_level.unconfirmed']).toBe('一致を確認できません');
+    expect(words['g15.unconfirmed_registration']).toBe('一致を確認できない登録');
+  });
+
+  it('G-13 は他の人の番号の透かしなら、他人の C2PA署名が無くても G-24 へ案内する', async () => {
+    const insp = fixtureOf('inspect_image') as Record<string, unknown>;
+    const m = fixtureOf('match_image') as Record<string, unknown>;
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({ ...insp, existing: 'None', signer: null }),
+      match_image: () => ({ ...m, level: 'other_owner', work_refs: [], groups: [] }),
+    });
+    const { target, router } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await settle();
+    button(target, words['g13.to_clues']!).click();
+    await settle();
+    expect(router.current).toBe('G24');
+  });
+
+  it('G-14 は他の人の番号の透かしなら、入力が残らない旨と G-24 への道を示す', async () => {
+    const m = fixtureOf('match_image') as Record<string, unknown>;
+    record({
+      pick_files: () => ['/r.jpg'],
+      match_image: () => ({ ...m, level: 'other_owner', work_refs: [], groups: [] }),
+    });
+    const { target, router } = mountScreen('G14');
+    await settle();
+    button(target, words['common.choose_file']!).click();
+    await settle();
+    expect(hasText(target, 'p.note', words['g14.other_owner_hint'])).toBe(true);
+    button(target, words['g13.to_clues']!).click();
+    await settle();
+    expect(router.current).toBe('G24');
+    expect(router.params.path).toBe('/r.jpg');
+  });
+
+  it('G-15 の一致を確認できない事件の印は「一致を確認できない登録」', async () => {
+    const cases = fixtureOf('list_cases') as Record<string, unknown>[];
+    record({ list_cases: () => cases.map((c) => ({ ...c, unconfirmed: true })) });
+    const { target } = mountScreen('G15');
+    await settle();
+    expect(hasText(target, '.note', words['g15.unconfirmed_registration'])).toBe(true);
+  });
+
+  it('G-13 は画像の無いフォルダーで「画像がありません」と示し、件数を並べない（第5章 4）', async () => {
+    const f = fixtureOf('verify_enclosure_folder') as Record<string, unknown>;
+    record({ pick_folder: () => '/f', verify_enclosure_folder: () => ({ ...f, images: [] }) });
+    const { target } = mountScreen('G13');
+    button(target, words['g13.choose_folder']!).click();
+    await settle();
+    expect(hasText(target, 'p', words['g13.no_images'])).toBe(true);
+    expect(target.querySelector('[data-testid="g13-folder-counts"]')).toBeNull();
+  });
+
+  it('G-07 は置き場ごとの最後に検証が通った日時を示す（第10章 3.5、第8章 5.5）', async () => {
+    const h = fixtureOf('home_summary') as Record<string, unknown>;
+    const dest = (id: string, kind: Record<string, string>) => ({
+      id,
+      ...kind,
+      path: `/m/${id}`,
+      added_at: '2026-12-01T00:00:00Z',
+    });
+    record({
+      home_summary: () => ({
+        ...h,
+        backup_verified: [
+          { dest: dest('d1', { kind: 'removable', label: 'USB-A' }), last_verified: '2026-12-05T01:02:03Z' },
+          { dest: dest('d2', { kind: 'cloud_folder', provider: 'Dropbox' }), last_verified: null },
+        ],
+      }),
+    });
+    const { target } = mountScreen('G07');
+    await settle();
+    const top = byTestId(target, 'g07-backup-verified');
+    expect(top.textContent).toContain('USB-A');
+    expect(top.textContent).toContain('Dropbox');
+    expect(top.textContent).toContain(words['g07.not_verified']!);
   });
 });

@@ -436,6 +436,8 @@ export namespace T {
 					unread_notices: number,
 					pending_timestamps: number,
 					last_backup_at: string | null,
+					/**  控えの置き場ごとの最後に検証が通った日時（第10章 3.5 の G-07、第8章 5.5。控えのフォルダーは読まない。段1設計 決め97）。 */
+					backup_verified: T.core_backup.destinations.DestVerified[],
 					last_exit_was_clean: boolean,
 				};
 
@@ -769,6 +771,12 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				backups: T.core_backup.destinations.BackupName[],
 				/**  同じ個人のルートの全体の控えが3つ以上ある時の最も古い物（消してよい旨を示すだけ。第8章 5.6。段1設計 決め39）。 */
 				prunable?: string | null,
+			};
+
+			/**  置き場と、最後に検証が通った日時（控えのフォルダーは読まない。ホーム（G-07）の上端。段1設計 決め50）。 */
+			export type DestVerified = {
+				dest: T.core_backup.destinations.Dest,
+				last_verified: string | null,
 			};
 
 			/**  検出した候補（まだ追加していない）。 */

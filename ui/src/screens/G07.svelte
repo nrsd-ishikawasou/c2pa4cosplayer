@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { READ_ONLY_STATES, type ScreenId } from '$lib/router.svelte';
   import { t } from '$lib/t.svelte';
   import { formatAgo, formatDate } from '$lib/format';
+  import { destLabel } from '$lib/backup';
   import type { T } from '$lib/bindings';
   type HomeSummary = T.app_client.commands.home.HomeSummary;
   type SessionBrief = T.app_client.commands.home.SessionBrief;
@@ -94,6 +95,14 @@ SPDX-License-Identifier: Apache-2.0
           ? t('g07.last_backup', { ago: formatAgo(store.lang, summary.last_backup_at) })
           : t('g07.no_backup')}</span
       >
+      <!-- 置き場ごとの最後に検証が通った日時（第10章 3.5 の G-07、第8章 5.5。決め100 (d)） -->
+      {#if summary.backup_verified.length}<span class="note" data-testid="g07-backup-verified"
+          >{#each summary.backup_verified as v, i (v.dest.id)}{i ? ' ・ ' : ''}{destLabel(
+              v.dest,
+            )}：{v.last_verified
+              ? t('g05.last_verified', { date: formatDate(store.lang, v.last_verified) })
+              : t('g07.not_verified')}{/each}</span
+        >{/if}
     {/if}
   </div>
   <h1 id="g07-title" class="visually-hidden">{t('g07.title')}</h1>

@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { formatBytes, formatDate } from '$lib/format';
+  import { destLabel } from '$lib/backup';
   import type { T } from '$lib/bindings';
   type DestinationsView = T.app_client.commands.backup.DestinationsView;
   type Detected = T.core_backup.destinations.Detected;
@@ -79,11 +80,6 @@ SPDX-License-Identifier: Apache-2.0
   async function checkStrength() {
     strength = passphrase ? await commands.check_passphrase(passphrase) : null;
   }
-  function label(d: Detected | DestinationsView['configured'][number]['dest']): string {
-    if (d.kind === 'removable') return `${t('g05.kind_removable')}: ${d.label}`;
-    if (d.kind === 'cloud_folder') return `${t('g05.kind_cloud')}: ${d.provider}`;
-    return `${t('g05.kind_device')}: ${d.device_id}`;
-  }
   async function printKit() {
     const p = await commands.emergency_kit();
     await commands.open_url(p);
@@ -145,7 +141,7 @@ SPDX-License-Identifier: Apache-2.0
         {#each view.configured as c (c.dest.id)}
           <li class="row">
             <span class="grow"
-              >{label(c.dest)} <span class="note">{c.dest.path}</span>
+              >{destLabel(c.dest)} <span class="note">{c.dest.path}</span>
               {#if c.last_verified}<span class="note">
                   ・{t('g05.last_verified', { date: formatDate(store.lang, c.last_verified) })}</span
                 >{/if}
@@ -169,7 +165,7 @@ SPDX-License-Identifier: Apache-2.0
       <ul>
         {#each view.detected as d, i (i)}
           <li class="row">
-            <span class="grow">{label(d)} <span class="note">{d.path}</span></span><Button
+            <span class="grow">{destLabel(d)} <span class="note">{d.path}</span></span><Button
               disabled={readOnly}
               onclick={() => addDetected(d)}>{t('common.add')}</Button
             >

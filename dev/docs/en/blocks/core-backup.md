@@ -76,6 +76,7 @@ classDiagram
     +detect() [Dest]  %% Removable (UDisks2, sysfs if unreachable; GetDriveType / DiskArbitration are not implemented: BAK-012) | CloudFolder (Dropbox's info.json, the OneDrive environment variable, Google Drive's name, iCloud's location) (first time), Device (after linking)
     +add(kind, path) (Dest, Option~AgeSecretKey~)
     +remove(id)
+    +verified() [DestVerified]  %% only the destinations and the last time verification passed (does not read the backup folders; the top of the home screen)
     +list() [DestStatus]  %% reachable, last_verified, backups, prunable (the oldest full backup when the same root has three or more)
   }
   class Scheduler {
@@ -114,7 +115,7 @@ classDiagram
 |B-241|`Reader::plan_chain`, `restore` (`stop_at_gap`; `with_job` for progress and cancelling)|app-client|Chapter 8, 5.3; Chapter 1, 10.5|
 |B-242|`Reader::open_as_successor` (only inside the handover window)|app-client|Chapter 8, 5.3; Chapter 1, 13|
 |B-243|`EmergencyKit::emergency_kit`|app-client|Chapter 8, 5.1|
-|B-244|`Destinations` (`detect`, `add`, `remove`, `list` (`prunable`). The first `add` calls `RecoveryKey::setup`)|app-client|Chapter 8, 5.5, 5.1 and 5.6|
+|B-244|`Destinations` (`detect`, `add`, `remove`, `list` (`prunable`), `verified` (home). The first `add` calls `RecoveryKey::setup`)|app-client|Chapter 8, 5.5, 5.1 and 5.6|
 |B-245|`PassphrasePolicy::check`|app-client|Chapter 8, 5.2|
 |B-246|`Scheduler::verify_monthly`, `consolidate`|app-client|Chapter 8, 5.5 and 5.6|
 |B-247|`RecoveryKey` (`ready`, `unlock`, `recreate`, `secret` (printing the emergency kit), `set_passphrase`; `adopt` is inside `restore`)|app-client|Chapter 8, 5.1|

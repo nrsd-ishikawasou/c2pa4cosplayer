@@ -64,6 +64,12 @@ SPDX-License-Identifier: Apache-2.0
   let done = $state('');
   // 訂正版に作り直しの宣言を添えられなかった（第5章 2.4）
   let untraceable = $state(false);
+  // 識別番号を写した（第3章 7.1「G-11、G-12 が番号を示し写せる」。決め100 (a)）
+  let copiedId = $state(false);
+  async function copyId(id: string) {
+    await navigator.clipboard.writeText(id);
+    copiedId = true;
+  }
 
   const filtered = $derived(
     q
@@ -220,7 +226,11 @@ SPDX-License-Identifier: Apache-2.0
   <section class="detail card" aria-label={t('g12.detail_label')}>
     {#if detail}
       {@const d = detail.data}
-      <h2 lang="en">{d.id.display}</h2>
+      <div class="row">
+        <h2 lang="en">{d.id.display}</h2>
+        <Button testid="g12-copy-id" onclick={() => copyId(d.id.display)}>{t('common.copy')}</Button>
+        {#if copiedId}<span aria-live="polite">{t('common.copied')}</span>{/if}
+      </div>
       <dl>
         <dt>{t('g12.d_shoot')}</dt>
         <dd>{detail.shoot_now ?? '—'}</dd>
