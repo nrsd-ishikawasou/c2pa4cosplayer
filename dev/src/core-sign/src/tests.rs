@@ -900,70 +900,7 @@ fn queue_and_cleanup_after_crash() {
 }
 
 fn sample_work(id: WorkId, original: &Path, batch: &str) -> WorkData {
-    let h = core_common::hash::sha256_file(original)
-        .map(|h| core_common::hash::hex(&h))
-        .unwrap_or_else(|_| "0".repeat(64));
-    WorkData {
-        schema: SCHEMA_WORK.into(),
-        id: WorkIdRecord::of(id),
-        stream: Stream::Sns,
-        original: Original {
-            sha256: h,
-            format: "jpg".into(),
-            width: 640,
-            height: 480,
-            pdq: None,
-            pdq_quality: None,
-            path: original.to_string_lossy().to_string(),
-            versions: vec![],
-            date_time_original: None,
-        },
-        output: Output {
-            sha256: "1".repeat(64),
-            format: "jpg".into(),
-            width: 640,
-            height: 480,
-            pdq: "0".repeat(64),
-            pdq_quality: Some(100),
-            iscc: Some("ISCC:X".into()),
-            iscc_content: Some("ISCC:X".into()),
-            file_name: "a.jpg".into(),
-            original_name: "orig.jpg".into(),
-            name_fix: None,
-            locations: vec![],
-        },
-        manifest: String::new(),
-        rights: Rights {
-            scope_id: "P1".into(),
-            scope_version: 1,
-            enclosure_hashes: None,
-            ref_version: 1,
-            text_file_hashes: vec![],
-        },
-        co_rights: None,
-        grantor: None,
-        signer: SignerRecord {
-            cert_serial: "01".into(),
-            root_sha256: "2".repeat(64),
-        },
-        tsa: TsaRecord {
-            state: TsaState::Pending,
-            responses: vec![],
-        },
-        app: AppInfo {
-            app_version: "0.1.0".into(),
-            c2pa_version: crate::C2PA_VERSION.into(),
-            watermark_variant: "Q".into(),
-            watermark_model_version: "x".into(),
-            color_engine: "moxcms".into(),
-            pdq_threshold: 31,
-        },
-        created_at: "2026-10-03T00:00:00Z".into(),
-        duplicate_of: None,
-        ingredients: vec![],
-        shoot: Some("秋".into()),
-        batch_id: batch.into(),
-    }
+    crate::testing::sample_work(id, original, batch)
 }
 
 #[test]
@@ -1263,6 +1200,128 @@ fn follow_ups_go_to_own_follow_up_stream() {
     assert_eq!(shoot(&again).as_deref(), Some("冬"));
 }
 
+/// 連鎖の署名者の端末の番号（原本の確かめの「自分」。段1設計 決め50 (b)）。
+fn own_device(chain: &Chain) -> String {
+    chain.signer().device_id().display()
+}
+
+/// 更新の日時を1時間前にする（確かめの racy の幅の外。段1設計 決め50 (c)）。置いた時刻を返す。
+fn set_old_mtime(p: &Path) -> std::time::SystemTime {
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    set_mtime(p, old);
+    old
+}
+
+fn set_mtime(p: &Path, t: std::time::SystemTime) {
+    std::fs::File::options()
+        .write(true)
+        .open(p)
+        .unwrap()
+        .set_modified(t)
+        .unwrap();
+}
+
+/// 原本の確かめの見本（段1設計 決め50）：RAW の版を持つ作品。戻りは作品の識別番号、本体のファイル、RAW のファイル。
+fn work_with_raw(works: &Works, root: &Path, n: u64) -> (String, PathBuf, PathBuf) {
+    let dir = root.join(format!("shoot{n}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let main = write_jpeg(&dir, "p.jpg", 64, 48);
+    let raw = dir.join("p.cr3");
+    std::fs::write(&raw, format!("raw-{n}")).unwrap();
+    let raw_sha = core_common::hash::hex(&core_common::hash::sha256_file(&raw).unwrap());
+    let mut w = sample_work(
+        WorkId::from_bits(100 + n),
+        &main,
+        &uuid::Uuid::now_v7().to_string(),
+    );
+    w.original.versions.push(OriginalVersion {
+        sha256: raw_sha,
+        path: raw.to_string_lossy().to_string(),
+        kind: "raw".into(),
+        at: "2026-10-03T00:00:00Z".into(),
+    });
+    works.append_work(&w, 2026).unwrap();
+    (w.id.display, main, raw)
+}
+
+/// 段1設計 決め50 (a)：RAW を別の場所へ写して結び付け直しても、確かめは本体の原本を「変わった」と言わない（前は
+/// どの SHA-256 の結び付け直しでも最後の場所を本体の場所として比べた）。
+#[test]
+fn relinked_raw_is_not_changed() {
+    let root = tempdir();
+    let (works, _index, chain, _photo) = works_with_fold(&root);
+    let (id, _main, raw) = work_with_raw(&works, &root, 1);
+    let moved = root.join("moved.cr3");
+    std::fs::rename(&raw, &moved).unwrap();
+    works.link_original(&id, &moved).unwrap();
+    let issues = works.verify_originals(&own_device(&chain), crate::now());
+    assert!(issues.is_empty(), "{issues:?}");
+}
+
+/// 段1設計 決め50 (a)：RAW の版も原本として確かめる（無ければ「無い」）。
+#[test]
+fn raw_versions_are_checked() {
+    let root = tempdir();
+    let (works, _index, chain, _photo) = works_with_fold(&root);
+    let (id, _main, raw) = work_with_raw(&works, &root, 2);
+    std::fs::remove_file(&raw).unwrap();
+    let issues = works.verify_originals(&own_device(&chain), crate::now());
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(
+        (
+            issues[0].work_id.as_str(),
+            issues[0].kind,
+            issues[0].file_kind.as_str()
+        ),
+        (id.as_str(), IssueKind::Missing, "raw")
+    );
+    // G-12 の印は端末の記録から（ファイルを読まない）
+    assert_eq!(works.original_issues(&own_device(&chain)), issues);
+}
+
+/// 段1設計 決め50 (c)：大きさと更新の日時が前の確かめと同じ原本は読まない（読めなくしても次の確かめは問題なし）。
+#[cfg(unix)]
+#[test]
+fn unchanged_files_are_not_read() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempdir();
+    let (works, _index, chain, _photo) = works_with_fold(&root);
+    let (_id, main, _raw) = work_with_raw(&works, &root, 3);
+    // 更新の日時を確かめの時刻より十分前にする（racy の幅の外）
+    set_old_mtime(&main);
+    let me = own_device(&chain);
+    assert!(works.verify_originals(&me, crate::now()).is_empty());
+    std::fs::set_permissions(&main, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let issues = works.verify_originals(&me, crate::now());
+    std::fs::set_permissions(&main, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(issues.is_empty(), "読まずに前の確かめを使う {issues:?}");
+}
+
+/// 段1設計 決め50 (c)：大きさと更新の日時を保って中身を替えても、全部を読んでから30日未満は読まず、30日を過ぎると読み
+/// 直して「変わった」と言う（決まった間隔の確かめ）。
+#[test]
+fn files_are_reread_after_thirty_days() {
+    let root = tempdir();
+    let (works, _index, chain, _photo) = works_with_fold(&root);
+    let (_id, main, _raw) = work_with_raw(&works, &root, 4);
+    let old = set_old_mtime(&main);
+    let me = own_device(&chain);
+    let t0 = crate::now();
+    assert!(works.verify_originals(&me, t0).is_empty());
+    let len = std::fs::metadata(&main).unwrap().len() as usize;
+    std::fs::write(&main, vec![0u8; len]).unwrap();
+    set_mtime(&main, old);
+    assert!(
+        works
+            .verify_originals(&me, t0 + time::Duration::days(1))
+            .is_empty(),
+        "30日未満は読まない"
+    );
+    let issues = works.verify_originals(&me, t0 + time::Duration::days(31));
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].kind, IssueKind::Changed);
+}
+
 /// 共同の権利者の名の表示の訂正（段1設計 決め47）：見せる名は訂正の後、作品データの `co_rights` は元のまま。
 /// 共同の権利者の無い作品は無し。
 #[test]
@@ -1339,6 +1398,7 @@ fn works_rows_fold_and_originals() {
         chain.clone(),
         Arc::new(WorkSummaryFold),
     ));
+    let me = own_device(&chain);
     let works = Works::new(chain, index.clone(), id.paths.data_dir());
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
     let wid = WorkId::from_bits(77);
@@ -1411,10 +1471,10 @@ fn works_rows_fold_and_originals() {
             .len(),
         1
     );
-    assert!(works.verify_originals().is_empty());
+    assert!(works.verify_originals(&me, crate::now()).is_empty());
     let moved = root.join("moved.jpg");
     std::fs::rename(&photo, &moved).unwrap();
-    let issues = works.verify_originals();
+    let issues = works.verify_originals(&me, crate::now());
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0].kind, IssueKind::Missing);
     let sha = core_common::hash::hex(&core_common::hash::sha256_file(&moved).unwrap());

@@ -181,7 +181,9 @@ classDiagram
     +record_published(id, published: Published)
     +link_original(id, path) Result
     +pending_timestamps_count() u32
-    +verify_originals() [OriginalIssue]
+    +verify_originals(own, now) [OriginalIssue]  %% only Originals recorded by this device (Chapter 2, 4.2; decision 50)
+    +original_issues(own) [OriginalIssue]  %% from the device's record (G-12 marks)
+    +own_original_files(own) [OriginalFile]  %% from the summaries (backup)
     +link_original(id, path)  %% recorded as a new version of the Original when the SHA-256 matches
     +paired_raw(photo) Option~Path~  %% the RAW with the same base name (Chapter 2, 4.2)
     +find_original(sha256, roots: [Path]) Option~Path~

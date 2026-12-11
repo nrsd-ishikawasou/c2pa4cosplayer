@@ -1,0 +1,12 @@
+{
+  "device": "EXNSSZ3Q",
+  "issues": [
+    {
+      "work_id": "fixed-1",
+      "kind": "missing",
+      "recorded_path": "/fixed/path",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "file_kind": "original"
+    }
+  ]
+}

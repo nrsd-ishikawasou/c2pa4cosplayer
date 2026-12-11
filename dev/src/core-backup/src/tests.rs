@@ -843,6 +843,60 @@ fn originals_are_checked_once_and_changed_ones_skipped() {
     assert_eq!(s, vec!["W1".to_string()]);
 }
 
+/// 決め47：控えに入れる原本は、自分の端末が今の場所を記録した原本のファイルの全部（本体と RAW の版。今の場所は結び
+/// 付け直しの後）。第8章 5.5「原本そのもの（RAW・現像前）を控えに含める」。
+#[test]
+fn backup_plan_includes_raw_and_relinked_originals() {
+    use core_common::ids::WorkId;
+    use core_sign::model::OriginalVersion;
+    use core_sign::works::Works;
+    let root = tempdir();
+    let env = env_in(&root, true);
+    let works = Works::new(
+        env.chain.clone(),
+        env.work_index.clone(),
+        env.paths.data_dir(),
+    );
+    let write = |p: &Path, b: &[u8]| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b).unwrap();
+        core_common::hash::hex(&core_common::hash::sha256(b))
+    };
+    // 作品1：本体の原本を動かして結び付け直す
+    let p1 = root.join("photos/a.jpg");
+    let sha_a = write(&p1, b"original-a");
+    let w1 = core_sign::testing::sample_work(WorkId::from_bits(1), &p1, "B1");
+    works.append_work(&w1, 2026).unwrap();
+    let moved = root.join("moved/a.jpg");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    std::fs::rename(&p1, &moved).unwrap();
+    works.link_original(&w1.id.display, &moved).unwrap();
+    // 作品2：RAW の版
+    let p2 = root.join("photos/b.jpg");
+    write(&p2, b"original-b");
+    let raw = root.join("photos/b.cr3");
+    let sha_raw = write(&raw, b"raw-b");
+    let mut w2 = core_sign::testing::sample_work(WorkId::from_bits(2), &p2, "B1");
+    w2.original.versions.push(OriginalVersion {
+        sha256: sha_raw.clone(),
+        path: raw.to_string_lossy().to_string(),
+        kind: "raw".into(),
+        at: "2026-10-03T00:00:00Z".into(),
+    });
+    works.append_work(&w2, 2026).unwrap();
+    let own = env.chain.signer().device_id().display();
+    let planned = crate::manifest::plan_originals(&works.own_original_files(&own));
+    let names: Vec<String> = planned.iter().map(|o| o.zip_path.clone()).collect();
+    assert!(
+        names.contains(&format!("data/originals/{sha_a}.jpg")),
+        "結び付け直した本体 {names:?}"
+    );
+    assert!(
+        names.contains(&format!("data/originals/{sha_raw}.cr3")),
+        "RAW の版 {names:?}"
+    );
+}
+
 /// 決め34：置き場ごとの状態は形の名を持ち、前の形（`known` が名 → SHA-256）は読んで移す。読めなければ空。
 #[test]
 fn dest_state_has_schema_and_legacy_state_is_read() {

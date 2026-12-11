@@ -181,7 +181,9 @@ classDiagram
     +record_published(id, published: Published)
     +link_original(id, path) Result
     +pending_timestamps_count() u32
-    +verify_originals() [OriginalIssue]
+    +verify_originals(own, now) [OriginalIssue]  %% 自分の端末が記録した原本だけ（第2章 4.2。決め50）
+    +original_issues(own) [OriginalIssue]  %% 端末の記録から（G-12 の印）
+    +own_original_files(own) [OriginalFile]  %% 要約から（控え）
     +link_original(id, path)  %% SHA-256 が合えば原本の新しい版として記録
     +paired_raw(photo) Option~Path~  %% 同じ基底の名前の RAW（第2章 4.2）
     +find_original(sha256, roots: [Path]) Option~Path~

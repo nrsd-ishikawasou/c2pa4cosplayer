@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use core_common::error::{Category, Event};
-use core_common::ids::WorkId;
+use core_common::ids::{DeviceId, WorkId};
 use serde_json::Value;
 
 use crate::chain::{streams_in, Chain, GroupMember};
@@ -28,8 +28,8 @@ pub trait WorkFold: Send + Sync {
     fn id(&self) -> &str;
     /// 作品の行なら索引の行（識別番号とハッシュ）。作品でない行は `None`。
     fn entry(&self, body: &Value, file: &str, seq: u64) -> Option<IndexEntry>;
-    /// 1つの流れの行を seq の順に一覧の要約の並びへ当てる。
-    fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value);
+    /// 組の行を一覧の要約の並びへ当てる（`device` は行を書いた端末。原本の場所を記録した端末の見分けに使う。決め62）。
+    fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, device: &DeviceId, body: &Value);
 }
 
 /// 一覧の要約の1行（作品の行の seq と、畳み方が決める値）。
@@ -49,7 +49,7 @@ impl WorkFold for NoFold {
     fn entry(&self, _body: &Value, _file: &str, _seq: u64) -> Option<IndexEntry> {
         None
     }
-    fn apply(&self, _rows: &mut Vec<SummaryRow>, _seq: u64, _body: &Value) {}
+    fn apply(&self, _rows: &mut Vec<SummaryRow>, _seq: u64, _device: &DeviceId, _body: &Value) {}
 }
 
 pub const SCHEMA: &str = "nrsd.work_index/1";
@@ -230,13 +230,15 @@ impl WorkIndex {
                         }
                         if let Some(e) = self.fold.entry(&row.body, &g, row.seq) {
                             entries.push(e);
-                            self.fold.apply(&mut summaries, row.seq, &row.body);
+                            self.fold
+                                .apply(&mut summaries, row.seq, &row.device, &row.body);
                             work_row[i] = true;
                         }
                     }
                     for (i, (_, row)) in gr.rows.iter().enumerate() {
                         if !work_row[i] {
-                            self.fold.apply(&mut summaries, row.seq, &row.body);
+                            self.fold
+                                .apply(&mut summaries, row.seq, &row.device, &row.body);
                         }
                     }
                     out.insert(
@@ -373,8 +375,14 @@ impl WorkIndex {
         Ok(())
     }
     /// 作品の流れに1行足した時に core-sign が呼ぶ（決め59 (d)）。畳み方で索引の行と一覧の要約に当てる。記憶だけを
-    /// 変え、写しは書かない（`add` と同じ。決め44）。
-    pub fn apply(&self, stream: &str, seq: u64, body: &Value) -> Result<(), Event> {
+    /// 変え、写しは書かない（`add` と同じ。決め44）。`device` は足した行の端末（決め62）。
+    pub fn apply(
+        &self,
+        stream: &str,
+        seq: u64,
+        device: &DeviceId,
+        body: &Value,
+    ) -> Result<(), Event> {
         let mut g = self.state()?;
         let st = g.as_mut().expect("state() は記憶を置いて返す");
         // 畳み込みが既に読んで当てた行（記憶を作る時の畳み込みや `flush` が、足した後で当てる前に読んだ）は当てない
@@ -390,7 +398,7 @@ impl WorkIndex {
             }
         }
         self.fold
-            .apply(st.file.summaries.entry(g).or_default(), seq, body);
+            .apply(st.file.summaries.entry(g).or_default(), seq, device, body);
         st.file.streams.remove(stream);
         st.changed.insert(stream.to_string());
         st.dirty = true;

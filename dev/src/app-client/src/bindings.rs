@@ -193,6 +193,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::works::session_of_work,
         crate::commands::works::regenerate_enclosure,
         crate::commands::works::corrections_pending,
+        crate::commands::works::original_issues,
         crate::commands::works::errata,
         crate::commands::works::correct_work,
         crate::commands::works::record_published,

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use core_common::error::{Category, Event};
 use core_common::hash::hex;
-use core_sign::works::{Query, Works};
+use core_sign::works::Works;
 use core_store::snapshot::{mtime_ns, SnapFile};
 use core_store::space::free_space;
 use serde::{Deserialize, Serialize};
@@ -19,9 +19,7 @@ use zeroize::Zeroizing;
 use crate::container;
 use crate::destinations::Dest;
 use crate::job::{create_lock, is_cancelled, Job, Meter};
-use crate::manifest::{
-    plan_originals, ref_versions_of, selects, walk_selected, BackupKind, Manifest,
-};
+use crate::manifest::{plan_originals, selects, walk_selected, BackupKind, Manifest};
 use crate::recovery::{wrapped_blob, RecoveryKey};
 use crate::{
     bak, keys, now, rfc3339, sha256_hex, sto, BackupEnv, EXT, MAX_ENTRIES, SCHEMA_DEST_STATE,
@@ -378,13 +376,13 @@ impl<'a> Writer<'a> {
         self
     }
 
-    fn works(&self) -> Vec<core_sign::model::WorkView> {
+    /// 作品データ（要約から引く口だけを使う。全部の作品の見え方を読まない。段1設計 決め47）。
+    fn works(&self) -> Works {
         Works::new(
             self.env.chain.clone(),
             self.env.work_index.clone(),
             self.env.paths.data_dir(),
         )
-        .works(&Query::default())
     }
 
     /// 鍵（`keys/root.pkcs8`・`keys/signing.pkcs8`・`keys/tsa/<id>`）を鍵保管から記憶に読む。
@@ -464,7 +462,11 @@ impl<'a> Writer<'a> {
             .unwrap_or(true)
             && !dest.is_cloud();
         let works = self.works();
-        let refs = ref_versions_of(&works);
+        let refs = works.ref_versions();
+        // 控えの時の原本の確かめ（第2章 4.2。起動の時と記録を共にするので、変わっていない原本は読まない。段1設計
+        // 決め47、core-sign の決め50）。控えに入れるのは自分の端末が今の場所を記録した原本のファイル
+        let own_files = works.own_original_files(&device);
+        let _ = works.verify_originals(&device, now());
         let data_dir = self.env.paths.data_dir().to_path_buf();
         let key_items = self.key_items()?;
         let known = st.known.clone();
@@ -480,7 +482,7 @@ impl<'a> Writer<'a> {
             |zp: &str, b: &[u8]| known.get(zp).is_none_or(|k| k.sha256 != sha256_hex(b));
         let live = walk_selected(&data_dir, &refs);
         let originals = if include_originals {
-            plan_originals(&works)
+            plan_originals(&own_files)
         } else {
             Vec::new()
         };

@@ -229,6 +229,59 @@ fn export_one_sns(f: &Fx) {
         .is_empty());
 }
 
+/// 原本の確かめは、今の場所を自分の端末が記録した原本だけ（段1設計 決め82、core-sign の決め50 (b)）：A が書き出した作品を
+/// 揃えで受けた B の裏の原本の確かめは、A の原本（場所は A の物）を「無い」と知らせない。A の確かめも問題なし。
+#[test]
+fn s09f_originals_of_another_device_are_not_checked() {
+    let lookup = Arc::new(MemoryLookup::new());
+    let directory = Arc::new(MemoryDirectory::new());
+    let a = build_with(BuildOpts {
+        lookup: Some(lookup.clone()),
+        directory: Some(directory.clone()),
+        device_name: Some("A".into()),
+        with_models: true,
+        ..Default::default()
+    });
+    let b = build_with(BuildOpts {
+        lookup: Some(lookup),
+        directory: Some(directory),
+        device_name: Some("B".into()),
+        ..Default::default()
+    });
+    Startup::run(&a.app).unwrap();
+    create_identity(&a);
+    st::record_consent(&a.app, "1", true).unwrap();
+    Startup::run(&b.app).unwrap();
+    b.app.arc().start_sync();
+    let (_, phrase) = settings::device_link_qr(&b.app).unwrap();
+    settings::link_device(&a.app, &phrase).unwrap();
+    assert!(drain_until(&b, PeerEventKind::Linked), "B にリンクの知らせ");
+    st::record_consent(&b.app, "1", true).unwrap();
+    export_one_sns(&a);
+    BackgroundJobs::device_sync(&a.app.arc());
+    BackgroundJobs::device_sync(&b.app.arc());
+    let q = core_sign::works::Query::default();
+    assert_eq!(
+        works::list_works(&b.app, &q).len(),
+        1,
+        "揃えで A の作品が届く"
+    );
+    let originals_notice = |f: &Fx| {
+        f.sink.take();
+        BackgroundJobs::verify_originals(&f.app.arc()).unwrap();
+        f.sink
+            .take()
+            .iter()
+            .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.originals"))
+    };
+    assert!(!originals_notice(&a), "A の原本は A にある");
+    // 2つの App は同じ機械のファイルを見るので、別の機械と同じく B から A の原本が見えない形にする
+    std::fs::remove_dir_all(a.root.join(PHOTOS)).unwrap();
+    assert!(!originals_notice(&b), "A の原本の場所は B では確かめない");
+    cleanup(a);
+    cleanup(b);
+}
+
 /// 別の端末の作品に足す行（段1設計 決め81、core-sign の決め49、core-store の決め61）：TSA を持たない A が書き出した作品
 /// （時刻証明は保留）を揃えで受けた B は、撮影の名前の表示の訂正と保留の時刻証明を足せる（書く端末の追記の流れに入る。
 /// 1本の流れは1つの端末だけが書く：台帳 STO-012）。揃えを戻した A も同じ見え方になる。

@@ -181,7 +181,9 @@ classDiagram
     +record_published(id, published: Published)
     +link_original(id, path) Result
     +pending_timestamps_count() u32
-    +verify_originals() [OriginalIssue]
+    +verify_originals(own, now) [OriginalIssue]  %% 只限本终端记录的原图（第2章 4.2。决定50）
+    +original_issues(own) [OriginalIssue]  %% 来自终端的记录（G-12的标记）
+    +own_original_files(own) [OriginalFile]  %% 来自摘要（备份）
     +link_original(id, path)  %% SHA-256一致则作为原图的新版本记录
     +paired_raw(photo) Option~Path~  %% 同一基名的RAW（第2章 4.2）
     +find_original(sha256, roots: [Path]) Option~Path~

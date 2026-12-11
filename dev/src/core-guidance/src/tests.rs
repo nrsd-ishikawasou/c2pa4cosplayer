@@ -287,6 +287,7 @@ fn work(published: Option<&str>) -> WorkView {
             .unwrap_or_default(),
         shoot_now: Some("秋".into()),
         coholder_now: None,
+        originals: Vec::new(),
         stream: "works/2026/b".into(),
         seq: 1,
     }

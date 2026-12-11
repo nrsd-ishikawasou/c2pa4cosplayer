@@ -80,7 +80,7 @@ sequenceDiagram
   participant ST as core-store
   participant CM as core-common
   participant UI as ui
-  AC->>SG: Works::verify_originals() (B-169; SHA-256 of the files at the recorded locations; missing or different)
+  AC->>SG: Works::verify_originals(this device, now) (B-169; only Originals recorded by this device, read when changed and every 30 days; decision 50)
   SG->>CM: hash::sha256_file (B-003)
   SG-->>AC: [OriginalIssue], then UI notice ("Link Original" in G-12, link_original B-285)
   AC->>ST: the retention sweep at start (B-028; logs, crash reports, thumbnails, migration copies, leftover temporary files. Unused assets are at the consolidation of S-08c)

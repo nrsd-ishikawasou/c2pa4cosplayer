@@ -225,3 +225,77 @@ pub fn serve(tsa: FakeTsa) -> FakeTsa {
         url: shared.url.clone(),
     }
 }
+
+/// 作品データの見本（SNS 用。原本の SHA-256 は `original` のファイルから、読めなければ0の並び）。core-sign の試験と、
+/// 上のブロックの試験（作品の要約から原本を選ぶ core-backup 等）が使う。
+pub fn sample_work(
+    id: core_common::ids::WorkId,
+    original: &std::path::Path,
+    batch: &str,
+) -> crate::model::WorkData {
+    use crate::model::*;
+    let h = core_common::hash::sha256_file(original)
+        .map(|h| core_common::hash::hex(&h))
+        .unwrap_or_else(|_| "0".repeat(64));
+    WorkData {
+        schema: SCHEMA_WORK.into(),
+        id: WorkIdRecord::of(id),
+        stream: Stream::Sns,
+        original: Original {
+            sha256: h,
+            format: "jpg".into(),
+            width: 640,
+            height: 480,
+            pdq: None,
+            pdq_quality: None,
+            path: original.to_string_lossy().to_string(),
+            versions: vec![],
+            date_time_original: None,
+        },
+        output: Output {
+            sha256: "1".repeat(64),
+            format: "jpg".into(),
+            width: 640,
+            height: 480,
+            pdq: "0".repeat(64),
+            pdq_quality: Some(100),
+            iscc: Some("ISCC:X".into()),
+            iscc_content: Some("ISCC:X".into()),
+            file_name: "a.jpg".into(),
+            original_name: "orig.jpg".into(),
+            name_fix: None,
+            locations: vec![],
+        },
+        manifest: String::new(),
+        rights: Rights {
+            scope_id: "P1".into(),
+            scope_version: 1,
+            enclosure_hashes: None,
+            ref_version: 1,
+            text_file_hashes: vec![],
+        },
+        co_rights: None,
+        grantor: None,
+        signer: SignerRecord {
+            cert_serial: "01".into(),
+            root_sha256: "2".repeat(64),
+        },
+        tsa: TsaRecord {
+            state: TsaState::Pending,
+            responses: vec![],
+        },
+        app: AppInfo {
+            app_version: "0.1.0".into(),
+            c2pa_version: crate::C2PA_VERSION.into(),
+            watermark_variant: "Q".into(),
+            watermark_model_version: "x".into(),
+            color_engine: "moxcms".into(),
+            pdq_threshold: 31,
+        },
+        created_at: "2026-10-03T00:00:00Z".into(),
+        duplicate_of: None,
+        ingredients: vec![],
+        shoot: Some("秋".into()),
+        batch_id: batch.into(),
+    }
+}

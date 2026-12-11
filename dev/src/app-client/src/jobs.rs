@@ -199,14 +199,21 @@ impl BackgroundJobs {
         Ok(())
     }
 
-    /// 原本の確かめ（S-07d。第2章 4.2）。
+    /// 原本の確かめ（S-07d。第2章 4.2）：自分の端末が今の場所を記録した原本のファイルだけを、変わった時と30日ごとに
+    /// 読む（core-sign の決め50。段1設計 決め82）。知らせの数は問題のある作品の数。端末の番号が取れなければ確かめない。
     pub fn verify_originals(app: &Arc<App>) -> Result<(), Event> {
-        let issues = app.works.verify_originals();
-        if !issues.is_empty() {
+        let Ok(own) = app.keystore.device_id() else {
+            return Ok(());
+        };
+        let issues = app.works.verify_originals(&own.display(), crate::now());
+        let mut works: Vec<&str> = issues.iter().map(|i| i.work_id.as_str()).collect();
+        works.sort_unstable();
+        works.dedup();
+        if !works.is_empty() {
             app.events().notice(
                 "notice.originals",
                 None,
-                vec![("n", core_common::error::Arg::Number(issues.len() as i64))],
+                vec![("n", core_common::error::Arg::Number(works.len() as i64))],
             );
         }
         Ok(())

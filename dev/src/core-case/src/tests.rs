@@ -297,6 +297,7 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
     WorkView {
         shoot_now: data.shoot.clone(),
         coholder_now: data.co_rights.as_ref().map(|c| c.handle.clone()),
+        originals: Vec::new(),
         data,
         corrections: vec![],
         published: vec![],

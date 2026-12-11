@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.originals_check/1",
+  "title": "state/originals_check.json（第2章 4.2 の原本の確かめの端末の記録。同期も控えもしない）",
+  "type": "object",
+  "required": ["schema", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.originals_check/1" },
+    "files": {
+      "description": "原本のファイルの SHA-256 → 確かめの記録",
+      "type": "object",
+      "propertyNames": { "pattern": "^[0-9a-f]{64}$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["path", "size", "mtime_ns", "checked_at", "state"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string" },
+          "size": { "type": "integer", "minimum": 0 },
+          "mtime_ns": { "type": "integer" },
+          "checked_at": { "type": "string", "format": "date-time" },
+          "state": { "enum": ["ok", "missing", "changed", "unreadable"] }
+        }
+      }
+    }
+  }
+}

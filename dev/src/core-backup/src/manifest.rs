@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use core_sign::model::WorkView;
+use core_sign::model::OriginalFile;
 use core_store::schema::Schema;
 use serde::{Deserialize, Serialize};
 
@@ -211,10 +211,13 @@ pub struct PlannedOriginal {
 }
 
 /// 作品データの原本（ファイルが有る物。同じ SHA-256 は1つ）。
-pub fn plan_originals(works: &[WorkView]) -> Vec<PlannedOriginal> {
+/// 控えに入れる原本（第8章 5.5「原本そのもの（RAW・現像前）を控えに含める」。段1設計 決め47）：自分の端末が今の場所を
+/// 記録した原本のファイル（本体と RAW・現像し直しの版。今の場所は結び付け直しの後。core-sign の `own_original_files`）
+/// を SHA-256 ごとに1つ。今の場所に無いファイルは入れない（原本の確かめが知らせる）。
+pub fn plan_originals(files: &[(OriginalFile, Vec<String>)]) -> Vec<PlannedOriginal> {
     let mut out: Vec<PlannedOriginal> = Vec::new();
-    for w in works {
-        let p = PathBuf::from(&w.data.original.path);
+    for (f, ids) in files {
+        let p = PathBuf::from(&f.path);
         if !p.is_file() {
             continue;
         }
@@ -223,24 +226,16 @@ pub fn plan_originals(works: &[WorkView]) -> Vec<PlannedOriginal> {
             .and_then(|e| e.to_str())
             .map(|e| e.to_ascii_lowercase())
             .unwrap_or_else(|| "bin".into());
-        let zip_path = format!("data/originals/{}.{ext}", w.data.original.sha256);
+        let zip_path = format!("data/originals/{}.{ext}", f.sha256);
         if out.iter().any(|o| o.zip_path == zip_path) {
             continue;
         }
         out.push(PlannedOriginal {
             zip_path,
             source: p,
-            sha256: w.data.original.sha256.clone(),
-            work: w.data.id.display.clone(),
+            sha256: f.sha256.clone(),
+            work: ids.first().cloned().unwrap_or_default(),
         });
     }
     out
-}
-
-/// 作品データが参照する参照情報の版。
-pub fn ref_versions_of(works: &[WorkView]) -> Vec<u32> {
-    let mut v: Vec<u32> = works.iter().map(|w| w.data.rights.ref_version).collect();
-    v.sort();
-    v.dedup();
-    v
 }

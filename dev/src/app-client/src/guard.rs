@@ -100,6 +100,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "session_of_work"
         | "regenerate_enclosure"
         | "corrections_pending"
+        | "original_issues"
         | "errata"
         | "correct_work"
         | "record_published"
@@ -480,6 +481,7 @@ impl Guard {
                 | "work_detail"
                 | "errata"
                 | "corrections_pending"
+                | "original_issues"
                 | "search_urls" => matches!(
                     state,
                     Normal

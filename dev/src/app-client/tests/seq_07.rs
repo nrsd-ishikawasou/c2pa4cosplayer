@@ -190,6 +190,11 @@ fn s07df_originals_retention_and_alarms() {
             .any(|e| matches!(e, Ev::Notice { key, .. } if key.contains("original"))),
         "原本の知らせ"
     );
+    // G-12 の印は端末の記録から（段1設計 決め82）：動かした原本の作品の行が1つ
+    let checks = works::original_issues(&f.app);
+    fixture("original_issues", &checks);
+    assert_eq!(checks.issues.len(), 1, "{checks:?}");
+    assert_eq!(checks.issues[0].work_id, w.id.display);
     works::link_original(&f.app, &w.id.display, &moved).unwrap();
     fixture("link_original", &());
     f.sink.take();

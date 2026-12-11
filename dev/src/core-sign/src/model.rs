@@ -343,6 +343,9 @@ pub struct WorkView {
     pub shoot_now: Option<String>,
     /// 訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。
     pub coholder_now: Option<String>,
+    /// 原本のファイル（本体と RAW・現像し直しの版。今の場所とそれを記録した端末。段1設計 決め50）。
+    #[serde(default)]
+    pub originals: Vec<OriginalFile>,
     /// 連鎖の中の場所（stream、seq）。
     pub stream: String,
     #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
@@ -379,6 +382,20 @@ impl WorkSummary {
             output_sha256: w.output.sha256.clone(),
         }
     }
+}
+
+/// 作品の原本のファイル（段1設計 決め50）：本体の原本と原本の版（RAW・現像し直し）。どれも SHA-256 で見分け、今の場所は
+/// 同じ SHA-256 の最後の結び付け直しの場所（無ければ記録した場所）、`device` はその場所を書いた行の端末。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct OriginalFile {
+    pub sha256: String,
+    /// `original`（本体）・`raw`（現像前）・`redeveloped`（現像し直し）。
+    pub kind: String,
+    /// 今の場所。
+    pub path: String,
+    /// 今の場所を記録した端末の番号（表示の形）。
+    pub device: String,
 }
 
 /// 照合の候補の値（段1設計 決め48。作品の要約から引き、core-case の照合が候補を探すのに使う。画面へは送らない）。

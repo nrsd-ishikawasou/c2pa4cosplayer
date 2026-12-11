@@ -12,6 +12,7 @@ pub mod inspector;
 pub mod manifest;
 pub mod model;
 pub mod naming;
+pub mod originals;
 pub mod queue;
 pub mod rfc3161;
 pub mod signer;

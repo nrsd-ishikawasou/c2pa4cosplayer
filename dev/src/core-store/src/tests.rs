@@ -2226,7 +2226,7 @@ pub mod work_index {
                 },
             })
         }
-        fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value) {
+        fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, device: &DeviceId, body: &Value) {
             if let Some(id) = body.get("id").and_then(|v| v.as_str()) {
                 let n = body.get("n").cloned().unwrap_or(Value::Null);
                 let n = if self.0 == "test/2" {
@@ -2234,9 +2234,10 @@ pub mod work_index {
                 } else {
                     n
                 };
+                // 行を書いた端末（決め62）
                 rows.push(SummaryRow {
                     seq,
-                    value: json!({"id": id, "n": n, "touched": 0}),
+                    value: json!({"id": id, "n": n, "touched": 0, "device": device.display()}),
                 });
             } else if let Some(id) = body.get("touch").and_then(|v| v.as_str()) {
                 for r in rows.iter_mut().filter(|r| r.value["id"] == id) {
@@ -2269,11 +2270,13 @@ pub mod work_index {
         for (id, n) in [(a, 1u8), (b, 2u8)] {
             let body = work_body(&id, &h(n), &h(100 + n), &h(99));
             let row = c.append("works/2026/S1", body.clone()).unwrap();
-            idx.apply("works/2026/S1", row.seq, &row.body).unwrap();
+            idx.apply("works/2026/S1", row.seq, &row.device, &row.body)
+                .unwrap();
         }
         let touch = json!({"schema": TEST_SCHEMA, "n": 3, "touch": a.display_compact()});
         let row = c.append("works/2026/S1", touch).unwrap();
-        idx.apply("works/2026/S1", row.seq, &row.body).unwrap();
+        idx.apply("works/2026/S1", row.seq, &row.device, &row.body)
+            .unwrap();
         let got: Vec<(u64, i64)> = idx
             .summaries()
             .unwrap()
@@ -2297,6 +2300,28 @@ pub mod work_index {
         assert_eq!(again.summaries().unwrap(), idx.summaries().unwrap());
     }
 
+    /// 決め62：畳み方は行を書いた端末を受ける（記憶への当てと、写しの無い畳み直しの両方）。
+    #[test]
+    fn fold_gets_row_device() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::from_bits(41);
+        let s = "works/2026/S7";
+        let row = c.append(s, work_body(&a, &h(1), &h(101), &h(99))).unwrap();
+        idx.apply(s, row.seq, &row.device, &row.body).unwrap();
+        let me = c.signer().device_id().display();
+        let dev = |i: &WorkIndex| -> String {
+            i.summaries().unwrap()[0].1["device"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(dev(&idx), me);
+        idx.flush().unwrap();
+        std::fs::remove_file(c.paths().data_dir().join("works/index.json")).unwrap();
+        assert_eq!(dev(&WorkIndex::open_with(c.clone(), test_fold())), me);
+    }
+
     /// 決め61：一括の流れの作品に、別の端末の追記の流れ（`<一括>/<端末>`）の行を当てる。写しを書いて開き直しても、
     /// 写しが無く連鎖から畳んでも同じ。
     #[test]
@@ -2311,11 +2336,11 @@ pub mod work_index {
         let a = WorkId::from_bits(31);
         let s = "works/2026/S9";
         let row = c.append(s, work_body(&a, &h(1), &h(101), &h(99))).unwrap();
-        idx.apply(s, row.seq, &row.body).unwrap();
+        idx.apply(s, row.seq, &row.device, &row.body).unwrap();
         let follow = format!("{s}/{}", other.signer().device_id().display());
         let touch = json!({"schema": TEST_SCHEMA, "n": 3, "touch": a.display_compact()});
         let row = other.append(&follow, touch).unwrap();
-        idx.apply(&follow, row.seq, &row.body).unwrap();
+        idx.apply(&follow, row.seq, &row.device, &row.body).unwrap();
         let touched = |i: &WorkIndex| -> Vec<i64> {
             i.summaries()
                 .unwrap()
@@ -2350,7 +2375,8 @@ pub mod work_index {
         let row = c
             .append("works/2026/S2", work_body(&a, &h(1), &h(101), &h(99)))
             .unwrap();
-        idx.apply("works/2026/S2", row.seq, &row.body).unwrap();
+        idx.apply("works/2026/S2", row.seq, &row.device, &row.body)
+            .unwrap();
         idx.flush().unwrap();
         let other = WorkIndex::open_with(c.clone(), Arc::new(TestFold("test/2")));
         let v = other.summaries().unwrap();
@@ -2368,7 +2394,8 @@ pub mod work_index {
         let row = c
             .append("works/2026/S3", work_body(&a, &h(1), &h(101), &h(99)))
             .unwrap();
-        idx.apply("works/2026/S3", row.seq, &row.body).unwrap();
+        idx.apply("works/2026/S3", row.seq, &row.device, &row.body)
+            .unwrap();
         idx.flush().unwrap();
         let path = c.paths().data_dir().join("works/index.json");
         let mut file = read_json(&path);

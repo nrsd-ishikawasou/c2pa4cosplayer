@@ -236,6 +236,29 @@ pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
     out
 }
 
+/// G-12 の原本の印の材料（段1設計 決め82）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct OriginalChecks {
+    /// この端末の番号（表示の形）。原本のファイルの `device` と違えば、その原本はこの端末では確かめない。
+    pub device: String,
+    /// 問題のある原本の作品ごとの行。
+    pub issues: Vec<core_sign::works::OriginalIssue>,
+}
+
+/// G-12 の原本の印（第2章 4.2「無い・変わった原本は G-12『作品』に印を付け」。段1設計 決め82）：端末の確かめの記録から、
+/// 問題のある原本の作品ごとの行（ファイルも連鎖も読まない）。端末の番号が取れなければ空。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn original_issues(app: &App) -> OriginalChecks {
+    match app.keystore.device_id() {
+        Ok(own) => OriginalChecks {
+            device: own.display(),
+            issues: app.works.original_issues(&own.display()),
+        },
+        Err(_) => OriginalChecks::default(),
+    }
+}
+
 /// 訂正版を作った結果（第5章 2.4）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]

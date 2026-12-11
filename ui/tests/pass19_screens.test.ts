@@ -833,6 +833,40 @@ describe('match_groups', () => {
   });
 });
 
+// 決め79（第2章 4.2「無い・変わった原本は G-12『作品』に印を付け」）：原本に問題のある作品は一覧の行に印、詳細に原本の
+// ファイルごとの状態。別の端末が場所を記録した原本は「この端末では確かめない」。
+describe('g12_original_marks', () => {
+  it('一覧の行と詳細に原本の印', async () => {
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const id = detail.data.id.display;
+    const X = 'a'.repeat(64);
+    const R = 'b'.repeat(64);
+    record({
+      list_works: () => [{ ...(fixtureOf('list_works') as object[])[0], id }],
+      original_issues: () => ({
+        device: 'DEV-ME',
+        issues: [{ work_id: id, kind: 'changed', recorded_path: '/p/b.cr3', sha256: R, file_kind: 'raw' }],
+      }),
+      work_detail: () => ({
+        ...detail,
+        originals: [
+          { sha256: X, kind: 'original', path: '/p/b.jpg', device: 'DEV-ME' },
+          { sha256: R, kind: 'raw', path: '/p/b.cr3', device: 'DEV-ME' },
+          { sha256: 'c'.repeat(64), kind: 'redeveloped', path: 'C:\\other\\b.tif', device: 'DEV-OTHER' },
+        ],
+      }),
+    });
+    const { target } = mountScreen('G12', { work: id });
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'g12-original-mark').textContent).toContain('原本が変わった');
+    const rows = target.querySelectorAll('[data-testid="g12-original"]');
+    expect(rows.length).toBe(3);
+    expect(rows[1]?.textContent).toContain('原本が変わった');
+    expect(rows[2]?.textContent).toContain('この端末では確かめない');
+  });
+});
+
 // 決め78：訂正版の知らせの「影響する作品が N 件」は作品の数（1つの作品に2つの訂正が効いても1件。裏の仕事の知らせと同じ数え方）。
 describe('g12_corrections_count', () => {
   it('同じ作品の2つの訂正は1件と数える', async () => {

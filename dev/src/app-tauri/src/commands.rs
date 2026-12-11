@@ -347,6 +347,10 @@ fn corrections_pending(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "corrections_pending", || Ok(c::works::corrections_pending(&app))))
 }
 #[tauri::command]
+fn original_issues(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "original_issues", || Ok(c::works::original_issues(&app))))
+}
+#[tauri::command]
 async fn errata(app: State<'_, Arc<App>>, id: String, dest: Option<PathBuf>) -> R<Value> {
     let app = app.inner().clone();
     blocking(move || v(guarded(&app, "errata", || c::works::errata(&app, &id, dest.as_deref())))).await
@@ -975,6 +979,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         work_detail,
         regenerate_enclosure,
         corrections_pending,
+        original_issues,
         errata,
         correct_work,
         record_published,

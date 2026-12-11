@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0
   import Button from '$components/Button.svelte';
   import Field from '$components/Field.svelte';
   import VirtualList from '$components/VirtualList.svelte';
+  import Icon from '$components/Icon.svelte';
   import Thumb from '$components/Thumb.svelte';
   let { router }: ScreenProps = $props();
   /** 一覧は作品データの索引の要約（決め75。連鎖の行を読まず、作品データを丸ごと受けない）。 */
@@ -33,6 +34,10 @@ SPDX-License-Identifier: Apache-2.0
   /** 書き出した作業が消されていた作品（識別番号）。 */
   let noSession = $state<string | null>(null);
   let pending = $state<PendingCorrection[]>([]);
+  /** 原本の確かめの記録（この端末の番号と問題の行。決め79）。 */
+  let checks = $state<T.app_client.commands.works.OriginalChecks>({ device: '', issues: [] });
+  /** 作品ごとの最初の原本の問題（一覧の行の印）。 */
+  const issueByWork = $derived(new Map(checks.issues.map((i) => [i.work_id, i] as const).reverse()));
   let pubUrl = $state('');
   let newShoot = $state('');
   let newCoholder = $state('');
@@ -56,6 +61,7 @@ SPDX-License-Identifier: Apache-2.0
       to: to || null,
     });
     pending = await commands.corrections_pending().catch(() => []);
+    checks = (await commands.original_issues().catch(() => null)) ?? { device: '', issues: [] };
     urls = await commands.search_urls().catch(() => []);
     const id = router.params.work as string | undefined;
     if (id) await open(id);
@@ -181,6 +187,11 @@ SPDX-License-Identifier: Apache-2.0
                   `timestamp_state.${w.tsa_state}`,
                 )}</span
               >
+              {#if issueByWork.get(w.id)}
+                <span class="note" data-testid="g12-original-mark"
+                  ><Icon name="warn" /> {t(`g12.original_${issueByWork.get(w.id)!.kind}`)}</span
+                >
+              {/if}
             </span>
           </button>
         {/snippet}
@@ -216,6 +227,23 @@ SPDX-License-Identifier: Apache-2.0
         <dt>{t('g12.d_original')}</dt>
         <dd lang="en">{d.original.sha256}</dd>
       </dl>
+      {#if detail.originals?.length}
+        <!-- 原本のファイルごとの今の場所と状態（第2章 4.2。決め79） -->
+        <h3>{t('g12.originals')}</h3>
+        <ul>
+          {#each detail.originals as f, i (i)}
+            {@const issue = checks.issues.find((x) => x.work_id === d.id.display && x.sha256 === f.sha256)}
+            <li data-testid="g12-original">
+              {t(`g12.original_kind_${f.kind}`)} ・ <span lang="en">{f.path}</span>
+              {#if f.device !== checks.device}
+                ・ {t('g12.original_other_device')}
+              {:else if issue}
+                ・ <Icon name="warn" /> {t(`g12.original_${issue.kind}`)}
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <div class="row">
         <!-- 書き出した作業を開く（第4章 11.9。押した時だけ引く。決め68） -->
         <Button

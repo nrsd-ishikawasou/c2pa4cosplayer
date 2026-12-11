@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use core_common::error::Event;
+use core_common::ids::DeviceId;
 use core_store::chain::Chain;
 use core_store::work_index::{IndexEntry, Location, SummaryRow, WorkFold, WorkIndex};
 use serde::{Deserialize, Serialize};
@@ -17,18 +18,27 @@ use crate::model::*;
 use crate::timestamps::TsResponse;
 use crate::{now, rfc3339, sto, APP_NAME};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// 原本の確かめの問題（第2章 4.2。段1設計 決め50）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
 pub enum IssueKind {
     Missing,
     Changed,
     Unreadable,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// 原本の確かめの問題のある作品の行（G-12 の印。段1設計 決め50 (d)）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OriginalIssue {
     pub work_id: String,
     pub kind: IssueKind,
+    /// 確かめた場所（今の場所）。
     pub recorded_path: String,
+    pub sha256: String,
+    /// `original`・`raw`・`redeveloped`。
+    pub file_kind: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,14 +108,15 @@ impl Works {
         let body =
             serde_json::to_value(WorkRow::Work(Box::new(data.clone()))).map_err(|_| sto(2))?;
         let row = self.chain.append(&stream, body)?;
-        self.index.apply(&stream, row.seq, &row.body)?;
+        self.index.apply(&stream, row.seq, &row.device, &row.body)?;
         Ok((stream, row.seq))
     }
 
     /// 作品の組（一括の流れと、その下の端末ごとの追記の流れ。段1設計 決め49、core-store の決め61）の行。作品の行（一括の
     /// 流れの物だけ）を先に全部、次に残りの行を第1章 8.3 の並べ方で返す（時計のずれで追記の行が作品の行より前に並んで
     /// も当たる。索引の畳み込みと同じ当て方）。
-    fn rows_of(&self, stream: &str) -> Vec<(u64, WorkRow)> {
+    /// 行を書いた端末（番号の表示）も返す（原本の場所を記録した端末。段1設計 決め50）。
+    fn rows_of(&self, stream: &str) -> Vec<(u64, String, WorkRow)> {
         let Ok(read) = self.chain.read_group(stream) else {
             return Vec::new();
         };
@@ -115,11 +126,12 @@ impl Works {
             let Ok(row) = serde_json::from_value::<WorkRow>(r.body) else {
                 continue;
             };
+            let device = r.device.display();
             match (&row, s == stream) {
-                (WorkRow::Work(_), true) => works.push((r.seq, row)),
+                (WorkRow::Work(_), true) => works.push((r.seq, device, row)),
                 // 作品の行は一括の流れにだけある（追記の流れの作品の行は使わない）
                 (WorkRow::Work(_), false) => {}
-                _ => rest.push((r.seq, row)),
+                _ => rest.push((r.seq, device, row)),
             }
         }
         works.extend(rest);
@@ -129,12 +141,13 @@ impl Works {
     /// 1本の stream を畳む（当てる先は `targets`。一覧の要約の畳み方と同じ。段1設計 決め46 (b)）。
     fn views_of(&self, stream: &str) -> Vec<WorkView> {
         let mut views: Vec<WorkView> = Vec::new();
-        for (seq, row) in self.rows_of(stream) {
+        for (seq, device, row) in self.rows_of(stream) {
             let at = targets(views.iter().map(|v| v.data.id.display.as_str()), &row);
             match row {
                 WorkRow::Work(w) => views.push(WorkView {
                     shoot_now: w.shoot.clone(),
                     coholder_now: w.co_rights.as_ref().map(|c| c.handle.clone()),
+                    originals: originals_of_work(&w, &device),
                     data: *w,
                     corrections: Vec::new(),
                     published: Vec::new(),
@@ -165,6 +178,7 @@ impl Works {
                 }
                 WorkRow::OriginalVersion { version, .. } => {
                     for i in at {
+                        apply_original_version(&mut views[i].originals, &version, &device);
                         views[i].data.original.versions.push(version.clone());
                     }
                 }
@@ -315,7 +329,8 @@ impl Works {
         let device = self.chain.signer().try_device_id()?;
         let follow = format!("{}/{}", view.stream, device.display());
         let appended = self.chain.append(&follow, body)?;
-        self.index.apply(&follow, appended.seq, &appended.body)
+        self.index
+            .apply(&follow, appended.seq, &appended.device, &appended.body)
     }
 
     /// B-167：表示の訂正（`kind: correction`）。元の行は変えない。
@@ -428,44 +443,60 @@ impl Works {
         }
     }
 
-    /// B-169：原本の存在と SHA-256 を確かめる（起動の時と控えの時）。
-    pub fn verify_originals(&self) -> Vec<OriginalIssue> {
-        let mut out = Vec::new();
-        for v in self.works(&Query::default()) {
-            // 結び付け直した場所（`relinked` の最新）があればそこを見る（第2章 4.2。2026-10-12 L1 で露見）
-            let current = v
-                .data
-                .original
-                .versions
-                .iter()
-                .rev()
-                .find(|x| x.kind == "relinked")
-                .map(|x| x.path.clone())
-                .unwrap_or_else(|| v.data.original.path.clone());
-            let p = Path::new(&current);
-            if !p.exists() {
-                out.push(OriginalIssue {
-                    work_id: v.data.id.display.clone(),
-                    kind: IssueKind::Missing,
-                    recorded_path: v.data.original.path.clone(),
-                });
-                continue;
-            }
-            match core_common::hash::sha256_file(p) {
-                Ok(h) if core_common::hash::hex(&h) == v.data.original.sha256 => {}
-                Ok(_) => out.push(OriginalIssue {
-                    work_id: v.data.id.display.clone(),
-                    kind: IssueKind::Changed,
-                    recorded_path: v.data.original.path.clone(),
-                }),
-                Err(_) => out.push(OriginalIssue {
-                    work_id: v.data.id.display.clone(),
-                    kind: IssueKind::Unreadable,
-                    recorded_path: v.data.original.path.clone(),
-                }),
+    /// 自分の端末が今の場所を記録した原本のファイル（SHA-256 ごとに1つと、それを使う作品の識別番号。要約から、連鎖を
+    /// 読まない。段1設計 決め50 (b)、core-backup の決め47）。
+    pub fn own_original_files(&self, own: &str) -> Vec<(OriginalFile, Vec<String>)> {
+        let mut out: Vec<(OriginalFile, Vec<String>)> = Vec::new();
+        for s in self.summary_values() {
+            for f in s.originals.iter().filter(|f| f.device == own) {
+                match out.iter_mut().find(|(o, _)| o.sha256 == f.sha256) {
+                    Some((_, ids)) => {
+                        if !ids.contains(&s.summary.id) {
+                            ids.push(s.summary.id.clone());
+                        }
+                    }
+                    None => out.push((f.clone(), vec![s.summary.id.clone()])),
+                }
             }
         }
         out
+    }
+
+    /// 作品の参照情報の版（重ならない並び。控えが版の包みを入れる。要約から。core-backup の決め47）。
+    pub fn ref_versions(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = self
+            .summary_values()
+            .iter()
+            .map(|s| s.ref_version)
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// B-169：原本の存在と SHA-256 を確かめる（第2章 4.2 の起動の時と控えの時。段1設計 決め50）。自分の端末が今の場所を
+    /// 記録した原本のファイルだけを SHA-256 ごとに1度、変わった時と30日ごとにだけ読み、端末の記録
+    /// `state/originals_check.json` を書き直す。`now` は引数（工程全体の時計を進めない）。
+    pub fn verify_originals(&self, own: &str, now: time::OffsetDateTime) -> Vec<OriginalIssue> {
+        let files = self.own_original_files(own);
+        let checks = crate::originals::Checks::new(self.chain.clone());
+        let prev = checks.read();
+        let mut next = std::collections::BTreeMap::new();
+        for (f, _) in &files {
+            next.insert(
+                f.sha256.clone(),
+                crate::originals::check_one(f, prev.get(&f.sha256), now),
+            );
+        }
+        checks.write(&next);
+        issues_of(&files, &next)
+    }
+
+    /// 端末の記録の問題のある原本の作品ごとの行（G-12 の印。連鎖もファイルも読まない。段1設計 決め50 (d)）。
+    pub fn original_issues(&self, own: &str) -> Vec<OriginalIssue> {
+        let files = self.own_original_files(own);
+        let checks = crate::originals::Checks::new(self.chain.clone()).read();
+        issues_of(&files, &checks)
     }
 
     /// B-169：同じ SHA-256 のファイルを探す（再帰）。
@@ -588,6 +619,65 @@ pub fn output_locations(v: &WorkView) -> Vec<String> {
     out
 }
 
+/// 作品の行の原本のファイル（本体と、作品の行に入っている版を順に当てた物。`device` は作品の行の端末。段1設計 決め50 (a)）。
+pub fn originals_of_work(w: &WorkData, device: &str) -> Vec<OriginalFile> {
+    let mut files = vec![OriginalFile {
+        sha256: w.original.sha256.clone(),
+        kind: "original".into(),
+        path: w.original.path.clone(),
+        device: device.to_string(),
+    }];
+    for v in &w.original.versions {
+        apply_original_version(&mut files, v, device);
+    }
+    files
+}
+
+/// 原本の版の行を当てる（段1設計 決め50 (a)）：`relinked` は同じ SHA-256 のファイルの今の場所と記録した端末を替える。
+/// `raw`・`redeveloped` は同じ SHA-256 が無ければ足し、あれば場所と端末を替える。
+pub fn apply_original_version(files: &mut Vec<OriginalFile>, v: &OriginalVersion, device: &str) {
+    match files.iter_mut().find(|f| f.sha256 == v.sha256) {
+        Some(f) => {
+            f.path = v.path.clone();
+            f.device = device.to_string();
+        }
+        None if v.kind != "relinked" => files.push(OriginalFile {
+            sha256: v.sha256.clone(),
+            kind: v.kind.clone(),
+            path: v.path.clone(),
+            device: device.to_string(),
+        }),
+        None => {}
+    }
+}
+
+/// 端末の記録で問題のある原本を、それを使う作品ごとの行にする（記録の場所が今の場所と同じ物だけ。結び付け直した後の
+/// 古い記録で印を付けない）。
+fn issues_of(
+    files: &[(OriginalFile, Vec<String>)],
+    checks: &std::collections::BTreeMap<String, crate::originals::CheckEntry>,
+) -> Vec<OriginalIssue> {
+    let mut out = Vec::new();
+    for (f, ids) in files {
+        let Some(c) = checks.get(&f.sha256).filter(|c| c.path == f.path) else {
+            continue;
+        };
+        let Some(kind) = c.state.issue() else {
+            continue;
+        };
+        for id in ids {
+            out.push(OriginalIssue {
+                work_id: id.clone(),
+                kind,
+                recorded_path: f.path.clone(),
+                sha256: f.sha256.clone(),
+                file_kind: f.kind.clone(),
+            });
+        }
+    }
+    out
+}
+
 /// 作品データに記録した訂正版の参照情報の版（無ければ 0）。
 pub fn errata_recorded(v: &WorkView) -> u32 {
     v.corrections.iter().fold(0, errata_after)
@@ -667,13 +757,17 @@ struct SummaryValue {
     text_files: Vec<String>,
     #[serde(default)]
     errata_done: u32,
+    /// 原本のファイル（今の場所と記録した端末。段1設計 決め50）。
+    #[serde(default)]
+    originals: Vec<OriginalFile>,
 }
 
 impl SummaryValue {
-    /// 作品の行から（訂正・時刻証明は畳み方が当てる）。
-    fn of(w: &WorkData) -> SummaryValue {
+    /// 作品の行から（訂正・時刻証明・原本の版の行は畳み方が当てる）。`device` は作品の行の端末。
+    fn of(w: &WorkData, device: &str) -> SummaryValue {
         let k = MatchKey::of_data(w);
         SummaryValue {
+            originals: originals_of_work(w, device),
             summary: WorkSummary::of(w),
             pdq: k.pdq,
             pdq_quality: k.pdq_quality,
@@ -719,7 +813,7 @@ pub struct WorkSummaryFold;
 
 impl WorkFold for WorkSummaryFold {
     fn id(&self) -> &str {
-        "core-sign.work_summary/2"
+        "core-sign.work_summary/3"
     }
     fn entry(&self, body: &Value, file: &str, seq: u64) -> Option<IndexEntry> {
         match WorkRow::deserialize(body).ok()? {
@@ -727,7 +821,7 @@ impl WorkFold for WorkSummaryFold {
             _ => None,
         }
     }
-    fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value) {
+    fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, device: &DeviceId, body: &Value) {
         let Ok(row) = WorkRow::deserialize(body) else {
             return;
         };
@@ -736,9 +830,10 @@ impl WorkFold for WorkSummaryFold {
                 .map(|r| r.value.get("id").and_then(Value::as_str).unwrap_or("")),
             &row,
         );
+        let device = device.display();
         match row {
             WorkRow::Work(w) => {
-                let mut s = SummaryValue::of(&w);
+                let mut s = SummaryValue::of(&w, &device);
                 // 時刻証明は同じ識別番号の全部に当たる（段1設計 決め46）。重複の行が先に付いた時刻証明の後に足された時も、
                 // 作品の見え方（作品の行を先に全部当てる）と同じく付いた状態にする（決め49）
                 if w.duplicate_of.is_some() {
@@ -776,7 +871,20 @@ impl WorkFold for WorkSummaryFold {
                     }
                 }
             }
-            WorkRow::Published { .. } | WorkRow::OriginalVersion { .. } => {}
+            WorkRow::OriginalVersion { version, .. } => {
+                // 原本の版（RAW・現像し直し・結び付け直し）を作品の見え方と同じ当て方で（段1設計 決め50 (a)）
+                for i in at {
+                    let Ok(mut s) = serde_json::from_value::<SummaryValue>(rows[i].value.clone())
+                    else {
+                        continue;
+                    };
+                    apply_original_version(&mut s.originals, &version, &device);
+                    if let Ok(v) = serde_json::to_value(s) {
+                        rows[i].value = v;
+                    }
+                }
+            }
+            WorkRow::Published { .. } => {}
         }
     }
 }

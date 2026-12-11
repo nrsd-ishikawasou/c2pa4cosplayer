@@ -580,6 +580,14 @@ export namespace T {
 					errata: T.app_client.commands.works.ErrataView[],
 				};
 
+				/**  G-12 の原本の印の材料（段1設計 決め82）。 */
+				export type OriginalChecks = {
+					/**  この端末の番号（表示の形）。原本のファイルの `device` と違えば、その原本はこの端末では確かめない。 */
+					device: string,
+					/**  問題のある原本の作品ごとの行。 */
+					issues: T.core_sign.works.OriginalIssue[],
+				};
+
 				export type PendingCorrection = {
 					work_id: string,
 					file: string,
@@ -2306,6 +2314,20 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 
 			export type Original = T.core_sign.model.Original_Serialize | T.core_sign.model.Original_Deserialize;
 
+			/**
+			 *  作品の原本のファイル（段1設計 決め50）：本体の原本と原本の版（RAW・現像し直し）。どれも SHA-256 で見分け、今の場所は
+			 *  同じ SHA-256 の最後の結び付け直しの場所（無ければ記録した場所）、`device` はその場所を書いた行の端末。
+			 */
+			export type OriginalFile = {
+				sha256: string,
+				/**  `original`（本体）・`raw`（現像前）・`redeveloped`（現像し直し）。 */
+				kind: string,
+				/**  今の場所。 */
+				path: string,
+				/**  今の場所を記録した端末の番号（表示の形）。 */
+				device: string,
+			};
+
 			export type OriginalVersion = {
 				sha256: string,
 				path: string,
@@ -2537,6 +2559,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				shoot_now: string | null,
 				/**  訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。 */
 				coholder_now: string | null,
+				/**  原本のファイル（本体と RAW・現像し直しの版。今の場所とそれを記録した端末。段1設計 決め50）。 */
+				originals?: T.core_sign.model.OriginalFile[],
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
@@ -2551,6 +2575,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				shoot_now: string | null,
 				/**  訂正の後の共同の権利者の名（表示の訂正を順に当てた値。`data.co_rights` が無ければ無し。段1設計 決め47）。 */
 				coholder_now: string | null,
+				/**  原本のファイル（本体と RAW・現像し直しの版。今の場所とそれを記録した端末。段1設計 決め50）。 */
+				originals: T.core_sign.model.OriginalFile[],
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
@@ -2558,6 +2584,20 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 		}
 
 		export namespace works {
+			/**  原本の確かめの問題（第2章 4.2。段1設計 決め50）。 */
+			export type IssueKind = "missing" | "changed" | "unreadable";
+
+			/**  原本の確かめの問題のある作品の行（G-12 の印。段1設計 決め50 (d)）。 */
+			export type OriginalIssue = {
+				work_id: string,
+				kind: T.core_sign.works.IssueKind,
+				/**  確かめた場所（今の場所）。 */
+				recorded_path: string,
+				sha256: string,
+				/**  `original`・`raw`・`redeveloped`。 */
+				file_kind: string,
+			};
+
 			export type Query = {
 				work_id: string | null,
 				original_sha256: string | null,
@@ -3396,6 +3436,9 @@ export const commands = {
   },
   corrections_pending(): Promise<T.app_client.commands.works.PendingCorrection[]> {
     return getInvoke()<T.app_client.commands.works.PendingCorrection[]>('corrections_pending', {});
+  },
+  original_issues(): Promise<T.app_client.commands.works.OriginalChecks> {
+    return getInvoke()<T.app_client.commands.works.OriginalChecks>('original_issues', {});
   },
   errata(id: string, dest: string | null): Promise<T.app_client.commands.works.ErrataMade> {
     return getInvoke()<T.app_client.commands.works.ErrataMade>('errata', { id, dest });

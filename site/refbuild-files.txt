@@ -71,6 +71,8 @@ schema/nrsd.identity_profile/1
 schema/nrsd.identity_profile/1.json
 schema/nrsd.last_verify/1
 schema/nrsd.last_verify/1.json
+schema/nrsd.originals_check/1
+schema/nrsd.originals_check/1.json
 schema/nrsd.outbox/1
 schema/nrsd.outbox/1.json
 schema/nrsd.past_root/1

@@ -39,6 +39,7 @@ zbus = { version = "5", default-features = false, features = ["blocking-api"] }
 
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
+core-sign = { path = "../core-sign", features = ["test-support"] }  # 作品データの見本 sample_work（原本の扱い O1。2026-12-11）
 rcgen = "0.14"
 
 [features]
