@@ -1218,6 +1218,36 @@ describe('app_resume', () => {
   });
 });
 
+// 決め83（第10章 G-11 の書き出しの前の確かめ、第4章 12.2）：知らせは種類の文言と写真の番号（1から）で出し、Rust の字を
+// 出さない。要手直しがあっても中心が止めなければ「書き出す」を押せる。
+describe('g11_precheck_shows_kind_and_photos', () => {
+  it('要手直しと置く前の写真を文言と番号で示す', async () => {
+    const pre = fixtureOf('precheck') as Record<string, unknown>;
+    record({
+      open_session: () => ({ ...SESSION, dest: '/rec' }),
+      platform_residual: () => null,
+      precheck: () => ({
+        ...pre,
+        issues: [
+          { kind: 'NeedsFix', photos: [0, 2], preset: null },
+          { kind: 'Pending', photos: [1], preset: null },
+        ],
+        can_start: true,
+        refuse: null,
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    const text = target.textContent ?? '';
+    expect(text).toContain('手直しが必要な写真があります');
+    expect(text).toContain('1, 3');
+    expect(text).toContain('自動の配置をしていない写真があります');
+    expect(text).not.toContain('NeedsFix');
+    expect(byTestId<HTMLButtonElement>(target, 'g11-start').disabled).toBe(false);
+  });
+});
+
 describe('g11_dest', () => {
   it('書き出し先は画面の引数、無ければ作業の記録、どちらも無ければ選ばせる（決め71・UG9・UG10）', async () => {
     let dest: string | null = '/rec';

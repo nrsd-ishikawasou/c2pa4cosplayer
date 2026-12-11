@@ -67,6 +67,8 @@ fn record_name(schema_id: &str) -> &str {
 /// `precheck` の知らせ（第4章 12.2、14.5、16）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Issue {
+    /// 置く前の写真が残っている（最初の自動配置を取り消した時。第4章 12.2。段1設計 決め52）。止める理由ではない。
+    Pending(Vec<u32>),
     NeedsFix(Vec<u32>),
     Unreadable(Vec<u32>),
     Reposition(Vec<u32>),
@@ -865,6 +867,10 @@ impl Sessions {
                 .map(|p| p.index)
                 .collect()
         };
+        let v = by(PhotoStatus::Pending);
+        if !v.is_empty() {
+            out.push(Issue::Pending(v));
+        }
         let v = by(PhotoStatus::NeedsFix);
         if !v.is_empty() {
             out.push(Issue::NeedsFix(v));

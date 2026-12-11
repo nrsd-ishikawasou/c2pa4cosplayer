@@ -1790,8 +1790,8 @@ fn grant_from_other(
     (g, d)
 }
 
-/// 決め39 (c)・AT10・53：前の確かめは承認書に合わない写真を番号で示し、全部が合わなければ SIG-008 で始めない。原本と同じ
-/// フォルダーは INP-027、要手直しの写真が残れば INP-026（台帳の INP-026・INP-027 の試験はこの関数）。
+/// 決め39 (c)・AT10・53・88：前の確かめは承認書に合わない写真を番号で示し、全部が合わなければ SIG-008 で始めない。原本と
+/// 同じフォルダーは INP-027（台帳の INP-027 の試験はこの関数）。要手直しの写真は止めずに種類と番号で知らせる（決め88）。
 #[test]
 fn precheck_lists_photos_outside_the_grant_and_refuses_with_reason() {
     let f = fx();
@@ -1824,20 +1824,22 @@ fn precheck_lists_photos_outside_the_grant_and_refuses_with_reason() {
             .number_text(),
         "INP-027"
     );
-    // 要手直しの写真を残したまま始めようとすると INP-026（第4章 12.2）
+    // 要手直しの写真が残っても書き出しは止めない（第4章 12.2「書き出しは止めない。利用者が選ぶ」。決め88 で決め53 を
+    // 改め、INP-026 は退役）。知らせは種類と写真の番号
     exporting::with_session(&f.app, &s2.id, |s| {
         s.photos[0].status = core_work::model::PhotoStatus::NeedsFix;
         Ok(())
     })
     .unwrap();
     let pre3 = exporting::precheck(&f.app, &s2.id, Some(&out)).unwrap();
-    assert_eq!(pre3.refuse.as_deref(), Some("INP-026"));
-    assert_eq!(
-        exporting::start_export(&f.app, &s2.id, &out)
-            .unwrap_err()
-            .number_text(),
-        "INP-026"
-    );
+    assert!(pre3.can_start, "{pre3:?}");
+    assert!(pre3.refuse.is_none());
+    let fix = pre3
+        .issues
+        .iter()
+        .find(|i| i.kind == "NeedsFix")
+        .expect("要手直しの知らせ");
+    assert_eq!(fix.photos, vec![0]);
     cleanup(g);
     cleanup(f);
 }

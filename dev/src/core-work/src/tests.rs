@@ -737,6 +737,17 @@ fn precheck_reports_issues() {
     assert!(!ok.iter().any(|i| matches!(i, Issue::NotEnoughSpace { .. })));
 }
 
+/// 決め52：置く前の写真が残っていれば、書き出しの前の確かめで知らせる（第4章 12.2。最初の自動配置を取り消した時）。
+#[test]
+fn precheck_lists_pending_photos() {
+    let fx = Fx::new();
+    let s = fx.session(2);
+    let issues = fx
+        .sessions
+        .precheck(&s, Some(&fx.dir.join("out")), Some(u64::MAX));
+    assert!(issues.contains(&Issue::Pending(vec![0, 1])), "{issues:?}");
+}
+
 // ---- editor
 
 #[test]

@@ -107,8 +107,9 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g11.precheck')}</h2>
       {#if pre.issues.length === 0}<p>{t('g11.precheck_ok')}</p>{/if}
       <ul>
-        {#each pre.issues as i (i)}<li>
-            {t(`g11.issue.${i}`, { n: '' }) === `g11.issue.${i}` ? i : t(`g11.issue.${i}`)}
+        <!-- 種類の文言と写真の番号（1から）。番号を鍵にする（決め83） -->
+        {#each pre.issues as i, n (n)}<li>
+            {t(`g11.issue.${i.kind}`)}{#if i.photos.length}（{i.photos.map((p) => p + 1).join(', ')}）{/if}
           </li>{/each}
       </ul>
       {#if pre.stop20}<p class="warn">{t('notice.root_20y.text')}</p>{/if}

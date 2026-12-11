@@ -1117,6 +1117,7 @@
   "g11.ids": "識別番号",
   "g11.issue.AspectOutOfRange": "書き出しの型の縦横比の範囲の外の写真があります。",
   "g11.issue.NeedsFix": "手直しが必要な写真があります。",
+  "g11.issue.Pending": "自動の配置をしていない写真があります。",
   "g11.issue.NotEnoughSpace": "書き出し先の空きが足りません。",
   "g11.issue.Reposition": "位置を見直す写真があります。",
   "g11.issue.SameFolderAsOriginal": "書き出し先が原本と同じフォルダーです。",

@@ -310,6 +310,64 @@ fn s04_place_pending_places_without_history() {
     cleanup(f);
 }
 
+/// 段1設計 決め87：開く時に読めるようになった写真は、段にしない置き方で置く（第4章 7.2 の「時間」の5、12.2）。
+/// 開き直しは開いた作業の表から除いてから（アプリを開き直したのと同じ道）。
+#[test]
+fn s04_readable_again_is_placed_without_history() {
+    use core_work::model::PhotoStatus;
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let a = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 480, 360);
+    let good = std::fs::read(&a).unwrap();
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = ex::create_session(
+        &f.app,
+        &ex::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![a.clone()],
+            template_id: t.id,
+            purpose: ex::Purpose::Sns,
+            shoot: None,
+            id_in_filename: true,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+        },
+    )
+    .unwrap();
+    ex::place_pending(&f.app, &s.id).unwrap();
+    let status = |f: &Fx| f.app.sessions().photos_of(&s.id)[0].status;
+    let reopen = |f: &Fx| {
+        f.app.open_sessions.lock().unwrap().remove(&s.id);
+        ex::open_session(&f.app, &s.id).unwrap();
+    };
+    std::fs::write(&a, b"broken").unwrap();
+    reopen(&f);
+    assert_eq!(status(&f), PhotoStatus::Unreadable);
+    let target = editor::EditTarget::Session {
+        id: s.id,
+        photo: None,
+    };
+    let steps = editor::history(&f.app, &target).len();
+    std::fs::write(&a, &good).unwrap();
+    reopen(&f);
+    let now = status(&f);
+    assert!(
+        now != PhotoStatus::Pending && now != PhotoStatus::Unreadable,
+        "置かれる {now:?}"
+    );
+    assert_eq!(
+        editor::history(&f.app, &target).len(),
+        steps,
+        "最初の配置は段にしない"
+    );
+    cleanup(f);
+}
+
 /// 書き出した後に作品の流れのフォルダーを退けても、照合は一致を返し、記録した範囲の外の出力の場所を開ける。
 #[test]
 fn s04_summaries_answer_without_chain() {

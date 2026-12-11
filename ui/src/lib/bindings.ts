@@ -238,8 +238,18 @@ export namespace T {
 					error: string | null,
 				};
 
+				/**
+				 *  書き出しの前の確かめの知らせ1つ（第4章 12.2、第10章 G-11。段1設計 決め88）。`kind` は core-work の `Issue` の種類の
+				 *  名（画面の文言の鍵 `g11.issue.<kind>`）、`photos` は写真の番号、`preset` は縦横比の範囲の外の書き出しの型。
+				 */
+				export type PrecheckIssue = {
+					kind: string,
+					photos: number[],
+					preset: string | null,
+				};
+
 				export type PrecheckView = {
-					issues: string[],
+					issues: T.app_client.commands.exporting.PrecheckIssue[],
 					stop20: boolean,
 					grant_revoked: boolean,
 					/**  作業の承認書に合わない写真の番号（その写真は書き出さない。第2章 5.4。段1設計 決め39・AT10）。 */

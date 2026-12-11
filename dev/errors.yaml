@@ -1246,6 +1246,8 @@ entries:
     detection: app-client の start_export（前の確かめの止める理由。core-work の Issue::NeedsFix）
     handling: 始めない。画面は要手直しの写真を示す（G-11）
     effect: なし
+    # 2026-12-11 に退役：第4章 12.2 のとおり止めずに種類と写真の番号で知らせる（app-client の段1設計 決め88）
+    retired: true
     message_key: err.INP-026
     test: app_client::tests::precheck_lists_photos_outside_the_grant_and_refuses_with_reason
   - number: INP-027

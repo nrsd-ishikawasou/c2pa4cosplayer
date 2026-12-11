@@ -1117,6 +1117,7 @@
   "g11.ids": "识别号",
   "g11.issue.AspectOutOfRange": "有照片超出导出预设的宽高比范围。",
   "g11.issue.NeedsFix": "有需要手动调整的照片。",
+  "g11.issue.Pending": "有尚未自动摆放的照片。",
   "g11.issue.NotEnoughSpace": "导出位置的剩余空间不足。",
   "g11.issue.Reposition": "有需要重新确认位置的照片。",
   "g11.issue.SameFolderAsOriginal": "导出位置与原片是同一文件夹。",

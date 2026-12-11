@@ -509,7 +509,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Review position|The photo was replaced|11.6|
 |Unreadable|The photo cannot be read|Loading failure|
 
-- The display can be filtered by status. If photos marked “needs adjustment” remain, the User is told before export (export is not stopped; the User chooses).
+- The display can be filtered by status. If photos marked “needs adjustment” remain, the User is told before export (export is not stopped; the User chooses). Photos “before placement” (left when the first auto-placement is cancelled; 7.2 “Time”) are reported in the same way. The notice shows the kind and the photo numbers (Chapter 10, G-11).
 - Transitions of status: “Auto” right after auto-placement. “Adjusted” after an adjustment; “Needs adjustment” when caught by the checks of 7.3, 3.4, or 7.2 (“Adjusted” once resolved by an adjustment). “Review position” when a replaced photo's aspect changes (“Adjusted” after an adjustment). “Unreadable” if it cannot be read (back to “Auto”, and re-placed, when a readable replacement is given). Photos that took in a new template version return to “Auto” (adjustments are kept). Export completion is held per preset, separately from the status (11.2).
 
 ### 12.3 Adjusting together

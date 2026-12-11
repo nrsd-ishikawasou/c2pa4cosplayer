@@ -579,7 +579,8 @@ pub(crate) fn open_fresh(app: &App, id: &Uuid) -> Result<core_work::sessions::Op
     }
     if !o.readable_again.is_empty() && !o.session.read_only {
         let again = o.readable_again.clone();
-        if let Err(e) = place_photos(app, &mut o.session, &again, &|_| {}, &Default::default()) {
+        // 読めるようになった写真の最初の配置は段にしない（段1設計 決め87）
+        if let Err(e) = place_unrecorded(app, &mut o.session, &again) {
             tracing::warn!(error_number = %e.number_text(), "place readable photos");
         }
     }
@@ -741,10 +742,7 @@ pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
     let par = Editor::parallelism_for(&todo.iter().collect::<Vec<_>>());
     let fonts = app.fonts();
     let lang = app.lang();
-    let saliency: Box<dyn SaliencyModel> = match &app.onnx {
-        Some(o) => Box::new(U2netp::new(o.clone())),
-        None => Box::new(FlatSaliency),
-    };
+    let saliency = saliency_model(app);
     let ctx = render_ctx(app, &fonts, lang);
     let photos: Vec<(u32, PathBuf)> = todo
         .iter()
@@ -786,8 +784,53 @@ pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
     Ok(placed)
 }
 
-/// 写真を絞って自動配置し、履歴の1段に残して自動保存する（第4章 7.2・10.2。全部の置き直しと、読めるようになった写真の
-/// 置き直しの共通。core-work の段1設計 決め29・Y9）。戻りは置いた写真の番号。
+/// 顕著性のモデル（u2netp。モデルが無い端末では一様。段2設計）。
+fn saliency_model(app: &App) -> Box<dyn SaliencyModel> {
+    match &app.onnx {
+        Some(o) => Box::new(U2netp::new(o.clone())),
+        None => Box::new(FlatSaliency),
+    }
+}
+
+/// 開く時に読めるようになった写真を、履歴の段にしない置き方で置き、置いた写真と読めなくなった写真を自動保存する
+/// （その写真の最初の配置。第4章 7.2 の「時間」の5、12.2。段1設計 決め87）。戻りは置いた写真の番号。
+fn place_unrecorded(app: &App, s: &mut Session, photos: &[u32]) -> Result<Vec<u32>, Event> {
+    let fonts = app.fonts();
+    let lang = app.lang();
+    let saliency = saliency_model(app);
+    let ctx = render_ctx(app, &fonts, lang);
+    let chosen: Vec<&core_work::model::Photo> = s
+        .photos
+        .iter()
+        .filter(|p| photos.contains(&p.index))
+        .collect();
+    let par = Editor::parallelism_for(&chosen);
+    let r = Editor::auto_place(
+        &ctx,
+        s,
+        photos,
+        saliency.as_ref(),
+        &SimplePlacer,
+        par,
+        &|_| {},
+        &Default::default(),
+    )?;
+    let changed: Vec<u32> = s
+        .photos
+        .iter()
+        .filter(|p| {
+            photos.contains(&p.index)
+                && (r.placed.contains(&p.index)
+                    || p.status == core_work::model::PhotoStatus::Unreadable)
+        })
+        .map(|p| p.index)
+        .collect();
+    app.sessions().autosave(s, &changed)?;
+    Ok(r.placed)
+}
+
+/// 写真を絞って自動配置し、履歴の1段に残して自動保存する（第4章 7.2・10.2。利用者が選ぶ全部の置き直し。core-work の
+/// 段1設計 決め29・Y9）。戻りは置いた写真の番号。
 fn place_photos(
     app: &App,
     s: &mut Session,
@@ -797,10 +840,7 @@ fn place_photos(
 ) -> Result<Vec<u32>, Event> {
     let fonts = app.fonts();
     let lang = app.lang();
-    let saliency: Box<dyn SaliencyModel> = match &app.onnx {
-        Some(o) => Box::new(U2netp::new(o.clone())),
-        None => Box::new(FlatSaliency),
-    };
+    let saliency = saliency_model(app);
     let ctx = render_ctx(app, &fonts, lang);
     let ht = core_work::history::HistoryTarget::Session(s.id);
     app.history
@@ -1029,10 +1069,46 @@ pub fn preview_enclosure(app: &App, id: &Uuid) -> Result<Vec<(String, String)>, 
     })
 }
 
+/// 書き出しの前の確かめの知らせ1つ（第4章 12.2、第10章 G-11。段1設計 決め88）。`kind` は core-work の `Issue` の種類の
+/// 名（画面の文言の鍵 `g11.issue.<kind>`）、`photos` は写真の番号、`preset` は縦横比の範囲の外の書き出しの型。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct PrecheckIssue {
+    pub kind: String,
+    pub photos: Vec<u32>,
+    pub preset: Option<String>,
+}
+
+impl PrecheckIssue {
+    fn of(i: &core_work::sessions::Issue) -> PrecheckIssue {
+        use core_work::sessions::Issue as I;
+        let (kind, photos, preset) = match i {
+            I::Pending(v) => ("Pending", v.clone(), None),
+            I::NeedsFix(v) => ("NeedsFix", v.clone(), None),
+            I::Unreadable(v) => ("Unreadable", v.clone(), None),
+            I::Reposition(v) => ("Reposition", v.clone(), None),
+            I::AspectOutOfRange(p, v) => (
+                "AspectOutOfRange",
+                v.clone(),
+                serde_json::to_value(p)
+                    .ok()
+                    .and_then(|x| x.as_str().map(str::to_string)),
+            ),
+            I::NotEnoughSpace { .. } => ("NotEnoughSpace", Vec::new(), None),
+            I::SameFolderAsOriginal => ("SameFolderAsOriginal", Vec::new(), None),
+        };
+        PrecheckIssue {
+            kind: kind.to_string(),
+            photos,
+            preset,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PrecheckView {
-    pub issues: Vec<String>,
+    pub issues: Vec<PrecheckIssue>,
     pub stop20: bool,
     pub grant_revoked: bool,
     /// 作業の承認書に合わない写真の番号（その写真は書き出さない。第2章 5.4。段1設計 決め39・AT10）。
@@ -1060,7 +1136,8 @@ pub fn precheck(app: &App, id: &Uuid, out_dir: Option<&Path>) -> Result<Precheck
 }
 
 /// 前の確かめの本体。始めない時はその理由の番号も返す：開始の時の取り消しと全部の写真が合わない承認書 → SIG-008、
-/// 20年 → AUT-010、空き → STO-006、要手直し → INP-026、原本と同じフォルダー → INP-027（段2設計 項4 (c)・項18）。
+/// 20年 → AUT-010、空き → STO-006、原本と同じフォルダー → INP-027（段2設計 項4 (c)・項18）。要手直しと置く前は止めずに
+/// 知らせる（第4章 12.2。段1設計 決め88）。
 fn precheck_inner(
     app: &App,
     id: &Uuid,
@@ -1113,16 +1190,16 @@ fn precheck_inner(
             Some(Event::new(Category::AUT, 10))
         } else if has(|i| matches!(i, Issue::NotEnoughSpace { .. })) {
             Some(crate::sto(6))
-        } else if has(|i| matches!(i, Issue::NeedsFix(_))) {
-            Some(inp(26))
         } else if has(|i| matches!(i, Issue::SameFolderAsOriginal)) {
+            // 要手直しは止めずに知らせる（第4章 12.2「書き出しは止めない。利用者が選ぶ」。段1設計 決め88 で決め53 を改め、
+            // INP-026 は退役）
             Some(inp(27))
         } else {
             None
         };
         Ok((
             PrecheckView {
-                issues: issues.iter().map(|i| format!("{i:?}")).collect(),
+                issues: issues.iter().map(PrecheckIssue::of).collect(),
                 stop20,
                 grant_revoked: revoked,
                 grant_mismatch: mismatch,

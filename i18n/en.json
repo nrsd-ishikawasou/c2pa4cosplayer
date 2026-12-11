@@ -1117,6 +1117,7 @@
   "g11.ids": "Identifiers",
   "g11.issue.AspectOutOfRange": "Some photos are outside the aspect ratio range of a preset.",
   "g11.issue.NeedsFix": "Some photos need fixing.",
+  "g11.issue.Pending": "Some photos have not been auto-placed.",
   "g11.issue.NotEnoughSpace": "Not enough free space at the destination.",
   "g11.issue.Reposition": "Some photos need their placement reviewed.",
   "g11.issue.SameFolderAsOriginal": "The destination is the same folder as the originals.",
