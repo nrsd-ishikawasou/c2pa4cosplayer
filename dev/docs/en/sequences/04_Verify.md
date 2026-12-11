@@ -23,7 +23,7 @@ sequenceDiagram
   SG->>MK: Embedder::extract_image(image, all_orientations=true) (B-101)
   SG->>ST: WorkIndex::lookup(work_id) (B-029; whether it is in own work data)
   SG->>HS: Pdq::hash_all_orientations / Iscc::compute (B-051, B-052)
-  SG->>ST: WorkIndex::lookup_by_hash (the distance to the Original's and output's PDQ is via Works)
+  SG->>ST: WorkIndex::summaries (matching values; core-case's Matcher matches PDQ and ISCC with the summary values; 2026-12-11)
   SG->>ID: Grants::by_hash(the authorization hash in the manifest), then is_revoked(grant_id) (B-088; the mark on outputs that carry the hash of a revoked authorization)
   AC-->>UI: Inspection (verification words, signer, expected notice code, timestamp, watermark, degree of match, marks)
   UI->>AC: open_url(Notice account) (B-293)

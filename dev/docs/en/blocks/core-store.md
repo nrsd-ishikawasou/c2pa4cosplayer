@@ -163,8 +163,6 @@ classDiagram
     +open(chain) WorkIndex  %% on first use, reads the copy into memory and folds in the streams whose size changed from the chain
     +add(entry)  %% called by core-sign after appending work data; changes only memory
     +lookup(work_id) Location  %% the row is the chain row's seq
-    +lookup_by_hash(sha256) [WorkId]
-    +lookup_by_text_hash(sha256) [WorkId]  %% from the wording files used (listing corrected versions; Chapter 5, 2.4)
     +flush()  %% reads the added streams again from the chain and writes the copy (app-client, at the end of an export batch)
     +invalidate()  %% drops memory (app-client, after a restore and after receiving rows by sync)
     +verify() IndexReport  %% checked against the chains on a full verification (Overall Implementation Design 4.1); does not hold the lock while reading the chains
@@ -218,7 +216,7 @@ classDiagram
 |B-033|`Jcs`, `Jws` (the form of record signatures; the `signatures` of authorizations and the WACZ signature have the same form; certificate helpers `x5c_der`, `spki_der_of`, `cert_signed_by`; `root_fingerprint` and `same_root`, which compare personal roots by key; `transition` for verifying and following remaking declarations (`open`, `follow`, `transition_path`, limit 16); 2026-12-10)|identity, case, sign, rights, sync, backup, app-client|Chapter 1, 8.3; Chapter 2, 2.4 and 3.6|
 |B-034|`Minisign` (the form of the update signature; verification in app-client, signing in app-operator)|app-client, app-operator|Chapter 9, 4.1 and 4.3; DD-9-4|
 |B-035|`snapshot::take`, `Chain::snapshot_stream` (the snapshot that aligns a backup to one point in time; the caller makes and removes the snapshot's place)|backup|Chapter 8, 5.2|
-|B-029|`WorkIndex` (`open_with(chain, fold)`: the meaning of work rows comes through the fold `WorkFold` (core-sign's `WorkSummaryFold`; 2026-12-11), `apply` applies appended rows, and `summaries` gives the summaries for the list; `open(chain)` is the default that takes nothing; app-client calls `flush` and `invalidate`)|case, sign, app-client (`lookup_by_text_hash` is used when listing corrected versions; it has no caller now, to be checked in the app-client and core-case audits)|Chapter 8, 2.1; Chapter 5, 2.4|
+|B-029|`WorkIndex` (`open_with(chain, fold)`: the meaning of work rows comes through the fold `WorkFold` (core-sign's `WorkSummaryFold`; 2026-12-11), `apply` applies appended rows, and `summaries` gives the summaries for the list; `open(chain)` is the default that takes nothing; app-client calls `flush` and `invalidate`)|case, sign, app-client (the routes that ask about all works read the summaries; the two SHA-256 lookups were removed on 2026-12-11)|Chapter 8, 2.1; Chapter 5, 2.4|
 |B-030|`SessionLock`|work|Chapter 1, 10.2|
 |B-031|`Space::free_space`, `Space::low` (the free-space threshold and its check of Chapter 8, 6.1 are here; app-client gives the notice)|backup, app-client|Chapter 8, 6.1|
 |B-032|`Startup::verify_all_on_startup(paths, chain, index)` (returns `StartupReport { chains: ChainReport, index: Option<IndexReport> }`; the index check only on a full run)|app-client, backup (the backup check)|Chapter 8, 4|
@@ -239,7 +237,7 @@ classDiagram
 |Quarantine `<stream>/quarantine/`|The original row as is|—|Chapter 1, 8.3|
 |Conflict `<stream>/conflict/`|A row with the same `device` and `seq` but different content, as received during reconciliation|—|Chapter 1, 8.3 “keep both and show the difference”|
 |`settings.json` (`nrsd.settings/1`)|JSON|`category.item` of the table in Chapter 10, 10 → `{value, updated_at, device}`. Per-device items have the `device.` prefix|Chapter 10, 10|
-|`works/index.json` (`nrsd.work_index/1`)|JSON|`by_work_id{identification number → file, line (seq)}`, `by_sha256{hash → [identification number]}`, `by_text_sha256{hash of the wording file → [identification number]}`, `streams{stream → size of the .jsonl when it was folded in}`, `summaries{stream → [seq and the summary for the list]}`, `summary_fold` (name and version of the fold)|Chapter 8, 2.1|
+|`works/index.json` (`nrsd.work_index/1`)|JSON|`by_work_id{identification number → file, line (seq)}`, `streams{stream → size of the .jsonl when it was folded in}`, `summaries{stream → [seq and the summary for the list]}`, `summary_fold` (name and version of the fold)|Chapter 8, 2.1|
 |`state/running`, `state/seq`, `state/last-verify.json` (`nrsd.last_verify/1`)|Mark, integer, JSON (the date/time of the full verification and the verified row per stream)|`seq` is written by core-common's `Clock::monotonic_seq` (app-client passes the location via `Clock::open(state_dir, ..)`; one clock per App)|Chapter 8, 2.1|
 |`state/last-version`|String|The last app version that completed migration (the `<original version>` in the copy's name)|Chapter 9, 4.4|
 |`migration-backup/<original version>/`|Copies of the original files of one migration run (at their relative paths from data) and the completion marker `done`|A copy without the marker is an interrupted migration (restored at the next start)|Chapter 9, 4.4|

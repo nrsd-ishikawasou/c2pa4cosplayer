@@ -16,8 +16,8 @@ use core_rights::{
     VerifyReport,
 };
 use core_sign::inspector::{Inspection, Inspector};
-use core_sign::model::{Changed, Published, WorkSummary, WorkView};
-use core_sign::works::Query;
+use core_sign::model::{Changed, ErrataKey, Published, WorkSummary, WorkView};
+use core_sign::works::{errata_recorded, Query, ERRATA_FIELD, LOCATIONS_FIELD};
 use serde::{Deserialize, Serialize};
 
 use crate::guard::Guard;
@@ -175,56 +175,30 @@ pub struct PendingCorrection {
     pub reason: String,
 }
 
-/// 作品データの訂正の行で、作った訂正版の参照情報の版を記録する欄の名（第5章 2.4。段1設計 決め51）。
-pub const ERRATA_FIELD: &str = "rights.errata";
-/// 作品データの訂正の行で、足した出力の場所を記録する欄の名（第5章 2.4、第3章 7.2）。
-pub const LOCATIONS_FIELD: &str = "output.locations";
-
-/// 作品データに記録した訂正版の参照情報の版（無ければ 0）。
-fn errata_recorded(w: &WorkView) -> u32 {
-    w.corrections
-        .iter()
-        .flat_map(|c| c.changed.iter())
-        .filter(|ch| ch.field == ERRATA_FIELD)
-        .filter_map(|ch| ch.after.as_u64())
-        .max()
-        .unwrap_or(0) as u32
-}
-
-/// 作品の出力の場所（書き出しの時の場所に、訂正の行で足した場所を後ろに並べる。第3章 7.2）。
+/// 作品の出力の場所（当て方は core-sign の1か所。段1設計 決め80 (g)、core-sign の決め48 (c)）。
 pub fn output_locations(w: &WorkView) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = w.data.output.locations.iter().map(PathBuf::from).collect();
-    for ch in w.corrections.iter().flat_map(|c| c.changed.iter()) {
-        if ch.field == LOCATIONS_FIELD {
-            for p in ch.after.as_array().into_iter().flatten() {
-                if let Some(s) = p.as_str().map(PathBuf::from) {
-                    if !v.contains(&s) {
-                        v.push(s);
-                    }
-                }
-            }
-        }
-    }
-    v
+    core_sign::works::output_locations(w)
+        .into_iter()
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// 作品に効く訂正の行（第5章 2.4。段1設計 決め51）：core-rights の `errata_applies`（誤りを含む版から訂正の前の版
-/// までで書き出し、そのファイルを使った）が真で、作品データに記録した訂正版の版より後に訂正した行。
-fn applicable(corrections: &[core_ref::Correction], w: &WorkView) -> Vec<core_ref::Correction> {
-    if w.data.rights.enclosure_hashes.is_none() {
+/// までで書き出し、そのファイルを使った）が真で、作品データに記録した訂正版の版より後に訂正した行。判定の値は作品の
+/// 要約から（段1設計 決め80 (e)）。
+fn applicable(corrections: &[core_ref::Correction], k: &ErrataKey) -> Vec<core_ref::Correction> {
+    if !k.enclosure {
         return Vec::new();
     }
-    let done = errata_recorded(w);
+    // `errata_applies` は使ったファイルのパスだけを見る（core-rights の enclosure.rs）。要約はパスだけを持つ
+    let used: Vec<(String, String)> = k
+        .text_files
+        .iter()
+        .map(|p| (p.clone(), String::new()))
+        .collect();
     corrections
         .iter()
-        .filter(|c| {
-            c.fixed > done
-                && core_rights::errata_applies(
-                    w.data.rights.ref_version,
-                    &w.data.rights.text_file_hashes,
-                    c,
-                )
-        })
+        .filter(|c| c.fixed > k.errata_done && core_rights::errata_applies(k.ref_version, &used, c))
         .cloned()
         .collect()
 }
@@ -247,10 +221,11 @@ pub fn corrections_pending(app: &App) -> Vec<PendingCorrection> {
     if corrections.is_empty() {
         return out;
     }
-    for w in app.works.works(&Query::default()) {
-        for c in applicable(&corrections, &w) {
+    // 訂正が有る時も作品の要約の判定の値から（連鎖の行を読まない。段1設計 決め80 (e)）
+    for k in app.works.errata_keys() {
+        for c in applicable(&corrections, &k) {
             out.push(PendingCorrection {
-                work_id: w.data.id.display.clone(),
+                work_id: k.id.clone(),
                 file: c.file.clone(),
                 since: c.since,
                 fixed: c.fixed,
@@ -300,7 +275,7 @@ pub fn errata(app: &App, id: &str, dest: Option<&Path>) -> Result<ErrataMade, Ev
             }
         },
     };
-    let rows = applicable(&app.ref_store.corrections(), &w);
+    let rows = applicable(&app.ref_store.corrections(), &ErrataKey::of(&w));
     if rows.is_empty() {
         return Ok(ErrataMade::default());
     }
@@ -531,11 +506,11 @@ pub fn verify_enclosure_folder(app: &App, folder: &Path) -> Result<FolderVerify,
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn clues(app: &App, path: &Path) -> Result<Clues, Event> {
     Guard::scope(app, path)?;
-    let works = app.works.works(&Query::default());
     let watermark = app.watermark().ok();
+    // 自分の作品は透かしの識別番号の1件だけを引く（段1設計 決め80 (b)）
     Matcher::clues(
         path,
-        &works,
+        &*app.works,
         Some(&app.identity),
         watermark.as_deref(),
         &app.known_roots(),

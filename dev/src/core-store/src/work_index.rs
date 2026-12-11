@@ -67,18 +67,12 @@ pub struct Location {
 pub struct IndexEntry {
     pub work_id: WorkId,
     pub location: Location,
-    pub original_sha256: String,
-    pub output_sha256: String,
-    /// 使った文言のファイルの SHA-256（第5章 2.4 の訂正版の列挙）。
-    pub text_sha256: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct File {
     schema: String,
     by_work_id: BTreeMap<String, Location>,
-    by_sha256: BTreeMap<String, Vec<String>>,
-    by_text_sha256: BTreeMap<String, Vec<String>>,
     /// stream → 畳み込んだ時点の `<stream>.jsonl` の大きさ（バイト）。記録の無い stream は次に読み直す（決め44）。
     streams: BTreeMap<String, u64>,
     /// stream → 一覧の要約の並び（seq の順。決め59）。
@@ -259,12 +253,6 @@ impl WorkIndex {
             .collect();
         if !gone.is_empty() {
             st.file.by_work_id.retain(|id, _| !gone.contains(id));
-            for map in [&mut st.file.by_sha256, &mut st.file.by_text_sha256] {
-                map.retain(|_, ids| {
-                    ids.retain(|id| !gone.contains(id));
-                    !ids.is_empty()
-                });
-            }
         }
         for (s, r) in stable {
             for e in &r.entries {
@@ -333,40 +321,15 @@ impl WorkIndex {
         }
         Ok(g)
     }
-    fn parse_ids(v: Option<&Vec<String>>) -> Vec<WorkId> {
-        v.map(|l| l.iter().filter_map(|s| WorkId::parse(s).ok()).collect())
-            .unwrap_or_default()
-    }
     pub fn lookup(&self, work_id: WorkId) -> Result<Option<Location>, Event> {
         let g = self.state()?;
         let st = g.as_ref().expect("state() は記憶を置いて返す");
         Ok(st.file.by_work_id.get(&work_id.display_compact()).cloned())
     }
-    pub fn lookup_by_hash(&self, sha256: &str) -> Result<Vec<WorkId>, Event> {
-        let g = self.state()?;
-        let st = g.as_ref().expect("state() は記憶を置いて返す");
-        Ok(Self::parse_ids(st.file.by_sha256.get(sha256)))
-    }
-    pub fn lookup_by_text_hash(&self, sha256: &str) -> Result<Vec<WorkId>, Event> {
-        let g = self.state()?;
-        let st = g.as_ref().expect("state() は記憶を置いて返す");
-        Ok(Self::parse_ids(st.file.by_text_sha256.get(sha256)))
-    }
+    /// 索引の行は識別番号 → 流れと行だけ（決め60。全部の作品について問う道は畳み方の要約から）。
     fn insert(f: &mut File, e: &IndexEntry) {
-        let id = e.work_id.display_compact();
-        f.by_work_id.insert(id.clone(), e.location.clone());
-        for h in [&e.original_sha256, &e.output_sha256] {
-            let l = f.by_sha256.entry(h.clone()).or_default();
-            if !l.contains(&id) {
-                l.push(id.clone());
-            }
-        }
-        for h in &e.text_sha256 {
-            let l = f.by_text_sha256.entry(h.clone()).or_default();
-            if !l.contains(&id) {
-                l.push(id.clone());
-            }
-        }
+        f.by_work_id
+            .insert(e.work_id.display_compact(), e.location.clone());
     }
     /// 作品データを1行足した時に core-sign が呼ぶ（段1設計 11）。記憶だけを変え、写しは書かない（決め44）。
     pub fn add(&self, entry: IndexEntry) -> Result<(), Event> {

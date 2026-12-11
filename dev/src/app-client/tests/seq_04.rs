@@ -250,3 +250,51 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     assert_clean(&f);
     cleanup(f);
 }
+
+/// 照合と記録した出力の場所は作品の要約から答え、連鎖の行を読まない（第10章 3.4。段1設計 決め80、段2設計 項5 (a)）。
+/// 書き出した後に作品の流れのフォルダーを退けても、照合は一致を返し、記録した範囲の外の出力の場所を開ける。
+#[test]
+fn s04_summaries_answer_without_chain() {
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let (_, delivery) = export_one(&f);
+    let out_file = std::fs::read_dir(&delivery)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e == "jpg"))
+        .unwrap();
+    // 範囲の外のフォルダーを出力の場所に足す（訂正版の口と同じ、core-sign の訂正の行）
+    let outside = tempdir();
+    let id = works::list_works(&f.app, &core_sign::works::Query::default())[0]
+        .id
+        .clone();
+    f.app
+        .works
+        .correct(
+            &id,
+            vec![core_sign::model::Changed {
+                field: "output.locations".into(),
+                before: serde_json::json!(null),
+                after: serde_json::json!([outside.to_string_lossy()]),
+            }],
+            "0.1.0",
+        )
+        .unwrap();
+    // 作品の流れ（works/<年>/…）を退ける。索引の写しと記憶は残る
+    let works_dir = f.app.paths.data_dir().join("works");
+    let moved = f.root.join("works_moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    for e in std::fs::read_dir(&works_dir).unwrap().flatten() {
+        if e.path().is_dir() {
+            std::fs::rename(e.path(), moved.join(e.file_name())).unwrap();
+        }
+    }
+    let m = app_client::commands::cases::match_image(&f.app, &out_file).unwrap();
+    assert!(!m.work_refs.is_empty(), "要約の照合の値から一致する {m:?}");
+    ex::open_output_folder(&f.app, &outside).unwrap();
+    let _ = std::fs::remove_dir_all(&outside);
+    cleanup(f);
+}

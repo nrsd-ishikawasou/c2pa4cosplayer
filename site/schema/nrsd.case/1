@@ -39,7 +39,8 @@
           "original_sha256": { "type": "string" },
           "level": { "enum": ["watermark", "pdq_near", "pdq_similar", "iscc", "other_owner", "unconfirmed"] },
           "pdq_distance": { "type": "integer", "minimum": 0 },
-          "created_at": { "type": "string" }
+          "created_at": { "type": "string" },
+          "stream": { "description": "書き出しの型（第6章 4.1 の表示。古い行には無い）", "enum": ["delivery", "sns"] }
         }
       }
     },

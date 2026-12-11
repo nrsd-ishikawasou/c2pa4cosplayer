@@ -80,5 +80,5 @@ sequenceDiagram
 ```
 
 ## Gaps (found later and fixed)
-- The index for looking up `Works::works(query)` by “the SHA-256 of the wording files used” was not in core-sign's data design (it is in the `rights` field of the work data), so `lookup_by_text_hash(sha256)` was added to `WorkIndex` (core-store B-029) (core-store.md).
+- The index for looking up `Works::works(query)` by “the SHA-256 of the wording files used” was not in core-sign's data design (it is in the `rights` field of the work data), so `lookup_by_text_hash(sha256)` was added to `WorkIndex` (core-store B-029) (core-store.md). It was removed on 2026-12-11, and the listing of corrected versions now reads the values for judging corrected versions in the work summaries (the reference information version and the paths of the wording files used), so works from another device whose version package is not on hand are not missed.
 - The trigger for “automatically making” the renewal document of an authorization (`renews`) (Chapter 2, 5.1) was not in the background queue, so `Grants::renewals_due` is run on the same tick as S-07f and notified in G-21 (“proposal to renew authorizations (Chapter 2, 5.1)” was added to “deadline notices” at the end of the background order in Chapter 1, 7). On 2026-12-10 this was changed so that the document is made only when the User chooses it in G-18 (Chapter 2, 5.1).

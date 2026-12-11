@@ -23,6 +23,7 @@ SPDX-License-Identifier: Apache-2.0
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
+  import MatchGroups from '$components/MatchGroups.svelte';
   let { router }: ScreenProps = $props();
   const openedAt = new Date().toISOString();
   let url = $state('');
@@ -207,11 +208,7 @@ SPDX-License-Identifier: Apache-2.0
       {#if match}
         <p><strong>{t(`match_level.${match.level}`)}</strong></p>
         {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
-        <ul>
-          {#each match.work_refs as r (r.work_id)}<li lang="en">
-              {r.work_id}{r.pdq_distance != null ? ` ・ ${t('g14.pdq_distance', { d: r.pdq_distance })}` : ''}
-            </li>{/each}
-        </ul>
+        <MatchGroups groups={match.groups} refs={match.work_refs} distance />
       {/if}
     </div>
     <div class="card">

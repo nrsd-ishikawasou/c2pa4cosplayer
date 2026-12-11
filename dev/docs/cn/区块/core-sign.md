@@ -172,6 +172,9 @@ classDiagram
     +works(query: Query) [WorkView]  %% 识别编号・原图的SHA-256・拍摄名称・期间
     +work(id) WorkData
     +summaries(query: Query) [WorkSummary]  %% 一览的摘要（来自索引的副本。拍摄名称为订正之后）
+    +match_keys() [MatchKey]  %% 比对的候选值（来自摘要。core-case的比对）
+    +errata_keys() [ErrataKey]  %% 订正版的判定值（来自摘要。app-client的订正版列举）
+    +is_output_location(dir) bool  %% 是否为已记录的输出位置（包括订正的行追加的位置）
     +correct(id, changed: [Changed], app_version)  %% kind: correction的行
     +record_timestamps(id, responses: [TsResponse])  %% kind: timestamp的行
     +pending() [(id, output_sha256)]
@@ -231,7 +234,7 @@ classDiagram
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|
 |B-165|`Timestamps::ers_for`|case|第3章 4|
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
-|B-167|`Works`（检索・详情・订正・原帖子・原图的关联・保留的数量、一览的摘要`summaries`。索引的折叠方式`WorkSummaryFold`。2026-12-11）|app-client・backup|第3章 7.2、第2章 4.2|
+|B-167|`Works`（检索・详情・订正・原帖子・原图的关联・保留的数量、一览的摘要`summaries`。索引的折叠方式`WorkSummaryFold`。2026-12-11。询问全部作品的途径的值`match_keys`・`errata_keys`・`is_output_location`，以及询问作品的接口`WorkSource`（比对的值与单件查找。core-case接受）。2026-12-11）|app-client・backup・case|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
 |B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
 

@@ -920,6 +920,8 @@ fn matcher_levels_watermark_pdq_iscc_and_other_owner() {
     assert_eq!(m.level, MatchLevel::PdqNear);
     assert_eq!(m.work_refs.len(), 1);
     assert_eq!(m.work_refs[0].pdq_distance, Some(0));
+    // 一致の行に書き出しの型（第6章 4.1 の「受け渡し用」の表示。段1設計 決め43 (e)）
+    assert_eq!(m.work_refs[0].stream, Some(Stream::Sns));
     assert_eq!(m.groups.len(), 1);
     *wm.0.lock().unwrap() = Some(id1);
     let m = Matcher::match_image(&a, &works, Some(&wm)).unwrap();
@@ -934,6 +936,35 @@ fn matcher_levels_watermark_pdq_iscc_and_other_owner() {
     let works2 = vec![sample_work(id1, &a, &"f".repeat(64), &iscc.content)];
     let m = Matcher::match_image(&a, &works2, None).unwrap();
     assert_eq!(m.level, MatchLevel::Iscc);
+}
+
+/// 段1設計 決め43 (f)：重複の行（同じ識別番号の2行目。第3章 9）に一致しても、一致の行は識別番号ごとに1つ
+/// （同じ識別番号が2つ並ぶと、画面の鍵付きの並びが鍵の重なりで止まる）。
+#[test]
+fn duplicate_rows_give_one_ref() {
+    let root = tempdir();
+    let a = root.join("a.jpg");
+    let a_bytes = Encoder::encode(
+        &textured(96, 72),
+        Format::Jpeg,
+        &EncodeSettings::for_social(),
+        None,
+    )
+    .unwrap();
+    std::fs::write(&a, a_bytes).unwrap();
+    let img = core_image::Decoder::decode(&a).unwrap();
+    let pdq = core_hash::pdq::Pdq::hash(&img.to_pixels8())
+        .unwrap()
+        .to_hex();
+    let id = WorkId::random();
+    let first = sample_work(id, &a, &pdq, "ISCC:X");
+    let mut dup = sample_work(id, &a, &pdq, "ISCC:X");
+    dup.data.duplicate_of = Some(id.display());
+    dup.seq = first.seq + 1;
+    let works = vec![first, dup];
+    let m = Matcher::match_image(&a, &works, None).unwrap();
+    assert_eq!(m.work_refs.len(), 1, "{:?}", m.work_refs);
+    assert_eq!(m.groups[0].work_ids.len(), 1);
 }
 
 /// 縁の多い画像（PDQ の画質の点が高い）。
@@ -1033,6 +1064,46 @@ fn violations_follow_chapter5_rules() {
 
 // ---------------------------------------------------------------------------
 // 登録（第6章 2.1 の段6、3.2、第1章 7.8）
+
+/// 段1設計 決め43 (e)：事件の見え方の束ねは、一致の行を原本の SHA-256 で束ねた物（記録には書かず、読む時に作る）。
+#[test]
+fn case_view_groups_refs() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, Some(Arc::new(FakeWm(Mutex::new(None)))));
+    let img = root.join("repost.png");
+    let bytes = Encoder::encode(
+        &textured(96, 72),
+        Format::Png,
+        &EncodeSettings::for_delivery(Format::Png),
+        None,
+    )
+    .unwrap();
+    std::fs::write(&img, bytes).unwrap();
+    let pdq = core_hash::pdq::Pdq::hash(&core_image::Decoder::decode(&img).unwrap().to_pixels8())
+        .unwrap()
+        .to_hex();
+    // 同じ原本（同じファイル）の作品2つと、別の原本の作品1つ。どれも同じ PDQ で一致する
+    let other = write_jpeg(&root, "other.jpg", 64, 48, 2);
+    let works = vec![
+        sample_work(WorkId::from_bits(21), &img, &pdq, ""),
+        sample_work(WorkId::from_bits(22), &img, &pdq, ""),
+        sample_work(WorkId::from_bits(23), &other, &pdq, ""),
+    ];
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let r = Registrar::new(&env)
+        .register(
+            &input("http://127.0.0.1:1/p", Some(img.clone()), None, true),
+            &refs,
+            &works,
+        )
+        .unwrap();
+    assert_eq!(r.case.work_refs.len(), 3);
+    let v = Cases::new(&env).case(&r.case.case_id).unwrap();
+    let mut sizes: Vec<usize> = v.groups.iter().map(|g| g.work_ids.len()).collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![1, 2]);
+}
 
 #[test]
 fn register_offline_then_attach_pending_timestamp() {

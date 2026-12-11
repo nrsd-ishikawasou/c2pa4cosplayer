@@ -1120,6 +1120,101 @@ fn summaries_after_reopen() {
     assert_eq!(again.summaries(&Query::default()), before);
 }
 
+/// 段1設計 決め48：要約の照合の値・訂正版の判定の値・出力の場所は、作品の見え方から作った値と同じ（出力の場所と記録した
+/// 訂正版の版は訂正の行を当てた後）。写しを書いて開き直した後も同じ。
+#[test]
+fn summary_keys_follow_rows() {
+    use crate::works::{ERRATA_FIELD, LOCATIONS_FIELD};
+    let root = tempdir();
+    let (works, index, chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(91);
+    let b = WorkId::from_bits(92);
+    let mut wa = sample_work(a, &photo, &uuid::Uuid::now_v7().to_string());
+    wa.rights.enclosure_hashes = Some(vec![("00_RIGHTS.txt".into(), "0".repeat(64))]);
+    wa.rights.text_file_hashes = vec![("texts/common/ja/a.md".into(), "1".repeat(64))];
+    works.append_work(&wa, 2026).unwrap();
+    works
+        .append_work(
+            &sample_work(b, &photo, &uuid::Uuid::now_v7().to_string()),
+            2026,
+        )
+        .unwrap();
+    let elsewhere = root.join("elsewhere");
+    works
+        .correct(
+            &a.display(),
+            vec![
+                Changed {
+                    field: LOCATIONS_FIELD.into(),
+                    before: serde_json::json!(null),
+                    after: serde_json::json!([elsewhere.to_string_lossy()]),
+                },
+                Changed {
+                    field: ERRATA_FIELD.into(),
+                    before: serde_json::json!(0),
+                    after: serde_json::json!(3),
+                },
+            ],
+            "0.1.0",
+        )
+        .unwrap();
+    let check = |w: &Works| {
+        let views = w.works(&Query::default());
+        let mut keys = w.match_keys();
+        keys.sort_by(|x, y| x.id.cmp(&y.id));
+        let mut want: Vec<MatchKey> = views.iter().map(MatchKey::of).collect();
+        want.sort_by(|x, y| x.id.cmp(&y.id));
+        assert_eq!(keys, want);
+        let mut ek = w.errata_keys();
+        ek.sort_by(|x, y| x.id.cmp(&y.id));
+        let mut ew: Vec<ErrataKey> = views.iter().map(ErrataKey::of).collect();
+        ew.sort_by(|x, y| x.id.cmp(&y.id));
+        assert_eq!(ek, ew);
+        let ka = ek.iter().find(|k| k.id == a.display()).unwrap();
+        assert_eq!(
+            (ka.enclosure, ka.errata_done, ka.text_files.len()),
+            (true, 3, 1)
+        );
+        assert!(w.is_output_location(&elsewhere));
+        assert!(!w.is_output_location(&root.join("never")));
+    };
+    check(&works);
+    index.flush().unwrap();
+    let again = Works::new(
+        chain.clone(),
+        Arc::new(WorkIndex::open_with(
+            chain.clone(),
+            Arc::new(WorkSummaryFold),
+        )),
+        chain.paths().data_dir(),
+    );
+    check(&again);
+}
+
+/// 段1設計 決め48 (d)：照合の値と訂正版の判定の値は作品ごとに1つ（重複の行は同じ識別番号。第3章 9。最初の行）。
+/// 作品の並びから作る時も同じ。
+#[test]
+fn keys_are_one_per_work() {
+    let root = tempdir();
+    let (works, _index, _chain, photo) = works_with_fold(&root);
+    let a = WorkId::from_bits(93);
+    let batch = uuid::Uuid::now_v7().to_string();
+    let first = sample_work(a, &photo, &batch);
+    let mut dup = first.clone();
+    dup.duplicate_of = Some(a.display());
+    works.append_work(&first, 2026).unwrap();
+    works.append_work(&dup, 2026).unwrap();
+    assert_eq!(works.summaries(&Query::default()).len(), 2, "一覧は行ごと");
+    assert_eq!(works.match_keys().len(), 1);
+    assert_eq!(works.errata_keys().len(), 1);
+    let views = works.works(&Query::default());
+    assert_eq!(views.len(), 2);
+    assert_eq!(
+        crate::works::WorkSource::match_keys(views.as_slice()).len(),
+        1
+    );
+}
+
 /// 共同の権利者の名の表示の訂正（段1設計 決め47）：見せる名は訂正の後、作品データの `co_rights` は元のまま。
 /// 共同の権利者の無い作品は無し。
 #[test]

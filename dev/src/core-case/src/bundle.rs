@@ -13,8 +13,7 @@ use core_render::pdf::{
     Archival, Association, DocKind, Embedded, Krilla, PdfDocument, PdfWriter, Section,
 };
 use core_render::Fonts;
-use core_sign::model::WorkView;
-use core_sign::works::Works;
+use core_sign::works::{WorkSource, Works};
 use core_store::archive::{zip_write_paths, ZipLimits};
 use core_store::schema::Schema;
 
@@ -137,7 +136,6 @@ impl Bundle<'_> {
     fn report_sections(
         &self,
         v: &CaseView,
-        works: &[WorkView],
         user_fields: &BTreeMap<String, String>,
         clues: Option<&Clues>,
         lang: Lang,
@@ -435,7 +433,6 @@ impl Bundle<'_> {
                 ],
             });
         }
-        let _ = works;
         s
     }
 
@@ -470,12 +467,12 @@ impl Bundle<'_> {
     }
 
     /// B-188：`out_dir/evidence-<事件の番号>-<日時>.zip`。
-    pub fn export_bundle(
+    pub fn export_bundle<W: WorkSource + ?Sized>(
         &self,
         id: &str,
         out_dir: &Path,
         user_fields: &BTreeMap<String, String>,
-        works: &[WorkView],
+        works: &W,
         clues: Option<&Clues>,
     ) -> Result<PathBuf, Event> {
         let cases = Cases::new(self.env);
@@ -530,8 +527,9 @@ impl Bundle<'_> {
         }
         // 照合した作品データと同封文書の写し
         for r in &v.case.work_refs {
-            if let Some(w) = works.iter().find(|w| w.data.id.display == r.work_id) {
-                let json = serde_json::to_vec_pretty(&Works::to_json(w)).map_err(|_| sto(6))?;
+            // 事件の作品を1件ずつ引く（段1設計 決め43 (d)）
+            if let Some(w) = works.work(&r.work_id) {
+                let json = serde_json::to_vec_pretty(&Works::to_json(&w)).map_err(|_| sto(6))?;
                 self.write_into(&data, &format!("works/{}.json", r.work_id), &json)?;
                 if let Some(enc) = &w.data.rights.enclosure_hashes {
                     for (name, sha) in enc {
@@ -603,7 +601,7 @@ impl Bundle<'_> {
         }
         // 報告書（TXT）
         let lang = self.env.lang;
-        let mut sections = self.report_sections(&v, works, user_fields, clues, lang);
+        let mut sections = self.report_sections(&v, user_fields, clues, lang);
         if ers_files.is_empty() {
             sections.push(Section::Paragraph(t(lang, "ers_missing")));
         }

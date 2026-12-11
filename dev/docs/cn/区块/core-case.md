@@ -117,7 +117,7 @@ classDiagram
     +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256（DER）、publicKey、timeSignature、timestampCert
   }
   class Matcher {
-    +match_image(path, works: [WorkView], watermark) MatchResult  %% 水印 → PDQ（8方向、0〜15・16〜31）→ ISCC的Content-Code。4.1的6段、work_refs的顺序与groups。画质分低于50的图像与作品不用PDQ比较，设pdq_unusable（第3章 6）。ISCC部件出错时作为无继续
+    +match_image(path, works: WorkSource, watermark) MatchResult  %% 水印 → PDQ（8方向、0〜15・16〜31）→ ISCC的Content-Code。4.1的6段、work_refs的顺序与groups。画质分低于50的图像与作品不用PDQ比较，设pdq_unusable（第3章 6）。ISCC部件出错时作为无继续
     +clues(path, works, identity, watermark, known_roots) Clues  %% 第2章 4.4的5项（来自Inspector::inspect）。PDQ的距离也适用同样的画质规则
     +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights的Chapter5Rules
   }

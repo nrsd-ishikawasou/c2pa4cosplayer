@@ -19,6 +19,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ErrorView from '$components/ErrorView.svelte';
+  import MatchGroups from '$components/MatchGroups.svelte';
   let { router }: ScreenProps = $props();
   let path = $state('');
   let insp = $state<Inspection | null>(null);
@@ -149,11 +150,7 @@ SPDX-License-Identifier: Apache-2.0
       {#if match}
         <p>{t(`match_level.${match.level}`)}</p>
         {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
-        <ul>
-          {#each match.work_refs as r (r.work_id)}<li lang="en">
-              {r.work_id} ・ {t(`match_level.${r.level}`)}
-            </li>{/each}
-        </ul>
+        <MatchGroups groups={match.groups} refs={match.work_refs} />
       {/if}
       {#if insp.ingredients.length}
         <h2>{t('g13.ingredients')}</h2>

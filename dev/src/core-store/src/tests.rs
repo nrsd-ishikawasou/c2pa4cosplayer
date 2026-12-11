@@ -1264,7 +1264,7 @@ pub mod schema {
         std::fs::create_dir_all(index.parent().unwrap()).unwrap();
         std::fs::write(
             &index,
-            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{},"streams":{}}"#,
+            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"streams":{}}"#,
         )
         .unwrap();
         s.register_migration(
@@ -1321,7 +1321,7 @@ pub mod schema {
         // 名が違う：退ける
         std::fs::write(
             &p,
-            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"by_sha256":{},"by_text_sha256":{}}"#,
+            br#"{"schema":"nrsd.work_index/1","by_work_id":{},"streams":{}}"#,
         )
         .unwrap();
         assert!(err_is(&s.read_record(&p, "nrsd.settings").unwrap_err(), 2));
@@ -2218,24 +2218,12 @@ pub mod work_index {
         }
         fn entry(&self, body: &Value, file: &str, line: u64) -> Option<IndexEntry> {
             let id = WorkId::parse(body.get("id")?.as_str()?).ok()?;
-            let text = body
-                .pointer("/rights/text_file_hashes")
-                .and_then(|v| v.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.get(1).and_then(|h| h.as_str()).map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
             Some(IndexEntry {
                 work_id: id,
                 location: Location {
                     file: file.to_string(),
                     line,
                 },
-                original_sha256: body.pointer("/original/sha256")?.as_str()?.to_string(),
-                output_sha256: body.pointer("/output/sha256")?.as_str()?.to_string(),
-                text_sha256: text,
             })
         }
         fn apply(&self, rows: &mut Vec<SummaryRow>, seq: u64, body: &Value) {
@@ -2361,9 +2349,6 @@ pub mod work_index {
                 file: stream.into(),
                 line: row.seq,
             },
-            original_sha256: h(n),
-            output_sha256: h(100 + n),
-            text_sha256: vec![h(99)],
         })
         .unwrap();
         row.seq
@@ -2390,8 +2375,7 @@ pub mod work_index {
             .len();
         assert_eq!(before["streams"][B1], json!(len));
         assert_eq!(idx.lookup(ids[1]).unwrap().unwrap().line, 2);
-        assert_eq!(idx.lookup_by_hash(&h(101)).unwrap(), vec![ids[1]]);
-        assert_eq!(idx.lookup_by_text_hash(&h(99)).unwrap().len(), 3);
+        assert_eq!(idx.lookup(ids[2]).unwrap().unwrap().line, 3);
         assert_eq!(idx.rebuild().unwrap(), 3);
         assert_eq!(before, read_json(&file));
     }
@@ -2425,9 +2409,6 @@ pub mod work_index {
                 file: B1.into(),
                 line: 2,
             },
-            original_sha256: h(1),
-            output_sha256: h(11),
-            text_sha256: vec![],
         })
         .unwrap();
         c.append(B1, work_body(&b, &h(2), &h(12), &h(99))).unwrap();
@@ -2474,22 +2455,18 @@ pub mod work_index {
             .map(|i| WorkId::from_bits(i).display_compact())
             .collect();
         let mut by_work_id = serde_json::Map::new();
-        let mut by_sha256 = serde_json::Map::new();
         for (i, id) in ids.iter().enumerate() {
             let i = i as u64;
             by_work_id.insert(
                 id.clone(),
                 json!({"file": format!("works/2026/B{}", i / 500), "line": i % 500 + 1}),
             );
-            by_sha256.insert(hash(i, 0), json!([id]));
-            by_sha256.insert(hash(i, 1), json!([id]));
         }
-        let by_text: serde_json::Map<String, Value> =
-            texts.iter().map(|t| (t.clone(), json!(ids))).collect();
         let file = c.paths().data_dir().join("works").join("index.json");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         // 2万件の写し。行が指す stream のファイルは無く `streams` にも無いので、畳み込みは触らない（決め36）
-        let value = json!({"schema": crate::work_index::SCHEMA, "by_work_id": by_work_id, "by_sha256": by_sha256, "by_text_sha256": by_text, "streams": {}});
+        let value =
+            json!({"schema": crate::work_index::SCHEMA, "by_work_id": by_work_id, "streams": {}});
         c.schema()
             .write_record(&file, crate::work_index::SCHEMA, &value)
             .unwrap();
@@ -2512,9 +2489,6 @@ pub mod work_index {
                     file: stream.into(),
                     line: seq,
                 },
-                original_sha256: hash(n + k, 0),
-                output_sha256: hash(n + k, 1),
-                text_sha256: texts.clone(),
             })
             .unwrap();
             took.push(started.elapsed());
@@ -2603,7 +2577,6 @@ pub mod work_index {
         c.quarantine(B1, 2).unwrap();
         let again = WorkIndex::open_with(c.clone(), test_fold());
         assert!(again.lookup(ids[1]).unwrap().is_none());
-        assert!(again.lookup_by_hash(&h(101)).unwrap().is_empty());
         assert_eq!(again.lookup(ids[2]).unwrap().unwrap().line, 3);
     }
 
@@ -2639,6 +2612,35 @@ pub mod work_index {
         .unwrap();
         assert_eq!(idx.lookup(a).unwrap().unwrap().line, 1);
         assert!(read_json(&file)["streams"].get(B1).is_some());
+    }
+
+    /// 決め60：外す前の形（原本と出力・文言のファイルの SHA-256 の引きを持つ写し）は読み口が形で退け、連鎖から畳み
+    /// 直す。流れの大きさと畳み方の名は今の物と同じにし、識別番号の行だけを空にした写しで、信じれば引けないことを見る。
+    #[test]
+    fn old_copy_with_hash_maps_is_refolded() {
+        let root = tempdir();
+        let (c, idx) = opened(&root);
+        let a = WorkId::random();
+        c.append(B1, work_body(&a, &h(1), &h(101), &h(99))).unwrap();
+        let data = c.paths().data_dir();
+        let len = std::fs::metadata(data.join(format!("{B1}.jsonl")))
+            .unwrap()
+            .len();
+        let mut streams = serde_json::Map::new();
+        streams.insert(B1.to_string(), json!(len));
+        let old = json!({
+            "schema": crate::work_index::SCHEMA,
+            "by_work_id": {},
+            "by_sha256": {},
+            "by_text_sha256": {},
+            "streams": streams,
+            "summaries": {},
+            "summary_fold": "test/1",
+        });
+        let file = data.join("works/index.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(idx.lookup(a).unwrap().unwrap().line, 1);
     }
 }
 

@@ -3,13 +3,8 @@
   "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.work_index/1",
   "title": "works/index.json（第8章 2.1 の作品データの索引。連鎖から作り直せる）",
   "type": "object",
-  "required": ["schema", "by_work_id", "by_sha256", "by_text_sha256", "streams"],
+  "required": ["schema", "by_work_id", "streams"],
   "additionalProperties": false,
-  "$defs": {
-    "work_id": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{13}$" },
-    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "id_list": { "type": "array", "items": { "$ref": "#/$defs/work_id" } }
-  },
   "properties": {
     "schema": { "const": "nrsd.work_index/1" },
     "by_work_id": {
@@ -24,16 +19,6 @@
           "line": { "type": "integer", "minimum": 1 }
         }
       }
-    },
-    "by_sha256": {
-      "type": "object",
-      "propertyNames": { "pattern": "^[0-9a-f]{64}$" },
-      "additionalProperties": { "$ref": "#/$defs/id_list" }
-    },
-    "by_text_sha256": {
-      "type": "object",
-      "propertyNames": { "pattern": "^[0-9a-f]{64}$" },
-      "additionalProperties": { "$ref": "#/$defs/id_list" }
     },
     "streams": {
       "description": "連鎖の stream の名前 → 写しが畳み込んだ時点の .jsonl の大きさ（バイト）。記録の無い stream は開く時に読み直す",

@@ -21,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import MatchGroups from '$components/MatchGroups.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
   let { router }: ScreenProps = $props();
@@ -163,11 +164,7 @@ SPDX-License-Identifier: Apache-2.0
       <div class="card">
         <h2>{t('g16.match')}</h2>
         <p><strong>{t(`match_level.${c.match_level}`)}</strong></p>
-        <ul>
-          {#each c.work_refs as r (r.work_id)}<li lang="en">
-              {r.work_id} ・ {t(`match_level.${r.level}`)}
-            </li>{/each}
-        </ul>
+        <MatchGroups groups={d.view.groups} refs={c.work_refs} />
         {#if c.rights_ref}<p class="note">{t('g16.scope', { scope: c.rights_ref.scope_id })}</p>{/if}
         {#if c.violations?.length}<p>{t('g16.violations', { n: c.violations.length })}</p>{/if}
         <h2>{t('g16.who_where')}</h2>

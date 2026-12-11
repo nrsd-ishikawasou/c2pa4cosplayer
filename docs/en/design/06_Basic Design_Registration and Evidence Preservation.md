@@ -209,7 +209,7 @@ Word version: [06_Basic Design_Registration and Evidence Preservation.docx](06_B
 |The watermark cannot be read and the PDQ distance is 32 or more, but the ISCC Content-Code (Chapter 3, 6) matches the User's work data|“Near match (content code)” (aligned with “matching uses both PDQ and ISCC” in Chapter 3, 6)|
 |PDQ distance 32 or more, no watermark, and no ISCC match either|“A match cannot be confirmed”|
 
-- When multiple works match: `work_refs` are ordered by watermark match → ascending PDQ distance → newest first. The display is grouped by the Original's SHA-256, shown as “Match: identification number X (delivery). N other exports of the same photo” (Chapter 1, 8.2: different presets of the same photo are linked by the Original's SHA-256).
+- When multiple works match: `work_refs` are ordered by watermark match → ascending PDQ distance → newest first. The display is grouped by the Original's SHA-256, shown as “Match: identification number X (delivery). N other exports of the same photo” (Chapter 1, 8.2: different presets of the same photo are linked by the Original's SHA-256). X is the first match in the group, and N is the number of the other matches in the group. Duplicate rows (Chapter 3, 9: the same photo has one identification number) count as one match (2026-12-11).
 - The judgment of a match and responsibility for registration lie with the User (D-10-6“The judgment on matching and the responsibility for Registration are borne by the User who registered”). Registration is possible even with “A match cannot be confirmed”, but it is marked “registration with no confirmed match” in the list, and the User is told to check before making a complaint.
 
 ### 4.2 What is violated

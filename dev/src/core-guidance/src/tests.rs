@@ -168,6 +168,7 @@ fn case_view(platform: Option<&str>, level: MatchLevel, whois: Option<WhoisResul
                 level,
                 pdq_distance: Some(3),
                 created_at: "2026-10-01T00:00:00Z".into(),
+                stream: None,
             }],
             evidence: vec![],
             whois,
@@ -204,6 +205,7 @@ fn case_view(platform: Option<&str>, level: MatchLevel, whois: Option<WhoisResul
         last_checked: None,
         latest_kind: StatusKind::Registered,
         chain_broken: false,
+        groups: Vec::new(),
     }
 }
 

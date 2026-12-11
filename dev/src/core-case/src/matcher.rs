@@ -18,6 +18,7 @@ use core_rights::scope::PermittedScope;
 use core_rights::violations::{Chapter5Rules, PlatformC2paSurvival, RepostFacts, ViolationRules};
 use core_sign::inspector::{ExistingSignature, Inspection, Inspector};
 use core_sign::model::WorkView;
+use core_sign::works::WorkSource;
 use serde::{Deserialize, Serialize};
 
 use crate::model::CommercialKind;
@@ -88,8 +89,23 @@ pub struct Clues {
 
 pub struct Matcher;
 
-fn work_id_text(w: &WorkView) -> String {
-    w.data.id.display.clone()
+/// 一致の行を原本の SHA-256 で束ねる（第6章 4.1。並びは一致の並び、束は最初の一致の順）。照合の結果と事件の見え方の
+/// 両方が使う（段1設計 決め43 (e)）。
+pub fn group_refs(refs: &[WorkRef]) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    for r in refs {
+        match groups
+            .iter_mut()
+            .find(|g| g.original_sha256 == r.original_sha256)
+        {
+            Some(g) => g.work_ids.push(r.work_id.clone()),
+            None => groups.push(Group {
+                original_sha256: r.original_sha256.clone(),
+                work_ids: vec![r.work_id.clone()],
+            }),
+        }
+    }
+    groups
 }
 
 impl Matcher {
@@ -98,10 +114,11 @@ impl Matcher {
         orient.iter().map(|o| Pdq::distance(o, &target)).min()
     }
 
-    /// B-183：透かし → PDQ → ISCC の順（第6章 4.1）。
-    pub fn match_image(
+    /// B-183：透かし → PDQ → ISCC の順（第6章 4.1）。候補は照合の値（作品の要約）から探し、作品の詳細を読まない
+    /// （段1設計 決め43 (a)）。一致の行は識別番号ごとに1つ（重複の行は同じ識別番号。第3章 9。決め43 (f)）。
+    pub fn match_image<W: WorkSource + ?Sized>(
         path: &Path,
-        works: &[WorkView],
+        works: &W,
         watermark: Option<&dyn Watermark>,
     ) -> Result<MatchResult, Event> {
         let img = core_image::Decoder::decode(path)?;
@@ -117,16 +134,16 @@ impl Matcher {
         let iscc = repost_iscc(&pixels, &bytes);
         let mut refs: Vec<WorkRef> = Vec::new();
         let mut level = MatchLevel::Unconfirmed;
-        for w in works {
-            let id = work_id_text(w);
-            let by_wm = wm_id.as_deref() == Some(id.as_str());
-            let dist = if pdq_unusable || !pdq_usable(w.data.output.pdq_quality) {
+        // 照合の値は作品ごとに1つ（重複の行は core-sign が最初の行だけにする。段1設計 決め43 (f)）
+        for k in works.match_keys() {
+            let by_wm = wm_id.as_deref() == Some(k.id.as_str());
+            let dist = if pdq_unusable || !pdq_usable(k.pdq_quality) {
                 None
             } else {
-                Self::min_distance(&orient, &w.data.output.pdq)
+                Self::min_distance(&orient, &k.pdq)
             };
             // 記録に ISCC が無い作品（部品の誤り。core-sign の段1設計 決め32）は ISCC で合わせない
-            let iscc_match = match (&iscc, w.data.output.iscc_content.as_deref()) {
+            let iscc_match = match (&iscc, k.iscc_content.as_deref()) {
                 (Some(code), Some(c)) => !c.is_empty() && c == code.content,
                 _ => false,
             };
@@ -143,11 +160,12 @@ impl Matcher {
             };
             if let Some(lv) = lv {
                 refs.push(WorkRef {
-                    work_id: id,
-                    original_sha256: w.data.original.sha256.clone(),
+                    work_id: k.id,
+                    original_sha256: k.original_sha256,
                     level: lv,
                     pdq_distance: dist,
-                    created_at: w.data.created_at.clone(),
+                    created_at: k.created_at,
+                    stream: Some(k.stream),
                 });
             }
         }
@@ -174,19 +192,7 @@ impl Matcher {
         } else if wm_id.is_some() {
             level = MatchLevel::OtherOwner;
         }
-        let mut groups: Vec<Group> = Vec::new();
-        for r in &refs {
-            match groups
-                .iter_mut()
-                .find(|g| g.original_sha256 == r.original_sha256)
-            {
-                Some(g) => g.work_ids.push(r.work_id.clone()),
-                None => groups.push(Group {
-                    original_sha256: r.original_sha256.clone(),
-                    work_ids: vec![r.work_id.clone()],
-                }),
-            }
-        }
+        let groups = group_refs(&refs);
         Ok(MatchResult {
             level,
             work_refs: refs,
@@ -200,10 +206,10 @@ impl Matcher {
         })
     }
 
-    /// B-189：第2章 4.4 の表を並べる。
-    pub fn clues(
+    /// B-189：第2章 4.4 の表を並べる。自分の作品は透かしの識別番号の1件だけを引く（段1設計 決め43 (b)）。
+    pub fn clues<W: WorkSource + ?Sized>(
         path: &Path,
-        works: &[WorkView],
+        works: &W,
         identity: Option<&IdentityStore>,
         watermark: Option<&dyn Watermark>,
         known_roots: &[String],
@@ -217,9 +223,8 @@ impl Matcher {
             own_handle.as_deref(),
         )?;
         let wm = insp.watermark_id.map(|id: WorkId| id.display());
-        let matched = wm
-            .as_deref()
-            .and_then(|id| works.iter().find(|w| work_id_text(w) == id));
+        let matched_work = wm.as_deref().and_then(|id| works.work(id));
+        let matched = matched_work.as_ref();
         let soft_binding_mismatch = match (&insp.soft_binding_value, &insp.watermark_id_hex()) {
             (Some(sb), Some(wmh)) => Some(sb != wmh),
             _ => None,

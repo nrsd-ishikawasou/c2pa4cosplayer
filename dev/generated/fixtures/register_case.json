@@ -3,10 +3,10 @@
     "schema": "nrsd.case/1",
     "case_id": "fixed-1",
     "source": "manual",
-    "url": "http://127.0.0.1:42645/post",
-    "url_normalized": "http://127.0.0.1:42645/post",
+    "url": "http://127.0.0.1:41363/post",
+    "url_normalized": "http://127.0.0.1:41363/post",
     "host": "127.0.0.1",
-    "final_url": "http://127.0.0.1:42645/post",
+    "final_url": "http://127.0.0.1:41363/post",
     "platform": "loop",
     "fetch_outcome": "ok",
     "page_capture_declined": false,
@@ -17,15 +17,16 @@
         "original_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
         "level": "watermark",
         "pdq_distance": 0,
-        "created_at": "2026-01-01T00:00:00Z"
+        "created_at": "2026-01-01T00:00:00Z",
+        "stream": "sns"
       }
     ],
     "evidence": [
       {
-        "original_name": "a_M7JSVQ1Q8ZPBR.jpg",
+        "original_name": "a_DJVAXAFRSP1T3.jpg",
         "kind": "image",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000004",
-        "size": 85586,
+        "size": 85563,
         "provenance": "user_provided",
         "truncated": false
       },
@@ -43,7 +44,7 @@
         "original_name": "ext.wacz",
         "kind": "wacz",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000006",
-        "size": 2440,
+        "size": 2737,
         "provenance": "extension",
         "taken_at": "2026-01-01T00:00:00Z",
         "truncated": false
@@ -52,7 +53,7 @@
         "original_name": "capture-1.wacz",
         "kind": "wacz",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-        "size": 15597,
+        "size": 15570,
         "provenance": "app_fetched",
         "taken_at": "2026-01-01T00:00:00Z",
         "truncated": false
@@ -68,7 +69,7 @@
       "ip_rdap": [
         {
           "ip": "127.0.0.1",
-          "rdap_url": "http://127.0.0.1:42645/rdap/ip/127.0.0.1",
+          "rdap_url": "http://127.0.0.1:41363/rdap/ip/127.0.0.1",
           "http_status": 200,
           "name": "LOOPBACK",
           "handle": "NET-127",
@@ -108,16 +109,16 @@
     ],
     "signer": {
       "cert_serial": "fixed-9",
-      "notice_code": "NRSD-YC9HR-465A9-9YF1J-P26AT"
+      "notice_code": "NRSD-QT9EK-65YXH-NDYST-TN9C8"
     },
     "collection": {
       "collector_handle": "あや",
-      "collector_code": "NRSD-YC9HR-465A9-9YF1J-P26AT",
+      "collector_code": "NRSD-QT9EK-65YXH-NDYST-TN9C8",
       "started_at": "2026-01-01T00:00:00Z",
       "finished_at": "2026-01-01T00:00:00Z",
       "target_urls": [
-        "http://127.0.0.1:42645/post",
-        "http://127.0.0.1:42645/post"
+        "http://127.0.0.1:41363/post",
+        "http://127.0.0.1:41363/post"
       ],
       "server_ips": [
         "127.0.0.1"
@@ -129,7 +130,7 @@
       },
       "fetched_images": [
         {
-          "url": "http://127.0.0.1:42645/big.jpg",
+          "url": "http://127.0.0.1:41363/big.jpg",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000010",
           "size": 4969,
           "mime": "image/jpeg",
@@ -138,7 +139,7 @@
           "pdq": "0000000000000000000000000000000000000000000000000000000000000011"
         },
         {
-          "url": "http://127.0.0.1:42645/og.jpg",
+          "url": "http://127.0.0.1:41363/og.jpg",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000012",
           "size": 2852,
           "mime": "image/jpeg",
@@ -153,16 +154,16 @@
           "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b"
         ],
         [
-          "5f0a2dbf3cf6c89bce2eb4cb70a6c1db9be6c8cfa6e4b5b5db7326cd321e261b.wacz",
-          "5f0a2dbf3cf6c89bce2eb4cb70a6c1db9be6c8cfa6e4b5b5db7326cd321e261b"
+          "6f2bd94072eb7af716caf02f5280fef9740480caa54ff9c1fd5df51e8c54b609.wacz",
+          "6f2bd94072eb7af716caf02f5280fef9740480caa54ff9c1fd5df51e8c54b609"
         ],
         [
-          "77567de1fc1bded14120171d976ac635371b398d12196e1d8d3902e5adf083a7.wacz",
-          "77567de1fc1bded14120171d976ac635371b398d12196e1d8d3902e5adf083a7"
+          "a4b65a90f778a2e1bed8310c9669511aa28cb3714265cbbc3be15f02c1141e04.wacz",
+          "a4b65a90f778a2e1bed8310c9669511aa28cb3714265cbbc3be15f02c1141e04"
         ],
         [
-          "ce6ab8e5bb8c43cf7651f4661da020cbae123e6580338ad78d8dd624569441f2.jpg",
-          "ce6ab8e5bb8c43cf7651f4661da020cbae123e6580338ad78d8dd624569441f2"
+          "afe3130989733d4ef226c5f3c17255b49ab486ec11812a966e8c1319906adf14.jpg",
+          "afe3130989733d4ef226c5f3c17255b49ab486ec11812a966e8c1319906adf14"
         ]
       ],
       "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014",

@@ -20,7 +20,6 @@ use core_case::wacz::{self, Imported, WaczSigner};
 use core_common::error::Event;
 use core_guidance::deadlines::{DeadlineDue, Deadlines};
 use core_sign::timestamps::TsaCredential;
-use core_sign::works::Query;
 use serde::{Deserialize, Serialize};
 
 use crate::guard::Guard;
@@ -102,9 +101,9 @@ pub fn normalize_url(app: &App, url: &str) -> Result<Hint, Event> {
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn match_image(app: &App, path: &Path) -> Result<MatchResult, Event> {
     Guard::scope(app, path)?;
-    let works = app.works.works(&Query::default());
     let watermark = app.watermark().ok();
-    Matcher::match_image(path, &works, watermark.as_deref())
+    // 候補は作品の要約の照合の値から（連鎖の行を読まない。第10章 3.4。段1設計 決め80 (a)）
+    Matcher::match_image(path, &*app.works, watermark.as_deref())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,14 +183,14 @@ pub fn register_case(app: &App, input: &Input) -> Result<RegisterResult, Event> 
     let cancel = core_common::progress::Cancel::new();
     *app.register_cancel.lock().unwrap() = cancel.clone();
     let refs = case_refs(app)?;
-    let works = app.works.works(&Query::default());
     let env = app.case_env();
     app.events().progress("register", 0, 5, None);
-    // 段ごとの進みと取り消し（core-case の決め40。段1設計 決め38）
+    // 段ごとの進みと取り消し（core-case の決め40。段1設計 決め38）。作品は照合の値で探し、一致した1件だけを引く
+    // （段1設計 決め80 (a)）
     let r = Registrar::new(&env).register_ctl(
         input,
         &refs,
-        &works,
+        &*app.works,
         &|p| app.events().progress("register", p.done, p.total, p.eta),
         &cancel,
     )?;
@@ -323,7 +322,6 @@ pub fn export_bundle(
 ) -> Result<PathBuf, Event> {
     Guard::scope(app, dest)?;
     let env = app.case_env();
-    let works = app.works.works(&Query::default());
     let clues = if include_clues {
         let v = Cases::new(&env).case(id)?;
         v.case
@@ -341,7 +339,8 @@ pub fn export_bundle(
         fonts: &fonts,
     };
     app.events().progress("bundle", 0, 1, None);
-    let r = b.export_bundle(id, dest, user_fields, &works, clues.as_ref());
+    // 事件の作品は束が1件ずつ引く（段1設計 決め80 (c)）
+    let r = b.export_bundle(id, dest, user_fields, &*app.works, clues.as_ref());
     app.events().progress("bundle", 1, 1, None);
     r
 }

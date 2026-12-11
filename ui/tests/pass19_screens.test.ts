@@ -745,6 +745,107 @@ describe('g12_open_session', () => {
   });
 });
 
+// 決め77（第6章 4.1）：照合の一致は原本の SHA-256 の束ごとに1行。最初の一致の識別番号と型、同じ写真の他の書き出しの数。
+describe('match_groups', () => {
+  const X = 'a'.repeat(64);
+  const Y = 'b'.repeat(64);
+  const at = '2026-12-11T10:00:00+09:00';
+  const refs = [
+    {
+      work_id: 'AAAAA-AAAAA-AAA',
+      original_sha256: X,
+      level: 'pdq_near',
+      pdq_distance: 2,
+      created_at: at,
+      stream: 'delivery',
+    },
+    {
+      work_id: 'BBBBB-BBBBB-BBB',
+      original_sha256: X,
+      level: 'pdq_similar',
+      pdq_distance: 20,
+      created_at: at,
+      stream: 'sns',
+    },
+    {
+      work_id: 'CCCCC-CCCCC-CCC',
+      original_sha256: Y,
+      level: 'pdq_similar',
+      pdq_distance: 25,
+      created_at: at,
+      stream: 'delivery',
+    },
+  ];
+  const groups = [
+    { original_sha256: X, work_ids: ['AAAAA-AAAAA-AAA', 'BBBBB-BBBBB-BBB'] },
+    { original_sha256: Y, work_ids: ['CCCCC-CCCCC-CCC'] },
+  ];
+  const matched = () => ({
+    ...(fixtureOf('match_image') as object),
+    level: 'pdq_near',
+    work_refs: refs,
+    groups,
+  });
+  function expectGroups(root: ParentNode) {
+    const rows = root.querySelectorAll('[data-testid="match-group"]');
+    expect(rows.length).toBe(2);
+    expect(rows[0]?.textContent).toContain('AAAAA-AAAAA-AAA');
+    expect(rows[0]?.textContent).toContain('受け渡し用');
+    expect(rows[0]?.textContent).toContain('同じ写真の他の書き出し 1 件');
+    expect(rows[1]?.textContent).toContain('CCCCC-CCCCC-CCC');
+    expect(rows[1]?.textContent).not.toContain('同じ写真');
+  }
+  it('G-13', async () => {
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => fixtureOf('inspect_image'),
+      match_image: matched,
+    });
+    const { target } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await tick();
+    flushSync();
+    expectGroups(target);
+  });
+  it('G-14', async () => {
+    record({ pick_files: () => ['/a.jpg'], match_image: matched });
+    const { target } = mountScreen('G14');
+    await tick();
+    flushSync();
+    button(target, 'ファイルを選ぶ').click();
+    await tick();
+    flushSync();
+    expectGroups(target);
+  });
+  it('G-16', async () => {
+    const detail = fixtureOf('case_detail') as { view: { case: Record<string, unknown> } };
+    const id = detail.view.case.case_id as string;
+    record({
+      case_detail: () => ({
+        ...detail,
+        view: { ...detail.view, case: { ...detail.view.case, work_refs: refs }, groups },
+      }),
+    });
+    const { target } = mountScreen('G16', { case: id });
+    await tick();
+    flushSync();
+    expectGroups(target);
+  });
+});
+
+// 決め78：訂正版の知らせの「影響する作品が N 件」は作品の数（1つの作品に2つの訂正が効いても1件。裏の仕事の知らせと同じ数え方）。
+describe('g12_corrections_count', () => {
+  it('同じ作品の2つの訂正は1件と数える', async () => {
+    const id = (fixtureOf('work_detail') as { data: { id: { display: string } } }).data.id.display;
+    const row = (file: string) => ({ work_id: id, file, since: 1, fixed: 2, reason: '直した' });
+    record({ corrections_pending: () => [row('texts/a.md'), row('texts/b.md')] });
+    const { target } = mountScreen('G12');
+    await tick();
+    flushSync();
+    expect(target.textContent).toContain('影響する作品が 1 件');
+  });
+});
+
 describe('g12_coholder_and_history', () => {
   it('共同の権利者の名は訂正の後で示して訂正でき、履歴は表示の訂正だけを並べる（決め76）', async () => {
     const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;

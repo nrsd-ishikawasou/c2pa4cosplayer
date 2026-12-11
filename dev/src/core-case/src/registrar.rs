@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use core_common::error::Event;
 use core_common::progress::{Cancel, Progress as StepProgress};
 use core_common::url::{platforms, UrlKind, UrlNormalizer};
-use core_sign::model::WorkView;
+use core_sign::works::WorkSource;
 use url::Url;
 
 use crate::capture::Capture;
@@ -106,12 +106,12 @@ impl<'a> Registrar<'a> {
         })
     }
 
-    /// B-180：段6（進みと取り消しの無い形）。
-    pub fn register(
+    /// B-180：段6（進みと取り消しの無い形）。作品は照合の値で探し、一致した1件だけを引く（段1設計 決め43 (c)）。
+    pub fn register<W: WorkSource + ?Sized>(
         &self,
         input: &CaseInput,
         refs: &CaseRefs,
-        works: &[WorkView],
+        works: &W,
     ) -> Result<RegisterResult, Event> {
         self.register_ctl(input, refs, works, &|_| {}, &Cancel::new())
     }
@@ -119,11 +119,11 @@ impl<'a> Registrar<'a> {
     /// B-180：段6。段ごと（取り込み・取得・照合・記録・時刻証明）に `progress`（全体は5）を知らせ、段の境で取り消しを
     /// 見る（第1章 10.5。段1設計 決め40）。記録の段より前の取り消しは証拠と印を消して CAS-007、時刻証明の段の取り消しは
     /// 時刻証明を後付けに回して終える（第6章 2.1）。
-    pub fn register_ctl(
+    pub fn register_ctl<W: WorkSource + ?Sized>(
         &self,
         input: &CaseInput,
         refs: &CaseRefs,
-        works: &[WorkView],
+        works: &W,
         progress: &dyn Fn(StepProgress),
         cancel: &Cancel,
     ) -> Result<RegisterResult, Event> {
@@ -134,11 +134,11 @@ impl<'a> Registrar<'a> {
     }
 
     /// B-191：第2段からの登録（利用者が承認した後に呼ぶ。第6章 2.6）。
-    pub fn accept_auto(
+    pub fn accept_auto<W: WorkSource + ?Sized>(
         &self,
         input: &CaseInput,
         refs: &CaseRefs,
-        works: &[WorkView],
+        works: &W,
     ) -> Result<RegisterResult, Event> {
         let id = core_common::ids::misc::case_id();
         let mut p = Progress::new(&id, input.clone(), now_rfc3339());
@@ -147,10 +147,10 @@ impl<'a> Registrar<'a> {
     }
 
     /// B-194：途中で止まった登録を記録した段から続ける（第1章 7.8 の4）。
-    pub fn resume_pending(
+    pub fn resume_pending<W: WorkSource + ?Sized>(
         &self,
         refs: &CaseRefs,
-        works: &[WorkView],
+        works: &W,
     ) -> Vec<Result<RegisterResult, Event>> {
         let mut out = Vec::new();
         let Ok(rd) = std::fs::read_dir(self.env.paths.state_dir()) else {
@@ -264,12 +264,12 @@ impl<'a> Registrar<'a> {
         Ok(())
     }
 
-    fn run(
+    fn run<W: WorkSource + ?Sized>(
         &self,
         p: &mut Progress,
         source: Source,
         refs: &CaseRefs,
-        works: &[WorkView],
+        works: &W,
         progress: &dyn Fn(StepProgress),
         cancel: &Cancel,
     ) -> Result<RegisterResult, Event> {
@@ -568,7 +568,8 @@ impl<'a> Registrar<'a> {
                 draft.match_level = m.level;
                 draft.work_refs = m.work_refs.clone();
                 if let Some(first) = m.work_refs.first() {
-                    if let Some(w) = works.iter().find(|w| w.data.id.display == first.work_id) {
+                    // 最初の一致の作品だけを引く（段1設計 決め43 (c)）
+                    if let Some(w) = works.work(&first.work_id) {
                         draft.rights_ref = Some(RightsRef {
                             work_id: first.work_id.clone(),
                             scope_id: w.data.rights.scope_id.clone(),
@@ -577,11 +578,11 @@ impl<'a> Registrar<'a> {
                         });
                         let public = draft.fetch_outcome != FetchOutcome::LoginRedirect;
                         draft.violations = Matcher::violations(
-                            w,
+                            &w,
                             &draft.user_notes,
                             public,
                             Matcher::c2pa_missing(&path),
-                            Matcher::pixels_identical(&path, w),
+                            Matcher::pixels_identical(&path, &w),
                             refs.survival(draft.platform.as_deref()),
                         )?;
                     }

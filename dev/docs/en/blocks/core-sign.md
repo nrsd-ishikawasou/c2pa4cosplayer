@@ -172,6 +172,9 @@ classDiagram
     +works(query: Query) [WorkView]  %% identification number, original SHA-256, shoot name, period
     +work(id) WorkData
     +summaries(query: Query) [WorkSummary]  %% summaries for the list (from the index copy; shoot name after corrections)
+    +match_keys() [MatchKey]  %% matching candidate values (from the summaries; core-case's matching)
+    +errata_keys() [ErrataKey]  %% values for judging corrected versions (from the summaries; app-client's listing)
+    +is_output_location(dir) bool  %% whether it is a recorded output location (including ones added by correction rows)
     +correct(id, changed: [Changed], app_version)  %% a kind: correction row
     +record_timestamps(id, responses: [TsResponse])  %% a kind: timestamp row
     +pending() [(id, output_sha256)]
@@ -231,7 +234,7 @@ classDiagram
 |B-164|`Timestamps::timestamp_chain_head`, `ers_update`|app-client|Chapter 3, 4|
 |B-165|`Timestamps::ers_for`|case|Chapter 3, 4|
 |B-166|`Inspector::status_word_key`|app-client|Chapter 3, 10.2|
-|B-167|`Works` (search, details, corrections, original post, linking Originals, pending count, summaries for the list `summaries`; the index fold `WorkSummaryFold`; 2026-12-11)|app-client, backup|Chapter 3, 7.2; Chapter 2, 4.2|
+|B-167|`Works` (search, details, corrections, original post, linking Originals, pending count, summaries for the list `summaries`; the index fold `WorkSummaryFold`; 2026-12-11; the values for the routes that ask about all works `match_keys`, `errata_keys`, `is_output_location`, and the interface for asking about works `WorkSource` (matching values and single lookups; core-case takes it); 2026-12-11)|app-client, backup, case|Chapter 3, 7.2; Chapter 2, 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|Chapter 3, 9|
 |B-169|`Works::verify_originals`, `link_original`, `find_original`|app-client, case, backup|Chapter 2, 4.2|
 

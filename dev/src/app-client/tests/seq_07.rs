@@ -292,6 +292,28 @@ fn s07c_corrections_list_affected_works_and_errata_records() {
     let pend = works::corrections_pending(&f.app);
     assert_eq!(pend.len(), 1, "{pend:?}");
     assert_eq!((pend[0].since, pend[0].fixed), (1, 2));
+    // 訂正版の候補は作品の要約から（連鎖の行を読まない。段1設計 決め80、段2設計 項5 (b)）：流れのフォルダーを
+    // 退けても同じ候補が並び、戻して続ける
+    let works_dir = f.app.paths.data_dir().join("works");
+    let moved = f.root.join("works_moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    let years: Vec<_> = std::fs::read_dir(&works_dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name())
+        .collect();
+    for y in &years {
+        std::fs::rename(works_dir.join(y), moved.join(y)).unwrap();
+    }
+    assert_eq!(
+        works::corrections_pending(&f.app),
+        pend,
+        "流れを退けても要約から"
+    );
+    for y in &years {
+        std::fs::rename(moved.join(y), works_dir.join(y)).unwrap();
+    }
     // 訂正版は作品の出力の場所に作られ、名は今の版。作った版が作品データに入り、並ばなくなる
     let made = works::errata(&f.app, &w.id.display, None).unwrap();
     assert!(!made.needs_dest);

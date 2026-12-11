@@ -232,6 +232,52 @@ impl Works {
             .collect()
     }
 
+    /// 要約を写しの値として読む（段1設計 決め48。連鎖の行を読まない。読めなければ `summaries` と同じく警告して空）。
+    fn summary_values(&self) -> Vec<SummaryValue> {
+        match self.index.summaries() {
+            Ok(rows) => rows
+                .into_iter()
+                .filter_map(|(_, v)| serde_json::from_value::<SummaryValue>(v).ok())
+                .collect(),
+            Err(e) => {
+                tracing::warn!(error_number = %e.number_text(), "作品の要約を読めない");
+                Vec::new()
+            }
+        }
+    }
+
+    /// 照合の候補の値（段1設計 決め48 (b)・(d)。作品ごとに1つ）。
+    pub fn match_keys(&self) -> Vec<MatchKey> {
+        first_per_work(
+            self.summary_values()
+                .into_iter()
+                .map(SummaryValue::match_key),
+            |k| &k.id,
+        )
+    }
+
+    /// 訂正版の判定の値（段1設計 決め48 (b)・(d)。作品ごとに1つ）。
+    pub fn errata_keys(&self) -> Vec<ErrataKey> {
+        first_per_work(
+            self.summary_values()
+                .into_iter()
+                .map(SummaryValue::errata_key),
+            |k| &k.id,
+        )
+    }
+
+    /// 作品データに記録した出力の場所か（訂正の行で足した場所も。段1設計 決め48 (b)）。比べは `std::path::absolute`。
+    pub fn is_output_location(&self, dir: &Path) -> bool {
+        let Ok(abs) = std::path::absolute(dir) else {
+            return false;
+        };
+        self.summary_values().iter().any(|s| {
+            s.locations
+                .iter()
+                .any(|l| std::path::absolute(l).ok().as_ref() == Some(&abs))
+        })
+    }
+
     pub fn work(&self, id: &str) -> Option<WorkView> {
         // 索引で stream を引く。無ければ全部を見る。
         let wid = core_common::ids::WorkId::parse(id).ok();
@@ -480,7 +526,7 @@ fn display_after(field: &str, mut now: Option<String>, c: &Correction) -> Option
     now
 }
 
-/// 作品の行の索引の行（識別番号、原本と出力の SHA-256、使った文言のファイルの SHA-256）。
+/// 作品の行の索引の行（識別番号 → 流れと行。core-store の決め60）。
 fn index_entry(w: &WorkData, file: &str, seq: u64) -> Option<IndexEntry> {
     Some(IndexEntry {
         work_id: w.id.work_id()?,
@@ -488,24 +534,179 @@ fn index_entry(w: &WorkData, file: &str, seq: u64) -> Option<IndexEntry> {
             file: file.to_string(),
             line: seq,
         },
-        original_sha256: w.original.sha256.clone(),
-        output_sha256: w.output.sha256.clone(),
-        text_sha256: w
-            .rights
-            .text_file_hashes
-            .iter()
-            .map(|(_, h)| h.clone())
-            .collect(),
     })
 }
 
-/// 作品データの索引の畳み方（core-store の `WorkFold`。段1設計 決め46 (b)、core-store の決め59・SI6）：作品の行から索引の
-/// 行と一覧の要約を作り、時刻証明と訂正の行を `views_of` と同じ当て方で要約に当てる。本文は写さずに解く。
+/// 作品データの訂正の行で、記録した訂正版の参照情報の版の欄の名（第5章 2.4）。
+pub const ERRATA_FIELD: &str = "rights.errata";
+/// 作品データの訂正の行で、足した出力の場所の欄の名（第5章 2.4、第3章 7.2）。
+pub const LOCATIONS_FIELD: &str = "output.locations";
+
+/// 訂正の行の出力の場所を当てる（`output.locations` の値の並びのうち、まだ無い場所を後ろに足す。第3章 7.2）。要約の
+/// 畳み方と作品の見え方の両方がこれを使う（段1設計 決め48 (c)）。
+pub fn locations_after(now: &mut Vec<String>, c: &Correction) {
+    for ch in c.changed.iter().filter(|ch| ch.field == LOCATIONS_FIELD) {
+        for p in ch.after.as_array().into_iter().flatten() {
+            if let Some(s) = p.as_str() {
+                // パスとして比べる（前の app-client の当て方と同じ。末尾の区切りの有無は同じ場所）
+                if !now.iter().any(|x| Path::new(x) == Path::new(s)) {
+                    now.push(s.to_string());
+                }
+            }
+        }
+    }
+}
+
+/// 訂正の行の記録した訂正版の版を当てる（`rights.errata` の数の大きい方。第5章 2.4。段1設計 決め48 (c)）。
+pub fn errata_after(now: u32, c: &Correction) -> u32 {
+    c.changed
+        .iter()
+        .filter(|ch| ch.field == ERRATA_FIELD)
+        .filter_map(|ch| ch.after.as_u64())
+        .fold(now, |m, v| m.max(v as u32))
+}
+
+/// 作品の出力の場所（書き出しの時の場所に、訂正の行で足した場所を後ろに並べる。第3章 7.2）。
+pub fn output_locations(v: &WorkView) -> Vec<String> {
+    let mut out = v.data.output.locations.clone();
+    for c in &v.corrections {
+        locations_after(&mut out, c);
+    }
+    out
+}
+
+/// 作品データに記録した訂正版の参照情報の版（無ければ 0）。
+pub fn errata_recorded(v: &WorkView) -> u32 {
+    v.corrections.iter().fold(0, errata_after)
+}
+
+/// 作品ごとに1つ（重複の行は最初の作品と同じ識別番号の別の行。第3章 9。最初の行を残す。段1設計 決め48 (d)）。
+fn first_per_work<T>(items: impl IntoIterator<Item = T>, id: impl Fn(&T) -> &str) -> Vec<T> {
+    let mut seen = std::collections::HashSet::new();
+    items
+        .into_iter()
+        .filter(|x| seen.insert(id(x).to_string()))
+        .collect()
+}
+
+/// 作品について問う口（段1設計 決め48、core-case の決め43）：照合の候補の値と、識別番号の作品。本番は `Works`（要約と
+/// 索引の引きで、全部の作品を読まない）、作品の並びは並びから答える（試験と、作品を既に持つ呼び手）。
+pub trait WorkSource {
+    fn match_keys(&self) -> Vec<MatchKey>;
+    fn work(&self, id: &str) -> Option<WorkView>;
+}
+
+impl WorkSource for Works {
+    fn match_keys(&self) -> Vec<MatchKey> {
+        Works::match_keys(self)
+    }
+    fn work(&self, id: &str) -> Option<WorkView> {
+        Works::work(self, id)
+    }
+}
+
+impl WorkSource for [WorkView] {
+    fn match_keys(&self) -> Vec<MatchKey> {
+        first_per_work(self.iter().map(MatchKey::of), |k| &k.id)
+    }
+    fn work(&self, id: &str) -> Option<WorkView> {
+        self.iter().find(|w| w.data.id.display == id).cloned()
+    }
+}
+
+impl WorkSource for Vec<WorkView> {
+    fn match_keys(&self) -> Vec<MatchKey> {
+        self.as_slice().match_keys()
+    }
+    fn work(&self, id: &str) -> Option<WorkView> {
+        self.as_slice().work(id)
+    }
+}
+
+impl<const N: usize> WorkSource for [WorkView; N] {
+    fn match_keys(&self) -> Vec<MatchKey> {
+        self.as_slice().match_keys()
+    }
+    fn work(&self, id: &str) -> Option<WorkView> {
+        self.as_slice().work(id)
+    }
+}
+/// 要約の写しの値（画面へ送る `WorkSummary` の欄に、全部の作品について問う道の値を足した物。段1設計 決め48 (a)）。
+/// 一覧（`summaries`）は `WorkSummary` として読み、足した欄は読み捨てる。
+#[derive(Serialize, Deserialize)]
+struct SummaryValue {
+    #[serde(flatten)]
+    summary: WorkSummary,
+    #[serde(default)]
+    pdq: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pdq_quality: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    iscc_content: Option<String>,
+    stream: Stream,
+    #[serde(default)]
+    locations: Vec<String>,
+    #[serde(default)]
+    ref_version: u32,
+    #[serde(default)]
+    enclosure: bool,
+    #[serde(default)]
+    text_files: Vec<String>,
+    #[serde(default)]
+    errata_done: u32,
+}
+
+impl SummaryValue {
+    /// 作品の行から（訂正・時刻証明は畳み方が当てる）。
+    fn of(w: &WorkData) -> SummaryValue {
+        let k = MatchKey::of_data(w);
+        SummaryValue {
+            summary: WorkSummary::of(w),
+            pdq: k.pdq,
+            pdq_quality: k.pdq_quality,
+            iscc_content: k.iscc_content,
+            stream: k.stream,
+            locations: w.output.locations.clone(),
+            ref_version: w.rights.ref_version,
+            enclosure: w.rights.enclosure_hashes.is_some(),
+            text_files: w
+                .rights
+                .text_file_hashes
+                .iter()
+                .map(|(p, _)| p.clone())
+                .collect(),
+            errata_done: 0,
+        }
+    }
+    fn match_key(self) -> MatchKey {
+        MatchKey {
+            id: self.summary.id,
+            created_at: self.summary.created_at,
+            original_sha256: self.summary.original_sha256,
+            pdq: self.pdq,
+            pdq_quality: self.pdq_quality,
+            iscc_content: self.iscc_content,
+            stream: self.stream,
+        }
+    }
+    fn errata_key(self) -> ErrataKey {
+        ErrataKey {
+            id: self.summary.id,
+            enclosure: self.enclosure,
+            ref_version: self.ref_version,
+            text_files: self.text_files,
+            errata_done: self.errata_done,
+        }
+    }
+}
+
+/// 作品データの索引の畳み方（core-store の `WorkFold`。段1設計 決め46 (b)・48、core-store の決め59・SI6）：作品の行から
+/// 索引の行と要約を作り、時刻証明と訂正の行を `views_of` と同じ当て方で要約に当てる。本文は写さずに解く。
 pub struct WorkSummaryFold;
 
 impl WorkFold for WorkSummaryFold {
     fn id(&self) -> &str {
-        "core-sign.work_summary/1"
+        "core-sign.work_summary/2"
     }
     fn entry(&self, body: &Value, file: &str, seq: u64) -> Option<IndexEntry> {
         match WorkRow::deserialize(body).ok()? {
@@ -524,7 +725,7 @@ impl WorkFold for WorkSummaryFold {
         );
         match row {
             WorkRow::Work(w) => {
-                if let Ok(value) = serde_json::to_value(WorkSummary::of(&w)) {
+                if let Ok(value) = serde_json::to_value(SummaryValue::of(&w)) {
                     rows.push(SummaryRow { seq, value });
                 }
             }
@@ -535,15 +736,18 @@ impl WorkFold for WorkSummaryFold {
                 }
             }
             WorkRow::Correction { correction, .. } => {
+                // 撮影の名前・出力の場所・記録した訂正版の版（作品の見え方と同じ当て方。段1設計 決め48 (c)）
                 for i in at {
-                    let now = rows[i]
-                        .value
-                        .get("shoot")
-                        .and_then(Value::as_str)
-                        .map(str::to_string);
-                    rows[i].value["shoot"] =
-                        serde_json::to_value(display_after("shoot", now, &correction))
-                            .unwrap_or(Value::Null);
+                    let Ok(mut s) = serde_json::from_value::<SummaryValue>(rows[i].value.clone())
+                    else {
+                        continue;
+                    };
+                    s.summary.shoot = display_after("shoot", s.summary.shoot.take(), &correction);
+                    locations_after(&mut s.locations, &correction);
+                    s.errata_done = errata_after(s.errata_done, &correction);
+                    if let Ok(v) = serde_json::to_value(s) {
+                        rows[i].value = v;
+                    }
                 }
             }
             WorkRow::Published { .. } | WorkRow::OriginalVersion { .. } => {}

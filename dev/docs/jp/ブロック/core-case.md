@@ -117,7 +117,7 @@ classDiagram
     +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256（DER）、publicKey、timeSignature、timestampCert
   }
   class Matcher {
-    +match_image(path, works: [WorkView], watermark) MatchResult  %% 透かし → PDQ（8方向、0〜15・16〜31）→ ISCC の Content-Code。4.1 の6段、work_refs の並びと groups。画質の点が50未満の画像・作品は PDQ で比べず pdq_unusable（第3章 6）。ISCC は部品の誤りで無しとして続ける
+    +match_image(path, works: WorkSource, watermark) MatchResult  %% 透かし → PDQ（8方向、0〜15・16〜31）→ ISCC の Content-Code。4.1 の6段、work_refs の並びと groups。画質の点が50未満の画像・作品は PDQ で比べず pdq_unusable（第3章 6）。ISCC は部品の誤りで無しとして続ける
     +clues(path, works, identity, watermark, known_roots) Clues  %% 第2章 4.4 の5つ（Inspector::inspect から）。PDQ の距離にも同じ画質の決まり
     +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights の Chapter5Rules
   }

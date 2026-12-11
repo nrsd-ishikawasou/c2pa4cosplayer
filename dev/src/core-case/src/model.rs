@@ -340,6 +340,9 @@ pub struct WorkRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdq_distance: Option<u32>,
     pub created_at: String,
+    /// 書き出しの型（第6章 4.1 の「受け渡し用」の表示。段1設計 決め43 (e)）。古い事件の行には無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<core_sign::model::Stream>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

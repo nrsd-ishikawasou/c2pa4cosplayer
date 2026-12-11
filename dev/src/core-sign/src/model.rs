@@ -380,3 +380,73 @@ impl WorkSummary {
         }
     }
 }
+
+/// 照合の候補の値（段1設計 決め48。作品の要約から引き、core-case の照合が候補を探すのに使う。画面へは送らない）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchKey {
+    /// 識別番号の表示（13文字）。
+    pub id: String,
+    pub created_at: String,
+    pub original_sha256: String,
+    /// 出力の PDQ（16進）。
+    pub pdq: String,
+    /// その画質の点（古い行には無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdq_quality: Option<u8>,
+    /// ISCC の Content-Code（部品の誤りの時は無し）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iscc_content: Option<String>,
+    /// 書き出しの型（受け渡し用・SNS 用）。
+    pub stream: Stream,
+}
+
+impl MatchKey {
+    pub fn of_data(w: &WorkData) -> MatchKey {
+        MatchKey {
+            id: w.id.display.clone(),
+            created_at: w.created_at.clone(),
+            original_sha256: w.original.sha256.clone(),
+            pdq: w.output.pdq.clone(),
+            pdq_quality: w.output.pdq_quality,
+            iscc_content: w.output.iscc_content.clone(),
+            stream: w.stream,
+        }
+    }
+    pub fn of(v: &WorkView) -> MatchKey {
+        Self::of_data(&v.data)
+    }
+}
+
+/// 訂正版の判定の値（段1設計 決め48。作品の要約から引き、app-client の訂正版の列挙が core-rights の `errata_applies` に
+/// 当てる。画面へは送らない）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErrataKey {
+    /// 識別番号の表示（13文字）。
+    pub id: String,
+    /// 同封文書がある（受け渡し用）。
+    pub enclosure: bool,
+    /// 書き出しの時の参照情報の版。
+    pub ref_version: u32,
+    /// 使った文言のファイルのパス（`texts::text_path` の形）。
+    pub text_files: Vec<String>,
+    /// 記録した訂正版の参照情報の版（無ければ 0）。
+    pub errata_done: u32,
+}
+
+impl ErrataKey {
+    pub fn of(v: &WorkView) -> ErrataKey {
+        ErrataKey {
+            id: v.data.id.display.clone(),
+            enclosure: v.data.rights.enclosure_hashes.is_some(),
+            ref_version: v.data.rights.ref_version,
+            text_files: v
+                .data
+                .rights
+                .text_file_hashes
+                .iter()
+                .map(|(p, _)| p.clone())
+                .collect(),
+            errata_done: crate::works::errata_recorded(v),
+        }
+    }
+}

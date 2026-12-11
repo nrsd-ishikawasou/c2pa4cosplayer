@@ -46,6 +46,9 @@ pub struct CaseView {
     pub latest_kind: StatusKind,
     /// 連鎖が切れた印（core-store）。
     pub chain_broken: bool,
+    /// 一致を原本の SHA-256 で束ねた物（第6章 4.1。記録に書かず、読む時に一致の行から作る。段1設計 決め43 (e)）。
+    #[serde(default)]
+    pub groups: Vec<crate::matcher::Group>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +157,7 @@ impl<'a> Cases<'a> {
             .find(|s| s.row.kind != StatusKind::Timestamped)
             .map(|s| s.row.kind)
             .unwrap_or(StatusKind::Registered);
+        let groups = crate::matcher::group_refs(&case.work_refs);
         Ok(CaseView {
             case,
             seq: row.seq,
@@ -165,6 +169,7 @@ impl<'a> Cases<'a> {
             last_checked,
             latest_kind,
             chain_broken: broken,
+            groups,
         })
     }
 

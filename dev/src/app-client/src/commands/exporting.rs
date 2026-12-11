@@ -1439,16 +1439,9 @@ pub fn platform_residual(app: &App, preset: &PresetId) -> Option<bool> {
 pub fn open_output_folder(app: &App, dir: &Path) -> Result<(), Event> {
     // 作品データの出力の場所（訂正の行で足した場所も）か、範囲に通る場所だけを OS へ渡す（`file://` を開くので、記録に
     // 無い場所を開かない。再起動の後も過去の作品の場所は開ける。段2設計 項2）
+    // 記録した場所かは作品の要約から（連鎖の行を読まない。段1設計 決め80 (d)）
     let abs = std::path::absolute(dir).map_err(|_| inp(20))?;
-    let recorded = app
-        .works
-        .works(&core_sign::works::Query::default())
-        .iter()
-        .any(|w| {
-            super::works::output_locations(w)
-                .iter()
-                .any(|l| std::path::absolute(l).ok().as_ref() == Some(&abs))
-        });
+    let recorded = app.works.is_output_location(&abs);
     let p = if recorded {
         abs
     } else {

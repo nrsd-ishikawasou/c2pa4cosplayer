@@ -161,7 +161,7 @@ SPDX-License-Identifier: Apache-2.0
     </div>
     {#if pending.length}
       <div class="card" role="status">
-        <p>{t('notice.reference_corrections.text', { n: pending.length })}</p>
+        <p>{t('notice.reference_corrections.text', { n: new Set(pending.map((p) => p.work_id)).size })}</p>
       </div>
     {/if}
     {#if works.length === 0}

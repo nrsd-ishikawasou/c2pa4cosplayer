@@ -117,7 +117,7 @@ classDiagram
     +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256 (DER), publicKey, timeSignature, timestampCert
   }
   class Matcher {
-    +match_image(path, works: [WorkView], watermark) MatchResult  %% watermark, then PDQ (8 orientations, 0 to 15 and 16 to 31), then the ISCC Content-Code. The 6 levels of 4.1, the order of work_refs and the groups. Images and works with a quality score below 50 are not compared by PDQ, and pdq_unusable is set (Chapter 3, 6). On an ISCC component error, matching continues without ISCC
+    +match_image(path, works: WorkSource, watermark) MatchResult  %% watermark, then PDQ (8 orientations, 0 to 15 and 16 to 31), then the ISCC Content-Code. The 6 levels of 4.1, the order of work_refs and the groups. Images and works with a quality score below 50 are not compared by PDQ, and pdq_unusable is set (Chapter 3, 6). On an ISCC component error, matching continues without ISCC
     +clues(path, works, identity, watermark, known_roots) Clues  %% the five of Chapter 2, 4.4 (from Inspector::inspect). The same quality rule applies to the PDQ distance
     +violations(work, notes, public, c2pa_missing, pixels_identical, survival) [Violation]  %% core-rights' Chapter5Rules
   }

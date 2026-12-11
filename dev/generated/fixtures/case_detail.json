@@ -4,10 +4,10 @@
       "schema": "nrsd.case/1",
       "case_id": "fixed-1",
       "source": "manual",
-      "url": "http://127.0.0.1:40225/post",
-      "url_normalized": "http://127.0.0.1:40225/post",
+      "url": "http://127.0.0.1:41363/post",
+      "url_normalized": "http://127.0.0.1:41363/post",
       "host": "127.0.0.1",
-      "final_url": "http://127.0.0.1:40225/post",
+      "final_url": "http://127.0.0.1:41363/post",
       "platform": "loop",
       "fetch_outcome": "ok",
       "page_capture_declined": false,
@@ -18,15 +18,16 @@
           "original_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
           "level": "watermark",
           "pdq_distance": 0,
-          "created_at": "2026-01-01T00:00:00Z"
+          "created_at": "2026-01-01T00:00:00Z",
+          "stream": "sns"
         }
       ],
       "evidence": [
         {
-          "original_name": "a_4ST1KD78KR1BQ.jpg",
+          "original_name": "a_DJVAXAFRSP1T3.jpg",
           "kind": "image",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000004",
-          "size": 85532,
+          "size": 85563,
           "provenance": "user_provided",
           "truncated": false
         },
@@ -44,7 +45,7 @@
           "original_name": "ext.wacz",
           "kind": "wacz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000006",
-          "size": 2406,
+          "size": 2737,
           "provenance": "extension",
           "taken_at": "2026-01-01T00:00:00Z",
           "truncated": false
@@ -53,7 +54,7 @@
           "original_name": "capture-1.wacz",
           "kind": "wacz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-          "size": 15529,
+          "size": 15570,
           "provenance": "app_fetched",
           "taken_at": "2026-01-01T00:00:00Z",
           "truncated": false
@@ -69,7 +70,7 @@
         "ip_rdap": [
           {
             "ip": "127.0.0.1",
-            "rdap_url": "http://127.0.0.1:40225/rdap/ip/127.0.0.1",
+            "rdap_url": "http://127.0.0.1:41363/rdap/ip/127.0.0.1",
             "http_status": 200,
             "name": "LOOPBACK",
             "handle": "NET-127",
@@ -109,16 +110,16 @@
       ],
       "signer": {
         "cert_serial": "fixed-9",
-        "notice_code": "NRSD-EWTEJ-E6WKH-TQMAD-NJTBE"
+        "notice_code": "NRSD-QT9EK-65YXH-NDYST-TN9C8"
       },
       "collection": {
         "collector_handle": "あや",
-        "collector_code": "NRSD-EWTEJ-E6WKH-TQMAD-NJTBE",
+        "collector_code": "NRSD-QT9EK-65YXH-NDYST-TN9C8",
         "started_at": "2026-01-01T00:00:00Z",
         "finished_at": "2026-01-01T00:00:00Z",
         "target_urls": [
-          "http://127.0.0.1:40225/post",
-          "http://127.0.0.1:40225/post"
+          "http://127.0.0.1:41363/post",
+          "http://127.0.0.1:41363/post"
         ],
         "server_ips": [
           "127.0.0.1"
@@ -130,7 +131,7 @@
         },
         "fetched_images": [
           {
-            "url": "http://127.0.0.1:40225/big.jpg",
+            "url": "http://127.0.0.1:41363/big.jpg",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000010",
             "size": 4969,
             "mime": "image/jpeg",
@@ -139,7 +140,7 @@
             "pdq": "0000000000000000000000000000000000000000000000000000000000000011"
           },
           {
-            "url": "http://127.0.0.1:40225/og.jpg",
+            "url": "http://127.0.0.1:41363/og.jpg",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000012",
             "size": 2852,
             "mime": "image/jpeg",
@@ -150,20 +151,20 @@
         ],
         "evidence_hashes": [
           [
-            "05fbf537e3a2ff35a527c6d00931325e937421c8f920a3a5c2f7c8bb3ec01c0f.wacz",
-            "05fbf537e3a2ff35a527c6d00931325e937421c8f920a3a5c2f7c8bb3ec01c0f"
-          ],
-          [
-            "0ae326ec2a83aa9aa111a34efc90241bbab40ebb6c0d4a444b8ec078f373ffe9.wacz",
-            "0ae326ec2a83aa9aa111a34efc90241bbab40ebb6c0d4a444b8ec078f373ffe9"
-          ],
-          [
             "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b.jpg",
             "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b"
           ],
           [
-            "a454633f36ad143c2ae4b8fab153908514c138629b49b61b78eb1fa1ff07d59f.jpg",
-            "a454633f36ad143c2ae4b8fab153908514c138629b49b61b78eb1fa1ff07d59f"
+            "6f2bd94072eb7af716caf02f5280fef9740480caa54ff9c1fd5df51e8c54b609.wacz",
+            "6f2bd94072eb7af716caf02f5280fef9740480caa54ff9c1fd5df51e8c54b609"
+          ],
+          [
+            "a4b65a90f778a2e1bed8310c9669511aa28cb3714265cbbc3be15f02c1141e04.wacz",
+            "a4b65a90f778a2e1bed8310c9669511aa28cb3714265cbbc3be15f02c1141e04"
+          ],
+          [
+            "afe3130989733d4ef226c5f3c17255b49ab486ec11812a966e8c1319906adf14.jpg",
+            "afe3130989733d4ef226c5f3c17255b49ab486ec11812a966e8c1319906adf14"
           ]
         ],
         "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
@@ -182,12 +183,12 @@
       "icp": "沪ICP备12345678号-2"
     },
     "seq": 1,
-    "device": "7KJNM1JS",
+    "device": "JPMK00N2",
     "clock": {
-      "wall": "2026-12-10T10:35:30.73811125Z",
+      "wall": "2026-12-11T05:29:36.983189192Z",
       "skew": [
         0,
-        -832192418
+        -96779754
       ],
       "mono": 3,
       "estimated": true,
@@ -202,13 +203,13 @@
           "timestamps": [],
           "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
         },
-        "device": "7KJNM1JS",
+        "device": "JPMK00N2",
         "seq": 1,
         "clock": {
-          "wall": "2026-12-10T10:35:30.765230733Z",
+          "wall": "2026-12-11T05:29:37.019241328Z",
           "skew": [
             0,
-            -832192418
+            -96779754
           ],
           "mono": 4,
           "estimated": true,
@@ -224,19 +225,19 @@
             {
               "tsa_id": "fixed-15",
               "gen_time": "2026-01-01T00:00:00Z",
-              "response_b64": "MIIErTADAgEAMIIEpAYJKoZIhvcNAQcCoIIElTCCBJECAQMxDTALBglghkgBZQMEAgEwbgYLKoZIhvcNAQkQAQSgXwRdMFsCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQgAmqxHgf6i/zWKgu2tNUqVXzHEUdNFHVYMhDBcTtLh7ACAUIYDzIwMjYxMjEwMTAzNTMwWgIJALSiBEoFk8JfoIIDHzCCAXYwggEcoAMCAQICFEj+taKMy0bp00WukYFQYAf5/ksmMAoGCCqGSM49BAMCMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwIBcNNzUwMTAxMDAwMDAwWhgPNDA5NjAxMDEwMDAwMDBaMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARUvAvUwAVfJdy/3X5hcrapQ4g+gkh+dEFIfxLqQGdlnhSds+n7VbXMJ1WmCAswFYcsOIffICY0bk7kYpZa1ifko0IwQDAOBgNVHQ8BAf8EBAMCAgQwHQYDVR0OBBYEFB/cO241Lc9Zw7EXGqfKqMGz39mQMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIhAO96mtxad3mIFLf8rNyuvexGlrmkBdhz0V4gwfAHN4a5AiAcmAyALXADZfIfbrSRk1XlyShBblGn9zWx53b/Ya3Q3DCCAaEwggFIoAMCAQICFEqC8o7hdCPsZwm9BNdgaPn0kI99MAoGCCqGSM49BAMCMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwHhcNNzUwMTAxMDAwMDAwWhcNMjgxMjA5MTAzNTIwWjATMREwDwYDVQQDDAhUZXN0IFRTQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABCS4JhZXlYqwwj1ZKVsP/g94iSP110NE9ZzGQ8x7VrxyDrS5IyOzYoHYkPs3BVM2ZJTkZ1dWsZZ4RRiwkY3WRyKjdTBzMB8GA1UdIwQYMBaAFB/cO241Lc9Zw7EXGqfKqMGz39mQMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDCDAdBgNVHQ4EFgQUDnIYG/xd0UU/PORSWZUpeX4pxuIwDAYDVR0TAQH/BAIwADAKBggqhkjOPQQDAgNHADBEAiA5upft5SGvlQ5aHB+qz6GtbVyxWoP/srwrrZRwflaSSgIgHsI/5DQ3+woSe9AYUIvY9Mv0QgRgZa3gIaVG+4GNtRYxgekwgeYCAQEwMDAYMRYwFAYDVQQDDA1UZXN0IFRTQSBSb290AhRKgvKO4XQj7GcJvQTXYGj59JCPfTALBglghkgBZQMEAgGgTTAaBgkqhkiG9w0BCQMxDQYLKoZIhvcNAQkQAQQwLwYJKoZIhvcNAQkEMSIEIBrh0rFjax1n3OeVD8ZYU3H6/sZCth0u1SGrKAdYhmKvMAoGCCqGSM49BAMCBEcwRQIhAN/CWIWjN37uE84KLaVmIC3mQycOLrKvAnlIYDMwG1fSAiBWJZxnMMsYaU8Xl7NiuVHLp9ztvt54eHKkDIpitPzgVA==",
+              "response_b64": "MIIErDADAgEAMIIEowYJKoZIhvcNAQcCoIIElDCCBJACAQMxDTALBglghkgBZQMEAgEwbQYLKoZIhvcNAQkQAQSgXgRcMFoCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQg/ple20DXDhbKYVv0cH5T1Oji4TWbYHI6AzZqjfAayAkCAUIYDzIwMjYxMjExMDUyOTM3WgIIamThKovmMMCgggMfMIIBdjCCARygAwIBAgIUWVYl9xdf+hRpmujrta6e7ox8avwwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAgFw03NTAxMDEwMDAwMDBaGA80MDk2MDEwMTAwMDAwMFowGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBlXTfJiO86kNf5RUglH/iigPW78aNAD3voB44a70hg4UVwpRvZNFr8IijSJYw5OrfaA9WoreYVXmikF73LXeAmjQjBAMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUgJ9yd+Mg8s9bYosrxbMpltaziMEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiBPqpIF2Qw4MxIjPthNn1NMkSxWVi34PQ0s3k97Nxeo9wIhAKeU09aGH5ZarHVDxbBaPvu4fXlp+bjvWBnIN1SFaqXuMIIBoTCCAUigAwIBAgIUUzHkfZHzWfeHO3aTdFZ0B3O+QsQwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAeFw03NTAxMDEwMDAwMDBaFw0yODEyMTAwNTI5MjhaMBMxETAPBgNVBAMMCFRlc3QgVFNBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEE3ry1eCu8hm+MuGyIyt8X9m1OwuZGDZwWRtNSX9iezhQwI69TgZSP79a92UiPfZ72/lzsjvlgFw7XEkZtkrXnKN1MHMwHwYDVR0jBBgwFoAUgJ9yd+Mg8s9bYosrxbMpltaziMEwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMIMB0GA1UdDgQWBBSRvH62U7cDyKqRUP0XPK5dmeiOHzAMBgNVHRMBAf8EAjAAMAoGCCqGSM49BAMCA0cAMEQCICs2AFc1eiU6VcpRTxrRSoefNdP59ZRFSEtt6xT874eEAiBpDvJNq5h3YqeXrC9D9/xXOB52G97Xqr4rKAxfI81RVDGB6TCB5gIBATAwMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QCFFMx5H2R81n3hzt2k3RWdAdzvkLEMAsGCWCGSAFlAwQCAaBNMBoGCSqGSIb3DQEJAzENBgsqhkiG9w0BCRABBDAvBgkqhkiG9w0BCQQxIgQg66kmJMFebxR24V+K4fhYROI1tV/WFzwGSJIsPsHR+icwCgYIKoZIzj0EAwIERzBFAiBlERKrQoqq3sgtD5utpaVoKqKRNtiuZ8JO6BQOkibpCwIhAPUflLgFJZL3X/Uz14t1R+epgT5pDxkQMOfBeMj4R9Cw",
               "root_sha256": "0000000000000000000000000000000000000000000000000000000000000016"
             }
           ],
           "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
         },
-        "device": "7KJNM1JS",
+        "device": "JPMK00N2",
         "seq": 2,
         "clock": {
-          "wall": "2026-12-10T10:35:30.991011507Z",
+          "wall": "2026-12-11T05:29:37.183836435Z",
           "skew": [
             0,
-            -798874698
+            -73093046
           ],
           "mono": 5,
           "estimated": true,
@@ -248,8 +249,16 @@
     "timestamp_pending": false,
     "last_checked": null,
     "latest_kind": "registered",
-    "chain_broken": false
+    "chain_broken": false,
+    "groups": [
+      {
+        "original_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+        "work_ids": [
+          "DJVAX-AFRSP-1T3"
+        ]
+      }
+    ]
   },
   "deadlines": [],
-  "evidence_size": 108502
+  "evidence_size": 108905
 }

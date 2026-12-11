@@ -841,6 +841,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				latest_kind: T.core_case.model.StatusKind,
 				/**  連鎖が切れた印（core-store）。 */
 				chain_broken: boolean,
+				/**  一致を原本の SHA-256 で束ねた物（第6章 4.1。記録に書かず、読む時に一致の行から作る。段1設計 決め43 (e)）。 */
+				groups?: T.core_case.matcher.Group[],
 			};
 
 			export type CaseView_Serialize = {
@@ -856,6 +858,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				latest_kind: T.core_case.model.StatusKind,
 				/**  連鎖が切れた印（core-store）。 */
 				chain_broken: boolean,
+				/**  一致を原本の SHA-256 で束ねた物（第6章 4.1。記録に書かず、読む時に一致の行から作る。段1設計 決め43 (e)）。 */
+				groups: T.core_case.matcher.Group[],
 			};
 
 			/**  一覧の1行（ドメインごと。第6章 8）。 */
@@ -1493,6 +1497,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				level: T.core_case.model.MatchLevel,
 				pdq_distance?: number | null,
 				created_at: string,
+				/**  書き出しの型（第6章 4.1 の「受け渡し用」の表示。段1設計 決め43 (e)）。古い事件の行には無い。 */
+				stream?: T.core_sign.model.Stream | null,
 			};
 
 			export type WorkRef_Serialize = {
@@ -1501,6 +1507,8 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				level: T.core_case.model.MatchLevel,
 				pdq_distance?: number | null,
 				created_at: string,
+				/**  書き出しの型（第6章 4.1 の「受け渡し用」の表示。段1設計 決め43 (e)）。古い事件の行には無い。 */
+				stream?: T.core_sign.model.Stream | null,
 			};
 		}
 

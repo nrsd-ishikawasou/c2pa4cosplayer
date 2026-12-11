@@ -172,6 +172,9 @@ classDiagram
     +works(query: Query) [WorkView]  %% 識別番号・原本の SHA-256・撮影名・期間
     +work(id) WorkData
     +summaries(query: Query) [WorkSummary]  %% 一覧の要約（索引の写しから。撮影名は訂正の後）
+    +match_keys() [MatchKey]  %% 照合の候補の値（要約から。core-case の照合）
+    +errata_keys() [ErrataKey]  %% 訂正版の判定の値（要約から。app-client の訂正版の列挙）
+    +is_output_location(dir) bool  %% 記録した出力の場所か（訂正の行で足した場所も）
     +correct(id, changed: [Changed], app_version)  %% kind: correction の行
     +record_timestamps(id, responses: [TsResponse])  %% kind: timestamp の行
     +pending() [(id, output_sha256)]
@@ -231,7 +234,7 @@ classDiagram
 |B-164|`Timestamps::timestamp_chain_head`、`ers_update`|app-client|第3章 4|
 |B-165|`Timestamps::ers_for`|case|第3章 4|
 |B-166|`Inspector::status_word_key`|app-client|第3章 10.2|
-|B-167|`Works`（検索・詳細・訂正・元の投稿・原本の結び付け・保留の数、一覧の要約 `summaries`。索引の畳み方 `WorkSummaryFold`。2026-12-11）|app-client・backup|第3章 7.2、第2章 4.2|
+|B-167|`Works`（検索・詳細・訂正・元の投稿・原本の結び付け・保留の数、一覧の要約 `summaries`。索引の畳み方 `WorkSummaryFold`。2026-12-11。全部の作品について問う道の値 `match_keys`・`errata_keys`・`is_output_location` と、作品について問う口 `WorkSource`（照合の値と1件の引き。core-case が受ける）。2026-12-11）|app-client・backup・case|第3章 7.2、第2章 4.2|
 |B-168|`Exporter::cleanup_after_crash`|app-client|第3章 9|
 |B-169|`Works::verify_originals`、`link_original`、`find_original`|app-client・case・backup|第2章 4.2|
 

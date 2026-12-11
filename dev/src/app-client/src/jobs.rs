@@ -320,8 +320,8 @@ impl BackgroundJobs {
         let sessions = app.sessions().recover();
         let env = app.case_env();
         let refs = crate::commands::cases::case_refs(app).unwrap_or_default();
-        let works = app.works.works(&core_sign::works::Query::default());
-        let resumed = Registrar::new(&env).resume_pending(&refs, &works);
+        // 照合の値と一致した1件の引きで続ける（作品を全部読まない。段1設計 決め80 (f)）
+        let resumed = Registrar::new(&env).resume_pending(&refs, &*app.works);
         app.events().notice(
             "notice.unclean_exit",
             None,
