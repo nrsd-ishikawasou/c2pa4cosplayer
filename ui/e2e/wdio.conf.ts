@@ -95,6 +95,10 @@ export function isolateHome(): string {
     mkdirSync(join(home, 'Downloads'), { recursive: true });
     writeFileSync(join(home, 'config', 'user-dirs.dirs'), `XDG_DOWNLOAD_DIR="${join(home, 'Downloads')}"\n`);
     seedSettings(join(home, 'data', IDENT));
+    // 実行時の置き場（落ちた時の報告の子のソケット。core-common の段1設計 決め41）も試験の場所に。利用者の
+    // /run/user/<uid> に触らない（XDG Base Directory の決まりどおり 0700）
+    mkdirSync(join(home, 'run'), { recursive: true, mode: 0o700 });
+    process.env.XDG_RUNTIME_DIR = join(home, 'run');
     startPrivateBus(home);
   }
   process.env.C2PA4COSPLAYER_E2E_HOME = home;

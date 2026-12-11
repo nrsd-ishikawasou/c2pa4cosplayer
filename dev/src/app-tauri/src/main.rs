@@ -111,21 +111,33 @@ fn main() {
                     scope.allow_directory(&d, true)?;
                 }
             }
-            // 落ちた時の報告の子プロセス（第1章 10.3）
-            let socket = cache.join("crash.sock");
-            let crashes = log.join("crashes");
-            if let Ok(child) = std::process::Command::new(std::env::current_exe()?)
-                .arg("--crash-handler")
-                .arg(&socket)
-                .arg(&crashes)
-                .spawn()
-            {
-                core_common::crash::CrashReport::init(
-                    child,
-                    &socket.to_string_lossy(),
-                    &crashes,
-                    env!("CARGO_PKG_VERSION"),
-                );
+            // 落ちた時の報告の子プロセス（第1章 10.3）。ソケットの道は実行時の置き場を先に使い、上限に収まる道が無ければ
+            // 子を起こさない（core-common の段1設計 決め41）
+            let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+            let flatpak = std::env::var("FLATPAK_ID").ok();
+            if let Some(socket) = core_common::crash::socket_path(
+                &cache,
+                &identifier,
+                runtime.as_deref(),
+                flatpak.as_deref(),
+            ) {
+                let crashes = log.join("crashes");
+                if let Some(parent) = socket.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if let Ok(child) = std::process::Command::new(std::env::current_exe()?)
+                    .arg("--crash-handler")
+                    .arg(&socket)
+                    .arg(&crashes)
+                    .spawn()
+                {
+                    core_common::crash::CrashReport::init(
+                        child,
+                        &socket.to_string_lossy(),
+                        &crashes,
+                        env!("CARGO_PKG_VERSION"),
+                    );
+                }
             }
             let keystore = if cfg!(target_os = "linux")
                 && !core_identity_os_available()

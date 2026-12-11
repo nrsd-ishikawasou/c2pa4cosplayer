@@ -33,6 +33,57 @@ struct Message {
 
 const MSG_CRASH: u32 = 1;
 const MSG_REQUEST: u32 = 2;
+
+/// ソケットの道の上限のバイト数（`sun_path` から終わりの NUL を除く。Linux・Windows は108、macOS は104。unix(7)、
+/// minidumper 0.11.0 の ipc。段1設計 決め41）。
+#[cfg(target_os = "macos")]
+const SOCKET_PATH_MAX: usize = 103;
+#[cfg(not(target_os = "macos"))]
+const SOCKET_PATH_MAX: usize = 107;
+
+/// 落ちた時の報告の子のソケットの道（段1設計 決め41 (a)）。Linux は実行時の置き場（`XDG_RUNTIME_DIR`。利用者だけが
+/// 読み書きできる。Flatpak の中は `app/<FLATPAK_ID>` の下）の `<識別子>.crash.sock`、無いか長すぎればキャッシュの
+/// `crash.sock`。上限を超える道しか無ければ無し（子を起こさない）。抽象名は権限が効かないので使わない（unix(7)）。
+/// 環境の値は呼ぶ側（殻）が読んで渡す。
+pub fn socket_path(
+    cache_dir: &Path,
+    identifier: &str,
+    runtime_dir: Option<&Path>,
+    flatpak_id: Option<&str>,
+) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    #[cfg(target_os = "linux")]
+    if let Some(run) = runtime_dir {
+        let base = match flatpak_id {
+            Some(f) => run.join("app").join(f),
+            None => run.to_path_buf(),
+        };
+        candidates.push(base.join(format!("{identifier}.crash.sock")));
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (identifier, runtime_dir, flatpak_id);
+    candidates.push(cache_dir.join("crash.sock"));
+    candidates
+        .into_iter()
+        .find(|p| p.as_os_str().len() <= SOCKET_PATH_MAX)
+}
+
+/// 子の待ち受けを待って繋ぐ（段1設計 決め41 (b)。minidumper の examples/diskwrite.rs の「Give it time to start」の形）。
+pub(crate) fn connect_retry(
+    socket: &Path,
+    tries: u32,
+    wait: std::time::Duration,
+) -> Option<Client> {
+    for i in 0..tries {
+        if let Ok(c) = Client::with_name(SocketName::Path(socket)) {
+            return Some(c);
+        }
+        if i + 1 < tries {
+            std::thread::sleep(wait);
+        }
+    }
+    None
+}
 pub const MINIDUMP_FILE: &str = "minidump.dmp";
 pub const EXTRA_FILE: &str = "extra.json";
 const KEEP_MARK: &str = "keep";
@@ -45,7 +96,8 @@ pub struct Report {
 }
 
 pub struct CrashReport {
-    client: Option<Client>,
+    /// 子との繋ぎ。裏で繋がった時に一度だけ入る（OS の例外の受け手が錠を取らずに読む。段2設計 2026-12-11 の項2）。
+    client: OnceLock<Client>,
     crashes_dir: PathBuf,
     app_version: String,
     last_op: Mutex<String>,
@@ -148,7 +200,8 @@ struct OnCrash;
 unsafe impl crash_handler::CrashEvent for OnCrash {
     fn on_crash(&self, ctx: &crash_handler::CrashContext) -> crash_handler::CrashEventResult {
         if let Some(cr) = GLOBAL.get() {
-            if let Some(c) = &cr.client {
+            // `OnceLock::get` は錠を取らない（例外の受け手の中で読む。段2設計 2026-12-11 の項2）
+            if let Some(c) = cr.client.get() {
                 let bytes = PREBUILT.read();
                 if !bytes.is_empty() {
                     let _ = c.send_message(MSG_CRASH, bytes);
@@ -171,12 +224,8 @@ impl CrashReport {
     ) {
         let _ = std::fs::create_dir_all(crashes_dir);
         Self::sweep_kept(crashes_dir);
-        let client = Client::with_name(SocketName::Path(Path::new(socket_name))).ok();
-        if client.is_none() {
-            tracing::warn!("crash handler not connected");
-        }
         let cr = CrashReport {
-            client,
+            client: OnceLock::new(),
             crashes_dir: crashes_dir.to_path_buf(),
             app_version: app_version.to_string(),
             last_op: Mutex::new(String::new()),
@@ -199,6 +248,21 @@ impl CrashReport {
             let _ = child_pid;
             let _ = HANDLER.set(h);
         }
+        // 子の待ち受けを裏で待って繋ぐ（起動を待たせない。100ミリ秒ごとに5秒まで。段1設計 決め41 (b)）。繋がる前に
+        // 報告を求められた時は、付随の情報（extra.json）だけを本体が書く（今と同じ）。
+        let socket = PathBuf::from(socket_name);
+        let _ = std::thread::Builder::new()
+            .name("crash-connect".into())
+            .spawn(move || {
+                match connect_retry(&socket, 50, std::time::Duration::from_millis(100)) {
+                    Some(c) => {
+                        if let Some(g) = GLOBAL.get() {
+                            let _ = g.client.set(c);
+                        }
+                    }
+                    None => tracing::warn!("crash handler not connected"),
+                }
+            });
     }
     pub fn global() -> &'static CrashReport {
         GLOBAL.get().expect("CrashReport::init が先")
@@ -234,8 +298,14 @@ impl CrashReport {
     /// 子プロセスの本体（段1設計 7）。app-client の入口から呼ぶ。終わるとプロセスを終える。
     pub fn serve(socket_name: &str, crashes_dir: &Path) -> ! {
         let _ = std::fs::create_dir_all(crashes_dir);
-        let mut server = Server::with_name(SocketName::Path(Path::new(socket_name)))
-            .expect("crash server socket");
+        // 開けなければ落ちずに終わる（本体は報告の付随の情報だけを書く。段1設計 決め41 (c)。子は操作の記録を持たない）
+        let mut server = match Server::with_name(SocketName::Path(Path::new(socket_name))) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("crash handler: cannot listen on the socket: {e}");
+                std::process::exit(0);
+            }
+        };
         let handler = Handler {
             crashes_dir: crashes_dir.to_path_buf(),
             pending: Mutex::new(None),
@@ -255,14 +325,14 @@ impl CrashReport {
             dir.join(EXTRA_FILE),
             serde_json::to_vec_pretty(&msg.extra).unwrap_or_default(),
         );
-        if let Some(c) = &self.client {
+        if let Some(c) = self.client.get() {
             let _ = c.send_message(MSG_REQUEST, serde_json::to_vec(&msg).unwrap_or_default());
         }
         dir
     }
     /// OS の例外は crash-handler が受ける（`OnCrash`）。手で呼ぶのは試験だけ。
     pub fn on_crash(&self) {
-        if let Some(c) = &self.client {
+        if let Some(c) = self.client.get() {
             let bytes = PREBUILT.read();
             if !bytes.is_empty() {
                 let _ = c.send_message(MSG_CRASH, bytes);

@@ -1224,6 +1224,84 @@ pub mod crash {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// 落ちた時の報告の子のソケットの道（段1設計 決め41 (a)）：Linux は実行時の置き場（Flatpak はその下の
+    /// `app/<識別子>`）、無いか長すぎればキャッシュ、どれも長すぎれば無し（Linux の `sun_path` は108バイト）。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn crash_socket_path_prefers_the_runtime_dir() {
+        use crate::crash::socket_path;
+        use std::path::{Path, PathBuf};
+        let cache = Path::new("/home/u/.cache/jp.nrsd.c2pa4cosplayer");
+        let id = "jp.nrsd.c2pa4cosplayer";
+        let run = Path::new("/run/user/1000");
+        let name = "jp.nrsd.c2pa4cosplayer.crash.sock";
+        assert_eq!(
+            socket_path(cache, id, Some(run), None),
+            Some(run.join(name))
+        );
+        assert_eq!(
+            socket_path(cache, id, Some(run), Some(id)),
+            Some(run.join("app").join(id).join(name))
+        );
+        assert_eq!(
+            socket_path(cache, id, None, None),
+            Some(cache.join("crash.sock"))
+        );
+        let long_run = PathBuf::from(format!("/{}", "r".repeat(100)));
+        assert_eq!(
+            socket_path(cache, id, Some(&long_run), None),
+            Some(cache.join("crash.sock"))
+        );
+        // 終わりの NUL を除いて107バイトまで使う（`/` + 95字 + `/crash.sock` = 107）
+        let fits = PathBuf::from(format!("/{}", "c".repeat(95)));
+        assert_eq!(
+            socket_path(&fits, id, None, None),
+            Some(fits.join("crash.sock"))
+        );
+        let over = PathBuf::from(format!("/{}", "c".repeat(96)));
+        assert_eq!(socket_path(&over, id, Some(&long_run), None), None);
+    }
+
+    /// 本体は子の待ち受けが遅れても繋がる（決め41 (b)）。待ち受けの前の一度だけの繋ぎ（今の `init` の形）は繋がらない。
+    #[test]
+    fn crash_client_waits_for_a_late_server() {
+        use minidumper::{
+            Client, Error, LoopAction, MinidumpBinary, Server, ServerHandler, SocketName,
+        };
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Duration;
+        struct Noop;
+        impl ServerHandler for Noop {
+            fn create_minidump_file(
+                &self,
+            ) -> Result<(std::fs::File, std::path::PathBuf), std::io::Error> {
+                Err(std::io::Error::other("not in this test"))
+            }
+            fn on_minidump_created(&self, _r: Result<MinidumpBinary, Error>) -> LoopAction {
+                LoopAction::Continue
+            }
+            fn on_message(&self, _kind: u32, _buffer: Vec<u8>) {}
+        }
+        let dir = super::clock::tempdir();
+        let sock = dir.join("c.sock");
+        assert!(
+            Client::with_name(SocketName::Path(&sock)).is_err(),
+            "待ち受けの前は繋がらない"
+        );
+        let shutdown = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(300));
+                let mut server = Server::with_name(SocketName::Path(&sock)).unwrap();
+                let _ = server.run(Box::new(Noop), &shutdown, None);
+            });
+            let c = crate::crash::connect_retry(&sock, 50, Duration::from_millis(100));
+            shutdown.store(true, Ordering::SeqCst);
+            assert!(c.is_some(), "遅れて立った待ち受けに繋がる");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// 第11章 4.2 の［要実測］：中心が組む定型の文（`core.*`）を Rust（formatjs_icu_messageformat）で組み、
