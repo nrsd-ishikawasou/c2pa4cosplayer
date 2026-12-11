@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
-  import { t } from '$lib/t.svelte';
+  import { t, presetLabel } from '$lib/t.svelte';
   import { asLang } from '$lib/i18n';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
@@ -62,22 +62,11 @@ SPDX-License-Identifier: Apache-2.0
    *  綴り（同梱は小文字の id、自前は `{custom: 名}`）で書く（中心の `export.default_preset` の読みと同じ形）。 */
   let presetChoices = $state<PresetId[]>([]);
   let templateChoices = $state<{ id: string; name: string }[]>([]);
-  const PRESET_LABEL: Record<string, string> = {
-    x: 'X',
-    instagram: 'Instagram',
-    weibo: 'Weibo',
-    xiaohongshu: 'Xiaohongshu',
-    pixiv: 'Pixiv',
-    patreon: 'Patreon',
-  };
   function presetKey(p: unknown): string {
     if (typeof p === 'string') return p;
     if (p && typeof p === 'object' && 'custom' in p)
       return `custom:${String((p as { custom: unknown }).custom)}`;
     return '';
-  }
-  function presetLabel(p: PresetId): string {
-    return typeof p === 'string' ? t(`settings.export.default_preset.${PRESET_LABEL[p] ?? p}`) : p.custom;
   }
   let settings = $state<SettingView[]>([]);
   let devices = $state<Device[]>([]);

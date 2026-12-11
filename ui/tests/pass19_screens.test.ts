@@ -16,6 +16,9 @@ import * as clip from '../src/editor/clipboard';
 import App from '../src/App.svelte';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf } from './fixtures';
+import ja from '../../i18n/ja.json';
+
+const JA = ja as Record<string, string>;
 
 type AppState = T.app_client.AppState;
 type Call = { cmd: string; args?: Record<string, unknown> };
@@ -99,7 +102,7 @@ describe('dup_keys_do_not_stop', () => {
     [...root.querySelectorAll(sel)].filter((e) => e.textContent?.includes(text)).length;
   it('G-13 の署名者のアカウントと題の無い素材', async () => {
     const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
-    const ing = { title: '', relationship: 'ParentOf', has_identity: false, signer_root_sha256: null };
+    const ing = { title: '', relationship: 'parent_of', has_identity: false, signer_root_sha256: null };
     record({
       pick_files: () => ['/a.jpg'],
       inspect_image: () => ({
@@ -114,7 +117,7 @@ describe('dup_keys_do_not_stop', () => {
     await tick();
     flushSync();
     expect(countText(target, 'button', 'x.com/dup')).toBe(2);
-    expect(countText(target, 'li', '・ ParentOf')).toBe(2);
+    expect(countText(target, 'li', `・ ${JA['ingredient_relationship.parent_of']}`)).toBe(2);
   });
   it('G-13 の添える物の確かめで同じ名', async () => {
     const f = fixtureOf('verify_enclosure_folder') as Record<string, unknown>;
@@ -1245,6 +1248,96 @@ describe('g11_precheck_shows_kind_and_photos', () => {
     expect(text).toContain('自動の配置をしていない写真があります');
     expect(text).not.toContain('NeedsFix');
     expect(byTestId<HTMLButtonElement>(target, 'g11-start').disabled).toBe(false);
+  });
+});
+
+// 決め84（第10章 5）：書き出しの型の名と素材の関係は文言で示し、内部の名（serde の字・Rust の Debug の字）を出さない。
+describe('preset_and_relationship_words', () => {
+  it('G-08 の型の選びは文言の名（微博・小紅書）で、選びの値は今のまま', async () => {
+    record({
+      list_presets: () => [
+        { id: 'x' },
+        { id: 'weibo' },
+        { id: 'xiaohongshu' },
+        { id: 'delivery' },
+        { id: { custom: '私の型' } },
+      ],
+    });
+    const { target } = mountScreen('G08');
+    await tick();
+    flushSync();
+    const box = target.querySelector('input[name="presets"]')!.closest('fieldset')!;
+    const text = box.textContent ?? '';
+    expect(text).toContain(JA['preset.weibo']);
+    expect(text).toContain(JA['preset.xiaohongshu']);
+    expect(text).toContain('私の型');
+    expect(text).not.toMatch(/weibo|xiaohongshu/);
+    expect(target.querySelector('input[name="presets"][value="weibo"]')).not.toBeNull();
+  });
+  it('G-11 の識別番号の一覧と投稿先ごとの残り方の案内は型の名を文言で（受け渡し用・自分で決めた型の名）', async () => {
+    const mine = { custom: '私の型' };
+    record({
+      open_session: () => ({ ...SESSION, dest: '/rec', presets: ['x', 'delivery', mine] }),
+      platform_residual: () => true,
+      start_export: () => null,
+      export_result: () => ({
+        ...(fixtureOf('export_result') as object),
+        running: false,
+        failures: [],
+        notes: [],
+        exported: [
+          [0, 'x', 'AAAAA-AAAAA-AAA'],
+          [0, 'delivery', 'BBBBB-BBBBB-BBB'],
+          [0, mine, 'CCCCC-CCCCC-CCC'],
+          [1, { custom: '別の型' }, 'DDDDD-DDDDD-DDD'],
+          [1, mine, 'EEEEE-EEEEE-EEE'],
+        ],
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g11-start').click();
+    await new Promise((r) => setTimeout(r, 1100));
+    flushSync();
+    const ids = byTestId(target, 'g11-ids').textContent ?? '';
+    expect(ids).toContain(`(${JA['preset.x']})`);
+    expect(ids).toContain(`(${JA['preset.delivery']})`);
+    expect(ids).toContain('(私の型)');
+    expect(ids).toContain('(別の型)');
+    expect(ids).not.toMatch(/\(x\)|\(delivery\)|object Object/);
+    const text = target.textContent ?? '';
+    expect(text).toContain(`${JA['preset.x']}：`);
+    expect(text).toContain(`${JA['preset.delivery']}：`);
+    expect(text).toContain('私の型：');
+    expect(text).not.toMatch(/x：|delivery：/);
+  });
+  it('G-13 の素材の関係は文言で（C2PA の字・Rust の名を出さない）', async () => {
+    const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
+    const ing = (title: string, relationship: string) => ({
+      title,
+      relationship,
+      has_identity: false,
+      signer_root_sha256: null,
+    });
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({
+        ...insp,
+        ingredients: [ing('a.jpg', 'parent_of'), ing('g1.json', 'input_to'), ing('b.png', 'component_of')],
+      }),
+      match_image: () => null,
+    });
+    const { target } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await tick();
+    flushSync();
+    const text = target.textContent ?? '';
+    for (const k of ['parent_of', 'input_to', 'component_of']) {
+      expect(JA[`ingredient_relationship.${k}`]).toBeTruthy();
+      expect(text).toContain(JA[`ingredient_relationship.${k}`]);
+    }
+    expect(text).not.toMatch(/parent_of|input_to|component_of|ParentOf/);
   });
 });
 

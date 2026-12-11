@@ -58,6 +58,8 @@ pub struct SignerInfo {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IngredientInfo {
     pub title: String,
+    /// 素材の関係の名：`parent_of`・`component_of`・`input_to`（C2PA 2.2 の 18.15.3 の表10。画面は文言の鍵
+    /// `ingredient_relationship.<名>` を引く。段1設計 決め52）。
     pub relationship: String,
     pub has_identity: bool,
     /// 素材の署名者の個人のルートの指紋（公開鍵の SHA-256。段1設計 決め42）。第2章 4.4 の「素材の履歴」。
@@ -133,6 +135,16 @@ pub fn pem_chain_to_der(pem: &str) -> Vec<Vec<u8>> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// 素材の関係の決まった名（段1設計 決め52）。c2pa の Debug の字は部品の版で変わり得るので使わない。関係が増えれば
+/// ここが組めずに止まる（漏れの無い match）。
+fn relationship_name(r: &c2pa::Relationship) -> &'static str {
+    match r {
+        c2pa::Relationship::ParentOf => "parent_of",
+        c2pa::Relationship::ComponentOf => "component_of",
+        c2pa::Relationship::InputTo => "input_to",
+    }
 }
 
 fn cn_of(cert: &Certificate) -> Option<String> {
@@ -264,7 +276,7 @@ impl Inspector {
                 .iter()
                 .map(|i| IngredientInfo {
                     title: i.title().unwrap_or("").to_string(),
-                    relationship: format!("{:?}", i.relationship()),
+                    relationship: relationship_name(i.relationship()).to_string(),
                     has_identity: i.active_manifest().is_some(),
                     signer_root_sha256: i
                         .active_manifest()

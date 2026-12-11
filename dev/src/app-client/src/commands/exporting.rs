@@ -146,7 +146,8 @@ pub struct ExportNoteView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct ExportResult {
-    pub exported: Vec<(u32, String, String)>,
+    /// 書き出した写真の番号・書き出しの型・識別番号（型の名は画面が付ける。段1設計 決め89）。
+    pub exported: Vec<(u32, PresetId, String)>,
     pub failures: Vec<ExportFailureView>,
     /// 一括の終わりの書き（索引・配るファイル・作品の索引）の失敗の番号（写真に結び付かない。段2設計 DA4）。
     pub finish_failures: Vec<String>,
@@ -1519,7 +1520,7 @@ pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
     let s = app.sessions().open(id)?.session;
     let exported = Exporting::exported(&s)
         .into_iter()
-        .map(|(photo, r)| (photo, format!("{:?}", r.preset), r.work_id))
+        .map(|(photo, r)| (photo, r.preset, r.work_id))
         .collect();
     let mut dirs: Vec<PathBuf> = Vec::new();
     for p in &s.photos {

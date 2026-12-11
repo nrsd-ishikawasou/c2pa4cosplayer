@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { t, presetLabel } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type ExportResult = T.app_client.commands.exporting.ExportResult;
   type PrecheckView = T.app_client.commands.exporting.PrecheckView;
@@ -30,7 +30,8 @@ SPDX-License-Identifier: Apache-2.0
   let result = $state<ExportResult | null>(null);
   let started = $state(false);
   let failure = $state<string | null>(null);
-  let residual = $state<Record<string, boolean | null>>({});
+  /** 投稿先ごとの残り方の案内（第3章 10.3）：型ごとに1行。名は presetLabel（決め84）。 */
+  let residual = $state<{ p: PresetId; v: boolean | null }[]>([]);
   let copied = $state(false);
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -39,8 +40,8 @@ SPDX-License-Identifier: Apache-2.0
     dest = (router.params.dest as string | undefined) || session.dest || null;
     if (dest) pre = await commands.precheck(sessionId, dest);
     for (const p of session.presets) {
-      const key = typeof p === 'string' ? p : p.custom;
-      residual[key] = await commands.platform_residual(p as PresetId).catch(() => null);
+      const v = await commands.platform_residual(p as PresetId).catch(() => null);
+      residual.push({ p: p as PresetId, v });
     }
   }
   onMount(() => {
@@ -177,8 +178,9 @@ SPDX-License-Identifier: Apache-2.0
       {/each}
       <h2>{t('g11.ids')}</h2>
       <ul class="ids" lang="en" data-testid="g11-ids">
-        {#each result.exported as [photo, preset, id] (`${photo}-${preset}`)}<li>
-            {id} <span class="note">({preset})</span>
+        <!-- 型は境界の型（自分で決めた型は物）なので番号を鍵にする（決め84） -->
+        {#each result.exported as [, preset, id], n (n)}<li>
+            {id} <span class="note">({presetLabel(preset)})</span>
           </li>{/each}
       </ul>
       <Button onclick={copyIds}>{t('common.copy')}</Button>{#if copied}<span aria-live="polite"
@@ -187,11 +189,11 @@ SPDX-License-Identifier: Apache-2.0
     </div>
     <div class="card">
       <h2>{t('g11.residual_title')}</h2>
-      {#each Object.entries(residual) as [key, v] (key)}
+      {#each residual as r, n (n)}
         <p>
-          {key}：{v === true
+          {presetLabel(r.p)}：{r.v === true
             ? t('g11.residual_keeps')
-            : v === false
+            : r.v === false
               ? t('g11.residual_lost')
               : t('g11.residual_unknown')}
         </p>

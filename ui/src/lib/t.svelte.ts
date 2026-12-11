@@ -26,6 +26,11 @@ export function stepText(l: T.core_work.history.StepLabel): string {
   }
 }
 
+/** 書き出しの型の名（第10章 5。ui の段1設計 決め84）：組み込みの型は文言 `preset.<serde の名>`、自分で決めた型はその名。 */
+export function presetLabel(p: T.core_work.presets.PresetId): string {
+  return typeof p === 'string' ? t(`preset.${p}`) : p.custom;
+}
+
 export function err(number: string) {
   return errorParts(store.lang, number);
 }

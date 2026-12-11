@@ -33,6 +33,15 @@ fn t(lang: Lang, name: &str) -> String {
     core_common::text::text(&format!("core.case.report.{name}"), &BTreeMap::new(), lang)
 }
 
+/// 種類の値の文言（第10章 5。画面と共通の鍵 `<系統>.<serde の名>`。段1設計 決め45）。
+fn word<T: serde::Serialize>(lang: Lang, family: &str, v: &T) -> String {
+    let name = serde_json::to_value(v)
+        .ok()
+        .and_then(|x| x.as_str().map(str::to_string))
+        .unwrap_or_default();
+    core_common::text::text(&format!("{family}.{name}"), &BTreeMap::new(), lang)
+}
+
 /// 検証の手順書の行の部品：言語に依らない字句（コマンド等）か、日・中・英を「 / 」で並べる文言の鍵
 /// （`core.case.verify.<名>`。段1設計 決め25）。
 enum V {
@@ -195,7 +204,10 @@ impl Bundle<'_> {
                     })
                     .unwrap_or_else(|| t(lang, "timestamp_pending")),
                 ],
-                vec![t(lang, "page_capture"), format!("{:?}", c.fetch_outcome)],
+                vec![
+                    t(lang, "page_capture"),
+                    word(lang, "fetch_outcome", &c.fetch_outcome),
+                ],
                 vec![t(lang, "signer"), c.signer.notice_code.clone()],
             ],
         });
@@ -245,7 +257,7 @@ impl Bundle<'_> {
                 vec![
                     "③".into(),
                     t(lang, "item_same_image"),
-                    format!("{:?}", c.match_level),
+                    word(lang, "match_level", &c.match_level),
                 ],
                 vec![
                     "④".into(),
@@ -323,9 +335,9 @@ impl Bundle<'_> {
                 .map(|e| {
                     vec![
                         e.file_name(),
-                        format!("{:?}", e.kind),
+                        word(lang, "evidence", &e.kind),
                         e.sha256.clone(),
-                        format!("{:?}", e.provenance),
+                        word(lang, "evidence_provenance", &e.provenance),
                     ]
                 })
                 .collect(),
@@ -346,7 +358,7 @@ impl Bundle<'_> {
                 .map(|e| {
                     vec![
                         e.row.at.clone(),
-                        format!("{:?}", e.row.kind),
+                        word(lang, "status", &e.row.kind),
                         e.device.clone(),
                     ]
                 })

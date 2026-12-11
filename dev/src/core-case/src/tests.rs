@@ -1742,6 +1742,22 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     let report = String::from_utf8(get("data/report.txt").bytes.clone()).unwrap();
     assert!(report.contains("山田"));
     assert!(report.contains("ERS"));
+    // 決め45：種類の値は Rust の名でなく文言（画面と共通の鍵。引けない鍵は鍵の字のまま出るので、引けたことも見る）
+    for key in [
+        "fetch_outcome.ok",
+        "status.registered",
+        "status.checked",
+        "status.filed",
+        "status.response",
+        "evidence_provenance.app_fetched",
+    ] {
+        let w = core_common::text::text(key, &BTreeMap::new(), env.lang);
+        assert_ne!(w, key, "鍵が無い");
+        assert!(report.contains(&w), "{key}");
+    }
+    for name in ["AppFetched", "Registered", "Filed", "Response"] {
+        assert!(!report.contains(name), "{name}");
+    }
     assert!(get("data/verify.txt").bytes.starts_with(b"# "));
     // 段1設計 決め25：報告書と手順書の文は文言のファイルの鍵から（引けない鍵は鍵の字句のまま出るので、残っていないことを見る）
     let verify = String::from_utf8(get("data/verify.txt").bytes.clone()).unwrap();

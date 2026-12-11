@@ -1169,6 +1169,11 @@ fn export_session_flow_with_models() {
     let r = exporting::export_result(&f.app, &s.id).unwrap();
     assert!(r.failures.is_empty(), "{:?}", r.failures);
     assert_eq!(r.exported.len(), 2);
+    // 決め89：型は境界の型で渡す（Debug の字でなく。名は画面が付ける）
+    assert!(r
+        .exported
+        .iter()
+        .all(|(_, p, _)| *p == core_work::presets::PresetId::X));
     assert_eq!(
         works::list_works(&f.app, &core_sign::works::Query::default()).len(),
         2

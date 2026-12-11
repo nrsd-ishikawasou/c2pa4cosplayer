@@ -213,7 +213,8 @@ export namespace T {
 				};
 
 				export type ExportResult = {
-					exported: ([number, string, string])[],
+					/**  書き出した写真の番号・書き出しの型・識別番号（型の名は画面が付ける。段1設計 決め89）。 */
+					exported: ([number, T.core_work.presets.PresetId, string])[],
 					failures: T.app_client.commands.exporting.ExportFailureView[],
 					/**  一括の終わりの書き（索引・配るファイル・作品の索引）の失敗の番号（写真に結び付かない。段2設計 DA4）。 */
 					finish_failures: string[],
@@ -2241,6 +2242,10 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 
 			export type IngredientInfo = {
 				title: string,
+				/**
+				 *  素材の関係の名：`parent_of`・`component_of`・`input_to`（C2PA 2.2 の 18.15.3 の表10。画面は文言の鍵
+				 *  `ingredient_relationship.<名>` を引く。段1設計 決め52）。
+				 */
 				relationship: string,
 				has_identity: boolean,
 				/**  素材の署名者の個人のルートの指紋（公開鍵の SHA-256。段1設計 決め42）。第2章 4.4 の「素材の履歴」。 */

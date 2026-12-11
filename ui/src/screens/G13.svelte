@@ -157,7 +157,9 @@ SPDX-License-Identifier: Apache-2.0
         <h2>{t('g13.ingredients')}</h2>
         <ul>
           {#each insp.ingredients as g, i (i)}<li>
-              {g.title} ・ {g.relationship}{g.has_identity ? ` ・ ${t('g13.has_identity')}` : ''}
+              {g.title} ・ {t(`ingredient_relationship.${g.relationship}`)}{g.has_identity
+                ? ` ・ ${t('g13.has_identity')}`
+                : ''}
             </li>{/each}
         </ul>
       {/if}

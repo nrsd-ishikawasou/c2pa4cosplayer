@@ -395,6 +395,16 @@ fn sign_and_read_manifest_roundtrip() {
     // 署名者：期待される告知コードが自分の告知コード。
     let cur = id.store.current().unwrap();
     let insp = Inspector::inspect(&out_path, Some(&id.store), None, &[], Some("あや")).unwrap();
+    // 決め52：素材の関係は決まった名（c2pa の Debug の字でない。画面は文言の鍵に引く）
+    let rels: Vec<&str> = insp
+        .ingredients
+        .iter()
+        .map(|g| g.relationship.as_str())
+        .collect();
+    assert!(
+        rels.contains(&"parent_of") && rels.contains(&"input_to"),
+        "{rels:?}"
+    );
     assert_eq!(
         insp.existing,
         ExistingSignature::OwnRoot,

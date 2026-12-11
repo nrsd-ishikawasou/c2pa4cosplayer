@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { t, presetLabel } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type CreateSessionInput = T.app_client.commands.exporting.CreateSessionInput;
   type GrantDocument = T.core_identity.grants.Document;
@@ -95,9 +95,7 @@ SPDX-License-Identifier: Apache-2.0
   }
 
   function setPresetList(list: { id: PresetId }[]) {
-    presetList = list
-      .filter((p) => p.id !== 'delivery')
-      .map((p) => ({ id: p.id, label: typeof p.id === 'string' ? p.id : p.id.custom }));
+    presetList = list.filter((p) => p.id !== 'delivery').map((p) => ({ id: p.id, label: presetLabel(p.id) }));
   }
   onMount(async () => {
     const dropped = (router.params.paths as string[] | undefined) ?? [];
