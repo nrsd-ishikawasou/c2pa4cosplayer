@@ -147,6 +147,15 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     fixture("export_clues", &(pdf.clone(), txt.clone()));
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
     assert!(txt.exists());
+    // 第6章 3.4 の報告書の形（文言の題と欄の名。JSON の字でない。core-case の決め47、app-client の決め96）
+    let body = std::fs::read_to_string(&txt).unwrap();
+    let title = core_common::text::text(
+        "core.case.report.clues_title",
+        &Default::default(),
+        f.app.lang(),
+    );
+    assert!(!body.trim_start().starts_with('{'), "{body}");
+    assert!(body.contains(&title), "{body}");
     let m = app_client::commands::cases::match_image(&f.app, &out_file).unwrap();
     fixture("match_image", &m);
     // 記録の訂正・元の投稿（第2章 4.2、第3章 7.2）

@@ -11,7 +11,8 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { langAttr, t } from '$lib/t.svelte';
+  import { asLang, LANG_ATTR } from '$lib/i18n';
   import { maskIn } from '$lib/privacy';
   import type { T } from '$lib/bindings';
   type DraftView = T.app_client.commands.guidance.DraftView;
@@ -267,11 +268,21 @@ SPDX-License-Identifier: Apache-2.0
             />
           {/if}
         {/each}
-        <pre lang={d.lang} data-testid="g17-draft-text">{maskIn(d.text, caseUrls)}</pre>
-        {#if d.translation}<details>
-            <summary>{t('g17.translation')}</summary>
-            <pre>{maskIn(d.translation, caseUrls)}</pre>
-          </details>{/if}
+        <!-- 窓口の国の言語の原文と、その横に画面の言語の参考の訳（第7章 3.3 の「言語」。決め96） -->
+        <div class="pair">
+          <figure>
+            <figcaption>{t('g17.original')}</figcaption>
+            <pre lang={LANG_ATTR[asLang(d.lang)]} data-testid="g17-draft-text">{maskIn(
+                d.text,
+                caseUrls,
+              )}</pre>
+          </figure>
+          {#if d.translation}<figure>
+              <figcaption>{t('g17.translation')}</figcaption>
+              <pre lang={langAttr()} data-testid="g17-translation">{maskIn(d.translation, caseUrls)}</pre>
+            </figure>{/if}
+        </div>
+        {#if d.translation}<p class="note">{t('g17.translation_note')}</p>{/if}
         <h3>{t('g17.attachments')}</h3>
         <ul>
           {#each d.attachments as a (a)}<li>{t(a)}</li>{/each}
@@ -309,7 +320,8 @@ SPDX-License-Identifier: Apache-2.0
           {#each refs.further_steps as l, i (i)}
             <li>
               {l.country} ・ {l.summary[store.lang]}
-              {#if l.note}<br /><span class="warn">{l.note[store.lang]}</span>{/if}
+              <!-- 注意（実名の登録で本名が公開される等）は囲みで示す（第12章 6。決め98 (c)） -->
+              {#if l.note}<p class="warnbox" role="note">{l.note[store.lang]}</p>{/if}
               <Button variant="link" onclick={() => commands.open_url(l.url)}
                 >{t('g17.official_window')}</Button
               >
@@ -337,12 +349,30 @@ SPDX-License-Identifier: Apache-2.0
   .warn {
     color: var(--c-warn);
   }
+  /* 注意の囲み（G-09 の warnbox と同じ見え方） */
+  .warnbox {
+    border: 2px solid var(--c-warn);
+    padding: var(--sp-2);
+    margin: var(--sp-2) 0;
+  }
   pre {
     white-space: pre-wrap;
     font: inherit;
     border: 1px solid var(--c-border);
     border-radius: var(--radius-sm);
     padding: var(--sp-3);
+  }
+  /* 原文と訳を横に並べ、狭い窓では縦に */
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: var(--sp-3);
+  }
+  .pair figure {
+    margin: 0;
+  }
+  .pair figcaption {
+    font-weight: 600;
   }
   .disclaimer {
     margin-top: var(--sp-6);

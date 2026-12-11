@@ -1751,3 +1751,213 @@ describe('one_primary_button', () => {
     expect(remove!.classList.contains('danger')).toBe(false);
   });
 });
+
+// ui の決め95：第10章 4 の行が示す物を画面に出す（R-3-2-2 の C2PA の版、R-5-3-1 の同封文書の版、R-8-2-1 のデータの場所）
+describe('req_table_versions_and_data_location', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  /** 見出し（dt）の次の値（dd）の字。見出しが無ければ null。 */
+  const valueOf = (root: ParentNode, label: string | undefined) => {
+    const dt = [...root.querySelectorAll('dt')].find((x) => label && x.textContent?.trim() === label);
+    return dt?.nextElementSibling?.textContent?.trim() ?? null;
+  };
+
+  it('G-23 は c2pa-rs の版とクレームの版を示す', async () => {
+    record({ about: () => ({ ...(fixtureOf('about') as object), c2pa_version: '9.8.7', claim_version: 5 }) });
+    const { target } = mountScreen('G23');
+    await settle();
+    const v = valueOf(target, words['g23.c2pa_version']);
+    expect(v).toContain('9.8.7');
+    expect(v).toContain('5');
+  });
+
+  it('G-12 の作品の詳細は同封文書の版を示す', async () => {
+    const detail = fixtureOf('work_detail') as { data: { rights: Record<string, unknown> } };
+    record({
+      work_detail: () => ({
+        ...detail,
+        data: { ...detail.data, rights: { ...detail.data.rights, ref_version: 7 } },
+      }),
+    });
+    const { target } = mountScreen('G12', { work: 'fixed-1' });
+    await settle();
+    expect(valueOf(target, words['g12.d_enclosure_version'])).toContain('7');
+  });
+
+  it('G-10 はこの作業の同封文書の版を示す', async () => {
+    record({ open_session: () => ({ ...SESSION, reference_version: 6 }) });
+    const { target } = mountScreen('G10', { session: SESSION.id });
+    await settle();
+    expect(byTestId(target, 'g10-enclosure-version').textContent).toContain('6');
+  });
+
+  it('G-20 の「データの場所を開く」は open_data_dir を呼ぶ', async () => {
+    const calls = record({});
+    const { target } = mountScreen('G20');
+    await settle();
+    button(target, words['g20.open_data'] ?? '（文言が無い）').click();
+    await settle();
+    expect(calls.map((c) => c.cmd)).toContain('open_data_dir');
+  });
+});
+
+// ui の決め96：G-17 は窓口の国の言語の原文の横に画面の言語の参考の訳を開いたまま並べ、訳がある時は送るのは原文と示す
+// （第7章 3.3 の「言語」）
+describe('g17_translation_beside_original', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const notes = (root: ParentNode) => [...root.querySelectorAll('p.note')].map((p) => p.textContent?.trim());
+
+  it('訳のある文面は原文と訳を開いたまま並べ、注意の文を添える', async () => {
+    record({});
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    await showG17Draft(target, settle);
+    const tr = byTestId(target, 'g17-translation');
+    expect(tr.closest('details')).toBeNull();
+    expect(tr.getAttribute('lang')).toBe('ja');
+    expect(byTestId(target, 'g17-draft-text').getAttribute('lang')).toBe('en');
+    expect(words['g17.translation_note']).toBeTruthy();
+    expect(notes(target)).toContain(words['g17.translation_note']);
+  });
+
+  it('訳の無い文面（窓口の言語が画面の言語と同じ）は原文だけで注意を出さない', async () => {
+    const f = fixtureOf('guidance_draft') as { draft: Record<string, unknown> };
+    record({ guidance_draft: () => ({ ...f, draft: { ...f.draft, translation: '', lang: 'ja' } }) });
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    await showG17Draft(target, settle);
+    expect(byTestId(target, 'g17-draft-text')).toBeTruthy();
+    expect(target.querySelector('[data-testid="g17-translation"]')).toBeNull();
+    expect(notes(target)).not.toContain(words['g17.translation_note']);
+  });
+
+  it('中国語の窓口の原文と、画面が中国語の時の訳は BCP 47 の zh-Hans で示す（第10章 5「字形」。UV15）', async () => {
+    const f = fixtureOf('guidance_draft') as { draft: Record<string, unknown> };
+    record({ guidance_draft: () => ({ ...f, draft: { ...f.draft, lang: 'zh' } }) });
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    await showG17Draft(target, settle);
+    expect(byTestId(target, 'g17-draft-text').getAttribute('lang')).toBe('zh-Hans');
+    store.lang = 'zh';
+    flushSync();
+    expect(byTestId(target, 'g17-translation').getAttribute('lang')).toBe('zh-Hans');
+  });
+});
+
+// ui の決め97：G-16 の「法的な助言ではありません」は事件の読み込みの状態に依らず最下部に示す（第10章 6.2「常に示す」）
+describe('g16_disclaimer_always', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const disclaimers = (root: ParentNode) =>
+    [...root.querySelectorAll('p.disclaimer')].filter((p) =>
+      p.textContent?.includes(words['legal.disclaimer']!),
+    ).length;
+
+  it('読めた事件でも、読めない事件でも1つ示す', async () => {
+    record({});
+    const ok = mountScreen('G16', { case: 'fixed-1' });
+    await settle();
+    expect(ok.target.querySelector('h1')).not.toBeNull();
+    expect(disclaimers(ok.target)).toBe(1);
+    record({ case_detail: () => Promise.reject(new AppError('CAS-001')) });
+    const bad = mountScreen('G16', { case: 'fixed-9' });
+    await settle();
+    expect(bad.target.textContent).toContain('CAS-001');
+    expect(disclaimers(bad.target)).toBe(1);
+  });
+});
+
+// ui の決め98・app-client の決め95：第12章 6「画面へ戻すもの」の G-22 の一文と G-17 の注意の囲み
+describe('legal_returns_to_screens', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+
+  it('G-22 は文面を作ると、NRSD が受け取る物と使い道の一文（鍵の字でなく）と規約への案内を示す', async () => {
+    record({});
+    const { target } = mountScreen('G22');
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#fb-body')!, '動かない');
+    button(target, words['g22.compose']!).click();
+    await settle();
+    const sentence = words['core.client.feedback.privacy'];
+    expect(sentence).toBeTruthy();
+    const note = [...target.querySelectorAll('p.note')].find((p) => p.textContent?.includes(sentence!));
+    expect(note).toBeTruthy();
+    expect(note!.textContent).toContain(words['g23.terms']!);
+  });
+
+  it('G-17 の「さらに備えるには」の注意（参照情報の note）は囲みで示す', async () => {
+    const step = {
+      country: 'JP',
+      area: 'registration',
+      L: 'L-22',
+      summary: { ja: '著作権の登録', zh: '著作权登记', en: 'Copyright registration' },
+      note: { ja: '実名の登録では本名が公開される', zh: '实名登记会公开本名', en: 'The real name is public' },
+      url: 'https://www.bunka.go.jp/',
+      official: true,
+      checked_at: '2026-10-10',
+    };
+    record({ references: () => ({ laws: [], further_steps: [step] }) });
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    const box = [...target.querySelectorAll('.warnbox')].find((e) =>
+      e.textContent?.includes('実名の登録では本名が公開される'),
+    );
+    expect(box).toBeTruthy();
+    expect(box!.getAttribute('role')).toBe('note');
+  });
+});
+
+// ui の決め99・core-case の決め46：第2章が画面に返す3つ（G-24 の似た名前の注意、G-18 の相手が本アプリを使わない時、
+// G-19 の進行中の書き出し）
+describe('chapter2_returns_to_screens', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const hasText = (root: ParentNode, sel: string, text: string | undefined) =>
+    !!text && [...root.querySelectorAll(sel)].some((e) => e.textContent?.includes(text));
+
+  it('G-24 は署名者の名が見分けにくい時に注意を示す', async () => {
+    const c = fixtureOf('clues') as Record<string, unknown>;
+    record({ clues: () => ({ ...c, similar_handle: true }) });
+    const { target } = mountScreen('G24', { path: '/a.jpg' });
+    await settle();
+    expect(hasText(target, '.warn', words['g13.similar_handle'])).toBe(true);
+    record({ clues: () => ({ ...c, similar_handle: false }) });
+    const other = mountScreen('G24', { path: '/b.jpg' });
+    await settle();
+    expect(hasText(other.target, '.warn', words['g13.similar_handle'])).toBe(false);
+  });
+
+  it('G-18 は共同の権利の書面の所で、相手が本アプリを入れれば作れると示す', async () => {
+    record({});
+    const { target } = mountScreen('G18');
+    await settle();
+    target.querySelector<HTMLInputElement>('input[name="tab"][value="co"]')!.click();
+    await settle();
+    expect(hasText(target, 'p.note', words['g18.co_help'])).toBe(true);
+    expect(hasText(target, 'p.note', words['g18.co_needs_app'])).toBe(true);
+  });
+
+  it('G-19 は入力を直しても進行中の書き出しには効かないと示す', async () => {
+    record({});
+    const { target } = mountScreen('G19');
+    await settle();
+    expect(hasText(target, 'p.note', words['g19.edit_during_export'])).toBe(true);
+  });
+});

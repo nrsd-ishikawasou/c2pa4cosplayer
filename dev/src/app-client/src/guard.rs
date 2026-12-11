@@ -147,6 +147,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         "get_settings"
         | "set_setting"
         | "open_log_dir"
+        | "open_data_dir"
         | "link_device"
         | "devices"
         | "remove_device"

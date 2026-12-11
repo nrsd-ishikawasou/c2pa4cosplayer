@@ -2087,3 +2087,54 @@ fn own_signature_in_ingredients_is_found_by_fingerprint() {
     assert_ne!(id.store.current().unwrap().root_cert, root);
     assert_eq!(id.store.signer().own_root_fingerprints(), vec![fp]);
 }
+
+/// 段1設計 決め46・47：手がかりの一覧を単独で取り出す時の形は第6章 3.4 の報告書に合わせる（第2章 4.4）。欄の名は文言、
+/// 値の真偽は「あり」「なし」、似た名前の注意も載る。JSON の字（`true`・`null`・`{`）は出ない。
+#[test]
+fn clue_report_is_readable() {
+    init_messages();
+    let cl = crate::matcher::Clues {
+        watermark_id: Some("P0KT0-G82CJ-B2M".into()),
+        watermark_in_works: true,
+        soft_binding_mismatch: None,
+        work_timestamp: Some("2026-10-03T01:02:03Z".into()),
+        image_signature_time: None,
+        ingredients_with_own_signature: true,
+        original_sha256: None,
+        pdq_distance: Some(12),
+        pdq_unusable: false,
+        signer_handle: Some("あや".into()),
+        similar_handle: true,
+        signer_accounts: vec!["https://x.com/aya".into()],
+        expected_notice_code: None,
+        own_notice_code: None,
+        existing: "None".into(),
+    };
+    let t = |k: &str| {
+        core_common::text::text(
+            &format!("core.case.report.{k}"),
+            &std::collections::BTreeMap::new(),
+            Lang::Ja,
+        )
+    };
+    let (sections, text) = crate::bundle::clue_report(&cl, Lang::Ja);
+    assert!(!sections.is_empty());
+    for k in [
+        "clues_title",
+        "clues_no_judgement",
+        "clue_watermark",
+        "clue_timestamps",
+        "clue_ingredients",
+        "clue_original",
+        "clue_notice",
+        "own_ingredient_yes",
+        "similar_handle",
+    ] {
+        let w = t(k);
+        assert!(!w.starts_with("core."), "文言が無い：{k}");
+        assert!(text.contains(&w), "{k}「{w}」が無い：\n{text}");
+    }
+    for bad in ["true", "false", "null", "{"] {
+        assert!(!text.contains(bad), "{bad} が出る：\n{text}");
+    }
+}

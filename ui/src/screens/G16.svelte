@@ -257,7 +257,6 @@ SPDX-License-Identifier: Apache-2.0
       >
       <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     </div>
-    <p class="note disclaimer">{t('legal.disclaimer')}</p>
     <ConfirmDialog
       open={askWithdraw}
       title={t('dialog.withdraw.title')}
@@ -285,6 +284,8 @@ SPDX-License-Identifier: Apache-2.0
   {:else}
     <p aria-live="polite">{t('common.loading')}</p>
   {/if}
+  <!-- 読み込みの状態に依らず最下部に常に示す（第10章 6.2。決め97） -->
+  <p class="note disclaimer">{t('legal.disclaimer')}</p>
 </section>
 
 <style>

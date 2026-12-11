@@ -632,6 +632,10 @@ async fn set_setting(app: State<'_, Arc<App>>, key: String, value: Value) -> R<(
     blocking(move || guarded(&app, "set_setting", || c::settings::set_setting(&app, &key, c::settings::JsonValue(value))).map_err(e)).await
 }
 #[tauri::command]
+fn open_data_dir(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "open_data_dir", || c::settings::open_data_dir(&app)).map_err(e)
+}
+#[tauri::command]
 fn open_log_dir(app: State<Arc<App>>) -> R<()> {
     guarded(&app, "open_log_dir", || c::settings::open_log_dir(&app)).map_err(e)
 }
@@ -1064,6 +1068,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         get_settings,
         set_setting,
         open_log_dir,
+        open_data_dir,
         device_link_qr,
         link_device,
         devices,

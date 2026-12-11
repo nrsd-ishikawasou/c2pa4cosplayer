@@ -45,6 +45,9 @@ SPDX-License-Identifier: Apache-2.0
       <dd>{about.code_signer ?? t('g23.code_signer_unknown')}</dd>
       <dt>{t('g23.reference_version')}</dt>
       <dd>{about.reference_version}</dd>
+      <!-- 仕様の版（DD-3-7。第10章 4 の R-3-2-2。決め95） -->
+      <dt>{t('g23.c2pa_version')}</dt>
+      <dd>{t('g23.c2pa_version_value', { version: about.c2pa_version, claim: about.claim_version })}</dd>
       <dt>{t('g04.code')}</dt>
       <dd lang="en">{about.notice_code ?? '—'}</dd>
     </dl>

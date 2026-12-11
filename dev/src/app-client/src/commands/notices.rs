@@ -48,6 +48,10 @@ pub struct About {
     pub reference_version: u32,
     pub notice_code: Option<String>,
     pub keys: Vec<String>,
+    /// 採用した c2pa の版（DD-3-7「C2PA の仕様の版は c2pa-rs の版が出力する版に従う」。第10章 4 の R-3-2-2。段1設計 決め94）。
+    pub c2pa_version: String,
+    /// マニフェストのクレームの版（core-sign の `CLAIM_VERSION`）。
+    pub claim_version: u8,
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -99,7 +103,8 @@ pub fn compose_feedback(app: &App, kind: &str, body: &str, attach_info: bool) ->
         subject: subject.clone(),
         mailto: OsBridgeOps::mailto_url(FEEDBACK_TO, &subject, &text),
         body: text,
-        privacy_key: "feedback.privacy".into(),
+        // 第10章 9 の一文（第10章 5 の中心が選んで画面へ返す文の鍵の形。段1設計 決め95）
+        privacy_key: "core.client.feedback.privacy".into(),
     }
 }
 
@@ -156,6 +161,8 @@ pub fn about(app: &App) -> About {
         keys: id
             .map(|i| vec![format!("signing:{}", i.signing_serial)])
             .unwrap_or_default(),
+        c2pa_version: core_sign::C2PA_VERSION.into(),
+        claim_version: core_sign::CLAIM_VERSION,
     }
 }
 

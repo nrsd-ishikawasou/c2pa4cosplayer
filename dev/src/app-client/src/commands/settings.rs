@@ -115,6 +115,13 @@ pub fn open_log_dir(app: &App) -> Result<(), Event> {
     app.os.open_url(&format!("file://{p}"))
 }
 
+/// アプリのデータの場所を開く（第8章 2.1「配置」。第10章 4 の R-8-2-1・10 の「データ」。段1設計 決め94）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn open_data_dir(app: &App) -> Result<(), Event> {
+    let p = app.paths.data_dir().to_string_lossy().to_string();
+    app.os.open_url(&format!("file://{p}"))
+}
+
 fn qr_view(url: &AppUrl) -> Result<QrView, Event> {
     let code = core_common::qr::encode(url)?;
     Ok(QrView {

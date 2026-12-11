@@ -170,6 +170,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::settings::get_settings,
         crate::commands::settings::set_setting,
         crate::commands::settings::open_log_dir,
+        crate::commands::settings::open_data_dir,
         crate::commands::settings::device_link_qr,
         crate::commands::settings::link_device,
         crate::commands::settings::devices,

@@ -189,7 +189,7 @@ Word version: [12_Basic Design_Interface with Legal.docx](12_Basic%20Design_Inte
 |What is returned|Screen shown|How shown|Basis|
 |---|---|---|---|
 |Not being involved in the rights of the original works|G-01“Welcome” (first run), G-23“About This App”, public page|Shown at first run as one of the key points|Outline Design Document “What the System protects and does not protect”|
-|Consent to the Terms of Use and Privacy Policy|G-02“Consent”|Key points, full text, version and effective date, consent check. The version agreed to is recorded on the device|DD-12-2“Terms of Use and Privacy Policy are agreed as standard terms”|
+|Consent to the Terms of Use and Privacy Policy|G-02“Consent”|Key points, full text, version and effective date, consent buttons (Chapter 10, 3.5 “G-02 Consent”). The version agreed to is recorded on the device|DD-12-2“Terms of Use and Privacy Policy are agreed as standard terms”|
 |What can be done without consent|G-02“Consent”|“If you do not agree, NRSD's reference information will not be obtained. Other functions can be used” shown above the consent buttons|DD-12-3“Consent gates only the fetching of reference information”|
 |Announcement of changes to the terms|G-21“Notifications”, at start|The effective date and a summary of the changes. Re-consent is asked at the first start on or after the effective date|4.3|
 |Full text of the terms and policy|G-23“About This App”|The full text of the current version, and guidance to past versions on the public page|Civil Code Article 548-3|

@@ -4,5 +4,7 @@
   "code_signer": null,
   "reference_version": 1,
   "notice_code": null,
-  "keys": []
+  "keys": [],
+  "c2pa_version": "0.91.1",
+  "claim_version": 2
 }

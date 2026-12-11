@@ -16,7 +16,7 @@ sequenceDiagram
   UI->>AC: set_tsa_account(id, url, user, passphrase) (B-290)
   AC->>ID: Keystore::set_secret(tsa-<id>) (B-090; settings.json holds only the number and name)
   UI->>AC: consent(accept | decline) (B-290), then RF Consent::consent (B-223)
-  UI->>AC: open_log_dir (B-290), then ST Paths::log_dir (B-020), then opener
+  UI->>AC: open_log_dir / open_data_dir (B-290), then ST Paths::log_dir / data_dir (B-020), then opener
 ```
 
 ## S-12b Erase this device's records (Chapter 9, 2.3)

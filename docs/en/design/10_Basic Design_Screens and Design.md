@@ -427,7 +427,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-10 Export: Permitted Scope
 
 - Purpose: choose the Permitted Scope for delivery and the countries of the Enclosed Document (Chapter 5; layout in 3.3).
-- Elements: basic scope (P1, P2), additional permissions (A1, A2, A3), the text of the conditions always included, countries of the Enclosed Document (several), preview of the Enclosed Document.
+- Elements: basic scope (P1, P2), additional permissions (A1, A2, A3), the text of the conditions always included, countries of the Enclosed Document (several), preview of the Enclosed Document and the version of the reference information pinned by the work session (Chapter 5, 4 “Pinning and reproduction”).
 - Exit: G-11“Export: Run and Results”.
 
 #### G-11 Export: Run and Results
@@ -439,7 +439,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-12 Works
 
 - Purpose: list and search exported works and see details (Chapter 3, 7 “Identification Numbers and Work Data”).
-- Elements: list (reduced image, identification number, shoot name, date, timestamp status, mark for a problem with the Original), search (identification number, shoot name, date range), details (C2PA signature, timestamp, Permitted Scope, export location, open the work session, the current location and state of each Original file, and “Search for originals” when an Original has a problem (Chapter 2, 4.2; with progress and cancel; the result is the number relinked and, for Originals not found, the backup locations that contain them with a way to G-06)). The Original mark shows the result of the check in Chapter 2, 4.2 (missing, changed, unreadable) with a differently shaped mark and words (2.3). An Original whose location was recorded by another device is shown as “not checked on this device” (2026-12-11).
+- Elements: list (reduced image, identification number, shoot name, date, timestamp status, mark for a problem with the Original), search (identification number, shoot name, date range), details (C2PA signature, timestamp, Permitted Scope and the version of the Enclosed Document (Chapter 5, 4 “Pinning and reproduction”), export location, open the work session, the current location and state of each Original file, and “Search for originals” when an Original has a problem (Chapter 2, 4.2; with progress and cancel; the result is the number relinked and, for Originals not found, the backup locations that contain them with a way to G-06)). The Original mark shows the result of the check in Chapter 2, 4.2 (missing, changed, unreadable) with a differently shaped mark and words (2.3). An Original whose location was recorded by another device is shown as “not checked on this device” (2026-12-11).
 - The Enclosed Document of each work can be made again as the version of that time. When a corrected version comes out, the affected works are listed and corrected-version Enclosed Documents are generated (Chapter 5, 2.4, 4).
 - “Search by image” (opens the Google Lens and TinEye pages; uploading the photo is done by the User; Chapter 6, 2.1). Correction of the displayed shoot name and name of the joint rights holder (appended as a correction record; the original value and date/time are listed in the correction history; Chapter 3, 7.2; the Permitted Scope is not corrected: Chapter 5, 2.4). Record where it was originally posted (URL, destination, date of posting; optional, several) (`published` of Chapter 3, 7.2; used for “URL of the original post” in complaint model texts).
 - Empty state: “No works yet” and a path to export.
@@ -512,7 +512,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-23 About This App
 
 - Purpose: see the version, proof of the official version, and the list of licenses (Chapter 9, 3 “Proof of the Official Version”).
-- Elements: version, code signing publisher, how to check the SHA-256 of distributables, statement of not being involved in the rights of the original works, statement of not collecting Users' information, full text of the current versions of the Terms of Use and Privacy Policy and guidance to past versions on the public page (the display under Article 548-3 of the Civil Code; Chapter 12, 4.3 “Procedure for changes”), the System's license and the list of third-party licenses, open the location of operation logs.
+- Elements: versions (the app, reference information, and C2PA (the c2pa-rs version and the claim version; Chapter 3, DD-3-7)), code signing publisher, how to check the SHA-256 of distributables, statement of not being involved in the rights of the original works, statement of not collecting Users' information, full text of the current versions of the Terms of Use and Privacy Policy and guidance to past versions on the public page (the display under Article 548-3 of the Civil Code; Chapter 12, 4.3 “Procedure for changes”), the System's license and the list of third-party licenses, open the location of operation logs.
 - Exits: G-20“Settings” (where it was opened from), the list of licenses and full text of the terms (displayed within the same screen).
 
 #### G-24 Compare Clues
@@ -682,7 +682,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |R-6-7-1|See the list per reposting site and possible actions|G-15“Reposts (Case List)”|
 |R-7-1-1|Choose a contact point|G-17“Action Guide”|
 |R-7-1-2|Notice of reference information updates|G-21“Notifications”|
-|R-7-2-1|Choose the language of the model text|G-17“Action Guide”|
+|R-7-2-1|See the model text in the original in the language of the contact point's country (with a reference translation in the screen language beside it; Chapter 7, 3.3 “Contents of the model texts”)|G-17“Action Guide”|
 |R-7-2-2|Confirm the guidance on personal information|G-17“Action Guide”|
 |R-7-3-1|Read references to each country's law|G-17“Action Guide”, G-22“Help and Feedback”|
 |R-7-4-1|Read the procedure for identifying the operator|G-16“Case Details”, G-17“Action Guide”|
@@ -814,6 +814,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Data|The public key of the recovery key and the passphrase-wrapped private key (independent of the device; made when the backup location is first decided, and the private key is placed in each device's OS key store and in the printed emergency kit; “Remake the recovery key” shows that old backups open only with the old emergency kit, has the User choose a new passphrase, makes the key, and goes straight on to printing the emergency kit; Chapter 8, 5.1)|Made at first run|
 |Data|“Devices” (Chapter 8, 5.4 “Device-to-device synchronization”; the list shows the name, the time of the last sync, and “Remove this device”)|—|
 |Data|Portable kit (the app and reference information to USB), importing reference information and updates from files (Chapter 9, 5, 4.5)|—|
+|Data|“Open the data folder” (opens the app data location of Chapter 8, 2.1 “Arrangement” in the OS file manager), “Open the log folder” (Chapter 1, 10.4 “Operation log”)|—|
 |Reference information|Exchange reference information with one's other devices and verified counterparties (Chapter 8, 3.4). Use relays for direct connections (when off, only the same network and the Cloud sync folder)|On|
 |Signing information|OS user verification before signing, documents, importing backups, and erasing records (Touch ID, Windows Hello, polkit; Chapter 2, 7.4)|On|
 |Data|Erase this device's records (including signing keys; typing a confirmation word is required; Chapter 9, 2.3 “Procedure for “Erase this device's records””)|—|

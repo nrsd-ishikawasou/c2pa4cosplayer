@@ -309,6 +309,11 @@ export namespace T {
 					read_only: boolean,
 					/**  作業に記録した書き出し先（無い作業は G-11 で選ぶ。第4章 11.2・15.2。段1設計 決め70）。 */
 					dest: string | null,
+					/**
+					 *  同封文書を作る参照情報の版（作業が固定した版、固定の前は今の版。`pinned_bundle` と同じ道。第10章 4 の R-5-3-1。
+					 *  段1設計 決め94）。
+					 */
+					reference_version: number,
 				};
 			}
 
@@ -498,6 +503,10 @@ export namespace T {
 					reference_version: number,
 					notice_code: string | null,
 					keys: string[],
+					/**  採用した c2pa の版（DD-3-7「C2PA の仕様の版は c2pa-rs の版が出力する版に従う」。第10章 4 の R-3-2-2。段1設計 決め94）。 */
+					c2pa_version: string,
+					/**  マニフェストのクレームの版（core-sign の `CLAIM_VERSION`）。 */
+					claim_version: number,
 				};
 
 				export type CrashReportView = {
@@ -969,6 +978,11 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				/**  確かめた画像か作品の PDQ の画質の点が下限より低く、距離を出さなかった（第3章 6）。 */
 				pdq_unusable: boolean,
 				signer_handle: string | null,
+				/**
+				 *  署名者の名が利用者の名と見分けにくく、鍵が違う（第2章 4 の「似た名前の別の署名者です」。判定は core-sign の
+				 *  inspector。段1設計 決め46）。
+				 */
+				similar_handle: boolean,
 				signer_accounts: string[],
 				expected_notice_code: string | null,
 				own_notice_code: string | null,
@@ -3429,6 +3443,9 @@ export const commands = {
   },
   open_log_dir(): Promise<null> {
     return getInvoke()<null>('open_log_dir', {});
+  },
+  open_data_dir(): Promise<null> {
+    return getInvoke()<null>('open_data_dir', {});
   },
   device_link_qr(): Promise<[T.app_client.commands.settings.QrView, string]> {
     return getInvoke()<[T.app_client.commands.settings.QrView, string]>('device_link_qr', {});

@@ -9,10 +9,11 @@
   "pdq_distance": null,
   "pdq_unusable": true,
   "signer_handle": "あや",
+  "similar_handle": false,
   "signer_accounts": [
     "https://x.com/aya"
   ],
-  "expected_notice_code": "NRSD-JXY6N-APX6S-AN68Q-6M3N5",
-  "own_notice_code": "NRSD-JXY6N-APX6S-AN68Q-6M3N5",
+  "expected_notice_code": "NRSD-VMC3H-W0G8X-T08AP-35D07",
+  "own_notice_code": "NRSD-VMC3H-W0G8X-T08AP-35D07",
   "existing": "OwnRoot"
 }

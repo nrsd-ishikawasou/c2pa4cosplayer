@@ -155,7 +155,7 @@ impl ManifestBuilder {
         b.set_format(mime_of(input.format));
         b.definition.title = Some(input.title.clone());
         b.definition.instance_id = format!("xmp:iid:{}", uuid::Uuid::now_v7());
-        b.definition.claim_version = Some(2);
+        b.definition.claim_version = Some(crate::CLAIM_VERSION);
         let mut gen = ClaimGeneratorInfo::new(APP_NAME);
         gen.version = Some(input.app_version.clone());
         b.set_claim_generator_info(gen);

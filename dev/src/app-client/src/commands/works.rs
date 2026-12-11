@@ -628,21 +628,21 @@ pub fn export_clues(app: &App, path: &Path, dest: &Path) -> Result<(PathBuf, Pat
     Guard::scope(app, dest)?;
     let c = clues(app, path)?;
     std::fs::create_dir_all(dest).map_err(|_| crate::sto(6))?;
-    let text = serde_json::to_string_pretty(&c).map_err(|_| crate::sto(6))?;
+    // 第6章 3.4 の報告書の形（文言の題と欄の名。事件の報告書と同じ表。core-case の決め47、段1設計 決め96）
+    let (sections, text) = core_case::bundle::clue_report(&c, app.lang());
+    let title = match sections.first() {
+        Some(Section::Heading { text, .. }) => text.clone(),
+        _ => String::new(),
+    };
     let txt = dest.join("clues.txt");
     core_common::atomic::replace_file(&txt, text.as_bytes()).map_err(|_| crate::sto(6))?;
     let d = crate::today();
     let doc = PdfDocument {
         kind: DocKind::CaseReport,
-        title: "clues".into(),
+        title,
         lang: app.lang(),
         archival: Archival::A3u,
-        sections: std::iter::once(Section::Heading {
-            level: 1,
-            text: "clues".into(),
-        })
-        .chain(text.lines().map(|l| Section::Paragraph(l.to_string())))
-        .collect(),
+        sections,
         embedded: vec![],
         created: (d.year() as u16, u8::from(d.month()), d.day()),
     };

@@ -130,6 +130,7 @@ classDiagram
     +withdraw(id, reason) RetentionNotice
   }
   class Bundle {
+    +clue_report(clues, lang)$ Vec~Section~  %% 第2章 4.4：单独取出的线索报告（标题、不作判定的说明、与事件报告相同的表）与同一节的TXT
     +export_bundle(id, out_dir, user_fields, works, clues: Option~Clues~) Path  %% BagIt 1.0的ZIP、报告TXT与PDF/A-3u（嵌入manifest与ERS）、手册（日中英）、Schema、ERS
   }
   class Cases {
@@ -169,7 +170,7 @@ classDiagram
 |B-186|`Status::append_status`|app-client・guidance|第6章 6.1、第7章 6.1|
 |B-187|`Status::withdraw`（返回的`RetentionNotice`由ui显示）|app-client|第6章 7|
 |B-188|`Bundle::export_bundle`|app-client|第6章 3.4|
-|B-189|`Matcher::clues`|app-client|第2章 4.4|
+|B-189|`Matcher::clues`、`bundle::clue_report`|app-client|第2章 4.4|
 |B-190|（空号。期限与`.ics`为core-guidance的B-202）|—|—|
 |B-191|`Registrar::accept_auto`|app-client|第6章 2.6|
 |B-192|`Registrar::search_urls`|app-client|第6章 2.1、第10章 G-12|

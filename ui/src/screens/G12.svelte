@@ -239,6 +239,9 @@ SPDX-License-Identifier: Apache-2.0
         </dd>
         <dt>{t('g12.d_scope')}</dt>
         <dd>{d.rights.scope_id} <span class="note">{t('g12.scope_fixed')}</span></dd>
+        <!-- 同封文書を作った参照情報の版（第10章 4 の R-5-3-1。決め95） -->
+        <dt>{t('g12.d_enclosure_version')}</dt>
+        <dd>{t('common.reference_version_value', { n: d.rights.ref_version })}</dd>
         <dt>{t('g12.d_outputs')}</dt>
         <dd>{d.output.file_name}</dd>
         <dt>{t('g12.d_watermark')}</dt>

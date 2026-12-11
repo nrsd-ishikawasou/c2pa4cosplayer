@@ -3,5 +3,5 @@
   "subject": "[c2pa4cosplayer] bug",
   "body": "本文\n\n---\napp: 0.1.0\nos: linux x86_64\n",
   "mailto": "mailto:c2pa4cosplayer@nrsd.jp?subject=%5Bc2pa4cosplayer%5D%20bug&body=%E6%9C%AC%E6%96%87%0A%0A---%0Aapp%3A%200.1.0%0Aos%3A%20linux%20x86_64%0A",
-  "privacy_key": "feedback.privacy"
+  "privacy_key": "core.client.feedback.privacy"
 }

@@ -298,6 +298,8 @@ SPDX-License-Identifier: Apache-2.0
       <Button onclick={importDoc}>{t('g18.import')}</Button>
       <h2>{t('g18.co_create')}</h2>
       <p class="note">{t('g18.co_help')}</p>
+      <!-- 相手が本システムを使わない場合は書面を作れない（第2章 5。決め99 (b)） -->
+      <p class="note">{t('g18.co_needs_app')}</p>
       <label class="sel"
         >{t('g18.co_partner')}
         <select bind:value={coPeer}

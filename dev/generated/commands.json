@@ -3407,6 +3407,24 @@
       ]
     },
     {
+      "name": "open_data_dir",
+      "args": [],
+      "ret": "null",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
       "name": "device_link_qr",
       "args": [],
       "ret": "[T.app_client.commands.settings.QrView, string]",

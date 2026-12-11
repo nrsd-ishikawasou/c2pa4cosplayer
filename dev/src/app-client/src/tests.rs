@@ -1231,6 +1231,29 @@ fn export_session_flow_with_models() {
     cleanup(f);
 }
 
+/// 段1設計 決め94：第10章 4 の行が示す物を画面に出す答え（R-3-2-2 の C2PA の版、R-5-3-1 の作業の同封文書の版、R-8-2-1 の
+/// データの場所）。
+#[test]
+fn req_table_answers_versions_and_data_location() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = notices::about(&f.app);
+    assert_eq!(a.c2pa_version, core_sign::C2PA_VERSION);
+    assert_eq!(a.claim_version, core_sign::CLAIM_VERSION);
+    let photo = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![photo], None, "夏");
+    assert_eq!(
+        s.reference_version, a.reference_version,
+        "作った時に固定した版（版が上がった後は seq_07 の s07c）"
+    );
+    f.os.take();
+    settings::open_data_dir(&f.app).unwrap();
+    let data = f.app.paths.data_dir().to_string_lossy().to_string();
+    assert_eq!(f.os.take(), vec![format!("open_url:file://{data}")]);
+    fixture("open_data_dir", &());
+}
+
 #[test]
 fn os_bridge_open_url_and_pick() {
     let f = fx();

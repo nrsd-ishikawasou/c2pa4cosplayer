@@ -54,6 +54,8 @@ pub(crate) fn sto(n: u16) -> Event {
 pub const APP_NAME: &str = "c2pa4cosplayer";
 /// 採用した c2pa の版（作品データの `app`）。
 pub const C2PA_VERSION: &str = c2pa::VERSION;
+/// マニフェストのクレームの版（C2PA 2.x の claim v2。作る所と画面に出す所が同じ値を使う。段1設計 決め54）。
+pub const CLAIM_VERSION: u8 = 2;
 /// ソフトバインディングの算法の名前（第3章 3.1）。
 pub const SOFT_BINDING_ALG: &str = "com.adobe.trustmark.Q";
 

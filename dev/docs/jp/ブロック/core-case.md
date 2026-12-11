@@ -130,6 +130,7 @@ classDiagram
     +withdraw(id, reason) RetentionNotice
   }
   class Bundle {
+    +clue_report(clues, lang)$ Vec~Section~  %% 第2章 4.4：単独で取り出す手がかりの報告（題、判定しない旨、事件の報告書と同じ表）と同じ節の TXT
     +export_bundle(id, out_dir, user_fields, works, clues: Option~Clues~) Path  %% BagIt 1.0 の ZIP、報告書 TXT と PDF/A-3u（manifest と ERS を埋め込む）、手順書（日中英）、Schema、ERS
   }
   class Cases {
@@ -169,7 +170,7 @@ classDiagram
 |B-186|`Status::append_status`|app-client・guidance|第6章 6.1、第7章 6.1|
 |B-187|`Status::withdraw`（返す `RetentionNotice` を ui が示す）|app-client|第6章 7|
 |B-188|`Bundle::export_bundle`|app-client|第6章 3.4|
-|B-189|`Matcher::clues`|app-client|第2章 4.4|
+|B-189|`Matcher::clues`、`bundle::clue_report`|app-client|第2章 4.4|
 |B-190|（欠番。期限と `.ics` は core-guidance の B-202）|—|—|
 |B-191|`Registrar::accept_auto`|app-client|第6章 2.6|
 |B-192|`Registrar::search_urls`|app-client|第6章 2.1、第10章 G-12|

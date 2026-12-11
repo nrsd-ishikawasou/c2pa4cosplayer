@@ -130,6 +130,7 @@ classDiagram
     +withdraw(id, reason) RetentionNotice
   }
   class Bundle {
+    +clue_report(clues, lang)$ Vec~Section~  %% Chapter 2, 4.4: the clues report taken out on its own (title, the no-judgement statement, the same table as the case report) and the same sections as TXT
     +export_bundle(id, out_dir, user_fields, works, clues: Option~Clues~) Path  %% a BagIt 1.0 ZIP, the report as TXT and PDF/A-3u (manifest and ERS embedded), the procedure document (ja, zh, en), schemas, ERS
   }
   class Cases {
@@ -169,7 +170,7 @@ classDiagram
 |B-186|`Status::append_status`|app-client, guidance|Chapter 6, 6.1; Chapter 7, 6.1|
 |B-187|`Status::withdraw` (ui shows the returned `RetentionNotice`)|app-client|Chapter 6, 7|
 |B-188|`Bundle::export_bundle`|app-client|Chapter 6, 3.4|
-|B-189|`Matcher::clues`|app-client|Chapter 2, 4.4|
+|B-189|`Matcher::clues`, `bundle::clue_report`|app-client|Chapter 2, 4.4|
 |B-190|(Unused. Deadlines and `.ics` are core-guidance's B-202)|—|—|
 |B-191|`Registrar::accept_auto`|app-client|Chapter 6, 2.6|
 |B-192|`Registrar::search_urls`|app-client|Chapter 6, 2.1; Chapter 10, G-12|

@@ -107,6 +107,9 @@ pub struct SessionView {
     pub read_only: bool,
     /// 作業に記録した書き出し先（無い作業は G-11 で選ぶ。第4章 11.2・15.2。段1設計 決め70）。
     pub dest: Option<PathBuf>,
+    /// 同封文書を作る参照情報の版（作業が固定した版、固定の前は今の版。`pinned_bundle` と同じ道。第10章 4 の R-5-3-1。
+    /// 段1設計 決め94）。
+    pub reference_version: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +190,11 @@ fn view(app: &App, s: &Session) -> SessionView {
         restored_from: None,
         read_only: s.read_only,
         dest: s.dest.clone(),
+        reference_version: if s.reference.version > 0 {
+            s.reference.version
+        } else {
+            app.ref_store.current_version()
+        },
     }
 }
 

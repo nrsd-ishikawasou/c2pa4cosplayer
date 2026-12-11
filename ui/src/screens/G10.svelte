@@ -24,11 +24,14 @@ SPDX-License-Identifier: Apache-2.0
   let countries = $state<string[]>([]);
   let preview = $state<[string, string][]>([]);
   let previewName = $state('');
+  /** 同封文書を作る参照情報の版（作業が固定した版、固定の前は今の版。第10章 4 の R-5-3-1。決め95） */
+  let refVersion = $state<number | null>(null);
   const scope = $derived([base, ...addons].join('+'));
 
   onMount(async () => {
     options = await commands.get_scope_options();
     countries = [...(options.current_countries ?? [])];
+    refVersion = (await commands.open_session(sessionId).catch(() => null))?.reference_version ?? null;
     await refresh();
   });
   async function refresh() {
@@ -114,6 +117,10 @@ SPDX-License-Identifier: Apache-2.0
       />
     {/if}
     <h2>{t('g10.preview')}</h2>
+    <!-- 版0は参照情報が無い（書き出しは REF-011 で止まる）ので示さない -->
+    {#if refVersion}<p class="note" data-testid="g10-enclosure-version">
+        {t('g10.enclosure_version', { n: refVersion })}
+      </p>{/if}
     {#if preview.length}
       <label class="sel"
         >{t('g10.preview_file')}

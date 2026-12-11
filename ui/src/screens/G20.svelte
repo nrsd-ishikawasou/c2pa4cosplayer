@@ -436,6 +436,8 @@ SPDX-License-Identifier: Apache-2.0
       <Button onclick={kit}>{t('g20.kit_make')}</Button>
       <Button onclick={importUpdate}>{t('g20.import_update')}</Button>
       <Button onclick={importReference}>{t('g20.import_reference')}</Button>
+      <!-- データと操作の記録の置き場（第8章 2.1「配置」。第10章 4 の R-8-2-1。決め95） -->
+      <Button onclick={() => commands.open_data_dir()}>{t('g20.open_data')}</Button>
       <Button onclick={() => commands.open_log_dir()}>{t('g20.open_logs')}</Button>
     </div>
   </div>

@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   type NoticeLevel = T.core_rights.rights_text.NoticeLevel;
   import { store } from '$lib/store.svelte';
   import { t, presetLabel } from '$lib/t.svelte';
+  import { asLang, LANG_ATTR } from '$lib/i18n';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -80,7 +81,7 @@ SPDX-License-Identifier: Apache-2.0
         onchange={load}
       />
     </div>
-    <pre lang={lang === 'zh' ? 'zh-Hans' : lang}>{text}</pre>
+    <pre lang={LANG_ATTR[asLang(lang)]}>{text}</pre>
     <Button onclick={() => copy('text', text)}>{t('common.copy')}</Button>
     {#if copied === 'text'}<span aria-live="polite">{t('common.copied')}</span>{/if}
     <p class="note">{t('g04.ai_note')}</p>

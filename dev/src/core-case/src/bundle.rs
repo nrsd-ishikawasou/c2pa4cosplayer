@@ -33,6 +33,92 @@ fn t(lang: Lang, name: &str) -> String {
     core_common::text::text(&format!("core.case.report.{name}"), &BTreeMap::new(), lang)
 }
 
+/// 手がかりの比較の表（第2章 4.4 の5つ）。事件の報告書と単独の報告（`clue_report`）が同じ表を使う（段1設計 決め47）。
+pub fn clue_sections(cl: &Clues, lang: Lang) -> Vec<Section> {
+    let mut notice = format!(
+        "{} / {} / {}",
+        cl.signer_accounts.join(" "),
+        cl.expected_notice_code.clone().unwrap_or_default(),
+        cl.own_notice_code.clone().unwrap_or_default()
+    );
+    // 似た名前の別の署名者の注意（第2章 4。決め46）
+    if cl.similar_handle {
+        notice.push_str(" / ");
+        notice.push_str(&t(lang, "similar_handle"));
+    }
+    vec![
+        Section::Heading {
+            level: 2,
+            text: t(lang, "clues"),
+        },
+        Section::Table {
+            header: vec![t(lang, "col_clue"), t(lang, "col_value")],
+            rows: vec![
+                vec![
+                    t(lang, "clue_watermark"),
+                    format!(
+                        "{} ({})",
+                        cl.watermark_id.clone().unwrap_or_default(),
+                        if cl.watermark_in_works {
+                            t(lang, "in_work_data")
+                        } else {
+                            t(lang, "not_in_work_data")
+                        }
+                    ),
+                ],
+                vec![
+                    t(lang, "clue_timestamps"),
+                    format!(
+                        "{} / {}",
+                        cl.work_timestamp.clone().unwrap_or_default(),
+                        cl.image_signature_time.clone().unwrap_or_default()
+                    ),
+                ],
+                vec![
+                    t(lang, "clue_ingredients"),
+                    t(
+                        lang,
+                        if cl.ingredients_with_own_signature {
+                            "own_ingredient_yes"
+                        } else {
+                            "own_ingredient_no"
+                        },
+                    ),
+                ],
+                vec![
+                    t(lang, "clue_original"),
+                    format!(
+                        "{} / PDQ {}",
+                        cl.original_sha256.clone().unwrap_or_default(),
+                        if cl.pdq_unusable {
+                            // 第3章 6 の画質の点（段1設計 決め37）
+                            t(lang, "pdq_unusable")
+                        } else {
+                            cl.pdq_distance.map(|d| d.to_string()).unwrap_or_default()
+                        }
+                    ),
+                ],
+                vec![t(lang, "clue_notice"), notice],
+            ],
+        },
+    ]
+}
+
+/// 手がかりの一覧を単独で取り出す時の報告（第2章 4.4「第6章 3.4 の報告書（TXT・PDF/A-3u）に合わせる」）：題、判定しない
+/// 旨、手がかりの表。戻りは PDF の節と、同じ節の TXT（段1設計 決め47）。
+pub fn clue_report(cl: &Clues, lang: Lang) -> (Vec<Section>, String) {
+    let mut sections = vec![
+        Section::Heading {
+            level: 1,
+            text: t(lang, "clues_title"),
+        },
+        Section::Paragraph(t(lang, "clues_no_judgement")),
+    ];
+    sections.extend(clue_sections(cl, lang));
+    let text = Bundle::sections_to_text(&sections);
+    (sections, text)
+}
+
 /// 種類の値の文言（第10章 5。画面と共通の鍵 `<系統>.<serde の名>`。段1設計 決め45）。
 fn word<T: serde::Serialize>(lang: Lang, family: &str, v: &T) -> String {
     let name = serde_json::to_value(v)
@@ -389,61 +475,7 @@ impl Bundle<'_> {
                 .collect(),
         });
         if let Some(cl) = clues {
-            s.push(Section::Heading {
-                level: 2,
-                text: t(lang, "clues"),
-            });
-            s.push(Section::Table {
-                header: vec![t(lang, "col_clue"), t(lang, "col_value")],
-                rows: vec![
-                    vec![
-                        t(lang, "clue_watermark"),
-                        format!(
-                            "{} ({})",
-                            cl.watermark_id.clone().unwrap_or_default(),
-                            if cl.watermark_in_works {
-                                t(lang, "in_work_data")
-                            } else {
-                                t(lang, "not_in_work_data")
-                            }
-                        ),
-                    ],
-                    vec![
-                        t(lang, "clue_timestamps"),
-                        format!(
-                            "{} / {}",
-                            cl.work_timestamp.clone().unwrap_or_default(),
-                            cl.image_signature_time.clone().unwrap_or_default()
-                        ),
-                    ],
-                    vec![
-                        t(lang, "clue_ingredients"),
-                        cl.ingredients_with_own_signature.to_string(),
-                    ],
-                    vec![
-                        t(lang, "clue_original"),
-                        format!(
-                            "{} / PDQ {}",
-                            cl.original_sha256.clone().unwrap_or_default(),
-                            if cl.pdq_unusable {
-                                // 第3章 6 の画質の点（段1設計 決め37）
-                                t(lang, "pdq_unusable")
-                            } else {
-                                cl.pdq_distance.map(|d| d.to_string()).unwrap_or_default()
-                            }
-                        ),
-                    ],
-                    vec![
-                        t(lang, "clue_notice"),
-                        format!(
-                            "{} / {} / {}",
-                            cl.signer_accounts.join(" "),
-                            cl.expected_notice_code.clone().unwrap_or_default(),
-                            cl.own_notice_code.clone().unwrap_or_default()
-                        ),
-                    ],
-                ],
-            });
+            s.extend(clue_sections(cl, lang));
         }
         s
     }

@@ -171,6 +171,33 @@ describe('message files', () => {
       expect(hasKey('ja', `notice_kind.${k}`)).toBe(true);
     }
   });
+  // ui の決め98 (b)：中心が選んで画面へ返す鍵（第10章 5 の `core.<ブロック>.<名>`、`*_key` の欄）も文言にある。
+  // 知らせと履歴の段の名だけを見ていたので、G-22 の `feedback.privacy`（文言に無く鍵の字が出た）を見逃した
+  it('contains the keys the Rust crates return to screens', () => {
+    const found = new Map<string, string>();
+    for (const f of walk(join(ROOT, 'dev', 'src'))) {
+      if (!f.endsWith('.rs') || /[\\/]tests[\\/]|[\\/]tests\.rs$|[\\/]testing\.rs$/.test(f)) continue;
+      const rs = readFileSync(f, 'utf8');
+      // 末尾がピリオドの前置き（format! に渡す物）は集めない
+      for (const m of rs.matchAll(/"(core\.[a-z0-9_]+(?:\.[a-z0-9_]+)+)"/g)) found.set(m[1]!, f);
+      for (const m of rs.matchAll(/\b[a-z_]*_key:\s*"([^"]+)"/g)) found.set(m[1]!, f);
+    }
+    expect(found.size).toBeGreaterThan(10);
+    const missing = [...found].filter(([k]) => !hasKey('ja', k)).map(([k, f]) => `${k} (${f})`);
+    expect(missing).toEqual([]);
+  });
+  // ui の決め96 の UV20（第10章 2.7 の「言語」：全画面の要素の `lang` を CI で確かめる。第10章 5 の BCP 47、中国語は
+  // zh-Hans）：画面の動的な `lang={…}` は LANG_ATTR か langAttr() を通す
+  it('dynamic lang attributes go through LANG_ATTR', () => {
+    const found: string[] = [];
+    for (const f of walk(join(__dirname, '..', 'src'))) {
+      if (!f.endsWith('.svelte')) continue;
+      const s = readFileSync(f, 'utf8');
+      for (const m of s.matchAll(/\blang=\{([^}]*)\}/g)) found.push(`${m[1]} (${f})`);
+    }
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.filter((x) => !/LANG_ATTR\[|langAttr\(\)/.test(x))).toEqual([]);
+  });
   it('contains the history step labels core-work emits', () => {
     const rs =
       readFileSync(join(ROOT, 'dev', 'src', 'core-work', 'src', 'editor.rs'), 'utf8') +

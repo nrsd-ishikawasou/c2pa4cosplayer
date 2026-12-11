@@ -81,6 +81,9 @@ pub struct Clues {
     /// 確かめた画像か作品の PDQ の画質の点が下限より低く、距離を出さなかった（第3章 6）。
     pub pdq_unusable: bool,
     pub signer_handle: Option<String>,
+    /// 署名者の名が利用者の名と見分けにくく、鍵が違う（第2章 4 の「似た名前の別の署名者です」。判定は core-sign の
+    /// inspector。段1設計 決め46）。
+    pub similar_handle: bool,
     pub signer_accounts: Vec<String>,
     pub expected_notice_code: Option<String>,
     pub own_notice_code: Option<String>,
@@ -261,6 +264,7 @@ impl Matcher {
             pdq_distance,
             pdq_unusable,
             signer_handle: insp.signer.as_ref().map(|s| s.handle.clone()),
+            similar_handle: insp.similar_handle,
             signer_accounts: insp
                 .signer
                 .as_ref()

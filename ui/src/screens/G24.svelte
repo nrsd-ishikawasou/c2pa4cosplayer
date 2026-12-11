@@ -67,7 +67,11 @@ SPDX-License-Identifier: Apache-2.0
       </div>
       <div class="card">
         <h2>5. {t('g24.notice')}</h2>
-        <p>{t('g24.signer')}：{c.signer_handle ?? '—'}</p>
+        <p>
+          {t('g24.signer')}：{c.signer_handle ?? '—'}
+          <!-- 似た名前の別の署名者の注意（第2章 4。G-13 と同じ文。決め99 (a)） -->
+          {#if c.similar_handle}<span class="warn">{t('g13.similar_handle')}</span>{/if}
+        </p>
         <p>{t('g24.expected_code')}：<span lang="en">{c.expected_notice_code ?? '—'}</span></p>
         <p>{t('g24.own_code')}：<span lang="en">{c.own_notice_code ?? '—'}</span></p>
         <!-- 外の画像の値は重なりうるので番号を鍵にする（ui の段1設計 決め81） -->
@@ -91,5 +95,8 @@ SPDX-License-Identifier: Apache-2.0
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: var(--sp-3);
+  }
+  .warn {
+    color: var(--c-warn);
   }
 </style>

@@ -353,6 +353,11 @@ fn s07c_corrections_list_affected_works_and_errata_records() {
     // 版2を取ると、版1で書き出しそのファイルを使った作品が並ぶ
     BackgroundJobs::ref_and_update(&f.app.arc()).unwrap();
     assert_eq!(f.app.ref_store.current_version(), 2);
+    // 作業の同封文書の版は作った時に固定した版のまま（第5章 4「固定と再現」。G-10 が示す。段1設計 決め94）
+    assert_eq!(
+        ex::open_session(&f.app, &s.id).unwrap().reference_version,
+        1
+    );
     let pend = works::corrections_pending(&f.app);
     assert_eq!(pend.len(), 1, "{pend:?}");
     assert_eq!((pend[0].since, pend[0].fixed), (1, 2));

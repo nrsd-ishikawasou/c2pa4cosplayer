@@ -116,6 +116,8 @@ SPDX-License-Identifier: Apache-2.0
             >{/if}
         </dd>
       </dl>
+      <!-- 進行中の一括の書き出しは開始の時の証明書で続ける（第2章 7。決め99 (c)） -->
+      <p class="note">{t('g19.edit_during_export')}</p>
       <div class="row">
         <Button onclick={() => router.go('G03')}>{t('g19.edit_input')}</Button>
         <Button variant="danger" onclick={() => (askRotate = true)}>{t('g19.rotate')}</Button>
