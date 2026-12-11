@@ -726,26 +726,19 @@ pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
     let _running = crate::RunFlag::take(&app.auto_place_running).ok_or_else(|| inp(22))?;
     let cancel = core_common::progress::Cancel::new();
     *app.auto_place_cancel.lock().unwrap() = cancel.clone();
-    let todo: Vec<(u32, PathBuf, (u32, u32, u32))> = with_session(app, id, |s| {
+    // 作業の錠は置く前の写真の記録を写す間だけ（見出しを読む並行の数の見積もりは錠の外）
+    let todo: Vec<core_work::model::Photo> = with_session(app, id, |s| {
         core_work::sessions::Sessions::writable(s)?;
         Ok(s.photos
             .iter()
             .filter(|p| p.status == core_work::model::PhotoStatus::Pending)
-            .map(|p| {
-                // 1画素のバイト数は書き出しと同じく見出しの深さで（第4章 14.4。読めなければ8）
-                let b = match core_image::Decoder::probe(Path::new(&p.path)) {
-                    Ok(h) if h.bit_depth <= 8 => 4,
-                    _ => 8,
-                };
-                (p.index, PathBuf::from(&p.path), (p.width, p.height, b))
-            })
+            .cloned()
             .collect())
     })?;
     if todo.is_empty() {
         return Ok(0);
     }
-    let sizes: Vec<(u32, u32, u32)> = todo.iter().map(|t| t.2).collect();
-    let par = Exporting::parallelism(&sizes, None).max(1) as usize;
+    let par = Editor::parallelism_for(&todo.iter().collect::<Vec<_>>());
     let fonts = app.fonts();
     let lang = app.lang();
     let saliency: Box<dyn SaliencyModel> = match &app.onnx {
@@ -753,7 +746,10 @@ pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
         None => Box::new(FlatSaliency),
     };
     let ctx = render_ctx(app, &fonts, lang);
-    let photos: Vec<(u32, PathBuf)> = todo.into_iter().map(|t| (t.0, t.1)).collect();
+    let photos: Vec<(u32, PathBuf)> = todo
+        .iter()
+        .map(|p| (p.index, PathBuf::from(&p.path)))
+        .collect();
     let total = photos.len() as u32;
     let started = std::time::Instant::now();
     let mut done = 0u32;
@@ -796,7 +792,7 @@ fn place_photos(
     app: &App,
     s: &mut Session,
     photos: &[u32],
-    progress: &dyn Fn(core_common::progress::Progress),
+    progress: &(dyn Fn(core_common::progress::Progress) + Sync),
     cancel: &core_common::progress::Cancel,
 ) -> Result<Vec<u32>, Event> {
     let fonts = app.fonts();
@@ -809,6 +805,13 @@ fn place_photos(
     let ht = core_work::history::HistoryTarget::Session(s.id);
     app.history
         .open(ht.clone(), &app.sessions().dir_of(&s.id).join(LOG_FILE))?;
+    // 写真ごとに並べて求める（第4章 7.2 の「時間」の4。core-work の決め51）
+    let chosen: Vec<&core_work::model::Photo> = s
+        .photos
+        .iter()
+        .filter(|p| photos.contains(&p.index))
+        .collect();
+    let par = Editor::parallelism_for(&chosen);
     let r = Editor::auto_place_recorded(
         &ctx,
         s,
@@ -817,6 +820,7 @@ fn place_photos(
         &SimplePlacer,
         &app.history,
         &ht,
+        par,
         progress,
         cancel,
     )?;

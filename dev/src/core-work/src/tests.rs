@@ -1223,6 +1223,7 @@ fn auto_place_sets_overrides_with_model() {
         &[0],
         &model,
         &SimplePlacer,
+        1,
         &|_| {},
         &core_common::progress::Cancel::new(),
     )
@@ -1697,6 +1698,46 @@ fn place_prepared_skips_photos_edited_before() {
     );
 }
 
+/// 決め51：「自動で置き直す」も写真ごとに並べて求める（第4章 7.2 の「時間」の4）。同時に呼ばれた数を数える。
+#[test]
+fn auto_place_prepares_photos_in_parallel() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    struct Counting {
+        now: AtomicUsize,
+        max: AtomicUsize,
+    }
+    impl crate::saliency::SaliencyModel for Counting {
+        fn saliency(&self, i: &Image) -> Result<ProbMap, core_common::error::Event> {
+            let n = self.now.fetch_add(1, SeqCst) + 1;
+            self.max.fetch_max(n, SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            self.now.fetch_sub(1, SeqCst);
+            FlatMap.saliency(i)
+        }
+    }
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(4);
+    let m = Counting {
+        now: AtomicUsize::new(0),
+        max: AtomicUsize::new(0),
+    };
+    let photos: Vec<u32> = s.photos.iter().map(|p| p.index).collect();
+    let r = Editor::auto_place(
+        &c,
+        &mut s,
+        &photos,
+        &m,
+        &SimplePlacer,
+        4,
+        &|_| {},
+        &core_common::progress::Cancel::new(),
+    )
+    .unwrap();
+    assert_eq!(r.placed.len(), 4);
+    assert!(m.max.load(SeqCst) >= 2, "同時の数 {}", m.max.load(SeqCst));
+}
+
 /// 決め29：自動配置は1枚ごとに進みを知らせ、取り消すと残りは元のまま。記録つきは1段で戻せる（第1章 10.5、
 /// 第4章 10.2）。
 #[test]
@@ -1722,6 +1763,8 @@ fn auto_place_reports_progress_cancels_and_records_one_step() {
         &[0, 1, 2],
         &Flat,
         &SimplePlacer,
+        // 1枚ずつ（並べると取り消しは束の境。決め51）
+        1,
         &|p| {
             seen.lock().unwrap().push((p.done, p.total));
             if p.done == 1 {
@@ -1751,6 +1794,7 @@ fn auto_place_reports_progress_cancels_and_records_one_step() {
         &SimplePlacer,
         &h,
         &ht,
+        1,
         &|_| {},
         &core_common::progress::Cancel::new(),
     )

@@ -90,9 +90,10 @@ fn t_p_02_500_photos_sns_within_45min() {
     );
     let s = session_for(&f, photos, ex::Purpose::Sns);
     let t1 = Instant::now();
-    ex::auto_place_all(&f.app, &s.id).unwrap();
+    // 最初の自動配置（G-09 を開いた時の道。第4章 7.2 の「時間」。app-client の決め86）
+    ex::place_pending(&f.app, &s.id).unwrap();
     let place = t1.elapsed().as_secs_f64();
-    // T-P-04：500枚の縮小と自動配置（第4章 12.4 の見込み。時間を記録）
+    // T-P-04：500枚の縮小と自動配置（第4章 7.2 の「時間」の見込み。判定はしない。時間を記録）
     eprintln!("perf: T-P-04 auto_place_500_secs={place:.1}");
     let secs = export_and_wait(&f, &s);
     eprintln!(

@@ -1576,7 +1576,13 @@ impl Editor {
                 let (Some(s), Some(p)) = (saliency, placer) else {
                     return Err(inp(15));
                 };
-                Self::auto_place(ctx, session, photos, s, p, &|_| {}, &Cancel::new())?;
+                let chosen: Vec<&Photo> = session
+                    .photos
+                    .iter()
+                    .filter(|x| photos.contains(&x.index))
+                    .collect();
+                let par = Self::parallelism_for(&chosen);
+                Self::auto_place(ctx, session, photos, s, p, par, &|_| {}, &Cancel::new())?;
             }
             BulkOp::ClearOverrides => {
                 for p in session
@@ -1660,11 +1666,14 @@ impl Editor {
         placer: &dyn Placer,
         history: &History,
         htarget: &HistoryTarget,
-        progress: &dyn Fn(Progress),
+        par: usize,
+        progress: &(dyn Fn(Progress) + Sync),
         cancel: &Cancel,
     ) -> Result<AutoPlaced, Event> {
         let before = session_doc(session);
-        let r = Self::auto_place(ctx, session, photos, saliency, placer, progress, cancel)?;
+        let r = Self::auto_place(
+            ctx, session, photos, saliency, placer, par, progress, cancel,
+        )?;
         if !r.placed.is_empty() {
             let after = session_doc(session);
             let label = StepLabel {
@@ -1681,55 +1690,82 @@ impl Editor {
 
     /// B-143：自動配置（第4章 7.2）。手直しの位置は消える（12.3）。写真1枚ごとに進み（件数と残りの見込みの秒）を
     /// 知らせ、取り消しを確かめる（第1章 10.5。段1設計 決め29）。1枚の配置は終えるか始めないかで、半端は残さない。
+    /// 自動配置の並行の数（第4章 14.4 の式。1画素のバイト数は見出しの深さで、8ビットは4、ほかと読めない時は8。書き出しと
+    /// 同じ。段1設計 決め51）。
+    pub fn parallelism_for(photos: &[&Photo]) -> usize {
+        let sizes: Vec<(u32, u32, u32)> = photos
+            .iter()
+            .map(|p| {
+                let b = match core_image::Decoder::probe(Path::new(&p.path)) {
+                    Ok(h) if h.bit_depth <= 8 => 4,
+                    _ => 8,
+                };
+                (p.width, p.height, b)
+            })
+            .collect();
+        crate::exporting::Exporting::parallelism(&sizes, None).max(1) as usize
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn auto_place(
         ctx: &RenderCtx<'_>,
         session: &mut Session,
         photos: &[u32],
         saliency: &dyn SaliencyModel,
         placer: &dyn Placer,
-        progress: &dyn Fn(Progress),
+        par: usize,
+        progress: &(dyn Fn(Progress) + Sync),
         cancel: &Cancel,
     ) -> Result<AutoPlaced, Event> {
         Sessions::writable(session)?;
-        let todo: Vec<usize> = (0..session.photos.len())
-            .filter(|&i| {
-                photos.contains(&session.photos[i].index)
-                    && session.photos[i].status != PhotoStatus::Unreadable
-            })
+        let todo: Vec<(u32, PathBuf)> = session
+            .photos
+            .iter()
+            .filter(|p| photos.contains(&p.index) && p.status != PhotoStatus::Unreadable)
+            .map(|p| (p.index, PathBuf::from(&p.path)))
             .collect();
         let total = todo.len() as u32;
         let started = std::time::Instant::now();
         let mut placed = Vec::new();
-        for (n, &i) in todo.iter().enumerate() {
+        let mut done = 0u32;
+        // `par` 枚ずつ並べて求めてから、束の順に置く（第4章 7.2 の「時間」の4。段1設計 決め51）。取り消しは束の境
+        for chunk in todo.chunks(par.max(1)) {
             if cancel.is_requested() {
                 return Ok(AutoPlaced {
                     placed,
                     cancelled: true,
                 });
             }
-            let path = PathBuf::from(&session.photos[i].path);
-            match Self::prepare_one(&path, saliency) {
-                Ok(p) => {
-                    Self::place_one(ctx, session, i, &p, placer);
-                    placed.push(session.photos[i].index);
-                }
-                Err(PrepareFailure::Unreadable) => {
-                    session.photos[i].status = PhotoStatus::Unreadable;
-                    progress(Progress {
-                        done: n as u32 + 1,
-                        total,
-                        eta: None,
-                    });
+            let base = done;
+            let report = |n: u32| {
+                let d = base + n;
+                let eta = (d < total).then(|| {
+                    let per = started.elapsed().as_secs_f64() / d.max(1) as f64;
+                    (per * (total - d) as f64).ceil() as u64
+                });
+                progress(Progress {
+                    done: d,
+                    total,
+                    eta,
+                });
+            };
+            let prepared = Self::prepare_batch(chunk, saliency, par, cancel, &report);
+            done += chunk.len() as u32;
+            for (index, r) in prepared {
+                let Some(i) = session.photos.iter().position(|p| p.index == index) else {
                     continue;
+                };
+                match r {
+                    Ok(p) => {
+                        Self::place_one(ctx, session, i, &p, placer);
+                        placed.push(index);
+                    }
+                    Err(PrepareFailure::Unreadable) => {
+                        session.photos[i].status = PhotoStatus::Unreadable;
+                    }
+                    Err(PrepareFailure::Model(e)) => return Err(e),
                 }
-                Err(PrepareFailure::Model(e)) => return Err(e),
             }
-            let done = n as u32 + 1;
-            let eta = (done < total).then(|| {
-                let per = started.elapsed().as_secs_f64() / done as f64;
-                (per * (total - done) as f64).ceil() as u64
-            });
-            progress(Progress { done, total, eta });
         }
         Ok(AutoPlaced {
             placed,

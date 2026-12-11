@@ -248,11 +248,11 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 
   3. The move from batch application to the permitted-scope stage waits until auto-placement has finished (showing the number of photos remaining).
 
-  4. Reading and shrinking are run in parallel per photo, and the inference session uses threads up to the number of logical CPUs.
+  4. Reading and shrinking are run in parallel per photo (also for “Re-place automatically”). The number of inference threads and of concurrent inferences follows Chapter 3, 5 (u2netp uses min(4, number of logical CPUs)).
 
   5. The first auto-placement (12.1, step 2) builds the starting state of the work session and is not a step of the undo history (because placed photos and the user's adjustments alternate). “Re-place automatically” chosen by the user (12.3) remains one step for the whole operation, as before (10.2).
 
-- [To be measured] Time for auto-placement of 500 photos on a 4-core PC (estimated at about 2 minutes; not a pass criterion).
+- [To be measured] Time for auto-placement of 500 photos on a 4-core PC (estimated at about 3 minutes; not a pass criterion; measured in Chapter 13, 5.3).
 - [To be measured] Hit rate on cosplay photos (full-body shots with much background, close-ups with little background). Criterion: in User trials, no adjustment needed on 70% or more of photos.
 
 ### 7.3 When it does not fit
@@ -694,7 +694,7 @@ Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `cen
 |Drawing match across three OSes|Every pixel value differs by 1 or less (3.5)|
 |COLRv1 paints of emoji|All paints can be drawn, with the same shapes and colors as browser rendering (6.3)|
 |Drawing and displaying one group|Within 100 ms (9.4)|
-|Auto-placement time|About 2 minutes estimated for 500 photos on a 4-core PC (not a pass criterion; 7.2)|
+|Auto-placement time|About 3 minutes estimated for 500 photos on a 4-core PC (not a pass criterion; 7.2)|
 |Auto-placement hit rate|No adjustment needed on 70% or more of photos (7.2)|
 |Difference between moxcms and lcms2|Maximum ΔE2000 less than 1 (14.3)|
 |Color difference of drawing onto a 16-bit Adobe RGB TIFF|ΔE2000 from the sRGB values less than 1 (3.5)|

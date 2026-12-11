@@ -196,10 +196,11 @@ classDiagram
     +adopt_template_version(session, template, history, htarget)  %% 手直しは残し、状態を Auto に。履歴の1段（第4章 10.2）
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 写真ごとの背景で状態を求め直す（第4章 12.2、3.2）
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 格子の縮小の画像に可視署名を重ねる（第4章 12.1、12.4、11.8）
-    +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% 1枚ごとの進みと取り消し（第1章 10.5）
-    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% 全体で履歴の1段（第4章 10.2）
+    +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% par 枚ずつ並べ、進みは1枚ごと、取り消しは束の境（第1章 10.5、第4章 7.2）
+    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% 全体で履歴の1段（第4章 10.2）
     +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% 束ごとに糸で並べて求め、作業に触れない（第4章 7.2）
     +place_prepared(ctx, session, prepared, placer, only_pending) [index]  %% 置く前の写真だけに置き、段にしない（第4章 7.2）
+    +parallelism_for(photos) usize  %% 第4章 14.4 の並行の数（見出しの深さで1画素のバイト数）
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {

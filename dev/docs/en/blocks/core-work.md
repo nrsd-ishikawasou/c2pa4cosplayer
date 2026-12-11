@@ -196,10 +196,11 @@ classDiagram
     +adopt_template_version(session, template, history, htarget)  %% fixes are kept and the status becomes Auto; one history step (Chapter 4, 10.2)
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% recomputes the status with the background of each photo (Chapter 4, 12.2 and 3.2)
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8)
-    +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% progress and cancellation per photo (Chapter 1, 10.5)
-    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% one history step for the whole (Chapter 4, 10.2)
+    +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% par photos at a time in parallel; progress per photo, cancellation at batch boundaries (Chapter 1, 10.5; Chapter 4, 7.2)
+    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% one history step for the whole (Chapter 4, 10.2)
     +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% found in parallel per batch with threads, without touching the work session (Chapter 4, 7.2)
     +place_prepared(ctx, session, prepared, placer, only_pending) [index]  %% places only photos before placement, not a history step (Chapter 4, 7.2)
+    +parallelism_for(photos) usize  %% parallelism of Chapter 4, 14.4 (bytes per pixel from the header's bit depth)
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {

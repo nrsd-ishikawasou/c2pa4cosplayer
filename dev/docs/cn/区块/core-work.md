@@ -196,10 +196,11 @@ classDiagram
     +adopt_template_version(session, template, history, htarget)  %% 保留调整，状态变为Auto。历史的1步（第4章 10.2）
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 以每张照片的背景重新求状态（第4章 12.2、3.2）
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 在网格的缩略图上叠加可视签名（第4章 12.1、12.4、11.8）
-    +auto_place(ctx, session, photos, saliency, placer, progress, cancel) AutoPlaced  %% 每张的进度与取消（第1章 10.5）
-    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, progress, cancel) AutoPlaced  %% 整体为历史的1步（第4章 10.2）
+    +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% 每次par张并行，进度按每张，取消在批的边界（第1章 10.5、第4章 7.2）
+    +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% 整体为历史的1步（第4章 10.2）
     +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% 按批用线程并行求出，不接触作业（第4章 7.2）
     +place_prepared(ctx, session, prepared, placer, only_pending) [index]  %% 只对布局前的照片布局，不作为历史的步骤（第4章 7.2）
+    +parallelism_for(photos) usize  %% 第4章 14.4 的并行数（按文件头的位深决定每像素的字节数）
     +preview(ctx, session, photo, viewport: Viewport, cache_dir, display_icc: Option~Bytes~) PreviewFrame
   }
   class RenderCtx {
