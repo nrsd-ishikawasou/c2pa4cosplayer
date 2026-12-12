@@ -380,3 +380,136 @@ fn models_are_exclusive_and_released_when_idle() {
     o.release_all();
     assert_eq!(o.usage().bytes, 0);
 }
+
+/// 形を種で変えた合成の写真（円の中心と半径、明暗の向き、雑音の幅）。読み出しの率を測る（段1設計 決め19）。
+fn shaped_photo(width: u32, height: u32, seed: u64) -> Pixels8 {
+    let mut s = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
+    let mut next = || {
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (s >> 33) as f64 / (1u64 << 31) as f64
+    };
+    let (cx, cy, r2) = (0.2 + 0.6 * next(), 0.2 + 0.6 * next(), 0.01 + 0.08 * next());
+    let amp = 10.0 + 20.0 * next();
+    let dir = seed % 4;
+    let mut rgb = Vec::with_capacity((width * height * 3) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let (mut fx, mut fy) = (x as f64 / width as f64, y as f64 / height as f64);
+            let (dx, dy) = (fx - cx, fy - cy);
+            match dir {
+                1 => fx = 1.0 - fx,
+                2 => fy = 1.0 - fy,
+                3 => std::mem::swap(&mut fx, &mut fy),
+                _ => {}
+            }
+            let disc = if dx * dx + dy * dy < r2 { 60.0 } else { 0.0 };
+            for c in 0..3 {
+                let noise = (next() * 2.0 - 1.0) * amp;
+                let base = match c {
+                    0 => 90.0 + 120.0 * fx,
+                    1 => 80.0 + 110.0 * fy,
+                    _ => 120.0 + 60.0 * (fx + fy) / 2.0,
+                };
+                rgb.push((base + noise + disc).clamp(0.0, 255.0) as u8);
+            }
+        }
+    }
+    Pixels8 { width, height, rgb }
+}
+
+/// 本物の16ビット：上位のバイトは写真、下位のバイトは乱数（×257 で広げた物は下位が上位と同じで本物にならない）。
+fn sixteen(p: &Pixels8, seed: u64) -> Image {
+    let mut s = seed | 1;
+    let v: Vec<u16> = p
+        .rgb
+        .iter()
+        .map(|x| {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (*x as u16) << 8 | (s >> 56) as u16
+        })
+        .collect();
+    let mut img = Image::new_rgb8(p.width, p.height, p.rgb.clone());
+    img.pixels = Pixels::Rgb16(v);
+    img
+}
+
+/// 3つの条件で識別番号を正しく読めた数：(i) 8ビットに埋めて読む、(ii) 16ビットに残差×257 で埋めて8ビットに落として
+/// 読む、(iii) (ii) を8ビットの JPEG（品質90。受け取った者が保存し直す形）にして読み直す。
+fn read_rates(wm: &dyn Watermark, photos: &[Pixels8]) -> [usize; 3] {
+    let dir = tempdir();
+    let mut ok = [0usize; 3];
+    for (i, p) in photos.iter().enumerate() {
+        let w = id(1000 + i as u64);
+        let (out8, _) = wm.embed(p, w).unwrap();
+        ok[0] += usize::from(wm.extract(&out8, false).unwrap() == Some(w));
+        let (out16, _) = Embedder::embed_image(wm, &sixteen(p, i as u64), w).unwrap();
+        ok[1] += usize::from(Embedder::extract_image(wm, &out16, false).unwrap() == Some(w));
+        let mut settings = core_image::encode::EncodeSettings::for_social();
+        settings.jpeg_quality = 90;
+        let bytes = core_image::encode::Encoder::encode(
+            &out16.to_8bit(),
+            core_image::Format::Jpeg,
+            &settings,
+            None,
+        )
+        .unwrap();
+        let path = dir.join(format!("resaved-{i}.jpg"));
+        std::fs::write(&path, bytes).unwrap();
+        let back = core_image::Decoder::decode(&path).unwrap();
+        ok[2] += usize::from(Embedder::extract_image(wm, &back, false).unwrap() == Some(w));
+    }
+    ok
+}
+
+/// 段1設計 決め19（第13章 5.1 の「16ビットの透かしの読み出しの率」、第3章 5）：形を変えた合成の写真12枚で、3つの条件の
+/// 読み出しの率。判定は第3章 5 の「各条件で90%以上」に揃え、16ビットは8ビットを下回らない。
+#[test]
+fn watermark_read_rate_16bit() {
+    let o = onnx();
+    let wm = o.watermark().unwrap();
+    let photos: Vec<Pixels8> = (0..12).map(|s| shaped_photo(1024, 768, s)).collect();
+    let started = std::time::Instant::now();
+    let [a, b, c] = read_rates(wm.as_ref(), &photos);
+    println!(
+        "watermark read rate (12 shaped photos): 8bit {a}/12, 16bit {b}/12, 16bit to JPEG90 {c}/12 ({:?})",
+        started.elapsed()
+    );
+    assert!(b >= 11 && c >= 11 && b >= a, "{a} {b} {c}");
+}
+
+/// 同じ率を本物の写真で（`NRSD_PHOTO_SAMPLES` の置き場の JPEG。長辺1024に縮める。見本は Git に入れない）。
+#[test]
+#[ignore]
+fn watermark_read_rate_16bit_on_photos() {
+    use core_image::resample::{Lanczos3, Resampler, Size};
+    let dir = PathBuf::from(
+        std::env::var("NRSD_PHOTO_SAMPLES").expect("NRSD_PHOTO_SAMPLES に写真の置き場"),
+    );
+    let mut photos = Vec::new();
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        let ext = p
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ext != "jpg" && ext != "jpeg" {
+            continue;
+        }
+        let img = core_image::Decoder::decode(&p).unwrap();
+        let small = Lanczos3.resize(&img, Size::fit_long(img.width, img.height, 1024));
+        photos.push(small.to_pixels8());
+    }
+    let n = photos.len();
+    assert!(n > 0, "写真が無い");
+    let o = onnx();
+    let [a, b, c] = read_rates(o.watermark().unwrap().as_ref(), &photos);
+    println!(
+        "watermark read rate ({n} photos): 8bit {a}/{n}, 16bit {b}/{n}, 16bit to JPEG90 {c}/{n}"
+    );
+    assert!(b * 10 >= n * 9 && c * 10 >= n * 9, "{a} {b} {c}");
+}
