@@ -1921,6 +1921,27 @@ describe('g17_draft_shows_text_fields', () => {
   });
 });
 
+// ui の決め134：申し出を記録する時に受付の番号（あれば）を送る（第6章 6.1）
+describe('g17_receipt_no', () => {
+  it('受付の番号を入れて記録すると receipt_no が送られる', async () => {
+    const calls = record({ record_filing: () => null });
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      flushSync();
+    };
+    await settle();
+    await showG17Draft(target, settle);
+    const words = ja as Record<string, string>;
+    setValue(target.querySelector<HTMLInputElement>('#g17-receipt')!, 'R-123');
+    button(target, words['g17.record_filed']!).click();
+    await settle();
+    expect((argsOf(calls, 'record_filing')[0]?.input as { receipt_no: string | null }).receipt_no).toBe(
+      'R-123',
+    );
+  });
+});
+
 // ui の決め93：主のボタンは確かめの窓の外で同時に1つまで（第10章 2.6「画面で1つだけの主な操作…1画面に1つ」）。区画の中の副の
 // 操作は従、段が進んで主の操作が移る時は前の段のボタンを従にする。危ない操作のボタンは確かめの窓を通る物だけ
 describe('one_primary_button', () => {

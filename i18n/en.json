@@ -1392,6 +1392,7 @@
   "g17.operator_icp": "ICP number: {number}",
   "g17.operator_whois": "Countries: {countries}. Contacts: {contacts}",
   "g17.original": "Original text",
+  "g17.receipt_no": "Receipt number (if any)",
   "g17.record_filed": "Record as filed",
   "g17.show_draft": "Show the template",
   "g17.source": "Source",

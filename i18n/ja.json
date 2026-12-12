@@ -1392,6 +1392,7 @@
   "g17.operator_icp": "ICP 番号：{number}",
   "g17.operator_whois": "国：{countries}。連絡先：{contacts}",
   "g17.original": "原文",
+  "g17.receipt_no": "受付の番号（あれば）",
   "g17.record_filed": "申立て済みを記録",
   "g17.show_draft": "ひな形を表示",
   "g17.source": "出典",

@@ -1392,6 +1392,7 @@
   "g17.operator_icp": "ICP 备案号：{number}",
   "g17.operator_whois": "国家：{countries}。联系方式：{contacts}",
   "g17.original": "原文",
+  "g17.receipt_no": "受理编号（如有）",
   "g17.record_filed": "记录为已申诉",
   "g17.show_draft": "显示模板",
   "g17.source": "出处",

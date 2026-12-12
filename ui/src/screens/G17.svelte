@@ -42,6 +42,8 @@ SPDX-License-Identifier: Apache-2.0
   let failureDetail = $state<string | null>(null);
   let copied = $state(false);
   let filed = $state(false);
+  /** 受付の番号（あれば。申し出た時の窓口が示した物。第6章 6.1。決め134）。 */
+  let receiptNo = $state('');
   /** ひな形の表示で伏せる事件の URL（表示の配慮。写し・メールは元の文。ui の段1設計 決め47）。 */
   let caseUrls = $state<string[]>([]);
 
@@ -131,7 +133,7 @@ SPDX-License-Identifier: Apache-2.0
       venue: venue.id,
       method,
       sent_at: new Date().toISOString(),
-      receipt_no: null,
+      receipt_no: receiptNo.trim() || null,
       standing: standing as Standing,
       filing_copy: view?.draft?.redacted_copy ?? null,
     });
@@ -301,6 +303,14 @@ SPDX-License-Identifier: Apache-2.0
               >{t('common.copied')}</span
             >{/if}
           <Button onclick={openVenue}>{t('g17.open_venue')}</Button>
+        </div>
+        <!-- 受付の番号（あれば。第6章 6.1。決め134） -->
+        {#if caseId && !filed}<Field
+            id="g17-receipt"
+            label={t('g17.receipt_no')}
+            bind:value={receiptNo}
+          />{/if}
+        <div class="row">
           {#if caseId}<Button variant="primary" disabled={filed} onclick={recordFiled}
               >{t('g17.record_filed')}</Button
             >{/if}
