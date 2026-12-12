@@ -56,6 +56,46 @@ function change(el: HTMLInputElement, v: string): void {
 }
 
 describe('M-01 参照情報', () => {
+  it('Markdown の原稿の前書きを項目の欄で直すと、edit_front を並びのとおりに呼んでから本文を書く（app-operator の決め28）', async () => {
+    const calls = record({
+      source_files: () => [{ path: 'texts/common.ja.md', kind: 'markdown' }],
+      read_text: () => ({
+        front: '---\nversion: 1\nreviewed_by:\n---\n',
+        body: '本文\n',
+        fields: [
+          ['version', '1'],
+          ['reviewed_by', ''],
+        ],
+      }),
+      edit_front: () => null,
+      edit_text: () => null,
+    });
+    const root = mountApp('m01');
+    await tick();
+    flushSync();
+    byId<HTMLButtonElement>(root, 'op-file').click();
+    await tick();
+    flushSync();
+    type(byId<HTMLInputElement>(root, 'op-front-version'), '2');
+    type(byId<HTMLInputElement>(root, 'op-front-new-key'), 'summary');
+    byId<HTMLButtonElement>(root, 'op-front-add').click();
+    flushSync();
+    type(byId<HTMLInputElement>(root, 'op-front-summary'), '変更の要旨');
+    byId<HTMLButtonElement>(root, 'op-save-text').click();
+    await tick();
+    flushSync();
+    expect(calls.find((c) => c.cmd === 'edit_front')?.args).toEqual({
+      path: 'texts/common.ja.md',
+      fields: [
+        ['version', '2'],
+        ['reviewed_by', ''],
+        ['summary', '変更の要旨'],
+      ],
+    });
+    const at = (cmd: string) => calls.findIndex((c) => c.cmd === cmd);
+    expect(at('edit_front')).toBeLessThan(at('edit_text'));
+  });
+
   it('表の欄を直すと、行の id・欄・言語で edit_table を呼ぶ', async () => {
     const calls = record({
       source_files: () => [

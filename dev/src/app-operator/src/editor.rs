@@ -100,6 +100,58 @@ impl Editor {
         core_common::atomic::replace_file(&path, out.as_bytes()).map_err(|_| r#ref(13))
     }
 
+    /// 前書きを項目の並びのとおりに書き直し、本文は今のまま（第1章 19 の M-01「文言の版の編集」。段1設計 決め28）。項目は
+    /// 1つ以上、鍵は英小文字と下線、値に改行が無く、同じ鍵は1つ。違えば REF-013。書く形は core-ref の
+    /// `parse_front_matter` が読む形（`---`、「鍵: 値」の行、`---`）。
+    pub fn edit_front(
+        ws: &Workspace,
+        file: &str,
+        fields: &[(String, String)],
+    ) -> Result<(), Event> {
+        if !matches!(classify(file), Kind::Markdown) || fields.is_empty() {
+            return Err(r#ref(13));
+        }
+        let mut seen = BTreeSet::new();
+        for (k, v) in fields {
+            let key_ok = !k.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+            if !key_ok || v.contains(['\n', '\r']) || !seen.insert(k.as_str()) {
+                return Err(r#ref(13));
+            }
+        }
+        let path = ws.src_file(file)?;
+        let text = std::fs::read_to_string(&path).map_err(|_| r#ref(13))?;
+        let body = parse_front_matter(&text).body;
+        let mut out = String::from("---\n");
+        for (k, v) in fields {
+            out.push_str(&format!("{k}: {}\n", v.trim()));
+        }
+        out.push_str("---\n");
+        out.push_str(&body);
+        core_common::atomic::replace_file(&path, out.as_bytes()).map_err(|_| r#ref(13))
+    }
+}
+
+/// 前書きの項目を行の順に（core-ref の `parse_front_matter` と同じ読み方：行ごとに最初の `:` で分け、前後の空白と
+/// 引用符を除く）。前書きが無ければ空（段1設計 決め28）。
+pub fn front_fields(text: &str) -> Vec<(String, String)> {
+    let t = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let Some(rest) = t.strip_prefix("---\n") else {
+        return Vec::new();
+    };
+    let Some(end) = rest.find("\n---\n") else {
+        return Vec::new();
+    };
+    rest[..end]
+        .lines()
+        .filter_map(|line| {
+            let (k, v) = line.split_once(':')?;
+            let v = v.trim().trim_matches('"').trim_matches('\'');
+            Some((k.trim().to_string(), v.to_string()))
+        })
+        .collect()
+}
+
+impl Editor {
     /// 原稿の確かめ。見つかった物を全部返す（空なら通る）。
     pub fn validate(ws: &Workspace, schema: &Schema) -> Result<Vec<Issue>, Event> {
         let src = ws.src();

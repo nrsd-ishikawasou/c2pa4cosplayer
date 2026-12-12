@@ -79,6 +79,12 @@ async fn edit_text(path: String, body: String) -> R<()> {
     off(move || commands::edit_text(path, body)).await
 }
 
+/// 前書きの項目を書き直す（M-01。app-operator の段1設計 決め28）。
+#[tauri::command]
+async fn edit_front(path: String, fields: Vec<(String, String)>) -> R<()> {
+    off(move || commands::edit_front(path, fields)).await
+}
+
 #[tauri::command]
 async fn build(
     secret: String,
@@ -189,6 +195,7 @@ fn main() {
             read_text,
             edit_table,
             edit_text,
+            edit_front,
             build,
             errata,
             iana,

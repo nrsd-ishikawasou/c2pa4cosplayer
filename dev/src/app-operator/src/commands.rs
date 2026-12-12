@@ -82,6 +82,8 @@ pub struct TableDoc {
 pub struct TextDoc {
     pub front: String,
     pub body: String,
+    /// 前書きの項目（行の順の「鍵, 値」。M-01 の項目の欄。段1設計 決め28）。
+    pub fields: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,7 +297,14 @@ pub fn read_text(path: String) -> Result<TextDoc, Event> {
     Ok(TextDoc {
         front: text[..front_len].to_string(),
         body: body.to_string(),
+        fields: crate::editor::front_fields(&text),
     })
+}
+
+/// 前書きを項目の並びのとおりに書き直す（本文は今のまま。段1設計 決め28）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn edit_front(path: String, fields: Vec<(String, String)>) -> Result<(), Event> {
+    Editor::edit_front(&ws()?, &path, &fields)
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]

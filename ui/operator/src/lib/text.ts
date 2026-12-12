@@ -39,8 +39,12 @@ export const TEXT = {
     issues: '直す所',
     verbatim: 'そのままの形式のファイルです（ここでは直しません）。',
     unknown: '置き場に合わないファイルです（確かめると場所が示されます）。',
-    saveText: '本文を保存する',
+    saveText: '前書きと本文を保存する',
     saved: '保存しました。',
+    // 前書きの項目（版・専門家の確認・規約の要旨等。app-operator の段1設計 決め28）
+    front: '前書き（版・専門家の確認など）',
+    fieldKey: '足す項目の名（英小文字と下線。例 summary）',
+    addField: '項目を足す',
     iana: 'IANA の差分を取る',
     ianaAccept: '取った一覧を原稿に置く',
     ianaWritten: '原稿に置いたファイル',

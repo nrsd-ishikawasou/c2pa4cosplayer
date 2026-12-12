@@ -85,6 +85,8 @@ export namespace T {
 			export type TextDoc = {
 				front: string,
 				body: string,
+				/**  前書きの項目（行の順の「鍵, 値」。M-01 の項目の欄。段1設計 決め28）。 */
+				fields: ([string, string])[],
 			};
 		}
 
@@ -175,6 +177,9 @@ export const commands = {
   },
   edit_text(path: string, body: string): Promise<null> {
     return getInvoke()<null>('edit_text', { path, body });
+  },
+  edit_front(path: string, fields: ([string, string])[]): Promise<null> {
+    return getInvoke()<null>('edit_front', { path, fields });
   },
   build(secret: string, softKey: string | null, issuedAt: string | null): Promise<T.app_operator.commands.BuildView> {
     return getInvoke()<T.app_operator.commands.BuildView>('build', { secret, softKey, issuedAt });

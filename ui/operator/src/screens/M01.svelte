@@ -24,6 +24,9 @@ SPDX-License-Identifier: Apache-2.0
   let rows = $state<Row[]>([]);
   let doc = $state<T.app_operator.commands.TextDoc | null>(null);
   let body = $state('');
+  /** 前書きの項目（版・専門家の確認・規約の要旨等。第1章 19 の M-01「文言の版の編集」。app-operator の決め28）。 */
+  let fields = $state<[string, string][]>([]);
+  let newKey = $state('');
   let savedText = $state(false);
   let issues = $state<T.app_operator.commands.IssueView[] | null>(null);
   let iana = $state<T.app_operator.commands.IanaView | null>(null);
@@ -80,6 +83,7 @@ SPDX-License-Identifier: Apache-2.0
       if (d) {
         doc = d;
         body = d.body;
+        fields = d.fields.map(([k, v]) => [k, v] as [string, string]);
       }
     }
   }
@@ -93,11 +97,21 @@ SPDX-License-Identifier: Apache-2.0
   async function saveText() {
     if (!selected) return;
     const path = selected.path;
+    const front = fields.map(([k, v]) => [k, v] as [string, string]);
     const done = await r.run(async () => {
+      // 前書きを先に、次に本文（前書きの書き直しは本文を今のまま残す。決め28）
+      if (front.length) await commands.edit_front(path, front);
       await commands.edit_text(path, body);
       return true;
     });
     savedText = done === true;
+  }
+
+  function addField() {
+    const k = newKey.trim();
+    if (!/^[a-z_]+$/.test(k) || fields.some(([x]) => x === k)) return;
+    fields = [...fields, [k, '']];
+    newKey = '';
   }
 
   async function validate() {
@@ -204,6 +218,21 @@ SPDX-License-Identifier: Apache-2.0
           </fieldset>
         {/each}
       {:else if selected?.kind === 'markdown' && doc}
+        <!-- 前書きの項目の欄（決め28） -->
+        <fieldset data-testid="op-front">
+          <legend>{TEXT.m01.front}</legend>
+          {#each fields as f, i (f[0])}
+            <label
+              ><span class="k">{f[0]}</span>
+              <input data-testid={`op-front-${f[0]}`} bind:value={fields[i]![1]} /></label
+            >
+          {/each}
+          <label
+            >{TEXT.m01.fieldKey}
+            <input data-testid="op-front-new-key" bind:value={newKey} /></label
+          >
+          <button type="button" data-testid="op-front-add" onclick={addField}>{TEXT.m01.addField}</button>
+        </fieldset>
         <label
           >{selected.path}
           <textarea data-testid="op-body" rows="18" bind:value={body}></textarea></label

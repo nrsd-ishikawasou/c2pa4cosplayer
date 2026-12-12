@@ -1093,6 +1093,26 @@ fn commands_edit_through_src_file() {
     let d = commands::read_text("texts/common.ja.md".into()).unwrap();
     assert_eq!(d.body, "新しい本文\n");
     assert!(d.front.contains("version: 1"), "前書きが残る");
+    // 決め28：前書きを項目の欄で直す（版を上げ、専門家の確認を書く）。本文は残り、読みは並びのとおり
+    let s = |k: &str, v: &str| (k.to_string(), v.to_string());
+    let fields = vec![
+        s("version", "2"),
+        s("reviewed_by", "専門家 A"),
+        s("reviewed_at", "2026-12-13"),
+    ];
+    commands::edit_front("texts/common.ja.md".into(), fields.clone()).unwrap();
+    let d = commands::read_text("texts/common.ja.md".into()).unwrap();
+    assert_eq!(d.fields, fields);
+    assert_eq!(d.body, "新しい本文\n");
+    let bad = |f: Vec<(String, String)>| {
+        commands::edit_front("texts/common.ja.md".into(), f)
+            .unwrap_err()
+            .number_text()
+    };
+    assert_eq!(bad(vec![]), "REF-013");
+    assert_eq!(bad(vec![s("Version", "2")]), "REF-013");
+    assert_eq!(bad(vec![s("version", "2\nx: y")]), "REF-013");
+    assert_eq!(bad(vec![s("version", "2"), s("version", "3")]), "REF-013");
     std::env::remove_var("NRSD_OPERATOR_HOME");
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&home);
