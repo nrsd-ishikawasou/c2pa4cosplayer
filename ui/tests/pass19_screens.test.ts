@@ -666,6 +666,46 @@ describe('canvas_compare', () => {
   });
 });
 
+// 第4章 7.4 の表（ui の決め124）：並べ方、横と縦の間隔を選び、範囲の外は収めて送る（中心は範囲の外を断る）。
+describe('tile_controls', () => {
+  it('並べ方と横・縦の間隔と不透明度を、範囲に収めて送る', async () => {
+    const tpl = DOC.template as { blocks: Record<string, unknown>[] };
+    const tile = { pattern: 'diagonal', angle: -30, spacing: [0.25, 0.25], opacity: 0.2 };
+    const tiled = {
+      ...DOC,
+      template: {
+        ...DOC.template,
+        blocks: [{ ...tpl.blocks[0], placement: 'tile', tile }, ...tpl.blocks.slice(1)],
+      },
+    };
+    const calls = record({ edit_document: () => tiled });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    root.querySelector<HTMLButtonElement>('.bname')!.click();
+    await tick();
+    flushSync();
+    const tiles = () =>
+      argsOf(calls, 'apply_edit')
+        .map((a) => a!.op as { kind: string; tile?: { pattern: string; spacing: number[]; opacity: number } })
+        .filter((o) => o.kind === 'set_placement')
+        .map((o) => o.tile!);
+    byTestId<HTMLInputElement>(root, 'g25-tile-pattern-grid').click();
+    await tick();
+    expect(tiles().at(-1)?.pattern).toBe('grid');
+    setValue(root.querySelector<HTMLInputElement>('#tsx')!, '5');
+    await tick();
+    expect(tiles().at(-1)?.spacing[0]).toBeCloseTo(0.1);
+    setValue(root.querySelector<HTMLInputElement>('#tsy')!, '70');
+    await tick();
+    expect(tiles().at(-1)?.spacing[1]).toBeCloseTo(0.6);
+    setValue(root.querySelector<HTMLInputElement>('#top')!, '5');
+    await tick();
+    expect(tiles().at(-1)?.opacity).toBeCloseTo(0.1);
+  });
+});
+
 // 第4章 3.2・3.3（ui の決め123）：太さはフォントが持つ幅から選び、縦中横は縦書きの時だけ出す。
 describe('inspector_weight_and_tcy', () => {
   it('可変のフォントで太さを選べ、縦書きで縦中横を切り替えられる', async () => {

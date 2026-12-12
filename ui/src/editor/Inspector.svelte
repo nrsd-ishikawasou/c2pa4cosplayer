@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0
   type Placement = T.core_render.style.Placement;
   type Align = T.core_render.style.Align;
   type Direction = T.core_render.style.Direction;
+  type Pattern = T.core_render.style.Pattern;
   type Color = string;
   type EditOp = T.core_work.editor.EditOp_Deserialize;
   import Choice from '$components/Choice.svelte';
@@ -250,6 +251,27 @@ SPDX-License-Identifier: Apache-2.0
     />
     {#if block.placement === 'tile'}
       {@const tile = block.tile ?? { pattern: 'diagonal', angle: -30, spacing: [0.25, 0.25], opacity: 0.2 }}
+      {@const setTile = (patch: Partial<typeof tile>) =>
+        onop({
+          kind: 'set_placement',
+          block: block.id,
+          placement: block.placement,
+          tile: { ...tile, ...patch },
+        })}
+      {@const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))}
+      <!-- 並べ方・横と縦の間隔・範囲（第4章 7.4 の表。中心は範囲の外を断る。決め124） -->
+      <Choice
+        kind="radio"
+        name="tpat"
+        testid="g25-tile-pattern"
+        legend={t('g25.tile_pattern')}
+        options={[
+          { value: 'grid', label: t('g25.tile_grid') },
+          { value: 'diagonal', label: t('g25.tile_diagonal') },
+        ]}
+        value={tile.pattern}
+        onchange={(v) => setTile({ pattern: String(v) as Pattern })}
+      />
       <div class="row">
         <Field
           id="tang"
@@ -265,30 +287,28 @@ SPDX-License-Identifier: Apache-2.0
             })}
         />
         <Field
-          id="tsp"
+          id="tsx"
           type="number"
-          label={t('g25.tile_spacing')}
+          label={t('g25.tile_spacing_x')}
+          help={formatNumberRange(store.lang, 0.1, 0.6, { style: 'percent' })}
           value={String(Math.round(tile.spacing[0] * 100))}
-          oninput={(v) =>
-            onop({
-              kind: 'set_placement',
-              block: block.id,
-              placement: block.placement,
-              tile: { ...tile, spacing: [Number(v) / 100, Number(v) / 100] },
-            })}
+          oninput={(v) => setTile({ spacing: [clamp(Number(v) / 100, 0.1, 0.6), tile.spacing[1]] })}
+        />
+        <Field
+          id="tsy"
+          type="number"
+          label={t('g25.tile_spacing_y')}
+          help={formatNumberRange(store.lang, 0.1, 0.6, { style: 'percent' })}
+          value={String(Math.round(tile.spacing[1] * 100))}
+          oninput={(v) => setTile({ spacing: [tile.spacing[0], clamp(Number(v) / 100, 0.1, 0.6)] })}
         />
         <Field
           id="top"
           type="number"
           label={t('g25.tile_opacity')}
+          help={formatNumberRange(store.lang, 0.1, 1, { style: 'percent' })}
           value={String(Math.round(tile.opacity * 100))}
-          oninput={(v) =>
-            onop({
-              kind: 'set_placement',
-              block: block.id,
-              placement: block.placement,
-              tile: { ...tile, opacity: Number(v) / 100 },
-            })}
+          oninput={(v) => setTile({ opacity: clamp(Number(v) / 100, 0.1, 1) })}
         />
       </div>
     {/if}
