@@ -10,7 +10,7 @@ use der::{Decode, Encode, Sequence};
 use sha2::{Digest, Sha256};
 use spki::AlgorithmIdentifierOwned;
 
-use crate::rfc3161::{Attribute, ContentInfo, Rfc3161, TsInfo, OID_SHA256};
+use crate::rfc3161::{Attribute, ContentInfo, Imprint, Rfc3161, TsInfo, OID_SHA256};
 use crate::tsa;
 
 #[derive(Clone, Debug, PartialEq, Eq, Sequence)]
@@ -31,10 +31,9 @@ pub struct EncryptionInfo {
     pub encryption_info_value: Any,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Sequence)]
-pub struct PartialHashtree {
-    pub hashes: Vec<OctetString>,
-}
+/// `PartialHashtree ::= SEQUENCE OF OCTET STRING`（RFC 4998 の ASN.1。構造体にすると SEQUENCE が1段多くなるので、
+/// 並びそのものにする。段1設計 決め61 の ER9）。
+pub type PartialHashtree = Vec<OctetString>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Sequence)]
 pub struct EvidenceRecord {
@@ -81,7 +80,8 @@ impl HashTree {
             .unwrap_or_default()
     }
 
-    /// 葉の添字から、根までの部分木（各段の組の全部のハッシュ）。
+    /// 葉の添字から、根までの部分木（各段の組の全部のハッシュ）。葉が1つなら空（RFC 4998 4.1：reducedHashtree を置かず、
+    /// 時刻証明の刻印が葉そのもの。段1設計 決め61 の ER8）。
     pub fn reduced_for(&self, leaf: usize) -> Vec<PartialHashtree> {
         let mut out = Vec::new();
         let mut idx = leaf;
@@ -91,28 +91,21 @@ impl HashTree {
                 .iter()
                 .map(|h| OctetString::new(h.clone()).expect("octet"))
                 .collect();
-            out.push(PartialHashtree { hashes: group });
+            out.push(group);
             idx /= 2;
-        }
-        if out.is_empty() {
-            out.push(PartialHashtree {
-                hashes: vec![OctetString::new(self.levels[0][leaf].clone()).expect("octet")],
-            });
         }
         out
     }
 }
 
-/// 部分木から根を求める（最初の組にその葉のハッシュが入っている）。
+/// 部分木から根を求める（RFC 4998 4.3 の2・3：最初の組にその葉のハッシュがあり、組ごとに2進の昇順に連結して
+/// ハッシュする。組が1つで値が1つでもハッシュする）。部分木が空なら葉が根。
 pub fn root_from_reduced(leaf: &[u8], reduced: &[PartialHashtree]) -> Option<Vec<u8>> {
     let mut current = leaf.to_vec();
-    for (i, p) in reduced.iter().enumerate() {
-        let group: Vec<Vec<u8>> = p.hashes.iter().map(|h| h.as_bytes().to_vec()).collect();
+    for p in reduced {
+        let group: Vec<Vec<u8>> = p.iter().map(|h| h.as_bytes().to_vec()).collect();
         if !group.contains(&current) {
             return None;
-        }
-        if i == 0 && group.len() == 1 && reduced.len() == 1 {
-            return Some(current);
         }
         current = node_hash(group);
     }
@@ -141,10 +134,12 @@ impl Ers {
         token_der: &[u8],
     ) -> Result<ArchiveTimeStamp, Event> {
         let tree = HashTree::build(leaves);
+        let reduced = tree.reduced_for(leaf);
         Ok(ArchiveTimeStamp {
             digest_algorithm: Some(Self::sha256_alg()),
             attributes: None,
-            reduced_hashtree: Some(tree.reduced_for(leaf)),
+            // 葉が1つなら置かない（RFC 4998 4.1。段1設計 決め61 の ER8）
+            reduced_hashtree: (!reduced.is_empty()).then_some(reduced),
             time_stamp: ContentInfo::from_der(token_der).map_err(|_| tsa(3))?,
         })
     }
@@ -184,15 +179,26 @@ impl Ers {
         let mut infos = Vec::new();
         let mut prev: Option<&ArchiveTimeStamp> = None;
         for ats in chain {
-            let message = match prev {
+            // 最初の ATS の刻印は根の値そのもの（RFC 4998 4.3 の4）、更新の ATS は直前の時刻証明の DER の SHA-256
+            // （5.2。段1設計 決め61）
+            let info = match prev {
                 None => {
-                    let reduced = ats.reduced_hashtree.as_ref().ok_or_else(|| tsa(3))?;
-                    root_from_reduced(leaf, reduced).ok_or_else(|| tsa(3))?
+                    // reducedHashtree が無ければ葉が根（RFC 4998 4.1）
+                    let reduced = ats.reduced_hashtree.as_deref().unwrap_or(&[]);
+                    let root = root_from_reduced(leaf, reduced).ok_or_else(|| tsa(3))?;
+                    Rfc3161::verify_token_imprint(
+                        &ats.time_stamp,
+                        Imprint::Digest(&root),
+                        None,
+                        roots_pem,
+                    )
                 }
-                Some(p) => Self::renewal_message(p)?,
-            };
-            let info = Rfc3161::verify_token(&ats.time_stamp, &message, None, roots_pem)
-                .map_err(|_| tsa(3))?;
+                Some(p) => {
+                    let message = Self::renewal_message(p)?;
+                    Rfc3161::verify_token(&ats.time_stamp, &message, None, roots_pem)
+                }
+            }
+            .map_err(|_| tsa(3))?;
             infos.push(info);
             prev = Some(ats);
         }

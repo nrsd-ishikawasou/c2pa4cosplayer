@@ -19,7 +19,7 @@ use url::Url;
 
 use crate::ers::{ArchiveTimeStamp, Ers, EvidenceRecord, HashTree};
 use crate::model::{SCHEMA_CHAIN_HEADS, SCHEMA_ERS};
-use crate::rfc3161::{Rfc3161, TsInfo};
+use crate::rfc3161::{Imprint, Rfc3161, TsInfo};
 use crate::{now, rfc3339, sto, tsa};
 
 /// TSA の1行（`tsa.json`。呼ぶ側が core-ref の `TsaEntry` から写す）と、`basic` の時の利用者名と合言葉（鍵保管の `tsa-<id>`）。
@@ -156,11 +156,21 @@ impl Timestamps {
     }
 
     /// B-162：`order` の先頭3つに並行して求め、確かめに通った応答を届いた順に返す。1つも無ければ TSA-001。
-    /// 応答が1つでもあれば、その回を時計に記録する（決め25）。
+    /// 応答が1つでもあれば、その回を時計に記録する（決め25）。刻印は `message` の SHA-256。
     pub fn timestamp(
         &self,
         http: &Http,
         message: &[u8],
+        tsa_set: &[TsaCredential],
+    ) -> Result<Vec<TsResponse>, Event> {
+        self.timestamp_imprint(http, Imprint::Message(message), tsa_set)
+    }
+
+    /// `timestamp` の本体。刻印の元をハッシュ前のバイト列か SHA-256 の値そのもの（ERS の根。段1設計 決め61）で渡す。
+    pub fn timestamp_imprint(
+        &self,
+        http: &Http,
+        imprint: Imprint<'_>,
         tsa_set: &[TsaCredential],
     ) -> Result<Vec<TsResponse>, Event> {
         let mut set: Vec<&TsaCredential> = tsa_set.iter().collect();
@@ -177,14 +187,14 @@ impl Timestamps {
                 let results = &results;
                 s.spawn(move || {
                     let nonce = Rfc3161::random_nonce();
-                    let Ok(req) = Rfc3161::request(message, &nonce) else {
+                    let Ok(req) = Rfc3161::request_imprint(imprint, &nonce) else {
                         return;
                     };
                     let Ok(url) = Url::parse(&cred.url) else {
                         return;
                     };
                     match http.post_timestamp(&url, &req, cred.auth.clone()) {
-                        Ok(bytes) => match Rfc3161::verify(&bytes, message, Some(&nonce), &cred.roots) {
+                        Ok(bytes) => match Rfc3161::verify_imprint(&bytes, imprint, Some(&nonce), &cred.roots) {
                             Ok(info) => results.lock().unwrap().push((
                                 i,
                                 TsResponse {
@@ -340,7 +350,8 @@ impl Timestamps {
             return Ok(heads);
         }
         let root = Ers::root_of(&leaves);
-        let resp = self.timestamp(http, &root, tsa_set)?;
+        // 刻印は根の値そのもの（RFC 4998 4.2 の5・4.3 の4。段1設計 決め61）
+        let resp = self.timestamp_imprint(http, Imprint::Digest(&root), tsa_set)?;
         let first = &resp[0];
         let ats = Ers::archive_timestamp(&leaves, 0, &first.info.token_der)?;
         let mut f = self.load_ers()?;
@@ -431,7 +442,9 @@ impl Timestamps {
                     .map_err(|_| tsa(3))?;
                 let mut ats = ArchiveTimeStamp::from_der(&der).map_err(|_| tsa(3))?;
                 if i == 0 {
-                    ats.reduced_hashtree = Some(HashTree::build(&leaves).reduced_for(idx));
+                    // 葉が1つなら置かない（RFC 4998 4.1。段1設計 決め61 の ER8）
+                    let reduced = HashTree::build(&leaves).reduced_for(idx);
+                    ats.reduced_hashtree = (!reduced.is_empty()).then_some(reduced);
                 }
                 ats_list.push(ats);
             }

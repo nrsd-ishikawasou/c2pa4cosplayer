@@ -2198,6 +2198,132 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
 
 /// 証拠の束は事件の流れを流れの錠の下で写す：書いている途中の行（最後の改行の後ろの断片）は束に入らず、`.sig` と
 /// 組で入る（段1設計 決め42。core-store の決め58 で流れは末尾に足す形）。
+/// 手順書の「5. ERS」のとおり、`openssl asn1parse` の行から最初の ATS の子（深さ4）を読み、reducedHashtree（`cont [ 2 ]`）の
+/// 組の OCTET STRING と timeStamp（深さ4の SEQUENCE）の位置を取り、hashlib で根を求めて timeStamp を tst.der に切り出す。
+/// EvidenceRecord（深さ0）→ archiveTimeStampSequence（1）→ 連なり（2）→ ATS（3）→ その子（4）。
+const ERS_STEPS: &str = r#"
+import hashlib, re, subprocess, sys
+path, leaf, out_path = sys.argv[1], bytes.fromhex(sys.argv[2]), sys.argv[3]
+data = open(path, "rb").read()
+text = subprocess.run(["openssl", "asn1parse", "-inform", "DER", "-in", path], capture_output=True, text=True, check=True).stdout
+rows = []
+for line in text.splitlines():
+    m = re.match(r"\s*(\d+):d=(\d+)\s+hl=(\d+)\s+l=\s*(\d+)\s+(?:prim|cons):\s*(.*)$", line)
+    if m:
+        rows.append((int(m[1]), int(m[2]), int(m[3]), int(m[4]), m[5].strip()))
+groups, in_reduced, ts = [], False, None
+for off, d, hl, l, kind in rows:
+    if d == 4:
+        if kind.startswith("SEQUENCE"):
+            ts = (off, hl, l)
+            break
+        in_reduced = kind.startswith("cont [ 2 ]")
+    elif in_reduced and d == 5 and kind.startswith("SEQUENCE"):
+        groups.append([])
+    elif in_reduced and d == 6 and kind.startswith("OCTET STRING"):
+        groups[-1].append(bytes.fromhex(kind.split("[HEX DUMP]:")[1]))
+cur = leaf
+for g in groups:
+    assert cur in g, (cur.hex(), [x.hex() for x in g])
+    cur = hashlib.sha256(b"".join(sorted(g))).digest()
+off, hl, l = ts
+open(out_path, "wb").write(data[off:off + hl + l])
+print(cur.hex())
+"#;
+
+/// 段1設計 決め53（core-sign の決め61。第13章 5.1 の「連鎖の先端の ERS を一般の道具で」）：連鎖の先端の時刻証明を取ってから
+/// 書き出した証拠の束の `ers/<葉>.ers` を、手順書のとおり一般の道具（OpenSSL、Python の標準の部品）で根まで求めて確かめる。
+#[test]
+fn bundle_ers_steps_pass_openssl() {
+    init_messages();
+    let base = serve_site();
+    let tsa = fake_tsa();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let refs = refs_for(&base, None);
+    let r = Registrar::new(&env)
+        .register(
+            &input(&format!("{base}/post"), None, None, true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    env.timestamps
+        .timestamp_chain_head(&http(), &[tsa.credential(1)])
+        .unwrap();
+    let mut fonts = core_render::Fonts::new();
+    fonts.load_bundled(&assets()).unwrap();
+    let bundle = Bundle {
+        env: &env,
+        fonts: &fonts,
+    };
+    let zip = bundle
+        .export_bundle(
+            &r.case.case_id,
+            &root.join("out"),
+            &BTreeMap::new(),
+            &[],
+            None,
+        )
+        .unwrap();
+    let entries = zip_read(
+        &zip,
+        ZipLimits {
+            max_entries: 10_000,
+            max_total_bytes: 1 << 30,
+        },
+    )
+    .unwrap();
+    let ers: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.path.contains("/data/ers/") && e.path.ends_with(".ers"))
+        .collect();
+    assert!(!ers.is_empty(), "束に ERS が無い");
+    let dir = tempdir();
+    std::fs::write(dir.join("root.pem"), &tsa.root_pem).unwrap();
+    for e in ers {
+        let name = e.path.rsplit('/').next().unwrap();
+        let leaf = name.trim_end_matches(".ers");
+        let file = dir.join(name);
+        std::fs::write(&file, &e.bytes).unwrap();
+        let tst = dir.join("tst.der");
+        let (ok, text) = run_tool(
+            &tools_python(),
+            &[
+                "-c".as_ref(),
+                ERS_STEPS.as_ref(),
+                file.as_os_str(),
+                leaf.as_ref(),
+                tst.as_os_str(),
+            ],
+        );
+        assert!(ok, "{text}");
+        let tree_root = text.trim().to_string();
+        let (_, verify) = run_tool(
+            "openssl",
+            &[
+                "ts".as_ref(),
+                "-verify".as_ref(),
+                "-token_in".as_ref(),
+                "-in".as_ref(),
+                tst.as_os_str(),
+                "-digest".as_ref(),
+                tree_root.as_ref(),
+                "-CAfile".as_ref(),
+                dir.join("root.pem").as_os_str(),
+            ],
+        );
+        assert!(verify.contains("Verification: OK"), "{name}: {verify}");
+    }
+    // 手順書が根の求め方と時刻証明の確かめを書く（3言語）
+    let text = crate::bundle::verify_text();
+    assert!(
+        text.contains("-digest") && text.contains("dd if="),
+        "{text}"
+    );
+}
+
 #[test]
 fn bundle_copies_only_committed_stream_lines() {
     init_messages();

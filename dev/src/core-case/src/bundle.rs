@@ -180,6 +180,17 @@ const VERIFY_LINES: &[&[V]] = &[
         V::Key("ers_desc"),
         V::Lit(" — openssl asn1parse -inform DER -in <file>"),
     ],
+    // 段1設計 決め53：根を求めて時刻証明を確かめる段（core-sign の決め61 で刻印は根そのもの）
+    &[V::Lit("- "), V::Key("ers_root")],
+    &[
+        V::Lit("- dd if=<file> of=tst.der bs=1 skip=<offset> count=<hl+l> （"),
+        V::Key("ers_tst"),
+        V::Lit("）"),
+    ],
+    &[V::Lit(
+        "- openssl ts -verify -token_in -in tst.der -digest <root hex> -CAfile <TSA root PEM>",
+    )],
+    &[V::Lit("- "), V::Key("ers_renewal")],
     &[],
     // 段1設計 決め52：WACZ の2つの署名（signedData は Webrecorder の道具、identitySignature は 2・3 と同じ一般の道具）
     &[V::Lit("## 6. WACZ (evidence/*.wacz)")],

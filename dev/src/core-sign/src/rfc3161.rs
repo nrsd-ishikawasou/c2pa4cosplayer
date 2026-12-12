@@ -190,15 +190,39 @@ fn alg(oid: ObjectIdentifier) -> AlgorithmIdentifierOwned {
     }
 }
 
+/// 刻印の元（段1設計 決め61）：ハッシュする前のバイト列（刻印はその SHA-256）か、SHA-256 の値そのもの（RFC 4998 の
+/// ハッシュの木の根。4.2 の5・4.3 の4 は根を hashedMessage にすることを求める）。
+#[derive(Clone, Copy, Debug)]
+pub enum Imprint<'a> {
+    Message(&'a [u8]),
+    Digest(&'a [u8]),
+}
+
+impl Imprint<'_> {
+    /// 要求に入れる SHA-256 の刻印。値そのものは32バイトでなければ TSA-002。
+    fn sha256(&self) -> Result<Vec<u8>, Event> {
+        match self {
+            Imprint::Message(m) => Ok(Sha256::digest(m).to_vec()),
+            Imprint::Digest(d) if d.len() == 32 => Ok(d.to_vec()),
+            Imprint::Digest(_) => Err(tsa(2)),
+        }
+    }
+}
+
 impl Rfc3161 {
-    /// 要求（SHA-256、nonce、certReq 真、policy なし）。`nonce` は8バイトの乱数。
+    /// 要求（SHA-256、nonce、certReq 真、policy なし）。`nonce` は8バイトの乱数。刻印は `message` の SHA-256。
     pub fn request(message: &[u8], nonce: &[u8; 8]) -> Result<Vec<u8>, Event> {
-        let digest = Sha256::digest(message);
+        Self::request_imprint(Imprint::Message(message), nonce)
+    }
+
+    /// `request` の本体（刻印の元を `Imprint` で渡す）。
+    pub fn request_imprint(imprint: Imprint<'_>, nonce: &[u8; 8]) -> Result<Vec<u8>, Event> {
+        let digest = imprint.sha256()?;
         let req = TimeStampReq {
             version: 1,
             message_imprint: MessageImprint {
                 hash_algorithm: alg(OID_SHA256),
-                hashed_message: OctetString::new(digest.to_vec()).map_err(|_| tsa(2))?,
+                hashed_message: OctetString::new(digest).map_err(|_| tsa(2))?,
             },
             req_policy: None,
             nonce: Some(Int::new(&positive(nonce)).map_err(|_| tsa(2))?),
@@ -221,18 +245,39 @@ impl Rfc3161 {
         nonce: Option<&[u8; 8]>,
         roots_pem: &[String],
     ) -> Result<TsInfo, Event> {
+        Self::verify_imprint(response_der, Imprint::Message(message), nonce, roots_pem)
+    }
+
+    /// `verify` の本体（刻印の元を `Imprint` で渡す）。
+    pub fn verify_imprint(
+        response_der: &[u8],
+        imprint: Imprint<'_>,
+        nonce: Option<&[u8; 8]>,
+        roots_pem: &[String],
+    ) -> Result<TsInfo, Event> {
         let resp = TimeStampResp::from_der(response_der).map_err(|_| tsa(2))?;
         if resp.status.status > 1 {
             return Err(tsa(2));
         }
         let token = resp.time_stamp_token.ok_or_else(|| tsa(2))?;
-        Self::verify_token(&token, message, nonce, roots_pem)
+        Self::verify_token_imprint(&token, imprint, nonce, roots_pem)
     }
 
-    /// `TimeStampToken`（ContentInfo）の確かめ。`message` が `None` ならハッシュの一致は見ない（ERS の確かめで別に見る）。
+    /// `TimeStampToken`（ContentInfo）の確かめ。刻印は `message` のハッシュ（刻印の算法で）と比べる。
     pub fn verify_token(
         token: &ContentInfo,
         message: &[u8],
+        nonce: Option<&[u8; 8]>,
+        roots_pem: &[String],
+    ) -> Result<TsInfo, Event> {
+        Self::verify_token_imprint(token, Imprint::Message(message), nonce, roots_pem)
+    }
+
+    /// `verify_token` の本体。`Imprint::Digest` は刻印の算法が SHA-256 で、hashedMessage がその値そのものであること
+    /// （ERS の根。段1設計 決め61）。
+    pub fn verify_token_imprint(
+        token: &ContentInfo,
+        imprint: Imprint<'_>,
         nonce: Option<&[u8; 8]>,
         roots_pem: &[String],
     ) -> Result<TsInfo, Event> {
@@ -252,7 +297,15 @@ impl Rfc3161 {
         let tst = TstInfo::from_der(e_content.as_bytes()).map_err(|_| tsa(2))?;
         // messageImprint と nonce。
         let hash_oid = tst.message_imprint.hash_algorithm.oid;
-        let expect = hash_with(hash_oid, message)?;
+        let expect = match imprint {
+            Imprint::Message(m) => hash_with(hash_oid, m)?,
+            Imprint::Digest(d) => {
+                if hash_oid != OID_SHA256 {
+                    return Err(tsa(2));
+                }
+                d.to_vec()
+            }
+        };
         if tst.message_imprint.hashed_message.as_bytes() != expect.as_slice() {
             return Err(tsa(2));
         }

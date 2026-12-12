@@ -100,11 +100,21 @@ fn ers_hash_tree_and_record_roundtrip() {
         assert_eq!(root_from_reduced(leaf, &reduced).unwrap(), root, "leaf {i}");
         assert!(root_from_reduced(&[7u8; 32], &reduced).is_none());
     }
+    // 葉が1つ：部分木は空で、根は葉そのもの。組があれば値が1つでもハッシュする（RFC 4998 4.1・4.3。段1設計 決め61 の ER8）
     let single = HashTree::build(&leaves[..1]);
+    assert!(single.reduced_for(0).is_empty());
+    assert_eq!(root_from_reduced(&leaves[0], &[]).unwrap(), leaves[0]);
+    let one: crate::ers::PartialHashtree =
+        vec![der::asn1::OctetString::new(leaves[0].clone()).unwrap()];
     assert_eq!(
-        root_from_reduced(&leaves[0], &single.reduced_for(0)).unwrap(),
-        leaves[0]
+        root_from_reduced(&leaves[0], &[one]).unwrap(),
+        <sha2::Sha256 as sha2::Digest>::digest(&leaves[0]).to_vec()
     );
+    {
+        let token = Rfc3161::token_of(&fixture("response.tsr")).unwrap();
+        let ats = Ers::archive_timestamp(&leaves[..1], 0, &token).unwrap();
+        assert!(ats.reduced_hashtree.is_none());
+    }
     // 記録の DER の往復（時刻証明は freetsa の token を借りる）。
     let token = Rfc3161::token_of(&fixture("response.tsr")).unwrap();
     let ats = Ers::archive_timestamp(&leaves, 2, &token).unwrap();
@@ -879,6 +889,25 @@ fn chain_head_ers_update_and_extract() {
     assert!(f.next_renewal.is_some());
     let leaf = heads.leaves()[0].clone();
     let record = ts.ers_for(&leaf).unwrap().unwrap();
+    // 段1設計 決め61（RFC 4998 4.2 の5・4.3 の4）：最初の時刻証明の刻印（TSTInfo の hashedMessage）は、葉と
+    // reducedHashtree から求めた根の値そのもの（根の SHA-256 ではない）
+    {
+        let er = EvidenceRecord::from_der(&record).unwrap();
+        let ats = &er.archive_time_stamp_sequence[0][0];
+        // 葉が1つなら reducedHashtree は無く、根は葉そのもの（RFC 4998 4.1。決め61 の ER8）
+        let tree_root =
+            root_from_reduced(&leaf, ats.reduced_hashtree.as_deref().unwrap_or(&[])).unwrap();
+        let sd = crate::rfc3161::SignedData::from_der(&ats.time_stamp.content.to_der().unwrap())
+            .unwrap();
+        let tst = crate::rfc3161::TstInfo::from_der(
+            sd.encap_content_info.e_content.as_ref().unwrap().as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(
+            tst.message_imprint.hashed_message.as_bytes(),
+            tree_root.as_slice()
+        );
+    }
     let infos =
         Timestamps::verify_record(&record, &leaf, std::slice::from_ref(&tsa.root_pem)).unwrap();
     assert_eq!(infos.len(), 1);
