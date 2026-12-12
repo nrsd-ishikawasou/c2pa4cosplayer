@@ -2645,6 +2645,40 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-18 は相手が作った共同の権利の書面に署名を加えて送り返す（第2章 5.2。決め130）', async () => {
+    const peers = fixtureOf('peers') as { id: string; notice_code: string; state: string }[];
+    const peer = { ...peers[0]!, state: 'confirmed' };
+    const g = (fixtureOf('list_grants') as Record<string, unknown>[]).find((d) => d.kind === 'grant')!;
+    const issuer = g.issuer as Record<string, unknown>;
+    const doc = {
+      ...g,
+      id: 'co-1',
+      kind: 'co_rights',
+      issuer: { ...issuer, handle: 'あや', notice_code: peer.notice_code },
+      co_party: { ...issuer, handle: 'わたし' },
+      text: '撮影者と半分ずつ',
+      signatures: [{}],
+    };
+    const calls = record({
+      list_grants: () => [doc],
+      peers: () => [peer],
+      renewals_due: () => [],
+      co_rights_countersign: () => ({ ...doc, signatures: [{}, {}] }),
+      send_document: () => ({}),
+    });
+    const { target } = mountScreen('G18');
+    await settle();
+    target.querySelector<HTMLInputElement>('input[name="tab"][value="co"]')!.click();
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g18-co-countersign').click();
+    await settle();
+    expect(byTestId(target, 'g18-co-text').textContent).toContain('撮影者と半分ずつ');
+    button(target, JA['g18.co_countersign_send']!).click();
+    await settle();
+    expect(argsOf(calls, 'co_rights_countersign')).toHaveLength(1);
+    expect(argsOf(calls, 'send_document')[0]?.peer).toBe(peer.id);
+  });
+
   it('消す前の窓に損害賠償の請求の期間と書き出しの勧めを出す（第1章 8.4。決め128）', async () => {
     const keys = ['case.retention.jp_cn', 'case.retention.us', 'case.retention.export'];
     const notice = fixtureOf('retention_notice') as Record<string, unknown>;

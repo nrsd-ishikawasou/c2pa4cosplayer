@@ -113,6 +113,23 @@ SPDX-License-Identifier: Apache-2.0
       } else failure = e instanceof AppError ? e.number : 'AUT-000';
     }
   }
+  /** 署名を加える共同の権利の書面（相手が作った下書き。第2章 5.2。決め130）。 */
+  let countersigning = $state<GrantDocument | null>(null);
+  async function countersign(v: string | null) {
+    const d = countersigning;
+    countersigning = null;
+    if (v !== 'sign' || !d) return;
+    failure = null;
+    try {
+      const signed = await commands.co_rights_countersign(d as never, null);
+      const peer = confirmed.find((p) => p.notice_code === d.issuer.notice_code);
+      if (peer) await commands.send_document(peer.id, signed as never);
+      done = t('g18.co_countersigned');
+      await load();
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+    }
+  }
   async function revoke(v: string | null) {
     if (v === 'revoke' && revokeTarget) {
       const out = await commands.pick_folder();
@@ -346,12 +363,21 @@ SPDX-License-Identifier: Apache-2.0
     <div class="card">
       <h2>{t('g18.co_list')}</h2>
       <ul>
-        {#each docs.filter((d) => d.kind === 'co_rights') as d (d.id)}<li>
+        {#each docs.filter((d) => d.kind === 'co_rights') as d (d.id)}
+          {@const fromPeer = confirmed.find((p) => p.notice_code === d.issuer.notice_code)}
+          <li>
             {d.issuer.handle}
             {sep()}
             {d.co_party?.handle ?? ''}
             {sep()}
-            {(d.signatures?.length ?? 0) === 2 ? t('g18.co_signed') : t('g18.co_pending')}
+            {#if (d.signatures?.length ?? 0) === 2}{t('g18.co_signed')}
+            {:else if fromPeer}
+              <!-- 相手が作った下書きに署名を加えて戻す（第2章 5.2。決め130） -->
+              {t('g18.co_mine')}
+              <Button testid="g18-co-countersign" onclick={() => (countersigning = d)}
+                >{t('g18.co_countersign')}</Button
+              >
+            {:else}{t('g18.co_pending')}{/if}
           </li>{/each}
       </ul>
       <Button onclick={importDoc}>{t('g18.import')}</Button>
@@ -426,6 +452,15 @@ SPDX-License-Identifier: Apache-2.0
     onchoose={revoke}
   >
     <Field id="rv-reason" label={t('g18.revoke_reason')} bind:value={revokeReason} />
+  </ConfirmDialog>
+  <ConfirmDialog
+    open={countersigning !== null}
+    title={t('g18.co_countersign_title')}
+    body={t('g18.co_countersign_body', { issuer: countersigning?.issuer.handle ?? '' })}
+    actions={[{ value: 'sign', label: t('g18.co_countersign_send'), kind: 'primary' }]}
+    onchoose={countersign}
+  >
+    {#if countersigning}<p class="note" data-testid="g18-co-text">{countersigning.text}</p>{/if}
   </ConfirmDialog>
   <ConfirmDialog
     open={removePeer !== null}
