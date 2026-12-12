@@ -29,9 +29,9 @@ nrsd:removeProvenance
     a odrl:Action ;
     odrl:includedIn odrl:use ;
     rdfs:label "remove provenance"@en , "照合データの除去"@ja , "删除核对数据"@zh-Hans ;
-    skos:definition "Removing the matching data (C2PA signature, invisible watermark, identifier)"@en ,
+    skos:definition "Removing the matching data (C2PA signature, invisible watermark, identification number)"@en ,
         "照合データ（C2PA署名・不可視透かし・識別番号）を消すこと"@ja ,
-        "删除核对数据（C2PA 签名、不可见水印、识别号）"@zh-Hans .
+        "删除核对数据（C2PA 签名、不可见水印、识别编号）"@zh-Hans .
 
 nrsd:aiTraining
     a odrl:Action ;
@@ -82,7 +82,7 @@ nrsd:grantor
     rdfs:label "grantor"@en , "主たる権利者"@ja , "主要权利人"@zh-Hans ;
     skos:definition "Principal rights holder of an output made under a grant (handle name and notice code)"@en ,
         "承認を受けた者の出力の主たる権利者（ハンドルネームと告知コード）"@ja ,
-        "被授权者输出的主要权利人（昵称与告知码）"@zh-Hans .
+        "被授权者输出的主要权利人（昵称与声明码）"@zh-Hans .
 
 nrsd:coRightsHolder
     a rdf:Property ;
@@ -90,4 +90,4 @@ nrsd:coRightsHolder
     rdfs:label "co-rights holder"@en , "共同の権利者"@ja , "共同权利人"@zh-Hans ;
     skos:definition "Co-rights holder (handle name and notice code)"@en ,
         "共同の権利者（ハンドルネームと告知コード）"@ja ,
-        "共同权利人（昵称与告知码）"@zh-Hans .
+        "共同权利人（昵称与声明码）"@zh-Hans .

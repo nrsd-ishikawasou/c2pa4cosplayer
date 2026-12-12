@@ -219,10 +219,10 @@ article {
 </section>
 <section lang="zh">
 <h2><code>nrsd:</code> 词汇（中文）</h2>
-<p>随附文书 <code>00_RIGHTS.json</code>（ODRL 2.2 的 Offer）中使用的本系统扩展词汇（基本设计 第5章 3.6）。前缀 <code>nrsd:</code> 为 <code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code>。</p>
+<p>随附文件 <code>00_RIGHTS.json</code>（ODRL 2.2 的 Offer）中使用的本系统扩展词汇（基本设计 第5章 3.6）。前缀 <code>nrsd:</code> 为 <code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code>。</p>
 <table><thead><tr><th>词</th><th>类型</th><th>含义</th></tr></thead><tbody>
 <tr><td><code>nrsd:commercialUse</code></td><td>操作（禁止）</td><td>商业使用（广告、商品化、有偿分发或销售）</td></tr>
-<tr><td><code>nrsd:removeProvenance</code></td><td>操作（禁止）</td><td>删除核对数据（C2PA 签名、不可见水印、识别号）</td></tr>
+<tr><td><code>nrsd:removeProvenance</code></td><td>操作（禁止）</td><td>删除核对数据（C2PA 签名、不可见水印、识别编号）</td></tr>
 <tr><td><code>nrsd:aiTraining</code></td><td>操作</td><td>用于 AI 训练</td></tr>
 <tr><td><code>nrsd:aiInference</code></td><td>操作</td><td>用于 AI 推理</td></tr>
 <tr><td><code>nrsd:dataMining</code></td><td>操作</td><td>用于数据挖掘</td></tr>
@@ -230,10 +230,10 @@ article {
 <tr><td><code>nrsd:personalDeviceStorage</code></td><td><code>purpose</code> 的值</td><td>保存到购买者本人的设备</td></tr>
 <tr><td><code>nrsd:personalUse</code></td><td><code>purpose</code> 的值</td><td>私人使用</td></tr>
 <tr><td><code>nrsd:scope</code></td><td>政策项</td><td>许可范围的简写（<code>P1</code>、<code>P2</code> 与 <code>A1</code>、<code>A2</code>、<code>A3</code> 用 <code>+</code> 连接）</td></tr>
-<tr><td><code>nrsd:grantor</code></td><td>政策项（Party）</td><td>被授权者输出的主要权利人（昵称与告知码）</td></tr>
-<tr><td><code>nrsd:coRightsHolder</code></td><td>政策项（Party）</td><td>共同权利人（昵称与告知码）</td></tr>
+<tr><td><code>nrsd:grantor</code></td><td>政策项（Party）</td><td>被授权者输出的主要权利人（昵称与声明码）</td></tr>
+<tr><td><code>nrsd:coRightsHolder</code></td><td>政策项（Party）</td><td>共同权利人（昵称与声明码）</td></tr>
 </tbody></table>
-<p>标识符：政策为 <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;批处理编号&gt;</code>，权利人为 <code>…/id/notice/&lt;告知码&gt;</code>，对象为 <code>…/id/work/&lt;识别号&gt;</code>。政策的对象是该批处理作品的集合（<code>AssetCollection</code>；政策标识符加 <code>#works</code>），各作品以 <code>partOf</code> 属于该集合。它们只是标识符，没有页面。</p>
+<p>标识符：政策为 <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;批处理编号&gt;</code>，权利人为 <code>…/id/notice/&lt;声明码&gt;</code>，对象为 <code>…/id/work/&lt;识别编号&gt;</code>。政策的对象是该批处理作品的集合（<code>AssetCollection</code>；政策标识符加 <code>#works</code>），各作品以 <code>partOf</code> 属于该集合。它们只是标识符，没有页面。</p>
 <p>机器可读形式：本命名空间的 IRI 是 ODRL 2.2 的 profile，<code>00_RIGHTS.json</code> 以 <code>profile</code> 声明它。各术语的类型（<code>odrl:Action</code>、<code>odrl:LeftOperand</code> 等）见 <a href="profile.ttl">profile.ttl</a>（Turtle）。</p>
 </section>
 <section lang="en">
@@ -241,7 +241,7 @@ article {
 <p>Extension terms of this system used in the enclosed document <code>00_RIGHTS.json</code> (an ODRL 2.2 Offer; Basic Design chapter 5, 3.6). The prefix <code>nrsd:</code> expands to <code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code>.</p>
 <table><thead><tr><th>Term</th><th>Kind</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>nrsd:commercialUse</code></td><td>action (prohibition)</td><td>Commercial use (advertising, merchandise, paid distribution or sale)</td></tr>
-<tr><td><code>nrsd:removeProvenance</code></td><td>action (prohibition)</td><td>Removing the matching data (C2PA signature, invisible watermark, identifier)</td></tr>
+<tr><td><code>nrsd:removeProvenance</code></td><td>action (prohibition)</td><td>Removing the matching data (C2PA signature, invisible watermark, identification number)</td></tr>
 <tr><td><code>nrsd:aiTraining</code></td><td>action</td><td>Use for AI training</td></tr>
 <tr><td><code>nrsd:aiInference</code></td><td>action</td><td>Use for AI inference</td></tr>
 <tr><td><code>nrsd:dataMining</code></td><td>action</td><td>Use for data mining</td></tr>
@@ -252,7 +252,7 @@ article {
 <tr><td><code>nrsd:grantor</code></td><td>policy property (Party)</td><td>Principal rights holder of an output made under a grant (handle name and notice code)</td></tr>
 <tr><td><code>nrsd:coRightsHolder</code></td><td>policy property (Party)</td><td>Co-rights holder (handle name and notice code)</td></tr>
 </tbody></table>
-<p>Identifiers: a policy is <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;batch id&gt;</code>, a rights holder <code>…/id/notice/&lt;notice code&gt;</code>, a work <code>…/id/work/&lt;identifier&gt;</code>. The target of a policy is the collection of the works of that batch (<code>AssetCollection</code>; the policy identifier with <code>#works</code>), and each work belongs to it with <code>partOf</code>. They are identifiers only; there is no page behind them.</p>
+<p>Identifiers: a policy is <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;batch id&gt;</code>, a rights holder <code>…/id/notice/&lt;notice code&gt;</code>, a work <code>…/id/work/&lt;identification number&gt;</code>. The target of a policy is the collection of the works of that batch (<code>AssetCollection</code>; the policy identifier with <code>#works</code>), and each work belongs to it with <code>partOf</code>. They are identifiers only; there is no page behind them.</p>
 <p>Machine-readable form: the IRI of this namespace is an ODRL 2.2 profile, and <code>00_RIGHTS.json</code> declares it with <code>profile</code>. The types of the terms (<code>odrl:Action</code>, <code>odrl:LeftOperand</code>, and so on) are in <a href="profile.ttl">profile.ttl</a> (Turtle).</p>
 </section>
 <p><a href="/ns/odrl/context.jsonld">context.jsonld</a></p>

@@ -1,7 +1,7 @@
 ---
 title: What c2pa4cosplayer is
 ---
-c2pa4cosplayer is an application for Windows, macOS and Linux with which cosplay photographers and cosplayers sign their photographs with C2PA, an invisible watermark and an identifier entirely on their own computer, state the permitted scope to the recipient with enclosed documents, and, when a repost is found, preserve evidence and get guidance on what can be done. NRSD (Nagareyama Software Development Co., Ltd.) publishes it under Apache-2.0. There is no fee.
+c2pa4cosplayer is an application for Windows, macOS and Linux with which cosplay photographers and cosplayers sign their photographs with C2PA, an invisible watermark and an identification number entirely on their own computer, state the permitted scope to the recipient with enclosed documents, and, when a repost is found, preserve evidence and get guidance on what can be done. NRSD (Nagareyama Software Development Co., Ltd.) publishes it under Apache-2.0. There is no fee.
 
 ## Download
 

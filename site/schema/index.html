@@ -201,7 +201,7 @@ article {
 <p>本システムの記録（作品データ、事件記録、承認書、参照情報の各ファイル等）の形は JSON Schema（2020-12）で定義し、<code>$id</code> はこの下の URL です（基本設計 第1章 8.3）。試験ベクトルは、告知コード（SPKI の DER → 符号）、証明書の例、許可範囲ごとの ODRL と Deed の表で、アプリとこの頁の JavaScript が同じ値を出すことを CI で確かめています。専門家は本システムなしで、記録の形と電子署名（JWS detached、ES256、<code>x5c</code>）を一般の道具で検証できます。</p>
 </section>
 <section lang="zh">
-<p>本系统的记录（作品数据、事件记录、授权书、参考信息的各文件等）的格式用 JSON Schema（2020-12）定义，<code>$id</code> 为下方的 URL（基本设计 第1章 8.3）。测试向量包括告知码（SPKI 的 DER → 符号）、证书示例、各许可范围的 ODRL 与 Deed 表，CI 会确认应用与本页的 JavaScript 输出相同的值。专家无需本系统，即可用通用工具验证记录格式与电子签名（JWS detached、ES256、<code>x5c</code>）。</p>
+<p>本系统的记录（作品数据、案件记录、授权书、参考信息的各文件等）的格式用 JSON Schema（2020-12）定义，<code>$id</code> 为下方的 URL（基本设计 第1章 8.3）。测试向量包括声明码（SPKI 的 DER → 符号）、证书示例、各许可范围的 ODRL 与 Deed 表，CI 会确认应用与本页的 JavaScript 输出相同的值。专家无需本系统，即可用通用工具验证记录格式与电子签名（JWS detached、ES256、<code>x5c</code>）。</p>
 </section>
 <section lang="en">
 <p>The records of this system (work data, case records, grants, each reference-information file and so on) are defined with JSON Schema (2020-12); the <code>$id</code> is the URL below (Basic Design chapter 1, 8.3). The test vectors cover the notice code (SPKI DER → code), example certificates and the ODRL offer with its Deed table for every permitted scope; CI checks that the app and the JavaScript of this site produce the same values. Experts can verify the record format and the signatures (detached JWS, ES256, <code>x5c</code>) with general tools, without this system.</p>

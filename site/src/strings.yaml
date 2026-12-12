@@ -154,10 +154,10 @@ verify.stateless:
   en: This page reads the image inside your browser only. Nothing is uploaded and no record is kept. It also works when saved and opened locally.
 verify.drop_hint:
   ja: 画像か同封文書のフォルダーをここに落とすか、選んでください。
-  zh: 把图片或随附文书的文件夹拖到这里，或选择。
+  zh: 把图片或随附文件的文件夹拖到这里，或选择。
   en: Drop an image or an enclosed-document folder here, or choose one.
 verify.choose_image: {ja: 画像を選ぶ, zh: 选择图片, en: Choose an image}
-verify.choose_folder: {ja: 同封文書のフォルダーを選ぶ, zh: 选择随附文书的文件夹, en: Choose an enclosed-document folder}
+verify.choose_folder: {ja: 同封文書のフォルダーを選ぶ, zh: 选择随附文件的文件夹, en: Choose an enclosed-document folder}
 verify.noscript:
   ja: この頁の確かめには JavaScript が要ります（頁の中だけで動きます）。
   zh: 本页面的验证需要 JavaScript（仅在页面内运行）。
@@ -180,27 +180,27 @@ verify.signer: {ja: 署名者, zh: 签名者, en: Signer}
 verify.handle: {ja: ハンドルネーム, zh: 昵称, en: Handle name}
 verify.accounts: {ja: 告知先アカウント, zh: 告知账号, en: Notice accounts}
 verify.no_accounts: {ja: 証明書に告知先アカウントがありません。, zh: 证书中没有告知账号。, en: The certificate lists no notice account.}
-verify.expected_code: {ja: 期待される告知コード, zh: 期望的告知码, en: Expected notice code}
+verify.expected_code: {ja: 期待される告知コード, zh: 期望的声明码, en: Expected notice code}
 verify.no_code:
   ja: 告知コードなし（本システムの署名ではありません）
-  zh: 无告知码（不是本系统的签名）
+  zh: 无声明码（不是本系统的签名）
   en: No notice code (not a signature made by this system)
 verify.cert_period: {ja: 証明書の期間, zh: 证书期限, en: Certificate validity}
 verify.serial: {ja: 証明書の通し番号, zh: 证书序列号, en: Certificate serial}
 verify.compare_code:
   ja: アカウントを開き、掲げられた告知コードと見比べてください。同じなら、このアカウントの持ち主がこの署名鍵の持ち主であることの手がかりになります。なければ手がかりになりません。この頁は一致・不一致を判定しません。
-  zh: 打开账号，与发布的告知码对照。一致则是该账号主人持有此签名密钥的线索；没有则不构成线索。本页面不判定一致与否。
+  zh: 打开账号，与发布的声明码对照。一致则是该账号主人持有此签名密钥的线索；没有则不构成线索。本页面不判定一致与否。
   en: Open the account and compare with the posted notice code. If they are the same, it is a clue that the owner of that account holds this signing key. If not, it is no clue. This page does not judge match or mismatch.
 verify.no_webcrypto:
   ja: この環境では個人のルートの自己署名を確かめられませんでした（WebCrypto なし）。告知コードは証明書から計算した値です。
-  zh: 此环境无法核验个人根证书的自签名（无 WebCrypto）。告知码是从证书计算的值。
+  zh: 此环境无法核验个人根证书的自签名（无 WebCrypto）。声明码是从证书计算的值。
   en: The self-signature of the personal root could not be checked in this environment (no WebCrypto). The notice code is computed from the certificate as is.
 verify.verifier_note:
   ja: 一般の検証サイトでは「Valid（改ざんはないが、署名者は保証されていない）」と表示されます。画像との結び付き（改ざんの有無）はそちらで確かめてください。この頁は署名の正しさを確かめません。
   zh: 在一般验证网站上显示为“Valid（未被篡改，但签名者未经担保）”。图片与签名的绑定（是否被篡改）请在那里核验。本页面不验证签名的正确性。
   en: Public verification sites show "Valid (not tampered, but the signer is not vouched for)". Check the binding to the image (tampering) there. This page does not verify the signature itself.
 verify.rights: {ja: 権利の記録（jp.nrsd.rights）, zh: 权利记录（jp.nrsd.rights）, en: Rights record (jp.nrsd.rights)}
-verify.work_id: {ja: 識別番号, zh: 识别号, en: Identifier}
+verify.work_id: {ja: 識別番号, zh: 识别编号, en: Identification number}
 verify.scope: {ja: 許可範囲, zh: 许可范围, en: Permitted scope}
 verify.grantor: {ja: 主たる権利者（承認した人）, zh: 主要权利人（授权者）, en: Principal rights holder (grantor)}
 verify.co_rights_holder: {ja: 共同の権利者, zh: 共同权利人, en: Co-rights holder}
@@ -209,13 +209,13 @@ verify.grantor_hint:
   ja: この出力は承認書で作られています。主たる権利者の告知先アカウントで、承認の取り消しが告知されていないかも見てください（取り消しを知らせる中央の仕組みはありません）。
   zh: 此输出基于授权书生成。请同时查看主要权利人的告知账号是否公告了授权撤销（没有集中通知撤销的机制）。
   en: This output was made under a grant. Also check the principal rights holder's notice account for a revocation notice (there is no central mechanism for revocations).
-verify.enclosure_listed: {ja: "マニフェストに同封文書 {n} 件のハッシュがあります。", zh: "清单中有 {n} 份随附文书的哈希。", en: "The manifest lists hashes of {n} enclosed documents."}
+verify.enclosure_listed: {ja: "マニフェストに同封文書 {n} 件のハッシュがあります。", zh: "清单中有 {n} 份随附文件的哈希。", en: "The manifest lists hashes of {n} enclosed documents."}
 verify.enclosure_hint:
   ja: 同封文書のフォルダー（00_RIGHTS_… のファイル）を落とすと、一致・不一致・無い・余分を示します。
-  zh: 拖入随附文书的文件夹（00_RIGHTS_… 文件）即可显示一致、不一致、缺少、多余。
+  zh: 拖入随附文件的文件夹（00_RIGHTS_… 文件）即可显示一致、不一致、缺少、多余。
   en: Drop the enclosed-document folder (the 00_RIGHTS_… files) to see match, differ, missing and extra.
-verify.enclosure_none: {ja: この画像のマニフェストに同封文書のハッシュはありません（SNS 用の出力など）。, zh: 这张图片的清单中没有随附文书的哈希（例如社交网络用的输出）。, en: The manifest has no enclosed-document hashes (for example an output for social media).}
-verify.enclosure: {ja: 同封文書, zh: 随附文书, en: Enclosed documents}
+verify.enclosure_none: {ja: この画像のマニフェストに同封文書のハッシュはありません（SNS 用の出力など）。, zh: 这张图片的清单中没有随附文件的哈希（例如社交网络用的输出）。, en: The manifest has no enclosed-document hashes (for example an output for social media).}
+verify.enclosure: {ja: 同封文書, zh: 随附文件, en: Enclosed documents}
 verify.enclosure_result: {ja: "一致 {matched}、不一致 {mismatched}、無い {missing}、余分 {extra}", zh: "一致 {matched}、不一致 {mismatched}、缺少 {missing}、多余 {extra}", en: "{matched} match, {mismatched} differ, {missing} missing, {extra} extra"}
 verify.matched: {ja: 一致, zh: 一致, en: match}
 verify.mismatched: {ja: 不一致, zh: 不一致, en: differs}
