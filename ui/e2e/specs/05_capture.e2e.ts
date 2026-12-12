@@ -29,8 +29,10 @@ describe('流れ5 拡張からの受け渡し', () => {
       stdio: 'ignore',
     });
     if (r.error) throw r.error;
-    // 「開く」があるのは拡張の記録の帯だけ（ui の段1設計 決め73）
-    const open = $('.banner .open');
+    // 「開く」は直す画面がある帯に付く（ui の段1設計 決め73・115）。拡張の記録の帯を字で選んで押す
+    const open = $(
+      '//div[contains(@class,"banner")][contains(., "拡張の記録")]//button[contains(@class,"open")]',
+    );
     await open.waitForClickable({ timeout: 90_000 });
     await open.click();
     await waitScreen('G14');
