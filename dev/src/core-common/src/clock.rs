@@ -292,7 +292,11 @@ pub(crate) fn wall_anomaly(
 
 fn mono_fault_once() {
     if !MONO_FAULT_RAISED.swap(true, Ordering::Relaxed) {
-        crate::fault_here!(Category::STO, "休止を含む単調な時計が読めない").raise();
+        crate::fault_here!(
+            Category::STO,
+            "cannot read the monotonic clock that includes suspend"
+        )
+        .raise();
     }
 }
 
@@ -417,7 +421,11 @@ impl Clock {
             }
             Err(e) => {
                 // 形の検証に通って struct に読めない：本ブロックの形と struct の食い違い（異常検出）。消さない。
-                crate::fault_here!(Category::STO, "clock.json が形に通ったのに読めない").raise();
+                crate::fault_here!(
+                    Category::STO,
+                    "clock.json passed its schema but cannot be read"
+                )
+                .raise();
                 tracing::warn!(op = "clock_file", error = %e, "decode failed; not writing");
                 (
                     Vec::new(),
@@ -512,7 +520,7 @@ impl Clock {
         let value = match serde_json::to_value(&file) {
             Ok(v) => v,
             Err(_) => {
-                crate::fault_here!(Category::STO, "clock.json を JSON にできない").raise();
+                crate::fault_here!(Category::STO, "cannot serialize clock.json to JSON").raise();
                 return;
             }
         };

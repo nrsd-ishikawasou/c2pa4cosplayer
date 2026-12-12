@@ -81,7 +81,7 @@ impl Sources {
                     // 形の検証に通って struct に読めない：形と struct の食い違い（異常検出）。消さず、書かない。
                     core_common::fault_here!(
                         Category::STO,
-                        "fetch-state.json が形に通ったのに読めない"
+                        "fetch-state.json passed its schema but cannot be read"
                     )
                     .raise();
                     tracing::warn!(error = %e, "fetch-state.json decode failed; not writing");

@@ -331,3 +331,71 @@ fn log_messages_are_english() {
         bad.join("\n")
     );
 }
+
+/// 第1章 10.4「文は英語に固定する」（P-11 の段1設計 決め19。(36)）：異常検出の説明（`Fault` の `detail`）も記録の1行に
+/// 書かれる（`Fault::raise`）。`fault_here!` の字句、`Fault {` の `detail` の字句、名が `fault` で終わる関数の呼びの字句と、
+/// その呼びに渡す同じファイルの `const 名: &str` の字に仮名・漢字が無い。
+#[test]
+fn fault_details_are_english() {
+    let here = regex::Regex::new(r"(?s)fault_here!\((.*?)\)").unwrap();
+    let block = regex::Regex::new(r"(?s)Fault\s*\{[^}]*?detail:([^\n]*)").unwrap();
+    let call = regex::Regex::new(r"\b(\w*fault)\(([^\n]*)").unwrap();
+    let ident = regex::Regex::new(r"\b([A-Z][A-Z0-9_]*)\b").unwrap();
+    let lit = regex::Regex::new(r#""((?:[^"\\]|\\.)*)""#).unwrap();
+    let cjk = regex::Regex::new(r"[\p{Hiragana}\p{Katakana}\p{Han}]").unwrap();
+    let mut bad = Vec::new();
+    for f in tracked_files() {
+        let in_src = f.starts_with("dev/src/") || f.starts_with("tools/refbuild/src/");
+        if !in_src
+            || !f.ends_with(".rs")
+            || f.ends_with("tests.rs")
+            || f.ends_with("testing.rs")
+            || f.contains("/tests/")
+        {
+            continue;
+        }
+        let text = read(&f);
+        let line_of = |at: usize| text[..at].matches('\n').count() + 1;
+        let cjk_lits = |s: &str| -> Vec<String> {
+            lit.captures_iter(s)
+                .filter(|l| cjk.is_match(&l[1]))
+                .map(|l| l[1].to_string())
+                .collect()
+        };
+        for m in here.captures_iter(&text).chain(block.captures_iter(&text)) {
+            for s in cjk_lits(m.get(1).unwrap().as_str()) {
+                bad.push(format!("{f}:{} {s}", line_of(m.get(0).unwrap().start())));
+            }
+        }
+        for m in call.captures_iter(&text) {
+            let at = m.get(0).unwrap().start();
+            // 定義（`fn …fault(`）は呼びでない。`default(`（`unwrap_or_default(` 等）は異常検出でない
+            if text[..at].trim_end().ends_with("fn") || m[1].ends_with("default") {
+                continue;
+            }
+            let args = m.get(2).unwrap().as_str();
+            for s in cjk_lits(args) {
+                bad.push(format!("{f}:{} {s}", line_of(at)));
+            }
+            for id in ident.captures_iter(args) {
+                let decl = format!(r#"const {}: &str = ""#, &id[1]);
+                if let Some(p) = text.find(&decl) {
+                    let rest = &text[p + decl.len() - 1..];
+                    if let Some(l) = lit.captures(rest) {
+                        if cjk.is_match(&l[1]) {
+                            bad.push(format!("{f}:{} const {} {}", line_of(p), &id[1], &l[1]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(
+        bad.is_empty(),
+        "日本語の異常検出の説明 {}:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}

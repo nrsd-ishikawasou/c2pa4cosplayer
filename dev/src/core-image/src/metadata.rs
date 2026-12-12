@@ -16,7 +16,7 @@ use crate::header::Format;
 use crate::xmp::{self, RightsFields};
 use crate::{component_fault, img};
 
-const WHAT: &str = "区画の書き込み";
+const WHAT: &str = "segment write";
 
 const XMP_NS: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const EXIF_HEAD: &[u8] = b"Exif\0\0";

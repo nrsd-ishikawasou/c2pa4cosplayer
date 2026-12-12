@@ -14,7 +14,7 @@ use crate::image::{Image, Pixels};
 use crate::xmp::RightsFields;
 use crate::{component_fault, img};
 
-const WHAT: &str = "符号化";
+const WHAT: &str = "encode";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TiffCompression {

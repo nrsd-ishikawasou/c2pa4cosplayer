@@ -435,8 +435,11 @@ impl Chain {
                 Ok(_) => return Body::Invalid,
                 Err(e) => {
                     // 署名の通る行を移行の関数が断った：関数の誤り（異常検出を記録し、その行は外す）
-                    core_common::fault_here!(Category::STO, "連鎖の本文の移行の関数が断った")
-                        .raise();
+                    core_common::fault_here!(
+                        Category::STO,
+                        "the migration function for a chain body refused it"
+                    )
+                    .raise();
                     tracing::warn!(error_number = %e.number_text(), name, from, "row migration");
                     return Body::Invalid;
                 }

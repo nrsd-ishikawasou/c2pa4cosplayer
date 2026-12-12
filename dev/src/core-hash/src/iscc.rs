@@ -29,7 +29,7 @@ pub(crate) fn lib_fault(what: &str, e: impl std::fmt::Display) -> Event {
     Fault {
         category: Category::IMG,
         number: 2,
-        detail: format!("iscc-lib の {what}: {e}"),
+        detail: format!("iscc-lib {what}: {e}"),
         location: None,
     }
     .raise();

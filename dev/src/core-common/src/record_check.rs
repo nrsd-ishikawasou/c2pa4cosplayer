@@ -118,7 +118,11 @@ pub fn read_lower(path: &Path, name: &str, current: u32, check: &dyn RecordCheck
         Some(v) if v >= current => {}
         _ => {
             // 受け口が持ち主の書く版を知らない：設定の誤り。書けば毎回検証に落ちるので書かない。
-            crate::fault_here!(Category::STO, "検証の受け口が記録の今の版を知らない").raise();
+            crate::fault_here!(
+                Category::STO,
+                "the record check does not know the current version of the record"
+            )
+            .raise();
             tracing::warn!(
                 name,
                 current,
@@ -186,7 +190,11 @@ pub fn write_lower(
         return Err(sto(13));
     }
     if check.validate(schema_id, value).is_err() {
-        crate::fault_here!(Category::STO, "書く記録が自分の形に合わない").raise();
+        crate::fault_here!(
+            Category::STO,
+            "a record to write does not match its own schema"
+        )
+        .raise();
         return Err(sto(2));
     }
     let (name, ver) = schema_id

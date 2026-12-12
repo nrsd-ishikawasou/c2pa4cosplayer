@@ -31,7 +31,7 @@ pub(crate) fn component_fault(what: &str) -> Event {
     Fault {
         category: Category::IMG,
         number: 7,
-        detail: format!("画像の部品の失敗：{what}"),
+        detail: format!("image component failed: {what}"),
         location: None,
     }
     .raise();

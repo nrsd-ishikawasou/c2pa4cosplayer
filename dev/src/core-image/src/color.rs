@@ -9,7 +9,7 @@ use core_common::error::Event;
 use crate::component_fault;
 use crate::image::{ColorSpace, IccSource, Image, Pixels};
 
-const WHAT: &str = "色の変換";
+const WHAT: &str = "color conversion";
 
 pub trait ColorEngine: Send + Sync {
     /// 元の ICC（無い・使えない時は sRGB とみなす）から sRGB へ。sRGB の ICC を持たせる。
