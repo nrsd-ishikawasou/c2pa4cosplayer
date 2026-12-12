@@ -1349,3 +1349,12 @@ entries:
     effect: なし
     message_key: err.UPD-009
     test: app_operator::tests::key_file_matches_minisign_and_tauri_form
+  - number: UPD-010
+    kind: normal
+    category: UPD
+    condition: 手で適用する更新の配布物の OS のコード署名が無い・通らない・署名者が今のアプリと違う、または macOS の .app.tar.gz を開けない・中の道が外を指す（B-341。第9章 4.5）
+    detection: OsCodeSignVerifier::verify、unpack_app_tar_gz
+    handling: 手で適用する更新を断る
+    effect: なし
+    message_key: err.UPD-010
+    test: app_client::codesign::tests::unpack_app_tar_gz_returns_the_app_and_refuses_escapes

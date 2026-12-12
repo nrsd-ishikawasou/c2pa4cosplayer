@@ -159,7 +159,8 @@ pub fn about(app: &App) -> About {
     About {
         app_version: app.app_version.clone(),
         identifier: crate::APP_IDENTIFIER.into(),
-        code_signer: None,
+        // 自身のコード署名の発行元（B-341。G-23。段1設計 決め124）
+        code_signer: crate::codesign::self_signature_info(),
         reference_version: app.ref_store.current_version(),
         notice_code: id.as_ref().map(|i| i.notice_code.display()),
         keys: id

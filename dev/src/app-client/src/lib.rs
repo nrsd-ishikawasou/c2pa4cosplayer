@@ -7,6 +7,8 @@
 
 #[cfg(feature = "bindings")]
 pub mod bindings;
+/// B-341：OS のコード署名の確かめ（段1設計 決め124）。
+pub mod codesign;
 pub mod commands;
 pub mod events;
 pub mod guard;

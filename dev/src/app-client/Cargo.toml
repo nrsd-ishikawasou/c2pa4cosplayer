@@ -42,6 +42,9 @@ sha2 = "0.11"
 getrandom = "0.4"
 zeroize = "1"
 tracing = "0.1"
+# macOS の手の更新の `.app.tar.gz` を開く（codesign/mod.rs。段1設計 決め124 の CS4。版は workspace の Cargo.lock の物）
+tar = "0.4"
+flate2 = "1"
 # 境界の型の生成（第17稿 5。feature `bindings` の下だけ。配布物に入らない）
 specta = { version = "=2.0.0-rc.25", features = ["derive", "function", "uuid", "url", "time"], optional = true }
 specta-typescript = { version = "=0.0.12", optional = true }
@@ -50,7 +53,8 @@ specta-serde = { version = "=0.0.12", optional = true }
 [target.'cfg(windows)'.dependencies]
 # 利用者の Downloads（Known Folder の FOLDERID_Downloads。known_folder.rs。P-14 の段1設計 決め15）と、OS の表示の言語
 #（GetUserPreferredUILanguages。os_lang.rs。段1設計 決め114）
-windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_Globalization"] }
+#（WinVerifyTrust と証明書の名。codesign/windows.rs。段1設計 決め124）
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_Globalization", "Win32_Foundation", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip"] }
 
 [features]
 # 生成の道具 `gen-bindings`（第17稿 5.1）。core の `specta` を全部有効にする。

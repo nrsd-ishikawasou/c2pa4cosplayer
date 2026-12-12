@@ -133,7 +133,8 @@ pub enum ApplyTrigger {
     NextStart,
 }
 
-/// OS のコード署名の検証（B-341）。この機械では未実装（UPD-005）。
+/// OS のコード署名の検証（B-341）。Windows・macOS の実装は `codesign::OsCodeSignVerifier`（Linux と、自身が署名されていない
+/// 時は UPD-005。段1設計 決め124）。試験は差し替える（`with_code_sign`）。
 pub trait CodeSignVerifier: Send + Sync {
     fn verify(&self, artifact: &Path) -> Result<(), Event>;
 }
@@ -154,7 +155,10 @@ impl<'a> Updater<'a> {
     pub fn new(app: &'a Arc<App>) -> Updater<'a> {
         Updater {
             app,
-            code_sign: Box::new(NoCodeSignVerifier),
+            // OS のコード署名の確かめ（B-341。Linux は UPD-005 のまま。段1設計 決め124）
+            code_sign: Box::new(crate::codesign::OsCodeSignVerifier {
+                work: app.paths.cache_dir().join("codesign"),
+            }),
         }
     }
     pub fn with_code_sign(mut self, v: Box<dyn CodeSignVerifier>) -> Updater<'a> {
