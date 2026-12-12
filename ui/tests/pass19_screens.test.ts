@@ -2592,6 +2592,21 @@ describe('settings_readers', () => {
     await settle();
     expect(scopeOf(plain)).toBe('P1');
   });
+
+  it('G-10 は国を選ばない時もプレビューを出し、国なしで同封する物を示す（第5章 5。決め139）', async () => {
+    const calls = record({
+      get_scope_options: () => ({ ...OPTIONS, current_countries: [] }),
+      preview_enclosure: () => [
+        ['00_RIGHTS_README.txt', '共通部'],
+        ['00_RIGHTS.json', '{}'],
+      ],
+    });
+    const { target } = mountScreen('G10', { session: SESSION.id });
+    await settle();
+    expect(argsOf(calls, 'preview_enclosure').length).toBeGreaterThan(0);
+    expect(target.querySelector('pre')?.textContent).toBe('共通部');
+    expect(byTestId(target, 'g10-no-country').textContent).toBe(words['g10.no_country']);
+  });
 });
 
 // ui の決め105（(27A)。台帳 INP-001〜006・011 の「欄の下に理由」「打ち間違いの可能性」「例を示す」）：欄の誤りは欄の下に出し、

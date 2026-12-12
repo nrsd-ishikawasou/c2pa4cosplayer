@@ -52,10 +52,7 @@ SPDX-License-Identifier: Apache-2.0
   async function refresh() {
     failure = null;
     failureDetail = null;
-    if (!countries.length) {
-      preview = [];
-      return;
-    }
+    // 国なしも正しい状態（共通部と JSON を同封する。第5章 5。決め139）なので、国が0でもプレビューを引く
     try {
       await commands.set_scope(sessionId, scope, countries);
       preview = await commands.preview_enclosure(sessionId);
@@ -144,6 +141,7 @@ SPDX-License-Identifier: Apache-2.0
         onchange={refresh}
       />
     {/if}
+    {#if !countries.length}<p class="note" data-testid="g10-no-country">{t('g10.no_country')}</p>{/if}
     {#if failure}<ErrorView number={failure} detail={failureDetail} />{/if}
     <h2>{t('g10.preview')}</h2>
     <!-- 版0は参照情報が無い（書き出しは REF-011 で止まる）ので示さない -->
@@ -158,8 +156,6 @@ SPDX-License-Identifier: Apache-2.0
         </select>
       </label>
       <pre>{preview.find(([n]) => n === previewName)?.[1] ?? ''}</pre>
-    {:else}
-      <p class="note">{t('g10.no_country')}</p>
     {/if}
   </section>
   <footer class="bottom row">

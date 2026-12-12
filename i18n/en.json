@@ -1154,7 +1154,7 @@
   "g10.countries": "Countries for the enclosed document",
   "g10.countries_help": "Choose the countries most of your buyers are from (several allowed).",
   "g10.enclosure_version": "The enclosed document is made from the text of reference information version {n}.",
-  "g10.no_country": "Choose a country to see the preview.",
+  "g10.no_country": "If you choose no country, only the common part (Japanese, Chinese and English) and the machine-readable permitted scope are enclosed. The public page link covers each country's law.",
   "g10.preview": "Preview of the enclosed document",
   "g10.preview_file": "File",
   "g10.step": "Permitted scope",
