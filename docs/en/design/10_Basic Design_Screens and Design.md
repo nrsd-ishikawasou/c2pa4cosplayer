@@ -434,7 +434,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-11 Export: Run and Results
 
 - Purpose: see the progress and results of export (Chapter 3, 9 “Batch Processing”, Chapter 4, 14 “Export”).
-- Elements: progress (which photo, estimated remaining time, cancel), results (number exported, list of failures and reasons, open the export destination), list of identification numbers (copyable), guidance on how C2PA signatures remain per posting site (Chapter 3, 10.3 “Retention on posting sites and in the cloud”), check of photos needing adjustment, with missing glyphs, or before placement (before export; the kind's text and the photo numbers; export is not stopped; Chapter 4, 12.2).
+- Elements: progress (which photo, estimated remaining time, number failed so far, cancel; Chapter 3, 9), results (number exported, list of failures and reasons, open the export destination), list of identification numbers (copyable), guidance on how C2PA signatures remain per posting site (Chapter 3, 10.3 “Retention on posting sites and in the cloud”), check of photos needing adjustment, with missing glyphs, or before placement (before export; the kind's text and the photo numbers; export is not stopped; Chapter 4, 12.2).
 - Exits: G-07“Home”, G-12“Works”, G-09“Export: Batch Application” or G-25“Image Editing” (when “Back to adjust” is pressed in the pre-export check; batch exports to G-09“Export: Batch Application”, single-photo exports to G-25“Image Editing”).
 
 #### G-12 Works

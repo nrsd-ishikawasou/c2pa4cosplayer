@@ -222,6 +222,10 @@ SPDX-License-Identifier: Apache-2.0
     {/if}
   {:else if started}
     <p aria-live="polite">{t('g11.running')}</p>
+    <!-- ここまでに失敗した数（第3章 9 の進捗の表示。決め141） -->
+    {#if result?.failures.length}<p class="warn" data-testid="g11-running-failures">
+        {t('g11.running_failures', { n: result.failures.length })}
+      </p>{/if}
   {/if}
 </section>
 

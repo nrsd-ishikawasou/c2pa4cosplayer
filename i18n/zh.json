@@ -1189,6 +1189,7 @@
   "g11.residual_title": "各平台上 C2PA 签名的保留情况",
   "g11.residual_unknown": "尚未确认是否保留。",
   "g11.running": "正在导出…",
+  "g11.running_failures": "目前失败的照片：{n} 张。结束后显示原因。",
   "g11.start": "导出",
   "g11.step": "执行",
   "g11.title": "导出：执行与结果",

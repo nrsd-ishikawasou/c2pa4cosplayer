@@ -1596,6 +1596,26 @@ describe('preset_and_relationship_words', () => {
     expect(text).toContain('私の型：');
     expect(text).not.toMatch(/x：|delivery：/);
   });
+  it('G-11 は書き出しの途中に、ここまでに失敗した写真の数を示す（第3章 9。決め141）', async () => {
+    const r = fixtureOf('export_result') as { failures: unknown[] };
+    record({
+      open_session: () => ({ ...SESSION, dest: '/rec' }),
+      platform_residual: () => null,
+      start_export: () => null,
+      export_result: () => ({
+        ...r,
+        running: true,
+        failures: [{ photo: 2, number: 'IMG-001', detail: null }],
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g11-start').click();
+    await new Promise((res) => setTimeout(res, 1100));
+    flushSync();
+    expect(byTestId(target, 'g11-running-failures').textContent).toContain('1');
+  });
   it('G-13 の素材の関係は文言で（C2PA の字・Rust の名を出さない）', async () => {
     const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
     const ing = (title: string, relationship: string) => ({

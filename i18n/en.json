@@ -1189,6 +1189,7 @@
   "g11.residual_title": "Does the C2PA signature survive on each platform",
   "g11.residual_unknown": "Not yet confirmed.",
   "g11.running": "Exporting…",
+  "g11.running_failures": "Photos failed so far: {n}. The reasons are shown when it finishes.",
   "g11.start": "Export",
   "g11.step": "Run",
   "g11.title": "Export: run and results",

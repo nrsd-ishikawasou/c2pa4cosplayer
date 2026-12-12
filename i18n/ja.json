@@ -1189,6 +1189,7 @@
   "g11.residual_title": "投稿先ごとの C2PA署名の残り方",
   "g11.residual_unknown": "残るかどうかは確かめられていません。",
   "g11.running": "書き出しています…",
+  "g11.running_failures": "ここまでに失敗した写真：{n} 枚。理由は終わった後に示します。",
   "g11.start": "書き出す",
   "g11.step": "実行",
   "g11.title": "書き出し：実行と結果",
