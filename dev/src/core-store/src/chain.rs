@@ -738,7 +738,7 @@ impl Chain {
                 }
                 Err(e) if s == base => return Err(e),
                 Err(e) => {
-                    tracing::warn!(stream = %s, error_number = %e.number_text(), "組の下の流れを読めない（次に読み直す）");
+                    tracing::warn!(stream = %s, error_number = %e.number_text(), "cannot read a stream under the group (read again next time)");
                 }
             }
         }
@@ -945,7 +945,7 @@ impl Chain {
         tracing::warn!(
             op = "chain_torn_tail",
             bytes = torn.len(),
-            "連鎖の流れの末尾の書きかけを退けた"
+            "set aside a half-written tail of a chain stream"
         );
         Ok(())
     }

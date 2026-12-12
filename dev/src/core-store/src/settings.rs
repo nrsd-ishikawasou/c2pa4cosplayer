@@ -59,7 +59,7 @@ impl Settings {
                     tracing::warn!(
                         error_number = "STO-010",
                         newer = r.newer,
-                        "settings.json の項目を読めない"
+                        "cannot read an item of settings.json"
                     );
                     BTreeMap::new()
                 }

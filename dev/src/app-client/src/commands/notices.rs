@@ -96,7 +96,8 @@ pub fn compose_feedback(app: &App, kind: &str, body: &str, attach_info: bool) ->
             std::env::consts::OS,
             std::env::consts::ARCH
         ));
-        let errors = core_common::logging::recent_errors(5);
+        // 新しい方から10件（第1章 10.4 の初期値。段1設計 決め109）
+        let errors = core_common::logging::recent_errors(core_common::logging::RECENT_ERRORS);
         if !errors.is_empty() {
             text.push_str(&format!("errors: {}\n", errors.join(", ")));
         }

@@ -450,7 +450,7 @@ impl Keystore {
         self.mark_unlocked();
         // 秘密鍵で端末の番号と公開鍵のファイルを合わせる（段1設計 決め35 (d)）。解除はできているので、誤りは記録に残すだけ
         if let Err(e) = self.device_key() {
-            tracing::warn!(error_number = %e.number_text(), "解除の後に端末の鍵を読めなかった");
+            tracing::warn!(error_number = %e.number_text(), "could not read the device key after unlocking");
         }
         Ok(())
     }
@@ -479,7 +479,7 @@ impl Keystore {
         };
         if reconcile {
             if let Err(e) = self.device_key() {
-                tracing::warn!(error_number = %e.number_text(), "合言葉を決めた後に端末の鍵を読めなかった");
+                tracing::warn!(error_number = %e.number_text(), "could not read the device key after setting the passphrase");
             }
         }
         Ok(())
@@ -644,7 +644,7 @@ impl Keystore {
             let mut cur = self.device.lock().unwrap();
             if cur.is_some_and(|c| c != id) {
                 tracing::warn!(
-                    "端末の番号が鍵保管の端末の鍵と食い違ったので、鍵保管の物に合わせた"
+                    "device number differed from the keystore's device key; matched the keystore"
                 );
             }
             *cur = Some(id);
@@ -660,7 +660,7 @@ impl Keystore {
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|_| core_common::atomic::replace_file(path, &pk));
         if written.is_err() {
-            tracing::warn!("端末の公開鍵のファイルを書けなかった");
+            tracing::warn!("could not write the device public key file");
         }
     }
     /// 公開鍵のファイル（32バイトで、曲線の上の点の物だけ。決め35 (c)）。
@@ -695,7 +695,7 @@ impl Keystore {
         if let Some(p) = &self.device_file {
             if let Err(e) = std::fs::remove_file(p) {
                 if e.kind() != std::io::ErrorKind::NotFound {
-                    tracing::warn!("端末の公開鍵のファイルを消せなかった");
+                    tracing::warn!("could not remove the device public key file");
                 }
             }
         }

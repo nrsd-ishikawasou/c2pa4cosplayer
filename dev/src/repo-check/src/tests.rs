@@ -293,3 +293,41 @@ fn every_annotation_path_matches_a_tracked_file() {
     assert!(!glob_matches("*.json", "ui/package.json"));
     assert!(glob_matches("docs/**", "docs/jp/design/fig/a.png"));
 }
+
+/// 第1章 10.4「文は英語に固定する」（P-11 の段1設計 決め18。(31)）：本体の源の記録（tracing）の呼びの文（最後の字句）に
+/// 仮名・漢字が無い。試験の源（tests.rs・tests の下・testing.rs）は利用者の記録に出ないので見ない。
+#[test]
+fn log_messages_are_english() {
+    let call =
+        regex::Regex::new(r"(?s)tracing::(?:trace|debug|info|warn|error)!\((.*?)\);").unwrap();
+    let lit = regex::Regex::new(r#""((?:[^"\\]|\\.)*)""#).unwrap();
+    let cjk = regex::Regex::new(r"[\p{Hiragana}\p{Katakana}\p{Han}]").unwrap();
+    let mut bad = Vec::new();
+    for f in tracked_files() {
+        let in_src = f.starts_with("dev/src/") || f.starts_with("tools/refbuild/src/");
+        if !in_src
+            || !f.ends_with(".rs")
+            || f.ends_with("tests.rs")
+            || f.ends_with("testing.rs")
+            || f.contains("/tests/")
+        {
+            continue;
+        }
+        let text = read(&f);
+        for m in call.captures_iter(&text) {
+            let body = m.get(1).unwrap().as_str();
+            if let Some(last) = lit.captures_iter(body).last() {
+                if cjk.is_match(&last[1]) {
+                    let line = text[..m.get(0).unwrap().start()].matches('\n').count() + 1;
+                    bad.push(format!("{f}:{line} {}", &last[1]));
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "日本語の記録の文 {}:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}

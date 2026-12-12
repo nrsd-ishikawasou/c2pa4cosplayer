@@ -84,7 +84,7 @@ impl Sources {
                         "fetch-state.json が形に通ったのに読めない"
                     )
                     .raise();
-                    tracing::warn!(error = %e, "fetch-state.json の decode。書かない");
+                    tracing::warn!(error = %e, "fetch-state.json decode failed; not writing");
                     hold = Some(6);
                     FetchState::default()
                 }
@@ -112,7 +112,7 @@ impl Sources {
     fn save(&self, st: &FetchState) -> Result<(), Event> {
         let r = self.try_save(st);
         if let Err(e) = &r {
-            tracing::warn!(error_number = %e.number_text(), path = %self.path.display(), "取得の状態を書かない");
+            tracing::warn!(error_number = %e.number_text(), path = %self.path.display(), "not writing the fetch state");
         }
         r
     }

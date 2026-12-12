@@ -129,7 +129,7 @@ impl ColorEngine for Moxcms {
     }
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event> {
         if !icc_usable(icc) {
-            tracing::info!("画面の ICC を使えない。画面の ICC が無い時と同じく sRGB へ");
+            tracing::info!("cannot use the display ICC; fall back to sRGB as with no display ICC");
             return self.to_srgb(image);
         }
         let dst = moxcms::ColorProfile::new_from_slice(icc).map_err(|_| component_fault(WHAT))?;
@@ -218,7 +218,7 @@ impl ColorEngine for Lcms2 {
     }
     fn convert_to(&self, image: &Image, icc: &[u8]) -> Result<Image, Event> {
         if !icc_usable(icc) {
-            tracing::info!("画面の ICC を使えない。画面の ICC が無い時と同じく sRGB へ");
+            tracing::info!("cannot use the display ICC; fall back to sRGB as with no display ICC");
             return self.to_srgb(image);
         }
         let dst = lcms2::Profile::new_icc(icc).map_err(|_| component_fault(WHAT))?;

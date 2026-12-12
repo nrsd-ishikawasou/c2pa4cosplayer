@@ -71,7 +71,10 @@ impl Startup {
         // にして更新を促す（第1章 8.3。段1設計 決め36・AT1）
         let clock_newer = app.clock.report().newer_clock_file;
         if clock_newer {
-            tracing::warn!(op = "clock_file", "state/clock.json が知らない新しい版");
+            tracing::warn!(
+                op = "clock_file",
+                "state/clock.json is a newer unknown version"
+            );
             app.events().notice("notice.clock_newer", None, vec![]);
         }
         let marker = RunMarker::new(paths);

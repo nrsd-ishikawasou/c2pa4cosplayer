@@ -105,8 +105,12 @@ struct Init {
 
 static INIT: OnceLock<Init> = OnceLock::new();
 
-/// 10MB で切り替え、合計50MB。`NRSD_LOG=debug` で詳細。
+/// 10MB で切り替え、合計50MB。`NRSD_LOG=debug` で詳細。工程に1度だけで、始め済みなら何もしない（別の置き場に記録の
+/// ファイルを作らない。段1設計 決め46）。
 pub fn init_logging(dir: &Path, app_version: &str) {
+    if INIT.get().is_some() {
+        return;
+    }
     let rolling = match Rolling::open(dir, app_version) {
         Ok(r) => r,
         Err(e) => {
@@ -130,7 +134,10 @@ pub fn init_logging(dir: &Path, app_version: &str) {
     tracing::info!(app_version, "start");
 }
 
-/// 新しい方から n 件（初期値10）のエラーの番号。
+/// 指摘の文面に添える直近のエラーの番号の数（第1章 10.4 の初期値。段1設計 決め46）。
+pub const RECENT_ERRORS: usize = 10;
+
+/// 新しい方から n 件（指摘の文面は `RECENT_ERRORS`）のエラーの番号。
 pub fn recent_errors(n: usize) -> Vec<String> {
     let Some(init) = INIT.get() else {
         return Vec::new();

@@ -364,9 +364,8 @@ pub fn restore_backup(
 /// 緊急キットの QR（画像）から回復の鍵。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn decode_recovery_qr(app: &App, image: &Path) -> Result<String, Event> {
-    Guard::scope(app, image)?;
-    let img = core_image::Decoder::decode(image)?;
-    match core_common::qr::decode(&img.to_pixels8())? {
+    // QR の画像を読む口は1つ（範囲・上限の確かめを含む。段2設計 CL73）
+    match crate::commands::os::read_qr_image(app, image)? {
         AppUrl::Recovery { age_secret_key } => Ok(age_secret_key.to_string()),
         _ => Err(inp(7)),
     }

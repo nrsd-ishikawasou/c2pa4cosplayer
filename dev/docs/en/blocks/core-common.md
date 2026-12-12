@@ -191,7 +191,7 @@ classDiagram
   class Logging {
     <<module>>
     +init_logging(dir)  %% tracing JSON Lines, English, info. NRSD_LOG=debug. Rotated at 10 MB, 50 MB total
-    +recent_errors(n) [String]  %% newest first, 10 (initial value)
+    +recent_errors(n) [String]  %% newest first, n items (the feedback text uses RECENT_ERRORS, 10; Chapter 1, 10.4). Logging starts once per process; a second call does nothing
     +path_for_log(path) String  %% file name only
     +url_for_log(url) String  %% drops the query part
     +find_in_logs(dir, needles) [Hit]  %% the check of T-14 (test design document T-L1-17)

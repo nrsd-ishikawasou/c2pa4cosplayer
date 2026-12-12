@@ -94,7 +94,7 @@ impl Reachability {
             if !self.probe_failure_logged.swap(true, Ordering::Relaxed) {
                 tracing::warn!(
                     error_number = %e.number_text(),
-                    "網の状態を OS に聞けない。回線あり・従量でないとみなす"
+                    "cannot ask the OS for the network state; assume online and not metered"
                 );
             }
             None

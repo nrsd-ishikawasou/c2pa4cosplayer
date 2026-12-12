@@ -191,7 +191,7 @@ classDiagram
   class Logging {
     <<module>>
     +init_logging(dir)  %% tracing の JSON Lines、英語、info。NRSD_LOG=debug。10MB で切り替え、合計50MB
-    +recent_errors(n) [String]  %% 新しい方から10件（初期値）
+    +recent_errors(n) [String]  %% 新しい方から n 件（指摘の文面は RECENT_ERRORS の10件。第1章 10.4）。記録の初めは工程に1度で、2度目の呼びは何もしない
     +path_for_log(path) String  %% ファイル名だけ
     +url_for_log(url) String  %% 問い合わせの部分を落とす
     +find_in_logs(dir, needles) [Hit]  %% T-14 の確かめ（試験の設計書 T-L1-17）

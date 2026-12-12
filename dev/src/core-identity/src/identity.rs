@@ -194,7 +194,7 @@ fn bare(schema_id: &str) -> &str {
 fn remove_quiet(path: &Path) {
     if let Err(e) = std::fs::remove_file(path) {
         if e.kind() != std::io::ErrorKind::NotFound {
-            tracing::warn!(path = %path.display(), error = %e, "消せない");
+            tracing::warn!(path = %path.display(), error = %e, "cannot remove");
         }
     }
 }
@@ -286,13 +286,13 @@ impl IdentityStore {
             Ok(Some(r)) => match serde_json::from_value(r.value) {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    tracing::warn!(path = %path.display(), newer = r.newer, error = %e, "記録を型に読めない");
+                    tracing::warn!(path = %path.display(), newer = r.newer, error = %e, "cannot read the record into its type");
                     None
                 }
             },
             Ok(None) => None,
             Err(e) => {
-                tracing::warn!(path = %path.display(), error = ?e, "記録を読めない");
+                tracing::warn!(path = %path.display(), error = ?e, "cannot read the record");
                 None
             }
         }
@@ -368,16 +368,16 @@ impl IdentityStore {
     fn restore(&self, ders: &[(&str, &[u8])], profile: &Profile, epoch: Option<&Option<Epoch>>) {
         for (name, bytes) in ders {
             if let Err(e) = self.write_der(name, bytes) {
-                tracing::error!(file = name, error = ?e, "途中の失敗の戻しで証明書を戻せない");
+                tracing::error!(file = name, error = ?e, "cannot restore the certificates while undoing a failed step");
             }
         }
         if let Err(e) = self.save_profile(profile) {
-            tracing::error!(error = ?e, "途中の失敗の戻しでプロフィールを戻せない");
+            tracing::error!(error = ?e, "cannot restore the profile while undoing a failed step");
         }
         match epoch {
             Some(Some(ep)) => {
                 if let Err(e) = self.save_epoch(ep) {
-                    tracing::error!(error = ?e, "途中の失敗の戻しで epoch を戻せない");
+                    tracing::error!(error = ?e, "cannot restore the epoch while undoing a failed step");
                 }
             }
             Some(None) => remove_quiet(&self.dir().join("epoch.json")),
@@ -474,7 +474,7 @@ impl IdentityStore {
                     Ok(())
                 };
                 if let Err(err) = undone {
-                    tracing::error!(item = w, error = ?err, "作りかけの鍵を消せない");
+                    tracing::error!(item = w, error = ?err, "cannot remove a half-made key");
                 }
             }
             return Err(e);
@@ -745,7 +745,7 @@ impl IdentityStore {
                 (ITEM_SIGNING_KEY, &old_signing_key),
             ] {
                 if let Err(err) = self.keystore.store().set(item, key) {
-                    tracing::error!(item, error = ?err, "途中の失敗の戻しで鍵を戻せない");
+                    tracing::error!(item, error = ?err, "cannot restore the key while undoing a failed step");
                 }
             }
             self.restore(
@@ -1159,7 +1159,7 @@ impl IdentityStore {
                 (ITEM_SIGNING_KEY, &old_signing_key),
             ] {
                 if let Err(err) = self.keystore.store().set(item, key) {
-                    tracing::error!(item, error = ?err, "受けた身元の戻しで鍵を戻せない");
+                    tracing::error!(item, error = ?err, "cannot restore the key while undoing an adopted identity");
                 }
             }
             self.restore(

@@ -240,7 +240,7 @@ impl Works {
         let rows = match self.index.summaries() {
             Ok(r) => r,
             Err(e) => {
-                tracing::warn!(error_number = %e.number_text(), "作品の一覧の要約を読めない");
+                tracing::warn!(error_number = %e.number_text(), "cannot read the work list summary");
                 return Vec::new();
             }
         };
@@ -270,7 +270,7 @@ impl Works {
                 .filter_map(|(_, v)| serde_json::from_value::<SummaryValue>(v).ok())
                 .collect(),
             Err(e) => {
-                tracing::warn!(error_number = %e.number_text(), "作品の要約を読めない");
+                tracing::warn!(error_number = %e.number_text(), "cannot read the work summary");
                 Vec::new()
             }
         }

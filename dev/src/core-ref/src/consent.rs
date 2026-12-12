@@ -50,7 +50,7 @@ impl Consent {
             Ok(Some(r)) => serde_json::from_value(r.value).unwrap_or_default(),
             Ok(None) => ConsentState::default(),
             Err(e) => {
-                tracing::warn!(error = ?e, "同意の記録を読めない");
+                tracing::warn!(error = ?e, "cannot read the consent record");
                 ConsentState::default()
             }
         }

@@ -25,9 +25,24 @@ pub fn open_url(app: &App, url: &str) -> Result<(), Event> {
 /// の画像の QR を読み、アプリの URL の字句を返す。種類（相手・端末）の確かめは受ける命令が行う（2か所で確かめない）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn decode_qr_image(app: &App, image: &std::path::Path) -> Result<String, Event> {
+    Ok(read_qr_image(app, image)?.to_url())
+}
+
+/// QR の画像を読む口（相手・端末の QR と回復の鍵の QR の共通。段2設計 CL73）：範囲を確かめ、画素を読む前に形式は
+/// PNG・JPEG、20MB・縦横8,000画素までを確かめてから（第1章 10.10・10.6。段1設計 決め111。IMG-003・004・006）読む。
+pub(crate) fn read_qr_image(
+    app: &App,
+    image: &std::path::Path,
+) -> Result<core_common::url::AppUrl, Event> {
     Guard::scope(app, image)?;
+    core_image::Decoder::validate_image(
+        image,
+        &[core_image::Format::Png, core_image::Format::Jpeg],
+        core_common::qr::IMAGE_MAX_BYTES,
+        core_common::qr::IMAGE_MAX_SIDE,
+    )?;
     let img = core_image::Decoder::decode(image)?;
-    Ok(core_common::qr::decode(&img.to_pixels8())?.to_url())
+    core_common::qr::decode(&img.to_pixels8())
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]

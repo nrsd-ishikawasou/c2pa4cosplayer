@@ -2082,6 +2082,73 @@ fn probe_photos_expands_folder_non_recursively() {
     cleanup(f);
 }
 
+/// 工程の記録に `needle` の行が届くまで待つ（記録は裏の糸で書く。最長5秒）。
+fn wait_for_log(needle: &str) -> bool {
+    for _ in 0..50 {
+        if !core_common::logging::find_in_logs(test_log_dir(), &[needle]).is_empty() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
+}
+
+/// 段1設計 決め109（(31)。第1章 10.4「指摘の文面に添える『直近のエラーの番号』は、記録の新しい方から10件」）。
+#[test]
+fn feedback_attaches_ten_recent_errors() {
+    let f = fx();
+    for i in 0..12 {
+        tracing::warn!(error_number = %format!("TST-{}", 100 + i), "test error for feedback");
+    }
+    assert!(wait_for_log("TST-111"), "記録に届かない");
+    let fb = notices::compose_feedback(&f.app, "bug", "本文", true);
+    let line = fb
+        .body
+        .lines()
+        .find(|l| l.starts_with("errors: "))
+        .expect("errors の行");
+    assert_eq!(
+        line.trim_start_matches("errors: ").split(", ").count(),
+        core_common::logging::RECENT_ERRORS,
+        "{line}"
+    );
+    cleanup(f);
+}
+
+/// 段1設計 決め110 (c)（(31)。第1章 10.4「写真の場所の全体（ファイル名のみ）」、core-sign の決め59）：書き出しの道が260字
+/// を超える時の記録（INP-017）に、書き出し先のフォルダー名（写真の目印）が出ない。
+#[test]
+fn long_output_path_logs_only_the_file_name() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![p], None, "夏");
+    exporting::auto_place_all(&f.app, &s.id).unwrap();
+    // 道の全体が260字を超える書き出し先（フォルダー名に写真の目印）
+    let out = f.root.join(format!("out-{}-{}", MARKS[0], "x".repeat(220)));
+    std::fs::create_dir_all(&out).unwrap();
+    exporting::start_export(&f.app, &s.id, &out).unwrap();
+    for _ in 0..600 {
+        if !exporting::export_result(&f.app, &s.id).unwrap().running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let r = exporting::export_result(&f.app, &s.id).unwrap();
+    assert!(r.failures.is_empty(), "{:?}", r.failures);
+    assert!(
+        wait_for_log("path longer than 260"),
+        "INP-017 の記録が届かない"
+    );
+    let hits = core_common::logging::find_in_logs(test_log_dir(), &[MARKS[0]]);
+    assert!(
+        hits.is_empty(),
+        "記録に書き出し先のフォルダー名が出ている {hits:?}"
+    );
+    cleanup(f);
+}
+
 /// 段1設計 決め107（(29b)。第3章 2、第10章 G-08 の「読めない写真の数」と R-3-1-1）：原本の指紋だけの写真（RAW・HEIC・
 /// 形式の分からない物、CMYK の TIFF）は書き出せない写真として返し、案内の種類を添える。
 #[test]
@@ -2765,6 +2832,73 @@ fn decode_qr_image_reads_an_app_url() {
     let text = os::decode_qr_image(&f.app, &path).unwrap();
     fixture("decode_qr_image", &text);
     assert_eq!(text, url.to_url());
+    cleanup(f);
+}
+
+/// 段1設計 決め111（(32a)。第1章 10.10「読む画像は PNG・JPEG、20MB・縦横8,000画素まで（10.6）」）：QR の画像は画素を
+/// 読む前に形式・大きさ・辺を確かめる。
+#[test]
+fn decode_qr_image_checks_format_size_and_side() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let is = |e: &core_common::error::Event, n: u16| {
+        e.category == core_common::error::Category::IMG && e.number == n
+    };
+    // 同じ形の QR を TIFF に描くと形式で断る（直す前は読めてしまう）
+    let url = core_common::url::AppUrl::Link {
+        device_pubkey: [7u8; 32],
+        nonce: [9u8; 16],
+    };
+    let code = core_common::qr::encode(&url).unwrap();
+    let (scale, quiet) = (4u32, 4u32);
+    let side = (code.width + quiet * 2) * scale;
+    let mut rgb = vec![255u8; (side * side * 3) as usize];
+    for y in 0..code.width {
+        for x in 0..code.width {
+            if code.modules[(y * code.width + x) as usize] {
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let px = (x + quiet) * scale + dx;
+                        let py = (y + quiet) * scale + dy;
+                        let i = ((py * side + px) * 3) as usize;
+                        rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+                    }
+                }
+            }
+        }
+    }
+    let enc = |w: u32, h: u32, px: Vec<u8>, fmt: core_image::Format| {
+        core_image::encode::Encoder::encode(
+            &core_image::image::Image::new_rgb8(w, h, px),
+            fmt,
+            &core_image::encode::EncodeSettings::for_social(),
+            None,
+        )
+        .unwrap()
+    };
+    let tif = f.root.join("qr.tif");
+    std::fs::write(&tif, enc(side, side, rgb, core_image::Format::Tiff)).unwrap();
+    pick(&f.app, &tif);
+    let e = os::decode_qr_image(&f.app, &tif).unwrap_err();
+    assert!(is(&e, 6), "{}", e.number_text());
+    // 横 8,001 画素の PNG は辺で断る（直す前は QR が無い INP-008）
+    let wide = f.root.join("wide.png");
+    let white = vec![255u8; 8001 * 4 * 3];
+    std::fs::write(&wide, enc(8001, 4, white, core_image::Format::Png)).unwrap();
+    pick(&f.app, &wide);
+    let e = os::decode_qr_image(&f.app, &wide).unwrap_err();
+    assert!(is(&e, 4), "{}", e.number_text());
+    // 回復の鍵の QR を読む口も同じ上限（読む口は1つ。段2設計 CL73）
+    let e = backup::decode_recovery_qr(&f.app, &tif).unwrap_err();
+    assert!(is(&e, 6), "{}", e.number_text());
+    let e = backup::decode_recovery_qr(&f.app, &wide).unwrap_err();
+    assert!(is(&e, 4), "{}", e.number_text());
+    // 21MB の .png は大きさで断る
+    let big = f.root.join("big.png");
+    std::fs::write(&big, vec![0u8; 21 * 1024 * 1024]).unwrap();
+    pick(&f.app, &big);
+    let e = os::decode_qr_image(&f.app, &big).unwrap_err();
+    assert!(is(&e, 3), "{}", e.number_text());
     cleanup(f);
 }
 

@@ -339,5 +339,8 @@ fn s08_create_diff_restore_and_successor() {
     assert!(app_client::guard::Guard::check_state("start_export", AppState::Successor).is_err());
     cleanup(s);
     assert_clean(&f);
+    // 回復の鍵は流すたびに変わる字なので、受けた字をその場で工程の記録から探す（D-10。T-L1-17。決め110 (b)）
+    let hits = core_common::logging::find_in_logs(test_log_dir(), &[&secret, &renewed]);
+    assert!(hits.is_empty(), "記録に回復の鍵が出ている {hits:?}");
     cleanup(f);
 }

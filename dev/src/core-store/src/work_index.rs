@@ -337,7 +337,7 @@ impl WorkIndex {
             if !targets.is_empty() {
                 let (reads, errors) = self.read_streams(&targets);
                 for (s, e) in &errors {
-                    tracing::warn!(stream = %s, error_number = %e.number_text(), "索引の畳み込みでこの stream を読めない（次に読み直す）");
+                    tracing::warn!(stream = %s, error_number = %e.number_text(), "cannot read this stream while folding the index (read again next time)");
                     st.file.streams.remove(s);
                 }
                 self.apply_reads(&mut st, reads);
@@ -345,7 +345,7 @@ impl WorkIndex {
                     match self.save(&st.file) {
                         Ok(()) => st.dirty = false,
                         Err(e) => {
-                            tracing::warn!(error_number = %e.number_text(), "works/index.json を書かずに続ける（次の flush で書く）")
+                            tracing::warn!(error_number = %e.number_text(), "continue without writing works/index.json (written at the next flush)")
                         }
                     }
                 }

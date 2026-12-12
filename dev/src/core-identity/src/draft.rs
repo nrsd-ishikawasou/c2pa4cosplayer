@@ -45,7 +45,7 @@ impl IdentityStore {
     pub fn draft_clear(&self) {
         if let Err(e) = std::fs::remove_file(self.draft_path()) {
             if e.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!(error = %e, "下書きを消せない");
+                tracing::warn!(error = %e, "cannot remove the draft");
             }
         }
     }

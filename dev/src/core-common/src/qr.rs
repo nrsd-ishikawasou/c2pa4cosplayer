@@ -7,6 +7,11 @@
 use crate::error::{Category, Event};
 use crate::url::AppUrl;
 
+/// 読む QR の画像の大きさの上限（第1章 10.10「20MB」。形式は PNG・JPEG。読む口は app-client。段1設計 決め111 は app-client）。
+pub const IMAGE_MAX_BYTES: u64 = 20 * 1024 * 1024;
+/// 読む QR の画像の縦横の上限（第1章 10.10「縦横8,000画素まで」）。
+pub const IMAGE_MAX_SIDE: u32 = 8000;
+
 /// RGB 8ビット、行の順。core-image の Image が作り、core-hash・core-mark が受ける。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pixels8 {

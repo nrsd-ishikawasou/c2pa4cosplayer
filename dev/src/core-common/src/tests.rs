@@ -1191,6 +1191,18 @@ pub mod hash {
 }
 
 pub mod logging {
+    /// 段1設計 決め46（(31)）：記録の初めは工程に1度で、2度目の呼びは別の置き場に記録のファイルを作らない（app-client の
+    /// 試験は工程に1つの記録の置き場を先に始める。app-client の段1設計 決め110 (a)）。
+    #[test]
+    fn init_logging_twice_keeps_the_first_dir() {
+        let a = super::clock::tempdir();
+        let b = super::clock::tempdir();
+        crate::logging::init_logging(&a, "test");
+        crate::logging::init_logging(&b, "test");
+        assert!(!b.join(crate::logging::FILE_NAME).exists());
+        assert_eq!(crate::logging::RECENT_ERRORS, 10, "第1章 10.4 の初期値");
+    }
+
     #[test]
     fn path_and_url_for_log_hide_details() {
         assert_eq!(

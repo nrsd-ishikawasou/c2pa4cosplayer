@@ -1365,7 +1365,7 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
         // 一括の終わり：作品の索引の写しを書く（core-store の段1設計 決め44）。書けなくても次に開く時に連鎖から
         // 畳み込むので、一括を失敗にしない
         if let Err(e) = app2.work_index.flush() {
-            tracing::warn!(error_number = %e.number_text(), "works/index.json を書かずに続ける");
+            tracing::warn!(error_number = %e.number_text(), "continue without writing works/index.json");
         }
         app2.export_running
             .store(false, std::sync::atomic::Ordering::Release);

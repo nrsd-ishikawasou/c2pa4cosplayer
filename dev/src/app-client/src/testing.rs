@@ -254,6 +254,8 @@ pub struct BuildOpts {
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
+    // 記録は工程に1つの置き場へ（どの App の起動より先に始める。決め110 (a)）
+    test_log_dir();
     let app_version = if o.app_version.is_empty() {
         "0.1.0".to_string()
     } else {
@@ -342,8 +344,26 @@ pub fn pick(app: &App, path: &Path) {
 /// L1 の写真のフォルダーの名（D-10 の目印を含む。写真の場所はファイル名だけを記録に出す。第1章 10.4。T-L1-17）。
 pub const PHOTOS: &str = "photos-D10MARKPHOTO";
 
-/// D-10 の目印（写真のフォルダー名・合言葉・転載ページの中身。試験の設計書 試験_04 の D-10、T-L1-17）。記録に出てはならない。
-pub const MARKS: [&str; 3] = ["D10MARKPHOTO", "D10MARKPASS", "D10MARKPAGE"];
+/// D-10 の目印（写真のフォルダー名・合言葉・転載ページの中身・ハンドルネーム・告知先の URL の問い合わせの部分。試験の
+/// 設計書 試験_04 の D-10、T-L1-17）。記録に出てはならない（回復の鍵は流すたびに変わる字なので seq_08 がその場で探す）。
+pub const MARKS: [&str; 5] = [
+    "D10MARKPHOTO",
+    "D10MARKPASS",
+    "D10MARKPAGE",
+    "D10MARKNAME",
+    "D10MARKURL",
+];
+
+/// 工程に1つの試験の記録の置き場（段1設計 決め110 (a)。T-L1-17）：どの App より先に記録を始め、同じ工程の全部の試験の
+/// 記録をここに書く（起動の記録の初めは工程に1度の口なので何もしない）。`assert_clean` はここを探す。
+pub fn test_log_dir() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let d = core_common::testing::tempdir("client-logs");
+        core_common::logging::init_logging(&d, "test");
+        d
+    })
+}
 
 pub fn fx() -> Fx {
     build("0.1.0", false)
@@ -353,9 +373,10 @@ pub fn create_identity(fx: &Fx) {
     identity::create_identity(
         &fx.app,
         &IdInput {
-            handle: "あや".into(),
+            // D-10 の目印（ハンドルネーム、告知先の URL の問い合わせの部分。問い合わせは正規化で落ちる。T-L1-17）
+            handle: "あやD10MARKNAME".into(),
             role: Some(IdRole::Cosplayer),
-            accounts: vec!["https://x.com/aya".into()],
+            accounts: vec!["https://x.com/aya?s=D10MARKURL".into()],
         },
     )
     .unwrap();
@@ -712,7 +733,7 @@ pub fn assert_clean(fx: &Fx) {
         "書き出しの一時の名前が残っている"
     );
     // T-L1-17：記録（ログ）に D-10 の目印が1つも無い（写真の場所はファイル名だけ。第1章 10.4）
-    let hits = core_common::logging::find_in_logs(fx.app.paths.log_dir(), &MARKS);
+    let hits = core_common::logging::find_in_logs(test_log_dir(), &MARKS);
     assert!(hits.is_empty(), "記録に目印が出ている {hits:?}");
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         if let Ok(rd) = std::fs::read_dir(dir) {

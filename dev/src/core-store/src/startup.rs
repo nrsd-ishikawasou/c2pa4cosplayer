@@ -86,7 +86,7 @@ pub fn verify_all_on_startup(
     let value = serde_json::to_value(&last)
         .map_err(|_| Event::new(core_common::error::Category::STO, 2))?;
     if let Err(e) = chain.schema().write_record(&path, SCHEMA, &value) {
-        tracing::warn!(error_number = %e.number_text(), "state/last-verify.json を書かずに続ける");
+        tracing::warn!(error_number = %e.number_text(), "continue without writing state/last-verify.json");
     }
     let index = if full { Some(index.verify()?) } else { None };
     Ok(StartupReport {

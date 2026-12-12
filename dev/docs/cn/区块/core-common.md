@@ -191,7 +191,7 @@ classDiagram
   class Logging {
     <<module>>
     +init_logging(dir)  %% tracing的JSON Lines、英文、info。NRSD_LOG=debug。10MB切换，合计50MB
-    +recent_errors(n) [String]  %% 从新到旧10件（初始值）
+    +recent_errors(n) [String]  %% 从新到旧 n 件（反馈的文面用 RECENT_ERRORS 的10件。第1章 10.4）。记录的开始每个进程1次，第2次调用不做任何事
     +path_for_log(path) String  %% 仅文件名
     +url_for_log(url) String  %% 去掉查询部分
     +find_in_logs(dir, needles) [Hit]  %% T-14的确认（测试设计书 T-L1-17）

@@ -375,7 +375,7 @@ impl Clock {
             Ok(s) => s.trim().parse().unwrap_or_else(|_| {
                 tracing::warn!(
                     op = "seq",
-                    "state/seq が数字でない。0 から（起動の raise_floor で連鎖の最大に上げる）"
+                    "state/seq is not a number; start from 0 (raised to the chain maximum at startup)"
                 );
                 0
             }),
@@ -398,7 +398,7 @@ impl Clock {
             if let Some(v) = r.value.clone() {
                 if v.get("schema").and_then(Value::as_str) == Some("nrsd.clock/1") {
                     if let Err(e) = migrate_clock_1_to_2(v) {
-                        tracing::warn!(op = "clock_file", error = %e.number_text(), "版1の形でない。移行に任せる");
+                        tracing::warn!(op = "clock_file", error = %e.number_text(), "not the version 1 shape; left to migration");
                     }
                 }
             }
@@ -418,7 +418,7 @@ impl Clock {
             Err(e) => {
                 // 形の検証に通って struct に読めない：本ブロックの形と struct の食い違い（異常検出）。消さない。
                 crate::fault_here!(Category::STO, "clock.json が形に通ったのに読めない").raise();
-                tracing::warn!(op = "clock_file", error = %e, "decode。書かない");
+                tracing::warn!(op = "clock_file", error = %e, "decode failed; not writing");
                 (
                     Vec::new(),
                     LowerRead {
@@ -462,7 +462,7 @@ impl Clock {
             };
             if !*logged {
                 *logged = true;
-                tracing::warn!(op = "clock_anomaly", kind = ?a, "壁の時計の異常（第1章 10.7）");
+                tracing::warn!(op = "clock_anomaly", kind = ?a, "wall clock anomaly (Chapter 1, 10.7)");
             }
             st.jumped = true;
         }
@@ -560,7 +560,7 @@ impl Clock {
                     &self.state_dir.join("seq"),
                     seq.to_string().as_bytes(),
                 ) {
-                    tracing::warn!(op = "seq", error = %e, "raise_floor の write");
+                    tracing::warn!(op = "seq", error = %e, "raise_floor write failed");
                 }
             }
         }

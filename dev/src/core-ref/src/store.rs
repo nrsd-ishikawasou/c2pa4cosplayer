@@ -74,7 +74,7 @@ impl Store {
             Ok(Some(r)) => serde_json::from_value(r.value).ok(),
             Ok(None) => None,
             Err(e) => {
-                tracing::warn!(error = ?e, "手元の latest.json を読めない");
+                tracing::warn!(error = ?e, "cannot read the local latest.json");
                 None
             }
         }
@@ -262,7 +262,7 @@ impl Store {
             };
             if stale && e.path().is_dir() {
                 if let Err(err) = std::fs::remove_dir_all(e.path()) {
-                    tracing::warn!(dir = %e.path().display(), error = %err, "途中の取り込みの残りを消せない");
+                    tracing::warn!(dir = %e.path().display(), error = %err, "cannot remove the leftovers of an interrupted import");
                 }
             }
         }

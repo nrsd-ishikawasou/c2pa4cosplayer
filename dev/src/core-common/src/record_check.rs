@@ -93,16 +93,16 @@ fn set_aside_or_hold(path: &Path, check: &dyn RecordCheck, why: &str) -> LowerRe
         ..Default::default()
     };
     if !check.writable() {
-        tracing::warn!(error_number = "STO-002", path = %path.display(), why, "読めない記録。読み取り専用の間は退けない");
+        tracing::warn!(error_number = "STO-002", path = %path.display(), why, "unreadable record; not set aside while read-only");
         return hold;
     }
     match crate::atomic::set_aside(path) {
         Ok(to) => {
-            tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), why, "読めない記録を退けた");
+            tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), why, "set aside an unreadable record");
             LowerRead::default()
         }
         Err(e) => {
-            tracing::warn!(error_number = "STO-002", path = %path.display(), error = %e, why, "読めない記録を退けられない。書かない");
+            tracing::warn!(error_number = "STO-002", path = %path.display(), error = %e, why, "cannot set aside an unreadable record; not writing");
             hold
         }
     }
@@ -119,7 +119,11 @@ pub fn read_lower(path: &Path, name: &str, current: u32, check: &dyn RecordCheck
         _ => {
             // 受け口が持ち主の書く版を知らない：設定の誤り。書けば毎回検証に落ちるので書かない。
             crate::fault_here!(Category::STO, "検証の受け口が記録の今の版を知らない").raise();
-            tracing::warn!(name, current, "受け口が今の版を知らない。書かない");
+            tracing::warn!(
+                name,
+                current,
+                "the checker does not know the current version; not writing"
+            );
             return hold;
         }
     }
@@ -128,22 +132,22 @@ pub fn read_lower(path: &Path, name: &str, current: u32, check: &dyn RecordCheck
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return LowerRead::default(),
         Err(e) => {
             // 鍵が掛かっている等。中身を消さないため、この起動の間は書かない。
-            tracing::warn!(path = %path.display(), error = %e, "記録を読めない。書かない");
+            tracing::warn!(path = %path.display(), error = %e, "cannot read the record; not writing");
             return hold;
         }
     };
     let value: Value = match serde_json::from_slice(&bytes) {
         Ok(v) => v,
-        Err(_) => return set_aside_or_hold(path, check, "JSON でない"),
+        Err(_) => return set_aside_or_hold(path, check, "not JSON"),
     };
     let Some((n, ver)) = name_version(&value) else {
-        return set_aside_or_hold(path, check, "schema の欄が無い");
+        return set_aside_or_hold(path, check, "no schema field");
     };
     if n != name {
-        return set_aside_or_hold(path, check, "schema の名が違う");
+        return set_aside_or_hold(path, check, "different schema name");
     }
     if ver > current {
-        tracing::warn!(error_number = "STO-005", path = %path.display(), version = ver, "自分より新しい版。読むだけにして書かない");
+        tracing::warn!(error_number = "STO-005", path = %path.display(), version = ver, "newer version than this app; read only, not writing");
         return LowerRead {
             value: Some(value),
             read_only: true,
@@ -152,7 +156,7 @@ pub fn read_lower(path: &Path, name: &str, current: u32, check: &dyn RecordCheck
         };
     }
     if ver < current {
-        tracing::info!(path = %path.display(), version = ver, "古い版。移行の前なので書かない");
+        tracing::info!(path = %path.display(), version = ver, "older version before migration; not writing");
         return LowerRead {
             value: Some(value),
             read_only: true,
@@ -161,8 +165,8 @@ pub fn read_lower(path: &Path, name: &str, current: u32, check: &dyn RecordCheck
         };
     }
     if let Err(e) = check.validate(&format!("{name}/{current}"), &value) {
-        tracing::warn!(error_number = %e.number_text(), path = %path.display(), "形が合わない");
-        return set_aside_or_hold(path, check, "今の版の形に合わない");
+        tracing::warn!(error_number = %e.number_text(), path = %path.display(), "shape mismatch");
+        return set_aside_or_hold(path, check, "does not match the current version's shape");
     }
     LowerRead {
         value: Some(value),
@@ -200,7 +204,7 @@ pub fn write_lower(
             }
             Err(_) => {
                 let to = crate::atomic::set_aside(path).map_err(|_| sto(6))?;
-                tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), "置く先が JSON でない。退けてから書く");
+                tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), "destination is not JSON; set aside before writing");
             }
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

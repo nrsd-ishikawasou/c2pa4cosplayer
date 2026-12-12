@@ -257,15 +257,15 @@ impl Schema {
     /// 読めない記録を `.bad` に退ける（第1章 8.3。段1設計 17・25）。読み取り専用の間は移さない。
     fn set_aside_record(&self, path: &Path, why: &str) {
         if !self.writable() {
-            tracing::warn!(error_number = "STO-002", path = %path.display(), why, "読めない記録。読み取り専用の間は退けない");
+            tracing::warn!(error_number = "STO-002", path = %path.display(), why, "unreadable record; not set aside while read-only");
             return;
         }
         match core_common::atomic::set_aside(path) {
             Ok(to) => {
-                tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), why, "読めない記録を退けた");
+                tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), why, "set aside an unreadable record");
             }
             Err(e) => {
-                tracing::warn!(error_number = "STO-002", path = %path.display(), error = %e, why, "読めない記録を退けられない");
+                tracing::warn!(error_number = "STO-002", path = %path.display(), error = %e, why, "cannot set aside an unreadable record");
             }
         }
     }
@@ -276,7 +276,7 @@ impl Schema {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
-                tracing::warn!(path = %path.display(), error = %e, "記録を読めない（退けない）");
+                tracing::warn!(path = %path.display(), error = %e, "cannot read the record (not set aside)");
                 return Err(sto(6));
             }
         };
@@ -287,18 +287,18 @@ impl Schema {
         };
         let value: Value = match serde_json::from_slice(&bytes) {
             Ok(v) => v,
-            Err(_) => return unreadable("JSON でない"),
+            Err(_) => return unreadable("not JSON"),
         };
         let from = match value.get("schema") {
             // `schema` の欄を持たない形（rdap-bootstrap）は最新の版として確かめる
             None => latest,
             Some(_) => match Schema::version_of(&value) {
                 Some((n, v)) if n == name => v,
-                _ => return unreadable("schema の名が違う"),
+                _ => return unreadable("different schema name"),
             },
         };
         if from > latest {
-            tracing::warn!(error_number = "STO-005", path = %path.display(), version = from, "自分より新しい版。読むだけ");
+            tracing::warn!(error_number = "STO-005", path = %path.display(), version = from, "newer version than this app; read only");
             return Ok(Some(RecordRead {
                 value,
                 from,
@@ -308,12 +308,12 @@ impl Schema {
         let value = if from < latest {
             let old_id = format!("{name}/{from}");
             if self.validate(&old_id, &value).is_err() {
-                return unreadable("古い版の形に合わない");
+                return unreadable("does not match the old version's shape");
             }
             match self.migrate_value(value) {
                 Ok(Some((nv, (_, _, to)))) if to == latest => nv,
                 _ => {
-                    tracing::warn!(path = %path.display(), name, from, latest, "移行の関数が断るか最新に届かない");
+                    tracing::warn!(path = %path.display(), name, from, latest, "a migration function refused or did not reach the latest version");
                     return Err(sto(13));
                 }
             }
@@ -321,7 +321,7 @@ impl Schema {
             value
         };
         if self.validate(&format!("{name}/{latest}"), &value).is_err() {
-            return unreadable("形が合わない");
+            return unreadable("shape mismatch");
         }
         Ok(Some(RecordRead {
             value,
@@ -356,7 +356,7 @@ impl Schema {
                 }
                 Err(_) => {
                     let to = core_common::atomic::set_aside(path).map_err(|_| sto(6))?;
-                    tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), "置く先が JSON でない。退けてから書く");
+                    tracing::warn!(error_number = "STO-002", path = %path.display(), to = %to.display(), "destination is not JSON; set aside before writing");
                 }
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -482,14 +482,14 @@ impl Schema {
         // ② 登録の漏れ：何も写さずに止める
         if !missing.is_empty() {
             for (name, from, p) in &missing {
-                tracing::warn!(error_number = "STO-013", name, from, path = %p.display(), "移行の登録が最新に届かない");
+                tracing::warn!(error_number = "STO-013", name, from, path = %p.display(), "the registered migrations do not reach the latest version");
             }
             return Err(sto(13));
         }
         // ③ 古い版の形に合わない記録は移さずに退ける（段1設計 30）
         for p in invalid_old {
             let to = core_common::atomic::set_aside(&p).map_err(|_| sto(6))?;
-            tracing::warn!(error_number = "STO-002", path = %p.display(), to = %to.display(), "古い版の形に合わない記録を退けた");
+            tracing::warn!(error_number = "STO-002", path = %p.display(), to = %to.display(), "set aside a record that does not match its old version's shape");
             report.set_aside.push(to);
         }
         if to_move.is_empty() {
@@ -524,7 +524,7 @@ impl Schema {
             let nv = match self.migrate_value(v) {
                 Ok(Some((nv, (_, _, to)))) if to == latest => nv,
                 _ => {
-                    tracing::warn!(error_number = "STO-013", name, from, path = %p.display(), "移行の関数が断るか最新に届かない");
+                    tracing::warn!(error_number = "STO-013", name, from, path = %p.display(), "a migration function refused or did not reach the latest version");
                     self.rollback_run(paths, &dir)?;
                     return Err(sto(13));
                 }
@@ -552,7 +552,7 @@ impl Schema {
                 })
                 .is_some_and(|v| self.validate(schema_id, &v).is_ok());
             if !ok {
-                tracing::warn!(error_number = "STO-013", path = %p.display(), "移行の後の検証に通らない");
+                tracing::warn!(error_number = "STO-013", path = %p.display(), "the record does not pass validation after migration");
                 self.rollback_run(paths, &dir)?;
                 return Err(sto(13));
             }
@@ -576,7 +576,7 @@ impl Schema {
             )
         });
         if let Err(e) = r {
-            tracing::warn!(error = %e, "state/last-version を書けない");
+            tracing::warn!(error = %e, "cannot write state/last-version");
         }
     }
 
@@ -647,7 +647,7 @@ impl Schema {
             if !d.is_dir() || d.join(DONE).exists() {
                 continue;
             }
-            tracing::warn!(dir = %d.display(), "途中で止まった移行の写しを戻す");
+            tracing::warn!(dir = %d.display(), "restore the copy of an interrupted migration");
             n += self.restore_dir(paths, &d)?;
             std::fs::remove_dir_all(&d).map_err(|_| sto(6))?;
         }

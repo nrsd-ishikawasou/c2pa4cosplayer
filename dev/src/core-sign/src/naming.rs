@@ -223,8 +223,15 @@ impl Naming {
             }
             seen.insert(format!("{dir_key}/{}", key(&fixed)));
             let final_path = dir.join(&fixed);
-            if final_path.to_string_lossy().chars().count() > WINDOWS_PATH_CHARS {
-                tracing::info!(error_number = "INP-017", path = %final_path.display(), "path longer than 260");
+            let chars = final_path.to_string_lossy().chars().count();
+            if chars > WINDOWS_PATH_CHARS {
+                // 写真の場所の全体は書かない（ファイル名と字数だけ。第1章 10.4。段1設計 決め59）
+                tracing::info!(
+                    error_number = "INP-017",
+                    file = %core_common::logging::path_for_log(&final_path),
+                    chars,
+                    "path longer than 260"
+                );
             }
             if fix.is_some() {
                 tracing::info!(error_number = "INP-017", from = %name, to = %fixed, "name fixed");

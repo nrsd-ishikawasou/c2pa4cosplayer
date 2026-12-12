@@ -290,7 +290,7 @@ impl Scheduler {
             .iter()
             .any(|w| w.kind == e.kind && Arc::ptr_eq(&w.job, &e.job))
         {
-            tracing::info!(kind = ?e.kind, "同じ処理が回線待ちにある。重ねない");
+            tracing::info!(kind = ?e.kind, "the same job is already waiting for the network; not adding again");
             return;
         }
         g.waiting.push(Entry {
@@ -305,7 +305,7 @@ impl Scheduler {
         // 積んですぐ（刻みの処理の実行を含む）と 1・4・16 秒の試みは、OS が切断と言う間は走らせない（接続の時間切れを
         // 待たない。段1設計 16・決め20）。回線待ちから長い刻みで戻した試みは走らせる（D1）。
         if e.kind.needs_network() && !e.tick && self.offline() {
-            tracing::info!(kind = ?e.kind, error_number = "NET-009", "回線がない。回線待ちへ");
+            tracing::info!(kind = ?e.kind, error_number = "NET-009", "no network; waiting for the network");
             self.wait_for_online(e);
             return;
         }

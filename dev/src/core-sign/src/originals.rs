@@ -97,7 +97,7 @@ impl Checks {
             .schema()
             .write_record(&self.path(), SCHEMA, &value)
         {
-            tracing::warn!(error_number = %e.number_text(), "state/originals_check.json を書かずに続ける");
+            tracing::warn!(error_number = %e.number_text(), "continue without writing state/originals_check.json");
         }
     }
 }

@@ -231,7 +231,7 @@ impl Decoder {
             Some(p) => {
                 tracing::info!(
                     error_number = "IMG-009",
-                    "埋め込みの ICC を使えない。sRGB とみなす"
+                    "cannot use the embedded ICC; treated as sRGB"
                 );
                 (Some(p), IccSource::Unusable)
             }
