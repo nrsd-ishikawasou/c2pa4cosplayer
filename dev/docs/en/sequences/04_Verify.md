@@ -66,5 +66,5 @@ sequenceDiagram
 ```
 
 ## Gaps (found later and fixed)
-- The form (TXT or PDF) of Chapter 2, 4.4 “the list of clues can be exported in addition to the evidence set” was not in the specification, so it was made the same as the report of Chapter 6, 3.4 (TXT and PDF/A-3u), taken by `Bundle::export_bundle(include_clues)` in core-case.md. The standalone “extracting clues” of G-24 is written in the same form by app-client's `export_clues` (this file). “The form is the same as the report of Chapter 6, 3.4” was added to Chapter 2, 4.4.
+- The form (TXT or PDF) of Chapter 2, 4.4 “the list of clues can be exported in addition to the evidence package” was not in the specification, so it was made the same as the report of Chapter 6, 3.4 (TXT and PDF/A-3u), taken by `Bundle::export_bundle(include_clues)` in core-case.md. The standalone “extracting clues” of G-24 is written in the same form by app-client's `export_clues` (this file). “The form is the same as the report of Chapter 6, 3.4” was added to Chapter 2, 4.4.
 - The lookup “authorization hash in the manifest → authorization number” needed for G-13's “mark on outputs that carry the hash of a revoked authorization” (Chapter 2, 5.1) was not in core-identity's `Grants`, so `by_hash(sha256) Option<Document>` was added to `Grants` in core-identity.md.

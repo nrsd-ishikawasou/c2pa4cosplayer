@@ -11,7 +11,7 @@
 |S-02|First run (G-01 to G-05)|[02_First Run.md](02_First Run.md)|
 |S-03|Export (G-08 to G-11; the 14 steps of Chapter 3, 8.1, the queue, cancel, resume)|[03_Export.md](03_Export.md)|
 |S-04|Verify and clues (G-13, G-24)|[04_Verify.md](04_Verify.md)|
-|S-05|Registering a repost (G-14; the extension's `.wacz`, checking the current state, withdrawal, the evidence set)|[05_Registration.md](05_Registration.md)|
+|S-05|Registering a repost (G-14; the extension's `.wacz`, checking the current state, withdrawal, the evidence package)|[05_Registration.md](05_Registration.md)|
 |S-06|Response guidance (G-17; complaint, deadlines, `.ics`)|[06_Response.md](06_Response.md)|
 |S-07|Background queue (attaching timestamps later, ERS, reference information and updates, checking Originals, retention sweep, automatic backup, deadline notices)|[07_Background.md](07_Background.md)|
 |S-08|Backup (create, restore, open as a successor, emergency kit, locations)|[08_Backup.md](08_Backup.md)|

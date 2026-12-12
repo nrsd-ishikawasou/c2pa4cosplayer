@@ -17,7 +17,7 @@ sequenceDiagram
   AC->>GD: OperatorSteps::operator_steps(whois) (B-204; Chapter 7, 5; empty if not looked up), weak_match(level)
   Note over UI: 3 choose the standing (copyright holder, depicted person, representative)
   UI->>AC: guidance_options(case_id, standing) (B-287; 1 to 2)
-  AC->>GD: Venues::options(case, platforms, whois, standing) (B-200; narrowed to the kind of window for the standing, Article 22 windows first)
+  AC->>GD: Venues::options(case, platforms, whois, standing) (B-200; narrowed to the kind of contact point for the standing, Article 22 contact points first)
   UI->>AC: guidance_draft(case, venue, standing, consented = false) (B-287; when a contact point is chosen)
   AC->>GD: Drafter::consent(venue, standing) (the per-country texts of 3.2, 3.2.1 and 3.2.2 and the confirmation for the standing; returned before the checks)
   UI->>AC: guidance_draft(case, venue, standing, user_fields, consented = true) (B-287; 4 to 6)
@@ -28,7 +28,7 @@ sequenceDiagram
   Note over UI: 7 after sending
   UI->>AC: record_filing(case, venue, method, sent_at, receipt_no, standing, filing_copy) (B-287)
   AC->>GD: Venues::options(case, platforms, whois, standing) (a contact point not among the candidates is refused)
-  AC->>CS: Status::append_status(id, filed (with the copy of the window venue_info), filing_copy) (B-186; the copy, already [REDACTED], goes to filings/)
+  AC->>CS: Status::append_status(id, filed (with the copy of the contact point venue_info), filing_copy) (B-186; the copy, already [REDACTED], goes to filings/)
   CS->>ST: Chain::append(status, filed)
   AC->>GD: Deadlines::events(case, platforms, local_date), then Deadlines::deadlines(events, rules, holidays) (B-202)
   AC-->>UI: deadlines ("N days to the deadline" in G-16, "Add to calendar")
@@ -40,4 +40,4 @@ sequenceDiagram
 ## Gaps (found later and fixed)
 - Who does the `[REDACTED]` processing of the copy of the complaint (Chapter 6, 6.1): the one that knows the User's fields is core-guidance (`Draft.user_fields`), and saving is core-case, so `Drafter::draft` also returns a “text for the copy” (a version with the User's fields replaced by `[REDACTED]`), and app-client passes it to `append_status` as `filing_copy`. `redacted_copy: String` was added to `Draft` in core-guidance.md.
 - Recording the provider's response (`response`), removal, and reposting calls `append_status` directly from G-16 (not through G-17). The commands of B-286 in app-client.md lacked `record_status(id, kind, fields)`, so it was added (`record_filing` is for G-17, `record_status` for G-16).
-- 2026-12-10 (the core-guidance pass): app-client was guessing the country of the deadline triggers, so the complaint row now holds a copy of the window at the time of the complaint, and core-guidance's `Deadlines::events` makes the triggers. A response row holds the window (which complaint it answers) (Chapter 6, 6.1; Chapter 7, 6.3). The confirmation texts are returned before the checks (Chapter 7, 3.2).
+- 2026-12-10 (the core-guidance pass): app-client was guessing the country of the deadline triggers, so the complaint row now holds a copy of the contact point at the time of the complaint, and core-guidance's `Deadlines::events` makes the triggers. A response row holds the contact point (which complaint it answers) (Chapter 6, 6.1; Chapter 7, 6.3). The confirmation texts are returned before the checks (Chapter 7, 3.2).

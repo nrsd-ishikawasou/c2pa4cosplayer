@@ -18,14 +18,14 @@ classDiagram
     +Text3 name
     +VenueKind kind  %% Platform | Cdn | Hosting
     +NoticeType notice  %% Copyright | Portrait
-    +Option~Country~ country  %% the window's country; if absent, jp_art22 → JP
+    +Option~Country~ country  %% the contact point's country; if absent, jp_art22 → JP
     +Method method  %% WebForm(url) | Email(addr) | App | None
     +bool jp_article22  %% contact point by the method of Article 22
     +Option~String~ note
     +[Url] sources
   }
   class Venues {
-    +options(case, platforms, whois, standing) [Venue]  %% narrowed to the kind of window for the standing, Article 22 windows first; empty if no case
+    +options(case, platforms, whois, standing) [Venue]  %% narrowed to the kind of contact point for the standing, Article 22 contact points first; empty if no case
     +resolve(id, platforms, case_platform) Option~Venue~  %% for old complaint rows without a copy
     +template_kind(venue, standing) String  %% portrait | hosting | jp_form_a(_agent) | dmca | cn_notice(_agent)
   }
@@ -55,7 +55,7 @@ classDiagram
     +bool required
   }
   class Draft {
-    +String text  %% in the language of the window's country, including the provider name and the matching text
+    +String text  %% in the language of the contact point's country, including the provider name and the matching text
     +String translation  %% reference translation in the screen language
     +[Warning] warnings  %% the screen draws core.guidance.warning.name
     +Consent consent
@@ -68,7 +68,7 @@ classDiagram
     +due(at, days, unit, country, holidays) Date
   }
   class Deadlines {
-    +events(view, platforms, day_of) [DeadlineEvent]  %% from the status rows and the copy of the complaint window; day_of gives calendar days in the local time of the device
+    +events(view, platforms, day_of) [DeadlineEvent]  %% from the status rows and the copy of the complaint contact point; day_of gives calendar days in the local time of the device
     +deadlines(events, rules, holidays, calendar) [DeadlineDue]  %% the jp_art22 and notice conditions of a rule
     +ics(case_id, deadlines, lang, app_version, now) Bytes  %% the UID is the case number and the deadline number
     +alarms(today, deadlines) [Alarm]  %% the 3-days-before alarm until the day before the deadline, the same-day alarm on the deadline
@@ -111,7 +111,7 @@ classDiagram
 |Trait|Implementation|Switching|Origin|
 |---|---|---|---|
 |`DeadlineCalendar`|Calendar days add the number of days. Business days are counted excluding weekends and the country's holidays in `holidays.json`|The `unit` of `deadlines.json`|Chapter 7, 6.3|
-|Choosing the model text|Contact point × standing → `templates/<kind>.<language>.md` (a portrait window is `portrait`, CDN and hosting are `hosting`; for a platform the window's `country` decides: `JP` is `jp_form_a` regardless of the Article 22 mark, `US` is `dmca`, `CN` is `cn_notice`, no country is `hosting`. An authorized agent gets `jp_form_a_agent` or `cn_notice_agent`)|The front matter `standing` and `venue_kinds` of the reference information|Chapter 7, 3.1, 3.3 and 3.4|
+|Choosing the model text|Contact point × standing → `templates/<kind>.<language>.md` (a portrait contact point is `portrait`, CDN and hosting are `hosting`; for a platform the contact point's `country` decides: `JP` is `jp_form_a` regardless of the Article 22 mark, `US` is `dmca`, `CN` is `cn_notice`, no country is `hosting`. An authorized agent gets `jp_form_a_agent` or `cn_notice_agent`)|The front matter `standing` and `venue_kinds` of the reference information|Chapter 7, 3.1, 3.3 and 3.4|
 
 ## Data design
 - This block holds no records on the device. What it reads is the reference information (Chapter 8, 3.4). app-client writes the status appends (B-186).

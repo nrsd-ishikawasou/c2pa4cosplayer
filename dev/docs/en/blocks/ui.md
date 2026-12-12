@@ -10,7 +10,7 @@
 ## Dependencies
 - Below: [app-client](app-client.md) only (calls the Tauri commands B-280 to B-293, subscribes to the notifications B-294, passes B-295 at start). It does not touch the Rust core directly. It holds no file, communication, key, or drawing processing (Chapter 1, 6.1).
 - Processing done inside the screen: display and input checks (checking the form of fields; business checks are the core), virtualization of lists, dragging of elements on the editing screen (drawing overlays the result of the core's `composite`; Chapter 4, 9.4), display of dates and numbers by `Intl`, applying the texts.
-- Outside: message files (P-4; ICU MessageFormat JSON; B-323), the generated command types and permission list (P-13; B-324), bundled fonts and guide images (P-8). Stand-in responses for tests are `dev/generated/fixtures/` (17th draft 5.7; written by L1); end-to-end (L4) is `ui/e2e/` (WebdriverIO and tauri-driver; elements are `data-testid="<screen>-<role>"`. OS file dialogs are out of reach, so files are handed over by starting a second instance of the shell with the paths as arguments, which the single-instance plugin forwards to the first as dropped files).
+- Outside: message files (P-4; ICU MessageFormat JSON; B-323), the generated command types and permission list (P-13; B-324), bundled fonts and guide character images (P-8). Stand-in responses for tests are `dev/generated/fixtures/` (17th draft 5.7; written by L1); end-to-end (L4) is `ui/e2e/` (WebdriverIO and tauri-driver; elements are `data-testid="<screen>-<role>"`. OS file dialogs are out of reach, so files are handed over by starting a second instance of the shell with the paths as arguments, which the single-instance plugin forwards to the first as dropped files).
 - Dependency inversion: the type of notifications (`Event`) is defined by app-client and subscribed to by ui.
 
 ## Class diagram (the structure on the screen side; TypeScript modules)
@@ -164,7 +164,7 @@ classDiagram
 |G-08 to G-11|B-284, B-292 (adjustments in G-09), B-293 (choosing photos and the export destination)|progress, save_state, notice (needs adjustment, free space)|Normal, no consent|
 |G-12|B-285, B-293 (location of a corrected version)|notice (linking Originals, corrected versions)|Normal, no consent, over 20 years, below the minimum version, migration failed and successor (read only; regenerating the Enclosed Document is allowed)|
 |G-13|B-285, B-293|dropped_files|All states (leaves no records)|
-|G-14 to G-16|B-286, B-293|progress (fetching, timestamp), dropped_files (G-14), notice (deadlines)|Normal, no consent (G-14 to G-16). Over 20 years and below the minimum version: G-14 not allowed, exporting the evidence set from G-16 allowed. Migration failed and successor: G-15 and G-16 read only (export allowed)|
+|G-14 to G-16|B-286, B-293|progress (fetching, timestamp), dropped_files (G-14), notice (deadlines)|Normal, no consent (G-14 to G-16). Over 20 years and below the minimum version: G-14 not allowed, exporting the evidence package from G-16 allowed. Migration failed and successor: G-15 and G-16 read only (export allowed)|
 |G-17|B-287, B-293|—|Normal, no consent (the reference information is the local version; a notice at the top if old)|
 |G-18|B-288, B-293 (importing documents and the location of renewal documents)|peer_event (a document or template arrived)|Normal, no consent|
 |G-19|B-289|notice (key expiry)|Normal, no consent, over 20 years (the entrance for remaking)|

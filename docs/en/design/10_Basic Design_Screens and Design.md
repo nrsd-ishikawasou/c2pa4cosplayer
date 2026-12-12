@@ -58,7 +58,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |Color|Pale pink as the ground, deep pink as the primary color, blue as the secondary color. Has light and dark modes, following the OS setting (can also be fixed in settings)|
 |Shape|Components with rounded corners (radius 8 to 12 pixels), with weak shadows of one level only|
 |Text|Rounded gothic type (2.2)|
-|Character|One guide. Motif proposal: “a small creature holding a wax seal (sealing stamp)” (a metaphor for sealing by C2PA signature). Six expressions (normal, happy, thinking, troubled, caution, good night (when offline)). The name is decided by the Lead Developer|
+|Character|One guide character. Motif proposal: “a small creature holding a wax seal (sealing stamp)” (a metaphor for sealing by C2PA signature). Six expressions (normal, happy, thinking, troubled, caution, good night (when offline)). The name is decided by the Lead Developer|
 |Showing photos|On working screens the ground color switches to achromatic (gray) so as not to disturb judgment of photo colors|
 |Motion|Only screen transitions and completion effects. Stopped by the OS's “reduce motion” setting or by the app's setting|
 
@@ -158,7 +158,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |Target size|2.5.8, 2.5.5|Press targets are 44×44 CSS pixels or more. Handles on the editing screen can also be pressed within a 44-pixel area|Measure all components in the component list and all targets on all screens in CI|
 |Focus|2.4.7, 2.4.11, 2.4.13|The focus frame is 2 pixels or more, 3:1 or more against its surroundings, and not obscured|Go around all screens with the keyboard alone and check that the focus frame is always visible. Document the focus order per screen|
 |Keyboard|2.1.1, 2.1.2, 2.1.4|All functions can be done with the keyboard alone. Focus is not trapped. Single-character keys work only while there is focus. The editing screen has fields to enter position, size, and rotation as numbers (Chapter 4, 9.1)|Place in the test documents the procedure for going through all operations on all screens with the keyboard alone|
-|Name, role, value|4.1.2, 1.3.1, 3.3.2|Every component has a name, role, and state. Alternative text for photos, the guide, marks, and color swatches. Visible names on input fields|Go through all operations on all screens with the screen readers of the three OSes (Windows Narrator, macOS VoiceOver, Linux Orca). Run automated checks (the axe-core family) on all screens in CI, stopping on any violation (Chapter 11, 8.1)|
+|Name, role, value|4.1.2, 1.3.1, 3.3.2|Every component has a name, role, and state. Alternative text for photos, the guide character, marks, and color swatches. Visible names on input fields|Go through all operations on all screens with the screen readers of the three OSes (Windows Narrator, macOS VoiceOver, Linux Orca). Run automated checks (the axe-core family) on all screens in CI, stopping on any violation (Chapter 11, 8.1)|
 |Motion|2.3.3, 2.2.2|Motion stops by the OS setting and the app setting. Nothing moves or blinks automatically. No notice disappears automatically (2.6)|Check by switching the settings|
 |Time limits|2.2.1, 2.2.3|No time limits are placed on operations. Long processing can be cancelled|—|
 |Error prevention|3.3.1, 3.3.3, 3.3.4, 3.3.6|Input errors are shown in text with how to fix them. Irreversible operations have a confirmation dialog and a button named for the operation. Reversible operations are reverted with undo|Trace every item in the list of confirmation dialogs (3.6) and the failure-handling sections of each chapter|
@@ -404,7 +404,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-07 Home
 
 - Purpose: see recent works, work in progress, cases in progress, and announcements, and go on to the main work (layout in 3.3).
-- Empty state (first use): the guide says “Let's export your first photo”, and shows “Export photos” and “Create a Visible Signature”.
+- Empty state (first use): the guide character says “Let's export your first photo”, and shows “Export photos” and “Create a Visible Signature”.
 - At the top, “Last backup: N minutes ago” (the same form as Time Machine) and, per location, the date/time of the last successful verification are shown (Chapter 8, 5.5).
 - Each row of work in progress has “Continue” and other operations (rename, delete the work session; a confirmation dialog (3.6) before deleting).
 - If the previous session did not end properly, a notice appears at the top, showing the last saved work sessions and template drafts with “Continue” (3.7, Chapter 4, 11.5 “After abnormal termination”).

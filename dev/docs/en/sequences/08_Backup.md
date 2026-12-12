@@ -84,7 +84,7 @@ sequenceDiagram
   Note over AC: the handover window (another identifier, location and key store; background jobs only verify)
   UI->>AC: open_as_successor(path, recovery_key) (B-282; the shell uses spawn_blocking)
   AC->>BK: Reader::with_job(progress, cancel).open_as_successor (B-242; the keys are not put into the keystore)
-  AC->>AC: state = handover (read-only; viewing, evidence set, regenerating the Enclosed Document only)
+  AC->>AC: state = handover (read-only; viewing, evidence package, regenerating the Enclosed Document only)
   Note over AC: from here, the owner's app's background jobs (monthly)
   AC->>BK: Scheduler::with_job(background token).verify_monthly (B-246; only with twice the free space; actually restores to a temporary place and checks)
   AC->>BK: Scheduler::consolidate (B-246; holds the creation lock, makes a full one and deletes its own diffs from before the last full one)

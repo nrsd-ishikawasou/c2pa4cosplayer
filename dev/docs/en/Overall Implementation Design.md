@@ -182,7 +182,7 @@
 |Level|What is confirmed|Where it runs|Tools|Location|State today|
 |---|---|---|---|---|---|
 |L0 unit|Inside blocks (1:1 with specification sections)|This machine, CI|cargo test, vitest, unittest|`tests.rs` of each crate, `ui/tests`, `extension`, `tools/tests`|Done (1.2)|
-|L1 sequence|Each entry point of S-01 to S-12 as one path through the real core. Confirms the final records (chains, files) and outputs (an exported image verified with G-13's `inspect_image` shows the notice code; Enclosed Documents; evidence bundle; backup restore). Chapter 1 14.2 items 1 to 4 and Chapter 13 5.1 "every event of the error list" live here (14.2 item 5 is L5)|This machine, CI|app-client `tests/seq_01` to `12.rs`. Network and TSA are a local HTTP server, the keystore is in memory, the clock is fixed (2.5)|`dev/src/app-client/tests/`|None|
+|L1 sequence|Each entry point of S-01 to S-12 as one path through the real core. Confirms the final records (chains, files) and outputs (an exported image verified with G-13's `inspect_image` shows the notice code; Enclosed Documents; evidence package; backup restore). Chapter 1 14.2 items 1 to 4 and Chapter 13 5.1 "every event of the error list" live here (14.2 item 5 is L5)|This machine, CI|app-client `tests/seq_01` to `12.rs`. Network and TSA are a local HTTP server, the keystore is in memory, the clock is fixed (2.5)|`dev/src/app-client/tests/`|None|
 |L2 shell commands|The shell wrappers receive commands and call the core, refuse at the gate (3), and return failures in the form of 5.3. Notifications arrive|Linux CI container (`libwebkit2gtk-4.1-dev`). This machine after the packages are installed|`tauri::test::mock_builder` and `get_ipc_response`|`dev/src/app-tauri/tests/ipc.rs`|None. A shell test step is added to the CI `test` job (15)|
 |L3 screens|Screens work with generated types. Transition table, wording, accessibility (axe)|This machine, CI|vitest, fixtures of 5.7|`ui/tests`|80 pass. Replacement by fixtures pending|
 |L4 end to end|The four flows of Chapter 10 2.4 with the real shell and screens of the built distributable (AppImage). Confirmed through the screens, the files in the application's data location, and G-13's verification display|Linux CI (`xvfb-run`, `webkit2gtk-driver`, `tauri-driver`). This machine after the packages are installed|WebdriverIO (Tauri's official example)|`ui/e2e/`|None|
@@ -287,8 +287,8 @@
 |P-4|Wording files (Japanese, Chinese, English; ICU MessageFormat)|`i18n/`|
 |P-5|Operator tool (app-operator and app-operator-tauri; M-01, M-02)|`dev/src/app-operator/`, `dev/src/app-operator-tauri/`|
 |P-6|Public page (static; the "verify notice code" page, `/rights/`, `update/`, `reference/`, terms)|`site/` (`tools/refbuild`)|
-|P-7|Reference information (sources and package: venues, templates, laws, texts, examples, deadlines, notices, minimum version, terms)|`reference/`|
-|P-8|Bundled assets (fonts, models, default templates, mascot and procedure images, application icons, password list, initial package, licence documents)|`assets/`|
+|P-7|Reference information (sources and package: contact points, model texts, laws, texts, examples, deadlines, notices, minimum version, terms)|`reference/`|
+|P-8|Bundled assets (fonts, models, default templates, guide character and procedure images, application icons, password list, initial package, licence documents)|`assets/`|
 |P-9|Distributables (NSIS, DMG and `.app.tar.gz`, AppImage, Flatpak; signing, SBOM, attestation, LGPL sources)|Releases, mirror|
 |P-10|Repository skeleton and CI|Top level, `.github/`|
 |P-11|README (three languages), LICENSE, NOTICE, SECURITY.md, `LICENSES/`, `REUSE.toml`|Top level|
@@ -327,7 +327,7 @@
 |Artifact|Owned sections|
 |---|---|
 |Public page (P-6)|Chapter 8 3.3 "Public page (decision of O-05)"|
-|Reference information (P-7)|Chapter 5 3.3 "Outline of the country-specific part", 3.7 "Draft text of the common part", 4 "Management of texts", 6.3 "Draft of the short text (three languages)"; Chapter 7 2.1 "Initial list of venues (initial content of reference information)", 3.2.1 "Liability for mistaken or false claims", 3.2.2 "Counter-notice procedure", 3.3.1 to 3.3.3 (template texts), 4 "References to national laws"; Chapter 12 4.1 "List of clauses", 4.2 "Draft wording of key clauses", 5.1 "List of clauses", 5.2 "List of transmissions outside the device"|
+|Reference information (P-7)|Chapter 5 3.3 "Outline of the country-specific part", 3.7 "Draft text of the common part", 4 "Management of texts", 6.3 "Draft of the short text (three languages)"; Chapter 7 2.1 "Initial list of venues (initial content of reference information)", 3.2.1 "Liability for mistaken or false claims", 3.2.2 "Counter-notice procedure", 3.3.1 to 3.3.3 (model texts), 4 "References to national laws"; Chapter 12 4.1 "List of clauses", 4.2 "Draft wording of key clauses", 5.1 "List of clauses", 5.2 "List of transmissions outside the device"|
 |Bundled assets (P-8)|Chapter 4 6.1 "Bundled fonts", 6.3 "Emoji", 8.4 "Default templates"; Chapter 11 4.3 "Assets", 4.4 "Importing TrustMark"|
 |Distributables (P-9)|Chapter 1 9.2 "Installation"; Chapter 9 2.1 "Distributables per OS", 5.1 "Preview version (for user trials)"; section 7 of this document|
 |Repository skeleton and CI (P-10)|Chapter 9 3.1 "Code signing", 6.2 "Bundled licence notices", 6.4 "Versioning"; Chapter 11 3 "Development environment and versions", 3.1 "Minimum supported OS", 4.1 "Rust components", 4.2 "Screen components", 5.1 "Permitted licences", 5.2 "Sources and prohibitions", 5.3 "Vulnerabilities", 6 "SBOM and provenance", 8.1 "On every change", 8.2 "At release", 8.3 "Handling of secrets", 10 "Versioning and branch operation"; L5 of 6.1 of this document and the definition of green|

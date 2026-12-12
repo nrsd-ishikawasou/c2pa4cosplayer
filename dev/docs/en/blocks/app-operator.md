@@ -106,7 +106,7 @@ classDiagram
 ## Data design
 |Record or output|Form|Fields|Origin|
 |---|---|---|---|
-|`reference/src/` (repository)|YAML (tables; one table per file, the row key is `id` (`L` or `url` where there is none), `ja:`, `zh:`, `en:`), Markdown (long texts; one document, one language per file; `version` in the front matter, and `kind` for templates), native formats (the RDAP bootstrap, ClearURLs, VEX)|Chapter 1, 19|Chapter 1, 19|
+|`reference/src/` (repository)|YAML (tables; one table per file, the row key is `id` (`L` or `url` where there is none), `ja:`, `zh:`, `en:`), Markdown (long texts; one document, one language per file; `version` in the front matter, and `kind` for model texts), native formats (the RDAP bootstrap, ClearURLs, VEX)|Chapter 1, 19|Chapter 1, 19|
 |`site/` (repository; source of the public page)|`reference/<version>/`, `reference/latest.json`, `tuf/N.<role>.json`, `tuf/timestamp.json`, `update/latest.json` (for GitHub), `update/latest.mirror.json`|core-ref's form; Chapter 9, 4.3|Chapter 8, 3.4; Chapter 11, 7|
 |Key files (the update key, the TUF offline key, the online key)|base64 of the minisign secret-key form (tauri's form); `.pub` beside it|`Ed`, `Sc`, `B2`, salt, opslimit, memlimit, key id, secret key, checksum (XORed with the passphrase stream)|Chapter 9, DD-9-4|
 |USB carry-out|`release/` (`.sig`, the update manifest, `N.release.json`), `manifest-sha256.txt` (`<hex>  release/<relative path>`)|Chapter 1, 19|Chapter 1, 19|

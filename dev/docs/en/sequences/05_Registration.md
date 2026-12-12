@@ -75,7 +75,7 @@ sequenceDiagram
   AC-->>UI: Case, then route(G-16)
 ```
 
-## S-05c Case list, details, current state, withdrawal, evidence set
+## S-05c Case list, details, current state, withdrawal, evidence package
 ```mermaid
 sequenceDiagram
   participant UI as ui

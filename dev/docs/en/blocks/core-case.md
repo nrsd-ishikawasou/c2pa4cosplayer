@@ -1,4 +1,4 @@
-# core-case (business; registering reposts, evidence preservation, case records and status, the evidence set)
+# core-case (business; registering reposts, evidence preservation, case records and status, the evidence package)
 
 ## Sections taken
 - Chapter 2: [4.3 Takeover of the Notice account](../../../../docs/en/design/02_Basic Design_Signing Information and Matching.md#43-takeover-of-a-notice-account), [4.4 Clues when someone posing as the rights holder appears](../../../../docs/en/design/02_Basic Design_Signing Information and Matching.md#44-clues-when-a-person-posing-as-the-rights-holder-appears)
@@ -81,8 +81,8 @@ classDiagram
   class StatusRow {
     +StatusKind kind  %% registered filed response removed reposted checked timestamped withdrawn
     +Rfc3339 at
-    +Option~Filing~ filing  %% contact point, method, receipt number, standing, SHA-256 of the copy, copy of the window at the time of the complaint venue_info (kind, kind of notice, country, Article 22 mark)
-    +Option~ResponseRec~ response  %% date and time of the response, result, notes, which window's complaint it answers venue
+    +Option~Filing~ filing  %% contact point, method, receipt number, standing, SHA-256 of the copy, copy of the contact point at the time of the complaint venue_info (kind, kind of notice, country, Article 22 mark)
+    +Option~ResponseRec~ response  %% date and time of the response, result, notes, which contact point's complaint it answers venue
     +Option~CheckResult~ check  %% HTTP status, body hash, presence of the image, SHA-256 of the WARC
     +Option~[TsResponse]~ timestamps
     +Option~WithdrawReason~ reason
@@ -194,5 +194,5 @@ classDiagram
 |`cases/<case number>/evidence/<SHA-256>.<extension>`|Files|WARC (`capture-<serial>.warc.gz`), WACZ, screen images, fetched images|Chapter 6, 2.4 and 2.2.1|
 |`cases/<case number>/filings/<UUID v7>.txt`|TXT|Copy of the complaint (already `[REDACTED]`)|Chapter 6, 6.1|
 |`state/case-<case number>.json` (`nrsd.case_progress/1`)|JSON|Marks of the completed steps of step 6 (`done`: intake, capture, match, record, timestamp), the input, the evidence taken in, the draft case record|Chapter 6, 2.1; Chapter 1, 7.8|
-|Output: evidence set|`evidence-<case number>-<date/time>.zip` (BagIt: `data/`, `manifest-sha256.txt`, `bag-info.txt`, `tagmanifest-sha256.txt`)|The content of Chapter 6, 3.4|Chapter 6, 3.4|
+|Output: evidence package|`evidence-<case number>-<date/time>.zip` (BagIt: `data/`, `manifest-sha256.txt`, `bag-info.txt`, `tagmanifest-sha256.txt`)|The content of Chapter 6, 3.4|Chapter 6, 3.4|
 - `Whois` goes into the `whois` field of `case.jsonl`; the raw requests and responses are kept as records of the registration WARC (`capture-1.warc.gz` inside the WACZ) (Chapter 6, 5).
