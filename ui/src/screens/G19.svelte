@@ -10,9 +10,9 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { colon, sep, t } from '$lib/t.svelte';
   import { maskUrl } from '$lib/privacy';
-  import { formatDate } from '$lib/format';
+  import { formatDate, formatDateRange, formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
   type HistoryEntry = T.app_client.commands.identity_status.HistoryEntry;
   type IdentityStatus = T.app_client.commands.identity_status.IdentityStatus;
@@ -33,7 +33,7 @@ SPDX-License-Identifier: Apache-2.0
   }
   function plain(v: unknown): string {
     if (v == null) return '';
-    if (Array.isArray(v)) return v.map(plain).join('、');
+    if (Array.isArray(v)) return formatList(store.lang, v.map(plain));
     if (typeof v === 'object') return JSON.stringify(v);
     return String(v);
   }
@@ -41,7 +41,9 @@ SPDX-License-Identifier: Apache-2.0
     const c = h.change;
     if (c.field === 'root') {
       const reasonOf = (c.after as { reason?: string } | null)?.reason;
-      return [h.new_notice_code ?? '', reasonOf ? t(`rotate.${reasonOf}`) : ''].filter(Boolean).join(' ・ ');
+      return [h.new_notice_code ?? '', reasonOf ? t(`rotate.${reasonOf}`) : '']
+        .filter(Boolean)
+        .join(` ${sep()} `);
     }
     if (c.field === 'cert' || c.field === 'epoch') {
       const serial = (v: unknown) => (typeof v === 'string' ? v.slice(0, 12) : '');
@@ -102,9 +104,14 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g19.certs')}</h2>
       <dl>
         <dt>{t('g19.handle')}</dt>
-        <dd>{st.handle} ・ {t(`role.${st.role}`)}</dd>
+        <dd>{st.handle} {sep()} {t(`role.${st.role}`)}</dd>
         <dt>{t('g19.accounts')}</dt>
-        <dd>{st.accounts.map((a) => maskUrl(a)).join(', ')}</dd>
+        <dd>
+          {formatList(
+            store.lang,
+            st.accounts.map((a) => maskUrl(a)),
+          )}
+        </dd>
         <dt>{t('g19.signing_expiry')}</dt>
         <dd>{formatDate(store.lang, st.expiry, { dateOnly: true })}</dd>
         <dt>{t('g19.root_created')}</dt>
@@ -129,10 +136,12 @@ SPDX-License-Identifier: Apache-2.0
         <h2>{t('g19.past_roots')}</h2>
         <ul>
           {#each st.past_roots as p (p.notice_code)}<li>
-              <span lang="en">{p.notice_code}</span> ・ {p.period_start}〜{p.period_end} ・ {t(
-                `rotate.${p.reason}`,
-              )}{p.suspected_leak ? ` ・ ${t('g19.leak')}` : ''}{p.unverifiable
-                ? ` ・ ${t('g19.unverifiable')}`
+              <span lang="en">{p.notice_code}</span>
+              {sep()}
+              {formatDateRange(store.lang, p.period_start, p.period_end)}
+              {sep()}
+              {t(`rotate.${p.reason}`)}{p.suspected_leak ? ` ${sep()} ${t('g19.leak')}` : ''}{p.unverifiable
+                ? ` ${sep()} ${t('g19.unverifiable')}`
                 : ''}
             </li>{/each}
         </ul>
@@ -143,7 +152,9 @@ SPDX-License-Identifier: Apache-2.0
       {#if history.length === 0}<p class="note">{t('g07.none')}</p>{/if}
       <ul>
         {#each history as h, i (i)}<li data-testid="g19-history-row">
-            {formatDate(store.lang, h.change.at)} ・ {fieldName(h.change.field)}：{historyValue(h)}
+            {formatDate(store.lang, h.change.at)}
+            {sep()}
+            {fieldName(h.change.field)}{colon()}{historyValue(h)}
           </li>{/each}
       </ul>
       <Button onclick={addPast}>{t('g19.add_past_from_image')}</Button>

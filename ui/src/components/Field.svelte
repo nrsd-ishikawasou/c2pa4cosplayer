@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // 入力の欄（第10章 2.6）：欄の上に名前、下に説明と誤りの文。必須は名前に「必須」と書く。
-  import { t } from '$lib/t.svelte';
+  import { paren, t } from '$lib/t.svelte';
   let {
     id,
     testid,
@@ -53,7 +53,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <div class="field">
   <label for={id}
-    >{label}{#if required}<span class="req">（{t('common.required')}）</span>{/if}</label
+    >{label}{#if required}<span class="req">{paren(t('common.required'))}</span>{/if}</label
   >
   {#if multiline}
     <textarea

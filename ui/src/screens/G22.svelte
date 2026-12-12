@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
   // G-22 ヘルプと指摘（第10章 3.5・6.3・9、DD-10-6）。画面ごとのヘルプ、照合の手順、指摘の文面（自分の電子メールで送る）。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { hasKey } from '$lib/i18n';
   import { store } from '$lib/store.svelte';
   import type { T } from '$lib/bindings';
@@ -71,7 +71,13 @@ SPDX-License-Identifier: Apache-2.0
     <div class="card">
       <h2>{t('g22.crash')}</h2>
       <p class="note">
-        {crash.app_version} ・ {crash.os} ・ {crash.error_number ?? '—'} ・ {crash.last_operation}
+        {crash.app_version}
+        {sep()}
+        {crash.os}
+        {sep()}
+        {crash.error_number ?? '—'}
+        {sep()}
+        {crash.last_operation}
       </p>
       <p class="note">{crash.dir}</p>
     </div>

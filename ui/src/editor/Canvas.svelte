@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
   // ポインターのイベントで選ぶ・動かす・大きさ・回転。吸着の線。キーの割り当て（9.3）。数で入れる欄は Inspector。
   import { fileSrc } from '$lib/runtime';
   import { commands } from '$lib/bindings';
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { actionFor, detectPlatform, isTyping } from '$lib/keymap';
   import {
     align,
@@ -521,7 +521,7 @@ SPDX-License-Identifier: Apache-2.0
     {/if}
   {/if}
   <div class="zoom" aria-live="polite">
-    {Math.round(zoom * 100)}%{compare ? ` ・ ${t('g25.comparing')}` : ''}
+    {Math.round(zoom * 100)}%{compare ? ` ${sep()} ${t('g25.comparing')}` : ''}
   </div>
 </div>
 

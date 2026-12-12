@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError, eventNumber } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { err, stepText, t } from '$lib/t.svelte';
+  import { err, sep, stepText, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type EditTarget = T.app_client.commands.editor.EditTarget;
@@ -466,7 +466,7 @@ SPDX-License-Identifier: Apache-2.0
               >{tp.name}
               <span class="note">v{tp.version}</span
               >{#if target?.kind === 'template' && target.id === tp.id && template && template.version === tp.version && JSON.stringify(template.blocks) !== JSON.stringify(tp.blocks)}
-                <span class="note">・{t('g25.draft')}</span>{/if}</button
+                <span class="note">{sep()}{t('g25.draft')}</span>{/if}</button
             >
             <Button ariaLabel={t('common.rename')} onclick={() => rename(tp)}>…</Button>
           </li>

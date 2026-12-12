@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES, type ScreenId } from '$lib/router.svelte';
-  import { t } from '$lib/t.svelte';
+  import { colon, sep, t } from '$lib/t.svelte';
   import { formatAgo, formatDate } from '$lib/format';
   import { destLabel } from '$lib/backup';
   import type { T } from '$lib/bindings';
@@ -111,9 +111,9 @@ SPDX-License-Identifier: Apache-2.0
       >
       <!-- 置き場ごとの最後に検証が通った日時（第10章 3.5 の G-07、第8章 5.5。決め100 (d)） -->
       {#if summary.backup_verified.length}<span class="note" data-testid="g07-backup-verified"
-          >{#each summary.backup_verified as v, i (v.dest.id)}{i ? ' ・ ' : ''}{destLabel(
+          >{#each summary.backup_verified as v, i (v.dest.id)}{i ? ` ${sep()} ` : ''}{destLabel(
               v.dest,
-            )}：{v.last_verified
+            )}{colon()}{v.last_verified
               ? t('g05.last_verified', { date: formatDate(store.lang, v.last_verified) })
               : t('g07.not_verified')}{/each}</span
         >{/if}
@@ -160,9 +160,12 @@ SPDX-License-Identifier: Apache-2.0
               <span class="grow"
                 >{s.name}
                 <span class="note"
-                  >・{t(`stage.${s.stage}`)}・{formatDate(store.lang, s.updated_at)}・{t('g07.photos', {
-                    n: s.photos,
-                  })}</span
+                  >{sep()}{t(`stage.${s.stage}`)}{sep()}{formatDate(store.lang, s.updated_at)}{sep()}{t(
+                    'g07.photos',
+                    {
+                      n: s.photos,
+                    },
+                  )}</span
                 ></span
               >
               <!-- 行ごとの続きは従のボタン（主は「書き出す」の1つ。第10章 2.6。ui の決め93） -->
@@ -202,7 +205,9 @@ SPDX-License-Identifier: Apache-2.0
             <li>
               <button class="link" onclick={() => router.go('G15', { host: d.host })}>{d.host}</button>
               <span class="note"
-                >{t('g07.case_count', { n: d.count })}{d.priority ? ` ・${t('status.priority')}` : ''}</span
+                >{t('g07.case_count', { n: d.count })}{d.priority
+                  ? ` ${sep()}${t('status.priority')}`
+                  : ''}</span
               >
             </li>
           {/each}
@@ -216,7 +221,11 @@ SPDX-License-Identifier: Apache-2.0
                   data-testid="g07-case-row"
                   data-case={c.case_id}
                   onclick={() => router.go('G16', { case: c.case_id })}
-                  >{c.host} ・ {t(`status.${c.state_kind}`)} ・ {t(`g07.next.${c.state_kind}`)}</button
+                  >{c.host}
+                  {sep()}
+                  {t(`status.${c.state_kind}`)}
+                  {sep()}
+                  {t(`g07.next.${c.state_kind}`)}</button
                 >
               </li>
             {/each}

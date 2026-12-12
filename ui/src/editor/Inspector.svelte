@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 選んだ要素の設定（第4章 3.2・7.1・7.4、第10章 G-25 右）。数で入れる欄（第4章 9.1）。
   import { t } from '$lib/t.svelte';
+  import { store } from '$lib/store.svelte';
+  import { formatNumberRange } from '$lib/format';
   import { clampRotation } from '$lib/geometry';
   import { ANCHORS } from '$lib/anchors';
   import type { T } from '$lib/bindings';
@@ -353,7 +355,7 @@ SPDX-License-Identifier: Apache-2.0
           id="fsize"
           type="number"
           label={t('g25.font_size')}
-          help="0.5〜20%"
+          help={formatNumberRange(store.lang, 0.005, 0.2, { style: 'percent', maximumFractionDigits: 1 })}
           value={String(Math.round(text.style.size_ratio * 1000) / 10)}
           oninput={(v) => style({ size_ratio: Math.max(0.005, Math.min(0.2, Number(v) / 100)) })}
         />
@@ -441,7 +443,7 @@ SPDX-License-Identifier: Apache-2.0
         id="trot"
         type="number"
         label={t('g25.rotation')}
-        help="−180〜180"
+        help={formatNumberRange(store.lang, -180, 180)}
         value={String(text.style.rotation)}
         oninput={(v) => style({ rotation: clampRotation(Number(v)) })}
       />
@@ -457,7 +459,7 @@ SPDX-License-Identifier: Apache-2.0
           id="ow"
           type="number"
           label={t('g25.outline_width')}
-          help="0〜30%"
+          help={formatNumberRange(store.lang, 0, 0.3, { style: 'percent' })}
           value={String(Math.round(text.style.outline.width * 100))}
           oninput={(v) =>
             style({

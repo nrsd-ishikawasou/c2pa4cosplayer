@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import { maskUrl } from '$lib/privacy';
   import type { T } from '$lib/bindings';
@@ -80,7 +80,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2>
         {d.host} <span class="note">{t('g07.case_count', { n: d.count })}</span>
         {#if d.priority}<span class="badge">{t('status.priority')}</span>{/if}
-        {#if d.unconfirmed}<span class="note">・{t('g15.unconfirmed_registration')}</span>{/if}
+        {#if d.unconfirmed}<span class="note">{sep()}{t('g15.unconfirmed_registration')}</span>{/if}
       </h2>
       <p class="note">{t('g15.last_checked', { date: formatDate(store.lang, d.last_checked) || '—' })}</p>
       <ul>
@@ -91,8 +91,8 @@ SPDX-License-Identifier: Apache-2.0
               <span class="url" lang="en">{maskUrl(c.url)}</span>
               <span class="note"
                 >{formatDate(store.lang, c.registered_at, { dateOnly: true })}{c.timestamp_pending
-                  ? ` ・ ${t('g15.timestamp_pending')}`
-                  : ''}{c.priority ? ` ・ ${t('status.priority')}` : ''}</span
+                  ? ` ${sep()} ${t('g15.timestamp_pending')}`
+                  : ''}{c.priority ? ` ${sep()} ${t('status.priority')}` : ''}</span
               >
             </button>
           </li>

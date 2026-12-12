@@ -63,7 +63,7 @@ SPDX-License-Identifier: Apache-2.0
     } catch (e) {
       preview = [];
       failure = e instanceof AppError ? e.number : 'REF-000';
-      failureDetail = argText(e);
+      failureDetail = argText(e, store.lang);
     }
   }
   async function next() {
@@ -72,7 +72,7 @@ SPDX-License-Identifier: Apache-2.0
       router.replace('G11', { ...router.params });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'INP-000';
-      failureDetail = argText(e);
+      failureDetail = argText(e, store.lang);
     }
   }
 </script>

@@ -35,6 +35,21 @@ export function err(number: string) {
   return errorParts(store.lang, number);
 }
 
+/** 欄の区切り（ja「・」、zh・en「·」。画面に記号を直書きしない。第10章 5。ui の決め117）。前後の空白は呼ぶ側に置く。 */
+export function sep(): string {
+  return t('common.sep');
+}
+
+/** 名と値の間（ja・zh「：」、en「: 」）。 */
+export function colon(): string {
+  return t('common.colon');
+}
+
+/** 添えの括弧（ja・zh「（x）」、en「 (x)」）。 */
+export function paren(x: unknown): string {
+  return t('common.paren', { x: String(x) });
+}
+
 export function langAttr(): string {
   return LANG_ATTR[store.lang];
 }

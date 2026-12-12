@@ -10,7 +10,8 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t, presetLabel } from '$lib/t.svelte';
+  import { paren, sep, t, presetLabel } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type CreateSessionInput = T.app_client.commands.exporting.CreateSessionInput;
   type GrantDocument = T.core_identity.grants.Document;
@@ -353,11 +354,13 @@ SPDX-License-Identifier: Apache-2.0
   <p class="note">{t('g08.role_help')}</p>
   {#if roleAuthorized()}
     <label class="sel"
-      >{t('g08.grant')}（{t('common.required')}）
+      >{t('g08.grant')}{paren(t('common.required'))}
       <select bind:value={grantId}>
         <option value="">—</option>
         {#each grants as g (g.doc.id)}<option value={g.doc.id}
-            >{g.doc.issuer.handle} ・ {g.doc.term?.end ?? ''}</option
+            >{g.doc.issuer.handle}{g.doc.term?.end
+              ? ` ${sep()} ${formatDate(store.lang, g.doc.term.end, { dateOnly: true })}`
+              : ''}</option
           >{/each}
       </select>
     </label>
@@ -380,7 +383,7 @@ SPDX-License-Identifier: Apache-2.0
     <Button onclick={pickDest}>{t('g08.dest')}</Button>
     <span class="note" data-testid="g08-dest"
       >{dest ||
-        (effectiveDest ? `${t('g08.dest_default')}（${effectiveDest}）` : t('g08.dest_default'))}</span
+        (effectiveDest ? `${t('g08.dest_default')}${paren(effectiveDest)}` : t('g08.dest_default'))}</span
     >
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}

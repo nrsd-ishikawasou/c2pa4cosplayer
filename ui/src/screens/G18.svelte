@@ -10,8 +10,8 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { err, t } from '$lib/t.svelte';
-  import { formatDate } from '$lib/format';
+  import { err, sep, t } from '$lib/t.svelte';
+  import { formatDate, formatDateRange } from '$lib/format';
   import type { T } from '$lib/bindings';
   type ContactQr = T.app_client.commands.grants.ContactQr;
   type GrantDocument = T.core_identity.grants.Document;
@@ -248,7 +248,11 @@ SPDX-License-Identifier: Apache-2.0
       {t('g18.renewals', { n: renewals.length })}
       <ul>
         {#each renewals as r (r.id)}<li class="row">
-            <span class="grow">{r.counterparty?.handle ?? ''} ・ {r.term?.end ?? ''}</span>
+            <span class="grow"
+              >{r.counterparty?.handle ?? ''}{r.term?.end
+                ? ` ${sep()} ${formatDate(store.lang, r.term.end, { dateOnly: true })}`
+                : ''}</span
+            >
             <Button testid="g18-renew" onclick={() => renew(r)}>{t('g18.renew')}</Button>
           </li>{/each}
       </ul>
@@ -261,13 +265,15 @@ SPDX-License-Identifier: Apache-2.0
         {#each docs.filter((d) => d.kind !== 'co_rights') as d (d.id)}
           <li class="row">
             <span class="grow"
-              >{t(`doc_kind.${d.kind}`)} ・ {d.counterparty?.handle ?? d.issuer.handle} ・ {t(
-                `doc_state.${docState(d)}`,
-              )}
+              >{t(`doc_kind.${d.kind}`)}
+              {sep()}
+              {d.counterparty?.handle ?? d.issuer.handle}
+              {sep()}
+              {t(`doc_state.${docState(d)}`)}
               <span class="note"
-                >{d.term ? `${d.term.start}〜${d.term.end}` : ''} ・ {formatDate(store.lang, d.created_at, {
-                  dateOnly: true,
-                })}</span
+                >{d.term
+                  ? `${formatDateRange(store.lang, d.term.start, d.term.end)} ${sep()} `
+                  : ''}{formatDate(store.lang, d.created_at, { dateOnly: true })}</span
               ></span
             >
             {#if d.kind === 'grant' && docState(d) === 'valid'}<Button
@@ -295,7 +301,7 @@ SPDX-License-Identifier: Apache-2.0
             onchange={(e) => choosePartner((e.currentTarget as HTMLSelectElement).value)}
           >
             <option value="">{t('g18.pick_none')}</option>
-            {#each confirmed as p (p.id)}<option value={p.id}>{p.name} ・ {p.notice_code}</option>{/each}
+            {#each confirmed as p (p.id)}<option value={p.id}>{p.name} {sep()} {p.notice_code}</option>{/each}
           </select></label
         >
       {/if}
@@ -341,9 +347,11 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g18.co_list')}</h2>
       <ul>
         {#each docs.filter((d) => d.kind === 'co_rights') as d (d.id)}<li>
-            {d.issuer.handle} ・ {d.co_party?.handle ?? ''} ・ {(d.signatures?.length ?? 0) === 2
-              ? t('g18.co_signed')
-              : t('g18.co_pending')}
+            {d.issuer.handle}
+            {sep()}
+            {d.co_party?.handle ?? ''}
+            {sep()}
+            {(d.signatures?.length ?? 0) === 2 ? t('g18.co_signed') : t('g18.co_pending')}
           </li>{/each}
       </ul>
       <Button onclick={importDoc}>{t('g18.import')}</Button>
@@ -370,9 +378,9 @@ SPDX-License-Identifier: Apache-2.0
         {#each peers as p (p.id)}
           <li class="row">
             <span class="grow"
-              >{p.name} <span lang="en" class="note">{p.notice_code}</span> ・ {t(
-                `peer_state.${p.state}`,
-              )}</span
+              >{p.name} <span lang="en" class="note">{p.notice_code}</span>
+              {sep()}
+              {t(`peer_state.${p.state}`)}</span
             >
             {#if p.state === 'pending'}<Button onclick={() => safety(p)}>{t('g18.show_safety')}</Button>{/if}
             <Button variant="danger" onclick={() => (removePeer = p)}>{t('g18.remove_peer')}</Button>

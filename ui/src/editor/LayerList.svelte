@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // まとまりと層の一覧（第4章 4.2・4.3、第10章 G-25 左）。上ほど手前。並べ替えはポインターのイベント（DD-10-5）。
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   import { defaultTextStyle } from '$lib/editorDefaults';
   type Block = T.core_render.snapshot.Block;
@@ -95,7 +95,7 @@ SPDX-License-Identifier: Apache-2.0
         aria-pressed={selectedBlock === b.id && selectedLayer === null}
         >{b.name}
         <span class="note"
-          >{t(`anchor.${b.anchor}`)}{b.auto_place ? '' : ` ・ ${t('g25.fixed_position')}`}</span
+          >{t(`anchor.${b.anchor}`)}{b.auto_place ? '' : ` ${sep()} ${t('g25.fixed_position')}`}</span
         ></button
       >
       <ul role="list">

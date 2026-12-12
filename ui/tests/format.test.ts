@@ -4,7 +4,17 @@
 
 // 日付・数値（第10章 5）。証拠に関わる時刻は時差を添える。
 import { describe, expect, it } from 'vitest';
-import { etaParts, formatAgo, formatBytes, formatDate, formatNumber, offsetLabel } from '../src/lib/format';
+import {
+  etaParts,
+  formatAgo,
+  formatBytes,
+  formatDate,
+  formatDateRange,
+  formatList,
+  formatNumber,
+  formatNumberRange,
+  offsetLabel,
+} from '../src/lib/format';
 
 describe('formatDate', () => {
   it('adds the UTC offset when asked', () => {
@@ -54,5 +64,33 @@ describe('numbers', () => {
     const now = new Date('2026-10-04T12:00:00Z');
     expect(formatAgo('en', '2026-10-04T11:30:00Z', now)).toMatch(/30 minutes ago/);
     expect(formatAgo('en', null, now)).toBe('');
+  });
+});
+
+// ui の決め117（(37)。第10章 5「日付・数値の表記は CLDR の地域のデータ（Intl）による」）
+describe('lists_and_ranges', () => {
+  it('並べと範囲は CLDR の地域のデータ（Intl）で3言語に描く', () => {
+    expect(formatList('ja', ['A', 'B', 'C'])).toBe('A、B、C');
+    expect(formatList('zh', ['A', 'B', 'C'])).toBe('A、B和C');
+    expect(formatList('en', ['A', 'B', 'C'])).toBe('A, B, and C');
+    expect(formatNumberRange('ja', 0.5, 20)).toBe('0.5～20');
+    expect(formatNumberRange('en', 0.5, 20)).toBe('0.5–20');
+    expect(formatNumberRange('en', 0.005, 0.2, { style: 'percent', maximumFractionDigits: 1 })).toBe(
+      '0.5% – 20%',
+    );
+    expect(formatDateRange('ja', '2026-01-01', '2026-12-31')).toContain('～');
+    expect(formatDateRange('en', '2026-01-01', '2026-12-31')).toContain('–');
+    // 暦の日はどの時刻帯でもその日（第1章 10.7）
+    expect(formatDateRange('en', '2026-01-01', '2026-12-31')).toContain('Dec 31, 2026');
+  });
+  it('古い WebKitGTK に NumberFormat.formatRange が無い時は2つの数を「–」でつなぐ', () => {
+    const proto = Intl.NumberFormat.prototype as unknown as Record<string, unknown>;
+    const orig = proto.formatRange;
+    delete proto.formatRange;
+    try {
+      expect(formatNumberRange('en', 0.5, 20)).toBe('0.5–20');
+    } finally {
+      proto.formatRange = orig;
+    }
   });
 });

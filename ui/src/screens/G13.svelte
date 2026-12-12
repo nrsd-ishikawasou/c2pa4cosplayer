@@ -9,9 +9,9 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { maskUrl } from '$lib/privacy';
-  import { formatDate } from '$lib/format';
+  import { formatDate, formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
   type FolderVerify = T.app_client.commands.works.FolderVerify;
   type Inspection = T.core_sign.inspector.Inspection;
@@ -148,7 +148,11 @@ SPDX-License-Identifier: Apache-2.0
             {t('g13.own_former_cert', {
               from: formatDate(store.lang, insp.own_cert.from, { dateOnly: true }) || '—',
               to: formatDate(store.lang, insp.own_cert.to, { dateOnly: true }) || '—',
-              accounts: insp.signer.accounts.map((a) => maskUrl(a)).join('、') || '—',
+              accounts:
+                formatList(
+                  store.lang,
+                  insp.signer.accounts.map((a) => maskUrl(a)),
+                ) || '—',
             })}
           </p>
         {/if}
@@ -164,8 +168,10 @@ SPDX-License-Identifier: Apache-2.0
         <h2>{t('g13.ingredients')}</h2>
         <ul>
           {#each insp.ingredients as g, i (i)}<li>
-              {g.title} ・ {t(`ingredient_relationship.${g.relationship}`)}{g.has_identity
-                ? ` ・ ${t('g13.has_identity')}`
+              {g.title}
+              {sep()}
+              {t(`ingredient_relationship.${g.relationship}`)}{g.has_identity
+                ? ` ${sep()} ${t('g13.has_identity')}`
                 : ''}
             </li>{/each}
         </ul>

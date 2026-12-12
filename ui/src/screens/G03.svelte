@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { paren, t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type IdentityInput = T.core_identity.validator.IdentityInput;
   type Role = T.core_identity.validator.Role;
@@ -164,7 +164,7 @@ SPDX-License-Identifier: Apache-2.0
     kind="radio"
     name="role"
     testid="g03-role"
-    legend={`${t('g03.role.label')}（${t('common.required')}）`}
+    legend={`${t('g03.role.label')}${paren(t('common.required'))}`}
     options={[
       { value: 'cosplayer', label: t('role.cosplayer') },
       { value: 'photographer', label: t('role.photographer') },
@@ -178,7 +178,7 @@ SPDX-License-Identifier: Apache-2.0
   />
   <p class="note">{t('g03.role.help')}</p>
   <fieldset>
-    <legend>{t('g03.accounts.label')}（{t('common.required')}）</legend>
+    <legend>{t('g03.accounts.label')}{paren(t('common.required'))}</legend>
     <p class="note">{t('g03.accounts.help')}</p>
     {#each accounts as _a, i (i)}
       <div class="row">

@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { err, t } from '$lib/t.svelte';
+  import { err, sep, t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type CaseInput = T.core_case.model.CaseInput_Deserialize;
   type CommercialKind = T.core_case.model.CommercialKind;
@@ -211,8 +211,9 @@ SPDX-License-Identifier: Apache-2.0
   <p class="note hint" role="status">
     {#if hint}
       {hint.platform ? t('g14.platform', { platform: hint.platform }) : t('g14.platform_unknown')}
-      {#if hint.same_domain}・{t('g14.same_domain', { n: hint.same_domain })}{/if}
-      {#if hint.mixed_script}・<span class="warn">{t('g14.mixed_script', { host: hint.host_unicode })}</span
+      {#if hint.same_domain}{sep()}{t('g14.same_domain', { n: hint.same_domain })}{/if}
+      {#if hint.mixed_script}{sep()}<span class="warn"
+          >{t('g14.mixed_script', { host: hint.host_unicode })}</span
         >{/if}
     {/if}
   </p>

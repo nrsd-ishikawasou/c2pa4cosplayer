@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { err, t } from '$lib/t.svelte';
+  import { err, sep, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type MergePolicy = T.core_backup.reader.MergePolicy;
@@ -154,7 +154,7 @@ SPDX-License-Identifier: Apache-2.0
             <span class="grow"
               >{s.notice_code ?? s.name}
               {#if s.opened_at}<span class="note">
-                  ・{formatDate(store.lang, s.opened_at, { dateOnly: true })}</span
+                  {sep()}{formatDate(store.lang, s.opened_at, { dateOnly: true })}</span
                 >{/if}</span
             >
             <Button onclick={() => openSuccessor(s.name)}>{t('g06.successor_reopen')}</Button>

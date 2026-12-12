@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError, argText } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { langAttr, t } from '$lib/t.svelte';
+  import { colon, langAttr, sep, t } from '$lib/t.svelte';
   import { asLang, LANG_ATTR } from '$lib/i18n';
   import { formatDate } from '$lib/format';
   import { maskIn } from '$lib/privacy';
@@ -79,7 +79,7 @@ SPDX-License-Identifier: Apache-2.0
       });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
-      failureDetail = argText(e);
+      failureDetail = argText(e, store.lang);
     }
   }
   async function draft() {
@@ -99,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'CAS-000';
       // 無いひな形の道（台帳 REF-012。ui の決め108 (a)）
-      failureDetail = argText(e);
+      failureDetail = argText(e, store.lang);
     }
   }
   function warningText(w: Warning): string {
@@ -175,7 +175,7 @@ SPDX-License-Identifier: Apache-2.0
             legend={t('g17.venue')}
             options={options.venues.map((v) => ({
               value: v.id,
-              label: `${v.name[store.lang]}${v.jp_article22 ? ` ・ ${t('g17.jp_article22')}` : ''}`,
+              label: `${v.name[store.lang]}${v.jp_article22 ? ` ${sep()} ${t('g17.jp_article22')}` : ''}`,
               help: t(`venue_kind.${v.kind}`),
             }))}
             bind:value={venueId}
@@ -184,7 +184,7 @@ SPDX-License-Identifier: Apache-2.0
         {/if}
         {#if venue}
           <p class="note">
-            {t('g17.method')}：{typeof venue.method === 'string'
+            {t('g17.method')}{colon()}{typeof venue.method === 'string'
               ? t(`method.${venue.method}`)
               : 'web_form' in venue.method
                 ? venue.method.web_form
@@ -318,7 +318,9 @@ SPDX-License-Identifier: Apache-2.0
           <!-- 番号（L）は国・領域で重なる（L-32 等）ので、並びの番号を鍵にする -->
           {#each refs.laws as l, i (i)}
             <li>
-              {l.country} ・ {l.summary[store.lang]}
+              {l.country}
+              {sep()}
+              {l.summary[store.lang]}
               <Button variant="link" onclick={() => commands.open_url(l.url)}>{t('g17.source')}</Button>
             </li>
           {/each}
@@ -328,7 +330,9 @@ SPDX-License-Identifier: Apache-2.0
         <ul>
           {#each refs.further_steps as l, i (i)}
             <li>
-              {l.country} ・ {l.summary[store.lang]}
+              {l.country}
+              {sep()}
+              {l.summary[store.lang]}
               <!-- 注意（実名の登録で本名が公開される等）は囲みで示す（第12章 6。決め98 (c)） -->
               {#if l.note}<p class="warnbox" role="note">{l.note[store.lang]}</p>{/if}
               <Button variant="link" onclick={() => commands.open_url(l.url)}

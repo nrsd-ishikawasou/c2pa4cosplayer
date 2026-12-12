@@ -100,8 +100,9 @@ const argsOf = (calls: Call[], cmd: string) => calls.filter((c) => c.cmd === cmd
 // 決め81（CLAUDE.local.md 8.7：鍵付きの each は鍵が重なると例外で止まる。Svelte 5.57.1 は本番でも投げる）：
 // 外の画像のマニフェスト・2つの端末の記録・利用者の選び直しで重なりうる値を鍵にしない。重なる行は全部示す。
 describe('dup_keys_do_not_stop', () => {
+  // 字は描かれる形（空白を1つに畳む）で比べる。Svelte 5 は行をまたぐ式の間の改行と字下げを字のまま残す（ui の決め117 の整形）
   const countText = (root: ParentNode, sel: string, text: string) =>
-    [...root.querySelectorAll(sel)].filter((e) => e.textContent?.includes(text)).length;
+    [...root.querySelectorAll(sel)].filter((e) => e.textContent?.replace(/\s+/g, ' ').includes(text)).length;
   it('G-13 の署名者のアカウントと題の無い素材', async () => {
     const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
     const ing = { title: '', relationship: 'parent_of', has_identity: false, signer_root_sha256: null };
@@ -1247,7 +1248,8 @@ describe('g11_precheck_shows_kind_and_photos', () => {
     flushSync();
     const text = target.textContent ?? '';
     expect(text).toContain('手直しが必要な写真があります');
-    expect(text).toContain('1, 3');
+    // 写真の番号の並びは画面の言語の並べ方（CLDR。ui の決め117）
+    expect(text).toContain('1、3');
     expect(text).toContain('自動の配置をしていない写真があります');
     expect(text).not.toContain('NeedsFix');
     expect(byTestId<HTMLButtonElement>(target, 'g11-start').disabled).toBe(false);

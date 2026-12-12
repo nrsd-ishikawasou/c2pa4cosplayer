@@ -11,8 +11,8 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { AppError } from '$lib/runtime';
-  import { err, t } from '$lib/t.svelte';
-  import { formatDate } from '$lib/format';
+  import { err, sep, t } from '$lib/t.svelte';
+  import { formatDate, formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
   type PendingCorrection = T.app_client.commands.works.PendingCorrection;
   import type { ScreenProps } from './index';
@@ -258,9 +258,11 @@ SPDX-License-Identifier: Apache-2.0
             <span class="col">
               <span lang="en">{w.id}</span>
               <span class="note"
-                >{w.shoot ?? ''} ・ {formatDate(store.lang, w.created_at, { dateOnly: true })} ・ {t(
-                  `timestamp_state.${w.tsa_state}`,
-                )}</span
+                >{w.shoot ?? ''}
+                {sep()}
+                {formatDate(store.lang, w.created_at, { dateOnly: true })}
+                {sep()}
+                {t(`timestamp_state.${w.tsa_state}`)}</span
               >
               {#if issueByWork.get(w.id)}
                 <span class="note" data-testid="g12-original-mark"
@@ -301,7 +303,8 @@ SPDX-License-Identifier: Apache-2.0
         <dt>{t('g12.d_timestamp')}</dt>
         <dd>
           {t(`timestamp_state.${d.tsa.state}`)}{#each d.tsa.responses as r (r.tsa_id)}
-            ・ {r.tsa_id}
+            {sep()}
+            {r.tsa_id}
             {formatDate(store.lang, r.gen_time, { withOffset: true })}<TimeMark kind="verified" />{/each}
         </dd>
         <dt>{t('g12.d_scope')}</dt>
@@ -329,11 +332,12 @@ SPDX-License-Identifier: Apache-2.0
           {#each detail.originals as f, i (i)}
             {@const issue = checks.issues.find((x) => x.work_id === d.id.display && x.sha256 === f.sha256)}
             <li data-testid="g12-original">
-              {t(`g12.original_kind_${f.kind}`)} ・ <span lang="en">{f.path}</span>
+              {t(`g12.original_kind_${f.kind}`)}
+              {sep()} <span lang="en">{f.path}</span>
               {#if f.device !== checks.device}
-                ・ {t('g12.original_other_device')}
+                {sep()} {t('g12.original_other_device')}
               {:else if issue}
-                ・ <Icon name="warn" /> {t(`g12.original_${issue.kind}`)}
+                {sep()} <Icon name="warn" /> {t(`g12.original_${issue.kind}`)}
               {/if}
             </li>
           {/each}
@@ -355,9 +359,15 @@ SPDX-License-Identifier: Apache-2.0
             <p>{t('g12.find_linked', { n: findResult.linked })}</p>
             {#each findResult.missing as m, i (i)}
               <p>
-                {t(`g12.original_kind_${m.file_kind}`)} ・
+                {t(`g12.original_kind_${m.file_kind}`)}
+                {sep()}
                 {#if m.in_backups.length}
-                  {t('g12.find_in_backup', { path: m.in_backups.map((b) => b.path).join(', ') })}
+                  {t('g12.find_in_backup', {
+                    path: formatList(
+                      store.lang,
+                      m.in_backups.map((b) => b.path),
+                    ),
+                  })}
                   <Button variant="link" onclick={() => router.go('G06')}>{t('g12.find_restore')}</Button>
                 {:else}
                   {t('g12.find_none')}

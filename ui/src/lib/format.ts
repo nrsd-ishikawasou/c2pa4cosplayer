@@ -52,6 +52,51 @@ export function formatNumber(lang: Lang, n: number, opts: Intl.NumberFormatOptio
   return new Intl.NumberFormat(LOCALE[lang], opts).format(n);
 }
 
+/** 値の並び（CLDR の並べ方。ja「A、B、C」、en「A, B, and C」。第10章 5。ui の決め117）。 */
+export function formatList(lang: Lang, items: string[]): string {
+  return new Intl.ListFormat(LOCALE[lang], { type: 'conjunction' }).format(items);
+}
+
+/**
+ * 数の範囲（CLDR。ja「0.5～20」、en「0.5–20」）。`formatRange` の無い古い WebKitGTK（MDN の互換の表で Safari 15.4 から）
+ * では2つの数を「–」でつなぐ（ui の段2設計 UK39）。
+ */
+export function formatNumberRange(
+  lang: Lang,
+  a: number,
+  b: number,
+  opts: Intl.NumberFormatOptions = {},
+): string {
+  // `formatRange` は ES2023 の口で、ui の TypeScript の lib の型に無い
+  const f = new Intl.NumberFormat(LOCALE[lang], opts) as Intl.NumberFormat & {
+    formatRange?: (x: number, y: number) => string;
+  };
+  return typeof f.formatRange === 'function' ? f.formatRange(a, b) : `${f.format(a)}–${f.format(b)}`;
+}
+
+/** 日付の範囲（CLDR。暦の日の字は `formatDate` と同じくその日のまま）。読めない字は2つの `formatDate` を「–」でつなぐ。 */
+export function formatDateRange(
+  lang: Lang,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): string {
+  const at = (iso: string | null | undefined): Date | null => {
+    if (!iso) return null;
+    const day = CALENDAR_DATE.exec(iso);
+    const d = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const a = at(from);
+  const b = at(to);
+  if (!a || !b) return `${formatDate(lang, from)}–${formatDate(lang, to)}`;
+  // 暦の日だけの時は UTC の日で描く（どの時刻帯でもその日。第1章 10.7）
+  const calendar = CALENDAR_DATE.test(from ?? '') && CALENDAR_DATE.test(to ?? '');
+  return new Intl.DateTimeFormat(LOCALE[lang], {
+    dateStyle: 'medium',
+    timeZone: calendar ? 'UTC' : undefined,
+  }).formatRange(a, b);
+}
+
 /** バイト数（1,024 の段階）。 */
 export function formatBytes(lang: Lang, bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // 許可範囲の札（第5章 2.2、第10章 G-10）：一文の説明と、できること・できないことの絵つきの例。
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import type { T } from '$lib/bindings';
   type ScopeOption = T.app_client.commands.exporting.ScopeOption;
   import Icon from '$components/Icon.svelte';
@@ -28,7 +28,7 @@ SPDX-License-Identifier: Apache-2.0
 <label class="scope" class:checked>
   <input type={kind} {name} value={option.id} {checked} {onchange} />
   <span class="body">
-    <span class="head">{option.id} ・ {t(`scope.${option.id}.title`)}</span>
+    <span class="head">{option.id} {sep()} {t(`scope.${option.id}.title`)}</span>
     <span class="summary">{t(`scope.${option.id}.summary`)}</span>
     <span class="lists">
       <ul class="can" aria-label={t('g10.can')}>

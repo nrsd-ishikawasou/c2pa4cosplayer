@@ -178,6 +178,23 @@ describe('message files', () => {
       expect(hasKey('ja', `notice_kind.${k}`)).toBe(true);
     }
   });
+  // 第10章 5「画面に文字を直書きしない」「日付・数値の表記は CLDR の地域のデータ（Intl）による」（ui の決め117。(37)）：
+  // 画面の源の注釈の外に全角の記号（区切り・名と値・括弧・範囲・並べ）を書かない。言語の選びの自称の行は除く。
+  it('screens do not hard-code full-width punctuation', () => {
+    const bad: string[] = [];
+    for (const f of walk(join(__dirname, '..', 'src'))) {
+      if (!/\.(svelte|ts)$/.test(f)) continue;
+      const text = readFileSync(f, 'utf8')
+        .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ''))
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+        .replace(/\/\/.*$/gm, '');
+      text.split('\n').forEach((line, i) => {
+        if (/label: '(日本語|简体中文)'/.test(line)) return;
+        if (/[・：、（）〜]/.test(line)) bad.push(`${f}:${i + 1} ${line.trim()}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
   // ui の決め98 (b)：中心が選んで画面へ返す鍵（第10章 5 の `core.<ブロック>.<名>`、`*_key` の欄）も文言にある。
   // 知らせと履歴の段の名だけを見ていたので、G-22 の `feedback.privacy`（文言に無く鍵の字が出た）を見逃した
   it('contains the keys the Rust crates return to screens', () => {

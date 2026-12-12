@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
-  import { err, t } from '$lib/t.svelte';
+  import { colon, err, sep, t } from '$lib/t.svelte';
   import { LOCALE } from '$lib/i18n';
   import { formatBytes, formatDate } from '$lib/format';
   import { maskUrl } from '$lib/privacy';
@@ -167,7 +167,7 @@ SPDX-License-Identifier: Apache-2.0
           >{t('status.priority')}</span
         >{/if}
     </div>
-    <p lang="en">{c.host} ・ {maskUrl(c.url)}</p>
+    <p lang="en">{c.host} {sep()} {maskUrl(c.url)}</p>
     {#if d.view.chain_broken}<p class="warn">{t('notice.chain_broken.text')}</p>{/if}
     {#if d.view.timestamp_pending}<p class="note">{t('g15.timestamp_pending')}</p>{/if}
     <div class="grid">
@@ -181,17 +181,19 @@ SPDX-License-Identifier: Apache-2.0
         <ul>
           {#each c.evidence as e (e.sha256)}
             <li>
-              {t(`evidence.${e.kind}`)} ・ {e.original_name}
+              {t(`evidence.${e.kind}`)}
+              {sep()}
+              {e.original_name}
               <span class="note"
-                >{formatBytes(store.lang, e.size)}{e.truncated ? ` ・ ${t('g16.truncated')}` : ''}</span
+                >{formatBytes(store.lang, e.size)}{e.truncated ? ` ${sep()} ${t('g16.truncated')}` : ''}</span
               >
               {#if missing.has(e.sha256)}<span class="warn">{t('g16.evidence_file_missing')}</span>{/if}
             </li>
           {/each}
         </ul>
         <p class="note">
-          {t('g16.fetch_outcome')}：{t(`fetch_outcome.${c.fetch_outcome}`)}{c.page_capture_declined
-            ? ` ・ ${t('g16.capture_declined')}`
+          {t('g16.fetch_outcome')}{colon()}{t(`fetch_outcome.${c.fetch_outcome}`)}{c.page_capture_declined
+            ? ` ${sep()} ${t('g16.capture_declined')}`
             : ''}
         </p>
       </div>
@@ -207,7 +209,11 @@ SPDX-License-Identifier: Apache-2.0
                調べる一言（台帳 NET-007・008。ui の決め106 (b)） -->
           <ul>
             {#each whois.ip_rdap ?? [] as ip, i (i)}<li>
-                <span lang="en">{ip.ip}</span> ・ {ip.country ?? '—'} ・ {ip.org ?? '—'}
+                <span lang="en">{ip.ip}</span>
+                {sep()}
+                {ip.country ?? '—'}
+                {sep()}
+                {ip.org ?? '—'}
                 {#if contacts(ip.abuse_email, ip.abuse_tel)}<br /><span class="note"
                     >{t('g16.whois_abuse', { contacts: contacts(ip.abuse_email, ip.abuse_tel) })}</span
                   >{/if}
@@ -241,7 +247,10 @@ SPDX-License-Identifier: Apache-2.0
         {#each d.deadlines as dl (dl.key)}
           {@const left = daysLeft(dl.due)}
           <li>
-            {dl.text[store.lang]} ・ {formatDate(store.lang, dl.due, { dateOnly: true })} ・
+            {dl.text[store.lang]}
+            {sep()}
+            {formatDate(store.lang, dl.due, { dateOnly: true })}
+            {sep()}
             <strong class:warn={left <= 3}
               >{left >= 0 ? t('g16.days_left', { n: left }) : t('g16.overdue')}</strong
             > <span class="note">({dl.basis})</span>
@@ -258,12 +267,11 @@ SPDX-License-Identifier: Apache-2.0
           <li>
             {formatDate(store.lang, rt.at, { withOffset: true })}{#if rt.mark}<TimeMark
                 kind={rt.mark}
-              />{/if}{#if s.clock.jumped}<TimeMark kind="jumped" />{/if} ・ {t(`status.${s.row.kind}`)}{s.row
-              .filing
-              ? ` ・ ${s.row.filing.venue}`
-              : ''}{s.row.response ? ` ・ ${t(`status.result.${s.row.response.result}`)}` : ''}{s.row.memo
-              ? ` ・ ${s.row.memo}`
-              : ''}
+              />{/if}{#if s.clock.jumped}<TimeMark kind="jumped" />{/if}
+            {sep()}
+            {t(`status.${s.row.kind}`)}{s.row.filing ? ` ${sep()} ${s.row.filing.venue}` : ''}{s.row.response
+              ? ` ${sep()} ${t(`status.result.${s.row.response.result}`)}`
+              : ''}{s.row.memo ? ` ${sep()} ${s.row.memo}` : ''}
           </li>
         {/each}
       </ol>

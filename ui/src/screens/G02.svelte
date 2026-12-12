@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type TermsView = T.app_client.commands.startup.TermsView;
@@ -58,7 +58,9 @@ SPDX-License-Identifier: Apache-2.0
     {/each}
   </ul>
   <p class="note">
-    {t('g02.version', { version: terms?.version ?? '-' })} ・ {t('g02.effective', {
+    {t('g02.version', { version: terms?.version ?? '-' })}
+    {sep()}
+    {t('g02.effective', {
       date: formatDate(store.lang, terms?.effective_date, { dateOnly: true }),
     })}
   </p>

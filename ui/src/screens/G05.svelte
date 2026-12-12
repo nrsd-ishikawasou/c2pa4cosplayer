@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { formatBytes, formatDate } from '$lib/format';
   import { destLabel, stampDate } from '$lib/backup';
   import type { T } from '$lib/bindings';
@@ -150,14 +150,14 @@ SPDX-License-Identifier: Apache-2.0
               {#if c.backups.length}{@const last = stampDate(
                   c.backups[c.backups.length - 1]!.stamp,
                 )}{#if last}<span class="note">
-                    ・{t('g05.last_created', { date: formatDate(store.lang, last) })}</span
+                    {sep()}{t('g05.last_created', { date: formatDate(store.lang, last) })}</span
                   >{/if}{/if}
               {#if c.last_verified}<span class="note">
-                  ・{t('g05.last_verified', { date: formatDate(store.lang, c.last_verified) })}</span
+                  {sep()}{t('g05.last_verified', { date: formatDate(store.lang, c.last_verified) })}</span
                 >{/if}
-              {#if !c.reachable}<span class="warn"> ・{t('g05.unreachable')}</span>{/if}
+              {#if !c.reachable}<span class="warn"> {sep()}{t('g05.unreachable')}</span>{/if}
               {#if c.prunable}<span class="note">
-                  ・{t('g05.prunable', { name: baseName(c.prunable) })}</span
+                  {sep()}{t('g05.prunable', { name: baseName(c.prunable) })}</span
                 >{/if}
             </span>
             <Button

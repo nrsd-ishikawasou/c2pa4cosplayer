@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // 進みの表示（第10章 2.6）：何枚目か、残りの見込み、取り消し。
-  import { t } from '$lib/t.svelte';
+  import { sep, t } from '$lib/t.svelte';
   import { etaParts } from '$lib/format';
   import type { ProgressState } from '$lib/store.svelte';
   import Button from './Button.svelte';
@@ -31,7 +31,7 @@ SPDX-License-Identifier: Apache-2.0
       {t('common.progress_count', { done: progress.done, total: progress.total })}
     {/if}
     {#if eta}
-      ・{t('common.eta', { minutes: eta.minutes, seconds: eta.seconds })}
+      {sep()}{t('common.eta', { minutes: eta.minutes, seconds: eta.seconds })}
     {/if}
   </span>
   {#if oncancel}

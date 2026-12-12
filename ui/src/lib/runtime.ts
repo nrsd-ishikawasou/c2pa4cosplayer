@@ -8,6 +8,8 @@
 import { convertFileSrc, invoke as tauriInvoke } from '@tauri-apps/api/core';
 
 import type { T } from './bindings';
+import type { Lang } from './lang';
+import { formatList } from './format';
 
 /**
  * 戻りの値の中の誤り（中心の `Event` を serde のまま包んだ物。例：テンプレートの取り込みの `Rejected`）を、線上の番号の
@@ -36,9 +38,9 @@ export class AppError extends Error {
   }
 }
 
-/** 誤りの引数の字（Rust の `Arg` の `{Text: 字}`）を「、」でつなぐ。無ければ null（誤りの表示の「詳しく」。ui の段1設計
- *  決め108 (a)）。数の引数（BAK-010 の欠けの番号等）は入れない。 */
-export function argText(e: unknown): string | null {
+/** 誤りの引数の字（Rust の `Arg` の `{Text: 字}`）を画面の言語の並べ方（CLDR。ui の決め117）でつなぐ。無ければ null（誤りの
+ *  表示の「詳しく」。ui の段1設計 決め108 (a)）。数の引数（BAK-010 の欠けの番号等）は入れない。 */
+export function argText(e: unknown, lang: Lang): string | null {
   if (!(e instanceof AppError)) return null;
   const texts = e.args
     .map((a) =>
@@ -49,7 +51,7 @@ export function argText(e: unknown): string | null {
           : null,
     )
     .filter((x): x is string => x !== null);
-  return texts.length ? texts.join('、') : null;
+  return texts.length ? formatList(lang, texts) : null;
 }
 
 /** 殻から届いた失敗を `AppError` に包む（形が違えば INP-000：異常検出の予約の番号）。 */

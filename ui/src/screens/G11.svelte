@@ -10,7 +10,8 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { t, presetLabel } from '$lib/t.svelte';
+  import { colon, paren, t, presetLabel } from '$lib/t.svelte';
+  import { formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
   type ExportResult = T.app_client.commands.exporting.ExportResult;
   type PrecheckView = T.app_client.commands.exporting.PrecheckView;
@@ -97,7 +98,7 @@ SPDX-License-Identifier: Apache-2.0
         (result?.failures ?? []).filter((f) => f.number === n && f.detail).map((f) => f.detail as string),
       ),
     );
-    return d.length ? d.join('、') : null;
+    return d.length ? formatList(store.lang, d) : null;
   }
   // 処理の一覧の知らせ（位置情報を消した等。第3章 2・8.4。core-sign の段2設計 B1）
   const uniqueNotes = $derived(Array.from(new Set((result?.notes ?? []).map((n) => n.key))));
@@ -119,7 +120,12 @@ SPDX-License-Identifier: Apache-2.0
       <ul>
         <!-- 種類の文言と写真の番号（1から）。番号を鍵にする（決め83） -->
         {#each pre.issues as i, n (n)}<li>
-            {t(`g11.issue.${i.kind}`)}{#if i.photos.length}（{i.photos.map((p) => p + 1).join(', ')}）{/if}
+            {t(`g11.issue.${i.kind}`)}{#if i.photos.length}{paren(
+                formatList(
+                  store.lang,
+                  i.photos.map((p) => String(p + 1)),
+                ),
+              )}{/if}
           </li>{/each}
       </ul>
       {#if pre.stop20}<p class="warn">{t('notice.root_20y.text')}</p>{/if}
@@ -200,7 +206,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g11.residual_title')}</h2>
       {#each residual as r, n (n)}
         <p>
-          {presetLabel(r.p)}：{r.v === true
+          {presetLabel(r.p)}{colon()}{r.v === true
             ? t('g11.residual_keeps')
             : r.v === false
               ? t('g11.residual_lost')
