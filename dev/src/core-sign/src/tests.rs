@@ -550,6 +550,276 @@ fn redaction_reaches_nested_ingredient_manifests() {
     assert_eq!(redacted, want);
 }
 
+/// 第3章 3.8 の見本の形（Nikon Z 9・Truepic の公開の見本と、Lightroom の素材のサムネイル）で、墨消しの対象が決めの
+/// とおりに挙がり、本アプリの出力の確かめが崩れない（段1設計 決め62）。
+#[test]
+fn redaction_targets_follow_samples() {
+    use serde_json::json;
+    let root = tempdir();
+    let me = identity_in(&root.join("me"), "あや", Role::Cosplayer);
+    let cam = identity_in(&root.join("cam"), "カメラ", Role::Photographer);
+    let lr = identity_in(&root.join("lr"), "現像", Role::Photographer);
+    let photo = write_jpeg(&root, "orig.jpg", 320, 240);
+    let thumb = std::fs::read(write_jpeg(&root, "thumb.jpg", 64, 48)).unwrap();
+    let sign = |src: &Path, by: &Ident, name: &str, fill: &dyn Fn(&mut c2pa::Builder)| {
+        let mut b = c2pa::Builder::from_context(crate::manifest::context().unwrap());
+        b.set_intent(c2pa::BuilderIntent::Edit);
+        b.set_format("image/jpeg");
+        fill(&mut b);
+        let s = signer_for(by, None, None);
+        let data = std::fs::read(src).unwrap();
+        let mut dest = std::io::Cursor::new(Vec::new());
+        b.sign(&s, "image/jpeg", &mut std::io::Cursor::new(data), &mut dest)
+            .unwrap();
+        let out = root.join(name);
+        std::fs::write(&out, dest.into_inner()).unwrap();
+        out
+    };
+    let parent = |b: &mut c2pa::Builder, src: &Path, with_thumb: bool| {
+        let json = if with_thumb {
+            b.add_resource("ingredient-thumb.jpg", std::io::Cursor::new(thumb.clone()))
+                .unwrap();
+            r#"{"relationship":"parentOf","title":"in.jpg","thumbnail":{"format":"image/jpeg","identifier":"ingredient-thumb.jpg"}}"#
+        } else {
+            r#"{"relationship":"parentOf","title":"in.jpg"}"#
+        };
+        let mut f = std::fs::File::open(src).unwrap();
+        b.add_ingredient_from_stream(json, "image/jpeg", &mut f)
+            .unwrap();
+    };
+    // カメラ役：Nikon（位置と通し番号、作者の名）と Truepic（機種は2つ目の stds.exif、独自の感知の値）の形
+    let camera = sign(&photo, &cam, "camera.jpg", &|b| {
+        parent(b, &photo, false);
+        b.add_assertion(
+            "stds.exif",
+            &json!({"exif:GPSLatitude": "40,44.1861N", "exifEX:BodySerialNumber": "0030079"}),
+        )
+        .unwrap();
+        b.add_assertion(
+            "stds.exif",
+            &json!({"EXIF:Make": "Google", "EXIF:Model": "Pixel 5"}),
+        )
+        .unwrap();
+        b.add_assertion(
+            "stds.schema-org.CreativeWork",
+            &json!({"@context": "http://schema.org/", "@type": "CreativeWork", "author": [{"@type": "Person", "name": "Taro"}]}),
+        )
+        .unwrap();
+        b.add_assertion(
+            "com.example.location",
+            &json!({"fix": {"latitude": 35.6, "longitude": 139.7}}),
+        )
+        .unwrap();
+        b.add_assertion(
+            "com.example.odometry",
+            &json!({"attitude": [{"azimuth": 0.1}], "pressure": [{"value": 995.3}], "lens": "Back"}),
+        )
+        .unwrap();
+        b.add_assertion("com.example.ai", &json!({"model": "gen-1"}))
+            .unwrap();
+        b.set_thumbnail("image/jpeg", &mut std::io::Cursor::new(thumb.clone()))
+            .unwrap();
+    });
+    // 現像役：Lightroom の形（素材のサムネイルと claim のサムネイル）
+    let developed = sign(&camera, &lr, "developed.jpg", &|b| {
+        parent(b, &camera, true);
+        b.set_thumbnail("image/jpeg", &mut std::io::Cursor::new(thumb.clone()))
+            .unwrap();
+    });
+    let uris = ManifestBuilder::redaction_uris(&developed);
+    let reader = c2pa::Reader::from_context(crate::manifest::context().unwrap())
+        .with_file(&developed)
+        .unwrap();
+    let dev_label = reader.active_label().unwrap().to_string();
+    let cam_label = reader
+        .manifests()
+        .keys()
+        .find(|l| **l != dev_label)
+        .unwrap()
+        .clone();
+    let picked = |label: &str| -> Vec<String> {
+        let prefix = format!("self#jumbf=/c2pa/{label}/c2pa.assertions/");
+        let mut v: Vec<String> = uris
+            .iter()
+            .filter_map(|u| u.strip_prefix(&prefix).map(str::to_string))
+            .collect();
+        v.sort();
+        v
+    };
+    let cam_picked = picked(&cam_label);
+    // 2.x の claim のサムネイルの名には拡張子が付かない（1.x の公開の見本は `c2pa.thumbnail.claim.jpeg`）
+    assert_eq!(
+        cam_picked,
+        [
+            "c2pa.thumbnail.claim",
+            "com.example.location",
+            "stds.exif",
+            "stds.exif__1",
+            "stds.schema-org.CreativeWork"
+        ],
+        "{uris:?}"
+    );
+    let dev_picked = picked(&dev_label);
+    assert!(
+        dev_picked.contains(&"c2pa.thumbnail.claim".to_string())
+            && dev_picked
+                .iter()
+                .any(|l| l.starts_with("c2pa.thumbnail.ingredient"))
+            && dev_picked.iter().all(|l| l.starts_with("c2pa.thumbnail.")),
+        "{uris:?}"
+    );
+    assert_eq!(uris.len(), cam_picked.len() + dev_picked.len(), "{uris:?}");
+    // 本アプリの出力：確かめが崩れず、素材の側に墨消しした物とサムネイルが残らず、感知の値と AI の型の名は残る
+    let mut input = manifest_input(
+        &developed,
+        WorkId::from_bits(8),
+        vec![ActionSpec::Resized, ActionSpec::Redacted(uris.clone())],
+    );
+    input.redactions = uris.clone();
+    let mut b = ManifestBuilder::build(&input).unwrap();
+    let signer = signer_for(&me, Some("jp.nrsd.subject"), None);
+    let source = std::fs::read(&developed).unwrap();
+    let (out, _) =
+        ManifestBuilder::sign_with_timestamp(&mut b, &signer, Format::Jpeg, &source).unwrap();
+    let out_path = root.join("out.jpg");
+    std::fs::write(&out_path, &out).unwrap();
+    let reader = c2pa::Reader::from_context(crate::manifest::context().unwrap())
+        .with_file(&out_path)
+        .unwrap();
+    assert_ne!(
+        reader.validation_state(),
+        c2pa::ValidationState::Invalid,
+        "{:?}",
+        reader.validation_status()
+    );
+    let active = reader.active_label().unwrap().to_string();
+    for (label, m) in reader.manifests() {
+        if *label == active {
+            continue;
+        }
+        let have: Vec<String> = m
+            .assertions()
+            .iter()
+            .map(|a| a.label_with_instance())
+            .collect();
+        for gone in [
+            "stds.exif",
+            "stds.exif__1",
+            "stds.schema-org.CreativeWork",
+            "com.example.location",
+        ] {
+            assert!(!have.iter().any(|h| h == gone), "{label}: {have:?}");
+        }
+        assert!(m.thumbnail_ref().is_none(), "{label}");
+        assert!(
+            m.ingredients().iter().all(|i| i.thumbnail_ref().is_none()),
+            "{label}"
+        );
+        if *label == cam_label {
+            for kept in ["com.example.odometry", "com.example.ai"] {
+                assert!(have.iter().any(|h| h == kept), "{label}: {have:?}");
+            }
+        }
+    }
+}
+
+/// 第3章 3.8 の公開の見本（c2pa-org の public-testfiles の `legacy/1.4/image/jpeg`。CC-BY-SA-4.0 なので Git に入れない）：
+/// 置き場を `NRSD_C2PA_SAMPLES` で渡し、`--ignored` で流す。Nikon Z 9 と Truepic Lens の見本の墨消しの対象を挙げる。
+#[test]
+#[ignore]
+fn redaction_on_public_samples() {
+    let dir = PathBuf::from(
+        std::env::var("NRSD_C2PA_SAMPLES").expect("NRSD_C2PA_SAMPLES に見本の置き場"),
+    );
+    let labels = |name: &str| -> Vec<String> {
+        let mut v: Vec<String> = ManifestBuilder::redaction_uris(&dir.join(name))
+            .iter()
+            .filter_map(|u| u.split("/c2pa.assertions/").nth(1).map(str::to_string))
+            .collect();
+        v.sort();
+        println!("{name}: {v:?}");
+        v
+    };
+    let nikon = labels("nikon-20221019-building.jpeg");
+    for l in [
+        "stds.exif",
+        "stds.schema-org.CreativeWork",
+        "c2pa.thumbnail.claim.jpeg",
+    ] {
+        assert!(nikon.iter().any(|x| x == l), "{l}");
+    }
+    let truepic = labels("truepic-20230212-camera.jpg");
+    for l in [
+        "stds.exif",
+        "stds.exif__1",
+        "stds.exif__2",
+        "c2pa.thumbnail.claim.jpeg",
+    ] {
+        assert!(truepic.iter().any(|x| x == l), "{l}");
+    }
+    assert!(!truepic.iter().any(|x| x.contains("odometry")));
+}
+
+/// 第3章 3.8 の墨消しの対象の選び（純な関数。段1設計 決め62）。
+#[test]
+fn redaction_rules_follow_3_8() {
+    use crate::manifest::{identifying_keys, redact_by};
+    use serde_json::json;
+    // 名で選ぶ：メタデータ・作品の記述・CAWG のメタデータ・サムネイルは消す
+    for l in [
+        "c2pa.metadata",
+        "stds.exif",
+        "stds.iptc.photo-metadata",
+        "stds.schema-org.CreativeWork",
+        "cawg.metadata",
+        "c2pa.thumbnail.claim.jpeg",
+        "c2pa.thumbnail.ingredient.jpeg",
+    ] {
+        assert!(redact_by(l, None), "{l}");
+    }
+    // 中身を見ずに残す：位置の鍵があっても
+    let gps = json!({"exif:GPSLatitude": "35,40.0N"});
+    for l in [
+        "c2pa.actions.v2",
+        "c2pa.hash.data",
+        "c2pa.ingredient.v3",
+        "c2pa.soft-binding",
+        "cawg.identity",
+        "c2pa.training-mining",
+        "cawg.training-mining",
+        "jp.nrsd.rights",
+    ] {
+        assert!(!redact_by(l, Some(&gps)), "{l}");
+    }
+    // 中身で選ぶ（独自のアサーション）：位置・機器・人の名
+    for v in [
+        json!({"fix": {"latitude": 35.6, "longitude": 139.7}}),
+        json!({"EXIF:Make": "Google"}),
+        json!({"tiff:Model": "NIKON Z 9"}),
+        json!({"exifEX:BodySerialNumber": "0030079"}),
+        json!({"Iptc4xmpExt:LocationCreated": [{"Iptc4xmpExt:City": "Tokyo"}]}),
+        json!({"photoshop:State": "Tokyo"}),
+        json!({"Iptc4xmpCore:Location": "Shibuya"}),
+        json!([{"gpsInfo": {"x": 1}}]),
+        json!({"author": [{"@type": "Person", "name": "Taro"}]}),
+        json!({"dc:creator": ["Taro"]}),
+    ] {
+        assert!(identifying_keys(&v), "{v}");
+        assert!(redact_by("com.example.vendor", Some(&v)), "{v}");
+    }
+    // 位置・機種・通し番号・人の名の無い真正性の材料、AI の型の名（小文字の model）、前置きの無い一般の語は残す
+    for v in [
+        json!({"attitude": [{"azimuth": 0.1}], "pressure": [{"value": 995.3}], "lens": "Back"}),
+        json!({"model": "gen-1", "make": "x"}),
+        json!({"state": "ready", "country": "n/a", "Location": "slot-1"}),
+    ] {
+        assert!(!identifying_keys(&v), "{v}");
+        assert!(!redact_by("com.example.vendor", Some(&v)), "{v}");
+    }
+    // 中身の読めない物（2進）は名で決まらなければ残す
+    assert!(!redact_by("com.example.binary", None));
+}
+
 #[test]
 fn inspector_classifies_existing_signatures() {
     let root = tempdir();

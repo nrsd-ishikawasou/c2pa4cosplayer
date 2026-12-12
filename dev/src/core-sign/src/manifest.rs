@@ -276,7 +276,9 @@ impl ManifestBuilder {
         Ok((dest.into_inner(), manifest))
     }
 
-    /// 墨消しの URI（第3章 3.8）：原本の全マニフェストのメタデータのアサーション。
+    /// 墨消しの URI（第3章 3.8 の「墨消しの対象」）：原本が持ち込む全マニフェストの、名と中身で選ぶアサーションと、
+    /// claim と素材のサムネイル。同じ名の2つ目からは番号つきの名（`stds.exif__1`）で指す（c2pa-rs の読み手は元の名と
+    /// 番号を分けて持つ。manifest.rs の `ManifestAssertion::new(base_label…).set_instance(…)`。段1設計 決め62）。
     pub fn redaction_uris(original_path: &Path) -> Vec<String> {
         let Ok(ctx) = context() else {
             return Vec::new();
@@ -287,15 +289,131 @@ impl ManifestBuilder {
         let mut out = Vec::new();
         for (label, m) in reader.manifests() {
             for a in m.assertions() {
-                let l = a.label();
-                if l.starts_with("c2pa.metadata")
-                    || l.starts_with("stds.exif")
-                    || l.starts_with("stds.iptc")
-                {
-                    out.push(format!("self#jumbf=c2pa/{label}/c2pa.assertions/{l}"));
+                if redact_by(a.label(), a.value().ok()) {
+                    out.push(assertion_uri(label, &a.label_with_instance()));
+                }
+            }
+            // サムネイル：識別子は c2pa-rs の絶対の URI（素材のサムネイルは素材のマニフェストの claim のサムネイルを
+            // 指すことがある）
+            let thumbs = m
+                .thumbnail_ref()
+                .into_iter()
+                .chain(m.ingredients().iter().filter_map(|i| i.thumbnail_ref()));
+            for t in thumbs {
+                if let Some((ml, al)) = split_assertion_uri(&t.identifier) {
+                    if al.starts_with("c2pa.thumbnail.") {
+                        out.push(assertion_uri(&ml, &al));
+                    }
                 }
             }
         }
+        out.sort();
+        out.dedup();
         out
     }
+}
+
+/// 名の頭で、中身を見ずに残すアサーション（第3章 3.8）。
+const KEEP_PREFIXES: &[&str] = &[
+    "c2pa.actions",
+    "c2pa.hash.",
+    "c2pa.ingredient",
+    "c2pa.soft-binding",
+    "cawg.identity",
+    "c2pa.training-mining",
+    "cawg.training-mining",
+    "jp.nrsd.",
+];
+
+/// 名の頭で墨消しするアサーション（メタデータとサムネイル。第3章 3.8）。
+const REDACT_PREFIXES: &[&str] = &[
+    "c2pa.metadata",
+    "stds.exif",
+    "stds.iptc",
+    "stds.schema-org.CreativeWork",
+    "cawg.metadata",
+    "c2pa.thumbnail.",
+];
+
+/// 中身で選ぶ鍵（名前空間の前置きを除いた名。大文字と小文字は問わない。第3章 3.8）：位置、機器、人の名。
+const IDENTIFYING_KEYS: &[&str] = &[
+    "latitude",
+    "longitude",
+    "altitude",
+    "locationcreated",
+    "locationshown",
+    "city",
+    "sublocation",
+    "provincestate",
+    "countryname",
+    "countrycode",
+    "lensmake",
+    "lensmodel",
+    "serialnumber",
+    "bodyserialnumber",
+    "lensserialnumber",
+    "cameraserialnumber",
+    "cameraownername",
+    "ownername",
+    "artist",
+    "creator",
+    "author",
+    "copyright",
+];
+
+/// 前置きつきでだけ当てる場所の鍵（XMP の photoshop と IPTC Core。前置きの無い `State` 等の一般の語と分ける）。
+const PREFIXED_LOCATION_KEYS: &[(&str, &str)] = &[
+    ("photoshop", "State"),
+    ("photoshop", "Country"),
+    ("Iptc4xmpCore", "Location"),
+];
+
+/// 素材のマニフェストのアサーションを墨消しするか（第3章 3.8。名の頭で決まらなければ中身の鍵で）。
+pub(crate) fn redact_by(label: &str, value: Option<&Value>) -> bool {
+    if KEEP_PREFIXES.iter().any(|p| label.starts_with(p)) {
+        return false;
+    }
+    if REDACT_PREFIXES.iter().any(|p| label.starts_with(p)) {
+        return true;
+    }
+    value.is_some_and(identifying_keys)
+}
+
+/// 値の中に、位置・機器・人の名の鍵が1つでもあるか（入れ子もたどる）。`GPS` は頭の一致、`Make`・`Model` は EXIF の
+/// 書き方（頭が大文字）だけ（AI の型の名の `model` 等と分ける）。
+pub(crate) fn identifying_keys(v: &Value) -> bool {
+    match v {
+        Value::Object(map) => map.iter().any(|(k, v)| {
+            let (prefix, name) = match k.rsplit_once(':') {
+                Some((p, n)) => (Some(p), n),
+                None => (None, k.as_str()),
+            };
+            let lower = name.to_ascii_lowercase();
+            lower.starts_with("gps")
+                || IDENTIFYING_KEYS.contains(&lower.as_str())
+                || name == "Make"
+                || name == "Model"
+                || prefix.is_some_and(|p| PREFIXED_LOCATION_KEYS.contains(&(p, name)))
+                || identifying_keys(v)
+        }),
+        Value::Array(a) => a.iter().any(identifying_keys),
+        _ => false,
+    }
+}
+
+/// アサーションの URI（c2pa-rs の `to_assertion_uri` と同じ絶対の形）。
+fn assertion_uri(manifest: &str, assertion: &str) -> String {
+    format!("self#jumbf=/c2pa/{manifest}/c2pa.assertions/{assertion}")
+}
+
+/// `self#jumbf=/c2pa/<マニフェストの名>/c2pa.assertions/<名>`（先頭の `/` の無い形も）をマニフェストの名とアサーションの
+/// 名に分ける。
+fn split_assertion_uri(uri: &str) -> Option<(String, String)> {
+    let path = uri
+        .split_once('=')
+        .map_or(uri, |(_, p)| p)
+        .trim_start_matches('/');
+    let rest = path.strip_prefix("c2pa/")?;
+    let (manifest, assertion) = rest.split_once("/c2pa.assertions/")?;
+    Some((manifest.to_string(), assertion.to_string()))
 }
