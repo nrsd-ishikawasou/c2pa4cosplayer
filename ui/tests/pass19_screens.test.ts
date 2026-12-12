@@ -1616,6 +1616,24 @@ describe('preset_and_relationship_words', () => {
     flushSync();
     expect(byTestId(target, 'g11-running-failures').textContent).toContain('1');
   });
+  it('G-13 は表にない検証の状態の番号に英語の説明を添える（第3章 10.2。決め142）', async () => {
+    const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({
+        ...insp,
+        validation_codes: [['something.else', false]],
+        status_words: { 'something.else': 'core.sign.status.other' },
+        explanations: { 'something.else': 'An unlisted status' },
+      }),
+      match_image: () => null,
+    });
+    const { target } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'g13-explanation').textContent).toContain('An unlisted status');
+  });
   it('G-13 の素材の関係は文言で（C2PA の字・Rust の名を出さない）', async () => {
     const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
     const ing = (title: string, relationship: string) => ({

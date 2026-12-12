@@ -101,6 +101,10 @@ SPDX-License-Identifier: Apache-2.0
             <!-- 第3章 10.2：番号は言葉で示し、番号を添える（core-sign の段1設計 決め33） -->
             {t(insp.status_words[code] ?? 'core.sign.status.other')}
             <span class="note" lang="en">{code}</span>
+            <!-- 表にない番号は英語の説明も（第3章 10.2。決め142） -->
+            {#if insp.explanations?.[code]}<span class="note" lang="en" data-testid="g13-explanation"
+                >{sep()}{insp.explanations[code]}</span
+              >{/if}
           </li>
         {/each}
       </ul>

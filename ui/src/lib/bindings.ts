@@ -2358,6 +2358,11 @@ error: string | null } | { kind: "update_ready"; version: string } |
 				validation_codes: ([string, boolean])[],
 				/**  番号ごとの言葉の鍵（第3章 10.2 の表。`status_word_key`。段1設計 決め33）。画面は鍵で言葉を出し番号を添える。 */
 				status_words: { [key in string]: string },
+				/**
+				 *  表にない番号（「その他」）の英語の説明（c2pa-rs の `explanation`。第3章 10.2「番号と英語の説明を示す」。段1設計
+				 *  決め63）。説明の無い番号と表にある番号は入れない。
+				 */
+				explanations: { [key in string]: string },
 				state: string | null,
 				signer: T.core_sign.inspector.SignerInfo | null,
 				expected_notice_code: string | null,

@@ -904,6 +904,27 @@ fn inspector_classifies_existing_signatures() {
     );
 }
 
+/// 決め63：表にない検証の状態の番号は英語の説明を答えに入れ、表にある番号は入れない（第3章 10.2）。同じ番号は先の物。
+#[test]
+fn inspection_keeps_explanations_of_other_codes() {
+    use c2pa::validation_status::ValidationStatus;
+    let root = tempdir();
+    let photo = write_jpeg(&root, "plain.jpg", 32, 24);
+    let mut i = Inspector::inspect(&photo, None, None, &[], None).unwrap();
+    let st = |code: &str, why: &str| -> ValidationStatus {
+        serde_json::from_value(serde_json::json!({ "code": code, "explanation": why })).unwrap()
+    };
+    Inspector::note_status(&mut i, &st("something.else", "first"), false);
+    Inspector::note_status(&mut i, &st("something.else", "second"), false);
+    Inspector::note_status(&mut i, &st("claimSignature.validated", "ok"), true);
+    assert_eq!(
+        i.explanations.get("something.else").map(String::as_str),
+        Some("first")
+    );
+    assert!(!i.explanations.contains_key("claimSignature.validated"));
+    assert_eq!(i.validation_codes.len(), 3);
+}
+
 /// 決め43・core-identity の決め23：延ばす前に署名した画像を、延ばした後も自分の今のルートと判り、署名用の証明書は
 /// 以前の物として期間が付く。
 #[test]

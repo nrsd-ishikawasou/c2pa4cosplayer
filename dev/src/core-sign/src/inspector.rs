@@ -74,6 +74,9 @@ pub struct Inspection {
     pub validation_codes: Vec<(String, bool)>,
     /// 番号ごとの言葉の鍵（第3章 10.2 の表。`status_word_key`。段1設計 決め33）。画面は鍵で言葉を出し番号を添える。
     pub status_words: std::collections::BTreeMap<String, String>,
+    /// 表にない番号（「その他」）の英語の説明（c2pa-rs の `explanation`。第3章 10.2「番号と英語の説明を示す」。段1設計
+    /// 決め63）。説明の無い番号と表にある番号は入れない。
+    pub explanations: std::collections::BTreeMap<String, String>,
     pub state: Option<String>,
     pub signer: Option<SignerInfo>,
     pub expected_notice_code: Option<NoticeCode>,
@@ -208,6 +211,7 @@ impl Inspector {
             existing: ExistingSignature::None,
             validation_codes: Vec::new(),
             status_words: Default::default(),
+            explanations: Default::default(),
             state: None,
             signer: None,
             expected_notice_code: None,
@@ -234,13 +238,13 @@ impl Inspector {
         if let Some(results) = reader.validation_results() {
             if let Some(active) = results.active_manifest() {
                 for s in active.success() {
-                    out.validation_codes.push((s.code().to_string(), true));
+                    Self::note_status(&mut out, s, true);
                 }
                 for s in active.informational() {
-                    out.validation_codes.push((s.code().to_string(), true));
+                    Self::note_status(&mut out, s, true);
                 }
                 for s in active.failure() {
-                    out.validation_codes.push((s.code().to_string(), false));
+                    Self::note_status(&mut out, s, false);
                 }
             }
         }
@@ -351,6 +355,24 @@ impl Inspector {
             ExistingSignature::Stranger
         };
         Ok(out)
+    }
+
+    /// 検証の状態1つを答えに入れる。表にない番号は c2pa-rs の英語の説明も入れる（同じ番号は先に出た物。第3章 10.2。
+    /// 段1設計 決め63）。
+    pub(crate) fn note_status(
+        out: &mut Inspection,
+        s: &c2pa::validation_status::ValidationStatus,
+        ok: bool,
+    ) {
+        let code = s.code().to_string();
+        if Self::status_word_key(&code) == "core.sign.status.other" {
+            if let Some(e) = s.explanation() {
+                out.explanations
+                    .entry(code.clone())
+                    .or_insert_with(|| e.to_string());
+            }
+        }
+        out.validation_codes.push((code, ok));
     }
 
     /// B-166：第3章 10.2 の表の番号を文言の鍵に。
