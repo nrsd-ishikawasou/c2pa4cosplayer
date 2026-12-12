@@ -2645,6 +2645,19 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-14 は同じ URL を既に登録した件数を知らせる（第6章 2.1 の段1。決め127）', async () => {
+    const hint = fixtureOf('normalize_url') as Record<string, unknown>;
+    record({ normalize_url: () => ({ ...hint, same_domain: 3, same_url: 2 }) });
+    const { target } = mountScreen('G14');
+    await settle();
+    const url = target.querySelector<HTMLInputElement>('#url')!;
+    setValue(url, 'https://example.com/p/1');
+    blur(url);
+    await settle();
+    const el = target.querySelector('[data-testid="g14-same-url"]');
+    expect(el?.textContent).toContain(JA['g14.same_url']!.replace('{n}', '2'));
+  });
+
   it('G-03 は中心の欄の名（handle・accounts[0]）で理由と例を出し、知らないホストに一言', async () => {
     const st = fixtureOf('identity_status') as Record<string, unknown>;
     record({

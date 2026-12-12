@@ -1307,6 +1307,7 @@
   "g14.step.4": "4/5: Recording the case.",
   "g14.step.5": "5/5: Getting the timestamp.",
   "g14.same_domain": "This site has {n} cases in your list.",
+  "g14.same_url": "You have already registered this URL in {n} cases.",
   "g14.save_warning": "Saving pages with illegal content carries risk. Save only what the evidence needs.",
   "g14.screenshots": "Screenshots",
   "g14.shot_howto_1": "Take it with the browser's full-page capture (Firefox: “Save full page” in Screenshot; Chrome: “Capture full size screenshot” in the developer tools).",

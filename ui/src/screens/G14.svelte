@@ -212,6 +212,10 @@ SPDX-License-Identifier: Apache-2.0
     {#if hint}
       {hint.platform ? t('g14.platform', { platform: hint.platform }) : t('g14.platform_unknown')}
       {#if hint.same_domain}{sep()}{t('g14.same_domain', { n: hint.same_domain })}{/if}
+      <!-- 同じ URL を既に登録していれば知らせる（第6章 2.1 の段1。決め127） -->
+      {#if hint.same_url}{sep()}<span class="warn" data-testid="g14-same-url"
+          >{t('g14.same_url', { n: hint.same_url })}</span
+        >{/if}
       {#if hint.mixed_script}{sep()}<span class="warn"
           >{t('g14.mixed_script', { host: hint.host_unicode })}</span
         >{/if}
