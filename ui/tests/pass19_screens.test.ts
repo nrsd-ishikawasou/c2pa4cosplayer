@@ -2694,6 +2694,19 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-12 は同封文書を作り直した時に記録と合わないファイルを示す（第5章 4。決め138）', async () => {
+    const detail = fixtureOf('work_detail') as { data: { id: { display: string } } };
+    record({
+      pick_folder: () => '/out',
+      regenerate_enclosure: () => ['/out', ['00_RIGHTS_JP.txt']],
+    });
+    const { target } = mountScreen('G12', { work: detail.data.id.display });
+    await settle();
+    button(target, JA['g12.regenerate']!).click();
+    await settle();
+    expect(byTestId(target, 'g12-regenerated-differs').textContent).toContain('00_RIGHTS_JP.txt');
+  });
+
   it('G-12 は訂正が効く作品を並べ、1つのボタンで作品ごとに訂正版を作る（第10章 3.7。決め136）', async () => {
     const row = (work_id: string, file: string) => ({
       work_id,

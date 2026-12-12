@@ -1239,6 +1239,7 @@
   "g12.published_url": "帖子 URL",
   "g12.regenerate": "按当时版本重新生成随附文书",
   "g12.regenerated": "已生成随附文书。",
+  "g12.regenerated_differs": "以下文件与导出时的内容不同：{names}。重新生成的文件在核验时会显示为不一致。",
   "g12.register_repost": "登记此转载",
   "g12.scope_fixed": "（售出后不能更改）",
   "g12.scope_unreadable": "无法读取的许可范围（可能是新版本的应用写入的）。",

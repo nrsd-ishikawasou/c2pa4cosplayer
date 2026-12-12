@@ -1239,6 +1239,7 @@
   "g12.published_url": "投稿の URL",
   "g12.regenerate": "同封文書を当時の版で作り直す",
   "g12.regenerated": "同封文書を作りました。",
+  "g12.regenerated_differs": "次のファイルは書き出した時の物と中身が違います：{names}。作り直した物は確かめで不一致になります。",
   "g12.register_repost": "この転載を登録",
   "g12.scope_fixed": "（販売の後は変えられません）",
   "g12.scope_unreadable": "読めない許可範囲です（新しい版のアプリが書いた可能性があります）。",

@@ -78,6 +78,8 @@ SPDX-License-Identifier: Apache-2.0
   let done = $state('');
   // 訂正版に作り直しの宣言を添えられなかった（第5章 2.4）
   let untraceable = $state(false);
+  // 作り直した同封文書で記録のハッシュと合わなかったファイルの名（第5章 4「固定と再現」。決め138）
+  let regenDiffers = $state<string[]>([]);
   // 識別番号を写した（第3章 7.1「G-11、G-12 が番号を示し写せる」。決め100 (a)）
   let copiedId = $state(false);
   async function copyId(id: string) {
@@ -136,6 +138,7 @@ SPDX-License-Identifier: Apache-2.0
     newShoot = detail?.shoot_now ?? '';
     newCoholder = detail?.coholder_now ?? '';
     untraceable = false;
+    regenDiffers = [];
   }
   /** 作品から作業へ（決め68）：見つかれば写真1枚なら G-25、そうでなければ G-09。 */
   async function openSession() {
@@ -154,7 +157,8 @@ SPDX-License-Identifier: Apache-2.0
     if (!detail) return;
     const d = await commands.pick_folder();
     if (!d) return;
-    await commands.regenerate_enclosure(detail.data.id.display, d);
+    const [, differs] = await commands.regenerate_enclosure(detail.data.id.display, d);
+    regenDiffers = differs;
     done = t('g12.regenerated');
   }
   /** 訂正版（第5章 2.4）：作品の出力の場所に作り、無い時だけ既定の場所（消えた場所の親）から選ばせる（ui の段1設計 決め33）。 */
@@ -487,6 +491,9 @@ SPDX-License-Identifier: Apache-2.0
         >{t('g12.register_repost')}</Button
       >
       {#if done}<p role="status">{done}</p>{/if}
+      {#if regenDiffers.length}<p class="warn" data-testid="g12-regenerated-differs">
+          {t('g12.regenerated_differs', { names: regenDiffers.join(sep()) })}
+        </p>{/if}
       {#if untraceable}<p class="warn" role="status">{t('g12.errata_untraceable')}</p>{/if}
     {:else}
       <p class="note">{t('g12.select')}</p>

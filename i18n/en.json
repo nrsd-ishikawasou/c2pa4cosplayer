@@ -1239,6 +1239,7 @@
   "g12.published_url": "Post URL",
   "g12.regenerate": "Regenerate the enclosed document (same version)",
   "g12.regenerated": "Enclosed document created.",
+  "g12.regenerated_differs": "These files differ from the ones exported: {names}. Checks will show the remade files as not matching.",
   "g12.register_repost": "Register this repost",
   "g12.scope_fixed": "(cannot be changed after the sale)",
   "g12.scope_unreadable": "This permitted scope cannot be read (it may have been written by a newer version of the app).",
