@@ -819,6 +819,29 @@ fn missing_glyph_photos_lists_photos_with_missing_chars() {
 
 // ---- editor
 
+/// 段1設計 決め61：数の欄で入れる敷き詰め・層の不透明度・画像の層の設定にも畳みの鍵があり、1秒以内の続けた入力は
+/// 1段になる（第4章 10.2）。
+#[test]
+fn number_field_ops_have_coalesce_keys() {
+    let tile = EditOp::SetPlacement {
+        block: "b".into(),
+        placement: Placement::Tile,
+        tile: Some(Tiling::default()),
+    };
+    assert_eq!(tile.coalesce_key().as_deref(), Some("placement:b"));
+    let opacity = EditOp::SetLayerOpacity {
+        layer: "l".into(),
+        opacity: 0.5,
+    };
+    assert_eq!(opacity.coalesce_key().as_deref(), Some("opacity:l"));
+    let image = EditOp::SetImageLayer {
+        layer: "l".into(),
+        width: 0.2,
+        recolor: core_render::style::Recolor::None,
+    };
+    assert_eq!(image.coalesce_key().as_deref(), Some("image:l"));
+}
+
 /// 段1設計 決め60：文字の層の名の既定は中身の最初の10文字（改行は空白）。名を付け替えていない間は中身に付いて変わり、
 /// 付け替えた後は変わらない。
 #[test]

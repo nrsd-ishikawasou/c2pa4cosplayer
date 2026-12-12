@@ -280,6 +280,10 @@ impl EditOp {
             EditOp::SetText { layer, .. } => Some(format!("text:{layer}")),
             EditOp::SetStyle { layer, .. } => Some(format!("style:{layer}")),
             EditOp::SetLayerOffset { layer, .. } => Some(format!("offset:{layer}")),
+            // 数の欄で入れる設定も、続けた入力を1段に（第4章 10.2。段1設計 決め61）
+            EditOp::SetPlacement { block, .. } => Some(format!("placement:{block}")),
+            EditOp::SetLayerOpacity { layer, .. } => Some(format!("opacity:{layer}")),
+            EditOp::SetImageLayer { layer, .. } => Some(format!("image:{layer}")),
             _ => None,
         }
     }
