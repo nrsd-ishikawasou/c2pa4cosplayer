@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0
   import { t } from '$lib/t.svelte';
   import { MIN_WINDOW } from '$lib/a11y';
   import { restartForUpdate } from '$lib/update';
+  import { NOTICE_LINK, noticeName, noticeTarget } from '$lib/notices';
   import Nav from '$components/Nav.svelte';
   import Banner from '$components/Banner.svelte';
   import Stepper from '$components/Stepper.svelte';
@@ -33,14 +34,17 @@ SPDX-License-Identifier: Apache-2.0
     () => store.appState,
     () => ({ termsChanged: store.startup?.terms_changed ?? false }),
   );
-  /** 拡張の記録の帯（P-14 の段1設計 決め16、ui の段1設計 決め73）：届いた時は G-14 を記録と URL を入れて開き、受け取れ
-   *  なかった時は G-14 でページの記録のファイルを選ばせる。 */
-  const CAPTURE_KEYS = ['notice.capture_arrived', 'notice.capture_failed'];
-  function openCapture(b: BannerItem) {
+  /** 帯の「開く」（第10章 2.6・3.7 の表の後。ui の段1設計 決め73・115）：直す操作が別の画面にある知らせだけに出し、帯を
+   *  閉じてからその画面へ移る。移る先は G-21 の行と同じ表（拡張の記録は G-14 を記録と URL を入れて開く、または選ばせる）。 */
+  const bannerTarget = (b: BannerItem) => noticeTarget(noticeName(b.key), b.args);
+  // 移る画面が無く閲覧器で開く URL がある知らせ（更新の取得の失敗は公開ページの入口。ui の決め116）
+  const bannerLink = (b: BannerItem) => NOTICE_LINK[noticeName(b.key)]?.(store.lang) ?? null;
+  function openBanner(b: BannerItem) {
+    const target = bannerTarget(b);
+    const link = bannerLink(b);
     store.closeBanner(b.id);
-    if (b.key === 'notice.capture_arrived')
-      router.go('G14', { wacz: String(b.args.path ?? ''), url: String(b.args.url ?? '') });
-    else router.go('G14', { pick: true });
+    if (target) router.go(...target);
+    else if (link) void commands.open_url(link);
   }
   let booted = $state(false);
   let bootError = $state<string | null>(null);
@@ -196,8 +200,8 @@ SPDX-License-Identifier: Apache-2.0
     <Banner
       items={store.banners}
       onclose={(id) => store.closeBanner(id)}
-      opens={(b) => CAPTURE_KEYS.includes(b.key)}
-      onopen={openCapture}
+      opens={(b) => bannerTarget(b) !== null || bannerLink(b) !== null}
+      onopen={openBanner}
     />
     {#if store.progress}
       <Progress

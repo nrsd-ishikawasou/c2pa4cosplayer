@@ -10,7 +10,8 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { stepText, t } from '$lib/t.svelte';
+  import { err, stepText, t } from '$lib/t.svelte';
+  import { formatDate } from '$lib/format';
   import * as thumbs from '$lib/thumbqueue';
   import type { T } from '$lib/bindings';
   type BulkOp = T.core_work.editor.BulkOp;
@@ -276,11 +277,14 @@ SPDX-License-Identifier: Apache-2.0
       >
     </div>
     <!-- 保存の状態の表示は設定で切れる。失敗は必ず出す（第10章 3.7・10。決め63 の(b)） -->
-    {#if store.saveState && !store.saveState.ok}<p class="warn" role="alert">
+    {#if store.saveState && !store.saveState.ok}<p class="warn" role="alert" data-testid="save-failed">
         {t('notice.save_failed.text')}
+        <!-- 理由（第4章 11.3。ui の決め116） -->
+        {#if store.saveState.error}{err(store.saveState.error).what}
+          <span class="num" lang="en">{store.saveState.error}</span>{/if}
       </p>
     {:else if store.saveState && showSaved}<p class="note" aria-live="polite">
-        {t('g25.saved_at', { time: store.saveState.saved_at })}
+        {t('g25.saved_at', { time: formatDate(store.lang, store.saveState.saved_at) })}
       </p>{/if}
     {#if failure}<ErrorView number={failure} />{/if}
   </section>
@@ -426,6 +430,11 @@ SPDX-License-Identifier: Apache-2.0
 </section>
 
 <style>
+  /* 保存の失敗の理由の番号（帯の番号と同じ見た目） */
+  .num {
+    margin-left: var(--sp-2);
+    font-size: var(--fs-note);
+  }
   .layout {
     display: grid;
     grid-template-columns: 240px 1fr 300px;

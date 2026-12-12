@@ -25,7 +25,6 @@ use core_work::BulkOp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::events::Event as Ev;
 use crate::guard::Guard;
 use crate::{inp, App};
 
@@ -769,11 +768,7 @@ pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
             &|p| app.events().progress("auto_place", p.done, p.total, p.eta),
             &cancel,
         )?;
-        app.events().emit(Ev::SaveState {
-            session: s.id.to_string(),
-            saved_at: crate::rfc3339(crate::now()),
-            ok: true,
-        });
+        app.events().save_state(&s.id.to_string(), &Ok(()));
         Ok(())
     })
 }
@@ -834,11 +829,7 @@ pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
             Ok(changed)
         })?;
         placed += changed.len() as u32;
-        app.events().emit(Ev::SaveState {
-            session: id.to_string(),
-            saved_at: crate::rfc3339(crate::now()),
-            ok: true,
-        });
+        app.events().save_state(&id.to_string(), &Ok(()));
     }
     app.events().progress("auto_place", total, total, None);
     Ok(placed)

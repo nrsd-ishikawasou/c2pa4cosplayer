@@ -687,7 +687,11 @@ export namespace T {
 			/**  お知らせ・上端の帯（文言の鍵と差し込み。番号は第1章 10.3 の形）。 */
 { kind: "notice"; key: string; number: string | null; 
 			/**  文言の名の差し込み（`{n}`・`{version}` 等）→ 値（段1設計 決め33。知らせの一覧の `detail` と同じく名で渡す）。 */
-args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; session: string; saved_at: string; ok: boolean } | { kind: "update_ready"; version: string } | 
+args: { [key in string]: T.core_common.error.Arg } } | 
+			/**  自動の保存の成否（第4章 11.3）。`session` は保存した物の id（作業か、テンプレートの下書き）。 */
+{ kind: "save_state"; session: string; saved_at: string; ok: boolean; 
+			/**  失敗の理由（誤りの番号。画面は番号と文言の「何が起きたか」を示す。段1設計 決め115）。成功は無し。 */
+error: string | null } | { kind: "update_ready"; version: string } | 
 			/**  画面の前の確かめの窓（合言葉）。 */
 { kind: "startup_prompt"; prompt: T.app_client.events.StartupPromptKind } | { kind: "dropped_files"; paths: string[]; screen: string | null } | 
 			/**  相手の端末の出来事（core-sync の `Inbound`）。 */

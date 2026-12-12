@@ -38,7 +38,8 @@ export class AppStore {
   progress = $state<ProgressState | null>(null);
   banners = $state<BannerItem[]>([]);
   updateReady = $state<string | null>(null);
-  saveState = $state<{ session: string; saved_at: string; ok: boolean } | null>(null);
+  /** 自動の保存の成否と失敗の理由の番号（第4章 11.3。ui の決め116）。 */
+  saveState = $state<{ session: string; saved_at: string; ok: boolean; error: string | null } | null>(null);
   /** 作業の最中（書き出し・登録・控え）は「今すぐ再起動して更新」を押せない（第10章 G-21）。 */
   busy = $state<string | null>(null);
   /** 落とされたファイル（画面が受け取る）。 */
@@ -82,11 +83,11 @@ export class AppStore {
         break;
       }
       case 'save_state':
-        this.saveState = { session: e.session, saved_at: e.saved_at, ok: e.ok };
+        this.saveState = { session: e.session, saved_at: e.saved_at, ok: e.ok, error: e.error ?? null };
         if (!e.ok)
           this.banners = [
             ...this.banners,
-            { id: ++bannerSeq, key: 'notice.save_failed', number: null, args: {} },
+            { id: ++bannerSeq, key: 'notice.save_failed', number: e.error ?? null, args: {} },
           ];
         break;
       case 'update_ready':

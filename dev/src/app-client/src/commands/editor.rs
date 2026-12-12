@@ -20,7 +20,6 @@ use core_work::EditOp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::events::Event as Ev;
 use crate::guard::Guard;
 use crate::{inp, App};
 
@@ -444,7 +443,10 @@ pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Eve
             let after = serde_json::to_value(&*t).map_err(|_| inp(15))?;
             app.history
                 .record(&ht, &before, &after, &label, op.coalesce_key().as_deref())?;
-            app.templates().draft_autosave(t)
+            // 下書きの保存の成否と理由も上端の保存の状態へ（第4章 11.3。段1設計 決め115）
+            let r = app.templates().draft_autosave(t);
+            app.events().save_state(&t.id.to_string(), &r);
+            r
         }),
         EditTarget::Session { id, photo } => with_session(app, id, |s| {
             let c = ctx(app, &fonts, lang);
@@ -455,11 +457,7 @@ pub fn apply_edit(app: &App, target: &EditTarget, op: &EditOp) -> Result<(), Eve
             Editor::apply_edit(&c, s, &t, op, &app.history, &ht, None)?;
             let changed: Vec<u32> = photo.iter().copied().collect();
             let r = app.sessions().autosave(s, &changed);
-            app.events().emit(Ev::SaveState {
-                session: s.id.to_string(),
-                saved_at: crate::rfc3339(crate::now()),
-                ok: r.is_ok(),
-            });
+            app.events().save_state(&s.id.to_string(), &r);
             r
         }),
     }
@@ -504,7 +502,9 @@ pub fn apply_edits(app: &App, target: &EditTarget, ops: Vec<EditOp>) -> Result<(
             let key = core_work::editor::batch_coalesce_key(&ops);
             app.history
                 .record(&ht, &before, &after, &label, key.as_deref())?;
-            app.templates().draft_autosave(t)
+            let r = app.templates().draft_autosave(t);
+            app.events().save_state(&t.id.to_string(), &r);
+            r
         }),
         EditTarget::Session { id, photo } => with_session(app, id, |s| {
             let c = ctx(app, &fonts, lang);
@@ -515,11 +515,7 @@ pub fn apply_edits(app: &App, target: &EditTarget, ops: Vec<EditOp>) -> Result<(
             Editor::apply_edits(&c, s, &t, &ops, &app.history, &ht, None)?;
             let changed: Vec<u32> = photo.iter().copied().collect();
             let r = app.sessions().autosave(s, &changed);
-            app.events().emit(Ev::SaveState {
-                session: s.id.to_string(),
-                saved_at: crate::rfc3339(crate::now()),
-                ok: r.is_ok(),
-            });
+            app.events().save_state(&s.id.to_string(), &r);
             r
         }),
     }

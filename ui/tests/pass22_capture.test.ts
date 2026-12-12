@@ -167,3 +167,143 @@ describe('g20_watch_folder', () => {
     });
   });
 });
+
+// ui の決め115（(34)。第10章 2.6・3.7 の表の後、第2章 4.2）：帯だけで出す知らせのうち、直す操作が別の画面にある物に
+// 「開く」を1つ出し、その画面へ移る。原本の帯は件数と直し方を示し、G-12 を原本に問題がある作品に絞って開く。
+describe('banner_opens_the_fixing_screen', () => {
+  async function mountApp() {
+    record({
+      get_startup_state: () => ({ ...STARTUP, state: 'normal', has_identity: true, consented_version: '1' }),
+      crash_reports: () => [],
+      notices: () => [],
+      tsa_accounts: () => [],
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(App, { target: root }) as Record<string, unknown>);
+    await tick();
+    await tick();
+    flushSync();
+  }
+  const notice = (key: string, args: Record<string, unknown> = {}, number: string | null = null) => {
+    store.receive({ kind: 'notice', key, number, args } as never);
+    flushSync();
+  };
+
+  it('原本の帯は件数と直し方を示し、「開く」で G-12 を原本に問題がある作品だけに絞って開く', async () => {
+    await mountApp();
+    notice('notice.originals', { n: { Number: 1 } });
+    const b = [...document.querySelectorAll('.banner')].find((x) => x.textContent?.includes('原本を探す'));
+    expect(b?.textContent).toContain('1 件');
+    (b!.querySelector('.open') as HTMLButtonElement).click();
+    await tick();
+    await tick();
+    flushSync();
+    expect(document.querySelector('#g12-title')).not.toBeNull();
+    // fixture の original_issues は fixed-1 だけに問題がある。fixed-4 は出ない
+    expect(document.body.textContent).toContain('fixed-1');
+    expect(document.body.textContent).not.toContain('fixed-4');
+    const only = document.querySelector('[data-testid="g12-only-original-issues"]') as HTMLInputElement;
+    expect(only.checked).toBe(true);
+    // G-12 を開いている間に届いた帯から開いても絞る（App は同じ画面を据え直さない）
+    only.click();
+    flushSync();
+    expect(document.body.textContent).toContain('fixed-4');
+    notice('notice.originals', { n: { Number: 1 } });
+    const again = [...document.querySelectorAll('.banner')].at(-1)!;
+    (again.querySelector('.open') as HTMLButtonElement).click();
+    await tick();
+    flushSync();
+    expect(
+      (document.querySelector('[data-testid="g12-only-original-issues"]') as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(document.body.textContent).not.toContain('fixed-4');
+  });
+
+  it('文が別の画面の操作を求める帯は、その画面へ移る', async () => {
+    const cases: [string, string | null, string][] = [
+      ['notice.evidence_missing', 'CAS-005', 'g06'],
+      ['notice.chain_broken', 'STO-001', 'g06'],
+      ['notice.records_set_aside', null, 'g06'],
+      ['notice.identity_diverged', null, 'g03'],
+      ['notice.backup_verify_failed', 'BAK-011', 'g05'],
+    ];
+    for (const [key, number, screen] of cases) {
+      await mountApp();
+      notice(key, { n: { Number: 1 }, name: { Text: 'x.json' } }, number);
+      const b = [...document.querySelectorAll('.banner')].at(-1)!;
+      (b.querySelector('.open') as HTMLButtonElement).click();
+      await tick();
+      flushSync();
+      expect(document.querySelector(`#${screen}-title`), key).not.toBeNull();
+      for (const c of mounted.splice(0)) unmount(c);
+      document.body.innerHTML = '';
+      store.banners = [];
+    }
+  });
+
+  it('文に別の画面の操作が無い帯には「開く」が無い', async () => {
+    await mountApp();
+    notice('notice.backup_verify_space', {}, 'BAK-008');
+    notice('notice.model_fault', {});
+    const banners = [...document.querySelectorAll('.banner')];
+    expect(banners).toHaveLength(2);
+    for (const b of banners) expect(b.querySelector('.open')).toBeNull();
+  });
+});
+
+// ui の決め116（(35c)。第10章 3.7 の表の後、台帳 UPD-002「手動の入れ直しを案内」）：更新の取得の失敗の帯と G-21 の行の
+// 「開く」は、公開ページの画面の言語の入口（「入手」の節が配布物へ結ぶ）を閲覧器で開く。検証に通らない更新には出さない。
+describe('update_failed_opens_the_public_site', () => {
+  it('帯と G-21 の行から、画面の言語の公開ページの入口を開く', async () => {
+    const calls = record({
+      get_startup_state: () => ({ ...STARTUP, state: 'normal', has_identity: true, consented_version: '1' }),
+      crash_reports: () => [],
+      notices: () => [],
+      tsa_accounts: () => [],
+      open_url: () => null,
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(App, { target: root }) as Record<string, unknown>);
+    await tick();
+    await tick();
+    flushSync();
+    store.receive({ kind: 'notice', key: 'notice.update_unverified', number: 'UPD-003', args: {} } as never);
+    store.receive({ kind: 'notice', key: 'notice.update_failed', number: 'UPD-002', args: {} } as never);
+    flushSync();
+    const [unverified, failed] = [...document.querySelectorAll('.banner')];
+    expect(unverified!.querySelector('.open')).toBeNull();
+    (failed!.querySelector('.open') as HTMLButtonElement).click();
+    await tick();
+    expect(argsOf(calls, 'open_url')).toEqual([{ url: 'https://c2pa4cosplayer.nrsd.jp/ja/' }]);
+    for (const c of mounted.splice(0)) unmount(c);
+    document.body.innerHTML = '';
+    // G-21 の行も同じ所を開く
+    const calls21 = record({
+      notices: () => [
+        {
+          id: 'update_failed',
+          kind: 'update',
+          key: 'notice.update_failed',
+          date: null,
+          number: 'UPD-002',
+          detail: {},
+          read: false,
+        },
+      ],
+      mark_read: () => null,
+      open_url: () => null,
+    });
+    const { target } = mountScreen('G21');
+    await tick();
+    flushSync();
+    const row = [...target.querySelectorAll<HTMLButtonElement>('button.notice')].find((b) =>
+      b.textContent?.includes('UPD-002'),
+    );
+    row!.click();
+    await tick();
+    await tick();
+    expect(argsOf(calls21, 'open_url')).toEqual([{ url: 'https://c2pa4cosplayer.nrsd.jp/ja/' }]);
+  });
+});

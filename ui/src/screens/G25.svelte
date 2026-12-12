@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError, eventNumber } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { stepText, t } from '$lib/t.svelte';
+  import { err, stepText, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type EditTarget = T.app_client.commands.editor.EditTarget;
@@ -413,8 +413,11 @@ SPDX-License-Identifier: Apache-2.0
           })}
     </h1>
     <!-- 保存の状態の表示は設定で切れる。失敗は必ず出す（第10章 3.7・10。決め63 の(b)） -->
-    {#if store.saveState && !store.saveState.ok}<span class="warn" role="alert"
-        >{t('notice.save_failed.text')}</span
+    {#if store.saveState && !store.saveState.ok}<span class="warn" role="alert" data-testid="save-failed"
+        >{t('notice.save_failed.text')}
+        <!-- 理由（第4章 11.3。ui の決め116） -->
+        {#if store.saveState.error}{err(store.saveState.error).what}
+          <span class="num" lang="en">{store.saveState.error}</span>{/if}</span
       >{:else if showSaved}<span class="note" aria-live="polite"
         >{store.saveState
           ? t('g25.saved_at', { time: formatDate(store.lang, store.saveState.saved_at) })
@@ -660,6 +663,11 @@ SPDX-License-Identifier: Apache-2.0
 </section>
 
 <style>
+  /* 保存の失敗の理由の番号（帯の番号と同じ見た目） */
+  .num {
+    margin-left: var(--sp-2);
+    font-size: var(--fs-note);
+  }
   .layout {
     display: grid;
     grid-template-columns: 260px 1fr 320px;

@@ -29,10 +29,13 @@ pub enum AppEvent {
         /// 文言の名の差し込み（`{n}`・`{version}` 等）→ 値（段1設計 決め33。知らせの一覧の `detail` と同じく名で渡す）。
         args: std::collections::BTreeMap<String, Arg>,
     },
+    /// 自動の保存の成否（第4章 11.3）。`session` は保存した物の id（作業か、テンプレートの下書き）。
     SaveState {
         session: String,
         saved_at: String,
         ok: bool,
+        /// 失敗の理由（誤りの番号。画面は番号と文言の「何が起きたか」を示す。段1設計 決め115）。成功は無し。
+        error: Option<String>,
     },
     UpdateReady {
         version: String,
@@ -146,6 +149,15 @@ impl Events<'_> {
             key: key.into(),
             number: number.map(|s| s.to_string()),
             args: args.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        });
+    }
+    /// 自動の保存の成否と理由（作業とテンプレートの下書きの口は1つ。段1設計 決め115）。
+    pub fn save_state(&self, id: &str, r: &Result<(), core_common::error::Event>) {
+        self.emit(Event::SaveState {
+            session: id.to_string(),
+            saved_at: crate::rfc3339(crate::now()),
+            ok: r.is_ok(),
+            error: r.as_ref().err().map(|e| e.number_text()),
         });
     }
 }

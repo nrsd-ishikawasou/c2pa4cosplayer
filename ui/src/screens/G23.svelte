@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0
   import Button from '$components/Button.svelte';
   import VexRows from '$components/VexRows.svelte';
   import { formatDate } from '$lib/format';
+  import { PUBLIC_SITE } from '$lib/site';
   import { store } from '$lib/store.svelte';
   let { router }: ScreenProps = $props();
   let about = $state<About | null>(null);
@@ -85,9 +86,7 @@ SPDX-License-Identifier: Apache-2.0
     <Button onclick={() => open('terms')}>{t('g23.terms')}</Button>
     <Button onclick={() => open('licenses')}>{t('g23.licenses')}</Button>
     <Button onclick={() => commands.open_log_dir()}>{t('g20.open_logs')}</Button>
-    <Button onclick={() => commands.open_url('https://c2pa4cosplayer.nrsd.jp/terms/')}
-      >{t('g23.past_terms')}</Button
-    >
+    <Button onclick={() => commands.open_url(`${PUBLIC_SITE}terms/`)}>{t('g23.past_terms')}</Button>
   </div>
   {#if show === 'terms'}
     <div class="card">

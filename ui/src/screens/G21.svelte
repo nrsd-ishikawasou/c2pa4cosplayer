@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { T } from '$lib/bindings';
   type NoticeItem = T.app_client.notices.NoticeItem;
   type VexRow = T.app_client.notices.VexRow;
-  import type { ScreenId } from '$lib/router.svelte';
+  import { NOTICE_LINK, noticeName, noticeTarget } from '$lib/notices';
   import type { ScreenProps } from './index';
   import VexRows from '$components/VexRows.svelte';
   import Button from '$components/Button.svelte';
@@ -28,26 +28,12 @@ SPDX-License-Identifier: Apache-2.0
       termsSummary = (await commands.get_terms().catch(() => null))?.summary ?? null;
   }
   onMount(load);
-  const DEST: Record<string, ScreenId> = {
-    terms_changed: 'G02',
-    reference_corrections: 'G12',
-    backup_stale: 'G05',
-    backup_verify_failed: 'G05',
-    root_19y: 'G19',
-    root_20y: 'G19',
-    deadline_3days: 'G16',
-    deadline_today: 'G16',
-    grant_renewals: 'G18',
-    // 空きの知らせは事件の一覧へ（古い事件は証拠一式を取り出してから G-16 の取り下げで証拠を消す。第8章 6.1。ui の決め113）
-    free_space: 'G15',
-    update_ready: 'G21',
-  };
   /** 開いて示す知らせ（参照情報の本文、VEX の行。ui の段1設計 決め59、段2設計 項16）。 */
   const EXPAND = ['reference', 'vex'];
   let expanded = $state<string | null>(null);
   /** 知らせの名（鍵の `notice.` の後ろ）。`kind` は区分（`backup`・`info` 等）で、文言と行き先は名で引く。 */
   function name(n: NoticeItem): string {
-    return n.key.replace(/^notice\./, '');
+    return noticeName(n.key);
   }
   function detailOf(n: NoticeItem): Record<string, unknown> {
     return (n.detail ?? {}) as Record<string, unknown>;
@@ -73,18 +59,11 @@ SPDX-License-Identifier: Apache-2.0
       expanded = expanded === n.id ? null : n.id;
       return;
     }
-    // 届いた拡張の記録は G-14 を記録と URL を入れて開く（既読で行は消える。P-14 の段1設計 決め16、ui の段1設計 決め73）
-    if (name(n) === 'capture_arrived') {
-      const d = detailOf(n);
-      const str = (v: unknown) => (typeof v === 'string' ? v : '');
-      router.go('G14', { wacz: str(d.path), url: str(d.url) });
-      return;
-    }
-    const dest = DEST[name(n)];
-    if (dest) {
-      const detail = (n.detail ?? {}) as Record<string, unknown>;
-      router.go(dest, { case: detail.case_id, work: detail.work_id });
-    }
+    // 移る先は帯の「開く」と同じ表（拡張の記録は既読で行が消え、G-14 を記録と URL を入れて開く。ui の決め73・115）
+    const target = noticeTarget(name(n), detailOf(n));
+    const link = NOTICE_LINK[name(n)]?.(store.lang);
+    if (target) router.go(...target);
+    else if (link) await commands.open_url(link);
   }
   function args(n: NoticeItem): Record<string, unknown> {
     const d = (n.detail ?? {}) as Record<string, unknown>;

@@ -46,6 +46,12 @@ SPDX-License-Identifier: Apache-2.0
   let checks = $state<T.app_client.commands.works.OriginalChecks>({ device: '', issues: [] });
   /** 作品ごとの最初の原本の問題（一覧の行の印）。 */
   const issueByWork = $derived(new Map(checks.issues.map((i) => [i.work_id, i] as const).reverse()));
+  /** 原本に問題がある作品だけに絞る（第2章 4.2。原本の知らせの帯から開くと入れて開く。ui の決め115）。 */
+  let onlyIssues = $state(false);
+  // 帯から移るたびに入れる（G-12 を開いている間に押しても。App は同じ画面を据え直さず、引数だけが変わる）
+  $effect(() => {
+    if (router.params.originals === true) onlyIssues = true;
+  });
   /** 原本を探した結果と、探している間の印（決め80）。 */
   let findResult = $state<T.app_client.commands.works.FoundOriginals | null>(null);
   let finding = $state(false);
@@ -104,6 +110,7 @@ SPDX-License-Identifier: Apache-2.0
     works.filter(
       (w) =>
         (!widFilter || w.id === widFilter) &&
+        (!onlyIssues || issueByWork.has(w.id)) &&
         (!q || `${w.id} ${w.shoot ?? ''} ${w.file_name}`.toLowerCase().includes(q.toLowerCase())),
     ),
   );
@@ -228,6 +235,10 @@ SPDX-License-Identifier: Apache-2.0
       <Field id="shoot" label={t('g12.shoot')} bind:value={shoot} onblur={load} />
       <Field id="from" type="date" label={t('g12.from')} bind:value={from} onblur={load} />
       <Field id="to" type="date" label={t('g12.to')} bind:value={to} onblur={load} />
+      <label class="chk"
+        ><input type="checkbox" data-testid="g12-only-original-issues" bind:checked={onlyIssues} />
+        {t('g12.only_original_issues')}</label
+      >
     </div>
     {#if pending.length}
       <div class="card" role="status">
@@ -423,6 +434,17 @@ SPDX-License-Identifier: Apache-2.0
     display: grid;
     grid-template-columns: 1fr 380px;
     gap: var(--sp-4);
+  }
+  /* 選びの欄は押せる大きさ（G-17 と同じ。第10章 2.6 の「選択」、2.7 の的の大きさ） */
+  .chk {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--target);
+  }
+  .chk input {
+    width: 24px;
+    height: 24px;
   }
   .work {
     display: flex;

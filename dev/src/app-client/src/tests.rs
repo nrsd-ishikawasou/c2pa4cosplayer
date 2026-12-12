@@ -3390,3 +3390,54 @@ fn posix_lang_follows_the_posix_order() {
     assert_eq!(posix_lang(env(&[("LANG", "POSIX")])), None);
     assert_eq!(posix_lang(env(&[])), None);
 }
+
+/// 段1設計 決め115（(35a)。第4章 11.3「保存に失敗したら、上端を注意の色にし、理由を示す」、第10章 3.7 の「保存の失敗」の行
+/// （作業・テンプレートの下書き））：保存の状態の事象は失敗の理由（誤りの番号）を持ち、テンプレートの下書きの保存も出す。
+#[test]
+fn save_failure_carries_the_reason() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let t = editor::templates_create(&f.app).unwrap();
+    let target = editor::EditTarget::Template { id: t.id };
+    editor::open_edit(&f.app, &target).unwrap();
+    let rot = |r: f32| core_work::EditOp::SetBlockRotation {
+        block: t.blocks[0].id.clone(),
+        rotation: r,
+    };
+    // 下書きの置き場に中身のあるフォルダーを置くと、書き切りの置き換えが失敗する（root でも）
+    let draft = f.app.templates().dir_of(&t.id).join("draft.json");
+    std::fs::create_dir_all(draft.join("x")).unwrap();
+    f.sink.take();
+    assert!(editor::apply_edit(&f.app, &target, &rot(5.0)).is_err());
+    let failed: Vec<_> = f
+        .sink
+        .take()
+        .into_iter()
+        .filter_map(|e| match e {
+            Ev::SaveState {
+                session, ok, error, ..
+            } => Some((session, ok, error)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(failed.len(), 1, "{failed:?}");
+    assert_eq!(failed[0].0, t.id.to_string());
+    assert!(!failed[0].1);
+    assert!(
+        failed[0].2.as_deref().is_some_and(|n| n.contains('-')),
+        "{failed:?}"
+    );
+    // 置き場を戻すと次の編集は成功し、理由は無い
+    std::fs::remove_dir_all(&draft).unwrap();
+    editor::apply_edit(&f.app, &target, &rot(6.0)).unwrap();
+    assert!(f.sink.take().iter().any(|e| matches!(
+        e,
+        Ev::SaveState {
+            ok: true,
+            error: None,
+            ..
+        }
+    )));
+    cleanup(f);
+}

@@ -2932,3 +2932,30 @@ describe('crash_recovery_drafts', () => {
     expect(router.params).toMatchObject({ target: { kind: 'template', id: first.id } });
   });
 });
+
+// ui の決め116（(35a)・(35b)。第4章 11.3「保存に失敗したら…理由を示す」、第10章 5 の時刻の示し方）
+describe('save_failure_shows_the_reason', () => {
+  it('G-25・G-09 の保存の失敗に番号と理由を添え、G-09 の保存の時刻は整えて出す', async () => {
+    record({});
+    store.saveState = {
+      session: SESSION.id,
+      saved_at: '2026-12-12T01:02:03Z',
+      ok: false,
+      error: 'STO-006',
+    };
+    const { target: g25 } = mountScreen('G25', { target: { kind: 'session', id: SESSION.id, photo: 0 } });
+    await tick();
+    flushSync();
+    const failed25 = g25.querySelector('[data-testid="save-failed"]');
+    expect(failed25?.textContent).toContain('STO-006');
+    expect(failed25?.textContent).toContain('空きが足りないか');
+    const { target: g09 } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(g09.querySelector('[data-testid="save-failed"]')?.textContent).toContain('STO-006');
+    store.saveState = { session: SESSION.id, saved_at: '2026-12-12T01:02:03Z', ok: true, error: null };
+    flushSync();
+    expect(g09.textContent).not.toContain('2026-12-12T01:02:03Z');
+    store.saveState = null;
+  });
+});

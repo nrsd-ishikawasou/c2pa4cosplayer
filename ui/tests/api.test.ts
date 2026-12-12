@@ -77,8 +77,16 @@ describe('events', () => {
     });
     expect(store.banners).toHaveLength(1);
     expect(store.banners[0]!.args).toEqual({ bytes: 900 });
-    store.receive({ kind: 'save_state', session: 's', saved_at: '2026-10-04T00:00:00Z', ok: false });
+    store.receive({
+      kind: 'save_state',
+      session: 's',
+      saved_at: '2026-10-04T00:00:00Z',
+      ok: false,
+      error: 'STO-006',
+    });
     expect(store.banners).toHaveLength(2);
+    // 保存の失敗の帯は理由の番号を添える（第4章 11.3。ui の決め116）
+    expect(store.banners[1]!.number).toBe('STO-006');
     store.closeBanner(store.banners[0]!.id);
     expect(store.banners).toHaveLength(1);
     store.receive({ kind: 'update_ready', version: '2026.10.2' });
