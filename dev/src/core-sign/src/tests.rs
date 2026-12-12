@@ -436,6 +436,110 @@ fn sign_and_read_manifest_roundtrip() {
     assert!(insp.has_identity_assertion);
 }
 
+/// 第3章 3.8「素材のマニフェストの墨消し」・第13章 5.1 の行（入れ子の奥の墨消し。(38) の続き）：素材が持ち込むマニフェストの
+/// 全部（素材の今のマニフェストと、それが素材として参照する前のマニフェスト）のメタデータを墨消しし、出力は検証に通る。
+/// `c2pa.redacted` の `parameters.redacted` は1つの URI（C2PA 2.4 の 18.15.4.7、c2pa-rs の `ActionParameters::redacted`）。
+#[test]
+fn redaction_reaches_nested_ingredient_manifests() {
+    let root = tempdir();
+    let me = identity_in(&root.join("me"), "あや", Role::Cosplayer);
+    let cam = identity_in(&root.join("cam"), "カメラ", Role::Photographer);
+    let lr = identity_in(&root.join("lr"), "現像", Role::Photographer);
+    let photo = write_jpeg(&root, "orig.jpg", 320, 240);
+    // カメラ役・現像役：前の画像を素材にして、位置や通し番号を c2pa.metadata に持つ署名を作る
+    let signed = |src: &Path, by: &Ident, meta: serde_json::Value, name: &str| -> PathBuf {
+        let mut b = c2pa::Builder::from_context(crate::manifest::context().unwrap());
+        b.set_intent(c2pa::BuilderIntent::Edit);
+        b.set_format("image/jpeg");
+        let mut f = std::fs::File::open(src).unwrap();
+        b.add_ingredient_from_stream(
+            r#"{"relationship":"parentOf","title":"in.jpg"}"#,
+            "image/jpeg",
+            &mut f,
+        )
+        .unwrap();
+        b.add_assertion("c2pa.metadata", &meta).unwrap();
+        let s = signer_for(by, None, None);
+        let data = std::fs::read(src).unwrap();
+        let mut dest = std::io::Cursor::new(Vec::new());
+        b.sign(&s, "image/jpeg", &mut std::io::Cursor::new(data), &mut dest)
+            .unwrap();
+        let out = root.join(name);
+        std::fs::write(&out, dest.into_inner()).unwrap();
+        out
+    };
+    let ctx = serde_json::json!({"exif": "http://ns.adobe.com/exif/1.0/"});
+    let camera = signed(
+        &photo,
+        &cam,
+        serde_json::json!({"@context": ctx, "exif:GPSLatitude": "35,40.0N", "exif:BodySerialNumber": "123"}),
+        "camera.jpg",
+    );
+    let developed = signed(
+        &camera,
+        &lr,
+        serde_json::json!({"@context": ctx, "exif:LensSerialNumber": "456"}),
+        "developed.jpg",
+    );
+    // 現像役とカメラ役の2つのマニフェストの c2pa.metadata を挙げる
+    let uris = ManifestBuilder::redaction_uris(&developed);
+    assert_eq!(uris.len(), 2, "{uris:?}");
+    let mut input = manifest_input(
+        &developed,
+        WorkId::from_bits(7),
+        vec![ActionSpec::Resized, ActionSpec::Redacted(uris.clone())],
+    );
+    input.redactions = uris.clone();
+    let mut b = ManifestBuilder::build(&input).unwrap();
+    let signer = signer_for(&me, Some("jp.nrsd.subject"), None);
+    let source = std::fs::read(&developed).unwrap();
+    let (out, _) =
+        ManifestBuilder::sign_with_timestamp(&mut b, &signer, Format::Jpeg, &source).unwrap();
+    let out_path = root.join("out.jpg");
+    std::fs::write(&out_path, &out).unwrap();
+    let reader = c2pa::Reader::from_context(crate::manifest::context().unwrap())
+        .with_file(&out_path)
+        .unwrap();
+    assert_ne!(
+        reader.validation_state(),
+        c2pa::ValidationState::Invalid,
+        "{:?}",
+        reader.validation_status()
+    );
+    // 素材の側のマニフェストには c2pa.metadata が残らない
+    let active = reader.active_label().unwrap().to_string();
+    for (label, m) in reader.manifests() {
+        if *label != active {
+            assert!(
+                !m.assertions()
+                    .iter()
+                    .any(|a| a.label().starts_with("c2pa.metadata")),
+                "{label}"
+            );
+        }
+    }
+    // 墨消しの操作は URI ごとに1つで、`redacted` は1つの URI
+    let actions: c2pa::assertions::Actions = reader
+        .active_manifest()
+        .unwrap()
+        .find_assertion("c2pa.actions.v2")
+        .unwrap();
+    let mut redacted: Vec<String> = actions
+        .actions()
+        .iter()
+        .filter(|a| a.action() == "c2pa.redacted")
+        .map(|a| {
+            a.parameters()
+                .and_then(|p| p.redacted.clone())
+                .unwrap_or_default()
+        })
+        .collect();
+    redacted.sort();
+    let mut want = uris.clone();
+    want.sort();
+    assert_eq!(redacted, want);
+}
+
 #[test]
 fn inspector_classifies_existing_signatures() {
     let root = tempdir();

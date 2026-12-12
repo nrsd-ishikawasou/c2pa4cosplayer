@@ -128,6 +128,23 @@ pub fn cawg_metadata(
     })
 }
 
+/// 操作の仕様を c2pa の操作にする。墨消しは URI ごとに1つの操作（`parameters.redacted` は1つの JUMBF の URI。C2PA 2.4 の
+/// 18.15.4.7、c2pa-rs の `ActionParameters::redacted`。段1設計 決め60）。ほかは1つ。
+fn actions_of(spec: &ActionSpec) -> Result<Vec<Action>, Event> {
+    if let ActionSpec::Redacted(uris) = spec {
+        return uris
+            .iter()
+            .map(|u| {
+                Action::new("c2pa.redacted")
+                    .set_reason("c2pa.PII.present")
+                    .set_parameter("redacted", u.clone())
+                    .map_err(|_| sig(7))
+            })
+            .collect();
+    }
+    Ok(vec![action_of(spec)?])
+}
+
 fn action_of(spec: &ActionSpec) -> Result<Action, Event> {
     let human = DigitalSourceType::HumanEdits;
     Ok(match spec {
@@ -140,10 +157,8 @@ fn action_of(spec: &ActionSpec) -> Result<Action, Event> {
             .set_source_type(human)
             .set_description("sRGB への変換"),
         ActionSpec::Transcoded => Action::new("c2pa.transcoded"),
-        ActionSpec::Redacted(uris) => Action::new("c2pa.redacted")
-            .set_reason("c2pa.PII.present")
-            .set_parameter("redacted", uris.clone())
-            .map_err(|_| sig(7))?,
+        // 墨消しは `actions_of` が URI ごとに作る（ここには来ない）
+        ActionSpec::Redacted(_) => return Err(sig(7)),
     })
 }
 
@@ -195,10 +210,12 @@ impl ManifestBuilder {
             b.definition.redactions = Some(input.redactions.clone());
         }
         for spec in &input.actions {
-            b.add_action(action_of(spec)?).map_err(|e| {
-                tracing::warn!(error = %e, "action");
-                sig(7)
-            })?;
+            for action in actions_of(spec)? {
+                b.add_action(action).map_err(|e| {
+                    tracing::warn!(error = %e, "action");
+                    sig(7)
+                })?;
+            }
         }
         let mut soft = SoftBinding::default();
         soft.alg = Some(SOFT_BINDING_ALG.to_string());
