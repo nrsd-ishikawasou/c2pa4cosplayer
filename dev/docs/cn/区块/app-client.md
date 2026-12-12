@@ -45,7 +45,7 @@ classDiagram
     +AtomicBool backup_bg_running  %% 后台备份运行期间（使用者的处理等待其结束）
   }
   class AppConfig {
-    +String identifier  %% 窗口的标识符与OS密钥保管的service（交接窗口为jp.nrsd.c2pa4cosplayer.successor.名称）
+    +String identifier  %% 窗口的标识符与OS密钥存储的service（交接窗口为jp.nrsd.c2pa4cosplayer.successor.名称）
     +Option~String~ successor  %% 交接窗口的名称（外壳的--successor。第8章 5.3）
     +Paths paths
     +Path assets_dir

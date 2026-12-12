@@ -43,13 +43,13 @@ sequenceDiagram
   AC->>WK: Editor::prepare_batch and place_prepared (B-143; per batch)
   WK->>MK: Onnx::session(U2netp) (B-102)
   WK->>WK: SaliencyModel::saliency, then Placer::place (Chapter 4, 7.2)
-  WK->>RD: Layouter::layout (B-111; judging "needs fixing")
+  WK->>RD: Layouter::layout (B-111; judging "needs adjustment")
   WK->>WK: Sessions::autosave (every 2 seconds)
   AC-->>UI: progress / save_state (B-294)
   opt the User cancels
     UI->>AC: cancel_auto_place (B-284; the photos already placed stay, the rest are not placed)
   end
-  loop touch-ups
+  loop adjustments
     UI->>AC: apply_edit / bulk_edit (B-284)
     AC->>WK: Editor::apply_edit / apply_bulk (B-145)
     AC->>WK: History (B-142)
@@ -94,7 +94,7 @@ sequenceDiagram
   participant RT as core-rights
   participant NT as core-net
   UI->>AC: precheck (B-284)
-  AC->>WK: Sessions::precheck (B-148; needs fixing, missing glyphs, free space, same folder as the Original)
+  AC->>WK: Sessions::precheck (B-148; needs adjustment, missing glyphs, free space, same folder as the Original)
   AC->>ST: Space::free_space (B-031)
   AC->>ID: IdentityStore::expiry_status (B-087; not started if Stop20)
   AC->>ID: Grants::is_revoked and Grants::fits per photo (B-088; checked at the start. Photos that do not match are shown with the reason; if all photos do not match or the authorization is revoked, SIG-008 and it does not start)

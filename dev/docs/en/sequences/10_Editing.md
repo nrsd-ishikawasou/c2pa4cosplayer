@@ -23,7 +23,7 @@ sequenceDiagram
     AC->>WK: Templates::draft_autosave (2 seconds)
     UI->>AC: preview(viewport)
     AC->>WK: Editor::preview (B-144)
-    WK->>RD: Layouter::layout / Renderer::render_block (B-111, B-112; needs fixing, hard to read)
+    WK->>RD: Layouter::layout / Renderer::render_block (B-111, B-112; needs adjustment, hard to read)
     WK->>RD: ContrastRule::auto_color (B-114)
     AC-->>UI: PreviewFrame (the block frames; the snap guides are ui)
   end
@@ -77,4 +77,4 @@ sequenceDiagram
 
 ## Gaps (found later and fixed)
 - Saving image layer assets to `assets/` and counting references (Chapter 1, 8.4 “assets brought in that are no longer used”) were not on core-work's page, so `assets_gc_candidates() [Hash]` was added to `Templates` in core-work.md. The time of deletion is, as in Chapter 1, 8.4, at backup consolidation; core-backup's `consolidate` collects the candidates and passes them to core-store's `Retention::sweep_assets` (B-028 of core-store.md).
-- Who changes the “needs fixing” status (the state transitions of Chapter 4, 12.2): after `Editor::apply_edit`, core-work updates `PhotoStatus` from the issues of `Layouter::layout` (the note of `Editor::apply_edit` in core-work.md).
+- Who changes the “needs adjustment” status (the state transitions of Chapter 4, 12.2): after `Editor::apply_edit`, core-work updates `PhotoStatus` from the issues of `Layouter::layout` (the note of `Editor::apply_edit` in core-work.md).

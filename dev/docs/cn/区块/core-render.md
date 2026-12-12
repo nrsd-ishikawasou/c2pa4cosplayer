@@ -61,7 +61,7 @@ classDiagram
   }
   class Layout {
     +[PlacedBlock] blocks
-    +[Issue] issues  %% 需修改（小于1.5%）、难以阅读
+    +[Issue] issues  %% 需调整（小于1.5%）、难以阅读
   }
   class PlacedBlock {
     +BlockId block
@@ -72,7 +72,7 @@ classDiagram
     +Tiling tiling  %% 1处 | 平铺
   }
   class Layouter {
-    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% 每张照片的修改已由core-work套用到snapshot。background用于颜色的自动与易读性
+    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% 每张照片的调整已由core-work套用到snapshot。background用于颜色的自动与易读性
   }
   class Renderer {
     +render_block(fonts, layout: Layout, block) Rendered  %% 底板 → 阴影（高斯，σ＝模糊/2）→ 描边（round join・cap）→ 填充。表情符号为COLRv1。1/4像素。低对比度则自动加描边。Rendered为RgbaImage与在照片上的位置

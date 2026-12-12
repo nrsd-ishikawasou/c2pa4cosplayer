@@ -163,7 +163,7 @@ classDiagram
     +remove_photo(session, index)  %% 编号不前移
     +writable(session)  %% 以只读方式打开的作业则为STO-016
     +pin_reference(session, bundle: RefBundle)  %% 把texts/复制到reference/texts/
-    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 摆放前・需修改・读不出・重新确认位置・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 12.2、14.5、16）。缺字的照片（3.4）由 app-client 添加
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% 摆放前・需调整・读不出・重新确认位置・Instagram的纵横比・空余的估算（1张的估算×张数）・与原图同一文件夹（第4章 12.2、14.5、16）。缺字的照片（3.4）由 app-client 添加
     +referenced_assets() [Hash]
   }
   class HistoryTarget {
@@ -196,7 +196,7 @@ classDiagram
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
     +adopt_template_version(session, template, history, htarget)  %% 保留调整，状态变为Auto。历史的1步（第4章 10.2）
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 以每张照片的背景重新求状态（第4章 12.2、3.2）
-    +missing_glyph_photos(ctx, session) [index]  %% 不带背景重新排版需修改的照片（第4章 3.4）
+    +missing_glyph_photos(ctx, session) [index]  %% 不带背景重新排版需调整的照片（第4章 3.4）
     +recheck_issues(ctx, session, index, background: Option~Pixels8~) (bool, [Issue])  %% recheck的本体。也返回决定状态的布局问题（带组的名称）
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool, [Issue])  %% 在网格的缩略图上叠加可视签名（第4章 12.1、12.4、11.8）。也返回需调整的理由（3.2）
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% 每次par张并行，进度按每张，取消在批的边界（第1章 10.5、第4章 7.2）
@@ -216,7 +216,7 @@ classDiagram
   class Target {
     <<enumeration>>
     Template  %% 作业的副本（或“修改模板”的模板）
-    Photo(index)  %% 照片的修改
+    Photo(index)  %% 照片的调整
   }
   class SaliencyModel {
     <<trait>>

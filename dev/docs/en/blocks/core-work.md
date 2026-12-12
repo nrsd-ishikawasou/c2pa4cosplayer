@@ -163,7 +163,7 @@ classDiagram
     +remove_photo(session, index)  %% numbers are not closed up
     +writable(session)  %% STO-016 if the session was opened read-only
     +pin_reference(session, bundle: RefBundle)  %% copies texts/ to reference/texts/
-    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% before placement, needs fixing, unreadable, reposition, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 12.2, 14.5 and 16). app-client adds photos with missing characters (3.4)
+    +precheck(session, output_dir: Option~Path~, free: Option~u64~) [Issue]  %% before placement, needs adjustment, unreadable, reposition, Instagram aspect ratio, free space estimate (one photo's estimate x count), same folder as the Original (Chapter 4, 12.2, 14.5 and 16). app-client adds photos with missing characters (3.4)
     +referenced_assets() [Hash]
   }
   class HistoryTarget {
@@ -194,9 +194,9 @@ classDiagram
     +apply_edit(ctx: RenderCtx, session, target: Target, op: EditOp, history, htarget, background: Option~Pixels8~)  %% afterwards updates PhotoStatus from the Layouter's issues (Chapter 4, 12.2); one history step
     +apply_edits(ctx, session, target, ops: [EditOp], history, htarget, background)  %% a list of operations as one history step (alignment in Chapter 4, 9.1); unchanged if refused
     +apply_bulk(ctx, session, photos, op: BulkOp, history, htarget, saliency: Option~SaliencyModel~, placer: Option~Placer~)
-    +adopt_template_version(session, template, history, htarget)  %% fixes are kept and the status becomes Auto; one history step (Chapter 4, 10.2)
+    +adopt_template_version(session, template, history, htarget)  %% adjustments are kept and the status becomes Auto; one history step (Chapter 4, 10.2)
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% recomputes the status with the background of each photo (Chapter 4, 12.2 and 3.2)
-    +missing_glyph_photos(ctx, session) [index]  %% lays out the photos that need fixing again without a background (Chapter 4, 3.4)
+    +missing_glyph_photos(ctx, session) [index]  %% lays out the photos that need adjustment again without a background (Chapter 4, 3.4)
     +recheck_issues(ctx, session, index, background: Option~Pixels8~) (bool, [Issue])  %% the body of recheck; also returns the layout issues (with block names) that decided the status
     +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool, [Issue])  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8); also returns why a photo needs adjustment (3.2)
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% par photos at a time in parallel; progress per photo, cancellation at batch boundaries (Chapter 1, 10.5; Chapter 4, 7.2)

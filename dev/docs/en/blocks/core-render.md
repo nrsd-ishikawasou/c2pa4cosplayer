@@ -61,7 +61,7 @@ classDiagram
   }
   class Layout {
     +[PlacedBlock] blocks
-    +[Issue] issues  %% needs fixing (under 1.5%), hard to read
+    +[Issue] issues  %% needs adjustment (under 1.5%), hard to read
   }
   class PlacedBlock {
     +BlockId block
@@ -72,7 +72,7 @@ classDiagram
     +Tiling tiling  %% single | tiled
   }
   class Layouter {
-    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% per-photo overrides are already applied to the snapshot by core-work. background is used for automatic color and readability
+    +layout(fonts, shaper: Shaper, contrast: ContrastRule, snapshot: TemplateSnapshot, photo: Size, inserts: Inserts, background: Option~Pixels8~, lang) Layout  %% per-photo adjustments are already applied to the snapshot by core-work. background is used for automatic color and readability
   }
   class Renderer {
     +render_block(fonts, layout: Layout, block) Rendered  %% plate, then shadow (Gaussian, sigma = blur/2), then outline (round join and cap), then fill. Emoji are COLRv1. 1/4 pixel. An outline is added automatically on low contrast. Rendered is an RgbaImage plus its position on the photo

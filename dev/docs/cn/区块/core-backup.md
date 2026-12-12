@@ -44,11 +44,11 @@ classDiagram
     +[FileEntry] files  %% path, size, sha256
   }
   class RecoveryKey {
-    +AgePublicKey public  %% 公钥与以口令包裹的私钥为不依赖终端的设置。私钥在各终端OS的密钥保管与紧急套件
+    +AgePublicKey public  %% 公钥与以口令包裹的私钥为不依赖终端的设置。私钥在各终端OS的密钥存储与紧急套件
     +generate() (RecoveryKey, AgeSecretKey)
     +setup(env) (RecoveryKey, AgeSecretKey)
-    +ready(env) (RecoveryKey, AgeSecretKey)  %% 密钥保管的私钥与设置的公钥不符则BAK-013
-    +unlock(env, passphrase)  %% 打开设置中的包裹放入密钥保管
+    +ready(env) (RecoveryKey, AgeSecretKey)  %% 密钥存储的私钥与设置的公钥不符则BAK-013
+    +unlock(env, passphrase)  %% 打开设置中的包裹放入密钥存储
     +recreate(env, passphrase) AgeSecretKey  %% 重新制作。下一次在各存放处为完整备份
     +adopt(env, secret, recovery_blob) bool  %% 继承恢复时打开的密钥
     +set_passphrase(env, passphrase)
@@ -134,7 +134,7 @@ classDiagram
 |紧急套件|PDF/A-2u＋PDF/UA-1、1页、3种语言|第8章 5.1的紧急套件的内容|第8章 5.1|
 |设置（core-store的`Settings`。不依赖终端的`backup.*`）|—|恢复密钥的公钥`recovery_public_key`、以口令包裹的私钥`recovery_wrapped`、是否包含原图`include_originals`、是否打印了紧急套件`has_kit`|第8章 5.1、5.5、第10章 10|
 |设置（按终端的`device.backup.*`。备份的账簿，从差分的判定中除去）|—|存放处的一览`destinations`、备份成为最新的日期时间`last_backup_at`、最后的失败`last_error`、按存放处的最后确认`last_verified`、整合的日期时间`last_consolidated_at`。旧名称在启动时由`migrate_settings`迁移|第8章 5.5、第10章 10|
-|OS密钥保管的项目`backup-recovery-key`|—|恢复密钥的私钥（按终端。service来自密钥保管的构成。交接窗口为另一个service）|第8章 5.1、第2章 7.5|
+|OS密钥存储的项目`backup-recovery-key`|—|恢复密钥的私钥（按终端。service来自密钥保管的构成。交接窗口为另一个service）|第8章 5.1、第2章 7.5|
 |`state/backup-progress.json`（`nrsd.backup_progress/1`）|JSON|创建中：临时名称、快照的位置。导入中：临时位置、阶段（`staged`・`moved_aside`・`applied`・`keys_imported`）、应用方式、移开的位置`state/replaced-<作业>`（中断后按阶段恢复或完成）|第8章 5.3、8、第1章 7.8|
 |`state/backup/<存放处的id>/state.json`（`nrsd.backup_dest_state/1`）|JSON|开始链时的恢复密钥公钥`chain_public`（与设置的公钥不同则下一次为完整备份）、最后的目录及其SHA-256、本终端写入的备份一览（整合时删除）、链中已放入之物`known`（名称 → 大小・更新时间・SHA-256。用于判定差分，写入完整备份时重建）、打开过的目录要点`seen`（名称与大小。用于`prunable`）|第8章 5.5、5.6|
 |`state/backup-create/lock`|OS的文件锁（core-store的B-030）|使制作保持为1个（内容为空。应用停止则OS解除）|第1章 10.5|
