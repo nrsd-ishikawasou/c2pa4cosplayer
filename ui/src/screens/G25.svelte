@@ -21,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0
   type SessionView = T.app_client.commands.exporting.SessionView;
   type SnapshotRow = T.core_work.model.SnapshotRow;
   type EditOp = T.core_work.editor.EditOp_Deserialize;
+  type Peer = T.core_sync.peers.Peer;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
@@ -129,9 +130,28 @@ SPDX-License-Identifier: Apache-2.0
   }
   onMount(async () => {
     fontsList = await commands.fonts_list();
+    peers = await commands.peers().catch(() => []);
     if (target) await open(target);
     else await loadTemplates();
   });
+  /** テンプレートを直接送る確認済みの相手（第4章 8.3。決め131）。 */
+  let peers = $state<Peer[]>([]);
+  const confirmedPeers = $derived(peers.filter((p) => p.state === 'confirmed'));
+  let sendPeer = $state('');
+  $effect(() => {
+    if (!sendPeer && confirmedPeers[0]) sendPeer = confirmedPeers[0].id;
+  });
+  async function sendTpl() {
+    const p = confirmedPeers.find((x) => x.id === sendPeer);
+    if (!p || target?.kind !== 'template') return;
+    failure = null;
+    try {
+      await commands.send_template(p.id, target.id);
+      notice = t('g25.sent_tpl', { name: p.name });
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'SYN-000';
+    }
+  }
   async function apply(op: EditOp) {
     return applyMany([op]);
   }
@@ -498,6 +518,18 @@ SPDX-License-Identifier: Apache-2.0
         {/if}
         <Button testid="g25-import" onclick={importTpl}>{t('g25.import_tpl')}</Button>
       </div>
+      <!-- 確認済みの相手へ直接送る（第4章 8.3。持ち込みのフォントは入れない。決め131） -->
+      {#if target?.kind === 'template' && confirmedPeers.length}
+        <div class="row">
+          <label class="sel"
+            >{t('g25.send_to')}
+            <select data-testid="g25-send-peer" bind:value={sendPeer}
+              >{#each confirmedPeers as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select
+            >
+          </label>
+          <Button testid="g25-send-tpl" onclick={sendTpl}>{t('g25.send_tpl')}</Button>
+        </div>
+      {/if}
       <h3>{t('g25.sample')}</h3>
       <div class="row">
         {#each ['bright', 'dark', 'portrait', 'landscape'] as k (k)}<Button onclick={() => setSample(k)}

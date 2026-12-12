@@ -2645,6 +2645,18 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-25 は確認済みの相手へテンプレートを直接送る（第4章 8.3。決め131）', async () => {
+    const peers = fixtureOf('peers') as { id: string; name: string; state: string }[];
+    const peer = { ...peers[0]!, state: 'confirmed' };
+    const calls = record({ peers: () => [peer], send_template: () => ({}) });
+    const id = DOC.template.id as string;
+    const { target } = mountScreen('G25', { target: { kind: 'template', id } });
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g25-send-tpl').click();
+    await settle();
+    expect(argsOf(calls, 'send_template')).toEqual([{ peer: peer.id, templateId: id }]);
+  });
+
   it('G-18 は相手が作った共同の権利の書面に署名を加えて送り返す（第2章 5.2。決め130）', async () => {
     const peers = fixtureOf('peers') as { id: string; notice_code: string; state: string }[];
     const peer = { ...peers[0]!, state: 'confirmed' };
