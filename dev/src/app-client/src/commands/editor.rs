@@ -141,6 +141,8 @@ pub struct FontInfo {
     pub family: String,
     pub sha256: String,
     pub bundled: bool,
+    /// フォントが持つ太さの幅（最小・既定・最大）。固定の太さのフォントは無し（core-render の決め21。段1設計 決め119）。
+    pub weights: Option<(u16, u16, u16)>,
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
@@ -893,6 +895,7 @@ pub fn fonts_list(app: &App) -> Vec<FontInfo> {
                 family: f.family.clone(),
                 sha256: f.sha256.clone(),
                 bundled: f.bundled,
+                weights: fonts.weight_range(id),
             }
         })
         .collect()

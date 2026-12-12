@@ -20,6 +20,7 @@ classDiagram
     +text_chain(fonts: [FontRefSpec], direction, lang) ([FontId], bool)  %% the same chain for the layout and the missing-character command (6.2, 6.4)
     +supports_vertical(font) bool  %% a font without vert (Caveat) cannot be chosen as the main font for vertical writing (3.3)
     +resolve(family, sha256) Option~FontId~  %% None if absent, then Layout's Issue::FontMissing
+    +weight_range(font) Option~(u16, u16, u16)~  %% minimum, default and maximum of the variable axis wght; None for a static font (weight in 3.2)
   }
   class Color {
     +opposite() Color  %% white and black swap; others become white or black by opposite lightness (3.2 "opposite of the text color")

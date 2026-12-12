@@ -81,6 +81,18 @@ SPDX-License-Identifier: Apache-2.0
   const hex = (c: Color | null | undefined) => c ?? '#ffffff';
   const fromHex = (h: string): Color => h;
   const text = $derived(layer && layer.kind === 'text' ? layer : null);
+  /** 主のフォントが持つ太さの幅（可変のフォントだけ。固定の物は無し。第4章 3.2 の表の「太さ」。決め123）。 */
+  const primaryWeights = $derived(
+    fonts.find((f) => f.family === text?.style.fonts[0]?.name)?.weights ?? null,
+  );
+  /** 太さの選び肢：最小を100に切り上げた値から最大まで100ごと。 */
+  const weightSteps = $derived.by(() => {
+    const w = primaryWeights;
+    if (!w) return [] as number[];
+    const out: number[] = [];
+    for (let v = Math.ceil(w[0] / 100) * 100; v <= w[2]; v += 100) out.push(v);
+    return out;
+  });
   const colorMode = $derived(
     text
       ? text.style.color === 'auto'
@@ -342,6 +354,24 @@ SPDX-License-Identifier: Apache-2.0
           {#each fonts as f (f.sha256)}<option value={f.family}>{f.family}</option>{/each}
         </select>
       </label>
+      {#if weightSteps.length}
+        <label class="sel"
+          >{t('g25.weight')}
+          <select
+            data-testid="g25-weight"
+            value={text.style.weight === null || text.style.weight === undefined
+              ? ''
+              : String(text.style.weight)}
+            onchange={(e) => {
+              const v = (e.currentTarget as HTMLSelectElement).value;
+              void style({ weight: v === '' ? null : Number(v) });
+            }}
+          >
+            <option value="">{t('g25.weight_default')}</option>
+            {#each weightSteps as w (w)}<option value={String(w)}>{w}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <div class="row">
         <button class="chip" data-testid="g25-copy-style" onclick={() => oncopystyle?.(text!.style)}
           >{t('g25.copy_style')}</button
@@ -439,6 +469,17 @@ SPDX-License-Identifier: Apache-2.0
         value={text.style.direction}
         onchange={(v) => style({ direction: String(v) as Direction })}
       />
+      {#if text.style.direction === 'vertical'}
+        <!-- 2桁までの数字を1文字の枠に横に並べる（第4章 3.3。決め123） -->
+        <Choice
+          kind="switch"
+          name="tcy"
+          testid="g25-tcy"
+          legend={t('g25.tcy')}
+          value={!!text.style.tcy}
+          onchange={(v) => style({ tcy: !!v })}
+        />
+      {/if}
       <Field
         id="trot"
         type="number"

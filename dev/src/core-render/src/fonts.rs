@@ -251,6 +251,16 @@ impl Fonts {
         out
     }
 
+    /// フォントが持つ太さの幅（可変の軸 `wght` の最小・既定・最大）。軸の無い固定のフォントは無し（画面が「フォントが
+    /// 持つ太さから選ぶ」ため。第4章 3.2 の表の「太さ」。段1設計 決め21）。
+    pub fn weight_range(&self, id: FontId) -> Option<(u16, u16, u16)> {
+        let f = self.font_ref(id);
+        let axes = f.axes();
+        let w = axes.iter().find(|a| a.tag() == skrifa::Tag::new(b"wght"))?;
+        let r = |v: f32| v.round().clamp(1.0, 1000.0) as u16;
+        Some((r(w.min_value()), r(w.default_value()), r(w.max_value())))
+    }
+
     /// 可変軸の位置（太さ）。無ければ空。
     pub fn location(&self, id: FontId, weight: Option<u16>) -> Vec<read_fonts::types::F2Dot14> {
         let f = self.font_ref(id);

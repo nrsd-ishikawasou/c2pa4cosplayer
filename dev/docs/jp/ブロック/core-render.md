@@ -20,6 +20,7 @@ classDiagram
     +text_chain(fonts: [FontRefSpec], direction, lang) ([FontId], bool)  %% 配置と足りない字の命令が同じ鎖（6.2、6.4）
     +supports_vertical(font) bool  %% vert を持たないフォント（Caveat）は縦書きの主のフォントに選べない（3.3）
     +resolve(family, sha256) Option~FontId~  %% 無ければ None → Layout の Issue::FontMissing
+    +weight_range(font) Option~(u16, u16, u16)~  %% 可変の軸 wght の最小・既定・最大。固定のフォントは None（3.2 の太さ）
   }
   class Color {
     +opposite() Color  %% 白↔黒、他は明るさの反対の白か黒（3.2「文字の色の反対」）

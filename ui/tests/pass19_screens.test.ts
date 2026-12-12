@@ -666,6 +666,119 @@ describe('canvas_compare', () => {
   });
 });
 
+// 第4章 3.2・3.3（ui の決め123）：太さはフォントが持つ幅から選び、縦中横は縦書きの時だけ出す。
+describe('inspector_weight_and_tcy', () => {
+  it('可変のフォントで太さを選べ、縦書きで縦中横を切り替えられる', async () => {
+    const tpl = DOC.template as { blocks: { id: string; layers: Record<string, unknown>[] }[] };
+    const b0 = tpl.blocks[0]!;
+    const l0 = b0.layers[0]! as { style: Record<string, unknown> };
+    const style = { ...l0.style, fonts: [{ name: 'Caveat' }], direction: 'vertical' };
+    const vertical = {
+      ...DOC,
+      template: {
+        ...DOC.template,
+        blocks: [{ ...b0, layers: [{ ...l0, style }, ...b0.layers.slice(1)] }, ...tpl.blocks.slice(1)],
+      },
+    };
+    const calls = record({
+      edit_document: () => vertical,
+      fonts_list: () => [
+        { family: 'Caveat', sha256: 'a'.repeat(64), bundled: true, weights: [400, 400, 700] },
+        { family: 'Klee One', sha256: 'b'.repeat(64), bundled: true, weights: null },
+      ],
+    });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    root.querySelector<HTMLButtonElement>('.lname')!.click();
+    await tick();
+    flushSync();
+    const sel = byTestId<HTMLSelectElement>(root, 'g25-weight');
+    expect([...sel.options].map((o) => o.value)).toEqual(['', '400', '500', '600', '700']);
+    const styles = () =>
+      argsOf(calls, 'apply_edit')
+        .map((a) => a!.op as { kind: string; style?: { weight?: number | null; tcy?: boolean } })
+        .filter((o) => o.kind === 'set_style');
+    setValue(sel, '700', 'change');
+    await tick();
+    expect(styles().at(-1)?.style?.weight).toBe(700);
+    byTestId<HTMLInputElement>(root, 'g25-tcy').click();
+    await tick();
+    expect(styles().at(-1)?.style?.tcy).toBe(true);
+  });
+});
+
+// 第4章 4.2 の表（ui の決め122）：文字の層の名は中心が中身から付け、固定した層は写真の上で選べない。
+describe('layer_name_and_lock', () => {
+  it('文字の層を足す op は名を空で送る', async () => {
+    const calls = record({});
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(root, 'g25-add-text').click();
+    await tick();
+    const op = argsOf(calls, 'apply_edit')
+      .map((a) => a!.op as { kind: string; layer?: { name: string } })
+      .find((o) => o.kind === 'add_layer');
+    expect(op?.layer?.name).toBe('');
+  });
+  it('固定した層はまとまりの2度目の押しで選ばれない', async () => {
+    const tpl = DOC.template as { blocks: { id: string; layers: Record<string, unknown>[] }[] };
+    const b0 = tpl.blocks[0]!;
+    const lid = b0.layers[0]!.id as string;
+    const locked = {
+      ...DOC,
+      template: {
+        ...DOC.template,
+        blocks: [
+          { ...b0, layers: [{ ...b0.layers[0], locked: true }, ...b0.layers.slice(1)] },
+          ...tpl.blocks.slice(1),
+        ],
+      },
+    };
+    const frame = { x: 10, y: 10, w: 40, h: 20 };
+    record({
+      edit_document: () => locked,
+      preview: () => ({
+        photo_preview: null,
+        photo_px: [640, 480],
+        region: null,
+        blocks: [
+          {
+            id: b0.id,
+            path: '/cache/block-1.png',
+            ...frame,
+            frame,
+            rotation: 0,
+            layers: [{ id: lid, x: 0, y: 0, w: 40, h: 20, rotation: 0 }],
+          },
+        ],
+        issues: [],
+      }),
+    });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    HTMLElement.prototype.setPointerCapture ??= () => undefined;
+    const block = root.querySelector<HTMLElement>('.canvas .block')!;
+    const press = () =>
+      block.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 20, clientY: 15 }),
+      );
+    press();
+    root
+      .querySelector<HTMLElement>('.canvas')!
+      .dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    flushSync();
+    press();
+    flushSync();
+    expect(root.querySelector('[data-testid="g25-layer-mark"]')).toBeNull();
+  });
+});
+
 describe('g25_export', () => {
   it('持ち込んだフォントのあるテンプレートの書き出しは入れるかを確かめる（決め40）', async () => {
     const withFont = { ...(DOC.template as object), assets: [{ sha256: 'f'.repeat(64), kind: 'font' }] };

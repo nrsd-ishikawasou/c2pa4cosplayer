@@ -514,6 +514,26 @@ fn check_text(layer: &Layer) -> Result<(), Event> {
     Ok(())
 }
 
+/// 文字の層の名の既定：中身の最初の10文字（改行は空白に。第4章 4.2 の表の「名前」。段1設計 決め60）。
+pub(crate) fn auto_layer_name(content: &str) -> String {
+    content
+        .chars()
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .take(10)
+        .collect()
+}
+
+/// 足す層の写し。名の空の文字の層には既定の名を付ける（段1設計 決め60）。
+fn named(layer: &Layer) -> Layer {
+    let mut l = layer.clone();
+    if l.name.is_empty() {
+        if let LayerKind::Text { text } = &l.kind {
+            l.name = auto_layer_name(&text.content);
+        }
+    }
+    l
+}
+
 /// テンプレート（写し）への操作（第4章 4.2、4.3）。
 pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
     op.check_ranges()?;
@@ -583,7 +603,7 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
                 return Err(inp(15));
             }
             check_text(layer)?;
-            block_mut(blocks, block)?.layers.insert(0, layer.clone());
+            block_mut(blocks, block)?.layers.insert(0, named(layer));
             note_fonts(&mut t.assets, layer);
         }
         EditOp::DuplicateLayer { layer } => {
@@ -657,7 +677,13 @@ pub fn apply_to_template(t: &mut Template, op: &EditOp) -> Result<(), Event> {
             }
             let (_, l) = find_layer_mut(blocks, layer).ok_or_else(|| inp(15))?;
             match &mut l.kind {
-                LayerKind::Text { text: t } => t.content = content.clone(),
+                LayerKind::Text { text: t } => {
+                    // 名を付け替えていない層（名が前の中身の最初の10文字）は、名も新しい中身に付いて変わる（段1設計 決め60）
+                    if l.name == auto_layer_name(&t.content) {
+                        l.name = auto_layer_name(content);
+                    }
+                    t.content = content.clone();
+                }
                 _ => return Err(inp(15)),
             }
         }
@@ -770,7 +796,7 @@ pub(crate) fn apply_to_photo(
             check_text(layer)?;
             ov.extra_layers.push(ExtraLayer {
                 block: block.clone(),
-                layer: layer.clone(),
+                layer: named(layer),
             });
         }
         EditOp::RemoveLayer { layer } => {

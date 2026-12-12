@@ -819,6 +819,54 @@ fn missing_glyph_photos_lists_photos_with_missing_chars() {
 
 // ---- editor
 
+/// 段1設計 決め60：文字の層の名の既定は中身の最初の10文字（改行は空白）。名を付け替えていない間は中身に付いて変わり、
+/// 付け替えた後は変わらない。
+#[test]
+fn text_layer_name_follows_content() {
+    let mut t = Templates::bundled_templates(Lang::Ja).remove(2);
+    let mut l = text_layer("n1", "おはようございます、みなさん");
+    l.name = String::new();
+    apply_to_template(
+        &mut t,
+        &EditOp::AddLayer {
+            block: "credit".into(),
+            layer: l,
+        },
+    )
+    .unwrap();
+    let name = |t: &Template| {
+        t.blocks
+            .iter()
+            .flat_map(|b| &b.layers)
+            .find(|x| x.id == "n1")
+            .map(|x| x.name.clone())
+            .unwrap()
+    };
+    assert_eq!(name(&t), "おはようございます、");
+    let set = |t: &mut Template, s: &str| {
+        apply_to_template(
+            t,
+            &EditOp::SetText {
+                layer: "n1".into(),
+                content: s.into(),
+            },
+        )
+        .unwrap()
+    };
+    set(&mut t, "撮影\nかな");
+    assert_eq!(name(&t), "撮影 かな");
+    apply_to_template(
+        &mut t,
+        &EditOp::RenameLayer {
+            layer: "n1".into(),
+            name: "ロゴの下".into(),
+        },
+    )
+    .unwrap();
+    set(&mut t, "別の字");
+    assert_eq!(name(&t), "ロゴの下", "付け替えた名は変えない");
+}
+
 #[test]
 fn template_ops_and_limits() {
     let mut t = Templates::bundled_templates(Lang::Ja).remove(2);

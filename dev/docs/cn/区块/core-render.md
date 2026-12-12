@@ -20,6 +20,7 @@ classDiagram
     +text_chain(fonts: [FontRefSpec], direction, lang) ([FontId], bool)  %% 排版与缺字命令使用同一字体链（6.2、6.4）
     +supports_vertical(font) bool  %% 不持有vert的字体（Caveat）不能选为竖排的主字体（3.3）
     +resolve(family, sha256) Option~FontId~  %% 没有则None → Layout的Issue::FontMissing
+    +weight_range(font) Option~(u16, u16, u16)~  %% 可变轴wght的最小・默认・最大。固定字体为None（3.2的粗细）
   }
   class Color {
     +opposite() Color  %% 白↔黑，其他按明度的相反取白或黑（3.2“文字颜色的相反”）

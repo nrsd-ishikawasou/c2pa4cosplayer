@@ -155,7 +155,8 @@ SPDX-License-Identifier: Apache-2.0
               block: b.id,
               layer: {
                 id: crypto.randomUUID(),
-                name: t('g25.new_text'),
+                // 名は空で送り、中心が「文字の最初の10文字」を付ける（第4章 4.2。core-work の決め60）
+                name: '',
                 visible: true,
                 locked: false,
                 opacity: 1,

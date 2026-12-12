@@ -141,6 +141,20 @@ fn count_alpha(img: &RgbaImage) -> usize {
         .count()
 }
 
+/// 段1設計 決め21：フォントが持つ太さの幅。可変の Caveat は軸の幅、固定の Klee One は無し。
+#[test]
+fn weight_range_of_bundled_fonts() {
+    let f = fonts();
+    let id = |name: &str| {
+        f.bundled()
+            .into_iter()
+            .find(|&i| f.get(i).family == name)
+            .unwrap()
+    };
+    assert_eq!(f.weight_range(id("Caveat")), Some((400, 400, 700)));
+    assert_eq!(f.weight_range(id("Klee One")), None);
+}
+
 #[test]
 fn bundled_fonts_load_with_families_and_vertical_support() {
     let f = fonts();

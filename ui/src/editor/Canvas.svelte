@@ -299,7 +299,9 @@ SPDX-License-Identifier: Apache-2.0
     const pb = previewOf(id);
     if (!pb || pb.layers.length === 0) return null;
     const q = toFrame(p, pb.frame, pb.rotation);
-    for (const l of pb.layers) if (hitRotated(q, l, l.rotation)) return l.id;
+    // 固定した層は写真の上で選べない（層の一覧からは選べる。第4章 4.2 の表の「固定」。決め122）
+    const locked = new Set((blockOf(id)?.layers ?? []).filter((l) => l.locked).map((l) => l.id));
+    for (const l of pb.layers) if (!locked.has(l.id) && hitRotated(q, l, l.rotation)) return l.id;
     return null;
   }
   async function pickAt(e: PointerEvent) {

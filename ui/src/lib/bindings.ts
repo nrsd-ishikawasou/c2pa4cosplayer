@@ -125,6 +125,8 @@ export namespace T {
 					family: string,
 					sha256: string,
 					bundled: boolean,
+					/**  フォントが持つ太さの幅（最小・既定・最大）。固定の太さのフォントは無し（core-render の決め21。段1設計 決め119）。 */
+					weights: [number, number, number] | null,
 				};
 
 				export type InsertValue = {
