@@ -184,7 +184,8 @@ impl<'a> Status<'a> {
             if !ev.exists() {
                 continue;
             }
-            match trash::delete(&ev) {
+            // ごみ箱は環境の口を通す（試験は試験の場所の中。段1設計 決め54）
+            match self.env.trash.trash(&ev) {
                 Ok(()) => out.push(id),
                 Err(e) => {
                     tracing::warn!(case = %id, error = %e, "evidence of a withdrawn case not trashed")
@@ -204,7 +205,7 @@ impl<'a> Status<'a> {
         row.reason = Some(reason);
         self.append_status(id, row, None)?;
         let ev = self.env.case_dir(id).join("evidence");
-        let trashed = ev.exists() && trash::delete(&ev).is_ok();
+        let trashed = ev.exists() && self.env.trash.trash(&ev).is_ok();
         if ev.exists() && !trashed {
             tracing::warn!(
                 case = id,

@@ -226,6 +226,10 @@ fn env_in(
         lang: Lang::Ja,
         known_roots: vec![],
         evidence_limit: EVIDENCE_LIMIT,
+        // 試験の場所の中のごみ箱（段1設計 決め54。利用者の本物のごみ箱に触らない）
+        trash: Arc::new(crate::testing::DirTrash(
+            id.paths.data_dir().parent().unwrap().join("trash"),
+        )),
     }
 }
 
@@ -2159,11 +2163,11 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     assert_eq!(missing[0].file, *file);
     // 決め49 (a)：1つの事件の証拠の有無（G-16 の印の材料。ハッシュは見ず有無だけ）
     assert_eq!(cases.missing_evidence(&cid), vec![files[0].1.clone()]);
-    // 7 取り下げ → OS のごみ箱、以後の追記は CAS-006、一覧から除く
-    std::env::set_var("XDG_DATA_HOME", root.join("xdg"));
+    // 7 取り下げ → OS のごみ箱（試験は試験の場所の中のごみ箱。段1設計 決め54）、以後の追記は CAS-006、一覧から除く
     let notice = st.withdraw(&cid, WithdrawReason::Mistaken).unwrap();
     assert!(notice.evidence_trashed);
     assert!(!env.case_dir(&cid).join("evidence").exists());
+    assert!(root.join("trash").join("evidence").is_dir());
     assert!(
         cases.missing_evidence(&cid).is_empty(),
         "取り下げた事件は証拠の無いのが正常"
@@ -2191,6 +2195,11 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     std::fs::write(ev.join("arrived.bin"), b"synced").unwrap();
     assert_eq!(st.trash_withdrawn_evidence(), vec![cid.clone()]);
     assert!(!ev.exists());
+    assert!(root
+        .join("trash")
+        .join("evidence.1")
+        .join("arrived.bin")
+        .is_file());
     assert!(st.trash_withdrawn_evidence().is_empty());
     assert!(cases.verify_evidence_files().is_empty());
     assert_eq!(cases.case("C0").unwrap_err().number_text(), "CAS-006");

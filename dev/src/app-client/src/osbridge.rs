@@ -54,6 +54,20 @@ pub trait OsBridge: Send + Sync {
     fn verify_password(&self, password: &str) -> Result<AuthOutcome, Event> {
         OsAuth::verify_with_password(password)
     }
+    /// OS のごみ箱へ移す（取り下げた事件の証拠。第6章 7。段1設計 決め116）。既定は trash の crate。試験の橋は試験の場所の
+    /// 中へ移す（利用者の本物のごみ箱に触らない）。
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        core_case::TrashBin::trash(&core_case::OsTrash, path)
+    }
+}
+
+/// `CaseEnv` のごみ箱の口を `OsBridge` へ委ねる（段1設計 決め116）。
+pub struct BridgeTrash(pub Arc<dyn OsBridge>);
+
+impl core_case::TrashBin for BridgeTrash {
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        self.0.trash(path)
+    }
 }
 
 /// 本人の確かめの印の長さ（`verify_os_password` で通した後、次の1つの確かめを通す。段1設計 決め35）。
@@ -104,6 +118,8 @@ pub struct RecordingBridge {
     pub pick_folder_result: Mutex<Option<PathBuf>>,
     /// OS の本人の確かめの答え（無ければ通る）。
     pub verify_result: Mutex<Option<AuthOutcome>>,
+    /// ごみ箱の代わりのフォルダー（試験の場所の中。無ければ移さずに誤りを返す。利用者のごみ箱に触らない）。
+    pub trash_dir: Mutex<Option<PathBuf>>,
 }
 
 impl RecordingBridge {
@@ -165,6 +181,27 @@ impl OsBridge for RecordingBridge {
             AuthOutcome::Denied
         })
     }
+    /// 試験：`trash_dir`（試験の場所の中）へ移す。`calls` には記録しない（既にある試験の完全一致の言明を崩さない）。
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        let dir = self
+            .trash_dir
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "no trash dir in tests".to_string())?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "trashed".into());
+        let mut dest = dir.join(&name);
+        let mut n = 1;
+        while dest.exists() {
+            dest = dir.join(format!("{name}.{n}"));
+            n += 1;
+        }
+        std::fs::rename(path, &dest).map_err(|e| e.to_string())
+    }
 }
 
 /// 引き継ぎの窓の OS との接点：OS の知らせだけ出さない（tauri-plugin-notification 2.6.0 は構成の識別子を Windows の
@@ -197,6 +234,9 @@ impl OsBridge for QuietNotify {
     }
     fn verify_password(&self, password: &str) -> Result<AuthOutcome, Event> {
         self.0.verify_password(password)
+    }
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        self.0.trash(path)
     }
 }
 

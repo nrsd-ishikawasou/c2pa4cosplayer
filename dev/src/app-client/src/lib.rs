@@ -605,6 +605,8 @@ impl App {
             lang: self.lang(),
             known_roots: self.known_roots(),
             evidence_limit: core_case::EVIDENCE_LIMIT,
+            // ごみ箱は OsBridge を通す（試験の橋は試験の場所の中へ移す。段1設計 決め116）
+            trash: Arc::new(crate::osbridge::BridgeTrash(self.os.clone())),
         }
     }
 

@@ -221,6 +221,9 @@ fn s05_register_check_withdraw_and_bundle() {
     assert!(bundle.exists());
     let notice = cases::withdraw_case(&f.app, &r3.case.case_id, WithdrawReason::Mistaken).unwrap();
     fixture("withdraw_case", &notice);
+    // 証拠は OsBridge を通して試験の場所の中のごみ箱へ（利用者の本物のごみ箱に触らない。段1設計 決め116）
+    assert!(notice.evidence_trashed);
+    assert!(f.root.join("trash").join("evidence").is_dir());
     assert!(
         cases::list_cases(&f.app, false)
             .iter()

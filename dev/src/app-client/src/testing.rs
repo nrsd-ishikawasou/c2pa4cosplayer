@@ -266,6 +266,8 @@ pub fn build_with(o: BuildOpts) -> Fx {
     let root = o.root.clone().unwrap_or_else(tempdir);
     let sink = Arc::new(MemorySink::default());
     let os = Arc::new(RecordingBridge::default());
+    // ごみ箱は試験の場所の中（利用者の本物のごみ箱に触らない。段1設計 決め116）
+    *os.trash_dir.lock().unwrap() = Some(root.join("trash"));
     let key = signing_key();
     let pubkey = minisign::public_key_of(&key, KEY_ID).to_tauri_string();
     let cfg = AppConfig {

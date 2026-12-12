@@ -77,6 +77,21 @@ pub(crate) fn parse_rfc3339(s: &str) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
 }
 
+/// OS のごみ箱へ移す口（取り下げた事件の証拠のフォルダー。第6章 7）。本番は `OsTrash`、app-client は `OsBridge` を通し、
+/// 試験は試験の場所の中へ移す（利用者の本物のごみ箱に触らない。段1設計 決め54）。
+pub trait TrashBin: Send + Sync {
+    fn trash(&self, path: &std::path::Path) -> Result<(), String>;
+}
+
+/// OS のごみ箱（trash の crate。Linux は freedesktop の Trash の仕様）。
+pub struct OsTrash;
+
+impl TrashBin for OsTrash {
+    fn trash(&self, path: &std::path::Path) -> Result<(), String> {
+        trash::delete(path).map_err(|e| e.to_string())
+    }
+}
+
 /// 本ブロックが呼ぶ下の部品（呼ぶ側 app-client が組む）。
 pub struct CaseEnv {
     pub paths: Paths,
@@ -97,6 +112,8 @@ pub struct CaseEnv {
     pub known_roots: Vec<String>,
     /// 1件の証拠の合計の上限（`EVIDENCE_LIMIT`。試験で小さくする）。
     pub evidence_limit: u64,
+    /// 取り下げた事件の証拠を移すごみ箱（段1設計 決め54）。
+    pub trash: Arc<dyn TrashBin>,
 }
 
 impl CaseEnv {
