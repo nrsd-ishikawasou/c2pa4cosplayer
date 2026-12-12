@@ -2300,6 +2300,16 @@ describe('chapters3to13_returns_to_screens', () => {
     expect(hasText(target, '.note', words['g15.unconfirmed_registration'])).toBe(true);
   });
 
+  it('G-15 の転載サイトの束に最初の登録日を出す（第6章 8。決め126）', async () => {
+    const cases = fixtureOf('list_cases') as Record<string, unknown>[];
+    const at = '2026-01-02T03:04:05Z';
+    record({ list_cases: () => cases.map((c) => ({ ...c, first_registered: at })) });
+    const { target } = mountScreen('G15');
+    await settle();
+    const want = words['g15.first_registered']!.replace('{date}', formatDate('ja', at, { dateOnly: true }));
+    expect(hasText(target, '.note', want)).toBe(true);
+  });
+
   it('G-13 は画像の無いフォルダーで「画像がありません」と示し、件数を並べない（第5章 4）', async () => {
     const f = fixtureOf('verify_enclosure_folder') as Record<string, unknown>;
     record({ pick_folder: () => '/f', verify_enclosure_folder: () => ({ ...f, images: [] }) });

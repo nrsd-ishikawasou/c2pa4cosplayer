@@ -82,7 +82,12 @@ SPDX-License-Identifier: Apache-2.0
         {#if d.priority}<span class="badge">{t('status.priority')}</span>{/if}
         {#if d.unconfirmed}<span class="note">{sep()}{t('g15.unconfirmed_registration')}</span>{/if}
       </h2>
-      <p class="note">{t('g15.last_checked', { date: formatDate(store.lang, d.last_checked) || '—' })}</p>
+      <p class="note">
+        <!-- 束の最初の登録日は中心が求めた値（第6章 8。決め126） -->
+        {t('g15.first_registered', {
+          date: formatDate(store.lang, d.first_registered, { dateOnly: true }) || '—',
+        })}{sep()}{t('g15.last_checked', { date: formatDate(store.lang, d.last_checked) || '—' })}
+      </p>
       <ul>
         {#each d.cases as c (c.case_id)}
           <li>

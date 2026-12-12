@@ -1322,6 +1322,7 @@
   "g15.all": "All",
   "g15.empty": "No reposts registered.",
   "g15.filter": "Status",
+  "g15.first_registered": "First registered: {date}",
   "g15.include_withdrawn": "Show withdrawn cases too",
   "g15.last_checked": "Last checked: {date}",
   "g15.means_hint": "Open a case to see what you can do.",

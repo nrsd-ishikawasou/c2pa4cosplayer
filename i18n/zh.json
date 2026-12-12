@@ -1322,6 +1322,7 @@
   "g15.all": "全部",
   "g15.empty": "没有登记的转载。",
   "g15.filter": "状态",
+  "g15.first_registered": "首次登记日：{date}",
   "g15.include_withdrawn": "也显示已撤回的事件",
   "g15.last_checked": "最后确认日：{date}",
   "g15.means_hint": "打开事件可查看可采取的手段。",

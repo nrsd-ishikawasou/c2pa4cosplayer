@@ -1322,6 +1322,7 @@
   "g15.all": "すべて",
   "g15.empty": "登録した転載はありません。",
   "g15.filter": "状況",
+  "g15.first_registered": "最初の登録日：{date}",
   "g15.include_withdrawn": "取り下げた事件も表示",
   "g15.last_checked": "最後に確かめた日：{date}",
   "g15.means_hint": "事件を開くと、とり得る手段が見られます。",
