@@ -566,6 +566,28 @@ SPDX-License-Identifier: Apache-2.0
         <p class="note" data-testid="g25-template-newer">{t('notice.template_newer.text')}</p>
         <Button onclick={adopt} disabled={readOnly}>{t('g09.adopt_version')}</Button>
       {/if}
+      <!-- 作業を開いた時の写真の問題（G-09 と同じ文。場所の選び直しは G-09。第4章 11.4・11.6。決め147） -->
+      {#if sessionView && sessionView.restored_from !== null}<p
+          class="note"
+          role="status"
+          data-testid="g25-restored"
+        >
+          {t('g09.restored_from', { seq: sessionView.restored_from })}
+        </p>{/if}
+      {#if sessionView?.missing.length}
+        <p class="warn" data-testid="g25-missing">{t('g09.missing', { n: sessionView.missing.length })}</p>
+      {/if}
+      {#if sessionView?.changed.length}<p class="note">
+          {t('g09.changed', { n: sessionView.changed.length })}
+        </p>{/if}
+      {#if sessionView?.broken.length}<p class="note">
+          {t('g09.broken', { n: sessionView.broken.length })}
+        </p>{/if}
+      {#if sessionView && (sessionView.missing.length || sessionView.broken.length)}
+        <Button testid="g25-fix-in-grid" onclick={() => router.go('G09', { session: sessionView!.id })}
+          >{t('g25.fix_in_grid')}</Button
+        >
+      {/if}
       <h2>{t('g25.session_photos')}</h2>
       <ul class="tpl" data-testid="g25-session-photos">
         {#each sessionRows as r (r.index)}

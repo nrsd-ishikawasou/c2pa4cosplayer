@@ -1637,6 +1637,7 @@
   "g25.effect_scope": "Applies to",
   "g25.export_folder": "Export a folder with this template",
   "g25.export_single": "Export this photo only",
+  "g25.fix_in_grid": "Fix the photo locations in the batch screen",
   "g25.export_tpl": "Export as .nrsdtpl",
   "g25.fixed_position": "fixed position",
   "g25.font": "Font",

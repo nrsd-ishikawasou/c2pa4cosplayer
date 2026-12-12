@@ -2893,6 +2893,19 @@ describe('ledger_fields', () => {
     expect(a.term).toEqual({ start: '2026-08-01', end: '2027-07-31' });
   });
 
+  it('G-25 で作業を開いた時も写真の問題と控えから戻した版を示し、G-09 で直す道を置く（第4章 11.4・11.6。決め147）', async () => {
+    record({
+      open_session: () => ({ ...SESSION, missing: [0], changed: [], broken: [], restored_from: 2 }),
+    });
+    const { target, router } = mountScreen('G25', { target: { kind: 'session', id: SESSION.id, photo: 0 } });
+    await settle();
+    expect(byTestId(target, 'g25-restored').textContent).toContain('2');
+    expect(byTestId(target, 'g25-missing').textContent).toContain('1');
+    byTestId<HTMLButtonElement>(target, 'g25-fix-in-grid').click();
+    await settle();
+    expect(router.current).toBe('G09');
+  });
+
   it('G-25 は確認済みの相手へテンプレートを直接送る（第4章 8.3。決め131）', async () => {
     const peers = fixtureOf('peers') as { id: string; name: string; state: string }[];
     const peer = { ...peers[0]!, state: 'confirmed' };

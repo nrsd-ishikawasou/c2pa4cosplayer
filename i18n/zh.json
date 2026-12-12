@@ -1637,6 +1637,7 @@
   "g25.effect_scope": "作用范围",
   "g25.export_folder": "用此模板导出文件夹",
   "g25.export_single": "仅导出这张照片",
+  "g25.fix_in_grid": "在批量界面中修正照片的位置",
   "g25.export_tpl": "以 .nrsdtpl 取出",
   "g25.fixed_position": "固定位置",
   "g25.font": "字体",

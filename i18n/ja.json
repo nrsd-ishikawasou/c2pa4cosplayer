@@ -1637,6 +1637,7 @@
   "g25.effect_scope": "効く範囲",
   "g25.export_folder": "このテンプレートでフォルダーを書き出す",
   "g25.export_single": "この写真だけ書き出す",
+  "g25.fix_in_grid": "一括の画面で写真の場所を直す",
   "g25.export_tpl": ".nrsdtpl で取り出す",
   "g25.fixed_position": "固定の位置",
   "g25.font": "フォント",
