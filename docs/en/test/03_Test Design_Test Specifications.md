@@ -88,7 +88,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L6-05|Screen readers|All operations on all screens with the standard screen reader of each of the three OSes|Success criteria of Chapter 10 2.7 (T-A-01)|Chapter 10 2.4|
 |T-L6-06|Items to confirm at the first build|The 7 rows of Chapter 13 5.2|Judgement per row (distributable size, licences, `minos`, start-up without FUSE, detection of launching from the DMG, size of bundled components, WKWebView data location)|Chapter 13 5.2|
 |T-L6-07|Items to confirm before publishing|The 6 rows of Chapter 13 5.4 (survival on posting sites and Cloud, recompression, reachability from mainland China, Weibo limit, pixiv venue)|Claude prepares test images and procedures; NRSD posts and fetches and compares SHA-256 and verification. Results are written into Chapter 3 10.3 and Chapter 8 6.2|Chapter 13 5.4|
-|T-L6-08|Real-machine-only checks|Rows of Chapter 13 5.1 that need real machines (keychain, macOS library validation, iroh on three OSes and from mainland China, extension stores, `.ics` in each calendar, OS user verification, trash)|Judgement per row|Chapter 13 5.1|
+|T-L6-08|Real-machine-only checks|Rows marked “To be confirmed on real machines” in the “Results” after Chapter 13 5.1|Judgement per row|Chapter 13 5.1|
 |T-P-01|Start-up|Up to `Startup::run` (measured at L1) and perceived on real machines (L6)|Within 10 seconds (Chapter 1 14.1). CI red at 15 seconds (DT-1-6)|Chapter 1 14.1|
 |T-P-02|SNS export of 500 photographs|D-7|Within 30 minutes. CI red at 45 minutes. Record parallelism and variant|Chapter 1 14.1|
 |T-P-03|One photograph|Medium of D-1 (24 megapixels)|Within 10 seconds (Chapter 3 5)|Chapter 3 5; Chapter 1 14.1|
