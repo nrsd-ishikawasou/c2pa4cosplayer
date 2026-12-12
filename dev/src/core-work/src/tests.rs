@@ -1198,6 +1198,186 @@ fn preview_returns_block_images() {
     );
 }
 
+/// 段1設計 決め57：持っている画素からの切り出しは、前の切り出し（全体を RGBA にしてから切る）と同じ寸法と画素
+/// （RGB・8ビットの透過・16ビットの透過の写真）。
+#[test]
+fn crop_backdrop_matches_crop_rgba() {
+    use crate::editor::{backdrop_alpha, crop_backdrop, crop_rgba, to_rgba};
+    let n = 64 * 48;
+    let rgb = photo_image(64, 48);
+    let mut rgba = Image::new_rgb8(64, 48, Vec::new());
+    rgba.pixels = core_image::Pixels::Rgba8(
+        (0..n)
+            .flat_map(|i| [(i % 256) as u8, 10, 200, (i * 7 % 256) as u8])
+            .collect(),
+    );
+    let mut rgba16 = Image::new_rgb8(64, 48, Vec::new());
+    rgba16.pixels = core_image::Pixels::Rgba16(
+        (0..n)
+            .flat_map(|i| {
+                [
+                    (i * 300 % 65536) as u16,
+                    1000,
+                    60000,
+                    (i * 911 % 65536) as u16,
+                ]
+            })
+            .collect(),
+    );
+    for img in [rgb, rgba, rgba16] {
+        for vp in [
+            Viewport {
+                width: 32,
+                height: 24,
+                scale: 2.0,
+                origin: (5, 7),
+            },
+            Viewport {
+                width: 200,
+                height: 200,
+                scale: 1.0,
+                origin: (0, 0),
+            },
+            Viewport {
+                width: 10,
+                height: 10,
+                scale: 4.0,
+                origin: (60, 40),
+            },
+        ] {
+            let old = crop_rgba(&to_rgba(&img), &vp);
+            let alpha = backdrop_alpha(&img);
+            let new = crop_backdrop(&img.to_pixels8(), alpha.as_deref(), &vp);
+            assert_eq!(
+                (old.width, old.height, old.rgba),
+                (new.width, new.height, new.rgba)
+            );
+        }
+    }
+}
+
+/// 段1設計 決め57：同じ写真の2度目のプレビューは持っている画素から同じ切り出しを返し、原本を外で書き換えると（大きさと
+/// 変更の時刻が変わる）次のプレビューは新しい画素から作る（古い画素を見せない）。
+#[test]
+fn preview_cache_follows_file_changes() {
+    let fx = Fx::new();
+    let s = fx.session(1);
+    let c = ctx(&fx.dir);
+    let cache = fx.dir.join("thumbs");
+    let vp = Viewport {
+        width: 64,
+        height: 48,
+        scale: 2.0,
+        origin: (0, 0),
+    };
+    let before = Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None)
+        .unwrap()
+        .region
+        .unwrap();
+    let again = Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None)
+        .unwrap()
+        .region
+        .unwrap();
+    assert_eq!(before.rgba, again.rgba);
+    let red = Image::new_rgb8(640, 480, [220u8, 20, 20].repeat(640 * 480));
+    let bytes = Encoder::encode(&red, Format::Jpeg, &EncodeSettings::for_social(), None).unwrap();
+    std::fs::write(&s.photos[0].path, bytes).unwrap();
+    let after = Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None)
+        .unwrap()
+        .region
+        .unwrap();
+    let px = &after.rgba[..4];
+    assert!(px[0] > 180 && px[1] < 60 && px[2] < 60, "{px:?}");
+}
+
+/// 段1設計 決め56（第4章 9.4 の［要実測］「まとまり1つを描いて画面に出すまでの時間。判定：100ms 以内」）：2,400万画素の
+/// 写真で、編集の後の2度目のプレビュー（縮小の画像は控えにある）の全体と内訳を印字する。release で流す：
+/// `cargo test --release -p core-work --lib perf_preview_redraw_24mp -- --ignored --nocapture`。
+#[test]
+#[ignore]
+fn perf_preview_redraw_24mp() {
+    use std::time::Instant;
+    let fx = Fx::new();
+    let pd = fx.dir.join("photos");
+    std::fs::create_dir_all(&pd).unwrap();
+    let path = write_jpeg(&pd, "IMG_24MP.jpg", 6000, 4000);
+    let t = fx.templates.create(Lang::Ja).unwrap();
+    let s = fx
+        .sessions
+        .create(
+            "作業1",
+            std::slice::from_ref(&path),
+            &t,
+            vec![ExportPreset::builtin()[0].clone()],
+            true,
+            insert_ctx(),
+        )
+        .unwrap();
+    let c = ctx(&fx.dir);
+    let cache = fx.dir.join("thumbs");
+    let vp = Viewport {
+        width: 1280,
+        height: 853,
+        scale: 1280.0 / 6000.0,
+        origin: (0, 0),
+    };
+    let t0 = Instant::now();
+    Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None).unwrap();
+    let first = t0.elapsed();
+    let t0 = Instant::now();
+    let f = Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None).unwrap();
+    let warm = t0.elapsed();
+    // 内訳（プレビューの中と同じ順）
+    let t0 = Instant::now();
+    core_common::hash::sha256_file(&path).unwrap();
+    let hash = t0.elapsed();
+    let t0 = Instant::now();
+    let image = core_image::Decoder::decode(&path).unwrap();
+    let decode = t0.elapsed();
+    let t0 = Instant::now();
+    let bg = image.to_pixels8();
+    let to8 = t0.elapsed();
+    let t0 = Instant::now();
+    let layout = crate::editor::layout_for(
+        &c,
+        &s,
+        Some(&s.photos[0]),
+        (6000, 4000),
+        Some(&bg),
+        SAMPLE_WORK_ID,
+    );
+    let lay = t0.elapsed();
+    let mut blocks = Vec::new();
+    for i in 0..layout.blocks.len() {
+        let t0 = Instant::now();
+        let r = core_render::Renderer::render_block(c.fonts, &layout, i).unwrap();
+        let draw = t0.elapsed();
+        let mut img = Image::new_rgb8(r.image.width, r.image.height, Vec::new());
+        img.pixels = core_image::Pixels::Rgba8(r.image.rgba.clone());
+        let t0 = Instant::now();
+        Encoder::encode(
+            &img,
+            Format::Png,
+            &EncodeSettings::for_delivery(Format::Png),
+            None,
+        )
+        .unwrap();
+        let png = t0.elapsed();
+        blocks.push(format!(
+            "{}x{} draw={draw:?} png={png:?}",
+            r.image.width, r.image.height
+        ));
+    }
+    eprintln!(
+        "perf: preview 24MP first={first:?} warm={warm:?} blocks={} hash={hash:?} decode={decode:?} to8={to8:?} layout={lay:?} per_block={blocks:?}",
+        f.blocks.len()
+    );
+    assert!(
+        warm < std::time::Duration::from_millis(100),
+        "編集の後のプレビュー {warm:?}（判定 100ms）"
+    );
+}
+
 // ---- saliency / placer
 
 #[test]

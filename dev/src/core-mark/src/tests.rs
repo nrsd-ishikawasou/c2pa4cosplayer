@@ -513,3 +513,42 @@ fn watermark_read_rate_16bit_on_photos() {
     );
     assert!(b * 10 >= n * 9 && c * 10 >= n * 9, "{a} {b} {c}");
 }
+
+/// 段1設計 決め20（第13章 5.1 の「TrustMark の CPU の処理時間、1億画素での時間」、第3章 5 の［要実測］）：代理の大きさ
+/// （推論が主）、2,400万画素、1億画素で、埋め（8ビット・16ビット）と読み（元の向き・8方向）の時間。release で流す：
+/// `cargo test --release -p core-mark --lib perf_trustmark_time -- --ignored --nocapture`。
+#[test]
+#[ignore]
+fn perf_trustmark_time() {
+    let o = onnx();
+    let wm = o.watermark().unwrap();
+    for (name, w, h) in [
+        ("proxy", 1024u32, 683u32),
+        ("24MP", 6000, 4000),
+        ("100MP", 10000, 10000),
+    ] {
+        let p = shaped_photo(w, h, 7);
+        let img8 = Image::new_rgb8(w, h, p.rgb.clone());
+        let img16 = sixteen(&p, 7);
+        let wid = id(7);
+        let t = std::time::Instant::now();
+        let (out8, _) = Embedder::embed_image(wm.as_ref(), &img8, wid).unwrap();
+        let embed8 = t.elapsed().as_secs_f64();
+        let t = std::time::Instant::now();
+        let (out16, _) = Embedder::embed_image(wm.as_ref(), &img16, wid).unwrap();
+        let embed16 = t.elapsed().as_secs_f64();
+        let t = std::time::Instant::now();
+        let got1 = Embedder::extract_image(wm.as_ref(), &out8, false).unwrap();
+        let extract1 = t.elapsed().as_secs_f64();
+        let t = std::time::Instant::now();
+        let got8 = Embedder::extract_image(wm.as_ref(), &out16, true).unwrap();
+        let extract8 = t.elapsed().as_secs_f64();
+        eprintln!(
+            "perf: trustmark {name} embed8={embed8:.2} embed16={embed16:.2} extract1={extract1:.2} extract8={extract8:.2}"
+        );
+        assert_eq!((got1, got8), (Some(wid), Some(wid)), "{name}");
+        if name == "24MP" {
+            assert!(embed8 + extract1 <= 10.0, "{embed8} {extract1}");
+        }
+    }
+}

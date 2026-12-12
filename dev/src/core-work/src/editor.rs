@@ -1943,16 +1943,10 @@ impl Editor {
         display_icc: Option<&[u8]>,
     ) -> Result<PreviewFrame, Event> {
         let path = PathBuf::from(&photo.path);
-        let preview = Thumbs::preview_jpeg(
-            &path,
-            core_image::thumbs::PREVIEW_LONG_SIDE,
-            cache_dir,
-            display_icc,
-        )
-        .ok();
+        // 原本の画素と縮小の画像の道は写真ごとに1つ持つ（編集のたびに読み直さない。第4章 9.4。段1設計 決め57）
+        let (bg, alpha) = backdrop(&path)?;
+        let preview = cached_preview(&path, cache_dir, display_icc);
         let size = (photo.width, photo.height);
-        let image = core_image::Decoder::decode(&path)?;
-        let bg = image.to_pixels8();
         let layout = layout_for(ctx, session, Some(photo), size, Some(&bg), SAMPLE_WORK_ID);
         let scale = viewport.scale.max(0.01);
         let mut blocks = Vec::new();
@@ -1998,7 +1992,11 @@ impl Editor {
             })
             .collect();
         let region = if scale > 1.0 || preview.is_none() {
-            Some(crop_rgba(&to_rgba(&image), viewport))
+            Some(crop_backdrop(
+                &bg,
+                alpha.as_deref().map(Vec::as_slice),
+                viewport,
+            ))
         } else {
             None
         };
@@ -2026,7 +2024,141 @@ impl Editor {
     }
 }
 
-fn crop_rgba(img: &RgbaImage, v: &Viewport) -> RgbaImage {
+/// プレビューの原本の画素（第4章 9.4。段1設計 決め57）：原本の道・大きさ・変更の時刻を鍵に、8ビットの RGB と透過と、
+/// 画面の ICC ごとの縮小の画像の道を1つだけ持つ。別の写真を開くと入れ替わる。
+struct Backdrop {
+    key: BackdropKey,
+    rgb: Arc<Pixels8>,
+    alpha: Option<Arc<Vec<u8>>>,
+    /// （控えの置き場と画面の ICC の印、縮小の画像の道）
+    previews: Vec<(String, PathBuf)>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct BackdropKey {
+    path: PathBuf,
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+static BACKDROP: std::sync::Mutex<Option<Backdrop>> = std::sync::Mutex::new(None);
+
+fn backdrop_key(path: &Path) -> Option<BackdropKey> {
+    let m = std::fs::metadata(path).ok()?;
+    Some(BackdropKey {
+        path: path.to_path_buf(),
+        len: m.len(),
+        modified: m.modified().ok(),
+    })
+}
+
+/// 原本の8ビットの RGB と透過（透過のある写真だけ）。
+type BackdropPixels = (Arc<Pixels8>, Option<Arc<Vec<u8>>>);
+
+/// 原本の8ビットの RGB（`to_pixels8` と同じ）と透過（`to_8bit` と同じ上位のバイト。透過のある写真だけ）。鍵が合えば
+/// 持っている物を返し、合わなければ錠の外で読んで置き換える。読めない時の誤りは今までどおり `Decoder::decode` の物。
+fn backdrop(path: &Path) -> Result<BackdropPixels, Event> {
+    let key = backdrop_key(path);
+    if let Some(k) = &key {
+        if let Some(b) = BACKDROP.lock().unwrap().as_ref().filter(|b| &b.key == k) {
+            return Ok((b.rgb.clone(), b.alpha.clone()));
+        }
+    }
+    let image = core_image::Decoder::decode(path)?;
+    let rgb = Arc::new(image.to_pixels8());
+    let alpha = backdrop_alpha(&image).map(Arc::new);
+    if let Some(key) = key {
+        *BACKDROP.lock().unwrap() = Some(Backdrop {
+            key,
+            rgb: rgb.clone(),
+            alpha: alpha.clone(),
+            previews: Vec::new(),
+        });
+    }
+    Ok((rgb, alpha))
+}
+
+/// 透過のある写真の8ビットの透過（`to_8bit` と同じ上位のバイト）。
+pub(crate) fn backdrop_alpha(image: &Image) -> Option<Vec<u8>> {
+    use core_image::Pixels;
+    match &image.pixels {
+        Pixels::Rgba8(v) => Some(v.as_chunks::<4>().0.iter().map(|p| p[3]).collect()),
+        Pixels::Rgba16(v) => Some(
+            v.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| (p[3] >> 8) as u8)
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// 縮小の画像の道（`Thumbs::preview_jpeg`）。同じ写真・控えの置き場・画面の ICC で在る物は、原本の SHA-256 を取り直さずに
+/// 使う。
+fn cached_preview(path: &Path, cache_dir: &Path, display_icc: Option<&[u8]>) -> Option<PathBuf> {
+    let tag = format!(
+        "{}|{}",
+        cache_dir.display(),
+        display_icc
+            .map(|b| core_common::hash::hex(&core_common::hash::sha256(b)))
+            .unwrap_or_else(|| "srgb".to_string())
+    );
+    let key = backdrop_key(path);
+    if let Some(k) = &key {
+        let found = BACKDROP.lock().unwrap().as_ref().and_then(|b| {
+            (&b.key == k)
+                .then(|| {
+                    b.previews
+                        .iter()
+                        .find(|(t, _)| t == &tag)
+                        .map(|(_, p)| p.clone())
+                })
+                .flatten()
+        });
+        if let Some(p) = found.filter(|p| p.is_file()) {
+            return Some(p);
+        }
+    }
+    let p = Thumbs::preview_jpeg(
+        path,
+        core_image::thumbs::PREVIEW_LONG_SIDE,
+        cache_dir,
+        display_icc,
+    )
+    .ok()?;
+    if let Some(k) = key {
+        if let Some(b) = BACKDROP.lock().unwrap().as_mut().filter(|b| b.key == k) {
+            b.previews.retain(|(t, _)| t != &tag);
+            b.previews.push((tag, p.clone()));
+        }
+    }
+    Some(p)
+}
+
+/// 見えている範囲だけを RGBA にする（`crop_rgba(&to_rgba(image), v)` と同じ寸法と画素。段2設計 2）。
+pub(crate) fn crop_backdrop(rgb: &Pixels8, alpha: Option<&[u8]>, v: &Viewport) -> RgbaImage {
+    let w = ((v.width as f32 / v.scale.max(0.01)) as u32)
+        .min(rgb.width.saturating_sub(v.origin.0))
+        .max(1);
+    let h = ((v.height as f32 / v.scale.max(0.01)) as u32)
+        .min(rgb.height.saturating_sub(v.origin.1))
+        .max(1);
+    let mut out = RgbaImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((v.origin.1 + y) * rgb.width + v.origin.0 + x) as usize;
+            let o = ((y * w + x) * 4) as usize;
+            out.rgba[o..o + 3].copy_from_slice(&rgb.rgb[i * 3..i * 3 + 3]);
+            out.rgba[o + 3] = alpha.map_or(255, |a| a[i]);
+        }
+    }
+    out
+}
+
+/// 前の切り出し（全体を RGBA にしてから切る）。`crop_backdrop` と同じ画素かを見る試験の比べの相手。
+#[cfg(test)]
+pub(crate) fn crop_rgba(img: &RgbaImage, v: &Viewport) -> RgbaImage {
     let w = ((v.width as f32 / v.scale.max(0.01)) as u32)
         .min(img.width.saturating_sub(v.origin.0))
         .max(1);
