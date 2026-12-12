@@ -352,6 +352,13 @@ pub struct WorkView {
     pub stream: String,
     #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
+    /// 作った日時の推定（作品の行の時刻の、壁の時計＋学んだずれ。RFC 3339。G-12 は時刻証明の保留の間に「推定」の印で
+    /// 出す。第1章 10.7。段1設計 決め58）。
+    #[serde(default)]
+    pub created_estimated: Option<String>,
+    /// 作品の行に「時計が変わった」印がある（第1章 10.7。決め58）。
+    #[serde(default)]
+    pub clock_jumped: bool,
 }
 
 /// 作品の一覧の要約（段1設計 決め46 (a)。G-12 の一覧と検索、`Query` の絞り、保留の時刻証明に要る欄だけ）。作品データの

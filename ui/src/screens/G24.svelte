@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0
   type Clues = T.core_case.matcher.Clues;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
+  import TimeMark from '$components/TimeMark.svelte';
   let { router }: ScreenProps = $props();
   const path = $derived(router.params.path as string);
   let c = $state<Clues | null>(null);
@@ -48,12 +49,14 @@ SPDX-License-Identifier: Apache-2.0
       <div class="card">
         <h2>2. {t('g24.timestamp')}</h2>
         <p>
-          {t('g24.work_timestamp')}：{formatDate(store.lang, c.work_timestamp, { withOffset: true }) || '—'}
+          {t('g24.work_timestamp')}：{formatDate(store.lang, c.work_timestamp, { withOffset: true }) ||
+            '—'}{#if c.work_timestamp}<TimeMark kind="verified" />{/if}
         </p>
+        <!-- どちらも時刻証明の genTime（作品の時刻証明、c2pa の署名の時刻証明）で、あれば「確認済み」（第1章 10.7。決め112） -->
         <p>
           {t('g24.image_signature_time')}：{formatDate(store.lang, c.image_signature_time, {
             withOffset: true,
-          }) || '—'}
+          }) || '—'}{#if c.image_signature_time}<TimeMark kind="verified" />{/if}
         </p>
       </div>
       <div class="card">

@@ -1491,7 +1491,7 @@ fn works_rows_fold_and_originals() {
         Arc::new(WorkSummaryFold),
     ));
     let me = own_device(&chain);
-    let works = Works::new(chain, index.clone(), id.paths.data_dir());
+    let works = Works::new(chain.clone(), index.clone(), id.paths.data_dir());
     let photo = write_jpeg(&root, "orig.jpg", 64, 48);
     let wid = WorkId::from_bits(77);
     let batch = uuid::Uuid::now_v7().to_string();
@@ -1526,6 +1526,21 @@ fn works_rows_fold_and_originals() {
     let v = works.work(&wid.display()).unwrap();
     assert_eq!(v.corrections.len(), 1);
     assert_eq!(v.published[0].url, "https://x.com/aya/status/1");
+    // 作った日時の推定と時計の印は作品の行の時刻から（訂正・公開の行でない。段1設計 決め58。第1章 10.7）
+    let row_clock = chain
+        .read_group(&v.stream)
+        .unwrap()
+        .rows
+        .into_iter()
+        .find(|(s, r)| s == &v.stream && r.seq == v.seq)
+        .unwrap()
+        .1
+        .clock;
+    assert_eq!(
+        v.created_estimated,
+        row_clock.estimated_at().map(crate::rfc3339)
+    );
+    assert_eq!(v.clock_jumped, row_clock.jumped);
     // 撮影の名前の絞りは表示の訂正の後の値（段1設計 決め46 (c)。第3章 7.2）
     assert_eq!(
         works

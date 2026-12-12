@@ -58,6 +58,7 @@ classDiagram
     +u64 mono
     +bool estimated
     +bool jumped  %% “时钟已改变”的标记
+    +estimated_at() Option~Rfc3339~  %% 墙上时钟加上学得的偏差（第1章 10.7的推定时刻。界面上的标记在ui）
   }
   class Clock {
     +open(state_dir, check: RecordCheck, mono: MonotonicSource) Clock  %% 每个App一个（Arc）。由app-client打开，把同一个交给身份、链、时间戳与启动。不持有进程全局

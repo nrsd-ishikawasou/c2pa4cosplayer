@@ -387,6 +387,31 @@ pub mod qr {
 }
 
 pub mod clock {
+    /// 段1設計 決め45 (a)（(30)。第1章 10.7「保持したずれで補正した『推定の時刻』」）：記録の時刻の推定は壁の時計＋学んだずれ。
+    /// ずれを学んでいなければ推定は無い。
+    #[test]
+    fn stamp_estimate_adds_the_learned_skew() {
+        let wall = time::OffsetDateTime::parse(
+            "2026-12-12T03:00:00Z",
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap();
+        let mut s = crate::clock::ClockStamp {
+            wall,
+            skew: Some(time::Duration::seconds(2)),
+            mono: 1,
+            estimated: true,
+            jumped: false,
+        };
+        assert_eq!(s.estimated_at(), Some(wall + time::Duration::seconds(2)));
+        s.skew = None;
+        assert_eq!(s.estimated_at(), None);
+        // 線の上の形は (秒, ナノ秒) の組（画面の型も同じ。決め45 (b)）
+        s.skew = Some(time::Duration::milliseconds(-1500));
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["skew"], serde_json::json!([-1, -500_000_000]));
+    }
+
     /// 第17稿 2.5（2026-10-11）：全 crate の `now()` が読む時計はプロセスで1つで、試験の進みに従う。
     #[test]
     fn now_follows_test_advance() {

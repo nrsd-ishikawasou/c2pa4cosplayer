@@ -4,10 +4,10 @@
       "schema": "nrsd.case/1",
       "case_id": "fixed-1",
       "source": "manual",
-      "url": "http://127.0.0.1:34021/post",
-      "url_normalized": "http://127.0.0.1:34021/post",
+      "url": "http://127.0.0.1:35079/post",
+      "url_normalized": "http://127.0.0.1:35079/post",
       "host": "127.0.0.1",
-      "final_url": "http://127.0.0.1:34021/post",
+      "final_url": "http://127.0.0.1:35079/post",
       "platform": "loop",
       "fetch_outcome": "ok",
       "page_capture_declined": false,
@@ -24,10 +24,10 @@
       ],
       "evidence": [
         {
-          "original_name": "a_40B6N06YZ5NSC.jpg",
+          "original_name": "a_9QN4C0NTHN707.jpg",
           "kind": "image",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000004",
-          "size": 85521,
+          "size": 85563,
           "provenance": "user_provided",
           "truncated": false
         },
@@ -45,7 +45,7 @@
           "original_name": "ext.wacz",
           "kind": "wacz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000006",
-          "size": 2700,
+          "size": 2704,
           "provenance": "extension",
           "taken_at": "2026-01-01T00:00:00Z",
           "truncated": false
@@ -54,7 +54,7 @@
           "original_name": "capture-1.wacz",
           "kind": "wacz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-          "size": 15578,
+          "size": 15874,
           "provenance": "app_fetched",
           "taken_at": "2026-01-01T00:00:00Z",
           "truncated": false
@@ -70,7 +70,7 @@
         "ip_rdap": [
           {
             "ip": "127.0.0.1",
-            "rdap_url": "http://127.0.0.1:34021/rdap/ip/127.0.0.1",
+            "rdap_url": "http://127.0.0.1:35079/rdap/ip/127.0.0.1",
             "http_status": 200,
             "name": "LOOPBACK",
             "handle": "NET-127",
@@ -110,16 +110,16 @@
       ],
       "signer": {
         "cert_serial": "fixed-9",
-        "notice_code": "NRSD-JM22M-D1DT9-PNM12-HABWD"
+        "notice_code": "NRSD-EH9R1-ERSZB-09T16-NG965"
       },
       "collection": {
         "collector_handle": "あや",
-        "collector_code": "NRSD-JM22M-D1DT9-PNM12-HABWD",
+        "collector_code": "NRSD-EH9R1-ERSZB-09T16-NG965",
         "started_at": "2026-01-01T00:00:00Z",
         "finished_at": "2026-01-01T00:00:00Z",
         "target_urls": [
-          "http://127.0.0.1:34021/post",
-          "http://127.0.0.1:34021/post"
+          "http://127.0.0.1:35079/post",
+          "http://127.0.0.1:35079/post"
         ],
         "server_ips": [
           "127.0.0.1"
@@ -131,7 +131,7 @@
         },
         "fetched_images": [
           {
-            "url": "http://127.0.0.1:34021/big.jpg",
+            "url": "http://127.0.0.1:35079/big.jpg",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000010",
             "size": 4969,
             "mime": "image/jpeg",
@@ -140,7 +140,7 @@
             "pdq": "0000000000000000000000000000000000000000000000000000000000000011"
           },
           {
-            "url": "http://127.0.0.1:34021/og.jpg",
+            "url": "http://127.0.0.1:35079/og.jpg",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000012",
             "size": 2852,
             "mime": "image/jpeg",
@@ -151,20 +151,20 @@
         ],
         "evidence_hashes": [
           [
-            "0bbb48a01bd943f5b7717387959ee9a26e788e14d30a4f300b78797350d58ab2.jpg",
-            "0bbb48a01bd943f5b7717387959ee9a26e788e14d30a4f300b78797350d58ab2"
-          ],
-          [
             "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b.jpg",
             "5da664802b3c8a196742806fc4e8061253290cf7beed8141f6e5cb2dac1d963b"
           ],
           [
-            "baa8f29732edbb23662eec820a6da095fcba074051041fe781d301dc859ce5de.wacz",
-            "baa8f29732edbb23662eec820a6da095fcba074051041fe781d301dc859ce5de"
+            "aeb82a8483e0fb4463019e42d56ae689a7645555a659a94395936b9fdebe8aa3.wacz",
+            "aeb82a8483e0fb4463019e42d56ae689a7645555a659a94395936b9fdebe8aa3"
           ],
           [
-            "fdc16e199e48618a6f49980ca630c3ba9c28acdff496d4371bfb68b04db6df79.wacz",
-            "fdc16e199e48618a6f49980ca630c3ba9c28acdff496d4371bfb68b04db6df79"
+            "ca480180cc876a7f95d5977c9f0ec3142a748dea0dd31523b5d83e73ddce9e37.wacz",
+            "ca480180cc876a7f95d5977c9f0ec3142a748dea0dd31523b5d83e73ddce9e37"
+          ],
+          [
+            "e8e143a4559b7ae17d1ba55a1813142f59c48a0b4c48b8d1324c8c8c57d433cf.jpg",
+            "e8e143a4559b7ae17d1ba55a1813142f59c48a0b4c48b8d1324c8c8c57d433cf"
           ]
         ],
         "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
@@ -183,12 +183,12 @@
       "icp": "沪ICP备12345678号-2"
     },
     "seq": 1,
-    "device": "30DC9X0G",
+    "device": "729G8XDJ",
     "clock": {
-      "wall": "2026-12-11T22:12:37.574403575Z",
+      "wall": "2026-12-12T01:13:30.01758818Z",
       "skew": [
         0,
-        -871926567
+        -753427581
       ],
       "mono": 3,
       "estimated": true,
@@ -203,18 +203,19 @@
           "timestamps": [],
           "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
         },
-        "device": "30DC9X0G",
+        "device": "729G8XDJ",
         "seq": 1,
         "clock": {
-          "wall": "2026-12-11T22:12:37.59892984Z",
+          "wall": "2026-12-12T01:13:30.063447292Z",
           "skew": [
             0,
-            -871926567
+            -753427581
           ],
           "mono": 4,
           "estimated": true,
           "jumped": false
-        }
+        },
+        "estimated_at": "2026-01-01T00:00:00Z"
       },
       {
         "row": {
@@ -225,24 +226,25 @@
             {
               "tsa_id": "fixed-15",
               "gen_time": "2026-01-01T00:00:00Z",
-              "response_b64": "MIIErTADAgEAMIIEpAYJKoZIhvcNAQcCoIIElTCCBJECAQMxDTALBglghkgBZQMEAgEwbgYLKoZIhvcNAQkQAQSgXwRdMFsCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQghXrCW8fcDRAX0zYZQS01uyOSyoZA8pxfbOY2UWfRkF4CAUIYDzIwMjYxMjExMjIxMjM3WgIJAI3639ZmGFmnoIIDIDCCAXUwggEcoAMCAQICFBEYRRNkFQUMSPYC8Kq1P993MxFdMAoGCCqGSM49BAMCMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwIBcNNzUwMTAxMDAwMDAwWhgPNDA5NjAxMDEwMDAwMDBaMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASvvCW5RACsN99wWgRs8UMspnO+Po+akTp2Y3QskC7IShL3tqoShyZqMKIQlj8vp3Q34R7dgRLrQpa6xOfZOwqRo0IwQDAOBgNVHQ8BAf8EBAMCAgQwHQYDVR0OBBYEFPt41vOTLbdLWICQC6dzuuKa7n3NMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgaH7uREzGj8wZDl2DRJpljfXMY0ZZ77ADAcRXx7qia/QCIECAFVpHcy0N3LQwiBv1bnps4+tcWA2G0bJTYP0U1VemMIIBozCCAUigAwIBAgIURm4aOM2n6pfsjKHCOUSbl+Hn3dYwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAeFw03NTAxMDEwMDAwMDBaFw0yODEyMTAyMjEyMjdaMBMxETAPBgNVBAMMCFRlc3QgVFNBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqLNMxNe2aWD4TbTazIaD7pO652k50zxR285E+iVu7wg3IVw1lxEmi9SNSpzyU9SEQxai2hN/lYKcm2Zsf16IzKN1MHMwHwYDVR0jBBgwFoAU+3jW85Mtt0tYgJALp3O64prufc0wDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMIMB0GA1UdDgQWBBQDhB5esrCjUib/6b0GSelznuLz6zAMBgNVHRMBAf8EAjAAMAoGCCqGSM49BAMCA0kAMEYCIQDzTI3+i5LaYtByrAznYHYFzQfaqYXRMLNKtxubauOr3wIhAJc0a0JzELD6BXokN1T4sKhT69UEHLuAOjVtmN73NyL7MYHoMIHlAgEBMDAwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdAIURm4aOM2n6pfsjKHCOUSbl+Hn3dYwCwYJYIZIAWUDBAIBoE0wGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMC8GCSqGSIb3DQEJBDEiBCCJmS1yfR/E/773d86+xz0KbRXQ7+Cq8JMiEHrBManHBzAKBggqhkjOPQQDAgRGMEQCIBp2wg68S8KskfRsJh3FXXXnxjaWx2o49KHi6s/UlOxwAiA5EGrpWANUCoLTwBOp3pqhu2KDanPeJZ1VAS1PlOEBCg==",
+              "response_b64": "MIIErTADAgEAMIIEpAYJKoZIhvcNAQcCoIIElTCCBJECAQMxDTALBglghkgBZQMEAgEwbQYLKoZIhvcNAQkQAQSgXgRcMFoCAQEGBCoDBAEwMTANBglghkgBZQMEAgEFAAQgqt9z4AwfyQVrpZlgC1NvM1zh+T3UnR+ApwkhGGC8dCkCAUIYDzIwMjYxMjEyMDExMzMwWgIIbThWgncQzoSgggMgMIIBdzCCARygAwIBAgIUYVe7K7HahNlB4PevPsHK3DiOEbowCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDAgFw03NTAxMDEwMDAwMDBaGA80MDk2MDEwMTAwMDAwMFowGDEWMBQGA1UEAwwNVGVzdCBUU0EgUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAkkjEqDoKTpAMGkauWdYo56UUMNQTtkDFwmvhcaUx/iYDYKjxSeaTIya1jc6QWOb1mrYimuJ5NBOpSRM1dTXh2jQjBAMA4GA1UdDwEB/wQEAwICBDAdBgNVHQ4EFgQUGvUXj53dYVPHCAcaN60D9N/9sNQwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAg/JZw4cUp57g/s6C/GDc11cceP8UBS6xZA8BP72Yoz0CIQCSC8PSnGyIEUDq+BwQcxdBpcAG5WOLrorWWCTqP/8mtjCCAaEwggFIoAMCAQICFG3oFx9i/AVMYLhHYHXUtIrPVrCpMAoGCCqGSM49BAMCMBgxFjAUBgNVBAMMDVRlc3QgVFNBIFJvb3QwHhcNNzUwMTAxMDAwMDAwWhcNMjgxMjExMDExMzIxWjATMREwDwYDVQQDDAhUZXN0IFRTQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABPL2FElYw9sxuf0XKGgr9olUmEcfWdHzjffDGbaEpaDFRTCXVFuemU7G4iG08X6ihK70jTwhnJ/2psjfvkuXXh+jdTBzMB8GA1UdIwQYMBaAFBr1F4+d3WFTxwgHGjetA/Tf/bDUMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDCDAdBgNVHQ4EFgQU1pnEznCsmuIB/1doCnWrSGeC5wAwDAYDVR0TAQH/BAIwADAKBggqhkjOPQQDAgNHADBEAiBqkK0rJYh/o2Nuz/M0QzsfwW/MZBHRiyDMiut3xNXfTAIgeO+kD7mvK8TRzEYYKqd6CJucC6GBKz0rpUbua1N8VkwxgekwgeYCAQEwMDAYMRYwFAYDVQQDDA1UZXN0IFRTQSBSb290AhRt6BcfYvwFTGC4R2B11LSKz1awqTALBglghkgBZQMEAgGgTTAaBgkqhkiG9w0BCQMxDQYLKoZIhvcNAQkQAQQwLwYJKoZIhvcNAQkEMSIEIKV6DGZxQp1e9z+9JaAds1WA4XIKm13cPK+p42t6uKEtMAoGCCqGSM49BAMCBEcwRQIgPhqE5FXKXx9Yo7z5cx43z5t/uirp+vuY7/iYCkh6a20CIQDM9jJDxId/ga267JhWV1OXuqoSFylssahi0kOmYI8fkg==",
               "root_sha256": "0000000000000000000000000000000000000000000000000000000000000016"
             }
           ],
           "evidence_hashes_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
         },
-        "device": "30DC9X0G",
+        "device": "729G8XDJ",
         "seq": 2,
         "clock": {
-          "wall": "2026-12-11T22:12:37.752513819Z",
+          "wall": "2026-12-12T01:13:30.331509062Z",
           "skew": [
             0,
-            -629164293
+            -118165656
           ],
           "mono": 5,
           "estimated": true,
           "jumped": false
-        }
+        },
+        "estimated_at": "2026-01-01T00:00:00Z"
       }
     ],
     "withdrawn": false,
@@ -255,12 +257,12 @@
       {
         "original_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
         "work_ids": [
-          "40B6N-06YZ5-NSC"
+          "9QN4C-0NTHN-707"
         ]
       }
     ]
   },
   "deadlines": [],
-  "evidence_size": 108834,
+  "evidence_size": 109176,
   "missing_evidence": []
 }

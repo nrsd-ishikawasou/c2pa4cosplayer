@@ -58,6 +58,7 @@ classDiagram
     +u64 mono
     +bool estimated
     +bool jumped  %% the "clock changed" mark
+    +estimated_at() Option~Rfc3339~  %% wall clock plus the learned offset (the estimated time of Chapter 1, 10.7; the marks on screens are in ui)
   }
   class Clock {
     +open(state_dir, check: RecordCheck, mono: MonotonicSource) Clock  %% one per App (Arc). app-client opens it and hands the same one to identity, the chains, timestamping, and startup. No process-global

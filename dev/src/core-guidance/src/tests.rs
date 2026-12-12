@@ -292,6 +292,8 @@ fn work(published: Option<&str>) -> WorkView {
         originals: Vec::new(),
         stream: "works/2026/b".into(),
         seq: 1,
+        created_estimated: None,
+        clock_jumped: false,
     }
 }
 
@@ -934,6 +936,7 @@ fn filed(
         device: device.into(),
         seq,
         clock: stamp(),
+        estimated_at: None,
     }
 }
 
@@ -950,6 +953,7 @@ fn responded(seq: u64, result: ResponseResult, venue: Option<&str>, at: &str) ->
         device: "D1".into(),
         seq,
         clock: stamp(),
+        estimated_at: None,
     }
 }
 

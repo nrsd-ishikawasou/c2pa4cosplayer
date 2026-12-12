@@ -152,6 +152,19 @@ fn s05_register_check_withdraw_and_bundle() {
     assert!(!list.is_empty());
     let detail = cases::case_detail(&f.app, &id).unwrap();
     fixture("case_detail", &detail);
+    // 時計が1つのアプリでは、ずれを学んだ後の状況の行に推定の時刻がある（第1章 10.7。core-case の段1設計 決め50）
+    for s in &detail.view.status {
+        assert_eq!(
+            s.estimated_at.is_some(),
+            s.clock.skew.is_some(),
+            "{:?}",
+            s.clock
+        );
+    }
+    assert!(
+        detail.view.status.iter().any(|s| s.estimated_at.is_some()),
+        "ずれを学んだ後の行がある"
+    );
     assert!(detail.evidence_size > 0);
     // 段1設計 決め101（台帳 CAS-005「事件の画面に…示し」）：ファイルの無い証拠の SHA-256
     assert!(detail.missing_evidence.is_empty());

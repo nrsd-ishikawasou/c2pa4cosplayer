@@ -309,6 +309,8 @@ fn sample_work(id: WorkId, original: &Path, pdq: &str, iscc_content: &str) -> Wo
         published: vec![],
         stream: "works/2026/b".into(),
         seq: 1,
+        created_estimated: None,
+        clock_jumped: false,
     }
 }
 
@@ -1293,6 +1295,17 @@ fn register_offline_then_attach_pending_timestamp() {
         .find(|s| s.row.kind == StatusKind::Timestamped)
         .unwrap();
     assert_eq!(ts.row.timestamps.len(), 1);
+    // 状況の行の推定の時刻は行の `clock` の推定（段1設計 決め50。第1章 10.7）
+    for s in &v.status {
+        assert_eq!(
+            s.estimated_at,
+            s.clock.estimated_at().map(crate::rfc3339),
+            "{:?}",
+            s.clock
+        );
+    }
+    // ずれの有る行で推定の時刻が出ることは、時計が1つのアプリの試験（app-client の seq_05）で見る（この試験の環境は
+    // 連鎖と時刻証明が別々の時計で、連鎖の行はずれを学ばない）
     assert!(cases.pending_timestamps().is_empty());
     // 一覧
     let list = cases.list(false);

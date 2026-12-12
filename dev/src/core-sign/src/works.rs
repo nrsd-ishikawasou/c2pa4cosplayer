@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use core_common::clock::ClockStamp;
 use core_common::error::Event;
 use core_common::ids::DeviceId;
 use core_store::chain::Chain;
@@ -115,8 +116,9 @@ impl Works {
     /// 作品の組（一括の流れと、その下の端末ごとの追記の流れ。段1設計 決め49、core-store の決め61）の行。作品の行（一括の
     /// 流れの物だけ）を先に全部、次に残りの行を第1章 8.3 の並べ方で返す（時計のずれで追記の行が作品の行より前に並んで
     /// も当たる。索引の畳み込みと同じ当て方）。
-    /// 行を書いた端末（番号の表示）も返す（原本の場所を記録した端末。段1設計 決め50）。
-    fn rows_of(&self, stream: &str) -> Vec<(u64, String, WorkRow)> {
+    /// 行を書いた端末（番号の表示）も返す（原本の場所を記録した端末。段1設計 決め50）。行の時刻も返す（作った日時の推定と
+    /// 時計の印。決め58）。
+    fn rows_of(&self, stream: &str) -> Vec<(u64, String, ClockStamp, WorkRow)> {
         let Ok(read) = self.chain.read_group(stream) else {
             return Vec::new();
         };
@@ -128,10 +130,10 @@ impl Works {
             };
             let device = r.device.display();
             match (&row, s == stream) {
-                (WorkRow::Work(_), true) => works.push((r.seq, device, row)),
+                (WorkRow::Work(_), true) => works.push((r.seq, device, r.clock, row)),
                 // 作品の行は一括の流れにだけある（追記の流れの作品の行は使わない）
                 (WorkRow::Work(_), false) => {}
-                _ => rest.push((r.seq, device, row)),
+                _ => rest.push((r.seq, device, r.clock, row)),
             }
         }
         works.extend(rest);
@@ -141,10 +143,12 @@ impl Works {
     /// 1本の stream を畳む（当てる先は `targets`。一覧の要約の畳み方と同じ。段1設計 決め46 (b)）。
     fn views_of(&self, stream: &str) -> Vec<WorkView> {
         let mut views: Vec<WorkView> = Vec::new();
-        for (seq, device, row) in self.rows_of(stream) {
+        for (seq, device, clock, row) in self.rows_of(stream) {
             let at = targets(views.iter().map(|v| v.data.id.display.as_str()), &row);
             match row {
                 WorkRow::Work(w) => views.push(WorkView {
+                    created_estimated: clock.estimated_at().map(crate::rfc3339),
+                    clock_jumped: clock.jumped,
                     shoot_now: w.shoot.clone(),
                     coholder_now: w.co_rights.as_ref().map(|c| c.handle.clone()),
                     scope_unreadable: core_rights::PermittedScope::parse(&w.rights.scope_id)

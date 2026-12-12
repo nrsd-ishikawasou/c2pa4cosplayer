@@ -22,7 +22,9 @@ pub struct ClockStamp {
     #[serde(with = "time::serde::rfc3339")]
     #[cfg_attr(feature = "specta", specta(type = String))]
     pub wall: Rfc3339,
-    /// 分かっていた時計のずれ（符号つき。段1設計 18）。
+    /// 分かっていた時計のずれ（符号つき。段1設計 18）。線の上は time の serde の `(秒, ナノ秒)` の組で、画面の型も
+    /// 同じ形にする（決め45 (b)）。
+    #[cfg_attr(feature = "specta", specta(type = Option<(crate::specta::Num64, i32)>))]
     pub skew: Option<Duration>,
     /// 単調な番号（端末ごとの連番。`state/seq`）。
     #[cfg_attr(feature = "specta", specta(type = crate::specta::Num64))]
@@ -30,6 +32,14 @@ pub struct ClockStamp {
     pub estimated: bool,
     /// 「時計が変わった」印（飛び、ビルドの日時・前回の記録より前。段1設計 2・21）。
     pub jumped: bool,
+}
+
+impl ClockStamp {
+    /// 推定の時刻（第1章 10.7「保持したずれで補正した『推定の時刻』」）：壁の時計＋学んだずれ。ずれが無ければ無し。
+    /// 向きは `Clock::now_estimated` と同じ（段1設計 決め45 (a)）。
+    pub fn estimated_at(&self) -> Option<Rfc3339> {
+        self.skew.map(|d| self.wall + d)
+    }
 }
 
 /// ずれで補正した推定の時刻（印つき）。

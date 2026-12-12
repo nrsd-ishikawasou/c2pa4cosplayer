@@ -2750,3 +2750,120 @@ describe('fingerprint_and_keystore', () => {
     expect(notes).not.toContain(words['g08.unreadable_note']);
   });
 });
+
+// ui の決め112（(30)。第1章 10.7）：時刻証明の時刻に「確認済み」、保留の間の記録の推定の時刻に「推定」、時計が変わった後の
+// 記録に「時計が変わった」の印。端末の時計だけの時刻は印なし。
+describe('time_marks', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const marks = (root: ParentNode, kind: string) =>
+    root.querySelectorAll(`[data-testid="time-mark-${kind}"]`).length;
+  const gen = '2026-12-01T03:00:00Z';
+  const est = '2026-12-01T04:05:00Z';
+  it('G-12：時刻証明の時刻に確認済み、保留の作った日時は推定、時計が変わった作品に印', async () => {
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const ts = { tsa_id: 'a', gen_time: gen, response_b64: '', root_sha256: null };
+    record({
+      work_detail: () => ({
+        ...detail,
+        data: { ...detail.data, tsa: { state: 'attached', responses: [ts] } },
+        created_estimated: est,
+        clock_jumped: true,
+      }),
+    });
+    let { target } = mountScreen('G12', { work: detail.data.id.display });
+    await settle();
+    expect(marks(target, 'verified')).toBe(1);
+    expect(marks(target, 'estimated')).toBe(0);
+    expect(marks(target, 'jumped')).toBe(1);
+    record({
+      work_detail: () => ({
+        ...detail,
+        data: { ...detail.data, tsa: { state: 'pending', responses: [] } },
+        created_estimated: est,
+        clock_jumped: false,
+      }),
+    });
+    ({ target } = mountScreen('G12', { work: detail.data.id.display }));
+    await settle();
+    expect(marks(target, 'verified')).toBe(0);
+    expect(marks(target, 'estimated')).toBe(1);
+    expect(marks(target, 'jumped')).toBe(0);
+    expect(target.textContent).toContain(formatDate(store.lang, est, { withOffset: true }));
+  });
+  it('G-13：署名の時刻（時刻証明）に確認済み、無ければ印なし', async () => {
+    const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({ ...insp, signer: { ...insp.signer!, time: gen } }),
+      match_image: () => null,
+    });
+    let { target } = mountScreen('G13');
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await settle();
+    expect(marks(target, 'verified')).toBe(1);
+    record({
+      pick_files: () => ['/a.jpg'],
+      inspect_image: () => ({ ...insp, signer: { ...insp.signer!, time: null } }),
+      match_image: () => null,
+    });
+    ({ target } = mountScreen('G13'));
+    byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
+    await settle();
+    expect(marks(target, 'verified')).toBe(0);
+  });
+  it('G-16：時刻証明の行は時刻証明の時刻と確認済み、保留の間の登録の行は推定、時計が変わった行に印', async () => {
+    type Entry = {
+      row: Record<string, unknown> & { timestamps: Record<string, unknown>[] };
+      clock: Record<string, unknown>;
+    };
+    const detail = fixtureOf('case_detail') as {
+      view: Record<string, unknown> & { case: Record<string, unknown>; status: Entry[] };
+    };
+    const id = detail.view.case.case_id as string;
+    const [reg, tsd] = detail.view.status as [Entry, Entry];
+    record({
+      case_detail: () => ({
+        ...detail,
+        view: {
+          ...detail.view,
+          timestamp_pending: false,
+          status: [
+            { ...reg, clock: { ...reg.clock, jumped: true }, estimated_at: est },
+            { ...tsd, row: { ...tsd.row, timestamps: [{ ...tsd.row.timestamps[0], gen_time: gen }] } },
+          ],
+        },
+      }),
+    });
+    let { target } = mountScreen('G16', { case: id });
+    await settle();
+    expect(marks(target, 'verified')).toBe(1);
+    expect(marks(target, 'estimated')).toBe(0);
+    expect(marks(target, 'jumped')).toBe(1);
+    expect(target.textContent).toContain(formatDate(store.lang, gen, { withOffset: true }));
+    record({
+      case_detail: () => ({
+        ...detail,
+        view: { ...detail.view, timestamp_pending: true, status: [{ ...reg, estimated_at: est }] },
+      }),
+    });
+    ({ target } = mountScreen('G16', { case: id }));
+    await settle();
+    expect(marks(target, 'estimated')).toBe(1);
+    expect(marks(target, 'verified')).toBe(0);
+    expect(target.textContent).toContain(formatDate(store.lang, est, { withOffset: true }));
+  });
+  it('G-24：作品の時刻証明と画像の署名の時刻に確認済み', async () => {
+    const c = fixtureOf('clues') as Record<string, unknown>;
+    record({ clues: () => ({ ...c, work_timestamp: gen, image_signature_time: gen }) });
+    let { target } = mountScreen('G24', { path: '/a.jpg' });
+    await settle();
+    expect(marks(target, 'verified')).toBe(2);
+    record({ clues: () => ({ ...c, work_timestamp: null, image_signature_time: null }) });
+    ({ target } = mountScreen('G24', { path: '/a.jpg' }));
+    await settle();
+    expect(marks(target, 'verified')).toBe(0);
+  });
+});

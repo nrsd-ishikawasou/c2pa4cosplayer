@@ -28,6 +28,10 @@ pub struct StatusEntry {
     #[cfg_attr(feature = "specta", specta(type = core_common::specta::Num64))]
     pub seq: u64,
     pub clock: ClockStamp,
+    /// 行の推定の時刻（壁の時計＋学んだずれ。RFC 3339。第1章 10.7。G-16 は時刻証明の保留の間の登録の行に「推定」の印で
+    /// 出す。段1設計 決め50）。
+    #[serde(default)]
+    pub estimated_at: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -142,6 +146,7 @@ impl<'a> Cases<'a> {
                         row: body,
                         device: row.device.display(),
                         seq: row.seq,
+                        estimated_at: row.clock.estimated_at().map(crate::rfc3339),
                         clock: row.clock,
                     })
             })

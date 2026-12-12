@@ -18,8 +18,19 @@ SPDX-License-Identifier: Apache-2.0
   import type { T } from '$lib/bindings';
   type CaseDetail = T.app_client.commands.cases.CaseDetail;
   type StatusInput = T.app_client.commands.cases.StatusInput;
+  type StatusEntry = T.core_case.cases.StatusEntry;
+  // 行の時刻と印（第1章 10.7。ui の段1設計 決め112）：時刻証明の行は時刻証明の時刻（確認済み）、時刻証明の保留の間の
+  // 登録の行は推定の時刻（推定）、ほかは端末の時刻（印なし）
+  function rowTime(s: StatusEntry, pending: boolean): { at: string; mark: 'verified' | 'estimated' | null } {
+    const ts = s.row.timestamps?.[0];
+    if (s.row.kind === 'timestamped' && ts) return { at: ts.gen_time, mark: 'verified' };
+    if (s.row.kind === 'registered' && pending && s.estimated_at)
+      return { at: s.estimated_at, mark: 'estimated' };
+    return { at: s.row.at, mark: null };
+  }
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
+  import TimeMark from '$components/TimeMark.svelte';
   import Choice from '$components/Choice.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import MatchGroups from '$components/MatchGroups.svelte';
@@ -243,8 +254,11 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g16.history')}</h2>
       <ol>
         {#each d.view.status as s (`${s.device}:${s.seq}`)}
+          {@const rt = rowTime(s, d.view.timestamp_pending)}
           <li>
-            {formatDate(store.lang, s.row.at, { withOffset: true })} ・ {t(`status.${s.row.kind}`)}{s.row
+            {formatDate(store.lang, rt.at, { withOffset: true })}{#if rt.mark}<TimeMark
+                kind={rt.mark}
+              />{/if}{#if s.clock.jumped}<TimeMark kind="jumped" />{/if} ・ {t(`status.${s.row.kind}`)}{s.row
               .filing
               ? ` ・ ${s.row.filing.venue}`
               : ''}{s.row.response ? ` ・ ${t(`status.result.${s.row.response.result}`)}` : ''}{s.row.memo

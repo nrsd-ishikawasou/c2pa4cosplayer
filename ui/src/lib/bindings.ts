@@ -989,6 +989,11 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				device: string,
 				seq: number,
 				clock: T.core_common.clock.ClockStamp_Deserialize,
+				/**
+				 *  行の推定の時刻（壁の時計＋学んだずれ。RFC 3339。第1章 10.7。G-16 は時刻証明の保留の間の登録の行に「推定」の印で
+				 *  出す。段1設計 決め50）。
+				 */
+				estimated_at?: string | null,
 			};
 
 			export type StatusEntry_Serialize = {
@@ -996,6 +1001,11 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				device: string,
 				seq: number,
 				clock: T.core_common.clock.ClockStamp_Serialize,
+				/**
+				 *  行の推定の時刻（壁の時計＋学んだずれ。RFC 3339。第1章 10.7。G-16 は時刻証明の保留の間の登録の行に「推定」の印で
+				 *  出す。段1設計 決め50）。
+				 */
+				estimated_at: string | null,
 			};
 		}
 
@@ -1654,8 +1664,11 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 			/**  記録の行に入れる値（core-store の Row、第6章 2.4 の clock）。 */
 			export type ClockStamp_Deserialize = {
 				wall: string,
-				/**  分かっていた時計のずれ（符号つき。段1設計 18）。 */
-				skew: string | null,
+				/**
+				 *  分かっていた時計のずれ（符号つき。段1設計 18）。線の上は time の serde の `(秒, ナノ秒)` の組で、画面の型も
+				 *  同じ形にする（決め45 (b)）。
+				 */
+				skew: [number, number] | null,
 				/**  単調な番号（端末ごとの連番。`state/seq`）。 */
 				mono: number,
 				estimated: boolean,
@@ -1666,8 +1679,11 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 			/**  記録の行に入れる値（core-store の Row、第6章 2.4 の clock）。 */
 			export type ClockStamp_Serialize = {
 				wall: string,
-				/**  分かっていた時計のずれ（符号つき。段1設計 18）。 */
-				skew: string | null,
+				/**
+				 *  分かっていた時計のずれ（符号つき。段1設計 18）。線の上は time の serde の `(秒, ナノ秒)` の組で、画面の型も
+				 *  同じ形にする（決め45 (b)）。
+				 */
+				skew: [number, number] | null,
 				/**  単調な番号（端末ごとの連番。`state/seq`）。 */
 				mono: number,
 				estimated: boolean,
@@ -2676,6 +2692,13 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
+				/**
+				 *  作った日時の推定（作品の行の時刻の、壁の時計＋学んだずれ。RFC 3339。G-12 は時刻証明の保留の間に「推定」の印で
+				 *  出す。第1章 10.7。段1設計 決め58）。
+				 */
+				created_estimated?: string | null,
+				/**  作品の行に「時計が変わった」印がある（第1章 10.7。決め58）。 */
+				clock_jumped?: boolean,
 			};
 
 			/**  作品の畳んだ姿（`work` の行に追記の行を当てたもの）。 */
@@ -2694,6 +2717,13 @@ args: { [key in string]: T.core_common.error.Arg } } | { kind: "save_state"; ses
 				/**  連鎖の中の場所（stream、seq）。 */
 				stream: string,
 				seq: number,
+				/**
+				 *  作った日時の推定（作品の行の時刻の、壁の時計＋学んだずれ。RFC 3339。G-12 は時刻証明の保留の間に「推定」の印で
+				 *  出す。第1章 10.7。段1設計 決め58）。
+				 */
+				created_estimated: string | null,
+				/**  作品の行に「時計が変わった」印がある（第1章 10.7。決め58）。 */
+				clock_jumped: boolean,
 			};
 		}
 

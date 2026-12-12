@@ -58,6 +58,7 @@ classDiagram
     +u64 mono
     +bool estimated
     +bool jumped  %% 「時計が変わった」印
+    +estimated_at() Option~Rfc3339~  %% 壁の時計＋学んだずれ（第1章 10.7 の推定の時刻。画面の印は ui）
   }
   class Clock {
     +open(state_dir, check: RecordCheck, mono: MonotonicSource) Clock  %% App ごとに1つ（Arc）。app-client が開き、身元・連鎖・時刻証明・起動に同じ1つを配る。プロセスの global は持たない

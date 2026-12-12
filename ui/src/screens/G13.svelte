@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0
   type MatchResult = T.core_case.matcher.MatchResult;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
+  import TimeMark from '$components/TimeMark.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import MatchGroups from '$components/MatchGroups.svelte';
   let { router }: ScreenProps = $props();
@@ -122,7 +123,11 @@ SPDX-License-Identifier: Apache-2.0
           <dt>{t('g13.expected_code')}</dt>
           <dd lang="en">{insp.expected_notice_code ?? '—'}</dd>
           <dt>{t('g13.signed_at')}</dt>
-          <dd>{formatDate(store.lang, insp.signer.time, { withOffset: true }) || '—'}</dd>
+          <!-- 署名の時刻は時刻証明の genTime（c2pa の SignatureInfo.time）で、あれば「確認済み」（第1章 10.7。決め112） -->
+          <dd>
+            {formatDate(store.lang, insp.signer.time, { withOffset: true }) ||
+              '—'}{#if insp.signer.time}<TimeMark kind="verified" />{/if}
+          </dd>
         </dl>
         <p class="note">{t('g13.compare_code')}</p>
         <!-- 第2章 3.6：署名者が自分の時の示し方（段1設計 決め26）。期間が空なら今のルート -->

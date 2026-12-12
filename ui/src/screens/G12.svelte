@@ -21,10 +21,17 @@ SPDX-License-Identifier: Apache-2.0
   import VirtualList from '$components/VirtualList.svelte';
   import Icon from '$components/Icon.svelte';
   import Thumb from '$components/Thumb.svelte';
+  import TimeMark from '$components/TimeMark.svelte';
   let { router }: ScreenProps = $props();
   /** 一覧は作品データの索引の要約（決め75。連鎖の行を読まず、作品データを丸ごと受けない）。 */
   type WorkSummary = T.core_sign.model.WorkSummary;
   type WorkDetail = T.core_sign.model.WorkView_Serialize;
+  // 作った日時（第1章 10.7。ui の段1設計 決め112）：時刻証明の保留の間は推定の時刻（印「推定」）、ほかは端末の時刻
+  function createdAt(v: WorkDetail): { at: string; estimated: boolean } {
+    return v.data.tsa.state === 'pending' && v.created_estimated
+      ? { at: v.created_estimated, estimated: true }
+      : { at: v.data.created_at, estimated: false };
+  }
   const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
   let works = $state<WorkSummary[]>([]);
   let q = $state('');
@@ -258,6 +265,7 @@ SPDX-License-Identifier: Apache-2.0
   <section class="detail card" aria-label={t('g12.detail_label')}>
     {#if detail}
       {@const d = detail.data}
+      {@const ca = createdAt(detail)}
       <div class="row">
         <h2 lang="en">{d.id.display}</h2>
         <Button testid="g12-copy-id" onclick={() => copyId(d.id.display)}>{t('common.copy')}</Button>
@@ -271,13 +279,19 @@ SPDX-License-Identifier: Apache-2.0
           <dd>{detail.coholder_now ?? '—'}</dd>
         {/if}
         <dt>{t('g12.d_created')}</dt>
-        <dd>{formatDate(store.lang, d.created_at, { withOffset: true })}</dd>
+        <dd>
+          <!-- 時計が変わった後の作品にも印（第1章 10.7。ui の段1設計 決め112） -->
+          {formatDate(store.lang, ca.at, { withOffset: true })}{#if ca.estimated}<TimeMark
+              kind="estimated"
+            />{/if}{#if detail.clock_jumped}<TimeMark kind="jumped" />{/if}
+        </dd>
         <dt>{t('g12.d_signature')}</dt>
         <dd lang="en">{d.manifest.slice(0, 32)}…</dd>
         <dt>{t('g12.d_timestamp')}</dt>
         <dd>
           {t(`timestamp_state.${d.tsa.state}`)}{#each d.tsa.responses as r (r.tsa_id)}
-            ・ {r.tsa_id} {formatDate(store.lang, r.gen_time, { withOffset: true })}{/each}
+            ・ {r.tsa_id}
+            {formatDate(store.lang, r.gen_time, { withOffset: true })}<TimeMark kind="verified" />{/each}
         </dd>
         <dt>{t('g12.d_scope')}</dt>
         <dd>
