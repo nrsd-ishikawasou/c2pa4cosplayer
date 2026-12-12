@@ -290,6 +290,15 @@ SPDX-License-Identifier: Apache-2.0
             {t(`status.${s.row.kind}`)}{s.row.filing ? ` ${sep()} ${s.row.filing.venue}` : ''}{s.row.response
               ? ` ${sep()} ${t(`status.result.${s.row.response.result}`)}`
               : ''}{s.row.memo ? ` ${sep()} ${s.row.memo}` : ''}
+            <!-- 確かめた結果（第6章 6.2。「削除を確認」を選ぶ手がかり。決め145） -->
+            {#if s.row.check}<span class="note" data-testid="g16-check"
+                >{sep()}{t(`fetch_outcome.${s.row.check.outcome}`)}{s.row.check.http_status
+                  ? ` ${sep()} HTTP ${s.row.check.http_status}`
+                  : ''}{sep()}{t(s.row.check.has_images ? 'g16.check_images' : 'g16.check_no_images')}{s.row
+                  .check.truncated
+                  ? ` ${sep()} ${t('g16.truncated')}`
+                  : ''}</span
+              >{/if}
           </li>
         {/each}
       </ol>

@@ -3068,6 +3068,27 @@ describe('case_evidence_and_whois', () => {
   };
   const detail = () => fixtureOf('case_detail') as Detail & Record<string, unknown>;
 
+  it('G-16 の履歴の「確かめた」の行に、取得の結果・HTTP の状態・画像の有無を添える（第6章 6.2。決め145）', async () => {
+    const d = detail() as Detail & { view: { status: { seq: number; row: Record<string, unknown> }[] } };
+    const s0 = d.view.status[0]!;
+    const checked = {
+      ...s0,
+      seq: 99,
+      row: {
+        ...s0.row,
+        kind: 'checked',
+        check: { outcome: 'gone', http_status: 404, has_images: false, warc_sha256: 'a'.repeat(64) },
+      },
+    };
+    record({ case_detail: () => ({ ...d, view: { ...d.view, status: [...d.view.status, checked] } }) });
+    const { target } = mountScreen('G16', { case: d.view.case.case_id });
+    await settle();
+    const text = byTestId(target, 'g16-check').textContent ?? '';
+    expect(text).toContain(JA['fetch_outcome.gone']!);
+    expect(text).toContain('HTTP 404');
+    expect(text).toContain(JA['g16.check_no_images']!);
+  });
+
   it('G-16 は証拠のファイルが無い行に印を付け、控えから戻す1行を出す', async () => {
     const d = detail();
     record({ case_detail: () => ({ ...d, missing_evidence: [d.view.case.evidence[0]!.sha256] }) });

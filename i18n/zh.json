@@ -1358,6 +1358,8 @@
   "g16.bundle_fields_note": "这是添加到报告书的栏（均为可选）。输入的内容不保存在应用中，只写入取出的文件。",
   "g16.bundle_fields_title": "添加到报告书",
   "g16.capture_declined": "未获取页面记录",
+  "g16.check_images": "有图片",
+  "g16.check_no_images": "无图片",
   "g16.check_now": "确认当前状态",
   "g16.days_left": "距期限 {n} 天",
   "g16.date_check": "屏幕截图的时间（拍摄时间，没有时为文件时间）与登记时间相差24小时以上。请确认是否为同一页面的截图。",
