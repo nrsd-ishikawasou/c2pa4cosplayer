@@ -252,9 +252,10 @@ classDiagram
     +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted, kept, both. The session dest keeps this device's value and is not compared
   }
   class PreviewFrame {
-    +Option~Path~ photo_preview  %% the reduced preview (first time only)
-    +Option~RgbaImage~ region  %% beyond the magnification, a full-size crop of the visible area
-    +[(BlockId, RgbaImage, Rect)] blocks  %% a transparent image and frame per block (binary as is via tauri::ipc::Response)
+    +Option~Path~ photo_preview  %% path of the reduced preview (kept per photo and per screen ICC)
+    +[u32, u32] photo_px  %% width and height of the original (the screen counts the magnification in pixels of the original)
+    +Option~RgbaImage~ region  %% beyond the reduced image's magnification, a full-size crop of the visible area (below 1x, shrunk to screen pixels)
+    +[(BlockId, RgbaImage, Rect)] blocks  %% a transparent image and frame per block (app-client writes PNG files and returns their paths)
     +[Issue] issues
     +[BlockFrame] frames  %% each group's frame, angle and layer rectangles (snapping and hits on screen)
   }

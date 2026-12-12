@@ -9,6 +9,8 @@ import {
   NUDGE_SMALL,
   SNAP_DISTANCE,
   align,
+  centerShift,
+  clampOrigin,
   clampRotation,
   distributeHorizontally,
   fitZoom,
@@ -24,6 +26,7 @@ import {
   snapDistancePx,
   snapEdges,
   toFrame,
+  zoomOrigin,
 } from '../src/lib/geometry';
 
 describe('nudge', () => {
@@ -145,6 +148,34 @@ describe('zoom', () => {
     expect(nextZoom(0.3, 1)).toBe(0.5);
     expect(fitZoom({ w: 800, h: 600 }, { w: 4000, h: 3000 })).toBeCloseTo(0.2);
     expect(fitZoom({ w: 800, h: 600 }, { w: 0, h: 0 })).toBe(1);
+  });
+});
+
+// 表示の倍率と移動（第4章 9.3 の表・9.4。ui の決め120）：倍率は原本の画素の基準、原点は原本の画素。
+describe('viewport (決め120)', () => {
+  const view = { w: 800, h: 600 };
+  const photo = { w: 6000, h: 4000 };
+  it('centers the photo only on the side where it is smaller than the view', () => {
+    const z = fitZoom(view, photo);
+    const s = centerShift(view, photo, z);
+    expect(s.x).toBeCloseTo(0);
+    expect(s.y).toBeCloseTo((600 - 4000 * z) / 2);
+    expect(centerShift(view, photo, 1)).toEqual({ x: 0, y: 0 });
+    // 大きさが分からない時は動かさない（答えに photo_px が無い）
+    expect(centerShift(view, { w: 0, h: 0 }, 0)).toEqual({ x: 0, y: 0 });
+  });
+  it('keeps the origin inside the photo and whole pixels', () => {
+    expect(clampOrigin([-5, 10.6], view, photo, 1)).toEqual([0, 11]);
+    expect(clampOrigin([9000, 9000], view, photo, 1)).toEqual([5200, 3400]);
+    expect(clampOrigin([300, 300], view, photo, 0.1)).toEqual([0, 0]);
+    expect(clampOrigin([300, 300], view, { w: 0, h: 0 }, 0)).toEqual([0, 0]);
+  });
+  it('keeps the photo point at the center of the view when the zoom changes', () => {
+    const z = fitZoom(view, photo);
+    expect(zoomOrigin([0, 0], view, photo, z, 1)).toEqual([2600, 1700]);
+    expect(zoomOrigin([2600, 1700], view, photo, 1, 2)).toEqual([2800, 1850]);
+    expect(zoomOrigin([2800, 1850], view, photo, 2, z)).toEqual([0, 0]);
+    expect(zoomOrigin([0, 0], view, photo, 1, 1)).toEqual([0, 0]);
   });
 });
 

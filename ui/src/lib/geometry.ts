@@ -223,6 +223,41 @@ export function fitZoom(view: { w: number; h: number }, photo: { w: number; h: n
   return Math.min(view.w / photo.w, view.h / photo.h);
 }
 
+type Size = { w: number; h: number };
+
+/** 写真を枠の真ん中に置くずらし（画面の画素。写真が枠より小さい向きだけ）。大きさが分からなければ動かさない
+ *  （ui の決め120。倍率は原本の画素の基準）。 */
+export function centerShift(view: Size, photo: Size, zoom: number): { x: number; y: number } {
+  if (!photo.w || !photo.h || !(zoom > 0)) return { x: 0, y: 0 };
+  return {
+    x: Math.max(0, (view.w - photo.w * zoom) / 2),
+    y: Math.max(0, (view.h - photo.h * zoom) / 2),
+  };
+}
+
+/** 表示の原点（見えている範囲の左上。原本の画素）を写真の外へ出ない整数に収める。 */
+export function clampOrigin(o: [number, number], view: Size, photo: Size, zoom: number): [number, number] {
+  if (!photo.w || !photo.h || !(zoom > 0)) return [0, 0];
+  const maxX = Math.max(0, Math.floor(photo.w - view.w / zoom));
+  const maxY = Math.max(0, Math.floor(photo.h - view.h / zoom));
+  return [Math.min(Math.max(Math.round(o[0]), 0), maxX), Math.min(Math.max(Math.round(o[1]), 0), maxY)];
+}
+
+/** 倍率を from から to へ変える時、見えている中央の写真の点を保つ原点。 */
+export function zoomOrigin(
+  o: [number, number],
+  view: Size,
+  photo: Size,
+  from: number,
+  to: number,
+): [number, number] {
+  if (!(from > 0) || !(to > 0)) return clampOrigin(o, view, photo, to);
+  const s = centerShift(view, photo, from);
+  const cx = o[0] + (view.w / 2 - s.x) / from;
+  const cy = o[1] + (view.h / 2 - s.y) / from;
+  return clampOrigin([cx - view.w / 2 / to, cy - view.h / 2 / to], view, photo, to);
+}
+
 /** 仮想化（第10章 3.4）：見えている行と前後2行。 */
 export function visibleRange(
   scrollTop: number,

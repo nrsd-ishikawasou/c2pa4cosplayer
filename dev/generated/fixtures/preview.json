@@ -1,18 +1,22 @@
 {
-  "photo_preview": "/tmp/c2pa4cosplayer-app-3643639-1796917904723325505/cache/previews/322650a8cd02e425954c3e0f8a063df6a207f9bd35ce5b732737b92b6520e11b-2560-srgb.jpg",
+  "photo_preview": "/tmp/c2pa4cosplayer-app-01a26a55-bd02-70c1-9d15-5dfc3d4e63f9/cache/previews/322650a8cd02e425954c3e0f8a063df6a207f9bd35ce5b732737b92b6520e11b-2560-srgb.jpg",
+  "photo_px": [
+    640,
+    480
+  ],
   "region": null,
   "blocks": [
     {
       "id": "fixed-1",
       "path": "/fixed/path",
-      "x": 580,
+      "x": 451,
       "y": 436,
-      "w": 48,
+      "w": 178,
       "h": 32,
       "frame": {
-        "x": 582.3999633789062,
+        "x": 452.5623779296875,
         "y": 438.3840026855469,
-        "w": 43.19999694824219,
+        "w": 173.03761291503906,
         "h": 27.215999603271484
       },
       "rotation": 0.0,
@@ -21,7 +25,7 @@
           "id": "fixed-2",
           "x": 0.0,
           "y": 0.0,
-          "w": 43.19999694824219,
+          "w": 173.03761291503906,
           "h": 27.215999603271484,
           "rotation": 0.0
         }

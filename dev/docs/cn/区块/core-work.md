@@ -252,9 +252,10 @@ classDiagram
     +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both。作业的 dest 保持本终端的值且不比较
   }
   class PreviewFrame {
-    +Option~Path~ photo_preview  %% 缩小的预览（仅首次）
-    +Option~RgbaImage~ region  %% 超过倍率时为可见范围的原尺寸裁切
-    +[(BlockId, RgbaImage, Rect)] blocks  %% 按组的透明图片与框（以tauri::ipc::Response保持二进制）
+    +Option~Path~ photo_preview  %% 缩小的预览的路径（按照片与屏幕的ICC保存）
+    +[u32, u32] photo_px  %% 原图的宽与高（界面以原图的像素计算倍率）
+    +Option~RgbaImage~ region  %% 超过缩小图片的倍率时为可见范围的原尺寸裁切（倍率不足1时缩到屏幕的像素）
+    +[(BlockId, RgbaImage, Rect)] blocks  %% 按组的透明图片与框（app-client写成PNG并返回路径）
     +[Issue] issues
     +[BlockFrame] frames  %% 组的框・角度・图层的矩形（界面的吸附与命中）
   }

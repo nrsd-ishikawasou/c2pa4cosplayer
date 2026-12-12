@@ -566,6 +566,67 @@ describe('g25_canvas', () => {
   });
 });
 
+// 表示の倍率と移動（第4章 9.3 の表・9.4。ui の決め120）：倍率は原本の画素の基準で、写真・切り出し・まとまりを
+// 同じ見え方で置く。jsdom の枠は 800×600（ResizeObserver の代わりは知らせない）。
+describe('canvas_viewport', () => {
+  type View = { width: number; height: number; scale: number; origin: [number, number] };
+  const first = (DOC.template.blocks as { id: string }[])[0]!.id;
+  // 偽の中心：原本の (3000, 2000) に 600×200 のまとまりを置いた時の枠を、中心と同じ式（（位置 − 原点）× 倍率）で返す。
+  // 縮小の画像の倍率（長辺2560 ÷ 6000）を超えた時だけ切り出しを返す（core-work の決め58）。
+  const answer = (args?: Record<string, unknown>) => {
+    const v = args!.viewport as View;
+    const s = Math.max(0.01, v.scale);
+    const frame = { x: (3000 - v.origin[0]) * s, y: (2000 - v.origin[1]) * s, w: 600 * s, h: 200 * s };
+    return {
+      photo_preview: '/cache/preview.jpg',
+      photo_px: [6000, 4000],
+      region: s > 2560 / 6000 ? '/cache/region-1.png' : null,
+      blocks: [{ id: first, path: '/cache/block-1.png', ...frame, frame, rotation: 0, layers: [] }],
+      issues: [],
+    };
+  };
+  it('写真を原本の画素の倍率で置き、等倍で切り出しを重ね、スペースのドラッグで原点を動かす', async () => {
+    const calls = record({ preview: answer });
+    const views = () => argsOf(calls, 'preview').map((a) => a!.viewport as View);
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    await tick();
+    flushSync();
+    // 全体の表示：6000×4000 を 800×600 の枠に収める倍率
+    const z = 800 / 6000;
+    expect(views().at(-1)!.scale).toBeCloseTo(z);
+    const photo = root.querySelector<HTMLImageElement>('.canvas img.photo');
+    expect(photo).not.toBeNull();
+    expect(parseFloat(photo!.style.width)).toBeCloseTo(6000 * z);
+    expect(parseFloat(photo!.style.height)).toBeCloseTo(4000 * z);
+    // まとまりは写真の真ん中（写真と同じ見え方）
+    const block = root.querySelector<HTMLElement>('.canvas .block')!;
+    expect(parseFloat(block.style.left)).toBeCloseTo(3000 * z);
+    expect(root.querySelector('.canvas img.region')).toBeNull();
+    // 等倍（Ctrl+1）は見えている中央の写真の点 (3000, 2000) を保ち、原寸の切り出しを重ねる
+    const canvas = root.querySelector<HTMLElement>('.canvas')!;
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: true, bubbles: true }));
+    await tick();
+    flushSync();
+    expect(views().at(-1)).toMatchObject({ scale: 1, origin: [2600, 1700] });
+    expect(root.querySelector('.canvas img.region')).not.toBeNull();
+    // スペースを押しながら左へ100画素ドラッグすると、原点が原本の100画素右へ
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+    HTMLElement.prototype.setPointerCapture ??= () => undefined;
+    const at = (type: string, x: number) =>
+      canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: 300 }));
+    at('pointerdown', 500);
+    at('pointermove', 400);
+    at('pointerup', 400);
+    canvas.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true }));
+    await tick();
+    flushSync();
+    expect(views().at(-1)).toMatchObject({ scale: 1, origin: [2700, 1700] });
+  });
+});
+
 describe('g25_export', () => {
   it('持ち込んだフォントのあるテンプレートの書き出しは入れるかを確かめる（決め40）', async () => {
     const withFont = { ...(DOC.template as object), assets: [{ sha256: 'f'.repeat(64), kind: 'font' }] };

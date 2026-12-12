@@ -55,6 +55,10 @@ fn s10_template_edit_preview_import_export_roundtrip() {
         .blocks
         .iter()
         .all(|b| b.path.exists() && std::fs::read(&b.path).unwrap().starts_with(b"\x89PNG")));
+    // 段1設計 決め118：原本の大きさを返す（画面が倍率を原本の画素で数える）。PNG の名は中身の印で、同じ絵は同じ道
+    assert_eq!(pv.photo_px, (640, 480));
+    let same = editor::preview(&f.app, &target, &vp, Some("bright")).unwrap();
+    assert_eq!(same.blocks[0].path, pv.blocks[0].path, "同じ絵は同じ道");
     // 画面の ICC（第4章 9.4・14.3。段1設計 決め117）：試験の橋は既定で ICC が無い（sRGB）ので、プレビューの後の
     // `display_changed` は偽。窓の画面の名と ICC を置くと1度だけ真になり、次のプレビューはその ICC の色空間で作って埋め込む
     let changed = editor::display_changed(&f.app);
@@ -101,6 +105,24 @@ fn s10_template_edit_preview_import_export_roundtrip() {
         .expect("足りない字の知らせ");
     assert_eq!(miss.chars, vec!["\u{13000}".to_string()]);
     assert!(!miss.block.is_empty());
+    // 決め118：中身が変われば別の道（画面の <img> が読み直す。同じ道に上書きすると描き直した絵が出なかった）
+    let b3 = pv3.blocks.iter().find(|x| x.id == b0.id).unwrap();
+    assert_ne!(b3.path, b0.path, "中身が変われば別の道");
+    // 今の答えに無い60秒より前の PNG は消し、新しい物は残す（画面がまだ読んでいない前の答えの絵を消さない）
+    let dir = b3.path.parent().unwrap();
+    let old = dir.join("block-old-000000000000.png");
+    let fresh = dir.join("block-fresh-000000000000.png");
+    std::fs::write(&old, b"x").unwrap();
+    std::fs::write(&fresh, b"x").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(120))
+        .unwrap();
+    editor::preview(&f.app, &target, &vp, Some("bright")).unwrap();
+    assert!(!old.exists(), "古い PNG は消す");
+    assert!(fresh.exists(), "新しい PNG は残す");
     editor::undo(&f.app, &target).unwrap();
     // 持ち込み
     // 範囲は `..` を含む道を断るので、選んだファイルと同じく正規の道にする（第1章 6.2）

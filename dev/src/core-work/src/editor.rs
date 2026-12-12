@@ -455,7 +455,9 @@ pub enum PrepareFailure {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreviewFrame {
     pub photo_preview: Option<PathBuf>,
-    /// 倍率を超えた時の、見えている範囲の原寸の切り出し。
+    /// 原本の写真の幅と高さ。画面は倍率を原本の画素で数える（第4章 9.3 の表の「等倍」。段1設計 決め58）。
+    pub photo_px: (u32, u32),
+    /// 縮小の画像の倍率を超えた時の、見えている範囲の原寸の切り出し（倍率1未満は画面の画素へ縮める。決め58）。
     pub region: Option<RgbaImage>,
     /// まとまりごとの透過の画像と枠（表示の座標。回した後の外接の矩形に余白を足した物。絵を置く所）。
     pub blocks: Vec<(String, RgbaImage, Rect)>,
@@ -1958,7 +1960,12 @@ impl Editor {
                 w: r.image.width as f32 * scale,
                 h: r.image.height as f32 * scale,
             };
-            blocks.push((pb.id.clone(), r.image, rect));
+            // 可視署名の絵も写真のプレビューと同じ色空間に（Linux の画面の ICC。段1設計 決め59）
+            let image = match display_icc {
+                Some(icc) => to_display(&r.image, icc),
+                None => r.image,
+            };
+            blocks.push((pb.id.clone(), image, rect));
         }
         let frames = layout
             .blocks
@@ -1991,11 +1998,17 @@ impl Editor {
                 },
             })
             .collect();
-        let region = if scale > 1.0 || preview.is_none() {
-            Some(crop_backdrop(
+        // 縮小の画像の倍率（長辺2560 ÷ 原本の長辺。原本がそれ以下なら1）を超えた拡大は、見えている範囲を原寸から
+        // 切り出す（第4章 9.4。等倍を含む。段1設計 決め58）。境で揺れないよう、わずかに超えた所から
+        let long = size.0.max(size.1).max(1);
+        let preview_scale = (core_image::thumbs::PREVIEW_LONG_SIDE as f32 / long as f32).min(1.0);
+        let region = if scale > preview_scale * 1.0001 || preview.is_none() {
+            Some(region_for(
+                &path,
                 &bg,
                 alpha.as_deref().map(Vec::as_slice),
                 viewport,
+                display_icc,
             ))
         } else {
             None
@@ -2016,6 +2029,7 @@ impl Editor {
             .collect();
         Ok(PreviewFrame {
             photo_preview: preview,
+            photo_px: size,
             region,
             blocks,
             frames,
@@ -2032,6 +2046,18 @@ struct Backdrop {
     alpha: Option<Arc<Vec<u8>>>,
     /// （控えの置き場と画面の ICC の印、縮小の画像の道）
     previews: Vec<(String, PathBuf)>,
+    /// 1つ前の原寸の切り出し（見え方と画面の ICC が同じなら使う。段1設計 決め59）。
+    region: Option<(RegionKey, RgbaImage)>,
+}
+
+/// 原寸の切り出しの鍵：見え方（幅・高さ・倍率の値・原点）と画面の ICC の SHA-256（段1設計 決め59）。
+#[derive(Clone, PartialEq, Eq)]
+struct RegionKey {
+    width: u32,
+    height: u32,
+    scale: u32,
+    origin: (u32, u32),
+    icc: Option<core_common::Hash>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -2073,9 +2099,82 @@ fn backdrop(path: &Path) -> Result<BackdropPixels, Event> {
             rgb: rgb.clone(),
             alpha: alpha.clone(),
             previews: Vec::new(),
+            region: None,
         });
     }
     Ok((rgb, alpha))
+}
+
+/// 見えている範囲の原寸の切り出し（段1設計 決め58・59）：倍率1未満は画面の画素へ縮め、画面の ICC があればその色空間へ
+/// 変える。写真・見え方・画面の ICC が前と同じなら、持っている物を写す（編集のたびに切り出し・縮め・変換をしない）。
+fn region_for(
+    path: &Path,
+    bg: &Pixels8,
+    alpha: Option<&[u8]>,
+    viewport: &Viewport,
+    display_icc: Option<&[u8]>,
+) -> RgbaImage {
+    let photo = backdrop_key(path);
+    let key = RegionKey {
+        width: viewport.width,
+        height: viewport.height,
+        scale: viewport.scale.to_bits(),
+        origin: viewport.origin,
+        icc: display_icc.map(core_common::hash::sha256),
+    };
+    if let Some(p) = &photo {
+        let held = BACKDROP.lock().unwrap();
+        let hit = held
+            .as_ref()
+            .filter(|b| &b.key == p)
+            .and_then(|b| b.region.as_ref())
+            .filter(|(k, _)| k == &key);
+        if let Some((_, r)) = hit {
+            return r.clone();
+        }
+    }
+    let crop = crop_backdrop(bg, alpha, viewport);
+    let scale = viewport.scale.max(0.01);
+    let crop = if scale < 1.0 {
+        shrink_rgba(&crop, scale)
+    } else {
+        crop
+    };
+    let region = match display_icc {
+        Some(icc) => to_display(&crop, icc),
+        None => crop,
+    };
+    if let Some(p) = photo {
+        if let Some(b) = BACKDROP.lock().unwrap().as_mut().filter(|b| b.key == p) {
+            b.region = Some((key, region.clone()));
+        }
+    }
+    region
+}
+
+/// sRGB の RGBA8 の絵を画面の ICC の色空間へ（縮小のプレビューと同じ `convert_to`。透過は変えない。段1設計 決め59）。
+/// 変換の部品が誤った時は変えない絵を返す（プレビューを止めない）。
+fn to_display(img: &RgbaImage, icc: &[u8]) -> RgbaImage {
+    let mut image = Image::new_rgb8(img.width, img.height, Vec::new());
+    image.pixels = core_image::Pixels::Rgba8(img.rgba.clone());
+    match core_image::color::default_engine().convert_to(&image, icc) {
+        Ok(Image {
+            pixels: core_image::Pixels::Rgba8(rgba),
+            width,
+            height,
+            ..
+        }) => RgbaImage {
+            width,
+            height,
+            rgba,
+        },
+        _ => {
+            tracing::warn!(
+                "could not convert a preview image to the display ICC; showing it as sRGB"
+            );
+            img.clone()
+        }
+    }
 }
 
 /// 透過のある写真の8ビットの透過（`to_8bit` と同じ上位のバイト）。
@@ -2136,12 +2235,35 @@ fn cached_preview(path: &Path, cache_dir: &Path, display_icc: Option<&[u8]>) -> 
     Some(p)
 }
 
+/// 倍率1未満の切り出しを画面の画素の大きさ（切り出し × 倍率。四捨五入、1以上）へ Lanczos3 で縮める（縮小の画像を
+/// 引き伸ばすより細かい。段1設計 決め58）。透過は掛けてから縮めて戻す（core-image の既定）。
+fn shrink_rgba(img: &RgbaImage, scale: f32) -> RgbaImage {
+    use core_image::resample::{Lanczos3, Resampler, Size};
+    let target = Size {
+        width: ((img.width as f32 * scale).round() as u32).max(1),
+        height: ((img.height as f32 * scale).round() as u32).max(1),
+    };
+    let mut image = Image::new_rgb8(img.width, img.height, Vec::new());
+    image.pixels = core_image::Pixels::Rgba8(img.rgba.clone());
+    let small = Lanczos3.resize(&image, target);
+    match small.pixels {
+        core_image::Pixels::Rgba8(rgba) => RgbaImage {
+            width: small.width,
+            height: small.height,
+            rgba,
+        },
+        // 縮めは画素の形を変えない（RGBA8 のまま）。来ない道だが、来れば縮めない切り出しを返す
+        _ => img.clone(),
+    }
+}
+
 /// 見えている範囲だけを RGBA にする（`crop_rgba(&to_rgba(image), v)` と同じ寸法と画素。段2設計 2）。
 pub(crate) fn crop_backdrop(rgb: &Pixels8, alpha: Option<&[u8]>, v: &Viewport) -> RgbaImage {
-    let w = ((v.width as f32 / v.scale.max(0.01)) as u32)
+    // 見えている範囲は切り上げ（切り捨てでは右と下の端に縮小の画像の帯が残る。段1設計 決め58）
+    let w = ((v.width as f32 / v.scale.max(0.01)).ceil() as u32)
         .min(rgb.width.saturating_sub(v.origin.0))
         .max(1);
-    let h = ((v.height as f32 / v.scale.max(0.01)) as u32)
+    let h = ((v.height as f32 / v.scale.max(0.01)).ceil() as u32)
         .min(rgb.height.saturating_sub(v.origin.1))
         .max(1);
     let mut out = RgbaImage::new(w, h);
@@ -2159,10 +2281,10 @@ pub(crate) fn crop_backdrop(rgb: &Pixels8, alpha: Option<&[u8]>, v: &Viewport) -
 /// 前の切り出し（全体を RGBA にしてから切る）。`crop_backdrop` と同じ画素かを見る試験の比べの相手。
 #[cfg(test)]
 pub(crate) fn crop_rgba(img: &RgbaImage, v: &Viewport) -> RgbaImage {
-    let w = ((v.width as f32 / v.scale.max(0.01)) as u32)
+    let w = ((v.width as f32 / v.scale.max(0.01)).ceil() as u32)
         .min(img.width.saturating_sub(v.origin.0))
         .max(1);
-    let h = ((v.height as f32 / v.scale.max(0.01)) as u32)
+    let h = ((v.height as f32 / v.scale.max(0.01)).ceil() as u32)
         .min(img.height.saturating_sub(v.origin.1))
         .max(1);
     let mut out = RgbaImage::new(w, h);

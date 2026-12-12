@@ -14,6 +14,8 @@ SPDX-License-Identifier: Apache-2.0
   import {
     align,
     angleFromHandle,
+    centerShift,
+    clampOrigin,
     distribute,
     fitZoom,
     fromFrame,
@@ -25,6 +27,7 @@ SPDX-License-Identifier: Apache-2.0
     snapEdges,
     snapRotation,
     toFrame,
+    zoomOrigin,
     type AlignKind,
   } from '$lib/geometry';
   import type { T } from '$lib/bindings';
@@ -101,8 +104,26 @@ SPDX-License-Identifier: Apache-2.0
     rect: [number, number, number, number];
     moved: boolean;
   } | null = null;
+  /** 寄せの線（`.stage` の中の座標。画面の画素）。 */
   let guides = $state<{ x: number | null; y: number | null }>({ x: null, y: null });
-  let photo = $state<{ w: number; h: number }>({ w: 0, h: 0 });
+  /** 原本の写真の大きさ（中心の答え）。倍率は原本の画素の基準（第4章 9.3 の表の「等倍」。ui の決め120）。 */
+  const photo = $derived(out?.photo_px ? { w: out.photo_px[0], h: out.photo_px[1] } : { w: 0, h: 0 });
+  /** 今の答えを描いた時の見え方（倍率と原点）。写真・切り出し・まとまりはこの見え方の座標（`.stage` の中）で置く。 */
+  let shown = $state<{ z: number; o: [number, number] }>({ z: 0, o: [0, 0] });
+  /** スペースを押している間（表示を動かす。第4章 9.3 の表）。 */
+  let spaceHeld = $state(false);
+  /** 表示を動かす途中：押した点と、押した時の原点。 */
+  let panStart: { x: number; y: number; o: [number, number] } | null = null;
+  /** 動かす間の画面の上のずらし（描き直さない。第4章 9.4）。 */
+  let pan = $state({ dx: 0, dy: 0 });
+  /** 写真が枠より小さい向きは真ん中に置く。 */
+  const shift = $derived(centerShift({ w: width, h: height }, photo, zoom));
+  /** `.stage` の変換：描いた時の見え方の絵を、新しい答えが来るまで今の見え方へ動かし・伸ばす（ちらつかない）。 */
+  const stageK = $derived(shown.z > 0 && zoom > 0 ? zoom / shown.z : 1);
+  const stageT = $derived({
+    x: shift.x + (shown.o[0] - origin[0]) * zoom + pan.dx,
+    y: shift.y + (shown.o[1] - origin[1]) * zoom + pan.dy,
+  });
   let version = $state(0);
 
   export function refresh() {
@@ -133,15 +154,33 @@ SPDX-License-Identifier: Apache-2.0
       window.removeEventListener('focus', onFocus);
     };
   });
+  // 後から来た古い求めの答えは捨てる（答えと描いた時の見え方が食い違わない）
+  let previewSeq = 0;
   $effect(() => {
     void version;
     const tg = target;
     const z = zoom;
     const o = origin;
+    const n = ++previewSeq;
     commands
       .preview(tg, { width, height, scale: z, origin: o }, null)
-      .then((r) => (out = r))
+      .then((r) => {
+        if (n !== previewSeq) return;
+        out = r;
+        // 中心は倍率を0.01 より小さくしない（core-work の Editor::preview）ので、描いた時の見え方も同じにする
+        shown = { z: Math.max(0.01, z), o };
+      })
       .catch(() => undefined);
+  });
+  // 写真の大きさが初めて分かった時は全体を表示する
+  $effect(() => {
+    if (zoom === 0 && photo.w > 0 && photo.h > 0) zoom = fitZoom({ w: width, h: height }, photo);
+  });
+  // 窓が前から外れるとスペースを離した知らせが来ないことがある
+  $effect(() => {
+    const release = () => (spaceHeld = false);
+    window.addEventListener('blur', release);
+    return () => window.removeEventListener('blur', release);
   });
   $effect(() => {
     if (!el) return;
@@ -162,10 +201,27 @@ SPDX-License-Identifier: Apache-2.0
   }
   const shortEdge = $derived(Math.max(1, Math.min(photo.w || width, photo.h || height)));
 
-  function onImgLoad(e: Event) {
-    const img = e.currentTarget as HTMLImageElement;
-    photo = { w: img.naturalWidth, h: img.naturalHeight };
-    if (zoom === 0) zoom = fitZoom({ w: width, h: height }, photo);
+  /** 倍率を変える（見えている中央の写真の点を保つ。決め120）。 */
+  function zoomTo(z: number) {
+    if (z === zoom) return;
+    origin = zoomOrigin(origin, { w: width, h: height }, photo, zoom, z);
+    zoom = z;
+  }
+  /** 表示を動かし始める（スペースを押しながらのドラッグ）。 */
+  function startPan(e: PointerEvent) {
+    if (panStart) return;
+    panStart = { x: e.clientX, y: e.clientY, o: [origin[0], origin[1]] };
+    el?.setPointerCapture(e.pointerId);
+  }
+  /** 動かした後の原点（写真の外へ出ない整数）。 */
+  function panOrigin(p: { x: number; y: number; o: [number, number] }, e: PointerEvent): [number, number] {
+    const z = Math.max(1e-6, zoom);
+    return clampOrigin(
+      [p.o[0] - (e.clientX - p.x) / z, p.o[1] - (e.clientY - p.y) / z],
+      { w: width, h: height },
+      photo,
+      zoom,
+    );
   }
 
   /** 揃えの層が同じまとまりにあればそのまとまり（まとまりをまたぐ揃えは写真の縦横で崩れる。UF22）。 */
@@ -229,6 +285,10 @@ SPDX-License-Identifier: Apache-2.0
     const r = el?.getBoundingClientRect();
     return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
   }
+  /** 枠の点を `.stage` の中の点（まとまりの枠と同じ座標）に。 */
+  function onStage(p: { x: number; y: number }): { x: number; y: number } {
+    return { x: (p.x - stageT.x) / stageK, y: (p.y - stageT.y) / stageK };
+  }
   function previewOf(id: string): PreviewBlock | undefined {
     return out?.blocks.find((x) => x.id === id);
   }
@@ -241,17 +301,25 @@ SPDX-License-Identifier: Apache-2.0
     return null;
   }
   async function pickAt(e: PointerEvent) {
+    // 中心は「点 ÷ 倍率 ＋ 原点」で原本の画素にするので、真ん中に置くずらしと動かす途中のずらしを引いて送る
     const p = local(e);
+    const x = p.x - shift.x - pan.dx;
+    const y = p.y - shift.y - pan.dy;
     const done = picking;
     if (!done) return;
     try {
-      done(await commands.pick_color(target, { width, height, scale: zoom, origin }, null, p.x, p.y));
+      done(await commands.pick_color(target, { width, height, scale: zoom, origin }, null, x, y));
     } catch {
       done(null);
     }
   }
 
   function pointerDown(e: PointerEvent, id: string, kind: 'move' | 'scale' | 'rotate') {
+    // スペースを押している間はまとまりの上でも表示を動かす
+    if (spaceHeld) {
+      startPan(e);
+      return;
+    }
     if (picking) {
       void pickAt(e);
       return;
@@ -262,7 +330,7 @@ SPDX-License-Identifier: Apache-2.0
     if (kind === 'move') {
       // 選んだまとまりをもう1度押すと押した所の層を選ぶ（Shift で揃えの選びに足す）
       const again = selected.includes(id) && selected.length === 1;
-      const hit = again ? layerAt(id, local(e)) : null;
+      const hit = again ? layerAt(id, onStage(local(e))) : null;
       if (hit) {
         if (additive)
           layerSel = layerSel.includes(hit) ? layerSel.filter((x) => x !== hit) : [...layerSel, hit];
@@ -287,21 +355,23 @@ SPDX-License-Identifier: Apache-2.0
   function snapMove(rawDx: number, rawDy: number, alt: boolean) {
     const moving = selected.map((id) => previewOf(id)?.frame).filter((f) => f !== undefined);
     const others = (out?.blocks ?? []).filter((b) => !selected.includes(b.id)).map((b) => b.frame);
-    const px0 = -origin[0] * zoom;
-    const py0 = -origin[1] * zoom;
+    // 写真の辺は、まとまりの枠と同じく描いた時の見え方の座標
+    const z = shown.z;
+    const px0 = -shown.o[0] * z;
+    const py0 = -shown.o[1] * z;
     const cx = [
       px0,
-      px0 + (photo.w * zoom) / 2,
-      px0 + photo.w * zoom,
+      px0 + (photo.w * z) / 2,
+      px0 + photo.w * z,
       ...others.flatMap((f) => [f.x, f.x + f.w / 2, f.x + f.w]),
     ];
     const cy = [
       py0,
-      py0 + (photo.h * zoom) / 2,
-      py0 + photo.h * zoom,
+      py0 + (photo.h * z) / 2,
+      py0 + photo.h * z,
       ...others.flatMap((f) => [f.y, f.y + f.h / 2, f.y + f.h]),
     ];
-    const dist = snapDistancePx(Math.min(photo.w, photo.h) * zoom);
+    const dist = snapDistancePx(Math.min(photo.w, photo.h) * z);
     let sx: { delta: number; line: number | null } = { delta: 0, line: null };
     let sy: { delta: number; line: number | null } = { delta: 0, line: null };
     for (const f of moving) {
@@ -313,15 +383,17 @@ SPDX-License-Identifier: Apache-2.0
     return { dx: rawDx + sx.delta, dy: rawDy + sy.delta, lineX: sx.line, lineY: sy.line };
   }
   function pointerMove(e: PointerEvent) {
+    if (panStart) {
+      const o = panOrigin(panStart, e);
+      pan = { dx: (panStart.o[0] - o[0]) * zoom, dy: (panStart.o[1] - o[1]) * zoom };
+      return;
+    }
     if (!drag) return;
     drag.moved = true;
     if (drag.kind === 'move') {
       const s = snapMove(e.clientX - drag.startX, e.clientY - drag.startY, e.altKey);
       dragDelta = { dx: s.dx, dy: s.dy };
-      guides = {
-        x: s.lineX === null ? null : s.lineX / width,
-        y: s.lineY === null ? null : s.lineY / height,
-      };
+      guides = { x: s.lineX, y: s.lineY };
     }
   }
   /** まとまりの余白を画面の画素のずらしで動かす操作（基準点の向きで符号。余白は写真の短辺に対する割合）。 */
@@ -337,6 +409,14 @@ SPDX-License-Identifier: Apache-2.0
     };
   }
   async function pointerUp(e: PointerEvent) {
+    if (panStart) {
+      // 離した時に原点を決めて求め直す（新しい答えが来るまでは、動かした所に前の絵を見せる）
+      const o = panOrigin(panStart, e);
+      panStart = null;
+      pan = { dx: 0, dy: 0 };
+      if (o[0] !== origin[0] || o[1] !== origin[1]) origin = o;
+      return;
+    }
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -375,6 +455,13 @@ SPDX-License-Identifier: Apache-2.0
 
   async function keydown(e: KeyboardEvent) {
     if (isTyping(e.target)) return;
+    if (e.code === 'Space' || e.key === ' ') {
+      // ボタンの上のスペースはボタンを押す
+      if (e.target instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      spaceHeld = true;
+      return;
+    }
     const a = actionFor(e, platform);
     if (!a) return;
     if (a === 'compare') {
@@ -408,17 +495,17 @@ SPDX-License-Identifier: Apache-2.0
     }
     if (a === 'zoom_in' || a === 'zoom_out') {
       e.preventDefault();
-      zoom = nextZoom(zoom, a === 'zoom_in' ? 1 : -1);
+      zoomTo(nextZoom(zoom, a === 'zoom_in' ? 1 : -1));
       return;
     }
     if (a === 'zoom_fit') {
       e.preventDefault();
-      zoom = fitZoom({ w: width, h: height }, photo);
+      zoomTo(fitZoom({ w: width, h: height }, photo));
       return;
     }
     if (a === 'zoom_actual') {
       e.preventDefault();
-      zoom = 1;
+      zoomTo(1);
       return;
     }
     if (a === 'deselect') {
@@ -435,11 +522,12 @@ SPDX-License-Identifier: Apache-2.0
   }
   function keyup(e: KeyboardEvent) {
     if (e.key === '\\' || e.key === '¥') compare = false;
+    if (e.code === 'Space' || e.key === ' ') spaceHeld = false;
   }
   function wheel(e: WheelEvent) {
     if (!(platform === 'mac' ? e.metaKey : e.ctrlKey)) return;
     e.preventDefault();
-    zoom = nextZoom(zoom, e.deltaY < 0 ? 1 : -1);
+    zoomTo(nextZoom(zoom, e.deltaY < 0 ? 1 : -1));
   }
 </script>
 
@@ -457,70 +545,98 @@ SPDX-License-Identifier: Apache-2.0
   onpointermove={pointerMove}
   onpointerup={pointerUp}
   onpointerdown={(e) => {
-    if (picking) void pickAt(e);
+    if (spaceHeld) startPan(e);
+    else if (picking) void pickAt(e);
   }}
   class:picking={pickArmed}
+  class:panning={spaceHeld}
 >
   {#if pickArmed}<p class="hint" role="status">{t('g25.pick_hint')}</p>{/if}
-  {#if out?.photo_preview}
-    <img src={fileSrc(out.photo_preview)} alt={t('g25.preview_alt')} onload={onImgLoad} draggable="false" />
-  {/if}
+  <!-- 写真・切り出し・まとまり・層の印は、答えを描いた時の見え方の座標で置き、今の見え方へ動かす（決め120） -->
+  <div class="stage" style={`transform:translate(${stageT.x}px,${stageT.y}px) scale(${stageK})`}>
+    {#if out?.photo_preview}
+      <img
+        class="photo"
+        src={fileSrc(out.photo_preview)}
+        alt={t('g25.preview_alt')}
+        draggable="false"
+        style={`left:${-shown.o[0] * shown.z}px;top:${-shown.o[1] * shown.z}px;width:${photo.w * shown.z}px;height:${photo.h * shown.z}px`}
+      />
+    {/if}
+    <!-- 縮小の画像の倍率を超えた拡大の原寸の切り出し（第4章 9.4。倍率1未満は画面の画素へ縮めて来る） -->
+    {#if out?.region}
+      <!-- 道が変われば作り直す（読み込みの間、前の切り出しを新しい見え方の所に出さない） -->
+      {#key out.region}
+        <img
+          class="region"
+          class:pixelated={shown.z > 1}
+          src={fileSrc(out.region)}
+          alt=""
+          draggable="false"
+          style={`transform:scale(${Math.max(1, shown.z)})`}
+        />
+      {/key}
+    {/if}
+    {#if out && !compare}
+      {#each out.blocks as blk (blk.id)}
+        {@const id = blk.id}
+        {@const [x, y, w, h] = [blk.x, blk.y, blk.w, blk.h]}
+        {@const sel = selected.includes(id)}
+        {@const locked = blockOf(id)?.layers.every((l) => l.locked) ?? false}
+        <div
+          class="block"
+          class:sel
+          class:locked
+          style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px${sel && dragDelta ? `;transform:translate(${dragDelta.dx}px,${dragDelta.dy}px)` : ''}`}
+          role="button"
+          tabindex="-1"
+          aria-label={blockOf(id)?.name ?? id}
+          aria-pressed={sel}
+          onpointerdown={(e) => !locked && pointerDown(e, id, 'move')}
+        >
+          <img class="render" src={fileSrc(blk.path)} alt="" draggable="false" />
+          {#if sel && !locked}
+            <div
+              class="handle rotate"
+              role="slider"
+              aria-label={t('g25.rotate_handle')}
+              aria-valuenow={blockOf(id)?.rotation ?? 0}
+              tabindex="-1"
+              onpointerdown={(e) => {
+                e.stopPropagation();
+                pointerDown(e, id, 'rotate');
+              }}
+            ></div>
+            <div
+              class="handle corner"
+              role="slider"
+              aria-label={t('g25.scale_handle')}
+              aria-valuenow={blockOf(id)?.scale ?? 1}
+              tabindex="-1"
+              onpointerdown={(e) => {
+                e.stopPropagation();
+                pointerDown(e, id, 'scale');
+              }}
+            ></div>
+          {/if}
+        </div>
+      {/each}
+      {#each layerMarks as m (m.id)}<div
+          class="layer-sel"
+          data-testid="g25-layer-mark"
+          aria-hidden="true"
+          style={`left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px;transform:${dragDelta ? `translate(${dragDelta.dx}px,${dragDelta.dy}px) ` : ''}rotate(${m.deg}deg)`}
+        ></div>{/each}
+    {/if}
+  </div>
   {#if out && !compare}
-    {#each out.blocks as blk (blk.id)}
-      {@const id = blk.id}
-      {@const [x, y, w, h] = [blk.x, blk.y, blk.w, blk.h]}
-      {@const sel = selected.includes(id)}
-      {@const locked = blockOf(id)?.layers.every((l) => l.locked) ?? false}
-      <div
-        class="block"
-        class:sel
-        class:locked
-        style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px${sel && dragDelta ? `;transform:translate(${dragDelta.dx}px,${dragDelta.dy}px)` : ''}`}
-        role="button"
-        tabindex="-1"
-        aria-label={blockOf(id)?.name ?? id}
-        aria-pressed={sel}
-        onpointerdown={(e) => !locked && pointerDown(e, id, 'move')}
-      >
-        <img class="render" src={fileSrc(blk.path)} alt="" draggable="false" />
-        {#if sel && !locked}
-          <div
-            class="handle rotate"
-            role="slider"
-            aria-label={t('g25.rotate_handle')}
-            aria-valuenow={blockOf(id)?.rotation ?? 0}
-            tabindex="-1"
-            onpointerdown={(e) => {
-              e.stopPropagation();
-              pointerDown(e, id, 'rotate');
-            }}
-          ></div>
-          <div
-            class="handle corner"
-            role="slider"
-            aria-label={t('g25.scale_handle')}
-            aria-valuenow={blockOf(id)?.scale ?? 1}
-            tabindex="-1"
-            onpointerdown={(e) => {
-              e.stopPropagation();
-              pointerDown(e, id, 'scale');
-            }}
-          ></div>
-        {/if}
-      </div>
-    {/each}
-    {#if guides.x !== null}<div class="guide v" style={`left:${guides.x * width}px`}></div>{/if}
-    {#if guides.y !== null}<div class="guide h" style={`top:${guides.y * height}px`}></div>{/if}
+    <!-- 寄せの線は枠の端から端まで（.stage の座標を枠の座標へ） -->
+    {#if guides.x !== null}<div class="guide v" style={`left:${stageT.x + stageK * guides.x}px`}></div>{/if}
+    {#if guides.y !== null}<div class="guide h" style={`top:${stageT.y + stageK * guides.y}px`}></div>{/if}
     <!-- 配置の知らせ（決め85）：種類の文言と足りない字。同じまとまりに同じ種類が並び得るので番号を鍵にする -->
     {#each out.issues as i, n (n)}<span class="issue"
         >{t(`layout_issue.${i.kind}`, { chars: i.chars.join(' ') })}</span
       >{/each}
-    {#each layerMarks as m (m.id)}<div
-        class="layer-sel"
-        data-testid="g25-layer-mark"
-        aria-hidden="true"
-        style={`left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px;transform:${dragDelta ? `translate(${dragDelta.dx}px,${dragDelta.dy}px) ` : ''}rotate(${m.deg}deg)`}
-      ></div>{/each}
     {#if layerSel.length >= 2}
       <div class="aligner" role="toolbar" aria-label={t('g25.align_layers')}>
         {#if alignBlock}
@@ -561,13 +677,41 @@ SPDX-License-Identifier: Apache-2.0
     touch-action: none;
     user-select: none;
   }
-  img {
+  .stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 0;
+  }
+  /* 写真は原本×倍率の大きさで、左上を「−原点×倍率」に置く（第4章 9.3 の表の「等倍」。決め120） */
+  .photo {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+  }
+  .region {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: none;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .region.pixelated {
+    image-rendering: pixelated;
+  }
+  .render {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: contain;
     pointer-events: none;
+  }
+  .canvas.panning,
+  .canvas.panning .block {
+    cursor: grab;
   }
   .block {
     position: absolute;

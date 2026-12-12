@@ -176,7 +176,9 @@ export namespace T {
 
 				export type PreviewOut = {
 					photo_preview: string | null,
-					/**  倍率を超えた時の原寸の切り出し（PNG。キャッシュ）。 */
+					/**  原本の写真の幅と高さ。画面は倍率を原本の画素で数える（第4章 9.3 の表の「等倍」。段1設計 決め118）。 */
+					photo_px: [number, number],
+					/**  縮小の画像の倍率を超えた時の原寸の切り出し（PNG。キャッシュ。倍率1未満は画面の画素へ縮めた物）。 */
 					region: string | null,
 					blocks: T.app_client.commands.editor.PreviewBlock[],
 					issues: T.app_client.commands.editor.LayoutIssueView[],

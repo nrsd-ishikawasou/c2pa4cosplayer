@@ -1198,6 +1198,98 @@ fn preview_returns_block_images() {
     );
 }
 
+/// 段1設計 決め58：原寸の切り出しは縮小の画像の倍率（長辺2560 ÷ 原本の長辺）を超えた時に返し、倍率1未満は画面の
+/// 画素へ縮める。見えている範囲は切り上げ。答えに原本の大きさ（画面が倍率を原本の画素で数える）。
+#[test]
+fn preview_region_follows_preview_scale() {
+    let fx = Fx::new();
+    let pd = fx.dir.join("photos");
+    std::fs::create_dir_all(&pd).unwrap();
+    let path = write_jpeg(&pd, "IMG_3000.jpg", 3000, 2000);
+    let t = fx.templates.create(Lang::Ja).unwrap();
+    let s = fx
+        .sessions
+        .create(
+            "作業1",
+            std::slice::from_ref(&path),
+            &t,
+            vec![ExportPreset::builtin()[0].clone()],
+            true,
+            insert_ctx(),
+        )
+        .unwrap();
+    let c = ctx(&fx.dir);
+    let cache = fx.dir.join("thumbs");
+    let at = |width: u32, height: u32, scale: f32| {
+        let vp = Viewport {
+            width,
+            height,
+            scale,
+            origin: (0, 0),
+        };
+        Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None).unwrap()
+    };
+    let f = at(320, 240, 0.5);
+    assert_eq!(f.photo_px, (3000, 2000));
+    assert!(
+        f.region.is_none(),
+        "縮小の画像の倍率（0.853）より下は切り出さない"
+    );
+    let r = at(320, 240, 0.9)
+        .region
+        .expect("縮小の画像の倍率を超えたら切り出す");
+    assert_eq!(
+        (r.width, r.height),
+        (320, 240),
+        "倍率1未満は画面の画素へ縮める"
+    );
+    let r = at(320, 240, 1.0).region.unwrap();
+    assert_eq!((r.width, r.height), (320, 240));
+    let r = at(320, 240, 2.0).region.unwrap();
+    assert_eq!((r.width, r.height), (160, 120));
+    let r = at(321, 241, 2.0).region.unwrap();
+    assert_eq!((r.width, r.height), (161, 121), "見えている範囲は切り上げ");
+}
+
+/// 段1設計 決め59：画面の ICC が渡された時（Linux）は、原寸の切り出しとまとまりの絵も画面の色空間へ変える（縮小の
+/// プレビューと同じ `convert_to`。透過は変えない）。変えないと拡大した所だけ色が変わり、可視署名の色も書き出しとずれる。
+#[test]
+fn preview_converts_region_and_blocks_to_display_icc() {
+    let fx = Fx::new();
+    let s = fx.session(1);
+    let c = ctx(&fx.dir);
+    let cache = fx.dir.join("thumbs");
+    let vp = Viewport {
+        width: 100,
+        height: 100,
+        scale: 2.0,
+        origin: (10, 10),
+    };
+    let adobe = core_image::color::adobe_rgb_icc().unwrap();
+    let plain = Editor::preview(&c, &s, &s.photos[0], &vp, &cache, None).unwrap();
+    let shown = Editor::preview(&c, &s, &s.photos[0], &vp, &cache, Some(&adobe)).unwrap();
+    let engine = core_image::color::default_engine();
+    let expect = |img: &core_render::snapshot::RgbaImage| {
+        let mut i = Image::new_rgb8(img.width, img.height, Vec::new());
+        i.pixels = core_image::Pixels::Rgba8(img.rgba.clone());
+        match engine.convert_to(&i, &adobe).unwrap().pixels {
+            core_image::Pixels::Rgba8(v) => v,
+            _ => panic!("RGBA8 のまま変える"),
+        }
+    };
+    let (p, d) = (plain.region.unwrap(), shown.region.unwrap());
+    assert_ne!(p.rgba, d.rgba, "切り出しを画面の色空間へ変える");
+    assert_eq!(d.rgba, expect(&p), "縮小のプレビューと同じ変換");
+    let (pb, db) = (&plain.blocks[0].1, &shown.blocks[0].1);
+    assert_eq!(db.rgba, expect(pb), "まとまりの絵も同じ変換");
+    let alpha = |v: &[u8]| v.iter().skip(3).step_by(4).copied().collect::<Vec<_>>();
+    assert_eq!(alpha(&db.rgba), alpha(&pb.rgba), "透過は変えない");
+    assert!(
+        alpha(&pb.rgba).iter().any(|a| *a < 255),
+        "透過のある絵で見る"
+    );
+}
+
 /// 段1設計 決め57：持っている画素からの切り出しは、前の切り出し（全体を RGBA にしてから切る）と同じ寸法と画素
 /// （RGB・8ビットの透過・16ビットの透過の写真）。
 #[test]
@@ -1372,9 +1464,51 @@ fn perf_preview_redraw_24mp() {
         "perf: preview 24MP first={first:?} warm={warm:?} blocks={} hash={hash:?} decode={decode:?} to8={to8:?} layout={lay:?} per_block={blocks:?}",
         f.blocks.len()
     );
+    // 等倍の原寸の切り出し（段1設計 決め58・59）：見え方 1280×853 の切り出しの2度目、画面の ICC（Adobe RGB）への
+    // 変換、PNG の符号化（app-client が書く）の時間
+    let vp1 = Viewport {
+        scale: 1.0,
+        origin: (2000, 1500),
+        ..vp
+    };
+    Editor::preview(&c, &s, &s.photos[0], &vp1, &cache, None).unwrap();
+    let t0 = Instant::now();
+    let f1 = Editor::preview(&c, &s, &s.photos[0], &vp1, &cache, None).unwrap();
+    let warm1 = t0.elapsed();
+    let r = f1.region.as_ref().unwrap();
+    let mut rimg = Image::new_rgb8(r.width, r.height, Vec::new());
+    rimg.pixels = core_image::Pixels::Rgba8(r.rgba.clone());
+    let adobe = core_image::color::adobe_rgb_icc().unwrap();
+    let t0 = Instant::now();
+    core_image::color::default_engine()
+        .convert_to(&rimg, &adobe)
+        .unwrap();
+    let conv = t0.elapsed();
+    let t0 = Instant::now();
+    Encoder::encode(
+        &rimg,
+        Format::Png,
+        &EncodeSettings::for_delivery(Format::Png),
+        None,
+    )
+    .unwrap();
+    let rpng = t0.elapsed();
+    // 画面の ICC がある時の2度目（切り出しは前の物を写す。決め59）
+    Editor::preview(&c, &s, &s.photos[0], &vp1, &cache, Some(&adobe)).unwrap();
+    let t0 = Instant::now();
+    Editor::preview(&c, &s, &s.photos[0], &vp1, &cache, Some(&adobe)).unwrap();
+    let warm_icc = t0.elapsed();
+    eprintln!(
+        "perf: preview 24MP actual warm={warm1:?} warm_icc={warm_icc:?} region={}x{} convert={conv:?} png={rpng:?}",
+        r.width, r.height
+    );
     assert!(
         warm < std::time::Duration::from_millis(100),
         "編集の後のプレビュー {warm:?}（判定 100ms）"
+    );
+    assert!(
+        warm_icc < std::time::Duration::from_millis(100),
+        "等倍・画面の ICC ありの編集の後のプレビュー {warm_icc:?}（判定 100ms）"
     );
 }
 

@@ -252,9 +252,10 @@ classDiagram
     +merge_remote(templates: Templates, sessions: Sessions, remote_templates: [Template], remote_sessions: [Session]) MergeReport  %% adopted・kept・both。作業の dest はこの端末の値を保ち比べない
   }
   class PreviewFrame {
-    +Option~Path~ photo_preview  %% 縮小のプレビュー（初回だけ）
-    +Option~RgbaImage~ region  %% 倍率を超えた時は見えている範囲の原寸の切り出し
-    +[(BlockId, RgbaImage, Rect)] blocks  %% まとまりごとの透過の画像と枠（tauri::ipc::Response で2進のまま）
+    +Option~Path~ photo_preview  %% 縮小のプレビューの道（写真と画面の ICC ごとの控え）
+    +[u32, u32] photo_px  %% 原本の幅と高さ（画面は倍率を原本の画素で数える）
+    +Option~RgbaImage~ region  %% 縮小の画像の倍率を超えた時は見えている範囲の原寸の切り出し（倍率1未満は画面の画素へ縮める）
+    +[(BlockId, RgbaImage, Rect)] blocks  %% まとまりごとの透過の画像と枠（app-client が PNG に書いて道を返す）
     +[Issue] issues
     +[BlockFrame] frames  %% まとまりの枠・角度・層の矩形（画面の寄せと当たり）
   }

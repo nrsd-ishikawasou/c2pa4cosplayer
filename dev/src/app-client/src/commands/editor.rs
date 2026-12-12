@@ -38,7 +38,9 @@ pub enum EditTarget {
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct PreviewOut {
     pub photo_preview: Option<PathBuf>,
-    /// 倍率を超えた時の原寸の切り出し（PNG。キャッシュ）。
+    /// 原本の写真の幅と高さ。画面は倍率を原本の画素で数える（第4章 9.3 の表の「等倍」。段1設計 決め118）。
+    pub photo_px: (u32, u32),
+    /// 縮小の画像の倍率を超えた時の原寸の切り出し（PNG。キャッシュ。倍率1未満は画面の画素へ縮めた物）。
     pub region: Option<PathBuf>,
     pub blocks: Vec<PreviewBlock>,
     pub issues: Vec<LayoutIssueView>,
@@ -304,13 +306,17 @@ fn template_inserts(app: &App) -> Result<core_work::model::InsertContext, Event>
     })
 }
 
-/// 透過の画像を PNG でキャッシュに書く（線上に2進を流さない。第17稿 5.5）。
+/// 透過の画像を PNG でキャッシュに書く（線上に2進を流さない。第17稿 5.5）。名に中身の印（PNG の SHA-256 の頭12字）を
+/// 入れ、絵が変われば道が変わる（画面の `<img>` が読み直す。段1設計 決め118）。同じ名が在れば書かずに変更の時刻だけ
+/// 新しくする（使った時から数えて掃除する）。一時の名に書いてから置き換える（画面が書きかけを読まない）。
 fn write_rgba_png(
     dir: &Path,
     name: &str,
     img: &core_render::snapshot::RgbaImage,
 ) -> Result<PathBuf, Event> {
     use core_image::encode::{EncodeSettings, Encoder};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let mut image = core_image::Image::new_rgb8(img.width, img.height, Vec::new());
     image.pixels = core_image::Pixels::Rgba8(img.rgba.clone());
     let bytes = Encoder::encode(
@@ -319,9 +325,59 @@ fn write_rgba_png(
         &EncodeSettings::for_delivery(core_image::Format::Png),
         None,
     )?;
-    let p = dir.join(format!("{name}.png"));
-    std::fs::write(&p, bytes).map_err(|_| crate::sto(6))?;
+    let tag = core_common::hash::hex(&core_common::hash::sha256(&bytes));
+    let p = dir.join(format!("{name}-{}.png", &tag[..12]));
+    if p.is_file() {
+        let _ = std::fs::File::options()
+            .write(true)
+            .open(&p)
+            .and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        return Ok(p);
+    }
+    let tmp = dir.join(format!(
+        ".{name}-{}.{}-{}.tmp",
+        &tag[..12],
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&tmp, &bytes).map_err(|_| crate::sto(6))?;
+    if std::fs::rename(&tmp, &p).is_err() {
+        // 同時に同じ絵を書いた別の呼びが先に置いた時は、それを使う
+        let _ = std::fs::remove_file(&tmp);
+        if !p.is_file() {
+            return Err(crate::sto(6));
+        }
+    }
     Ok(p)
+}
+
+/// まとまり・切り出しの古い PNG を消す（段1設計 決め118）：今の答えに無く、60秒より前に書いた（使った）物と、残った
+/// 一時の名。新しい物は、画面がまだ読んでいない前の答えの絵かもしれないので残す。
+fn sweep_pngs(dir: &Path, keep: &[&Path]) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let Some(limit) = std::time::SystemTime::now().checked_sub(std::time::Duration::from_secs(60))
+    else {
+        return;
+    };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let png =
+            (name.starts_with("block-") || name.starts_with("region")) && name.ends_with(".png");
+        let tmp = name.starts_with('.') && name.ends_with(".tmp");
+        let p = e.path();
+        if !(png || tmp) || keep.contains(&p.as_path()) {
+            continue;
+        }
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t < limit);
+        if old {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
 }
 
 fn frame_out(f: PreviewFrame, dir: &Path) -> Result<PreviewOut, Event> {
@@ -365,8 +421,15 @@ fn frame_out(f: PreviewFrame, dir: &Path) -> Result<PreviewOut, Event> {
         Some(img) => Some(write_rgba_png(dir, "region", img)?),
         None => None,
     };
+    let keep: Vec<&Path> = blocks
+        .iter()
+        .map(|b| b.path.as_path())
+        .chain(region.as_deref())
+        .collect();
+    sweep_pngs(dir, &keep);
     Ok(PreviewOut {
         photo_preview: f.photo_preview,
+        photo_px: f.photo_px,
         region,
         blocks,
         issues: f
