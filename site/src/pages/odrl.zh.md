@@ -16,4 +16,6 @@
 | `nrsd:grantor` | 政策项（Party） | 被授权者输出的主要权利人（昵称与告知码） |
 | `nrsd:coRightsHolder` | 政策项（Party） | 共同权利人（昵称与告知码） |
 
-标识符：政策为 `https://c2pa4cosplayer.nrsd.jp/id/policy/<批处理编号>`，权利人为 `…/id/notice/<告知码>`，对象为 `…/id/work/<识别号>`。它们只是标识符，没有页面。
+标识符：政策为 `https://c2pa4cosplayer.nrsd.jp/id/policy/<批处理编号>`，权利人为 `…/id/notice/<告知码>`，对象为 `…/id/work/<识别号>`。政策的对象是该批处理作品的集合（`AssetCollection`；政策标识符加 `#works`），各作品以 `partOf` 属于该集合。它们只是标识符，没有页面。
+
+机器可读形式：本命名空间的 IRI 是 ODRL 2.2 的 profile，`00_RIGHTS.json` 以 `profile` 声明它。各术语的类型（`odrl:Action`、`odrl:LeftOperand` 等）见 [profile.ttl](profile.ttl)（Turtle）。

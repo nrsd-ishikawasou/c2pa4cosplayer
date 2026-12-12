@@ -20,6 +20,13 @@ path = "dev/src/core-sign/tests/fixtures/**"
 SPDX-FileCopyrightText = "NOASSERTION"
 SPDX-License-Identifier = "LicenseRef-NRSD-Test-Fixture"
 
+# W3C の ODRL の JSON-LD の文脈 http://www.w3.org/ns/odrl.jsonld の写し（試験の道具が網に出ずに引く。core-rights の段1設計 決め21）。
+# W3C の定めた記法は W3C Software and Document License（2023年版。SPDX は2015年版の名を使う）。
+[[annotations]]
+path = "tools/odrl-check/odrl.jsonld"
+SPDX-FileCopyrightText = "World Wide Web Consortium"
+SPDX-License-Identifier = "W3C-20150513"
+
 # 同梱の素材の目録（第11章 6）。path の最初がその素材。nrsd-sha256・nrsd-size は実ファイルの値。
 [[annotations]]
 path = "assets/models/encoder_Q.onnx"

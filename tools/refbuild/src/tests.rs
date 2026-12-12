@@ -122,6 +122,7 @@ fn every_page_has_lang_hreflang_canonical_and_no_external_resource() {
         "schema/index.html",
         "ns/odrl/index.html",
         "ns/odrl/context.jsonld",
+        "ns/odrl/profile.ttl",
         "verify-sha256.txt",
         "accessibility/openacr.yaml",
         "accessibility/openacr-wcag22.yaml",

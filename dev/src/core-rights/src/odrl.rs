@@ -26,7 +26,7 @@ pub fn work_uri(id: &WorkId) -> String {
 }
 
 fn party(p: &Party) -> Value {
-    json!({"uid": notice_uri(&p.notice_code), "name": p.handle})
+    json!({"@type": "Party", "uid": notice_uri(&p.notice_code), "name": p.handle})
 }
 
 fn constraint(left: &str, op: &str, right: Value) -> Value {
@@ -85,10 +85,12 @@ pub fn offer(
         json!([ODRL_CONTEXT, {"nrsd": NRSD_NS, "name": "https://schema.org/name"}]),
     );
     obj.insert("@type".into(), json!("Offer"));
+    // 拡張の語（`nrsd:`）は profile で宣言する（ODRL 2.2 の 3。公開ページの ns/odrl/profile.ttl。段1設計 決め22）
+    obj.insert("profile".into(), json!(NRSD_NS));
     obj.insert("uid".into(), json!(policy_uri(batch_id)));
     obj.insert(
         "assigner".into(),
-        json!({"uid": notice_uri(&holder.notice_code.display()), "name": holder.handle}),
+        json!({"@type": "Party", "uid": notice_uri(&holder.notice_code.display()), "name": holder.handle}),
     );
     if let Some(g) = &holder.grantor {
         obj.insert("nrsd:grantor".into(), party(g));
@@ -96,9 +98,18 @@ pub fn offer(
     if let Some(c) = &holder.co_rights_holder {
         obj.insert("nrsd:coRightsHolder".into(), party(c));
     }
+    // 対象はその一括処理の作品の集まり1つ（AssetCollection）。作品は partOf で属する（ODRL 2.2 の 2.2.2。方針の水準に
+    // 対象を2つ以上置くと、入れ子の義務（A1 の attribute）が対象を2つ持つ。段1設計 決め22 の (d)）
     obj.insert(
         "target".into(),
-        Value::Array(work_ids.iter().map(|w| json!(work_uri(w))).collect()),
+        json!({
+            "@type": "AssetCollection",
+            "uid": format!("{}#works", policy_uri(batch_id)),
+            "@reverse": {"partOf": work_ids
+                .iter()
+                .map(|w| json!({"@type": "Asset", "uid": work_uri(w)}))
+                .collect::<Vec<_>>()},
+        }),
     );
     obj.insert("nrsd:scope".into(), json!(scope.short()));
     obj.insert("permission".into(), Value::Array(permission));

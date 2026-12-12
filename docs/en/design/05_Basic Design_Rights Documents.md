@@ -146,7 +146,7 @@ Conditions always included
 
 ### 3.6 Machine-readable Permitted Scope (ODRL)
 
-- Format: ODRL 2.2 JSON-LD (two contexts side by side: `http://www.w3.org/ns/odrl.jsonld` and a context defining the extension prefix `nrsd:` and `name` (schema.org), because the W3C context does not define `name` and a prefix absent from the context is not expanded to an IRI; 2026-10-03). The policy type is Offer (conditions offered by the Rights Holder; the purchaser is not specified).
+- Format: ODRL 2.2 JSON-LD (two contexts side by side: `http://www.w3.org/ns/odrl.jsonld` and a context defining the extension prefix `nrsd:` and `name` (schema.org), because the W3C context does not define `name` and a prefix absent from the context is not expanded to an IRI; 2026-10-03). The policy type is Offer (conditions offered by the Rights Holder; the purchaser is not specified). The policy declares the System's profile (the same IRI as the namespace) with `profile` (Section 3 “ODRL Profiles” of ODRL 2.2; a policy that uses terms outside the ODRL vocabulary needs it).
 - Mapping:
 
 |Permitted Scope|Expression in ODRL|
@@ -158,17 +158,19 @@ Conditions always included
 |A3 Permission for AI training and inference|Permission: the System's extension actions `nrsd:aiTraining`, `nrsd:aiInference`, `nrsd:dataMining`|
 |Conditions always included|Prohibition: the System's extension action `nrsd:commercialUse` (commercial), `distribute` (except within A1), removal of Matching Data (`nrsd:removeProvenance`). Unless A3 is chosen, the three AI actions are prohibited|
 
-- The namespace of the System's extension actions is `https://c2pa4cosplayer.nrsd.jp/ns/odrl/` (prefix `nrsd:`), and the definitions of the actions are placed on the public page. Identifiers are written as HTTPS URIs, not as unregistered `urn:nrsd:` (the practice of the W3C's “Cool URIs” and ODRL's examples): a policy is `https://c2pa4cosplayer.nrsd.jp/id/policy/<batch number>`, a Rights Holder `.../id/notice/<notice code>`, and a target `.../id/work/<identification number>`.
-- The target (Asset) is the list of identification numbers, and the assigner is one person, the signer (Rights Holder), with handle name and notice code. The principal Rights Holder of an authorized person's output and the joint rights holder of an output with a joint-rights document are expressed with the System's extension fields `nrsd:grantor` and `nrsd:coRightsHolder` (ODRL Party; handle name and notice code). The same people are listed in the “Rights Holder” row of `00_RIGHTS_README.txt` (row 1 of 3.2).
+- The namespace of the System's extension actions is `https://c2pa4cosplayer.nrsd.jp/ns/odrl/` (prefix `nrsd:`), and the definitions of the actions are placed on the public page (a page for people and a machine-readable profile in Turtle, `ns/odrl/profile.ttl`; actions are typed `odrl:Action`, constraint left operands `odrl:LeftOperand`, values of `purpose` `odrl:RightOperand`, and the Party fields as properties under `odrl:function`). Identifiers are written as HTTPS URIs, not as unregistered `urn:nrsd:` (the practice of the W3C's “Cool URIs” and ODRL's examples): a policy is `https://c2pa4cosplayer.nrsd.jp/id/policy/<batch number>`, a Rights Holder `.../id/notice/<notice code>`, and a target `.../id/work/<identification number>`.
+- The target is one collection of the works of that batch (`AssetCollection`; its IRI is the policy IRI with `#works`), and each work (the IRI of its identification number; type `Asset`) belongs to it with `partOf` (2.2.2 of ODRL 2.2; in JSON-LD the works are listed under `@reverse` of the collection). Two or more targets are not placed at the policy level because the policy-level properties are also copied to the nested duty (the `attribute` of A1), which would then have two targets against ODRL's “a Rule has one target”. The assigner (type `Party`) is one person, the signer (Rights Holder), with handle name and notice code. The principal Rights Holder of an authorized person's output and the joint rights holder of an output with a joint-rights document are expressed with the System's extension fields `nrsd:grantor` and `nrsd:coRightsHolder` (ODRL Party; handle name and notice code). The same people are listed in the “Rights Holder” row of `00_RIGHTS_README.txt` (row 1 of 3.2).
 - Example (outline when P1 and A1 are chosen):
 
 ```
 {
   "@context": ["http://www.w3.org/ns/odrl.jsonld", {"nrsd": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/", "name": "https://schema.org/name"}],
   "@type": "Offer",
+  "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
   "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/{batch number}",
-  "assigner": {"uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/{notice code}", "name": "{handle name}"},
-  "target": ["https://c2pa4cosplayer.nrsd.jp/id/work/{identification number}", "..."],
+  "assigner": {"@type": "Party", "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/{notice code}", "name": "{handle name}"},
+  "target": {"@type": "AssetCollection", "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/{batch number}#works",
+             "@reverse": {"partOf": [{"@type": "Asset", "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/{identification number}"}, "..."]}},
   "permission": [
     {"action": "display"},
     {"action": "reproduce", "constraint": [{"leftOperand": "purpose", "operator": "eq", "rightOperand": "nrsd:personalDeviceStorage"}]},
@@ -184,7 +186,7 @@ Conditions always included
 }
 ```
 
-- `purpose` and `payAmount` are left operands (subjects of constraints) in ODRL's common vocabulary. Names with `nrsd:` are the System's extensions and are defined on the public page. [To be confirmed] Before implementation, check the correctness of the form with an ODRL validation tool.
+- `purpose` and `payAmount` are left operands (subjects of constraints) in ODRL's common vocabulary. Names with `nrsd:` are the System's extensions and are defined on the public page. The output for each combination of permitted scopes and the System's profile are given to odrl-validator (SHACL shapes of the ODRL 2.2 Information Model and N3 rules that check conflicts between rules), and tests check that there are no violations, warnings, or conflicts (2026-12-12; Chapter 13, 5.1).
 - Definitions of ODRL's standard actions: display is “temporary display”, print is “tangible and permanent display”, reproduce is “copying”, distribute is “supply to third parties”, modify is “changing content (without creating a new asset)”, attribute is “display at the time of use” (W3C's ODRL common vocabulary).
 
 ### 3.7 Draft sentences of the common part

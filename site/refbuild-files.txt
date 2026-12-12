@@ -31,6 +31,7 @@ ja/terms/index.html
 ja/verify.html
 ns/odrl/context.jsonld
 ns/odrl/index.html
+ns/odrl/profile.ttl
 rights/index.html
 schema/index.html
 schema/nrsd.approval/1

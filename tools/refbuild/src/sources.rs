@@ -109,6 +109,8 @@ pub struct Sources {
     pub verify_js: String,
     pub verify_ui_js: String,
     pub css: String,
+    /// 本システムの ODRL の profile（Turtle。`site/src/ns/odrl-profile.ttl`。core-rights の段1設計 決め22）。
+    pub odrl_profile: String,
     pub repo_url: String,
 }
 
@@ -228,6 +230,7 @@ impl Sources {
             verify_js: read(&ss.join("verify/verify.js"))?,
             verify_ui_js: read(&ss.join("verify/ui.js"))?,
             css: read(&ss.join("style.css"))?,
+            odrl_profile: read(&ss.join("ns/odrl-profile.ttl"))?,
             repo_url,
         })
     }

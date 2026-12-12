@@ -16,4 +16,6 @@
 | `nrsd:grantor` | 方針の項目（Party） | 承認を受けた者の出力の主たる権利者（ハンドルネームと告知コード） |
 | `nrsd:coRightsHolder` | 方針の項目（Party） | 共同の権利者（ハンドルネームと告知コード） |
 
-識別子：方針は `https://c2pa4cosplayer.nrsd.jp/id/policy/<一括処理の番号>`、権利者は `…/id/notice/<告知コード>`、対象は `…/id/work/<識別番号>`。これらは識別子であり、頁はありません。
+識別子：方針は `https://c2pa4cosplayer.nrsd.jp/id/policy/<一括処理の番号>`、権利者は `…/id/notice/<告知コード>`、対象は `…/id/work/<識別番号>`。方針の対象は、その一括処理の作品の集まり（`AssetCollection`。方針の識別子に `#works`）で、作品は `partOf` でその集まりに属します。これらは識別子であり、頁はありません。
+
+機械が読む形：この名前空間の IRI は ODRL 2.2 の profile で、`00_RIGHTS.json` は `profile` でこれを宣言します。語の型（`odrl:Action`・`odrl:LeftOperand` 等）は [profile.ttl](profile.ttl)（Turtle）にあります。

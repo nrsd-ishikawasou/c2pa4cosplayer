@@ -76,6 +76,8 @@ jobs:
           node-version: '22'
       - run: npm --prefix ui ci && npm --prefix ui audit --omit dev
       - run: npm --prefix extension ci && npm --prefix extension audit --omit dev
+      # 試験の道具（00_RIGHTS.json の ODRL の確かめ。core-rights の段1設計 決め21）
+      - run: npm --prefix tools/odrl-check ci && npm --prefix tools/odrl-check audit --omit dev
 
   test:
     name: test
@@ -99,7 +101,7 @@ jobs:
       # wacz（py-wacz）・warcio・bagit は WACZ・WARC・証拠の束（core-case）
       - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0
       - run: tools/fetch_onnxruntime.sh
-      - run: npm --prefix ui ci && npm --prefix extension ci
+      - run: npm --prefix ui ci && npm --prefix extension ci && npm --prefix tools/odrl-check ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。
       - run: |
           set -o pipefail

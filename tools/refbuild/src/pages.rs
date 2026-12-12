@@ -70,6 +70,8 @@ pub fn render_all(src: &Sources, out: &mut Output) -> Result<()> {
     schemas(src, out);
     put(out, "ns/odrl/index.html", odrl_ns(src)?);
     put(out, "ns/odrl/context.jsonld", odrl_context());
+    // 機械が読む profile（00_RIGHTS.json の odrl:profile が指す。core-rights の段1設計 決め22）
+    put(out, "ns/odrl/profile.ttl", src.odrl_profile.clone());
     // 「確かめる」頁のハッシュ（第8章 3.3。README は tools/readme_dist.py、参照情報は minimum-version.yaml に写す）
     let mut sums = String::new();
     for lang in LANGS {
@@ -728,7 +730,7 @@ fn odrl_ns(src: &Sources) -> Result<String> {
         ));
     }
     Ok(format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>nrsd ODRL vocabulary · c2pa4cosplayer</title>\n<link rel=\"canonical\" href=\"{BASE_URL}ns/odrl/\">\n<style>\n{}</style>\n</head>\n<body>\n<main id=\"main\">\n<h1><code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code></h1>\n{body}<p><a href=\"/ns/odrl/context.jsonld\">context.jsonld</a></p>\n</main>\n</body>\n</html>\n",
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>nrsd ODRL vocabulary · c2pa4cosplayer</title>\n<link rel=\"canonical\" href=\"{BASE_URL}ns/odrl/\">\n<link rel=\"alternate\" type=\"text/turtle\" href=\"profile.ttl\">\n<style>\n{}</style>\n</head>\n<body>\n<main id=\"main\">\n<h1><code>https://c2pa4cosplayer.nrsd.jp/ns/odrl/</code></h1>\n{body}<p><a href=\"/ns/odrl/context.jsonld\">context.jsonld</a></p>\n</main>\n</body>\n</html>\n",
         src.css
     ))
 }

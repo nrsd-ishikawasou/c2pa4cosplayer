@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# c2pa4cosplayer の ODRL 2.2 の profile（基本設計 第5章 3.6）。00_RIGHTS.json は odrl:profile でこの IRI を宣言する。
+# 語の意味は同じ頁の表（ns/odrl/index.html）と同じ。
+
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
+@prefix nrsd: <https://c2pa4cosplayer.nrsd.jp/ns/odrl/> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct:  <http://purl.org/dc/terms/> .
+
+<https://c2pa4cosplayer.nrsd.jp/ns/odrl/>
+    a owl:Ontology ;
+    dct:title "c2pa4cosplayer ODRL profile"@en , "c2pa4cosplayer の ODRL の profile"@ja , "c2pa4cosplayer 的 ODRL profile"@zh-Hans .
+
+nrsd:commercialUse
+    a odrl:Action ;
+    odrl:includedIn odrl:use ;
+    rdfs:label "commercial use"@en , "商用の利用"@ja , "商业使用"@zh-Hans ;
+    skos:definition "Commercial use (advertising, merchandise, paid distribution or sale)"@en ,
+        "商用の利用（広告、商品化、有償の配布・販売）"@ja ,
+        "商业使用（广告、商品化、有偿分发或销售）"@zh-Hans .
+
+nrsd:removeProvenance
+    a odrl:Action ;
+    odrl:includedIn odrl:use ;
+    rdfs:label "remove provenance"@en , "照合データの除去"@ja , "删除核对数据"@zh-Hans ;
+    skos:definition "Removing the matching data (C2PA signature, invisible watermark, identifier)"@en ,
+        "照合データ（C2PA署名・不可視透かし・識別番号）を消すこと"@ja ,
+        "删除核对数据（C2PA 签名、不可见水印、识别号）"@zh-Hans .
+
+nrsd:aiTraining
+    a odrl:Action ;
+    odrl:includedIn odrl:use ;
+    rdfs:label "AI training"@en , "AI の学習"@ja , "AI 训练"@zh-Hans ;
+    skos:definition "Use for AI training"@en , "AI の学習に使うこと"@ja , "用于 AI 训练"@zh-Hans .
+
+nrsd:aiInference
+    a odrl:Action ;
+    odrl:includedIn odrl:use ;
+    rdfs:label "AI inference"@en , "AI の推論"@ja , "AI 推理"@zh-Hans ;
+    skos:definition "Use for AI inference"@en , "AI の推論に使うこと"@ja , "用于 AI 推理"@zh-Hans .
+
+nrsd:dataMining
+    a odrl:Action ;
+    odrl:includedIn odrl:use ;
+    rdfs:label "data mining"@en , "データマイニング"@ja , "数据挖掘"@zh-Hans ;
+    skos:definition "Use for data mining"@en , "データマイニングに使うこと"@ja , "用于数据挖掘"@zh-Hans .
+
+nrsd:longEdgePixels
+    a odrl:LeftOperand ;
+    rdfs:label "long edge pixels"@en , "長辺の画素数"@ja , "长边像素数"@zh-Hans ;
+    skos:definition "Number of pixels on the long edge of the image"@en , "画像の長辺の画素数"@ja , "图片长边的像素数"@zh-Hans .
+
+nrsd:personalDeviceStorage
+    a odrl:RightOperand ;
+    rdfs:label "personal device storage"@en , "本人の端末への保存"@ja , "保存到本人设备"@zh-Hans ;
+    skos:definition "Storage on the buyer's own device (a value of purpose)"@en ,
+        "購入者本人の端末への保存（purpose の値）"@ja ,
+        "保存到购买者本人的设备（purpose 的值）"@zh-Hans .
+
+nrsd:personalUse
+    a odrl:RightOperand ;
+    rdfs:label "personal use"@en , "私的な利用"@ja , "私人使用"@zh-Hans ;
+    skos:definition "Private use (a value of purpose)"@en , "私的な利用（purpose の値）"@ja , "私人使用（purpose 的值）"@zh-Hans .
+
+nrsd:scope
+    a rdf:Property ;
+    rdfs:domain odrl:Policy ;
+    rdfs:label "scope"@en , "許可範囲"@ja , "许可范围"@zh-Hans ;
+    skos:definition "Short form of the permitted scope (P1 or P2 joined with A1, A2, A3 by +)"@en ,
+        "許可範囲の短い表記（P1・P2 と A1・A2・A3 を + でつなぐ）"@ja ,
+        "许可范围的简写（P1、P2 与 A1、A2、A3 用 + 连接）"@zh-Hans .
+
+nrsd:grantor
+    a rdf:Property ;
+    rdfs:subPropertyOf odrl:function ;
+    rdfs:label "grantor"@en , "主たる権利者"@ja , "主要权利人"@zh-Hans ;
+    skos:definition "Principal rights holder of an output made under a grant (handle name and notice code)"@en ,
+        "承認を受けた者の出力の主たる権利者（ハンドルネームと告知コード）"@ja ,
+        "被授权者输出的主要权利人（昵称与告知码）"@zh-Hans .
+
+nrsd:coRightsHolder
+    a rdf:Property ;
+    rdfs:subPropertyOf odrl:function ;
+    rdfs:label "co-rights holder"@en , "共同の権利者"@ja , "共同权利人"@zh-Hans ;
+    skos:definition "Co-rights holder (handle name and notice code)"@en ,
+        "共同の権利者（ハンドルネームと告知コード）"@ja ,
+        "共同权利人（昵称与告知码）"@zh-Hans .

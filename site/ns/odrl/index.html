@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nrsd ODRL vocabulary · c2pa4cosplayer</title>
 <link rel="canonical" href="https://c2pa4cosplayer.nrsd.jp/ns/odrl/">
+<link rel="alternate" type="text/turtle" href="profile.ttl">
 <style>
 /* SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
  *
@@ -213,7 +214,8 @@ article {
 <tr><td><code>nrsd:grantor</code></td><td>方針の項目（Party）</td><td>承認を受けた者の出力の主たる権利者（ハンドルネームと告知コード）</td></tr>
 <tr><td><code>nrsd:coRightsHolder</code></td><td>方針の項目（Party）</td><td>共同の権利者（ハンドルネームと告知コード）</td></tr>
 </tbody></table>
-<p>識別子：方針は <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;一括処理の番号&gt;</code>、権利者は <code>…/id/notice/&lt;告知コード&gt;</code>、対象は <code>…/id/work/&lt;識別番号&gt;</code>。これらは識別子であり、頁はありません。</p>
+<p>識別子：方針は <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;一括処理の番号&gt;</code>、権利者は <code>…/id/notice/&lt;告知コード&gt;</code>、対象は <code>…/id/work/&lt;識別番号&gt;</code>。方針の対象は、その一括処理の作品の集まり（<code>AssetCollection</code>。方針の識別子に <code>#works</code>）で、作品は <code>partOf</code> でその集まりに属します。これらは識別子であり、頁はありません。</p>
+<p>機械が読む形：この名前空間の IRI は ODRL 2.2 の profile で、<code>00_RIGHTS.json</code> は <code>profile</code> でこれを宣言します。語の型（<code>odrl:Action</code>・<code>odrl:LeftOperand</code> 等）は <a href="profile.ttl">profile.ttl</a>（Turtle）にあります。</p>
 </section>
 <section lang="zh">
 <h2><code>nrsd:</code> 词汇（中文）</h2>
@@ -231,7 +233,8 @@ article {
 <tr><td><code>nrsd:grantor</code></td><td>政策项（Party）</td><td>被授权者输出的主要权利人（昵称与告知码）</td></tr>
 <tr><td><code>nrsd:coRightsHolder</code></td><td>政策项（Party）</td><td>共同权利人（昵称与告知码）</td></tr>
 </tbody></table>
-<p>标识符：政策为 <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;批处理编号&gt;</code>，权利人为 <code>…/id/notice/&lt;告知码&gt;</code>，对象为 <code>…/id/work/&lt;识别号&gt;</code>。它们只是标识符，没有页面。</p>
+<p>标识符：政策为 <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;批处理编号&gt;</code>，权利人为 <code>…/id/notice/&lt;告知码&gt;</code>，对象为 <code>…/id/work/&lt;识别号&gt;</code>。政策的对象是该批处理作品的集合（<code>AssetCollection</code>；政策标识符加 <code>#works</code>），各作品以 <code>partOf</code> 属于该集合。它们只是标识符，没有页面。</p>
+<p>机器可读形式：本命名空间的 IRI 是 ODRL 2.2 的 profile，<code>00_RIGHTS.json</code> 以 <code>profile</code> 声明它。各术语的类型（<code>odrl:Action</code>、<code>odrl:LeftOperand</code> 等）见 <a href="profile.ttl">profile.ttl</a>（Turtle）。</p>
 </section>
 <section lang="en">
 <h2>The <code>nrsd:</code> terms (English)</h2>
@@ -249,7 +252,8 @@ article {
 <tr><td><code>nrsd:grantor</code></td><td>policy property (Party)</td><td>Principal rights holder of an output made under a grant (handle name and notice code)</td></tr>
 <tr><td><code>nrsd:coRightsHolder</code></td><td>policy property (Party)</td><td>Co-rights holder (handle name and notice code)</td></tr>
 </tbody></table>
-<p>Identifiers: a policy is <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;batch id&gt;</code>, a rights holder <code>…/id/notice/&lt;notice code&gt;</code>, a work <code>…/id/work/&lt;identifier&gt;</code>. They are identifiers only; there is no page behind them.</p>
+<p>Identifiers: a policy is <code>https://c2pa4cosplayer.nrsd.jp/id/policy/&lt;batch id&gt;</code>, a rights holder <code>…/id/notice/&lt;notice code&gt;</code>, a work <code>…/id/work/&lt;identifier&gt;</code>. The target of a policy is the collection of the works of that batch (<code>AssetCollection</code>; the policy identifier with <code>#works</code>), and each work belongs to it with <code>partOf</code>. They are identifiers only; there is no page behind them.</p>
+<p>Machine-readable form: the IRI of this namespace is an ODRL 2.2 profile, and <code>00_RIGHTS.json</code> declares it with <code>profile</code>. The types of the terms (<code>odrl:Action</code>, <code>odrl:LeftOperand</code>, and so on) are in <a href="profile.ttl">profile.ttl</a> (Turtle).</p>
 </section>
 <p><a href="/ns/odrl/context.jsonld">context.jsonld</a></p>
 </main>

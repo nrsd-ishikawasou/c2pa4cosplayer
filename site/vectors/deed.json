@@ -13,15 +13,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1",
         "permission": [
           {
@@ -124,15 +138,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A1",
         "permission": [
           {
@@ -252,15 +280,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A2",
         "permission": [
           {
@@ -370,15 +412,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A1+A2",
         "permission": [
           {
@@ -505,15 +561,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A3",
         "permission": [
           {
@@ -616,15 +686,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A1+A3",
         "permission": [
           {
@@ -744,15 +828,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A2+A3",
         "permission": [
           {
@@ -862,15 +960,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P1+A1+A2+A3",
         "permission": [
           {
@@ -994,15 +1106,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2",
         "permission": [
           {
@@ -1115,15 +1241,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A1",
         "permission": [
           {
@@ -1253,15 +1393,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A2",
         "permission": [
           {
@@ -1381,15 +1535,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A1+A2",
         "permission": [
           {
@@ -1526,15 +1694,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A3",
         "permission": [
           {
@@ -1647,15 +1829,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A1+A3",
         "permission": [
           {
@@ -1785,15 +1981,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A2+A3",
         "permission": [
           {
@@ -1913,15 +2123,29 @@
           }
         ],
         "@type": "Offer",
+        "profile": "https://c2pa4cosplayer.nrsd.jp/ns/odrl/",
         "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001",
         "assigner": {
+          "@type": "Party",
           "uid": "https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-S7BCM-Q4SRN-5NQ1S-ERC21",
           "name": "sample_cos"
         },
-        "target": [
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7",
-          "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
-        ],
+        "target": {
+          "@type": "AssetCollection",
+          "uid": "https://c2pa4cosplayer.nrsd.jp/id/policy/01900000-0000-7000-8000-000000000001#works",
+          "@reverse": {
+            "partOf": [
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00093-8NKRK-AY7"
+              },
+              {
+                "@type": "Asset",
+                "uid": "https://c2pa4cosplayer.nrsd.jp/id/work/00000-00000-0N7"
+              }
+            ]
+          }
+        },
         "nrsd:scope": "P2+A1+A2+A3",
         "permission": [
           {

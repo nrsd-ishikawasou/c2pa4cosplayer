@@ -16,4 +16,6 @@ Extension terms of this system used in the enclosed document `00_RIGHTS.json` (a
 | `nrsd:grantor` | policy property (Party) | Principal rights holder of an output made under a grant (handle name and notice code) |
 | `nrsd:coRightsHolder` | policy property (Party) | Co-rights holder (handle name and notice code) |
 
-Identifiers: a policy is `https://c2pa4cosplayer.nrsd.jp/id/policy/<batch id>`, a rights holder `…/id/notice/<notice code>`, a work `…/id/work/<identifier>`. They are identifiers only; there is no page behind them.
+Identifiers: a policy is `https://c2pa4cosplayer.nrsd.jp/id/policy/<batch id>`, a rights holder `…/id/notice/<notice code>`, a work `…/id/work/<identifier>`. The target of a policy is the collection of the works of that batch (`AssetCollection`; the policy identifier with `#works`), and each work belongs to it with `partOf`. They are identifiers only; there is no page behind them.
+
+Machine-readable form: the IRI of this namespace is an ODRL 2.2 profile, and `00_RIGHTS.json` declares it with `profile`. The types of the terms (`odrl:Action`, `odrl:LeftOperand`, and so on) are in [profile.ttl](profile.ttl) (Turtle).

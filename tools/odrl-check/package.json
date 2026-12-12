@@ -1,0 +1,12 @@
+{
+  "name": "nrsd-odrl-check",
+  "private": true,
+  "description": "00_RIGHTS.json を一般の ODRL の検証の道具（odrl-validator）で確かめる試験の道具（core-rights の段1設計 決め21）",
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "jsonld": "9.0.0",
+    "n3": "2.0.3",
+    "odrl-validator": "0.2.0"
+  }
+}

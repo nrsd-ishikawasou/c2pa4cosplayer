@@ -292,8 +292,17 @@ fn odrl_offer_follows_table() {
         .starts_with("https://c2pa4cosplayer.nrsd.jp/id/notice/NRSD-"));
     assert_eq!(v["nrsd:coRightsHolder"]["name"], "カメラマン");
     assert!(v.get("nrsd:grantor").is_none());
+    // profile、Party の型、対象は作品の集まり1つで作品は partOf（段1設計 決め22）
+    assert_eq!(v["profile"], "https://c2pa4cosplayer.nrsd.jp/ns/odrl/");
+    assert_eq!(v["assigner"]["@type"], "Party");
+    assert_eq!(v["nrsd:coRightsHolder"]["@type"], "Party");
+    assert_eq!(v["target"]["@type"], "AssetCollection");
     assert_eq!(
-        v["target"][0],
+        v["target"]["uid"],
+        format!("https://c2pa4cosplayer.nrsd.jp/id/policy/{batch}#works")
+    );
+    assert_eq!(
+        v["target"]["@reverse"]["partOf"][0]["uid"],
         format!(
             "https://c2pa4cosplayer.nrsd.jp/id/work/{}",
             WorkId::from_bits(1).display()
@@ -357,6 +366,66 @@ fn odrl_offer_follows_table() {
         .map(|p| p["action"].as_str().unwrap())
         .collect();
     assert_eq!(pro, vec!["nrsd:commercialUse", "nrsd:removeProvenance"]);
+}
+
+/// 段1設計 決め21・22（第5章 3.6 の［要確認］。第13章 5.1 の「`00_RIGHTS.json` の形の正しさ（ODRL の検証の道具）」）：
+/// 許可範囲の組み合わせごとの `00_RIGHTS.json` を、一般の ODRL の検証の道具（odrl-validator。tools/odrl-check）に、本システムの
+/// profile（公開ページの ns/odrl/profile.ttl）と一緒に通し、違反・警告・矛盾が無い。
+#[test]
+fn rights_json_passes_odrl_validator() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    assert!(
+        repo.join("tools/odrl-check/node_modules/odrl-validator")
+            .is_dir(),
+        "`npm --prefix tools/odrl-check ci` が要る（試験の設計書 04 の E-10）"
+    );
+    let check = repo.join("tools/odrl-check/check.mjs");
+    let profile = repo.join("site/ns/odrl/profile.ttl");
+    let mut with_grantor = holder();
+    with_grantor.grantor = Some(Party {
+        handle: "主たる権利者".into(),
+        notice_code: "NRSD-BBBBB-BBBBB-BBBBB-BBBBB".into(),
+    });
+    let cases = [
+        (PermittedScope::new(Base::P1, &[]), holder()),
+        (PermittedScope::new(Base::P2, &[Addon::A1]), holder()),
+        (
+            PermittedScope::new(Base::P1, &[Addon::A2, Addon::A3]),
+            with_grantor,
+        ),
+    ];
+    let dir = tempdir();
+    for (scope, h) in &cases {
+        let v = crate::odrl::offer(scope, &Uuid::now_v7(), h, &works());
+        let file = dir.join(format!("rights-{}.json", scope.short().replace('+', "_")));
+        std::fs::write(&file, crate::odrl::render(&v)).unwrap();
+        let out = std::process::Command::new("node")
+            .arg(&check)
+            .arg(&file)
+            .arg(&profile)
+            .output()
+            .expect("node が要る（試験の設計書 04 の E-10）");
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let r: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|_| panic!("{text}{}", String::from_utf8_lossy(&out.stderr)));
+        assert!(
+            out.status.success() && r["valid"] == true,
+            "{}: {text}",
+            scope.short()
+        );
+        assert_eq!(
+            r["conflicts"],
+            serde_json::json!([]),
+            "{}: {text}",
+            scope.short()
+        );
+        assert_eq!(
+            r["validationResults"],
+            serde_json::json!([]),
+            "警告も無い {}: {text}",
+            scope.short()
+        );
+    }
 }
 
 #[test]
