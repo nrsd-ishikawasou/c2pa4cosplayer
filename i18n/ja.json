@@ -1336,6 +1336,8 @@
   "g15.unconfirmed_registration": "一致を確認できない登録",
   "g16.act": "対処する",
   "g16.bundle_done": "取り出しました：{path}",
+  "g16.bundle_fields_note": "報告書に書き足す欄です（どれも任意）。入れた内容はアプリに保存せず、取り出すファイルにだけ入ります。",
+  "g16.bundle_fields_title": "報告書に書き足す",
   "g16.capture_declined": "ページの記録は取っていません",
   "g16.check_now": "今の状態を確かめる",
   "g16.days_left": "期限まで {n} 日",

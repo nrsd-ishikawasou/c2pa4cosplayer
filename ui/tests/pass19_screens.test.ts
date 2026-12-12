@@ -2645,6 +2645,20 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-16 の証拠一式の取り出しで、報告書に書き足した欄だけを送る（第6章 3.4。決め133）', async () => {
+    const detail = fixtureOf('case_detail') as { view: { case: { case_id: string } } };
+    const calls = record({ pick_folder: () => '/out', export_bundle: () => '/out/e.zip' });
+    const { target } = mountScreen('G16', { case: detail.view.case.case_id });
+    await settle();
+    button(target, JA['g16.export_bundle']!).click();
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#bf-name')!, '山田');
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'dialog-export').click();
+    await settle();
+    expect(argsOf(calls, 'export_bundle')[0]?.userFields).toEqual({ name: '山田' });
+  });
+
   it('G-18 は共同の権利の書面の範囲（撮影日の期間を含む）と期限を送る（第2章 5.3。決め132）', async () => {
     const peers = fixtureOf('peers') as { id: string; state: string }[];
     const peer = { ...peers[0]!, state: 'confirmed' };

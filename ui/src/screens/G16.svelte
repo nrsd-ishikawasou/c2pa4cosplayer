@@ -95,10 +95,28 @@ SPDX-License-Identifier: Apache-2.0
       failure = e instanceof AppError ? e.number : 'CAS-000';
     }
   }
+  /** 報告書に書き足す欄（氏名・収集の端末の IP アドレス・備考。どれも任意で、アプリに保存しない。第6章 2.5・3.4。
+   *  決め133）。 */
+  let askFields = $state(false);
+  let fieldName = $state('');
+  let fieldIp = $state('');
+  let fieldNote = $state('');
   async function exportBundle() {
+    askFields = true;
+  }
+  async function doExportBundle(v: string | null) {
+    askFields = false;
+    const userFields: Record<string, string> = {};
+    if (fieldName.trim()) userFields.name = fieldName.trim();
+    if (fieldIp.trim()) userFields.collector_ip = fieldIp.trim();
+    if (fieldNote.trim()) userFields.note = fieldNote.trim();
+    fieldName = '';
+    fieldIp = '';
+    fieldNote = '';
+    if (v !== 'export') return;
     const dir = await commands.pick_folder();
     if (!dir) return;
-    const p = await commands.export_bundle(caseId, dir, {}, true);
+    const p = await commands.export_bundle(caseId, dir, userFields, true);
     done = t('g16.bundle_done', { path: p });
   }
   async function exportIcs() {
@@ -324,6 +342,18 @@ SPDX-License-Identifier: Apache-2.0
       >
       <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     </div>
+    <!-- 報告書に書き足す欄（任意。保存しない。第6章 2.5・3.4。決め133） -->
+    <ConfirmDialog
+      open={askFields}
+      title={t('g16.bundle_fields_title')}
+      body={t('g16.bundle_fields_note')}
+      actions={[{ value: 'export', label: t('g16.export_bundle'), kind: 'primary' }]}
+      onchoose={doExportBundle}
+    >
+      <Field id="bf-name" label={t('core.case.report.field_name')} bind:value={fieldName} />
+      <Field id="bf-ip" label={t('core.case.report.field_collector_ip')} bind:value={fieldIp} />
+      <Field id="bf-note" label={t('core.case.report.field_note')} multiline bind:value={fieldNote} />
+    </ConfirmDialog>
     <ConfirmDialog
       open={askWithdraw}
       title={t('dialog.withdraw.title')}

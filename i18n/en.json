@@ -1336,6 +1336,8 @@
   "g15.unconfirmed_registration": "Registration with no confirmed match",
   "g16.act": "Take action",
   "g16.bundle_done": "Exported: {path}",
+  "g16.bundle_fields_note": "Fields to add to the report (all optional). What you enter is not kept in the app; it goes only into the exported file.",
+  "g16.bundle_fields_title": "Add to the report",
   "g16.capture_declined": "page not captured",
   "g16.check_now": "Check the current state",
   "g16.days_left": "{n} days left",
