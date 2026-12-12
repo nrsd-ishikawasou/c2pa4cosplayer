@@ -154,7 +154,8 @@ describe('errata_flow', () => {
     const { target } = mountScreen('G12', { work: id });
     await tick();
     flushSync();
-    button(target, '訂正版').click();
+    // 「影響する N 件の訂正版を作る」（まとめて作る。決め136）も「訂正版」を含むので、この作品のボタンを文言の全体で選ぶ
+    button(target, '訂正版の同封文書を作る').click();
     await tick();
     const errata = calls.filter((c) => c.cmd === 'errata').map((c) => c.args);
     expect(errata).toEqual([

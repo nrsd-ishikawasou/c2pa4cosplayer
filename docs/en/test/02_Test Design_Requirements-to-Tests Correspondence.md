@@ -139,7 +139,7 @@ Word version: [02_Test Design_Requirements-to-Tests Correspondence.docx](02_Test
 |R-8-5-2|Distributions and reference information of the Public Repository can be obtained from mainland China as well.|Chapter 8 6.2|T-L6-07; L0: Operator tools and procedures|
 |R-8-7-1|There is a provision for when GitHub becomes unusable.|Chapter 8 7|T-O-03; L0: Operator tools and procedures|
 |R-9-1-1|Non-technical people can install it on the three OSes.|Chapter 9 2.1|T-L5-01〜05, T-L6-01, T-L6-04, T-L6-06; L0: Distributables, README etc.|
-|R-9-1-2|The handling of device data on uninstall is determined.|Chapter 9 2.2 2.3|T-L1-12 (wipe); L0: README etc., app-client|
+|R-9-1-2|The handling of device data on uninstall is determined.|Chapter 9 2.2 2.3|T-L1-12 (wipe), T-L4-07 (what could not be erased, and exit); L0: README etc., app-client|
 |R-9-2-1|It can be distinguished from fake apps.|Chapter 9 3|T-L5-05, T-L6-01; L0: README etc., Repository skeleton and CI|
 |R-9-2-2|The keys used for releases are protected.|Chapter 9 3.2 4.3（TUF の役割の鍵）|T-O-02, T-O-03; L0: README etc., core-ref|
 |R-9-3-1|It is updated without User operation, and what is received is verified.|Chapter 9 4.1|T-L1-07, T-L6-02; L0: app-client|

@@ -161,6 +161,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "set_tsa_account"
         | "remove_tsa_account"
         | "wipe_device"
+        | "exit_app"
         | "consent"
         | "retention_notice" => B290Settings,
         "notices" | "mark_read" | "help" | "compose_feedback" | "open_mailto" | "crash_reports"

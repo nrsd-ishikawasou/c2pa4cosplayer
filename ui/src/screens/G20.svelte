@@ -233,7 +233,10 @@ SPDX-License-Identifier: Apache-2.0
     }
     if (v !== 'wipe') return;
     try {
-      await commands.wipe_device(wipeWord);
+      // 消せなかった物が無ければ殻がそのまま終える。答えが返るのは消せなかった物がある時で、App が一覧と「終了する」だけを
+      // 描く（第9章 2.3 の4・5。決め148）
+      const r = await commands.wipe_device(wipeWord);
+      store.wipeFailed = r.failed;
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'STO-000';
     }
@@ -477,7 +480,7 @@ SPDX-License-Identifier: Apache-2.0
   <div class="card danger-zone">
     <h2>{t('g20.wipe')}</h2>
     <p class="note">{t('g20.wipe_help')}</p>
-    <Button variant="danger" disabled={readOnly} onclick={openWipe}>{t('g20.wipe')}</Button>
+    <Button variant="danger" testid="g20-wipe" disabled={readOnly} onclick={openWipe}>{t('g20.wipe')}</Button>
   </div>
   <ConfirmDialog
     open={askWipe}

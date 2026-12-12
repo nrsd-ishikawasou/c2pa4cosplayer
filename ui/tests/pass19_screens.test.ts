@@ -40,6 +40,7 @@ beforeEach(() => {
   store.progress = null;
   store.settings = [];
   store.notices = [];
+  store.wipeFailed = [];
   thumbs.clear();
   clip.reset();
 });
@@ -175,22 +176,57 @@ describe('dup_keys_do_not_stop', () => {
 
 describe('g09_grid', () => {
   it('格子の縮小の画像は1つずつ頼み、画面を離れると出していない頼みを捨てる（決め37・UG2）', async () => {
-    let release: (v: string | null) => void = () => {};
+    let release: (v: T.app_client.commands.editor.GridThumb) => void = () => {};
     const calls = record({ grid_thumbnail: () => new Promise((r) => (release = r)) });
     const { component } = mountScreen('G09', { session: SESSION.id });
     await tick();
     flushSync();
     expect(argsOf(calls, 'grid_thumbnail')).toEqual([{ id: SESSION.id, index: 0 }]);
     expect(thumbs.pending()).toBe(1);
-    release('/cache/grid/a.jpg');
+    release({ path: '/cache/grid/a.jpg', issues: [] });
     await tick();
     expect(argsOf(calls, 'grid_thumbnail')).toEqual([
       { id: SESSION.id, index: 0 },
       { id: SESSION.id, index: 1 },
     ]);
+    // 出した頼み（1番）を終わらせる（列は1つずつ流すので、終わらない頼みが残ると後の試験の頼みが出ない）
+    release({ path: '/cache/grid/b.jpg', issues: [] });
+    await tick();
     unmount(component);
     mounted.splice(mounted.indexOf(component), 1);
     expect(thumbs.pending()).toBe(0);
+  });
+});
+
+// 決め125（第4章 3.2「格子に『読みにくい』の印を付ける」、12.2）：要手直しの写真のセルに、格子の縮小の画像を作った時の
+// 配置の問題の種類を印の横に出す。同じ種類は1つにまとめ、足りない字は重ねずに並べる。
+describe('g09_grid_issues', () => {
+  it('要手直しのセルにだけ理由を出す（決め125）', async () => {
+    const grid = fixtureOf('session_grid') as T.core_work.model.SessionSnapshot_Serialize;
+    const rows = grid.photos.map((p, i) => ({ ...p, status: i === 0 ? ('needs-fix' as const) : p.status }));
+    record({
+      session_grid: () => ({ ...grid, photos: rows }),
+      grid_thumbnail: () => ({
+        path: '/cache/grid/a.jpg',
+        issues: [
+          { block: 'credit', kind: 'LowContrast', chars: [] },
+          { block: 'credit', kind: 'MissingGlyph', chars: ['甲'] },
+          { block: 'note', kind: 'MissingGlyph', chars: ['甲', '乙'] },
+        ],
+      }),
+    });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    // 縮小の画像は1つずつ頼まれるので、2枚分を待つ
+    for (let k = 0; k < 4; k++) {
+      await tick();
+      flushSync();
+    }
+    const cells = [...target.querySelectorAll('[data-testid="g09-cell-issues"]')];
+    expect(cells.length).toBe(1);
+    const text = cells[0]!.textContent ?? '';
+    expect(text).toContain(JA['layout_issue.LowContrast']!);
+    expect(text).toContain(JA['layout_issue.MissingGlyph']!.replace('{chars}', '甲 乙'));
+    expect(text.split(JA['layout_issue.LowContrast']!).length).toBe(2);
   });
 });
 
@@ -3025,6 +3061,57 @@ describe('ledger_fields', () => {
     flushSync();
     expect(router.current).toBe('G05');
     expect(argsOf(calls, 'wipe_device')).toEqual([]);
+  });
+
+  it('消せなかった物があれば G-20 はその一覧を App に渡す（第9章 2.3 の4。決め148）', async () => {
+    const failed: [string, string][] = [['/data/works/a.jsonl', 'Permission denied (os error 13)']];
+    const calls = record({
+      wipe_device: () => ({ announced_to: [], keys_wiped: true, removed: [], failed }),
+    });
+    const { target } = mountScreen('G20');
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g20-wipe').click();
+    await tick();
+    flushSync();
+    setValue(target.querySelector<HTMLInputElement>('#wipe-word')!, '消す');
+    byTestId<HTMLButtonElement>(target, 'dialog-wipe').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'wipe_device')).toEqual([{ confirmWord: '消す' }]);
+    expect(store.wipeFailed).toEqual(failed);
+  });
+
+  it('消せなかった物がある間、App はナビ・画面の代わりに一覧と「終了する」だけを描き、F1 でも移らない（第9章 2.3 の5。決め148・WF6）', async () => {
+    const calls = record({
+      get_startup_state: () => ({ ...STARTUP, state: 'normal', has_identity: true, consented_version: '1' }),
+      crash_reports: () => [],
+      notices: () => [],
+      exit_app: () => null,
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(App, { target: root }) as Record<string, unknown>);
+    await tick();
+    await tick();
+    flushSync();
+    expect(document.querySelector('[data-testid^="nav-"]')).not.toBeNull();
+    const screen = byTestId(document, 'app').getAttribute('data-screen');
+    store.wipeFailed = [['/data/works/a.jsonl', 'Permission denied (os error 13)']];
+    flushSync();
+    expect(document.querySelector('[data-testid^="nav-"]')).toBeNull();
+    expect(document.querySelectorAll('main h1').length).toBe(1);
+    const box = byTestId(document, 'g20-wipe-failed');
+    expect(box.textContent).toContain(JA['g20.wipe_failed']!);
+    expect(box.textContent).toContain('/data/works/a.jsonl');
+    expect(box.textContent).toContain('Permission denied (os error 13)');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1' }));
+    await tick();
+    expect(byTestId(document, 'app').getAttribute('data-screen')).toBe(screen);
+    expect(argsOf(calls, 'exit_app')).toEqual([]);
+    byTestId<HTMLButtonElement>(document, 'g20-wipe-exit').click();
+    await tick();
+    expect(argsOf(calls, 'exit_app').length).toBe(1);
   });
 
   it('G-14 で記録のファイルを選ぶと記録の頁の URL が空の欄に入る（第6章 2.2.2。決め129）', async () => {

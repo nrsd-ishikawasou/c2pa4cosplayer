@@ -625,7 +625,7 @@ pub fn apply_edits(app: &App, target: &EditTarget, ops: Vec<EditOp>) -> Result<(
 /// その場所を返す（プレビューと同じく画面はファイルを読む。バイト列を橋で渡さない）。写真の状態が変わった時だけ記録を
 /// 書く（読むだけで開いた作業では書かない。core-work の決め37）。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn grid_thumbnail(app: &App, id: &Uuid, index: u32) -> Result<PathBuf, Event> {
+pub fn grid_thumbnail(app: &App, id: &Uuid, index: u32) -> Result<GridThumb, Event> {
     let fonts = app.fonts();
     let lang = app.lang();
     let cache = app.paths.cache_dir().join("thumbs");
@@ -636,7 +636,7 @@ pub fn grid_thumbnail(app: &App, id: &Uuid, index: u32) -> Result<PathBuf, Event
         .join(format!("{id}-{index}.jpg"));
     with_session(app, id, |s| {
         let c = ctx(app, &fonts, lang);
-        let (jpeg, changed) = Editor::grid_thumbnail(&c, s, index, &cache)?;
+        let (jpeg, changed, issues) = Editor::grid_thumbnail(&c, s, index, &cache)?;
         if let Some(dir) = out.parent() {
             std::fs::create_dir_all(dir).map_err(|_| crate::sto(6))?;
         }
@@ -649,8 +649,23 @@ pub fn grid_thumbnail(app: &App, id: &Uuid, index: u32) -> Result<PathBuf, Event
         if changed && !s.read_only && !ro_state {
             app.sessions().autosave(s, &[index])?;
         }
-        Ok(out.clone())
+        Ok(GridThumb {
+            path: out.clone(),
+            issues: issues
+                .iter()
+                .map(|(b, i)| LayoutIssueView::of(b, i))
+                .collect(),
+        })
     })
+}
+
+/// 格子の縮小の画像の答え：JPEG の場所と、写真の状態を決めた配置の問題（要手直しの理由。G-09 が印の横に示す。
+/// 段1設計 決め126、ui の決め125）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct GridThumb {
+    pub path: PathBuf,
+    pub issues: Vec<LayoutIssueView>,
 }
 
 /// 作業の形からテンプレートを保存する（G-25「作業から保存」。core-work の `save_from_session`。段1設計 決め45）。

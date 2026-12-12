@@ -2280,15 +2280,58 @@ fn grid_thumbnail_is_cached_by_sha256() {
     let mut s = fx.session(1);
     let cache = fx.dir.join("cache-thumbs");
     std::fs::create_dir_all(&cache).unwrap();
-    let (jpeg, _) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    let (jpeg, _, _) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
     assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
     assert!(cache.join(format!("{}.jpg", s.photos[0].sha256)).is_file());
     std::fs::remove_file(&s.photos[0].path).unwrap();
-    let (again, _) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    let (again, _, _) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
     assert_eq!(
         &again[..2],
         &[0xFF, 0xD8],
         "元の写真が無くてもキャッシュから"
+    );
+}
+
+/// 決め62：格子の縮小の画像は、要手直しにした配置の問題（まとまりの名つき）も返す（ui の決め125 の理由の元）。
+#[test]
+fn grid_thumbnail_returns_the_issues_that_made_needs_fix() {
+    let fx = Fx::new();
+    let c = ctx(&fx.dir);
+    let mut s = fx.session(1);
+    let (h, ht) = history_for(&fx, &s);
+    let cache = fx.dir.join("cache-thumbs");
+    std::fs::create_dir_all(&cache).unwrap();
+    // 置く前の写真は確かめ直さないので空（決め50）
+    assert_eq!(s.photos[0].status, PhotoStatus::Pending);
+    let (_, _, pending) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    assert!(pending.is_empty(), "{pending:?}");
+    // 置いた写真で、問題の無い時は空
+    s.photos[0].status = PhotoStatus::Auto;
+    let (_, _, none) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    assert_eq!(s.photos[0].status, PhotoStatus::Auto);
+    assert!(none.is_empty(), "{none:?}");
+    // どのフォントにも無い字をテンプレートに入れると、要手直しと足りない字の問題
+    Editor::apply_edit(
+        &c,
+        &mut s,
+        &Target::Template,
+        &EditOp::SetText {
+            layer: "handle".into(),
+            content: "\u{13000}".into(),
+        },
+        &h,
+        &ht,
+        None,
+    )
+    .unwrap();
+    let (_, _, issues) = Editor::grid_thumbnail(&c, &mut s, 0, &cache).unwrap();
+    assert_eq!(s.photos[0].status, PhotoStatus::NeedsFix);
+    assert!(
+        issues
+            .iter()
+            .any(|(b, i)| b == "credit"
+                && matches!(i, core_render::layout::Issue::MissingGlyph(_))),
+        "{issues:?}"
     );
 }
 

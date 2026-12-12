@@ -2750,11 +2750,15 @@
     "l0"
    ],
    "tests": [
-    "T-L1-12"
+    "T-L1-12",
+    "T-L4-07"
    ],
    "where": {
     "T-L1-12": [
      "dev/src/app-client/tests/seq_12.rs"
+    ],
+    "T-L4-07": [
+     "ui/e2e/specs/06_wipe.e2e.ts"
     ]
    }
   },

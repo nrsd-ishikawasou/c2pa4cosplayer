@@ -28,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
   import Button from '$components/Button.svelte';
+  import WipeFailed from '$components/WipeFailed.svelte';
   import { screens } from '$screens/index';
 
   const router = new Router(
@@ -122,6 +123,8 @@ SPDX-License-Identifier: Apache-2.0
     resize();
     window.addEventListener('resize', resize);
     const keys = (e: KeyboardEvent) => {
+      // 記録を消して消せなかった物を示している間は他の画面へ移さない（決め148・WF6）
+      if (store.wipeFailed.length) return;
       if (e.key === 'F1') {
         e.preventDefault();
         router.go('G22', { from: router.current });
@@ -181,7 +184,7 @@ SPDX-License-Identifier: Apache-2.0
   data-screen={router.current}
   lang={LANG_ATTR[store.lang]}
 >
-  {#if booted && store.startup && store.appState !== 'before_first_run' && store.appState !== 'verify_only'}
+  {#if booted && store.startup && store.appState !== 'before_first_run' && store.appState !== 'verify_only' && !store.wipeFailed.length}
     <Nav
       current={router.current}
       {collapsed}
@@ -191,39 +194,44 @@ SPDX-License-Identifier: Apache-2.0
     />
   {/if}
   <main id="main" tabindex="-1">
-    {#if store.updateReady}
-      <div class="update-bar" role="status">
-        <span>{t('notice.update_ready.text', { version: store.updateReady })}</span>
-        <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
-      </div>
-    {/if}
-    <Banner
-      items={store.banners}
-      onclose={(id) => store.closeBanner(id)}
-      opens={(b) => bannerTarget(b) !== null || bannerLink(b) !== null}
-      onopen={openBanner}
-    />
-    {#if store.progress}
-      <Progress
-        progress={store.progress}
-        oncancel={store.busy === 'export'
-          ? () => commands.cancel_export()
-          : store.busy === 'backup' || store.busy === 'restore'
-            ? () => commands.cancel_backup()
-            : store.busy === 'autoplace'
-              ? () => commands.cancel_auto_place()
-              : store.busy === 'register'
-                ? () => commands.cancel_register()
-                : undefined}
-      />
-    {/if}
-    {#if step}<Stepper keys={step.keys} index={step.index} />{/if}
-    {#if bootError}
-      <ErrorView number={bootError} withMascot />
-    {:else if !booted}
-      <p aria-live="polite">{t('common.loading')}</p>
+    <!-- 記録を消して消せなかった物がある間は、一覧と「終了する」だけ（第9章 2.3 の4・5。決め148・WF6） -->
+    {#if store.wipeFailed.length}
+      <WipeFailed list={store.wipeFailed} />
     {:else}
-      <Screen {router} />
+      {#if store.updateReady}
+        <div class="update-bar" role="status">
+          <span>{t('notice.update_ready.text', { version: store.updateReady })}</span>
+          <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
+        </div>
+      {/if}
+      <Banner
+        items={store.banners}
+        onclose={(id) => store.closeBanner(id)}
+        opens={(b) => bannerTarget(b) !== null || bannerLink(b) !== null}
+        onopen={openBanner}
+      />
+      {#if store.progress}
+        <Progress
+          progress={store.progress}
+          oncancel={store.busy === 'export'
+            ? () => commands.cancel_export()
+            : store.busy === 'backup' || store.busy === 'restore'
+              ? () => commands.cancel_backup()
+              : store.busy === 'autoplace'
+                ? () => commands.cancel_auto_place()
+                : store.busy === 'register'
+                  ? () => commands.cancel_register()
+                  : undefined}
+        />
+      {/if}
+      {#if step}<Stepper keys={step.keys} index={step.index} />{/if}
+      {#if bootError}
+        <ErrorView number={bootError} withMascot />
+      {:else if !booted}
+        <p aria-live="polite">{t('common.loading')}</p>
+      {:else}
+        <Screen {router} />
+      {/if}
     {/if}
   </main>
 

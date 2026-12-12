@@ -46,6 +46,11 @@ export class AppStore {
   dropped = $state<{ paths: string[]; screen: string | null } | null>(null);
   startupPrompt = $state<'passphrase' | null>(null);
   peerEvents = $state<AppEvent[]>([]);
+  /**
+   * この端末の記録を消して消せなかった物（場所と理由）。空でない間は App が画面・ナビ・帯の代わりに一覧と「終了する」だけを
+   * 描く（第9章 2.3 の4・5。ui の段1設計 決め148・WF6）。
+   */
+  wipeFailed = $state<[string, string][]>([]);
 
   get appState(): AppState {
     return this.startup?.state ?? 'before_first_run';

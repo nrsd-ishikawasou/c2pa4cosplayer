@@ -197,7 +197,8 @@ classDiagram
     +adopt_template_version(session, template, history, htarget)  %% fixes are kept and the status becomes Auto; one history step (Chapter 4, 10.2)
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% recomputes the status with the background of each photo (Chapter 4, 12.2 and 3.2)
     +missing_glyph_photos(ctx, session) [index]  %% lays out the photos that need fixing again without a background (Chapter 4, 3.4)
-    +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8)
+    +recheck_issues(ctx, session, index, background: Option~Pixels8~) (bool, [Issue])  %% the body of recheck; also returns the layout issues (with block names) that decided the status
+    +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool, [Issue])  %% the visible signature over the grid thumbnail (Chapter 4, 12.1, 12.4, and 11.8); also returns why a photo needs adjustment (3.2)
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% par photos at a time in parallel; progress per photo, cancellation at batch boundaries (Chapter 1, 10.5; Chapter 4, 7.2)
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% one history step for the whole (Chapter 4, 10.2)
     +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% found in parallel per batch with threads, without touching the work session (Chapter 4, 7.2)

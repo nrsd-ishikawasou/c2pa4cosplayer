@@ -81,9 +81,16 @@
     "signingCredential.ocsp.skipped": "core.sign.status.other",
     "signingCredential.untrusted": "core.sign.status.signingCredential.untrusted"
   },
+  "explanations": {
+    "assertion.hashedURI.match": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.hash.data",
+    "cawg.identity.well-formed": "CAWG X.509 identity signature valid",
+    "cawg.x509.credential.untrusted": "signing certificate untrusted",
+    "cawg.x509.signature.validated": "X.509 identity assertion signature validated",
+    "signingCredential.ocsp.skipped": "OCSP fetching skipped"
+  },
   "state": "Valid",
   "signer": {
-    "handle": "あや",
+    "handle": "あやD10MARKNAME",
     "accounts": [
       "https://x.com/aya"
     ],
@@ -91,30 +98,30 @@
     "time": null,
     "root_sha256": "0000000000000000000000000000000000000000000000000000000000000002"
   },
-  "expected_notice_code": "NRSD-H1DEE-T21QV-B0RJD-VTXWM",
+  "expected_notice_code": "NRSD-DJGY8-VNHA6-WXXMD-MFJ6A",
   "own_root": [
     "",
     ""
   ],
   "own_cert": {
-    "from": "2026-12-10T15:47:14.711848577Z",
+    "from": "2026-12-12T19:33:53.896584839Z",
     "to": null,
     "current": true
   },
   "ingredients": [
     {
       "title": "a.jpg",
-      "relationship": "ParentOf",
+      "relationship": "parent_of",
       "has_identity": false,
       "signer_root_sha256": null
     }
   ],
   "watermark_id": "fixed-3",
   "pdq": "0000000000000000000000000000000000000000000000000000000000000004",
-  "pdq_quality": 51,
+  "pdq_quality": 49,
   "similar_handle": false,
   "has_identity_assertion": true,
-  "soft_binding_value": "01fa775cc440e4e1",
+  "soft_binding_value": "1bcac7354d616244",
   "own_grant": null,
   "own_grant_revoked": false
 }

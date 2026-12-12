@@ -1057,7 +1057,7 @@
           "ts": "number"
         }
       ],
-      "ret": "string",
+      "ret": "T.app_client.commands.editor.GridThumb",
       "bridge": "B-292",
       "group": "B292Editor",
       "states": [
@@ -3746,6 +3746,24 @@
         "normal",
         "over20_years",
         "below_minimum_version"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
+      "name": "exit_app",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
       ],
       "screens": [
         "G-20"

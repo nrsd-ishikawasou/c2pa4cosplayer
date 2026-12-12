@@ -705,11 +705,28 @@ fn retention_notice(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "wipe_device", || Ok(c::settings::retention_notice(&app))))
 }
 #[tauri::command]
-async fn wipe_device(app: State<'_, Arc<App>>, handle: tauri::AppHandle, confirm_word: String) -> R<Value> {
+async fn wipe_device(
+    app: State<'_, Arc<App>>,
+    handle: tauri::AppHandle,
+    confirm_word: String,
+) -> R<app_client::wipe::WipeReport> {
     let app = app.inner().clone();
-    let r = blocking(move || v(guarded(&app, "wipe_device", || c::settings::wipe_device(&app, &confirm_word)))).await?;
-    handle.exit(0);
+    let r = blocking(move || guarded(&app, "wipe_device", || c::settings::wipe_device(&app, &confirm_word)).map_err(e))
+        .await?;
+    // 消せなかった物が無ければ終える。あれば答えを返し、画面が一覧を示して「終了する」（exit_app）で終える（第9章 2.3 の4・5。
+    // app-client の段1設計 決め120）
+    if r.failed.is_empty() {
+        handle.exit(0);
+    }
     Ok(r)
+}
+#[tauri::command]
+fn exit_app(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "exit_app", || {
+        c::settings::exit_app(&app);
+        Ok(())
+    })
+    .map_err(e)
 }
 #[tauri::command]
 fn consent(app: State<Arc<App>>, accept: bool) -> R<Value> {
@@ -814,7 +831,7 @@ fn apply_edits(app: State<Arc<App>>, target: c::editor::EditTarget, ops: Vec<cor
     guarded(&app, "apply_edits", || c::editor::apply_edits(&app, &target, ops)).map_err(e)
 }
 #[tauri::command]
-async fn grid_thumbnail(app: State<'_, Arc<App>>, id: Uuid, index: u32) -> R<PathBuf> {
+async fn grid_thumbnail(app: State<'_, Arc<App>>, id: Uuid, index: u32) -> R<c::editor::GridThumb> {
     let app = app.inner().clone();
     blocking(move || guarded(&app, "grid_thumbnail", || c::editor::grid_thumbnail(&app, &id, index)).map_err(e)).await
 }
@@ -1108,6 +1125,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         remove_tsa_account,
         retention_notice,
         wipe_device,
+        exit_app,
         consent,
         verify_os_password,
         notices,

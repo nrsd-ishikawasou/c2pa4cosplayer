@@ -36,7 +36,8 @@ sequenceDiagram
   AC->>SY: Link::announce_removed (the "this device was removed" row; if it does not arrive, removed by hand on another device)
   AC->>ID: Keystore::wipe_keys (B-090; the signing keys and the device key)
   AC->>ST: deletes Paths::data_dir / cache_dir / log_dir (B-020; EBWebView on Windows, WebKit data on macOS)
-  AC-->>UI: the list of failed items, then exit (the next start is a first run)
+  AC-->>UI: WipeReport (the list of failed items). With no failures, the shell exits at once (the next start is a first run)
+  UI->>AC: exit_app (B-290. From the screen showing only the list and "Exit")
 ```
 
 ## S-12c Portable kit and importing from files (Chapter 9, 5 and 4.5)

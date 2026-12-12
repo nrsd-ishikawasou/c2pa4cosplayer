@@ -270,6 +270,12 @@ pub fn wipe_device(app: &App, confirm_word: &str) -> Result<WipeReport, Event> {
     Wipe::wipe_device(&app.arc(), confirm_word)
 }
 
+/// アプリを終える（第9章 2.3 の5。消せなかった物の一覧を示した後の「終了する」。段1設計 決め120）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn exit_app(app: &App) {
+    app.os.exit();
+}
+
 /// 同意の変更（第12章 DD-12-3）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn consent(app: &App, accept: bool) -> Result<AppState, Event> {

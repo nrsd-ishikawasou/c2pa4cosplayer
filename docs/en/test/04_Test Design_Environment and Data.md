@@ -16,7 +16,7 @@ Word version: [04_Test Design_Environment and Data.docx](04_Test%20Design_Enviro
 
 |No.|Environment|Levels|Provided by|When absent|
 |---|---|---|---|---|
-|E-1|Development machine (Linux, x86-64-v3, webkit2gtk-4.1, gtk3, WebKitWebDriver, xvfb; installed 2026-10-11)|L0 to L5 (Linux part)|NRSD (installation), Claude (cargo and npm tools)|The CI Linux (E-2) substitutes|
+|E-1|Development machine (Linux, x86-64-v3, webkit2gtk-4.1, gtk3, WebKitWebDriver, xvfb; installed 2026-10-11. Upgraded to Ubuntu 26.04.1 on 2026-12-12, where the package for WebKitWebDriver changed from webkit2gtk-driver (24.04) to webkitgtk-webdriver)|L0 to L5 (Linux part)|NRSD (installation), Claude (cargo and npm tools)|The CI Linux (E-2) substitutes|
 |E-2|CI Linux (the jobs test, pdf, and pixels on the ubuntu-latest runner; shell, e2e, build, reproducible, and dist in the Ubuntu 22.04 container; the container follows Chapter 11 8.2 "build on the minimum OS")|L0 to L5|P-10 workflows|—|
 |E-3|CI Windows and macOS runners|L5 (distributables, pixel differences)|P-10|Cannot be built on this machine; CI only|
 |E-4|Fresh virtual machines with the minimum OS (Windows 10, macOS 14 on Apple silicon, Ubuntu 22.04 and 24.04; Chapter 9 6.1 item 5)|L6|NRSD (estimate in Chapter 13 5.6)|L6 cannot run. Plan WP-12|

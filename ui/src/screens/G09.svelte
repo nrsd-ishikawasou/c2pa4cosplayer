@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
-  import { err, stepText, t } from '$lib/t.svelte';
+  import { err, sep, stepText, t } from '$lib/t.svelte';
   import { formatDate } from '$lib/format';
   import * as thumbs from '$lib/thumbqueue';
   import type { T } from '$lib/bindings';
@@ -26,6 +26,17 @@ SPDX-License-Identifier: Apache-2.0
   type PhotoStatus = T.core_work.model.PhotoStatus;
   type SessionView = T.app_client.commands.exporting.SessionView;
   type SnapshotRow = T.core_work.model.SnapshotRow;
+  type LayoutIssueView = T.app_client.commands.editor.LayoutIssueView;
+  /** 格子の縮小の画像を作った時の配置の問題（要手直しの理由。第4章 3.2・12.2。決め125）。写真の番号 → 問題。 */
+  let thumbIssues = $state<Record<number, LayoutIssueView[]>>({});
+  /** 要手直しの理由の短い文（種類で重ねない。足りない字は字を並べる。Canvas の示し方と同じ）。 */
+  function issueTexts(index: number): string[] {
+    const seen: Record<string, string[]> = {};
+    for (const i of thumbIssues[index] ?? []) seen[i.kind] = [...(seen[i.kind] ?? []), ...i.chars];
+    return Object.entries(seen).map(([kind, chars]) =>
+      t(`layout_issue.${kind}`, { chars: [...new Set(chars)].join(' ') }),
+    );
+  }
   import { ANCHORS } from '$lib/anchors';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
@@ -300,12 +311,24 @@ SPDX-License-Identifier: Apache-2.0
           <!-- 可視署名を重ねた縮小の画像（第4章 12.1 の3。決め37：1つずつ頼み、見えなくなれば捨てる） -->
           <Thumb
             key={`${sessionId}:${r.index}`}
-            load={() => commands.grid_thumbnail(sessionId, r.index)}
+            load={async () => {
+              const g = await commands.grid_thumbnail(sessionId, r.index);
+              thumbIssues[r.index] = g.issues;
+              return g.path;
+            }}
             version={gridVersion}
             alt=""
             size={96}
           />
-          <span class="status" aria-label={t(`photo_status.${r.status}`)}>{statusIcon(r.status)}</span>
+          <!-- 要手直しの理由は印と同じ行に置き、収まらない分は切る（セルの高さは決まっている。第4章 3.2「格子に『読みにくい』の印
+               を付ける」。決め125） -->
+          <span class="mark">
+            <span class="status" aria-label={t(`photo_status.${r.status}`)}>{statusIcon(r.status)}</span>
+            {#if r.status === 'needs-fix' && issueTexts(r.index).length}<span
+                class="issues"
+                data-testid="g09-cell-issues">{issueTexts(r.index).join(sep())}</span
+              >{/if}
+          </span>
           <span class="name">{r.name}</span>
           {#if r.exported.length}<span class="note">{t('g09.exported')}</span>{/if}
         </button>
@@ -496,6 +519,19 @@ SPDX-License-Identifier: Apache-2.0
   }
   .status {
     font-size: var(--fs-h1);
+  }
+  .mark {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: 100%;
+  }
+  .issues {
+    font-size: var(--fs-note);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
   .name {
     font-size: var(--fs-note);

@@ -270,7 +270,7 @@ G-09“Export: Batch Application”
 |---|---|
 |Top|Stage display (four stages: photos and purpose, batch application, Permitted Scope, run; the current stage emphasized)|
 |Left|Filtering by status, the history list (Chapter 4, 10.5 “History list”) with undo and redo, and the save state (the template is chosen in G-08“Export: Photos and Purpose”. Chapter 4, 12.1 “Flow”. 2026-12-10). If the original version of the work session's template has become newer, “The template has a new version” and “Take in” (Chapter 4, 8.2 “Versions”). “Edit Visible Signature” (opens G-25“Image Editing” in the edit-the-work-session state)|
-|Center|Grid of photos (reduced images shown with the Visible Signature overlaid). A caution mark on photos that “need adjustment”. A pencil mark on adjusted photos|
+|Center|Grid of photos (reduced images shown with the Visible Signature overlaid). A caution mark and the reason on photos that “need adjustment”. A pencil mark on adjusted photos|
 |Right|Enlargement of the selected photo and adjustment tools (candidate group positions, size, rotation, layer visibility and color, add a layer for that photo only, undo and redo). To change an element's text or font, or to write the content of a layer for that photo only, “Edit Visible Signature” opens G-25“Image Editing”|
 |Bottom|“Re-place everything automatically”, “Next”|
 
@@ -421,7 +421,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-09 Export: Batch Application
 
 - Purpose: apply the Visible Signature to all photos and adjust per photo (Chapter 4, 12 “Batch Application”; layout in 3.3).
-- Elements: photo grid (status marks; Chapter 4, 12.2 “Photo status”), filtering by status, selecting photos (several), adjusting together (Chapter 4, 12.3 “Adjusting together”), enlargement of the selected photo and adjustment tools, history list, save state.
+- Elements: photo grid (status marks; Chapter 4, 12.2 “Photo status”. Beside the mark of a photo that needs adjustment, the kinds of its layout notices too; Chapter 4, 3.2; 2026-12-13), filtering by status, selecting photos (several), adjusting together (Chapter 4, 12.3 “Adjusting together”), enlargement of the selected photo and adjustment tools, history list, save state.
 - State: auto-placement progress (which photo). Photos are drawn in the grid as soon as they are placed, and photos not yet placed show an in-progress mark (Chapter 4, 7.2 “Time”). While auto-placement is in progress, the screen does not move to the exits (G-10, G-11) and shows the number of photos remaining.
 - Exits: G-10“Export: Permitted Scope” (if there is delivery), G-11“Export: Run and Results”, G-25“Image Editing” (“Edit Visible Signature”; edit-the-work-session state).
 
@@ -495,6 +495,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 - Purpose: change settings (10).
 - Devices: “Link the device” keeps only the side that reads a new device's QR code or passphrase (the QR code is shown by the new device's G-01; 2026-12-10). Turning the OS identity check off asks for the check (Chapter 2, 7.4).
+- After erasing the records: with no failed items, the app exits at once. Otherwise the app window, without the navigation or banners, shows only the list of what could not be erased (location and reason) and “Exit”, adding that items in the OS keystore are erased with the OS's tool (Chapter 9, 2.3 steps 4 and 5; 2026-12-13).
 - Exits: G-05“Create Backup”, G-06“Restore from Backup”, G-18“Authorizations and Joint Rights”, G-19“Keys and Notice Code”, G-23“About This App”.
 
 #### G-21 Notifications

@@ -1357,4 +1357,4 @@ entries:
     handling: 手で適用する更新を断る
     effect: なし
     message_key: err.UPD-010
-    test: app_client::codesign::tests::unpack_app_tar_gz_returns_the_app_and_refuses_escapes
+    test: app_client::tests::codesign::unpack_app_tar_gz_returns_the_app_and_refuses_escapes

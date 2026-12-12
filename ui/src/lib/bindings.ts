@@ -129,6 +129,15 @@ export namespace T {
 					weights: [number, number, number] | null,
 				};
 
+				/**
+				 *  格子の縮小の画像の答え：JPEG の場所と、写真の状態を決めた配置の問題（要手直しの理由。G-09 が印の横に示す。
+				 *  段1設計 決め126、ui の決め125）。
+				 */
+				export type GridThumb = {
+					path: string,
+					issues: T.app_client.commands.editor.LayoutIssueView[],
+				};
+
 				export type InsertValue = {
 					name: string,
 					value: string | null,
@@ -3224,8 +3233,8 @@ export const commands = {
   apply_edits(target: T.app_client.commands.editor.EditTarget, ops: T.core_work.editor.EditOp_Deserialize[]): Promise<null> {
     return getInvoke()<null>('apply_edits', { target, ops });
   },
-  grid_thumbnail(id: string, index: number): Promise<string> {
-    return getInvoke()<string>('grid_thumbnail', { id, index });
+  grid_thumbnail(id: string, index: number): Promise<T.app_client.commands.editor.GridThumb> {
+    return getInvoke()<T.app_client.commands.editor.GridThumb>('grid_thumbnail', { id, index });
   },
   save_from_session(id: string): Promise<T.core_work.model.Template_Serialize> {
     return getInvoke()<T.core_work.model.Template_Serialize>('save_from_session', { id });
@@ -3580,6 +3589,9 @@ export const commands = {
   },
   wipe_device(confirmWord: string): Promise<T.app_client.wipe.WipeReport> {
     return getInvoke()<T.app_client.wipe.WipeReport>('wipe_device', { confirmWord });
+  },
+  exit_app(): Promise<void> {
+    return getInvoke()<void>('exit_app', {});
   },
   consent(accept: boolean): Promise<T.app_client.AppState> {
     return getInvoke()<T.app_client.AppState>('consent', { accept });

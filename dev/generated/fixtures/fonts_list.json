@@ -2,31 +2,41 @@
   {
     "family": "Caveat",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
-    "bundled": true
+    "bundled": true,
+    "weights": [
+      400,
+      400,
+      700
+    ]
   },
   {
     "family": "Klee One",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000002",
-    "bundled": true
+    "bundled": true,
+    "weights": null
   },
   {
     "family": "Yomogi",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000003",
-    "bundled": true
+    "bundled": true,
+    "weights": null
   },
   {
     "family": "LXGW WenKai Lite",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000004",
-    "bundled": true
+    "bundled": true,
+    "weights": null
   },
   {
     "family": "Noto Color Emoji",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000005",
-    "bundled": true
+    "bundled": true,
+    "weights": null
   },
   {
     "family": "Zen Maru Gothic",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000006",
-    "bundled": false
+    "bundled": false,
+    "weights": null
   }
 ]

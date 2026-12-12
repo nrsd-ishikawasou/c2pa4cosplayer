@@ -467,8 +467,11 @@ pub struct PreviewFrame {
     pub blocks: Vec<(String, RgbaImage, Rect)>,
     /// まとまりごとの回す前・余白を除いた枠と角度、層の矩形（当たり・寄せ・揃え。段1設計 決め43）。
     pub frames: Vec<BlockFrame>,
-    pub issues: Vec<(String, LayoutIssue)>,
+    pub issues: BlockIssues,
 }
+
+/// 配置の問題の並び（まとまりの名と core-render の問題）。プレビューと格子の縮小の画像が返す（段1設計 決め62）。
+pub type BlockIssues = Vec<(String, LayoutIssue)>;
 
 /// まとまりの枠（回す前・余白を除く。プレビューの画素）と角度、層ごとの矩形（段2設計 項22）。
 #[derive(Clone, Debug, PartialEq)]
@@ -1441,8 +1444,19 @@ impl Editor {
         index: u32,
         background: Option<&Pixels8>,
     ) -> bool {
+        Self::recheck_issues(ctx, session, index, background).0
+    }
+
+    /// `recheck` と同じに確かめ直し、変わったかと、求めた配置の問題（まとまりの名つき。プレビューの答えと同じ形）を
+    /// 返す（格子の要手直しの理由。段1設計 決め62）。確かめ直さない写真（読めない・置く前）の問題は空。
+    pub fn recheck_issues(
+        ctx: &RenderCtx<'_>,
+        session: &mut Session,
+        index: u32,
+        background: Option<&Pixels8>,
+    ) -> (bool, BlockIssues) {
         let Some(i) = session.photos.iter().position(|p| p.index == index) else {
-            return false;
+            return (false, Vec::new());
         };
         // 読めない写真と、まだ置く前の写真は確かめ直さない（置く前の写真は置く時に確かめる。「要手直し」にすると自動配置が
         // 置かなくなる。段1設計 決め50）
@@ -1450,7 +1464,7 @@ impl Editor {
             session.photos[i].status,
             PhotoStatus::Unreadable | PhotoStatus::Pending
         ) {
-            return false;
+            return (false, Vec::new());
         }
         // 背景の画素の大きさで組み立てる（割合は短辺に対するので大きさによらない。縮小の画像でも同じ判定）
         let size = background
@@ -1458,6 +1472,17 @@ impl Editor {
             .unwrap_or((session.photos[i].width, session.photos[i].height));
         let pc = session.photos[i].clone();
         let l = layout_for(ctx, session, Some(&pc), size, background, SAMPLE_WORK_ID);
+        // まとまりの番号を名に（プレビューの答えと同じ直し方）
+        let issues: BlockIssues = l
+            .issues
+            .iter()
+            .map(|(b, _, issue)| {
+                (
+                    l.blocks.get(*b).map(|x| x.id.clone()).unwrap_or_default(),
+                    issue.clone(),
+                )
+            })
+            .collect();
         let p = &mut session.photos[i];
         let next = if !l.issues.is_empty() {
             PhotoStatus::NeedsFix
@@ -1472,18 +1497,19 @@ impl Editor {
         };
         let changed = next != p.status;
         p.status = next;
-        changed
+        (changed, issues)
     }
 
     /// B-144：格子の縮小の画像（第4章 12.1 の2・3、12.4、11.8。段1設計 決め30・37）。OS のキャッシュ `cache_dir` の
     /// `<写真の SHA-256>.jpg`（短辺512。あれば作り直さない。作業をまたいで共有）に、その大きさで可視署名を重ねた
-    /// JPEG（品質85）。同じ背景で写真の状態を求め直し、変わったかを返す（記録は呼ぶ側。読むだけの作業では書かない）。
+    /// JPEG（品質85）。同じ背景で写真の状態を求め直し、変わったかと、求めた配置の問題（要手直しの理由。段1設計 決め62）を
+    /// 返す（記録は呼ぶ側。読むだけの作業では書かない）。
     pub fn grid_thumbnail(
         ctx: &RenderCtx<'_>,
         session: &mut Session,
         index: u32,
         cache_dir: &Path,
-    ) -> Result<(Vec<u8>, bool), Event> {
+    ) -> Result<(Vec<u8>, bool, BlockIssues), Event> {
         let photo = session
             .photos
             .iter()
@@ -1503,7 +1529,8 @@ impl Editor {
             }
         };
         let bg = thumb.to_pixels8();
-        let changed = Self::recheck(ctx, session, index, Some(&bg));
+        // 状態を決めた配置の問題も返す（格子の要手直しの理由。段1設計 決め62）
+        let (changed, issues) = Self::recheck_issues(ctx, session, index, Some(&bg));
         let photo = session
             .photos
             .iter()
@@ -1528,7 +1555,7 @@ impl Editor {
         let mut st = core_image::encode::EncodeSettings::for_social();
         st.jpeg_quality = 85;
         let jpeg = core_image::encode::Encoder::encode(&out, core_image::Format::Jpeg, &st, None)?;
-        Ok((jpeg, changed))
+        Ok((jpeg, changed, issues))
     }
 
     /// B-145：まとめての手直し（第4章 12.3）。1段。

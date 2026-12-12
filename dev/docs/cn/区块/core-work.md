@@ -197,7 +197,8 @@ classDiagram
     +adopt_template_version(session, template, history, htarget)  %% 保留调整，状态变为Auto。历史的1步（第4章 10.2）
     +recheck(ctx, session, index, background: Option~Pixels8~) bool  %% 以每张照片的背景重新求状态（第4章 12.2、3.2）
     +missing_glyph_photos(ctx, session) [index]  %% 不带背景重新排版需修改的照片（第4章 3.4）
-    +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool)  %% 在网格的缩略图上叠加可视签名（第4章 12.1、12.4、11.8）
+    +recheck_issues(ctx, session, index, background: Option~Pixels8~) (bool, [Issue])  %% recheck的本体。也返回决定状态的布局问题（带组的名称）
+    +grid_thumbnail(ctx, session, index, cache_dir) (Jpeg, bool, [Issue])  %% 在网格的缩略图上叠加可视签名（第4章 12.1、12.4、11.8）。也返回需调整的理由（3.2）
     +auto_place(ctx, session, photos, saliency, placer, par, progress, cancel) AutoPlaced  %% 每次par张并行，进度按每张，取消在批的边界（第1章 10.5、第4章 7.2）
     +auto_place_recorded(ctx, session, photos, saliency, placer, history, htarget, par, progress, cancel) AutoPlaced  %% 整体为历史的1步（第4章 10.2）
     +prepare_batch(photos, saliency, par, cancel, progress) [(index, Prepared)]  %% 按批用线程并行求出，不接触作业（第4章 7.2）
