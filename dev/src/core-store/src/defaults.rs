@@ -24,6 +24,9 @@ pub fn default_for(key: &str) -> Option<Value> {
         "export.default_template" => json!(null),
         "export.id_in_filename" => json!(true),
         "export.ai_training" => json!(false),
+        // 撮影日時・カメラとレンズの機種名を書き出しに残すか（第3章 8.4、第10章 10。段1設計 決め68）
+        "export.keep_capture_date" => json!(true),
+        "export.keep_camera_model" => json!(true),
         // 編集
         "edit.undo_steps" => json!(200),
         "edit.show_save_state" => json!(true),
@@ -68,6 +71,8 @@ pub const KEYS: &[&str] = &[
     "export.default_template",
     "export.id_in_filename",
     "export.ai_training",
+    "export.keep_capture_date",
+    "export.keep_camera_model",
     "edit.undo_steps",
     "edit.show_save_state",
     "edit.recent_colors",

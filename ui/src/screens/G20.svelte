@@ -43,6 +43,9 @@ SPDX-License-Identifier: Apache-2.0
       'export.default_preset',
       'export.id_in_filename',
       'export.ai_training',
+      // 撮影日時・機種名を残すか（第3章 8.4、第10章 10。決め140）
+      'export.keep_capture_date',
+      'export.keep_camera_model',
     ],
     edit: ['edit.undo_steps', 'edit.show_save_state'],
     rights: ['rights.countries', 'rights.default_scope'],

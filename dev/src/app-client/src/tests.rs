@@ -3441,3 +3441,25 @@ fn save_failure_carries_the_reason() {
     )));
     cleanup(f);
 }
+
+/// 段1設計 決め123：撮影日時・機種名を残すかは設定から読み、設定が無ければ残す（第3章 8.4、第10章 10）。
+#[test]
+fn keep_fields_follow_settings() {
+    use crate::commands::exporting::keep_fields;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let k = keep_fields(&f.app);
+    assert!(k.date_time && k.camera_model);
+    f.app
+        .settings
+        .set("export.keep_capture_date", json!(false))
+        .unwrap();
+    let k = keep_fields(&f.app);
+    assert!(!k.date_time && k.camera_model);
+    f.app
+        .settings
+        .set("export.keep_camera_model", json!(false))
+        .unwrap();
+    assert!(!keep_fields(&f.app).camera_model);
+    cleanup(f);
+}

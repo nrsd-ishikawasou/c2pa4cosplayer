@@ -805,6 +805,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Export|Default export preset for social media. Presets made with “Decide myself” are saved with names in `export.presets` and listed|X (2048 on the long side, JPEG 92, sRGB; Chapter 4, 14.1 “Export presets”)|
 |Export|Default template|The last used template (at first, “Name only” of Chapter 4, 8.4 “Default templates”)|
 |Export|Whether to add the identification number to file names for social media (Chapter 3, 7.1 “Identification number”; can be changed per work session in G-08, and the changed value becomes the next default)|Add|
+|Export|Whether to keep the shooting date and time, and whether to keep the camera and lens model names (two switches; the items the user can turn off under Chapter 3, 8.4 “Removal of shooting information”; other shooting information is always removed as that section says; the one-line note in G-08 points to this setting; 2026-12-13)|Keep both|
 |Editing|Number of undo steps|200 (50 to 1,000; Chapter 4, 10.4 “Number of steps and memory”)|
 |Editing|Automatic saving|Always on (cannot be turned off; Chapter 4, 11.3 “How saving works”). Only the save state display can be toggled. Save failure notices are shown even if the display is turned off (3.7)|
 |Editing|Recently used colors (how colors are chosen in Chapter 4, 3.2 “Formatting”)|Up to 8|

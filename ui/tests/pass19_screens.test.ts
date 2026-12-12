@@ -947,6 +947,32 @@ describe('g20_defaults', () => {
       { key: 'export.default_template', value: null },
     ]);
   });
+
+  it('書き出しの群に撮影日時・機種名を残す切り替えがあり、切ると偽を書く（第3章 8.4、第10章 10。決め140）', async () => {
+    const words = ja as Record<string, string>;
+    const calls = record({
+      get_settings: () => [
+        { key: 'export.keep_capture_date', value: true, is_default: true, device_scoped: false },
+        { key: 'export.keep_camera_model', value: true, is_default: true, device_scoped: false },
+      ],
+      set_setting: () => null,
+    });
+    const { target } = mountScreen('G20');
+    await tick();
+    flushSync();
+    const sw = (label: string) =>
+      [...target.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((i) =>
+        i.closest('label')?.textContent?.includes(label),
+      )!;
+    sw(words['settings.export.keep_capture_date.label']!).click();
+    await tick();
+    sw(words['settings.export.keep_camera_model.label']!).click();
+    await tick();
+    expect(argsOf(calls, 'set_setting')).toEqual([
+      { key: 'export.keep_capture_date', value: false },
+      { key: 'export.keep_camera_model', value: false },
+    ]);
+  });
 });
 
 const VEX_ROW = {

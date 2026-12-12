@@ -1273,6 +1273,20 @@ fn precheck_inner(
     })
 }
 
+/// 撮影情報の除去で残す項目（第3章 8.4「残す（利用者が切れる）」、第10章 10。段1設計 決め123）。設定が無い・形が違う時は残す。
+pub(crate) fn keep_fields(app: &App) -> core_image::metadata::KeepFields {
+    let on = |key: &str| {
+        app.settings
+            .get(key)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+    };
+    core_image::metadata::KeepFields {
+        date_time: on("export.keep_capture_date"),
+        camera_model: on("export.keep_camera_model"),
+    }
+}
+
 fn export_env(
     app: &App,
     lang: core_common::text::Lang,
@@ -1290,7 +1304,7 @@ fn export_env(
         color: core_image::color::default_engine(),
         color_engine_name: "moxcms".into(),
         fonts: app.fonts(),
-        keep: Default::default(),
+        keep: keep_fields(app),
         app_version: app.app_version.clone(),
         pdq_threshold: 31,
         http: app.http(),
