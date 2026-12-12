@@ -111,7 +111,7 @@ classDiagram
 |trait|实现|切换|由来|
 |---|---|---|---|
 |`DeadlineCalendar`|日历日加天数。工作日除去周六日与`holidays.json`中该国的节假日计算|`deadlines.json`的`unit`|第7章 6.3|
-|范本的选法|窗口 × 立场 → `templates/<种类>.<语言>.md`（肖像的窗口为`portrait`，CDN・托管为`hosting`；投稿平台取窗口的`country`：`JP`不论第22条的标记为`jp_form_a`，`US`为`dmca`，`CN`为`cn_notice`，无国家为`hosting`。受托代理者为`jp_form_a_agent`・`cn_notice_agent`）|参考信息的前言`standing`・`venue_kinds`|第7章 3.1、3.3、3.4|
+|范本的选法|窗口 × 立场 → `templates/<种类>.<语言>.md`（肖像的窗口为`portrait`，CDN・托管为`hosting`；发布网站取窗口的`country`：`JP`不论第22条的标记为`jp_form_a`，`US`为`dmca`，`CN`为`cn_notice`，无国家为`hosting`。受托代理者为`jp_form_a_agent`・`cn_notice_agent`）|参考信息的前言`standing`・`venue_kinds`|第7章 3.1、3.3、3.4|
 
 ## 数据设计
 - 本区块在终端不持有记录。读取的形式为参考信息（第8章 3.4）。状况追记（B-186）由app-client写入。

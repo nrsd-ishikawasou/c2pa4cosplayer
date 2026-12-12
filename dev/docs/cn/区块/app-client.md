@@ -209,7 +209,7 @@ classDiagram
 |B-294|通知：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。来自core-sync的`Endpoint::accept`）（只有CPU的窗口是界面之前的OS dialog）|全部界面|第1章 6.2|
 |B-295|启动时的值`webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|
 - 命令与类型的生成（第1章 6.2、第17稿 5.1）：以本区块的命令签名与边界的类型（Rust）为准。binary `gen-bindings`（feature `bindings`）写出`ui/src/lib/bindings.ts`・`dev/generated/commands.json`（版2：名称・参数・返回・组・允许的状态・界面）・`dev/generated/screens.json`（`guard.rs`的`SCREEN_STATES`。与ui.md的表1对1）。新鲜度由测试`bindings_up_to_date`、与表的一致由P-13的`tools/bridges.py --check`确认。L1的测试（`tests/seq_01〜12.rs`）把全部命令的返回写入`dev/generated/fixtures/<命令>.json`（第17稿 5.7。设计上会失败的命令为`{"error": {number, args}}`的形式）。
-- 长处理每种1个（第1章 10.5）：`start_export`・`register_case`・`auto_place_all`（及使用同一标记的`place_pending`）各自查看运行中的标记（`App.export_running`・`registering`・`auto_place_running`），若在运行则INP-022。登记与自动配置可取消（`cancel_register`・`cancel_auto_place`。外壳在后台线程运行，不阻塞界面）。按照片并行用`std::thread::scope`（`Exporting::parallelism`的数。第17稿 2.2）。
+- 长处理每种1个（第1章 10.5）：`start_export`・`register_case`・`auto_place_all`（及使用同一标记的`place_pending`）各自查看运行中的标记（`App.export_running`・`registering`・`auto_place_running`），若在运行则INP-022。登记与自动布局可取消（`cancel_register`・`cancel_auto_place`。外壳在后台线程运行，不阻塞界面）。按照片并行用`std::thread::scope`（`Exporting::parallelism`的数。第17稿 2.2）。
 
 ## 算法（trait之后）
 - 本区块不持有算法。CPU的确认（第11章 3.1）与单一启动（tauri-plugin-single-instance）为组件的调用。更新电子签名的验证调用core-store的`Minisign`（B-034），OS代码签名的验证为`CodeSignVerifier`（B-341）。

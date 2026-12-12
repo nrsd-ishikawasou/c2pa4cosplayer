@@ -191,7 +191,7 @@ classDiagram
   class Logging {
     <<module>>
     +init_logging(dir)  %% tracing的JSON Lines、英文、info。NRSD_LOG=debug。10MB切换，合计50MB
-    +recent_errors(n) [String]  %% 从新到旧 n 件（反馈的文面用 RECENT_ERRORS 的10件。第1章 10.4）。记录的开始每个进程1次，第2次调用不做任何事
+    +recent_errors(n) [String]  %% 从新到旧 n 件（意见的文面用 RECENT_ERRORS 的10件。第1章 10.4）。记录的开始每个进程1次，第2次调用不做任何事
     +path_for_log(path) String  %% 仅文件名
     +url_for_log(url) String  %% 去掉查询部分
     +find_in_logs(dir, needles) [Hit]  %% T-14的确认（测试设计书 T-L1-17）
@@ -244,7 +244,7 @@ classDiagram
 |B-009|`Lang`（语言）、`fill`（插入规则`{name}`・`{{ }}`，去掉没有值的行）、`Text::init`・`Text::text`（核心写入文件的定型文字，以`core.<区块>.<名称>`的键从文字文件取得。第10章 5）|Lang与fill：rights・case・backup・sign・guidance・work・render・sync・app-client。text：sign（`00_INDEX.txt`的标题）・case（报告书与验证的步骤书）・backup（紧急套件）・rights（订正版的随附文件的标题）。init：app-client（截至2026-12-09，text与init没有调用方。在各区块的审计中处理）|第1章 10.3、第10章 5|
 |B-010|`CrashReport`|app-client・app-tauri|第1章 10.3、第10章 9|
 |B-011|`Ids::sanitize_filename`|work・sync（core-sign的`OsNameSanitizer`另外持有同样的规则，控制字符的范围也不同。在core-sign的审计中归到本桥）|第1章 8.6|
-|B-012|`Progress`、`Cancel`|app-client・backup・case（第1章 10.5规定全部区块共通。导出・自动配置的分界与取消由谁持有，在core-sign・core-work的审计中确认）|第1章 10.5|
+|B-012|`Progress`、`Cancel`|app-client・backup・case（第1章 10.5规定全部区块共通。导出・自动布局的分界与取消由谁持有，在core-sign・core-work的审计中确认）|第1章 10.5|
 |B-013|`Qr`、`AppUrl`（QR的内容与OS的URL方案的4种）|backup・sync・app-client|第1章 10.10|
 |B-014|`Pixels8`（像素面的共通类型。core-hash・core-mark不依赖core-image而接收此类型）|hash・mark・image・render・work|第3章 5、6|
 |B-017|`Atomic::replace_file`・`temp_path`（替换的步骤本身）、`rename_noreplace`（不覆盖的替换）、`set_aside`（移开无法读取的记录。2026-12-09）|全部写入者（core-store的B-021也叠加在其上）|第1章 10.2的1〜4|
