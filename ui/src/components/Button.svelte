@@ -14,7 +14,14 @@ SPDX-License-Identifier: Apache-2.0
     busy = false,
     ariaLabel,
     testid,
+    pressed,
     onclick,
+    onpointerdown,
+    onpointerup,
+    onpointerleave,
+    onpointercancel,
+    onkeydown,
+    onkeyup,
     children,
   }: {
     variant?: 'primary' | 'secondary' | 'danger' | 'link';
@@ -24,7 +31,15 @@ SPDX-License-Identifier: Apache-2.0
     ariaLabel?: string;
     /** 端から端の試験の名前（`<画面>-<役割>`。段1設計 21）。 */
     testid?: string;
+    /** 押す間だけ働くボタンの今の状態（`aria-pressed`。渡さない時は付けない。決め121）。 */
+    pressed?: boolean;
     onclick?: (e: MouseEvent) => void;
+    onpointerdown?: (e: PointerEvent) => void;
+    onpointerup?: (e: PointerEvent) => void;
+    onpointerleave?: (e: PointerEvent) => void;
+    onpointercancel?: (e: PointerEvent) => void;
+    onkeydown?: (e: KeyboardEvent) => void;
+    onkeyup?: (e: KeyboardEvent) => void;
     children?: Snippet;
   } = $props();
 </script>
@@ -35,8 +50,15 @@ SPDX-License-Identifier: Apache-2.0
   disabled={disabled || busy}
   aria-busy={busy}
   aria-label={ariaLabel}
+  aria-pressed={pressed}
   data-testid={testid}
   {onclick}
+  {onpointerdown}
+  {onpointerup}
+  {onpointerleave}
+  {onpointercancel}
+  {onkeydown}
+  {onkeyup}
 >
   {@render children?.()}
 </button>

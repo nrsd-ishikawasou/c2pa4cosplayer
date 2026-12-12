@@ -53,6 +53,20 @@ SPDX-License-Identifier: Apache-2.0
   let glyphText = $state('');
   const glyphMarks = $derived([...glyphText].map((ch) => ({ ch, miss: missing.includes(ch) })));
   let canvas = $state<Canvas | null>(null);
+  /** 前後の比較の間（「前後を比べる」を押す間とキーの `\`。第4章 9.2。決め121）。 */
+  let comparing = $state(false);
+  // 押したまま窓が前から外れると、離しの知らせが来ないことがある
+  $effect(() => {
+    const release = () => (comparing = false);
+    window.addEventListener('blur', release);
+    return () => window.removeEventListener('blur', release);
+  });
+  /** 比べのボタンのキー：スペースと Enter を押す間だけ。 */
+  function compareKey(e: KeyboardEvent, on: boolean) {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    comparing = on;
+  }
   /** 名前の窓（決め58）：テンプレートの名前の変更・作業の名前の確定・別名で保存。 */
   let naming = $state<{ kind: 'rename' | 'session' | 'save_as'; value: string; id?: string } | null>(null);
   let exportAsk = $state<{ tp: Template; dir: string } | null>(null);
@@ -537,6 +551,7 @@ SPDX-License-Identifier: Apache-2.0
         {template}
         bind:selected
         bind:selectedLayer
+        bind:compare={comparing}
         readonly={readOnly}
         onchange={apply}
         onchangeMany={applyMany}
@@ -605,6 +620,22 @@ SPDX-License-Identifier: Apache-2.0
   <footer class="bottom row">
     {#if failure}<ErrorView number={failure} />{/if}
     {#if notice}<p class="note" role="status" data-testid="g25-notice">{notice}</p>{/if}
+    {#if target}
+      <!-- 押す間だけ可視署名を隠す（第4章 9.2 の表の「前後の比較」、第10章 3.5 の G-25 の「下」。決め121） -->
+      <Button
+        testid="g25-compare"
+        pressed={comparing}
+        onpointerdown={(e) => {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          comparing = true;
+        }}
+        onpointerup={() => (comparing = false)}
+        onpointercancel={() => (comparing = false)}
+        onpointerleave={() => (comparing = false)}
+        onkeydown={(e) => compareKey(e, true)}
+        onkeyup={(e) => compareKey(e, false)}>{t('g25.compare')}</Button
+      >
+    {/if}
     <div class="grow"></div>
     {#if mode === 'template' && target}
       <Button variant="primary" onclick={() => router.go('G08', { template: target!.id })}

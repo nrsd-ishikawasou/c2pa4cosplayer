@@ -43,6 +43,7 @@ SPDX-License-Identifier: Apache-2.0
     selected = $bindable<string[]>([]),
     selectedLayer = $bindable<string | null>(null),
     readonly = false,
+    compare = $bindable(false),
     onchange,
     onchangeMany,
     onaction,
@@ -54,6 +55,8 @@ SPDX-License-Identifier: Apache-2.0
     selectedLayer?: string | null;
     /** 読むだけで開いた作業（第4章 11.7）。動かさない。 */
     readonly?: boolean;
+    /** 前後の比較の間（可視署名を隠す。キーの `\` と、G-25 の「前後を比べる」を押す間。第4章 9.2。決め121）。 */
+    compare?: boolean;
     /** 変更を中心へ（apply_edit の op）。 */
     onchange: (op: EditOp) => Promise<void>;
     /** 複数の変更を1段で（apply_edits。矢印キー・ドラッグ・揃え。決め50）。 */
@@ -95,7 +98,6 @@ SPDX-License-Identifier: Apache-2.0
   let zoom = $state(0);
   let origin = $state<[number, number]>([0, 0]);
   let out = $state<PreviewOut | null>(null);
-  let compare = $state(false);
   let drag: {
     kind: 'move' | 'scale' | 'rotate';
     id: string;

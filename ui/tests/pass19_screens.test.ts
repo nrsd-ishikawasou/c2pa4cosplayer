@@ -627,6 +627,45 @@ describe('canvas_viewport', () => {
   });
 });
 
+// 前後の比較のボタン（第4章 9.2 の表、第10章 3.5 の G-25 の「下」。ui の決め121）：押す間だけ可視署名を隠す。
+describe('canvas_compare', () => {
+  it('「前後を比べる」を押す間だけまとまりを隠す（押しとキーボード）', async () => {
+    const first = (DOC.template.blocks as { id: string }[])[0]!.id;
+    const frame = { x: 10, y: 10, w: 40, h: 20 };
+    record({
+      preview: () => ({
+        photo_preview: null,
+        photo_px: [640, 480],
+        region: null,
+        blocks: [{ id: first, path: '/cache/block-1.png', ...frame, frame, rotation: 0, layers: [] }],
+        issues: [],
+      }),
+    });
+    const id = DOC.template.id as string;
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id } });
+    await tick();
+    flushSync();
+    const blocks = () => root.querySelectorAll('.canvas .block').length;
+    expect(blocks()).toBe(1);
+    const button = byTestId<HTMLButtonElement>(root, 'g25-compare');
+    HTMLElement.prototype.setPointerCapture ??= () => undefined;
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+    flushSync();
+    expect(blocks()).toBe(0);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    flushSync();
+    expect(blocks()).toBe(1);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+    flushSync();
+    expect(blocks()).toBe(0);
+    button.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true }));
+    flushSync();
+    expect(blocks()).toBe(1);
+  });
+});
+
 describe('g25_export', () => {
   it('持ち込んだフォントのあるテンプレートの書き出しは入れるかを確かめる（決め40）', async () => {
     const withFont = { ...(DOC.template as object), assets: [{ sha256: 'f'.repeat(64), kind: 'font' }] };
