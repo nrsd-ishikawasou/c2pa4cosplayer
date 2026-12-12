@@ -2287,6 +2287,14 @@ describe('chapter2_returns_to_screens', () => {
     expect(hasText(other.target, '.warn', words['g13.similar_handle'])).toBe(false);
   });
 
+  it('G-24 は画質の低い画像を「照合に向かない画像」と示す（第3章 6。決め144）', async () => {
+    const c = fixtureOf('clues') as Record<string, unknown>;
+    record({ clues: () => ({ ...c, pdq_distance: null, pdq_unusable: true }) });
+    const { target } = mountScreen('G24', { path: '/a.jpg' });
+    await settle();
+    expect(byTestId(target, 'g24-pdq').textContent).toContain(words['match.pdq_unusable']!);
+  });
+
   it('G-18 は共同の権利の書面の所で、相手が本アプリを入れれば作れると示す', async () => {
     record({});
     const { target } = mountScreen('G18');

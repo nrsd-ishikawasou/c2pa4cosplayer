@@ -66,7 +66,10 @@ SPDX-License-Identifier: Apache-2.0
       <div class="card">
         <h2>4. {t('g24.original')}</h2>
         <p lang="en">{c.original_sha256 ?? '—'}</p>
-        <p>{t('g24.pdq_distance')}{colon()}{c.pdq_distance ?? '—'}</p>
+        <!-- 画質が低い画像は「照合に向かない画像」（第3章 6。G-13・G-14 と同じ文言。決め144） -->
+        <p data-testid="g24-pdq">
+          {t('g24.pdq_distance')}{colon()}{c.pdq_unusable ? t('match.pdq_unusable') : (c.pdq_distance ?? '—')}
+        </p>
       </div>
       <div class="card">
         <h2>5. {t('g24.notice')}</h2>
