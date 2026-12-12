@@ -217,6 +217,36 @@ SPDX-License-Identifier: Apache-2.0
   const pendingForDetail = $derived(
     detail ? pending.filter((p) => p.work_id === detail!.data.id.display) : [],
   );
+  /** 訂正が効く作品（作品ごとに1つ。`pending` はファイルごとの行。第10章 3.7「参照情報の訂正」。決め136）。 */
+  const pendingWorks = $derived([...new Set(pending.map((p) => p.work_id))]);
+  let erratingAll = $state(false);
+  let allDone = $state<{ made: number; untraceable: number; needsDest: number; failed: number } | null>(null);
+  /** 影響する作品の訂正版をまとめて作る（第5章 2.4。出力の場所が無い作品は書かずに残し、詳細の窓で選ばせる）。 */
+  async function errataAll() {
+    erratingAll = true;
+    const r = { made: 0, untraceable: 0, needsDest: 0, failed: 0 };
+    try {
+      for (const id of pendingWorks) {
+        try {
+          const m = await commands.errata(id, null);
+          if (m.needs_dest) r.needsDest += 1;
+          else {
+            r.made += 1;
+            if (m.untraceable) r.untraceable += 1;
+          }
+        } catch {
+          r.failed += 1;
+        }
+      }
+    } finally {
+      erratingAll = false;
+    }
+    allDone = r;
+    await load();
+  }
+  function reasonsOf(id: string): string {
+    return [...new Set(pending.filter((p) => p.work_id === id).map((p) => p.reason))].join(sep());
+  }
 </script>
 
 <section aria-labelledby="g12-title" class="layout">
@@ -242,7 +272,32 @@ SPDX-License-Identifier: Apache-2.0
     </div>
     {#if pending.length}
       <div class="card" role="status">
-        <p>{t('notice.reference_corrections.text', { n: new Set(pending.map((p) => p.work_id)).size })}</p>
+        <p>{t('notice.reference_corrections.text', { n: pendingWorks.length })}</p>
+        <!-- 影響する販売の一覧と1ボタン（第10章 3.7「参照情報の訂正」。決め136） -->
+        <ul data-testid="g12-errata-list">
+          {#each pendingWorks as id (id)}
+            {@const shootName = works.find((w) => w.id === id)?.shoot}
+            <li>
+              <span lang="en">{id}</span>{#if shootName}{sep()}{shootName}{/if}
+              <span class="note">{sep()}{reasonsOf(id)}</span>
+            </li>
+          {/each}
+        </ul>
+        <Button testid="g12-errata-all" disabled={readOnly || erratingAll} onclick={errataAll}
+          >{t('g12.errata_all', { n: pendingWorks.length })}</Button
+        >
+      </div>
+    {/if}
+    {#if allDone}
+      <div class="card" data-testid="g12-errata-all-done">
+        <p role="status">{t('g12.errata_all_done', { n: allDone.made })}</p>
+        {#if allDone.untraceable}<p class="warn">
+            {t('g12.errata_all_untraceable', { n: allDone.untraceable })}
+          </p>{/if}
+        {#if allDone.needsDest}<p class="warn">
+            {t('g12.errata_all_needs_dest', { n: allDone.needsDest })}
+          </p>{/if}
+        {#if allDone.failed}<p class="warn">{t('g12.errata_all_failed', { n: allDone.failed })}</p>{/if}
       </div>
     {/if}
     {#if works.length === 0}

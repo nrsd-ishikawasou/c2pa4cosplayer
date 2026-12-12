@@ -2666,6 +2666,47 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-12 は訂正が効く作品を並べ、1つのボタンで作品ごとに訂正版を作る（第10章 3.7。決め136）', async () => {
+    const row = (work_id: string, file: string) => ({
+      work_id,
+      file,
+      since: 1,
+      fixed: 2,
+      reason: '窓口の訂正',
+    });
+    const calls = record({
+      list_works: () => [],
+      corrections_pending: () => [
+        row('W1', 'texts/common/ja.md'),
+        row('W1', 'texts/country/jp.ja.md'),
+        row('W2', 'texts/common/ja.md'),
+      ],
+      errata: (a) => {
+        const id = (a as { id: string }).id;
+        return {
+          files: id === 'W1' ? ['00_RIGHTS_ERRATA_2.txt'] : [],
+          untraceable: false,
+          name: id === 'W1' ? '00_RIGHTS_ERRATA_2.txt' : '',
+          needs_dest: id === 'W2',
+          default_dest: null,
+        };
+      },
+    });
+    const { target } = mountScreen('G12');
+    await settle();
+    // 作品ごとに1行（ファイルごとの行を重ねない）
+    expect(byTestId(target, 'g12-errata-list').querySelectorAll('li').length).toBe(2);
+    byTestId<HTMLButtonElement>(target, 'g12-errata-all').click();
+    await settle();
+    expect(argsOf(calls, 'errata')).toEqual([
+      { id: 'W1', dest: null },
+      { id: 'W2', dest: null },
+    ]);
+    const done = byTestId(target, 'g12-errata-all-done').textContent ?? '';
+    expect(done).toContain('訂正版を 1 件作りました');
+    expect(done).toContain('出力の場所が無い作品が 1 件あります');
+  });
+
   it('G-16 の証拠一式の取り出しで、報告書に書き足した欄だけを送る（第6章 3.4。決め133）', async () => {
     const detail = fixtureOf('case_detail') as { view: { case: { case_id: string } } };
     const calls = record({ pick_folder: () => '/out', export_bundle: () => '/out/e.zip' });
