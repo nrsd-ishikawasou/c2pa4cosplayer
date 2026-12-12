@@ -1442,6 +1442,8 @@
   "g18.safety_number": "安全番号",
   "g18.scope_all": "すべての撮影を対象にする",
   "g18.scope_shoots": "対象の撮影の名前",
+  "g18.scope_period_end": "撮影日の期間の終わり（任意）",
+  "g18.scope_period_start": "撮影日の期間の始め（任意）",
   "g18.scope_shoots_help": "コンマで区切ります。",
   "g18.section": "区分",
   "g18.send_to": "{name} に送る",

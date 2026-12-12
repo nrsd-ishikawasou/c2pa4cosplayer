@@ -1442,6 +1442,8 @@
   "g18.safety_number": "安全号码",
   "g18.scope_all": "涵盖全部拍摄",
   "g18.scope_shoots": "涵盖的拍摄名称",
+  "g18.scope_period_end": "拍摄日期间的结束（可选）",
+  "g18.scope_period_start": "拍摄日期间的开始（可选）",
   "g18.scope_shoots_help": "用逗号分隔。",
   "g18.section": "分类",
   "g18.send_to": "发送给 {name}",

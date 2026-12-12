@@ -2645,6 +2645,40 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('G-18 は共同の権利の書面の範囲（撮影日の期間を含む）と期限を送る（第2章 5.3。決め132）', async () => {
+    const peers = fixtureOf('peers') as { id: string; state: string }[];
+    const peer = { ...peers[0]!, state: 'confirmed' };
+    const calls = record({
+      list_grants: () => [],
+      peers: () => [peer],
+      renewals_due: () => [],
+      co_rights_draft: () => ({ id: 'd' }),
+      send_document: () => ({}),
+    });
+    const { target } = mountScreen('G18');
+    await settle();
+    target.querySelector<HTMLInputElement>('input[name="tab"][value="co"]')!.click();
+    await settle();
+    setValue(target.querySelector<HTMLSelectElement>('select')!, peer.id, 'change');
+    byTestId<HTMLInputElement>(target, 'g18-co-all').click();
+    await settle();
+    setValue(target.querySelector<HTMLInputElement>('#co-shoots')!, '夏のロケ');
+    setValue(target.querySelector<HTMLInputElement>('#co-pstart')!, '2026-07-01');
+    setValue(target.querySelector<HTMLInputElement>('#co-pend')!, '2026-07-31');
+    setValue(target.querySelector<HTMLInputElement>('#co-start')!, '2026-08-01');
+    setValue(target.querySelector<HTMLInputElement>('#co-end')!, '2027-07-31');
+    await settle();
+    button(target, JA['g18.co_send']!).click();
+    await settle();
+    const a = argsOf(calls, 'co_rights_draft')[0]!;
+    expect(a.scope).toEqual({
+      all: false,
+      shoots: ['夏のロケ'],
+      period: { start: '2026-07-01', end: '2026-07-31' },
+    });
+    expect(a.term).toEqual({ start: '2026-08-01', end: '2027-07-31' });
+  });
+
   it('G-25 は確認済みの相手へテンプレートを直接送る（第4章 8.3。決め131）', async () => {
     const peers = fixtureOf('peers') as { id: string; name: string; state: string }[];
     const peer = { ...peers[0]!, state: 'confirmed' };

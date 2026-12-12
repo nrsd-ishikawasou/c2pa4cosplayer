@@ -36,11 +36,35 @@ SPDX-License-Identifier: Apache-2.0
   let codeError = $state<string | null>(null);
   let gAll = $state(true);
   let gShoots = $state('');
+  /** 範囲の撮影日の期間（任意。撮影の名前に重ねて狭める。第2章 5.3。決め132）。 */
+  let gPStart = $state('');
+  let gPEnd = $state('');
   let gStart = $state('');
   let gEnd = $state('');
   let gText = $state('');
   let coPeer = $state('');
   let coText = $state('');
+  let coAll = $state(true);
+  let coShoots = $state('');
+  let coPStart = $state('');
+  let coPEnd = $state('');
+  let coStart = $state('');
+  let coEnd = $state('');
+  /** 書類の範囲（全作品、または撮影の名前と任意の撮影日の期間。第2章 5.3。決め132）。 */
+  function scopeOf(all: boolean, shoots: string, start: string, end: string) {
+    return {
+      all,
+      shoots: all
+        ? []
+        : shoots
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+      period: !all && start && end ? { start, end } : null,
+    };
+  }
+  /** 全作品でなく撮影の名前が空の書類は、どの写真にも当たらないので作れない。 */
+  const noShoots = (all: boolean, shoots: string) => !all && shoots.split(',').every((s) => !s.trim());
   let qr = $state<ContactQr | null>(null);
   let phrase = $state('');
   let source = $state('');
@@ -87,16 +111,7 @@ SPDX-License-Identifier: Apache-2.0
       await commands.create_grant(
         {
           to: { handle: gHandle, notice_code: gCode },
-          scope: {
-            all: gAll,
-            shoots: gAll
-              ? []
-              : gShoots
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-            period: null,
-          },
+          scope: scopeOf(gAll, gShoots, gPStart, gPEnd),
           term: gStart && gEnd ? { start: gStart, end: gEnd } : null,
           text: gText,
           renews: null,
@@ -164,8 +179,8 @@ SPDX-License-Identifier: Apache-2.0
     try {
       const d = await commands.co_rights_draft(
         other,
-        { all: true, shoots: [], period: null },
-        null,
+        scopeOf(coAll, coShoots, coPStart, coPEnd),
+        coStart && coEnd ? { start: coStart, end: coEnd } : null,
         coText,
         null,
       );
@@ -347,7 +362,15 @@ SPDX-License-Identifier: Apache-2.0
           label={t('g18.scope_shoots')}
           help={t('g18.scope_shoots_help')}
           bind:value={gShoots}
-        />{/if}
+        />
+        <div class="row">
+          <Field id="g-pstart" type="date" label={t('g18.scope_period_start')} bind:value={gPStart} /><Field
+            id="g-pend"
+            type="date"
+            label={t('g18.scope_period_end')}
+            bind:value={gPEnd}
+          />
+        </div>{/if}
       <div class="row">
         <Field id="g-start" type="date" label={t('g18.term_start')} bind:value={gStart} /><Field
           id="g-end"
@@ -357,7 +380,9 @@ SPDX-License-Identifier: Apache-2.0
         />
       </div>
       <Field id="g-text" label={t('g18.conditions')} multiline bind:value={gText} />
-      <Button variant="primary" disabled={!gHandle || !gCode} onclick={createGrant}>{t('g18.create')}</Button>
+      <Button variant="primary" disabled={!gHandle || !gCode || noShoots(gAll, gShoots)} onclick={createGrant}
+        >{t('g18.create')}</Button
+      >
     </div>
   {:else if tab === 'co'}
     <div class="card">
@@ -393,8 +418,40 @@ SPDX-License-Identifier: Apache-2.0
             >{/each}</select
         >
       </label>
+      <!-- 範囲と期限（第2章 5.3 の表の共同の権利の書面。期限は無しも選べる。決め132） -->
+      <Choice
+        kind="switch"
+        name="co-all"
+        testid="g18-co-all"
+        legend={t('g18.scope_all')}
+        bind:value={coAll}
+      />
+      {#if !coAll}<Field
+          id="co-shoots"
+          label={t('g18.scope_shoots')}
+          help={t('g18.scope_shoots_help')}
+          bind:value={coShoots}
+        />
+        <div class="row">
+          <Field id="co-pstart" type="date" label={t('g18.scope_period_start')} bind:value={coPStart} /><Field
+            id="co-pend"
+            type="date"
+            label={t('g18.scope_period_end')}
+            bind:value={coPEnd}
+          />
+        </div>{/if}
+      <div class="row">
+        <Field id="co-start" type="date" label={t('g18.term_start')} bind:value={coStart} /><Field
+          id="co-end"
+          type="date"
+          label={t('g18.term_end')}
+          bind:value={coEnd}
+        />
+      </div>
       <Field id="co-text" label={t('g18.conditions')} multiline bind:value={coText} />
-      <Button variant="primary" disabled={!coPeer} onclick={coRights}>{t('g18.co_send')}</Button>
+      <Button variant="primary" disabled={!coPeer || noShoots(coAll, coShoots)} onclick={coRights}
+        >{t('g18.co_send')}</Button
+      >
     </div>
   {:else}
     <div class="card">

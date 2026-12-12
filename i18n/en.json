@@ -1442,6 +1442,8 @@
   "g18.safety_number": "Safety number",
   "g18.scope_all": "Cover all shoots",
   "g18.scope_shoots": "Covered shoot names",
+  "g18.scope_period_end": "End of the shooting-date period (optional)",
+  "g18.scope_period_start": "Start of the shooting-date period (optional)",
   "g18.scope_shoots_help": "Separate with commas.",
   "g18.section": "Section",
   "g18.send_to": "Send to {name}",
