@@ -2671,6 +2671,19 @@ describe('ledger_fields', () => {
     );
   });
 
+  it('G-14 で記録のファイルを選ぶと記録の頁の URL が空の欄に入る（第6章 2.2.2。決め129）', async () => {
+    const cap = fixtureOf('import_capture') as Record<string, unknown>;
+    record({
+      pick_files: () => ['/d/c.wacz'],
+      import_capture: () => ({ ...cap, page_url: 'https://example.com/p/9' }),
+    });
+    const { target } = mountScreen('G14');
+    await settle();
+    button(target, JA['g14.wacz']!).click();
+    await settle();
+    expect(target.querySelector<HTMLInputElement>('#url')!.value).toBe('https://example.com/p/9');
+  });
+
   it('G-14 は同じ URL を既に登録した件数を知らせる（第6章 2.1 の段1。決め127）', async () => {
     const hint = fixtureOf('normalize_url') as Record<string, unknown>;
     record({ normalize_url: () => ({ ...hint, same_domain: 3, same_url: 2 }) });

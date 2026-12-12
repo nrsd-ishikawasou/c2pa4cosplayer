@@ -123,8 +123,13 @@ SPDX-License-Identifier: Apache-2.0
     const f = await commands.pick_files(['wacz']);
     if (f[0]) {
       try {
-        await commands.import_capture(f[0]);
+        const cap = await commands.import_capture(f[0]);
         wacz = f[0];
+        // 記録の頁の URL を、欄が空なら入れる（知らせから開く道と同じ。第6章 2.2.2。決め129）
+        if (cap.page_url && !url) {
+          url = cap.page_url;
+          void onUrl();
+        }
       } catch (e) {
         failure = e instanceof AppError ? e.number : 'CAS-000';
       }
