@@ -114,7 +114,7 @@ classDiagram
   class Wacz {
     +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/・indexes/index.cdx・pages/pages.jsonl・screenshots/・datapackage.json・datapackage-digest.json
     +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182。zip_read（200・400MB）、compat.yaml、各哈希、重新签名
-    +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256（DER）、publicKey、timeSignature、timestampCert
+    +WaczSigner.sign(hash, created) SignedData+IdentitySignature  %% signedData 用每个 WACZ 的 P-384 密钥（r‖s），identitySignature 为 flattened JWS 与可信时间戳
   }
   class Matcher {
     +match_image(path, works: WorkSource, watermark) MatchResult  %% 水印 → PDQ（8方向、0〜15・16〜31）→ ISCC的Content-Code。4.1的6段、work_refs的顺序与groups。画质分低于50的图像与作品不用PDQ比较，设pdq_unusable（第3章 6）。ISCC部件出错时作为无继续

@@ -662,15 +662,14 @@ fn html_picks_og_image_then_img_srcset_largest() {
 fn wacz_import_checks_hashes_compat_and_resigns() {
     let root = tempdir();
     let id = identity_in(&root);
-    let cur = id.store.current().unwrap();
     let tsx = Timestamps::new(
         id.paths.clone(),
         Arc::new(Clock::open_for_test(&root.join("ts-clock"))),
         Arc::new(core_store::schema::Schema::new()),
     );
+    let rs = id.store.signer();
     let signer = WaczSigner {
-        keystore: &id.keystore,
-        signing_cert_der: &cur.signing_cert,
+        record_signer: rs.as_ref(),
         http: None,
         tsa_set: &[],
         timestamps: &tsx,
@@ -678,21 +677,37 @@ fn wacz_import_checks_hashes_compat_and_resigns() {
     };
     let ev = root.join("evidence");
     let ok = fake_extension_wacz(&root, "nrsd-capture/1.0 (Firefox/130)", false);
-    let imp = wacz::import(&ok, &ev, "0.1.0", &signer, "2026-10-03T00:00:00Z").unwrap();
+    let imp = wacz::import(&ok, &ev, "0.1.0", &signer).unwrap();
     assert!(imp.path.is_file());
     assert_eq!(imp.extension.browser.as_deref(), Some("Firefox/130"));
     assert_eq!(imp.extension.page_ts, vec!["2026-10-03T00:00:00Z"]);
     let digest = read_digest(&imp.path).unwrap();
     let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
     verify_signed_data(&sd).unwrap();
-    assert!(sd.time_signature.is_none());
+    // signedData は anonymous の形の欄だけ、`created` は拡張の datapackage.json の値（段1設計 決め52）
+    let mut keys: Vec<&String> = digest["signedData"].as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "created",
+            "hash",
+            "publicKey",
+            "signature",
+            "software",
+            "version"
+        ]
+    );
+    assert_eq!(sd.created, "2026-10-03T00:00:00Z");
+    wacz::verify_identity(&digest).unwrap();
+    assert!(digest["identitySignature"].get("timeSignature").is_none());
     assert!(digest.get("extensionSignedData").is_none());
     // CAS-004：ハッシュが合わない
     std::fs::create_dir_all(root.join("bad")).unwrap();
     std::fs::create_dir_all(root.join("new")).unwrap();
     let bad = fake_extension_wacz(&root.join("bad"), "nrsd-capture/1.0", true);
     assert_eq!(
-        wacz::import(&bad, &ev, "0.1.0", &signer, "2026-10-03T00:00:00Z")
+        wacz::import(&bad, &ev, "0.1.0", &signer)
             .unwrap_err()
             .number_text(),
         "CAS-004"
@@ -700,11 +715,190 @@ fn wacz_import_checks_hashes_compat_and_resigns() {
     // CAS-003：拡張が新しすぎる
     let newer = fake_extension_wacz(&root.join("new"), "nrsd-capture/9.0", false);
     assert_eq!(
-        wacz::import(&newer, &ev, "0.1.0", &signer, "2026-10-03T00:00:00Z")
+        wacz::import(&newer, &ev, "0.1.0", &signer)
             .unwrap_err()
             .number_text(),
         "CAS-003"
     );
+}
+
+/// ReplayWeb.page の確かめ（wabac.js 2.28.2 の src/wacz/certutils.ts の `verifyWACZSignature` の anonymous の道）と同じ
+/// WebCrypto の手順：`publicKey` を P-384 の SPKI で取り込み、`signature`（r‖s）を `hash` の字の UTF-8 で確かめる。
+const REPLAYWEB_CHECK: &str = r#"
+const fs = require('fs');
+const sd = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')).signedData;
+(async () => {
+  const key = await crypto.subtle.importKey('spki', Buffer.from(sd.publicKey, 'base64'), { name: 'ECDSA', namedCurve: 'P-384' }, true, ['verify']);
+  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sd.signature, 'base64'), new TextEncoder().encode(sd.hash));
+  console.log(ok ? 'verified' : 'invalid');
+  process.exit(ok ? 0 : 1);
+})().catch((e) => { console.log('error ' + e.message); process.exit(2); });
+"#;
+
+/// 試験の一般の道具の Python（試験の設計書 04 の E-10。環境変数 `NRSD_TOOLS_PYTHON`、無ければ `python3`）。
+fn tools_python() -> String {
+    std::env::var("NRSD_TOOLS_PYTHON").unwrap_or_else(|_| "python3".to_string())
+}
+
+/// 一般の道具を流し、成否と出力（標準出力と標準の誤り）を返す。道具が無ければ赤（飛ばさない。E-10）。
+fn run_tool(program: &str, args: &[&std::ffi::OsStr]) -> (bool, String) {
+    let out = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .unwrap_or_else(|e| panic!("{program}: {e}（試験の設計書 04 の E-10）"));
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// WACZ の digest を一時のファイルに書く（道具に渡す）。
+fn digest_file(wacz: &Path) -> PathBuf {
+    let file = tempdir().join("digest.json");
+    std::fs::write(
+        &file,
+        serde_json::to_vec(&read_digest(wacz).unwrap()).unwrap(),
+    )
+    .unwrap();
+    file
+}
+
+/// 段1設計 決め52 (a)：ReplayWeb.page と同じ手順（`REPLAYWEB_CHECK`）で WACZ の `signedData` を確かめる。
+fn replayweb_check(wacz: &Path) {
+    let file = digest_file(wacz);
+    let (ok, text) = run_tool(
+        "node",
+        &["-e".as_ref(), REPLAYWEB_CHECK.as_ref(), file.as_os_str()],
+    );
+    assert!(ok && text.contains("verified"), "{text}");
+}
+
+/// 段1設計 決め52 (b)：py-wacz の確かめ（`--verify-auth` は domain の形だけを確かめるので付けない。WZ2）。
+fn py_wacz_validate(wacz: &Path) {
+    let (ok, text) = run_tool(
+        &tools_python(),
+        &[
+            "-m".as_ref(),
+            "wacz".as_ref(),
+            "validate".as_ref(),
+            "-f".as_ref(),
+            wacz.as_os_str(),
+        ],
+    );
+    assert!(ok && text.contains("Validation succeeded"), "{text}");
+}
+
+/// WACZ の `archive/` の項は STORE（WACZ 1.1.1 の「Zip Compression」。core-store の段1設計 決め67）。
+fn assert_archive_stored(wacz: &Path) {
+    let mut z = zip::ZipArchive::new(std::fs::File::open(wacz).unwrap()).unwrap();
+    let mut seen = 0;
+    for i in 0..z.len() {
+        let f = z.by_index(i).unwrap();
+        if f.name().starts_with("archive/") {
+            seen += 1;
+            assert_eq!(
+                f.compression(),
+                zip::CompressionMethod::Stored,
+                "{}",
+                f.name()
+            );
+        }
+    }
+    assert!(seen > 0);
+}
+
+/// 身元の JWS（flattened）を一般の JWS の道具（PyJWT）で確かめる：compact に組み直して x5c[0] の鍵で検証し、連なりと、
+/// 本文の `hash`・`publicKey`・`created` が `signedData` と同じことを見る（段1設計 決め52 (b)）。
+const IDENTITY_CHECK: &str = r#"
+import base64, json, sys
+import jwt
+from cryptography import x509
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+j = d["identitySignature"]["jws"]
+token = j["protected"] + "." + j["payload"] + "." + j["signature"]
+header = jwt.get_unverified_header(token)
+certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in header["x5c"]]
+certs[0].verify_directly_issued_by(certs[1])
+done = jwt.PyJWS().decode_complete(token, certs[0].public_key(), algorithms=["ES256"])
+body = json.loads(done["payload"])
+sd = d["signedData"]
+assert body["schema"] == "nrsd.wacz_identity/1", body
+assert (body["hash"], body["publicKey"], body["created"]) == (sd["hash"], sd["publicKey"], sd["created"]), body
+print("identity ok")
+"#;
+
+fn identity_check(wacz: &Path) {
+    let file = digest_file(wacz);
+    let (ok, text) = run_tool(
+        &tools_python(),
+        &["-c".as_ref(), IDENTITY_CHECK.as_ref(), file.as_os_str()],
+    );
+    assert!(ok && text.contains("identity ok"), "{text}");
+}
+
+/// 証拠の束（ZIP の頂のフォルダーが bag）を bagit-python で確かめる（第13章 5.1 の「BagIt の bag を bagit の道具で」）。
+const BAGIT_CHECK: &str = r#"
+import os, sys, tempfile, zipfile
+import bagit
+d = tempfile.mkdtemp()
+zipfile.ZipFile(sys.argv[1]).extractall(d)
+bagit.Bag(os.path.join(d, os.listdir(d)[0])).validate()
+print("bag valid")
+"#;
+
+fn bagit_validate(zip: &Path) {
+    let (ok, text) = run_tool(
+        &tools_python(),
+        &["-c".as_ref(), BAGIT_CHECK.as_ref(), zip.as_os_str()],
+    );
+    assert!(ok && text.contains("bag valid"), "{text}");
+}
+
+/// WARC の各記録の digest を warcio（pywb の WARC の部品）の `check` で確かめる（第13章 5.1 の「WARC を一般の道具で」）。
+fn warcio_check(warc: &Path) {
+    let (ok, text) = run_tool(
+        &tools_python(),
+        &[
+            "-c".as_ref(),
+            "import sys\nfrom warcio.cli import main\nmain(sys.argv[1:])\n".as_ref(),
+            "check".as_ref(),
+            "-v".as_ref(),
+            warc.as_os_str(),
+        ],
+    );
+    assert!(
+        ok && text.contains("digest pass") && !text.contains("fail"),
+        "{text}"
+    );
+}
+
+/// 段1設計 決め52（第6章 2.2.1。第13章 5.1 の「WACZ Signing の形の記録を ReplayWeb.page で検証できること」）：取り込みで
+/// 付け直した WACZ の `signedData` を、ReplayWeb.page と同じ手順で確かめる。
+#[test]
+fn wacz_signature_verifies_like_replayweb() {
+    let root = tempdir();
+    let id = identity_in(&root);
+    let tsx = Timestamps::new(
+        id.paths.clone(),
+        Arc::new(Clock::open_for_test(&root.join("ts-clock"))),
+        Arc::new(core_store::schema::Schema::new()),
+    );
+    let rs = id.store.signer();
+    let signer = WaczSigner {
+        record_signer: rs.as_ref(),
+        http: None,
+        tsa_set: &[],
+        timestamps: &tsx,
+        software: "c2pa4cosplayer/0.1.0".into(),
+    };
+    let ext = fake_extension_wacz(&root, "nrsd-capture/1.0 (Firefox/130)", false);
+    let imp = wacz::import(&ext, &root.join("evidence"), "0.1.0", &signer).unwrap();
+    replayweb_check(&imp.path);
+    identity_check(&imp.path);
 }
 
 #[test]
@@ -1518,18 +1712,54 @@ fn register_with_page_capture_whois_and_wacz_timestamp() {
     let digest = read_digest(&path).unwrap();
     let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
     verify_signed_data(&sd).unwrap();
-    assert!(sd.time_signature.is_some());
-    assert!(sd
+    // 段1設計 決め52：身元の JWS と、その署名に付けた時刻証明（偽の TSA）
+    wacz::verify_identity(&digest).unwrap();
+    let ident: wacz::IdentitySignature =
+        serde_json::from_value(digest["identitySignature"].clone()).unwrap();
+    assert!(ident
         .timestamp_cert
         .as_deref()
         .unwrap()
         .starts_with("-----BEGIN CERTIFICATE-----"));
+    // 一般の道具（第13章 5.1）：ReplayWeb.page と同じ確かめ、py-wacz、身元の JWS を PyJWT、時刻証明を OpenSSL
+    replayweb_check(&path);
+    py_wacz_validate(&path);
+    assert_archive_stored(&path);
+    identity_check(&path);
+    {
+        use base64::Engine as _;
+        let dir = tempdir();
+        std::fs::write(
+            dir.join("response.tsr"),
+            base64::engine::general_purpose::STANDARD
+                .decode(ident.time_signature.as_deref().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        std::fs::write(dir.join("data.txt"), &ident.jws.signature).unwrap();
+        std::fs::write(dir.join("root.pem"), &tsa.root_pem).unwrap();
+        let (_, text) = run_tool(
+            "openssl",
+            &[
+                "ts".as_ref(),
+                "-verify".as_ref(),
+                "-data".as_ref(),
+                dir.join("data.txt").as_os_str(),
+                "-in".as_ref(),
+                dir.join("response.tsr").as_os_str(),
+                "-CAfile".as_ref(),
+                dir.join("root.pem").as_os_str(),
+            ],
+        );
+        assert!(text.contains("Verification: OK"), "{text}");
+    }
     let warc = entries
         .iter()
         .find(|e| e.path == "archive/capture-1.warc.gz")
         .unwrap();
     let tmp = root.join("x.warc.gz");
     std::fs::write(&tmp, &warc.bytes).unwrap();
+    warcio_check(&tmp);
     let recs = list_records(&tmp).unwrap();
     let responses: Vec<&str> = recs
         .iter()
@@ -1857,6 +2087,8 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
         data_files.iter().map(|e| e.bytes.len()).sum::<usize>(),
         data_files.len()
     )));
+    // 一般の道具（bagit-python）でも bag として確かめられる（第13章 5.1。段1設計 決め52 の WZ19）
+    bagit_validate(&zip);
     assert!(get("data/report.pdf").bytes.starts_with(b"%PDF"));
     let report = String::from_utf8(get("data/report.txt").bytes.clone()).unwrap();
     assert!(report.contains("山田"));
@@ -2197,28 +2429,21 @@ fn extension_wacz_from_node_imports() {
         .expect("node（22 以上）が要る");
     assert!(st.success(), "make_fixture.mjs");
     let id = identity_in(&root);
-    let cur = id.store.current().unwrap();
     let tsx = Timestamps::new(
         id.paths.clone(),
         Arc::new(Clock::open_for_test(&root.join("ts-clock"))),
         Arc::new(core_store::schema::Schema::new()),
     );
+    let rs = id.store.signer();
     let signer = WaczSigner {
-        keystore: &id.keystore,
-        signing_cert_der: &cur.signing_cert,
+        record_signer: rs.as_ref(),
         http: None,
         tsa_set: &[],
         timestamps: &tsx,
         software: "c2pa4cosplayer/0.1.0".into(),
     };
-    let imp = wacz::import(
-        &out,
-        &root.join("evidence"),
-        "0.1.0",
-        &signer,
-        "2026-10-10T00:00:00Z",
-    )
-    .unwrap_or_else(|e| panic!("{e:?}"));
+    let imp = wacz::import(&out, &root.join("evidence"), "0.1.0", &signer)
+        .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(imp.extension.browser.as_deref(), Some("Node/22"));
     assert_eq!(imp.extension.wacz_version, "1.1.1");
     assert_eq!(imp.extension.page_ts, vec!["2026-10-10T01:02:03Z"]);
@@ -2244,6 +2469,13 @@ fn extension_wacz_from_node_imports() {
     );
     let sd: wacz::SignedData = serde_json::from_value(digest["signedData"].clone()).unwrap();
     verify_signed_data(&sd).unwrap();
+    // 段1設計 決め52：`created` は拡張の datapackage.json の値。付け直した物も一般の道具で確かめられる（第13章 5.1）
+    assert_eq!(Some(sd.created.as_str()), imp.extension.created.as_deref());
+    wacz::verify_identity(&digest).unwrap();
+    replayweb_check(&imp.path);
+    py_wacz_validate(&imp.path);
+    assert_archive_stored(&imp.path);
+    identity_check(&imp.path);
 }
 
 /// 決め39：素材の「自分の C2PA署名」は指紋で照らす（core-sign の素材の `signer_root_sha256` と同じ計算）。延ばして

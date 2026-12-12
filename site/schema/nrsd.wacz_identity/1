@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.wacz_identity/1",
+  "title": "WACZ の身元の JWS の本文（第6章 2.2.1。datapackage-digest.json の identitySignature の jws に、本文を含む JWS として入る）",
+  "type": "object",
+  "required": ["schema", "hash", "publicKey", "created"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "nrsd.wacz_identity/1" },
+    "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "datapackage.json の SHA-256（signedData の hash と同じ）" },
+    "publicKey": { "type": "string", "contentEncoding": "base64", "pattern": "^[A-Za-z0-9+/]+={0,2}$", "description": "signedData の publicKey（WACZ ごとの P-384 の鍵の SPKI）" },
+    "created": { "type": "string", "format": "date-time", "description": "datapackage.json の created（signedData の created と同じ）" }
+  }
+}

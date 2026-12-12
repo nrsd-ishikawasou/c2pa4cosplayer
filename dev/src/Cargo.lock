@@ -1606,8 +1606,10 @@ dependencies = [
  "core-sign",
  "core-store",
  "flate2",
+ "getrandom 0.4.3",
  "html5ever",
  "p256 0.14.0",
+ "p384 0.14.0",
  "rcgen",
  "regex",
  "serde",
@@ -1620,6 +1622,7 @@ dependencies = [
  "url",
  "uuid 1.26.1",
  "warc",
+ "zip",
 ]
 
 [[package]]

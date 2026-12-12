@@ -125,15 +125,14 @@ pub struct CaptureView {
 pub fn import_capture(app: &App, path: &Path) -> Result<CaptureView, Event> {
     Guard::scope(app, path)?;
     let env = app.case_env();
-    let id = app
-        .identity
+    app.identity
         .current()
         .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
     let tsa = tsa_set(app, false);
     let http = app.http();
+    // 身元の JWS は連鎖の行と同じ署名者（core-case の段1設計 決め52）
     let signer = WaczSigner {
-        keystore: &app.keystore,
-        signing_cert_der: &id.signing_cert,
+        record_signer: app.chain.signer(),
         http: http.as_deref(),
         tsa_set: &tsa,
         timestamps: &app.timestamps,
@@ -145,13 +144,7 @@ pub fn import_capture(app: &App, path: &Path) -> Result<CaptureView, Event> {
         .join("capture-check")
         .join(uuid::Uuid::now_v7().to_string());
     std::fs::create_dir_all(&work).map_err(|_| crate::sto(6))?;
-    let imp: Imported = wacz::import(
-        path,
-        &work,
-        &app.app_version,
-        &signer,
-        &crate::rfc3339(crate::now()),
-    )?;
+    let imp: Imported = wacz::import(path, &work, &app.app_version, &signer)?;
     let v = CaptureView {
         path: path.to_path_buf(),
         sha256: imp.sha256,

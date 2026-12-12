@@ -233,14 +233,10 @@ impl<'a> Registrar<'a> {
         Ok(ev)
     }
 
-    fn signer<'b>(
-        &'b self,
-        tsa_set: &'b [core_sign::timestamps::TsaCredential],
-        signing_cert: &'b [u8],
-    ) -> WaczSigner<'b> {
+    /// WACZ の署名者（身元の JWS は連鎖の行と同じ署名者。段1設計 決め52）。
+    fn signer<'b>(&'b self, tsa_set: &'b [core_sign::timestamps::TsaCredential]) -> WaczSigner<'b> {
         WaczSigner {
-            keystore: &self.env.keystore,
-            signing_cert_der: signing_cert,
+            record_signer: self.env.chain.signer(),
             http: self.env.http.as_deref(),
             tsa_set,
             timestamps: &self.env.timestamps,
@@ -287,7 +283,6 @@ impl<'a> Registrar<'a> {
             .current()
             .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))?;
         let tsa_set = refs.tsa_set(&p.input.tsa);
-        let signing_cert = identity.signing_cert.clone();
         let n = core_common::algo::url_normalizer().normalize(
             &p.input.url,
             UrlKind::Repost,
@@ -320,14 +315,9 @@ impl<'a> Registrar<'a> {
                 p.evidence.push(ev);
             }
             if let Some(w) = &p.input.wacz.clone() {
-                let signer = self.signer(&tsa_set, &signing_cert);
-                let imported = wacz::import(
-                    w,
-                    &self.evidence_dir(&id),
-                    &self.env.app_version,
-                    &signer,
-                    &p.started_at,
-                )?;
+                let signer = self.signer(&tsa_set);
+                let imported =
+                    wacz::import(w, &self.evidence_dir(&id), &self.env.app_version, &signer)?;
                 p.evidence.push(Evidence {
                     original_name: w
                         .file_name()
@@ -470,7 +460,7 @@ impl<'a> Registrar<'a> {
                 .filter(|e| e.kind == EvidenceKind::Screenshot)
                 .map(|e| (e.file_name(), self.evidence_dir(&id).join(e.file_name())))
                 .collect();
-            let signer = self.signer(&tsa_set, &signing_cert);
+            let signer = self.signer(&tsa_set);
             let packed = wacz::pack(
                 &WaczParts {
                     warc_path,

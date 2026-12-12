@@ -180,6 +180,21 @@ const VERIFY_LINES: &[&[V]] = &[
         V::Key("ers_desc"),
         V::Lit(" — openssl asn1parse -inform DER -in <file>"),
     ],
+    &[],
+    // 段1設計 決め52：WACZ の2つの署名（signedData は Webrecorder の道具、identitySignature は 2・3 と同じ一般の道具）
+    &[V::Lit("## 6. WACZ (evidence/*.wacz)")],
+    &[
+        V::Lit("- "),
+        V::Key("wacz_replay"),
+        V::Lit(" — https://replayweb.page/"),
+    ],
+    &[V::Lit("- "), V::Key("wacz_identity")],
+    &[V::Lit("- "), V::Key("wacz_time")],
+    &[
+        V::Lit("- "),
+        V::Key("wacz_hashes"),
+        V::Lit(" — wacz validate -f <file.wacz>"),
+    ],
 ];
 
 /// 手順書の本文（行ごとに部品をつなぎ、文言の鍵は日・中・英を「 / 」で並べる）。

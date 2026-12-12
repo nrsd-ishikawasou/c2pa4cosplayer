@@ -38,11 +38,15 @@ uuid = { version = "1", features = ["v7", "serde"] }
 base64 = "0.23"
 url = "2"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+# WACZ の signedData の使い捨ての鍵（WACZ Signing 0.1.0 の anonymous の形。ReplayWeb.page は P-384 だけを確かめる。段1設計 決め52）
+p384 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+getrandom = "0.4"
 sha2 = "0.11"
 tracing = "0.1"
 
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
+zip = "8"  # WACZ の archive/ の項の圧縮の方式を見る（段1設計 決め52、core-store の決め67）
 rcgen = "0.14"
 core-sign = { path = "../core-sign", features = ["test-support"] }
 

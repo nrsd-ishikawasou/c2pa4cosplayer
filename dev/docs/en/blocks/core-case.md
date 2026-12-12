@@ -114,7 +114,7 @@ classDiagram
   class Wacz {
     +pack(parts: WaczParts, work_dir, evidence_dir, software, signer: WaczSigner) Packed  %% archive/, indexes/index.cdx, pages/pages.jsonl, screenshots/, datapackage.json, datapackage-digest.json
     +import(path, evidence_dir, app_version, signer, created) Imported  %% B-182: zip_read (200, 400 MB), compat.yaml, each hash, re-signing
-    +WaczSigner.sign(hash, created) SignedData  %% ECDSA P-256 (DER), publicKey, timeSignature, timestampCert
+    +WaczSigner.sign(hash, created) SignedData+IdentitySignature  %% signedData with a P-384 key per WACZ (r‖s), identitySignature as a flattened JWS and a timestamp
   }
   class Matcher {
     +match_image(path, works: WorkSource, watermark) MatchResult  %% watermark, then PDQ (8 orientations, 0 to 15 and 16 to 31), then the ISCC Content-Code. The 6 levels of 4.1, the order of work_refs and the groups. Images and works with a quality score below 50 are not compared by PDQ, and pdq_unusable is set (Chapter 3, 6). On an ISCC component error, matching continues without ISCC

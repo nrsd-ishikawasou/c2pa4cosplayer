@@ -264,12 +264,14 @@ print(payload.hex())
             .unwrap();
         let file = root.join("row.json");
         std::fs::write(&file, row.stored_bytes()).unwrap();
-        let out = std::process::Command::new("python3")
+        // 一般の道具の Python（試験の設計書 04 の E-10。環境変数 `NRSD_TOOLS_PYTHON`、無ければ `python3`）
+        let python = std::env::var("NRSD_TOOLS_PYTHON").unwrap_or_else(|_| "python3".to_string());
+        let out = std::process::Command::new(python)
             .arg("-c")
             .arg(PYJWT_CHECK)
             .arg(&file)
             .output()
-            .expect("python3 が要る（試験の設計書 04 の E-10）");
+            .expect("Python と PyJWT が要る（試験の設計書 04 の E-10）");
         let stdout = String::from_utf8_lossy(&out.stdout).to_string();
         assert!(
             out.status.success(),
@@ -1914,6 +1916,58 @@ pub mod archive {
             &zip_write(&root.join("b.zip"), &bad, limits()).unwrap_err(),
             7
         ));
+    }
+
+    /// 段1設計 決め67（WACZ 1.1.1 の「Zip Compression」：既に圧縮したファイルを重ねて圧縮しない）：2つの書き手は、既に
+    /// 圧縮した形の拡張子（大文字も）の項を STORE で、他を deflate で書き、中身は同じに読める。
+    #[test]
+    fn zip_stores_already_compressed_entries() {
+        let root = tempdir();
+        let entries = vec![
+            Entry {
+                path: "archive/x.warc.gz".into(),
+                bytes: vec![0x1f, 0x8b, 8, 0, 1, 2, 3],
+            },
+            Entry {
+                path: "screenshots/y.PNG".into(),
+                bytes: vec![0x89, b'P', b'N', b'G', 4, 5],
+            },
+            Entry {
+                path: "pages/z.txt".into(),
+                bytes: b"aaaaaaaaaaaaaaaaaaaaaaaa".to_vec(),
+            },
+        ];
+        let a = root.join("a.zip");
+        zip_write(&a, &entries, limits()).unwrap();
+        let src = root.join("src");
+        let mut sources = Vec::new();
+        for e in &entries {
+            let p = src.join(&e.path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, &e.bytes).unwrap();
+            sources.push((e.path.clone(), p));
+        }
+        let b = root.join("b.zip");
+        crate::archive::zip_write_paths(&b, &sources, limits()).unwrap();
+        for dest in [&a, &b] {
+            assert_eq!(zip_read(dest, limits()).unwrap(), entries);
+            let mut z = zip::ZipArchive::new(std::fs::File::open(dest).unwrap()).unwrap();
+            let method = |z: &mut zip::ZipArchive<std::fs::File>, name: &str| {
+                z.by_name(name).unwrap().compression()
+            };
+            assert_eq!(
+                method(&mut z, "archive/x.warc.gz"),
+                zip::CompressionMethod::Stored
+            );
+            assert_eq!(
+                method(&mut z, "screenshots/y.PNG"),
+                zip::CompressionMethod::Stored
+            );
+            assert_eq!(
+                method(&mut z, "pages/z.txt"),
+                zip::CompressionMethod::Deflated
+            );
+        }
     }
 
     fn raw_zip(root: &Path, names: &[(&str, usize)]) -> PathBuf {

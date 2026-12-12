@@ -127,6 +127,8 @@ schema/nrsd.template_local/1
 schema/nrsd.template_local/1.json
 schema/nrsd.update_manifest/1
 schema/nrsd.update_manifest/1.json
+schema/nrsd.wacz_identity/1
+schema/nrsd.wacz_identity/1.json
 schema/nrsd.work/1
 schema/nrsd.work/1.json
 schema/nrsd.work_index/1

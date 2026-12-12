@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use core_common::error::Event;
-use core_identity::keystore::Keystore;
 use core_net::http::Http;
 use core_sign::timestamps::{Timestamps, TsaCredential};
 use core_store::archive::{zip_read, zip_write, zip_write_paths, Entry, ZipLimits};
+use core_store::jws::RecordSigner;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -26,7 +26,11 @@ fn b64(b: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(b)
 }
 
-/// `datapackage-digest.json` の `signedData`（anonymous の形に時刻証明を足したもの）。
+/// 身元の JWS の本文の形の名（dev/schemas の `nrsd.wacz_identity.1.json`）。
+pub const IDENTITY_SCHEMA: &str = "nrsd.wacz_identity/1";
+
+/// `datapackage-digest.json` の `signedData`：WACZ Signing 0.1.0 の anonymous の形の欄だけ（段1設計 決め52 (a)）。
+/// 署名は WACZ ごとの P-384 の鍵で `hash` の字に付けた r‖s（ArchiveWeb.page と同じ形で、ReplayWeb.page が確かめる）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignedData {
     pub hash: String,
@@ -36,12 +40,30 @@ pub struct SignedData {
     pub signature: String,
     #[serde(rename = "publicKey")]
     pub public_key: String,
+}
+
+/// flattened の JWS（RFC 7515 7.2.2。第1章 8.3）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlattenedJws {
+    /// 本文（JCS の出力）の base64url。
+    pub payload: String,
+    pub protected: String,
+    pub signature: String,
+}
+
+/// 利用者の身元と時刻（digest の根の独自の欄 `identitySignature`。段1設計 決め52 (b)）：`signedData` の `hash`・
+/// `publicKey`・`created` を本文に入れた JWS と、その `signature` の字に付けた時刻証明。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdentitySignature {
+    pub jws: FlattenedJws,
+    /// TSA の応答（TimeStampResp）の DER の base64。時刻証明が取れなければ欄ごと無い。
     #[serde(
         rename = "timeSignature",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub time_signature: Option<String>,
+    /// TSA の証明書の PEM。
     #[serde(
         rename = "timestampCert",
         default,
@@ -50,10 +72,10 @@ pub struct SignedData {
     pub timestamp_cert: Option<String>,
 }
 
-/// 署名する者（署名用の鍵と証明書、TSA）。
+/// 署名する者（連鎖の行と同じ署名者、TSA）。
 pub struct WaczSigner<'a> {
-    pub keystore: &'a Keystore,
-    pub signing_cert_der: &'a [u8],
+    /// 利用者の署名用の鍵と証明書で JWS を作る（連鎖の行と同じ。第1章 8.3）。
+    pub record_signer: &'a dyn RecordSigner,
     pub http: Option<&'a Http>,
     pub tsa_set: &'a [TsaCredential],
     /// 時計を持つ時刻証明の口（core-sign の段1設計 決め25）。
@@ -72,23 +94,55 @@ fn pem(label: &str, der: &[u8]) -> String {
     s
 }
 
+/// WACZ ごとの P-384 の鍵（段1設計 決め52 (a)。署名の後に捨てる。鍵は Drop で消える）。種は OS の乱数（他の鍵の作りと
+/// 同じ。範囲の外の種は引き直す）。
+fn ephemeral_p384() -> p384::ecdsa::SigningKey {
+    loop {
+        let mut seed = [0u8; 48];
+        getrandom::fill(&mut seed).expect("OS の乱数");
+        let key = p384::ecdsa::SigningKey::from_slice(&seed);
+        seed.fill(0);
+        if let Ok(k) = key {
+            return k;
+        }
+    }
+}
+
 impl WaczSigner<'_> {
-    /// `hash` の文字列（`sha256:<16進>`）に ECDSA P-256・SHA-256 で署名し、署名の文字列に時刻証明を付ける。
-    pub fn sign(&self, hash: &str, created: &str) -> Result<SignedData, Event> {
-        use p256::ecdsa::signature::Signer as _;
-        use p256::pkcs8::DecodePrivateKey as _;
-        let signature = self.keystore.with_signing_key(|k| {
-            let key = p256::ecdsa::SigningKey::from_pkcs8_der(k)
-                .map_err(|_| Event::new(core_common::error::Category::AUT, 2))?;
-            let sig: p256::ecdsa::Signature = key.sign(hash.as_bytes());
-            Ok(b64(sig.to_der().as_bytes()))
-        })?;
-        let public_key = b64(&core_store::jws::spki_der_of(self.signing_cert_der)?);
+    /// (a) `hash` の文字列（`sha256:<16進>`）の UTF-8 に、使い捨ての P-384 の鍵で ECDSA（SHA-256）の署名をする。
+    /// (b) `hash`・`publicKey`・`created` を本文にした JWS を利用者の署名者で付け、その `signature` の字に時刻証明を付ける。
+    pub fn sign(
+        &self,
+        hash: &str,
+        created: &str,
+    ) -> Result<(SignedData, IdentitySignature), Event> {
+        use p384::ecdsa::signature::hazmat::PrehashSigner as _;
+        use p384::pkcs8::EncodePublicKey as _;
+        use sha2::Digest as _;
+        let (signature, public_key) = {
+            let key = ephemeral_p384();
+            let sig: p384::ecdsa::Signature = key
+                .sign_prehash(&sha2::Sha256::digest(hash.as_bytes()))
+                .expect("P-384 の署名");
+            let spki = key
+                .verifying_key()
+                .to_public_key_der()
+                .expect("P-384 の公開鍵");
+            (b64(&sig.to_bytes()), b64(spki.as_bytes()))
+        };
+        let payload = core_store::jcs::canonicalize(&json!({
+            "schema": IDENTITY_SCHEMA,
+            "hash": hash,
+            "publicKey": public_key,
+            "created": created,
+        }))
+        .map_err(|_| sto(6))?;
+        let jws = self.record_signer.sign(&payload)?;
         let (time_signature, timestamp_cert) = match self.http {
             Some(http) if !self.tsa_set.is_empty() => {
                 match self
                     .timestamps
-                    .timestamp(http, signature.as_bytes(), self.tsa_set)
+                    .timestamp(http, jws.signature.as_bytes(), self.tsa_set)
                 {
                     Ok(resps) => {
                         let r = &resps[0];
@@ -102,35 +156,75 @@ impl WaczSigner<'_> {
             }
             _ => (None, None),
         };
-        Ok(SignedData {
-            hash: hash.to_string(),
-            created: created.to_string(),
-            software: self.software.clone(),
-            version: SIGNING_VERSION.to_string(),
-            signature,
-            public_key,
-            time_signature,
-            timestamp_cert,
-        })
+        Ok((
+            SignedData {
+                hash: hash.to_string(),
+                created: created.to_string(),
+                software: self.software.clone(),
+                version: SIGNING_VERSION.to_string(),
+                signature,
+                public_key,
+            },
+            IdentitySignature {
+                jws: FlattenedJws {
+                    payload: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
+                    protected: jws.protected,
+                    signature: jws.signature,
+                },
+                time_signature,
+                timestamp_cert,
+            },
+        ))
     }
 }
 
-/// 署名の確かめ（公開鍵は `publicKey`）。
+/// `signedData` の署名の確かめ（公開鍵は `publicKey` の P-384 の SPKI、署名は r‖s、`hash` の字の SHA-256）。
 #[cfg(test)]
 pub(crate) fn verify_signed_data(sd: &SignedData) -> Result<(), Event> {
-    use p256::ecdsa::signature::Verifier as _;
+    use p384::ecdsa::signature::hazmat::PrehashVerifier as _;
+    use p384::pkcs8::DecodePublicKey as _;
+    use sha2::Digest as _;
     let spki = base64::engine::general_purpose::STANDARD
         .decode(&sd.public_key)
         .map_err(|_| cas(4))?;
-    let key = {
-        use p256::pkcs8::DecodePublicKey as _;
-        p256::ecdsa::VerifyingKey::from_public_key_der(&spki).map_err(|_| cas(4))?
-    };
-    let sig_der = base64::engine::general_purpose::STANDARD
+    let key = p384::ecdsa::VerifyingKey::from_public_key_der(&spki).map_err(|_| cas(4))?;
+    let raw = base64::engine::general_purpose::STANDARD
         .decode(&sd.signature)
         .map_err(|_| cas(4))?;
-    let sig = p256::ecdsa::Signature::from_der(&sig_der).map_err(|_| cas(4))?;
-    key.verify(sd.hash.as_bytes(), &sig).map_err(|_| cas(4))
+    let sig = p384::ecdsa::Signature::from_slice(&raw).map_err(|_| cas(4))?;
+    key.verify_prehash(&sha2::Sha256::digest(sd.hash.as_bytes()), &sig)
+        .map_err(|_| cas(4))
+}
+
+/// digest の `identitySignature` の確かめ：JWS を連鎖の行と同じ規則（core-store の `jws::verify`）で確かめ、本文の
+/// `hash`・`publicKey`・`created` が `signedData` と同じであること。戻りは JWS の見出し。
+#[cfg(test)]
+pub(crate) fn verify_identity(digest: &Value) -> Result<core_store::jws::ProtectedHeader, Event> {
+    let sd: SignedData =
+        serde_json::from_value(digest["signedData"].clone()).map_err(|_| cas(4))?;
+    let id: IdentitySignature =
+        serde_json::from_value(digest["identitySignature"].clone()).map_err(|_| cas(4))?;
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(&id.jws.payload)
+        .map_err(|_| cas(4))?;
+    let header = core_store::jws::verify(
+        &core_store::jws::Jws {
+            protected: id.jws.protected.clone(),
+            signature: id.jws.signature.clone(),
+        },
+        &payload,
+    )?;
+    let body: Value = serde_json::from_slice(&payload).map_err(|_| cas(4))?;
+    core_store::schema::Schema::new().validate(IDENTITY_SCHEMA, &body)?;
+    let same = body["schema"] == IDENTITY_SCHEMA
+        && body["hash"] == sd.hash.as_str()
+        && body["publicKey"] == sd.public_key.as_str()
+        && body["created"] == sd.created.as_str();
+    if same {
+        Ok(header)
+    } else {
+        Err(cas(4))
+    }
 }
 
 /// 包みの材料。
@@ -239,8 +333,8 @@ pub fn pack(
     std::fs::write(&dp_path, &dp_bytes).map_err(|_| sto(6))?;
     sources.push(("datapackage.json".into(), dp_path));
     let hash = format!("sha256:{}", hex(&sha256(&dp_bytes)));
-    let sd = signer.sign(&hash, &parts.created)?;
-    let digest = json!({"path": "datapackage.json", "hash": hash, "signedData": sd});
+    let (sd, identity) = signer.sign(&hash, &parts.created)?;
+    let digest = json!({"path": "datapackage.json", "hash": hash, "signedData": sd, "identitySignature": identity});
     let dg_path = work_dir.join("datapackage-digest.json");
     std::fs::write(
         &dg_path,
@@ -382,13 +476,14 @@ pub struct Imported {
     pub main_page_url: Option<String>,
 }
 
-/// 拡張の `.wacz` を確かめ、署名を付け直して `evidence/` に置く（B-182）。
+/// 拡張の `.wacz` を確かめ、署名を付け直して `evidence/` に置く（B-182）。`signedData` の `created` は拡張の
+/// `datapackage.json` の `created`（py-wacz は2つの一致を見る。受け取った時刻は身元の JWS の `iat` と時刻証明が持つ。
+/// 段1設計 決め52）。
 pub fn import(
     path: &Path,
     evidence_dir: &Path,
     app_version: &str,
     signer: &WaczSigner<'_>,
-    created: &str,
 ) -> Result<Imported, Event> {
     let entries = zip_read(
         path,
@@ -452,8 +547,12 @@ pub fn import(
         return Err(cas(4));
     }
     // 署名を付け直す
-    let sd = signer.sign(&dp_hash, created)?;
-    let mut new_digest = json!({"path": "datapackage.json", "hash": dp_hash, "signedData": sd});
+    let created = dp
+        .get("created")
+        .and_then(|c| c.as_str())
+        .ok_or_else(|| cas(4))?;
+    let (sd, identity) = signer.sign(&dp_hash, created)?;
+    let mut new_digest = json!({"path": "datapackage.json", "hash": dp_hash, "signedData": sd, "identitySignature": identity});
     if let Some(old) = digest.get("signedData") {
         if old.as_object().is_some_and(|o| !o.is_empty()) {
             new_digest["extensionSignedData"] = old.clone();

@@ -26,6 +26,18 @@ fn sto(n: u16) -> Event {
     Event::new(Category::STO, n)
 }
 
+/// 項の圧縮の方式：既に圧縮した形のファイルは重ねて圧縮しない（STORE）。WACZ 1.1.1 の「Zip Compression」は WARC 等を
+/// 重ねて圧縮することを禁じる。他は deflate（段1設計 決め67）。
+fn method_for(name: &str) -> zip::CompressionMethod {
+    const STORED: [&str; 7] = [".gz", ".zip", ".wacz", ".png", ".jpg", ".jpeg", ".webp"];
+    let lower = name.to_ascii_lowercase();
+    if STORED.iter().any(|ext| lower.ends_with(ext)) {
+        zip::CompressionMethod::Stored
+    } else {
+        zip::CompressionMethod::Deflated
+    }
+}
+
 /// 一時の名前で書き、置き換える。
 pub fn zip_write(dest: &Path, entries: &[Entry], limits: ZipLimits) -> Result<PathBuf, Event> {
     if entries.len() as u32 > limits.max_entries
@@ -36,12 +48,11 @@ pub fn zip_write(dest: &Path, entries: &[Entry], limits: ZipLimits) -> Result<Pa
     let tmp = core_common::atomic::temp_path(dest).map_err(|_| sto(6))?;
     let file = std::fs::File::create(&tmp).map_err(|_| sto(6))?;
     let mut w = zip::ZipWriter::new(file);
-    let opts = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
     for e in entries {
         if e.path.starts_with('/') || e.path.split('/').any(|s| s == "..") {
             return Err(sto(7));
         }
+        let opts = zip::write::SimpleFileOptions::default().compression_method(method_for(&e.path));
         w.start_file(&e.path, opts).map_err(|_| sto(6))?;
         w.write_all(&e.bytes).map_err(|_| sto(6))?;
     }
@@ -78,13 +89,13 @@ pub fn zip_write_paths(
     let tmp = core_common::atomic::temp_path(dest).map_err(|_| sto(6))?;
     let file = std::fs::File::create(&tmp).map_err(|_| sto(6))?;
     let mut w = zip::ZipWriter::new(file);
-    let opts = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
-        .large_file(true);
     for (name, p) in sources {
         if name.starts_with('/') || name.split('/').any(|s| s == "..") {
             return Err(sto(7));
         }
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(method_for(name))
+            .large_file(true);
         w.start_file(name, opts).map_err(|_| sto(6))?;
         let mut f = std::fs::File::open(p).map_err(|_| sto(7))?;
         std::io::copy(&mut f, &mut w).map_err(|_| sto(6))?;
