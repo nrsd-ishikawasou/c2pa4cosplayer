@@ -226,6 +226,11 @@ SPDX-License-Identifier: Apache-2.0
   }
   async function wipe(v: string | null) {
     askWipe = false;
+    // 控えを勧める時は、消すより先に控えを作る道（第9章 2.3 の2。決め143）
+    if (v === 'backup') {
+      router.go('G05');
+      return;
+    }
     if (v !== 'wipe') return;
     try {
       await commands.wipe_device(wipeWord);
@@ -479,6 +484,9 @@ SPDX-License-Identifier: Apache-2.0
     title={t('dialog.wipe.title')}
     body={t('dialog.wipe.body')}
     actions={[
+      ...(retention?.backup_recommended
+        ? [{ value: 'backup', label: t('dialog.wipe.backup_first'), kind: 'primary' as const }]
+        : []),
       {
         value: 'wipe',
         label: t('dialog.wipe.wipe'),
@@ -489,6 +497,14 @@ SPDX-License-Identifier: Apache-2.0
     onchoose={wipe}
   >
     {#if retention}
+      <!-- 消えるもの・消えないもの・最後の控えの日時（第9章 2.3 の2。決め143） -->
+      <p data-testid="g20-wipe-removed">{t('dialog.wipe.removed')}</p>
+      <p data-testid="g20-wipe-kept">{t('dialog.wipe.kept')}</p>
+      <p data-testid="g20-wipe-last-backup">
+        {retention.last_backup_at
+          ? t('dialog.wipe.last_backup', { date: formatDate(store.lang, retention.last_backup_at) })
+          : t('dialog.wipe.never_backed_up')}
+      </p>
       {#if retention.backup_recommended}<p class="warn">{t('dialog.wipe.no_backup')}</p>{/if}
       {#if retention.filed_cases}<p class="warn">
           {t('dialog.wipe.filed_cases', { n: retention.filed_cases })}

@@ -2972,6 +2972,30 @@ describe('ledger_fields', () => {
     );
   });
 
+  it('消す窓は消えるもの・消えないもの・最後の控えを示し、控えを勧める時は先に控えを作る道を置く（第9章 2.3。決め143）', async () => {
+    const notice = fixtureOf('retention_notice') as Record<string, unknown>;
+    const calls = record({
+      retention_notice: () => ({ ...notice, backup_recommended: true, last_backup_at: null }),
+      wipe_device: () => null,
+    });
+    const { target, router } = mountScreen('G20');
+    await tick();
+    flushSync();
+    button(target, JA['g20.wipe']!).click();
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'g20-wipe-removed').textContent).toBe(JA['dialog.wipe.removed']);
+    expect(byTestId(target, 'g20-wipe-kept').textContent).toBe(JA['dialog.wipe.kept']);
+    expect(byTestId(target, 'g20-wipe-last-backup').textContent?.trim()).toBe(
+      JA['dialog.wipe.never_backed_up'],
+    );
+    byTestId<HTMLButtonElement>(target, 'dialog-backup').click();
+    await tick();
+    flushSync();
+    expect(router.current).toBe('G05');
+    expect(argsOf(calls, 'wipe_device')).toEqual([]);
+  });
+
   it('G-14 で記録のファイルを選ぶと記録の頁の URL が空の欄に入る（第6章 2.2.2。決め129）', async () => {
     const cap = fixtureOf('import_capture') as Record<string, unknown>;
     record({
