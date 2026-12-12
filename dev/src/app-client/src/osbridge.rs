@@ -59,6 +59,14 @@ pub trait OsBridge: Send + Sync {
     fn trash(&self, path: &Path) -> Result<(), String> {
         core_case::TrashBin::trash(&core_case::OsTrash, path)
     }
+    /// 窓を表示している画面の接続口の名（第4章 14.3。例 `DP-1`）。殻の Linux だけが GTK から取る（段1設計 決め117）。
+    fn display_output(&self) -> Option<String> {
+        None
+    }
+    /// その画面の ICC（第4章 14.3。B-071）。試験の橋は試験が置いた ICC を返し、本物の画面を読まない。
+    fn display_icc(&self, output: Option<&str>) -> Option<Vec<u8>> {
+        core_image::display_icc::display_icc(output)
+    }
 }
 
 /// `CaseEnv` のごみ箱の口を `OsBridge` へ委ねる（段1設計 決め116）。
@@ -120,6 +128,8 @@ pub struct RecordingBridge {
     pub verify_result: Mutex<Option<AuthOutcome>>,
     /// ごみ箱の代わりのフォルダー（試験の場所の中。無ければ移さずに誤りを返す。利用者のごみ箱に触らない）。
     pub trash_dir: Mutex<Option<PathBuf>>,
+    /// 窓の画面の名と ICC（既定は両方 None＝sRGB。L1 の結果を機械の画面に依らせない。段1設計 決め117）。
+    pub display: Mutex<(Option<String>, Option<Vec<u8>>)>,
 }
 
 impl RecordingBridge {
@@ -202,6 +212,13 @@ impl OsBridge for RecordingBridge {
         }
         std::fs::rename(path, &dest).map_err(|e| e.to_string())
     }
+    /// 試験：置いた名と ICC を返す（渡された名は見ない。`calls` には記録しない）。
+    fn display_output(&self) -> Option<String> {
+        self.display.lock().unwrap().0.clone()
+    }
+    fn display_icc(&self, _output: Option<&str>) -> Option<Vec<u8>> {
+        self.display.lock().unwrap().1.clone()
+    }
 }
 
 /// 引き継ぎの窓の OS との接点：OS の知らせだけ出さない（tauri-plugin-notification 2.6.0 は構成の識別子を Windows の
@@ -237,6 +254,12 @@ impl OsBridge for QuietNotify {
     }
     fn trash(&self, path: &Path) -> Result<(), String> {
         self.0.trash(path)
+    }
+    fn display_output(&self) -> Option<String> {
+        self.0.display_output()
+    }
+    fn display_icc(&self, output: Option<&str>) -> Option<Vec<u8>> {
+        self.0.display_icc(output)
     }
 }
 

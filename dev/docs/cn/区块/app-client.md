@@ -148,6 +148,9 @@ classDiagram
     +restart()
     +exit()
     +user_verify(enabled, reason) AuthOutcome  %% OS的本人确认（默认为core-identity的OsAuth。第2章 7.4）。交接窗口不发出OS的通知
+    +trash(path) Result  %% 把撤回案件的证据移到OS回收站（第6章 7。测试的桥移到测试位置内）
+    +display_output() Option~String~  %% 窗口所在显示器的接口名（外壳在Linux上从GTK取得。第4章 14.3）
+    +display_icc(output) Option~Icc~  %% 默认为core-image的B-071。测试的桥返回所放置的ICC
   }
   class OsBridgeOps {
     +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → 仅Downloads或监视文件夹之下（INP-020）→ import_capture → 收到的记录的行与通知（同一记录为1条）。超出时为capture_failed的通知
@@ -201,7 +204,7 @@ classDiagram
 |B-289|`identity_status`、`update_identity`、`rotate_root`（重新制作的行通过终端同步发往其他终端）、`identity_history`、`add_past_root_from_image`|G-19|第2章 3.4、3.6|
 |B-290|`get_settings`、`set_setting`、`open_log_dir`、`open_data_dir`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（存入密钥存储。`settings.json`只有编号与名称）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
 |B-291|`notices`（汇总参考信息・订正・更新・备份・期限・空余・VEX・密钥的期限）、`mark_read`、`help(screen)`、`compose_feedback`、`open_mailto`、`crash_reports`、`send_crash_report`、`about`（含自身代码签名的发布者）、`licenses`、`terms_full`、`vex_report`（VEX 的行）|G-21〜G-23|第10章 6.3、9|
-|B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`apply_edits`（对齐・等间距作为1步）、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`、`save_from_session`、`grid_thumbnail`（G-09的网格缩略图）、`save_template_as`、`edit_document`（打开中的文档）、`fonts_list`、`pick_color`（从照片取色）|G-25|第4章 9、13|
+|B-292|`templates_*`、`open_edit`、`preview`、`display_changed`（窗口所在显示器的ICC自上次预览以来是否改变，第4章 9.4）、`apply_edit`、`apply_edits`（对齐・等间距作为1步）、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`、`save_from_session`、`grid_thumbnail`（G-09的网格缩略图）、`save_template_as`、`edit_document`（打开中的文档）、`fonts_list`、`pick_color`（从照片取色）|G-25|第4章 9、13|
 |B-293|`open_url`、`pick_files`／`pick_folder`／`pick_folder_from(start)`、`dropped`（拖入文件的路径）、`verify_os_password`（第2章 7.4 的 PAM）、`decode_qr_image`（读取二维码图片）|全部界面|第1章 6.2、第10章 8、第2章 7.4|
 |B-294|通知：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。来自core-sync的`Endpoint::accept`）（只有CPU的窗口是界面之前的OS dialog）|全部界面|第1章 6.2|
 |B-295|启动时的值`webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|

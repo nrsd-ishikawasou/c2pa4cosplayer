@@ -377,7 +377,33 @@ fn frame_out(f: PreviewFrame, dir: &Path) -> Result<PreviewOut, Event> {
     })
 }
 
-/// B-144：プレビュー（第4章 9.4）。
+/// 画面の ICC の印（SHA-256 の16進、無ければ `srgb`）。
+fn icc_tag(icc: Option<&[u8]>) -> String {
+    icc.map(|b| core_common::hash::hex(&core_common::hash::sha256(b)))
+        .unwrap_or_else(|| "srgb".to_string())
+}
+
+/// 画面の ICC が前のプレビューから変わったか（窓が別の画面へ移った、較正のやり直し等。第4章 9.4）。変わっていれば印を
+/// 今の物に替えて真（画面はプレビューを求め直す）。プレビューをまだ作っていなければ偽。窓の画面の名が取れず、前の
+/// プレビューに名があった時も偽（殻で主スレッドが塞がっている間に、名を使わない道の ICC と比べて描き直しを続けない。
+/// 段1設計 決め117 (c)(d)）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn display_changed(app: &App) -> bool {
+    let Some((last_output, _)) = app.display_seen.lock().unwrap().clone() else {
+        return false;
+    };
+    let output = app.os.display_output();
+    if output.is_none() && last_output.is_some() {
+        return false;
+    }
+    let tag = icc_tag(app.os.display_icc(output.as_deref()).as_deref());
+    let mut seen = app.display_seen.lock().unwrap();
+    let changed = seen.as_ref().map(|s| s.1.as_str()) != Some(tag.as_str());
+    *seen = Some((output, tag));
+    changed
+}
+
+/// B-144：プレビュー（第4章 9.4）。Linux は窓の画面の ICC の色空間で作る（14.3）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn preview(
     app: &App,
@@ -389,6 +415,10 @@ pub fn preview(
     let lang = app.lang();
     let cache = app.paths.cache_dir().join("previews");
     let _ = std::fs::create_dir_all(&cache);
+    // 窓の画面の ICC（第4章 14.3）。名と印を覚え、`display_changed` が比べる（段1設計 決め117 (b)）
+    let output = app.os.display_output();
+    let icc = app.os.display_icc(output.as_deref());
+    *app.display_seen.lock().unwrap() = Some((output, icc_tag(icc.as_deref())));
     match target {
         EditTarget::Template { id } => {
             let t = with_template(app, id, |t| Ok(t.clone()))?;
@@ -398,7 +428,7 @@ pub fn preview(
             let dir = cache.join(format!("t-{id}"));
             let _ = std::fs::create_dir_all(&dir);
             frame_out(
-                Editor::preview(&c, &s, photo, viewport, &cache, None)?,
+                Editor::preview(&c, &s, photo, viewport, &cache, icc.as_deref())?,
                 &dir,
             )
         }
@@ -412,7 +442,10 @@ pub fn preview(
             let c = ctx(app, &fonts, lang);
             let dir = cache.join(format!("s-{id}-{idx}"));
             let _ = std::fs::create_dir_all(&dir);
-            frame_out(Editor::preview(&c, s, p, viewport, &cache, None)?, &dir)
+            frame_out(
+                Editor::preview(&c, s, p, viewport, &cache, icc.as_deref())?,
+                &dir,
+            )
         }),
     }
 }

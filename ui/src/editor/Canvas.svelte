@@ -108,6 +108,31 @@ SPDX-License-Identifier: Apache-2.0
   export function refresh() {
     version++;
   }
+  // 窓が別の画面へ移った時・画面の ICC が変わった時（較正のやり直し等）は、見えているプレビューを求め直す（第4章 9.4。
+  // Linux の WebKitGTK は画面の色を合わせないので、中心が窓の画面の ICC で作る。ui の段1設計 決め118）。見えている間、
+  // 2秒（初期値）ごとと窓が前に出た時に比べる。前の呼びが返るまで次を呼ばない
+  const DISPLAY_CHECK_MS = 2000;
+  $effect(() => {
+    let busy = false;
+    const check = async () => {
+      if (busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        if (await commands.display_changed()) refresh();
+      } catch {
+        /* 確かめの誤りは捨てる（プレビューは今のまま） */
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(() => void check(), DISPLAY_CHECK_MS);
+    const onFocus = () => void check();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  });
   $effect(() => {
     void version;
     const tg = target;

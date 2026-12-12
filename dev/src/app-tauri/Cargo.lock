@@ -272,6 +272,8 @@ dependencies = [
  "core-store",
  "core-sync",
  "core-work",
+ "gdk-sys",
+ "gtk",
  "serde",
  "serde_json",
  "tauri",

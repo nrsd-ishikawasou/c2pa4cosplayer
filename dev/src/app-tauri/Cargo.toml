@@ -48,5 +48,11 @@ url = "2"
 uuid = { version = "1", features = ["serde"] }
 tokio = { version = "1", features = ["time"] }
 
+# 窓を表示している画面の接続口の名（第4章 14.3。gtk-rs は `gdk_screen_get_monitor_plug_name` を包まないので gdk-sys）。
+# 版は tauri が使う物（0.18 系）
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+gdk-sys = "0.18"
+
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

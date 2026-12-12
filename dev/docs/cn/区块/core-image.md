@@ -101,7 +101,7 @@ classDiagram
   }
   class DisplayIcc {
     <<module>>
-    +display_icc() Option~Icc~  %% Linux：wp_color_management_v1 → X11的_ICC_PROFILE → colord → 没有则None（sRGB）
+    +display_icc(output) Option~Icc~  %% Linux：按窗口所在显示器的接口名 wp_color_management_v1 → X11的_ICC_PROFILE・_ICC_PROFILE_n → colord（XRANDR_name）→ 没有则None（sRGB）
   }
   class InputKind {
     <<enumeration>>
@@ -132,7 +132,7 @@ classDiagram
 |B-068|`Metadata::read_rights_metadata`（回读的验证）|sign|第3章 3.6.1|
 |B-069|`Thumbs`（缓存的位置由调用方指定）|work|第4章 14.3|
 |B-070|`Decoder::validate_image`（上限在调用方的节）|work・app-client（QR的图片）|第4章 5、第1章 10.6|
-|B-071|`DisplayIcc::display_icc`|work|第4章 14.3|
+|B-071|`DisplayIcc::display_icc`|app-client|第4章 14.3|
 |B-072|`Metadata::find`・`exif::parse`（屏幕图像的拍摄日期时间。2026-12-09）|case|第6章 2.2.2|
 
 ## 算法（trait之后）

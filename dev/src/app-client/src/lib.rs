@@ -284,6 +284,9 @@ pub struct App {
     pub backup_bg_running: std::sync::atomic::AtomicBool,
     /// OS の利用者のパスワードで本人を確かめた印の期限（polkit の無い Linux。1回使うと消える。段1設計 決め35）。
     pub os_verified_until: Mutex<Option<std::time::Instant>>,
+    /// 前のプレビューの窓の画面の名と、使った ICC の印（SHA-256 の16進、無ければ `srgb`）。プレビューの前は None
+    /// （第4章 9.4。段1設計 決め117 (c)(d)）。
+    pub display_seen: Mutex<Option<(Option<String>, String)>>,
     /// 起動の直列の結果（`get_startup_state`）。
     pub startup_report: Mutex<Option<startup::StartupReport>>,
     /// 利用者が選んだ・落としたパス（`Guard::scope`）。
@@ -501,6 +504,7 @@ impl App {
             backup_user_active: std::sync::atomic::AtomicBool::new(false),
             backup_bg_running: std::sync::atomic::AtomicBool::new(false),
             os_verified_until: Mutex::new(None),
+            display_seen: Mutex::new(None),
             startup_report: Mutex::new(None),
             picked: Mutex::new(Vec::new()),
             open_sessions: Mutex::new(HashMap::new()),

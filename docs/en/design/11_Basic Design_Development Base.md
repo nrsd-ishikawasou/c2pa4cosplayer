@@ -111,7 +111,8 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |img-parts|0.4.0|MIT OR Apache-2.0|Writing XMP and EXIF segments of JPEG, PNG, WebP|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
 |tiff|Latest stable (the one image uses)|MIT|Writing private tags (700, 315, 33432) when encoding TIFF (Chapter 3, 3.6.1)|Chapter 3|
 |quick-xml|Latest stable|MIT|Reading back XMP (RDF/XML) (Chapter 3, 3.6.1, 8.1 step 13)|Chapter 3|
-|wayland-client, wayland-protocols, x11rb|Latest stable|MIT|Obtaining the display ICC on Linux (Chapter 4, 14.3; the Wayland color management protocol `wp_color_management_v1` is in wayland-protocols' staging)|Chapter 4|
+|wayland-client, wayland-protocols, x11rb|Latest stable|MIT|Obtaining the display ICC on Linux (Chapter 4, 14.3; the Wayland color management protocol `wp_color_management_v1` is in wayland-protocols' staging; the order of X11 monitors is from x11rb's feature `randr`)|Chapter 4|
+|gtk, gdk-sys|The version Tauri uses (0.18 series)|MIT|On Linux, getting from GTK the connector name of the display that shows the window (Chapter 4, 14.3; gtk-rs does not wrap `gdk_screen_get_monitor_plug_name`, so it is called through gdk-sys)|Chapter 4|
 |(In-house) Creation of RFC 3161 requests and verification of responses|—|—|Timestamps (Chapter 3, 4). Uses RustCrypto's der, x509-cert and spki, with the CMS SignedData form also written in-house (cms 0.2.3 is on der 0.7 and cannot be mixed with x509-cert 0.3's der 0.8; 2026-10-03), not depending on the maintenance of an external component (2026-09-30, NRSD's requirement)|Chapter 3, Chapter 6|
 |rsa|0.9.10|MIT OR Apache-2.0|Verifying TSA RSA signatures (PKCS#1 v1.5, SHA-256/384/512; Chapter 3, 4). 2026-10-03|Chapter 3|
 |p384, p521|0.14.0|MIT OR Apache-2.0|TSA ECDSA curves (freetsa.org uses P-384; Chapter 3, 4). 2026-10-03|Chapter 3|

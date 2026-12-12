@@ -148,6 +148,9 @@ classDiagram
     +restart()
     +exit()
     +user_verify(enabled, reason) AuthOutcome  %% OS の本人の確かめ（既定は core-identity の OsAuth。第2章 7.4）。引き継ぎの窓は OS の知らせを出さない
+    +trash(path) Result  %% 取り下げた事件の証拠を OS のごみ箱へ（第6章 7。試験の橋は試験の場所の中へ）
+    +display_output() Option~String~  %% 窓の画面の接続口の名（殻の Linux は GTK から。第4章 14.3）
+    +display_icc(output) Option~Icc~  %% 既定は core-image の B-071。試験の橋は置いた ICC
   }
   class OsBridgeOps {
     +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… → Downloads か監視のフォルダーの下だけ（INP-020）→ import_capture → 届いた記録の行と知らせ（同じ記録は1つ）。外れたら capture_failed の知らせ
@@ -201,7 +204,7 @@ classDiagram
 |B-289|`identity_status`、`update_identity`、`rotate_root`（作り直しの行は端末の同期で他の端末へ）、`identity_history`、`add_past_root_from_image`|G-19|第2章 3.4、3.6|
 |B-290|`get_settings`、`set_setting`、`open_log_dir`、`open_data_dir`、`link_device`、`devices`、`remove_device`、`portable_kit`、`import_update_file`、`import_reference_file`、`set_tsa_account`／`remove_tsa_account`（鍵保管へ。`settings.json` には番号と名前だけ）、`wipe_device`、`consent`、`retention_notice`|G-20|第9章 2.3、5、第10章 10|
 |B-291|`notices`（参照情報・訂正・更新・控え・期限・空き・VEX・鍵の期限をまとめる）、`mark_read`、`help(screen)`、`compose_feedback`、`open_mailto`、`crash_reports`、`send_crash_report`、`about`（自身のコード署名の発行元を含む）、`licenses`、`terms_full`、`vex_report`（VEX の行）|G-21〜G-23|第10章 6.3、9|
-|B-292|`templates_*`、`open_edit`、`preview`、`apply_edit`、`apply_edits`（揃え・等間隔を1段）、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`、`save_from_session`、`grid_thumbnail`（G-09 の格子の縮小の画像）、`save_template_as`、`edit_document`（開いている文書）、`fonts_list`、`pick_color`（写真から色を拾う）|G-25|第4章 9、13|
+|B-292|`templates_*`、`open_edit`、`preview`、`display_changed`（窓の画面の ICC が前のプレビューから変わったか、第4章 9.4）、`apply_edit`、`apply_edits`（揃え・等間隔を1段）、`undo`、`redo`、`history`、`goto`、`import_layer_image`、`import_font`、`missing_glyphs`、`set_sample_photo`、`save_template`、`save_from_session`、`grid_thumbnail`（G-09 の格子の縮小の画像）、`save_template_as`、`edit_document`（開いている文書）、`fonts_list`、`pick_color`（写真から色を拾う）|G-25|第4章 9、13|
 |B-293|`open_url`、`pick_files`／`pick_folder`／`pick_folder_from(start)`、`dropped`（落とされたファイルの経路）、`verify_os_password`（第2章 7.4 の PAM）、`decode_qr_image`（QR の画像を読む）|全画面|第1章 6.2、第10章 8、第2章 7.4|
 |B-294|知らせ：`progress`、`notice`、`save_state`、`update_ready`、`startup_prompt`、`dropped_files`、`peer_event`（`inbound_document`・`inbound_template`・`sync_request`。core-sync の `Endpoint::accept` から）（CPU の窓だけは画面の前に OS の dialog）|全画面|第1章 6.2|
 |B-295|起動時の値 `webview_info { user_agent, accept_language, lang }`|—|第1章 6.2|

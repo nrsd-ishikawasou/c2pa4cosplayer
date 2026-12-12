@@ -666,8 +666,355 @@ pub mod thumbs {
 }
 
 pub mod display {
+    use super::*;
+
     #[test]
     fn display_icc_does_not_panic() {
-        let _ = crate::display_icc::display_icc();
+        let _ = crate::display_icc::display_icc(None);
+        let _ = crate::display_icc::display_icc(Some("NO-SUCH-1"));
+    }
+
+    /// colord の画面の装置ごとの（`XRANDR_name`、主か、最初の profile のファイル）。`colormgr` の出力は地域の言語で訳される
+    /// ので `LANG=C` で読む（段1設計 DI3）。装置の塊は `Object Path:` で始まる。
+    #[cfg(target_os = "linux")]
+    fn colord_displays() -> Vec<(String, bool, Option<String>)> {
+        let out = std::process::Command::new("colormgr")
+            .args(["get-devices-by-kind", "display"])
+            .env("LANG", "C")
+            .output()
+            .expect("colormgr が要る（colord）");
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.split("Object Path:")
+            .skip(1)
+            .filter_map(|b| {
+                let name = b.lines().find_map(|l| {
+                    l.trim_start()
+                        .strip_prefix("Metadata:")
+                        .and_then(|m| m.trim().strip_prefix("XRANDR_name="))
+                        .map(str::to_string)
+                })?;
+                let lines: Vec<&str> = b.lines().collect();
+                let profile = lines
+                    .iter()
+                    .position(|l| l.trim_start().starts_with("Profile 1:"))
+                    .and_then(|i| lines.get(i + 1))
+                    .map(|l| l.trim().to_string());
+                Some((name, b.contains("OutputPriority=primary"), profile))
+            })
+            .collect()
+    }
+
+    /// 段1設計 決め18・19（第4章 14.3、第13章 5.1 の「Linux の画面の ICC」）：画面のある Linux の機械で、窓の画面の接続口の
+    /// 名ごとに、colord がその画面に当てた profile のファイルと同じバイト列を返す。名が無い時と、どの道も知らない名の時は
+    /// 主の画面（`OutputPriority=primary`）の profile。CI の runner には画面が無いので `--ignored` で開発機で流す。
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn display_icc_follows_colord_per_output() {
+        // バイトの並びは長いので SHA-256 で比べる
+        let digest =
+            |b: Option<Vec<u8>>| b.map(|b| core_common::hash::hex(&core_common::hash::sha256(&b)));
+        let devs = colord_displays();
+        assert!(!devs.is_empty(), "colord に画面が無い");
+        for (name, _, profile) in &devs {
+            let got = crate::display_icc::display_icc(Some(name));
+            let expected = profile.as_ref().map(|p| std::fs::read(p).unwrap());
+            println!(
+                "{name}: {:?} bytes; colord: {profile:?}",
+                got.as_ref().map(Vec::len)
+            );
+            // 変換の色の一致（第13章 5.1）：この画面の profile でも moxcms と LittleCMS 2 の差は1以下
+            if let Some(icc) = &got {
+                let d = max_diff_against_pillow(&adobe_rgb_icc().unwrap(), icc);
+                println!("{name}: moxcms と Pillow（LittleCMS 2）の差の最大 {d}");
+                assert!(d <= 1, "{name}: {d}");
+            }
+            assert_eq!(digest(got), digest(expected), "{name}");
+        }
+        let primary = devs.iter().find(|d| d.1).expect("colord に主の画面が無い");
+        let expected = digest(primary.2.as_ref().map(|p| std::fs::read(p).unwrap()));
+        assert_eq!(digest(crate::display_icc::display_icc(None)), expected);
+        assert_eq!(
+            digest(crate::display_icc::display_icc(Some("NO-SUCH-1"))),
+            expected
+        );
+    }
+
+    /// 段2設計 1：名から番号、番号から X11 の属性の名、colord の装置の選び（純な関数）。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn display_pick_by_name_and_primary() {
+        use crate::display_icc::linux::{by_name, colord_pick, x11_atom, ColordDevice};
+        let names = vec![Some("DP-1".to_string()), None, Some("HDMI-1".to_string())];
+        assert_eq!(by_name(&names, Some("HDMI-1")), Some(2));
+        assert_eq!(by_name(&names, Some("NO-SUCH-1")), None);
+        assert_eq!(by_name(&names, None), Some(0));
+        assert_eq!(by_name(&[], None), None);
+        assert_eq!(x11_atom(0), "_ICC_PROFILE");
+        assert_eq!(x11_atom(2), "_ICC_PROFILE_2");
+        let dev = |name: &str, primary: bool, profile: Option<&str>| ColordDevice {
+            xrandr_name: Some(name.to_string()),
+            primary,
+            profile: profile.map(str::to_string),
+        };
+        // 主が並びの2番目でも、名が無ければ主（今までの「並びの最初」ではない）
+        let devs = vec![
+            dev("HDMI-1", false, Some("h.icc")),
+            dev("DP-1", true, Some("d.icc")),
+        ];
+        assert_eq!(colord_pick(&devs, None), Some(1));
+        assert_eq!(colord_pick(&devs, Some("HDMI-1")), Some(0));
+        assert_eq!(colord_pick(&devs, Some("NO-SUCH-1")), None);
+        // 名の画面に profile が無ければ None（ほかの画面の profile で代えない）
+        let devs = vec![dev("DP-1", true, Some("d.icc")), dev("HDMI-1", false, None)];
+        assert_eq!(colord_pick(&devs, Some("HDMI-1")), None);
+        // 主の印が無ければ最初の装置
+        let devs = vec![
+            dev("A-1", false, Some("a.icc")),
+            dev("B-1", false, Some("b.icc")),
+        ];
+        assert_eq!(colord_pick(&devs, None), Some(0));
+        assert_eq!(colord_pick(&[], None), None);
+    }
+
+    /// 第4章 14.3 の道の選び：Wayland の表示に繋がる時は X11 の道を通さない（XWayland を起こさない）。繋がらない時は X11。
+    /// 名を知っている道があって ICC が無ければ sRGB（名を使わない道の ICC で代えない）、どの道も知らない名は名を使わずに。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn display_routes_and_name_fallback() {
+        use crate::display_icc::linux::{by, pick, Found};
+        let calls = std::cell::RefCell::new(Vec::<String>::new());
+        let log = |what: &str, o: Option<&str>| {
+            calls
+                .borrow_mut()
+                .push(format!("{what}:{}", o.unwrap_or("-")))
+        };
+        let x11 = |o: Option<&str>| -> Found {
+            log("x11", o);
+            (Some(b"x11".to_vec()), true)
+        };
+        let colord = |o: Option<&str>| -> Found {
+            log("colord", o);
+            (Some(b"colord".to_vec()), true)
+        };
+        // Wayland に繋がる（規約が無く ICC は無いが、名の出力はある）：X11 を通さず colord
+        let wayland = |o: Option<&str>| -> Option<Found> {
+            log("wayland", o);
+            Some((None, o.is_some()))
+        };
+        assert_eq!(
+            by(Some("DP-1"), &wayland, &x11, &colord).0,
+            Some(b"colord".to_vec())
+        );
+        assert_eq!(*calls.borrow(), ["wayland:DP-1", "colord:DP-1"]);
+        // Wayland に繋がらない：X11 の道
+        calls.borrow_mut().clear();
+        let no_wayland = |o: Option<&str>| -> Option<Found> {
+            log("wayland", o);
+            None
+        };
+        assert_eq!(
+            by(Some("DP-1"), &no_wayland, &x11, &colord).0,
+            Some(b"x11".to_vec())
+        );
+        assert_eq!(*calls.borrow(), ["wayland:DP-1", "x11:DP-1"]);
+        // 名の扱い
+        let primary = Some(b"primary".to_vec());
+        let known_without_icc = |o: Option<&str>| -> Found {
+            match o {
+                Some(_) => (None, true),
+                None => (Some(b"primary".to_vec()), false),
+            }
+        };
+        assert_eq!(pick(Some("HDMI-1"), &known_without_icc), None);
+        assert_eq!(pick(None, &known_without_icc), primary);
+        let unknown_name = |o: Option<&str>| -> Found {
+            match o {
+                Some(_) => (None, false),
+                None => (Some(b"primary".to_vec()), false),
+            }
+        };
+        assert_eq!(pick(Some("NO-SUCH-1"), &unknown_name), primary);
+    }
+
+    /// 一般の道具の Python（試験の設計書 04 の E-10。`NRSD_TOOLS_PYTHON`、無ければ `python3`）。
+    fn tools_python() -> String {
+        std::env::var("NRSD_TOOLS_PYTHON").unwrap_or_else(|_| "python3".to_string())
+    }
+
+    /// Pillow の ImageCms（LittleCMS 2）で、8ビットの RGB の並びを元の ICC から先の ICC へ（知覚的）。
+    const PILLOW_CONVERT: &str = r#"
+import sys
+from PIL import Image, ImageCms
+w, h, src, dst, raw, flags = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
+im = Image.frombytes('RGB', (w, h), open(raw, 'rb').read())
+out = ImageCms.profileToProfile(im, ImageCms.ImageCmsProfile(src), ImageCms.ImageCmsProfile(dst), renderingIntent=0, outputMode='RGB', flags=flags)
+sys.stdout.buffer.write(out.tobytes())
+"#;
+
+    /// プレビューの変換（`convert_to`、moxcms）と、Pillow の ImageCms（LittleCMS 2）の同じ変換の差の最大（6段の値の全部の
+    /// 組み合わせ）。LittleCMS は最適化を切る（`cmsFLAGS_NOOPTIMIZE`＝0x0100。全精度の道）：既定の8ビットの最適化は、純粋な
+    /// 冪の曲線の0の近くでそれ自身がずれる（この機械の HDMI-1 の profile で、Adobe RGB の (40,40,0) の青は float64 の
+    /// 計算で 1.596、既定の LittleCMS は 0。段1設計 決め20）。
+    fn max_diff_against_pillow(src_icc: &[u8], dst_icc: &[u8]) -> i32 {
+        let levels = [0u8, 40, 100, 160, 220, 255];
+        let mut px = Vec::new();
+        for r in levels {
+            for g in levels {
+                for b in levels {
+                    px.extend([r, g, b]);
+                }
+            }
+        }
+        let w = (px.len() / 3) as u32;
+        let img = Image {
+            pixels: Pixels::Rgb8(px.clone()),
+            icc: Some(src_icc.to_vec()),
+            icc_source: IccSource::Embedded,
+            ..pattern(w, 1)
+        };
+        let ours = Moxcms.convert_to(&img, dst_icc).unwrap();
+        let Pixels::Rgb8(ours) = ours.pixels else {
+            panic!("8ビットの並びのまま");
+        };
+        let dir = tempdir();
+        let (src, dst, raw) = (
+            dir.join("src.icc"),
+            dir.join("dst.icc"),
+            dir.join("raw.bin"),
+        );
+        std::fs::write(&src, src_icc).unwrap();
+        std::fs::write(&dst, dst_icc).unwrap();
+        std::fs::write(&raw, &px).unwrap();
+        let out = std::process::Command::new(tools_python())
+            .arg("-I")
+            .arg("-c")
+            .arg(PILLOW_CONVERT)
+            .arg(w.to_string())
+            .arg("1")
+            .args([&src, &dst, &raw])
+            .arg("256")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.stdout.len(), ours.len());
+        ours.iter()
+            .zip(&out.stdout)
+            .map(|(a, b)| (*a as i32 - *b as i32).abs())
+            .max()
+            .unwrap()
+    }
+
+    /// 第13章 5.1 の「変換したプレビューの色の一致」：画面の ICC への変換（moxcms）は、一般の道具（Pillow の ImageCms＝
+    /// LittleCMS 2。darktable・GIMP と同じ CMS）で同じ元から同じ profile へ変えた値と1以内で合う。0の近くが直線の曲線
+    /// （Display P3）と、純粋な冪の曲線（Adobe RGB。colord が EDID から作る画面の profile と同じ形）の2つ。
+    #[test]
+    fn display_conversion_matches_lcms2_via_pillow() {
+        let p3 = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        for (src, dst, what) in [
+            (adobe_rgb_icc().unwrap(), p3, "Adobe RGB から Display P3"),
+            (
+                srgb_icc().unwrap(),
+                adobe_rgb_icc().unwrap(),
+                "sRGB から Adobe RGB",
+            ),
+        ] {
+            let d = max_diff_against_pillow(&src, &dst);
+            assert!(d <= 1, "{what}：moxcms と LittleCMS 2 の差の最大 {d}");
+        }
+    }
+
+    /// 試験が立てた Xvfb（Drop で止める。CLAUDE.local.md 8.6 の 2026-10-14）。
+    #[cfg(target_os = "linux")]
+    struct Xvfb(std::process::Child, String);
+
+    #[cfg(target_os = "linux")]
+    impl Drop for Xvfb {
+        fn drop(&mut self) {
+            // SIGTERM で止める（Xvfb が表示の socket と錠のファイルを片付ける。`Child::kill` の SIGKILL では残る）
+            let _ = std::process::Command::new("kill")
+                .arg(self.0.id().to_string())
+                .status();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn xvfb() -> Xvfb {
+        let n = (90..100)
+            .find(|n| {
+                !std::path::Path::new(&format!("/tmp/.X11-unix/X{n}")).exists()
+                    && !std::path::Path::new(&format!("/tmp/.X{n}-lock")).exists()
+            })
+            .expect("空いた表示の番号が無い");
+        // `-noreset`：最後の接続が閉じても作り直さない（作り直すと root の属性が消える）
+        let child = std::process::Command::new("Xvfb")
+            .args([
+                &format!(":{n}"),
+                "-screen",
+                "0",
+                "640x480x24",
+                "-nolisten",
+                "tcp",
+                "-noreset",
+            ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("Xvfb が要る");
+        let x = Xvfb(child, format!(":{n}"));
+        let sock = format!("/tmp/.X11-unix/X{n}");
+        for _ in 0..100 {
+            if std::path::Path::new(&sock).exists() {
+                return x;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("Xvfb が立たない");
+    }
+
+    /// 第4章 14.3 の X11 の道：試験の X サーバー（Xvfb。RandR の画面は `screen` の1つ）の root の `_ICC_PROFILE` を、型を
+    /// 問わずに読む（型 STRING で置く）。`_ICC_PROFILE_1` は番号1の画面の物で、0番目の `screen` には使わない。知らない名は
+    /// 知らないと答える（名を使わない道へ落とすため）。Xvfb の要る機械で `--ignored` で流す。
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn display_icc_x11_reads_root_property_on_xvfb() {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let x = xvfb();
+        {
+            let (conn, screen) = x11rb::connect(Some(&x.1)).unwrap();
+            let root = conn.setup().roots[screen].root;
+            for (name, value) in [
+                ("_ICC_PROFILE", &b"icc-of-screen-0"[..]),
+                ("_ICC_PROFILE_1", b"icc-of-screen-1"),
+            ] {
+                let atom = conn
+                    .intern_atom(false, name.as_bytes())
+                    .unwrap()
+                    .reply()
+                    .unwrap()
+                    .atom;
+                conn.change_property8(PropMode::REPLACE, root, atom, AtomEnum::STRING, value)
+                    .unwrap();
+            }
+            conn.sync().unwrap();
+        }
+        use crate::display_icc::linux::x11::icc;
+        assert_eq!(
+            icc(Some(&x.1), Some("screen")),
+            (Some(b"icc-of-screen-0".to_vec()), true)
+        );
+        assert_eq!(icc(Some(&x.1), Some("NO-SUCH-1")), (None, false));
+        assert_eq!(
+            icc(Some(&x.1), None),
+            (Some(b"icc-of-screen-0".to_vec()), false)
+        );
     }
 }

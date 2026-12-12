@@ -55,6 +55,26 @@ fn s10_template_edit_preview_import_export_roundtrip() {
         .blocks
         .iter()
         .all(|b| b.path.exists() && std::fs::read(&b.path).unwrap().starts_with(b"\x89PNG")));
+    // 画面の ICC（第4章 9.4・14.3。段1設計 決め117）：試験の橋は既定で ICC が無い（sRGB）ので、プレビューの後の
+    // `display_changed` は偽。窓の画面の名と ICC を置くと1度だけ真になり、次のプレビューはその ICC の色空間で作って埋め込む
+    let changed = editor::display_changed(&f.app);
+    fixture("display_changed", &changed);
+    assert!(!changed);
+    let adobe = core_image::color::adobe_rgb_icc().unwrap();
+    *f.os.display.lock().unwrap() = (Some("DP-1".into()), Some(adobe.clone()));
+    assert!(editor::display_changed(&f.app));
+    assert!(!editor::display_changed(&f.app));
+    let pvd = editor::preview(&f.app, &target, &vp, Some("bright")).unwrap();
+    let shown = core_image::Decoder::decode(pvd.photo_preview.as_ref().unwrap()).unwrap();
+    assert_eq!(shown.icc.as_deref(), Some(&adobe[..]), "画面の ICC で作る");
+    // 窓の画面の名が取れない間（殻で主スレッドが塞がっている時）は、前のプレビューに名があれば「変わった」と言わない
+    // （名を使わない道の ICC と比べて描き直しを続けない。段1設計 決め117 (d)）
+    *f.os.display.lock().unwrap() = (None, Some(core_image::color::srgb_icc().unwrap()));
+    assert!(
+        !editor::display_changed(&f.app),
+        "名が取れない時は変わったと言わない"
+    );
+    *f.os.display.lock().unwrap() = (None, None);
     // 左へずらした見え方でも、絵の外接の矩形と寄せ・当たりの枠は同じだけずれる（負の値を0に丸めない。
     // 段2設計 DC17）
     let b0 = &pv.blocks[0];

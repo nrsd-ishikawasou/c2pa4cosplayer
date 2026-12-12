@@ -3206,6 +3206,9 @@ export const commands = {
   preview(target: T.app_client.commands.editor.EditTarget, viewport: T.core_work.editor.Viewport, sampleKind: string | null): Promise<T.app_client.commands.editor.PreviewOut> {
     return getInvoke()<T.app_client.commands.editor.PreviewOut>('preview', { target, viewport, sampleKind });
   },
+  display_changed(): Promise<boolean> {
+    return getInvoke()<boolean>('display_changed', {});
+  },
   apply_edit(target: T.app_client.commands.editor.EditTarget, op: T.core_work.editor.EditOp_Deserialize): Promise<null> {
     return getInvoke()<null>('apply_edit', { target, op });
   },

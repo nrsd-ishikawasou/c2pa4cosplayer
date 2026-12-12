@@ -101,7 +101,7 @@ classDiagram
   }
   class DisplayIcc {
     <<module>>
-    +display_icc() Option~Icc~  %% Linux: wp_color_management_v1, then X11 _ICC_PROFILE, then colord, otherwise None (sRGB)
+    +display_icc(output) Option~Icc~  %% Linux: by the connector name of the window's display, wp_color_management_v1, then X11 _ICC_PROFILE or _ICC_PROFILE_n, then colord (XRANDR_name), otherwise None (sRGB)
   }
   class InputKind {
     <<enumeration>>
@@ -132,7 +132,7 @@ classDiagram
 |B-068|`Metadata::read_rights_metadata` (read-back verification)|sign|Chapter 3, 3.6.1|
 |B-069|`Thumbs` (the cache location is the caller's)|work|Chapter 4, 14.3|
 |B-070|`Decoder::validate_image` (the limits are in the caller's section)|work, app-client (QR images)|Chapter 4, 5; Chapter 1, 10.6|
-|B-071|`DisplayIcc::display_icc`|work|Chapter 4, 14.3|
+|B-071|`DisplayIcc::display_icc`|app-client|Chapter 4, 14.3|
 |B-072|`Metadata::find` and `exif::parse` (the date/time a screen image was taken; 2026-12-09)|case|Chapter 6, 2.2.2|
 
 ## Algorithms (behind traits)

@@ -98,8 +98,9 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       # 一般の道具で確かめる試験（試験の設計書 04 の E-10）：pyjwt は記録の JWS（core-store）と WACZ の身元の JWS、
-      # wacz（py-wacz）・warcio・bagit は WACZ・WARC・証拠の束（core-case）
-      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0
+      # wacz（py-wacz）・warcio・bagit は WACZ・WARC・証拠の束（core-case）、pillow の ImageCms（LittleCMS 2）は画面の ICC への
+      # 色の変換（core-image）
+      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow==13.0.0 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0
       - run: tools/fetch_onnxruntime.sh
       - run: npm --prefix ui ci && npm --prefix extension ci && npm --prefix tools/odrl-check ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。

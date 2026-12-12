@@ -5,7 +5,7 @@
 // 通しの19番目の画面の振る舞い（ui の段1設計 決め35〜72、段2設計 2026-12-11 の項1〜25）。命令の呼びの引数（実在の
 // id、`apply_edits` が1回、新しい id）、押せる・押せない、文の有無を見る。
 import { mount, unmount, flushSync } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Router } from '../src/lib/router.svelte';
 import { store } from '../src/lib/store.svelte';
 import { screens } from '../src/screens';
@@ -2959,5 +2959,39 @@ describe('save_failure_shows_the_reason', () => {
     flushSync();
     expect(g09.textContent).not.toContain('2026-12-12T01:02:03Z');
     store.saveState = null;
+  });
+});
+
+// 決め118（第4章 9.4）：窓が別の画面へ移った時・画面の ICC が変わった時は、見えているプレビューを求め直す。画像編集の
+// 画面が見えている間、2秒ごとに中心の display_changed を呼び、真の時だけ preview をもう1度呼ぶ。画面を外せば呼ばない。
+describe('display_icc_refresh', () => {
+  it('G-25 は2秒ごとに display_changed を呼び、真の時だけプレビューを求め直す', async () => {
+    vi.useFakeTimers();
+    try {
+      const answers = [true, false];
+      const calls = record({ display_changed: () => answers.shift() ?? false });
+      const count = (cmd: string) => calls.filter((c) => c.cmd === cmd).length;
+      const id = DOC.template.id as string;
+      const { component } = mountScreen('G25', { target: { kind: 'template', id } });
+      await vi.advanceTimersByTimeAsync(100);
+      flushSync();
+      const before = count('preview');
+      expect(before).toBeGreaterThan(0);
+      expect(count('display_changed')).toBe(0);
+      await vi.advanceTimersByTimeAsync(2000);
+      flushSync();
+      expect(count('display_changed')).toBe(1);
+      expect(count('preview')).toBe(before + 1);
+      await vi.advanceTimersByTimeAsync(2000);
+      flushSync();
+      expect(count('display_changed')).toBe(2);
+      expect(count('preview')).toBe(before + 1);
+      unmount(component);
+      mounted.splice(mounted.indexOf(component), 1);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(count('display_changed')).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

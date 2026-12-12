@@ -980,6 +980,20 @@
       ]
     },
     {
+      "name": "display_changed",
+      "args": [],
+      "ret": "boolean",
+      "bridge": "B-292",
+      "group": "B292Editor",
+      "states": [
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-25"
+      ]
+    },
+    {
       "name": "apply_edit",
       "args": [
         {

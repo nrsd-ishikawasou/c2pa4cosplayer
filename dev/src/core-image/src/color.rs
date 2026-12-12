@@ -134,14 +134,45 @@ impl ColorEngine for Moxcms {
         }
         let dst = moxcms::ColorProfile::new_from_slice(icc).map_err(|_| component_fault(WHAT))?;
         let id = core_common::hash::sha256(icc);
-        Self::convert(
-            image,
+        // 8ビットの画素も16ビットの道で変える：moxcms 0.9.1 の8ビットの道は出力の曲線の表が4096で（transform.rs 1183行）、
+        // 純粋な冪の画面の曲線（colord が EDID から作る profile 等）では0の近くの8ビットの1〜4に届かない（段1設計 決め20）
+        let wide = Image {
+            pixels: widen16(&image.pixels),
+            ..image.clone()
+        };
+        let out = Self::convert(
+            &wide,
             source_icc(image),
             &dst,
             icc.to_vec(),
             ColorSpace::Display(u64::from_be_bytes(id[..8].try_into().unwrap())),
-        )
+        )?;
+        Ok(match (&image.pixels, out.pixels) {
+            (Pixels::Rgb8(_), Pixels::Rgb16(v)) => Image {
+                pixels: Pixels::Rgb8(v.iter().map(|x| round8(*x)).collect()),
+                ..out
+            },
+            (Pixels::Rgba8(_), Pixels::Rgba16(v)) => Image {
+                pixels: Pixels::Rgba8(v.iter().map(|x| round8(*x)).collect()),
+                ..out
+            },
+            (_, pixels) => Image { pixels, ..out },
+        })
     }
+}
+
+/// 8ビットの画素を16ビットへ（×257。0 と 255 は 0 と 65535）。16ビットはそのまま。
+fn widen16(p: &Pixels) -> Pixels {
+    match p {
+        Pixels::Rgb8(v) => Pixels::Rgb16(v.iter().map(|x| *x as u16 * 257).collect()),
+        Pixels::Rgba8(v) => Pixels::Rgba16(v.iter().map(|x| *x as u16 * 257).collect()),
+        other => other.clone(),
+    }
+}
+
+/// 16ビットの値を四捨五入で8ビットへ（広げた値は元の8ビットへ戻る）。
+fn round8(x: u16) -> u8 {
+    ((x as u32 * 255 + 32767) / 65535) as u8
 }
 
 #[cfg(feature = "lcms2")]

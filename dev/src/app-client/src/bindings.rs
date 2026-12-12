@@ -64,6 +64,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::editor::templates_import,
         crate::commands::editor::open_edit,
         crate::commands::editor::preview,
+        crate::commands::editor::display_changed,
         crate::commands::editor::apply_edit,
         crate::commands::editor::apply_edits,
         crate::commands::editor::grid_thumbnail,

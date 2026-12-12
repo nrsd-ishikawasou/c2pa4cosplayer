@@ -82,6 +82,59 @@ impl OsBridge for TauriBridge {
     fn exit(&self) {
         self.0.exit(0);
     }
+    /// 窓を表示している画面の接続口の名（第4章 14.3。app-client の段1設計 決め117）。Linux だけ。
+    fn display_output(&self) -> Option<String> {
+        #[cfg(target_os = "linux")]
+        {
+            linux_display_output(&self.0)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            None
+        }
+    }
+}
+
+/// 主の窓（設定の最初の窓。main.rs の setup で作る）が載る画面の接続口の名。GTK の `gdk_screen_get_monitor_plug_name`
+/// （Wayland でも X11 でも `DP-1` 等。gtk-rs 0.18 は包まないので gdk-sys で呼ぶ。colord-gtk の cd-window.c の GTK3 の道と
+/// 同じ）。GTK は主スレッドだけで呼べるので、主スレッドでなければ主スレッドへ渡して1秒まで待つ（主スレッドが長い同期の
+/// 命令を走らせている間は名が取れず、core-image は名を使わない道で取る）。
+#[cfg(target_os = "linux")]
+fn linux_display_output(handle: &AppHandle) -> Option<String> {
+    use tauri::Manager;
+    let label = handle.config().app.windows.first()?.label.clone();
+    let win = handle.get_webview_window(&label)?;
+    let look = move || -> Option<String> {
+        use gtk::glib::translate::{from_glib_full, ToGlibPtr};
+        use gtk::prelude::*;
+        let gdk_win = win.gtk_window().ok()?.window()?;
+        let display = gdk_win.display();
+        let monitor = display.monitor_at_window(&gdk_win)?;
+        let n =
+            (0..display.n_monitors()).find(|i| display.monitor(*i).as_ref() == Some(&monitor))?;
+        let screen = gdk_win.screen();
+        // SAFETY: `screen` は生きた GdkScreen。戻りは新しく確保された字（transfer full）か NULL で、`from_glib_full` が
+        // 受け持って解く
+        let name: Option<gtk::glib::GString> = unsafe {
+            from_glib_full(gdk_sys::gdk_screen_get_monitor_plug_name(
+                screen.to_glib_none().0,
+                n,
+            ))
+        };
+        name.map(|s| s.to_string())
+    };
+    if gtk::is_initialized_main_thread() {
+        return look();
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    handle
+        .run_on_main_thread(move || {
+            let _ = tx.send(look());
+        })
+        .ok()?;
+    rx.recv_timeout(std::time::Duration::from_secs(1))
+        .ok()
+        .flatten()
 }
 
 /// 控えた配布物で入れ替える（tauri-plugin-updater の `install`。第9章 4.1 の5）。入れ替えたら真（呼ぶ側が再起動する）。

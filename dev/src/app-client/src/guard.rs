@@ -175,6 +175,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "templates_import"
         | "open_edit"
         | "preview"
+        | "display_changed"
         | "apply_edit"
         | "apply_edits"
         | "grid_thumbnail"

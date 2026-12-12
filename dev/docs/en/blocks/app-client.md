@@ -148,6 +148,9 @@ classDiagram
     +restart()
     +exit()
     +user_verify(enabled, reason) AuthOutcome  %% the OS user check (by default core-identity's OsAuth; Chapter 2, 7.4). The handover window sends no OS notifications
+    +trash(path) Result  %% moves the evidence of a withdrawn case to the OS trash (Chapter 6, 7; the test bridge moves it inside the test location)
+    +display_output() Option~String~  %% the connector name of the window's display (the shell gets it from GTK on Linux; Chapter 4, 14.3)
+    +display_icc(output) Option~Icc~  %% by default core-image's B-071; the test bridge returns the ICC it was given
   }
   class OsBridgeOps {
     +deep_link(app, url) Result  %% c2pa4cosplayer://import?path=… only under Downloads or the watch folder (INP-020), then import_capture, then the arrived-record row and a notice (one per record); a capture_failed notice when outside
@@ -201,7 +204,7 @@ classDiagram
 |B-289|`identity_status`, `update_identity`, `rotate_root` (the remaking row reaches the other devices through device sync), `identity_history`, `add_past_root_from_image`|G-19|Chapter 2, 3.4 and 3.6|
 |B-290|`get_settings`, `set_setting`, `open_log_dir`, `open_data_dir`, `link_device`, `devices`, `remove_device`, `portable_kit`, `import_update_file`, `import_reference_file`, `set_tsa_account` / `remove_tsa_account` (to the keystore; `settings.json` holds only the number and name), `wipe_device`, `consent`, `retention_notice`|G-20|Chapter 9, 2.3 and 5; Chapter 10, 10|
 |B-291|`notices` (gathers reference information, corrections, updates, backups, deadlines, free space, VEX, key expiry), `mark_read`, `help(screen)`, `compose_feedback`, `open_mailto`, `crash_reports`, `send_crash_report`, `about` (including the publisher of its own code signature), `licenses`, `terms_full`, `vex_report` (VEX rows)|G-21 to G-23|Chapter 10, 6.3 and 9|
-|B-292|`templates_*`, `open_edit`, `preview`, `apply_edit`, `apply_edits` (align and distribute as one step), `undo`, `redo`, `history`, `goto`, `import_layer_image`, `import_font`, `missing_glyphs`, `set_sample_photo`, `save_template`, `save_from_session`, `grid_thumbnail` (grid thumbnails in G-09), `save_template_as`, `edit_document` (the open document), `fonts_list`, `pick_color` (pick a color from the photo)|G-25|Chapter 4, 9 and 13|
+|B-292|`templates_*`, `open_edit`, `preview`, `display_changed` (whether the ICC of the window's display has changed since the last preview, Chapter 4, 9.4), `apply_edit`, `apply_edits` (align and distribute as one step), `undo`, `redo`, `history`, `goto`, `import_layer_image`, `import_font`, `missing_glyphs`, `set_sample_photo`, `save_template`, `save_from_session`, `grid_thumbnail` (grid thumbnails in G-09), `save_template_as`, `edit_document` (the open document), `fonts_list`, `pick_color` (pick a color from the photo)|G-25|Chapter 4, 9 and 13|
 |B-293|`open_url`, `pick_files` / `pick_folder` / `pick_folder_from(start)`, `dropped` (paths of dropped files), `verify_os_password` (PAM in Chapter 2, 7.4), `decode_qr_image` (read a QR image)|All screens|Chapter 1, 6.2; Chapter 10, 8; Chapter 2, 7.4|
 |B-294|Notifications: `progress`, `notice`, `save_state`, `update_ready`, `startup_prompt`, `dropped_files`, `peer_event` (`inbound_document`, `inbound_template`, `sync_request`; from core-sync's `Endpoint::accept`) (only the CPU dialog is an OS dialog before the screen)|All screens|Chapter 1, 6.2|
 |B-295|Start-up value `webview_info { user_agent, accept_language, lang }`|—|Chapter 1, 6.2|

@@ -800,6 +800,12 @@ fn preview(app: State<Arc<App>>, target: c::editor::EditTarget, viewport: core_w
     v(guarded(&app, "preview", || c::editor::preview(&app, &target, &viewport, sample_kind.as_deref())))
 }
 #[tauri::command]
+async fn display_changed(app: State<'_, Arc<App>>) -> R<Value> {
+    // 画面の ICC を2秒ごとに比べる（第4章 9.4）：D-Bus・Wayland・X11 に問うので主スレッドの外で（app-client の段1設計 決め117）
+    let app = app.inner().clone();
+    blocking(move || v(guarded(&app, "display_changed", || Ok(c::editor::display_changed(&app))))).await
+}
+#[tauri::command]
 fn apply_edit(app: State<Arc<App>>, target: c::editor::EditTarget, op: core_work::EditOp) -> R<()> {
     guarded(&app, "apply_edit", || c::editor::apply_edit(&app, &target, &op)).map_err(e)
 }
@@ -1124,6 +1130,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         templates_import,
         open_edit,
         preview,
+        display_changed,
         apply_edit,
         apply_edits,
         grid_thumbnail,
