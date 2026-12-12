@@ -334,6 +334,10 @@ SPDX-License-Identifier: Apache-2.0
       ]}
       onchoose={withdraw}
     >
+      <!-- 損害賠償の請求の期間と書き出しの勧め（第1章 8.4。中心の取り下げの戻りと同じ鍵を、消す前に出す。決め128） -->
+      <p class="warn" data-testid="g16-retention-jp-cn">{t('case.retention.jp_cn')}</p>
+      <p class="warn">{t('case.retention.us')}</p>
+      <p class="warn">{t('case.retention.export')}</p>
       <Choice
         kind="radio"
         name="wreason"

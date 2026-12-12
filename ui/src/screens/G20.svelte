@@ -490,6 +490,8 @@ SPDX-License-Identifier: Apache-2.0
       {#if retention.filed_cases}<p class="warn">
           {t('dialog.wipe.filed_cases', { n: retention.filed_cases })}
         </p>{/if}
+      <!-- 損害賠償の請求の期間と書き出しの勧め（第1章 8.4。中心の鍵。決め128） -->
+      {#each retention.retention_keys as k (k)}<p class="warn" data-testid="g20-retention">{t(k)}</p>{/each}
       <Field
         id="wipe-word"
         label={t('dialog.wipe.word', { word: retention.confirm_word })}

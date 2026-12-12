@@ -2645,6 +2645,32 @@ describe('ledger_fields', () => {
     expect(errText(target, 'url')).toContain(JA['err.INP-006.what']!);
   });
 
+  it('消す前の窓に損害賠償の請求の期間と書き出しの勧めを出す（第1章 8.4。決め128）', async () => {
+    const keys = ['case.retention.jp_cn', 'case.retention.us', 'case.retention.export'];
+    const notice = fixtureOf('retention_notice') as Record<string, unknown>;
+    record({ retention_notice: () => ({ ...notice, filed_cases: 1, retention_keys: keys }) });
+    const g20 = mountScreen('G20').target;
+    await tick();
+    flushSync();
+    button(g20, JA['g20.wipe']!).click();
+    await tick();
+    flushSync();
+    const lines = [...g20.querySelectorAll('[data-testid="g20-retention"]')].map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(lines).toEqual(keys.map((k) => JA[k]));
+    const detail = fixtureOf('case_detail') as { view: { case: { case_id: string } } };
+    const g16 = mountScreen('G16', { case: detail.view.case.case_id }).target;
+    await tick();
+    flushSync();
+    button(g16, JA['g16.withdraw']!).click();
+    await tick();
+    flushSync();
+    expect(g16.querySelector('[data-testid="g16-retention-jp-cn"]')?.textContent).toContain(
+      JA['case.retention.jp_cn']!,
+    );
+  });
+
   it('G-14 は同じ URL を既に登録した件数を知らせる（第6章 2.1 の段1。決め127）', async () => {
     const hint = fixtureOf('normalize_url') as Record<string, unknown>;
     record({ normalize_url: () => ({ ...hint, same_domain: 3, same_url: 2 }) });
