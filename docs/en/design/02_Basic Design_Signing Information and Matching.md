@@ -114,9 +114,9 @@ Word version: [02_Basic Design_Signing Information and Matching.docx](02_Basic%2
 - How validators handle expiry: the System's timestamps are not treated as trusted time by C2PA validators (Chapter 3, 4 “Trusted Timestamps”). A validator shows the C2PA signature valid only when the time of checking is within the validity of the signing certificate and the personal root, and fails it with `claimSignature.outsideValidity` otherwise (C2PA 2.4, 15.8.2). Therefore the signing certificate expires together with the personal root, and the personal root is made long-lived (DD-2-11“Certificate validity is long enough that every image is shown valid for 20 years from signing”).
 - When the handle name or Notice accounts are corrected, only the signing certificate is remade (it expires with the personal root). The C2PA signatures of images made before the correction remain shown valid with the previous certificate until the personal root expires.
 - The User is prompted to remake the personal root 19 years after its creation, and after 20 years C2PA signing stops and export does not start until it is remade (8 “Handling Failures”). As a result, every image is shown valid for at least 20 years from signing (the remaining period of the personal root). Remaking changes the notice code, so the User is guided to re-post it and to keep the old code in the Notice as “old code (until date)” (3.6). Images signed with an old personal root are shown valid until that old personal root expires (40 years after its creation).
+- The 20 and 19 years (3.4, 8) are counted from the day the first timestamp was obtained (if none, the device clock on the day of creation), which is recorded in `identity/epoch.json` (Chapter 8, 2.1 “Arrangement”). Because the device clock plays no part in judging certificate validity, “not yet valid” cannot occur whatever the clock says (NRSD's request, 2026-09-30).
 - Certificate dates: dates in 2050 and later are written in GeneralizedTime form in X.509 (RFC 5280, 4.1.2.5). rcgen supports this. [To be measured] that c2pa-rs and the parser of the public page's “Check notice code” page can read certificates with notAfter in 2050 or later.
 - Images past the old personal root's expiry are shown as failed by general validators (Chapter 13, H-18“C2PA validators do not treat the System's timestamps as trusted time and check certificate validity at the time of checking; images past the personal root's expiry (40 years from creation) are shown as failed by general validators”). The RFC 3161 timestamps and work data remain as evidence of the time of signing.
-- The 20 and 19 years (3.4, 8) are counted from the day the first timestamp was obtained (if none, the device clock on the day of creation), which is recorded in `identity/epoch.json` (Chapter 8, 2.1 “Arrangement”). Because the device clock plays no part in judging certificate validity, “not yet valid” cannot occur whatever the clock says (NRSD's request, 2026-09-30).
 
 ### 3.5 Fields
 
@@ -240,8 +240,8 @@ Figure 2-1 Matching clues
 |Term|Start and end dates (`YYYY-MM-DD`, calendar days inclusive at both ends; default 90 days. Compared by calendar day with the photo's shooting date (the EXIF date, without offset). Calendar days are in the device's local time. A photo without a shooting date is compared with the export date (Chapter 13 H-51))|Effective date of revocation (same form)|Start and end dates (same form; none can also be chosen)|
 |Condition text|Free text (up to 500 characters)|Reason (optional)|Text on how rights are divided (up to 500 characters)|
 |Created at|UTC|UTC|UTC|
-|Record signature|The principal Rights Holder's signing certificate key (DD-2-10“Record signatures use the signing certificate's key with the certificate chain attached”)|Same|Both parties' signing certificate keys|
 |`renews`|A renewal document is a new authorization with `kind: grant` holding the `id` of the previous authorization in `renews` (as an X.509 renewal is a new certificate; there is no document that only extends the term). The timing of the renewal proposal is in 5.1|—|—|
+|Record signature|The principal Rights Holder's signing certificate key (DD-2-10“Record signatures use the signing certificate's key with the certificate chain attached”)|Same|Both parties' signing certificate keys|
 
 ### 5.4 Checking documents
 
@@ -254,8 +254,8 @@ Figure 2-1 Matching clues
 |Term|Start and end dates|If outside the term, import it but mark it “outside the term”|
 
 - Imported documents are placed in `approvals/` (Chapter 8, 2.1 “Arrangement”). The check results and import time are recorded.
-- Whether the issuer's notice code is posted on the issuer's Notice account is checked by the User (the app shows a button to open the Notice account).
 - Only authorizations whose scope (shoot name, period) matches the work session's shoot name and the photos' shooting dates can be chosen in G-08 for export. Export is not possible with an authorization that does not match. The comparison is made photo by photo: only the photos that do not match are not exported, with the reason shown, and the other photos continue (G-08 offers an authorization if it matches at least one of the chosen photos; 2026-12-10). Revocation is checked at the start of a batch export; a revocation that arrives midway takes effect from the next export (the same as the handling of certificates in 7.6).
+- Whether the issuer's notice code is posted on the issuer's Notice account is checked by the User (the app shows a button to open the Notice account).
 
 ### 5.5 Adding contacts (handover of documents)
 
@@ -354,8 +354,8 @@ Figure 2-1 Matching clues
 |Posting the Notice (2.2)|Chapter 10, G-04“Posting the Notice”|
 |Matching (4)|Chapter 10, G-13“Verify”, G-24“Compare Clues”|
 |Authorizations and joint rights (5)|Chapter 10, G-18“Authorizations and Joint Rights”|
-|Keys and notice code, history of changes (6, 7)|Chapter 10, G-19“Keys and Notice Code”|
 |Adding contacts, direct handover of documents (5.5)|Chapter 10, G-18“Authorizations and Joint Rights”|
+|Keys and notice code, history of changes (6, 7)|Chapter 10, G-19“Keys and Notice Code”|
 
 ## 10. Mapping to Requirements
 

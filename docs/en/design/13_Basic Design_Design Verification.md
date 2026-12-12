@@ -454,6 +454,6 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 
 ## 7. Corrections to the Outline Design Document
 
-- Align the table of gaps in Outline Design Document 13-4 “Declaration of gaps” with the table of 4.1 “Gaps in the mechanism” of this chapter (H-1“Prior C2PA signing, replacement, and counter-complaints by persons posing as the Rights Holder cannot be prevented” to H-51 (rewriting of the shooting date by an authorized person)).
 - The threats of Chapter 1, 11.2 are made 26 by adding T-24“Posing as the User's device or a verified counterparty”, T-25“Distributing a fake reference information package from another device or a counterparty”, and T-26“IP addresses and device numbers being visible to the relays for direct connections” (2026-09-30, NRSD's requirement).
+- Align the table of gaps in Outline Design Document 13-4 “Declaration of gaps” with the table of 4.1 “Gaps in the mechanism” of this chapter (H-1“Prior C2PA signing, replacement, and counter-complaints by persons posing as the Rights Holder cannot be prevented” to H-51 (rewriting of the shooting date by an authorized person)).
 - The requirements of the Outline Design Document are 150 (R-4-1-5 and R-4-4-3 of Chapter 4 were added).

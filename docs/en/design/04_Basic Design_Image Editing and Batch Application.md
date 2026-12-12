@@ -65,12 +65,12 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Handle name|`{handle}`|The handle name in the signing information (Chapter 2, 2 “Input of Information for C2PA Signatures”)|— (always present)|
 |Joint rights holder|`{coholder}`|The handle name of the counterparty of an imported joint-rights document (Chapter 2, 5 “Authorizations and Joint Rights”). One counterparty chosen per work session (chosen in Chapter 10, G-08“Export: Photos and Purpose”; `coholder` in 15.2)|That line is not drawn|
 |Joint rights holder's role|`{coholder_role}`|The role of the counterparty of the joint-rights document (photographer or cosplayer), written in the screen language|That line is not drawn|
+|Principal Rights Holder|`{grantor}`|The handle name of the issuer (principal Rights Holder) of the imported authorization (Chapter 2, 5.1 “Authorization”). Used when a User whose role is “authorized person” chooses an authorization and exports|That line is not drawn|
 |Notice account|`{account}`|The Notice account chosen in the template from those in the signing information|That line is not drawn|
 |Shooting date|`{shot_date}`|The date of the shooting date/time in the photo's shooting information. The format is chosen in the template (2026-09-29, 2026年9月29日, Sep 29, 2026)|That line is not drawn|
 |Export date|`{export_date}`|The date of export. Same format as the shooting date|—|
 |Identification number|`{work_id}`|The identification number of the work being exported (Chapter 3, 7.1 “Identification number”)|— (decided at export; the preview shows a sample number)|
 |Shoot name|`{shoot}`|The shoot name entered in the work session (Chapter 10, G-08“Export: Photos and Purpose”)|That line is not drawn|
-|Principal Rights Holder|`{grantor}`|The handle name of the issuer (principal Rights Holder) of the imported authorization (Chapter 2, 5.1 “Authorization”). Used when a User whose role is “authorized person” chooses an authorization and exports|That line is not drawn|
 |Short notation of the Permitted Scope|`{license}`|The short notation of the Permitted Scope for the export (the `P1` / `P2+A1+A2` form of Chapter 5, 2.1 “Options (decision on O-04“Options for the Permitted Scope”)”)|—|
 
 - The handling of “that line is not drawn” (the line is removed and the rest close up) follows 3.5 “Drawing”.
@@ -666,8 +666,8 @@ Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `cen
 |`reference`|Version of the reference information and the list of wording files used (name and SHA-256)|11.2, Chapter 5, 4 “Pinning and reproduction”. The copies of the files themselves are in `reference/` of 11.8|
 |`history`|History|List of steps (10.3) and the current position|
 
-- If the format version (`schema`) goes up, work sessions in the old format are migrated to the new format when opened. The work session before migration is kept in the backups (11.4).
 - The fields of 15.2 are held in the division of 11.3 (header, per-photo records, history, index). `photos` are the per-photo files, and `history` is the append-only record.
+- If the format version (`schema`) goes up, work sessions in the old format are migrated to the new format when opened. The work session before migration is kept in the backups (11.4).
 
 ## 16. Handling Failures
 
