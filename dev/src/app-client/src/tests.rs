@@ -3463,3 +3463,37 @@ fn keep_fields_follow_settings() {
     assert!(!keep_fields(&f.app).camera_model);
     cleanup(f);
 }
+
+/// 段1設計 決め125：確認済みの相手から届いたテンプレートは知らせの行になり、既読か取り込みで消える（第13章 H-50）。
+#[test]
+fn arrived_templates_become_notices_until_read_or_imported() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let inbox = f.app.paths.data_dir().join("inbox").join("templates");
+    std::fs::create_dir_all(&inbox).unwrap();
+    let a = inbox.join("t-0000aaaa.nrsdtpl");
+    let b = inbox.join("t-0000bbbb.nrsdtpl");
+    std::fs::write(&a, b"not a zip").unwrap();
+    std::fs::write(&b, b"not a zip").unwrap();
+    f.sink.take();
+    crate::commands::grants::arrive_template(&f.app, &a);
+    crate::commands::grants::arrive_template(&f.app, &b);
+    assert!(f
+        .sink
+        .take()
+        .iter()
+        .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.template_arrived")));
+    let tpls = |f: &Fx| -> Vec<crate::notices::NoticeItem> {
+        notices::notices(&f.app)
+            .into_iter()
+            .filter(|n| n.kind == "template")
+            .collect()
+    };
+    assert_eq!(tpls(&f).len(), 2);
+    notices::mark_read(&f.app, "template:t-0000aaaa.nrsdtpl").unwrap();
+    assert_eq!(tpls(&f).len(), 1);
+    // 取り込み（中身が壊れていて断られても）で行が消える
+    let _ = editor::templates_import(&f.app, &b);
+    assert!(tpls(&f).is_empty());
+    cleanup(f);
+}

@@ -133,6 +133,9 @@ SPDX-License-Identifier: Apache-2.0
     peers = await commands.peers().catch(() => []);
     if (target) await open(target);
     else await loadTemplates();
+    // 知らせから開いた時は、届いたテンプレートを取り込む（第13章 H-50。決め146）
+    const arrived = router.params.importTpl;
+    if (typeof arrived === 'string' && arrived) await importFrom(arrived);
   });
   /** テンプレートを直接送る確認済みの相手（第4章 8.3。決め131）。 */
   let peers = $state<Peer[]>([]);
@@ -367,10 +370,14 @@ SPDX-License-Identifier: Apache-2.0
   async function importTpl() {
     const f = await commands.pick_files(['nrsdtpl']);
     if (!f[0]) return;
+    await importFrom(f[0]);
+  }
+  /** 道から取り込む（選んだファイル、または確認済みの相手から届いたテンプレート。決め146）。 */
+  async function importFrom(path: string) {
     failure = null;
     notice = null;
     try {
-      const r = await commands.templates_import(f[0]);
+      const r = await commands.templates_import(path);
       if (r === 'AlreadyHave') {
         notice = t('g25.import_already_have');
         return;

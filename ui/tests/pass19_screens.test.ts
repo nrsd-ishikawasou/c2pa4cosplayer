@@ -18,6 +18,7 @@ import Banner from '../src/components/Banner.svelte';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf } from './fixtures';
 import { formatDate } from '../src/lib/format';
+import { noticeTarget } from '../src/lib/notices';
 import ja from '../../i18n/ja.json';
 
 const JA = ja as Record<string, string>;
@@ -2285,6 +2286,15 @@ describe('chapter2_returns_to_screens', () => {
     const other = mountScreen('G24', { path: '/b.jpg' });
     await settle();
     expect(hasText(other.target, '.warn', words['g13.similar_handle'])).toBe(false);
+  });
+
+  it('届いたテンプレートの知らせは G-25 を開き、G-25 はその道で1度取り込む（第13章 H-50。決め146）', async () => {
+    const path = '/data/inbox/templates/t-0000aaaa.nrsdtpl';
+    expect(noticeTarget('template_arrived', { path })).toEqual(['G25', { importTpl: path }]);
+    const calls = record({ templates_import: () => 'AlreadyHave' });
+    mountScreen('G25', { importTpl: path });
+    await settle();
+    expect(argsOf(calls, 'templates_import')).toEqual([{ path }]);
   });
 
   it('G-24 は画質の低い画像を「照合に向かない画像」と示す（第3章 6。決め144）', async () => {

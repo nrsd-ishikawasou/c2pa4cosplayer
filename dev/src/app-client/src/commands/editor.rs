@@ -197,6 +197,8 @@ pub fn templates_import(app: &App, path: &Path) -> ImportTplResult {
     ) {
         crate::reload_fonts(app);
     }
+    // 確認済みの相手から届いたテンプレートなら、結果に依らず知らせの行を消す（段1設計 決め125 (d)）
+    crate::commands::grants::forget_template_arrivals(app, |a| a.path == path);
     r
 }
 

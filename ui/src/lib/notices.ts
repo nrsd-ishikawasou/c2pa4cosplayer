@@ -59,6 +59,8 @@ export function noticeTarget(
   // 届いた拡張の記録は G-14 を記録と URL を入れて開く。受け取れなかった時はファイルを選ばせる（P-14 の段1設計 決め16、ui の決め73）
   if (name === 'capture_arrived') return ['G14', { wacz: text(detail.path), url: text(detail.url) }];
   if (name === 'capture_failed') return ['G14', { pick: true }];
+  // 確認済みの相手から届いたテンプレートは G-25 が取り込む（押した時だけ。第13章 H-50。ui の決め146）
+  if (name === 'template_arrived') return ['G25', { importTpl: text(detail.path) }];
   // 原本の問題は G-12 を原本に問題がある作品だけに絞って開く（第2章 4.2）
   if (name === 'originals') return ['G12', { originals: true }];
   const dest = NOTICE_DEST[name];

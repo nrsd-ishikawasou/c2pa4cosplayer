@@ -4,7 +4,7 @@
 
 //! B-288：G-18（第2章 5）。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use core_common::error::Event;
@@ -321,6 +321,57 @@ pub fn send_template(
     Ok(q)
 }
 
+/// 確認済みの相手から届いたテンプレートの行（端末の設定。G-21 の知らせの項目と G-25 の取り込みの元。段1設計 決め125）。
+pub const ARRIVED_TEMPLATES_KEY: &str = "device.sync.arrived_templates";
+
+/// 届いたテンプレート1つ（core-sync が受け口のフォルダーに置いた `.nrsdtpl`）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemplateArrival {
+    pub path: PathBuf,
+    pub at: String,
+}
+
+pub fn template_arrivals(app: &App) -> Vec<TemplateArrival> {
+    app.settings
+        .get(ARRIVED_TEMPLATES_KEY)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+/// 合う行を消す（既読・取り込みの後）。
+pub fn forget_template_arrivals(app: &App, pred: impl Fn(&TemplateArrival) -> bool) {
+    let rows = template_arrivals(app);
+    let kept: Vec<TemplateArrival> = rows.iter().filter(|a| !pred(a)).cloned().collect();
+    if kept.len() != rows.len() {
+        let _ = app.settings.set(
+            ARRIVED_TEMPLATES_KEY,
+            serde_json::to_value(&kept).unwrap_or_default(),
+        );
+    }
+}
+
+/// 届いた行を足し（同じ道は置き換え）、知らせる。
+pub(crate) fn arrive_template(app: &App, path: &Path) {
+    let mut rows = template_arrivals(app);
+    rows.retain(|r| r.path != path);
+    rows.push(TemplateArrival {
+        path: path.to_path_buf(),
+        at: crate::rfc3339(crate::now()),
+    });
+    let _ = app.settings.set(
+        ARRIVED_TEMPLATES_KEY,
+        serde_json::to_value(&rows).unwrap_or_default(),
+    );
+    app.events().notice(
+        "notice.template_arrived",
+        None,
+        vec![(
+            "name",
+            core_common::error::Arg::Text(crate::file_name(path)),
+        )],
+    );
+}
+
 /// core-sync から受け取った物を知らせに変える（B-294 `peer_event`）。
 pub fn drain_inbound(app: &App) {
     let Some(n) = app.sync_node() else {
@@ -384,10 +435,15 @@ pub fn drain_inbound(app: &App) {
                     },
                 )
             }
-            Inbound::Template(p) => (
-                PeerEventKind::InboundTemplate,
-                serde_json::json!({"path": p}),
-            ),
+            // 確認済みの相手から届いたテンプレート：取り込まずに行と知らせにする（押した時だけ取り込む。第13章 H-50、
+            // 段1設計 決め125）。事象は G-18 の読み直しの合図に残す
+            Inbound::Template(p) => {
+                arrive_template(app, &p);
+                (
+                    PeerEventKind::InboundTemplate,
+                    serde_json::json!({"path": p}),
+                )
+            }
             Inbound::Removed(d) => (
                 PeerEventKind::Removed,
                 serde_json::json!({"device": d.display()}),

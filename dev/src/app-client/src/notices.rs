@@ -192,6 +192,13 @@ impl Notices {
             crate::osbridge::forget_arrivals(app, |a| a.sha256 == sha);
             return Ok(());
         }
+        // 届いたテンプレートも既読で行を消す（段1設計 決め125）
+        if let Some(name) = id.strip_prefix("template:") {
+            crate::commands::grants::forget_template_arrivals(app, |a| {
+                crate::file_name(&a.path) == name
+            });
+            return Ok(());
+        }
         let mut arr = app
             .settings
             .get(keys::NOTICES_READ)
@@ -563,6 +570,21 @@ impl Notices {
                     "path": a.path.to_string_lossy(),
                     "url": a.page_url,
                     "host": a.label(),
+                }),
+            );
+        }
+        // 確認済みの相手から届いたテンプレート（押すと G-25 が取り込む。第13章 H-50。段1設計 決め125）
+        for a in crate::commands::grants::template_arrivals(app) {
+            let name = crate::file_name(&a.path);
+            push(
+                format!("template:{name}"),
+                "template",
+                "notice.template_arrived",
+                Some(a.at.clone()),
+                None,
+                serde_json::json!({
+                    "path": a.path.to_string_lossy(),
+                    "name": name,
                 }),
             );
         }
