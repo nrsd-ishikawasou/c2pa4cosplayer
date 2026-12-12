@@ -28,10 +28,10 @@ nrsd:commercialUse
 nrsd:removeProvenance
     a odrl:Action ;
     odrl:includedIn odrl:use ;
-    rdfs:label "remove provenance"@en , "照合データの除去"@ja , "删除核对数据"@zh-Hans ;
+    rdfs:label "remove provenance"@en , "照合データの除去"@ja , "删除比对数据"@zh-Hans ;
     skos:definition "Removing the matching data (C2PA signature, invisible watermark, identification number)"@en ,
         "照合データ（C2PA署名・不可視透かし・識別番号）を消すこと"@ja ,
-        "删除核对数据（C2PA 签名、不可见水印、识别编号）"@zh-Hans .
+        "删除比对数据（C2PA 签名、隐形水印、识别编号）"@zh-Hans .
 
 nrsd:aiTraining
     a odrl:Action ;

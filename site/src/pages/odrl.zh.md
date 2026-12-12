@@ -5,7 +5,7 @@
 | 词 | 类型 | 含义 |
 |---|---|---|
 | `nrsd:commercialUse` | 操作（禁止） | 商业使用（广告、商品化、有偿分发或销售） |
-| `nrsd:removeProvenance` | 操作（禁止） | 删除核对数据（C2PA 签名、不可见水印、识别编号） |
+| `nrsd:removeProvenance` | 操作（禁止） | 删除比对数据（C2PA 签名、隐形水印、识别编号） |
 | `nrsd:aiTraining` | 操作 | 用于 AI 训练 |
 | `nrsd:aiInference` | 操作 | 用于 AI 推理 |
 | `nrsd:dataMining` | 操作 | 用于数据挖掘 |

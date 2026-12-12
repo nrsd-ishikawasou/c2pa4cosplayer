@@ -203,16 +203,16 @@ article {
 <a class="skip" href="#main">跳到正文</a>
 <header>
 <p class="brand"><a href="/zh/">c2pa4cosplayer</a></p>
-<nav aria-label="页面导航"><ul><li><a href="/zh/">说明与获取</a></li><li><a href="/zh/verify">验证</a></li><li><a href="/zh/rights/">各国法律</a></li><li><a href="/zh/terms/">条款与政策</a></li><li><a href="/zh/accessibility">无障碍</a></li><li><a href="/zh/security">安全政策</a></li><li><a href="/zh/notices">故障与通知</a></li><li><a href="/zh/extension-privacy">扩展的隐私</a></li><li><a href="/zh/../schema/">Schema 与测试向量</a></li></ul></nav>
+<nav aria-label="页面导航"><ul><li><a href="/zh/">说明与获取</a></li><li><a href="/zh/verify">核验</a></li><li><a href="/zh/rights/">各国法律</a></li><li><a href="/zh/terms/">条款与政策</a></li><li><a href="/zh/accessibility">无障碍</a></li><li><a href="/zh/security">安全政策</a></li><li><a href="/zh/notices">故障与通知</a></li><li><a href="/zh/extension-privacy">扩展的隐私</a></li><li><a href="/zh/../schema/">Schema 与测试向量</a></li></ul></nav>
 <nav aria-label="语言" class="langs"><ul><li><a hreflang="ja" lang="ja" href="https://c2pa4cosplayer.nrsd.jp/ja/verify">日本語</a></li><li><span aria-current="page" lang="zh">中文</span></li><li><a hreflang="en" lang="en" href="https://c2pa4cosplayer.nrsd.jp/en/verify">English</a></li></ul></nav>
 </header>
 <main id="main">
 <h1>核验声明码</h1>
-<p>拖入图片后，本页从 C2PA 签名的证书链中显示签名者的昵称、告知账号与期望的声明码。拖入随附文件的文件夹（<code>00_RIGHTS_…</code> 文件）后，显示与清单中记录的哈希是否一致，并把 <code>00_RIGHTS.json</code> 的许可范围以文字显示。</p>
+<p>拖入图片后，本页从 C2PA 签名的证书链中显示签名者的昵称、声明所在账号与期望的声明码。拖入随附文件的文件夹（<code>00_RIGHTS_…</code> 文件）后，显示与清单中记录的哈希是否一致，并把 <code>00_RIGHTS.json</code> 的许可范围以文字显示。</p>
 <p>本页的 SHA-256 载于 README 与参考信息。使用保存到本地的页面时，请与该值核对。</p>
 
 <section id="tool" aria-labelledby="tool-h">
-<h2 id="tool-h">验证图片</h2>
+<h2 id="tool-h">核验图片</h2>
 <p class="note">本页面只在浏览器内读取图片，不会上传，也不保留记录。保存到本地打开也能使用。</p>
 <div id="drop" class="drop" tabindex="0" role="group" aria-labelledby="drop-h">
 <p id="drop-h">把图片或随附文件的文件夹拖到这里，或选择。</p>
@@ -220,23 +220,23 @@ article {
 <p><label>选择随附文件的文件夹 <input id="folder" type="file" multiple webkitdirectory></label></p>
 </div>
 <div id="result" aria-live="polite"></div>
-<noscript><p>本页面的验证需要 JavaScript（仅在页面内运行）。</p></noscript>
+<noscript><p>本页面的核验需要 JavaScript（仅在页面内运行）。</p></noscript>
 </section>
-<h2>核对步骤</h2>
+<h2>比对步骤</h2>
 <ol>
 <li>在本页打开图片，查看签名者的昵称。</li>
-<li>打开告知账号，查看发布的声明码。</li>
+<li>打开声明所在账号，查看发布的声明码。</li>
 <li>与期望的声明码对照。一致的话，这张图片就是该账号主人签名的。不一致或未发布声明码，则不构成线索。</li>
 <li>在一般验证网站（如 Content Credentials 的 Verify）上显示为“Valid（未被篡改，但签名者未经担保）”。是否被篡改（图片与签名的绑定）请在那里核验。</li>
-<li>基于授权书生成的输出（记录中会显示主要权利人的名字），还要查看主要权利人的告知账号是否公告了撤销。没有集中通知撤销的机制。</li>
+<li>基于授权书生成的输出（记录中会显示主要权利人的名字），还要查看主要权利人的声明所在账号是否公告了撤销。没有集中通知撤销的机制。</li>
 </ol>
 <h2>什么是声明码</h2>
-<p>从用户的签名密钥（个人根证书的公钥）推导出的 28 个字符的符号（<code>NRSD-</code> 加 20 个字符）。用户把它发布在告知账号的个人资料或置顶帖中。计算方法见基本设计 第2章 2.4，本页的 JavaScript 与应用使用同样的计算（测试向量见 <a href="/schema/">Schema 与测试向量</a>）。</p>
+<p>从用户的签名密钥（个人根证书的公钥）推导出的 28 个字符的符号（<code>NRSD-</code> 加 20 个字符）。用户把它发布在声明所在账号的个人资料或置顶帖中。计算方法见基本设计 第2章 2.4，本页的 JavaScript 与应用使用同样的计算（测试向量见 <a href="/schema/">Schema 与测试向量</a>）。</p>
 <h2>关于冒充</h2>
-<p>无法阻止他人覆盖 C2PA 签名并加上自己的签名。本系统只并列展示核对线索（声明码、不可见水印、时间戳、素材历史、原件），不作判定。</p>
+<p>无法阻止他人覆盖 C2PA 签名并加上自己的签名。本系统只并列展示比对线索（声明码、隐形水印、时间戳、素材的履历、原图），不作判定。</p>
 
 </main>
-<script id="nrsd-config" type="application/json">{"lang":"zh","strings":{"deed.can":"可以","deed.cannot":"不可以","deed.conditions":"条件","deed.deed_caption":"许可范围（可以、条件、不可以）","verify.accounts":"告知账号","verify.cert_period":"证书期限","verify.choose_folder":"选择随附文件的文件夹","verify.choose_image":"选择图片","verify.co_rights_holder":"共同权利人","verify.compare_code":"打开账号，与发布的声明码对照。一致则是该账号主人持有此签名密钥的线索；没有则不构成线索。本页面不判定一致与否。","verify.deed_from_odrl":"将 00_RIGHTS.json（ODRL）的许可范围 {scope} 以文字显示。","verify.drop_hint":"把图片或随附文件的文件夹拖到这里，或选择。","verify.enclosure":"随附文件","verify.enclosure_hint":"拖入随附文件的文件夹（00_RIGHTS_… 文件）即可显示一致、不一致、缺少、多余。","verify.enclosure_listed":"清单中有 {n} 份随附文件的哈希。","verify.enclosure_none":"这张图片的清单中没有随附文件的哈希（例如社交网络用的输出）。","verify.enclosure_result":"一致 {matched}、不一致 {mismatched}、缺少 {missing}、多余 {extra}","verify.errata_hop":"{old} → {new}（{reason}，{date}）","verify.errata_leak":"经过因密钥泄露嫌疑的重新生成。泄露的旧密钥也能制作订正版，请对照告知中旧码的日期。","verify.errata_legitimate":"合法的订正版","verify.errata_not_legitimate":"无法确认为订正版","verify.errata_unsigned":"订正版没有签名","verify.errata_via":"经过密钥的重新生成","verify.expected_code":"期望的声明码","verify.extra":"多余（不在清单中）","verify.grantor":"主要权利人（授权者）","verify.grantor_hint":"此输出基于授权书生成。请同时查看主要权利人的告知账号是否公告了授权撤销（没有集中通知撤销的机制）。","verify.handle":"昵称","verify.matched":"一致","verify.mismatched":"不一致","verify.missing":"缺少","verify.no_accounts":"证书中没有告知账号。","verify.no_code":"无声明码（不是本系统的签名）","verify.no_image_in_folder":"没有图片","verify.no_manifest":"这张图片没有 C2PA 签名。","verify.no_manifest_hint":"可能是发布平台删除了 C2PA 签名，也可能原本就没有。线索仅剩水印与原件的核对（应用内的「验证」）。","verify.no_webcrypto":"此环境无法核验个人根证书的自签名（无 WebCrypto）。声明码是从证书计算的值。","verify.noscript":"本页面的验证需要 JavaScript（仅在页面内运行）。","verify.not_image":"不是 JPEG、PNG、WebP 或 TIFF 图片。","verify.odrl_unreadable":"无法读取 00_RIGHTS.json。","verify.reading":"正在读取 {name}…","verify.ref_version":"参考信息版本","verify.rights":"权利记录（jp.nrsd.rights）","verify.rotate_lost_without_backup":"丢失（无备份）","verify.rotate_suspected_leak":"疑似泄露","verify.rotate_twenty_years":"已满 20 年","verify.scope":"许可范围","verify.serial":"证书序列号","verify.signer":"签名者","verify.stateless":"本页面只在浏览器内读取图片，不会上传，也不保留记录。保存到本地打开也能使用。","verify.tool":"验证图片","verify.unreadable":"无法读取：{error}","verify.verifier_note":"在一般验证网站上显示为“Valid（未被篡改，但签名者未经担保）”。图片与签名的绑定（是否被篡改）请在那里核验。本页面不验证签名的正确性。","verify.work_id":"识别编号"},"scopeMd":"---\nversion: 1\nreviewed_by:\nreviewed_at:\n---\n## P1\n仅观赏\n购买者本人以个人身份观看图片。复制仅限于保存到购买者本人的设备。\n\n## P2\n观赏与私人打印\n在 P1 之外，购买者本人为个人观赏而打印。\n\n## A1\nSNS 介绍\n购买者在自己的 SNS 上，以缩小的图片（长边 1080 像素以下）并标明权利人的名字与识别编号进行介绍。不包括有偿分发、销售。\n\n## A2\n个人加工\n购买者本人为个人欣赏而进行的加工（裁剪、调色等）。不包括公开加工后的图片（选择 A1 时可在 A1 的范围内公开）。\n\n## A3\n允许 AI 学习与推理\n允许用于 AI 的学习、推理与数据挖掘。\n\n## cond.commercial\n商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。\n\n## cond.transfer\n不得向他人转让、分享或转载（A1 的范围除外）。\n\n## cond.rights\n权利（著作权、肖像权）不因购买而转移。\n\n## cond.provenance\n不得删除比对数据（C2PA 签名、隐形水印、识别编号）。\n\n## no.A1\n不得发布到 SNS（包括介绍）。\n\n## no.A2\n不得加工。\n\n## no.A3\n不得用于 AI 的学习、推理与数据挖掘。\n"}</script>
+<script id="nrsd-config" type="application/json">{"lang":"zh","strings":{"deed.can":"可以","deed.cannot":"不可以","deed.conditions":"条件","deed.deed_caption":"许可范围（可以、条件、不可以）","verify.accounts":"声明所在账号","verify.cert_period":"证书期限","verify.choose_folder":"选择随附文件的文件夹","verify.choose_image":"选择图片","verify.co_rights_holder":"共同权利人","verify.compare_code":"打开账号，与发布的声明码对照。一致则是该账号主人持有此签名密钥的线索；没有则不构成线索。本页面不判定一致与否。","verify.deed_from_odrl":"将 00_RIGHTS.json（ODRL）的许可范围 {scope} 以文字显示。","verify.drop_hint":"把图片或随附文件的文件夹拖到这里，或选择。","verify.enclosure":"随附文件","verify.enclosure_hint":"拖入随附文件的文件夹（00_RIGHTS_… 文件）即可显示一致、不一致、缺少、多余。","verify.enclosure_listed":"清单中有 {n} 份随附文件的哈希。","verify.enclosure_none":"这张图片的清单中没有随附文件的哈希（例如社交网络用的输出）。","verify.enclosure_result":"一致 {matched}、不一致 {mismatched}、缺少 {missing}、多余 {extra}","verify.errata_hop":"{old} → {new}（{reason}，{date}）","verify.errata_leak":"经过因密钥泄露嫌疑的重新生成。泄露的旧密钥也能制作订正版，请对照声明中旧码的日期。","verify.errata_legitimate":"合法的订正版","verify.errata_not_legitimate":"无法确认为订正版","verify.errata_unsigned":"订正版没有签名","verify.errata_via":"经过密钥的重新生成","verify.expected_code":"期望的声明码","verify.extra":"多余（不在清单中）","verify.grantor":"主要权利人（授权者）","verify.grantor_hint":"此输出基于授权书生成。请同时查看主要权利人的声明所在账号是否公告了授权撤销（没有集中通知撤销的机制）。","verify.handle":"昵称","verify.matched":"一致","verify.mismatched":"不一致","verify.missing":"缺少","verify.no_accounts":"证书中没有声明所在账号。","verify.no_code":"无声明码（不是本系统的签名）","verify.no_image_in_folder":"没有图片","verify.no_manifest":"这张图片没有 C2PA 签名。","verify.no_manifest_hint":"可能是发布网站删除了 C2PA 签名，也可能原本就没有。线索仅剩水印与原图的比对（应用内的「核验」）。","verify.no_webcrypto":"此环境无法核验个人根证书的自签名（无 WebCrypto）。声明码是从证书计算的值。","verify.noscript":"本页面的核验需要 JavaScript（仅在页面内运行）。","verify.not_image":"不是 JPEG、PNG、WebP 或 TIFF 图片。","verify.odrl_unreadable":"无法读取 00_RIGHTS.json。","verify.reading":"正在读取 {name}…","verify.ref_version":"参考信息版本","verify.rights":"权利记录（jp.nrsd.rights）","verify.rotate_lost_without_backup":"丢失（无备份）","verify.rotate_suspected_leak":"疑似泄露","verify.rotate_twenty_years":"已满 20 年","verify.scope":"许可范围","verify.serial":"证书序列号","verify.signer":"签名者","verify.stateless":"本页面只在浏览器内读取图片，不会上传，也不保留记录。保存到本地打开也能使用。","verify.tool":"核验图片","verify.unreadable":"无法读取：{error}","verify.verifier_note":"在一般验证网站上显示为“Valid（未被篡改，但签名者未经担保）”。图片与签名的绑定（是否被篡改）请在那里核验。本页面不验证签名的正确性。","verify.work_id":"识别编号"},"scopeMd":"---\nversion: 1\nreviewed_by:\nreviewed_at:\n---\n## P1\n仅观赏\n购买者本人以个人身份观看图片。复制仅限于保存到购买者本人的设备。\n\n## P2\n观赏与私人打印\n在 P1 之外，购买者本人为个人观赏而打印。\n\n## A1\nSNS 介绍\n购买者在自己的 SNS 上，以缩小的图片（长边 1080 像素以下）并标明权利人的名字与识别编号进行介绍。不包括有偿分发、销售。\n\n## A2\n个人加工\n购买者本人为个人欣赏而进行的加工（裁剪、调色等）。不包括公开加工后的图片（选择 A1 时可在 A1 的范围内公开）。\n\n## A3\n允许 AI 学习与推理\n允许用于 AI 的学习、推理与数据挖掘。\n\n## cond.commercial\n商业使用（广告、商品化、有偿分发或销售）需另行取得权利人的书面许可。\n\n## cond.transfer\n不得向他人转让、分享或转载（A1 的范围除外）。\n\n## cond.rights\n权利（著作权、肖像权）不因购买而转移。\n\n## cond.provenance\n不得删除比对数据（C2PA 签名、隐形水印、识别编号）。\n\n## no.A1\n不得发布到 SNS（包括介绍）。\n\n## no.A2\n不得加工。\n\n## no.A3\n不得用于 AI 的学习、推理与数据挖掘。\n"}</script>
 <script>
 // SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
 //
