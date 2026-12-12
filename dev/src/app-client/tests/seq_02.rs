@@ -60,6 +60,7 @@ fn s02_first_run_from_terms_to_backup() {
         core_rights::rights_text::NoticeLevel::Short,
         "ja",
         Some("x"),
+        None,
     )
     .unwrap();
     fixture("notice_texts", &texts);

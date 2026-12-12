@@ -116,8 +116,8 @@ fn notice_code(app: State<Arc<App>>) -> R<String> {
     guarded(&app, "notice_code", || c::identity::notice_code(&app)).map_err(e)
 }
 #[tauri::command]
-fn notice_texts(app: State<Arc<App>>, level: core_rights::NoticeLevel, lang: String, platform: Option<String>) -> R<Value> {
-    v(guarded(&app, "notice_texts", || c::identity::notice_texts(&app, level, &lang, platform.as_deref())))
+fn notice_texts(app: State<Arc<App>>, level: core_rights::NoticeLevel, lang: String, platform: Option<String>, registration: Option<String>) -> R<Value> {
+    v(guarded(&app, "notice_texts", || c::identity::notice_texts(&app, level, &lang, platform.as_deref(), registration.as_deref())))
 }
 
 // B-282

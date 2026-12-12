@@ -187,14 +187,17 @@ pub fn notice_code(app: &App) -> Result<String, Event> {
         .ok_or_else(|| Event::new(core_common::error::Category::AUT, 2))
 }
 
-/// 告知の文例（短・中・長）と投稿先の上限（第5章 6、第2章 2.2）。
+/// 告知の文例（短・中・長）と投稿先の上限（第5章 6、第2章 2.2）。`registration` は利用者が持つ作品登録番号（任意。
+/// 長の段の「作品登録番号」の行に入る。空白だけなら無し。保存しない。第5章 6.1。段1設計 決め122）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn notice_texts(
     app: &App,
     level: NoticeLevel,
     lang: &str,
     platform: Option<&str>,
+    registration: Option<&str>,
 ) -> Result<NoticeText, Event> {
+    let registration = registration.map(str::trim).filter(|r| !r.is_empty());
     let id = app
         .identity
         .current()
@@ -214,7 +217,7 @@ pub fn notice_texts(
         &id.notice_code.display(),
         platform,
         limit,
-        None,
+        registration,
         &bundle,
     )
 }

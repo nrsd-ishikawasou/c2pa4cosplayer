@@ -2854,6 +2854,11 @@
           "name": "platform",
           "key": "platform",
           "ts": "string | null"
+        },
+        {
+          "name": "registration",
+          "key": "registration",
+          "ts": "string | null"
         }
       ],
       "ret": "T.core_rights.rights_text.NoticeText",

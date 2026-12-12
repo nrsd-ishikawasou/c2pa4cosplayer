@@ -2509,20 +2509,48 @@ describe('settings_readers', () => {
     expect(sec.querySelector('h3')?.textContent).toBe(words['g20.notice_texts']);
     expect(sec.querySelector('pre')?.textContent).toBe((fixtureOf('notice_texts') as { text: string }).text);
     expect(button(sec, words['common.copy']!)).toBeTruthy();
-    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'short', lang: 'ja', platform: 'x' });
+    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({
+      level: 'short',
+      lang: 'ja',
+      platform: 'x',
+      registration: null,
+    });
   });
 
   it('G-04 は掲げ方の投稿先と文例の段を変えると文例を引き直す（部品に移した後も）', async () => {
     const calls = record({});
     const { target } = mountScreen('G04');
     await settle();
-    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'short', lang: 'ja', platform: 'x' });
+    const last = () => argsOf(calls, 'notice_texts').at(-1);
+    expect(last()).toEqual({ level: 'short', lang: 'ja', platform: 'x', registration: null });
     target.querySelector<HTMLInputElement>('input[type="radio"][value="weibo"]')!.click();
     await settle();
-    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'short', lang: 'ja', platform: 'weibo' });
+    expect(last()).toEqual({ level: 'short', lang: 'ja', platform: 'weibo', registration: null });
     target.querySelector<HTMLInputElement>('input[type="radio"][value="long"]')!.click();
     await settle();
-    expect(argsOf(calls, 'notice_texts').at(-1)).toEqual({ level: 'long', lang: 'ja', platform: 'weibo' });
+    expect(last()).toEqual({ level: 'long', lang: 'ja', platform: 'weibo', registration: null });
+  });
+
+  it('G-04 の長の段で作品登録番号を入れると文例に送り、短の段で自己紹介に入らない時は知らせる（第5章 6.1、第2章 2.2。決め137）', async () => {
+    const calls = record({
+      notice_texts: (a) => ({
+        text: '文例',
+        chars: 170,
+        fits: (a as { level: string }).level === 'long' ? null : false,
+      }),
+    });
+    const { target } = mountScreen('G04');
+    await settle();
+    // 短の段：上限に入らない
+    expect(byTestId(target, 'notice-fits').textContent).toContain('170');
+    expect(target.querySelector('[data-testid="notice-registration"]')).toBeNull();
+    target.querySelector<HTMLInputElement>('input[type="radio"][value="long"]')!.click();
+    await settle();
+    setValue(byTestId<HTMLInputElement>(target, 'notice-registration'), ' 第123号 ');
+    await settle();
+    expect(argsOf(calls, 'notice_texts').at(-1)).toMatchObject({ level: 'long', registration: '第123号' });
+    // 長の段は自己紹介の上限を示さない
+    expect(target.querySelector('[data-testid="notice-fits"]')).toBeNull();
   });
 
   it('G-20 は門が文例を断る状態（引き継ぎの窓）では文例を呼ばない', async () => {

@@ -3462,8 +3462,8 @@ export const commands = {
   notice_code(): Promise<string> {
     return getInvoke()<string>('notice_code', {});
   },
-  notice_texts(level: T.core_rights.rights_text.NoticeLevel, lang: string, platform: string | null): Promise<T.core_rights.rights_text.NoticeText> {
-    return getInvoke()<T.core_rights.rights_text.NoticeText>('notice_texts', { level, lang, platform });
+  notice_texts(level: T.core_rights.rights_text.NoticeLevel, lang: string, platform: string | null, registration: string | null): Promise<T.core_rights.rights_text.NoticeText> {
+    return getInvoke()<T.core_rights.rights_text.NoticeText>('notice_texts', { level, lang, platform, registration });
   },
   identity_status(): Promise<T.app_client.commands.identity_status.IdentityStatus> {
     return getInvoke()<T.app_client.commands.identity_status.IdentityStatus>('identity_status', {});

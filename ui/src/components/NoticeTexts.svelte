@@ -16,32 +16,37 @@ SPDX-License-Identifier: Apache-2.0
   import Button from './Button.svelte';
   import Choice from './Choice.svelte';
   import ErrorView from './ErrorView.svelte';
+  import Field from './Field.svelte';
   type NoticeLevel = T.core_rights.rights_text.NoticeLevel;
   let { platform = 'x' }: { platform?: string } = $props();
   /** 1つの画面に2つ置いても選びの群（radio の name）が混ざらない名。 */
   const uid = $props.id();
   let level = $state<NoticeLevel>('short');
   let lang = $state<string>(store.lang);
-  let text = $state('');
+  /** 中心の答え（文・字数・選んだ投稿先の自己紹介に入るか）。 */
+  let answer = $state<T.core_rights.rights_text.NoticeText | null>(null);
+  const text = $derived(answer?.text ?? '');
+  /** 作品登録番号（任意。長の段の行に入る。保存しない。第5章 6.1。決め137 (a)）。 */
+  let registration = $state('');
   let copied = $state(false);
   let failure = $state<string | null>(null);
   /** 遅れて届いた前の選びの答えで今の文を上書きしない。 */
   let asked = 0;
 
-  async function load(lv: NoticeLevel, lg: string, pf: string) {
+  async function load(lv: NoticeLevel, lg: string, pf: string, reg: string) {
     const n = ++asked;
     failure = null;
     copied = false;
     try {
-      const r = await commands.notice_texts(lv, lg, pf);
-      if (n === asked) text = r.text;
+      const r = await commands.notice_texts(lv, lg, pf, lv === 'long' ? reg.trim() || null : null);
+      if (n === asked) answer = r;
     } catch (e) {
       if (n === asked) failure = e instanceof AppError ? e.number : 'INP-000';
     }
   }
-  // 段・言語・投稿先のどれが変わっても引き直す（G-04 で投稿先を変えた時も）
+  // 段・言語・投稿先・作品登録番号のどれが変わっても引き直す（G-04 で投稿先を変えた時も）
   $effect(() => {
-    void load(level, lang, platform);
+    void load(level, lang, platform, registration);
   });
   async function copy() {
     await navigator.clipboard.writeText(text);
@@ -73,10 +78,25 @@ SPDX-License-Identifier: Apache-2.0
     bind:value={lang}
   />
 </div>
+{#if level === 'long'}
+  <Field
+    id={`${uid}-reg`}
+    testid="notice-registration"
+    label={t('g04.registration')}
+    help={t('g04.registration_help')}
+    bind:value={registration}
+  />
+{/if}
 {#if failure}
   <ErrorView number={failure} />
 {:else}
   <pre lang={LANG_ATTR[asLang(lang)]}>{text}</pre>
+  <!-- 自己紹介に掲げる短・中の段だけ、選んだ投稿先の上限に入るか（第2章 2.2。決め137 (b)） -->
+  {#if level !== 'long' && answer?.fits === false}
+    <p class="warn" data-testid="notice-fits">{t('g04.not_fits', { n: answer.chars })}</p>
+  {:else if level !== 'long' && answer?.fits === true}
+    <p class="note" data-testid="notice-fits">{t('g04.fits', { n: answer.chars })}</p>
+  {/if}
   <Button onclick={copy}>{t('common.copy')}</Button>
   {#if copied}<span aria-live="polite">{t('common.copied')}</span>{/if}
 {/if}
