@@ -1324,6 +1324,106 @@ fn register_offline_then_attach_pending_timestamp() {
     assert_eq!(reg.search_urls().len(), 2);
 }
 
+/// 段1設計 決め51（(40)。第13章 5.1 の「連鎖の先端の時刻証明を一般の道具で」、第6章 3.4）：証拠の束の手順書（bundle.rs の
+/// `VERIFY_LINES` の「2. 時刻証明」）のとおり、状況の行の `response_b64` を戻した `response.tsr`、`evidence_hashes_sha256` の
+/// 値の `data.txt`、TSA の根の PEM で、一般の道具（OpenSSL の `ts`）が時刻証明を確かめられる。
+#[test]
+fn verify_text_timestamp_steps_pass_openssl() {
+    use base64::Engine;
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, None, Some(Arc::new(FakeWm(Mutex::new(None)))));
+    let img = write_jpeg(&root, "repost.jpg", 64, 48, 1);
+    let shot = write_png(&root, "shot.png");
+    let refs = refs_for("http://127.0.0.1:1", None);
+    let r = Registrar::new(&env)
+        .register(
+            &input("http://127.0.0.1:1/post", Some(img), Some(shot), true),
+            &refs,
+            &[],
+        )
+        .unwrap();
+    let cases = Cases::new(&env);
+    let pending = cases.pending_timestamps();
+    let tsa = fake_tsa();
+    let report = env.timestamps.attach_pending_timestamps(
+        &http(),
+        &pending,
+        &[tsa.credential(1)],
+        |t, resps| cases.attach_timestamps(t, resps),
+    );
+    assert_eq!(report.attached, vec![r.case.case_id.clone()]);
+    let v = cases.case(&r.case.case_id).unwrap();
+    let row = &v
+        .status
+        .iter()
+        .find(|s| s.row.kind == StatusKind::Timestamped)
+        .unwrap()
+        .row;
+    let dir = root.join("verify");
+    std::fs::create_dir_all(&dir).unwrap();
+    // 手順書の ts_decode と ts_data：response.tsr と data.txt（改行を付けない）
+    let tsr = base64::engine::general_purpose::STANDARD
+        .decode(&row.timestamps[0].response_b64)
+        .unwrap();
+    std::fs::write(dir.join("response.tsr"), &tsr).unwrap();
+    std::fs::write(
+        dir.join("data.txt"),
+        row.evidence_hashes_sha256.as_deref().unwrap(),
+    )
+    .unwrap();
+    std::fs::write(dir.join("root.pem"), &tsa.root_pem).unwrap();
+    let run = |args: &[&str]| -> String {
+        let out = std::process::Command::new("openssl")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("openssl が要る（第13章 5.1。CI の ubuntu とこの機械にある）");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+    let verify = run(&[
+        "ts",
+        "-verify",
+        "-data",
+        "data.txt",
+        "-in",
+        "response.tsr",
+        "-CAfile",
+        "root.pem",
+    ]);
+    assert!(verify.contains("Verification: OK"), "{verify}");
+    let reply = run(&["ts", "-reply", "-in", "response.tsr", "-text"]);
+    assert!(reply.contains("Time stamp:"), "{reply}");
+    // 改行を付けた data.txt は刻印が合わない（手順書の ts_data は「改行を付けずに」と書く）
+    std::fs::write(
+        dir.join("data.txt"),
+        format!("{}\n", row.evidence_hashes_sha256.as_deref().unwrap()),
+    )
+    .unwrap();
+    let with_newline = run(&[
+        "ts",
+        "-verify",
+        "-data",
+        "data.txt",
+        "-in",
+        "response.tsr",
+        "-CAfile",
+        "root.pem",
+    ]);
+    assert!(
+        with_newline.contains("Verification: FAILED"),
+        "{with_newline}"
+    );
+    // 手順書の文言が改行の扱いを言う（3言語）
+    init_messages();
+    let text = crate::bundle::verify_text();
+    assert!(text.contains("printf"), "{text}");
+}
+
 #[test]
 fn register_with_page_capture_whois_and_wacz_timestamp() {
     let base = serve_site();

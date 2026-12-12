@@ -146,7 +146,7 @@
   "core.case.verify.schema_validate": "Validate body with the schemas in schemas/",
   "core.case.verify.timestamps": "RFC 3161 timestamps",
   "core.case.verify.title": "Verification steps",
-  "core.case.verify.ts_data": "Save the evidence_hashes_sha256 string as data.txt",
+  "core.case.verify.ts_data": "Save the evidence_hashes_sha256 string as data.txt. Do not add a trailing newline (for example: printf '%s' value > data.txt)",
   "core.case.verify.ts_decode": "Decode response_b64 of a timestamped row in status/*.jsonl into response.tsr",
   "core.case.verify.ts_gentime": "shows genTime",
   "core.case.verify.ts_token_in": "use -token_in only for a bare TimeStampToken",

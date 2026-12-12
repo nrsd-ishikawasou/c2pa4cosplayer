@@ -146,7 +146,7 @@
   "core.case.verify.schema_validate": "用 schemas/ 中的 JSON Schema 验证 body",
   "core.case.verify.timestamps": "可信时间戳",
   "core.case.verify.title": "验证步骤",
-  "core.case.verify.ts_data": "将 evidence_hashes_sha256 的值保存为 data.txt",
+  "core.case.verify.ts_data": "将 evidence_hashes_sha256 的值保存为 data.txt。不要加换行（例：printf '%s' 值 > data.txt）",
   "core.case.verify.ts_decode": "将 status/*.jsonl 中 timestamped 行的 response_b64 以 base64 解码保存为 response.tsr",
   "core.case.verify.ts_gentime": "查看 genTime",
   "core.case.verify.ts_token_in": "仅为 TimeStampToken 时加 token_in",

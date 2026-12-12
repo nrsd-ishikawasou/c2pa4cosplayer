@@ -29,8 +29,8 @@ pub struct FakeTsa {
 
 pub fn fake_tsa() -> FakeTsa {
     use rcgen::{
-        BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer,
-        KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256,
+        BasicConstraints, CertificateParams, CustomExtension, DnType, IsCa, Issuer, KeyPair,
+        KeyUsagePurpose, PKCS_ECDSA_P256_SHA256,
     };
     let root_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
     let mut rp = CertificateParams::new(Vec::<String>::new()).unwrap();
@@ -47,7 +47,16 @@ pub fn fake_tsa() -> FakeTsa {
     tp.distinguished_name.push(DnType::CommonName, "Test TSA");
     tp.is_ca = IsCa::ExplicitNoCa;
     tp.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-    tp.extended_key_usages = vec![ExtendedKeyUsagePurpose::TimeStamping];
+    // 拡張の鍵の使い方は timeStamping だけで critical（RFC 3161 2.3。本番の TSA と同じ形。OpenSSL の `ts -verify` はこれを
+    // 求める）。rcgen の `extended_key_usages` は常に non-critical で書くので、独自の拡張で書く（core-case の決め51）。
+    let mut eku = CustomExtension::from_oid_content(
+        &[2, 5, 29, 37],
+        vec![
+            0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x08,
+        ],
+    );
+    eku.set_criticality(true);
+    tp.custom_extensions = vec![eku];
     tp.not_after = time::OffsetDateTime::now_utc() + time::Duration::days(365 * 2);
     tp.use_authority_key_identifier_extension = true;
     let tsa_cert = tp.signed_by(&tsa_key, &issuer).unwrap();
@@ -108,6 +117,18 @@ impl FakeTsa {
                 attr_values: SetOfVec::try_from(vec![Any::encode_from(
                     &OctetString::new(digest).unwrap(),
                 )
+                .unwrap()])
+                .unwrap(),
+            },
+            // signingCertificateV2（RFC 5816・RFC 5035。本番の TSA は必ず入れ、OpenSSL の `ts -verify` はこれを確かめる）：
+            // SEQUENCE { SEQUENCE OF { ESSCertIDv2 { certHash（TSA の証明書の SHA-256。hashAlgorithm は既定の SHA-256） } } }
+            Attribute {
+                attr_type: der::asn1::ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.47"),
+                attr_values: SetOfVec::try_from(vec![Any::from_der(&{
+                    let mut v = vec![0x30, 0x26, 0x30, 0x24, 0x30, 0x22, 0x04, 0x20];
+                    v.extend_from_slice(&sha2::Sha256::digest(&self.tsa_cert_der));
+                    v
+                })
                 .unwrap()])
                 .unwrap(),
             },

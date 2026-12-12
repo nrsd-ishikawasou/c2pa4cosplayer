@@ -146,7 +146,7 @@
   "core.case.verify.schema_validate": "schemas/ の JSON Schema（2020-12）で body を検証する",
   "core.case.verify.timestamps": "時刻証明",
   "core.case.verify.title": "検証の手順",
-  "core.case.verify.ts_data": "対象の文字列（evidence_hashes_sha256 の値）を data.txt に保存する",
+  "core.case.verify.ts_data": "対象の文字列（evidence_hashes_sha256 の値）を data.txt に保存する。改行は付けない（例：printf '%s' 値 > data.txt）",
   "core.case.verify.ts_decode": "status/*.jsonl の timestamped の行の response_b64 を base64 で戻して response.tsr に保存する",
   "core.case.verify.ts_gentime": "genTime を見る",
   "core.case.verify.ts_token_in": "token_in は TimeStampToken だけの時",
