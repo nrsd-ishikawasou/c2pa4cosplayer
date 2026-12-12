@@ -81,10 +81,11 @@ impl TestSigner {
 
 impl RecordSigner for TestSigner {
     fn sign(&self, payload: &[u8]) -> Result<Jws, core_common::error::Event> {
+        // 2026-10-03T00:00:00Z
         Ok(Jws::sign_es256(
             &self.key,
             &self.x5c,
-            "2026-10-03T00:00:00Z",
+            1_790_985_600,
             payload,
         ))
     }
@@ -651,7 +652,8 @@ fn statement_with(
         .validate("nrsd.root_transition/1", &body)
         .unwrap();
     let payload = core_store::jcs::canonicalize(&body).unwrap();
-    let jws = Jws::sign_es256(key, x5c, "2046-10-01T00:00:00Z", &payload);
+    // 2046-10-01T00:00:00Z
+    let jws = Jws::sign_es256(key, x5c, 2_421_964_800, &payload);
     Transition {
         payload: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
         protected: jws.protected,

@@ -862,6 +862,9 @@ pub mod identity_tests {
         let row = rows.rows.last().unwrap();
         assert_eq!(row.body["field"], "root");
         let header = row.sig.header().unwrap();
+        // 署名の時刻は今の時計の秒（段1設計 決め41。第1章 8.3 の `iat`）
+        let now = core_common::clock::now().unix_timestamp();
+        assert!((header.iat - now).abs() < 600, "{} {now}", header.iat);
         use base64::Engine as _;
         let x5c_root = base64::engine::general_purpose::STANDARD
             .decode(&header.x5c[1])

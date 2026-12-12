@@ -36,7 +36,7 @@ classDiagram
     +sign(secret, key_id, content, trusted_comment) String  %% app-operator and tests
   }
   class Jws {
-    +Header protected  %% alg: ES256, x5c (signing certificate and personal root), sigT (JAdES)
+    +Header protected  %% alg: ES256, x5c (signing certificate and personal root), iat (JAdES)
     +Bytes signature  %% detached. The body is the JCS output
     +x5c_der(jws) [Cert]  %% the certificate chain in the header
     +spki_der_of(cert) Bytes  %% the certificate's public key (the source of the notice code)

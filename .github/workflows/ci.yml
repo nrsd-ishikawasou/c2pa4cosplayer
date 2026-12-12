@@ -95,7 +95,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
-      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow
+      # pyjwt：記録の JWS を一般の JWS の道具で確かめる試験（core-store。試験の設計書 04 の E-10）
+      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow 'pyjwt[crypto]==2.7.0'
       - run: tools/fetch_onnxruntime.sh
       - run: npm --prefix ui ci && npm --prefix extension ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。

@@ -11,7 +11,6 @@ use core_common::ids::DeviceId;
 use core_store::jws::{CertDer, Jws, RecordSigner};
 use p256::ecdsa::SigningKey;
 use p256::pkcs8::DecodePrivateKey;
-use time::format_description::well_known::Rfc3339;
 
 use crate::aut;
 use crate::keystore::Keystore;
@@ -33,17 +32,14 @@ impl IdentitySigner {
     pub(crate) fn new(keystore: Arc<Keystore>, certs: Arc<RwLock<CertState>>) -> IdentitySigner {
         IdentitySigner { keystore, certs }
     }
-    fn now_rfc3339() -> String {
-        core_common::clock::now()
-            .replace_nanosecond(0)
-            .unwrap()
-            .format(&Rfc3339)
-            .unwrap()
+    /// 署名の時刻（JWS の見出しの `iat`。秒の整数。第1章 8.3。段1設計 決め41）。
+    fn now_secs() -> i64 {
+        core_common::clock::now().unix_timestamp()
     }
     /// 鍵の DER（PKCS#8）で署名する（鍵は呼ぶ側が渡し、使い終えたら消える）。
     pub fn sign_with(pkcs8: &[u8], x5c: &[CertDer], payload: &[u8]) -> Result<Jws, Event> {
         let key = SigningKey::from_pkcs8_der(pkcs8).map_err(|_| aut(2))?;
-        Ok(Jws::sign_es256(&key, x5c, &Self::now_rfc3339(), payload))
+        Ok(Jws::sign_es256(&key, x5c, Self::now_secs(), payload))
     }
 }
 

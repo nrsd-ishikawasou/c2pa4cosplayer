@@ -21,9 +21,9 @@ pub struct ProtectedHeader {
     pub alg: String,
     /// 署名用の証明書、個人のルートの証明書の順（DER の base64）。
     pub x5c: Vec<String>,
-    /// JAdES の署名の時刻（RFC 3339、秒）。
-    #[serde(rename = "sigT")]
-    pub sig_t: String,
+    /// JAdES の署名の時刻（ETSI TS 119 182-1 V1.2.1 の 5.1.11。RFC 7519 の NumericDate で秒の整数）。同 5.2.1 の `sigT` は
+    /// 2025-07-15 から新しい署名に入れないので書かず、`iat` の無い見出しは `header()` で形の誤り（第1章 8.3。段1設計 決め66）。
+    pub iat: i64,
 }
 
 /// `payload` を持たない flattened JSON。本文は JCS で正規化した JSON（呼ぶ側が持つ）。
@@ -62,11 +62,11 @@ impl Jws {
     }
 
     /// ES256 で署名する（core-identity の `RecordSigner` の実装が使う。形を1か所に置く）。
-    pub fn sign_es256(key: &SigningKey, x5c: &[CertDer], sig_t: &str, payload: &[u8]) -> Jws {
+    pub fn sign_es256(key: &SigningKey, x5c: &[CertDer], iat: i64, payload: &[u8]) -> Jws {
         let header = ProtectedHeader {
             alg: "ES256".to_string(),
             x5c: x5c.iter().map(|c| STANDARD.encode(c)).collect(),
-            sig_t: sig_t.to_string(),
+            iat,
         };
         let protected = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).expect("header"));
         let sig: Signature = key.sign(&Self::signing_input(&protected, payload));
@@ -79,7 +79,7 @@ impl Jws {
 
 /// 署名する者。core-identity が実装して渡す（依存の逆転）。
 pub trait RecordSigner: Send + Sync {
-    /// 本文（JCS の出力）に署名する。`x5c` と `sigT` も付ける。
+    /// 本文（JCS の出力）に署名する。`x5c` と `iat` も付ける。
     fn sign(&self, payload: &[u8]) -> Result<Jws, Event>;
     /// 今と過去の個人のルートの証明書（第2章 3.6）。
     fn own_roots(&self) -> Vec<CertDer>;

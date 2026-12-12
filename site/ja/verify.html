@@ -989,7 +989,8 @@ article {
       void e;
       return { ok: false, reason: 'form' };
     }
-    if (header.alg !== 'ES256' || !Array.isArray(header.x5c) || header.x5c.length < 2) return { ok: false, reason: 'form' };
+    // 署名の時刻は JAdES（ETSI TS 119 182-1 V1.2.1 5.1.11）の `iat`（整数）。無ければ形の誤り（第1章 8.3。core-store の `header()` と同じ）
+    if (header.alg !== 'ES256' || !Array.isArray(header.x5c) || header.x5c.length < 2 || !Number.isInteger(header.iat)) return { ok: false, reason: 'form' };
     const certs = header.x5c.map((c) => parseCert(b64decode(c)));
     const s = subtle();
     if (!s) return { ok: null, certs, reason: 'no-webcrypto' };
@@ -1005,7 +1006,7 @@ article {
     }
     const chainOk = await certSignedBy(certs[0], certs[1]);
     if (chainOk === false) return { ok: false, certs, reason: 'chain' };
-    return { ok: true, certs, sigT: header.sigT };
+    return { ok: true, certs };
   }
   // ---- 作り直しの宣言のたどり（第5章 3.4、第2章 3.6。core-rights の transition と同じ規則と理由）
   const TRANSITION_SCHEMA = 'nrsd.root_transition/1';

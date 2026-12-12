@@ -36,7 +36,7 @@ classDiagram
     +sign(secret, key_id, content, trusted_comment) String  %% app-operator与测试
   }
   class Jws {
-    +Header protected  %% alg: ES256、x5c（签名用与个人根证书）、sigT（JAdES）
+    +Header protected  %% alg: ES256、x5c（签名用与个人根证书）、iat（JAdES）
     +Bytes signature  %% detached。正文为JCS的输出
     +x5c_der(jws) [Cert]  %% 头部的证书链
     +spki_der_of(cert) Bytes  %% 证书的公钥（声明码的来源）

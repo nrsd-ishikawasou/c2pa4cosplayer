@@ -16,8 +16,8 @@ Word version: [04_Test Design_Environment and Data.docx](04_Test%20Design_Enviro
 
 |No.|Environment|Levels|Provided by|When absent|
 |---|---|---|---|---|
-|E-1|Development machine (Linux, x86-64-v3, webkit2gtk-4.1, gtk3, WebKitWebDriver, xvfb; installed 2026-10-11)|L0 to L5 (Linux part)|NRSD (installation), Claude (cargo and npm tools)|The CI Linux container substitutes|
-|E-2|CI Linux (Ubuntu 22.04 container; Chapter 11 8.2 "build on the minimum OS")|L0 to L5|P-10 workflows|—|
+|E-1|Development machine (Linux, x86-64-v3, webkit2gtk-4.1, gtk3, WebKitWebDriver, xvfb; installed 2026-10-11)|L0 to L5 (Linux part)|NRSD (installation), Claude (cargo and npm tools)|The CI Linux (E-2) substitutes|
+|E-2|CI Linux (the jobs test, pdf, and pixels on the ubuntu-latest runner; shell, e2e, build, reproducible, and dist in the Ubuntu 22.04 container; the container follows Chapter 11 8.2 "build on the minimum OS")|L0 to L5|P-10 workflows|—|
 |E-3|CI Windows and macOS runners|L5 (distributables, pixel differences)|P-10|Cannot be built on this machine; CI only|
 |E-4|Fresh virtual machines with the minimum OS (Windows 10, macOS 14 on Apple silicon, Ubuntu 22.04 and 24.04; Chapter 9 6.1 item 5)|L6|NRSD (estimate in Chapter 13 5.6)|L6 cannot run. Plan WP-12|
 |E-5|Local HTTP server inside the tests (stands in for repost pages, RDAP and TSA)|L1, L4|Test code (the existing form in core-case and core-sign)|—|
@@ -25,6 +25,7 @@ Word version: [04_Test Design_Environment and Data.docx](04_Test%20Design_Enviro
 |E-7|Screen readers on the three OSes (Narrator, VoiceOver, Orca)|L6 accessibility|NRSD|Automated checks (axe) alone see only part of the success criteria (Chapter 3 7)|
 |E-8|Trial participants (Chapter 10 2.4; five or more, at least one using assistive technology)|L6 trial|NRSD|The official version is not released (order of Chapter 9 5.1)|
 |E-9|Network (TSA, public page, mirror, DHT, relay)|L6 only (reachability of iroh in Chapter 13 5.1; mainland China in 5.4)|NRSD (real machines)|L0 to L5 never go to the network (E-5 substitutes)|
+|E-10|General tools (`openssl` of OpenSSL 3, Python 3 with PyJWT (including `cryptography`), reuse)|L1 (the timestamp steps of the verification guide in the evidence bundle, the JWS of records, the REUSE check)|CI: the pip of the test job and the OpenSSL of the runner (P-10); development machine: NRSD (installation; the location of reuse is given with `REUSE_BIN`)|Those tests turn red (not skipped, so that the tests keep the “check with general tools” of Chapter 13 5.1)|
 
 - Environment record: the L6 records (Chapter 5) state the machine name, OS version and application version of E-4 and E-7.
 - Isolation of L4: the end-to-end tests move the record locations (the XDG folders and the runtime directory `XDG_RUNTIME_DIR` on Linux, LOCALAPPDATA and APPDATA on Windows) and the User's Downloads to a per-test location, and on Linux run the shell on a private session D-Bus (`dbus-daemon --session`), so that they do not touch the development machine user's keystore (Secret Service), file associations or single-instance peer (2026-12-11. The end-to-end tests of 2026-10-12 left keys in the development machine's keystore, and later tests stopped at “previous keys remain” (AUT-012)). Since the OS user verification (Chapter 2 7.4) needs the User's password and is checked on real machines in L6 (T-L6-08), L4 places `device.identity.os_auth` as false in the settings record (`settings.json`) of the test location before the first start (the same value as the L1 build; turning it off from the screen requires the verification).

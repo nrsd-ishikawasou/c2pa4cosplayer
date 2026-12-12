@@ -36,7 +36,7 @@ classDiagram
     +sign(secret, key_id, content, trusted_comment) String  %% app-operator と試験
   }
   class Jws {
-    +Header protected  %% alg: ES256、x5c（署名用と個人のルート）、sigT（JAdES）
+    +Header protected  %% alg: ES256、x5c（署名用と個人のルート）、iat（JAdES）
     +Bytes signature  %% detached。本文は JCS の出力
     +x5c_der(jws) [Cert]  %% 見出しの証明書の連なり
     +spki_der_of(cert) Bytes  %% 証明書の公開鍵（告知コードの元）

@@ -100,7 +100,7 @@ entries:
     kind: normal
     category: STO
     condition: 記録の形が JSON Schema に合わない（JSON として読めない、古い版の形に合わない、名が違うを含む）、または JWS の見出しの形が違う
-    detection: 読み書きのたびに schema で検証し（core-store の記録の読み口・書き口、連鎖の行）、JWS の alg と x5c を見る
+    detection: 読み書きのたびに schema で検証し（core-store の記録の読み口・書き口、連鎖の行）、JWS の alg・x5c・iat を見る
     handling: 書く時は書かない。読む時はその記録を同じフォルダーの <名前>.bad に退けて無いものとして続け、知らせる（第1章 8.3。読み取り専用の間は退けない）。連鎖の行は外して「切れた」印、起動の時の検証で隔離する
     effect: 元の中身は .bad か隔離のフォルダーに残す
     message_key: err.STO-002

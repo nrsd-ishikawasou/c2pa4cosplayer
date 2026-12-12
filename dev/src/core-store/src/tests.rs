@@ -101,10 +101,11 @@ impl TestSigner {
 
 impl RecordSigner for TestSigner {
     fn sign(&self, payload: &[u8]) -> Result<Jws, Event> {
+        // 2026-10-02T00:00:00Z
         Ok(Jws::sign_es256(
             &self.key,
             &self.x5c,
-            "2026-10-02T00:00:00Z",
+            1_790_899_200,
             payload,
         ))
     }
@@ -215,7 +216,7 @@ pub mod jws {
         let jws = Jws::sign_es256(
             &a.key,
             &[a.x5c[0].clone(), b.root().clone()],
-            "2026-10-02T00:00:00Z",
+            1_790_899_200,
             b"p",
         );
         assert!(err_is(&crate::jws::verify(&jws, b"p").unwrap_err(), 1));
@@ -227,6 +228,95 @@ pub mod jws {
         let mut jws = s.sign(b"p").unwrap();
         jws.protected = "!!".to_string();
         assert!(err_is(&crate::jws::verify(&jws, b"p").unwrap_err(), 2));
+    }
+
+    /// 一般の JWS の道具の確かめ（下の試験）。行から `sig` を外し、キーを並べて区切りの空白を除いた JSON（行の数は整数だけ
+    /// なので RFC 8785 と同じバイト列）を本文として RFC 7515 付録 F のとおり戻し、PyJWT と cryptography で検証する。
+    const PYJWT_CHECK: &str = r#"
+import base64, json, sys
+import jwt
+from cryptography import x509
+row = json.loads(open(sys.argv[1], encoding="utf-8").read())
+sig = row.pop("sig")
+payload = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+token = sig["protected"] + "." + base64.urlsafe_b64encode(payload).rstrip(b"=").decode() + "." + sig["signature"]
+header = jwt.get_unverified_header(token)
+certs = [x509.load_der_x509_certificate(base64.b64decode(c)) for c in header["x5c"]]
+certs[0].verify_directly_issued_by(certs[1])
+done = jwt.PyJWS().decode_complete(token, certs[0].public_key(), algorithms=["ES256"])
+assert done["payload"] == payload
+print(json.dumps(header))
+print(payload.hex())
+"#;
+
+    /// 段1設計 決め66（第1章 8.3。第13章 5.1 の「JWS の detached の記録を一般の JWS の道具で」）：連鎖の1行を、証拠の束の
+    /// 手順書（`core.case.verify.chain_sig`）のとおり `sig` を除いて正規化した本文で、一般の JWS の道具（PyJWT）が検証する。
+    /// 見出しは JAdES（ETSI TS 119 182-1 V1.2.1 の 5.1.11）の `iat`（整数）を持ち、`sigT` と `crit` を持たない。
+    #[test]
+    fn record_jws_verifies_with_general_jws_tool() {
+        let root = tempdir();
+        let c = chain_for(&root, Arc::new(TestSigner::new(1)), test_schema());
+        let row = c
+            .append(
+                "cases/C1/status/A",
+                json!({"schema": TEST_SCHEMA, "n": 7, "note": "撮影の記録・転載の告知"}),
+            )
+            .unwrap();
+        let file = root.join("row.json");
+        std::fs::write(&file, row.stored_bytes()).unwrap();
+        let out = std::process::Command::new("python3")
+            .arg("-c")
+            .arg(PYJWT_CHECK)
+            .arg(&file)
+            .output()
+            .expect("python3 が要る（試験の設計書 04 の E-10）");
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        assert!(
+            out.status.success(),
+            "{stdout}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let mut lines = stdout.lines();
+        let header: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+        let payload: String = row.payload().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            lines.next(),
+            Some(payload.as_str()),
+            "Python の本文が JCS と同じ"
+        );
+        assert!(header["iat"].is_i64(), "{header}");
+        assert!(
+            header.get("sigT").is_none() && header.get("crit").is_none(),
+            "{header}"
+        );
+    }
+
+    /// 段1設計 決め66：`iat` の無い見出し（`sigT` だけの物。JAdES V1.2.1 の 5.2.1 が 2025-07-15 から新しい署名に禁じた形）は
+    /// 形の誤り（STO-002）。同じ作りで `iat` を持つ見出しは通る（作りの式が jws.rs と同じことの確かめ）。
+    #[test]
+    fn verify_rejects_header_without_iat() {
+        use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+        use base64::Engine as _;
+        use p256::ecdsa::signature::Signer as _;
+        let s = TestSigner::new(1);
+        let make = |time: (&str, Value)| -> Jws {
+            let mut header = json!({
+                "alg": "ES256",
+                "x5c": s.x5c.iter().map(|c| STANDARD.encode(c)).collect::<Vec<_>>(),
+            });
+            header[time.0] = time.1;
+            let protected = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).unwrap());
+            let input = format!("{protected}.{}", URL_SAFE_NO_PAD.encode(b"p"));
+            let sig: p256::ecdsa::Signature = s.key.sign(input.as_bytes());
+            Jws {
+                protected,
+                signature: URL_SAFE_NO_PAD.encode(sig.to_bytes()),
+            }
+        };
+        let old = make(("sigT", json!("2026-10-02T00:00:00Z")));
+        assert!(err_is(&crate::jws::verify(&old, b"p").unwrap_err(), 2));
+        let new = make(("iat", json!(1_790_899_200)));
+        crate::jws::verify(&new, b"p").unwrap();
     }
 }
 
@@ -950,7 +1040,7 @@ pub mod roots {
             "at": "2026-12-10T00:00:00Z",
         });
         let payload = crate::jcs::canonicalize(&body).unwrap();
-        let jws = Jws::sign_es256(&old.key, &old.x5c, "2026-12-10T00:00:00Z", &payload);
+        let jws = Jws::sign_es256(&old.key, &old.x5c, 1_796_860_800, &payload);
         Transition {
             payload: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload),
             protected: jws.protected,
