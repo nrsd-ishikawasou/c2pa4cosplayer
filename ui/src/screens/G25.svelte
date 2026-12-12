@@ -141,12 +141,28 @@ SPDX-License-Identifier: Apache-2.0
   $effect(() => {
     if (!sendPeer && confirmedPeers[0]) sendPeer = confirmedPeers[0].id;
   });
+  /** 送る前の持ち込みのフォントの確かめ（書き出しの `exportAsk` と別の値。決め135）。 */
+  let sendAsk = $state<{ peer: Peer; id: string } | null>(null);
   async function sendTpl() {
     const p = confirmedPeers.find((x) => x.id === sendPeer);
     if (!p || target?.kind !== 'template') return;
+    const id = target.id;
+    // 書き出すのは保存した版なので、一覧を読み直してその版のフォントの行を見る（第4章 8.3。決め135）
+    templates = await commands.templates_list();
+    const tp = templates.find((x) => x.id === id);
+    if ((tp?.assets ?? []).some((a) => a.kind === 'font')) sendAsk = { peer: p, id };
+    else await doSend(p, id, false);
+  }
+  async function sendChosen(v: string | null) {
+    const a = sendAsk;
+    sendAsk = null;
+    if (!a || v === null) return;
+    await doSend(a.peer, a.id, v === 'with_fonts');
+  }
+  async function doSend(p: Peer, id: string, includeFonts: boolean) {
     failure = null;
     try {
-      await commands.send_template(p.id, target.id);
+      await commands.send_template(p.id, id, includeFonts);
       notice = t('g25.sent_tpl', { name: p.name });
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'SYN-000';
@@ -708,6 +724,17 @@ SPDX-License-Identifier: Apache-2.0
       { value: 'without_fonts', label: t('dialog.export_fonts.without') },
     ]}
     onchoose={exportChosen}
+  />
+  <!-- 確認済みの相手へ送る時の持ち込みのフォント（第4章 8.3。決め135） -->
+  <ConfirmDialog
+    open={sendAsk !== null}
+    title={t('dialog.send_fonts.title')}
+    body={t('dialog.export_fonts.body')}
+    actions={[
+      { value: 'with_fonts', label: t('dialog.send_fonts.with') },
+      { value: 'without_fonts', label: t('dialog.send_fonts.without') },
+    ]}
+    onchoose={sendChosen}
   />
   <ConfirmDialog
     open={deleting !== null}

@@ -607,8 +607,8 @@ fn remove_contact(app: State<Arc<App>>, peer: Uuid) -> R<()> {
     guarded(&app, "remove_contact", || c::grants::remove_contact(&app, &peer)).map_err(e)
 }
 #[tauri::command]
-fn send_template(app: State<Arc<App>>, peer: Uuid, template_id: Uuid) -> R<Value> {
-    v(guarded(&app, "send_template", || c::grants::send_template(&app, &peer, &template_id)))
+fn send_template(app: State<Arc<App>>, peer: Uuid, template_id: Uuid, include_fonts: bool) -> R<Value> {
+    v(guarded(&app, "send_template", || c::grants::send_template(&app, &peer, &template_id, include_fonts)))
 }
 
 // B-289

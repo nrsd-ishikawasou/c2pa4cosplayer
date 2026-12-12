@@ -177,7 +177,7 @@ fn s09bc_contacts_documents_and_templates() {
     }
     // テンプレートを B から A へ
     let t = editor::templates_create(&b.app).unwrap();
-    let q2 = grants::send_template(&b.app, &peer_on_b.id, &t.id).unwrap();
+    let q2 = grants::send_template(&b.app, &peer_on_b.id, &t.id, false).unwrap();
     fixture("send_template", &q2);
     assert!(
         drain_until(&a, PeerEventKind::InboundTemplate),

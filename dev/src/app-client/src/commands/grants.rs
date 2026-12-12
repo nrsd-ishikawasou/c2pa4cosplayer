@@ -302,12 +302,19 @@ pub fn remove_contact(app: &App, peer: &Uuid) -> Result<(), Event> {
 
 /// テンプレートを確認済みの相手へ（`.nrsdtpl`。第4章 8.3）。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn send_template(app: &App, peer: &Uuid, template_id: &Uuid) -> Result<Queued, Event> {
+pub fn send_template(
+    app: &App,
+    peer: &Uuid,
+    template_id: &Uuid,
+    include_fonts: bool,
+) -> Result<Queued, Event> {
     let n = node(app)?;
     let out = app.paths.cache_dir().join("tpl-out");
     std::fs::create_dir_all(&out).map_err(|_| crate::sto(6))?;
-    // 持ち込みのフォントは入れない（第4章 8.3 の既定。入れる選択は画面の通しで足す）
-    let p = app.templates().export_tpl(template_id, &out, false)?;
+    // 持ち込みのフォントは利用者が窓で選んだ時だけ入れる（第4章 8.3。既定は入れない。段1設計 決め121）
+    let p = app
+        .templates()
+        .export_tpl(template_id, &out, include_fonts)?;
     let q = Transfer::new(&n).send_template(peer, &p)?;
     let _ = std::fs::remove_file(&p);
     let _ = Transfer::new(&n).flush();

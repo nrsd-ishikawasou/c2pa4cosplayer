@@ -3396,8 +3396,8 @@ export const commands = {
   remove_contact(peer: string): Promise<null> {
     return getInvoke()<null>('remove_contact', { peer });
   },
-  send_template(peer: string, templateId: string): Promise<T.core_sync.transfer.Queued> {
-    return getInvoke()<T.core_sync.transfer.Queued>('send_template', { peer, templateId });
+  send_template(peer: string, templateId: string, includeFonts: boolean): Promise<T.core_sync.transfer.Queued> {
+    return getInvoke()<T.core_sync.transfer.Queued>('send_template', { peer, templateId, includeFonts });
   },
   guidance_options(caseId: string | null, standing: T.core_case.model.Standing | null): Promise<T.app_client.commands.guidance.GuidanceOptions_Serialize> {
     return getInvoke()<T.app_client.commands.guidance.GuidanceOptions_Serialize>('guidance_options', { caseId, standing });
