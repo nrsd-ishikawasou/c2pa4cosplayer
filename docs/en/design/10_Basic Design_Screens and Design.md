@@ -369,12 +369,12 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Field|Kind|Limits|Explanatory text (what it is used for, where it is kept)|
 |---|---|---|---|
 |Handle name|Text|Chapter 2, 2.3 “Input validation”|Goes into the certificate and is published together with C2PA-signed images. Do not enter your real name|
-|(Linux without Secret Service only) Passphrase protecting the key|Masked, entered twice|15 characters or more (NIST SP 800-63B-4; the same as Chapter 8, 5.2)|The signing key is saved encrypted with a passphrase. Enter it each time the app starts (Chapter 2, 7.5 “Storage method per OS”)|
+|(Only Linux using the key file; Chapter 2, 7.5) Passphrase protecting the key|Masked, entered twice|15 characters or more (NIST SP 800-63B-4; the same as Chapter 8, 5.2)|The signing key is saved encrypted with a passphrase. Enter it each time the app starts (Chapter 2, 7.5 “Storage method per OS”)|
 |Role|Selection (cosplayer, photographer, authorized person)|Required|Goes into the image's record (manifest)|
 |Notice accounts|URLs (several; add and remove)|Chapter 2, 2.3 “Input validation”|Go into the certificate and are published. These are the accounts where the notice code is posted|
 
 - State: pressing “Create” shows progress (a few seconds) while keys and certificates are made.
-- Errors: error text below the field (Chapter 2, 2.3 “Input validation”). If the keystore cannot be written, the reason and what to do next (Chapter 2, 8 “Handling Failures”).
+- Errors: error text below the field (Chapter 2, 2.3 “Input validation”). If the keystore cannot be written, the reason and what to do next (Chapter 2, 8 “Handling Failures”). On Linux, before the signing information is created, “Use passphrase-protected storage” is shown; pressing it shows the passphrase field above (Chapter 2, 7.5 “Storage method per OS”; 2026-12-12).
 - Exit: G-04“Posting the Notice”. Even if stopped midway, input remains (Chapter 2, 2.1 “Input procedure”).
 
 #### G-04 Posting the Notice
@@ -535,7 +535,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 |Situation|Text of the dialog (summary)|Buttons|
 |---|---|---|
-|Passphrase at start (Linux without Secret Service only)|Enter the passphrase to open the signing key. If you forget it, the key cannot be restored without a backup file (Chapter 2, 7.5 “Storage method per OS”)|Open, Use only to verify (no C2PA signing)|
+|Passphrase at start (Linux using the key file only; Chapter 2, 7.5)|Enter the passphrase to open the signing key. If you forget it, the key cannot be restored without a backup file (Chapter 2, 7.5 “Storage method per OS”)|Open, Use only to verify (no C2PA signing)|
 |Withdraw a case|Choose a reason (mistake, already permitted, other). The evidence files are deleted and a record of withdrawal is kept. If they may be needed within the period for claiming damages (3 years from knowledge, etc.; Chapter 1, 8.4 “Retention and deletion”), extract the evidence package first|Extract evidence package, Withdraw, Cancel|
 |Delete a template|Work sessions made from this template are not affected|Delete, Cancel|
 |Delete a work session|Deletes the photo adjustments and history. Exported images are not deleted|Delete, Cancel|
@@ -621,7 +621,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |R-2-5-1|— (the range that goes into the certificate is shown in G-03“Signing Information”)|G-03“Signing Information”|
 |R-2-5-2|— (no field for real names; 7)|All screens|
 |R-2-5-3|See the history of changes of input|G-19“Keys and Notice Code”|
-|R-2-6-1|OS user authentication at start. On Linux without Secret Service, the passphrase dialog at start (3.6) and the “passphrase-protected storage” setting in G-03“Signing Information”|OS screens, the dialog at start, G-03“Signing Information”|
+|R-2-6-1|OS user authentication at start. On Linux using the key file (Chapter 2, 7.5), the passphrase dialog at start (3.6) and the “passphrase-protected storage” setting in G-03“Signing Information”|OS screens, the dialog at start, G-03“Signing Information”|
 |R-2-6-2|Remake keys and re-post the notice code|G-19“Keys and Notice Code”, G-04“Posting the Notice”|
 |R-2-6-3|Create a backup and restore on another device. Link devices and sync records (Chapter 8, 5.4)|G-05“Create Backup”, G-06“Restore from Backup”, G-20“Settings” (devices)|
 |R-3-1-1|Guidance on unsupported formats (converting HEIC and RAW)|G-08“Export: Photos and Purpose”, G-11“Export: Run and Results”|

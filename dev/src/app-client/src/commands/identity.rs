@@ -150,6 +150,28 @@ pub fn set_keystore_passphrase(app: &App, passphrase: &str) -> Result<Strength, 
     Ok(strength)
 }
 
+/// 合言葉で守る保管へ替えられるか（第2章 7.5・8 の1行目。段1設計 決め106 (b)）：Linux で、署名の情報が無く、今の鍵保管が
+/// OS の鍵保管の時だけ真。G-03 は鍵保管に書けない時（AUT-001・002）にこれを聞いてボタンを出す。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn keystore_can_use_file(app: &App) -> bool {
+    cfg!(target_os = "linux")
+        && app.keystore.status() == KeystoreStatus::Os
+        && app.identity.current().is_none()
+}
+
+/// 鍵保管を合言葉で守るファイルへ替える（決め106 (b)。core-identity の決め40）。替えた後の状態（`file_unset`）を返し、
+/// G-03 は既にある合言葉の欄の道（`set_keystore_passphrase` → `create_identity`）に進む。替えられない時は AUT-018。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn use_passphrase_keystore(app: &App) -> Result<KeystoreStatus, Event> {
+    if !keystore_can_use_file(app) {
+        return Err(Event::new(core_common::error::Category::AUT, 18));
+    }
+    app.keystore
+        .switch_to_file(core_identity::keystore::FileStore::new(
+            app.paths.data_dir(),
+        ))
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn unlock_keystore(app: &App, passphrase: &str) -> Result<(), Event> {
     app.keystore.unlock(passphrase)?;

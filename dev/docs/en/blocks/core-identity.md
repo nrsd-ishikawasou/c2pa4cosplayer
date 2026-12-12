@@ -86,6 +86,7 @@ classDiagram
   class Keystore {
     +os(service) Keystore  %% the OS key store's service comes from app-client's configuration (the handover window uses another service; Chapter 2, 7.5)
     +status() KeystoreStatus
+    +switch_to_file(FileStore) KeystoreStatus  %% only at first use when the OS keystore cannot be written, to the passphrase file (Chapter 2, 7.5; AUT-018 if not the OS keystore)
     +create(passphrase)  %% starts a new passphrase file (status file_unset)
     +unlock(passphrase)
     +with_signing_key(f)
@@ -187,4 +188,4 @@ classDiagram
 |`approvals/<device number>.jsonl` + `.sig` (import rows; chain)|JSON Lines|`doc_id`, `kind`, `imported_at`, `result`, `out_of_term`|Chapter 2, 5.4|
 |`approvals/docs/<kind>-<id>.nrsdgrant` (`nrsd.grant/1`)|JSON|The fields of `Document` (the table in Chapter 2, 5.3)|Chapter 2, 5.3|
 |Items in the OS keystore|The four kinds of Chapter 2, 7.5|PKCS#8, Ed25519, TSA accounts|Chapter 2, 7.5|
-|Key file (Linux without Secret Service)|age|The two keys|Chapter 2, 7.5|
+|Key file (Linux using the key file)|age|The two keys|Chapter 2, 7.5|

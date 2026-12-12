@@ -45,6 +45,20 @@ pub struct PhotoProbe {
     pub existing: String,
     pub blocked: bool,
     pub error: Option<String>,
+    /// 原本の指紋だけで書き出せない写真の案内の種類（`format`：RAW・HEIC・形式の分からない物、`cmyk`：CMYK の TIFF。
+    /// 第3章 2、第10章 G-08 の R-3-1-1。段1設計 決め107）。
+    #[serde(default)]
+    pub unusable: Option<String>,
+}
+
+/// 見出しが原本の指紋だけの時の案内の種類（決め107）。
+pub(crate) fn unusable_of(h: &core_image::header::Header) -> Option<&'static str> {
+    use core_image::header::{ColorModel, InputKind};
+    match (h.kind, h.color_model) {
+        (InputKind::Decodable, _) => None,
+        (InputKind::FingerprintOnly, ColorModel::Cmyk) => Some("cmyk"),
+        (InputKind::FingerprintOnly, _) => Some("format"),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -270,6 +284,7 @@ fn bad_probe(p: &Path, e: Event) -> PhotoProbe {
         existing: "none".into(),
         blocked: false,
         error: Some(e.number_text()),
+        unusable: None,
     }
 }
 
@@ -322,9 +337,11 @@ pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
                 .as_ref()
                 .map(|i| i.existing)
                 .unwrap_or(ExistingSignature::None);
+            // 原本の指紋だけの写真は書き出せない（第3章 2。IMG-006。決め107）
+            let unusable = unusable_of(&probe);
             Some(PhotoProbe {
                 path: p.clone(),
-                ok: true,
+                ok: unusable.is_none(),
                 width: probe.width,
                 height: probe.height,
                 format: probe.format.map(|f| format!("{f:?}").to_ascii_lowercase()),
@@ -336,7 +353,8 @@ pub fn probe_photos(app: &App, paths: &[PathBuf]) -> Vec<PhotoProbe> {
                     existing,
                     ExistingSignature::Stranger | ExistingSignature::Tampered
                 ),
-                error: None,
+                error: unusable.map(|_| "IMG-006".to_string()),
+                unusable: unusable.map(str::to_string),
             })
         })
         .collect()

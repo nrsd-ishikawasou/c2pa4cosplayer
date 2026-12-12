@@ -44,6 +44,8 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "keystore_status"
         | "set_keystore_passphrase"
         | "unlock_keystore"
+        | "keystore_can_use_file"
+        | "use_passphrase_keystore"
         | "notice_code"
         | "notice_texts" => B281Identity,
         "backup_destinations"

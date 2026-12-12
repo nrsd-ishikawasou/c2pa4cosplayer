@@ -143,6 +143,8 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::identity::keystore_status,
         crate::commands::identity::set_keystore_passphrase,
         crate::commands::identity::unlock_keystore,
+        crate::commands::identity::keystore_can_use_file,
+        crate::commands::identity::use_passphrase_keystore,
         crate::commands::identity::notice_code,
         crate::commands::identity::notice_texts,
         crate::commands::identity_status::identity_status,

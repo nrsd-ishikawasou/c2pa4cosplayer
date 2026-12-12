@@ -99,7 +99,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |ed25519-dalek, sha1|Latest stable|BSD-3-Clause, MIT OR Apache-2.0|Device key (Ed25519; the source of the device number), SHA-1 for the SKI (Chapter 2, 3.5)|Chapter 2; Chapter 8, 2.1|
 |libloading|Latest stable|ISC|Loads Linux PAM (libpam.so.0) at run time (Chapter 2, 7.4)|Chapter 2|
 |rcgen|Latest stable|MIT OR Apache-2.0|Creating certificates|Chapter 2, 3 “Certificates”|
-|age|0.12.1|MIT OR Apache-2.0|Encrypting backup files (passphrase, scrypt), key storage on Linux without Secret Service|Chapter 8, 5 “Backup Files”, Chapter 2, 7.5 “Storage method per OS”|
+|age|0.12.1|MIT OR Apache-2.0|Encrypting backup files (passphrase, scrypt), key storage on Linux using the key file|Chapter 8, 5 “Backup Files”, Chapter 2, 7.5 “Storage method per OS”|
 |zeroize|Latest stable|MIT OR Apache-2.0|Erasing keys from memory after use|Chapter 2, 7.6 “Handling during use”|
 |serde, serde_json|Latest stable|MIT OR Apache-2.0|Reading and writing records|Chapter 1, 8.3 “Formats and versions”|
 |json-patch (candidate; not adopted)|—|MIT OR Apache-2.0|Undo differences (RFC 6902) are an own implementation of only the three operations add, remove and replace (a patch that does not apply must return false without damaging the record, and three operations suffice; 2026-10-03)|Chapter 4, 10.3 “Contents of the history”|

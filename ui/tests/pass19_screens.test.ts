@@ -2677,3 +2677,76 @@ describe('reference_dates', () => {
     expect(next).toContain('ファイル');
   });
 });
+
+// ui の決め110・111（(29)。第2章 7.5・8 の1行目、第3章 2、第10章 G-08 の R-3-1-1）。
+describe('fingerprint_and_keystore', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const words = ja as Record<string, string>;
+  const firstRun = (canFile: boolean) =>
+    record({
+      keystore_status: () => 'os',
+      identity_draft_load: () => null,
+      validate_identity_input: () => ({
+        ok: true,
+        handle: 'あや',
+        accounts: ['https://x.com/aya'],
+        errors: [],
+        unknown_hosts: [],
+      }),
+      create_identity: () => Promise.reject(new AppError('AUT-001')),
+      keystore_can_use_file: () => canFile,
+      use_passphrase_keystore: () => 'file_unset',
+    });
+  it('G-03：鍵保管に書けない Linux の初回は、合言葉で守る保管を選ぶと合言葉の欄が出る', async () => {
+    store.startup = { ...STARTUP, state: 'before_first_run', has_identity: false, successor_instance: false };
+    const calls = firstRun(true);
+    const { target } = mountScreen('G03');
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g03-create').click();
+    await settle();
+    const use = byTestId<HTMLButtonElement>(target, 'g03-use-file-keystore');
+    expect(use.textContent).toContain(words['g03.use_file_keystore']);
+    expect(target.textContent).toContain(words['g03.use_file_keystore_help']);
+    use.click();
+    await settle();
+    expect(argsOf(calls, 'use_passphrase_keystore')).toHaveLength(1);
+    expect(target.textContent).toContain(words['g03.passphrase.label']);
+    expect(target.querySelector('[data-testid="g03-use-file-keystore"]')).toBeNull();
+  });
+  it('G-03：替えられない時（Windows・macOS、署名の情報がある等）はボタンを出さない', async () => {
+    store.startup = { ...STARTUP, state: 'before_first_run', has_identity: false, successor_instance: false };
+    firstRun(false);
+    const { target } = mountScreen('G03');
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g03-create').click();
+    await settle();
+    expect(target.querySelector('[data-testid="g03-use-file-keystore"]')).toBeNull();
+  });
+  it('G-08：指紋だけの写真（RAW・HEIC と CMYK の TIFF）は読めない数に入り、それぞれの案内が出る', async () => {
+    const base = (fixtureOf('probe_photos') as Record<string, unknown>[])[0]!;
+    record({
+      probe_photos: () => [
+        { ...base, path: '/p/a.cr2', ok: false, error: 'IMG-006', unusable: 'format' },
+        { ...base, path: '/p/b.tif', ok: false, error: 'IMG-006', unusable: 'cmyk' },
+      ],
+    });
+    const { target } = mountScreen('G08', { paths: ['/p/a.cr2', '/p/b.tif'] });
+    await settle();
+    const notes = [...target.querySelectorAll('p.note')].map((p) => p.textContent ?? '');
+    expect(notes).toContain(words['g08.unreadable_note']);
+    expect(notes).toContain(words['g08.cmyk_note']);
+  });
+  it('G-08：壊れた写真だけの時は HEIC・RAW の案内を出さない', async () => {
+    const base = (fixtureOf('probe_photos') as Record<string, unknown>[])[0]!;
+    record({
+      probe_photos: () => [{ ...base, path: '/p/c.jpg', ok: false, error: 'IMG-005', unusable: null }],
+    });
+    const { target } = mountScreen('G08', { paths: ['/p/c.jpg'] });
+    await settle();
+    const notes = [...target.querySelectorAll('p.note')].map((p) => p.textContent ?? '');
+    expect(notes).not.toContain(words['g08.unreadable_note']);
+  });
+});

@@ -255,6 +255,11 @@ export namespace T {
 					existing: string,
 					blocked: boolean,
 					error: string | null,
+					/**
+					 *  原本の指紋だけで書き出せない写真の案内の種類（`format`：RAW・HEIC・形式の分からない物、`cmyk`：CMYK の TIFF。
+					 *  第3章 2、第10章 G-08 の R-3-1-1。段1設計 決め107）。
+					 */
+					unusable?: string | null,
 				};
 
 				/**
@@ -3397,6 +3402,12 @@ export const commands = {
   },
   unlock_keystore(passphrase: string): Promise<null> {
     return getInvoke()<null>('unlock_keystore', { passphrase });
+  },
+  keystore_can_use_file(): Promise<boolean> {
+    return getInvoke()<boolean>('keystore_can_use_file', {});
+  },
+  use_passphrase_keystore(): Promise<T.core_identity.keystore.KeystoreStatus> {
+    return getInvoke()<T.core_identity.keystore.KeystoreStatus>('use_passphrase_keystore', {});
   },
   notice_code(): Promise<string> {
     return getInvoke()<string>('notice_code', {});

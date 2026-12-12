@@ -343,8 +343,32 @@ struct Pinned {
     x5c: Vec<CertDer>,
 }
 
+/// 裏の保管を初回だけ差し替えられる包み（段1設計 決め40）。口は今の裏の保管へ読みの錠で委ね、差し替えは書きの錠。
+struct Switchable(RwLock<Box<dyn SecretStore>>);
+
+impl SecretStore for Switchable {
+    fn get(&self, name: &str) -> Result<Option<Zeroizing<Vec<u8>>>, Event> {
+        self.0.read().unwrap().get(name)
+    }
+    fn set(&self, name: &str, value: &[u8]) -> Result<(), Event> {
+        self.0.read().unwrap().set(name, value)
+    }
+    fn delete(&self, name: &str) -> Result<(), Event> {
+        self.0.read().unwrap().delete(name)
+    }
+    fn names(&self) -> Result<Vec<String>, Event> {
+        self.0.read().unwrap().names()
+    }
+    fn unlock(&self, passphrase: &str) -> Result<(), Event> {
+        self.0.read().unwrap().unlock(passphrase)
+    }
+    fn create(&self, passphrase: &str) -> Result<(), Event> {
+        self.0.read().unwrap().create(passphrase)
+    }
+}
+
 pub struct Keystore {
-    store: Box<dyn SecretStore>,
+    store: Switchable,
     status: Mutex<KeystoreStatus>,
     batch: Mutex<Option<Held>>,
     pin: Mutex<Option<Pinned>>,
@@ -361,7 +385,7 @@ pub struct Keystore {
 impl Keystore {
     pub(crate) fn with_store(store: Box<dyn SecretStore>, status: KeystoreStatus) -> Keystore {
         Keystore {
-            store,
+            store: Switchable(RwLock::new(store)),
             status: Mutex::new(status),
             batch: Mutex::new(None),
             pin: Mutex::new(None),
@@ -391,6 +415,28 @@ impl Keystore {
         // 公開鍵のファイルは鍵のファイルの隣（決め34）
         let device_file = store.path.with_file_name("device.pub");
         Keystore::with_store(Box::new(store), status).with_device_file(device_file)
+    }
+    /// OS の鍵保管に書けない初回に、裏の保管を合言葉のファイルへ替える（第2章 7.5・8 の1行目。段1設計 決め40）。状態は
+    /// `file` と同じ決め方（ファイルが無ければ `FileUnset`）。今が OS の鍵保管でなければ AUT-018。署名の情報が無いことは
+    /// 呼ぶ側（app-client）が確かめる。端末の公開鍵のファイルは、OS の鍵保管でも同じ `keystore/device.pub` に置く。
+    /// 錠は1つずつ取って放す（入れ子にしない）。
+    pub fn switch_to_file(&self, file: FileStore) -> Result<KeystoreStatus, Event> {
+        if self.status() != KeystoreStatus::Os {
+            return Err(aut(18));
+        }
+        let next = if !file.exists() {
+            KeystoreStatus::FileUnset
+        } else if file.is_unlocked() {
+            KeystoreStatus::FileUnlocked
+        } else {
+            KeystoreStatus::FileLocked
+        };
+        *self.store.0.write().unwrap() = Box::new(file);
+        *self.status.lock().unwrap() = next;
+        // OS の鍵保管の側で覚えた端末の番号と書きかけの端末の鍵は捨て、ファイルの側から作り直す（KS2）
+        *self.device.lock().unwrap() = None;
+        *self.pending_device.lock().unwrap() = None;
+        Ok(next)
     }
     pub fn memory() -> Keystore {
         Keystore::with_store(Box::new(MemoryStore::default()), KeystoreStatus::Memory)
@@ -449,7 +495,7 @@ impl Keystore {
     }
 
     pub(crate) fn store(&self) -> &dyn SecretStore {
-        self.store.as_ref()
+        &self.store
     }
 
     /// 署名用の鍵を読んで `f` に渡し、使い終えたら消す。取る順は一括の保持 → 作り直しの固定 → 鍵保管

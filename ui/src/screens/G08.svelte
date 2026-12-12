@@ -86,6 +86,9 @@ SPDX-License-Identifier: Apache-2.0
   let busy = $state(false);
 
   const unreadable = $derived(probes.filter((p) => !p.ok).length);
+  // 原本の指紋だけの写真の案内（第3章 2、第10章 G-08 の R-3-1-1。ui の段1設計 決め111）
+  const formatOnly = $derived(probes.some((p) => p.unusable === 'format'));
+  const cmykOnly = $derived(probes.some((p) => p.unusable === 'cmyk'));
   const blocked = $derived(probes.filter((p) => p.blocked).length);
   const needsGrant = $derived(
     store.startup?.has_identity && grants.length > 0 && grantId === '' && roleAuthorized(),
@@ -252,7 +255,8 @@ SPDX-License-Identifier: Apache-2.0
       {#if photos.length}
         <p role="status">{t('g08.counts', { ok: readable, unreadable, blocked })}</p>
         {#if blocked}<p class="note">{t('g08.blocked_note')}</p>{/if}
-        {#if unreadable}<p class="note">{t('g08.unreadable_note')}</p>{/if}
+        {#if formatOnly}<p class="note">{t('g08.unreadable_note')}</p>{/if}
+        {#if cmykOnly}<p class="note">{t('g08.cmyk_note')}</p>{/if}
       {/if}
       <p class="note">{t('g08.originals_untouched')} {t('g08.exif_removed')}</p>
     </div>

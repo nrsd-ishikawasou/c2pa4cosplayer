@@ -139,13 +139,13 @@ fn main() {
                     );
                 }
             }
-            let keystore = if cfg!(target_os = "linux")
-                && !core_identity_os_available()
-            {
-                KeystoreKind::File
-            } else {
-                KeystoreKind::Os
-            };
+            // 鍵のある所に従う（第2章 7.5「Linux の保管の選び」。app-client の段1設計 決め106 (a)）
+            let linux = cfg!(target_os = "linux");
+            let keystore = KeystoreKind::choose(
+                paths.data_dir(),
+                linux,
+                linux && core_identity_os_available(),
+            );
             let cfg = AppConfig {
                 paths,
                 assets_dir: assets.clone(),

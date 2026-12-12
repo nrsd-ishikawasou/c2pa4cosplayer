@@ -528,6 +528,15 @@ entries:
     effect: なし
     message_key: err.AUT-017
     test: core_identity::tests::grants_tests::renew_creates_one_renewal_once
+  - number: AUT-018
+    kind: normal
+    category: AUT
+    condition: 合言葉で守る保管（鍵のファイル）へ替えようとしたが、今の鍵保管が OS の鍵保管でない（合言葉のファイル・記憶）、Linux でない、または署名の情報がある（第2章 7.5・8 の1行目）
+    detection: core-identity の Keystore::switch_to_file、app-client の use_passphrase_keystore
+    handling: 替えずに断る。今の鍵保管のまま
+    effect: なし
+    message_key: err.AUT-018
+    test: core_identity::tests::keystore_tests::switch_to_file_after_the_os_store_fails
   - number: SIG-001
     kind: normal
     category: SIG

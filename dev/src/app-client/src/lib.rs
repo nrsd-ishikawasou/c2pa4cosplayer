@@ -148,6 +148,19 @@ pub enum KeystoreKind {
     Memory,
 }
 
+impl KeystoreKind {
+    /// 起動の時の鍵保管（第2章 7.5「Linux の保管の選び」。段1設計 決め106 (a)）：Linux は鍵のファイル
+    /// （`keystore/key.age`）があればファイル（鍵のある所に従う）、無ければ Secret Service があれば OS、無ければファイル。
+    /// Windows・macOS は OS。`os_available` は殻が core-identity の `OsStore::available()` で見た値。
+    pub fn choose(data_dir: &Path, linux: bool, os_available: bool) -> KeystoreKind {
+        if linux && (FileStore::new(data_dir).exists() || !os_available) {
+            KeystoreKind::File
+        } else {
+            KeystoreKind::Os
+        }
+    }
+}
+
 /// `App::build` に渡す組み立ての値（app-tauri が集める。試験は記憶の鍵保管・HTTP 無し）。
 pub struct AppConfig {
     pub paths: Paths,

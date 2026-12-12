@@ -31,7 +31,7 @@ sequenceDiagram
     AC->>ID: Draft::draft_save
   end
   UI->>AC: keystore_status (B-281)
-  alt Linux without Secret Service
+  alt Linux using the key file (Chapter 2, 7.5)
     UI->>AC: set_keystore_passphrase (PassphrasePolicy is the same rule as core-backup B-245)
     AC->>BK: PassphrasePolicy::check
     AC->>ID: Keystore::unlock
@@ -44,6 +44,11 @@ sequenceDiagram
   ID->>CM: NoticeCode::from_spki_der (B-005; Chapter 2, 2.4)
   ID->>ST: Chain::append(identity, the first row of the change history) (B-022; RecordSigner B-023)
   AC->>ID: IdentityStore::current (B-080)
+  opt First use when the OS keystore cannot be written (AUT-001/002)
+    UI->>AC: keystore_can_use_file / use_passphrase_keystore (B-281)
+    AC->>ID: Keystore::switch_to_file
+    Note over UI: Start again from the passphrase field
+  end
   Note over UI: G-04 Posting the Notice
   UI->>AC: notice_code / notice_texts(level, lang, platform) (B-281)
   AC->>RT: RightsText::notice_texts (B-123; the example texts of the reference information and the posting site limit)

@@ -102,6 +102,16 @@ fn unlock_keystore(app: State<Arc<App>>, passphrase: String) -> R<()> {
     guarded(&app, "unlock_keystore", || c::identity::unlock_keystore(&app, &passphrase)).map_err(e)
 }
 #[tauri::command]
+fn keystore_can_use_file(app: State<Arc<App>>) -> R<bool> {
+    // 鍵保管に書けない Linux の初回の選び（app-client の段1設計 決め106 (b)）
+    guarded(&app, "keystore_can_use_file", || Ok(c::identity::keystore_can_use_file(&app))).map_err(e)
+}
+#[tauri::command]
+fn use_passphrase_keystore(app: State<Arc<App>>) -> R<core_identity::keystore::KeystoreStatus> {
+    // 生成した型をそのまま返す（Debug の字句にしない。app-client の段1設計 決め74）
+    guarded(&app, "use_passphrase_keystore", || c::identity::use_passphrase_keystore(&app)).map_err(e)
+}
+#[tauri::command]
 fn notice_code(app: State<Arc<App>>) -> R<String> {
     guarded(&app, "notice_code", || c::identity::notice_code(&app)).map_err(e)
 }
@@ -962,6 +972,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         keystore_status,
         set_keystore_passphrase,
         unlock_keystore,
+        keystore_can_use_file,
+        use_passphrase_keystore,
         notice_code,
         notice_texts,
         backup_destinations,

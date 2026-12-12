@@ -86,6 +86,7 @@ classDiagram
   class Keystore {
     +os(service) Keystore  %% OS の鍵保管の service は app-client の構成から（引き継ぎの窓は別の service。第2章 7.5）
     +status() KeystoreStatus
+    +switch_to_file(FileStore) KeystoreStatus  %% OS の鍵保管に書けない初回だけ合言葉のファイルへ（第2章 7.5。OS でなければ AUT-018）
     +create(passphrase)  %% 合言葉のファイルを新しく始める（状態 file_unset の時）
     +unlock(passphrase)
     +with_signing_key(f)
@@ -187,4 +188,4 @@ classDiagram
 |`approvals/<端末の番号>.jsonl`＋`.sig`（取り込みの行。連鎖）|JSON Lines|`doc_id`、`kind`、`imported_at`、`result`、`out_of_term`|第2章 5.4|
 |`approvals/docs/<kind>-<id>.nrsdgrant`（`nrsd.grant/1`）|JSON|`Document` の欄（第2章 5.3 の表）|第2章 5.3|
 |OS の鍵保管の項目|第2章 7.5 の4種|PKCS#8、Ed25519、TSA のアカウント|第2章 7.5|
-|鍵のファイル（Secret Service の無い Linux）|age|鍵2つ|第2章 7.5|
+|鍵のファイル（鍵のファイルを使う Linux）|age|鍵2つ|第2章 7.5|

@@ -32,6 +32,8 @@ SPDX-License-Identifier: Apache-2.0
   let creating = $state(false);
   let failure = $state<string | null>(null);
   let strengthError = $state<string | null>(null);
+  // 鍵保管に書けない Linux の初回の選び（第2章 7.5・8 の1行目。ui の段1設計 決め110）
+  let canFile = $state(false);
 
   function input(): IdentityInput {
     return {
@@ -102,8 +104,23 @@ SPDX-License-Identifier: Apache-2.0
       }
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'AUT-000';
+      // 鍵保管に書けない・読めない時は、替えられるかを中心に聞く（Windows・macOS・署名の情報がある時は偽）
+      if (!editing && (failure === 'AUT-001' || failure === 'AUT-002'))
+        canFile = await commands.keystore_can_use_file().catch(() => false);
     } finally {
       creating = false;
+    }
+  }
+  async function useFileKeystore() {
+    try {
+      await commands.use_passphrase_keystore();
+      // 状態は file_unset になり、既にある合言葉の欄の道に乗る
+      needPassphrase = true;
+      canFile = false;
+      failure = null;
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'AUT-000';
+      canFile = false;
     }
   }
 </script>
@@ -193,6 +210,10 @@ SPDX-License-Identifier: Apache-2.0
     <Button onclick={() => (accounts = [...accounts, ''])}>{t('g03.accounts.add')}</Button>
   </fieldset>
   {#if failure}<ErrorView number={failure} />{/if}
+  {#if canFile}
+    <p class="note">{t('g03.use_file_keystore_help')}</p>
+    <Button testid="g03-use-file-keystore" onclick={useFileKeystore}>{t('g03.use_file_keystore')}</Button>
+  {/if}
   <div class="row">
     <Button variant="primary" testid="g03-create" busy={creating} onclick={create}
       >{editing ? t('g03.update') : t('g03.create')}</Button

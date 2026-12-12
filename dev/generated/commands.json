@@ -2753,6 +2753,38 @@
       ]
     },
     {
+      "name": "keystore_can_use_file",
+      "args": [],
+      "ret": "boolean",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
+      "name": "use_passphrase_keystore",
+      "args": [],
+      "ret": "T.core_identity.keystore.KeystoreStatus",
+      "bridge": "B-281",
+      "group": "B281Identity",
+      "states": [
+        "before_first_run",
+        "no_consent",
+        "normal"
+      ],
+      "screens": [
+        "G-03",
+        "G-04"
+      ]
+    },
+    {
       "name": "notice_code",
       "args": [],
       "ret": "string",

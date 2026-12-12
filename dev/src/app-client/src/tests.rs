@@ -2082,6 +2082,70 @@ fn probe_photos_expands_folder_non_recursively() {
     cleanup(f);
 }
 
+/// 段1設計 決め107（(29b)。第3章 2、第10章 G-08 の「読めない写真の数」と R-3-1-1）：原本の指紋だけの写真（RAW・HEIC・
+/// 形式の分からない物、CMYK の TIFF）は書き出せない写真として返し、案内の種類を添える。
+#[test]
+fn probe_marks_fingerprint_only_inputs() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let dir = f.root.join("raw");
+    std::fs::create_dir_all(&dir).unwrap();
+    let raw = dir.join("x.cr2");
+    std::fs::write(&raw, b"not an image the app can decode").unwrap();
+    let probes = exporting::probe_photos(&f.app, std::slice::from_ref(&raw));
+    assert_eq!(probes.len(), 1);
+    assert!(!probes[0].ok, "{:?}", probes[0]);
+    assert_eq!(probes[0].unusable.as_deref(), Some("format"));
+    assert_eq!(probes[0].error.as_deref(), Some("IMG-006"));
+    // CMYK の TIFF（見出しの色の型）
+    let h = core_image::header::Header {
+        kind: core_image::header::InputKind::FingerprintOnly,
+        format: Some(core_image::header::Format::Tiff),
+        width: 10,
+        height: 10,
+        bytes: 100,
+        bit_depth: 8,
+        color_model: core_image::header::ColorModel::Cmyk,
+        has_alpha: false,
+        taken_at: None,
+        exif: None,
+    };
+    assert_eq!(exporting::unusable_of(&h), Some("cmyk"));
+    cleanup(f);
+}
+
+/// 段1設計 決め106 (a)（(29a)。第2章 7.5）：Linux の起動の鍵保管は鍵のある所に従う。
+#[test]
+fn keystore_choice_follows_the_key_file() {
+    use crate::KeystoreKind as K;
+    let data = core_common::testing::tempdir("client-keystore-choice");
+    assert_eq!(K::choose(&data, true, true), K::Os);
+    assert_eq!(K::choose(&data, true, false), K::File);
+    assert_eq!(K::choose(&data, false, false), K::Os);
+    std::fs::create_dir_all(data.join("keystore")).unwrap();
+    std::fs::write(data.join("keystore/key.age"), b"age").unwrap();
+    assert_eq!(
+        K::choose(&data, true, true),
+        K::File,
+        "鍵のファイルがあれば Secret Service があってもファイル"
+    );
+    assert_eq!(K::choose(&data, false, true), K::Os);
+}
+
+/// 段1設計 決め106 (b)（(29a)。第2章 8 の1行目）：合言葉で守る保管へ替えるのは OS の鍵保管の時だけ（試験の記憶の鍵保管は断る）。
+#[test]
+fn passphrase_keystore_needs_the_os_store() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let can = commands::identity::keystore_can_use_file(&f.app);
+    fixture("keystore_can_use_file", &can);
+    assert!(!can);
+    let r = commands::identity::use_passphrase_keystore(&f.app);
+    fixture("use_passphrase_keystore", &r.as_ref().ok());
+    assert_eq!(r.unwrap_err().number_text(), "AUT-018");
+    cleanup(f);
+}
+
 /// 決め45：作業の命令（relink_and_remove_photo_commands・open_session_reports_missing_and_read_only・
 /// grid_thumbnail_returns_jpeg・save_from_session_command）。
 #[test]

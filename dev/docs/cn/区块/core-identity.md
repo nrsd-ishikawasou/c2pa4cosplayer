@@ -86,6 +86,7 @@ classDiagram
   class Keystore {
     +os(service) Keystore  %% OS密钥保管的service来自app-client的构成（交接窗口为另一个service。第2章 7.5）
     +status() KeystoreStatus
+    +switch_to_file(FileStore) KeystoreStatus  %% 仅在首次无法写入系统密钥库时改为口令文件（第2章 7.5。不是系统密钥库则为AUT-018）
     +create(passphrase)  %% 新建口令文件（状态 file_unset 时）
     +unlock(passphrase)
     +with_signing_key(f)
@@ -187,4 +188,4 @@ classDiagram
 |`approvals/<终端编号>.jsonl`＋`.sig`（导入的行。链）|JSON Lines|`doc_id`、`kind`、`imported_at`、`result`、`out_of_term`|第2章 5.4|
 |`approvals/docs/<kind>-<id>.nrsdgrant`（`nrsd.grant/1`）|JSON|`Document`的栏（第2章 5.3的表）|第2章 5.3|
 |OS密钥存储的项目|第2章 7.5的4种|PKCS#8、Ed25519、TSA的账号|第2章 7.5|
-|密钥文件（无Secret Service的Linux）|age|密钥2个|第2章 7.5|
+|密钥文件（使用密钥文件的Linux）|age|密钥2个|第2章 7.5|

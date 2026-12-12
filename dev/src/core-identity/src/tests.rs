@@ -411,6 +411,65 @@ pub mod keystore_tests {
         assert_eq!(s.service(), "jp.nrsd.c2pa4cosplayer.successor.ab12");
     }
 
+    /// 段1設計 決め40（(29a)。第2章 8 の1行目、7.5）：OS の鍵保管に書けない初回は、署名の情報を作る前に合言葉のファイルへ
+    /// 替えられ、替えた後は合言葉の欄の道（`FileUnset` → `create`）で作れる。OS の鍵保管でない時は AUT-018。
+    #[test]
+    fn switch_to_file_after_the_os_store_fails() {
+        /// 読めば空、書けば AUT-001 の OS の鍵保管の代わり（保管が錠のままで確かめの窓が出ない机）。
+        struct Unwritable;
+        impl crate::keystore::SecretStore for Unwritable {
+            fn get(&self, _: &str) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, Event> {
+                Ok(None)
+            }
+            fn set(&self, _: &str, _: &[u8]) -> Result<(), Event> {
+                Err(Event::new(Category::AUT, 1))
+            }
+            fn delete(&self, _: &str) -> Result<(), Event> {
+                Ok(())
+            }
+            fn names(&self) -> Result<Vec<String>, Event> {
+                Ok(vec![])
+            }
+        }
+        let root = tempdir();
+        let paths = paths_in(&root);
+        let data = paths.data_dir().to_path_buf();
+        let clock = Clock::open_for_test(&paths.state_dir());
+        let ks = Arc::new(Keystore::with_store(
+            Box::new(Unwritable),
+            KeystoreStatus::Os,
+        ));
+        let id = IdentityStore::open(
+            paths,
+            ks.clone(),
+            Arc::new(Schema::new()),
+            ClockSource::Own(clock),
+        )
+        .unwrap();
+        let n = normalized("あや", &["https://x.com/aya"]);
+        assert!(is(&id.create(&n).unwrap_err(), Category::AUT, 1));
+        assert_eq!(
+            ks.switch_to_file(FileStore::new(&data)).unwrap(),
+            KeystoreStatus::FileUnset
+        );
+        ks.create("correct horse battery staple!").unwrap();
+        id.create(&n).unwrap();
+        assert!(data.join("keystore/key.age").exists());
+        // 2度目（今は合言葉のファイル）と記憶の鍵保管は替えない
+        assert!(is(
+            &ks.switch_to_file(FileStore::new(&data)).unwrap_err(),
+            Category::AUT,
+            18
+        ));
+        assert!(is(
+            &Keystore::memory()
+                .switch_to_file(FileStore::new(&tempdir()))
+                .unwrap_err(),
+            Category::AUT,
+            18
+        ));
+    }
+
     #[test]
     fn memory_store_keys_batch_and_wipe() {
         let ks = Keystore::memory();

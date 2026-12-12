@@ -141,7 +141,12 @@ fn s03_export_sns_and_delivery_then_inspect() {
         "同封文書（第5章 3）"
     );
     // G-13 で確かめると自分のルートと告知コード（第1章 14.2 の4）。一覧は要約なので、出力の場所は詳細から
-    let detail = works::work_detail(&f.app, &all[0].id).unwrap();
+    // 受け渡し用の作品を名指しで開く（一覧の先頭は同じ秒に作った作品の並びで入れ替わり、fixture が揺れる。段1設計 決め108）
+    let detail = all
+        .iter()
+        .map(|s| works::work_detail(&f.app, &s.id).unwrap())
+        .find(|d| d.data.stream == core_sign::model::Stream::Delivery)
+        .expect("受け渡し用の作品");
     let w = &detail.data;
     let out_file = PathBuf::from(&w.output.locations[0]).join(&w.output.file_name);
     let insp = works::inspect_image(&f.app, &out_file).unwrap();

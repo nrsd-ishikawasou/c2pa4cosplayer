@@ -10,7 +10,8 @@
     "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
     "existing": "None",
     "blocked": false,
-    "error": null
+    "error": null,
+    "unusable": null
   },
   {
     "path": "/fixed/path",
@@ -23,6 +24,7 @@
     "sha256": "0000000000000000000000000000000000000000000000000000000000000002",
     "existing": "None",
     "blocked": false,
-    "error": null
+    "error": null,
+    "unusable": null
   }
 ]

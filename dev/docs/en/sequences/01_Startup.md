@@ -48,7 +48,7 @@ sequenceDiagram
     AC->>AC: state = before first run (S-02)
   else present
     AC->>ID: Keystore::status (B-090)
-    alt Linux without Secret Service
+    alt Linux using the key file (Chapter 2, 7.5)
       AC->>UI: startup_prompt (the passphrase dialog; Chapter 10, 3.6)
       UI->>AC: unlock_keystore (B-281)
       AC->>ID: Keystore::unlock
