@@ -70,6 +70,26 @@ pub fn text(key: &str, args: &BTreeMap<String, String>, lang: Lang) -> String {
         tracing::warn!(key, lang = lang.tag(), "message key missing");
         return key.to_string();
     };
+    format_icu(key, msg, args, lang)
+}
+
+/// 置き場 `<dir>/<lang>.json` を読み、1つの鍵の文を当てる。工程全体の文言の置き場（`init`）を触らない（App の組み立ての
+/// 前の窓が使う。段1設計 決め47）。ファイルか鍵が無ければ無し（呼び手が代わりの文を持つ）。
+pub fn text_in(
+    messages_dir: &Path,
+    key: &str,
+    args: &BTreeMap<String, String>,
+    lang: Lang,
+) -> Option<String> {
+    let path = messages_dir.join(format!("{}.json", lang.file_stem()));
+    let map: HashMap<String, serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let msg = map.get(key)?.as_str()?.to_string();
+    Some(format_icu(key, msg, args, lang))
+}
+
+/// ICU MessageFormat の文に値を当てる（`text` と `text_in` の1つの当て方）。解析・当てに失敗すれば文のまま。
+fn format_icu(key: &str, msg: String, args: &BTreeMap<String, String>, lang: Lang) -> String {
     let fmt = match IcuMessageFormat::new(&msg) {
         Ok(f) => f,
         Err(e) => {

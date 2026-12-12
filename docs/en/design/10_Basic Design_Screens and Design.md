@@ -588,6 +588,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Reference information notice|G-21“Notifications” (title and body)|When the `notices.json` of the reference information package has a row within its period (Chapter 8, 3.4 “Reference information package”)|
 |Reference information not used|Notice bar|When the fetched reference information package did not pass verification (Chapter 8, 3.4 “Reference information package”. REF-006)|
 |Backup check failed|Notice bar|When the restore check after an automatic backup did not pass (Chapter 8, 5.5 “Backup locations and automatic backups”)|
+|No space for the backup check|Notice bar|When the monthly restore check in Chapter 8, 5.5 was not run because the temporary location lacked free space. It shows that the check did not run and the space needed (twice the size of the backup), and asks the user to free up space (the backup-check-failed bar is not shown)|
 |Restored from a backup|Notice bar|When records were restored from a backup (Chapter 8, 5.3 “How it is restored (import)”)|
 |Export failure|Notice bar, G-11“Export: Run and Results”|When some photos failed to export, and when writing at the end of the export (the index and the files to hand out) failed (Chapter 3, 9 “Batch Processing”)|
 |Clock record version is newer|Notice bar|When the clock record was written by a newer version than this app (Chapter 1, 8.3 “Formats and versions”, Chapter 9, 4.1 “Flow and states”)|

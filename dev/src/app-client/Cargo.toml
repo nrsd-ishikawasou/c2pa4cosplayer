@@ -48,8 +48,9 @@ specta-typescript = { version = "=0.0.12", optional = true }
 specta-serde = { version = "=0.0.12", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-# 利用者の Downloads（Known Folder の FOLDERID_Downloads。known_folder.rs。P-14 の段1設計 決め15）
-windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com"] }
+# 利用者の Downloads（Known Folder の FOLDERID_Downloads。known_folder.rs。P-14 の段1設計 決め15）と、OS の表示の言語
+#（GetUserPreferredUILanguages。os_lang.rs。段1設計 決め114）
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_Globalization"] }
 
 [features]
 # 生成の道具 `gen-bindings`（第17稿 5.1）。core の `specta` を全部有効にする。

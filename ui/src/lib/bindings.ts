@@ -466,6 +466,12 @@ export namespace T {
 					/**  最初の写真の縮小の画像（キャッシュに有る時だけ。ホームを開くたびに作らない。段1設計 決め56）。 */
 					thumb: string | null,
 				};
+
+				/**  確定していないテンプレートの下書き（第4章 11.5・8.2。段1設計 決め113）。 */
+				export type TemplateDraft = {
+					id: string,
+					name: string,
+				};
 			}
 
 			export namespace identity {
@@ -3402,6 +3408,9 @@ export const commands = {
   },
   recover_after_crash(): Promise<T.app_client.commands.home.SessionBrief[]> {
     return getInvoke()<T.app_client.commands.home.SessionBrief[]>('recover_after_crash', {});
+  },
+  template_drafts(): Promise<T.app_client.commands.home.TemplateDraft[]> {
+    return getInvoke()<T.app_client.commands.home.TemplateDraft[]>('template_drafts', {});
   },
   pending_timestamps(): Promise<number> {
     return getInvoke()<number>('pending_timestamps', {});

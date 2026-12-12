@@ -133,6 +133,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::guidance::operator_steps,
         crate::commands::home::home_summary,
         crate::commands::home::recover_after_crash,
+        crate::commands::home::template_drafts,
         crate::commands::home::pending_timestamps,
         crate::commands::home::session_rename,
         crate::commands::home::session_delete,

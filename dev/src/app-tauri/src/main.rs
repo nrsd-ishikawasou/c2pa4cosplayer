@@ -66,17 +66,19 @@ fn main() {
     tauri::Builder::default()
         // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ。Linux・Windows の deep link もここに届く
         // （部品の feature `deep-link` は付けない。P-14 の段1設計 決め18）
-        .plugin(tauri_plugin_single_instance::init(move |app, argv, _cwd| {
-            if let Some(state) = app.try_state::<Arc<App>>() {
-                let state: Arc<App> = state.inner().clone();
-                Startup::second_instance(&state, &argv[1..]);
-                if takes_links {
-                    for u in Startup::deep_links_in(&argv[1..]) {
-                        open_link_in_background(&state, u);
+        .plugin(tauri_plugin_single_instance::init(
+            move |app, argv, _cwd| {
+                if let Some(state) = app.try_state::<Arc<App>>() {
+                    let state: Arc<App> = state.inner().clone();
+                    Startup::second_instance(&state, &argv[1..]);
+                    if takes_links {
+                        for u in Startup::deep_links_in(&argv[1..]) {
+                            open_link_in_background(&state, u);
+                        }
                     }
                 }
-            }
-        }))
+            },
+        ))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
@@ -88,8 +90,18 @@ fn main() {
             // CPU の確かめ（第11章 3.1、第1章 7。単一起動の登録の直後、窓を作る前。F-22）
             if !Startup::cpu_supported() {
                 use tauri_plugin_dialog::DialogExt;
+                // 対応する機械の条件を OS の言語で（第10章 3.7。文言の置き場は 153行の App の組み立てと同じ。取れなければ
+                // 空の道で3言語の1行。app-client の段1設計 決め114）
+                let messages = app
+                    .path()
+                    .resource_dir()
+                    .map(|d| d.join("i18n"))
+                    .unwrap_or_default();
                 app.dialog()
-                    .message("この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / This PC's CPU is not supported (x86-64-v3)")
+                    .message(Startup::cpu_message(
+                        &messages,
+                        Startup::os_ui_lang().as_deref(),
+                    ))
                     .blocking_show();
                 std::process::exit(1);
             }
@@ -158,7 +170,8 @@ fn main() {
                 with_models: true,
                 sources: SOURCES.iter().filter_map(|s| s.parse().ok()).collect(),
                 bundled_reference: Some(assets.join("reference")),
-                trusted_root: std::fs::read(assets.join("tuf").join("root.json")).unwrap_or_default(),
+                trusted_root: std::fs::read(assets.join("tuf").join("root.json"))
+                    .unwrap_or_default(),
                 update_pubkey: UPDATE_PUBKEY.into(),
                 device_name: hostname(),
                 events: Arc::new(bridge::TauriSink(handle.clone())),
@@ -213,7 +226,8 @@ fn main() {
             // 次の起動の入れ替え（OS の終了で置いた印。画面を出す前。第9章 4.1。段1設計 決め48）。印は入れ替えの後に消し、
             // 失敗したら知らせて古い版のまま起動する（閉じる時の入れ替えは控えのまま残る）
             if report.applied_pending_update {
-                let done = tauri::async_runtime::block_on(bridge::install_staged(&handle, &app_state));
+                let done =
+                    tauri::async_runtime::block_on(bridge::install_staged(&handle, &app_state));
                 app_client::updater::Updater::new(&app_state).clear_pending_marker();
                 if done {
                     handle.restart();
@@ -272,4 +286,3 @@ fn core_identity_keystore_probe() -> bool {
     // Secret Service の有無（第2章 7.5）：core-identity の OsStore::available（段2設計 2026-10-11）
     core_identity::keystore::OsStore::available()
 }
-

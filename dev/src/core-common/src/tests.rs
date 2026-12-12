@@ -1435,6 +1435,40 @@ pub mod i18n_crosscheck {
     }
 }
 
+/// 段1設計 決め47（(33b-3)）：文言の置き場を受けて1つの鍵を当てるだけの口。工程全体の文言の置き場（`init`）を触らない
+/// （App の組み立ての前の窓が使い、試験は1つの工程で並んで走る）。
+pub mod text_in_tests {
+    use crate::text::{text, text_in, Lang};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn text_in_reads_one_file_without_touching_the_store() {
+        let dir = crate::testing::tempdir("text-in");
+        std::fs::write(
+            dir.join("ja.json"),
+            r#"{"core.x.hello": "こんにちは {name}"}"#,
+        )
+        .unwrap();
+        let args = BTreeMap::from([("name".to_string(), "あや".to_string())]);
+        let before = text("core.x.hello", &args, Lang::Ja);
+        assert_eq!(
+            text_in(&dir, "core.x.hello", &args, Lang::Ja).as_deref(),
+            Some("こんにちは あや")
+        );
+        assert_eq!(text_in(&dir, "core.x.other", &args, Lang::Ja), None);
+        // en.json が無い・置き場が無い
+        assert_eq!(text_in(&dir, "core.x.hello", &args, Lang::En), None);
+        assert_eq!(
+            text_in(&dir.join("none"), "core.x.hello", &args, Lang::Ja),
+            None
+        );
+        // 工程全体の置き場は変わらない（その置き場に無い鍵は鍵のまま）
+        assert_eq!(before, "core.x.hello");
+        assert_eq!(text("core.x.hello", &args, Lang::Ja), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// L1 の作業の場所の後始末（試験の設計書 04。段1設計 決め42、段2設計 決め42 の 4）。
 pub mod testing {
     use crate::testing::{sweep_dirs, sweep_stale_test_dirs};

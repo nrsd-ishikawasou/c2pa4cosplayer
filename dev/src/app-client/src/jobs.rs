@@ -33,6 +33,16 @@ fn job(app: &Arc<App>, f: impl Fn() -> Result<(), Event> + Send + Sync + 'static
     })
 }
 
+/// 月1の戻しの確かめに通らなかった控えの帯の鍵（第8章 5.5。段1設計 決め112）。一時の場所の空きの不足（BAK-008）は
+/// 確かめていないので、控えが壊れた帯でなく空きを作る帯。
+pub(crate) fn verify_notice_key(error: Option<&str>) -> &'static str {
+    if error == Some("BAK-008") {
+        "notice.backup_verify_space"
+    } else {
+        "notice.backup_verify_failed"
+    }
+}
+
 impl BackgroundJobs {
     /// 第1章 7 の裏の順に積む。読み取り専用の状態（移行の失敗・引き継ぎ）と引き継ぎの窓は検証だけ（引き継ぎの窓は
     /// 開く前の初回の前の状態で起動する。core-backup の段2設計の実装の監査 BM19）。
@@ -301,8 +311,11 @@ impl BackgroundJobs {
             let _ = sch.consolidate();
             for r in sch.verify_monthly(crate::now()) {
                 if !r.ok {
-                    app.events()
-                        .notice("notice.backup_verify_failed", r.error.as_deref(), vec![]);
+                    app.events().notice(
+                        verify_notice_key(r.error.as_deref()),
+                        r.error.as_deref(),
+                        vec![],
+                    );
                 }
             }
         }

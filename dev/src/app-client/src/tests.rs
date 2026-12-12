@@ -3280,3 +3280,113 @@ fn update_and_set_aside_notices() {
     assert!(key_in(&f.sink.take(), "notice.records_set_aside"));
     cleanup(f);
 }
+
+/// 段1設計 決め112（(33b-1)。第8章 5.5「一時の場所に控えの大きさの2倍の空きがある時だけ行い、無ければ知らせる」）：
+/// 空きの不足（BAK-008）は確かめに通らない帯でなく、空きの帯。
+#[test]
+fn verify_notice_key_tells_space_from_failure() {
+    use crate::jobs::verify_notice_key as key;
+    assert_eq!(key(Some("BAK-008")), "notice.backup_verify_space");
+    assert_eq!(key(Some("BAK-011")), "notice.backup_verify_failed");
+    assert_eq!(key(None), "notice.backup_verify_failed");
+}
+
+/// 段1設計 決め113（(33b-2)。第4章 11.5：前回が正しく閉じられなければ、最後に保存した作業と、確定していないテンプレートの
+/// 下書き（8.2）を並べて続きから開く）。
+#[test]
+fn template_drafts_lists_unconfirmed_drafts() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let t = editor::templates_create(&f.app).unwrap();
+    assert!(home::template_drafts(&f.app).is_empty());
+    // 編集を1つ当てると下書きとして自動で保存される（第4章 8.2）
+    let target = editor::EditTarget::Template { id: t.id };
+    editor::open_edit(&f.app, &target).unwrap();
+    editor::apply_edit(
+        &f.app,
+        &target,
+        &core_work::EditOp::SetBlockRotation {
+            block: t.blocks[0].id.clone(),
+            rotation: 5.0,
+        },
+    )
+    .unwrap();
+    let drafts = home::template_drafts(&f.app);
+    fixture("template_drafts", &drafts);
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(drafts[0].id, t.id);
+    assert_eq!(drafts[0].name, t.name);
+    // 確定すると下書きは消える（core-work の templates.rs の `save`）
+    editor::save_template(&f.app, &t.id).unwrap();
+    assert!(home::template_drafts(&f.app).is_empty());
+    cleanup(f);
+}
+
+/// 段1設計 決め114（(33b-3)。第10章 3.7「対応外の CPU」：対応する機械の条件（第11章 3.1）を示して終了する）。言語は OS の
+/// 言語（第10章 5 の既定）。文言のファイルが無ければ3言語の1行。
+#[test]
+fn cpu_message_uses_the_os_language_and_the_condition() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n");
+    let ja = Startup::cpu_message(&dir, Some("ja-JP"));
+    assert!(
+        ja.contains("対応していません") && ja.contains("Haswell"),
+        "{ja}"
+    );
+    let zh = Startup::cpu_message(&dir, Some("zh_CN.UTF-8"));
+    assert!(zh.contains("不受支持") && zh.contains("Haswell"), "{zh}");
+    let en = Startup::cpu_message(&dir, None);
+    assert!(
+        en.contains("not supported") && en.contains("Haswell"),
+        "{en}"
+    );
+    let none = Startup::cpu_message(&dir.join("none"), Some("ja-JP"));
+    assert!(
+        none.contains("対応していません")
+            && none.contains("不受支持")
+            && none.contains("not supported"),
+        "{none}"
+    );
+}
+
+/// 段2設計 決め114 の1：POSIX と GNU gettext の順（環境は表で渡す。環境変数は工程全体の値なので試験で置かない）。
+#[test]
+fn posix_lang_follows_the_posix_order() {
+    use crate::os_lang::posix_lang;
+    let env = |pairs: &'static [(&'static str, &'static str)]| {
+        move |k: &str| {
+            pairs
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.to_string())
+        }
+    };
+    assert_eq!(
+        posix_lang(env(&[("LANG", "ja_JP.UTF-8")])).as_deref(),
+        Some("ja_JP.UTF-8")
+    );
+    assert_eq!(
+        posix_lang(env(&[("LC_ALL", "zh_CN.UTF-8"), ("LANG", "ja_JP.UTF-8")])).as_deref(),
+        Some("zh_CN.UTF-8")
+    );
+    assert_eq!(
+        posix_lang(env(&[
+            ("LC_ALL", ""),
+            ("LC_MESSAGES", "en_US.UTF-8"),
+            ("LANG", "ja_JP.UTF-8")
+        ]))
+        .as_deref(),
+        Some("en_US.UTF-8")
+    );
+    assert_eq!(
+        posix_lang(env(&[("LANGUAGE", "zh_CN:en"), ("LANG", "ja_JP.UTF-8")])).as_deref(),
+        Some("zh_CN")
+    );
+    // C のロケールでは LANGUAGE も見ない（GNU gettext）。何も無ければ無し
+    assert_eq!(
+        posix_lang(env(&[("LANGUAGE", "ja"), ("LANG", "C.UTF-8")])),
+        None
+    );
+    assert_eq!(posix_lang(env(&[("LANG", "POSIX")])), None);
+    assert_eq!(posix_lang(env(&[])), None);
+}

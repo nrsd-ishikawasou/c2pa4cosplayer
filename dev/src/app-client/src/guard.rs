@@ -68,6 +68,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "cancel_backup" => B282Backup,
         "home_summary"
         | "recover_after_crash"
+        | "template_drafts"
         | "pending_timestamps"
         | "session_rename"
         | "session_delete" => B283Home,

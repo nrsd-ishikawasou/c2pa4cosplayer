@@ -992,7 +992,7 @@ entries:
     category: BAK
     condition: 控えの保存先、月1の確かめの一時の場所、または取り込みの展開の一時の場所の空きが足りない
     detection: 作る前・展開する前の見積もりと空き容量の比較（第8章 8、5.3、5.5）
-    handling: 始めない。別の保存先を選ぶよう示す（取り込みは空きを作ってからやり直す）
+    handling: 始めない。別の保存先を選ぶよう示す（取り込みは空きを作ってからやり直す。月1の確かめは、確かめていないことと要る空きを帯で示し、空きを作るよう示す）
     effect: なし
     message_key: err.BAK-008
     test: core_backup::tests::restore_needs_room_to_stage

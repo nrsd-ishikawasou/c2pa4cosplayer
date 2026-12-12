@@ -16,6 +16,7 @@ pub mod kit;
 mod known_folder;
 pub use core_store::minisign;
 pub mod notices;
+pub mod os_lang;
 pub mod osbridge;
 pub mod startup;
 #[cfg(any(test, feature = "test-support"))]

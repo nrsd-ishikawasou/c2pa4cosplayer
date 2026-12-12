@@ -2544,6 +2544,24 @@
       ]
     },
     {
+      "name": "template_drafts",
+      "args": [],
+      "ret": "T.app_client.commands.home.TemplateDraft[]",
+      "bridge": "B-283",
+      "group": "B283Home",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-07"
+      ]
+    },
+    {
       "name": "pending_timestamps",
       "args": [],
       "ret": "number",

@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { T } from '$lib/bindings';
   type HomeSummary = T.app_client.commands.home.HomeSummary;
   type SessionBrief = T.app_client.commands.home.SessionBrief;
+  type TemplateDraft = T.app_client.commands.home.TemplateDraft;
   type Stage = T.core_work.model.Stage;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
@@ -34,6 +35,8 @@ SPDX-License-Identifier: Apache-2.0
       .slice(0, 5),
   );
   let crashed = $state<SessionBrief[]>([]);
+  /** 確定していないテンプレートの下書き（前回が正しく閉じられなかった時だけ聞く。第4章 11.5。ui の決め114）。 */
+  let drafts = $state<TemplateDraft[]>([]);
   let deleting = $state<SessionBrief | null>(null);
   let renaming = $state<SessionBrief | null>(null);
   let newName = $state('');
@@ -44,7 +47,10 @@ SPDX-License-Identifier: Apache-2.0
   async function load() {
     summary = await commands.home_summary();
     store.notices = await commands.notices().catch(() => []);
-    if (summary && !summary.last_exit_was_clean) crashed = await commands.recover_after_crash();
+    if (summary && !summary.last_exit_was_clean) {
+      crashed = await commands.recover_after_crash();
+      drafts = await commands.template_drafts();
+    }
   }
   onMount(load);
 
@@ -119,6 +125,11 @@ SPDX-License-Identifier: Apache-2.0
       <p>{t('notice.unclean_exit.text')}</p>
       {#each crashed as s (s.id)}
         <Button onclick={() => resume(s)}>{t('g07.resume_named', { name: s.name })}</Button>
+      {/each}
+      {#each drafts as d, i (i)}
+        <Button onclick={() => router.go('G25', { target: { kind: 'template', id: d.id } })}
+          >{t('g07.resume_template', { name: d.name })}</Button
+        >
       {/each}
     </div>
   {/if}

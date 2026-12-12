@@ -38,7 +38,8 @@ SPDX-License-Identifier: Apache-2.0
     deadline_3days: 'G16',
     deadline_today: 'G16',
     grant_renewals: 'G18',
-    free_space: 'G20',
+    // 空きの知らせは事件の一覧へ（古い事件は証拠一式を取り出してから G-16 の取り下げで証拠を消す。第8章 6.1。ui の決め113）
+    free_space: 'G15',
     update_ready: 'G21',
   };
   /** 開いて示す知らせ（参照情報の本文、VEX の行。ui の段1設計 決め59、段2設計 項16）。 */

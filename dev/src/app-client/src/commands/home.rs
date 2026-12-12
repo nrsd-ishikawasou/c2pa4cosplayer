@@ -117,6 +117,28 @@ pub fn recover_after_crash(app: &App) -> Vec<SessionBrief> {
         .collect()
 }
 
+/// 確定していないテンプレートの下書き（第4章 11.5・8.2。段1設計 決め113）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct TemplateDraft {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// 前回が正しく閉じられなかった時に、作業と並べて「続きから開く」テンプレートの下書き（G-07 の上端。G-25 で開くと
+/// `open_edit` が下書きを開く）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn template_drafts(app: &App) -> Vec<TemplateDraft> {
+    app.templates()
+        .drafts()
+        .into_iter()
+        .map(|t| TemplateDraft {
+            id: t.id,
+            name: t.name,
+        })
+        .collect()
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn pending_timestamps(app: &App) -> u32 {
     // 作品データの保留と、事件の状況の保留の和（S-07a の2つの対象。2026-10-11 L1 で露見）

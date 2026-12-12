@@ -2867,3 +2867,68 @@ describe('time_marks', () => {
     expect(marks(target, 'verified')).toBe(0);
   });
 });
+
+// ui の決め113（(33a)。第8章 6.1）：空きの知らせは、古い事件の証拠を控えを作ってから取り下げで消す案内を添え、事件の
+// 一覧へ導く（請求の期間は取り下げの窓が示す）。
+describe('free_space_guidance', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  it('空きの知らせの行に取り下げの案内があり、押すと G-15 へ移る', async () => {
+    record({
+      notices: () => [
+        {
+          id: 'free-space',
+          kind: 'space',
+          key: 'notice.free_space',
+          date: null,
+          number: 'STO-031',
+          detail: { free: 500 },
+          read: false,
+        },
+      ],
+      mark_read: () => null,
+    });
+    const { target, router } = mountScreen('G21');
+    await settle();
+    const row = [...target.querySelectorAll<HTMLButtonElement>('button.notice')].find((b) =>
+      b.textContent?.includes('1GB'),
+    );
+    expect(row).toBeDefined();
+    expect(row!.textContent).toContain('取り下げ');
+    row!.click();
+    await settle();
+    expect(router.current).toBe('G15');
+  });
+});
+
+// ui の決め114（(33b-2)。第4章 11.5）：前回が正しく閉じられなかった時、G-07 の上端に作業と並べて、確定していない
+// テンプレートの下書きを「続きから開く」。押すと G-25 をそのテンプレートで開く（中心の `open_edit` が下書きを開く）。
+describe('crash_recovery_drafts', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  it('異常終了の後の G-07 に下書きのボタンが出て、押すと G-25 へテンプレートで移る', async () => {
+    const drafts = fixtureOf('template_drafts') as { id: string; name: string }[];
+    const first = drafts[0]!;
+    record({
+      home_summary: () => ({ ...(fixtureOf('home_summary') as object), last_exit_was_clean: false }),
+      recover_after_crash: () => [],
+      template_drafts: () => drafts,
+      notices: () => [],
+    });
+    const { target, router } = mountScreen('G07');
+    await settle();
+    const button = [...target.querySelectorAll<HTMLButtonElement>('.card[role="status"] button')].find((b) =>
+      b.textContent?.includes(first.name),
+    );
+    expect(button).toBeDefined();
+    expect(button!.textContent).toContain('下書き');
+    button!.click();
+    await settle();
+    expect(router.current).toBe('G25');
+    expect(router.params).toMatchObject({ target: { kind: 'template', id: first.id } });
+  });
+});

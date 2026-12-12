@@ -230,6 +230,10 @@ fn recover_after_crash(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "recover_after_crash", || Ok(c::home::recover_after_crash(&app))))
 }
 #[tauri::command]
+fn template_drafts(app: State<Arc<App>>) -> R<Value> {
+    v(guarded(&app, "template_drafts", || Ok(c::home::template_drafts(&app))))
+}
+#[tauri::command]
 fn pending_timestamps(app: State<Arc<App>>) -> R<u32> {
     guarded(&app, "pending_timestamps", || Ok(c::home::pending_timestamps(&app))).map_err(e)
 }
@@ -996,6 +1000,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         recreate_recovery_key,
         home_summary,
         recover_after_crash,
+        template_drafts,
         pending_timestamps,
         session_rename,
         session_delete,

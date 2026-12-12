@@ -61,6 +61,25 @@ impl Startup {
         }
     }
 
+    /// 対応外の CPU の窓の文（第10章 3.7「対応外の CPU」：対応する機械の条件（第11章 3.1）を示して終了する）。言語は OS の
+    /// 言語（第10章 5 の既定と同じ選び）。窓は App の組み立ての前に出るので、文言の置き場を受けて読む（工程全体の文言は
+    /// 触らない。core-common の決め47）。文言のファイルが無ければ3言語の1行。段1設計 決め114。
+    pub fn cpu_message(messages_dir: &std::path::Path, os_lang: Option<&str>) -> String {
+        const FALLBACK: &str = "この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / The CPU of this PC is not supported (x86-64-v3)";
+        core_common::text::text_in(
+            messages_dir,
+            "core.client.cpu_unsupported",
+            &std::collections::BTreeMap::new(),
+            crate::lang_of(os_lang.unwrap_or("")),
+        )
+        .unwrap_or_else(|| FALLBACK.to_string())
+    }
+
+    /// OS の表示の言語（`os_lang.rs`。窓の前の文の言語の選びに使う）。
+    pub fn os_ui_lang() -> Option<String> {
+        crate::os_lang::os_ui_lang()
+    }
+
     /// 画面を出すまでの直列（CPU・単一起動・子プロセスは app-tauri が先に済ませる）。
     pub fn run(app: &Arc<App>) -> Result<StartupReport, Event> {
         let paths = &app.paths;
