@@ -71,6 +71,7 @@ classDiagram
     +on_close(app) bool  %% saves sessions, backup at close, clears the marker; true if an update is staged
     +on_os_exit(app)  %% only saves sessions and places the update-pending marker
     +log_main_window(begun, created)  %% the shell calls it before (false) and after (true) building the main window, and it writes the time since the start of setup to the log (Chapter 1, 10.4); run also writes its time at the end
+    +webview2_browser_args(configured, extra) Option~String~  %% browser arguments the shell passes to WebView2 through the API: the content of the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is appended after the window setting (or wry's defaults), because WebView2 does not add the environment variable's arguments when the shell passes its own
   }
   class StartupReport {
     +AppState state

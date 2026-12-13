@@ -242,13 +242,21 @@ fn main() {
             }
             // 窓は起動の直列と状態の登録の後に作る（第1章 7。tauri は設定の窓を setup の前に作るので、設定の窓は
             // `create: false`。tauri 2.12.3 の app.rs 2691〜2698行。段1設計 AT19）
-            let win = app
+            let mut win = app
                 .config()
                 .app
                 .windows
                 .first()
                 .cloned()
                 .ok_or("no window in tauri.conf.json")?;
+            // WebView2 は殻が API で引数を渡すと環境変数の引数を足さないので、殻が足して渡す（決め134。欄を使うのは
+            // Windows だけ：tauri-runtime-wry の Windows の枝）
+            win.additional_browser_args = Startup::webview2_browser_args(
+                win.additional_browser_args.as_deref(),
+                std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+                    .ok()
+                    .as_deref(),
+            );
             // 作る前と後を記録に書く（前だけが残れば、作る途中で止まったか誤りで終わった。決め133）
             Startup::log_main_window(begun, false);
             tauri::WebviewWindowBuilder::from_config(app.handle(), &win)?.build()?;

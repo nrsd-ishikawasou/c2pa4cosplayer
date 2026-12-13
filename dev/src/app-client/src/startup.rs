@@ -36,9 +36,27 @@ pub struct StartupReport {
     pub model_fault: Option<String>,
 }
 
+/// wry 0.57.0 が殻の WebView2 に渡す既定のブラウザの引数（autoplay と proxy を使わない時。webview2/mod.rs 303行。
+/// 段1設計 決め134）。窓の設定に引数を置くと wry はこれを使わないので、足す時は前に置く。
+pub const WEBVIEW2_DEFAULT_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
 pub struct Startup;
 
 impl Startup {
+    /// 殻が WebView2 に API で渡すブラウザの引数（段1設計 決め134）。WebView2 は、殻が API で引数を渡すと環境変数
+    /// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` の引数を足さないので、殻がその中身（`extra`）を窓の設定の引数（無ければ
+    /// wry の既定）の後ろに足す。`extra` が無いか空白だけなら窓の設定のまま。
+    pub fn webview2_browser_args(configured: Option<&str>, extra: Option<&str>) -> Option<String> {
+        match extra.map(str::trim).filter(|e| !e.is_empty()) {
+            None => configured.map(str::to_string),
+            Some(e) => Some(format!(
+                "{} {e}",
+                configured.unwrap_or(WEBVIEW2_DEFAULT_ARGS)
+            )),
+        }
+    }
+
     /// x86_64 は x86-64-v3 の機能（第11章 3.1）。他は通す。
     pub fn cpu_supported() -> bool {
         #[cfg(target_arch = "x86_64")]

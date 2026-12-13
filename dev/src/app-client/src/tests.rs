@@ -2290,6 +2290,26 @@ fn startup_logs_its_end_and_duration() {
     cleanup(f);
 }
 
+/// 段1設計 決め134（(107)）：殻が API でブラウザの引数を渡すと WebView2 は環境変数の引数を足さないので、殻が足して渡す。
+#[test]
+fn webview2_args_add_the_environment_to_the_defaults() {
+    let port = "--remote-debugging-port=9222";
+    assert_eq!(Startup::webview2_browser_args(None, None), None);
+    assert_eq!(Startup::webview2_browser_args(None, Some("  ")), None);
+    assert_eq!(
+        Startup::webview2_browser_args(Some("--x"), None).as_deref(),
+        Some("--x")
+    );
+    assert_eq!(
+        Startup::webview2_browser_args(None, Some(port)),
+        Some(format!("{} {port}", crate::startup::WEBVIEW2_DEFAULT_ARGS))
+    );
+    assert_eq!(
+        Startup::webview2_browser_args(Some("--x"), Some(port)).as_deref(),
+        Some("--x --remote-debugging-port=9222")
+    );
+}
+
 /// 段1設計 決め109（(31)。第1章 10.4「指摘の文面に添える『直近のエラーの番号』は、記録の新しい方から10件」）。
 #[test]
 fn feedback_attaches_ten_recent_errors() {

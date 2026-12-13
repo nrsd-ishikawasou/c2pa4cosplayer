@@ -71,6 +71,7 @@ classDiagram
     +on_close(app) bool  %% 保存作业、关闭时的备份、删除标记。有暂存的更新则为真
     +on_os_exit(app)  %% 仅保存作业并放置update-pending标记
     +log_main_window(begun, created)  %% 外壳在build主窗口之前（假）与之后（真）调用，把从setup开始起的所需时间写入日志（第1章 10.4）。run也在结束时写入所需时间
+    +webview2_browser_args(configured, extra) Option~String~  %% 外壳通过API传给WebView2的浏览器参数。把环境变量WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS的内容加在窗口设置（没有则为wry的默认）之后（因为外壳传入自己的参数时，WebView2不再添加环境变量的参数）
   }
   class StartupReport {
     +AppState state

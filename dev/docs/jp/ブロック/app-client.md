@@ -71,6 +71,7 @@ classDiagram
     +on_close(app) bool  %% 作業の保存、閉じる時の控え、印を消す。控えた更新があれば真
     +on_os_exit(app)  %% 作業の保存と update-pending の印だけ
     +log_main_window(begun, created)  %% 殻が主の窓の build の前（偽）と後（真）に呼び、setup の始めからの所要時間を記録に書く（第1章 10.4）。run も終わりに所要時間を書く
+    +webview2_browser_args(configured, extra) Option~String~  %% 殻が WebView2 に API で渡すブラウザの引数。環境変数 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS の中身を窓の設定（無ければ wry の既定）の後ろに足す（殻が引数を渡すと WebView2 は環境変数の引数を足さないため）
   }
   class StartupReport {
     +AppState state
