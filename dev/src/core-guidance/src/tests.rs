@@ -126,6 +126,7 @@ fn whois(org: &str, abuse: &str, icp: Option<&str>) -> WhoisResult {
             org: Some(org.into()),
             country: Some("US".into()),
             abuse_email: vec![abuse.into()],
+            asn: vec![13335, 13335],
             ..Default::default()
         }],
         domain_rdap: Some(DomainRdap {
@@ -1179,6 +1180,13 @@ fn operator_steps_follow_chapter7_table() {
     assert!(
         matches!(&steps[0], OperatorStep::ShowWhois(s) if s.abuse_contacts.len() == 2 && s.registrar.as_deref() == Some("Reg Inc"))
     );
+    // 決め33（(72)。第7章 5 の手順1：IP、ASN、国、組織、登録の情報、窓口）：ASN は字で、重ねない
+    let OperatorStep::ShowWhois(s) = &steps[0] else {
+        panic!("手順1");
+    };
+    assert_eq!(s.asns, vec!["AS13335".to_string()]);
+    assert_eq!(s.ips, vec!["203.0.113.5".to_string()]);
+    assert_eq!(s.orgs, vec!["Cloudflare, Inc.".to_string()]);
     assert!(
         matches!(&steps[1], OperatorStep::Cdn { venues } if venues.len() == 1 && venues[0].id == "cloudflare:copyright")
     );

@@ -1881,6 +1881,8 @@ error: string | null } | { kind: "update_ready"; version: string } |
 				ips: string[],
 				countries: string[],
 				orgs: string[],
+				/**  ASN（`AS<番号>`。RIR が RDAP の IP の応答に含めた時だけ。重ねない。第7章 5 の手順1。段1設計 決め33）。 */
+				asns: string[],
 				abuse_contacts: string[],
 				registrar: string | null,
 			};

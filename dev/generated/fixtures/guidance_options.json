@@ -11,11 +11,11 @@
       "notice": "copyright",
       "country": null,
       "method": {
-        "web_form": "http://127.0.0.1:38741/report"
+        "web_form": "http://127.0.0.1:45981/report"
       },
       "jp_article22": false,
       "sources": [
-        "http://127.0.0.1:38741"
+        "http://127.0.0.1:45981"
       ]
     },
     {
@@ -47,6 +47,7 @@
         "orgs": [
           "Loop Org"
         ],
+        "asns": [],
         "abuse_contacts": [
           "abuse@loop.test"
         ],

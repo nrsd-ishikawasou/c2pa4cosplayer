@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { colon, langAttr, sep, t } from '$lib/t.svelte';
   import { asLang, LANG_ATTR } from '$lib/i18n';
-  import { formatDate } from '$lib/format';
+  import { formatDate, formatList } from '$lib/format';
   import { maskIn } from '$lib/privacy';
   import type { T } from '$lib/bindings';
   type DraftView = T.app_client.commands.guidance.DraftView;
@@ -207,10 +207,21 @@ SPDX-License-Identifier: Apache-2.0
                 {#if typeof s === 'string'}
                   {t('g17.operator_give_up')}
                 {:else if 'show_whois' in s}
-                  {t('g17.operator_whois', {
-                    countries: s.show_whois!.countries.join(', '),
-                    contacts: s.show_whois!.abuse_contacts.join(', '),
-                  })}
+                  <!-- 第7章 5 の手順1：IP、ASN、国、組織、ドメインの登録事業者、窓口（値のある物だけ。ui の決め162） -->
+                  {@const w = s.show_whois!}
+                  {@const ls = (v: string[]) => formatList(store.lang, v)}
+                  <ul data-testid="g17-whois">
+                    {#if w.ips.length}<li>{t('g17.whois_ips', { ips: ls(w.ips) })}</li>{/if}
+                    {#if w.asns.length}<li>{t('g17.whois_asns', { asns: ls(w.asns) })}</li>{/if}
+                    {#if w.countries.length}<li>
+                        {t('g17.whois_countries', { countries: ls(w.countries) })}
+                      </li>{/if}
+                    {#if w.orgs.length}<li>{t('g17.whois_orgs', { orgs: ls(w.orgs) })}</li>{/if}
+                    {#if w.registrar}<li>{t('g16.whois_registrar', { name: w.registrar })}</li>{/if}
+                    {#if w.abuse_contacts.length}<li>
+                        {t('g16.whois_abuse', { contacts: ls(w.abuse_contacts) })}
+                      </li>{/if}
+                  </ul>
                 {:else if 'cdn' in s}
                   {t('g17.operator_cdn', { n: s.cdn!.venues.length })}
                 {:else if 'icp' in s}

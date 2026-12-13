@@ -241,6 +241,9 @@ SPDX-License-Identifier: Apache-2.0
                 {ip.country ?? '—'}
                 {sep()}
                 {ip.org ?? '—'}
+                <!-- ASN は RIR が応答に含めた時だけ（第6章 3.1 の④。ui の決め162） -->
+                {#if ip.asn?.length}{sep()}<span lang="en">{ip.asn.map((n) => `AS${n}`).join(', ')}</span
+                  >{/if}
                 {#if contacts(ip.abuse_email, ip.abuse_tel)}<br /><span class="note"
                     >{t('g16.whois_abuse', { contacts: contacts(ip.abuse_email, ip.abuse_tel) })}</span
                   >{/if}

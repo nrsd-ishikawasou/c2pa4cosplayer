@@ -19,6 +19,8 @@ pub struct WhoisSummary {
     pub ips: Vec<String>,
     pub countries: Vec<String>,
     pub orgs: Vec<String>,
+    /// ASN（`AS<番号>`。RIR が RDAP の IP の応答に含めた時だけ。重ねない。第7章 5 の手順1。段1設計 決め33）。
+    pub asns: Vec<String>,
     pub abuse_contacts: Vec<String>,
     pub registrar: Option<String>,
 }
@@ -59,6 +61,16 @@ impl OperatorSteps {
                 ips: w.dns.a.iter().chain(w.dns.aaaa.iter()).cloned().collect(),
                 countries: w.ip_rdap.iter().filter_map(|r| r.country.clone()).collect(),
                 orgs: w.ip_rdap.iter().filter_map(|r| r.org.clone()).collect(),
+                asns: w
+                    .ip_rdap
+                    .iter()
+                    .flat_map(|r| r.asn.iter().map(|n| format!("AS{n}")))
+                    .fold(Vec::new(), |mut out, a| {
+                        if !out.contains(&a) {
+                            out.push(a);
+                        }
+                        out
+                    }),
                 abuse_contacts: w
                     .ip_rdap
                     .iter()

@@ -2030,6 +2030,68 @@ async function showG17Draft(target: HTMLElement, settle: () => Promise<void>) {
   await settle();
 }
 
+// ui の決め162（(72)。第7章 5 の手順1、第6章 3.1 の④）：運営者の特定の手順1は IP・ASN・国・組織・登録事業者・窓口を並べ、
+// G-16 の IP の行にも ASN を添える
+describe('operator_step_one_lists_who_and_where', () => {
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+  };
+  const summary = {
+    ips: ['203.0.113.5'],
+    countries: ['US'],
+    orgs: ['Cloudflare, Inc.'],
+    asns: ['AS13335'],
+    abuse_contacts: ['abuse@cf.test'],
+    registrar: 'Reg Inc',
+  };
+  it('G-17 の手順1に IP・ASN・組織・登録事業者が出て、ASN が無ければ ASN の行は無い', async () => {
+    const opts = fixtureOf('guidance_options') as Record<string, unknown>;
+    record({ guidance_options: () => ({ ...opts, operator_steps: [{ show_whois: summary }] }) });
+    let { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    target.querySelector<HTMLInputElement>('input[name="standing"]')!.click();
+    await settle();
+    let rows = byTestId(target, 'g17-whois').textContent ?? '';
+    for (const w of ['203.0.113.5', 'AS13335', 'US', 'Cloudflare, Inc.', 'Reg Inc', 'abuse@cf.test'])
+      expect(rows).toContain(w);
+    record({
+      guidance_options: () => ({ ...opts, operator_steps: [{ show_whois: { ...summary, asns: [] } }] }),
+    });
+    ({ target } = mountScreen('G17', { case: 'fixed-1' }));
+    await settle();
+    target.querySelector<HTMLInputElement>('input[name="standing"]')!.click();
+    await settle();
+    rows = byTestId(target, 'g17-whois').textContent ?? '';
+    expect(rows).not.toContain('ASN');
+  });
+  it('G-16 の IP の行に ASN を添える', async () => {
+    const detail = fixtureOf('case_detail') as { view: { case: Record<string, unknown> } };
+    const whois = {
+      host: 'site.test',
+      dns: { a: ['203.0.113.5'], aaaa: [], ptr: [] },
+      ip_rdap: [
+        {
+          ip: '203.0.113.5',
+          rdap_url: 'https://rdap.test',
+          http_status: 200,
+          org: 'Cloudflare, Inc.',
+          asn: [13335],
+        },
+      ],
+      domain_rdap: null,
+      icp: null,
+      failures: [],
+    };
+    record({
+      case_detail: () => ({ ...detail, view: { ...detail.view, case: { ...detail.view.case, whois } } }),
+    });
+    const { target } = mountScreen('G16', { case: detail.view.case.case_id as string });
+    await settle();
+    expect(target.textContent).toContain('AS13335');
+  });
+});
+
 // ui の決め94：G-17 は文面を受けた時に利用者の欄の全部の値を用意してから描く（文字の欄を値なしで Field に結ぶと Svelte が
 // props_invalid_value を投げ、文面の欄が描けない）
 describe('g17_draft_shows_text_fields', () => {
