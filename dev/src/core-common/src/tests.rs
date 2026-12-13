@@ -1526,7 +1526,8 @@ pub mod testing {
     }
 }
 
-/// 記録の既定の絞り（段1設計 決め49）：ONNX Runtime の内部の INFO（`ort::logging`）は書かず、その警告とほかの INFO は書く。
+/// 記録の既定の絞り（段1設計 決め49・50）：ONNX Runtime の内部の INFO（`ort::logging`）と、DHT の部品の受けの口の警告
+/// （`mainline::rpc::socket`。Windows では受けの時間切れのたびに書く）は書かず、それらの警告・誤りとほかの INFO は書く。
 #[test]
 fn default_filter_drops_onnx_runtime_info() {
     #[derive(Clone, Default)]
@@ -1554,9 +1555,15 @@ fn default_filter_drops_onnx_runtime_info() {
         tracing::info!(target: "ort::logging", "graph transformer noise");
         tracing::warn!(target: "ort::logging", "gpu discovery warning");
         tracing::info!(target: "core_mark::onnx", "onnx model loaded");
+        tracing::warn!(target: "mainline::rpc::socket", "udp read timed out");
+        tracing::warn!(target: "mainline::rpc", "rpc warning kept");
+        tracing::error!(target: "mainline::rpc", "bootstrap error kept");
     });
     let out = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
     assert!(!out.contains("graph transformer noise"), "{out}");
     assert!(out.contains("gpu discovery warning"), "{out}");
     assert!(out.contains("onnx model loaded"), "{out}");
+    assert!(!out.contains("udp read timed out"), "{out}");
+    assert!(out.contains("rpc warning kept"), "{out}");
+    assert!(out.contains("bootstrap error kept"), "{out}");
 }

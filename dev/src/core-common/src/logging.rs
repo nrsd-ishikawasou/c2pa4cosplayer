@@ -107,7 +107,9 @@ static INIT: OnceLock<Init> = OnceLock::new();
 
 /// 記録の既定の絞り（`NRSD_LOG` が無い時）。ONNX Runtime の内部の記録（`ort::logging`）は警告から：モデルを読むたびに
 /// グラフの変換と記憶の割り当ての INFO を数十行書き、第1章 10.4 の「書くこと」に当たらない（段1設計 決め49）。
-pub const DEFAULT_FILTER: &str = "info,ort::logging=warn";
+/// DHT の部品 mainline の受けの口（`mainline::rpc::socket`）は誤りから：時間切れを `WouldBlock` の時だけ黙って
+/// 扱い、Windows の時間切れ（`TimedOut`）は受けの時間切れ（50ms）のたびに警告を書いて記録を埋める（決め50）。
+pub const DEFAULT_FILTER: &str = "info,ort::logging=warn,mainline::rpc::socket=error";
 
 /// 10MB で切り替え、合計50MB。`NRSD_LOG=debug` で詳細。工程に1度だけで、始め済みなら何もしない（別の置き場に記録の
 /// ファイルを作らない。段1設計 決め46）。
