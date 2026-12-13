@@ -1569,6 +1569,36 @@ describe('g11_precheck_shows_kind_and_photos', () => {
     expect(text).toContain('自動の配置をしていない写真があります');
     expect(text).not.toContain('NeedsFix');
     expect(byTestId<HTMLButtonElement>(target, 'g11-start').disabled).toBe(false);
+    // 始められる時は止める理由も選び直しも出ない（決め159）
+    expect(target.querySelector('[data-testid="error-view"]')).toBeNull();
+    expect(target.querySelector('[data-testid="g11-rechoose-dest"]')).toBeNull();
+  });
+
+  // 決め159（第10章 6.3、台帳 STO-006・INP-027）：始めない時は理由を番号つきのエラーの型で示し、書き出し先の問題なら選び直させる
+  it('空きが足りず始めない時は理由を示し、書き出し先を選び直すと確かめを引き直す', async () => {
+    const pre = fixtureOf('precheck') as Record<string, unknown>;
+    const calls = record({
+      open_session: () => ({ ...SESSION, dest: '/full' }),
+      platform_residual: () => null,
+      pick_folder: () => '/roomy',
+      precheck: (a) => ({
+        ...pre,
+        issues: a?.outDir === '/full' ? [{ kind: 'NotEnoughSpace', photos: [], preset: null }] : [],
+        can_start: a?.outDir !== '/full',
+        refuse: a?.outDir === '/full' ? 'STO-006' : null,
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'error-view').getAttribute('data-number')).toBe('STO-006');
+    expect(byTestId<HTMLButtonElement>(target, 'g11-start').disabled).toBe(true);
+    byTestId<HTMLButtonElement>(target, 'g11-rechoose-dest').click();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'precheck').map((a) => a?.outDir)).toEqual(['/full', '/roomy']);
+    expect(target.querySelector('[data-testid="error-view"]')).toBeNull();
+    expect(byTestId<HTMLButtonElement>(target, 'g11-start').disabled).toBe(false);
   });
 });
 

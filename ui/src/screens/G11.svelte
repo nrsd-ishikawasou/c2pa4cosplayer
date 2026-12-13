@@ -136,8 +136,15 @@ SPDX-License-Identifier: Apache-2.0
             photos: pre.grant_mismatch.map((i) => i + 1).join(', '),
           })}
         </p>{/if}
+      <!-- 始めない時の理由はエラーの型で（第10章 6.3。何が起きたか・無事か・次にすること・番号。ui の決め159） -->
+      {#if pre.refuse}<ErrorView number={pre.refuse} />{/if}
       <div class="row">
         {#if pre.issues.length}<Button onclick={backToFix}>{t('g11.back_to_fix')}</Button>{/if}
+        <!-- 書き出し先の問題（空き・原本と同じフォルダー）は、ここで選び直して確かめを引き直す（台帳 STO-006・INP-027） -->
+        {#if pre.refuse === 'STO-006' || pre.refuse === 'INP-027'}<Button
+            testid="g11-rechoose-dest"
+            onclick={chooseDest}>{t('g11.choose_dest')}</Button
+          >{/if}
         <Button variant="primary" testid="g11-start" disabled={!pre.can_start || !dest} onclick={start}
           >{t('g11.start')}</Button
         >
