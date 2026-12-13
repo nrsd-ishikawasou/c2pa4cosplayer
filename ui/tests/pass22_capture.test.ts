@@ -170,6 +170,35 @@ describe('g20_watch_folder', () => {
   });
 });
 
+// ui の決め157（(66)。第1章 10.8、第5章 5）：G-20 で同封文書の国を参照情報の国から選び、選ぶたびに設定に書く
+describe('g20_countries', () => {
+  it('国を選ぶと設定に書き、参照情報の国が無い時は今の値を字で示す', async () => {
+    const setting = { key: 'rights.countries', value: ['JP'], is_default: false, device_scoped: false };
+    const calls = record({
+      get_settings: () => [setting],
+      available_countries: () => ['CN', 'JP', 'US'],
+      set_setting: () => null,
+    });
+    const { target } = mountScreen('G20');
+    await tick();
+    flushSync();
+    const boxes = [...target.querySelectorAll<HTMLInputElement>('input[name="rights.countries"]')];
+    expect(boxes.map((b) => b.value)).toEqual(['CN', 'JP', 'US']);
+    expect(boxes.filter((b) => b.checked).map((b) => b.value)).toEqual(['JP']);
+    boxes[2]!.click();
+    await tick();
+    expect(argsOf(calls, 'set_setting')).toContainEqual({ key: 'rights.countries', value: ['JP', 'US'] });
+    for (const c of mounted.splice(0)) unmount(c);
+    document.body.innerHTML = '';
+    record({ get_settings: () => [setting], available_countries: () => [] });
+    const again = mountScreen('G20');
+    await tick();
+    flushSync();
+    expect(again.target.querySelector('input[name="rights.countries"]')).toBeNull();
+    expect(again.target.textContent).toContain('JP');
+  });
+});
+
 // ui の決め115（(34)。第10章 2.6・3.7 の表の後、第2章 4.2）：帯だけで出す知らせのうち、直す操作が別の画面にある物に
 // 「開く」を1つ出し、その画面へ移る。原本の帯は件数と直し方を示し、G-12 を原本に問題がある作品に絞って開く。
 describe('banner_opens_the_fixing_screen', () => {

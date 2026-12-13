@@ -2035,7 +2035,7 @@
   "settings.identity.notice_posted.label": "Notice posted flag",
   "settings.notices.read.help": "Numbers and read times, synced across devices.",
   "settings.notices.read.label": "Read notices",
-  "settings.rights.countries.help": "Choose the countries most buyers are from. No default.",
+  "settings.rights.countries.help": "Choose the countries most buyers are from. None are chosen at first. The countries chosen at export are also kept here for the next export.",
   "settings.rights.countries.label": "Countries for the enclosed document",
   "settings.rights.default_scope.P1": "P1 viewing only",
   "settings.rights.default_scope.P2": "P2 viewing and private printing",

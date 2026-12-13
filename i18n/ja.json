@@ -2035,7 +2035,7 @@
   "settings.identity.notice_posted.label": "告知を掲げたかの印",
   "settings.notices.read.help": "番号と既読の日時。端末をまたいで揃えます。",
   "settings.notices.read.label": "お知らせの既読",
-  "settings.rights.countries.help": "購入者に多い国籍を選びます。既定はありません。",
+  "settings.rights.countries.help": "購入者に多い国籍を選びます。初めは何も選ばれていません。書き出しの時に選んだ国も、次の書き出しのためにここに残ります。",
   "settings.rights.countries.label": "同封文書の国",
   "settings.rights.default_scope.P1": "P1 鑑賞のみ",
   "settings.rights.default_scope.P2": "P2 鑑賞と私的な印刷",

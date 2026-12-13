@@ -66,6 +66,8 @@ SPDX-License-Identifier: Apache-2.0
    *  綴り（同梱は小文字の id、自前は `{custom: 名}`）で書く（中心の `export.default_preset` の読みと同じ形）。 */
   let presetChoices = $state<PresetId[]>([]);
   let templateChoices = $state<{ id: string; name: string }[]>([]);
+  /** 同封文書の国の選び（参照情報が文書を用意している国。G-10 と同じ。第1章 10.8、第5章 5。ui の段1設計 決め157）。 */
+  let countryChoices = $state<string[]>([]);
   function presetKey(p: unknown): string {
     if (typeof p === 'string') return p;
     if (p && typeof p === 'object' && 'custom' in p)
@@ -126,6 +128,7 @@ SPDX-License-Identifier: Apache-2.0
       id: tp.id,
       name: tp.name,
     }));
+    countryChoices = await commands.available_countries().catch(() => []);
   }
   onMount(load);
   function value(key: string): unknown {
@@ -330,6 +333,17 @@ SPDX-License-Identifier: Apache-2.0
                 >{t('common.choose_folder')}</Button
               >
             </div>
+          {:else if key === 'rights.countries' && countryChoices.length}
+            <Choice
+              kind="checkbox"
+              name={key}
+              legend={t(`settings.${key}.label`)}
+              options={countryChoices.map((c) => ({ value: c, label: t(`country.${c}`) }))}
+              value={Array.isArray(v) ? v.map(String) : []}
+              disabled={readOnly}
+              onchange={(x) => set(key, x)}
+            />
+            <p class="note">{t(`settings.${key}.help`)}</p>
           {:else if key === 'rights.countries'}
             <p>
               <strong>{t(`settings.${key}.label`)}</strong>

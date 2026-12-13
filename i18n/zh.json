@@ -2035,7 +2035,7 @@
   "settings.identity.notice_posted.label": "是否已发布声明",
   "settings.notices.read.help": "编号与已读时间。跨设备同步。",
   "settings.notices.read.label": "通知的已读",
-  "settings.rights.countries.help": "选择购买者较多的国籍。没有默认值。",
+  "settings.rights.countries.help": "选择购买者较多的国籍。最初没有选择任何国家。导出时选择的国家也会保留在这里，用于下次导出。",
   "settings.rights.countries.label": "随附文件的国家",
   "settings.rights.default_scope.P1": "P1 仅观赏",
   "settings.rights.default_scope.P2": "P2 观赏与私人打印",
