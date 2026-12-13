@@ -260,6 +260,25 @@ describe('g09_places_pending_on_open', () => {
   });
 });
 
+// 決め170（CI の e2e（windows）の流れ3）：作業を1度読み終わるまで「次へ」を止める。読み込みの前に押すと、受け渡しの作業でも
+// G-11 へ行き、押した直後に配置が始まると押しが届かない。
+describe('g09_next_waits_for_load', () => {
+  it('open_session が答えるまで次へは押せない', async () => {
+    let answer: (s: typeof SESSION) => void = () => {};
+    record({ open_session: () => new Promise<typeof SESSION>((r) => (answer = r)) });
+    const { target } = mountScreen('G09', { session: SESSION.id });
+    await tick();
+    flushSync();
+    expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(true);
+    answer(SESSION);
+    for (let k = 0; k < 6; k++) {
+      await tick();
+      flushSync();
+    }
+    expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(false);
+  });
+});
+
 describe('g09_banner', () => {
   it('読むだけ・控えの版・欠け・変化・壊れを示し、読むだけなら手直しと次へを押せない（決め38・UG1）', async () => {
     record({

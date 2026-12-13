@@ -67,7 +67,9 @@ SPDX-License-Identifier: Apache-2.0
   /** 格子の縮小の画像の版（中心は同じ場所に置き換えて書く。持ち直すたびに上げる。決め37）。初めの読み込みでは
    *  上げない（上げると頼んだ直後に同じ絵を頼み直す）。 */
   let gridVersion = $state(0);
-  let loadedOnce = false;
+  // 1度読み終わるまで「次へ」を止める（読む前に押すと受け渡しの作業でも G-11 へ行き、押した直後に配置が始まると押しが
+  // 届かない。ui の段1設計 決め170）
+  let loadedOnce = $state(false);
   /** 最初の自動配置が動いている間（第4章 7.2 の「時間」の1・3。決め82）。取り消した後は、この画面のうちは始め直さない。 */
   let placing = $state(false);
   let placingTried = false;
@@ -432,7 +434,7 @@ SPDX-License-Identifier: Apache-2.0
     {#if placing}<p class="note" data-testid="g09-placing" aria-live="polite">
         {t('g09.placing_remaining', { n: pendingCount })}
       </p>{/if}
-    <Button variant="primary" testid="g09-next" disabled={readOnly || placing} onclick={next}
+    <Button variant="primary" testid="g09-next" disabled={readOnly || placing || !loadedOnce} onclick={next}
       >{t('common.next')}</Button
     >
   </footer>
