@@ -6,7 +6,7 @@
 
   tools/e2e_postmortem.py [<一時の置き場>]    省略は tempfile.gettempdir()。終了コードは常に 0
 ui/e2e/wdio.conf.ts の isolateHome が一時の置き場に作る `c2pa4cosplayer-e2e-*` ごとに、3つを出す：
-殻の記録（`app.log` と切り替えた古い物）の WARN・ERROR の行、記録の末尾、置き場の要約と一覧（CPU の名、
+殻の記録（`app.log` と切り替えた古い物）の WARN・ERROR の行、記録の末尾（どちらも同じ行は回数つきで1つ）、置き場の要約と一覧（CPU の名、
 WebView2 の置き場 `EBWebView` と `cache` の下は数だけ、`DevToolsActivePort` の道）。
 GitHub Actions の中（`GITHUB_ACTIONS=true`）では、それぞれを 4,000バイトに収めた `::error` の注記にする
 （ログは認証が無いと読めない。注記の文は 4,096バイトで切れる）。
@@ -69,14 +69,15 @@ def webview2_version():
 
 
 def summarize(lines):
-    """同じ水準・target・文の JSON の行を1つにまとめ、回数を前に付ける（最後に出た行を残し、最後に出た順。決め51）。"""
+    """同じ水準・target・文の JSON の行を1つにまとめ、回数を前に付ける（最後に出た行を残し、最後に出た順。決め51）。
+    水準と文（`level`・`fields`）の無い行は、字が同じ行だけまとめる（決め53 の SM4）。"""
     last, count = {}, {}
     for i, line in enumerate(lines):
         try:
             j = json.loads(line)
-            key = (j.get("level"), j.get("target"), json.dumps(j.get("fields"), sort_keys=True, ensure_ascii=False))
-        except (ValueError, AttributeError):
-            key = ("line", i)
+            key = (j["level"], j.get("target"), json.dumps(j["fields"], sort_keys=True, ensure_ascii=False))
+        except (ValueError, KeyError, TypeError):
+            key = ("line", line)
         last[key] = (i, line)
         count[key] = count.get(key, 0) + 1
     out = []
@@ -121,8 +122,9 @@ def notes_for(home):
     lines = log_lines(files)
     if lines:
         errors = summarize([x for x in lines if '"level":"WARN"' in x or '"level":"ERROR"' in x]) or ["no WARN or ERROR line in app.log"]
-        # 全部を渡し、fit が先頭の数行（起動の行）と入るだけの新しい方の行を残す
-        tail = lines
+        # 同じ行を回数つきで1つにまとめて（繰り返しに一度きりの行が埋もれない。決め53）全部を渡し、fit が先頭の数行
+        # （起動の行）と入るだけの新しい方の行を残す
+        tail = summarize(lines)
     else:
         errors = tail = ["no app.log (the shell did not reach the start of logging, or never started)"]
     name = f"E2E POSTMORTEM {home.name}"

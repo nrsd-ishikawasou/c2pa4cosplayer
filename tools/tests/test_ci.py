@@ -1006,6 +1006,40 @@ class FirstCiRun(unittest.TestCase):
             self.assertIn("capture import refused", errors)
             self.assertIn("×50 ", errors)
 
+    def test_e2e_postmortem_groups_the_log_too(self):
+        # 決め53：記録の末尾の注記も同じ行を回数つきで1つにまとめ、繰り返しに埋もれた一度きりの行が上限の内に入る
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        env.pop("LOCALAPPDATA", None)
+        with tempfile.TemporaryDirectory() as d:
+            logs = Path(d) / "c2pa4cosplayer-e2e-x4" / "data" / "jp.nrsd.c2pa4cosplayer" / "logs"
+            logs.mkdir(parents=True)
+            noise = '{"level":"WARN","fields":{"message":"IO error A connection attempt failed because the connected party did not properly respond after a period of time (os error 10060)"},"target":"mainline::rpc::socket"}'
+            lines = [noise] * 100
+            lines.insert(10, '{"level":"INFO","fields":{"message":"main window created"},"target":"app_tauri"}')
+            (logs / "app.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            log = next(n for n in r.stdout.splitlines() if " log::" in n)
+            self.assertIn("main window created", log)
+            self.assertIn("×100 ", log)
+
+    def test_e2e_postmortem_keeps_distinct_lines_apart(self):
+        # 決め53 の SM4：水準と文の無い JSON の行は字が同じ物だけまとめる（違う行を1つにして消さない）
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        env.pop("LOCALAPPDATA", None)
+        with tempfile.TemporaryDirectory() as d:
+            logs = Path(d) / "c2pa4cosplayer-e2e-x5" / "data" / "jp.nrsd.c2pa4cosplayer" / "logs"
+            logs.mkdir(parents=True)
+            lines = ['{"app_version":"0.1.0"}', '{"step":"one"}', '{"step":"two"}', "plain", "plain"]
+            (logs / "app.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            log = next(n for n in r.stdout.splitlines() if " log::" in n)
+            self.assertIn('{"step":"one"}', log)
+            self.assertIn('{"step":"two"}', log)
+            self.assertIn("×2 plain", log)
+            self.assertNotIn("×3 ", log)
+
     def test_e2e_postmortem_reads_the_app_folder_outside_the_home(self):
         # 決め49：Windows の殻は Known Folder の LOCALAPPDATA に書く（wdio の環境変数は効かない）。その置き場も調べる
         tool = str(ROOT / "tools/e2e_postmortem.py")
