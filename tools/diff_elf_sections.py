@@ -23,33 +23,63 @@ BUILD_ID = ".note.gnu.build-id"
 
 
 def sections(data):
-    """ELF の節の表 → {名: (型, ファイルの中の位置, 大きさ)}。64・32ビット、小さい端・大きい端。ELF でなければ ValueError。"""
+    """ELF の節の表 → {名: (型, ファイルの中の位置, 大きさ, 番地)}。64・32ビット、小さい端・大きい端。ELF でなければ ValueError。"""
     if data[:4] != b"\x7fELF" or data[4] not in (1, 2) or data[5] not in (1, 2):
         raise ValueError("not an ELF file")
     e = "<" if data[5] == 1 else ">"
     if data[4] == 2:
         shoff = struct.unpack_from(e + "Q", data, 0x28)[0]
         shentsize, shnum, shstrndx = struct.unpack_from(e + "HHH", data, 0x3A)
-        place = (e + "QQ", 0x18)
+        place = (e + "QQQ", 0x10)
     else:
         shoff = struct.unpack_from(e + "I", data, 0x20)[0]
         shentsize, shnum, shstrndx = struct.unpack_from(e + "HHH", data, 0x2E)
-        place = (e + "II", 0x10)
+        place = (e + "III", 0x0C)
 
     def header(i):
         base = shoff + i * shentsize
         name, typ = struct.unpack_from(e + "II", data, base)
-        off, size = struct.unpack_from(place[0], data, base + place[1])
-        return name, typ, off, size
+        addr, off, size = struct.unpack_from(place[0], data, base + place[1])
+        return name, typ, off, size, addr
 
-    _, _, stroff, strsize = header(shstrndx)
+    _, _, stroff, strsize, _ = header(shstrndx)
     names = data[stroff : stroff + strsize]
     out = {}
     for i in range(1, shnum):
-        name, typ, off, size = header(i)
+        name, typ, off, size, addr = header(i)
         label = names[name : names.index(b"\0", name)].decode("utf-8", "replace")
-        out[label if label not in out else f"{label}#{i}"] = (typ, off, size)
+        out[label if label not in out else f"{label}#{i}"] = (typ, off, size, addr)
     return out
+
+
+def symbols(data, secs):
+    """`.symtab` と `.strtab` の関数の記号（STT_FUNC）→ [(番地, 大きさ, 名)]。無ければ空（strip した実行物。決め52）。"""
+    if ".symtab" not in secs or ".strtab" not in secs:
+        return []
+    e = "<" if data[5] == 1 else ">"
+    _, soff, ssize, _ = secs[".symtab"]
+    _, toff, tsize, _ = secs[".strtab"]
+    strtab = data[toff : toff + tsize]
+    out = []
+    if data[4] == 2:
+        for base in range(soff, soff + ssize - 23, 24):
+            name, info, _, _, value, size = struct.unpack_from(e + "IBBHQQ", data, base)
+            if info & 0xF == 2 and size:
+                out.append((value, size, name))
+    else:
+        for base in range(soff, soff + ssize - 15, 16):
+            name, value, size, info = struct.unpack_from(e + "IIIB", data, base)
+            if info & 0xF == 2 and size:
+                out.append((value, size, name))
+    return [(v, s, strtab[n : strtab.index(b"\0", n)].decode("utf-8", "replace")) for v, s, n in out]
+
+
+def symbol_at(syms, addr):
+    """番地を含む関数の記号の名（無ければ None）。"""
+    for value, size, name in syms:
+        if value <= addr < value + size:
+            return name
+    return None
 
 
 def printable(raw):
@@ -75,13 +105,14 @@ def differing(x, y):
 def compare(a, b):
     """違う節ごとに (名, 文) の並び。節の違いが無くてもファイルが違えば、節の外の初めの違いを1つ。"""
     sa, sb = sections(a), sections(b)
+    syms = symbols(a, sa)
     out = []
     for name in [*sa, *(n for n in sb if n not in sa)]:
         if name not in sb or name not in sa:
-            side, (_, _, size) = ("a", sa[name]) if name in sa else ("b", sb[name])
+            side, (_, _, size, _) = ("a", sa[name]) if name in sa else ("b", sb[name])
             out.append((name, f"only in {side} ({size} bytes)"))
             continue
-        (ta, oa, za), (_, ob, zb) = sa[name], sb[name]
+        (ta, oa, za, addr), (_, ob, zb, _) = sa[name], sb[name]
         if za != zb:
             out.append((name, f"size {za} -> {zb} bytes"))
             continue
@@ -94,6 +125,9 @@ def compare(a, b):
         lines = [f"{count} of {za} bytes differ; first at +0x{shown[0]:x}"]
         for at in shown:
             lo, hi = max(0, at - CONTEXT), at + CONTEXT
+            func = symbol_at(syms, addr + at)
+            if func:
+                lines.append(f"+0x{at:x} in {func}")
             lines += [f"+0x{at:x} a: {printable(x[lo:hi])}", f"+0x{at:x} b: {printable(y[lo:hi])}"]
         if name == BUILD_ID:
             lines.append("(the build id is a hash of the contents; it differs whenever anything else differs)")
