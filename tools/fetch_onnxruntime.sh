@@ -34,9 +34,24 @@ echo "fetch $URL"
 curl -sSL -o "$ARCHIVE" "$URL"
 echo "$ASHA  $ARCHIVE" | sha256sum -c - >/dev/null
 mkdir -p "assets/$(dirname "$PATH_REL")"
-case "$ARCHIVE" in
-  *.zip) unzip -p "$ARCHIVE" "$MEMBER" > "assets/$PATH_REL" ;;
-  *) tar xzOf "$ARCHIVE" "$MEMBER" > "assets/$PATH_REL" ;;
-esac
+# 包みから1つの項を取り出す。Git for Windows の bash には unzip が無いので Python で（P-10 の段1設計 決め34）
+python3 - "$ARCHIVE" "$MEMBER" "assets/$PATH_REL" <<'EOF'
+import sys
+import tarfile
+import zipfile
+
+archive, member, out = sys.argv[1:4]
+if archive.endswith(".zip"):
+    with zipfile.ZipFile(archive) as z:
+        data = z.read(member)
+else:
+    with tarfile.open(archive, "r:gz") as t:
+        f = t.extractfile(member)
+        if f is None:
+            sys.exit(f"{member} is not a regular file in {archive}")
+        data = f.read()
+with open(out, "wb") as o:
+    o.write(data)
+EOF
 chmod +x "assets/$PATH_REL"
 echo "$LSHA  assets/$PATH_REL" | sha256sum -c -

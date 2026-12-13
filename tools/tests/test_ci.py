@@ -452,6 +452,33 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(r.stdout.split()), 5, r.stdout)
 
+    def test_fetch_extracts_the_member_with_python(self):
+        # 決め34：Git for Windows の bash に unzip が無い（注記「unzip -p … の終了コード 127」）。項の取り出しは Python で
+        import tarfile
+        import zipfile
+
+        sh = (ROOT / "tools" / "fetch_onnxruntime.sh").read_text(encoding="utf-8")
+        bodies = re.findall(r"<<'EOF'[^\n]*\n(.*?)\nEOF\n", sh, re.S)
+        body = next((b for b in bodies if "zipfile" in b), None)
+        self.assertIsNotNone(body, "項を取り出す Python が無い")
+        self.assertNotRegex(sh, r"(?m)^\s*[^#\n]*\b(unzip|tar x)")
+        data = b"\x7fELF fake runtime"
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            with zipfile.ZipFile(d / "a.zip", "w") as z:
+                z.writestr("pkg/lib/x.bin", data)
+            src = d / "x.bin"
+            src.write_bytes(data)
+            with tarfile.open(d / "a.tgz", "w:gz") as t:
+                t.add(src, arcname="pkg/lib/x.bin")
+            for archive in ("a.zip", "a.tgz"):
+                out = d / f"out-{archive}"
+                r = subprocess.run([sys.executable, "-c", body, str(d / archive), "pkg/lib/x.bin", str(out)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(out.read_bytes(), data, archive)
+                r = subprocess.run([sys.executable, "-c", body, str(d / archive), "pkg/lib/none.bin", str(d / "none")], capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0, archive)
+
     def test_container_jobs_install_tomli_and_run_no_setup_python(self):
         # 決め29：容器の中の setup-python は効かず apt の python3（3.10）が呼ばれる。容器は python3-tomli を入れる
         for wf_name, wf in workflows().items():
