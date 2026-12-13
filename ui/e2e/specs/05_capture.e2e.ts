@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 
-import { $, browser, expect } from '@wdio/globals';
+import { $, $$, browser, expect } from '@wdio/globals';
 
 import { boot, tid, waitScreen } from '../helpers/app.ts';
 import { binPath } from '../helpers/bin.ts';
@@ -26,14 +26,24 @@ describe('流れ5 拡張からの受け渡し', () => {
     // OS がする事と同じく、殻をもう1つ起動して URL を渡す（単一起動が1つ目へ送る）
     const r = spawnSync(binPath(), ['c2pa4cosplayer://import?path=' + encodeURIComponent(wacz)], {
       timeout: 30_000,
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
+      encoding: 'utf8',
     });
     if (r.error) throw r.error;
     // 「開く」は直す画面がある帯に付く（ui の段1設計 決め73・115）。拡張の記録の帯を字で選んで押す
     const open = $(
       '//div[contains(@class,"banner")][contains(., "拡張の記録")]//button[contains(@class,"open")]',
     );
-    await open.waitForClickable({ timeout: 90_000 });
+    await open.waitForClickable({ timeout: 90_000 }).catch(async (e: Error) => {
+      // CI で落ちた時に訳が見えるよう、出ている帯の字と2つ目の起動の終わり方を添える（取り込みの誤りは帯にだけ
+      // 出る。P-10 の段1設計 決め51）
+      const banners: string[] = [];
+      for (const b of await $$('//div[contains(@class,"banner")]')) banners.push(await b.getText());
+      const stderr = (r.stderr ?? '').slice(-2000);
+      throw new Error(
+        `${e.message}\nbanners: ${JSON.stringify(banners)}\nsecond launch: status ${r.status}, stderr: ${stderr}`,
+      );
+    });
     await open.click();
     await waitScreen('G14');
     await browser.waitUntil(async () => (await tid('g14-url').getValue()) === 'https://site.test/p?x=1', {

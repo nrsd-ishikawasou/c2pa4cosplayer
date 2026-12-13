@@ -11,6 +11,7 @@ WebView2 の置き場 `EBWebView` と `cache` の下は数だけ、`DevToolsActi
 GitHub Actions の中（`GITHUB_ACTIONS=true`）では、それぞれを 4,000バイトに収めた `::error` の注記にする
 （ログは認証が無いと読めない。注記の文は 4,096バイトで切れる）。
 """
+import json
 import os
 import platform
 import re
@@ -67,6 +68,23 @@ def webview2_version():
     return "none"
 
 
+def summarize(lines):
+    """同じ水準・target・文の JSON の行を1つにまとめ、回数を前に付ける（最後に出た行を残し、最後に出た順。決め51）。"""
+    last, count = {}, {}
+    for i, line in enumerate(lines):
+        try:
+            j = json.loads(line)
+            key = (j.get("level"), j.get("target"), json.dumps(j.get("fields"), sort_keys=True, ensure_ascii=False))
+        except (ValueError, AttributeError):
+            key = ("line", i)
+        last[key] = (i, line)
+        count[key] = count.get(key, 0) + 1
+    out = []
+    for key, (_, line) in sorted(last.items(), key=lambda kv: kv[1][0]):
+        out.append(f"×{count[key]} {line}" if count[key] > 1 else line)
+    return out
+
+
 def log_lines(files):
     """切り替えた古い記録（番号の大きい方が古い）から今の `app.log` までの行。"""
     rotated = sorted((p for p in files if ROTATED.match(p.name)), key=lambda p: -int(ROTATED.match(p.name).group(1)))
@@ -102,7 +120,7 @@ def notes_for(home):
         summary.append(f"… {len(listed) - LISTED} more")
     lines = log_lines(files)
     if lines:
-        errors = [x for x in lines if '"level":"WARN"' in x or '"level":"ERROR"' in x] or ["no WARN or ERROR line in app.log"]
+        errors = summarize([x for x in lines if '"level":"WARN"' in x or '"level":"ERROR"' in x]) or ["no WARN or ERROR line in app.log"]
         # 全部を渡し、fit が先頭の数行（起動の行）と入るだけの新しい方の行を残す
         tail = lines
     else:

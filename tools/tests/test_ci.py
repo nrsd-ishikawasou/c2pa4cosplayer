@@ -970,6 +970,23 @@ class FirstCiRun(unittest.TestCase):
                 body = n.split("::", 2)[2].replace("%0A", "\n").replace("%0D", "\r").replace("%25", "%")
                 self.assertLessEqual(len(body.encode("utf-8")), 4000, n[:80])
 
+    def test_e2e_postmortem_groups_repeated_warnings(self):
+        # 決め51：環境の雑音の WARN の繰り返しを数にまとめ、珍しい行が上限の内に入る
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        env.pop("LOCALAPPDATA", None)
+        with tempfile.TemporaryDirectory() as d:
+            logs = Path(d) / "c2pa4cosplayer-e2e-x3" / "data" / "jp.nrsd.c2pa4cosplayer" / "logs"
+            logs.mkdir(parents=True)
+            noise = '{{"timestamp":"2026-12-13T11:{:02d}:00Z","level":"WARN","fields":{{"message":"cannot ask the OS for the network state; assume online and not metered {}","error_number":"NET-010"}},"target":"core_net::reach"}}'
+            lines = [noise.format(i % 60, "x" * 60) for i in range(50)]
+            lines.insert(20, '{"timestamp":"2026-12-13T11:10:00Z","level":"ERROR","fields":{"message":"capture import refused","error_number":"CAS-012"},"target":"app_client::osbridge"}')
+            (logs / "app.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            errors = next(n for n in r.stdout.splitlines() if " errors::" in n)
+            self.assertIn("capture import refused", errors)
+            self.assertIn("×50 ", errors)
+
     def test_e2e_postmortem_reads_the_app_folder_outside_the_home(self):
         # 決め49：Windows の殻は Known Folder の LOCALAPPDATA に書く（wdio の環境変数は効かない）。その置き場も調べる
         tool = str(ROOT / "tools/e2e_postmortem.py")
