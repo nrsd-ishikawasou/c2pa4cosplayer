@@ -548,6 +548,52 @@ fn removed_device_is_refused() {
     let _ = std::fs::remove_dir_all(&b.root);
 }
 
+/// 決め34：つなぎ先の読めない端末も、外した知らせの結果に届かなかった物（SYN-001）として入る（消す側が利用者に
+/// 示す。app-client の決め127）。届いた物だけを返す `announce_removed` の戻りは変わらない。読めないつなぎ先は、
+/// 記録の形（64桁の16進）は通るが ed25519 の曲線の上の点でない値（形に合わない字は一覧に書けない：STO-002）。
+#[test]
+fn announce_removed_reports_devices_without_an_address() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let lost = DeviceId::from_pubkey(&[77u8; 32]);
+    let off_curve = (0u8..=255)
+        .map(|i| crate::hex(&[i; 32]))
+        .find(|h| {
+            crate::sync::node_of(&Device {
+                id: lost,
+                node: h.clone(),
+                name: String::new(),
+                linked_at: String::new(),
+                last_synced: None,
+            })
+            .is_none()
+        })
+        .expect("曲線の上に無い値");
+    Peers::new(&a.env)
+        .add_device(Device {
+            id: lost,
+            node: off_curve,
+            name: "L".into(),
+            linked_at: "2026-10-04T00:00:00Z".into(),
+            last_synced: None,
+        })
+        .unwrap();
+    let report = Link::new(&a.node).announce_removed_report(a.id());
+    assert_eq!(report.len(), 1);
+    assert_eq!(report[0].0, lost);
+    assert_eq!(
+        report[0]
+            .1
+            .as_ref()
+            .err()
+            .map(|e| e.number_text())
+            .as_deref(),
+        Some("SYN-001")
+    );
+    assert!(Link::new(&a.node).announce_removed(a.id()).is_empty());
+    let _ = std::fs::remove_dir_all(&a.root);
+}
+
 #[test]
 fn connect_fails_for_unknown_peer() {
     let net = Net::new();

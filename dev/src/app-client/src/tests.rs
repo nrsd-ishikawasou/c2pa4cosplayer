@@ -486,6 +486,153 @@ fn wipe_requires_confirm_word_and_removes_dirs() {
     let _ = std::fs::remove_dir_all(&f.root);
 }
 
+/// 段1設計 決め127：消した後は、窓を閉じる時の保存・OS の終了・命令が消した場所に書き戻さない。確認の語の誤りでは
+/// 印を立てない（何も消していない）。開いた作業がある（閉じる時と OS の終了の自動の保存が書く）状態で消す。
+#[test]
+fn wipe_marks_the_app_and_stops_write_back() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(false))
+        .unwrap();
+    // 届く取り込みの物（見回りと受け渡しが取り込めば記録を書く）
+    let dl = f.root.join("dl");
+    let wacz = dl
+        .join(crate::osbridge::CAPTURE_DIR)
+        .join("capture-20261010T010203-site.test.wacz");
+    std::fs::create_dir_all(wacz.parent().unwrap()).unwrap();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let st = std::process::Command::new("node")
+        .arg(repo.join("extension/tests/make_fixture.mjs"))
+        .arg(&wacz)
+        .status()
+        .expect("node（22 以上）が要る");
+    assert!(st.success(), "make_fixture.mjs");
+    f.app
+        .settings
+        .set(WATCH_FOLDER_KEY, json!(dl.to_string_lossy()))
+        .unwrap();
+    let p = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let t = editor::templates_create(&f.app).unwrap();
+    exporting::create_session(
+        &f.app,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos: vec![p],
+            template_id: t.id,
+            purpose: exporting::Purpose::Sns,
+            shoot: None,
+            id_in_filename: false,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+            role: None,
+        },
+    )
+    .unwrap();
+    assert!(settings::wipe_device(&f.app, "delete").is_err());
+    assert!(!f.app.is_wiped(), "確認の語の誤りでは印を立てない");
+    let r = settings::wipe_device(&f.app, "消す").unwrap();
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    assert!(f.app.is_wiped());
+    // 窓の×で閉じても、OS が終わっても書き戻さない
+    assert!(!Startup::on_close(&f.app).unwrap());
+    assert!(!f.app.paths.data_dir().exists(), "閉じる時に書き戻した");
+    Startup::on_os_exit(&f.app).unwrap();
+    assert!(!f.app.paths.data_dir().exists(), "OS の終了で書き戻した");
+    // 見回り（拾う物が無くても見た物の名を設定に書く）・受け渡し（deep link）・同期の受け取りも書かない
+    assert!(OsBridgeOps::scan_watch_folder(&f.app).is_empty());
+    assert!(!f.app.paths.data_dir().exists(), "見回りで書き戻した");
+    let url = format!("c2pa4cosplayer://import?path={}", wacz.display());
+    assert_eq!(
+        OsBridgeOps::deep_link(&f.app, &url)
+            .unwrap_err()
+            .number_text(),
+        "INP-019"
+    );
+    crate::commands::grants::drain_inbound(&f.app);
+    assert!(
+        !f.app.paths.data_dir().exists(),
+        "受け渡しか受け取りで書き戻した"
+    );
+    // 命令は終える命令のほかを断る
+    assert_eq!(
+        crate::commands::guarded(&f.app, "get_settings", || Ok(()))
+            .unwrap_err()
+            .number_text(),
+        "INP-019"
+    );
+    assert!(crate::commands::guarded(&f.app, "exit_app", || Ok(())).is_ok());
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// 段1設計 決め127：消せない物があっても他の物は全部消し、消せなかった物を1つずつ返す（Unix の書けないフォルダー。
+/// root は書けないフォルダーの中も消せるので、その時は確かめられず何もしない）。
+#[cfg(unix)]
+#[test]
+fn wipe_keeps_going_past_what_it_cannot_delete() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    f.app
+        .settings
+        .set("device.identity.os_auth", json!(false))
+        .unwrap();
+    let locked = f.app.paths.data_dir().join("zz-locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("f"), b"x").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    if std::fs::write(locked.join("probe"), b"").is_ok() {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = std::fs::remove_dir_all(&f.root);
+        return;
+    }
+    let r = settings::wipe_device(&f.app, "消す").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(r.failed.len(), 1, "{:?}", r.failed);
+    assert_eq!(r.failed[0].0, locked.join("f"));
+    assert!(r.failed[0].1.contains("os error 13"), "{:?}", r.failed);
+    // 消せない物のほかは消えた（身元・設定・記録等）
+    let left: Vec<_> = std::fs::read_dir(f.app.paths.data_dir())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(left, vec![std::ffi::OsString::from("zz-locked")]);
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// 段1設計 決め127：「この端末を外した」が届かなかった端末は、消せなかった物の一覧に `device/<名>` と番号で入る。
+#[test]
+fn split_announced_lists_devices_the_notice_did_not_reach() {
+    use core_common::ids::DeviceId;
+    let a = DeviceId::from_pubkey(&[1u8; 32]);
+    let b = DeviceId::from_pubkey(&[2u8; 32]);
+    let (reached, undelivered) = crate::wipe::split_announced(vec![
+        (a, Ok(())),
+        (
+            b,
+            Err(core_common::error::Event::new(
+                core_common::error::Category::SYN,
+                1,
+            )),
+        ),
+    ]);
+    assert_eq!(reached, vec![a.display()]);
+    assert_eq!(
+        undelivered,
+        vec![(
+            PathBuf::from(format!("device/{}", b.display())),
+            "SYN-001".to_string()
+        )]
+    );
+}
+
 #[test]
 fn portable_kit_layout_from_cache_and_reference() {
     let f = fx();

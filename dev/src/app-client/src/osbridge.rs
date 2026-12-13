@@ -452,6 +452,11 @@ impl OsBridgeOps {
     /// （P-14 の段2設計 RY6）。外れた時・確かめに失敗した時は番号つきの知らせ `notice.capture_failed`（画面は G-14 で
     /// ファイルを選ばせる。第6章 2.2.2。P-14 の段1設計 決め16）。殻は裏のスレッドで呼ぶ（決め17）。
     pub fn deep_link(app: &Arc<App>, url: &str) -> Result<(), Event> {
+        // 記録を消した後は取り込まない（鍵保管が消せずに鍵が残ると、取り込み・届いた記録の行・設定が消した場所に
+        // 書き戻す。段1設計 決め127 の WX18）
+        if app.is_wiped() {
+            return Err(inp(19));
+        }
         let AppUrl::Import { path } = AppUrl::parse(url)? else {
             return Err(inp(7));
         };
@@ -490,6 +495,10 @@ impl OsBridgeOps {
     /// 監視の場所（`watch_dirs`）の新しい `.wacz`（起動時と5秒ごと。見た物の名前は設定
     /// `device.registration.imported_wacz` に残す）。取り込めた物は届いた記録の行と知らせにする（P-14 の段1設計 決め14・16）。
     pub fn scan_watch_folder(app: &Arc<App>) -> Vec<PathBuf> {
+        // 記録を消した後は見回らない（拾う物が無くても見た物の名を設定に書き、消した場所を作り直す。段1設計 決め127）
+        if app.is_wiped() {
+            return Vec::new();
+        }
         let setting = app
             .settings
             .get(WATCH_FOLDER_KEY)

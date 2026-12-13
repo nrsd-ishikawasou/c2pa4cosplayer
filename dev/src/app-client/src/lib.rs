@@ -20,6 +20,7 @@ pub use core_store::minisign;
 pub mod notices;
 pub mod os_lang;
 pub mod osbridge;
+mod remove;
 pub mod startup;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
@@ -275,6 +276,9 @@ pub struct App {
     /// データの門：裏の処理・書き出し・登録は読みの鍵を持って走り、控えの取り込みは書きの鍵で待つ
     /// （取り込みの間に記録を書かせない。core-backup の段1設計 決め41）。読みの鍵は1度だけ取る。
     pub data_gate: Arc<std::sync::RwLock<()>>,
+    /// この端末の記録を消した印（第9章 2.3 の4・5。段1設計 決め127）。立っている間は、閉じる時の保存・裏の仕事・見回り・
+    /// `exit_app` 以外の命令が消した場所に書き戻さない。記憶の中だけ（次の起動は初回）。
+    pub wiped: std::sync::atomic::AtomicBool,
     /// 利用者の控えの処理（作成・取り込み・引き継ぎの開き）の取り消しの印。書き出しの `cancel` と別に持つ
     /// （core-backup の段1設計 決め43）。
     pub backup_cancel: Mutex<Cancel>,
@@ -501,6 +505,7 @@ impl App {
             export_finish_failures: Mutex::new(Vec::new()),
             open_locks: Mutex::new(HashMap::new()),
             data_gate,
+            wiped: std::sync::atomic::AtomicBool::new(false),
             backup_cancel: Mutex::new(Cancel::new()),
             backup_bg_cancel: Mutex::new(Cancel::new()),
             backup_user_active: std::sync::atomic::AtomicBool::new(false),
@@ -531,6 +536,10 @@ impl App {
 
     pub fn state(&self) -> AppState {
         *self.state.lock().unwrap()
+    }
+    /// この端末の記録を消したか（段1設計 決め127）。
+    pub fn is_wiped(&self) -> bool {
+        self.wiped.load(std::sync::atomic::Ordering::SeqCst)
     }
     pub fn set_state(&self, s: AppState) {
         *self.state.lock().unwrap() = s;

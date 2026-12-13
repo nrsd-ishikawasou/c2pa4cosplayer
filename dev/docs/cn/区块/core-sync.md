@@ -47,6 +47,7 @@ classDiagram
     +devices() [Device]  %% 上限5台（SYN-003）
     +remove_device(id) bool
     +announce_removed(removed) [DeviceId]  %% 向已链接的终端发送“已移除此终端”（第9章 2.3）
+    +announce_removed_report(removed) [(DeviceId, Result)]  %% 每个终端的结果。也返回未送达的终端与连接地址无法读取的终端（SYN-001），由删除的一方列出
     +challenge(conn, opts) Verified  %% 证书链与对随机数签名的相互确认
   }
   class Device {
@@ -134,7 +135,7 @@ classDiagram
 ## 桥（本区块所有的操作）
 |编号|操作（上图）|使用方|由来|
 |---|---|---|---|
-|B-260|`Link`（`link_qr`・`link_phrase`・`link_from`・`devices`・`remove_device`・`announce_removed`）|app-client|第8章 5.4、第10章 G-20|
+|B-260|`Link`（`link_qr`・`link_phrase`・`link_from`・`devices`・`remove_device`・`announce_removed`・`announce_removed_report`）|app-client|第8章 5.4、第10章 G-20|
 |B-261|`Contacts`（QR・口令・添加・安全编号・确认・一览・删除）|app-client|第2章 5.5|
 |B-262|`Transfer::send_document`（收到之物交给`Grants::import`）|app-client|第2章 5.5|
 |B-263|`Transfer::send_template`|app-client|第8章 5.4|

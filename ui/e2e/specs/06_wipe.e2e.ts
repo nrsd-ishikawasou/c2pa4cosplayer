@@ -5,9 +5,11 @@
 // 流れ7 この端末の記録を消す（第9章 2.3 の4・5。app-client の段1設計 決め120、ui の決め148）：消せない物があると殻は
 // 終えずに答えを返し、窓はナビを出さずに消せなかった物（場所と理由）の一覧と「終了する」だけになる。押すと殻が終わる。記録を消すので
 // 流れの最後に置く。消せない物は、記録の場所の下の書けないフォルダー（中のファイルを消せない）で作る。Linux だけ回す
-// （Windows で消せない物を作るには、WebDriver の外でファイルを開いたままにする工程が要る）。T-L4-07。
+// （Windows で消せない物を作るには、WebDriver の外でファイルを開いたままにする工程が要る）。root で流す時（CI の容器）も
+// 回さない（root は書けないフォルダーの中も消せる）。終えた後に記録の場所へ新しく書かれた物が無いことも見る
+// （app-client の段1設計 決め120 の WP2・決め127：閉じる時の保存が消した場所に書き戻さない）。T-L4-07。
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { $, expect } from '@wdio/globals';
@@ -17,8 +19,15 @@ import { PASSPHRASE } from '../helpers/user.ts';
 
 /** 殻の工程が残っているか（wdio.conf.ts の `pkill -x` と同じ名で見る）。 */
 const running = () => spawnSync('pgrep', ['-x', 'c2pa4cosplayer'], { stdio: 'ignore' }).status === 0;
+/** 記録の場所の中身（場所と書き換えの時刻）。終えた後に書き戻しが無いかを比べる。 */
+const snapshot = (dir: string) =>
+  readdirSync(dir, { recursive: true })
+    .map(String)
+    .sort()
+    .map((p) => `${p}:${statSync(join(dir, p)).mtimeMs}`);
+const isRoot = process.getuid?.() === 0;
 
-(process.platform === 'win32' ? describe.skip : describe)('流れ7 この端末の記録を消す', () => {
+(process.platform === 'win32' || isRoot ? describe.skip : describe)('流れ7 この端末の記録を消す', () => {
   it('消せない物があると一覧と「終了する」だけを出し、押すと殻が終わる', async () => {
     await boot(PASSPHRASE);
     await waitScreen('G07');
@@ -37,8 +46,10 @@ const running = () => spawnSync('pgrep', ['-x', 'c2pa4cosplayer'], { stdio: 'ign
       expect(text).toContain(dataDir());
       expect(text).toContain('os error 13');
       expect(await $('[data-testid^="nav-"]').isExisting()).toBe(false);
-      // 消せなかった物があるので、殻は終えていない
+      // 消せなかった物があるので、殻は終えていない。消せる物は全部消え、残るのは書けないフォルダーだけ（決め127）
       expect(running()).toBe(true);
+      const left = snapshot(dataDir());
+      expect(left.map((l) => l.split(':')[0])).toEqual(['e2e-locked', join('e2e-locked', 'f')]);
       // 「終了する」で殻が終わる（押した答えが返る前に終わり得るので、押しの誤りは見ない）
       await tid('g20-wipe-exit')
         .click()
@@ -46,6 +57,8 @@ const running = () => spawnSync('pgrep', ['-x', 'c2pa4cosplayer'], { stdio: 'ign
       const until = Date.now() + 30_000;
       while (running() && Date.now() < until) await new Promise((r) => setTimeout(r, 500));
       expect(running()).toBe(false);
+      // 終えた後も記録の場所に書き戻しが無い
+      expect(snapshot(dataDir())).toEqual(left);
     } finally {
       chmodSync(locked, 0o700);
     }

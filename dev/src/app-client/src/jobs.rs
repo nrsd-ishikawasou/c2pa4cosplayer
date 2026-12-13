@@ -28,6 +28,10 @@ pub struct BackgroundJobs;
 fn job(app: &Arc<App>, f: impl Fn() -> Result<(), Event> + Send + Sync + 'static) -> Job {
     let a = app.clone();
     Arc::new(move || {
+        // 記録を消した後は裏の仕事を走らせない（消した場所に書き戻させない。段1設計 決め127）
+        if a.is_wiped() {
+            return Ok(());
+        }
         let _gate = a.data_gate.read().unwrap_or_else(|e| e.into_inner());
         f()
     })

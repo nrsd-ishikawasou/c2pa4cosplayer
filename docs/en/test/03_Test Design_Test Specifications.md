@@ -63,7 +63,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L4-04|Repost registration|G-14 to G-16, G-17|Repost page on the local HTTP server, screenshot|A case on G-16, evidence list, guidance text on G-17|
 |T-L4-05|Tamper detection|Chapter 1 14.2 item 4|An output with one pixel changed into G-13|Verification reports tampering|
 |T-L4-06|Hand-off from the extension (Chapter 6 2.2.2)|Deep link in the second start's arguments, the banner notice, G-14|Pass a record placed directly in Downloads (outside the default watch) with `c2pa4cosplayer://import?path=`|“Open” on the banner fills the record and the URL of the recorded page into G-14 (2026-12-11)|
-|T-L4-07|Erasing this device's records (Chapter 9 2.3 steps 4 and 5)|G-20, the erase confirmation dialog|Erase after placing a non-writable folder under the data location (Linux)|The shell process stays, and the window shows only the list and the exit button, without the navigation. Pressing it ends the process (2026-12-13)|
+|T-L4-07|Erasing this device's records (Chapter 9 2.3 steps 4 and 5)|G-20, the erase confirmation dialog|Erase after placing a non-writable folder under the data location (Linux; not run as root, which can erase a non-writable folder too)|The shell process stays, and the window shows only the list and the exit button, without the navigation. Everything erasable is gone and only the non-writable folder remains. Pressing the button ends the process, and nothing new is written in the data location (2026-12-13)|
 
 ## 5. L5 distributables (CI build, dist and pixels jobs; environments E-2, E-3)
 

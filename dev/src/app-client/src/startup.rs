@@ -243,6 +243,10 @@ impl Startup {
 
     /// 閉じる時（S-01d）：作業の保存、閉じる時の控え、印を消す。更新の準備ができていれば入れ替え（呼ぶ側）。
     pub fn on_close(app: &Arc<App>) -> Result<bool, Event> {
+        // 記録を消した後は何も書かない（作業の保存・閉じる時の控え・起動の印・更新の入れ替え。段1設計 決め127）
+        if app.is_wiped() {
+            return Ok(false);
+        }
         Self::save_all_open(app);
         // 閉じる時は間隔を見ずに、変わった物があれば作る（第8章 5.5。core-backup の段2設計の監査 BM14）
         if app.successor.is_none() {
@@ -254,6 +258,9 @@ impl Startup {
 
     /// OS の終了（第9章 4.1）：作業の保存と `update-pending` の印だけ。入れ替えは次の起動。
     pub fn on_os_exit(app: &Arc<App>) -> Result<(), Event> {
+        if app.is_wiped() {
+            return Ok(());
+        }
         Self::save_all_open(app);
         if Updater::new(app).staged().is_some() {
             Updater::new(app).mark_pending()?;

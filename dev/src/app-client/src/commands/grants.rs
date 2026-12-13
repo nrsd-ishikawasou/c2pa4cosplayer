@@ -374,6 +374,10 @@ pub(crate) fn arrive_template(app: &App, path: &Path) {
 
 /// core-sync から受け取った物を知らせに変える（B-294 `peer_event`）。
 pub fn drain_inbound(app: &App) {
+    // 記録を消した後は受け取らない（段1設計 決め127）
+    if app.is_wiped() {
+        return;
+    }
     let Some(n) = app.sync_node() else {
         return;
     };

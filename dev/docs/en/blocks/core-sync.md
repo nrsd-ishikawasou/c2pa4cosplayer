@@ -47,6 +47,7 @@ classDiagram
     +devices() [Device]  %% at most 5 devices (SYN-003)
     +remove_device(id) bool
     +announce_removed(removed) [DeviceId]  %% sends "this device was removed" to the linked devices (Chapter 9, 2.3)
+    +announce_removed_report(removed) [(DeviceId, Result)]  %% the result per device. Also returns devices it did not reach and devices whose address cannot be read (SYN-001), and the erasing side lists them
     +challenge(conn, opts) Verified  %% mutual check of the certificate chain and signatures over nonces
   }
   class Device {
@@ -134,7 +135,7 @@ classDiagram
 ## Bridges (operations owned by this block)
 |No.|Operation (in the diagram above)|Used by|Origin|
 |---|---|---|---|
-|B-260|`Link` (`link_qr`, `link_phrase`, `link_from`, `devices`, `remove_device`, `announce_removed`)|app-client|Chapter 8, 5.4; Chapter 10, G-20|
+|B-260|`Link` (`link_qr`, `link_phrase`, `link_from`, `devices`, `remove_device`, `announce_removed`, `announce_removed_report`)|app-client|Chapter 8, 5.4; Chapter 10, G-20|
 |B-261|`Contacts` (QR, passphrase, add, safety number, confirm, list, remove)|app-client|Chapter 2, 5.5|
 |B-262|`Transfer::send_document` (what arrives goes to `Grants::import`)|app-client|Chapter 2, 5.5|
 |B-263|`Transfer::send_template`|app-client|Chapter 8, 5.4|

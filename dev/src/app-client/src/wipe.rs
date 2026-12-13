@@ -94,15 +94,16 @@ impl Wipe {
         }
         // OS の本人の確かめ（第2章 7.4）。OS の橋を通す（試験で差し替え、polkit の無い時はパスワードの道。決め35）
         crate::osbridge::os_verify(app, "wipe")?;
+        // ここから消す。閉じる時の保存・裏の仕事・見回り・命令が消した場所に書き戻さないよう、終えるまで印を立てる（決め127）
+        app.wiped.store(true, std::sync::atomic::Ordering::SeqCst);
         let mut report = WipeReport::default();
-        // 1. リンクした端末へ「この端末を外した」
+        // 1. リンクした端末へ「この端末を外した」。届かなかった端末は一覧に出す（その端末で手で外す。決め127）
         if let Some(node) = app.sync_node() {
             if let Ok(me) = app.keystore.device_id() {
-                report.announced_to = core_sync::link::Link::new(&node)
-                    .announce_removed(me)
-                    .into_iter()
-                    .map(|d| d.display())
-                    .collect();
+                let (reached, undelivered) =
+                    split_announced(core_sync::link::Link::new(&node).announce_removed_report(me));
+                report.announced_to = reached;
+                report.failed.extend(undelivered);
             }
             node.shutdown();
         }
@@ -145,11 +146,31 @@ impl Wipe {
             if !t.exists() {
                 continue;
             }
-            match std::fs::remove_dir_all(&t) {
-                Ok(()) => report.removed.push(t),
-                Err(e) => report.failed.push((t, e.to_string())),
+            // 途中の誤りで止めず、消せる物は全部消して、消せなかった物を1つずつ返す（決め127）
+            crate::remove::remove_best_effort(&t, &mut report.failed);
+            if !t.exists() {
+                report.removed.push(t);
             }
         }
         Ok(report)
     }
+}
+
+/// 「この端末を外した」の端末ごとの結果を、届いた端末の名と、届かなかった端末の行（`device/<名>` と誤りの番号）に
+/// 分ける（段1設計 決め127）。
+pub(crate) fn split_announced(
+    results: Vec<(core_common::ids::DeviceId, Result<(), Event>)>,
+) -> (Vec<String>, Vec<(PathBuf, String)>) {
+    let mut reached = Vec::new();
+    let mut undelivered = Vec::new();
+    for (id, r) in results {
+        match r {
+            Ok(()) => reached.push(id.display()),
+            Err(e) => undelivered.push((
+                PathBuf::from(format!("device/{}", id.display())),
+                e.number_text(),
+            )),
+        }
+    }
+    (reached, undelivered)
 }

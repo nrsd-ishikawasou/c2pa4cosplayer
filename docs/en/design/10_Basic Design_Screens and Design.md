@@ -495,7 +495,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 - Purpose: change settings (10).
 - Devices: “Link the device” keeps only the side that reads a new device's QR code or passphrase (the QR code is shown by the new device's G-01; 2026-12-10). Turning the OS identity check off asks for the check (Chapter 2, 7.4).
-- After erasing the records: with no failed items, the app exits at once. Otherwise the app window, without the navigation or banners, shows only the list of what could not be erased (location and reason) and “Exit”, adding that items in the OS keystore are erased with the OS's tool (Chapter 9, 2.3 steps 4 and 5; 2026-12-13).
+- After erasing the records: with no failed items, the app exits at once. Otherwise the app window, without the navigation or banners, shows only the list of what could not be erased (location and reason) and “Exit”, adding that items in the OS keystore are erased with the OS's tool and that devices the removal notice did not reach must remove this device in their own settings (Chapter 9, 2.3 steps 4 and 5; 2026-12-13). Until exit, saving on close, background jobs and the patrol do not write back into the erased locations.
 - Exits: G-05“Create Backup”, G-06“Restore from Backup”, G-18“Authorizations and Joint Rights”, G-19“Keys and Notice Code”, G-23“About This App”.
 
 #### G-21 Notifications

@@ -33,9 +33,10 @@ sequenceDiagram
   AC-->>UI: RetentionNotice (the claim period) and a confirmation dialog (what is erased and what is not, the confirmation word)
   UI->>AC: wipe_device(confirm_word)
   AC->>ID: OsAuth::os_user_verify (B-092)
-  AC->>SY: Link::announce_removed (the "this device was removed" row; if it does not arrive, removed by hand on another device)
+  AC->>AC: sets the erased mark (until exit, saving on close, background jobs, the patrol, handoffs and commands do not write back)
+  AC->>SY: Link::announce_removed_report (the "this device was removed" row; devices it did not reach go into the failure list, and this device is removed by hand on each of them)
   AC->>ID: Keystore::wipe_keys (B-090; the signing keys and the device key)
-  AC->>ST: deletes Paths::data_dir / cache_dir / log_dir (B-020; EBWebView on Windows, WebKit data on macOS)
+  AC->>ST: deletes Paths::data_dir / cache_dir / log_dir (B-020; EBWebView on Windows, WebKit data on macOS; does not stop at an error and lists each item it cannot delete)
   AC-->>UI: WipeReport (the list of failed items). With no failures, the shell exits at once (the next start is a first run)
   UI->>AC: exit_app (B-290. From the screen showing only the list and "Exit")
 ```

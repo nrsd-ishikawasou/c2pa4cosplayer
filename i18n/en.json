@@ -1553,7 +1553,7 @@
   "g20.wipe": "Erase this device's records",
   "g20.wipe_exit": "Exit",
   "g20.wipe_failed": "Some items could not be erased",
-  "g20.wipe_failed_note": "The items below could not be erased. Erase them by hand after the app exits. Items whose name starts with keystore are in the OS keystore, so erase them with the key management tool of the OS.",
+  "g20.wipe_failed_note": "The items below could not be erased. Erase them by hand after the app exits. Items whose name starts with keystore are in the OS keystore, so erase them with the key management tool of the OS. Items whose name starts with device are linked devices the removal notice did not reach. Remove this device in the settings on each of them.",
   "g20.wipe_help":"Erases all records including the signing key.",
   "g21.below_minimum": "This version of the app is below the minimum version required by the reference information. Please update. Until then it is read-only.",
   "g21.empty": "No notices.",

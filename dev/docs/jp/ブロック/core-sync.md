@@ -47,6 +47,7 @@ classDiagram
     +devices() [Device]  %% 上限5台（SYN-003）
     +remove_device(id) bool
     +announce_removed(removed) [DeviceId]  %% 「この端末を外した」をリンクした端末に送る（第9章 2.3）
+    +announce_removed_report(removed) [(DeviceId, Result)]  %% 端末ごとの成否。届かなかった端末とつなぎ先の読めない端末（SYN-001）も返し、消す側が一覧に出す
     +challenge(conn, opts) Verified  %% 証明書の連なりと乱数への署名の相互の確かめ
   }
   class Device {
@@ -134,7 +135,7 @@ classDiagram
 ## 橋（このブロックが所有する操作）
 |番号|操作（上の図）|使う側|由来|
 |---|---|---|---|
-|B-260|`Link`（`link_qr`・`link_phrase`・`link_from`・`devices`・`remove_device`・`announce_removed`）|app-client|第8章 5.4、第10章 G-20|
+|B-260|`Link`（`link_qr`・`link_phrase`・`link_from`・`devices`・`remove_device`・`announce_removed`・`announce_removed_report`）|app-client|第8章 5.4、第10章 G-20|
 |B-261|`Contacts`（QR・合い言葉・追加・安全番号・確認・一覧・削除）|app-client|第2章 5.5|
 |B-262|`Transfer::send_document`（届いたものは `Grants::import` へ）|app-client|第2章 5.5|
 |B-263|`Transfer::send_template`|app-client|第8章 5.4|

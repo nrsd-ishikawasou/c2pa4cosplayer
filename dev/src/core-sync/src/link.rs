@@ -168,7 +168,9 @@ impl<'a> Link<'a> {
             if d.id == removed {
                 continue;
             }
+            // つなぎ先の読めない端末も届かなかった物として返す（消す側が利用者に示す。段1設計 決め34）
             let Some(id) = node_of(&d) else {
+                ok.push((d.id, Err(syn(1))));
                 continue;
             };
             let r: Result<(), Event> = self.node.block_on(async {

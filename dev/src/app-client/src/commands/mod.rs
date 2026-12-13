@@ -27,6 +27,10 @@ use crate::App;
 
 /// 状態の門を通してから本体を呼ぶ（app-tauri の包みが使う）。
 pub fn guarded<T>(app: &App, cmd: &str, f: impl FnOnce() -> Result<T, Event>) -> Result<T, Event> {
+    // 記録を消した後は終える命令のほかを断る（消した場所に書き戻させない。段1設計 決め127）
+    if app.is_wiped() && cmd != "exit_app" {
+        return Err(crate::inp(19));
+    }
     Guard::check_state(cmd, app.state())?;
     f()
 }
