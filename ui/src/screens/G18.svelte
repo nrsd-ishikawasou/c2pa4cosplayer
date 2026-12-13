@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
   // G-18 承認と共同の権利（第10章 3.5、第2章 5・5.5）。作る・取り込む・取り消し、相手の追加（QR・合い言葉・安全番号）。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
-  import { AppError } from '$lib/runtime';
+  import { AppError, eventNumber } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { err, sep, t } from '$lib/t.svelte';
   import { formatDate, formatDateRange } from '$lib/format';
@@ -74,6 +74,8 @@ SPDX-License-Identifier: Apache-2.0
   let removePeer = $state<Peer | null>(null);
   let failure = $state<string | null>(null);
   let done = $state('');
+  /** 漏れの疑いのある古いコード宛ての書類を取り込んだ時の注意（利用者が確かめる。第2章 5.4。決め161） */
+  let leak = $state('');
 
   async function load() {
     docs = await commands.list_grants();
@@ -158,9 +160,16 @@ SPDX-License-Identifier: Apache-2.0
     const f = await commands.pick_files(['nrsdgrant']);
     if (!f[0]) return;
     failure = null;
+    leak = '';
+    done = '';
     try {
-      const r = (await commands.import_grant(f[0])) as string | Record<string, unknown>;
-      done = typeof r === 'string' ? t(`g18.import_${r.toLowerCase()}`) : t('g18.imported');
+      const r = await commands.import_grant(f[0]);
+      // 答えの種類ごとに示す（第2章 5.4。取り込まなかった書類を「取り込みました」と言わない。ui の段1設計 決め161）
+      if (typeof r === 'string') done = t(`g18.import_${r.toLowerCase()}`);
+      else if ('Invalid' in r && r.Invalid) failure = eventNumber(r.Invalid);
+      else if ('SuspectedLeakCode' in r && r.SuspectedLeakCode) leak = t('g18.import_suspectedleakcode');
+      else if ('OutOfTerm' in r && r.OutOfTerm) done = t('g18.import_outofterm');
+      else done = t('g18.imported');
       await load();
     } catch (e) {
       failure = e instanceof AppError ? e.number : 'AUT-000';
@@ -275,6 +284,7 @@ SPDX-License-Identifier: Apache-2.0
   />
   {#if failure}<ErrorView number={failure} />{/if}
   {#if done}<p role="status">{done}</p>{/if}
+  {#if leak}<p class="warn" role="alert">{leak}</p>{/if}
   {#if renewals.length}
     <div class="card" role="status">
       {t('g18.renewals', { n: renewals.length })}

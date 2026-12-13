@@ -2261,6 +2261,37 @@ describe('g17_translation_beside_original', () => {
   });
 });
 
+// ui の決め161（(71)。第2章 5.4、台帳 AUT-005〜009）：書類の取り込みは答えの種類ごとに示す。取り込まなかった書類を
+// 「取り込みました」と言わない
+describe('g18_import_result_by_kind', () => {
+  const words = ja as Record<string, string>;
+  const importWith = async (answer: unknown) => {
+    record({ pick_files: () => ['/home/u/x.nrsdgrant'], import_grant: () => answer });
+    const { target } = mountScreen('G18');
+    await tick();
+    flushSync();
+    button(target, words['g18.import']!).click();
+    await tick();
+    await tick();
+    flushSync();
+    return target;
+  };
+  const doc = fixtureOf('create_grant');
+
+  it('形式・署名の誤りは番号つきの誤りで示し、取り込んだと言わない', async () => {
+    const target = await importWith({ Invalid: { category: 'AUT', number: 6, args: [] } });
+    expect(byTestId(target, 'error-view').getAttribute('data-number')).toBe('AUT-006');
+    expect(target.textContent).not.toContain(words['g18.imported']!);
+  });
+
+  it('期限の外と漏れの疑いは、その種類の文を示す', async () => {
+    let target = await importWith({ OutOfTerm: doc });
+    expect(target.querySelector('p[role="status"]')?.textContent).toBe(words['g18.import_outofterm']!);
+    target = await importWith({ SuspectedLeakCode: doc });
+    expect(target.querySelector('.warn')?.textContent).toContain(words['g18.import_suspectedleakcode']!);
+  });
+});
+
 // ui の決め160（(70)。第5章 2.3、R-6-4-1）：G-16 は抵触の候補を件数だけでなく候補ごとの名で示し、A1 を許す時は確かめの
 // 案内を出す（Rust の名を出さない）
 describe('g16_violations_by_name', () => {
