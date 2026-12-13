@@ -65,7 +65,18 @@ async function edgeDriverPath(): Promise<string> {
   if (!res.ok) throw new Error(`msedgedriver ${version}: HTTP ${res.status}`);
   const zip = join(dir, 'edgedriver_win64.zip');
   writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-  const r = spawnSync('tar', ['-xf', zip, '-C', dir], { encoding: 'utf8' });
+  // 展開は PowerShell の Expand-Archive（bash の段の PATH の先の tar は GNU tar で、zip を読めず `C:` を別の機械と読む。決め168）
+  const q = (p: string) => `'${p.replace(/'/g, "''")}'`;
+  const r = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(dir)} -Force`,
+    ],
+    { encoding: 'utf8' },
+  );
   if (r.status !== 0 || !existsSync(exe))
     throw new Error(`msedgedriver ${version}: could not unpack (${r.stderr})`);
   return exe;
