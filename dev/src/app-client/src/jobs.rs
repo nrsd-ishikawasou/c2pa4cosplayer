@@ -47,6 +47,17 @@ pub(crate) fn verify_notice_key(error: Option<&str>) -> &'static str {
     }
 }
 
+/// 作った控えのどれかが、変わった原本（今のファイルの SHA-256 が作品データと違う物）を入れなかったか（core-backup の
+/// 決め27。段1設計 決め129）。
+pub(crate) fn skipped_originals(
+    results: &[(String, Result<core_backup::writer::BackupOutcome, Event>)],
+) -> bool {
+    results.iter().any(|(_, r)| {
+        matches!(r, Ok(core_backup::writer::BackupOutcome::Written { file })
+            if !file.originals_skipped.is_empty())
+    })
+}
+
 impl BackgroundJobs {
     /// 第1章 7 の裏の順に積む。読み取り専用の状態（移行の失敗・引き継ぎ）と引き継ぎの窓は検証だけ（引き継ぎの窓は
     /// 開く前の初回の前の状態で起動する。core-backup の段2設計の実装の監査 BM19）。
@@ -310,7 +321,10 @@ impl BackgroundJobs {
         for c in &caught {
             Self::identity_notices(app, c.identity, c.identity_error.as_deref());
         }
-        let _ = sch.run_due(crate::now());
+        // 変わった原本を入れなかった控えがあれば、原本の確かめを回して知らせと G-12 の印を出す（段1設計 決め129）
+        if skipped_originals(&sch.run_due(crate::now())) {
+            let _ = Self::verify_originals(app);
+        }
         if sch.consolidate_due(crate::now()) {
             let _ = sch.consolidate();
             for r in sch.verify_monthly(crate::now()) {

@@ -253,6 +253,12 @@ pub fn create_backup(
     if matches!(r, Ok(BackupOutcome::Written { .. })) {
         crate::osbridge::notify_text(app, "backup");
     }
+    // 変わった原本を入れなかった時は、原本の確かめを回して知らせと G-12 の印を出す（錠を放した後。段1設計 決め129）
+    if let Ok(BackupOutcome::Written { file }) = &r {
+        if !file.originals_skipped.is_empty() {
+            let _ = crate::jobs::BackgroundJobs::verify_originals(&app.arc());
+        }
+    }
     r
 }
 

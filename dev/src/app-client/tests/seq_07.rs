@@ -5,7 +5,7 @@
 //! L1 S-07 裏の処理（T-L1-07）：時刻証明の後付け（偽の TSA）、束ねた時刻証明と ERS、参照情報の取得（手元の TUF の置き場）と更新の案内、
 //! 原本の確かめ・掃除・空き、期限の知らせ。時を進めて24時間の判定を見る。
 
-use app_client::commands::{editor, exporting as ex, home, notices, startup as st, works};
+use app_client::commands::{backup, editor, exporting as ex, home, notices, startup as st, works};
 use app_client::events::Event as Ev;
 use app_client::jobs::BackgroundJobs;
 use app_client::startup::Startup;
@@ -267,6 +267,56 @@ fn s07df_originals_retention_and_alarms() {
     BackgroundJobs::retention(&f.app.arc()).unwrap();
     BackgroundJobs::alarms(&f.app.arc());
     assert_clean(&f);
+    cleanup(f);
+}
+
+/// 段1設計 決め129（(69)。core-backup の決め27 の「呼ぶ側が知らせる」）：控えが変わった原本を入れなかった時は、原本の
+/// 確かめを回して知らせと G-12 の印を出す（次の起動を待たない）。
+#[test]
+fn s07d_backup_skipping_a_changed_original_tells() {
+    let f = build("0.1.0", true);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    export_sns(&f, 1);
+    let first = works::list_works(&f.app, &core_sign::works::Query::default())[0]
+        .id
+        .clone();
+    let w = works::work_detail(&f.app, &first).unwrap().data;
+    // 原本の中身を変える（大きさも変わる）
+    let orig = std::path::PathBuf::from(&w.original.path);
+    let mut bytes = std::fs::read(&orig).unwrap();
+    bytes.extend_from_slice(b"edited after export");
+    std::fs::write(&orig, bytes).unwrap();
+    let dest = f.root.join("usb");
+    std::fs::create_dir_all(&dest).unwrap();
+    let added = backup::add_destination(
+        &f.app,
+        core_backup::destinations::DestKind::Removable {
+            label: "USB".into(),
+        },
+        Some(&dest),
+    )
+    .unwrap();
+    f.sink.take();
+    let core_backup::writer::BackupOutcome::Written { file } = backup::create_backup(
+        &f.app,
+        &added.dest.id,
+        Some("correct horse battery staple 2026"),
+    )
+    .unwrap() else {
+        panic!("the first backup is written");
+    };
+    assert_eq!(file.originals_skipped, vec![w.id.display.clone()]);
+    assert!(
+        f.sink
+            .take()
+            .iter()
+            .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.originals")),
+        "原本の知らせ"
+    );
+    let checks = works::original_issues(&f.app);
+    assert_eq!(checks.issues.len(), 1, "{checks:?}");
+    assert_eq!(checks.issues[0].work_id, w.id.display);
     cleanup(f);
 }
 
