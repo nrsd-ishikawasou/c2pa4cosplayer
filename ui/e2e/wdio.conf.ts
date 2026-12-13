@@ -82,6 +82,26 @@ async function edgeDriverPath(): Promise<string> {
   return exe;
 }
 
+/**
+ * 殻と同じ Windows の Downloads（Known Folder の FOLDERID_Downloads。`shell:Downloads` はその名で、移した所も指す）。
+ * 殻の deep link の取り込みは Downloads の下の物だけを受けるので、流れ5 はここに記録を置く（決め169）。
+ */
+function windowsDownloads(): string {
+  const r = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "(New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path",
+    ],
+    { encoding: 'utf8' },
+  );
+  const dir = (r.stdout ?? '').trim();
+  if (!dir) throw new Error(`the Downloads known folder could not be read (${r.stderr})`);
+  return dir;
+}
+
 /** `url` が答えるまで待つ（`ms` で諦めて、何が答えないかを英語の誤りで返す）。 */
 async function waitHttp(url: string, ms: number, what: string): Promise<void> {
   const end = Date.now() + ms;
@@ -189,6 +209,8 @@ export function isolateHome(): string {
     // 拡張からの受け渡しの試験が使い、利用者の本物の Downloads に触らない）
     mkdirSync(join(home, 'config'), { recursive: true });
     mkdirSync(join(home, 'Downloads'), { recursive: true });
+    // 流れ5 が拡張の記録を置く所（殻の Downloads と同じ所。Windows は onPrepare で Known Folder を置く。決め169）
+    process.env.C2PA4COSPLAYER_E2E_DOWNLOADS = join(home, 'Downloads');
     writeFileSync(join(home, 'config', 'user-dirs.dirs'), `XDG_DOWNLOAD_DIR="${join(home, 'Downloads')}"\n`);
     seedSettings(join(home, 'data', IDENT));
     // 実行時の置き場（落ちた時の報告の子のソケット。core-common の段1設計 決め41）も試験の場所に。利用者の
@@ -247,6 +269,7 @@ export const config: WebdriverIO.Config = {
     await startSite();
     if (WIN) {
       try {
+        process.env.C2PA4COSPLAYER_E2E_DOWNLOADS = windowsDownloads();
         edgeDriver = spawn(await edgeDriverPath(), [`--port=${DRIVER_PORT}`], { stdio: 'ignore' });
         await waitHttp(`http://127.0.0.1:${DRIVER_PORT}/status`, 30_000, 'msedgedriver');
       } catch (e) {

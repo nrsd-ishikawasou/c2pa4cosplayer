@@ -6,6 +6,7 @@
 // `c2pa4cosplayer://import?path=…` が届く。記録は Downloads の直下（既定の監視の外）に置くので、受け渡しの道だけで届く。
 // 帯の知らせの「開く」で G-14 に記録と記録の頁の URL（datapackage.json の mainPageUrl）が入る。T-L4-06。
 import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { $, $$, browser, expect } from '@wdio/globals';
@@ -19,7 +20,10 @@ describe('流れ5 拡張からの受け渡し', () => {
     await boot(PASSPHRASE);
     await waitScreen('G07');
     // 拡張が Node で組む固定物（extension/tests/make_fixture.mjs。頁の URL は https://site.test/p?x=1）
-    const wacz = join(process.env.C2PA4COSPLAYER_E2E_HOME!, 'Downloads', 'capture-e2e.wacz');
+    // 置き場は殻の Downloads と同じ所（殻の取り込みは Downloads の下の物だけを受ける。ui の段1設計 決め169）
+    const downloads = process.env.C2PA4COSPLAYER_E2E_DOWNLOADS!;
+    mkdirSync(downloads, { recursive: true });
+    const wacz = join(downloads, 'capture-e2e.wacz');
     const fixture = resolve(import.meta.dirname, '..', '..', '..', 'extension', 'tests', 'make_fixture.mjs');
     const made = spawnSync('node', [fixture, wacz], { stdio: 'ignore' });
     expect(made.status).toBe(0);
