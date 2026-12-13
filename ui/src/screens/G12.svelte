@@ -72,6 +72,8 @@ SPDX-License-Identifier: Apache-2.0
     await open(detail.data.id.display);
   }
   let pubUrl = $state('');
+  /** 元の投稿の日（任意。`YYYY-MM-DD`。空なら送らない。ui の決め163） */
+  let pubDate = $state('');
   let newShoot = $state('');
   let newCoholder = $state('');
   let urls = $state<string[]>([]);
@@ -203,12 +205,21 @@ SPDX-License-Identifier: Apache-2.0
   const shown = (v: unknown) => (typeof v === 'string' ? v : v == null ? '—' : JSON.stringify(v));
   async function addPublished() {
     if (!detail || !pubUrl) return;
+    // 投稿の日は利用者が入れた時だけ（記録する日でない）。投稿先は中心が URL から補う（第3章 7.2。ui の決め163）
     await commands.record_published(detail.data.id.display, {
       url: pubUrl,
-      posted_on: new Date().toISOString().slice(0, 10),
+      platform: null,
+      posted_on: pubDate || null,
     });
     pubUrl = '';
+    pubDate = '';
     await open(detail.data.id.display);
+  }
+  /** 投稿先の名（G-04 と同じ書き出しの型の名。文言の無い投稿先は番号のまま）。 */
+  function platformName(id: string): string {
+    const key = `preset.${id}`;
+    const name = t(key);
+    return name === key ? id : name;
   }
   async function linkOriginal() {
     if (!detail) return;
@@ -478,10 +489,17 @@ SPDX-License-Identifier: Apache-2.0
       <h3>{t('g12.published')}</h3>
       <ul>
         <!-- 2つの端末が同じ URL を記録すると重なるので番号を鍵にする（ui の段1設計 決め81） -->
-        {#each detail.published as p, i (i)}<li lang="en">{p.url}</li>{/each}
+        {#each detail.published as p, i (i)}<li>
+            <span lang="en">{p.url}</span>
+            {#if p.platform}{sep()}{platformName(p.platform)}{/if}
+            {#if p.posted_on}{sep()}{formatDate(store.lang, p.posted_on, { dateOnly: true })}{/if}
+          </li>{/each}
       </ul>
       <Field id="puburl" type="url" label={t('g12.published_url')} bind:value={pubUrl} />
-      <Button disabled={readOnly || !pubUrl} onclick={addPublished}>{t('common.add')}</Button>
+      <Field id="pubdate" type="date" label={t('g12.published_date')} bind:value={pubDate} />
+      <Button testid="g12-add-published" disabled={readOnly || !pubUrl} onclick={addPublished}
+        >{t('common.add')}</Button
+      >
       <h3>{t('g12.search_image')}</h3>
       <p class="note">{t('g12.search_image_help')}</p>
       <div class="row">

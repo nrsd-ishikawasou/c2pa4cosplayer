@@ -477,7 +477,13 @@ pub fn correct_work(app: &App, id: &str, changed: Vec<Changed>) -> Result<(), Ev
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn record_published(app: &App, id: &str, published: Published) -> Result<(), Event> {
+pub fn record_published(app: &App, id: &str, mut published: Published) -> Result<(), Event> {
+    // 投稿先が無ければ URL から転載の登録と同じ投稿先の規則で補う（読めなければ無いまま。第3章 7.2。段1設計 決め130）
+    if published.platform.is_none() {
+        published.platform = crate::commands::cases::normalize_url(app, &published.url)
+            .ok()
+            .and_then(|h| h.platform);
+    }
     app.works.record_published(id, published)
 }
 

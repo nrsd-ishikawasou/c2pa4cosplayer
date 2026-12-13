@@ -1249,6 +1249,7 @@
   "g12.only_original_issues": "只显示原图有问题的作品",
   "g12.originals": "原图文件",
   "g12.published": "原始发布位置",
+  "g12.published_date": "发帖日期（可选）",
   "g12.published_url": "帖子 URL",
   "g12.regenerate": "按当时版本重新生成随附文件",
   "g12.regenerated": "已生成随附文件。",

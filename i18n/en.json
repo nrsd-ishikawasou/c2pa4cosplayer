@@ -1249,6 +1249,7 @@
   "g12.only_original_issues": "Only works whose original has a problem",
   "g12.originals": "Original files",
   "g12.published": "Where it was originally posted",
+  "g12.published_date": "Post date (optional)",
   "g12.published_url": "Post URL",
   "g12.regenerate": "Regenerate the enclosed document (same version)",
   "g12.regenerated": "Enclosed document created.",

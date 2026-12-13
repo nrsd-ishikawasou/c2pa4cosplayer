@@ -181,6 +181,20 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     )
     .unwrap();
     fixture("record_published", &());
+    // 段1設計 決め130（(73)。第3章 7.2）：投稿先が無ければ URL から投稿先の規則で補い、投稿の日は入れた時だけ
+    works::record_published(
+        &f.app,
+        &id,
+        core_sign::model::Published {
+            url: "https://x.com/aya/status/2".into(),
+            platform: None,
+            posted_on: None,
+        },
+    )
+    .unwrap();
+    let second = works::work_detail(&f.app, &id).unwrap().published[1].clone();
+    assert_eq!(second.platform.as_deref(), Some("x"));
+    assert_eq!(second.posted_on, None);
     works::correct_work(
         &f.app,
         &id,
@@ -193,7 +207,7 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     .unwrap();
     fixture("correct_work", &());
     let d = works::work_detail(&f.app, &id).unwrap();
-    assert_eq!(d.published.len(), 1);
+    assert_eq!(d.published.len(), 2);
     assert_eq!(d.corrections.len(), 1);
     // 撮影の名前の表示の訂正をもう1度：一覧の要約・詳細・撮影の名前の絞りは訂正の後の値（第3章 7.2、G-12。
     // core-sign の決め46 (c)、app-client の決め76）

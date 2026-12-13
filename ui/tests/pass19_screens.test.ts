@@ -2030,6 +2030,41 @@ async function showG17Draft(target: HTMLElement, settle: () => Promise<void>) {
   await settle();
 }
 
+// ui の決め163（(73)。第3章 7.2 の published）：元の投稿の記録は投稿の日を入れた時だけ送り（今日に決め打ちしない）、
+// 一覧に投稿先の名と投稿の日を示す
+describe('g12_published_date_and_platform', () => {
+  it('URL だけなら日を送らず、日を入れればその日。一覧に投稿先の名と日', async () => {
+    const words = ja as Record<string, string>;
+    const detail = fixtureOf('work_detail') as T.core_sign.model.WorkView_Serialize;
+    const calls = record({
+      work_detail: () => ({
+        ...detail,
+        published: [{ url: 'https://x.com/p/1', platform: 'x', posted_on: '2026-10-12' }],
+      }),
+      record_published: () => null,
+    });
+    const { target } = mountScreen('G12', { work: detail.data.id.display });
+    await tick();
+    flushSync();
+    const row = [...target.querySelectorAll('li')].find((l) => l.textContent?.includes('https://x.com/p/1'))!;
+    expect(row.textContent).toContain(words['preset.x']!);
+    expect(row.textContent).toContain(formatDate('ja', '2026-10-12', { dateOnly: true }));
+    setValue(target.querySelector<HTMLInputElement>('#puburl')!, 'https://x.com/p/2');
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g12-add-published').click();
+    await tick();
+    setValue(target.querySelector<HTMLInputElement>('#puburl')!, 'https://x.com/p/3');
+    setValue(target.querySelector<HTMLInputElement>('#pubdate')!, '2026-09-01');
+    flushSync();
+    byTestId<HTMLButtonElement>(target, 'g12-add-published').click();
+    await tick();
+    expect(argsOf(calls, 'record_published').map((a) => a?.published)).toEqual([
+      { url: 'https://x.com/p/2', platform: null, posted_on: null },
+      { url: 'https://x.com/p/3', platform: null, posted_on: '2026-09-01' },
+    ]);
+  });
+});
+
 // ui の決め162（(72)。第7章 5 の手順1、第6章 3.1 の④）：運営者の特定の手順1は IP・ASN・国・組織・登録事業者・窓口を並べ、
 // G-16 の IP の行にも ASN を添える
 describe('operator_step_one_lists_who_and_where', () => {
