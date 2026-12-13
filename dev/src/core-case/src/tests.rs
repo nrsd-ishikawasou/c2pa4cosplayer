@@ -1367,6 +1367,43 @@ fn bundle_copies_enclosure_from_corrected_location() {
         "{:?}",
         entries.iter().map(|e| &e.path).collect::<Vec<_>>()
     );
+    // 決め56（(70)）：作品に一致した事件の報告書は、一致の度合い（①・③）と抵触の候補（⑤）を文言で書き、Rust の名を
+    // 書かない
+    let report = String::from_utf8(
+        entries
+            .iter()
+            .find(|e| e.path == format!("{bag}/data/report.txt"))
+            .unwrap()
+            .bytes
+            .clone(),
+    )
+    .unwrap();
+    for word in [
+        "Watermark",
+        "PdqNear",
+        "PdqSimilar",
+        "Iscc",
+        "OtherOwner",
+        "Unconfirmed",
+        "OutOfScopePublication",
+        "CommercialUse",
+        "RemovedProvenance",
+        "a1_check",
+    ] {
+        assert!(!report.contains(word), "{word}: {report}");
+    }
+    let level = serde_json::to_value(r.case.work_refs[0].level).unwrap();
+    let level = core_common::text::text(
+        &format!("match_level.{}", level.as_str().unwrap()),
+        &BTreeMap::new(),
+        env.lang,
+    );
+    assert!(report.contains(&level), "{level}");
+    assert!(!r.case.violations.is_empty(), "抵触の候補のある入力");
+    for v in &r.case.violations {
+        let w = crate::bundle::violation_text(env.lang, v);
+        assert!(report.contains(&w), "{w}: {report}");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2646,6 +2683,36 @@ fn own_signature_in_ingredients_is_found_by_fingerprint() {
         .unwrap();
     assert_ne!(id.store.current().unwrap().root_cert, root);
     assert_eq!(id.store.signer().own_root_fingerprints(), vec![fp]);
+}
+
+/// 段1設計 決め56（(70)）：抵触の候補の文は候補ごとの文言の鍵から（第5章 2.3 の3つ。A1 を許す時は確かめの案内つき）。
+#[test]
+fn violation_text_names_each_candidate() {
+    init_messages();
+    for (v, key) in [
+        (
+            Violation::CommercialUse,
+            "core.case.violation.commercial_use",
+        ),
+        (
+            Violation::RemovedProvenance,
+            "core.case.violation.removed_provenance",
+        ),
+        (
+            Violation::OutOfScopePublication { a1_check: false },
+            "core.case.violation.out_of_scope_publication",
+        ),
+        (
+            Violation::OutOfScopePublication { a1_check: true },
+            "core.case.violation.out_of_scope_publication_a1",
+        ),
+    ] {
+        for lang in [Lang::Ja, Lang::ZhHans, Lang::En] {
+            let w = crate::bundle::violation_text(lang, &v);
+            assert_ne!(w, key, "鍵が無い");
+            assert_eq!(w, core_common::text::text(key, &BTreeMap::new(), lang));
+        }
+    }
 }
 
 /// 段1設計 決め46・47：手がかりの一覧を単独で取り出す時の形は第6章 3.4 の報告書に合わせる（第2章 4.4）。欄の名は文言、

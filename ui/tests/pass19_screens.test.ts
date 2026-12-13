@@ -2261,6 +2261,36 @@ describe('g17_translation_beside_original', () => {
   });
 });
 
+// ui の決め160（(70)。第5章 2.3、R-6-4-1）：G-16 は抵触の候補を件数だけでなく候補ごとの名で示し、A1 を許す時は確かめの
+// 案内を出す（Rust の名を出さない）
+describe('g16_violations_by_name', () => {
+  it('候補ごとの名と A1 の確かめの案内を示す', async () => {
+    const detail = fixtureOf('case_detail') as { view: { case: Record<string, unknown> } };
+    const id = detail.view.case.case_id as string;
+    record({
+      case_detail: () => ({
+        ...detail,
+        view: {
+          ...detail.view,
+          case: {
+            ...detail.view.case,
+            violations: ['commercial_use', { out_of_scope_publication: { a1_check: true } }],
+          },
+        },
+      }),
+    });
+    const { target } = mountScreen('G16', { case: id });
+    await tick();
+    flushSync();
+    const words = ja as Record<string, string>;
+    const list = byTestId(target, 'g16-violations').textContent ?? '';
+    expect(list).toContain(words['core.case.violation.commercial_use']!);
+    expect(list).toContain(words['core.case.violation.out_of_scope_publication_a1']!);
+    expect(list).not.toContain('a1_check');
+    expect(list).not.toContain('commercial_use');
+  });
+});
+
 // ui の決め97：G-16 の「法的な助言ではありません」は事件の読み込みの状態に依らず最下部に示す（第10章 6.2「常に示す」）
 describe('g16_disclaimer_always', () => {
   const settle = async () => {

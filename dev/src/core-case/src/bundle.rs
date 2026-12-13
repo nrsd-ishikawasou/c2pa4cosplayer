@@ -119,6 +119,27 @@ pub fn clue_report(cl: &Clues, lang: Lang) -> (Vec<Section>, String) {
     (sections, text)
 }
 
+/// 抵触の候補の文（第5章 2.3 の3つの候補。画面 G-16 と共通の鍵 `core.case.violation.<名>`。許可範囲外の公開で A1 を
+/// 許している時は、範囲内かを確かめる案内つきの鍵。段1設計 決め56）。
+pub fn violation_text(lang: Lang, v: &Violation) -> String {
+    let name = match v {
+        Violation::OutOfScopePublication { a1_check: false } => "out_of_scope_publication",
+        Violation::OutOfScopePublication { a1_check: true } => "out_of_scope_publication_a1",
+        Violation::CommercialUse => "commercial_use",
+        Violation::RemovedProvenance => "removed_provenance",
+    };
+    core_common::text::text(
+        &format!("core.case.violation.{name}"),
+        &BTreeMap::new(),
+        lang,
+    )
+}
+
+/// 文の並べ（英は「, 」、日中は「、」）。
+fn list(lang: Lang, items: &[String]) -> String {
+    items.join(if lang == Lang::En { ", " } else { "、" })
+}
+
 /// 種類の値の文言（第10章 5。画面と共通の鍵 `<系統>.<serde の名>`。段1設計 決め45）。
 fn word<T: serde::Serialize>(lang: Lang, family: &str, v: &T) -> String {
     let name = serde_json::to_value(v)
@@ -332,9 +353,9 @@ impl Bundle<'_> {
             .iter()
             .map(|w| {
                 format!(
-                    "{} ({:?}{})",
+                    "{} ({}{})",
                     w.work_id,
-                    w.level,
+                    word(lang, "match_level", &w.level),
                     w.pdq_distance
                         .map(|d| format!(", PDQ {d}"))
                         .unwrap_or_default()
@@ -405,12 +426,18 @@ impl Bundle<'_> {
                     "⑤".into(),
                     t(lang, "item_out_of_scope"),
                     format!(
-                        "{} / {:?}",
+                        "{} / {}",
                         c.rights_ref
                             .as_ref()
                             .map(|r| r.scope_id.clone())
                             .unwrap_or_default(),
-                        c.violations
+                        list(
+                            lang,
+                            &c.violations
+                                .iter()
+                                .map(|v| violation_text(lang, v))
+                                .collect::<Vec<_>>()
+                        )
                     ),
                 ],
             ],

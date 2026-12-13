@@ -19,6 +19,11 @@ SPDX-License-Identifier: Apache-2.0
   type CaseDetail = T.app_client.commands.cases.CaseDetail;
   type StatusInput = T.app_client.commands.cases.StatusInput;
   type StatusEntry = T.core_case.cases.StatusEntry;
+  /** 抵触の候補の文言の鍵の名（中心の報告書と同じ `core.case.violation.<名>`。A1 を許す時は確かめの案内つき。決め160）。 */
+  function violationKey(v: T.core_case.model.Violation): string {
+    if (typeof v === 'string') return v;
+    return v.out_of_scope_publication.a1_check ? 'out_of_scope_publication_a1' : 'out_of_scope_publication';
+  }
   // 行の時刻と印（第1章 10.7。ui の段1設計 決め112）：時刻証明の行は時刻証明の時刻（確認済み）、時刻証明の保留の間の
   // 登録の行は推定の時刻（推定）、ほかは端末の時刻（印なし）
   function rowTime(s: StatusEntry, pending: boolean): { at: string; mark: 'verified' | 'estimated' | null } {
@@ -220,7 +225,11 @@ SPDX-License-Identifier: Apache-2.0
         <p><strong>{t(`match_level.${c.match_level}`)}</strong></p>
         <MatchGroups groups={d.view.groups} refs={c.work_refs} />
         {#if c.rights_ref}<p class="note">{t('g16.scope', { scope: c.rights_ref.scope_id })}</p>{/if}
-        {#if c.violations?.length}<p>{t('g16.violations', { n: c.violations.length })}</p>{/if}
+        {#if c.violations?.length}<p>{t('g16.violations', { n: c.violations.length })}</p>
+          <!-- 何に抵触しているか（第5章 2.3、R-6-4-1。ui の決め160） -->
+          <ul data-testid="g16-violations">
+            {#each c.violations as v, i (i)}<li>{t(`core.case.violation.${violationKey(v)}`)}</li>{/each}
+          </ul>{/if}
         <h2>{t('g16.who_where')}</h2>
         {#if whois}
           <!-- 第6章 5：IP の国・組織と不正利用の窓口、ドメインの登録事業者と窓口、ICP、取れなかった問い合わせと手で
