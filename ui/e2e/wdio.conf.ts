@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // 端から端の試験（L4。全体実装設計書 第17稿 6.1、第10章 2.4 の4つの流れ）。
-// 組んだ殻（release の binary）を tauri-driver（external）で動かす。Linux は webkit2gtk-driver、Windows は Edge WebDriver。
+// 組んだ殻（release の binary）を動かす。Linux は tauri-driver（external）で webkit2gtk-driver。Windows は試験の道具が
+// 殻を起こして WebView2 に調べの口を開かせ、Edge WebDriver をその口につなぐ（attach。ui の段1設計 決め166）。
 // macOS は tauri-driver が無い（@wdio/tauri-service の Platform Support の表）ので回さない。
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,6 +17,53 @@ import { binPath } from './helpers/bin.ts';
 import { startSite, stopSite } from './helpers/site.ts';
 
 const bin = binPath();
+const WIN = process.platform === 'win32';
+/** Windows の WebView2 の調べの口と msedgedriver の口（決め166。maxInstances 1 で並ばない）。 */
+const DEBUG_PORT = 9222;
+const DRIVER_PORT = 4444;
+let edgeDriver: ChildProcess | undefined;
+
+/** WebView2 の実行部の版（EdgeUpdate の Clients の `pv`。HKLM の WOW6432Node、無ければ HKCU）。 */
+function webview2Version(): string {
+  const key = 'Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  for (const k of [`HKLM\\SOFTWARE\\WOW6432Node\\${key}`, `HKCU\\Software\\${key}`]) {
+    const r = spawnSync('reg', ['query', k, '/v', 'pv'], { encoding: 'utf8' });
+    const v = /pv\s+REG_SZ\s+([\d.]+)/.exec(r.stdout ?? '')?.[1];
+    if (v) return v;
+  }
+  throw new Error('the WebView2 runtime version is not in the registry');
+}
+
+/** 実行部の版に合う msedgedriver を一時の置き場に落として道を返す（tauri-service 1.5.0 の ensureMsEdgeDriver と同じ URL）。 */
+async function edgeDriverPath(): Promise<string> {
+  const version = webview2Version();
+  const dir = join(tmpdir(), 'msedgedriver', version);
+  const exe = join(dir, 'msedgedriver.exe');
+  if (existsSync(exe)) return exe;
+  mkdirSync(dir, { recursive: true });
+  const res = await fetch(`https://msedgedriver.microsoft.com/${version}/edgedriver_win64.zip`);
+  if (!res.ok) throw new Error(`msedgedriver ${version}: HTTP ${res.status}`);
+  const zip = join(dir, 'edgedriver_win64.zip');
+  writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+  const r = spawnSync('tar', ['-xf', zip, '-C', dir], { encoding: 'utf8' });
+  if (r.status !== 0 || !existsSync(exe))
+    throw new Error(`msedgedriver ${version}: could not unpack (${r.stderr})`);
+  return exe;
+}
+
+/** `url` が答えるまで待つ（`ms` で諦めて、何が答えないかを英語の誤りで返す）。 */
+async function waitHttp(url: string, ms: number, what: string): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      /* まだ開いていない */
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`${what} did not answer within ${ms / 1000} s (${url})`);
+}
 
 /** 私的なセッションの D-Bus の番号（終わりに止める）。 */
 let privateBusPid: number | null = null;
@@ -132,31 +180,54 @@ export const config: WebdriverIO.Config = {
   reporters: ['spec'],
   waitforTimeout: 30_000,
   connectionRetryTimeout: 120_000,
-  services: [
-    [
-      '@wdio/tauri-service',
-      {
-        driverProvider: 'external',
-        appBinaryPath: bin,
-        autoInstallTauriDriver: false,
-        startTimeout: 60_000,
-        captureBackendLogs: true,
-        captureFrontendLogs: true,
-        frontendLogLevel: 'warn',
-      },
-    ],
-  ],
+  // Windows は試験の道具が起こした msedgedriver につなぐ（決め166）
+  ...(WIN ? { hostname: '127.0.0.1', port: DRIVER_PORT } : {}),
+  services: WIN
+    ? []
+    : [
+        [
+          '@wdio/tauri-service',
+          {
+            driverProvider: 'external',
+            appBinaryPath: bin,
+            autoInstallTauriDriver: false,
+            startTimeout: 60_000,
+            captureBackendLogs: true,
+            captureFrontendLogs: true,
+            frontendLogLevel: 'warn',
+          },
+        ],
+      ],
   capabilities: [
-    {
-      browserName: 'tauri',
-      'tauri:options': { application: bin },
-    } satisfies TauriCapabilities as WebdriverIO.Capabilities,
+    WIN
+      ? ({
+          browserName: 'webview2',
+          'ms:edgeOptions': { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` },
+        } as WebdriverIO.Capabilities)
+      : ({
+          browserName: 'tauri',
+          'tauri:options': { application: bin },
+        } satisfies TauriCapabilities as WebdriverIO.Capabilities),
   ],
   onPrepare: async () => {
     isolateHome();
     await startSite();
+    if (WIN) {
+      edgeDriver = spawn(await edgeDriverPath(), [`--port=${DRIVER_PORT}`], { stdio: 'ignore' });
+      await waitHttp(`http://127.0.0.1:${DRIVER_PORT}/status`, 30_000, 'msedgedriver');
+    }
+  },
+  // Windows：session の前に殻を起こし、WebView2 に調べの口を開かせて、開くまで待つ（決め166）
+  beforeSession: async () => {
+    if (!WIN) return;
+    spawn(bin, [], {
+      env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT}` },
+      stdio: 'ignore',
+    });
+    await waitHttp(`http://127.0.0.1:${DEBUG_PORT}/json/version`, 90_000, 'the WebView2 debugging port');
   },
   onComplete: async () => {
+    edgeDriver?.kill();
     await stopSite();
     if (privateBusPid) {
       try {
