@@ -117,7 +117,12 @@ impl Signer for NrsdSigner<'_> {
         let certs: usize = self.certs.iter().map(|c| c.len()).sum();
         self.raw.max_signature_size() + certs + 8192
     }
-    fn send_timestamp_request(&self, message: &[u8]) -> Option<c2pa::Result<Vec<u8>>> {
+    // c2pa 0.92 で引数に `Context` が足された。時刻証明は core-net で取るので使わない（段1設計 決め64 の PS7）
+    fn send_timestamp_request(
+        &self,
+        message: &[u8],
+        _context: &c2pa::Context,
+    ) -> Option<c2pa::Result<Vec<u8>>> {
         let hook = self.ts.as_ref()?;
         match hook.timestamps.timestamp(hook.http, message, &hook.tsa_set) {
             Ok(resps) => {

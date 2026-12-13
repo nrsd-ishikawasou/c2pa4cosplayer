@@ -21,3 +21,6 @@ assets/reference/tuf/
 assets/tuf/root.json
 # WebdriverIO の記録
 ui/logs/
+
+# CI の試験の段の記録（tee で根に書き、tools/known_red.py が読む。reuse lint が数えないように。P-10 の段1設計 決め40）
+/*.log

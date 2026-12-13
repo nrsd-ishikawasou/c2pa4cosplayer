@@ -57,7 +57,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-tomli \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-tomli libclang-dev \
             dpkg-dev
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
@@ -93,7 +93,7 @@ jobs:
 
       # ---- Windows のコード署名：Artifact Signing（SignTool ＋ dlib。第9章 3.1）。認証は azure/login の OIDC
       - if: matrix.name == 'windows'
-        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac # v2
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -118,7 +118,7 @@ jobs:
 
       # ---- macOS のコード署名と公証（Developer ID。第9章 3.1）
       - if: matrix.name == 'macos'
-        uses: apple-actions/import-codesign-certs@d5eb0a74eba413a19c8ee15d93a538d1657da86d # v5
+        uses: apple-actions/import-codesign-certs@95e84a1a18f2bdbc5c6ab9b7f4429372e4b13a8b # v5.0.3
         with:
           p12-file-base64: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -135,7 +135,7 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
+          ( cd dev/src && cargo about generate --manifest-path app-tauri/Cargo.toml --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
 
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）

@@ -26,7 +26,8 @@ APP_ID = "jp.nrsd.c2pa4cosplayer"
 # 第11章 5.1 の表（そのまま許可する物と、フォントに限る OFL）
 # 第11章 5.1 の2行（2026-10-12 に2行目を足した）
 ACCEPTED_BY_SPEC = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1",
-                    "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0"}
+                    "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0",
+                    "Apache-2.0 WITH LLVM-exception"}
 ALLOWED_FINISH_ARGS = {"--share=network", "--share=ipc", "--socket=wayland", "--socket=fallback-x11", "--device=dri"}
 
 
@@ -280,6 +281,21 @@ class Licenses(unittest.TestCase):
             self.assertIn("libgtk-3.so.0", out)
             self.assertNotIn("devonly", out)
 
+    def test_build_licenses_lists_where_the_mpl_sources_are(self):
+        # P-9 の段1設計 決め23：MPL-2.0 の 3.2(a)。実行形式で配る時は源の入手の方法を知らせる
+        bl = load("build_licenses")
+        cargo = (
+            "== Rust の部品（cargo-about。第9章 6.2）\n- Mozilla Public License 2.0 (MPL-2.0): 2\n\n"
+            + "-" * 80 + "\nMIT License (MIT)\n使う部品: anyhow 1.0.104\n\nMIT text\n"
+            + "-" * 80 + "\nMozilla Public License 2.0 (MPL-2.0)\n使う部品: cssparser 0.37.0, option-ext 0.2.0\n\nMPL text\n"
+        )
+        self.assertEqual(bl.mpl_sources(cargo), [("cssparser", "0.37.0"), ("option-ext", "0.2.0")])
+        out = bl.build(cargo, [], [], [])
+        self.assertIn("MPL-2.0 の部品の源", out)
+        self.assertIn("- cssparser 0.37.0: https://crates.io/crates/cssparser/0.37.0", out)
+        self.assertIn("- option-ext 0.2.0: https://crates.io/crates/option-ext/0.2.0", out)
+        self.assertNotIn("MPL-2.0 の部品の源", bl.build("== Rust の部品\n- x", [], [], []))
+
     def test_real_ui_lock_lists_runtime_packages(self):
         bl = load("build_licenses")
         names = [p[0] for p in bl.npm_runtime_packages(ROOT / "ui")]
@@ -407,6 +423,8 @@ class RealArtifacts(unittest.TestCase):
             text = (self.extracted(f) / "assets/licenses.txt").read_text(encoding="utf-8", errors="replace")
             self.assertIn("Apache-2.0", text)
             self.assertGreater(len(text), 10_000, f"{f.name}: ライセンスの一覧が短い（置き物のまま？）")
+            # 配る実行物の依り（殻）から作った一覧（P-10 の段1設計 決め35 (b)）
+            self.assertRegex(text, r"(?:使う部品: |, )tauri \d+\.\d+\.\d+", f"{f.name}: 殻の依りが一覧に無い")
 
     def test_t_l5_04_macos_minos(self):
         # T-L5-04

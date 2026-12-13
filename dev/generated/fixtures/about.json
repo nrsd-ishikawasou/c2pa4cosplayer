@@ -5,7 +5,7 @@
   "reference_version": 1,
   "notice_code": null,
   "keys": [],
-  "c2pa_version": "0.91.1",
+  "c2pa_version": "0.92.8",
   "claim_version": 2,
   "reference_stale_check": null
 }

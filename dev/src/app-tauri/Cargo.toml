@@ -13,6 +13,7 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.89"
+publish = false
 
 [[bin]]
 name = "c2pa4cosplayer"
@@ -35,7 +36,8 @@ core-case = { path = "../core-case" }
 core-rights = { path = "../core-rights" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2.12"
+# 既定の機能の `zip` は Windows の `.zip` の更新の包みの展開で zip 4 を入れる。私たちの包みは NSIS の .exe なので切る（app-client の段1設計 決め131）
+tauri-plugin-updater = { version = "2.12", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-process = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

@@ -23,6 +23,8 @@ accepted = [
     "Unlicense",
     "CC0-1.0",
     "CDLA-Permissive-2.0",
+    # 2026-12-13 に殻の依りから足した（第11章 5.1 の2行目）
+    "Apache-2.0 WITH LLVM-exception",
 ]
 # 配布物に入る3つの OS だけ（wasm 等の target 限定の部品を数えない）
 targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin"]
@@ -32,3 +34,19 @@ workarounds = ["ring"]
 
 [private]
 ignore = true
+
+# MPL-2.0 は名ごとに個別に許す（第11章 5.1。P-10 の段1設計 決め35 (e)、P-9 の段1設計 決め23）。deny.toml の exceptions と同じ組。
+[cssparser]
+accepted = ["MPL-2.0"]
+
+[cssparser-macros]
+accepted = ["MPL-2.0"]
+
+[dtoa-short]
+accepted = ["MPL-2.0"]
+
+[selectors]
+accepted = ["MPL-2.0"]
+
+[option-ext]
+accepted = ["MPL-2.0"]

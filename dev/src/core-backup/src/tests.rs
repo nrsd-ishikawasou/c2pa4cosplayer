@@ -529,8 +529,14 @@ fn writer_creates_full_then_diff_and_reads_back() {
     let sk = RecoveryKey::secret(&env).unwrap();
     let mut a = container::open_inner(&f1.path, &sk).unwrap();
     let last = a.len() - 1;
-    assert_eq!(a.by_index(last).unwrap().name(), container::MANIFEST_SIG);
-    assert_eq!(a.by_index(last - 1).unwrap().name(), container::MANIFEST);
+    assert_eq!(
+        a.by_index(last).unwrap().name().unwrap(),
+        container::MANIFEST_SIG
+    );
+    assert_eq!(
+        a.by_index(last - 1).unwrap().name().unwrap(),
+        container::MANIFEST
+    );
     drop(a);
     let o = Reader::new(&env)
         .open(&f1.path, &Secret::Passphrase(PASS))

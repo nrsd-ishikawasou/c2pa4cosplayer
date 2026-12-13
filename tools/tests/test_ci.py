@@ -242,7 +242,8 @@ class DenyAndDependabot(unittest.TestCase):
         about = tomllib.loads((ROOT / "dev" / "about.toml").read_text(encoding="utf-8"))
         # 第11章 5.1 の2行（2026-10-12 に2行目を足した）
         expected = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1",
-                    "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0"}
+                    "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0",
+                    "Apache-2.0 WITH LLVM-exception"}
         self.assertEqual(set(deny["licenses"]["allow"]), expected)
         self.assertEqual(set(about["accepted"]), expected)
         self.assertEqual(deny["sources"]["allow-registry"], ["https://github.com/rust-lang/crates.io-index"])
@@ -478,6 +479,147 @@ class FirstCiRun(unittest.TestCase):
                 self.assertEqual(out.read_bytes(), data, archive)
                 r = subprocess.run([sys.executable, "-c", body, str(d / archive), "pkg/lib/none.bin", str(d / "none")], capture_output=True, text=True)
                 self.assertNotEqual(r.returncode, 0, archive)
+
+    def test_deps_job_checks_the_workspace_and_both_shells(self):
+        # 決め35 (a)：配る実行物は workspace の外の殻から組むので、殻の依りの勧告も確かめる
+        steps = steps_of(workflows()["ci.yml"]["jobs"]["deps"])
+        paths = sorted(
+            s["with"]["manifest-path"] for s in steps if str(s.get("uses", "")).startswith("EmbarkStudios/cargo-deny-action@")
+        )
+        self.assertEqual(paths, ["dev/src/Cargo.toml", "dev/src/app-operator-tauri/Cargo.toml", "dev/src/app-tauri/Cargo.toml"])
+
+    def test_license_list_is_made_from_the_shell(self):
+        # 決め35 (b)：同梱の許諾の一覧（DD-11-9）は配る実行物の依り（殻）から作る
+        lines = [
+            (f.name, n, line)
+            for f in sorted(WF.glob("*.yml"))
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+            if "cargo about generate" in line
+        ]
+        self.assertGreater(len(lines), 0)
+        for name, n, line in lines:
+            self.assertIn("--manifest-path app-tauri/Cargo.toml", line, f"{name}:{n}")
+
+    def test_every_workspace_crate_is_private_and_paths_may_be_wildcards(self):
+        # 決め27 (d)：道の依り（版の無い path）は公開しない crate だけに許す（cargo-deny の allow-wildcard-paths）
+        ws = tomllib.loads((ROOT / "dev/src/Cargo.toml").read_text(encoding="utf-8"))
+        members = ws["workspace"]["members"]
+        self.assertGreater(len(members), 0)
+        for m in members:
+            pkg = tomllib.loads((ROOT / "dev/src" / m / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+            self.assertIs(pkg.get("publish"), False, m)
+        deny = tomllib.loads((ROOT / "deny.toml").read_text(encoding="utf-8"))
+        self.assertIs(deny["bans"].get("allow-wildcard-paths"), True)
+
+    def test_mpl_exceptions_are_the_same_in_deny_and_about(self):
+        # 決め35 (e)：MPL-2.0 は名ごとに個別に許す（第11章 5.1）。cargo-deny と cargo-about で同じ組
+        deny = tomllib.loads((ROOT / "deny.toml").read_text(encoding="utf-8"))
+        about = tomllib.loads((ROOT / "dev" / "about.toml").read_text(encoding="utf-8"))
+        in_deny = {e["crate"] for e in deny["licenses"]["exceptions"] if e.get("allow") == ["MPL-2.0"]}
+        in_about = {k for k, v in about.items() if isinstance(v, dict) and v.get("accepted") == ["MPL-2.0"]}
+        self.assertEqual(in_deny, {"cssparser", "cssparser-macros", "dtoa-short", "selectors", "option-ext"})
+        self.assertEqual(in_about, in_deny)
+        self.assertNotIn("MPL-2.0", deny["licenses"]["allow"])
+        self.assertNotIn("MPL-2.0", about["accepted"])
+
+    def test_deny_ignores_say_why_and_when_to_remove(self):
+        # 決め27 (c)：無視は CVSS 7 未満か記載の無い、当たらない勧告だけ。理由と外す時を書く（第11章 5.3）
+        deny = tomllib.loads((ROOT / "deny.toml").read_text(encoding="utf-8"))
+        for entry in deny["advisories"].get("ignore", []):
+            self.assertIsInstance(entry, dict, entry)
+            self.assertRegex(entry.get("id", ""), r"^RUSTSEC-\d{4}-\d{4}$", entry)
+            self.assertIn("外す", entry.get("reason", ""), entry)
+
+    def test_action_pins_match_a_tag_commit_of_the_note(self):
+        # 決め37：固定は注記の版の札の commit（注釈つきの札は剥いた先 `^{}`）。札の物の SHA や別の版は外れ
+        cp = load("check_action_pins")
+        ls = (
+            "c3bbe7e4e3f7baeee1a3dd9aec0a3b2aded580fb\trefs/tags/v2.1.1\n"
+            "3c6349835b2b7b196a839186cb8b78e02f7b5f25\trefs/tags/v2.1.1^{}\n"
+            "bf6969bd3a28ab1842040f7b8c52369e73543eba\trefs/tags/v2.1.5\n"
+            "bb119f768ea239e765aeaef5769558d4f21213aa\trefs/tags/v2.1.5^{}\n"
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/tags/v3\n"
+        )
+        self.assertTrue(cp.matches("3c6349835b2b7b196a839186cb8b78e02f7b5f25", "v2.1.1", ls))
+        self.assertTrue(cp.matches("3c6349835b2b7b196a839186cb8b78e02f7b5f25", "v2", ls))
+        self.assertFalse(cp.matches("c3bbe7e4e3f7baeee1a3dd9aec0a3b2aded580fb", "v2.1.1", ls))
+        self.assertFalse(cp.matches("bb119f768ea239e765aeaef5769558d4f21213aa", "v2.1.1", ls))
+        self.assertTrue(cp.matches("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "v3", ls))
+        self.assertFalse(cp.matches("3c6349835b2b7b196a839186cb8b78e02f7b5f25", "v21", ls))
+
+    def test_workflows_pin_commits_not_tag_objects(self):
+        # 決め37：10月に `--refs` で取った札の物の SHA を、札の物が指していた commit に直す
+        text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(WF.glob("*.yml")))
+        for bad in ("b66acf5e9fe20f8aba065be86778a8a4c846f902", "49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c", "f3c49fd1ef3281abc41069b3dd22807a60c963f6"):
+            self.assertNotIn(bad, text)
+        for good in (
+            "EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1",
+            "Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2",
+            "@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3",
+        ):
+            self.assertIn(good, text)
+        deps = "\n".join(str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["deps"]))
+        self.assertIn("tools/check_action_pins.py", deps)
+
+    def test_containers_install_libclang(self):
+        # 決め36：pdq-rs（本家の C++ を bindgen で包む）の build script は libclang を要する
+        for wf_name, wf in workflows().items():
+            for name, job in wf.get("jobs", {}).items():
+                if "ubuntu:22.04" not in str(job.get("container") or ""):
+                    continue
+                runs = "\n".join(str(s.get("run", "")) for s in steps_of(job))
+                if not re.search(r"\bcargo (run|build|test|tauri build)\b", runs):
+                    continue
+                apt = next(s for s in steps_of(job) if "apt-get install" in str(s.get("run", "")))
+                self.assertIn("libclang-dev", apt["run"], f"{wf_name}:{name}")
+
+    def test_reproducible_job_places_the_resources(self):
+        # 決め38：殻の resources（許諾の一覧・参照情報の包み・TUF の root）は Git に無いので、組む前に作る
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["reproducible"])]
+        i_tauri = next(i for i, r in enumerate(runs) if "cargo tauri build" in r)
+        self.assertLess(next(i for i, r in enumerate(runs) if "cargo about generate" in r), i_tauri)
+        self.assertLess(next(i for i, r in enumerate(runs) if "dev-bundle" in r), i_tauri)
+
+    def test_known_red_shows_the_lines_before_a_crash(self):
+        # 決め39：落ちた実行物の抜き出しに、落ちる前に標準誤りへ出た行を入れる
+        kr = load("known_red")
+        log = (
+            "     Running tests/seq_04.rs (dev/src/target/debug/deps/seq_04-5a221e8a3f9d0005)\n\nrunning 3 tests\n"
+            "test s04a ... ok\n"
+            "libc++abi: terminating due to uncaught exception of type Ort::Exception: bad model\n"
+            "error: test failed, to rerun pass `-p app-client --test seq_04`\n\nCaused by:\n"
+            "  process didn't exit successfully: `/x/seq_04-5a221e8a3f9d0005` (signal: 6, SIGABRT: process abort signal)\n"
+            "known_red-exit: 101\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        self.assertEqual(code, 1)
+        note = next(line for line in out.splitlines() if line.startswith("::error "))
+        self.assertIn("UNEXPECTED RED crash%3A%3Aseq-04", note)
+        self.assertIn("libc++abi: terminating due to uncaught exception", note)
+        self.assertIn("SIGABRT", note)
+
+    def test_known_red_keeps_the_end_of_a_long_block(self):
+        # 決め40 (b)：長い試験の出力は先頭（panic の場所）と末尾（落ちた試験と要約）を抜き出す
+        kr = load("known_red")
+        body = "".join(f"line {i}\n" for i in range(100))
+        log = (
+            "     Running unittests src/lib.rs (dev/src/target/debug/deps/repo_check-1234abcd)\n"
+            "test tests_tools::tools_unit_tests_pass ... FAILED\n\nfailures:\n\n"
+            "---- tests_tools::tools_unit_tests_pass stdout ----\n"
+            "thread 'tests_tools::tools_unit_tests_pass' (1) panicked at repo-check/src/tests_tools.rs:20:5:\n"
+            + body
+            + "FAIL: test_x (test_ci.FirstCiRun.test_x)\n\nfailures:\n    tests_tools::tools_unit_tests_pass\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        note = next(line for line in out.splitlines() if line.startswith("::error "))
+        self.assertIn("panicked at repo-check/src/tests_tools.rs:20:5", note)
+        self.assertIn("FAIL: test_x (test_ci.FirstCiRun.test_x)", note)
+        self.assertNotIn("line 50%0A", note)
+
+    def test_logs_in_the_root_are_ignored(self):
+        # 決め40 (a)：試験の段が根に書く記録を reuse lint が許諾の無いファイルと数えないように
+        lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertIn("/*.log", lines)
 
     def test_container_jobs_install_tomli_and_run_no_setup_python(self):
         # 決め29：容器の中の setup-python は効かず apt の python3（3.10）が呼ばれる。容器は python3-tomli を入れる

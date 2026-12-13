@@ -34,6 +34,26 @@ fn fixture_nonce() -> [u8; 8] {
     out
 }
 
+/// マニフェストの操作を全部集める。c2pa 0.92 は始まりの操作（created の側）と足した操作（gathered の側）を
+/// 別の actions のアサーションに置く。名の元は第3章 3.1 の `c2pa.actions.v2`（段1設計 決め64 の PS8）。
+fn actions_assertions(m: &c2pa::Manifest) -> Vec<c2pa::assertions::Actions> {
+    m.assertions()
+        .iter()
+        .filter(|a| a.label().starts_with("c2pa.actions"))
+        .map(|a| {
+            assert_eq!(a.label(), "c2pa.actions.v2", "{}", a.label_with_instance());
+            a.to_assertion().unwrap()
+        })
+        .collect()
+}
+
+fn all_actions(m: &c2pa::Manifest) -> Vec<c2pa::assertions::Action> {
+    actions_assertions(m)
+        .into_iter()
+        .flat_map(|a| a.actions)
+        .collect()
+}
+
 #[test]
 fn rfc3161_request_matches_openssl_form() {
     let der = Rfc3161::request(b"abc", &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
@@ -385,14 +405,20 @@ fn sign_and_read_manifest_roundtrip() {
     }
     let rights: NrsdRights = m.find_assertion("jp.nrsd.rights").unwrap();
     assert_eq!(rights.work_id, wid.display());
-    let actions: c2pa::assertions::Actions = m.find_assertion("c2pa.actions.v2").unwrap();
-    let names: Vec<&str> = actions.actions.iter().map(|a| a.action()).collect();
+    let assertions = actions_assertions(m);
+    let names: Vec<&str> = assertions
+        .iter()
+        .flat_map(|a| a.actions.iter().map(|x| x.action()))
+        .collect();
     assert!(names.contains(&"c2pa.opened"), "{names:?}");
     assert!(
         names.contains(&"c2pa.watermarked.bound") && names.contains(&"c2pa.resized.proportional"),
         "{names:?}"
     );
-    assert_eq!(actions.all_actions_included, Some(true));
+    // 第3章 3.4「全体」：操作の記録の allActionsIncluded は真（分かれた操作の記録の全部）
+    for a in &assertions {
+        assert_eq!(a.all_actions_included, Some(true));
+    }
     // 原本（parentOf）と承認書（inputTo）
     assert_eq!(m.ingredients().len(), 2);
     assert_eq!(m.title(), Some("aki-001-X.jpg"));
@@ -529,13 +555,8 @@ fn redaction_reaches_nested_ingredient_manifests() {
         }
     }
     // 墨消しの操作は URI ごとに1つで、`redacted` は1つの URI
-    let actions: c2pa::assertions::Actions = reader
-        .active_manifest()
-        .unwrap()
-        .find_assertion("c2pa.actions.v2")
-        .unwrap();
+    let actions = all_actions(reader.active_manifest().unwrap());
     let mut redacted: Vec<String> = actions
-        .actions()
         .iter()
         .filter(|a| a.action() == "c2pa.redacted")
         .map(|a| {
@@ -2275,8 +2296,8 @@ fn export_one_end_to_end_sns_and_delivery() {
     let r: NrsdRights = m.find_assertion("jp.nrsd.rights").unwrap();
     assert_eq!(r.scope_id, "P2+A1");
     assert!(r.watermark);
-    let actions: c2pa::assertions::Actions = m.find_assertion("c2pa.actions.v2").unwrap();
-    let names: Vec<&str> = actions.actions.iter().map(|a| a.action()).collect();
+    let actions = all_actions(m);
+    let names: Vec<&str> = actions.iter().map(|a| a.action()).collect();
     assert!(
         names.contains(&"c2pa.edited")
             && names.contains(&"c2pa.watermarked.bound")

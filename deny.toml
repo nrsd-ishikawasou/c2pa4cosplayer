@@ -17,7 +17,12 @@ all-features = false
 # 脆弱性は全部止める（第11章 5.3：CVSS 7 以上はリリースを止め、低い物は次の定期の更新で直す。
 # 低い物を一時に通す時は ignore に理由と期限を書く）。
 version = 2
-ignore = []
+# CVSS 7 未満か記載が無く、使い方に当たらないと源で確かめた物だけ（P-10 の段1設計 決め27 (c)）。CVSS 7 以上は無視せず外す。
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 の Marvin（CVSS 5.9、RSA の秘密鍵の時間差）。私たちは RSA の秘密鍵の操作をしない（時刻証明の応答と C2PA の確かめの公開鍵だけ）。c2pa_raw_crypto が rsa 0.10 に移った時に外す" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5（CVSS の記載なし）。age 0.12.1 の p256 0.13・hpke 0.12 から入り、age の tag の受け手（P-256）だけが使う。私たちは scrypt と X25519 だけを使うので P-256 の秘密の演算を通らない（0.7 系は直った版に上げてある）。回復の鍵を耐量子の受け手に改めて age 0.13 に上げる時に外す" },
+    { id = "RUSTSEC-2026-0620", reason ="curve25519-dalek 4.1.3 の AVX-512 の道（CVSS の記載なし）。その道は nightly の rustc の時だけ組まれ、固定の 1.98.1（stable）では組まれない。spake2・x25519-dalek（age）・ed25519-dalek 2 が 5.1 以上に移った時に外す" },
+]
 unmaintained = "workspace"
 yanked = "deny"
 
@@ -41,9 +46,18 @@ allow = [
     "Unlicense",
     "CC0-1.0",
     "CDLA-Permissive-2.0",
+    # 2026-12-13 に殻の依りから足した（target-lexicon。gtk の sys crate の組む時の cfg-expr。LLVM の例外は許しを足すだけ）
+    "Apache-2.0 WITH LLVM-exception",
 ]
-# MPL-2.0 はファイル単位の公開の義務を確かめて個別に許可する（第11章 5.1）。今は無い。
-exceptions = []
+# MPL-2.0 はファイル単位の公開の義務を確かめて個別に許可する（第11章 5.1）。殻の依りの5つ（P-10 の段1設計 決め35 (e)、
+# P-9 の段1設計 決め23）：手を加えずに使い、同梱の許諾の一覧に源の場所を書く（MPL-2.0 の 3.2(a)）。dev/about.toml と同じ組。
+exceptions = [
+    { crate = "cssparser", allow = ["MPL-2.0"] },
+    { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+    { crate = "dtoa-short", allow = ["MPL-2.0"] },
+    { crate = "selectors", allow = ["MPL-2.0"] },
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+]
 confidence-threshold = 0.8
 
 [[licenses.clarify]]
@@ -54,6 +68,8 @@ license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# 道の依り（版の無い path）は、公開しない crate（publish = false。workspace の全部）にだけ許す（P-10 の段1設計 決め27 (d)）
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]

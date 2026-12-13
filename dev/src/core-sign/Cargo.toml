@@ -8,6 +8,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+publish = false
 
 [lib]
 name = "core_sign"
@@ -24,7 +25,7 @@ core-mark = { path = "../core-mark" }
 core-render = { path = "../core-render" }
 core-rights = { path = "../core-rights" }
 core-work = { path = "../core-work" }
-c2pa = { version = "0.91.1", default-features = false, features = ["rust_native_crypto", "file_io"] }
+c2pa = { version = "0.92.8", default-features = false, features = ["rust_native_crypto", "file_io"] }
 der = { version = "0.8", features = ["alloc", "derive", "oid"] }
 x509-cert = { version = "0.3", features = ["pem"] }
 spki = "0.8"
@@ -41,7 +42,7 @@ time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"
 url = { version = "2", features = ["serde"] }
 unicode-normalization = "0.1"
 base64 = "0.23"
-c2pa_raw_crypto = { version = "0.1.2", default-features = false, features = ["rust_native_crypto"] }
+c2pa_raw_crypto = { version = "0.3.0", default-features = false, features = ["rust_native_crypto"] }
 tracing = "0.1"
 rcgen = { version = "0.14", optional = true }
 # 境界の型の生成（第17稿 5）。既定は切る。

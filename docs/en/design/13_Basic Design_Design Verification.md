@@ -338,7 +338,7 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |That the adopted c2pa-rs version can write `c2pa.watermarked.bound` and `relatedAssertions`|Chapter 3, 3.4 “Recording of actions”|
 |The adopted c2pa-rs version's list of exempt actions and list of validation status codes|Chapter 3, 3.4 “Recording of actions”, 10.2 “Checking by the User”|
 |Embedding and verification with 16-bit TIFF (verified on 2026-12-10: it works; the same test as the next row)|Chapter 3, 3.7 “Embedding per format”|
-|That when c2pa-rs embeds after XMP and EXIF are written, the segments remain and verification passes (four formats; verified on 2026-12-10 with c2pa-rs 0.91.1: it works; core-sign test `export_four_formats_and_sixteen_bit`)|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
+|That when c2pa-rs embeds after XMP and EXIF are written, the segments remain and verification passes (four formats; verified on 2026-12-10 with c2pa-rs 0.91.1: it works; verified again with 0.92.8 by the same test on 2026-12-13; core-sign test `export_four_formats_and_sixteen_bit`)|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
 |TrustMark's CPU processing time, and the time at 100 million pixels|Chapter 1, 14.1 “Scale and performance targets”, Chapter 3, 5 “Invisible Watermark”|
 |Agreement between the PDQ component and the original reference implementation (checked on 2026-10-02; pdq-rs was adopted; the remaining difference is the JPEG decoder)|Chapter 11, DD-11-4“PDQ uses pdqhash”|
 |Vertical glyphs (the three bundled fonts with vertical glyphs)|Chapter 4, 3.3 “Vertical writing”|
@@ -362,7 +362,7 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |That c2pa-rs can handle redaction of assertions in deeply nested ingredient manifests|Chapter 3, 3.8 “Redaction of ingredient manifests”|
 |That each event in the error list (Chapter 1, 10.3 “Errors”) is actually caused and falls into the defined handling (a normal-path branch). That anomaly detections are zero|Chapter 1, 10.3 “Errors”|
 |The functions of the components added to Chapter 11, 4.1 on 2026-09-30: in-house RFC 3161 requests and verification (the responses of the three TSAs of Chapter 3, 4), agreement between serde_json_canonicalizer and our own minimal implementation, replacement of icann-rdap-client's bootstrap, the three Tauri plugins, yubikey's PIV signing and attestation, zxcvbn's estimation|Chapter 11, 4.1, Chapter 3, 4, Chapter 8, 3.4, 5.2|
-|That c2pa 0.91 can make CAWG identity assertions (X.509), and that the custom labels `jp.nrsd.rights`, `cawg.metadata`, and `cawg.training-mining` can be written as JSON assertions|Chapter 3, 3.1 “Fields recorded”|
+|That c2pa 0.91 (and 0.92.8 on 2026-12-13) can make CAWG identity assertions (X.509), and that the custom labels `jp.nrsd.rights`, `cawg.metadata`, and `cawg.training-mining` can be written as JSON assertions|Chapter 3, 3.1 “Fields recorded”|
 |That image's TIFF encoding can write arbitrary tags (700, 315, 33432)|Chapter 3, 3.6 “The file's rights statement (IPTC photo metadata)”|
 |That the public page's own JavaScript reads JUMBF, COSE, and X.509 in the four formats and produces the same notice code as Rust's G-13“Verify”|Chapter 8, 3.3 “Public page (decision on O-05“Content of the public page”)”|
 |That the read-back verification of exports (step 13 of Chapter 3, 8.1) passes on all outputs and fits within the per-image time target (Chapter 1, 14.1)|Chapter 3, 8.1 “Order”|

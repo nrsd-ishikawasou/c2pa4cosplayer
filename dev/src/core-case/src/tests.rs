@@ -802,14 +802,10 @@ fn assert_archive_stored(wacz: &Path) {
     let mut seen = 0;
     for i in 0..z.len() {
         let f = z.by_index(i).unwrap();
-        if f.name().starts_with("archive/") {
+        let name = f.name().unwrap().into_owned();
+        if name.starts_with("archive/") {
             seen += 1;
-            assert_eq!(
-                f.compression(),
-                zip::CompressionMethod::Stored,
-                "{}",
-                f.name()
-            );
+            assert_eq!(f.compression(), zip::CompressionMethod::Stored, "{name}");
         }
     }
     assert!(seen > 0);

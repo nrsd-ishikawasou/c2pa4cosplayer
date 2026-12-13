@@ -8,7 +8,7 @@ use std::io::Cursor;
 use std::path::Path;
 
 use c2pa::assertions::{
-    Action, DigitalSourceType, SoftBinding, SoftBindingBlock, SoftBindingScope,
+    Action, Actions, DigitalSourceType, SoftBinding, SoftBindingBlock, SoftBindingScope,
 };
 use c2pa::{Builder, BuilderIntent, ClaimGeneratorInfo, Context, Signer};
 use core_common::error::Event;
@@ -209,13 +209,21 @@ impl ManifestBuilder {
         if !input.redactions.is_empty() {
             b.definition.redactions = Some(input.redactions.clone());
         }
+        // 第3章 3.4「全体」：操作の記録の allActionsIncluded を真に。c2pa 0.92 は足した操作を始まりの操作（c2pa.opened。
+        // 設定で真になる）と別の記録に置き、そちらには設定の真を付けないので、自分で組んで真にする（段1設計 決め64 の PS9）
+        let mut acts = Actions::new();
         for spec in &input.actions {
             for action in actions_of(spec)? {
-                b.add_action(action).map_err(|e| {
+                acts = acts.add_action(action);
+            }
+        }
+        if !acts.actions().is_empty() {
+            acts.all_actions_included = Some(true);
+            b.add_assertion(Actions::LABEL_VERSIONED, &acts)
+                .map_err(|e| {
                     tracing::warn!(error = %e, "action");
                     sig(7)
                 })?;
-            }
         }
         let mut soft = SoftBinding::default();
         soft.alg = Some(SOFT_BINDING_ALG.to_string());

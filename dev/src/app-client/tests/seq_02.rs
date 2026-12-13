@@ -183,7 +183,11 @@ fn s02_file_keystore_first_run_restart_and_backup() {
     };
     let secret = open_identity(&file.path, &Secret::Passphrase(PP)).unwrap();
     let inner = open_inner(&file.path, &secret).unwrap();
-    let names: Vec<String> = inner.file_names().map(str::to_string).collect();
+    // zip 9 は名を ZipResult<Cow<str>> で返す（core-backup の段1設計 決め51 の ZB4）
+    let names: Vec<String> = inner
+        .file_names()
+        .map(|n| n.unwrap().into_owned())
+        .collect();
     assert!(
         names.iter().any(|n| n.starts_with("data/identity/")),
         "{names:?}"

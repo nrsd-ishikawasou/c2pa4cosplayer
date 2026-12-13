@@ -132,7 +132,8 @@ pub fn zip_read(path: &Path, limits: ZipLimits) -> Result<Vec<Entry>, Event> {
 
 /// 項目の名の確かめ：絶対のパス（`/`・`\`・ドライブ）と `..` は enclosed_name に頼らず自分でも見る。
 fn check_name<R: Read>(f: &zip::read::ZipFile<'_, R>) -> Result<(), Event> {
-    let name = f.name();
+    // zip 9 は名が UTF-8 でも CP437 でも読めない時に誤りを返す。壊れた包みとして扱う（段1設計 決め70 の ZS5）
+    let name = f.name().map_err(|_| sto(7))?;
     let absolute =
         name.starts_with('/') || name.starts_with('\\') || name.chars().nth(1) == Some(':');
     if f.is_symlink()
@@ -187,7 +188,7 @@ pub fn zip_entries<R: Read + Seek>(
         if e.is_dir() {
             continue;
         }
-        let name = e.name().to_string();
+        let name = e.name().map_err(|_| sto(7))?.to_string();
         let declared = e.size();
         let mut r = Counting {
             inner: (&mut e).take(declared.saturating_add(1)),

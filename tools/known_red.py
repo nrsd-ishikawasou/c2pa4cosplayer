@@ -46,6 +46,15 @@ EXIT = re.compile(r"^known_red-exit: (\d+)$", re.M)
 # vitest：` FAIL  tests/axe.test.ts > axe-core … > G21 has no axe violations`
 VITEST = re.compile(r"^ FAIL  (\S+\.test\.ts) > (.+)$")
 EXCERPT_LINES = 40
+# 試験の出力の塊は全部を持ち（この行数まで）、読み終えた後に先頭と末尾に縮める（P-10 の段1設計 決め40 (b)）
+BLOCK_CAP = 2000
+
+
+def trim(lines):
+    """長い抜き出しを、先頭の5行（panic の場所）と末尾の34行（落ちた試験と要約）にする。"""
+    if len(lines) <= EXCERPT_LINES:
+        return lines
+    return [*lines[:5], "…", *lines[-34:]]
 
 
 def known():
@@ -64,6 +73,8 @@ def parse(log):
     lines = [ANSI.sub("", raw.rstrip()) for raw in log.splitlines()]
     red, passed, excerpts = set(), set(), {}
     recent = collections.deque(maxlen=EXCERPT_LINES)
+    # 今の実行物の直近の行（落ちた実行物の抜き出しに、落ちる前に標準誤りへ出た行を入れる。決め39）
+    here = collections.deque(maxlen=EXCERPT_LINES)
     workers = collections.defaultdict(lambda: collections.deque(maxlen=EXCERPT_LINES))
     crate = "?"
     failed_here = False
@@ -77,7 +88,7 @@ def parse(log):
     for i, line in enumerate(lines):
         if block is not None:
             if BLOCK.match(line) is None and line != "failures:" and not line.startswith("test result:"):
-                if len(excerpts[block]) < EXCERPT_LINES:
+                if len(excerpts[block]) < BLOCK_CAP:
                     excerpts[block].append(line)
                 continue
             block = None
@@ -85,10 +96,11 @@ def parse(log):
             if line.startswith("=" * 10) or (line.startswith("-" * 10) and excerpts[ublock]):
                 ublock = None
             else:
-                if not line.startswith("-" * 10) and len(excerpts[ublock]) < EXCERPT_LINES:
+                if not line.startswith("-" * 10) and len(excerpts[ublock]) < BLOCK_CAP:
                     excerpts[ublock].append(line)
                 continue
         recent.append(line)
+        here.append(line)
         m = WORKER.match(line)
         if m:
             workers[m.group(1)].append(m.group(2))
@@ -96,6 +108,8 @@ def parse(log):
         if m or DOCTESTS.match(line):
             crate = (m.group(1) if m else DOCTESTS.match(line).group(1) + "-doc").replace("_", "-")
             failed_here = False
+            here.clear()
+            here.append(line)
             continue
         m = BLOCK.match(line)
         if m:
@@ -118,7 +132,7 @@ def parse(log):
         m = TARGET_FAILED.match(line)
         if m:
             if not failed_here:
-                note(f"crash::{crate}", [line, *lines[i + 1 : i + 5]])
+                note(f"crash::{crate}", [*here, *lines[i + 1 : i + 5]])
             continue
         if SUMMARY.match(line):
             continue
@@ -153,7 +167,7 @@ def parse(log):
         m = VITEST.match(line)
         if m:
             red.add(f"vitest::{m.group(1)} > {m.group(2)}")
-    return red, passed, excerpts
+    return red, passed, {k: trim(v) for k, v in excerpts.items()}
 
 
 def failures(log):

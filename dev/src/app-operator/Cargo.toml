@@ -11,6 +11,7 @@ license.workspace = true
 rust-version.workspace = true
 # `cargo run -p app-operator` は運営者ツールの本体を動かす（型の生成は `--bin gen-operator-bindings`。段1設計 決め27）
 default-run = "nrsd-operator"
+publish = false
 
 [lib]
 name = "app_operator"

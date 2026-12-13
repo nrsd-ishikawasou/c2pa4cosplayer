@@ -75,6 +75,19 @@ def reuse_assets(reuse_path):
     return out
 
 
+def mpl_sources(cargo_text):
+    """cargo-about の出力（dev/about.hbs の形）の MPL-2.0 の節の「使う部品: <名> <版>, …」を [(名, 版)] にする。"""
+    out = []
+    lines = cargo_text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip().endswith("(MPL-2.0)") and i + 1 < len(lines) and lines[i + 1].startswith("使う部品: "):
+            for item in lines[i + 1][len("使う部品: "):].split(", "):
+                name, _, ver = item.strip().partition(" ")
+                if name and ver:
+                    out.append((name, ver))
+    return out
+
+
 def build(cargo_text, npm_pkgs, assets, appimage_libs):
     parts = [
         "c2pa4cosplayer に同梱する第三者の構成要素とライセンス / Third-party components and licenses / 随附的第三方组件与许可",
@@ -83,6 +96,14 @@ def build(cargo_text, npm_pkgs, assets, appimage_libs):
         LINE,
         cargo_text.strip() or "（Rust の部品の一覧なし）",
         "",
+    ]
+    # MPL-2.0 の 3.2(a)：実行形式で配る時は源の入手の方法を知らせる（P-9 の段1設計 決め23。第11章 5.1 の個別の許し）
+    mpl = mpl_sources(cargo_text)
+    if mpl:
+        parts += [LINE, "== MPL-2.0 の部品の源（MPL-2.0 の 3.2(a)。手を加えずに使い、源は次の場所から入手できます）"]
+        parts += [f"- {name} {ver}: https://crates.io/crates/{name}/{ver}" for name, ver in mpl]
+        parts.append("")
+    parts += [
         LINE,
         "== 画面の部品（npm。実行時の依存）",
     ]

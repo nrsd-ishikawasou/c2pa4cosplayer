@@ -119,7 +119,7 @@
     },
     "app": {
       "app_version": "0.1.0",
-      "c2pa_version": "0.91.1",
+      "c2pa_version": "0.92.8",
       "watermark_variant": "Q",
       "watermark_model_version": "trustmark 0.4.0",
       "color_engine": "moxcms",

@@ -242,10 +242,12 @@ pub fn read_manifest_signature<R: Read + Seek>(
 /// 作り直した別の端末の控えのルートへ、自分のルートからたどるため）。宣言は自分で確かめられる JWS なので、行の
 /// 署名はここで見ない。
 pub fn read_transitions<R: Read + Seek>(a: &mut zip::ZipArchive<R>) -> Vec<serde_json::Value> {
+    // zip 9 は名が読めない項を誤りで返す。読めない項は、`by_name` が読めない時と同じく飛ばす（段1設計 決め51 の ZB4）
     let names: Vec<String> = a
         .file_names()
+        .filter_map(Result::ok)
         .filter(|n| n.starts_with("data/identity/history/") && n.ends_with(".jsonl"))
-        .map(str::to_string)
+        .map(|n| n.into_owned())
         .collect();
     let mut out = Vec::new();
     for n in names {
