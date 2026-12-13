@@ -1468,6 +1468,8 @@ error: string | null } | { kind: "update_ready"; version: string } |
 				/**  文言の鍵（`case.retention.jp_cn`、`case.retention.us`、`case.retention.export`）。 */
 				message_keys: string[],
 				evidence_trashed: boolean,
+				/**  OS のごみ箱へ移せずに残った証拠のフォルダーの場所（無ければ None。上が利用者に知らせる。段1設計 決め55）。 */
+				evidence_left: string | null,
 			};
 
 			export type RightsRef = {

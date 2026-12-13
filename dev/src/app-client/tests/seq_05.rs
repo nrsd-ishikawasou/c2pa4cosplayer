@@ -8,7 +8,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app_client::commands::{cases, editor, exporting as ex, startup as st};
+use app_client::commands::{cases, editor, exporting as ex, notices, startup as st};
+use app_client::events::Event as Ev;
 use app_client::startup::Startup;
 use app_client::testing::*;
 use core_case::model::{
@@ -231,6 +232,31 @@ fn s05_register_check_withdraw_and_bundle() {
             || true
     );
     assert_clean(&f);
+    // 決め128（(67)）：ごみ箱へ移せない時は、残った証拠のフォルダーを帯と G-21 の行で知らせ、手で消すと行が消える
+    *f.os.trash_dir.lock().unwrap() = None;
+    f.sink.take();
+    let left = cases::withdraw_case(&f.app, &id, WithdrawReason::Other).unwrap();
+    assert!(!left.evidence_trashed);
+    let dir = PathBuf::from(left.evidence_left.clone().expect("残った証拠のフォルダー"));
+    assert!(dir.is_dir());
+    let path = dir.to_string_lossy().into_owned();
+    let ev = f.sink.take();
+    assert!(
+        ev.iter().any(
+            |e| matches!(e, Ev::Notice { key, .. } if key == "notice.evidence_left")
+                && format!("{e:?}").contains(&path)
+        ),
+        "{ev:?}"
+    );
+    let row = notices::notices(&f.app)
+        .into_iter()
+        .find(|n| n.id == format!("evidence_left:{id}"))
+        .expect("G-21 の行");
+    assert_eq!(row.detail["path"], serde_json::json!(path));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(notices::notices(&f.app)
+        .iter()
+        .all(|n| !n.id.starts_with("evidence_left:")));
     cleanup(f);
 }
 

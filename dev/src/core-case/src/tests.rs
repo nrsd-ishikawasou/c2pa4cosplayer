@@ -2203,6 +2203,20 @@ fn status_check_now_filing_copy_withdraw_and_bundle() {
     assert!(st.trash_withdrawn_evidence().is_empty());
     assert!(cases.verify_evidence_files().is_empty());
     assert_eq!(cases.case("C0").unwrap_err().number_text(), "CAS-006");
+    // 決め55（(67)）：移せた取り下げは残りが無い。ごみ箱へ移せない時は、片付けは何も返さず、残りの一覧に場所が出る
+    assert_eq!(notice.evidence_left, None);
+    assert!(st.withdrawn_evidence_left().is_empty());
+    std::fs::create_dir_all(&ev).unwrap();
+    std::fs::write(ev.join("again.bin"), b"synced").unwrap();
+    let mut env = env;
+    env.trash = Arc::new(crate::testing::FailTrash);
+    let st = Status::new(&env);
+    assert!(st.trash_withdrawn_evidence().is_empty());
+    assert_eq!(
+        st.withdrawn_evidence_left(),
+        vec![(cid.clone(), ev.clone())]
+    );
+    assert!(ev.is_dir());
 }
 
 /// 証拠の束は事件の流れを流れの錠の下で写す：書いている途中の行（最後の改行の後ろの断片）は束に入らず、`.sig` と

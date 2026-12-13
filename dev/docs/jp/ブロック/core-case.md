@@ -128,6 +128,7 @@ classDiagram
     +append_status(id, row: StatusRow, filing_copy: Option~String~)  %% 取り下げ済みは CAS-006。写しは filings/<UUID v7>.txt
     +check_now(id, refs) StatusRow  %% 6.2。capture-<連番>.warc.gz を証拠に、checked の行に時刻証明
     +withdraw(id, reason) RetentionNotice
+    +withdrawn_evidence_left() [(id, Path)]  %% 取り下げた事件で、OS のごみ箱へ移せずに証拠のフォルダーが残っている物
   }
   class Bundle {
     +clue_report(clues, lang)$ Vec~Section~  %% 第2章 4.4：単独で取り出す手がかりの報告（題、判定しない旨、事件の報告書と同じ表）と同じ節の TXT
@@ -169,7 +170,7 @@ classDiagram
 |B-184|`Cases::case`、`list`|app-client・guidance|第6章 8、第10章 G-15|
 |B-185|`Status::check_now`|app-client|第6章 6.2|
 |B-186|`Status::append_status`|app-client・guidance|第6章 6.1、第7章 6.1|
-|B-187|`Status::withdraw`（返す `RetentionNotice` を ui が示す）|app-client|第6章 7|
+|B-187|`Status::withdraw`（請求の期間の文は ui の確かめの窓が先に示す。返す `RetentionNotice` の `evidence_left` は app-client が知らせの帯にする）、`Status::withdrawn_evidence_left`（app-client が G-21 の行にする）|app-client|第6章 7、第10章 3.7|
 |B-188|`Bundle::export_bundle`|app-client|第6章 3.4|
 |B-189|`Matcher::clues`、`bundle::clue_report`|app-client|第2章 4.4|
 |B-190|（欠番。期限と `.ics` は core-guidance の B-202）|—|—|

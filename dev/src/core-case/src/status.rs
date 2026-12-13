@@ -220,6 +220,23 @@ impl<'a> Status<'a> {
                 "case.retention.export".into(),
             ],
             evidence_trashed: trashed,
+            evidence_left: ev.exists().then(|| ev.to_string_lossy().into_owned()),
         })
+    }
+
+    /// 取り下げた事件のうち、証拠のフォルダーが残っている物（事件の番号と場所。フォルダーの有無だけを見る）。取り下げの時と
+    /// 同期・起動の後の片付けで OS のごみ箱へ移せなかった物が、利用者が手で消すまでここに出る（段1設計 決め55）。
+    pub fn withdrawn_evidence_left(&self) -> Vec<(String, std::path::PathBuf)> {
+        let cases = Cases::new(self.env);
+        cases
+            .ids()
+            .into_iter()
+            .filter(|id| cases.case(id).is_ok_and(|v| v.withdrawn))
+            .map(|id| {
+                let ev = self.env.case_dir(&id).join("evidence");
+                (id, ev)
+            })
+            .filter(|(_, ev)| ev.exists())
+            .collect()
     }
 }

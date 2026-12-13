@@ -694,4 +694,6 @@ pub struct RetentionNotice {
     /// 文言の鍵（`case.retention.jp_cn`、`case.retention.us`、`case.retention.export`）。
     pub message_keys: Vec<String>,
     pub evidence_trashed: bool,
+    /// OS のごみ箱へ移せずに残った証拠のフォルダーの場所（無ければ None。上が利用者に知らせる。段1設計 決め55）。
+    pub evidence_left: Option<String>,
 }

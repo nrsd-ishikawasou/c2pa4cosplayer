@@ -348,7 +348,16 @@ pub fn withdraw_case(
     id: &str,
     reason: WithdrawReason,
 ) -> Result<RetentionNotice, Event> {
-    Status::new(&app.case_env()).withdraw(id, reason)
+    let r = Status::new(&app.case_env()).withdraw(id, reason)?;
+    // 証拠のフォルダーを OS のごみ箱へ移せなかった時は、残った場所を帯で知らせる（G-21 の行は残る間だけ。段1設計 決め128 (a)）
+    if let Some(dir) = &r.evidence_left {
+        app.events().notice(
+            "notice.evidence_left",
+            None,
+            vec![("path", core_common::error::Arg::Text(dir.clone()))],
+        );
+    }
+    Ok(r)
 }
 
 /// この事件の期限（第7章 6.3）。

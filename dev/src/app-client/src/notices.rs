@@ -515,6 +515,17 @@ impl Notices {
                 }),
             );
         }
+        // 取り下げた事件の証拠のフォルダーが OS のごみ箱へ移せずに残っている（手で消すまで出す。段1設計 決め128 (b)）
+        for (id, dir) in core_case::status::Status::new(&app.case_env()).withdrawn_evidence_left() {
+            push(
+                format!("evidence_left:{id}"),
+                "case",
+                "notice.evidence_left",
+                None,
+                None,
+                serde_json::json!({ "path": dir.to_string_lossy(), "case_id": id }),
+            );
+        }
         // 空き（閾値は core-store の `space::low` の1か所。段1設計 決め40）
         if let Some(free) = core_store::space::low(&app.paths) {
             push(

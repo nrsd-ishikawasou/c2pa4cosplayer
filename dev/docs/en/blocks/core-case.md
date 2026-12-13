@@ -128,6 +128,7 @@ classDiagram
     +append_status(id, row: StatusRow, filing_copy: Option~String~)  %% CAS-006 once withdrawn. The copy goes to filings/<UUID v7>.txt
     +check_now(id, refs) StatusRow  %% 6.2: capture-<n>.warc.gz as evidence, a timestamp on the checked row
     +withdraw(id, reason) RetentionNotice
+    +withdrawn_evidence_left() [(id, Path)]  %% withdrawn cases whose evidence folder remains because it could not be moved to the OS trash
   }
   class Bundle {
     +clue_report(clues, lang)$ Vec~Section~  %% Chapter 2, 4.4: the clues report taken out on its own (title, the no-judgement statement, the same table as the case report) and the same sections as TXT
@@ -169,7 +170,7 @@ classDiagram
 |B-184|`Cases::case`, `list`|app-client, guidance|Chapter 6, 8; Chapter 10, G-15|
 |B-185|`Status::check_now`|app-client|Chapter 6, 6.2|
 |B-186|`Status::append_status`|app-client, guidance|Chapter 6, 6.1; Chapter 7, 6.1|
-|B-187|`Status::withdraw` (ui shows the returned `RetentionNotice`)|app-client|Chapter 6, 7|
+|B-187|`Status::withdraw` (the ui's confirmation dialog shows the claim-period text beforehand; app-client turns `evidence_left` of the returned `RetentionNotice` into a notice bar), `Status::withdrawn_evidence_left` (app-client turns it into G-21 rows)|app-client|Chapter 6, 7; Chapter 10, 3.7|
 |B-188|`Bundle::export_bundle`|app-client|Chapter 6, 3.4|
 |B-189|`Matcher::clues`, `bundle::clue_report`|app-client|Chapter 2, 4.4|
 |B-190|(Unused. Deadlines and `.ics` are core-guidance's B-202)|—|—|

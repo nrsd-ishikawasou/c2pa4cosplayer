@@ -31,6 +31,15 @@ impl crate::TrashBin for DirTrash {
     }
 }
 
+/// 試験のごみ箱：いつも移せない（ごみ箱の無い環境の代わり。段1設計 決め55）。
+pub struct FailTrash;
+
+impl crate::TrashBin for FailTrash {
+    fn trash(&self, _path: &Path) -> Result<(), String> {
+        Err("no trash in this test".into())
+    }
+}
+
 pub fn fake_extension_wacz(dir: &Path, software: &str, tamper: bool) -> PathBuf {
     let warc = b"WARC/1.1\r\nWARC-Type: warcinfo\r\n\r\n".to_vec();
     let pages = "{\"format\": \"json-pages-1.0\", \"id\": \"pages\", \"title\": \"All Pages\"}\n{\"url\": \"https://site.test/p\", \"ts\": \"2026-10-03T00:00:00Z\"}\n".to_string();

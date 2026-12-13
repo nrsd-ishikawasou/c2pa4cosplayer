@@ -5,5 +5,6 @@
     "case.retention.us",
     "case.retention.export"
   ],
-  "evidence_trashed": true
+  "evidence_trashed": true,
+  "evidence_left": null
 }
