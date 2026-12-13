@@ -234,7 +234,7 @@ classDiagram
     +Map~String,Option~String~~ values  %% {handle}等插入的值。由InsertContext与Photo（shot_date）生成。没有的值为None（不绘制该行）
   }
   class Exporting {
-    +export_plan(session, exists: fn(WorkId) bool) [ExportItem]  %% 按预设为未导出的照片分配识别编号。exists为WorkIndex（重复则重新生成）
+    +export_plan(session, exists: fn(WorkId) bool, next_id: fn() WorkId) [ExportItem]  %% 按预设为未导出的照片分配识别编号。exists为WorkIndex（重复则重新生成），next_id为调用方传入的编号来源
     +presets() [ExportPreset]
     +mark_exported(session, photo, preset, work_id, output_hash)
     +exported(session) [ExportRecord]
@@ -297,7 +297,7 @@ classDiagram
 |B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
 |B-144|`Editor::preview`（也返回其他组的框，吸附的线由ui计算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
 |B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、编辑模板状态的`apply_to_template_kept`・`step_label`、`document`・`insert_values`（打开中的文档与插入字段的值）、`batch_coalesce_key`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
-|B-146|`Exporting::export_plan`（为各`ExportItem`编识别编号并持有。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
+|B-146|`Exporting::export_plan`（为各`ExportItem`编识别编号并持有，编号取自调用方的`next_id`。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
 |B-148|`Sessions::precheck`、`Editor::missing_glyph_photos`|app-client|第4章 3.4、12.2、14.5、16|
 |B-149|`Exporting::parallelism`|sign|第4章 14.4|

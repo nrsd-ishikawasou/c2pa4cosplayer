@@ -929,14 +929,103 @@ class FirstCiRun(unittest.TestCase):
             r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0)
             notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
-            self.assertEqual(len(notes), 1, r.stdout)
-            self.assertIn("E2E POSTMORTEM c2pa4cosplayer-e2e-x1", notes[0])
-            self.assertIn('{"n":49}', notes[0])
-            self.assertNotIn('{"n":0}%0A', notes[0])
-            self.assertIn("Local/jp.nrsd.c2pa4cosplayer/EBWebView: 2 files", notes[0])
-            self.assertIn("DevToolsActivePort: Local/jp.nrsd.c2pa4cosplayer/EBWebView/DevToolsActivePort", notes[0])
-            self.assertIn("config/user-dirs.dirs", notes[0])
-            self.assertNotIn("EBWebView/Default/a", notes[0])
+            # 決め47：置き場ごとに3つ（記録の WARN・ERROR、記録の末尾、置き場の要約と一覧）
+            self.assertEqual(len(notes), 3, r.stdout)
+            log = next(n for n in notes if "E2E POSTMORTEM c2pa4cosplayer-e2e-x1 log" in n)
+            files = next(n for n in notes if "E2E POSTMORTEM c2pa4cosplayer-e2e-x1 files" in n)
+            self.assertIn('{"n":49}', log)
+            self.assertIn("Local/jp.nrsd.c2pa4cosplayer/EBWebView: 2 files", files)
+            self.assertIn("DevToolsActivePort: Local/jp.nrsd.c2pa4cosplayer/EBWebView/DevToolsActivePort", files)
+            self.assertIn("config/user-dirs.dirs", files)
+            self.assertNotIn("EBWebView/Default/a", files)
+
+    def test_e2e_postmortem_puts_the_log_first_and_fits(self):
+        # 決め47：注記は 4,096バイトで切れるので、記録の WARN・ERROR と末尾を別の注記にし、cache の下は数だけ
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "c2pa4cosplayer-e2e-x2"
+            logs = home / "data" / "jp.nrsd.c2pa4cosplayer" / "logs"
+            logs.mkdir(parents=True)
+            lines = [f'{{"level":"INFO","fields":{{"message":"tick {i} {"あ" * 60}"}}}}' for i in range(200)]
+            lines.insert(150, '{"level":"WARN","fields":{"message":"deep link import failed: INP-030"}}')
+            lines.append('{"level":"INFO","fields":{"message":"the very last line"}}')
+            (logs / "app.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            shader = home / "cache" / "mesa_shader_cache"
+            for i in range(100):
+                (shader / f"{i:02x}").mkdir(parents=True, exist_ok=True)
+                (shader / f"{i:02x}" / ("f" * 38)).write_text("x", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
+            self.assertEqual(len(notes), 3, r.stdout)
+            errors = next(n for n in notes if " errors::" in n)
+            log = next(n for n in notes if " log::" in n)
+            files = next(n for n in notes if " files::" in n)
+            self.assertIn("deep link import failed: INP-030", errors)
+            self.assertIn("the very last line", log)
+            self.assertIn("cache/mesa_shader_cache: 100 files", files)
+            self.assertNotIn("f" * 38, files)
+            for n in notes:
+                body = n.split("::", 2)[2].replace("%0A", "\n").replace("%0D", "\r").replace("%25", "%")
+                self.assertLessEqual(len(body.encode("utf-8")), 4000, n[:80])
+
+    def test_e2e_postmortem_reads_the_app_folder_outside_the_home(self):
+        # 決め49：Windows の殻は Known Folder の LOCALAPPDATA に書く（wdio の環境変数は効かない）。その置き場も調べる
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as local:
+            logs = Path(local) / "jp.nrsd.c2pa4cosplayer" / "logs"
+            logs.mkdir(parents=True)
+            (logs / "app.log").write_text('{"level":"ERROR","fields":{"message":"webview creation failed"}}\n', encoding="utf-8")
+            env = {**os.environ, "GITHUB_ACTIONS": "true", "LOCALAPPDATA": local}
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0)
+            notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
+            self.assertEqual(len(notes), 3, r.stdout)
+            errors = next(n for n in notes if " errors::" in n)
+            self.assertIn("E2E POSTMORTEM jp.nrsd.c2pa4cosplayer errors", errors)
+            self.assertIn("webview creation failed", errors)
+
+    def test_known_red_fits_annotations_in_4000_bytes(self):
+        # 決め47：注記の文は 4,096バイトで切れるので、先頭の数行と末尾を残して 4,000バイトに収める
+        kr = load("known_red")
+        body = "".join(f"行 {i} {'あ' * 80}\n" for i in range(60))
+        log = (
+            "     Running unittests src/lib.rs (dev/src/target/debug/deps/repo_check-1234abcd)\n"
+            "test tests_tools::tools_unit_tests_pass ... FAILED\n\nfailures:\n\n"
+            "---- tests_tools::tools_unit_tests_pass stdout ----\n"
+            "thread 'tests_tools::tools_unit_tests_pass' (1) panicked at repo-check/src/tests_tools.rs:20:5:\n"
+            + body
+            + "FAIL: test_last (test_ci.FirstCiRun.test_last)\n\nfailures:\n    tests_tools::tools_unit_tests_pass\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        note = next(line for line in out.splitlines() if line.startswith("::error "))
+        text = note.split("::", 2)[2].replace("%0A", "\n").replace("%0D", "\r").replace("%25", "%")
+        self.assertLessEqual(len(text.encode("utf-8")), 4000)
+        self.assertIn("panicked at repo-check/src/tests_tools.rs:20:5", text)
+        self.assertIn("FAIL: test_last (test_ci.FirstCiRun.test_last)", text)
+
+    def test_known_red_drops_tauri_service_window_warnings(self):
+        # 決め47：worker の行から tauri-service の窓の状態の WARN と stack を除き、末尾の誤りを残す
+        kr = load("known_red")
+        warn = (
+            "[0-4] 2026-12-13T10:10:53.413Z WARN tauri-service:window: Failed to get window states: "
+            "Error: Direct eval HTTP error: 404 Not Found\n"
+            "[0-4]     at DirectEvalClient.eval (/w/ui/node_modules/@wdio/tauri-service/dist/esm/index.js:2878:19)\n"
+            "[0-4]     at async getWindowStates (/w/ui/node_modules/@wdio/tauri-service/dist/esm/index.js:3050:24)\n"
+        )
+        log = (
+            "[0-4] RUNNING in tauri - file:///w/ui/e2e/specs/05_capture.e2e.ts\n"
+            + warn * 40
+            + '[0-4] Error in "流れ5 拡張からの受け渡し.帯から G-14 に入る"\n'
+            "[0-4] 2026-12-13T10:10:55.527Z ERROR webdriver: WebDriverError: Request failed with error code UND_ERR_SOCKET\n"
+            "[0-4] FAILED in tauri - file:///w/ui/e2e/specs/05_capture.e2e.ts\n"
+            "known_red-exit: 1\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        note = next(line for line in out.splitlines() if line.startswith("::error "))
+        self.assertIn("UND_ERR_SOCKET", note)
+        self.assertIn("Error in", note)
+        self.assertNotIn("Direct eval", note)
 
     def test_e2e_jobs_run_the_postmortem_on_failure(self):
         # 決め45：e2e と dist の job は known_red の段が落ちた時に調べの道具を流す
@@ -946,6 +1035,22 @@ class FirstCiRun(unittest.TestCase):
             after = steps[i + 1]
             self.assertEqual(after.get("if"), "failure()", job)
             self.assertIn("tools/e2e_postmortem.py", str(after.get("run", "")), job)
+
+    def test_appimage_containers_install_xdg_utils(self):
+        # 決め48：deep link を持つアプリの AppImage は組む機械の /usr/bin/xdg-mime を写す（tauri-bundler）。容器には無い
+        for wf, job in (("ci.yml", "dist"), ("release.yml", "build"), ("preview.yml", "build")):
+            runs = [str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"][job])]
+            apt = [r for r in runs if "apt-get install" in r and "libwebkit2gtk-4.1-dev" in r]
+            self.assertTrue(apt, f"{wf} {job}")
+            self.assertTrue(all(re.search(r"\bxdg-utils\b", r) for r in apt), f"{wf} {job}")
+
+    def test_pixels_compare_runs_every_image_with_a_pinned_pillow(self):
+        # 決め46：比べの job は版を固定した Pillow で、全部の画像を比べてから成否を返す
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["pixels-compare"])]
+        self.assertTrue(any("pillow==13.0.0" in r for r in runs), runs)
+        cmp = next(r for r in runs if "tools/pixel_diff.py" in r)
+        self.assertNotIn("set -e", cmp)
+        self.assertIn("exit $rc", cmp)
 
 
 if __name__ == "__main__":

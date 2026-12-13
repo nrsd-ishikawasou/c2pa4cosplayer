@@ -184,6 +184,8 @@ fn main() {
                 tsa_override: None,
                 identifier: identifier.clone(),
                 successor: successor.clone(),
+                // 識別番号は OS の乱数（種は L1 の試験だけ。app-client の段1設計 決め132）
+                work_id_seed: None,
             };
             let app_state = App::build(cfg)?;
             let report = Startup::run(&app_state)?;

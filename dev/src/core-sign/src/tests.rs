@@ -2179,7 +2179,7 @@ fn export_one_end_to_end_sns_and_delivery() {
         .unwrap();
     // 決め53：作業の役割（撮影者）は署名の情報の役割（コスプレイヤー）と違ってよい（第2章 2.3）
     session.inserts.role = core_work::Role::Photographer;
-    let items = core_work::Exporting::export_plan(&session, &|_| false);
+    let items = core_work::Exporting::export_plan(&session, &|_| false, &mut WorkId::random);
     assert_eq!(items.len(), 4);
     let out_root = root.join("out");
     let planned =
@@ -2374,7 +2374,7 @@ fn export_one_end_to_end_sns_and_delivery() {
             session.inserts.clone(),
         )
         .unwrap();
-    let items2 = core_work::Exporting::export_plan(&s2, &|_| false);
+    let items2 = core_work::Exporting::export_plan(&s2, &|_| false, &mut WorkId::random);
     let planned2 =
         Naming::plan_names(&out_root, &s2, &items2, "20261003", &OsNameSanitizer).unwrap();
     let e = Exporter::export_one(&env, &queue, &s2, &items2[0], &planned2[0], &scope, None)
@@ -2815,7 +2815,7 @@ fn export_four_formats_and_sixteen_bit() {
     let session = sessions
         .create("形式", &files, &t, presets, true, insert_ctx())
         .unwrap();
-    let items = core_work::Exporting::export_plan(&session, &|_| false);
+    let items = core_work::Exporting::export_plan(&session, &|_| false, &mut WorkId::random);
     assert_eq!(items.len(), 12);
     let planned = Naming::plan_names(
         &root.join("out"),

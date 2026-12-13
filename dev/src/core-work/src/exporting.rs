@@ -33,8 +33,13 @@ pub struct ExportItem {
 pub struct Exporting;
 
 impl Exporting {
-    /// B-146：型ごとに未の写真に識別番号を振る。`exists` は手元の作品データとの重なり（WorkIndex）。
-    pub fn export_plan(session: &Session, exists: &dyn Fn(WorkId) -> bool) -> Vec<ExportItem> {
+    /// B-146：型ごとに未の写真に識別番号を振る。`exists` は手元の作品データとの重なり（WorkIndex）。`next_id` は番号の
+    /// 出どころ（本番は OS の乱数。L1 の試験は決まった並びを渡せる。段1設計 決め63、app-client の決め132）。
+    pub fn export_plan(
+        session: &Session,
+        exists: &dyn Fn(WorkId) -> bool,
+        next_id: &mut dyn FnMut() -> WorkId,
+    ) -> Vec<ExportItem> {
         let mut items = Vec::new();
         let mut used: Vec<WorkId> = Vec::new();
         let mut first_by_hash: Vec<(String, PresetId, WorkId)> = Vec::new();
@@ -50,9 +55,9 @@ impl Exporting {
                 let work_id = match dup {
                     Some(w) => w,
                     None => {
-                        let mut w = WorkId::random();
+                        let mut w = next_id();
                         while used.contains(&w) || exists(w) {
-                            w = WorkId::random();
+                            w = next_id();
                         }
                         used.push(w);
                         first_by_hash.push((p.sha256.clone(), preset.id.clone(), w));

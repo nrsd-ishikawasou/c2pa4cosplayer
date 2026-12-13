@@ -151,6 +151,11 @@ class TauriBundle(unittest.TestCase):
             self.assertEqual(src, f"../../../assets/runtime/{triple}")
             self.assertEqual(dst, f"assets/runtime/{triple}")
 
+    def test_release_profile_builds_one_codegen_unit(self):
+        # P-9 の段1設計 決め24：ThinLTO の内部の記号の付け名が組み立てごとに変わるので、配る実行物は1つの codegen unit で組む（第9章 3.2）
+        cargo = tomllib.loads((TAURI / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertEqual(cargo.get("profile", {}).get("release", {}).get("codegen-units"), 1)
+
     def test_macos_and_windows_signing_settings(self):
         m = conf("tauri.macos.conf.json")["bundle"]["macOS"]
         self.assertEqual(m["minimumSystemVersion"], "13.4", "第11章 3.1（同梱の ONNX ランタイム 1.23.2 の minos）")

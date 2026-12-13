@@ -234,7 +234,7 @@ classDiagram
     +Map~String,Option~String~~ values  %% {handle} 等の差し込みの値。InsertContext と Photo（shot_date）から作る。無い値は None（その行を描かない）
   }
   class Exporting {
-    +export_plan(session, exists: fn(WorkId) bool) [ExportItem]  %% 型ごとに未の写真へ識別番号を振る。exists は WorkIndex（重なれば作り直す）
+    +export_plan(session, exists: fn(WorkId) bool, next_id: fn() WorkId) [ExportItem]  %% 型ごとに未の写真へ識別番号を振る。exists は WorkIndex（重なれば作り直す）、next_id は呼ぶ側が渡す番号の出どころ
     +presets(custom: [ExportPreset]) [ExportPreset]
     +mark_exported(session, photo, preset, work_id, output_sha256)
     +exported(session) [(index, ExportRecord)]
@@ -297,7 +297,7 @@ classDiagram
 |B-143|`Editor::auto_place`、`auto_place_recorded`|app-client|第4章 7.2、12.3|
 |B-144|`Editor::preview`（他のまとまりの枠も返し、吸着の線は ui が計算）、`grid_thumbnail`|app-client|第4章 9.4、12.1|
 |B-145|`Editor::apply_edit`、`apply_edits`、`apply_bulk`、`adopt_template_version`、`recheck`、テンプレートを直す状態の `apply_to_template_kept`・`step_label`、`document`・`insert_values`（開いている文書と差し込みの値）、`batch_coalesce_key`|app-client|第4章 4.2、4.3、3.2、9.1、10.2、10.3|
-|B-146|`Exporting::export_plan`（各 `ExportItem` に識別番号を振って持つ。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
+|B-146|`Exporting::export_plan`（各 `ExportItem` に識別番号を振って持つ。番号は呼ぶ側の `next_id` から引く。第3章 9）、`presets`|sign・app-client|第4章 14.1、14.6、第3章 9|
 |B-147|`Exporting::mark_exported`、`exported`|sign|第3章 9、第4章 14.6|
 |B-148|`Sessions::precheck`、`Editor::missing_glyph_photos`|app-client|第4章 3.4、12.2、14.5、16|
 |B-149|`Exporting::parallelism`|sign|第4章 14.4|

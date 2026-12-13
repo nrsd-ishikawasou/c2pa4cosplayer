@@ -26,6 +26,27 @@ use crate::testing::*;
 
 // ---------------------------------------------------------------------------
 
+/// 識別番号の出どころ（段1設計 決め132）：同じ種は同じ並び、乱数は毎回違う、並びに重なりが無い。
+#[test]
+fn seeded_work_ids_repeat_and_random_ones_differ() {
+    let (a, b) = (
+        crate::WorkIdSource::seeded(0x5EED),
+        crate::WorkIdSource::seeded(0x5EED),
+    );
+    let xs: Vec<_> = (0..1000).map(|_| a.next()).collect();
+    let ys: Vec<_> = (0..1000).map(|_| b.next()).collect();
+    assert_eq!(xs, ys);
+    let mut seen = std::collections::HashSet::new();
+    assert!(xs.iter().all(|w| seen.insert(*w)), "種の並びに重なりが無い");
+    assert_ne!(
+        xs[0],
+        crate::WorkIdSource::seeded(0x5EEE).next(),
+        "違う種は違う番号"
+    );
+    let r = crate::WorkIdSource::Random;
+    assert_ne!(r.next(), r.next(), "乱数は毎回違う");
+}
+
 #[test]
 fn guard_table_follows_screen_states() {
     // T-L2-01（命令の門）

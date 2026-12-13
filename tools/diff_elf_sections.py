@@ -12,7 +12,7 @@ import os
 import struct
 import sys
 
-from known_red import escape
+from known_red import escape, fit
 
 CONTEXT = 48
 SHOWN = 3
@@ -118,7 +118,7 @@ def main(argv=None):
     github = os.environ.get("GITHUB_ACTIONS") == "true"
     for i, (name, text) in enumerate(diffs):
         if github and i < MAX_NOTES:
-            print(f"::error title={escape('REPRODUCIBLE DIFF ' + name, prop=True)}::{escape(text)}")
+            print(f"::error title={escape('REPRODUCIBLE DIFF ' + name, prop=True)}::{escape(fit(text))}")
         elif not github:
             print(f"== {name}\n{text}")
     if github and len(diffs) > MAX_NOTES:

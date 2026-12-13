@@ -58,3 +58,8 @@ gdk-sys = "0.18"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+
+# 配る実行物は1つの codegen unit で組む：2つ以上だと ThinLTO が内部の記号に付ける `.llvm.<数>` の名が組み立てごとに
+# 変わり、同じ源から同じ実行物にならない（rust-lang/rust #126976。再現可能ビルド、第9章 3.2。P-9 の段1設計 決め24）
+[profile.release]
+codegen-units = 1

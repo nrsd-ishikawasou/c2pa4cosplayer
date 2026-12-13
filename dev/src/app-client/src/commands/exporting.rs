@@ -1385,7 +1385,8 @@ fn run_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     let mut s = sessions.open(id)?.session;
     let lang = app.lang();
     let exists = |w: WorkId| app.work_index.lookup(w).ok().flatten().is_some();
-    let items = Exporting::export_plan(&s, &exists);
+    // 番号の出どころは App（本番は OS の乱数。L1 の試験は種を選べる。段1設計 決め132）
+    let items = Exporting::export_plan(&s, &exists, &mut || app.work_ids.next());
     let date = crate::today();
     let date_str = format!(
         "{:04}{:02}{:02}",

@@ -251,6 +251,8 @@ pub struct BuildOpts {
     pub root: Option<PathBuf>,
     /// 鍵保管の種類（無ければ記憶。合言葉のファイルの試験。段2設計 2026-12-11 の項2）。
     pub keystore: Option<KeystoreKind>,
+    /// 識別番号の種（無ければ OS の乱数。T-L5-06 の「同じ作業」。段1設計 決め132）。
+    pub work_id_seed: Option<u64>,
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
@@ -304,6 +306,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
             None => crate::APP_IDENTIFIER.into(),
         },
         successor: o.successor.clone(),
+        work_id_seed: o.work_id_seed,
     };
     let app = App::build(cfg).unwrap();
     // 試験の根は利用者が選んだ場所に当たる（命令は受けたパスの範囲を確かめるだけ。第1章 6.2。段2設計 項2）

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 TOOLS = ROOT / "tools"
@@ -230,9 +231,35 @@ class PixelDiff(unittest.TestCase):
         b.putpixel((1, 1), (12, 20, 30))
         self.assertEqual(pd.max_diff(a, b), 2)
         self.assertIsNone(pd.max_diff(a, Image.new("RGB", (3, 3))))
-        with tempfile.TemporaryDirectory() as d:
+        # CI の試験の job は GITHUB_ACTIONS=true で流れるので、注記をその job に漏らさない（P-10 の決め46）
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
             pa, pb = f"{d}/a.png", f"{d}/b.png"
             a.save(pa)
             b.save(pb)
             self.assertEqual(pd.main(["--max", "2", pa, pb]), 0)
             self.assertEqual(pd.main(["--max", "1", pa, pb]), 1)
+
+    def test_pixel_diff_annotates_pairs_over_the_limit(self):
+        # P-10 の決め46：GitHub Actions の中では、限りを超えた組ごとに差の最大値・超えた画素の数・初めの位置を注記に
+        from PIL import Image
+
+        a = Image.new("RGB", (4, 3), (10, 20, 30))
+        b = Image.new("RGB", (4, 3), (10, 20, 30))
+        b.putpixel((2, 1), (10, 23, 30))
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        with tempfile.TemporaryDirectory() as d:
+            pa, pb = f"{d}/delivery_000.png", f"{d}/b.png"
+            a.save(pa)
+            b.save(pb)
+            r = subprocess.run([sys.executable, str(TOOLS / "pixel_diff.py"), "--max", "1", pa, pb], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1)
+            notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
+            self.assertEqual(len(notes), 1, r.stdout)
+            self.assertIn("PIXEL DIFF delivery_000.png vs b.png", notes[0])
+            self.assertIn("max diff 3", notes[0])
+            self.assertIn("1 pixels over 1", notes[0])
+            self.assertIn("first at (2, 1)", notes[0])
+            r = subprocess.run([sys.executable, str(TOOLS / "pixel_diff.py"), "--max", "1", pa, pa], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0)
+            self.assertNotIn("::error", r.stdout)

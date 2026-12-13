@@ -38,6 +38,7 @@ use core_backup::BackupEnv;
 use core_case::CaseEnv;
 use core_common::clock::Clock;
 use core_common::error::{Category, Event};
+use core_common::ids::WorkId;
 use core_common::progress::Cancel;
 use core_common::text::Lang;
 use core_identity::identity::IdentityStore;
@@ -202,6 +203,34 @@ pub struct AppConfig {
     pub identifier: String,
     /// 引き継ぎの窓の名（本人のアプリは `None`）。
     pub successor: Option<String>,
+    /// 識別番号の種（L1 の試験だけ。殻は `None` で OS の乱数。T-L5-06 の「同じ作業」。段1設計 決め132）。
+    pub work_id_seed: Option<u64>,
+}
+
+/// 識別番号の出どころ（段1設計 決め132）。本番は OS の暗号用の乱数（第1章 8.2）。`Seeded` は L1 の試験が選ぶ決まった
+/// 並び（splitmix64）で、3つの OS で同じ作業を書き出す試験（T-L5-06）に使う。
+pub enum WorkIdSource {
+    Random,
+    Seeded(Mutex<u64>),
+}
+
+impl WorkIdSource {
+    pub fn seeded(seed: u64) -> WorkIdSource {
+        WorkIdSource::Seeded(Mutex::new(seed))
+    }
+    pub fn next(&self) -> WorkId {
+        match self {
+            WorkIdSource::Random => WorkId::random(),
+            WorkIdSource::Seeded(state) => {
+                let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
+                *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = *s;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                WorkId::from_bits(z ^ (z >> 31))
+            }
+        }
+    }
 }
 
 /// 全 core の部品を束ねた物（段1設計 2）。
@@ -258,6 +287,8 @@ pub struct App {
     /// 窓の識別子と引き継ぎの窓の名（`AppConfig` の同じ欄）。
     pub identifier: String,
     pub successor: Option<String>,
+    /// 書き出しの識別番号の出どころ（段1設計 決め132）。
+    pub work_ids: WorkIdSource,
     /// 登録が動いている印（控えは書き出し・登録の途中に作らない。第8章 5.2 の2。core-backup の段2設計 12）。
     /// 登録は種類ごとに1つ（第1章 10.5。INP-022）の印も兼ねる。
     pub registering: std::sync::atomic::AtomicBool,
@@ -496,6 +527,10 @@ impl App {
             export_running: std::sync::atomic::AtomicBool::new(false),
             identifier: cfg.identifier.clone(),
             successor: cfg.successor.clone(),
+            work_ids: cfg
+                .work_id_seed
+                .map(WorkIdSource::seeded)
+                .unwrap_or(WorkIdSource::Random),
             registering: std::sync::atomic::AtomicBool::new(false),
             register_cancel: Mutex::new(Cancel::new()),
             finding_originals: std::sync::atomic::AtomicBool::new(false),

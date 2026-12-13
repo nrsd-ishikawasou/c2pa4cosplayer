@@ -234,7 +234,7 @@ classDiagram
     +Map~String,Option~String~~ values  %% insertion values such as {handle}. Made from InsertContext and Photo (shot_date). A missing value is None (that line is not drawn)
   }
   class Exporting {
-    +export_plan(session, exists: fn(WorkId) bool) [ExportItem]  %% assigns identification numbers to the photos not yet exported per preset; exists is the WorkIndex (regenerated on a clash)
+    +export_plan(session, exists: fn(WorkId) bool, next_id: fn() WorkId) [ExportItem]  %% assigns identification numbers to the photos not yet exported per preset; exists is the WorkIndex (regenerated on a clash), next_id is the source of numbers passed by the caller
     +presets() [ExportPreset]
     +mark_exported(session, photo, preset, work_id, output_hash)
     +exported(session) [ExportRecord]
@@ -297,7 +297,7 @@ classDiagram
 |B-143|`Editor::auto_place`, `auto_place_recorded`|app-client|Chapter 4, 7.2 and 12.3|
 |B-144|`Editor::preview` (also returns the frames of the other blocks; ui computes the snap guides), `grid_thumbnail`|app-client|Chapter 4, 9.4 and 12.1|
 |B-145|`Editor::apply_edit`, `apply_edits`, `apply_bulk`, `adopt_template_version`, `recheck`, and for the template-editing state `apply_to_template_kept` and `step_label`, `document` and `insert_values` (the open document and the placeholder values), `batch_coalesce_key`|app-client|Chapter 4, 4.2, 4.3, 3.2, 9.1, 10.2, and 10.3|
-|B-146|`Exporting::export_plan` (assigns and holds an identification number per `ExportItem`; Chapter 3, 9), `presets`|sign, app-client|Chapter 4, 14.1 and 14.6; Chapter 3, 9|
+|B-146|`Exporting::export_plan` (assigns and holds an identification number per `ExportItem`, drawing numbers from the caller's `next_id`; Chapter 3, 9), `presets`|sign, app-client|Chapter 4, 14.1 and 14.6; Chapter 3, 9|
 |B-147|`Exporting::mark_exported`, `exported`|sign|Chapter 3, 9; Chapter 4, 14.6|
 |B-148|`Sessions::precheck`, `Editor::missing_glyph_photos`|app-client|Chapter 4, 3.4, 12.2, 14.5, and 16|
 |B-149|`Exporting::parallelism`|sign|Chapter 4, 14.4|

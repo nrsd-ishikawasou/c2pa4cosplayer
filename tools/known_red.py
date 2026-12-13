@@ -52,6 +52,36 @@ VITEST = re.compile(r"^ FAIL  (\S+\.test\.ts) > (.+)$")
 EXCERPT_LINES = 40
 # 試験の出力の塊は全部を持ち（この行数まで）、読み終えた後に先頭と末尾に縮める（P-10 の段1設計 決め40 (b)）
 BLOCK_CAP = 2000
+# GitHub は注記の文を 4,096バイト（UTF-8）で切る。余白をとってこの長さに収める（決め47）
+NOTE_BYTES = 4000
+# @wdio/tauri-service の窓の状態の知らせ（焦点合わせを飛ばすだけ）。worker の行から、続く stack の行と一緒に除く（決め47）
+WINDOW_WARN = re.compile(r"\bWARN tauri-service:window:")
+
+
+def fit(text, limit=NOTE_BYTES):
+    """注記の文を UTF-8 で limit バイト以下にする：先頭の5行（合わせて limit の4分の1まで）と「…」と、入るだけの末尾の行。"""
+    if len(text.encode("utf-8")) <= limit:
+        return text
+    lines = text.split("\n")
+    head, used = [], 0
+    for line in lines[:5]:
+        n = len(line.encode("utf-8")) + 1
+        if used + n > limit // 4:
+            break
+        head.append(line)
+        used += n
+    used += len("…".encode("utf-8")) + 1
+    tail = []
+    for line in reversed(lines[len(head) :]):
+        n = len(line.encode("utf-8")) + 1
+        if used + n > limit:
+            if not tail:
+                # 末尾の1行も入らなければ、その行の末尾の字だけ
+                tail.append(line.encode("utf-8")[-(limit - used) :].decode("utf-8", "ignore"))
+            break
+        tail.append(line)
+        used += n
+    return "\n".join([*head, "…", *reversed(tail)])
 
 
 def trim(lines):
@@ -80,6 +110,8 @@ def parse(log):
     # 今の実行物の直近の行（落ちた実行物の抜き出しに、落ちる前に標準誤りへ出た行を入れる。決め39）
     here = collections.deque(maxlen=EXCERPT_LINES)
     workers = collections.defaultdict(lambda: collections.deque(maxlen=EXCERPT_LINES))
+    # tauri-service の窓の状態の WARN の後（その stack の行を除く間）の worker
+    window_warn = set()
     # spec の報告の行（cid ごと）と、WebdriverIO の赤の項の cid（決め41）
     reports = collections.defaultdict(list)
     e2e_cid = {}
@@ -110,7 +142,14 @@ def parse(log):
         here.append(line)
         m = WORKER.match(line)
         if m:
-            workers[m.group(1)].append(m.group(2))
+            cid, text = m.group(1), m.group(2)
+            if WINDOW_WARN.search(text):
+                window_warn.add(cid)
+            elif cid in window_warn and text.lstrip().startswith("at "):
+                pass
+            else:
+                window_warn.discard(cid)
+                workers[cid].append(text)
         m = RUNNING.match(line)
         if m or DOCTESTS.match(line):
             crate = (m.group(1) if m else DOCTESTS.match(line).group(1) + "-doc").replace("_", "-")
@@ -208,7 +247,7 @@ def annotate(entries, excerpts):
         return
     for entry in entries:
         body = "\n".join(excerpts.get(entry) or [entry]).strip("\n") or entry
-        print(f"::error title={escape('UNEXPECTED RED ' + entry, prop=True)}::{escape(body)}")
+        print(f"::error title={escape('UNEXPECTED RED ' + entry, prop=True)}::{escape(fit(body))}")
 
 
 def main(argv=None):

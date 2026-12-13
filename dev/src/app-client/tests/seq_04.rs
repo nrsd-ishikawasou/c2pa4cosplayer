@@ -10,7 +10,8 @@ use app_client::commands::{editor, exporting as ex, startup as st, works};
 use app_client::startup::Startup;
 use app_client::testing::*;
 
-fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
+/// `pixels` が真なら、書き出しを `NRSD_PIXELS_OUT` に写す（T-L5-06。種で組んだ1本だけが写す）。
+fn export_one(f: &Fx, pixels: bool) -> (PathBuf, PathBuf) {
     let p = photo_jpeg(&f.root.join(PHOTOS), "a.jpg", 480, 360);
     let t = editor::templates_create(&f.app).unwrap();
     let s = ex::create_session(
@@ -51,8 +52,9 @@ fn export_one(f: &Fx) -> (PathBuf, PathBuf) {
         .find(|d| d.join("00_INDEX.txt").exists())
         .unwrap()
         .clone();
-    // T-L5-06（3 OS の画素の差）：CI の pixels の job が NRSD_PIXELS_OUT に出力を集める（tools/pixel_diff.py）
-    if let Some(dir) = std::env::var_os("NRSD_PIXELS_OUT") {
+    // T-L5-06（3 OS の画素の差）：CI の pixels の job が NRSD_PIXELS_OUT に出力を集める（tools/pixel_diff.py）。
+    // 「同じ作業」になるよう、写す試験は識別番号の種で組む（app-client の段1設計 決め132）
+    if let Some(dir) = std::env::var_os("NRSD_PIXELS_OUT").filter(|_| pixels) {
         let dir = PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
         // 名前は OS をまたいで同じに（識別番号は実行ごとに変わる）：<delivery|sns>_<順>.<拡張子>
@@ -93,11 +95,18 @@ fn walk_images(d: &std::path::Path) -> Vec<PathBuf> {
 
 #[test]
 fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
-    let f = build("0.1.0", true);
+    // 3 OS の画素を比べる書き出し（T-L5-06）は、同じ識別番号の並びで組む（app-client の段1設計 決め132）
+    let f = build_with(BuildOpts {
+        app_version: "0.1.0".into(),
+        with_models: true,
+        self_update: true,
+        work_id_seed: Some(0x5EED),
+        ..Default::default()
+    });
     Startup::run(&f.app).unwrap();
     create_identity(&f);
     st::record_consent(&f.app, "1", true).unwrap();
-    let (original, delivery) = export_one(&f);
+    let (original, delivery) = export_one(&f, true);
     // S-04a：自分の出力
     let out_file = std::fs::read_dir(&delivery)
         .unwrap()
@@ -401,7 +410,7 @@ fn s04_summaries_answer_without_chain() {
     Startup::run(&f.app).unwrap();
     create_identity(&f);
     st::record_consent(&f.app, "1", true).unwrap();
-    let (_, delivery) = export_one(&f);
+    let (_, delivery) = export_one(&f, false);
     let out_file = std::fs::read_dir(&delivery)
         .unwrap()
         .flatten()

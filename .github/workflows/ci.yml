@@ -452,7 +452,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli libclang-dev \
-            webkit2gtk-driver xvfb dpkg-dev dbus
+            webkit2gtk-driver xvfb dpkg-dev dbus xdg-utils
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
@@ -557,16 +557,19 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - run: pip install --disable-pip-version-check pillow
+      # Pillow は試験の job と同じ版（P-10 の段1設計 決め21・46）
+      - run: pip install --disable-pip-version-check pillow==13.0.0
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           pattern: pixels-*
           path: pixels
+      # 全部の画像を比べてから成否を返す。限りを超えた組は pixel_diff.py が注記に出す（決め46）
       - run: |
-          set -e
+          rc=0
           for f in $(ls pixels/pixels-ubuntu-latest); do
-            python3 tools/pixel_diff.py --max 1 pixels/pixels-ubuntu-latest/$f pixels/pixels-windows-latest/$f pixels/pixels-macos-latest/$f
+            python3 tools/pixel_diff.py --max 1 pixels/pixels-ubuntu-latest/$f pixels/pixels-windows-latest/$f pixels/pixels-macos-latest/$f || rc=1
           done
+          exit $rc
 
   check:
     name: check

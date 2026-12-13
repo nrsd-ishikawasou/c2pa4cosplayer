@@ -3199,6 +3199,8 @@
     ],
     "T-L5-06": [
      ".github/workflows/ci.yml",
+     "dev/src/app-client/src/lib.rs",
+     "dev/src/app-client/src/testing.rs",
      "dev/src/app-client/tests/seq_04.rs",
      "tools/tests/test_ci.py",
      "tools/tests/test_tools.py"

@@ -1714,7 +1714,7 @@ fn export_plan_assigns_ids_and_skips_done() {
         ExportPreset::builtin()[6].clone(),
     ];
     let taken = WorkId::from_bits(5);
-    let plan = Exporting::export_plan(&s, &|w| w == taken);
+    let plan = Exporting::export_plan(&s, &|w| w == taken, &mut WorkId::random);
     assert_eq!(plan.len(), 6);
     let x: Vec<_> = plan.iter().filter(|i| i.preset == PresetId::X).collect();
     assert_eq!(x[2].duplicate_of, Some(x[0].work_id));
@@ -1729,10 +1729,38 @@ fn export_plan_assigns_ids_and_skips_done() {
     assert!(d[0].target.is_none());
     assert!(plan.iter().all(|i| i.work_id != taken));
     Exporting::mark_exported(&mut s, 0, &PresetId::X, x[0].work_id, "abc");
-    let plan2 = Exporting::export_plan(&s, &|_| false);
+    let plan2 = Exporting::export_plan(&s, &|_| false, &mut WorkId::random);
     assert_eq!(plan2.len(), 5);
     assert_eq!(Exporting::exported(&s).len(), 1);
     assert_eq!(Exporting::presets(&[]).len(), 7);
+}
+
+/// 番号の出どころは呼ぶ側（段1設計 決め63）：渡した並びの順に振り、重なる番号は飛ばし、同じ写真の2枚目は1枚目の番号。
+#[test]
+fn export_plan_takes_ids_from_the_caller() {
+    let fx = Fx::new();
+    let mut s = fx.session(1);
+    // 試験の写真は名前が違っても中身が同じなので、2枚目は大きさの違う別の写真にする
+    let other = write_jpeg(&fx.dir.join("photos"), "IMG_9999.jpg", 320, 240);
+    s.photos.push(Sessions::probe_photo(1, &other));
+    let dup = fx.dir.join("photos").join("dup.jpg");
+    std::fs::copy(&s.photos[0].path, &dup).unwrap();
+    s.photos.push(Sessions::probe_photo(2, &dup));
+    s.export_presets = vec![ExportPreset::builtin()[6].clone()];
+    let (a, b, c) = (
+        WorkId::from_bits(11),
+        WorkId::from_bits(22),
+        WorkId::from_bits(33),
+    );
+    let mut ids = vec![a, b, c].into_iter();
+    let plan = Exporting::export_plan(&s, &|w| w == b, &mut || ids.next().unwrap());
+    let got: Vec<_> = plan.iter().map(|i| i.work_id).collect();
+    assert_eq!(
+        got,
+        vec![a, c, a],
+        "1枚目は a、b は重なるので飛ばして c、同じ写真の写しは a"
+    );
+    assert_eq!(plan[2].duplicate_of, Some(a));
 }
 
 #[test]
