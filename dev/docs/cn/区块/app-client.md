@@ -70,6 +70,7 @@ classDiagram
     +deep_links_in(args) [String]  %% 启动参数・第2次启动参数中的c2pa4cosplayer:的URL（Linux・Windows）。外壳在后台交给deep_link
     +on_close(app) bool  %% 保存作业、关闭时的备份、删除标记。有暂存的更新则为真
     +on_os_exit(app)  %% 仅保存作业并放置update-pending标记
+    +log_main_window(begun, created)  %% 外壳在build主窗口之前（假）与之后（真）调用，把从setup开始起的所需时间写入日志（第1章 10.4）。run也在结束时写入所需时间
   }
   class StartupReport {
     +AppState state

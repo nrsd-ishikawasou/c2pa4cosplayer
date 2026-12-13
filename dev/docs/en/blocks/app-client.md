@@ -70,6 +70,7 @@ classDiagram
     +deep_links_in(args) [String]  %% c2pa4cosplayer: URLs in the start arguments and the second start's arguments (Linux, Windows); the shell passes them to deep_link in the background
     +on_close(app) bool  %% saves sessions, backup at close, clears the marker; true if an update is staged
     +on_os_exit(app)  %% only saves sessions and places the update-pending marker
+    +log_main_window(begun, created)  %% the shell calls it before (false) and after (true) building the main window, and it writes the time since the start of setup to the log (Chapter 1, 10.4); run also writes its time at the end
   }
   class StartupReport {
     +AppState state

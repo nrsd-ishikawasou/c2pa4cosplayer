@@ -70,6 +70,7 @@ classDiagram
     +deep_links_in(args) [String]  %% 起動の引数・2つ目の起動の引数の c2pa4cosplayer: の URL（Linux・Windows）。殻が裏で deep_link へ
     +on_close(app) bool  %% 作業の保存、閉じる時の控え、印を消す。控えた更新があれば真
     +on_os_exit(app)  %% 作業の保存と update-pending の印だけ
+    +log_main_window(begun, created)  %% 殻が主の窓の build の前（偽）と後（真）に呼び、setup の始めからの所要時間を記録に書く（第1章 10.4）。run も終わりに所要時間を書く
   }
   class StartupReport {
     +AppState state

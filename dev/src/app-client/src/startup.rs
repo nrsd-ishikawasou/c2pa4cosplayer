@@ -82,6 +82,8 @@ impl Startup {
 
     /// 画面を出すまでの直列（CPU・単一起動・子プロセスは app-tauri が先に済ませる）。
     pub fn run(app: &Arc<App>) -> Result<StartupReport, Event> {
+        // 所要時間（第1章 10.4 の処理の種類と所要時間。段1設計 決め133）
+        let begun = std::time::Instant::now();
         let paths = &app.paths;
         // update-pending の印と控えがあれば、殻が画面を出す前に入れ替える（第9章 4.1。印は入れ替えの後に消す。決め48）
         let pending = Updater::new(app).pending();
@@ -211,7 +213,23 @@ impl Startup {
             model_fault,
         };
         *app.startup_report.lock().unwrap() = Some(report.clone());
+        tracing::info!(
+            elapsed_ms = begun.elapsed().as_millis() as u64,
+            state = ?state,
+            "startup finished"
+        );
         Ok(report)
+    }
+
+    /// 殻が主の窓を作る前（`created` が偽）と後（真）に呼ぶ。`begun` は殻の setup の始め（第1章 10.4 の処理の種類と
+    /// 所要時間。段1設計 決め133）。前の行だけが残れば、作る途中で止まったか誤りで終わった。
+    pub fn log_main_window(begun: std::time::Instant, created: bool) {
+        let elapsed_ms = begun.elapsed().as_millis() as u64;
+        if created {
+            tracing::info!(elapsed_ms, "main window created");
+        } else {
+            tracing::info!(elapsed_ms, "creating main window");
+        }
     }
 
     /// 2つ目の起動から受けた写真・フォルダー（9.3）。画面に落とされた物と同じ扱い。

@@ -2261,6 +2261,35 @@ fn wait_for_log(needle: &str) -> bool {
     false
 }
 
+/// 段1設計 決め133（(98)。第1章 10.4 の処理の種類と所要時間）：起動の流れの終わりを、所要時間つきで記録に書く。
+#[test]
+fn startup_logs_its_end_and_duration() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    assert!(
+        wait_for_log("startup finished"),
+        "起動の終わりの行が記録に届かない"
+    );
+    let hits = core_common::logging::find_in_logs(test_log_dir(), &["startup finished"]);
+    let h = hits.last().unwrap();
+    let text = std::fs::read_to_string(&h.file).unwrap();
+    let line = text.lines().nth(h.line - 1).unwrap();
+    assert!(line.contains("\"elapsed_ms\""), "{line}");
+    // 殻が窓を作る前と後に呼ぶ口
+    let begun = std::time::Instant::now();
+    Startup::log_main_window(begun, false);
+    Startup::log_main_window(begun, true);
+    assert!(
+        wait_for_log("creating main window"),
+        "窓を作る前の行が届かない"
+    );
+    assert!(
+        wait_for_log("main window created"),
+        "窓を作った後の行が届かない"
+    );
+    cleanup(f);
+}
+
 /// 段1設計 決め109（(31)。第1章 10.4「指摘の文面に添える『直近のエラーの番号』は、記録の新しい方から10件」）。
 #[test]
 fn feedback_attaches_ten_recent_errors() {

@@ -87,6 +87,8 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(move |app| {
+            // 窓を作るまでの所要時間（第1章 10.4。app-client の段1設計 決め133）
+            let begun = std::time::Instant::now();
             // CPU の確かめ（第11章 3.1、第1章 7。単一起動の登録の直後、窓を作る前。F-22）
             if !Startup::cpu_supported() {
                 use tauri_plugin_dialog::DialogExt;
@@ -247,7 +249,10 @@ fn main() {
                 .first()
                 .cloned()
                 .ok_or("no window in tauri.conf.json")?;
+            // 作る前と後を記録に書く（前だけが残れば、作る途中で止まったか誤りで終わった。決め133）
+            Startup::log_main_window(begun, false);
             tauri::WebviewWindowBuilder::from_config(app.handle(), &win)?.build()?;
+            Startup::log_main_window(begun, true);
             Ok(())
         })
         .on_window_event(|window, event| {
