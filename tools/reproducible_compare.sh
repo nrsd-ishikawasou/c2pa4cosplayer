@@ -20,5 +20,10 @@ W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 strip_sig "$A" "$W/a"; strip_sig "$B" "$W/b"
 ha="$(sha256sum "$W/a" | cut -d' ' -f1)"; hb="$(sha256sum "$W/b" | cut -d' ' -f1)"
 echo "$ha  $A"; echo "$hb  $B"
-if [ "$ha" != "$hb" ]; then echo "NOT reproducible" >&2; exit 1; fi
+if [ "$ha" != "$hb" ]; then
+  echo "NOT reproducible" >&2
+  # ELF（Linux の実行物）なら、違う節と前後の字を出す（CI では注記。P-10 の段1設計 決め43）。ELF でなければ道具は 2 を返すだけ
+  python3 "$(dirname "$0")/diff_elf_sections.py" "$W/a" "$W/b" || true
+  exit 1
+fi
 echo "reproducible"

@@ -295,24 +295,26 @@ jobs:
         env:
           TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
         working-directory: dev/src/app-tauri
-      - run: sha256sum dev/src/app-tauri/target/release/c2pa4cosplayer > sha256-${{ matrix.run }}.txt && cat sha256-${{ matrix.run }}.txt
+      - run: sha256sum dev/src/app-tauri/target/release/c2pa4cosplayer
+      # 比べの job が違う所を節ごとに見るので、実行物そのものを上げる（P-10 の段1設計 決め43）
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: reproducible-${{ matrix.run }}
-          path: sha256-${{ matrix.run }}.txt
+          path: dev/src/app-tauri/target/release/c2pa4cosplayer
+          retention-days: 3
 
   reproducible-compare:
     name: reproducible compare
     needs: reproducible
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # 2つの実行物は同じ名なので、成果物ごとのフォルダー（reproducible-1/・reproducible-2/）に落とす
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           pattern: reproducible-*
-          merge-multiple: true
-      - run: |
-          cat sha256-1.txt sha256-2.txt
-          cmp <(cut -d' ' -f1 sha256-1.txt) <(cut -d' ' -f1 sha256-2.txt) && echo reproducible
+      # 違えば ELF の節ごとの違いを注記に出す（tools/diff_elf_sections.py。P-10 の段1設計 決め43）
+      - run: tools/reproducible_compare.sh reproducible-1/c2pa4cosplayer reproducible-2/c2pa4cosplayer
 
   # ---- 殻（app-tauri）の試験（L2。第11章 7.1：webkit2gtk を持つ容器。WP-0 (d) の MockRuntime の窓）
   shell:
@@ -427,6 +429,10 @@ jobs:
         shell: bash
       - run: python3 tools/known_red.py e2e.log
         shell: bash
+      # 落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を注記に（P-10 の段1設計 決め45）
+      - if: failure()
+        run: python3 tools/e2e_postmortem.py
+        shell: bash
       - if: failure()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
@@ -479,10 +485,16 @@ jobs:
         shell: bash
       - run: cargo install tauri-cli@2.11.5 --locked
       - run: cargo install tauri-driver@2.0.6 --locked
-      - run: cargo tauri build --config tauri.unsigned.conf.json
+      # tauri-cli と linuxdeploy の誤りの行を注記に。--verbose で包み作り（linuxdeploy）の出力も記録に出す（P-10 の段1設計 決め42）
+      - run: echo "::add-matcher::.github/problem-matchers/tauri.json"
+      - run: cargo tauri build --verbose --config tauri.unsigned.conf.json
         working-directory: dev/src/app-tauri
         env:
           TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
+      - if: always()
+        run: |
+          echo "::remove-matcher owner=nrsd-tauri::"
+          echo "::remove-matcher owner=nrsd-linuxdeploy::"
       - run: |
           mkdir -p dist && cp dev/src/app-tauri/target/release/bundle/appimage/*.AppImage dist/
           tools/check_dist_size.sh dist
@@ -491,6 +503,9 @@ jobs:
       - run: '{ APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
         shell: bash
       - run: python3 tools/known_red.py dist-test.log dist-e2e.log
+      # 落ちた時、試験の場所の殻の記録の末尾等を注記に（P-10 の段1設計 決め45）
+      - if: failure()
+        run: python3 tools/e2e_postmortem.py
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: dist-linux-unsigned

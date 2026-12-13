@@ -5,7 +5,7 @@
       "../../../assets/runtime/aarch64-apple-darwin": "assets/runtime/aarch64-apple-darwin"
     },
     "macOS": {
-      "minimumSystemVersion": "13.3",
+      "minimumSystemVersion": "13.4",
       "hardenedRuntime": true,
       "entitlements": null,
       "signingIdentity": null,

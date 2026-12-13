@@ -1,0 +1,22 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "nrsd-tauri",
+      "pattern": [
+        {
+          "regexp": "^ {7}Error (.+)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "nrsd-linuxdeploy",
+      "pattern": [
+        {
+          "regexp": "^ERROR: (.+)$",
+          "message": 1
+        }
+      ]
+    }
+  ]
+}

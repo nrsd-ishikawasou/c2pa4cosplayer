@@ -3,8 +3,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# macOS：同梱の動的ライブラリ（ONNX ランタイム等）の minos がアプリの下限（LSMinimumSystemVersion。第11章 3.1 の 13.3）以下であることを確かめる（第11章 8.2）。
-# 使い方：tools/check_macos_minos.sh <x.app> <下限（例 13.3）>
+# macOS：同梱の動的ライブラリ（ONNX ランタイム等）の minos がアプリの下限（LSMinimumSystemVersion。第11章 3.1 の 13.4）以下であることを確かめる（第11章 8.2）。
+# 使い方：tools/check_macos_minos.sh <x.app> <下限（例 13.4）>
 set -euo pipefail
 APP="${1:?app}"; MIN="${2:?min}"
 rc=0; n=0

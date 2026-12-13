@@ -41,6 +41,10 @@ UNITTEST_BLOCK = re.compile(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)$")
 WORKER = re.compile(r"^\[(\d+-\d+)\] ?(.*)$")
 WDIO = re.compile(r"^\[(\d+-\d+)\] FAILED in .* - file://.*/([\w.-]+\.e2e\.ts)$")
 WDIO_OK = re.compile(r"^\[\d+-\d+\] PASSED in .* - file://.*/([\w.-]+\.e2e\.ts)$")
+# spec の報告：全部の流れの後に `[<名> #<cid>] …` の前置きで出る（@wdio/cli の printReporters。P-10 の段1設計 決め41）。
+# 失敗の部分は `<番号>) <suite> <試験>` の行から
+REPORT = re.compile(r"^\[[^\[\]]*? #(\d+-\d+)\] ?(.*)$")
+REPORT_FAILURE = re.compile(r"^\d+\) ")
 # 記録を作る段が最後に書く命令の終了コード（`{ <命令> && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee <記録>`）
 EXIT = re.compile(r"^known_red-exit: (\d+)$", re.M)
 # vitest：` FAIL  tests/axe.test.ts > axe-core … > G21 has no axe violations`
@@ -76,6 +80,9 @@ def parse(log):
     # 今の実行物の直近の行（落ちた実行物の抜き出しに、落ちる前に標準誤りへ出た行を入れる。決め39）
     here = collections.deque(maxlen=EXCERPT_LINES)
     workers = collections.defaultdict(lambda: collections.deque(maxlen=EXCERPT_LINES))
+    # spec の報告の行（cid ごと）と、WebdriverIO の赤の項の cid（決め41）
+    reports = collections.defaultdict(list)
+    e2e_cid = {}
     crate = "?"
     failed_here = False
     block = None
@@ -159,6 +166,12 @@ def parse(log):
         m = WDIO.match(line)
         if m:
             note(f"e2e::{m.group(2)}", workers[m.group(1)])
+            e2e_cid[f"e2e::{m.group(2)}"] = m.group(1)
+            continue
+        m = REPORT.match(line)
+        if m:
+            if len(reports[m.group(1)]) < BLOCK_CAP:
+                reports[m.group(1)].append(m.group(2))
             continue
         m = WDIO_OK.match(line)
         if m:
@@ -167,6 +180,12 @@ def parse(log):
         m = VITEST.match(line)
         if m:
             red.add(f"vitest::{m.group(1)} > {m.group(2)}")
+    # WebdriverIO の赤は、後で出た spec の報告の失敗の部分を抜き出しにする（無ければ worker の行のまま）
+    for entry, cid in e2e_cid.items():
+        report = reports.get(cid)
+        if report:
+            start = next((i for i, text in enumerate(report) if REPORT_FAILURE.match(text)), 0)
+            excerpts[entry] = report[start:]
     return red, passed, {k: trim(v) for k, v in excerpts.items()}
 
 

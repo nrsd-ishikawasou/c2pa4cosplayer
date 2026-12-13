@@ -139,6 +139,9 @@ jobs:
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
 
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
+      # tauri-cli と linuxdeploy の誤りの行を注記に（P-10 の段1設計 決め42）。tauri の段の後で外す
+      - shell: bash
+        run: echo "::add-matcher::.github/problem-matchers/tauri.json"
       - name: cargo tauri build
         shell: bash
         working-directory: dev/src/app-tauri
@@ -151,6 +154,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      - if: always()
+        shell: bash
+        run: |
+          echo "::remove-matcher owner=nrsd-tauri::"
+          echo "::remove-matcher owner=nrsd-linuxdeploy::"
 
 
       - name: collect

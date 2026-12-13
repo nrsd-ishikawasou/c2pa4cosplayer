@@ -24,7 +24,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - Windows 10 / 11：インストーラ（`.exe`）を開きます。SmartScreen が「Windows によって PC が保護されました」と出したら、発行元が「株式会社流山ソフトウェア開発」であることを確かめ、［詳細情報］、次に［実行］を押します。管理者権限は要りません。
   ![Windows の手順 1](docs/jp/install/windows-1.png) ![Windows の手順 2](docs/jp/install/windows-2.png)
-- macOS 14 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。
+- macOS 13.4 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。
   ![macOS の手順 1](docs/jp/install/macos-1.png)
 - Linux（Ubuntu 22.04 以降、Debian 12 以降）：AppImage に実行の権限を付けて起動します（`chmod +x c2pa4cosplayer*.AppImage`）。または Flathub から `jp.nrsd.c2pa4cosplayer` を入れます。
   ![Linux の手順 1](docs/jp/install/linux-1.png)
@@ -88,7 +88,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - Windows 10 / 11：打开安装程序（`.exe`）。若 SmartScreen 提示「Windows 已保护你的电脑」，请确认发布者为「株式会社流山ソフトウェア開発」，然后点击［更多信息］、［仍要运行］。无需管理员权限。
   ![Windows 步骤 1](docs/cn/install/windows-1.png) ![Windows 步骤 2](docs/cn/install/windows-2.png)
-- macOS 14 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。
+- macOS 13.4 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。
   ![macOS 步骤 1](docs/cn/install/macos-1.png)
 - Linux（Ubuntu 22.04 及以上、Debian 12 及以上）：为 AppImage 添加执行权限后启动（`chmod +x c2pa4cosplayer*.AppImage`），或从 Flathub 安装 `jp.nrsd.c2pa4cosplayer`。
   ![Linux 步骤 1](docs/cn/install/linux-1.png)
@@ -152,7 +152,7 @@ There is no release yet. Once the first version ships, this block will list the 
 
 - Windows 10 / 11: open the installer (`.exe`). If SmartScreen says "Windows protected your PC", check that the publisher is "株式会社流山ソフトウェア開発", then click "More info" and "Run anyway". No administrator rights are needed.
   ![Windows step 1](docs/en/install/windows-1.png) ![Windows step 2](docs/en/install/windows-2.png)
-- macOS 14 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself.
+- macOS 13.4 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself.
   ![macOS step 1](docs/en/install/macos-1.png)
 - Linux (Ubuntu 22.04 or later, Debian 12 or later): make the AppImage executable and start it (`chmod +x c2pa4cosplayer*.AppImage`), or install `jp.nrsd.c2pa4cosplayer` from Flathub.
   ![Linux step 1](docs/en/install/linux-1.png)

@@ -36,6 +36,9 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `i18n_crosscheck.py` | Rust と JavaScript の ICU MessageFormat の出力の一致（第11章 4.2） | ci（i18n） |
 | `verapdf_check.sh` | core-render が書いた PDF を veraPDF（Docker）で PDF/A・PDF/UA（第1章 10.11） | ci（pdf） |
 | `reproducible_compare.sh` | 2つの成果物の署名を外して SHA-256 を比べる（第9章 3.2） | ci（reproducible）、手元 |
+| `diff_elf_sections.py` | 2つの ELF の実行物を節ごとに比べ、違う節と前後の字を出す（`reproducible_compare.sh` が違った時に呼ぶ） | ci（reproducible）、手元 |
+| `check_action_pins.py` | workflow の action の固定が、注記の版の札の commit であること（第11章 8.1） | ci（deps） |
+| `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |
 | `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4） | release |
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release |

@@ -52,15 +52,18 @@ def test_ids_in_doc03():
 
 def test_ids_in_code():
     """コード・試験・workflow・手順書に書かれた T-番号 → ファイルの一覧。"""
+    # --null：道を逃がさずに NUL で区切る（CI の取り出しの git は core.quotePath が既定の真で、日本語の道を
+    # 引用符と8進で逃がす。P-10 の段1設計 決め44）
     r = subprocess.run(
-        ["git", "grep", "--untracked", "-o", "-E", r"T-(L[0-6]|P|A|U|O)-[0-9]{2}", "--", *CODE_PATHS],
+        ["git", "grep", "--null", "--untracked", "-o", "-E", r"T-(L[0-6]|P|A|U|O)-[0-9]{2}", "--", *CODE_PATHS],
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     found = {}
     for line in r.stdout.splitlines():
-        path, _, tid = line.rpartition(":")
+        path, _, tid = line.partition("\0")
         found.setdefault(tid, set()).add(path)
     return {k: sorted(v) for k, v in found.items()}
 

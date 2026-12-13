@@ -153,6 +153,9 @@ jobs:
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
 
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
+      # tauri-cli と linuxdeploy の誤りの行を注記に（P-10 の段1設計 決め42）。tauri の段の後で外す
+      - shell: bash
+        run: echo "::add-matcher::.github/problem-matchers/tauri.json"
       - name: cargo tauri build
         shell: bash
         working-directory: dev/src/app-tauri
@@ -163,6 +166,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      - if: always()
+        shell: bash
+        run: |
+          echo "::remove-matcher owner=nrsd-tauri::"
+          echo "::remove-matcher owner=nrsd-linuxdeploy::"
 
       # ---- 成果物を dist/<版>/ に集める
       # T-L5-08（部品表・証明・ライセンス）：SBOM・cargo-auditable・attestations・ライセンスの一覧は本 job の各段
@@ -183,10 +191,10 @@ jobs:
           pip install --disable-pip-version-check pyyaml
           C2PA4COSPLAYER_DIST="$PWD/dist/$V" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
           python3 tools/known_red.py dist-test.log
-      - name: macOS の同梱の dylib の minos がアプリの下限（13.3）以下（第11章 8.2）
+      - name: macOS の同梱の dylib の minos がアプリの下限（13.4）以下（第11章 8.2）
         if: matrix.name == 'macos'
         shell: bash
-        run: tools/check_macos_minos.sh dist/${{ needs.version.outputs.version }}/*.app 13.3
+        run: tools/check_macos_minos.sh dist/${{ needs.version.outputs.version }}/*.app 13.4
       - name: AppImage の実行部のハッシュ（DD-9-8）と同梱の共有の部品
         if: matrix.name == 'linux'
         shell: bash

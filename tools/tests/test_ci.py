@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -392,6 +393,35 @@ def run_known_red(kr, text, github=False):
     return code, out.getvalue()
 
 
+def make_elf(sections, bits=64, little=True):
+    """節の名 → 中身 から、節の表だけを持つ小さな ELF を組む（diff_elf_sections.py の試験の入力。決め43）。"""
+    e = "<" if little else ">"
+    names = b"\0" + b"".join(n.encode() + b"\0" for n in sections) + b".shstrtab\0"
+    ehsize, shentsize = (64, 64) if bits == 64 else (52, 40)
+    body, offsets = b"", []
+    for data in sections.values():
+        offsets.append(ehsize + len(body))
+        body += data
+    stroff = ehsize + len(body)
+    body += names
+    shoff = ehsize + len(body)
+    shnum = len(sections) + 2
+    ident = b"\x7fELF" + bytes([2 if bits == 64 else 1, 1 if little else 2, 1, 0]) + b"\0" * 8
+    if bits == 64:
+        head = ident + struct.pack(e + "HHIQQQIHHHHHH", 2, 62, 1, 0, 0, shoff, 0, ehsize, 0, 0, shentsize, shnum, shnum - 1)
+        sh = lambda name, typ, off, size: struct.pack(e + "IIQQQQIIQQ", name, typ, 0, 0, off, size, 0, 0, 1, 0)
+    else:
+        head = ident + struct.pack(e + "HHIIIIIHHHHHH", 2, 3, 1, 0, 0, shoff, 0, ehsize, 0, 0, shentsize, shnum, shnum - 1)
+        sh = lambda name, typ, off, size: struct.pack(e + "IIIIIIIIII", name, typ, 0, 0, off, size, 0, 0, 1, 0)
+    table = b"\0" * shentsize
+    pos = 1
+    for (n, data), off in zip(sections.items(), offsets):
+        table += sh(pos, 1, off, len(data))
+        pos += len(n) + 1
+    table += sh(pos, 3, stroff, len(names))
+    return head + body + table
+
+
 class FirstCiRun(unittest.TestCase):
     """初めての CI の赤（P-10 の段1設計 決め28〜33）。記録の見本は rustc 1.98.1 の cargo test --no-fail-fast の出力の形。"""
 
@@ -770,6 +800,152 @@ class FirstCiRun(unittest.TestCase):
                 for r in makers:
                     self.assertIn('echo "known_red-exit: $st"', r, f"{name}: {log}")
                     self.assertNotIn("|| true", r, f"{name}: {log}")
+
+    def test_known_red_shows_the_spec_report_of_a_failed_e2e(self):
+        # 決め41：worker の行が WARN で埋まっても、後で出る spec の報告の失敗の部分を抜き出す
+        kr = load("known_red")
+        warn = (
+            "[0-4] 2026-12-13T08:55:27.951Z WARN tauri-service:window: Failed to get window states: "
+            "Error: Direct eval HTTP error: 404 Not Found\n"
+            "[0-4]     at DirectEvalClient.eval (/w/ui/node_modules/@wdio/tauri-service/dist/esm/index.js:2878:19)\n"
+        )
+        log = (
+            "[0-4] RUNNING in tauri - file:///w/ui/e2e/specs/05_capture.e2e.ts\n"
+            + warn * 30
+            + "[0-4] FAILED in tauri - file:///w/ui/e2e/specs/05_capture.e2e.ts\n\n"
+            ' "spec" Reporter:\n------------------------------------------------------------------\n'
+            "[tauri #0-0] Running: tauri\n[tauri #0-0] » /e2e/specs/01_first_run.e2e.ts\n"
+            "[tauri #0-0] 流れ1\n[tauri #0-0]    ✓ 初めの起動\n[tauri #0-0]\n[tauri #0-0] 1 passing (20s)\n"
+            "------------------------------------------------------------------\n"
+            "[tauri #0-4] Running: tauri\n[tauri #0-4] » /e2e/specs/05_capture.e2e.ts\n"
+            "[tauri #0-4] 流れ5 拡張からの受け渡し\n[tauri #0-4]    ✖ 帯から G-14 に入る\n[tauri #0-4]\n"
+            "[tauri #0-4] 1 failing (1m 35.2s)\n[tauri #0-4]\n"
+            "[tauri #0-4] 1) 流れ5 拡張からの受け渡し 帯から G-14 に入る\n"
+            '[tauri #0-4] element ("//div[contains(@class,\\"banner\\")]") still not clickable after 90000ms\n'
+            "[tauri #0-4] Error: element still not clickable after 90000ms\n"
+            "[tauri #0-4]     at async Context.<anonymous> (file:///w/ui/e2e/specs/05_capture.e2e.ts:34:5)\n"
+            "\nSpec Files:\t 5 passed, 1 failed, 6 total (100% completed) in 00:09:12\n"
+            "known_red-exit: 1\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        self.assertEqual(code, 1)
+        notes = [line for line in out.splitlines() if line.startswith("::error ")]
+        e2e = [n for n in notes if "e2e%3A%3A05_capture.e2e.ts" in n]
+        self.assertEqual(len(e2e), 1, out)
+        self.assertIn("still not clickable after 90000ms", e2e[0])
+        self.assertIn("05_capture.e2e.ts:34:5", e2e[0])
+        self.assertNotIn("Direct eval", e2e[0])
+        self.assertNotIn("初めの起動", e2e[0])
+
+    def test_tauri_matcher_catches_cli_and_linuxdeploy_errors(self):
+        # 決め42：tauri-cli の誤りの行と linuxdeploy の誤りの行を注記にし、tauri の段の前に登録して後で外す
+        m = json.loads((ROOT / ".github/problem-matchers/tauri.json").read_text(encoding="utf-8"))
+        pats = {x["owner"]: re.compile(x["pattern"][0]["regexp"]) for x in m["problemMatcher"]}
+        self.assertEqual(set(pats), {"nrsd-tauri", "nrsd-linuxdeploy"})
+        self.assertTrue(pats["nrsd-tauri"].match("       Error failed to bundle project: `failed to run linuxdeploy`"))
+        self.assertFalse(pats["nrsd-tauri"].match("        Warn the bundle identifier ends with .app"))
+        self.assertFalse(pats["nrsd-tauri"].match("error: could not compile `app-tauri`"))
+        self.assertTrue(pats["nrsd-linuxdeploy"].match("ERROR: Failed to run plugin: gtk (exit code: 1)"))
+        for wf, job in (("ci.yml", "dist"), ("release.yml", "build"), ("preview.yml", "build")):
+            steps = steps_of(workflows()[wf]["jobs"][job])
+            i = next(k for k, s in enumerate(steps) if "cargo tauri build" in str(s.get("run", "")))
+            self.assertIn("::add-matcher::.github/problem-matchers/tauri.json", str(steps[i - 1].get("run", "")), wf)
+            after = steps[i + 1]
+            self.assertEqual(after.get("if"), "always()", wf)
+            for owner in ("nrsd-tauri", "nrsd-linuxdeploy"):
+                self.assertIn(f"::remove-matcher owner={owner}::", str(after.get("run", "")), wf)
+        dist = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["dist"])]
+        self.assertTrue(any("cargo tauri build --verbose" in r for r in dist))
+        for wf in ("release.yml", "preview.yml"):
+            runs = [str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"]["build"])]
+            self.assertFalse(any("cargo tauri build --verbose" in r for r in runs), wf)
+
+    def test_diff_elf_sections_names_the_differing_section(self):
+        # 決め43：2つの ELF を節ごとに比べ、違う節の名と前後の字を注記に出す
+        tool = str(ROOT / "tools/diff_elf_sections.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        with tempfile.TemporaryDirectory() as d:
+            a, b, c, t = (Path(d) / n for n in ("a", "b", "c", "t"))
+            text = b"\x90" * 64
+            a.write_bytes(make_elf({".text": text, ".rodata": b"/src/app/x.rs\0build 0001\0"}))
+            b.write_bytes(make_elf({".text": text, ".rodata": b"/src/app/x.rs\0build 0002\0"}))
+            r = subprocess.run([sys.executable, tool, str(a), str(b)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
+            self.assertEqual(len(notes), 1, r.stdout)
+            self.assertIn("REPRODUCIBLE DIFF .rodata", notes[0])
+            self.assertIn("build 0001", notes[0])
+            self.assertIn("build 0002", notes[0])
+            r = subprocess.run([sys.executable, tool, str(a), str(a)], capture_output=True, text=True, env=env)
+            self.assertEqual((r.returncode, r.stdout), (0, ""))
+            c.write_bytes(make_elf({".text": text, ".rodata": b"/src/app/x.rs\0build 0001 longer\0"}))
+            r = subprocess.run([sys.executable, tool, str(a), str(c)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("size", r.stdout)
+            # 32ビット・大きい端でも読める
+            a.write_bytes(make_elf({".data": b"AAAA-1"}, bits=32, little=False))
+            b.write_bytes(make_elf({".data": b"AAAA-2"}, bits=32, little=False))
+            r = subprocess.run([sys.executable, tool, str(a), str(b)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("REPRODUCIBLE DIFF .data", r.stdout)
+            t.write_text("not an executable\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, str(t), str(t)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 2)
+
+    def test_reproducible_compare_uploads_and_diffs_the_binaries(self):
+        # 決め43：2回の組み立ての実行物を上げ、比べの job が取り出しをして reproducible_compare.sh で比べる
+        jobs = workflows()["ci.yml"]["jobs"]
+        up = [s for s in steps_of(jobs["reproducible"]) if "upload-artifact" in str(s.get("uses", ""))]
+        self.assertEqual(len(up), 1)
+        self.assertEqual(up[0]["with"]["path"], "dev/src/app-tauri/target/release/c2pa4cosplayer")
+        self.assertEqual(up[0]["with"]["retention-days"], 3)
+        steps = steps_of(jobs["reproducible-compare"])
+        self.assertTrue(str(steps[0].get("uses", "")).startswith("actions/checkout@"))
+        down = next(s for s in steps if "download-artifact" in str(s.get("uses", "")))
+        self.assertNotIn("merge-multiple", down.get("with", {}))
+        runs = "\n".join(str(s.get("run", "")) for s in steps)
+        self.assertIn("tools/reproducible_compare.sh reproducible-1/c2pa4cosplayer reproducible-2/c2pa4cosplayer", runs)
+        sh = (ROOT / "tools/reproducible_compare.sh").read_text(encoding="utf-8")
+        self.assertIn("diff_elf_sections.py", sh)
+
+    def test_e2e_postmortem_reports_logs_webview_and_port(self):
+        # 決め45：e2e が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を注記に出す
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0)
+            notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
+            self.assertEqual(len(notes), 1, r.stdout)
+            self.assertIn("c2pa4cosplayer-e2e-", notes[0])
+            app = Path(d) / "c2pa4cosplayer-e2e-x1" / "Local" / "jp.nrsd.c2pa4cosplayer"
+            (app / "logs").mkdir(parents=True)
+            (app / "logs" / "app.log").write_text("".join(f'{{"n":{i}}}\n' for i in range(50)), encoding="utf-8")
+            (app / "EBWebView" / "Default").mkdir(parents=True)
+            (app / "EBWebView" / "Default" / "a").write_text("x", encoding="utf-8")
+            (app / "EBWebView" / "DevToolsActivePort").write_text("9222\n/devtools/browser/x\n", encoding="utf-8")
+            (Path(d) / "c2pa4cosplayer-e2e-x1" / "config").mkdir()
+            (Path(d) / "c2pa4cosplayer-e2e-x1" / "config" / "user-dirs.dirs").write_text("x", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0)
+            notes = [line for line in r.stdout.splitlines() if line.startswith("::error ")]
+            self.assertEqual(len(notes), 1, r.stdout)
+            self.assertIn("E2E POSTMORTEM c2pa4cosplayer-e2e-x1", notes[0])
+            self.assertIn('{"n":49}', notes[0])
+            self.assertNotIn('{"n":0}%0A', notes[0])
+            self.assertIn("Local/jp.nrsd.c2pa4cosplayer/EBWebView: 2 files", notes[0])
+            self.assertIn("DevToolsActivePort: Local/jp.nrsd.c2pa4cosplayer/EBWebView/DevToolsActivePort", notes[0])
+            self.assertIn("config/user-dirs.dirs", notes[0])
+            self.assertNotIn("EBWebView/Default/a", notes[0])
+
+    def test_e2e_jobs_run_the_postmortem_on_failure(self):
+        # 決め45：e2e と dist の job は known_red の段が落ちた時に調べの道具を流す
+        for job in ("e2e", "dist"):
+            steps = steps_of(workflows()["ci.yml"]["jobs"][job])
+            i = max(k for k, s in enumerate(steps) if "tools/known_red.py" in str(s.get("run", "")))
+            after = steps[i + 1]
+            self.assertEqual(after.get("if"), "failure()", job)
+            self.assertIn("tools/e2e_postmortem.py", str(after.get("run", "")), job)
 
 
 if __name__ == "__main__":

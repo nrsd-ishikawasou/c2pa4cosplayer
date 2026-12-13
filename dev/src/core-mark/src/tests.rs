@@ -88,6 +88,40 @@ fn manifest_is_embedded_and_names_this_target() {
     assert_ne!(manifest::target_triple(), "unsupported");
 }
 
+/// 同梱の ONNX ランタイムの版は 1.23 以上 1.29 未満（段1設計 決め21：1.22 までは環境を壊す順で macOS の
+/// 終わりに落ち、1.29 からは POSIX の遠隔計測が終わりに落ちる）。入手元と置き場の名にも同じ版の字がある。
+#[test]
+fn runtime_versions_avoid_known_exit_crashes() {
+    let m = Manifest::embedded();
+    let runtimes: Vec<_> = m.items.iter().filter(|i| i.kind == "runtime").collect();
+    assert_eq!(runtimes.len(), 4);
+    for r in runtimes {
+        let parts: Vec<u32> = r
+            .version
+            .split('.')
+            .map(|p| p.parse().expect("版の数"))
+            .collect();
+        assert_eq!(parts.len(), 3, "{}", r.version);
+        assert_eq!(parts[0], 1, "{}", r.version);
+        assert!(
+            (23..29).contains(&parts[1]),
+            "{:?} の版 {} は 1.23 以上 1.29 未満でない",
+            r.target,
+            r.version
+        );
+        assert!(
+            r.source.contains(&format!("/v{}/", r.version)),
+            "{}",
+            r.source
+        );
+        if r.target.as_deref() != Some("x86_64-pc-windows-msvc")
+            && r.target.as_deref() != Some("aarch64-pc-windows-msvc")
+        {
+            assert!(r.path.contains(&r.version), "{}", r.path);
+        }
+    }
+}
+
 #[test]
 fn bits_mapping_is_msb_first_61() {
     let w = id(7);

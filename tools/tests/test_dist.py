@@ -153,7 +153,7 @@ class TauriBundle(unittest.TestCase):
 
     def test_macos_and_windows_signing_settings(self):
         m = conf("tauri.macos.conf.json")["bundle"]["macOS"]
-        self.assertEqual(m["minimumSystemVersion"], "13.3", "第11章 3.1")
+        self.assertEqual(m["minimumSystemVersion"], "13.4", "第11章 3.1（同梱の ONNX ランタイム 1.23.2 の minos）")
         self.assertIs(m["hardenedRuntime"], True)
         w = conf("tauri.windows.conf.json")["bundle"]["windows"]
         # SignTool ＋ Artifact Signing の dlib（tools/sign_windows.ps1。P-10 で直した。endpoint は release.yml の metadata.json）
@@ -233,7 +233,8 @@ class Flatpak(unittest.TestCase):
         self.assertIn("cargo-sources.json", srcs)
         self.assertIn("node-sources.json", srcs)
         ort = [s for s in srcs if isinstance(s, dict) and s.get("type") == "archive"][0]
-        self.assertEqual(ort["sha256"], "8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3", "REUSE.toml の runtime の注記と同じ")
+        self.assertEqual(ort["sha256"], "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b", "REUSE.toml の runtime の注記と同じ")
+        self.assertTrue(ort["url"].endswith("/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz"), ort["url"])
         self.assertEqual(json.loads((FLATPAK / "flathub.json").read_text())["only-arches"], ["x86_64"])
 
     def test_metainfo_and_desktop(self):
