@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { expect } from '@wdio/globals';
 
-import { boot, dataDir, handFiles, tid, waitScreen } from '../helpers/app.ts';
+import { boot, dataDir, dropFiles, handFiles, tid, waitScreen } from '../helpers/app.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 function listOutputs(dir: string): string[] {
@@ -83,11 +83,11 @@ describe('流れ3 書き出し', () => {
   });
 
   it('G-13 で書き出した写真が自分の署名と分かる', async () => {
-    // 書き出した物だけ（写真の元のフォルダーは除く）
+    // 書き出した物だけ（写真の元のフォルダーは除く）。窓に落として渡す（改ざんの方は2つ目の起動で渡す。ui の決め156）
     const file = listOutputs(shoot).filter((p) => !p.startsWith(photos))[0]!;
     await tid('nav-G13').click();
     await waitScreen('G13');
-    await handFiles([file]);
+    await dropFiles([file]);
     await tid('g13-existing').waitForExist({ timeout: 60_000 });
     expect(await tid('g13-existing').getAttribute('data-value')).toBe('OwnRoot');
     await tid('nav-G07').click();

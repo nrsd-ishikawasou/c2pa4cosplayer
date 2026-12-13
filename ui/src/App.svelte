@@ -9,7 +9,8 @@ SPDX-License-Identifier: Apache-2.0
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
   import { AppError } from '$lib/runtime';
-  import { connect, on } from '$lib/events';
+  import { connect, on, onDrop } from '$lib/events';
+  import { dropTarget } from '$lib/drop';
   import { asLang, defaultLang, LANG_ATTR } from '$lib/i18n';
   import { Router, STEPS } from '$lib/router.svelte';
   import { firstScreen } from '$lib/router.svelte';
@@ -118,6 +119,13 @@ SPDX-License-Identifier: Apache-2.0
         'peer_event',
       ] as const
     ).map((n) => on(n, (e) => store.receive(e)));
+    // 窓に落とした物は、今の画面が受け先の時だけ中心へ渡す（範囲に足して `dropped_files` で返る。決め156）
+    offs.push(
+      onDrop((paths) => {
+        const screen = dropTarget(router.current, store.wipeFailed.length > 0);
+        if (screen && paths.length) commands.dropped(paths, screen).catch(() => undefined);
+      }),
+    );
     connect().catch(() => undefined);
     const resize = () => (collapsed = window.innerWidth < MIN_WINDOW.width);
     resize();

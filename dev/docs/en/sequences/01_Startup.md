@@ -109,7 +109,9 @@ sequenceDiagram
   participant AC as app-client
   participant CS as core-case
   participant UI as ui
-  OS->>AC: arguments of a second launch / drop onto the window
+  OS->>AC: arguments of a second launch (no screen number)
+  OS->>UI: drop onto the window (the Tauri event tauri://drag-drop)
+  UI->>AC: dropped(paths, the current screen) (B-293; only when the current screen receives drops)
   AC->>UI: dropped_files [path] (B-294; the receiving screen per screen is Chapter 10, 8)
   OS->>AC: c2pa4cosplayer://import?path=… (B-340; an event on macOS, a start argument or a second start's argument on Linux and Windows; the shell hands it over on a background thread)
   AC->>AC: is the path under Downloads or the watched location, and free of `..` (Chapter 6, 2.2.2)

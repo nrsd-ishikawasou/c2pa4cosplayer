@@ -65,6 +65,25 @@ export async function handFiles(paths: string[]): Promise<void> {
   await browser.pause(1500);
 }
 
+/**
+ * 窓にファイルを落とす：OS が出す落としの事件（`tauri://drag-drop`）と同じ物を、頁の中から窓の main へ出す（tauri 2.12.3 の
+ * `emit_to`。WebDriver は OS のドラッグ＆ドロップを打てない）。画面の受け → B-293 `dropped` → 中心 → 受け先の画面までは
+ * 本物の道を通る（ui の段1設計 決め156）。
+ */
+export async function dropFiles(paths: string[]): Promise<void> {
+  await browser.execute(async (p: string[]) => {
+    const w = window as unknown as {
+      __TAURI_INTERNALS__: { invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown> };
+    };
+    await w.__TAURI_INTERNALS__.invoke('plugin:event|emit_to', {
+      target: { kind: 'AnyLabel', label: 'main' },
+      event: 'tauri://drag-drop',
+      payload: { paths: p, position: { x: 10, y: 10 } },
+    });
+  }, paths);
+  await browser.pause(1500);
+}
+
 /** 頁の例外と未処理の拒否を拾い始める（調べるため）。 */
 export async function watchPageErrors(): Promise<void> {
   await browser.execute(() => {

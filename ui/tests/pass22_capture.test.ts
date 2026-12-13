@@ -11,6 +11,8 @@ import { store } from '../src/lib/store.svelte';
 import { screens } from '../src/screens';
 import { setInvoke } from '../src/lib/runtime';
 import App from '../src/App.svelte';
+import { dispatchDrop } from '../src/lib/events';
+import { dropTarget } from '../src/lib/drop';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf } from './fixtures';
 
@@ -305,5 +307,53 @@ describe('update_failed_opens_the_public_site', () => {
     await tick();
     await tick();
     expect(argsOf(calls21, 'open_url')).toEqual([{ url: 'https://c2pa4cosplayer.nrsd.jp/ja/' }]);
+  });
+});
+
+/** ui の段1設計 決め156：窓に落とした物は、今の画面が受け先の時だけ `dropped` で中心へ渡す（第10章 8）。 */
+describe('window_drop', () => {
+  it('受け先は G-06・G-07・G-08・G-13・G-14 で、消した後は無い', () => {
+    for (const s of ['G06', 'G07', 'G08', 'G13', 'G14']) expect(dropTarget(s, false)).toBe(s);
+    for (const s of ['G09', 'G12', 'G20', 'G25']) expect(dropTarget(s, false)).toBeNull();
+    expect(dropTarget('G13', true)).toBeNull();
+  });
+
+  it('G-13 で落とすと画面の番号を付けて渡し、受け先でない G-20 と消した後は渡さない', async () => {
+    store.wipeFailed = [];
+    const calls = record({
+      get_startup_state: () => ({ ...STARTUP, state: 'normal', has_identity: true, consented_version: '1' }),
+      crash_reports: () => [],
+      notices: () => [],
+      tsa_accounts: () => [],
+      dropped: () => null,
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(App, { target: root }) as Record<string, unknown>);
+    await tick();
+    await tick();
+    flushSync();
+    (document.querySelector('[data-testid="nav-G13"]') as HTMLButtonElement).click();
+    await tick();
+    flushSync();
+    dispatchDrop(['/home/u/Pictures/a.jpg']);
+    await tick();
+    expect(argsOf(calls, 'dropped')).toEqual([{ paths: ['/home/u/Pictures/a.jpg'], screen: 'G13' }]);
+    // 受け先でない画面では渡さない
+    (document.querySelector('[data-testid="nav-G20"]') as HTMLButtonElement).click();
+    await tick();
+    flushSync();
+    dispatchDrop(['/home/u/Pictures/b.jpg']);
+    await tick();
+    expect(argsOf(calls, 'dropped')).toHaveLength(1);
+    // 記録を消して消せなかった物を示している間は渡さない
+    (document.querySelector('[data-testid="nav-G13"]') as HTMLButtonElement).click();
+    await tick();
+    flushSync();
+    store.wipeFailed = [['keystore', 'AUT-005']];
+    dispatchDrop(['/home/u/Pictures/c.jpg']);
+    await tick();
+    expect(argsOf(calls, 'dropped')).toHaveLength(1);
+    store.wipeFailed = [];
   });
 });

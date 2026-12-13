@@ -59,7 +59,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |---|---|---|---|---|
 |T-L4-01|First-run input and posting the notice|G-01 to G-04; the passphrase prompt on Linux|Language, consent, input, create, copy the notice code|Arrives at G-07; identity and chain exist in the data location|
 |T-L4-02|Image editing|G-25 (edit template, edit session)|Add a layer, move, save, history|Save state shows "saved"; the template version increases|
-|T-L4-03|Export|G-08 to G-11, G-13|10 photographs, SNS and delivery, timestamps left pending|Output folder and identification-number list; G-13 verifies an output showing the notice code and "valid" (Chapter 1 14.2 item 4); pending count|
+|T-L4-03|Export|G-08 to G-11, G-13|10 photographs, SNS and delivery, timestamps left pending. The output is handed to G-13 as a window drop event (`tauri://drag-drop`) (Chapter 10, 8)|Output folder and identification-number list; G-13 verifies an output showing the notice code and "valid" (Chapter 1 14.2 item 4); pending count|
 |T-L4-04|Repost registration|G-14 to G-16, G-17|Repost page on the local HTTP server, screenshot|A case on G-16, evidence list, guidance text on G-17|
 |T-L4-05|Tamper detection|Chapter 1 14.2 item 4|An output with one pixel changed into G-13|Verification reports tampering|
 |T-L4-06|Hand-off from the extension (Chapter 6 2.2.2)|Deep link in the second start's arguments, the banner notice, G-14|Pass a record placed directly in Downloads (outside the default watch) with `c2pa4cosplayer://import?path=`|“Open” on the banner fills the record and the URL of the recorded page into G-14 (2026-12-11)|
