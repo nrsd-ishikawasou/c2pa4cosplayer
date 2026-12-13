@@ -34,9 +34,29 @@ function webview2Version(): string {
   throw new Error('the WebView2 runtime version is not in the registry');
 }
 
-/** 実行部の版に合う msedgedriver を一時の置き場に落として道を返す（tauri-service 1.5.0 の ensureMsEdgeDriver と同じ URL）。 */
+/**
+ * 落とす msedgedriver の版：`LATEST_RELEASE_<主の版>` の中身（UTF-16 の BOM があれば UTF-16 として読む）。数字と点で
+ * ないか主の版が違えば実行部の版（tauri-service 1.5.0 の getDriverVersionForEdge と同じ順。決め167）。
+ */
+async function edgeDriverVersion(runtime: string): Promise<string> {
+  const major = runtime.split('.')[0]!;
+  try {
+    const res = await fetch(`https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}`);
+    if (res.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+      const text = new TextDecoder(utf16 ? 'utf-16le' : 'utf-8').decode(bytes).trim();
+      if (/^\d+(\.\d+)+$/.test(text) && text.split('.')[0] === major) return text;
+    }
+  } catch {
+    /* 索引が引けない時は実行部の版 */
+  }
+  return runtime;
+}
+
+/** 実行部の主の版に合う msedgedriver を一時の置き場に落として道を返す（tauri-service 1.5.0 の ensureMsEdgeDriver と同じ URL）。 */
 async function edgeDriverPath(): Promise<string> {
-  const version = webview2Version();
+  const version = await edgeDriverVersion(webview2Version());
   const dir = join(tmpdir(), 'msedgedriver', version);
   const exe = join(dir, 'msedgedriver.exe');
   if (existsSync(exe)) return exe;
@@ -203,6 +223,8 @@ export const config: WebdriverIO.Config = {
       ? ({
           browserName: 'webview2',
           'ms:edgeOptions': { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` },
+          // 既に開いた口につなぐ形は classic の WebDriver で求める（wdio は既定で BiDi を足す。決め167）
+          'wdio:enforceWebDriverClassic': true,
         } as WebdriverIO.Capabilities)
       : ({
           browserName: 'tauri',
@@ -213,8 +235,14 @@ export const config: WebdriverIO.Config = {
     isolateHome();
     await startSite();
     if (WIN) {
-      edgeDriver = spawn(await edgeDriverPath(), [`--port=${DRIVER_PORT}`], { stdio: 'ignore' });
-      await waitHttp(`http://127.0.0.1:${DRIVER_PORT}/status`, 30_000, 'msedgedriver');
+      try {
+        edgeDriver = spawn(await edgeDriverPath(), [`--port=${DRIVER_PORT}`], { stdio: 'ignore' });
+        await waitHttp(`http://127.0.0.1:${DRIVER_PORT}/status`, 30_000, 'msedgedriver');
+      } catch (e) {
+        // onPrepare の誤りは wdio が記録に書くだけで先へ進むので、訳を書いて止める（決め167）
+        console.error(`e2e setup on Windows failed: ${(e as Error).message}`);
+        process.exit(1);
+      }
     }
   },
   // Windows：session の前に殻を起こし、WebView2 に調べの口を開かせて、開くまで待つ（決め166）
