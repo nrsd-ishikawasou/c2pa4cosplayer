@@ -12,7 +12,7 @@ import os
 import struct
 import sys
 
-from known_red import escape, fit
+from known_red import escape, fit, utf8_stdout
 
 CONTEXT = 48
 SHOWN = 3
@@ -139,6 +139,7 @@ def compare(a, b):
 
 
 def main(argv=None):
+    utf8_stdout()
     argv = argv if argv is not None else sys.argv[1:]
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)

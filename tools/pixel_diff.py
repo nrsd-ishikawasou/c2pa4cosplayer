@@ -17,7 +17,7 @@ from pathlib import Path
 
 # 同じフォルダーの known_red.py（試験は importlib でこのファイルだけを読むので、探す道に足してから読む）
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from known_red import escape, fit  # noqa: E402
+from known_red import escape, fit, utf8_stdout  # noqa: E402
 
 
 def max_diff(a, b):
@@ -54,6 +54,7 @@ def annotate(fa, fb, text):
 
 
 def main(argv=None):
+    utf8_stdout()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--max", type=int, default=1)
     ap.add_argument("--over", type=int, default=None)

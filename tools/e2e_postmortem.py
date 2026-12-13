@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from known_red import escape, fit
+from known_red import escape, fit, utf8_stdout
 
 PREFIX = "c2pa4cosplayer-e2e-"
 APP_ID = "jp.nrsd.c2pa4cosplayer"
@@ -132,6 +132,7 @@ def notes_for(home):
 
 
 def main(argv=None):
+    utf8_stdout()
     argv = argv if argv is not None else sys.argv[1:]
     tmp = Path(argv[0] if argv else tempfile.gettempdir())
     homes = sorted(p for p in tmp.glob(PREFIX + "*") if p.is_dir())[:MAX_HOMES - 1] + app_dirs()

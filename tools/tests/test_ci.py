@@ -1040,6 +1040,46 @@ class FirstCiRun(unittest.TestCase):
             self.assertIn("×2 plain", log)
             self.assertNotIn("×3 ", log)
 
+    def test_known_red_annotates_through_a_windows_code_page(self):
+        # 決め54：Windows の Python はパイプへの出力を ANSI のコードページで書く。日本語の題の注記で落ちず、UTF-8 で出す
+        tool = str(ROOT / "tools/known_red.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true", "PYTHONIOENCODING": "cp1252"}
+        log = [
+            "[0-0] RUNNING in tauri - file:///D:/a/c2pa4cosplayer/c2pa4cosplayer/ui/e2e/specs/01_first_run.e2e.ts",
+            "[0-0] Error: session not created: DevToolsActivePort file doesn't exist",
+            "[0-0] FAILED in tauri - file:///D:/a/c2pa4cosplayer/c2pa4cosplayer/ui/e2e/specs/01_first_run.e2e.ts",
+            '"spec" Reporter:',
+            "[tauri Windows #0-0] » ui/e2e/specs/01_first_run.e2e.ts",
+            "[tauri Windows #0-0] 流れ1 初めての起動",
+            "[tauri Windows #0-0] 1) 流れ1 初めての起動 同意から身元の登録まで",
+            "[tauri Windows #0-0] session not created: DevToolsActivePort file doesn't exist",
+            "known_red-exit: 1",
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "e2e.log"
+            p.write_text("\n".join(log) + "\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, str(p)], capture_output=True, env=env)
+            out = r.stdout.decode("utf-8")
+            self.assertEqual(r.returncode, 1, r.stderr.decode("utf-8", "replace"))
+            self.assertIn("::error title=UNEXPECTED RED", out)
+            self.assertIn("流れ1 初めての起動", out)
+
+    def test_e2e_postmortem_prints_through_a_windows_code_page(self):
+        # 決め54：記録の日本語（利用者のフォルダーの名など）を注記に出しても落ちない
+        tool = str(ROOT / "tools/e2e_postmortem.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true", "PYTHONIOENCODING": "cp1252"}
+        env.pop("LOCALAPPDATA", None)
+        with tempfile.TemporaryDirectory() as d:
+            logs = Path(d) / "c2pa4cosplayer-e2e-x6" / "data" / "jp.nrsd.c2pa4cosplayer" / "logs"
+            logs.mkdir(parents=True)
+            line = '{"level":"ERROR","fields":{"message":"export failed","path":"/home/利用者/写真"},"target":"app_client"}'
+            (logs / "app.log").write_text(line + "\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, tool, d], capture_output=True, env=env)
+            out = r.stdout.decode("utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+            log = next(n for n in out.splitlines() if " log::" in n)
+            self.assertIn("/home/利用者/写真", log)
+
     def test_e2e_postmortem_reads_the_app_folder_outside_the_home(self):
         # 決め49：Windows の殻は Known Folder の LOCALAPPDATA に書く（wdio の環境変数は効かない）。その置き場も調べる
         tool = str(ROOT / "tools/e2e_postmortem.py")

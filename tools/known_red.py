@@ -250,7 +250,17 @@ def annotate(entries, excerpts):
         print(f"::error title={escape('UNEXPECTED RED ' + entry, prop=True)}::{escape(fit(body))}")
 
 
+def utf8_stdout():
+    """標準出力を UTF-8 に置き直す。Windows の Python はパイプへの出力を ANSI のコードページで書き、日本語の注記で
+    落ちて注記を出さない（P-10 の段1設計 決め54）。置き直せない出力（試験の StringIO）はそのまま。注記を出す道具の
+    main が始めに呼ぶ。"""
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv=None):
+    utf8_stdout()
     argv = argv if argv is not None else sys.argv[1:]
     if not argv:
         print(__doc__)
