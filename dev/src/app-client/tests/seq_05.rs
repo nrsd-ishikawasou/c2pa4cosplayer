@@ -207,7 +207,10 @@ fn s05_register_check_withdraw_and_bundle() {
     )
     .unwrap();
     let rec = counter.response.expect("応答の行");
-    assert_eq!(rec.result, core_case::model::ResponseResult::CounterForwarded);
+    assert_eq!(
+        rec.result,
+        core_case::model::ResponseResult::CounterForwarded
+    );
     assert_eq!(rec.venue.as_deref(), Some("x:copyright"));
     let dl = cases::case_deadlines(&f.app, &id);
     fixture("case_deadlines", &dl);
