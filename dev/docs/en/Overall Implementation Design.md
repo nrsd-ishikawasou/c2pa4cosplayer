@@ -441,7 +441,7 @@
 
 ## 14. What NRSD provides (prerequisites for implementation)
 - The GitHub organization and its protection (Chapter 8 3.5, Chapter 11 8.3). Artifact Signing and the Apple Developer Program (Chapter 9 3.1). The update signing key (Chapter 9 DD-9-4). The reference information signing keys (two hardware tokens; Chapter 8 3.4). The Hong Kong mirror (Chapter 8 3.6). The mailbox for reports (Chapter 10 9, Chapter 12 5). Expert confirmation of texts (Chapter 12 DD-12-10). Trial participants (Chapter 10 2.4). Virtual machines with the minimum OS (Chapter 9 6.1 item 5; L6).
-- Development machine: to run the shell and L2, L4 and L5 on this machine, the Linux prerequisites of Tauri 2 are needed (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `webkit2gtk-driver`). While absent, the Linux CI container substitutes.
+- Development machine: to run the shell and L2, L4 and L5 on this machine, the Linux prerequisites of Tauri 2 are needed (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `webkit2gtk-driver`; on Ubuntu 26.04, `webkitgtk-webdriver`). While absent, the Linux CI container substitutes.
 
 ## 15. Revisions this draft asks of the specification (decisions here are provisional until revised)
 |Specification section|Revision|Reason|
