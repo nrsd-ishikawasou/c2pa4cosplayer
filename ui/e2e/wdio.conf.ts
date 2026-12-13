@@ -68,10 +68,15 @@ const IDENT = 'jp.nrsd.c2pa4cosplayer';
  */
 function seedSettings(dataDir: string): void {
   mkdirSync(dataDir, { recursive: true });
-  const entry = { value: false, updated_at: '2026-01-01T00:00:00Z', device: '00000000' };
+  const entry = (value: unknown) => ({ value, updated_at: '2026-01-01T00:00:00Z', device: '00000000' });
+  // 画面の言語は機械の言語に依らず日本語（試験の字は日本語。CI の機械は英語。ui の段1設計 決め164）
+  const entries = {
+    'device.identity.os_auth': entry(false),
+    'device.display.language': entry('ja'),
+  };
   writeFileSync(
     join(dataDir, 'settings.json'),
-    `${JSON.stringify({ schema: 'nrsd.settings/1', entries: { 'device.identity.os_auth': entry } })}\n`,
+    `${JSON.stringify({ schema: 'nrsd.settings/1', entries })}\n`,
   );
 }
 
