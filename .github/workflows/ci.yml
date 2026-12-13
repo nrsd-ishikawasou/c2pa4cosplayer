@@ -38,14 +38,19 @@ jobs:
         with:
           node-version: '22'
       - run: cargo fmt --manifest-path dev/src/Cargo.toml --all -- --check
-      - run: npm --prefix ui ci && npm --prefix ui exec -- prettier --check .
-      - run: npm --prefix extension ci && npm --prefix extension exec -- prettier --check .
+      # `npm --prefix <dir> exec` は命令を今の場所（根）で流すので、包みの場所で流す（P-10 の段1設計 決め31）
+      - run: npm ci && npm exec -- prettier --check .
+        working-directory: ui
+      - run: npm ci && npm exec -- prettier --check .
+        working-directory: extension
 
   lint:
     name: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # rustc の誤りを注記に（ログは認証が無いと読めない。P-10 の段1設計 決め32）
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -59,7 +64,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - run: cargo clippy --manifest-path dev/src/Cargo.toml --workspace --all-targets -- -D warnings
       - run: npm --prefix ui ci && npm --prefix ui run lint && npm --prefix ui run check
-      - run: npm --prefix extension ci && npm --prefix extension exec -- eslint .
+      - run: npm ci && npm exec -- eslint .
+        working-directory: extension
 
   deps:
     name: deps
@@ -84,6 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -104,9 +111,10 @@ jobs:
       - run: tools/fetch_onnxruntime.sh
       - run: npm --prefix ui ci && npm --prefix extension ci && npm --prefix tools/odrl-check ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。
+      # 命令の終了コードは記録の終わりの行に残し、成否は known_red.py が決める（P-10 の段1設計 決め33）
       - run: |
           set -o pipefail
-          cargo test --manifest-path dev/src/Cargo.toml --workspace --no-fail-fast 2>&1 | tee test.log || true
+          { cargo test --manifest-path dev/src/Cargo.toml --workspace --no-fail-fast && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee test.log
           python3 tools/known_red.py test.log
       - run: npm --prefix ui test
       - run: npm --prefix extension test
@@ -117,6 +125,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -154,6 +163,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -180,12 +190,19 @@ jobs:
     steps:
       - name: Tauri の前提（Ubuntu 22.04）
         if: matrix.os == 'ubuntu-latest'
+        # python3 は 3.10（tomllib が無い）なので TOML は python3-tomli で読む（P-10 の段1設計 決め29）
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-tomli
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
+      # 容器の中では setup-python が効かないので、容器でない時だけ（P-10 の段1設計 決め29）
+      - if: matrix.os != 'ubuntu-latest'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -203,10 +220,11 @@ jobs:
       - run: tools/fetch_onnxruntime.sh
         shell: bash
       # ライセンスの一覧（DD-11-9）は resources に入るのでビルドの前に作る（release.yml と同じ段）
+      # cargo-about の bin は cli の機能が要る（P-10 の段1設計 決め30）
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about@0.9.2 --locked
+          cargo install cargo-about@0.9.2 --locked --features cli
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
@@ -231,8 +249,9 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-tomli
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -281,9 +300,10 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli \
             webkit2gtk-driver xvfb dpkg-dev
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -302,14 +322,14 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about@0.9.2 --locked
+          cargo install cargo-about@0.9.2 --locked --features cli
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
       - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
         shell: bash
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - run: cargo test --manifest-path dev/src/app-tauri/Cargo.toml --no-fail-fast 2>&1 | tee shell-test.log
+      - run: '{ cargo test --manifest-path dev/src/app-tauri/Cargo.toml --no-fail-fast && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee shell-test.log'
         shell: bash
       - run: python3 tools/known_red.py shell-test.log
 
@@ -333,9 +353,10 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli \
             webkit2gtk-driver xvfb x11-utils xdotool dbus
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -347,7 +368,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      # 容器の中では setup-python が効かないので、Windows の時だけ（P-10 の段1設計 決め29）
+      - if: matrix.name == 'windows'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -360,7 +383,7 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about@0.9.2 --locked
+          cargo install cargo-about@0.9.2 --locked --features cli
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
@@ -372,10 +395,10 @@ jobs:
       - run: cargo build --release --manifest-path dev/src/app-tauri/Cargo.toml
         shell: bash
       - if: matrix.name == 'linux'
-        run: xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e 2>&1 | tee e2e.log
+        run: '{ xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
         shell: bash
       - if: matrix.name == 'windows'
-        run: npm --prefix ui run e2e 2>&1 | tee e2e.log
+        run: '{ npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
         shell: bash
       - run: python3 tools/known_red.py e2e.log
         shell: bash
@@ -397,9 +420,10 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli \
             webkit2gtk-driver xvfb dpkg-dev dbus
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -411,9 +435,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
+      # Python は容器の apt の python3（3.10）と python3-tomli・pip（容器の中では setup-python が効かない。P-10 の段1設計 決め29）
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
         shell: bash
       - run: pip install --disable-pip-version-check pyyaml
@@ -424,7 +446,7 @@ jobs:
       - name: assets/licenses.txt
         shell: bash
         run: |
-          cargo install cargo-about@0.9.2 --locked
+          cargo install cargo-about@0.9.2 --locked --features cli
           ( cd dev/src && cargo about generate --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
       # NRSD の root が無い間の同梱の包み（第17稿 7.1。app-operator の dev-bundle）
@@ -439,9 +461,9 @@ jobs:
       - run: |
           mkdir -p dist && cp dev/src/app-tauri/target/release/bundle/appimage/*.AppImage dist/
           tools/check_dist_size.sh dist
-          C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
+          { C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
         shell: bash
-      - run: APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e 2>&1 | tee dist-e2e.log
+      - run: '{ APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
         shell: bash
       - run: python3 tools/known_red.py dist-test.log dist-e2e.log
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -459,6 +481,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
         with:
           toolchain: 1.98.1
@@ -469,7 +495,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - run: tools/fetch_onnxruntime.sh
         shell: bash
-      - run: cargo test --manifest-path dev/src/Cargo.toml -p app-client --test seq_04
+      # 赤の訳は known_red.py が注記に出す（ログは認証が無いと読めない。P-10 の段1設計 決め32）
+      - run: |
+          set -o pipefail
+          { cargo test --manifest-path dev/src/Cargo.toml -p app-client --test seq_04 && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee pixels-test.log
+          python3 tools/known_red.py pixels-test.log
         shell: bash
         env:
           NRSD_PIXELS_OUT: ${{ github.workspace }}/pixels

@@ -5,12 +5,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # ONNX ランタイムの共有ライブラリを公式リリースから取り、REUSE.toml の素材の目録（nrsd- の鍵）のハッシュで確かめて assets/runtime/<target>/ に置く。
-# 使い方：tools/fetch_onnxruntime.sh [<target triple>]（省略時は rustc の host）。Python 3.11 以上（tomllib）。
+# 使い方：tools/fetch_onnxruntime.sh [<target triple>]（省略時は rustc の host）。Python 3.11 以上か、3.10 と tomli。
 set -euo pipefail
+# GitHub Actions の中では、落ちた命令と行を注記に出す（ログは認証が無いと読めない。P-10 の段1設計 決め32）
+trap 'rc=$?; if [ "${GITHUB_ACTIONS:-}" = true ]; then cmd="${BASH_COMMAND%%$'"'"'\n'"'"'*}"; echo "::error file=tools/fetch_onnxruntime.sh,line=${LINENO}::${cmd//%/%25} の終了コード ${rc}"; fi' ERR
 cd "$(dirname "$0")/.."
 TARGET="${1:-$(rustc -vV | sed -n 's/^host: //p')}"
-read -r URL ASHA MEMBER PATH_REL LSHA < <(python3 - "$TARGET" <<'EOF'
-import sys, tomllib
+# Windows の Python は標準出力の改行を CRLF にするので \r を除いて読む
+read -r URL ASHA MEMBER PATH_REL LSHA < <(python3 - "$TARGET" <<'EOF' | tr -d '\r'
+import sys
+try:
+    import tomllib
+except ImportError:  # Python 3.10（Ubuntu 22.04 の容器）は tomli（同じ API。P-10 の段1設計 決め29）
+    import tomli as tomllib
 r = tomllib.load(open("REUSE.toml", "rb"))
 for a in r["annotations"]:
     if a.get("nrsd-kind") == "runtime" and a.get("nrsd-target") == sys.argv[1]:

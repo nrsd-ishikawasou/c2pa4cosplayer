@@ -14,8 +14,12 @@
 import argparse
 import json
 import sys
-import tomllib
 from pathlib import Path
+
+try:
+    import tomllib
+except ImportError:  # Python 3.10（Ubuntu 22.04 の容器）は tomli（同じ API。P-10 の段1設計 決め29）
+    import tomli as tomllib
 
 LINE = "=" * 80
 

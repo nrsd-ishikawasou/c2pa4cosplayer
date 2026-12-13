@@ -7,7 +7,12 @@
   cargo test --workspace --no-fail-fast 2>&1 | tee test.log
   tools/known_red.py test.log            一覧（tools/known_red.txt）に無い赤があれば 1、一覧にある物が通っていれば知らせる（一覧から消す）
 `known_red.txt` の1行は `<crate>::<test の経路>  # 理由`。
+組めない試験（`error: could not compile`）、FAILED を出さずに落ちた実行物（abort・signal）、cargo の誤りも赤に数える
+（P-10 の段1設計 決め33）。GitHub Actions の中では、一覧に無い赤ごとに `::error` の注記を出す（決め32。ログは認証が無いと読めないが、
+注記は公開の API で読める）。
 """
+import collections
+import os
 import re
 import sys
 from pathlib import Path
@@ -15,14 +20,32 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools" / "known_red.txt"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-FAILED = re.compile(r"^test (\S+) \.\.\. FAILED$", re.M)
-RUNNING = re.compile(r"^\s+Running (?:unittests )?\S+ \((?:target/debug/deps/)?([a-z_]+)-[0-9a-f]+\)$", re.M)
+# doc の試験の名は空白を含む（`src/lib.rs - f (line 3)`）
+FAILED = re.compile(r"^test (.+?) \.\.\. FAILED$")
+PASSED = re.compile(r"^test (.+?) \.\.\. ok$")
+# 実行物の見出し。--manifest-path で根から流すと、道は今の場所からの相対（dev/src/target/…。Windows は \ と .exe）
+RUNNING = re.compile(r"^\s+Running (?:unittests )?\S+ \((?:.*[/\\])?([A-Za-z0-9_]+)-[0-9a-f]+(?:\.exe)?\)$")
+DOCTESTS = re.compile(r"^\s+Doc-tests (\S+)$")
+# 落ちた試験の出力の塊（`---- <名> stdout ----` から、次の塊・`failures:`・`test result:` まで）
+BLOCK = re.compile(r"^---- (.+?) stdout ----$")
+BUILD_ERROR = re.compile(r"^error: could not compile (.+)$")
+TARGET_FAILED = re.compile(r"^error: (?:doc)?test failed, to rerun pass `(.*)`$")
+SUMMARY = re.compile(r"^error: \d+ targets? failed:$")
+CARGO_ERROR = re.compile(r"^error(?:\[E\d+\])?: (.+)$")
+RUSTC_LOCATION = re.compile(r"^\s*--> ")
 # unittest -v：`test_x (tools.tests.test_dist.RealArtifacts.test_x) ... FAIL`（ERROR も赤）
 UNITTEST = re.compile(r"^(\w+) \(([\w.]+)\) \.\.\. (?:FAIL|ERROR)$")
-# WebdriverIO の spec reporter：`[0-1] FAILED in … - file:///…/03_export.e2e.ts`
-WDIO = re.compile(r"^\[\d+-\d+\] FAILED in .* - file://.*/([\w.-]+\.e2e\.ts)$")
+UNITTEST_OK = re.compile(r"^(\w+) \(([\w.]+)\) \.\.\. ok$")
+UNITTEST_BLOCK = re.compile(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)$")
+# WebdriverIO の spec reporter：`[0-1] FAILED in … - file:///…/03_export.e2e.ts`（行の頭は worker の印）
+WORKER = re.compile(r"^\[(\d+-\d+)\] ?(.*)$")
+WDIO = re.compile(r"^\[(\d+-\d+)\] FAILED in .* - file://.*/([\w.-]+\.e2e\.ts)$")
+WDIO_OK = re.compile(r"^\[\d+-\d+\] PASSED in .* - file://.*/([\w.-]+\.e2e\.ts)$")
+# 記録を作る段が最後に書く命令の終了コード（`{ <命令> && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee <記録>`）
+EXIT = re.compile(r"^known_red-exit: (\d+)$", re.M)
 # vitest：` FAIL  tests/axe.test.ts > axe-core … > G21 has no axe violations`
 VITEST = re.compile(r"^ FAIL  (\S+\.test\.ts) > (.+)$")
+EXCERPT_LINES = 40
 
 
 def known():
@@ -34,34 +57,125 @@ def known():
     return out
 
 
-def failures(log):
-    """{crate::test}。3種の記録を1つの読み手で読む（第11章 8.1「設計どおりの赤」）：
-    cargo test（`Running … (deps/<crate>-<hash>)` の見出しで crate を決める）、unittest -v（`unittest::<module.Class.test>`）、
+def parse(log):
+    """記録を1回読み、(赤, 通った印のある項, 項ごとの抜き出し) を返す。4種の記録（第11章 8.1「設計どおりの赤」）：
+    cargo test（実行物の見出しで crate を決める。統合の試験は実行物の名）、unittest -v（`unittest::<module.Class.test>`）、
     WebdriverIO（`e2e::<spec>.e2e.ts`）、vitest（`vitest::<file> > <名前>`）。"""
-    found = set()
+    lines = [ANSI.sub("", raw.rstrip()) for raw in log.splitlines()]
+    red, passed, excerpts = set(), set(), {}
+    recent = collections.deque(maxlen=EXCERPT_LINES)
+    workers = collections.defaultdict(lambda: collections.deque(maxlen=EXCERPT_LINES))
     crate = "?"
-    for line in log.splitlines():
-        line = ANSI.sub("", line.rstrip())
-        m = RUNNING.match(line)
+    failed_here = False
+    block = None
+    ublock = None
+
+    def note(entry, text):
+        red.add(entry)
+        excerpts.setdefault(entry, list(text)[:EXCERPT_LINES])
+
+    for i, line in enumerate(lines):
+        if block is not None:
+            if BLOCK.match(line) is None and line != "failures:" and not line.startswith("test result:"):
+                if len(excerpts[block]) < EXCERPT_LINES:
+                    excerpts[block].append(line)
+                continue
+            block = None
+        if ublock is not None:
+            if line.startswith("=" * 10) or (line.startswith("-" * 10) and excerpts[ublock]):
+                ublock = None
+            else:
+                if not line.startswith("-" * 10) and len(excerpts[ublock]) < EXCERPT_LINES:
+                    excerpts[ublock].append(line)
+                continue
+        recent.append(line)
+        m = WORKER.match(line)
         if m:
-            crate = m.group(1).replace("_", "-")
+            workers[m.group(1)].append(m.group(2))
+        m = RUNNING.match(line)
+        if m or DOCTESTS.match(line):
+            crate = (m.group(1) if m else DOCTESTS.match(line).group(1) + "-doc").replace("_", "-")
+            failed_here = False
+            continue
+        m = BLOCK.match(line)
+        if m:
+            block = f"{crate}::{m.group(1)}"
+            excerpts[block] = []
             continue
         m = FAILED.match(line)
         if m:
-            found.add(f"{crate}::{m.group(1)}")
+            red.add(f"{crate}::{m.group(1)}")
+            failed_here = True
+            continue
+        m = PASSED.match(line)
+        if m:
+            passed.add(f"{crate}::{m.group(1)}")
+            continue
+        m = BUILD_ERROR.match(line)
+        if m:
+            note(f"build::{m.group(1)}", recent)
+            continue
+        m = TARGET_FAILED.match(line)
+        if m:
+            if not failed_here:
+                note(f"crash::{crate}", [line, *lines[i + 1 : i + 5]])
+            continue
+        if SUMMARY.match(line):
+            continue
+        m = CARGO_ERROR.match(line)
+        if m:
+            # rustc の誤りの塊（次の行が ` --> file:行:桁`）は `could not compile` で数える
+            nxt = next((x for x in lines[i + 1 : i + 3] if x.strip()), "")
+            if not RUSTC_LOCATION.match(nxt):
+                note(f"cargo::{m.group(1)[:120]}", [line, *lines[i + 1 : i + 5]])
             continue
         m = UNITTEST.match(line)
         if m:
-            found.add(f"unittest::{m.group(2)}")
+            red.add(f"unittest::{m.group(2)}")
+            continue
+        m = UNITTEST_OK.match(line)
+        if m:
+            passed.add(f"unittest::{m.group(2)}")
+            continue
+        m = UNITTEST_BLOCK.match(line)
+        if m:
+            ublock = f"unittest::{m.group(2)}"
+            excerpts[ublock] = []
             continue
         m = WDIO.match(line)
         if m:
-            found.add(f"e2e::{m.group(1)}")
+            note(f"e2e::{m.group(2)}", workers[m.group(1)])
+            continue
+        m = WDIO_OK.match(line)
+        if m:
+            passed.add(f"e2e::{m.group(1)}")
             continue
         m = VITEST.match(line)
         if m:
-            found.add(f"vitest::{m.group(1)} > {m.group(2)}")
-    return found
+            red.add(f"vitest::{m.group(1)} > {m.group(2)}")
+    return red, passed, excerpts
+
+
+def failures(log):
+    """{crate::test}（赤の項の集まり）。"""
+    return parse(log)[0]
+
+
+def escape(text, prop=False):
+    """GitHub Actions の workflow commands の値の書き方（`%`・`\\r`・`\\n`、題などの属性は `:`・`,` も）。"""
+    out = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    if prop:
+        out = out.replace(":", "%3A").replace(",", "%2C")
+    return out
+
+
+def annotate(entries, excerpts):
+    """GitHub Actions の中でだけ、項ごとに `::error` の注記を1つ出す（1つの段に10まで、1つの job に50まで）。"""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    for entry in entries:
+        body = "\n".join(excerpts.get(entry) or [entry]).strip("\n") or entry
+        print(f"::error title={escape('UNEXPECTED RED ' + entry, prop=True)}::{escape(body)}")
 
 
 def main(argv=None):
@@ -70,34 +184,22 @@ def main(argv=None):
         print(__doc__)
         return 2
     # 記録は何本でも（cargo test、unittest、vitest、WebdriverIO）
-    log = "\n".join(Path(a).read_text(encoding="utf-8", errors="replace") for a in argv)
-    red = failures(log)
+    texts = [(Path(a).name, Path(a).read_text(encoding="utf-8", errors="replace")) for a in argv]
+    red, passed, excerpts = parse("\n".join(text for _, text in texts))
+    # 命令の終了コードが 0 でないのに、その記録から読める赤が無い（e2e が始まらない、cargo が組む前に落ちる。決め33 (f)）
+    for name, text in texts:
+        code = next((int(c) for c in EXIT.findall(text) if int(c) != 0), 0)
+        if code and not parse(text)[0]:
+            entry = f"exit::{name} {code}"
+            red.add(entry)
+            excerpts[entry] = [ANSI.sub("", x.rstrip()) for x in text.splitlines() if not EXIT.match(x)][-EXCERPT_LINES:]
     allowed = known()
     unexpected = sorted(r for r in red if r not in allowed)
-    # 「通った」と言えるのは、その種類の記録（cargo test／unittest／e2e／vitest）が読んだ記録に含まれる時だけ
-    kinds_seen = set()
-    if RUNNING.search(log):
-        kinds_seen.add("cargo")
-    if re.search(r"^\w+ \([\w.]+\) \.\.\. (?:ok|FAIL|ERROR|skipped)", log, re.M):
-        kinds_seen.add("unittest")
-    if re.search(r"^\[\d+-\d+\] (?:PASSED|FAILED) in", log, re.M):
-        kinds_seen.add("e2e")
-    if re.search(r"^ (?:✓|×|FAIL|PASS) ", log, re.M) or "Test Files" in log:
-        kinds_seen.add("vitest")
-
-    def kind_of(entry):
-        head = entry.split("::", 1)[0]
-        return head if head in ("unittest", "e2e", "vitest") else "cargo"
-
-    # unittest は `... ok` が出た物だけ通ったと言える（skipped は通っていない）
-    unittest_ok = {f"unittest::{m.group(2)}" for m in re.finditer(r"^(\w+) \(([\w.]+)\) \.\.\. ok$", log, re.M)}
-    passed_now = sorted(
-        k
-        for k in allowed
-        if k not in red and kind_of(k) in kinds_seen and (kind_of(k) != "unittest" or k in unittest_ok)
-    )
+    # 「通った」と言えるのは、その項が通った印（`test <名> ... ok`・unittest の `... ok`・e2e の PASSED）が記録にある時だけ
+    passed_now = sorted(k for k in allowed if k in passed and k not in red)
     for r in unexpected:
         print(f"UNEXPECTED RED: {r}")
+    annotate(unexpected, excerpts)
     for k in passed_now:
         print(f"now green (remove from tools/known_red.txt): {k}")
     print(f"known red: {len(red & set(allowed))}, unexpected: {len(unexpected)}")

@@ -9,11 +9,15 @@ import re
 import subprocess
 import tarfile
 import tempfile
-import tomllib
 import unicodedata
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+try:
+    import tomllib
+except ImportError:  # Python 3.10（Ubuntu 22.04 の容器）は tomli（同じ API。P-10 の段1設計 決め29）
+    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 TAURI = ROOT / "dev/src/app-tauri"

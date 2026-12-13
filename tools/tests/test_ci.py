@@ -3,8 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """P-10 骨格と CI の試験（段1設計 14）。workflow の形、deny.toml、dependabot、CHANGELOG、XLIFF の往復、文言の平易さ、known_red、release_version。
 repo-check の `tools_unit_tests_pass`（cargo test）からも回る。PyYAML が要る。"""
+import contextlib
 import importlib.util
+import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -221,7 +224,9 @@ class Workflows(unittest.TestCase):
                         continue
                     if "--version" in args:
                         bad.append(f"{f.name}:{n} --version")
-                    for w in (a for a in args if not a.startswith("-")):
+                    # `--features <値>` の値は道具の名でない（cargo-about の cli。P-10 の段1設計 決め30）
+                    values = {args[k + 1] for k, a in enumerate(args[:-1]) if a in ("--features", "-F")}
+                    for w in (a for a in args if not a.startswith("-") and a not in values):
                         mm = re.fullmatch(r"([\w-]+)@(\d+\.\d+\.\d+)", w)
                         if mm is None:
                             bad.append(f"{f.name}:{n} {w}")
@@ -343,7 +348,7 @@ class I18nTools(unittest.TestCase):
 
 class Scripts(unittest.TestCase):
     def test_shell_tools_pass_bash_syntax_check(self):
-        for name in ("appimage_libs.sh", "lgpl_sources.sh", "reproducible_compare.sh", "verapdf_check.sh", "check_macos_minos.sh", "cargo_auditable_runner.sh"):
+        for name in ("appimage_libs.sh", "lgpl_sources.sh", "reproducible_compare.sh", "verapdf_check.sh", "check_macos_minos.sh", "cargo_auditable_runner.sh", "fetch_onnxruntime.sh"):
             r = subprocess.run(["bash", "-n", str(ROOT / "tools" / name)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
 
@@ -362,6 +367,240 @@ class Scripts(unittest.TestCase):
             self.assertIn(s, t)
         conf = json.loads((ROOT / "dev/src/app-tauri/tauri.windows.conf.json").read_text(encoding="utf-8"))
         self.assertIn("sign_windows.ps1 %1", conf["bundle"]["windows"]["signCommand"])
+
+
+def run_known_red(kr, text, github=False):
+    """known_red.main を記録1本で流し、(終了コード, 出力) を返す。GitHub Actions の中かを環境変数で選ぶ。"""
+    saved = os.environ.get("GITHUB_ACTIONS")
+    if github:
+        os.environ["GITHUB_ACTIONS"] = "true"
+    else:
+        os.environ.pop("GITHUB_ACTIONS", None)
+    out = io.StringIO()
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.log"
+            p.write_text(text, encoding="utf-8")
+            with contextlib.redirect_stdout(out):
+                code = kr.main([str(p)])
+    finally:
+        if saved is None:
+            os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            os.environ["GITHUB_ACTIONS"] = saved
+    return code, out.getvalue()
+
+
+class FirstCiRun(unittest.TestCase):
+    """初めての CI の赤（P-10 の段1設計 決め28〜33）。記録の見本は rustc 1.98.1 の cargo test --no-fail-fast の出力の形。"""
+
+    KNOWN = "repo-check::tests::no_unfilled_markers_in_readme_and_security"
+    KNOWN_ONLY = (
+        "     Running unittests src/lib.rs (dev/src/target/debug/deps/repo_check-1234abcd)\n\nrunning 2 tests\n"
+        "test tests::no_unfilled_markers_in_readme_and_security ... FAILED\ntest tests::other ... ok\n\nfailures:\n\n"
+        "---- tests::no_unfilled_markers_in_readme_and_security stdout ----\n\n"
+        "thread 'tests::no_unfilled_markers_in_readme_and_security' (7) panicked at repo-check/src/tests.rs:1:1:\n"
+        "error: an error line inside the captured output\n\n\nfailures:\n    tests::no_unfilled_markers_in_readme_and_security\n\n"
+        "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+        "error: test failed, to rerun pass `-p repo-check --lib`\nerror: 1 target failed:\n    `-p repo-check --lib`\n"
+    )
+    BUILD = (
+        "error[E0308]: mismatched types\n --> tests/broken.rs:2:26\n  |\n2 | fn nope() { let x: u32 = \"s\"; }\n\n"
+        "error: could not compile `kr-demo` (test \"broken\") due to 1 previous error\n"
+    )
+    CRASH = (
+        "     Running tests/crash.rs (dev/src/target/debug/deps/crash-8bceccfb1aaab0b2)\n\nrunning 1 test\n"
+        "error: test failed, to rerun pass `-p kr-demo --test crash`\n\nCaused by:\n"
+        "  process didn't exit successfully: `/x/deps/crash-8bceccfb1aaab0b2` (signal: 6, SIGABRT: process abort signal)\n"
+    )
+
+    def test_text_files_check_out_with_lf_on_every_os(self):
+        # 決め28：Windows の runner は core.autocrlf が真なので、.gitattributes で文字のファイルを LF で取り出す
+        r = subprocess.run(["git", "ls-files", "--eol"], cwd=ROOT, capture_output=True, text=True, check=True)
+        bad = []
+        for line in r.stdout.splitlines():
+            m = re.match(r"^i/(\S*)\s+w/(\S*)\s+attr/(.*?)\s*\t(.*)$", line)
+            self.assertIsNotNone(m, line)
+            index, attr, path = m.group(1), m.group(3).split(), m.group(4)
+            ok = "-text" in attr if index == "crlf" else attr == ["text=auto", "eol=lf"]
+            if not ok:
+                bad.append(f"{path}: i/{index} attr/{' '.join(attr)}")
+        self.assertEqual(bad[:5], [])
+
+    def test_toml_readers_fall_back_to_tomli(self):
+        # 決め29：Ubuntu 22.04 の容器の python3 は 3.10（tomllib が無い）。tomli（同じ API）で読む
+        real = sys.modules["tomllib"]
+        saved = {k: sys.modules.get(k) for k in ("tomllib", "tomli")}
+        try:
+            sys.modules["tomllib"] = None
+            sys.modules["tomli"] = real
+            self.assertIs(load("build_licenses").tomllib, real)
+            spec = importlib.util.spec_from_file_location("test_dist_on_310", ROOT / "tools" / "tests" / "test_dist.py")
+            td = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(td)
+            self.assertIs(td.tomllib, real)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+        sh = (ROOT / "tools" / "fetch_onnxruntime.sh").read_text(encoding="utf-8")
+        body = re.search(r"<<'EOF'[^\n]*\n(.*?)\nEOF\n", sh, re.S).group(1)
+        pre = "import sys, tomllib as real\nsys.modules['tomllib'] = None\nsys.modules['tomli'] = real\n"
+        r = subprocess.run([sys.executable, "-c", pre + body, "x86_64-unknown-linux-gnu"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(r.stdout.split()), 5, r.stdout)
+
+    def test_container_jobs_install_tomli_and_run_no_setup_python(self):
+        # 決め29：容器の中の setup-python は効かず apt の python3（3.10）が呼ばれる。容器は python3-tomli を入れる
+        for wf_name, wf in workflows().items():
+            for name, job in wf.get("jobs", {}).items():
+                c = str(job.get("container") or "")
+                if "ubuntu:22.04" not in c:
+                    continue
+                steps = steps_of(job)
+                runs = "\n".join(str(s.get("run", "")) for s in steps)
+                if "python3" not in runs and "fetch_onnxruntime" not in runs:
+                    continue
+                apt = next(s for s in steps if "apt-get install" in str(s.get("run", "")))
+                self.assertIn("python3-tomli", apt["run"], f"{wf_name}:{name}")
+                for s in steps:
+                    if str(s.get("uses", "")).startswith("actions/setup-python@"):
+                        self.assertTrue(c.startswith("${{") and "if" in s, f"{wf_name}:{name} の容器の中の setup-python")
+
+    def test_cargo_about_is_installed_with_the_cli_feature(self):
+        # 決め30：cargo-about 0.9.2 の bin は required-features = ["cli"]。付けないと bin が入らず `cargo about` が 101
+        seen = 0
+        for f in sorted(WF.glob("*.yml")):
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                for m in re.finditer(r"cargo install\s+([^&;`|]*)", line):
+                    args = m.group(1).split()
+                    if not any(a.startswith("cargo-about@") for a in args):
+                        continue
+                    seen += 1
+                    self.assertIn("--features cli", " ".join(args), f"{f.name}:{n}")
+                    self.assertEqual(len([a for a in args if "@" in a]), 1, f"{f.name}:{n} は cargo-about だけを入れる")
+        self.assertGreater(seen, 0)
+
+    def test_npm_exec_runs_in_the_package_directory(self):
+        # 決め31：`npm --prefix <dir> exec` は今の場所（リポジトリの根）で命令を流す
+        bad = [
+            f"{wf_name}:{name}"
+            for wf_name, wf in workflows().items()
+            for name, job in wf.get("jobs", {}).items()
+            for s in steps_of(job)
+            if re.search(r"npm --prefix \S+ exec\b", str(s.get("run", "")))
+        ]
+        self.assertEqual(bad, [])
+
+    def test_rust_jobs_register_the_rustc_matcher(self):
+        # 決め32 (c)：rustc の誤りの2行を注記にする（ログは認証が無いと読めない）
+        m = json.loads((ROOT / ".github" / "problem-matchers" / "rustc.json").read_text(encoding="utf-8"))
+        pats = m["problemMatcher"][0]["pattern"]
+        first, second = re.compile(pats[0]["regexp"]), re.compile(pats[1]["regexp"])
+        self.assertEqual(first.match("error[E0308]: mismatched types").groups(), ("error", "E0308", "mismatched types"))
+        self.assertEqual(second.match(" --> tests/broken.rs:2:26").groups(), ("tests/broken.rs", "2", "26"))
+        self.assertIsNone(first.match("thread 'bad' (3305674) panicked at src/lib.rs:4:12:"))
+        self.assertIsNone(first.match("warning: unused variable: `x`"))
+        for name, job in workflows()["ci.yml"]["jobs"].items():
+            steps = steps_of(job)
+            runs = "\n".join(str(s.get("run", "")) for s in steps)
+            if not re.search(r"\bcargo (test|build|run|clippy|tauri build)\b", runs):
+                continue
+            i = next(k for k, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/checkout@"))
+            self.assertIn("::add-matcher::.github/problem-matchers/rustc.json", str(steps[i + 1].get("run", "")), name)
+
+    def test_known_red_reads_running_lines_from_any_directory(self):
+        # 決め33 (a)：--manifest-path で根から流すと、実行物の道は今の場所からの相対（Windows は \ と .exe）
+        kr = load("known_red")
+        for running in (
+            "     Running unittests src/lib.rs (dev/src/target/debug/deps/repo_check-1234abcd)",
+            "     Running unittests src/lib.rs (dev\\src\\target\\debug\\deps\\repo_check-1234abcd.exe)",
+            "     Running unittests src/lib.rs (target/debug/deps/repo_check-1234abcd)",
+        ):
+            self.assertEqual(kr.failures(running + "\ntest tests::x ... FAILED\n"), {"repo-check::tests::x"}, running)
+        log = "     Running tests/seq_04.rs (dev/src/target/debug/deps/seq_04-64fc68ff771d8df0)\ntest s04a ... FAILED\n"
+        self.assertEqual(kr.failures(log), {"seq-04::s04a"})
+
+    def test_known_red_counts_build_errors_crashes_and_cargo_errors(self):
+        # 決め33 (b)〜(d)：組めない試験・abort した実行物・cargo の誤りは、FAILED の行が無くても赤
+        kr = load("known_red")
+        self.assertEqual(run_known_red(kr, self.KNOWN_ONLY)[0], 0)
+        self.assertEqual(run_known_red(kr, self.BUILD)[0], 1)
+        self.assertEqual(run_known_red(kr, self.CRASH)[0], 1)
+        self.assertEqual(run_known_red(kr, "error: failed to select a version for the requirement `zip = \"^99\"`\n")[0], 1)
+
+    def test_known_red_says_now_green_only_for_tests_that_passed(self):
+        # 決め33 (e)：一部の試験だけの記録（shell・dist・pixels）で、流していない一覧の項を「通った」と言わない
+        kr = load("known_red")
+        partial = "     Running unittests src/main.rs (dev/src/app-tauri/target/debug/deps/c2pa4cosplayer-1234abcd)\ntest tests::a ... ok\n"
+        code, out = run_known_red(kr, partial)
+        self.assertEqual(code, 0)
+        self.assertNotIn("now green", out)
+        passed = f"     Running unittests src/lib.rs (dev/src/target/debug/deps/repo_check-1234abcd)\ntest {self.KNOWN.split('::', 1)[1]} ... ok\n"
+        code, out = run_known_red(kr, passed)
+        self.assertIn(f"now green (remove from tools/known_red.txt): {self.KNOWN}", out)
+
+    def test_known_red_annotates_unexpected_reds_in_github_actions(self):
+        # 決め32 (a)：一覧に無い赤ごとに ::error の注記（公開の API で読める）。試験の出力の塊を添える
+        kr = load("known_red")
+        log = (
+            "     Running tests/seq_04.rs (dev/src/target/debug/deps/seq_04-64fc68ff771d8df0)\n\nrunning 1 test\n"
+            "test s04a ... FAILED\n\nfailures:\n\n---- s04a stdout ----\n\n"
+            "thread 's04a' (9) panicked at app-client/tests/seq_04.rs:10:5:\nassertion `left == right` failed: 100%\n"
+            "  left: 1\n right: 2\n\n\nfailures:\n    s04a\n\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        self.assertEqual(code, 1)
+        notes = [line for line in out.splitlines() if line.startswith("::error ")]
+        self.assertEqual(len(notes), 1, out)
+        self.assertIn("title=UNEXPECTED RED seq-04%3A%3As04a::", notes[0])
+        self.assertIn("panicked at app-client/tests/seq_04.rs:10:5:%0Aassertion `left == right` failed: 100%25", notes[0])
+        code, out = run_known_red(kr, log, github=False)
+        self.assertNotIn("::error", out)
+        code, out = run_known_red(kr, self.BUILD, github=True)
+        self.assertIn("could not compile", out)
+
+    def test_known_red_reads_the_exit_code_of_the_command(self):
+        # 決め33 (f)：読める赤が無くても、命令の終了コードが 0 でなければ赤（e2e が始まらない、cargo が組む前に落ちる）
+        kr = load("known_red")
+        self.assertEqual(run_known_red(kr, "npm error could not start\nknown_red-exit: 1\n")[0], 1)
+        self.assertEqual(run_known_red(kr, self.KNOWN_ONLY + "known_red-exit: 101\n")[0], 0)
+        ok = "     Running unittests src/lib.rs (dev/src/target/debug/deps/x-1234abcd)\ntest a ... ok\nknown_red-exit: 0\n"
+        self.assertEqual(run_known_red(kr, ok)[0], 0)
+        code, out = run_known_red(kr, "npm error could not start\nknown_red-exit: 1\n", github=True)
+        self.assertIn("UNEXPECTED RED: exit::test.log 1", out)
+        self.assertIn("npm error could not start", out)
+
+    def test_known_red_annotates_webdriverio_failures_with_the_worker_lines(self):
+        # 決め33 (g)：WebdriverIO の赤には、その worker の印の付いた行を添える
+        kr = load("known_red")
+        log = (
+            "[0-1] » /e2e/specs/01_start.e2e.ts\n[0-1] 起動\n[0-1]    ✓ 開く\n"
+            "[0-1] PASSED in undefined - file:///w/ui/e2e/specs/01_start.e2e.ts\n"
+            "[0-2] » /e2e/specs/03_export.e2e.ts\n[0-2] 書き出し\n[0-2]    ✖ 1枚を書き出す\n[0-2]\n"
+            "[0-2] 1) 書き出し 1枚を書き出す\n[0-2] Error: element (\"[data-testid=x]\") still not displayed after 10000ms\n"
+            "[0-2] FAILED in undefined - file:///w/ui/e2e/specs/03_export.e2e.ts\n"
+        )
+        code, out = run_known_red(kr, log, github=True)
+        self.assertEqual(code, 1)
+        notes = [line for line in out.splitlines() if line.startswith("::error ")]
+        self.assertEqual(len(notes), 1, out)
+        self.assertIn("still not displayed after 10000ms", notes[0])
+        self.assertNotIn("開く", notes[0])
+
+    def test_known_red_steps_record_the_exit_code(self):
+        # 決め33 (f)：known_red.py に記録を渡す段は、命令の終了コードを記録に残し、段を `|| true` で隠さない
+        for name, job in workflows()["ci.yml"]["jobs"].items():
+            runs = [str(s.get("run", "")) for s in steps_of(job)]
+            readers = [r for r in runs if "tools/known_red.py" in r]
+            for log in sorted(set(re.findall(r"([\w-]+\.log)", "\n".join(readers)))):
+                makers = [r for r in runs if f"tee {log}" in r]
+                self.assertTrue(makers, f"{name}: {log}")
+                for r in makers:
+                    self.assertIn('echo "known_red-exit: $st"', r, f"{name}: {log}")
+                    self.assertNotIn("|| true", r, f"{name}: {log}")
 
 
 if __name__ == "__main__":

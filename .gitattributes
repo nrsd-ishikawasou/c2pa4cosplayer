@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# 文字のファイルは、どの OS でも LF で取り出す（Windows の runner は core.autocrlf が真。P-10 の段1設計 決め28）
+* text=auto eol=lf
+# 上流の許諾の文（CRLF のまま置く）
+assets/fonts/klee-one/OFL.txt -text
+assets/fonts/resource-han-rounded-cn/OFL.txt -text
