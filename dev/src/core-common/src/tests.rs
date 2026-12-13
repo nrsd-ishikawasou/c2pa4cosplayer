@@ -1525,3 +1525,38 @@ pub mod testing {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+/// 記録の既定の絞り（段1設計 決め49）：ONNX Runtime の内部の INFO（`ort::logging`）は書かず、その警告とほかの INFO は書く。
+#[test]
+fn default_filter_drops_onnx_runtime_info() {
+    #[derive(Clone, Default)]
+    struct Buf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Buf {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let buf = Buf::default();
+    let w = buf.clone();
+    let sub = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(
+            crate::logging::DEFAULT_FILTER,
+        ))
+        .with_writer(move || w.clone())
+        .with_ansi(false)
+        .finish();
+    // その糸の間だけの subscriber（並んで走る試験の大域の記録に触らない）
+    tracing::subscriber::with_default(sub, || {
+        tracing::info!(target: "ort::logging", "graph transformer noise");
+        tracing::warn!(target: "ort::logging", "gpu discovery warning");
+        tracing::info!(target: "core_mark::onnx", "onnx model loaded");
+    });
+    let out = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+    assert!(!out.contains("graph transformer noise"), "{out}");
+    assert!(out.contains("gpu discovery warning"), "{out}");
+    assert!(out.contains("onnx model loaded"), "{out}");
+}

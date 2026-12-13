@@ -105,6 +105,10 @@ struct Init {
 
 static INIT: OnceLock<Init> = OnceLock::new();
 
+/// 記録の既定の絞り（`NRSD_LOG` が無い時）。ONNX Runtime の内部の記録（`ort::logging`）は警告から：モデルを読むたびに
+/// グラフの変換と記憶の割り当ての INFO を数十行書き、第1章 10.4 の「書くこと」に当たらない（段1設計 決め49）。
+pub const DEFAULT_FILTER: &str = "info,ort::logging=warn";
+
 /// 10MB で切り替え、合計50MB。`NRSD_LOG=debug` で詳細。工程に1度だけで、始め済みなら何もしない（別の置き場に記録の
 /// ファイルを作らない。段1設計 決め46）。
 pub fn init_logging(dir: &Path, app_version: &str) {
@@ -120,7 +124,7 @@ pub fn init_logging(dir: &Path, app_version: &str) {
     };
     let (writer, guard) = tracing_appender::non_blocking(Shared(Arc::new(Mutex::new(rolling))));
     let filter = tracing_subscriber::EnvFilter::try_from_env("NRSD_LOG")
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(DEFAULT_FILTER));
     let _ = tracing_subscriber::fmt()
         .json()
         .with_env_filter(filter)
