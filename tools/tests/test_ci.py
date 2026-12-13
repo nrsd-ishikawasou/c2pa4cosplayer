@@ -912,6 +912,25 @@ class FirstCiRun(unittest.TestCase):
             note = next(line for line in r.stdout.splitlines() if "REPRODUCIBLE DIFF .text" in line)
             self.assertIn("in _ZN9trustmark4vert17h0123456789abcdefE", note)
 
+    def test_diff_elf_sections_names_the_function_in_its_own_section(self):
+        # 決め55：再配置の形（.o）は節の番地が全部0で記号の値は節の中の位置。記号は属する節の番号で引く
+        tool = str(ROOT / "tools/diff_elf_sections.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        strtab = b"\0f1\0f2\0"
+        # Elf64_Sym：f1 は節1（.text.f1）、f2 は節2（.text.f2）。どちらも節の頭（値0）から64バイト
+        symtab = b"\0" * 24 + struct.pack("<IBBHQQ", 1, 0x12, 0, 1, 0, 64) + struct.pack("<IBBHQQ", 4, 0x12, 0, 2, 0, 64)
+        same = bytes(range(64))
+        changed = same[:20] + b"\xff" + same[21:]
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.o", Path(d) / "b.o"
+            a.write_bytes(make_elf({".text.f1": same, ".text.f2": same, ".symtab": symtab, ".strtab": strtab}))
+            b.write_bytes(make_elf({".text.f1": same, ".text.f2": changed, ".symtab": symtab, ".strtab": strtab}))
+            r = subprocess.run([sys.executable, tool, str(a), str(b)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            note = next(line for line in r.stdout.splitlines() if "REPRODUCIBLE DIFF .text.f2" in line)
+            self.assertIn("in f2", note)
+            self.assertNotIn("in f1", note)
+
     def test_reproducible_compare_uploads_and_diffs_the_binaries(self):
         # 決め43：2回の組み立ての実行物を上げ、比べの job が取り出しをして reproducible_compare.sh で比べる
         jobs = workflows()["ci.yml"]["jobs"]

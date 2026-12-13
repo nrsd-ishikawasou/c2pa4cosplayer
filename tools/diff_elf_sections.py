@@ -48,36 +48,37 @@ def sections(data):
     for i in range(1, shnum):
         name, typ, off, size, addr = header(i)
         label = names[name : names.index(b"\0", name)].decode("utf-8", "replace")
-        out[label if label not in out else f"{label}#{i}"] = (typ, off, size, addr)
+        out[label if label not in out else f"{label}#{i}"] = (typ, off, size, addr, i)
     return out
 
 
 def symbols(data, secs):
-    """`.symtab` と `.strtab` の関数の記号（STT_FUNC）→ [(番地, 大きさ, 名)]。無ければ空（strip した実行物。決め52）。"""
+    """`.symtab` と `.strtab` の関数の記号（STT_FUNC）→ [(番地, 大きさ, 名, 節の番号)]。無ければ空（strip した実行物。
+    決め52）。節の番号は記号が属する節（再配置の形の .o は節の番地が全部0なので、番地だけでは引けない。決め55）。"""
     if ".symtab" not in secs or ".strtab" not in secs:
         return []
     e = "<" if data[5] == 1 else ">"
-    _, soff, ssize, _ = secs[".symtab"]
-    _, toff, tsize, _ = secs[".strtab"]
+    _, soff, ssize, _, _ = secs[".symtab"]
+    _, toff, tsize, _, _ = secs[".strtab"]
     strtab = data[toff : toff + tsize]
     out = []
     if data[4] == 2:
         for base in range(soff, soff + ssize - 23, 24):
-            name, info, _, _, value, size = struct.unpack_from(e + "IBBHQQ", data, base)
+            name, info, _, shndx, value, size = struct.unpack_from(e + "IBBHQQ", data, base)
             if info & 0xF == 2 and size:
-                out.append((value, size, name))
+                out.append((value, size, name, shndx))
     else:
         for base in range(soff, soff + ssize - 15, 16):
-            name, value, size, info = struct.unpack_from(e + "IIIB", data, base)
+            name, value, size, info, _, shndx = struct.unpack_from(e + "IIIBBH", data, base)
             if info & 0xF == 2 and size:
-                out.append((value, size, name))
-    return [(v, s, strtab[n : strtab.index(b"\0", n)].decode("utf-8", "replace")) for v, s, n in out]
+                out.append((value, size, name, shndx))
+    return [(v, s, strtab[n : strtab.index(b"\0", n)].decode("utf-8", "replace"), x) for v, s, n, x in out]
 
 
-def symbol_at(syms, addr):
-    """番地を含む関数の記号の名（無ければ None）。"""
-    for value, size, name in syms:
-        if value <= addr < value + size:
+def symbol_at(syms, addr, index):
+    """節 `index` に属し、番地を含む関数の記号の名（無ければ None。節の番号が SHN_XINDEX の記号は引かない）。"""
+    for value, size, name, shndx in syms:
+        if shndx == index and value <= addr < value + size:
             return name
     return None
 
@@ -109,10 +110,10 @@ def compare(a, b):
     out = []
     for name in [*sa, *(n for n in sb if n not in sa)]:
         if name not in sb or name not in sa:
-            side, (_, _, size, _) = ("a", sa[name]) if name in sa else ("b", sb[name])
+            side, (_, _, size, _, _) = ("a", sa[name]) if name in sa else ("b", sb[name])
             out.append((name, f"only in {side} ({size} bytes)"))
             continue
-        (ta, oa, za, addr), (_, ob, zb, _) = sa[name], sb[name]
+        (ta, oa, za, addr, index), (_, ob, zb, _, _) = sa[name], sb[name]
         if za != zb:
             out.append((name, f"size {za} -> {zb} bytes"))
             continue
@@ -125,7 +126,7 @@ def compare(a, b):
         lines = [f"{count} of {za} bytes differ; first at +0x{shown[0]:x}"]
         for at in shown:
             lo, hi = max(0, at - CONTEXT), at + CONTEXT
-            func = symbol_at(syms, addr + at)
+            func = symbol_at(syms, addr + at, index)
             if func:
                 lines.append(f"+0x{at:x} in {func}")
             lines += [f"+0x{at:x} a: {printable(x[lo:hi])}", f"+0x{at:x} b: {printable(y[lo:hi])}"]
