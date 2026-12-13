@@ -6,7 +6,7 @@
 // 組んだ殻（release の binary）を tauri-driver（external）で動かす。Linux は webkit2gtk-driver、Windows は Edge WebDriver。
 // macOS は tauri-driver が無い（@wdio/tauri-service の Platform Support の表）ので回さない。
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -61,6 +61,15 @@ function startPrivateBus(home: string): void {
 
 const IDENT = 'jp.nrsd.c2pa4cosplayer';
 
+// Windows の殻は記録の置き場を環境変数でなく Known Folder で決めるので、試験の場所に切り離せない。使い捨ての CI の
+// 機械でだけ流す（開発機の利用者の記録に触らない。ui の段1設計 決め165）。onPrepare の誤りは wdio が記録に書くだけで
+// 先へ進むので、設定のファイルを読む時に止める
+if (process.platform === 'win32' && process.env.GITHUB_ACTIONS !== 'true') {
+  throw new Error(
+    "e2e on Windows runs only on CI: the shell reads the real Known Folder, and the tests must not touch the user's records",
+  );
+}
+
 /**
  * OS の本人の確かめ（第2章 7.4）は利用者のパスワードを要し実機の L6（実機だけの確かめの行）で見るので、初めの起動の前に試験の場所の
  * 設定の記録（`nrsd.settings/1`）で切る（試験設計書 04 の「L4 の切り離し」。L1 の組み立てと同じ値。画面から切るには
@@ -80,13 +89,16 @@ function seedSettings(dataDir: string): void {
   );
 }
 
-/** 記録の場所を試験ごとに空にする：OS の標準の環境変数で app_local_data_dir 等の根を替える（freedesktop の XDG、Windows の LOCALAPPDATA）。 */
+/**
+ * 記録の場所を試験ごとに空にする。Linux は OS の標準の環境変数（freedesktop の XDG）で app_local_data_dir 等の根を替える。
+ * Windows は殻が Known Folder の LOCALAPPDATA を読むので、CI の使い捨ての機械の本物の置き場を空にして使う（決め165）。
+ */
 export function isolateHome(): string {
   const home = mkdtempSync(join(tmpdir(), 'c2pa4cosplayer-e2e-'));
   if (process.platform === 'win32') {
-    process.env.LOCALAPPDATA = join(home, 'Local');
-    process.env.APPDATA = join(home, 'Roaming');
-    seedSettings(join(home, 'Local', IDENT));
+    const real = join(process.env.LOCALAPPDATA!, IDENT);
+    rmSync(real, { recursive: true, force: true });
+    seedSettings(real);
   } else {
     // GTK は WAYLAND_DISPLAY を DISPLAY より先に使うので、Xvfb（X11）に窓を出させる（2026-10-12：殻の窓が本物の机に出て xdotool が見えなかった）
     process.env.GDK_BACKEND = 'x11';

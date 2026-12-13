@@ -45,8 +45,8 @@ def group_key(parts):
 
 
 def app_dirs():
-    """試験の場所の外の殻の置き場（決め49）：Windows の殻は Known Folder の LOCALAPPDATA に書き、wdio が変える環境変数は
-    効かない。この道具の工程の LOCALAPPDATA（runner の本物の値）が有る時だけ、その下を見る（Linux の殻は XDG の道で
+    """試験の場所の外の殻の置き場（決め49）：Windows の殻は Known Folder の LOCALAPPDATA に書く（環境変数では替わらず、
+    wdio は CI の機械のこの置き場を使う。ui の段1設計 決め165）。この道具の工程の LOCALAPPDATA（runner の本物の値）が有る時だけ、その下を見る（Linux の殻は XDG の道で
     試験の場所に書くので見ない。開発機の本物の記録を読まない）。"""
     base = os.environ.get("LOCALAPPDATA")
     d = Path(base) / APP_ID if base else None
