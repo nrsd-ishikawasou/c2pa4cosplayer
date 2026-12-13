@@ -66,7 +66,8 @@ class Workflows(unittest.TestCase):
         self.assertIn("APPIMAGE_EXTRACT_AND_RUN=1", dist_runs)
         self.assertIn("known_red.py dist-test.log dist-e2e.log", dist_runs)
         self.assertEqual(sorted(jobs["pixels"]["strategy"]["matrix"]["os"]), ["macos-latest", "ubuntu-latest", "windows-latest"])
-        self.assertIn("pixel_diff.py --max 1", "\n".join(str(st.get("run", "")) for st in jobs["pixels-compare"]["steps"]))
+        # 第1章 14.2 の5 の許し方（P-10 の段1設計 決め50）
+        self.assertIn("pixel_diff.py --max 2 --over 1 --share 0.001", "\n".join(str(st.get("run", "")) for st in jobs["pixels-compare"]["steps"]))
         for j in ("shell", "e2e", "dist", "pixels-compare"):
             self.assertIn(j, jobs["check"]["needs"])
 
@@ -1051,6 +1052,12 @@ class FirstCiRun(unittest.TestCase):
         cmp = next(r for r in runs if "tools/pixel_diff.py" in r)
         self.assertNotIn("set -e", cmp)
         self.assertIn("exit $rc", cmp)
+
+    def test_pixels_compare_allows_the_fuzz_of_the_watermark(self):
+        # 決め50：透かしの推論の浮動小数の違いを JPEG が広げる分を、差の最大2・1を超える画素0.1%以下で許す（第1章 14.2 の5）
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["pixels-compare"])]
+        cmp = next(r for r in runs if "tools/pixel_diff.py" in r)
+        self.assertIn("--max 2 --over 1 --share 0.001", cmp)
 
 
 if __name__ == "__main__":

@@ -519,7 +519,7 @@ Figure 1-3 Trust boundaries
 |3|Counting what the app sends outside|Only the parties and contents in the table in 4.2|
 |4|Checking an exported image on a public verification site|The C2PA signature is shown valid (not shown as trusted; Chapter 2, 3.3 “How validators show it”)|
 |4|Changing one pixel of an exported image|Verification shows tampering|
-|5|Exporting the same work session on the three OSes|Pixel value differences within 1|
+|5|Exporting the same work session on the three OSes|The maximum difference of each channel is at most 2, and pixels differing by more than 1 are at most 0.1% of all pixels (the inference result of the invisible watermark differs slightly between OSes and CPUs within floating-point precision, and JPEG encoding widens it. The tolerance takes the same form as the fuzzy matching of web-platform-tests reftests (maximum difference and number of pixels). Measured in CI on 2026-12-13: with the identification numbers aligned, the SNS output differs by at most 1, and the delivery output by at most 2, with 8 to 24 of 172,800 pixels differing by more than 1. Two runs on the same device differ by 0)|
 
 ## 15. Risks
 

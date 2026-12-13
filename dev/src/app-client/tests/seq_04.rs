@@ -120,6 +120,14 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
         core_sign::inspector::ExistingSignature::OwnRoot
     );
     assert!(insp.has_identity_assertion);
+    // 3 OS の画素の差を許す分（P-10 の段1設計 決め50）でも透かしが働く：受け渡し用の透かしが読め、マニフェストの
+    // soft-binding の番号（大端の8バイト）と同じ。CI の pixels の job が3つの OS で見る
+    let wm = insp.watermark_id.expect("受け渡し用の透かしが読める");
+    assert_eq!(
+        insp.soft_binding_value.as_deref(),
+        Some(core_common::hash::hex(&wm.to_bits().to_be_bytes()).as_str()),
+        "透かしの番号がマニフェストの soft-binding の番号と同じ"
+    );
     assert_eq!(
         insp.expected_notice_code.map(|c| c.display()),
         Some(app_client::commands::identity::notice_code(&f.app).unwrap())

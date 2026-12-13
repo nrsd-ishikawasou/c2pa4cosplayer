@@ -240,6 +240,23 @@ class PixelDiff(unittest.TestCase):
             self.assertEqual(pd.main(["--max", "2", pa, pb]), 0)
             self.assertEqual(pd.main(["--max", "1", pa, pb]), 1)
 
+    def test_pixel_diff_allows_a_share_of_pixels_over_a_bound(self):
+        # P-10 の決め50：成分の差の最大と、差が L を超える画素の割合の上限で許す（WPT の reftest の fuzzy と同じ形）
+        from PIL import Image
+
+        a = Image.new("RGB", (4, 3), (10, 20, 30))
+        b = Image.new("RGB", (4, 3), (10, 20, 30))
+        b.putpixel((0, 0), (12, 20, 30))
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            pa, pb = f"{d}/a.png", f"{d}/b.png"
+            a.save(pa)
+            b.save(pb)
+            pd = load("pixel_diff")
+            self.assertEqual(pd.main(["--max", "2", "--over", "1", "--share", "0.1", pa, pb]), 0, "12画素の1つ（8.3%）は10%以下")
+            self.assertEqual(pd.main(["--max", "2", "--over", "1", "--share", "0.05", pa, pb]), 1, "5%を超える")
+            self.assertEqual(pd.main(["--max", "1", "--over", "1", "--share", "0.1", pa, pb]), 1, "最大は2で1を超える")
+
     def test_pixel_diff_annotates_pairs_over_the_limit(self):
         # P-10 の決め46：GitHub Actions の中では、限りを超えた組ごとに差の最大値・超えた画素の数・初めの位置を注記に
         from PIL import Image

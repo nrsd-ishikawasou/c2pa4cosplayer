@@ -563,11 +563,12 @@ jobs:
         with:
           pattern: pixels-*
           path: pixels
-      # 全部の画像を比べてから成否を返す。限りを超えた組は pixel_diff.py が注記に出す（決め46）
+      # 全部の画像を比べてから成否を返す。限りを超えた組は pixel_diff.py が注記に出す（決め46）。許し方は第1章 14.2 の5：
+      # 成分の差の最大2、1を超える画素は全体の0.1%以下（透かしの推論の浮動小数の違いを JPEG が広げる分。決め50）
       - run: |
           rc=0
           for f in $(ls pixels/pixels-ubuntu-latest); do
-            python3 tools/pixel_diff.py --max 1 pixels/pixels-ubuntu-latest/$f pixels/pixels-windows-latest/$f pixels/pixels-macos-latest/$f || rc=1
+            python3 tools/pixel_diff.py --max 2 --over 1 --share 0.001 pixels/pixels-ubuntu-latest/$f pixels/pixels-windows-latest/$f pixels/pixels-macos-latest/$f || rc=1
           done
           exit $rc
 
