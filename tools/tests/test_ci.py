@@ -1157,6 +1157,14 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_release_sbom_names_without_a_path_and_moves_it(self):
+        # 決め58：cargo-cyclonedx 0.5.10 は --override-filename に「/」を断り、crate のフォルダーに <名>.json を書く
+        runs = "\n".join(str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["build"]))
+        names = re.findall(r'--override-filename\s+"?([^"\s)]+)', runs)
+        self.assertTrue(names, runs)
+        self.assertTrue(all("/" not in n for n in names), names)
+        self.assertRegex(runs, r'mv "dev/src/app-tauri/sbom-rust-\$\{\{ matrix\.name \}\}\.json" "dist/\$V/"')
+
     def test_ci_dist_builds_the_three_os_distributables(self):
         # 決め57：第17稿 1.1 の1（3つの OS の配布物が CI で組める）と試験の設計書 04 の E-3（Windows・macOS の L5）
         job = workflows()["ci.yml"]["jobs"]["dist"]
