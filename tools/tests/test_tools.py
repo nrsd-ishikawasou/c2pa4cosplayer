@@ -155,6 +155,20 @@ class ShellTools(unittest.TestCase):
         self.assertIn("gh api -X PUT /repos/o/r/actions/permissions/workflow --input -", r.stdout)
         self.assertIn('"can_approve_pull_request_reviews": true', r.stdout)
 
+    def test_fetch_ossutil_refuses_a_wrong_download(self):
+        # P-10 の段1設計 決め65：版と SHA-256 を固定して取る。中身が違えば止め、CI では注記を出す（網には出ない）
+        with tempfile.TemporaryDirectory() as d:
+            bindir = Path(d) / "bin"
+            bindir.mkdir()
+            fake = bindir / "curl"
+            fake.write_text('#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && { echo not-the-zip > "$2"; exit 0; }; shift; done\nexit 1\n')
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "GITHUB_ACTIONS": "true"}
+            r = subprocess.run(["bash", str(TOOLS / "fetch_ossutil.sh"), str(Path(d) / "out")], capture_output=True, text=True, env=env)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("::error file=tools/fetch_ossutil.sh", r.stdout)
+            self.assertFalse((Path(d) / "out" / "ossutil").exists())
+
     def test_tuf_online_hands_the_online_key_from_the_secret(self):
         # P-12 の段1設計 決め13：CI の機械には online の鍵のファイルが無いので、環境の秘密（base64）から戻して渡す
         with tempfile.TemporaryDirectory() as d:
@@ -186,7 +200,7 @@ class ShellTools(unittest.TestCase):
             self.assertNotIn("--online-key", log.read_text())
 
     def test_shell_syntax(self):
-        for s in ["github_settings.sh", "mirror_sync.sh", "tuf_online.sh", "quarterly.sh", "fetch_onnxruntime.sh"]:
+        for s in ["github_settings.sh", "mirror_sync.sh", "tuf_online.sh", "quarterly.sh", "fetch_onnxruntime.sh", "fetch_ossutil.sh"]:
             r = subprocess.run(["bash", "-n", str(TOOLS / s)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, s + ": " + r.stderr)
 
@@ -234,6 +248,11 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
         self.assertIn("gh release verify v", text)
         self.assertIn("gh release verify-asset v", text)
+
+    def test_mirror_runbook_fetches_the_pinned_ossutil(self):
+        # ossutil は CI と同じ版を、版と SHA-256 を固定して取る（P-12 の段1設計 決め14）
+        text = (TOOLS / "runbooks" / "03_ミラー.md").read_text(encoding="utf-8")
+        self.assertIn("tools/fetch_ossutil.sh", text)
 
     def test_tuf_online_runbook_places_the_key_file_secret(self):
         # 仕様 DD-11-13：snapshot・timestamp の鍵は CI の環境 tuf-online に置く（P-12 の段1設計 決め13）

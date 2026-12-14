@@ -1160,6 +1160,15 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_workflows_do_not_pipe_downloads_into_a_shell(self):
+        # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）
+        for wf, d in workflows().items():
+            for name, job in d["jobs"].items():
+                for s in steps_of(job):
+                    self.assertIsNone(re.search(r"\|\s*(sudo\s+)?(bash|sh)\b", str(s.get("run", ""))), f"{wf} {name}")
+        runs = "\n".join(str(s.get("run", "")) for s in steps_of(workflows()["pages.yml"]["jobs"]["tuf"]))
+        self.assertIn('tools/fetch_ossutil.sh "$RUNNER_TEMP/ossutil"', runs)
+
     def test_perf_frees_runner_disk_before_the_tests(self):
         # 決め61：T-P-06 は原本 5GiB と控え約 5GiB を持つ。標準の runner の SSD は 14GB（説明書）なので使わない道具を消す
         steps = [str(s.get("run", "")) for s in steps_of(workflows()["perf.yml"]["jobs"]["perf"])]

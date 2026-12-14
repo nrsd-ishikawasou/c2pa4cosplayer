@@ -43,8 +43,10 @@ jobs:
       - if: steps.has_root.outputs.yes == 'true'
         name: ossutil（ミラーの tuf/ にだけ書ける鍵。tools/runbooks/03）
         run: |
-          curl -fsSL https://gosspublic.alicdn.com/ossutil/install.sh | bash
-          ossutil config -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
+          # 版と SHA-256 を固定して取る（Alibaba の install.sh は /usr/bin に root で書く。P-10 の段1設計 決め65）
+          tools/fetch_ossutil.sh "$RUNNER_TEMP/ossutil"
+          echo "$RUNNER_TEMP/ossutil" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ossutil/ossutil" config -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
         env:
           OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
           OSS_ACCESS_KEY_ID: ${{ secrets.OSS_TUF_ACCESS_KEY_ID }}
