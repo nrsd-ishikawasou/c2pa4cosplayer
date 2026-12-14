@@ -66,8 +66,10 @@ class TauriBundle(unittest.TestCase):
     def test_targets_and_updater_artifacts(self):
         c = conf()
         self.assertEqual(c["identifier"], APP_ID)
-        self.assertEqual(c["bundle"]["targets"], ["nsis", "dmg", "appimage"])
-        self.assertIs(c["bundle"]["createUpdaterArtifacts"], False, "DD-9-4：更新用は運営者ツール")
+        # app が無いと bundler 2.9.4 は macOS で DMG の後に .app を消す（bundle.rs の「Clean up .app」）。.app は minos の
+        # 確かめと更新用の .app.tar.gz が要る。bundler は今の OS の種類だけを残すので他の OS には効かない（P-9 の段1設計 決め25）
+        self.assertEqual(c["bundle"]["targets"], ["nsis", "app", "dmg", "appimage"])
+        self.assertIs(c["bundle"]["createUpdaterArtifacts"], False, "DD-9-4：更新の電子署名は運営者の PC")
         self.assertEqual(c["bundle"]["publisher"], "株式会社流山ソフトウェア開発")
         self.assertEqual(len(c["plugins"]["updater"]["endpoints"]), 2)
         self.assertIn("beforeBuildCommand", c["build"])

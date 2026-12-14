@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg", "appimage"],
+    "targets": ["nsis", "app", "dmg", "appimage"],
     "createUpdaterArtifacts": false,
     "publisher": "株式会社流山ソフトウェア開発",
     "copyright": "© 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)",
