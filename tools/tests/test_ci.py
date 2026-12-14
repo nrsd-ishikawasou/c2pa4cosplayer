@@ -1157,6 +1157,19 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_container_jobs_that_pip_install_have_pip(self):
+        # 決め60：ubuntu:22.04 の容器は apt の python3（--no-install-recommends）だけでは pip を持たない
+        for wf, d in workflows().items():
+            for name, job in d["jobs"].items():
+                if not job.get("container"):
+                    continue
+                steps = steps_of(job)
+                pip = [s for s in steps if "pip install" in str(s.get("run", "")) and "!= 'linux'" not in str(s.get("if", ""))]
+                if not pip:
+                    continue
+                apt = " ".join(str(s.get("run", "")) for s in steps if "apt-get install" in str(s.get("run", "")))
+                self.assertIn("python3-pip", apt.split(), f"{wf} {name}")
+
     def test_windows_builds_use_a_batch_runner(self):
         # 決め59：tauri-cli は runner を直に起こすので、Windows では .sh を起こせない（.bat は cmd.exe を通して起こせる）
         for wf in ("release.yml", "preview.yml"):
