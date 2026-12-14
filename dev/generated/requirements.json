@@ -2932,6 +2932,7 @@
     "T-L3-04",
     "T-L3-06",
     "T-L3-07",
+    "T-L3-08",
     "T-L4-08",
     "T-L6-05",
     "T-L6-09",
@@ -2954,6 +2955,9 @@
     ],
     "T-L3-07": [
      "ui/tests/focus.test.ts"
+    ],
+    "T-L3-08": [
+     "ui/tests/states.test.ts"
     ],
     "T-L4-08": [
      "ui/e2e/helpers/targets.ts",

@@ -184,6 +184,14 @@ a {
 
 /* 高コントラストの設定に従う（2.7） */
 @media (forced-colors: active) {
+  /* 選んだ状態は地と影が消えるので（CSS Color Adjust 1 の 3.1）、系の強調の色の枠で示す（ui の段1設計 決め180） */
+  [aria-pressed='true'],
+  [aria-current]:not([aria-current='false']),
+  [aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* 焦点の枠は選びの枠の後に置き、重なる時は焦点が勝つ */
   *:focus-visible {
     outline: 2px solid CanvasText;
   }

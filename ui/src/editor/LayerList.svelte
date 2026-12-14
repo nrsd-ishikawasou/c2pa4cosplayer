@@ -100,11 +100,7 @@ SPDX-License-Identifier: Apache-2.0
       >
       <ul role="list">
         {#each b.layers as l (l.id)}
-          <li
-            class:over={over === l.id}
-            class:sel={selectedLayer === l.id}
-            onpointerover={() => overLayer(l)}
-          >
+          <li class:over={over === l.id} onpointerover={() => overLayer(l)}>
             <button
               class="grip"
               aria-label={t('g25.reorder', { name: l.name })}
@@ -201,6 +197,7 @@ SPDX-License-Identifier: Apache-2.0
   .lname {
     background: none;
     border: 0;
+    border-left: 4px solid transparent;
     color: inherit;
     font: inherit;
     text-align: left;
@@ -212,6 +209,12 @@ SPDX-License-Identifier: Apache-2.0
     font-weight: 700;
     width: 100%;
   }
+  /* 選んだ塊・層は左の帯と太字で示す（色だけにしない。第10章 2.7 の 1.4.1。ui の段1設計 決め180） */
+  .bname[aria-pressed='true'],
+  .lname[aria-pressed='true'] {
+    border-left-color: var(--c-primary);
+    font-weight: 700;
+  }
   ul {
     list-style: none;
     padding: 0;
@@ -222,9 +225,6 @@ SPDX-License-Identifier: Apache-2.0
     align-items: center;
     gap: var(--sp-1);
     min-height: var(--target);
-  }
-  li.sel {
-    background: var(--c-bg);
   }
   li.over {
     outline: 2px dashed var(--c-accent);

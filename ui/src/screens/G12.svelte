@@ -323,7 +323,12 @@ SPDX-License-Identifier: Apache-2.0
     {:else}
       <VirtualList items={filtered} rowHeight={72} height={520} ariaLabel={t('g12.title')}>
         {#snippet row(w, _i)}
-          <button class="work" class:active={detail?.data.id.display === w.id} onclick={() => open(w.id)}>
+          <button
+            class="work"
+            class:active={detail?.data.id.display === w.id}
+            aria-current={detail?.data.id.display === w.id ? 'true' : undefined}
+            onclick={() => open(w.id)}
+          >
             <Thumb key={`work:${w.id}`} load={() => commands.work_thumbnail(w.id)} alt="" size={56} />
             <span class="col">
               <span lang="en">{w.id}</span>

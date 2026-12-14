@@ -54,6 +54,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L3-05|Screens render with generated types|Overall Implementation Design 5.7|Every screen mounts with fixtures with zero unhandled errors (exit code)|
 |T-L3-06|Language attributes|Chapter 10 2.7 (language) and 5 (glyph forms)|In each of the three screen languages, the `lang` of the root element and of html is the BCP 47 value. On 25 screens in three languages, every rendered `lang` is ja, zh-Hans or en, and the language names in their own language (日本語, 简体中文, English) are inside the `lang` of that language (2026-12-15)|
 |T-L3-07|Focus order|Chapter 10 2.7 (focus)|The generated per-screen focus order `dev/generated/focus-order.json` is the same as the current rendering of the screens, and there is no positive tabindex (the focus order is the DOM order) (2026-12-15)|
+|T-L3-08|How selected states look|Chapter 10 2.7 (not relying on color alone, OS support)|Operable elements that switch a selected-state class carry an ARIA state (pressed, current, selected, checked) on the same element. The forced-colors section shows that state with an outline in the system highlight color (Highlight), and the focus outline comes after it and wins. The selection in the layer list is a left bar and bold text (2026-12-15)|
 
 ## 4. L4 end to end (ui/e2e; WebdriverIO; environments E-1 (xvfb), E-2, E-5; data D-1, D-6; target is the built distributable)
 
