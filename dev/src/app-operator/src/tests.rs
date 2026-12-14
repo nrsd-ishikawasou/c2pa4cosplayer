@@ -828,6 +828,40 @@ fn dev_bundle_builds_from_reference_src_and_verifies() {
     assert!(out.join("reference").join("1").join("templates").is_dir());
 }
 
+/// 同梱の包みと root の組み込み（第8章 3.4・第9章 4.3）：運営者ツールの写しの `site/` の形（devbundle と同じ）から
+/// `tools/bundle_assets.py` が殻の資源に写した物を、中心の Store と検証器が読める（P-9 の段1設計 決め35）。
+#[test]
+fn bundle_assets_output_is_what_the_core_reads() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let tmp = tempdir();
+    let site = tmp.join("site");
+    let assets = tmp.join("assets");
+    let r = crate::devbundle::write_dev_bundle(&root, &site, "2026-10-12T00:00:00Z").unwrap();
+    let python = std::env::var("NRSD_TOOLS_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let out = std::process::Command::new(python)
+        .arg(root.join("tools/bundle_assets.py"))
+        .arg("--site")
+        .arg(&site)
+        .arg("--assets")
+        .arg(&assets)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let bundled = assets.join("reference");
+    let store = core_ref::store::Store::open(&tempdir(), Some(&bundled), Arc::new(Schema::new()));
+    assert_eq!(store.bundled_version(), r.version, "同梱の版");
+    let embedded =
+        std::fs::read(assets.join("tuf").join("root.json")).expect("assets/tuf/root.json");
+    assert_eq!(embedded, r.trusted_root, "埋め込む root は初版の root");
+    let loaded = Tough.verify(&embedded, &store.tuf_set(), true).unwrap();
+    let index = format!("reference/{}/index.json", r.version);
+    assert!(loaded.target(&index).is_some(), "{index}");
+}
+
 /// S-15 誤りのある版：案内を1つ前の版に戻し（update-json）、誤りの配布物を除いた release.json を版＋1で出す（tuf-release）。
 /// 検証器は新しい release.json に誤りの配布物のハッシュを持たない。
 #[test]
