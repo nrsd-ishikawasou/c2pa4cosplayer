@@ -270,6 +270,20 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "04_tuf-online.md").read_text(encoding="utf-8")
         self.assertIn("NRSD_ONLINE_KEY_B64", text)
 
+    def test_runbooks_cite_existing_tool_flags(self):
+        # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
+        docs = sorted((TOOLS / "runbooks").glob("*.md")) + [ROOT / "README.md", TOOLS / "README.md", ROOT / "SECURITY.md"]
+        pat = re.compile(r"(?<![A-Za-z0-9_/.-])(?:tools/)?([a-z][a-z0-9_]+\.(?:sh|py))((?:[ \t]+(?:--[a-z0-9-]+|[^\s`|（）、。]+))*)")
+        bad = []
+        for d in docs:
+            for line in d.read_text(encoding="utf-8").splitlines():
+                for m in pat.finditer(line):
+                    tool = TOOLS / m.group(1)
+                    for flag in re.findall(r"--[a-z0-9][a-z0-9-]*", m.group(2)):
+                        if not tool.is_file() or flag not in tool.read_text(encoding="utf-8"):
+                            bad.append(f"{d.name}: {m.group(1)} {flag}")
+        self.assertEqual(sorted(set(bad)), [], "道具に無い引数を引いている")
+
     def test_runbook_01_lists_every_workflow_secret(self):
         # workflow が引く秘密（GITHUB_TOKEN を除く）は全部、手順書 01 の置き場の一覧に出る。名の境で照らす
         # （APPLE_API_KEY は APPLE_API_KEY_BASE64 の頭）。P-12 の段1設計 決め21
