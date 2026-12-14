@@ -2991,6 +2991,7 @@
    ],
    "where": {
     "T-L3-01": [
+     "ui/tests/nav.test.ts",
      "ui/tests/router.test.ts"
     ],
     "T-L4-01": [

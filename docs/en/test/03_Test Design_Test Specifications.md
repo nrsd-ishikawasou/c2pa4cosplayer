@@ -47,7 +47,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 
 |No.|Objective|Coverage items|Expected results and judgement|
 |---|---|---|---|
-|T-L3-01|Transitions|Table of Chapter 10 3.2; `screens.json` of 3|Every row of the table agrees with `can_open`|
+|T-L3-01|Transitions|Table of Chapter 10 3.2; `screens.json` of 3|Every row of the table agrees with `can_open`. The row "any screen → G-22" is checked by the help mark appearing operable in the navigation even before the first-run input and in the verify-only state (2026-12-15)|
 |T-L3-02|Wording|Chapter 10 5; i18n in three languages|Keys are present in all three languages and the plain-language check (P-10) passes|
 |T-L3-03|Automated accessibility check|Chapter 10 2.7 (rules judgeable in jsdom)|axe reports 0 violations on 25 screens|
 |T-L3-04|Colour contrast|Chapter 10 2.3, 2.7|All combinations meet 7:1 and 3:1|

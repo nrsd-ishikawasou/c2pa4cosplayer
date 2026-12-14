@@ -192,7 +192,9 @@ SPDX-License-Identifier: Apache-2.0
   data-screen={booted && !bootError ? router.current : undefined}
   lang={LANG_ATTR[store.lang]}
 >
-  {#if booted && store.startup && store.appState !== 'before_first_run' && store.appState !== 'verify_only' && !store.wipeFailed.length}
+  <!-- ナビ（DD-10-3）はどの状態でも出し、開けない画面の項目は押せない形にする。ヘルプの印をどの画面にも置くため
+       （第10章 3.2・2.7。ui の段1設計 決め184）。出さないのは消せなかった物の一覧の間だけ -->
+  {#if booted && store.startup && !store.wipeFailed.length}
     <Nav
       current={router.current}
       {collapsed}
