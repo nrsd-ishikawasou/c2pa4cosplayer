@@ -791,6 +791,13 @@ impl Drop for RunFlag<'_> {
         self.0.store(false, std::sync::atomic::Ordering::Release);
     }
 }
+/// 更新の案内の platforms の鍵（`<OS>-<CPU>`。第9章 4.3 の表、dev/schemas の `nrsd.update_manifest/1`）。macOS の
+/// OS の名（Rust の `std::env::consts::OS` は `macos`）は Tauri の案内の形の `darwin` に読み替える（段1設計 決め141）。
+pub fn platform_key(os: &str, arch: &str) -> String {
+    let os = if os == "macos" { "darwin" } else { os };
+    format!("{os}-{arch}")
+}
+
 pub(crate) fn file_name(p: &Path) -> String {
     p.file_name()
         .map(|s| s.to_string_lossy().into_owned())

@@ -699,6 +699,31 @@ fn portable_kit_round_trip_updates_from_the_kit() {
     cleanup(f);
 }
 
+/// 決め141：アプリの鍵は更新の案内の形の platforms の名（macOS は Tauri の形の `darwin`。第9章 4.3 の表）。
+#[test]
+fn platform_key_matches_the_update_manifest_shape() {
+    let shape: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/nrsd.update_manifest.1.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let names = shape["properties"]["platforms"]["properties"]
+        .as_object()
+        .unwrap();
+    for (os, arch) in [
+        ("windows", "x86_64"),
+        ("macos", "aarch64"),
+        ("linux", "x86_64"),
+    ] {
+        let k = crate::platform_key(os, arch);
+        assert!(names.contains_key(&k), "{k} が案内の形に無い");
+    }
+    // 読み替えない字（直す前の殻の作り方）は案内に無い
+    assert!(!names.contains_key("macos-aarch64"));
+}
+
 /// 決め140 (2)：CHANGELOG.md の版の節から、利用者の言語の見出しと行（第9章 6.4）。
 #[test]
 fn changelog_changes_pick_the_version_and_language() {

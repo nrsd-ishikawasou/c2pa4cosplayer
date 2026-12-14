@@ -33,7 +33,8 @@ const SOURCES: &[&str] = &[
 ];
 
 fn platform() -> String {
-    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+    // 更新の案内の鍵（macOS は `darwin`。app-client の段1設計 決め141）
+    app_client::platform_key(std::env::consts::OS, std::env::consts::ARCH)
 }
 
 fn main() {

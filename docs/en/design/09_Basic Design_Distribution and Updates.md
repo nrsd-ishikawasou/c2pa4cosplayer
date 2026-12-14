@@ -144,7 +144,7 @@ Word version: [09_Basic Design_Distribution and Updates.docx](09_Basic%20Design_
 |`notes`|Summary of changes (texts in three languages combined into one)|
 |`pub_date`|RFC 3339 date/time|
 |`platforms.windows-x86_64`|`signature` (the content of `.exe.sig`) and `url` (the NSIS installer)|
-|`platforms.darwin-aarch64`|`.app.tar.gz` and the content of its `.sig`. `darwin-x86_64` is not listed (Intel Macs are not supported)|
+|`platforms.darwin-aarch64`|`.app.tar.gz` and the content of its `.sig`. `darwin-x86_64` is not listed (Intel Macs are not supported). The app builds its own key from the OS and CPU names and reads the macOS OS name (Rust's `macos`) as this table's `darwin` (2026-12-14)|
 |`platforms.linux-x86_64`|`.AppImage` and the content of its `.sig`|
 
 - Two manifests are placed. In the GitHub manifest the distributable URLs point to GitHub releases, and in the mirror manifest the URLs point to the mirror. The version and update signatures are the same (revising the second draft's “the same JSON”; URLs pointing to GitHub may not be downloadable in mainland China).
