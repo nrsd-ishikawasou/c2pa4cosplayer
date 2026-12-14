@@ -189,7 +189,7 @@ SPDX-License-Identifier: Apache-2.0
       {:else if insp.own_grant}<p class="note" data-testid="g13-own-grant">{t('g13.own_grant')}</p>{/if}
     </div>
     <div class="row">
-      {#if toClues}<Button variant="primary" onclick={() => router.go('G24', { path })}
+      {#if toClues}<Button variant="primary" testid="g13-to-clues" onclick={() => router.go('G24', { path })}
           >{t('g13.to_clues')}</Button
         >{/if}
       {#if hasIdentity}

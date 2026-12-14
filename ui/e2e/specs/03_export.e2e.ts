@@ -95,6 +95,22 @@ describe('流れ3 書き出し', () => {
     await waitScreen('G07');
   });
 
+  // 知らない番号の透かしの画像（fixtures/other-owner.jpg。core-mark の example e2e_other_owner で作った）を G-13 に落とすと、
+  // 照合の段が「他の人の番号」になり、手がかりの比較（G-24）へ進める（ui の段1設計 決め177）
+  it('他の人の番号の透かしの画像は、G-13 から手がかりの比較（G-24）へ案内される', async () => {
+    // 書き出しの物の探し（shoot の下）に混ざらないよう、作業の場所の直下に写す
+    const file = join(home, 'other-owner.jpg');
+    copyFileSync(join(import.meta.dirname, '..', 'fixtures', 'other-owner.jpg'), file);
+    await tid('nav-G13').click();
+    await waitScreen('G13');
+    await dropFiles([file]);
+    await tid('g13-to-clues').waitForClickable({ timeout: 120_000 });
+    await tid('g13-to-clues').click();
+    await waitScreen('G24');
+    await tid('nav-G07').click();
+    await waitScreen('G07');
+  });
+
   // 受け渡し用の書き出しだけが通る許可範囲の段（G-10。G09.svelte の次の行き先）を開いて的を測る（ui の段1設計 決め174 の (c)）。
   // 書き出しは始めずにホームへ戻る
   it('受け渡し用の書き出しは許可範囲の段（G-10）を通る', async () => {
