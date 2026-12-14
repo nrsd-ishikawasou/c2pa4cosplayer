@@ -98,7 +98,7 @@ SPDX-License-Identifier: Apache-2.0
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
+    background: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;

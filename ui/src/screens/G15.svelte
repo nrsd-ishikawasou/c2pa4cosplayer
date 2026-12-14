@@ -137,7 +137,7 @@ SPDX-License-Identifier: Apache-2.0
   }
   .badge {
     background: var(--c-warn);
-    color: #000;
+    color: var(--c-on-warn);
     border-radius: 999px;
     padding: 0 var(--sp-2);
     font-size: var(--fs-note);

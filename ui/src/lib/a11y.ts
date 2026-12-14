@@ -17,8 +17,11 @@ export const LIGHT = {
   danger: '#A2221B',
   border: '#9C7E95',
   'on-danger': '#FFFFFF',
+  'on-warn': '#FFFFFF',
   'work-bg': '#595959',
   'work-text': '#FFFFFF',
+  'focus-inner': '#FFFFFF',
+  'focus-outer': '#000000',
 } as const;
 
 export const DARK = {
@@ -31,11 +34,14 @@ export const DARK = {
   accent: '#9FB4F2',
   success: '#7ED3A8',
   warn: '#F2C265',
-  danger: '#FF8A80',
+  danger: '#FF9086',
   border: '#8C7389',
   'on-danger': '#2A0E1C',
+  'on-warn': '#2A0E1C',
   'work-bg': '#3A3A3A',
   'work-text': '#FFFFFF',
+  'focus-inner': '#FFFFFF',
+  'focus-outer': '#000000',
 } as const;
 
 export type ColorName = keyof typeof LIGHT;

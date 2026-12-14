@@ -5,8 +5,145 @@
 // T-L3-04（色のコントラスト）。
 
 // 見やすさ（第10章 2.3・2.7）：色の全組み合わせのコントラスト比を WCAG の式で確かめる。
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DARK, LIGHT, MIN_TARGET_PX, MIN_WINDOW, TEXT_COLORS, contrast, luminance } from '../src/lib/a11y';
+import {
+  DARK,
+  LIGHT,
+  MIN_TARGET_PX,
+  MIN_WINDOW,
+  TEXT_COLORS,
+  contrast,
+  luminance,
+  type ColorName,
+} from '../src/lib/a11y';
+
+const SRC = join(__dirname, '..', 'src');
+const THEME = readFileSync(join(SRC, 'lib', 'theme.css'), 'utf8');
+/** 字を置く地（2.3 の表の bg と、カード・入力欄・確かめの窓の surface）。 */
+const BACKGROUNDS: ColorName[] = ['bg', 'surface'];
+/** 色の付いた地と、その上の字（2.3 の表の「〜に対して」の行と作業の画面の焦点）。 */
+const ON_PAIRS: [ColorName, ColorName][] = [
+  ['on-primary', 'primary'],
+  ['on-danger', 'danger'],
+  ['on-warn', 'warn'],
+  ['work-text', 'work-bg'],
+  ['focus-inner', 'work-bg'],
+];
+const PALETTES = [
+  ['light', LIGHT],
+  ['dark', DARK],
+] as const;
+const pick = (p: Record<string, string>, n: ColorName) => p[n] ?? `missing ${n}`;
+const ratio = (a: string, b: string) =>
+  /^#[0-9a-f]{6}$/i.test(a) && /^#[0-9a-f]{6}$/i.test(b) ? contrast(a, b) : 0;
+
+/** theme.css の区画（`head` の後の最初の `{…}`）の `--c-<名>` の値。 */
+function themeVars(head: string, from = 0): Record<string, string> {
+  const i = THEME.indexOf(head, from);
+  if (i < 0) throw new Error(`theme.css has no ${head}`);
+  const body = THEME.slice(THEME.indexOf('{', i) + 1, THEME.indexOf('}', i));
+  const out: Record<string, string> = {};
+  for (const m of body.matchAll(/--c-([a-z-]+)\s*:\s*([^;]+);/g)) out[m[1]!] = m[2]!.trim().toUpperCase();
+  return out;
+}
+
+/** ui/src の CSS（.svelte の style と .css。theme.css を除く）の一番内側の宣言の塊。 */
+function cssBlocks(): { file: string; decls: [string, string][] }[] {
+  const out: { file: string; decls: [string, string][] }[] = [];
+  const add = (file: string, css: string) => {
+    for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\{([^{}]*)\}/g)) {
+      const decls = m[1]!
+        .split(';')
+        .map((d) => d.trim())
+        .filter((d) => d.includes(':'))
+        .map(
+          (d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()] as [string, string],
+        );
+      out.push({ file, decls });
+    }
+  };
+  const walk = (dir: string) => {
+    for (const n of readdirSync(dir)) {
+      const p = join(dir, n);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (p.endsWith('.svelte'))
+        for (const s of readFileSync(p, 'utf8').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g))
+          add(relative(SRC, p), s[1]!);
+      else if (p.endsWith('.css') && p !== join(SRC, 'lib', 'theme.css'))
+        add(relative(SRC, p), readFileSync(p, 'utf8'));
+    }
+  };
+  walk(SRC);
+  return out;
+}
+
+describe('theme colors (第10章 2.3・2.7。ui の段1設計 決め175)', () => {
+  it('theme.css holds the values of the table, light, dark and the OS dark setting', () => {
+    const upper = (p: Record<string, string>) =>
+      Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v.toUpperCase()]));
+    const light = themeVars(':root {');
+    const dark = { ...light, ...themeVars(":root[data-theme='dark'] {") };
+    const system = {
+      ...light,
+      ...themeVars(":root[data-theme='system'] {", THEME.indexOf('@media (prefers-color-scheme: dark)')),
+    };
+    expect(light).toEqual(upper(LIGHT));
+    expect(dark).toEqual(upper(DARK));
+    expect(system).toEqual(upper(DARK));
+  });
+  it('every text color is 7:1 on bg and surface, borders 3:1, and every colored ground with its text 7:1', () => {
+    const bad: string[] = [];
+    for (const [name, p] of PALETTES) {
+      for (const c of TEXT_COLORS)
+        for (const b of BACKGROUNDS) {
+          const r = ratio(pick(p, c), pick(p, b));
+          if (r < 7) bad.push(`${name} ${c} on ${b} ${r.toFixed(2)}`);
+        }
+      for (const b of BACKGROUNDS) {
+        const r = ratio(pick(p, 'border'), pick(p, b));
+        if (r < 3) bad.push(`${name} border on ${b} ${r.toFixed(2)}`);
+      }
+      for (const [fg, bg] of ON_PAIRS) {
+        const r = ratio(pick(p, fg), pick(p, bg));
+        if (r < 7) bad.push(`${name} ${fg} on ${bg} ${r.toFixed(2)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it('the screens set text and ground only in the checked pairs', () => {
+    const allowed = new Set([
+      ...TEXT_COLORS.flatMap((c) => BACKGROUNDS.map((b) => `${c}/${b}`)),
+      ...ON_PAIRS.map(([fg, bg]) => `${fg}/${bg}`),
+    ]);
+    const bad: string[] = [];
+    const seen = new Set<string>();
+    for (const { file, decls } of cssBlocks()) {
+      const bg = decls
+        .find(([k]) => k === 'background' || k === 'background-color')?.[1]
+        .match(/^var\(--c-([a-z-]+)\)$/)?.[1];
+      const fg = decls.find(([k]) => k === 'color')?.[1].match(/^var\(--c-([a-z-]+)\)$/)?.[1];
+      if (bg && fg) seen.add(`${fg}/${bg}`);
+      if (bg && fg && !allowed.has(`${fg}/${bg}`)) bad.push(`${file}: ${fg} on ${bg}`);
+    }
+    expect(bad).toEqual([]);
+    // 読みが空振りしていない（主のボタンと warn の札の組を拾う）
+    expect([...seen]).toEqual(
+      expect.arrayContaining(['on-primary/primary', 'on-danger/danger', 'on-warn/warn']),
+    );
+  });
+  it('components hold no direct color values (2.3)', () => {
+    const prop =
+      /^(color|background(-color)?|border(-(top|right|bottom|left|block|inline))?(-color)?|outline(-color)?|fill|stroke|box-shadow|text-shadow|caret-color|accent-color|text-decoration(-color)?)$/;
+    const literal = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(|\b(black|white)\b/i;
+    const bad: string[] = [];
+    for (const { file, decls } of cssBlocks())
+      for (const [k, v] of decls)
+        if (prop.test(k) && literal.test(v.replace(/var\([^)]*\)/g, ''))) bad.push(`${file}: ${k}: ${v}`);
+    expect(bad).toEqual([]);
+  });
+});
 
 describe('contrast', () => {
   it('matches WCAG reference values', () => {

@@ -33,6 +33,7 @@
   --c-danger: #a2221b;
   --c-border: #9c7e95;
   --c-on-danger: #ffffff;
+  --c-on-warn: #ffffff;
   --c-work-bg: #595959;
   --c-work-text: #ffffff;
   --c-focus-inner: #ffffff;
@@ -59,6 +60,8 @@
   --radius-sm: 8px;
   --radius-lg: 12px;
   --shadow: 0 1px 3px rgba(59, 43, 58, 0.16);
+  /* 確かめの窓の後ろの幕。影と同じく意味を持たない飾りで、比の要求は無い（第10章 2.3） */
+  --scrim: rgba(0, 0, 0, 0.4);
   --target: 44px;
   --nav-width: 200px;
   --nav-width-icons: 56px;
@@ -81,9 +84,10 @@
   --c-accent: #9fb4f2;
   --c-success: #7ed3a8;
   --c-warn: #f2c265;
-  --c-danger: #ff8a80;
+  --c-danger: #ff9086;
   --c-border: #8c7389;
   --c-on-danger: #2a0e1c;
+  --c-on-warn: #2a0e1c;
   --c-work-bg: #3a3a3a;
   --c-work-text: #ffffff;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
@@ -101,9 +105,10 @@
     --c-accent: #9fb4f2;
     --c-success: #7ed3a8;
     --c-warn: #f2c265;
-    --c-danger: #ff8a80;
+    --c-danger: #ff9086;
     --c-border: #8c7389;
     --c-on-danger: #2a0e1c;
+    --c-on-warn: #2a0e1c;
     --c-work-bg: #3a3a3a;
     --c-work-text: #ffffff;
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);

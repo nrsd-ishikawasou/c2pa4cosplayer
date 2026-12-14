@@ -549,7 +549,6 @@ SPDX-License-Identifier: Apache-2.0
   .qr {
     width: 200px;
     height: 200px;
-    background: #fff;
   }
   .safety {
     font-family: ui-monospace, monospace;

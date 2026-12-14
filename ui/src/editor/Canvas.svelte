@@ -719,7 +719,9 @@ SPDX-License-Identifier: Apache-2.0
   }
   .block {
     position: absolute;
-    border: 1px dashed rgba(255, 255, 255, 0.7);
+    /* 白の破線の外に黒の1画素（work-focus の2色）。どの写真の上でもどちらかが 3:1 以上で見える（1.4.11） */
+    border: 1px dashed var(--c-focus-inner);
+    box-shadow: 0 0 0 1px var(--c-focus-outer);
     cursor: move;
   }
   .block.sel {
@@ -776,7 +778,7 @@ SPDX-License-Identifier: Apache-2.0
     left: 8px;
     bottom: 8px;
     background: var(--c-warn);
-    color: #000;
+    color: var(--c-on-warn);
     padding: 0 var(--sp-2);
     border-radius: 4px;
   }
