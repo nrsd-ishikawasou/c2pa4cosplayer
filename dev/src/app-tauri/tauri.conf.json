@@ -73,7 +73,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "（内容の穴：NRSD の minisign の公開鍵。main.rs の UPDATE_PUBKEY と同じ値）",
+      "pubkey": "（使わない。入れ替えは確かめて置いた物を plugin の install に渡し、plugin の download の確かめを通らない。更新の公開鍵は main.rs の UPDATE_PUBKEY）",
       "dangerousInsecureTransportProtocol": true
     },
     "deep-link": {
