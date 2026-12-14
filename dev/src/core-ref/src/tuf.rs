@@ -123,6 +123,14 @@ impl Loaded {
             .filter_map(|s| semver::Version::parse(s).ok())
             .max()
     }
+    /// timestamp の版（戻しの確かめ。段1設計 決め26）。
+    pub fn timestamp_version(&self) -> u64 {
+        self.repo.timestamp().signed.version.get()
+    }
+    /// snapshot の版（戻しの確かめと、最低限の版の新しさの比べ。決め26）。
+    pub fn snapshot_version(&self) -> u64 {
+        self.repo.snapshot().signed.version.get()
+    }
     pub fn verdict(&self, bundle_version: u32) -> Verdict {
         Verdict {
             timestamp_expired: self.timestamp_expired,

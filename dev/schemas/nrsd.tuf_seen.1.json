@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://c2pa4cosplayer.nrsd.jp/schema/nrsd.tuf_seen/1",
+  "title": "reference/tuf-seen.json（手元。網から検証した TUF の版と委任 release の最低限の版。第9章 4.2・4.3。core-ref の段1設計 決め26）",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "nrsd.tuf_seen/1" },
+    "timestamp_version": { "type": "integer", "minimum": 1 },
+    "snapshot_version": { "type": "integer", "minimum": 1 },
+    "release_minimum": { "type": ["string", "null"] },
+    "checked_at": { "type": "string" }
+  },
+  "required": ["timestamp_version", "snapshot_version", "checked_at"],
+  "additionalProperties": false
+}

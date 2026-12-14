@@ -163,6 +163,7 @@ classDiagram
 |`reference/<版>/index.json`（`nrsd.reference/1`）|JSON|`schema`、`version`、`issued_at`、`files[]`（`FileEntry`）、`corrections[]`（`Correction`）|第8章 3.4|
 |`reference/<版>/` の各ファイル（`nrsd.ref.<名前>/1`）|JSON（zstd で取得。`<path>.zst` の原本を残し、展開した物を隣に置く）・Markdown|`platforms`（1行：`id`、`name`（3言語）、`hosts[]`、`paths[]`、`profile_limit`、`c2pa_survives`、`windows{copyright, copyright_jp, portrait}`（`url`、`method`、`jp_art22`、`notes`）、`sources`、`checked_at`。第7章 2.1）、`laws`（第7章 4）、`deadlines`・`holidays`（第7章 6.3）、`tsa`（`id`、`name`、`url`、`roots`（PEM）、`kind`（`free`・`paid`）、`auth`（`none`・`basic`）、`order`。第3章 4）、`relays`（`url`、`region`、`operator`）、`notices`（番号、日付、種類、3言語の題と本文、期限）、`terms`（版、効力の日）、`minimum_version`（`app`、`reason`、`date`）、`clearurls`、`rdap-bootstrap/`、`vex`（CSAF 2.0）、`templates/<種類>.<言語>.md`（第7章 3.3）、`texts/`（第5章 3.7）|第8章 3.4、第7章 2.1・3.3・4・6.3、第9章 4.2、第11章 5.3|
 |`reference/latest.json`（手元は `nrsd.ref_latest/1`。公開の物は `schema` を持たない）|JSON|`version`、`index_sha256`（信頼の根拠にしない）、`stale_check`（同期・ファイルから届いた日時。UTC の RFC 3339。無ければ空）、`reference_expiry`|第8章 3.4|
+|`reference/tuf-seen.json`（`nrsd.tuf_seen/1`。網から検証した組だけが書く。控えに入らない）|JSON|`timestamp_version`・`snapshot_version`（戻しの確かめ。網から取った組の版が小さければ REF-003）、`release_minimum`（委任 `release` の最低限の版）、`checked_at`|第9章 4.2・4.3|
 |`tuf/`（取得した TUF のメタデータの写し：`root.json` の版の連なり（信頼の起点も `N.root.json` の名前で）、`timestamp`・`snapshot`・`targets`・`reference`・`release`）|JSON|TUF の仕様 1.0 の形|第9章 4.3|
 |`consent.json`（`nrsd.consent/1`）|JSON|`ConsentState` の4欄（`language` を含む）|第12章 3.1|
 |同梱の包み（P-8）|`reference/` の初版と `root.json` の初版|同上|第8章 3.4|

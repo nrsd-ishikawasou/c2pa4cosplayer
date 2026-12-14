@@ -17,6 +17,20 @@ use crate::{r#ref, sto};
 
 /// 手元の記録の形の名（第1章 8.3。段1設計 決め14）。公開の `latest.json`（取得の案内）は持たない。
 pub(crate) const SCHEMA_LATEST: &str = "nrsd.ref_latest/1";
+pub(crate) const SCHEMA_TUF_SEEN: &str = "nrsd.tuf_seen/1";
+
+/// `reference/tuf-seen.json`：網から検証した TUF の timestamp・snapshot の版と、委任 `release` の最低限の版
+/// （戻しの確かめと、同意しない利用者にも届く最低限の版。第9章 4.2・4.3。段1設計 決め26）。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TufSeen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    pub timestamp_version: u64,
+    pub snapshot_version: u64,
+    #[serde(default)]
+    pub release_minimum: Option<String>,
+    pub checked_at: String,
+}
 
 /// `reference/latest.json`（手元は記録 `nrsd.ref_latest/1`。公開の物は同じ形で `schema` が無い）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +102,31 @@ impl Store {
         let v = serde_json::to_value(&l).map_err(|_| r#ref(10))?;
         self.schema
             .write_record(&self.root.join("latest.json"), SCHEMA_LATEST, &v)
+    }
+
+    /// 網から検証した TUF の版の記録（無い・読めない時は None。段1設計 決め26）。
+    pub fn tuf_seen(&self) -> Option<TufSeen> {
+        match self
+            .schema
+            .read_record(&self.root.join("tuf-seen.json"), "nrsd.tuf_seen")
+        {
+            Ok(Some(r)) => serde_json::from_value(r.value).ok(),
+            Ok(None) => None,
+            Err(e) => {
+                tracing::warn!(error = ?e, "cannot read tuf-seen.json");
+                None
+            }
+        }
+    }
+    /// 書き口 B-024（読み取り専用は STO-013）。
+    pub(crate) fn set_tuf_seen(&self, s: &TufSeen) -> Result<(), Event> {
+        let s = TufSeen {
+            schema: Some(SCHEMA_TUF_SEEN.to_string()),
+            ..s.clone()
+        };
+        let v = serde_json::to_value(&s).map_err(|_| r#ref(10))?;
+        self.schema
+            .write_record(&self.root.join("tuf-seen.json"), SCHEMA_TUF_SEEN, &v)
     }
 
     fn bundled_latest(&self) -> Option<(u32, PathBuf)> {

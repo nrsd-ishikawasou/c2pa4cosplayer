@@ -126,6 +126,8 @@ schema/nrsd.template/2
 schema/nrsd.template/2.json
 schema/nrsd.template_local/1
 schema/nrsd.template_local/1.json
+schema/nrsd.tuf_seen/1
+schema/nrsd.tuf_seen/1.json
 schema/nrsd.update_manifest/1
 schema/nrsd.update_manifest/1.json
 schema/nrsd.wacz_identity/1

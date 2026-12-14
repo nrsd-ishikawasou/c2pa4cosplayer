@@ -37,7 +37,11 @@ struct App {
 }
 
 fn app(bases: &[Url], root: &[u8], consented: bool) -> App {
-    let data = tempdir();
+    app_in(tempdir(), bases, root, consented)
+}
+
+/// 同じ手元の置き場で、取得先だけを替えた app（決め26 の戻しの試験）。
+fn app_in(data: PathBuf, bases: &[Url], root: &[u8], consented: bool) -> App {
     let schema = Arc::new(Schema::new());
     let state = data.join("state");
     std::fs::create_dir_all(&state).unwrap();
@@ -462,6 +466,60 @@ fn expired_release_role_fails_update_check_from_network_only() {
     let v =
         crate::update::verify_manifest(&Schema::new(), &loaded, &manifest, "linux-x86_64").unwrap();
     assert_eq!(v.version.to_string(), "1.2.3");
+}
+
+fn update_manifest_bytes() -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({"version":"1.2.3","notes":"n","pub_date":"2026-10-03T00:00:00Z","platforms":{"linux-x86_64":{"signature":"sig","url":"https://example.org/dist/app.AppImage"}}})).unwrap()
+}
+
+/// 決め26 (a)：網から取った組の版が、前に網で検証した版より小さければ REF-003（戻し。第9章 4.3）。
+#[test]
+fn network_rollback_is_refused() {
+    let key = gen_key();
+    let new = build_repo(&tempdir(), &key, Opts::v(2));
+    let old = build_repo(&tempdir(), &key, Opts::v(1));
+    let m = update_manifest_bytes();
+    let a = app(&[serve(new.dir.clone())], &new.root, false);
+    a.fetcher
+        .verify_update_manifest(&m, "linux-x86_64")
+        .unwrap();
+    let seen = a.store.tuf_seen().expect("網で検証した版の記録");
+    assert_eq!((seen.timestamp_version, seen.snapshot_version), (2, 2));
+    // 同じ手元で、古い組（版1。署名は正しく期限の内）を出す取得先だけにする（取得先の状態の記録は前の取得先を
+    // 並びに残すので消す。core-net の Sources::open）
+    std::fs::remove_file(a.data.join("state").join("fetch-state.json")).unwrap();
+    let b = app_in(a.data.clone(), &[serve(old.dir.clone())], &new.root, false);
+    assert!(is(
+        &b.fetcher
+            .verify_update_manifest(&m, "linux-x86_64")
+            .unwrap_err(),
+        3
+    ));
+    assert_eq!(
+        b.store.tuf_seen().unwrap().snapshot_version,
+        2,
+        "記録は戻らない"
+    );
+}
+
+/// 決め26 (b)：同意せず参照情報を取らない利用者にも、網の更新の確かめで検証した委任 release の最低限の版が残り、
+/// 起動の確かめ（`release_minimum_version`）が読む（第9章 4.2）。
+#[test]
+fn update_check_keeps_the_release_minimum() {
+    let key = gen_key();
+    let repo = build_repo(&tempdir(), &key, Opts::v(1));
+    let a = app(&[serve(repo.dir.clone())], &repo.root, false);
+    assert_eq!(a.fetcher.release_minimum_version(), None, "手元の組が無い");
+    a.fetcher
+        .verify_update_manifest(&update_manifest_bytes(), "linux-x86_64")
+        .unwrap();
+    assert_eq!(
+        a.fetcher
+            .release_minimum_version()
+            .map(|v| v.to_string())
+            .as_deref(),
+        Some("0.2.0")
+    );
 }
 
 #[test]

@@ -57,6 +57,8 @@ pub struct Fetcher {
     trusted_root: Vec<u8>,
     extra: Vec<Box<dyn BundleSource>>,
     headers: Headers,
+    /// 網から検証した版の記録の読み・比べ・書きを1つずつにする（参照情報の取得と更新の確かめは裏で並び得る。決め26）。
+    seen: std::sync::Mutex<()>,
 }
 
 /// `root.json` の `signed.version`。
@@ -97,7 +99,40 @@ impl Fetcher {
             trusted_root,
             extra: Vec::new(),
             headers: Headers::for_app(app_version),
+            seen: std::sync::Mutex::new(()),
         }
+    }
+
+    /// 網から取って検証した組を受ける前の戻しの確かめと記録（第9章 4.2・4.3。段1設計 決め26）：前に網で検証した
+    /// timestamp・snapshot の版より小さければ REF-003。でなければ版（大きい方）と委任 release の最低限の版を残す。
+    /// 書けない時は警告だけで、確かめの結果は変えない。
+    fn accept_network(&self, loaded: &Loaded) -> Result<(), Event> {
+        let _g = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        let (ts, snap) = (loaded.timestamp_version(), loaded.snapshot_version());
+        let prev = self.store.tuf_seen();
+        if let Some(p) = &prev {
+            if ts < p.timestamp_version || snap < p.snapshot_version {
+                tracing::warn!(
+                    timestamp = ts,
+                    snapshot = snap,
+                    seen_timestamp = p.timestamp_version,
+                    seen_snapshot = p.snapshot_version,
+                    "tuf rollback refused"
+                );
+                return Err(r#ref(3));
+            }
+        }
+        let next = crate::store::TufSeen {
+            schema: None,
+            timestamp_version: ts.max(prev.as_ref().map_or(0, |p| p.timestamp_version)),
+            snapshot_version: snap.max(prev.as_ref().map_or(0, |p| p.snapshot_version)),
+            release_minimum: loaded.release_minimum_version().map(|v| v.to_string()),
+            checked_at: Self::now_stamp(),
+        };
+        if let Err(e) = self.store.set_tuf_seen(&next) {
+            tracing::warn!(error_number = %e.number_text(), "cannot write tuf-seen.json");
+        }
+        Ok(())
     }
     pub fn add_source(&mut self, s: Box<dyn BundleSource>) {
         self.extra.push(s);
@@ -300,6 +335,7 @@ impl Fetcher {
     fn fetch_network(&self, base: &Url, v: u32) -> Result<VerifiedBundle, Event> {
         let set = self.fetch_tuf(base)?;
         let loaded = self.verifier.verify(&self.trusted_root(), &set, true)?;
+        self.accept_network(&loaded)?;
         if v <= self.store.current_version() {
             return Err(r#ref(4));
         }
@@ -449,7 +485,12 @@ impl Fetcher {
         let mut last_err = r#ref(1);
         for s in self.sources.ordered() {
             match self.fetch_tuf(&s.base) {
-                Ok(set) => match self.verifier.verify(&self.trusted_root(), &set, true) {
+                Ok(set) => match self
+                    .verifier
+                    .verify(&self.trusted_root(), &set, true)
+                    // 戻しの確かめと記録（決め26）。戻しはその取得先の中身の誤り
+                    .and_then(|loaded| self.accept_network(&loaded).map(|()| loaded))
+                {
                     Ok(loaded) => {
                         let _ = self.sources.mark_checked(&s.base, CheckKind::Update);
                         return crate::update::verify_manifest(
@@ -474,11 +515,34 @@ impl Fetcher {
     }
 
     /// 更新の案内の経路で届く最低限の版（第9章 4.2）。手元の TUF のメタデータから。
+    /// 手元の組と、網から検証した記録（決め26）のうち snapshot の版の新しい方の値（第9章 4.2。同意しない利用者は
+    /// 手元の組が同梱の物のままなので、記録の値で届く）。
     pub fn release_minimum_version(&self) -> Option<semver::Version> {
         let set = self.store.tuf_set();
-        self.verifier
+        let local = self
+            .verifier
             .verify(&self.trusted_root(), &set, false)
             .ok()
-            .and_then(|l| l.release_minimum_version())
+            .map(|l| (l.snapshot_version(), l.release_minimum_version()));
+        let seen = self.store.tuf_seen().map(|s| {
+            (
+                s.snapshot_version,
+                s.release_minimum
+                    .as_deref()
+                    .and_then(|m| semver::Version::parse(m).ok()),
+            )
+        });
+        match (local, seen) {
+            (Some(l), Some(s)) => {
+                if s.0 > l.0 {
+                    s.1
+                } else {
+                    l.1
+                }
+            }
+            (Some(l), None) => l.1,
+            (None, Some(s)) => s.1,
+            (None, None) => None,
+        }
     }
 }
