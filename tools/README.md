@@ -52,6 +52,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `collect_dist.sh` | 組んだ配布物を集める（`--app` は macOS の .app も） | ci（dist）、release、preview |
 | `check_dist_size.sh` | 配布物（.exe・.dmg・.AppImage）が 300MB 以下（第9章 2.1） | ci（dist）、release、preview |
 | `appimage_runtime_hash.sh` | AppImage の実行部と linuxdeploy とそのプラグインの SHA-256（DD-9-8） | release |
+| `sbom_assets.py` | 同梱の素材（素材の目録）と AppImage の実行部のハッシュの部品表（CycloneDX 1.6。第11章 6、DD-9-8） | release |
 | `notarize_dmg.sh` | DMG の公証と staple（第9章 3.1） | release、preview（macOS） |
 | `cargo_auditable_runner.bat` | Windows の `cargo tauri build --runner`（`.sh` は直に起こせない） | release、preview（Windows） |
 | `release_ci_gate.py` | リリースの門：タグの commit の CI の検査 `check` が緑の時だけ進める | release |

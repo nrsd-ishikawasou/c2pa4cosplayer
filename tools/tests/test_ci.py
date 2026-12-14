@@ -1109,6 +1109,50 @@ class FirstCiRun(unittest.TestCase):
                         self.assertIn(name, r.stdout)
                     self.assertNotIn("dist (linux)", r.stdout)
 
+    def test_release_sbom_adds_the_asset_inventory_and_bundler_tools(self):
+        # 決め76：第11章 6（目録から部品表に自動で加える）と DD-9-8（AppImage の実行部のハッシュを部品表に）
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["build"])]
+        sbom = next(r for r in runs if "cargo cyclonedx" in r)
+        self.assertIn('python3 tools/sbom_assets.py --reuse REUSE.toml --target "${{ matrix.target }}" --version "$V"', sbom)
+        self.assertIn('dist/$V/bundler-tools-sha256.txt', sbom)
+        self.assertIn('sbom-assets-${{ matrix.name }}.cdx.json', sbom)
+        tool = str(ROOT / "tools/sbom_assets.py")
+        reuse = (
+            'version = 1\n'
+            '[[annotations]]\npath = "assets/models/m.onnx"\nSPDX-License-Identifier = "Apache-2.0 AND MIT"\n'
+            'nrsd-kind = "model"\nnrsd-name = "trustmark/m"\nnrsd-source = "https://example.org/m.onnx"\nnrsd-version = "v1"\nnrsd-sha256 = "' + "a" * 64 + '"\n'
+            '[[annotations]]\npath = ["assets/fonts/f/F.ttf", "assets/fonts/f/OFL.txt"]\nSPDX-License-Identifier = "OFL-1.1"\n'
+            'nrsd-kind = "font"\nnrsd-source = "https://example.org/F.ttf"\nnrsd-version = "v2"\nnrsd-sha256 = "' + "b" * 64 + '"\n'
+            '[[annotations]]\npath = "assets/runtime/x86_64-unknown-linux-gnu/libonnxruntime.so"\nSPDX-License-Identifier = "MIT"\n'
+            'nrsd-kind = "runtime"\nnrsd-target = "x86_64-unknown-linux-gnu"\nnrsd-version = "1.23.2"\nnrsd-sha256 = "' + "c" * 64 + '"\n'
+            '[[annotations]]\npath = "assets/runtime/x86_64-pc-windows-msvc/onnxruntime.dll"\nSPDX-License-Identifier = "MIT"\n'
+            'nrsd-kind = "runtime"\nnrsd-target = "x86_64-pc-windows-msvc"\nnrsd-version = "1.23.2"\nnrsd-sha256 = "' + "d" * 64 + '"\n'
+            '[[annotations]]\npath = "README.md"\nSPDX-License-Identifier = "Apache-2.0"\n'
+        )
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "REUSE.toml").write_text(reuse, encoding="utf-8")
+            (Path(d) / "tools.txt").write_text("e" * 64 + "  linuxdeploy-x86_64.AppImage\n" + "f" * 64 + "  runtime-x86_64\n", encoding="utf-8")
+            outs = []
+            for i in (1, 2):
+                out = Path(d) / f"sbom{i}.json"
+                r = subprocess.run([sys.executable, tool, "--reuse", str(Path(d) / "REUSE.toml"), "--target", "x86_64-unknown-linux-gnu",
+                                    "--version", "2026.12.1", "--bundler-tools", str(Path(d) / "tools.txt"), "-o", str(out)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                outs.append(out.read_bytes())
+            self.assertEqual(outs[0], outs[1], "同じ目録から同じバイト")
+            bom = json.loads(outs[0])
+            self.assertEqual((bom["bomFormat"], bom["specVersion"]), ("CycloneDX", "1.6"))
+            self.assertEqual(bom["metadata"]["component"]["version"], "2026.12.1")
+            by = {c["name"]: c for c in bom["components"]}
+            self.assertEqual(set(by), {"trustmark/m", "F.ttf", "libonnxruntime.so", "linuxdeploy-x86_64.AppImage", "runtime-x86_64"})
+            self.assertEqual(by["trustmark/m"]["type"], "machine-learning-model")
+            self.assertEqual(by["trustmark/m"]["licenses"], [{"expression": "Apache-2.0 AND MIT"}])
+            self.assertEqual(by["F.ttf"]["type"], "file")
+            self.assertEqual(by["libonnxruntime.so"]["type"], "library")
+            self.assertEqual(by["linuxdeploy-x86_64.AppImage"]["type"], "application")
+            self.assertEqual(by["linuxdeploy-x86_64.AppImage"]["hashes"], [{"alg": "SHA-256", "content": "e" * 64}])
+            self.assertEqual(by["F.ttf"]["externalReferences"], [{"type": "distribution", "url": "https://example.org/F.ttf"}])
+
     def test_reproducible_compare_uploads_and_diffs_the_binaries(self):
         # 決め43：2回の組み立ての実行物を上げ、比べの job が取り出しをして reproducible_compare.sh で比べる
         jobs = workflows()["ci.yml"]["jobs"]

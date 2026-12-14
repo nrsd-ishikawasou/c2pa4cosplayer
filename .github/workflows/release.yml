@@ -262,6 +262,9 @@ jobs:
           ( cd dev/src && cargo cyclonedx --manifest-path app-tauri/Cargo.toml --format json --override-filename "sbom-rust-${{ matrix.name }}" )
           mv "dev/src/app-tauri/sbom-rust-${{ matrix.name }}.json" "dist/$V/"
           npm --prefix ui sbom --sbom-format cyclonedx --omit dev > "dist/$V/sbom-ui.cdx.json"
+          # 同梱の素材（目録）と、Linux は AppImage の実行部のハッシュの記録を部品表に（第11章 6、DD-9-8。P-10 の段1設計 決め76）
+          BT=""; [ "${{ matrix.name }}" = linux ] && BT="--bundler-tools dist/$V/bundler-tools-sha256.txt"
+          python3 tools/sbom_assets.py --reuse REUSE.toml --target "${{ matrix.target }}" --version "$V" $BT -o "dist/$V/sbom-assets-${{ matrix.name }}.cdx.json"
           cp assets/licenses.txt "dist/$V/licenses-${{ matrix.name }}.txt"
       - name: 大きさの判定（第9章 2.1。300MB 以下）
         shell: bash
