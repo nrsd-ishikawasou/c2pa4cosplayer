@@ -178,6 +178,9 @@ class Workflows(unittest.TestCase):
         on = pg.get("on", pg.get(True))
         self.assertIn("schedule", on, "3日ごと（timestamp の期限 7 日の半分）")
         self.assertIn("*/3", on["schedule"][0]["cron"])
+        # online の鍵のファイルは環境の秘密から渡す（P-10 の段1設計 決め64、P-12 の決め13）
+        st = next(s for s in steps_of(pg["jobs"]["tuf"]) if "tuf_online.sh" in str(s.get("run", "")))
+        self.assertEqual(st["env"].get("NRSD_ONLINE_KEY_B64"), "${{ secrets.NRSD_ONLINE_KEY_B64 }}")
 
     def test_scorecard_publishes_and_writes_the_site_source(self):
         sc = workflows()["scorecard.yml"]

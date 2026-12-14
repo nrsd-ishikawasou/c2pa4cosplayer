@@ -52,6 +52,8 @@ jobs:
       - if: steps.has_root.outputs.yes == 'true'
         run: tools/tuf_online.sh "$GITHUB_WORKSPACE"
         env:
+          # online の鍵のファイル（base64）とその合言葉（仕様 DD-11-13。P-10 の段1設計 決め64）
+          NRSD_ONLINE_KEY_B64: ${{ secrets.NRSD_ONLINE_KEY_B64 }}
           NRSD_ONLINE_KEY_PASSWORD: ${{ secrets.NRSD_ONLINE_KEY_PASSWORD }}
           OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4

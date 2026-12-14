@@ -2,9 +2,11 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 """P-12 の道具の試験（段1設計 5）。python3 -m unittest discover -s tools/tests で回す（repo-check からも）。"""
+import base64
 import importlib.util
 import re
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -153,6 +155,36 @@ class ShellTools(unittest.TestCase):
         self.assertIn("gh api -X PUT /repos/o/r/actions/permissions/workflow --input -", r.stdout)
         self.assertIn('"can_approve_pull_request_reviews": true', r.stdout)
 
+    def test_tuf_online_hands_the_online_key_from_the_secret(self):
+        # P-12 の段1設計 決め13：CI の機械には online の鍵のファイルが無いので、環境の秘密（base64）から戻して渡す
+        with tempfile.TemporaryDirectory() as d:
+            tools, bindir, log = Path(d) / "tools", Path(d) / "bin", Path(d) / "log.txt"
+            tools.mkdir()
+            bindir.mkdir()
+            shutil.copy(TOOLS / "tuf_online.sh", tools / "tuf_online.sh")
+            (tools / "mirror_sync.sh").write_text("#!/bin/bash\nexit 0\n")
+            (tools / "mirror_sync.sh").chmod(0o755)
+            fake = bindir / "nrsd-operator"
+            fake.write_text('#!/bin/bash\n{ echo "HOME=${NRSD_OPERATOR_HOME:-} ARGS=$*"; for a in "$@"; do [ -f "$a" ] && echo "FILE=$(cat "$a")"; done; } >> "$LOG"\nexit 0\n')
+            fake.chmod(0o755)
+            base = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "LOG": str(log), "NRSD_ONLINE_KEY_PASSWORD": "pw"}
+            base.pop("NRSD_OPERATOR_HOME", None)
+            env = {**base, "NRSD_ONLINE_KEY_B64": base64.b64encode(b"SECRET-KEY").decode()}
+            r = subprocess.run(["bash", str(tools / "tuf_online.sh"), d], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            lines = log.read_text().splitlines()
+            config = next(l for l in lines if " config " in l)
+            self.assertIn("--online-key", config)
+            self.assertIn("FILE=SECRET-KEY", lines)
+            home = config.split(" ", 1)[0].removeprefix("HOME=")
+            self.assertTrue(home, "設定の置き場は一時のフォルダー")
+            self.assertFalse(Path(home).exists(), "終わりに消す")
+            # 秘密が無ければ今の設定の鍵を使う（運営者の PC で手で回す道）
+            log.unlink()
+            r = subprocess.run(["bash", str(tools / "tuf_online.sh"), d], capture_output=True, text=True, env=base)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("--online-key", log.read_text())
+
     def test_shell_syntax(self):
         for s in ["github_settings.sh", "mirror_sync.sh", "tuf_online.sh", "quarterly.sh", "fetch_onnxruntime.sh"]:
             r = subprocess.run(["bash", "-n", str(TOOLS / s)], capture_output=True, text=True)
@@ -202,6 +234,11 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
         self.assertIn("gh release verify v", text)
         self.assertIn("gh release verify-asset v", text)
+
+    def test_tuf_online_runbook_places_the_key_file_secret(self):
+        # 仕様 DD-11-13：snapshot・timestamp の鍵は CI の環境 tuf-online に置く（P-12 の段1設計 決め13）
+        text = (TOOLS / "runbooks" / "04_tuf-online.md").read_text(encoding="utf-8")
+        self.assertIn("NRSD_ONLINE_KEY_B64", text)
 
     def test_runbooks_cover_the_scorecard_pull_request(self):
         # PR を作る許しの確かめ（手順書 01）と、bot の PR の CI の承認（手順書 07。P-12 の段1設計 決め12）
