@@ -64,6 +64,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L4-05|Tamper detection|Chapter 1 14.2 item 4|An output with one pixel changed into G-13|Verification reports tampering|
 |T-L4-06|Hand-off from the extension (Chapter 6 2.2.2)|Deep link in the second start's arguments, the banner notice, G-14|Pass a record placed directly in Downloads (outside the default watch) with `c2pa4cosplayer://import?path=`|“Open” on the banner fills the record and the URL of the recorded page into G-14 (2026-12-11)|
 |T-L4-07|Erasing this device's records (Chapter 9 2.3 steps 4 and 5)|G-20, the erase confirmation dialog|Erase after placing a non-writable folder under the data location (Linux; not run as root, which can erase a non-writable folder too)|The shell process stays, and the window shows only the list and the exit button, without the navigation. Everything erasable is gone and only the non-writable folder remains. Pressing the button ends the process, and nothing new is written in the data location (2026-12-13)|
+|T-L4-08|Target size (Chapter 10 2.7)|The screens that T-L4-01 to 07 open|Each time a screen is awaited, measure the rectangles of the visible, operable elements in the real WebView (an element wrapped in a label is measured by the label's rectangle; links inside sentences, hidden elements and disabled elements are not measured; the exceptions of WCAG 2.5.5)|Nothing is smaller than 44×44 CSS pixels. At the end of each flow, the misses on all screens of that flow are listed together (2026-12-15)|
 
 ## 5. L5 distributables (CI build, dist and pixels jobs; environments E-2, E-3)
 
@@ -106,7 +107,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |---|---|---|
 |T-A-01|Scope|WCAG 2.2 level AA (the success criteria in the table of Chapter 10 2.7). Objects are the 25 screens plus confirmation dialogs and notifications (Chapter 10 3.6, 3.7). The public page is P-6's OpenACR|
 |T-A-02|Explore and sample|The sample is all screens (25), including states (empty, processing, error)|
-|T-A-03|Evaluate|Per success criterion, apply automated (axe; T-L3-03), formula (contrast; T-L3-04), manual (keyboard order, name and role, plain language) or screen reader (T-L6-05) according to the "how measured" column of the table in Chapter 10 2.7|
+|T-A-03|Evaluate|Per success criterion, apply automated (axe; T-L3-03), formula (contrast; T-L3-04), measurement in the real WebView (target size; T-L4-08), manual (keyboard order, name and role, plain language) or screen reader (T-L6-05) according to the "how measured" column of the table in Chapter 10 2.7|
 |T-A-04|Report|Results per success criterion are copied into OpenACR (site/src/openacr.yaml). Only confirmed items are marked supports (P-6)|
 
 ## 8. Trial (Chapter 10 2.4; preview version; environment E-8; data D-6)

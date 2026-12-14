@@ -2930,6 +2930,7 @@
     "T-A-01",
     "T-L3-03",
     "T-L3-04",
+    "T-L4-08",
     "T-L6-05",
     "T-U-04"
    ],
@@ -2944,6 +2945,9 @@
     "T-L3-04": [
      "tools/runbooks/10_試行と受け入れの記録.md",
      "ui/tests/a11y.test.ts"
+    ],
+    "T-L4-08": [
+     "ui/e2e/helpers/targets.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",
