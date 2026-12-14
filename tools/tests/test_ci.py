@@ -1157,6 +1157,24 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_ci_dist_builds_the_three_os_distributables(self):
+        # 決め57：第17稿 1.1 の1（3つの OS の配布物が CI で組める）と試験の設計書 04 の E-3（Windows・macOS の L5）
+        job = workflows()["ci.yml"]["jobs"]["dist"]
+        include = job["strategy"]["matrix"]["include"]
+        self.assertEqual([(m["name"], m["os"]) for m in include], [("linux", "ubuntu-latest"), ("windows", "windows-latest"), ("macos", "macos-latest")])
+        self.assertIn("ubuntu:22.04", str(job["container"]))
+        self.assertIn("matrix.name == 'linux'", str(job["container"]))
+        steps = steps_of(job)
+        runs = "\n".join(str(s.get("run", "")) for s in steps)
+        for form in ("*.exe", "*.dmg", "*.AppImage"):
+            self.assertIn(form, runs)
+        minos = [s for s in steps if "check_macos_minos.sh" in str(s.get("run", ""))]
+        self.assertEqual([s.get("if") for s in minos], ["matrix.name == 'macos'"])
+        for needle in ("apt-get install", "tauri-driver@2.0.6", "xvfb-run"):
+            hits = [s for s in steps if needle in str(s.get("run", ""))]
+            self.assertTrue(hits, needle)
+            self.assertTrue(all(s.get("if") == "matrix.name == 'linux'" for s in hits), needle)
+
     def test_e2e_jobs_run_the_postmortem_on_failure(self):
         # 決め45：e2e と dist の job は known_red の段が落ちた時に調べの道具を流す
         for job in ("e2e", "dist"):

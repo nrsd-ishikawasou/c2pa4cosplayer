@@ -10,7 +10,8 @@ DIR="${1:?dir}"; LIMIT="${2:-$((300 * 1024 * 1024))}"
 rc=0
 for f in "$DIR"/*.exe "$DIR"/*.dmg "$DIR"/*.AppImage; do
   [ -f "$f" ] || continue
-  size=$(stat -c %s "$f")
+  # POSIX の wc -c（GNU の stat -c は macOS の BSD の stat に無い。P-10 の段1設計 決め57 の DM8）。前の空白は算術で外す
+  size=$(($(wc -c < "$f")))
   if [ "$size" -gt "$LIMIT" ]; then
     echo "TOO LARGE  $(basename "$f")  $size > $LIMIT"; rc=1
   else

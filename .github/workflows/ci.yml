@@ -441,12 +441,25 @@ jobs:
           if-no-files-found: ignore
 
   # ---- 配布物（L5。第17稿 7.3）：署名無しの AppImage を組み、実物を読む試験と AppImage での L4（T-L5-03）
+  # 3つの OS の配布物（第17稿 1.1 の1。試験の設計書 04 の E-3）：署名無しで組み、実物を読む試験。Linux は AppImage の L4 も
+  # （P-10 の段1設計 決め57）
   dist:
-    name: dist (linux)
-    runs-on: ubuntu-latest
-    container: ubuntu:22.04
+    name: dist (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+          - name: windows
+            os: windows-latest
+          - name: macos
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.name == 'linux' && 'ubuntu:22.04' || null }}
     steps:
       - name: Tauri の前提（Ubuntu 22.04）
+        if: matrix.name == 'linux'
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -466,7 +479,12 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      # Python は容器の apt の python3（3.10）と python3-tomli・pip（容器の中では setup-python が効かない。P-10 の段1設計 決め29）
+      # Python は、Linux は容器の apt の python3（3.10）と python3-tomli・pip（容器の中では setup-python が効かない。
+      # P-10 の段1設計 決め29）、Windows・macOS は setup-python
+      - if: matrix.name != 'linux'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
         shell: bash
       - run: pip install --disable-pip-version-check pyyaml
@@ -484,7 +502,8 @@ jobs:
       - run: cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
         shell: bash
       - run: cargo install tauri-cli@2.11.5 --locked
-      - run: cargo install tauri-driver@2.0.6 --locked
+      - if: matrix.name == 'linux'
+        run: cargo install tauri-driver@2.0.6 --locked
       # tauri-cli と linuxdeploy の誤りの行を注記に。--verbose で包み作り（linuxdeploy）の出力も記録に出す（P-10 の段1設計 決め42）
       - run: echo "::add-matcher::.github/problem-matchers/tauri.json"
       - run: cargo tauri build --verbose --config tauri.unsigned.conf.json
@@ -495,20 +514,30 @@ jobs:
         run: |
           echo "::remove-matcher owner=nrsd-tauri::"
           echo "::remove-matcher owner=nrsd-linuxdeploy::"
+      # 包み（NSIS の .exe、DMG、AppImage）を集め、大きさ（第9章 2.1）と実物の試験（T-L5）。macOS は .app も（minos を見る）
       - run: |
-          mkdir -p dist && cp dev/src/app-tauri/target/release/bundle/appimage/*.AppImage dist/
+          mkdir -p dist
+          find dev/src/app-tauri/target/release/bundle -maxdepth 2 \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} dist/ \;
+          if [ "${{ matrix.name }}" = macos ]; then cp -R dev/src/app-tauri/target/release/bundle/macos/*.app dist/; fi
+          ls -la dist
           tools/check_dist_size.sh dist
           { C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
         shell: bash
-      - run: '{ APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
+      - if: matrix.name == 'macos'
+        run: tools/check_macos_minos.sh dist/*.app 13.4
         shell: bash
-      - run: python3 tools/known_red.py dist-test.log dist-e2e.log
+      - if: matrix.name == 'linux'
+        run: '{ APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
+        shell: bash
+      # L4 の記録は AppImage を流す Linux だけにある（決め57）
+      - run: if [ -f dist-e2e.log ]; then python3 tools/known_red.py dist-test.log dist-e2e.log; else python3 tools/known_red.py dist-test.log; fi
+        shell: bash
       # 落ちた時、試験の場所の殻の記録の末尾等を注記に（P-10 の段1設計 決め45）
       - if: failure()
         run: python3 tools/e2e_postmortem.py
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: dist-linux-unsigned
+          name: dist-${{ matrix.name }}-unsigned
           path: dist/
 
   # ---- 3 OS の画素の差（T-L5-06。第1章 14.2 の5）：同じ作業を書き出し、差の最大値 ≤1

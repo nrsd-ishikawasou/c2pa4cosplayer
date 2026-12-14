@@ -319,6 +319,18 @@ class Scripts(unittest.TestCase):
             r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0)
 
+    def test_check_dist_size_works_without_gnu_stat(self):
+        # P-10 の段1設計 決め57 の DM8：macOS の BSD の stat は `-c` を断る。道具はどの OS にもある物で大きさを取る
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bindir:
+            (Path(d) / "a.dmg").write_bytes(b"x" * 10)
+            fake = Path(bindir) / "stat"
+            fake.write_text('#!/bin/sh\nfor a in "$@"; do [ "$a" = "-c" ] && { echo "stat: illegal option -- c" >&2; exit 1; }; done\nexit 1\n')
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+            r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("ok  a.dmg  10", r.stdout)
+
     def test_appimage_hash_script_fails_without_cache(self):
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run(["bash", str(ROOT / "tools/appimage_runtime_hash.sh"), d + "/none"], capture_output=True, text=True)
