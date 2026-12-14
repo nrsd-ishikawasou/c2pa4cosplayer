@@ -6,11 +6,15 @@ SPDX-License-Identifier: Apache-2.0
 
 <script lang="ts">
   // 選択（第10章 2.6）：ラジオボタン・チェックボックス・切り替え。押せる大きさは44画素。
+  import { LANG_ATTR } from '$lib/i18n';
+  import type { Lang } from '$lib/lang';
   export interface Option {
     value: string;
     label: string;
     help?: string;
     disabled?: boolean;
+    /** 名が画面と違う言語で書かれる時の言語（言語の自称の名。WCAG 3.1.2。描く時に LANG_ATTR で BCP 47 に。ui の段1設計 決め176）。 */
+    lang?: Lang;
   }
   let {
     kind = 'radio',
@@ -93,7 +97,7 @@ SPDX-License-Identifier: Apache-2.0
         {/if}
         <span class="box"></span>
         <span class="text">
-          <span>{o.label}</span>
+          <span lang={o.lang ? LANG_ATTR[o.lang] : undefined}>{o.label}</span>
           {#if o.help}<span class="note">{o.help}</span>{/if}
         </span>
       </label>

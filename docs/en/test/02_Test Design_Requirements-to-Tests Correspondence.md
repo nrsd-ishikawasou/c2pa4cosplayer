@@ -148,10 +148,10 @@ Word version: [02_Test Design_Requirements-to-Tests Correspondence.docx](02_Test
 |R-9-4-1|It can be obtained from the README without confusion, including from mainland China.|Chapter 9 5|T-L6-01, T-L6-07; L0: README etc., app-client, Distributables|
 |R-9-5-1|The required license notices are bundled.|Chapter 9 6.2|T-L5-08; L0: Repository skeleton and CI|
 |R-10-1-1|The design policy (cute, a character) is set, and who judges it is determined.|Chapter 10 1（DD-10-1 DD-10-2） 2.1 2.4|judgement by the lead developer (Chapter 10 2.4); L0: ui|
-|R-10-1-2|Readability (text size, color vision) is considered.|Chapter 10 1（DD-10-4） 2.2 2.3 2.7|T-A-01〜04, T-L3-03, T-L3-04, T-L4-08, T-L6-05, T-U-04; L0: ui|
+|R-10-1-2|Readability (text size, color vision) is considered.|Chapter 10 1（DD-10-4） 2.2 2.3 2.7|T-A-01〜04, T-L3-03, T-L3-04, T-L3-06, T-L4-08, T-L6-05, T-U-04; L0: ui|
 |R-10-2-1|The User operations of the requirements of all chapters (Chapters 2 to 9) exist on some screen.|Chapter 10 3 4|T-L3-01, T-L4-01〜04, T-P-05; L0: ui|
 |R-10-3-1|It can be used in Japanese, Chinese, and English.|Chapter 10 1（DD-10-7） 5|T-L3-02; L0: ui|
-|R-10-3-2|Kanji glyph forms and date and number notation suit the language and country.|Chapter 10 1（DD-10-7） 5|T-L3-02; L0: ui|
+|R-10-3-2|Kanji glyph forms and date and number notation suit the language and country.|Chapter 10 1（DD-10-7） 5|T-L3-02, T-L3-06; L0: ui|
 |R-10-4-1|On first run, guidance is given on entering information for C2PA signatures, posting the Notice, agreeing to the Terms of Use, and not being involved in rights in source works (“What the System protects and does not protect”).|Chapter 10 6|T-L4-01; L0: ui|
 |R-10-4-2|It is shown that this is not legal advice and that complaints may pass personal information to others (Chapter 7).|Chapter 10 6|T-L1-06, T-L4-04; L0: ui|
 |R-10-4-3|Errors and help are understandable to non-technical people.|Chapter 10 6|T-L3-02, T-L1-13; L0: ui|

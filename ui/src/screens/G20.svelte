@@ -302,7 +302,12 @@ SPDX-License-Identifier: Apache-2.0
               kind="radio"
               name={key}
               legend={t(`settings.${key}.label`)}
-              options={CHOICES[key]!.map((c) => ({ value: c, label: t(`settings.${key}.${c}`) }))}
+              options={CHOICES[key]!.map((c) => ({
+                value: c,
+                label: t(`settings.${key}.${c}`),
+                // 言語の選択肢は自称の名なので、その言語の lang（WCAG 3.1.2。ui の段1設計 決め176）
+                lang: key === 'device.display.language' ? asLang(c) : undefined,
+              }))}
               value={String(v ?? '')}
               disabled={readOnly}
               onchange={(x) => set(key, x)}

@@ -52,6 +52,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L3-03|Automated accessibility check|Chapter 10 2.7 (rules judgeable in jsdom)|axe reports 0 violations on 25 screens|
 |T-L3-04|Colour contrast|Chapter 10 2.3, 2.7|All combinations meet 7:1 and 3:1|
 |T-L3-05|Screens render with generated types|Overall Implementation Design 5.7|Every screen mounts with fixtures with zero unhandled errors (exit code)|
+|T-L3-06|Language attributes|Chapter 10 2.7 (language) and 5 (glyph forms)|In each of the three screen languages, the `lang` of the root element and of html is the BCP 47 value. On 25 screens in three languages, every rendered `lang` is ja, zh-Hans or en, and the language names in their own language (日本語, 简体中文, English) are inside the `lang` of that language (2026-12-15)|
 
 ## 4. L4 end to end (ui/e2e; WebdriverIO; environments E-1 (xvfb), E-2, E-5; data D-1, D-6; target is the built distributable)
 

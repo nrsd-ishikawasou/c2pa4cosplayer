@@ -114,9 +114,9 @@ SPDX-License-Identifier: Apache-2.0
     name="lang"
     legend={t('g01.language')}
     options={[
-      { value: 'ja', label: '日本語' },
-      { value: 'zh', label: '简体中文' },
-      { value: 'en', label: 'English' },
+      { value: 'ja', label: '日本語', lang: 'ja' },
+      { value: 'zh', label: '简体中文', lang: 'zh' },
+      { value: 'en', label: 'English', lang: 'en' },
     ]}
     bind:value={lang}
     onchange={changeLang}
