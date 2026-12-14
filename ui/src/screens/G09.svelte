@@ -308,6 +308,7 @@ SPDX-License-Identifier: Apache-2.0
           class="cell"
           class:selected={selected.includes(r.index)}
           aria-pressed={selected.includes(r.index)}
+          data-testid={`g09-cell-${r.index}`}
           onclick={(e) => toggle(r.index, e.shiftKey)}
         >
           <!-- 可視署名を重ねた縮小の画像（第4章 12.1 の3。決め37：1つずつ頼み、見えなくなれば捨てる） -->

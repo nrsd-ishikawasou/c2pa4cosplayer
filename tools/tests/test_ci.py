@@ -1127,6 +1127,7 @@ class FirstCiRun(unittest.TestCase):
         specs = ROOT / "ui/e2e/specs"
         for name, call in [
             ("03_export.e2e.ts", "measureTargets('G11')"),
+            ("03_export.e2e.ts", "measureTargets('G09')"),
             ("04_register.e2e.ts", "measureTargets('G14')"),
             ("05_capture.e2e.ts", "measureTargets('G07')"),
             ("07_wipe.e2e.ts", "measureTargets('G20')"),

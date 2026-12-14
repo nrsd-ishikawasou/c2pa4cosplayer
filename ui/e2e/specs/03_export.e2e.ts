@@ -49,6 +49,10 @@ describe('流れ3 書き出し', () => {
     expect(await tid('g08-dest').getText()).toContain(shoot);
     await tid('g08-next').click();
     await waitScreen('G09', 60_000);
+    // 1枚だけ選んだ時に右に出る写真の道具の的も測る（ui の段1設計 決め183。選びは次へに響かない）
+    await tid('g09-cell-0').click();
+    await tid('g09-photo-tools').waitForExist({ timeout: 60_000 });
+    await measureTargets('G09');
     await tid('g09-next').waitForClickable({ timeout: 120_000 });
     await tid('g09-next').click();
     await waitScreen('G11');
