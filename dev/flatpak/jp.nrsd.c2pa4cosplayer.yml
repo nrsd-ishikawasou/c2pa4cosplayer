@@ -31,12 +31,14 @@ modules:
     build-commands:
       # 画面
       - cd ui && npm ci --offline --cache=../flatpak-node/npm-cache && npm run build
+      # Git に無い殻の resources を組む前に置く（tauri-build は組む時に道を全部見る）：ONNX ランタイムと、
+      # 同梱の包みと TUF の root（第9章 4.3：正式版と同じ root.json。元は Git の site/。P-9 の段1設計 決め32・33）
+      - install -Dm644 onnxruntime/lib/libonnxruntime.so.1.23.2 assets/runtime/x86_64-unknown-linux-gnu/libonnxruntime.so.1.23.2
+      - python3 tools/bundle_assets.py --site site --assets assets
       # 殻（workspace の外の crate。cargo で組み、包むのは Flatpak）
       - cargo --offline fetch --manifest-path dev/src/app-tauri/Cargo.toml --verbose
       - cargo --offline build --release --manifest-path dev/src/app-tauri/Cargo.toml
       - install -Dm755 dev/src/app-tauri/target/release/c2pa4cosplayer /app/bin/c2pa4cosplayer
-      # 同梱の包みと TUF の root（第9章 4.3：正式版と同じ root.json。元は Git の site/。P-9 の段1設計 決め32）
-      - python3 tools/bundle_assets.py --site site --assets assets
       # 同梱の資源（Linux の殻は /app/lib/c2pa4cosplayer の下の assets を読む）
       - mkdir -p /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu
       - cp -r assets/fonts assets/models assets/passwords assets/reference assets/tuf /app/lib/c2pa4cosplayer/assets/

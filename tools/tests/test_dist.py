@@ -311,6 +311,17 @@ class Flatpak(unittest.TestCase):
         i_b = next(i for i, c in enumerate(cmds) if c.startswith("python3 tools/bundle_assets.py --site site --assets assets"))
         i_cp = next(i for i, c in enumerate(cmds) if "assets/reference assets/tuf" in c)
         self.assertLess(i_b, i_cp)
+        # tauri-build は組む時に resources の道を全部見る（無いと止まる）ので、Git に無い物は cargo の段より前に置く
+        # （Linux の設定の assets/runtime/x86_64-unknown-linux-gnu。P-9 の段1設計 決め33）
+        i_build = next(i for i, c in enumerate(cmds) if c.startswith("cargo --offline build"))
+        i_rt = next(
+            i for i, c in enumerate(cmds)
+            if "assets/runtime/x86_64-unknown-linux-gnu/libonnxruntime.so.1.23.2" in c and "/app/" not in c
+        )
+        self.assertLess(i_rt, i_build)
+        self.assertLess(i_b, i_build)
+        linux = json.loads((TAURI / "tauri.linux.conf.json").read_text(encoding="utf-8"))
+        self.assertIn("../../../assets/runtime/x86_64-unknown-linux-gnu", linux["bundle"]["resources"])
         files = [s for s in mod["sources"] if isinstance(s, dict) and s.get("type") == "file"]
         self.assertEqual(len(files), 1)
         self.assertTrue(files[0]["url"].endswith("/licenses-flatpak.txt"), files[0]["url"])
