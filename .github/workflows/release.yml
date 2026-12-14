@@ -159,7 +159,11 @@ jobs:
       - name: cargo tauri build
         shell: bash
         working-directory: dev/src/app-tauri
-        run: cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh --target ${{ matrix.target }}
+        run: |
+          # tauri-cli は runner を直に起こし、Windows は .sh を起こせないので .bat を渡す（P-10 の段1設計 決め59）
+          RUNNER=../../../tools/cargo_auditable_runner.sh
+          if [ "${{ matrix.name }}" = windows ]; then RUNNER=../../../tools/cargo_auditable_runner.bat; fi
+          cargo tauri build --runner "$RUNNER" --target ${{ matrix.target }}
         env:
           TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}

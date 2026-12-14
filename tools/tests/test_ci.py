@@ -1157,6 +1157,18 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_windows_builds_use_a_batch_runner(self):
+        # 決め59：tauri-cli は runner を直に起こすので、Windows では .sh を起こせない（.bat は cmd.exe を通して起こせる）
+        for wf in ("release.yml", "preview.yml"):
+            steps = steps_of(workflows()[wf]["jobs"]["build"])
+            build = next(str(s.get("run", "")) for s in steps if "cargo tauri build" in str(s.get("run", "")))
+            self.assertIn('= windows ]; then RUNNER=../../../tools/cargo_auditable_runner.bat', build, wf)
+            self.assertIn('--runner "$RUNNER"', build, wf)
+        bat = (ROOT / "tools/cargo_auditable_runner.bat").read_text(encoding="utf-8")
+        self.assertIn("cargo auditable %*", bat)
+        # 見出しの字句をそのまま書くと reuse がこのファイルの見出しと読むので割る
+        self.assertIn("SPDX-License-" + "Identifier: Apache-2.0", bat)
+
     def test_release_sbom_names_without_a_path_and_moves_it(self):
         # 決め58：cargo-cyclonedx 0.5.10 は --override-filename に「/」を断り、crate のフォルダーに <名>.json を書く
         runs = "\n".join(str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["build"]))
