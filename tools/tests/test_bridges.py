@@ -5,6 +5,7 @@
 JSON Schema と試験ベクトルの置き場（dev/schemas/）、エラーの台帳（dev/errors.yaml）の形。"""
 import importlib.util
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -66,6 +67,25 @@ class Bridges(unittest.TestCase):
         forbidden = {"fs:", "shell:", "http:", "clipboard-manager:"}
         for p in cap["permissions"]:
             self.assertFalse(any(p.startswith(f) for f in forbidden), p)
+
+
+class CapabilityAndIpc(unittest.TestCase):
+    # 画面の許しは画面の IPC の呼びと合う（第1章 6.2 の最小。P-13 の段1設計 決め13）。Tauri の許しは画面からの
+    # plugin の命令にだけ当たり、殻の Rust の plugin の口は確かめない（tauri 2.12.3 の webview/mod.rs、opener 2.7.1）
+    def test_capability_matches_the_ipc_calls_of_the_screens(self):
+        cap = json.loads((ROOT / "dev/src/app-tauri/capabilities/default.json").read_text(encoding="utf-8"))["permissions"]
+        src = ""
+        for p in sorted((ROOT / "ui/src").rglob("*")):
+            if p.suffix in (".ts", ".svelte") and p.name != "bindings.ts":
+                src += p.read_text(encoding="utf-8") + "\n"
+        kebab = lambda s: re.sub(r"(?<!^)([A-Z])", r"-\1", s).lower()
+        win = sorted(set(re.findall(r"getCurrentWindow\(\)\s*\.\s*([A-Za-z]+)\s*\(", src)))
+        self.assertTrue(win, "画面が呼ぶ窓の口（今は close）")
+        missing = [f"core:window:allow-{kebab(m)}" for m in win if f"core:window:allow-{kebab(m)}" not in cap]
+        self.assertEqual(missing, [], "画面が呼ぶ窓の口の許しが無い")
+        used = set(re.findall(r"@tauri-apps/plugin-([a-z-]+)", src)) | set(re.findall(r"plugin:([a-z-]+)\|", src))
+        extra = [p for p in cap if not p.startswith("core:") and p.split(":")[0] not in used]
+        self.assertEqual(extra, [], "画面が IPC で使わない plugin の許し（殻の Rust の呼びに許しは要らない）")
 
 
 class SchemasAndVectors(unittest.TestCase):
