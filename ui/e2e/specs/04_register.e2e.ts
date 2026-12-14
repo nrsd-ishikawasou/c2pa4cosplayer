@@ -20,9 +20,7 @@ describe('流れ4 転載の登録', () => {
     await waitScreen('G14');
     await tid('g14-url').setValue(REPOST_URL);
     await tid('g14-register').waitForEnabled();
-    // 押す物が窓の下にはみ出していると中心が画面の外になり押せない → 見える所まで送る
-    await tid('g14-register').scrollIntoView({ block: 'center', behavior: 'instant' });
-    await browser.pause(300);
+    // 窓の下にはみ出した物は、click の差し替えが押す前に真ん中へ送る（helpers/app.ts の installClickGuard。ui の決め172）
     await tid('g14-register').click();
     // 初回だけ「ページの記録を取る」の確かめの窓（第10章 3.6。ui 段2設計の G-14）→ 取る
     await tid('dialog-capture').waitForClickable({ timeout: 10_000 });

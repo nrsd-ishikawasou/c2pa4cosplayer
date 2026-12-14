@@ -305,6 +305,11 @@ export const config: WebdriverIO.Config = {
       spawnSync('taskkill', ['/IM', 'c2pa4cosplayer.exe', '/F'], { stdio: 'ignore' });
     else spawnSync('pkill', ['-x', 'c2pa4cosplayer'], { stdio: 'ignore' });
   },
+  // 要素の click を、押す前に窓の中へ送って止まるのを待つ形に差し替える（ui の段1設計 決め172）。worker の中だけで読む
+  before: async () => {
+    const { installClickGuard } = await import('./helpers/app.ts');
+    installClickGuard();
+  },
   // 落ちた試験の画面を e2e/out/ に残す（Git に入れない）
   afterTest: async (test, _ctx, result) => {
     if (result.passed) return;

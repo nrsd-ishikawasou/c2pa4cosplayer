@@ -59,6 +59,52 @@ export async function waitScreen(screen: string, timeout = 30_000): Promise<void
   }
 }
 
+/**
+ * 要素の click を差し替える（ui の段1設計 決め172。wdio.conf.ts の before で1度）。WebKitWebDriver の押しは、窓の下に
+ * はみ出した物や押す直前に動いた物に何も起こさず、誤りも返さない（流れ4 の g14-register、G-01 の始めるボタン）。押す前に
+ * 要素を真ん中へ送り、中心が窓の中で矩形が続けて2度同じになるまで待つ。5秒で満たさなければ押さずに、矩形と窓の大きさを出す。
+ */
+export function installClickGuard(): void {
+  browser.overwriteCommand(
+    'click',
+    async function (this: WebdriverIO.Element, original, options?: unknown) {
+      await this.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      let last = '';
+      let seen = 'unread';
+      try {
+        await browser.waitUntil(
+          async () => {
+            const r = await browser.execute((el: HTMLElement) => {
+              const b = el.getBoundingClientRect();
+              const cx = b.left + b.width / 2;
+              const cy = b.top + b.height / 2;
+              return {
+                rect: [b.left, b.top, b.width, b.height].map((v) => Math.round(v)).join(','),
+                inside: cx >= 0 && cy >= 0 && cx < window.innerWidth && cy < window.innerHeight,
+                view: `${window.innerWidth}x${window.innerHeight}`,
+              };
+            }, this);
+            const settled = r.inside && r.rect === last;
+            last = r.rect;
+            seen = `${r.rect} in ${r.view}`;
+            return settled;
+          },
+          { timeout: 5_000, interval: 100 },
+        );
+      } catch (e) {
+        throw new Error(
+          `${String(this.selector)} is not settled inside the window before the click (${seen}): ${String(e)}`,
+          {
+            cause: e,
+          },
+        );
+      }
+      return original(options as never);
+    },
+    { attachToElement: true },
+  );
+}
+
 /** 字形の読み込みが無くなるまで待つ（起動の状態を読む間に出る窓を押す前。決め171）。 */
 async function fontsLoaded(timeout = 30_000): Promise<void> {
   await browser.waitUntil(async () => (await settled()).fonts === 'loaded', {
