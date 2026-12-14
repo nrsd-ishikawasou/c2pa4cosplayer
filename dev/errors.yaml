@@ -684,7 +684,7 @@ entries:
   - number: REF-009
     kind: normal
     category: REF
-    condition: TUF の timestamp の期限（7日）が切れている
+    condition: TUF の timestamp（7日）か、更新の案内の検証の時の委任 release（6か月）の期限が切れている
     detection: 期限と今の比較
     handling: 網からは取得の失敗として扱い次の確かめで試す。同期・ファイルからは受け入れて確かめの日付の印を付ける
     effect: なし

@@ -69,7 +69,7 @@ classDiagram
   }
   class BundleVerifier {
     <<trait>>
-    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded は検証済みの置き場（target、委任、release の最低限の版、Verdict）
+    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded は検証済みの置き場（target、委任、release の最低限の版、Verdict、委任 release の切れと期限を見る読み方だったかの印。更新の案内の検証は網からの時だけ切れを断る）
     +wanted(trusted_root: Bytes, set: TufSet) [String]  %% まだ無いメタデータの名前
   }
   class TufSet {

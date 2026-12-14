@@ -438,6 +438,32 @@ fn expired_reference_role_is_marked_not_rejected() {
     assert!(a.store.reference_expiry().is_some());
 }
 
+/// 決め25：網から取った更新の確かめで委任 `release` が切れていれば、timestamp の切れと同じ REF-009（第9章 4.3）。
+/// 期限を見ない読み方（持ち出しキット・ファイル）は受け入れ、参照情報の取得は委任 `release` に依らない。
+#[test]
+fn expired_release_role_fails_update_check_from_network_only() {
+    use crate::tuf::{BundleVerifier, Tough};
+    let key = gen_key();
+    let mut o = Opts::v(1);
+    o.release_days = -1;
+    let repo = build_repo(&tempdir(), &key, o);
+    let a = app(&[serve(repo.dir.clone())], &repo.root, true);
+    let manifest = serde_json::to_vec(&serde_json::json!({"version":"1.2.3","notes":"n","pub_date":"2026-10-03T00:00:00Z","platforms":{"linux-x86_64":{"signature":"sig","url":"https://example.org/dist/app.AppImage"}}})).unwrap();
+    assert!(is(
+        &a.fetcher
+            .verify_update_manifest(&manifest, "linux-x86_64")
+            .unwrap_err(),
+        9
+    ));
+    // 参照情報の取得は委任 release を使わない
+    assert!(matches!(a.fetcher.refresh(), Outcome::Updated(1)));
+    // 期限を見ない読み方では受け入れる
+    let loaded = Tough.verify(&repo.root, &a.store.tuf_set(), false).unwrap();
+    let v =
+        crate::update::verify_manifest(&Schema::new(), &loaded, &manifest, "linux-x86_64").unwrap();
+    assert_eq!(v.version.to_string(), "1.2.3");
+}
+
 #[test]
 fn file_not_matching_schema_is_rejected() {
     let key = gen_key();

@@ -192,6 +192,15 @@ class Workflows(unittest.TestCase):
         gh = next(st for st in steps_of(draft) if st.get("uses", "").startswith("softprops/action-gh-release@"))
         self.assertTrue(gh["with"]["draft"])
 
+    def test_pages_checks_the_tuf_role_expiry_after_deploy(self):
+        """第9章 4.3・第1章 18.1：役割の期限を deploy の後に見る（落ちても timestamp の公開は済んでいる）。P-10 の決め74。"""
+        pg = workflows()["pages.yml"]
+        job = pg["jobs"]["expiry"]
+        self.assertEqual(job["needs"], "deploy")
+        runs = "\n".join(str(st.get("run", "")) for st in steps_of(job))
+        self.assertIn("python3 tools/tuf_expiry.py --tuf site/tuf --days 30", runs)
+        self.assertTrue((ROOT / "tools" / "tuf_expiry.py").is_file())
+
     def test_pages_separates_tuf_online_from_the_pages_environment(self):
         pg = workflows()["pages.yml"]
         self.assertEqual(pg["jobs"]["tuf"]["environment"], "tuf-online")

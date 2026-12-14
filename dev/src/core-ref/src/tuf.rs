@@ -85,6 +85,10 @@ pub struct Loaded {
     pub timestamp_expired: bool,
     pub reference_expiry: Option<String>,
     pub reference_expired: bool,
+    /// 委任 `release` の期限が切れている（段1設計 決め25。更新の案内の検証が見る）。
+    pub release_expired: bool,
+    /// 期限を見る読み方だった（網から。キット・ファイルからは偽。`verify` の `enforce_timestamp`）。
+    pub enforced: bool,
     pub root_version: u64,
     pub now: jiff::Timestamp,
 }
@@ -211,12 +215,19 @@ impl BundleVerifier for Tough {
             Some(t) => (Some(t.signed.expires.to_string()), t.signed.expires < now),
             None => (None, false),
         };
+        // 委任 release の切れは更新の案内の検証だけが断る（参照情報の取得は委任 release を使わない。決め25）
+        let release_expired = repo
+            .delegated_role("release")
+            .and_then(|r| r.targets.as_ref())
+            .is_some_and(|t| t.signed.expires < now);
         let root_version = repo.root().signed.version.get();
         Ok(Loaded {
             repo,
             timestamp_expired,
             reference_expiry,
             reference_expired,
+            release_expired,
+            enforced: enforce_timestamp,
             root_version,
             now,
         })

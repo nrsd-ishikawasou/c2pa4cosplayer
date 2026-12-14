@@ -69,7 +69,7 @@ classDiagram
   }
   class BundleVerifier {
     <<trait>>
-    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded is the verified repository (targets, delegations, the minimum version of release, Verdict)
+    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded is the verified repository (targets, delegations, the minimum version of release, Verdict, and marks for an expired delegated release role and for whether expiry was enforced; the update manifest check refuses the expiry only when fetched from the network)
     +wanted(trusted_root: Bytes, set: TufSet) [String]  %% names of metadata not yet present
   }
   class TufSet {

@@ -69,7 +69,7 @@ classDiagram
   }
   class BundleVerifier {
     <<trait>>
-    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded为已验证的仓库（target、委托、release的最低版本、Verdict）
+    +verify(trusted_root: Bytes, set: TufSet, enforce_timestamp: bool) Result~Loaded, Event~  %% Loaded为已验证的仓库（target、委托、release的最低版本、Verdict、委托release已过期与是否为检查期限的读取方式的标记。更新说明的验证只在来自网络时拒绝过期）
     +wanted(trusted_root: Bytes, set: TufSet) [String]  %% 尚未取得的元数据的名称
   }
   class TufSet {

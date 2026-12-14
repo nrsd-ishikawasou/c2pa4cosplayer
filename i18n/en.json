@@ -690,7 +690,7 @@
   "err.REF-008.what": "The update manifest is invalid.",
   "err.REF-009.next": "Treated as a failed fetch; tried again at the next check.",
   "err.REF-009.safe": "Your originals and records are unchanged.",
-  "err.REF-009.what": "The update metadata has expired (7 days).",
+  "err.REF-009.what": "The update metadata has expired.",
   "err.REF-010.next": "The whole package is not used.",
   "err.REF-010.safe": "Your originals and records are unchanged.",
   "err.REF-010.what": "The reference package does not match its schema or could not be unpacked.",

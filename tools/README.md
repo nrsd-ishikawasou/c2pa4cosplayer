@@ -14,7 +14,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | [01_GitHub_の設定](runbooks/01_GitHub_の設定.md) | 第8章 3.5 | `github_settings.sh` |
 | [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh` |
 | [03_ミラー](runbooks/03_ミラー.md) | 第8章 3.6・6.2 | `mirror_sync.sh`、`mirror_ram_policy_*.json` |
-| [04_tuf-online](runbooks/04_tuf-online.md) | 第9章 4.3、第11章 8.3 | `tuf_online.sh` |
+| [04_tuf-online](runbooks/04_tuf-online.md) | 第9章 4.3、第11章 8.3 | `tuf_online.sh`、`tuf_expiry.py` |
 | [05_鍵の事故](runbooks/05_鍵の事故.md) | 第1章 18.3 | `nrsd-operator` |
 | [06_誤りのある版](runbooks/06_誤りのある版.md) | 第9章 6.5 | `nrsd-operator` |
 | [07_四半期の追従](runbooks/07_四半期の追従.md) | 第7章 2.2、第12章 8、第11章 5.4 | `quarterly.sh`、`check_windows.py` |
@@ -38,6 +38,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `reproducible_compare.sh` | 2つの成果物の署名を外して SHA-256 を比べる（第9章 3.2） | ci（reproducible）、手元 |
 | `diff_elf_sections.py` | 2つの ELF の実行物を節ごとに比べ、違う節と前後の字を出す（`reproducible_compare.sh` が違った時に呼ぶ） | ci（reproducible）、手元 |
 | `check_action_pins.py` | workflow の action の固定が、注記の版の札の commit であること（第11章 8.1） | ci（deps） |
+| `tuf_expiry.py` | TUF の root・targets・委任 reference・委任 release の期限が30日を切ったら落とす（第9章 4.3、第1章 18.1） | pages（expiry） |
 | `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |
 | `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4） | release |
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |

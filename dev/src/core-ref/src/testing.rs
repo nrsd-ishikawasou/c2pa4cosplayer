@@ -187,6 +187,8 @@ pub struct Opts {
     pub files: Vec<(String, Vec<u8>)>,
     pub timestamp_days: i64,
     pub reference_days: i64,
+    /// 委任 `release` の期限の日数（段1設計 決め25 の試験。負なら切れている）。
+    pub release_days: i64,
     /// (配布物の名前, 中身, 版, 最低限の版)
     pub release: Vec<(String, Vec<u8>, String, Option<String>)>,
     /// 目録の訂正の行（第8章 3.4。app-client の S-07c の訂正の場面）。
@@ -199,6 +201,7 @@ impl Opts {
             files: fixture_files("note"),
             timestamp_days: 7,
             reference_days: 120,
+            release_days: 180,
             release: vec![(
                 "app.AppImage".into(),
                 b"binary".to_vec(),
@@ -310,7 +313,7 @@ pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
                 PathSet::Paths(vec![PathPattern::new("dist/*").unwrap()]),
                 true,
                 NonZeroU64::new(1).unwrap(),
-                now_plus_days(180),
+                now_plus_days(o.release_days),
                 NonZeroU64::new(o.version as u64).unwrap(),
             )
             .await
@@ -360,7 +363,7 @@ pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
         editor
             .targets_version(NonZeroU64::new(o.version as u64).unwrap())
             .unwrap()
-            .targets_expires(now_plus_days(180))
+            .targets_expires(now_plus_days(o.release_days))
             .unwrap();
         for (name, bytes, ver, min) in &o.release {
             let mut custom = HashMap::new();

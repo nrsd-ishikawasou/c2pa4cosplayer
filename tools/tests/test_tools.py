@@ -306,6 +306,20 @@ class Runbooks(unittest.TestCase):
         self.assertIn("--github-base https://github.com/<owner/repo>/releases/download/v<版>/", step)
         self.assertIn("--mirror-base https://<bucket>.<endpoint>/release/<版>/", step)
 
+    def test_runbooks_re_sign_targets_and_release_before_they_expire(self):
+        # targets と委任 release は期限（6か月）の前に5か月ごと、期限の30日前からは CI が知らせる（第1章 18.1。P-12 の段1設計 決め20）
+        zero = (TOOLS / "runbooks" / "00_体制と頻度.md").read_text(encoding="utf-8")
+        rows = zero.splitlines()
+        five = next(l for l in rows if l.startswith("| 5か月ごと"))
+        self.assertIn("nrsd-operator tuf-targets --token-pub", five)
+        self.assertIn("nrsd-operator tuf-release --version <今の正式版>", five)
+        yearly = next(l for l in rows if l.startswith("| 年1回"))
+        self.assertNotIn("targets（180日）", yearly)
+        four = (TOOLS / "runbooks" / "04_tuf-online.md").read_text(encoding="utf-8")
+        self.assertIn("tools/tuf_expiry.py", four)
+        fivebook = (TOOLS / "runbooks" / "05_鍵の事故.md").read_text(encoding="utf-8")
+        self.assertNotIn("targets（180日）の残り", fivebook)
+
     def test_runbooks_cite_the_release_steps_by_their_current_numbers(self):
         # 手順書 03・06 が引く 02 の段の番号を、02 の段の中身と結ぶ（02 に段が足されて番号がずれたら赤。P-12 の段1設計 決め18）
         two = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
@@ -321,6 +335,69 @@ class Runbooks(unittest.TestCase):
         self.assertIn("新しい置き場にして出し直す（02 の12）", three)
         # ミラーに残すプレビュー版は、プレビュー版の案内が指す最新の1つだけ（第9章 5.1）
         self.assertIn("プレビュー版の案内が指す最新の1つだけ残し", three)
+
+
+class TufExpiry(unittest.TestCase):
+    """TUF の役割の期限の確かめ（tools/tuf_expiry.py。第9章 4.3、P-10 の段1設計 決め74）。"""
+
+    NOW = "2027-01-01T00:00:00Z"
+
+    def run_tool(self, d, days=30):
+        return subprocess.run(
+            [sys.executable, str(TOOLS / "tuf_expiry.py"), "--tuf", str(d), "--days", str(days), "--now", self.NOW],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def write(self, d, name, expires):
+        import json
+
+        body = {"signed": {"_type": "x", "version": 1, "expires": expires}, "signatures": []}
+        (d / name).write_text(json.dumps(body), encoding="utf-8")
+
+    def errors(self, r):
+        return [l for l in r.stdout.splitlines() if l.startswith("::error")]
+
+    def test_fails_only_for_the_latest_role_within_the_margin(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            self.write(d, "1.root.json", "2027-01-10T00:00:00Z")  # 古い版は見ない
+            self.write(d, "2.root.json", "2028-01-01T00:00:00Z")
+            self.write(d, "3.targets.json", "2027-01-20T00:00:00Z")  # 残り19日
+            self.write(d, "5.reference.json", "2027-04-01T00:00:00Z")
+            self.write(d, "4.release.json", "2027-06-01T00:00:00Z")
+            self.write(d, "7.snapshot.json", "2027-01-02T00:00:00Z")  # snapshot・timestamp は見ない
+            self.write(d, "timestamp.json", "2027-01-02T00:00:00Z")
+            r = self.run_tool(d)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            errs = self.errors(r)
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn("targets", errs[0])
+            self.assertIn("19", errs[0])
+
+    def test_passes_when_every_role_has_margin(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            for name in ("1.root.json", "1.targets.json", "1.reference.json", "1.release.json"):
+                self.write(d, name, "2027-06-01T00:00:00Z")
+            r = self.run_tool(d)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(self.errors(r), [])
+
+    def test_no_role_files_yet_is_not_an_error(self):
+        # 初回の tuf-init の前
+        with tempfile.TemporaryDirectory() as t:
+            r = self.run_tool(Path(t))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_unreadable_role_file_fails(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "1.release.json").write_text("{", encoding="utf-8")
+            r = self.run_tool(d)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertTrue(self.errors(r))
 
 
 class ReferenceTerms(unittest.TestCase):

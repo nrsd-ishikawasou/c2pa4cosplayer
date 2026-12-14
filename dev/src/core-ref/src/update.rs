@@ -54,6 +54,11 @@ pub fn verify_manifest(
     bytes: &[u8],
     platform: &str,
 ) -> Result<Verified, Event> {
+    // 網から取った更新の確かめでは、切れた委任 release の target を使わない（timestamp の切れと同じ REF-009。
+    // キット・ファイルからは受け入れる。第9章 4.3。段1設計 決め25）
+    if loaded.release_expired && loaded.enforced {
+        return Err(r#ref(9));
+    }
     if bytes.len() > MANIFEST_MAX {
         return Err(r#ref(8));
     }
