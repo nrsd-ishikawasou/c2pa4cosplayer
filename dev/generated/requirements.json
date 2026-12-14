@@ -2933,6 +2933,7 @@
     "T-L3-06",
     "T-L3-07",
     "T-L3-08",
+    "T-L3-09",
     "T-L4-08",
     "T-L6-05",
     "T-L6-09",
@@ -2960,9 +2961,13 @@
      "ui/tests/marks.test.ts",
      "ui/tests/states.test.ts"
     ],
+    "T-L3-09": [
+     "ui/tests/sizes.test.ts"
+    ],
     "T-L4-08": [
      "ui/e2e/helpers/targets.ts",
-     "ui/e2e/specs/06_targets.e2e.ts"
+     "ui/e2e/specs/06_targets.e2e.ts",
+     "ui/tests/sizes.test.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",

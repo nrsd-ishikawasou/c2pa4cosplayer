@@ -551,7 +551,7 @@ SPDX-License-Identifier: Apache-2.0
     font: inherit;
     color: inherit;
     cursor: pointer;
-    min-height: 32px;
+    min-height: var(--target);
     text-align: left;
   }
   .undone {

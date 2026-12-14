@@ -634,8 +634,9 @@ SPDX-License-Identifier: Apache-2.0
     cursor: pointer;
   }
   .swatch {
-    width: 32px;
-    height: 32px;
+    /* 押せる的は44×44（第10章 2.7。ui の段1設計 決め186） */
+    width: var(--target);
+    height: var(--target);
     border-radius: 50%;
     border: 2px solid var(--c-border);
     cursor: pointer;
