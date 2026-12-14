@@ -249,6 +249,11 @@ class Runbooks(unittest.TestCase):
         self.assertIn("gh release verify v", text)
         self.assertIn("gh release verify-asset v", text)
 
+    def test_release_runbook_tags_a_commit_whose_ci_check_is_green(self):
+        # release の version の job はタグの commit の CI の検査 check が緑の時だけ進む（P-10 の決め70、P-12 の段1設計 決め16）
+        text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        self.assertIn("タグを付ける commit の CI の検査 `check` が緑", text)
+
     def test_release_runbook_signs_the_tarball_ci_packed(self):
         # macOS の .app.tar.gz は CI が公証済みの .app から固める。CI の包みの .app は許しが落ちている（P-12 の段1設計 決め15）
         text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
