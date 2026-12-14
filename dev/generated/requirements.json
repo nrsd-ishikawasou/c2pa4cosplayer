@@ -1024,7 +1024,8 @@
      "dev/src/core-common/src/clock.rs"
     ],
     "T-L6-08": [
-     "tools/runbooks/10_試行と受け入れの記録.md"
+     "tools/runbooks/10_試行と受け入れの記録.md",
+     "tools/tests/test_tools.py"
     ]
    }
   },
@@ -2110,7 +2111,8 @@
      "ui/e2e/specs/05_capture.e2e.ts"
     ],
     "T-L6-08": [
-     "tools/runbooks/10_試行と受け入れの記録.md"
+     "tools/runbooks/10_試行と受け入れの記録.md",
+     "tools/tests/test_tools.py"
     ]
    }
   },

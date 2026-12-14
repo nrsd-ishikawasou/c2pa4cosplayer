@@ -271,6 +271,28 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "04_tuf-online.md").read_text(encoding="utf-8")
         self.assertIn("NRSD_ONLINE_KEY_B64", text)
 
+    def test_runbook_10_lists_every_real_device_check(self):
+        # 仕様 第13章 5.1 の「実機で確かめる」の並び（T-L6-08）の1項目に、手順書 10 の表の1行（P-12 の段1設計 決め26）
+        spec = next((ROOT / "docs" / "jp" / "design").glob("13_*.md")).read_text(encoding="utf-8")
+        line = next(l for l in spec.splitlines() if "実機で確かめる（試験設計書 03 の T-L6-08" in l)
+        body = line.split("）：", 1)[1].rstrip("。")
+        items, depth, cur = [], 0, ""
+        for ch in body:
+            if ch in "（(":
+                depth += 1
+            elif ch in "）)":
+                depth -= 1
+            if ch == "、" and depth == 0:
+                items.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        items.append(cur)
+        ten = (TOOLS / "runbooks" / "10_試行と受け入れの記録.md").read_text(encoding="utf-8")
+        section = ten.split("## 実機だけの確かめ", 1)[1].split("\n## ", 1)[0]
+        rows = [l for l in section.splitlines() if l.startswith("|") and not l.startswith("|---") and not l.startswith("|事項|")]
+        self.assertEqual(len(rows), len(items), items)
+
     def test_tools_readme_lists_every_tool(self):
         # 道具を足したら一覧（tools/README.md）にも出す（P-12 の段1設計 決め24）
         readme = (TOOLS / "README.md").read_text(encoding="utf-8")
