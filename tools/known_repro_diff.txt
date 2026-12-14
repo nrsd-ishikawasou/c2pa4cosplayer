@@ -6,4 +6,4 @@
 # P-10 の段1設計 決め56・70）。1行 = <rustc の版> <記号の名の一部>  # 訳。tools/reproducible_compare.sh が
 # dev/src/rust-toolchain.toml の channel の版の行だけを使い、違いが全部ここの関数の中（と build-id）なら通す。
 # rustc の版を替えたら、その版で比べて揺れが残る関数だけを、新しい版の行として足す（古い版の行は効かない）。
-1.98.1 17fast_image_resize11convolution12vertical_f32  # LLVM 22.1.8 の最適化が同じ IR から組み立てごとに違う機械語を出す（決め56）。trustmark の中の実体（avx2・sse4）
+1.98.1 17fast_image_resize11convolution12vertical_f32  # LLVM 22.1.8 の最適化が同じ IR から組み立てごとに違う機械語を出す（決め56）。trustmark と core-image の中の実体（avx2・sse4。64983ed の比べで 1,085 バイト）
