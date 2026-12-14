@@ -203,6 +203,14 @@ class TauriBundle(unittest.TestCase):
             self.assertIn(f'"{sub}"', main)
         self.assertIn("asset_protocol_scope()", main)
 
+    def test_app_version_is_the_bundle_version(self):
+        # app-client の段1設計 決め135：中心が名乗る版（最低限の版と更新の比べ、C2PA、控え、落ちた時の報告）は
+        # 配布物と同じ Tauri の package_info の版（tauri.conf.json の version。preview は --config の上書き）
+        main = (TAURI / "src/main.rs").read_text(encoding="utf-8")
+        self.assertIn("let app_version = app.package_info().version.to_string();", main)
+        self.assertIn("app_version: app_version.clone(),", main)
+        self.assertNotIn("CARGO_PKG_VERSION", main)
+
     def test_windows_manifest_is_long_path_aware(self):
         # 第3章 10.1「Windows では長いパスを扱う（longPathAware）」。P-9 の段1設計 決め19。tauri の dialog のために
         # Common-Controls v6 の依存（tauri-build の既定）も残す。名前空間は Microsoft「Maximum Path Length Limitation」

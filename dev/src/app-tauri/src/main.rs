@@ -108,6 +108,9 @@ fn main() {
                 std::process::exit(1);
             }
             let handle = app.handle().clone();
+            // アプリの版は配布物と同じ Tauri の版（tauri.conf.json の version。preview は --config の上書き）。
+            // Cargo の版は上げないので使わない（app-client の段1設計 決め135）
+            let app_version = app.package_info().version.to_string();
             let resolver = app.path();
             let data = resolver.app_local_data_dir()?;
             let cache = resolver.app_cache_dir()?;
@@ -149,7 +152,7 @@ fn main() {
                         child,
                         &socket.to_string_lossy(),
                         &crashes,
-                        env!("CARGO_PKG_VERSION"),
+                        &app_version,
                     );
                 }
             }
@@ -165,7 +168,7 @@ fn main() {
                 assets_dir: assets.clone(),
                 // 文言（tauri.conf.json の resources の `i18n`。app-client の段1設計 決め35）
                 messages_dir: resolver.resource_dir()?.join("i18n"),
-                app_version: env!("CARGO_PKG_VERSION").into(),
+                app_version: app_version.clone(),
                 platform: platform(),
                 keystore,
                 online: true,
