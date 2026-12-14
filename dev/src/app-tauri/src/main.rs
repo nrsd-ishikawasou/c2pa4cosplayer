@@ -20,16 +20,18 @@ use app_client::{App, AppConfig, KeystoreKind};
 use core_store::paths::Paths;
 use tauri::Manager;
 
-/// 更新の電子署名の公開鍵（minisign。tauri.conf.json の `plugins.updater.pubkey` と同じ値。内容の穴：NRSD が置く）。
-/// NRSD が置く物（内容の穴）。無い間は空で、更新の検証は通らない（UPD-003。known_red）。組めなくはしない。
-const UPDATE_PUBKEY: &str = match option_env!("C2PA4COSPLAYER_UPDATE_PUBKEY") {
-    Some(k) => k,
-    None => "",
-};
-/// 公開ページとミラー（第8章 3.1。内容の穴：NRSD が置く）。
+/// 更新の電子署名の公開鍵（minisign。`nrsd-operator keygen` が印字する tauri の形の1行。第9章 4.1 の段3「アプリに埋め込んだ
+/// 公開鍵」）。源に字で置くので、第三者の再現の組み立ても同じ値になる。NRSD が置くまでは未記入の印の字で、更新の検証は
+/// 通らない（UPD-003）。repo-check の `shell_has_no_unfilled_markers` が赤（P-9 の段1設計 決め31。手順書 02）。
+/// tauri.conf.json の `plugins.updater.pubkey` は入れ替えに使わない（plugin の `download` を通らない。P-9 の決め30）。
+const UPDATE_PUBKEY: &str =
+    "【未記入】NRSD の更新の電子署名の公開鍵（nrsd-operator keygen の印字の1行）";
+/// 取得先の並び（第1章 4.2：公開ページ、次に香港のミラー）。ミラーの根の下の置き方は `tools/mirror_sync.sh` と同じ
+/// （`update/`・`reference/`・`tuf/`）。URL に読めない行（未記入の印）は外れる。ミラーの根は NRSD が置く（手順書 03）。
 const SOURCES: &[&str] = &[
     "https://c2pa4cosplayer.nrsd.jp/",
     "https://nrsd-ishikawasou.github.io/c2pa4cosplayer/",
+    "【未記入】香港のミラーの根（https://<bucket>.<endpoint>/）",
 ];
 
 fn platform() -> String {

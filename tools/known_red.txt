@@ -12,5 +12,6 @@ refbuild::tests::security_txt_contact_is_filled_and_openpgp_key_exists  # securi
 
 repo-check::tests_assets::bundled_reference_and_root_exist  # 初版の包みと TUF の root（運営者ツールと NRSD の鍵）
 repo-check::tests_assets::bundled_art_is_real  # 案内役の絵・手順の画像・アイコン（assets/placeholders.txt）
+repo-check::tests_assets::shell_has_no_unfilled_markers  # 殻の更新の電子署名の公開鍵とミラーの根（app-tauri の main.rs の【未記入】。手順書 02・03）
 
 unittest::tools.tests.test_dist.RealArtifacts.test_t_l5_05_signatures_present  # Windows の署名と macOS の公証の資格（dist の job の unittest の記録）

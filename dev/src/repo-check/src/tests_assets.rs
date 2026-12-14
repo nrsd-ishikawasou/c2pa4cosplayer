@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! 手順9：P-8 同梱の素材（残り）の試験（段1設計）。合言葉の一覧、初版の包みと TUF の root、仮の絵の一覧。
-//! 設計どおり赤（NRSD が置くまで）：`bundled_reference_and_root_exist`・`bundled_art_is_real`（tools/known_red.txt）。
+//! 設計どおり赤（NRSD が置くまで）：`bundled_reference_and_root_exist`・`bundled_art_is_real`・
+//! `shell_has_no_unfilled_markers`（tools/known_red.txt）。
 
 use crate::{read, repo_root, reuse_toml, sha256_hex};
 
@@ -43,6 +44,18 @@ fn bundled_reference_and_root_exist() {
     assert!(
         root.join("assets/reference/index.json").is_file(),
         "assets/reference/index.json が無い（nrsd-operator build の初版。NRSD）"
+    );
+}
+
+/// 殻に組み込む NRSD の値（更新の電子署名の公開鍵、取得先のミラーの根）が置かれるまで赤（第9章 4.1 の段3、第1章 4.2。
+/// P-9 の段1設計 決め31。置き方は手順書 02 の前提と 03 の作る段）。
+#[test]
+fn shell_has_no_unfilled_markers() {
+    let f = "dev/src/app-tauri/src/main.rs";
+    let n = read(f).matches("【未記入").count();
+    assert_eq!(
+        n, 0,
+        "{f} に【未記入】が {n} 箇所（UPDATE_PUBKEY・SOURCES。手順書 02・03）"
     );
 }
 
