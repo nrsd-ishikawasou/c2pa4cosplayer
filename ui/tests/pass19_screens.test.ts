@@ -279,6 +279,37 @@ describe('g09_next_waits_for_load', () => {
   });
 });
 
+// 決め171（CI の dist（linux）の流れ1）：App の根の data-screen は起動を終えて画面を描いてから付ける。読み込み中に G01 と
+// 言うと、e2e の画面の待ちが描く前に通り、初めて描いた直後の押しが字形の差し替えの描き直しと重なる。
+describe('app_screen_mark_after_boot', () => {
+  it('get_startup_state が答えるまで data-screen を付けず、初回の前で答えた後は G01', async () => {
+    let answer: (s: typeof STARTUP) => void = () => {};
+    record({
+      get_startup_state: () => new Promise<typeof STARTUP>((r) => (answer = r)),
+      crash_reports: () => [],
+      notices: () => [],
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(App, { target: root }) as Record<string, unknown>);
+    await tick();
+    flushSync();
+    expect(byTestId(document, 'app').hasAttribute('data-screen')).toBe(false);
+    answer({
+      ...STARTUP,
+      state: 'before_first_run',
+      has_identity: false,
+      terms_changed: false,
+      keystore_locked: false,
+    });
+    for (let k = 0; k < 6; k++) {
+      await tick();
+      flushSync();
+    }
+    expect(byTestId(document, 'app').getAttribute('data-screen')).toBe('G01');
+  });
+});
+
 describe('g09_banner', () => {
   it('読むだけ・控えの版・欠け・変化・壊れを示し、読むだけなら手直しと次へを押せない（決め38・UG1）', async () => {
     record({

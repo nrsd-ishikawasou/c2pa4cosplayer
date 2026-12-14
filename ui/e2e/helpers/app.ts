@@ -21,12 +21,50 @@ export function dataDir(): string {
 
 export const tid = (name: string) => $(`[data-testid="${name}"]`);
 
-/** 今の画面が `screen` になるまで待つ（App の根の data-screen）。 */
+/**
+ * App の根の data-screen（起動を終えて画面を描いている時だけ付く）と、字形の読み込みの状態（W3C CSS Font Loading 3）。
+ * 先に配置を今決めさせる：WebKit は要る字形の読み込みを配置の中で始めるので、DOM を変えた直後に読むと loaded を見誤り得る
+ * （ui の段1設計 決め171）。
+ */
+async function settled(): Promise<{ screen: string; fonts: string }> {
+  return browser.execute(() => {
+    document.body.getBoundingClientRect();
+    return {
+      screen: document.querySelector('[data-testid="app"]')?.getAttribute('data-screen') ?? '',
+      fonts: document.fonts.status,
+    };
+  });
+}
+
+/**
+ * 今の画面が `screen` になり、字形の読み込みが無くなるまで待つ。字形は font-display: swap なので、届く前の配置で押すと
+ * 差し替えの描き直しで押す物がずれ、押しが届かない（W3C WebDriver の Element Click は押す点を決めてから押す。決め171）。
+ * 時間切れの文には最後に見た画面と字形の状態を出す。
+ */
 export async function waitScreen(screen: string, timeout = 30_000): Promise<void> {
-  await browser.waitUntil(
-    async () => (await $('[data-testid="app"]').getAttribute('data-screen')) === screen,
-    { timeout, timeoutMsg: `screen ${screen} did not open` },
-  );
+  let seen = { screen: '', fonts: '' };
+  try {
+    await browser.waitUntil(
+      async () => {
+        seen = await settled();
+        return seen.screen === screen && seen.fonts === 'loaded';
+      },
+      { timeout },
+    );
+  } catch (e) {
+    throw new Error(
+      `screen ${screen} did not open (now: ${seen.screen || 'none'}, fonts: ${seen.fonts || 'unknown'}): ${String(e)}`,
+      { cause: e },
+    );
+  }
+}
+
+/** 字形の読み込みが無くなるまで待つ（起動の状態を読む間に出る窓を押す前。決め171）。 */
+async function fontsLoaded(timeout = 30_000): Promise<void> {
+  await browser.waitUntil(async () => (await settled()).fonts === 'loaded', {
+    timeout,
+    timeoutMsg: 'fonts did not finish loading',
+  });
 }
 
 export async function currentScreen(): Promise<string> {
@@ -42,6 +80,7 @@ export async function boot(passphrase: string): Promise<void> {
     .catch(() => false);
   if (prompted) {
     await tid('startup-passphrase').setValue(passphrase);
+    await fontsLoaded();
     await tid('dialog-open').click();
     await browser.waitUntil(async () => !(await tid('startup-passphrase').isExisting()), {
       timeout: 30_000,

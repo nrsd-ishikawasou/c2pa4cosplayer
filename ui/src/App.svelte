@@ -189,7 +189,7 @@ SPDX-License-Identifier: Apache-2.0
   class:work
   data-work={work ? '' : undefined}
   data-testid="app"
-  data-screen={router.current}
+  data-screen={booted && !bootError ? router.current : undefined}
   lang={LANG_ATTR[store.lang]}
 >
   {#if booted && store.startup && store.appState !== 'before_first_run' && store.appState !== 'verify_only' && !store.wipeFailed.length}
