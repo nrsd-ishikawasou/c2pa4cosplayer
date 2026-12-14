@@ -1118,6 +1118,10 @@ class FirstCiRun(unittest.TestCase):
         self.assertNotIn("site/tuf/root.json", has_root["run"])
         runs = [s for s in steps if "tuf_online.sh" in str(s.get("run", ""))]
         self.assertEqual(runs[0].get("if"), "steps.has_root.outputs.yes == 'true'")
+        # 決め78：公開の包みの前に、公開する TUF の targets と包み・配布物の一致を見る
+        i_check = next(i for i, s in enumerate(steps) if 'tools/tuf_consistency.py --site site --repo "$GITHUB_REPOSITORY"' in str(s.get("run", "")))
+        i_upload = next(i for i, s in enumerate(steps) if "upload-pages-artifact" in str(s.get("uses", "")))
+        self.assertLess(i_check, i_upload)
 
     def test_release_sbom_adds_the_asset_inventory_and_bundler_tools(self):
         # 決め76：第11章 6（目録から部品表に自動で加える）と DD-9-8（AppImage の実行部のハッシュを部品表に）

@@ -540,6 +540,58 @@ class ExtensionCompat(unittest.TestCase):
         self.assertEqual(len(bumped), 1, bumped)
 
 
+class TufConsistency(unittest.TestCase):
+    # 公開する TUF の targets と、包み・配布物の一致（第11章 8.1。P-10 の段1設計 決め78）
+    def role(self, targets):
+        return json.dumps({"signed": {"_type": "targets", "version": 1, "targets": targets}, "signatures": []})
+
+    def make(self, d):
+        import hashlib
+
+        site = Path(d) / "site"
+        (site / "reference" / "1").mkdir(parents=True)
+        (site / "tuf").mkdir()
+        body = b"index"
+        (site / "reference" / "1" / "index.json").write_bytes(body)
+        ref = {"reference/1/index.json": {"length": len(body), "hashes": {"sha256": hashlib.sha256(body).hexdigest()}}}
+        (site / "tuf" / "1.reference.json").write_text(self.role(ref), encoding="utf-8")
+        rel = {"dist/app.exe": {"length": 3, "hashes": {"sha256": "a" * 64}, "custom": {"version": "2026.12.1"}}}
+        (site / "tuf" / "2.release.json").write_text(self.role(rel), encoding="utf-8")
+        (site / "tuf" / "1.release.json").write_text(self.role({}), encoding="utf-8")  # 古い版は見ない
+        sums = Path(d) / "sums"
+        (sums / "2026.12.1").mkdir(parents=True)
+        (sums / "2026.12.1" / "SHA256SUMS").write_text("a" * 64 + "  app.exe\n" + "b" * 64 + "  SBOM.json\n", encoding="utf-8")
+        return site, sums
+
+    def run_tool(self, site, sums):
+        r = subprocess.run(
+            [sys.executable, str(TOOLS / "tuf_consistency.py"), "--site", str(site), "--repo", "o/r", "--sums-dir", str(sums)],
+            capture_output=True, text=True, env={**os.environ, "GITHUB_ACTIONS": "true"},
+        )
+        return r.returncode, r.stdout + r.stderr
+
+    def test_matches_and_mismatches(self):
+        with tempfile.TemporaryDirectory() as d:
+            site, sums = self.make(d)
+            self.assertEqual(self.run_tool(site, sums)[0], 0)
+            (site / "reference" / "1" / "index.json").write_bytes(b"changed")
+            rc, out = self.run_tool(site, sums)
+            self.assertEqual(rc, 1)
+            self.assertIn("reference/1/index.json", out)
+            self.assertIn("::error", out)
+        with tempfile.TemporaryDirectory() as d:
+            site, sums = self.make(d)
+            (sums / "2026.12.1" / "SHA256SUMS").write_text("b" * 64 + "  SBOM.json\n", encoding="utf-8")
+            rc, out = self.run_tool(site, sums)
+            self.assertEqual(rc, 1)
+            self.assertIn("dist/app.exe", out)
+
+    def test_nothing_to_check_before_the_operator_signs(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "site" / "tuf").mkdir(parents=True)
+            self.assertEqual(self.run_tool(Path(d) / "site", Path(d) / "sums")[0], 0)
+
+
 class BundleAssets(unittest.TestCase):
     # 同梱の包みと root を公開ページの源から写す（第8章 3.4・第9章 4.3。P-9 の段1設計 決め32）
     def site(self, root):
