@@ -1259,7 +1259,9 @@ class FirstCiRun(unittest.TestCase):
             steps = steps_of(workflows()["ci.yml"]["jobs"][job])
             i = max(k for k, s in enumerate(steps) if "tools/known_red.py" in str(s.get("run", "")))
             after = steps[i + 1]
-            self.assertEqual(after.get("if"), "failure()", job)
+            # dist で e2e を流すのは Linux だけ（AppImage の L4）なので、調べも Linux だけ（決め69）
+            want = "failure() && matrix.name == 'linux'" if job == "dist" else "failure()"
+            self.assertEqual(after.get("if"), want, job)
             self.assertIn("tools/e2e_postmortem.py", str(after.get("run", "")), job)
 
     def test_appimage_containers_install_xdg_utils(self):

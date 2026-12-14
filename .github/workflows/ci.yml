@@ -531,8 +531,8 @@ jobs:
       # L4 の記録は AppImage を流す Linux だけにある（決め57）
       - run: if [ -f dist-e2e.log ]; then python3 tools/known_red.py dist-test.log dist-e2e.log; else python3 tools/known_red.py dist-test.log; fi
         shell: bash
-      # 落ちた時、試験の場所の殻の記録の末尾等を注記に（P-10 の段1設計 決め45）
-      - if: failure()
+      # 落ちた時、試験の場所の殻の記録の末尾等を注記に（P-10 の段1設計 決め45）。e2e を流すのは Linux だけ（決め69）
+      - if: failure() && matrix.name == 'linux'
         run: python3 tools/e2e_postmortem.py
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
