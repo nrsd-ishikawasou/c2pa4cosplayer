@@ -28,7 +28,7 @@ classDiagram
   class BundleBuilder {
     +build(ws, schema, signer, issued_at, corrections) BuildReport  %% 版＋1。前の版の訂正の行を受け継ぐ。Writer::write_bundle → diff_bundle → budget_check
     +mark_errata(ws, signer, issued_at, items: [ErrataItem]) BuildReport  %% 同じ版の目録を書き直す。fixed はその版。since が0・その版以上・知らないファイルは REF-017
-    +write_dev_bundle(repo_root, out, issued_at) DevBundle  %% 開発・試験用。固定の種の鍵で原稿から包みと TUF の連鎖（root・targets・release・snapshot・timestamp）を作る。NRSD の root が無い間のプレビュー版と L4 の殻の resources
+    +write_dev_bundle(repo_root, out, issued_at) DevBundle  %% 開発・試験用。固定の種の鍵で原稿から包みと TUF の連鎖（root・targets・release・snapshot・timestamp）を作る。CI の試験（L4・L5）の殻の resources（正式版・プレビュー版は使わない）
   }
   class IanaBootstrap {
     +fetch(http, app_version) [(name, Json)]

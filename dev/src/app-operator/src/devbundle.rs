@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! 開発・試験用の同梱の包み（第17稿 7.1 の `assets/reference`・`assets/tuf`）。
-//! NRSD のトークンと root（P-8）が無い間、プレビュー版と端から端の試験（L4）が参照情報とテンプレートを持てるように、
+//! NRSD のトークンと root（P-8）が無い間、CI の試験（L4・L5 の端から端）が参照情報とテンプレートを持てるように、
 //! 固定の種の鍵（秘密ではない。公開の種）で原稿 `reference/src` から包みと TUF の連鎖を作る。
-//! 正式版はこれを使わない（`tools/known_red.txt` の root の行が消えるまで赤のまま）。
+//! 正式版もプレビュー版もこれを使わない（`tools/bundle_assets.py` が公式の元から写す。第9章 5.1。P-9 の段1設計 決め34）。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -660,12 +660,11 @@ class FirstCiRun(unittest.TestCase):
             runs = [str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"]["build"])]
             i_tauri = next(i for i, r in enumerate(runs) if "cargo tauri build" in r)
             self.assertLess(next(i for i, r in enumerate(runs) if bundle in r), i_tauri, wf)
-        prev = [str(s.get("run", "")) for s in steps_of(workflows()["preview.yml"]["jobs"]["build"])]
-        step = next(r for r in prev if bundle in r)
-        self.assertIn("site/tuf/1.root.json", step)
-        self.assertIn("dev-bundle --out assets/reference --root-out assets/tuf/root.json", step)
+        # プレビュー版も試験用の root で組まない（第9章 5.1：TUF の検証は正式版と同じ、正式の案内へ自動で移る。決め34）
+        for wf in ("release.yml", "preview.yml"):
+            runs = [str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"]["build"])]
+            self.assertFalse(any("dev-bundle" in r for r in runs), wf)
         rel = [str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["build"])]
-        self.assertFalse(any("dev-bundle" in r for r in rel), "正式版は試験用の root で組まない")
         collect = next(r for r in rel if "--appimage-libs" in r)
         i_flat = collect.find("licenses-flatpak.txt")
         self.assertGreaterEqual(i_flat, 0)
