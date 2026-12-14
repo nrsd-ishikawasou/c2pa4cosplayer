@@ -260,9 +260,13 @@ class DenyAndDependabot(unittest.TestCase):
         self.assertEqual(deny["advisories"]["yanked"], "deny")
 
     def test_dependabot_covers_cargo_npm_and_actions_monthly(self):
+        # 第11章 5.4：Git にある lockfile を全部、月1回で見る（配る実行物の殻は別の workspace。P-10 の段1設計 決め67）
         d = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
         eco = {(u["package-ecosystem"], u["directory"]) for u in d["updates"]}
-        self.assertEqual(eco, {("cargo", "/dev/src"), ("npm", "/ui"), ("npm", "/extension"), ("github-actions", "/")})
+        locks = subprocess.run(["git", "ls-files", "-z", "*Cargo.lock", "*package-lock.json"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
+        want = {("cargo" if p.endswith("Cargo.lock") else "npm", "/" + str(Path(p).parent)) for p in locks if p}
+        want.add(("github-actions", "/"))
+        self.assertEqual(eco, want)
         self.assertTrue(all(u["schedule"]["interval"] == "monthly" for u in d["updates"]))
 
 
