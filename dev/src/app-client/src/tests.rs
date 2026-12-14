@@ -699,6 +699,54 @@ fn portable_kit_round_trip_updates_from_the_kit() {
     cleanup(f);
 }
 
+/// 決め140 (2)：CHANGELOG.md の版の節から、利用者の言語の見出しと行（第9章 6.4）。
+#[test]
+fn changelog_changes_pick_the_version_and_language() {
+    use crate::changelog::changes;
+    let text = "# Changelog\n\n## [Unreleased]\n\n### Added / 追加 / 新增\n\n- 日本語：未\n\n\
+## [2026.12.2] - 2026-12-20\n\n### Added / 追加 / 新增\n\n- 日本語：書き出しを速く\n- 中文：加快导出\n- English: Faster export\n\n\
+### Changed / 変更 / 变更\n\n### Fixed / 修正 / 修复\n\n- 日本語：保存の誤り\n- English: Save error\n\n\
+## [2026.12.1] - 2026-12-01\n\n### Added / 追加 / 新增\n\n- 日本語：前の版\n";
+    let ja = changes(text, "2026.12.2", "ja");
+    assert_eq!(ja.len(), 2, "行の無い見出しは出さない：{ja:?}");
+    assert_eq!(ja[0].heading, "追加");
+    assert_eq!(ja[0].items, ["書き出しを速く"]);
+    assert_eq!(ja[1].heading, "修正");
+    assert_eq!(ja[1].items, ["保存の誤り"]);
+    let en = changes(text, "2026.12.2", "en");
+    assert_eq!(en[0].heading, "Added");
+    assert_eq!(en[0].items, ["Faster export"]);
+    let zh = changes(text, "2026.12.2", "zh");
+    assert_eq!(zh.len(), 1, "中文の行は追加だけ：{zh:?}");
+    assert_eq!(zh[0].heading, "新增");
+    assert!(changes(text, "2026.12.9", "ja").is_empty(), "節が無い版");
+}
+
+/// 決め140：前に起動した版より新しい版の初回の起動で、G-21 に変更点の行（第9章 4.1 の段6、第10章 3.7）。
+#[test]
+fn app_updated_notice_after_a_version_change() {
+    let f = fx();
+    std::fs::create_dir_all(f.app.paths.state_dir()).unwrap();
+    std::fs::write(f.app.paths.state_dir().join("last-version"), "0.0.9").unwrap();
+    Startup::run(&f.app).unwrap();
+    let ns = notices::notices(&f.app);
+    let row = ns
+        .iter()
+        .find(|n| n.id == "app-updated:0.1.0")
+        .unwrap_or_else(|| panic!("{ns:?}"));
+    assert_eq!(row.key, "notice.app_updated");
+    assert_eq!(row.detail["from"], "0.0.9");
+    assert_eq!(row.detail["version"], "0.1.0");
+    cleanup(f);
+    // 初めての起動（前の版の記録が無い）では出さない
+    let g = fx();
+    Startup::run(&g.app).unwrap();
+    assert!(!notices::notices(&g.app)
+        .iter()
+        .any(|n| n.key == "notice.app_updated"));
+    cleanup(g);
+}
+
 #[test]
 fn wipe_requires_confirm_word_and_removes_dirs() {
     let f = fx();

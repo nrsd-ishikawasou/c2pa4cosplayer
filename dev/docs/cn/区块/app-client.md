@@ -169,7 +169,7 @@ classDiagram
     +keep_distributable(app, version, artifact, sig, meta: KitMeta?)  %% kits/中1个版本。通过核对的更新的副本，与原名、更新说明、组一起
   }
   class Notices {
-    +all(app) [NoticeItem]  %% 第10章 3.7的全部（条款・参考信息・订正・VEX・更新・备份・期限・空闲・密钥期限・时间戳等待）
+    +all(app) [NoticeItem]  %% 第10章 3.7的全部（条款・参考信息・订正・VEX・更新・已更新版本的变更点（`state/updated-from`与内置的CHANGELOG.md的该版本节。`changelog::changes`）・备份・期限・空闲・密钥期限・时间戳等待）
     +mark_read(app, id)
     +deadlines_for(app, case) [DeadlineDue]
   }

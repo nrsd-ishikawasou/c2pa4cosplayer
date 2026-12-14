@@ -38,6 +38,9 @@ pub struct StartupReport {
 
 /// wry 0.57.0 が殻の WebView2 に渡す既定のブラウザの引数（autoplay と proxy を使わない時。webview2/mod.rs 303行。
 /// 段1設計 決め134）。窓の設定に引数を置くと wry はこれを使わないので、足す時は前に置く。
+/// 新しい版の初回の起動で書く前の版（`state/` の下。G-21 の変更点の行が読む。段1設計 決め140）。
+pub(crate) const UPDATED_FROM: &str = "updated-from";
+
 pub const WEBVIEW2_DEFAULT_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 
@@ -128,7 +131,8 @@ impl Startup {
             .as_deref()
             .and_then(|v| app.consent.terms_changed_since(v, &app.ref_store))
             .is_some();
-        // 記録の形式の移行（第9章 4.4）
+        // 記録の形式の移行（第9章 4.4）。前に起動した版は移行が今の版に書き直す前に読む（決め140）
+        let previous = core_store::schema::Schema::read_last_version(paths);
         let mut state = None;
         let migrated = match app.schema.migrate_all(paths, &app.app_version) {
             Ok(r) => r.files,
@@ -138,6 +142,20 @@ impl Startup {
                 0
             }
         };
+        // 新しい版の初回の起動：G-21 の変更点の行のため前の版を残す（第9章 4.1 の段6。段1設計 決め140）
+        if let (Some(prev), Ok(me)) = (
+            previous.as_deref(),
+            semver::Version::parse(&app.app_version),
+        ) {
+            if semver::Version::parse(prev).is_ok_and(|p| p < me) {
+                if let Err(e) = core_common::atomic::replace_file(
+                    &paths.state_dir().join(UPDATED_FROM),
+                    prev.as_bytes(),
+                ) {
+                    tracing::warn!(error = %e, "cannot write state/updated-from");
+                }
+            }
+        }
         if state.is_none() {
             // 連鎖の自分の最後の行の時計で床を上げる（どの行を書くより前。core-store の段1設計 決め21）
             if let Ok(device) = app.keystore.device_id() {

@@ -30,7 +30,9 @@ sequenceDiagram
   AC->>ST: Settings::get (B-025; language, display)
   AC->>RF: Consent::consent_state (B-223)
   AC->>RF: Consent::terms_changed_since (Terms changed, then re-consent)
+  AC->>ST: Schema::read_last_version (the version that last started; before the migration rewrites it)
   AC->>ST: Schema::version_of / migrate (B-024; Chapter 9, 4.4)
+  AC->>AC: state/updated-from if the previous version is older (the changes row of G-21; step 6 of Chapter 9, 4.1)
   alt migration failed
     AC->>AC: state = migration failed (read-only)
   else migration passed

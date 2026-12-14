@@ -397,6 +397,35 @@ impl Notices {
                 serde_json::json!({ "date": last_ref_check(app) }),
             );
         }
+        // 新しい版の初回の起動の後の変更点（第9章 4.1 の段6・6.4、第10章 3.7。段1設計 決め140）
+        if let Some(from) =
+            std::fs::read_to_string(app.paths.state_dir().join(crate::startup::UPDATED_FROM))
+                .ok()
+                .map(|s| s.trim().to_string())
+        {
+            let newer = match (
+                semver::Version::parse(&from),
+                semver::Version::parse(&app.app_version),
+            ) {
+                (Ok(a), Ok(b)) => a < b,
+                _ => false,
+            };
+            if newer {
+                let changes = crate::changelog::changes(
+                    crate::changelog::CHANGELOG,
+                    &app.app_version,
+                    app.lang().file_stem(),
+                );
+                push(
+                    format!("app-updated:{}", app.app_version),
+                    "update",
+                    "notice.app_updated",
+                    None,
+                    None,
+                    serde_json::json!({"from": from, "version": app.app_version, "changes": changes}),
+                );
+            }
+        }
         // 更新
         if let Some(s) = Updater::new(app).staged() {
             push(

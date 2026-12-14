@@ -567,6 +567,14 @@ impl Schema {
         Ok(report)
     }
 
+    /// 移行を終えた最後のアプリの版（無い・空は None）。新しい版の初回の起動の見分けに使う（第9章 4.1 の段6。
+    /// app-client の段1設計 決め140）。
+    pub fn read_last_version(paths: &Paths) -> Option<String> {
+        let s = std::fs::read_to_string(paths.state_dir().join(LAST_VERSION)).ok()?;
+        let s = s.trim();
+        (!s.is_empty()).then(|| s.to_string())
+    }
+
     /// 移行を終えた最後のアプリの版を残す。書けなくても移行は済んでいる（次の写しの名前が古い版のままになるだけ）。
     fn write_last_version(&self, paths: &Paths, app_version: &str) {
         let r = std::fs::create_dir_all(paths.state_dir()).and_then(|_| {

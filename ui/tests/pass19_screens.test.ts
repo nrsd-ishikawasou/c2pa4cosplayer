@@ -1132,6 +1132,39 @@ describe('notices_content', () => {
     expect(byTestId(target, 'g21-terms-summary').textContent).toBe('第3条を直しました。');
   });
 
+  it('G-21 は新しい版の初回の起動の後に、版と変更点（見出しと行）を示す（ui の決め173）', async () => {
+    record({
+      notices: () => [
+        {
+          id: 'app-updated:0.1.0',
+          kind: 'update',
+          key: 'notice.app_updated',
+          date: null,
+          number: null,
+          detail: {
+            from: '0.0.9',
+            version: '0.1.0',
+            changes: [{ heading: '追加', items: ['書き出しを速く', '保存の知らせ'] }],
+          },
+          read: false,
+        },
+      ],
+      mark_read: () => null,
+    });
+    const { target } = mountScreen('G21');
+    await tick();
+    flushSync();
+    button(target, '版 0.0.9 から 0.1.0').click();
+    await tick();
+    flushSync();
+    const box = byTestId(target, 'g21-changes');
+    expect(box.querySelector('h3')?.textContent).toBe('追加');
+    expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '書き出しを速く',
+      '保存の知らせ',
+    ]);
+  });
+
   it('G-23 は VEX の行を並べ、G-02 は規約が変わった時だけ変更点を示す', async () => {
     record({
       vex_report: () => [VEX_ROW],

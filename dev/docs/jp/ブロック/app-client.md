@@ -169,7 +169,7 @@ classDiagram
     +keep_distributable(app, version, artifact, sig, meta: KitMeta?)  %% kits/ に1版。照らしに通った更新の写しを、元の名・案内・組と一緒に
   }
   class Notices {
-    +all(app) [NoticeItem]  %% 第10章 3.7 の全部（規約・参照情報・訂正・VEX・更新・控え・期限・空き・鍵の期限・時刻証明の待ち）
+    +all(app) [NoticeItem]  %% 第10章 3.7 の全部（規約・参照情報・訂正・VEX・更新・更新した版の変更点（`state/updated-from` と組み込みの CHANGELOG.md の版の節。`changelog::changes`）・控え・期限・空き・鍵の期限・時刻証明の待ち）
     +mark_read(app, id)
     +deadlines_for(app, case) [DeadlineDue]
   }

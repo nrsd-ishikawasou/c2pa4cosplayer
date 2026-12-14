@@ -29,7 +29,7 @@ SPDX-License-Identifier: Apache-2.0
   }
   onMount(load);
   /** 開いて示す知らせ（参照情報の本文、VEX の行。ui の段1設計 決め59、段2設計 項16）。 */
-  const EXPAND = ['reference', 'vex'];
+  const EXPAND = ['reference', 'vex', 'app_updated'];
   let expanded = $state<string | null>(null);
   /** 知らせの名（鍵の `notice.` の後ろ）。`kind` は区分（`backup`・`info` 等）で、文言と行き先は名で引く。 */
   function name(n: NoticeItem): string {
@@ -51,6 +51,17 @@ SPDX-License-Identifier: Apache-2.0
   function vexRows(n: NoticeItem): VexRow[] {
     const r = detailOf(n).rows;
     return Array.isArray(r) ? (r as VexRow[]) : [];
+  }
+  /** 新しい版の変更点（中心が CHANGELOG から利用者の言語で選んだ見出しと行。ui の決め173）。 */
+  function changeGroups(n: NoticeItem): { heading: string; items: string[] }[] {
+    const c = detailOf(n).changes;
+    if (!Array.isArray(c)) return [];
+    return c
+      .filter((g): g is Record<string, unknown> => !!g && typeof g === 'object')
+      .map((g) => ({
+        heading: String(g.heading ?? ''),
+        items: Array.isArray(g.items) ? g.items.map(String) : [],
+      }));
   }
   async function open(n: NoticeItem) {
     await commands.mark_read(n.id);
@@ -121,6 +132,17 @@ SPDX-License-Identifier: Apache-2.0
           <div class="body" data-testid="g21-vex">
             <VexRows rows={vexRows(n)} />
             <Button variant="link" onclick={() => router.go('G23')}>{t('g23.title')}</Button>
+          </div>
+        {:else if expanded === n.id && name(n) === 'app_updated'}
+          <div class="body" data-testid="g21-changes">
+            {#each changeGroups(n) as g, i (i)}
+              <h3>{g.heading}</h3>
+              <ul>
+                {#each g.items as item, j (j)}
+                  <li>{item}</li>
+                {/each}
+              </ul>
+            {/each}
           </div>
         {/if}
       </li>

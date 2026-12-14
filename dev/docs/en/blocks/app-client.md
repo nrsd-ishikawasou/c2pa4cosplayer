@@ -169,7 +169,7 @@ classDiagram
     +keep_distributable(app, version, artifact, sig, meta: KitMeta?)  %% one version under kits/; the verified update copy with its original name, manifest and set
   }
   class Notices {
-    +all(app) [NoticeItem]  %% everything in Chapter 10, 3.7 (terms, reference, corrections, VEX, update, backup, deadlines, free space, key expiry, pending timestamps)
+    +all(app) [NoticeItem]  %% everything in Chapter 10, 3.7 (terms, reference, corrections, VEX, update, changes of the updated version (`state/updated-from` and that version's section of the built-in CHANGELOG.md; `changelog::changes`), backup, deadlines, free space, key expiry, pending timestamps)
     +mark_read(app, id)
     +deadlines_for(app, case) [DeadlineDue]
   }
