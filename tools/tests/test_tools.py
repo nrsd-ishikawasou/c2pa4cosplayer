@@ -270,6 +270,39 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "04_tuf-online.md").read_text(encoding="utf-8")
         self.assertIn("NRSD_ONLINE_KEY_B64", text)
 
+    def test_tools_readme_lists_every_tool(self):
+        # 道具を足したら一覧（tools/README.md）にも出す（P-12 の段1設計 決め24）
+        readme = (TOOLS / "README.md").read_text(encoding="utf-8")
+        tools = sorted(p.name for p in TOOLS.iterdir() if p.is_file() and p.suffix in (".py", ".sh", ".bat", ".ps1"))
+        self.assertTrue(tools)
+        self.assertEqual([t for t in tools if f"`{t}`" not in readme], [], "tools/README.md に無い道具")
+
+    def test_tools_readme_names_the_calling_workflows(self):
+        # CI が呼ぶ道具の表の「呼ぶ workflow」の欄に、その道具を引く workflow が全部出る（P-12 の段1設計 決め24）
+        readme = (TOOLS / "README.md").read_text(encoding="utf-8")
+        use = {}
+        for p in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            text = p.read_text(encoding="utf-8")
+            for name in set(re.findall(r"tools/([a-z0-9_]+\.(?:py|sh|bat|ps1))", text)):
+                use.setdefault(name, set()).add(p.stem)
+        self.assertTrue(use)
+        bad = []
+        for line in readme.splitlines():
+            if not line.startswith("| `"):
+                continue
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            for name in re.findall(r"`([a-z0-9_]+\.(?:py|sh|bat|ps1))`", cells[0]):
+                bad += [f"{name}: {w}" for w in sorted(use.get(name, set())) if w not in cells[-1]]
+        self.assertEqual(bad, [], "呼ぶ workflow の欄に無い workflow")
+
+    def test_runbook_10_names_the_places_the_tools_read(self):
+        # 指摘の電子メールアドレスは refbuild が security.txt を作る元、OpenPGP の鍵は security.txt の Encryption の道
+        # （refbuild の sources.rs の SecurityCfg、赤の試験の道。P-12 の段1設計 決め23）
+        ten = (TOOLS / "runbooks" / "10_試行と受け入れの記録.md").read_text(encoding="utf-8")
+        self.assertIn("`site/src/security.yaml` の `contact_email`", ten)
+        self.assertIn("`site/.well-known/openpgp-key.txt`", ten)
+        self.assertNotIn("site/src/.well-known/", ten)
+
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
         docs = sorted((TOOLS / "runbooks").glob("*.md")) + [ROOT / "README.md", TOOLS / "README.md", ROOT / "SECURITY.md"]
