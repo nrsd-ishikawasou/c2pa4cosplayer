@@ -192,6 +192,89 @@ pub mod jcs {
             assert_eq!(canonicalize(&s).unwrap(), canonicalize_ref(&s), "{s}");
         }
     }
+
+    /// RFC 8785 付録 B の表1の全行（2026-12-15 に RFC の本文で確かめた。core-store の段1設計 決め71）。有限の24行は
+    /// 部品・自前・`es6_number` の3つで比べ、NaN と Infinity（JSON に許されない）は serde_json の数に作れない事を見る。
+    #[test]
+    fn rfc8785_appendix_b_all_rows() {
+        const ROWS: [(u64, &str); 26] = [
+            (0x0000000000000000, "0"),
+            (0x8000000000000000, "0"),
+            (0x0000000000000001, "5e-324"),
+            (0x8000000000000001, "-5e-324"),
+            (0x7fefffffffffffff, "1.7976931348623157e+308"),
+            (0xffefffffffffffff, "-1.7976931348623157e+308"),
+            (0x4340000000000000, "9007199254740992"),
+            (0xc340000000000000, "-9007199254740992"),
+            (0x4430000000000000, "295147905179352830000"),
+            (0x7fffffffffffffff, ""),
+            (0x7ff0000000000000, ""),
+            (0x44b52d02c7e14af5, "9.999999999999997e+22"),
+            (0x44b52d02c7e14af6, "1e+23"),
+            (0x44b52d02c7e14af7, "1.0000000000000001e+23"),
+            (0x444b1ae4d6e2ef4e, "999999999999999700000"),
+            (0x444b1ae4d6e2ef4f, "999999999999999900000"),
+            (0x444b1ae4d6e2ef50, "1e+21"),
+            (0x3eb0c6f7a0b5ed8c, "9.999999999999997e-7"),
+            (0x3eb0c6f7a0b5ed8d, "0.000001"),
+            (0x41b3de4355555553, "333333333.3333332"),
+            (0x41b3de4355555554, "333333333.33333325"),
+            (0x41b3de4355555555, "333333333.3333333"),
+            (0x41b3de4355555556, "333333333.3333334"),
+            (0x41b3de4355555557, "333333333.33333343"),
+            (0xbecbf647612f3696, "-0.0000033333333333333333"),
+            (0x43143ff3c1cb0959, "1424953923781206.2"),
+        ];
+        let mut bad = Vec::new();
+        for (bits, want) in ROWS {
+            let f = f64::from_bits(bits);
+            if want.is_empty() {
+                assert!(serde_json::Number::from_f64(f).is_none(), "{bits:016x}");
+                continue;
+            }
+            let v = Value::Number(serde_json::Number::from_f64(f).unwrap());
+            for (who, got) in [
+                ("es6_number", es6_number(f)),
+                (
+                    "canonicalize",
+                    String::from_utf8(canonicalize(&v).unwrap()).unwrap(),
+                ),
+                (
+                    "canonicalize_ref",
+                    String::from_utf8(canonicalize_ref(&v)).unwrap(),
+                ),
+            ] {
+                if got != want {
+                    bad.push(format!("{bits:016x} {who}: {got} (want {want})"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+    }
+
+    /// RFC 8785 3.2.3 の鍵の並べの例：鍵は UTF-16 の符号単位の順（両方の実装）。
+    #[test]
+    fn rfc8785_section_3_2_3_sorting() {
+        let input = r#"{"€":"Euro Sign","\r":"Carriage Return","דּ":"Hebrew Letter Dalet With Dagesh","1":"One","😀":"Emoji: Grinning Face","\u0080":"Control","ö":"Latin Small Letter O With Diaeresis"}"#;
+        let want = [
+            "Carriage Return",
+            "One",
+            "Control",
+            "Latin Small Letter O With Diaeresis",
+            "Euro Sign",
+            "Emoji: Grinning Face",
+            "Hebrew Letter Dalet With Dagesh",
+        ];
+        let v: Value = serde_json::from_str(input).unwrap();
+        for out in [canonicalize(&v).unwrap(), canonicalize_ref(&v)] {
+            let s = String::from_utf8(out).unwrap();
+            let pos: Vec<usize> = want
+                .iter()
+                .map(|w| s.find(&format!("\"{w}\"")).unwrap())
+                .collect();
+            assert!(pos.windows(2).all(|p| p[0] < p[1]), "{s}");
+        }
+    }
 }
 
 pub mod jws {

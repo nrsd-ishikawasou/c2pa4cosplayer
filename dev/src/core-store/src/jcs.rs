@@ -109,7 +109,9 @@ pub(crate) fn es6_number(f: f64) -> String {
     }
 }
 
-/// Rust の `{}`／`{:e}` の最短表記。末尾の桁が奇数で、その桁を ±1 した同じ長さの表記も同じ値に戻るなら偶数の方を採る。
+/// Rust の `{}`／`{:e}` の最短表記（最短の候補のうち正確な値に最も近い物）。正確な値が、末尾の桁を ±1 した同じ長さの
+/// 候補とのちょうど真ん中の時だけ、偶数の方を採る（ECMA-262 の Number::toString の注2：最も近い候補、同点の時だけ偶数。
+/// RFC 8785 付録 B の「Round to even」。core-store の段1設計 決め71）。
 fn shortest_even(f: f64, exp_form: bool) -> String {
     let s = if exp_form {
         format!("{:e}", f)
@@ -126,17 +128,38 @@ fn shortest_even(f: f64, exp_form: bool) -> String {
     if last % 2 == 0 {
         return s;
     }
-    for alt in [last.wrapping_sub(1), last + 1] {
+    // 倍精度の正確な十進の値は高々767桁なので、800桁まで出せば末尾は0になる
+    let exact = sci(&format!("{:.800e}", f));
+    let mut head = mant.clone();
+    head.pop();
+    for alt in [last - 1, last + 1] {
         if alt > 9 {
             continue;
         }
-        let mut m = mant.clone();
-        m.pop();
-        m.push(char::from_digit(alt, 10).unwrap());
-        let cand = format!("{m}{tail}");
-        if cand.parse::<f64>().ok() == Some(f) {
+        let cand = format!("{head}{alt}{tail}");
+        // 2つの候補の真ん中（1桁足して5）。小数点が無ければ小数点を足す
+        let point = if head.contains('.') { "" } else { "." };
+        let mid = format!("{head}{}{point}5{tail}", last.min(alt));
+        if cand.parse::<f64>().ok() == Some(f) && sci(&mid) == exact {
             return cand;
         }
     }
     s
+}
+
+/// 十進の字（符号・小数点・`e` の指数を含み得る）を、先頭と末尾の0を除いた有効の桁と、先頭の桁の十の冪に。
+fn sci(s: &str) -> (String, i32) {
+    let s = s.trim_start_matches('-');
+    let (m, e) = match s.split_once('e') {
+        Some((m, e)) => (m, e.parse::<i32>().unwrap_or(0)),
+        None => (s, 0),
+    };
+    let (int, frac) = m.split_once('.').unwrap_or((m, ""));
+    let all = format!("{int}{frac}");
+    let lead = all.len() - all.trim_start_matches('0').len();
+    let digits = all
+        .trim_start_matches('0')
+        .trim_end_matches('0')
+        .to_string();
+    (digits, int.len() as i32 - 1 - lead as i32 + e)
 }
