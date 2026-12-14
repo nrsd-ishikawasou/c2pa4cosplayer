@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { browser, expect } from '@wdio/globals';
 
 import { boot, dataDir, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets } from '../helpers/targets.ts';
+import { assertTargets, measureTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 describe('流れ2 画像編集', () => {
@@ -36,6 +36,8 @@ describe('流れ2 画像編集', () => {
       blocks: { layers: { kind: string }[] }[];
     };
     expect(tpl.blocks.flatMap((b) => b.layers).filter((l) => l.kind === 'text').length).toBeGreaterThan(0);
+    // 層を足した後に右に出る編集の道具の的も測る（ui の段1設計 決め185）
+    await measureTargets('G25');
     await tid('nav-G07').click();
     await waitScreen('G07');
   });
