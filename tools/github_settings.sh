@@ -31,6 +31,9 @@ call PATCH "" '{"has_issues": false, "has_discussions": false, "has_wiki": false
 call PUT "/immutable-releases"
 # private vulnerability reporting（SECURITY.md と対）
 call PUT "/private-vulnerability-reporting"
+# GITHUB_TOKEN の既定は読むだけ（各 workflow が要る許しを宣言する）。scorecard.yml の publish の job が PR を作るので、
+# workflow が PR を作る許しを入れる（個人のアカウントのリポジトリでは既定で切れている。P-12 の段1設計 決め12）
+call PUT "/actions/permissions/workflow" '{"default_workflow_permissions": "read", "can_approve_pull_request_reviews": true}'
 # 主の枝：強制の書き換え・削除の禁止、引き込みの要求、CI の確かめ（第11章 8.1 の名前は CI の定義に合わせる）
 call POST "/rulesets" '{
   "name": "main",

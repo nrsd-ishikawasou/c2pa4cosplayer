@@ -19,12 +19,14 @@ SPDX-License-Identifier: Apache-2.0
 - Issues・Discussions・Wiki・Projects を無効にする（指摘は電子メールだけ。第10章 9）。
 - 改変できないリリース（immutable releases）を有効にする。
 - private vulnerability reporting を有効にする（SECURITY.md と対）。
+- workflow の GITHUB_TOKEN の既定を読むだけにし、workflow が PR を作る許しを入れる（scorecard.yml が Scorecard の結果の PR を作る。個人のアカウントのリポジトリでは既定で切れている）。
 - 主の枝 `main` の規則：削除と強制の書き換えの禁止、引き込みの要求を経る、CI の確かめ `check` が通ること（名前は P-10 の CI の定義に合わせる）。
 - `v*` のタグの規則：作成・削除・更新を所有者（admin）に限る。
 
 ## 確かめ
 - `gh api /repos/<owner/repo>/rulesets` で2つの規則が `active`。
 - `gh api /repos/<owner/repo>/private-vulnerability-reporting` と `/immutable-releases` が有効。
+- `gh api /repos/<owner/repo>/actions/permissions/workflow` が `default_workflow_permissions: read` と `can_approve_pull_request_reviews: true`。
 - Security タブに「Report a vulnerability」が出る（実機で見る。P-11 の未確認）。
 
 ## CI の環境（P-10。第11章 8.3）

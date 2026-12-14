@@ -149,6 +149,9 @@ class ShellTools(unittest.TestCase):
         self.assertIn('"has_issues": false', r.stdout)
         self.assertIn('"refs/tags/v*"', r.stdout)
         self.assertEqual(r.stdout.count("/repos/o/r/rulesets"), 2)
+        # scorecard.yml の publish の job が GITHUB_TOKEN で PR を作る（P-12 の段1設計 決め12）
+        self.assertIn("gh api -X PUT /repos/o/r/actions/permissions/workflow --input -", r.stdout)
+        self.assertIn('"can_approve_pull_request_reviews": true', r.stdout)
 
     def test_shell_syntax(self):
         for s in ["github_settings.sh", "mirror_sync.sh", "tuf_online.sh", "quarterly.sh", "fetch_onnxruntime.sh"]:
@@ -199,6 +202,13 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
         self.assertIn("gh release verify v", text)
         self.assertIn("gh release verify-asset v", text)
+
+    def test_runbooks_cover_the_scorecard_pull_request(self):
+        # PR を作る許しの確かめ（手順書 01）と、bot の PR の CI の承認（手順書 07。P-12 の段1設計 決め12）
+        one = (TOOLS / "runbooks" / "01_GitHub_の設定.md").read_text(encoding="utf-8")
+        self.assertIn("gh api /repos/<owner/repo>/actions/permissions/workflow", one)
+        seven = (TOOLS / "runbooks" / "07_四半期の追従.md").read_text(encoding="utf-8")
+        self.assertIn("承認", seven)
 
     def test_release_runbook_sets_the_version_the_tag_check_reads(self):
         # release.yml の version の job（release_version.py）はタグ ＝ tauri.conf.json の version を求める（P-12 の段1設計 決め11）
