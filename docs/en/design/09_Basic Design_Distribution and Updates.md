@@ -98,7 +98,7 @@ Word version: [09_Basic Design_Distribution and Updates.docx](09_Basic%20Design_
   - Therefore, NRSD's company website and domain (nrsd.jp; confirmed on 2026-09-30 to be the website of Nagareyama Software Development Co., Ltd.) and e-mail at that domain are prerequisites. The public page (github.io of GitHub Pages) does not meet this prerequisite.
   - Whether the publisher name is in kanji or Latin letters is recorded after obtaining it (the certificate name follows the registered legal name).
 - SmartScreen reputation accumulates on two things: the publisher's certificate and the file's hash. If signing continues with the same publisher's certificate, new versions may inherit the certificate's reputation (Microsoft “SmartScreen reputation for Windows app developers”). Therefore the publisher (legal name) is not changed.
-- Windows 11's Smart App Control blocks unsigned executables, so all executables and DLLs inside the installer are also signed.
+- Windows 11's Smart App Control blocks unsigned executables, so all executables and DLLs inside the installer are also signed. Files already signed at the source are not re-signed and go in as they are (tauri-bundler 2.9.4 skips .exe and .dll files that have a valid signature). The ONNX runtime's DLL carries Microsoft's Authenticode signature (the signature of 1.23.2 was read on 2026-12-14), so it matches the SHA-256 check of DD-11-14 in Chapter 11.
 - Risk: code signing reputation (Windows SmartScreen). Impact: warnings appear in the early period. Provision: guidance (Chapter 9)
 
 ### 3.2 How to tell
