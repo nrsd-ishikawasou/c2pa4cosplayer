@@ -14,6 +14,16 @@ for f in "$DIR"/*.exe "$DIR"/*.dmg "$DIR"/*.AppImage; do
   size=$(($(wc -c < "$f")))
   if [ "$size" -gt "$LIMIT" ]; then
     echo "TOO LARGE  $(basename "$f")  $size > $LIMIT"; rc=1
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+      # 記録は認証が無いと読めないので注記に。.app があれば中の大きい物を大きい順に12まで添える（P-10 の段1設計 決め62）。
+      # head を使わず awk で絞る（pipefail の下で sort が SIGPIPE を受けて落ちないように）
+      parts=""
+      for app in "$DIR"/*.app; do
+        [ -d "$app" ] || continue
+        parts="$parts $( { du -sk "$app"/Contents/MacOS/* "$app"/Contents/Resources/* 2>/dev/null || true; } | sort -rn | awk -F'\t' 'NR <= 12 { n = $2; sub(/.*\//, "", n); printf "%s=%sKB ", n, $1 }')"
+      done
+      echo "::error title=dist size::$(basename "$f") $size > $LIMIT（第9章 2.1）$parts"
+    fi
   else
     echo "ok  $(basename "$f")  $size"
   fi

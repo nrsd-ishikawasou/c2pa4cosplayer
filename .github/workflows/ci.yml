@@ -515,11 +515,10 @@ jobs:
           echo "::remove-matcher owner=nrsd-tauri::"
           echo "::remove-matcher owner=nrsd-linuxdeploy::"
       # 包み（NSIS の .exe、DMG、AppImage）を集め、大きさ（第9章 2.1）と実物の試験（T-L5）。macOS は .app も（minos を見る）
+      # 集める処理と、落ちた時の訳の注記は台本に（P-10 の段1設計 決め62）
       - run: |
-          mkdir -p dist
-          find dev/src/app-tauri/target/release/bundle -maxdepth 2 \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} dist/ \;
-          if [ "${{ matrix.name }}" = macos ]; then cp -R dev/src/app-tauri/target/release/bundle/macos/*.app dist/; fi
-          ls -la dist
+          APP=; if [ "${{ matrix.name }}" = macos ]; then APP=--app; fi
+          tools/collect_dist.sh dev/src/app-tauri/target/release/bundle dist $APP
           tools/check_dist_size.sh dist
           { C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
         shell: bash

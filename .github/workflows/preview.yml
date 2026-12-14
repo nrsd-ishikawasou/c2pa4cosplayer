@@ -168,9 +168,8 @@ jobs:
         shell: bash
         run: |
           V="${{ inputs.version }}"
-          mkdir -p "dist/$V"
-          B="dev/src/app-tauri/target/${{ matrix.target }}/release/bundle"
-          find "$B" -maxdepth 2 \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} "dist/$V/" \;
+          # 集める処理と、落ちた時の訳の注記は台本に（P-10 の段1設計 決め62。preview は .app を写さない）
+          tools/collect_dist.sh "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle" "dist/$V"
           tools/check_dist_size.sh "dist/$V"
           cp assets/licenses.txt "dist/$V/licenses-${{ matrix.name }}.txt"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

@@ -182,11 +182,9 @@ jobs:
         shell: bash
         run: |
           V="${{ needs.version.outputs.version }}"
-          mkdir -p "dist/$V"
-          B="dev/src/app-tauri/target/${{ matrix.target }}/release/bundle"
-          find "$B" -maxdepth 2 \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} "dist/$V/" \;
-          if [ "${{ matrix.name }}" = macos ]; then cp -R "$B"/macos/*.app "dist/$V/"; fi
-          ls -la "dist/$V"
+          # 集める処理と、落ちた時の訳の注記は台本に（P-10 の段1設計 決め62）
+          APP=; if [ "${{ matrix.name }}" = macos ]; then APP=--app; fi
+          tools/collect_dist.sh "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle" "dist/$V" $APP
       # ---- 配布物の実物を読む試験（T-L5-01・02・04・05・08。tools/tests/test_dist.py の RealArtifacts。署名の試験は資格が無い間 known_red）
       - name: real artifacts
         shell: bash

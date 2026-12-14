@@ -20,6 +20,26 @@ except ImportError:  # Python 3.10（Ubuntu 22.04 の容器）は tomli（同じ
     import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def script_bash(name=os.name, env=os.environ):
+    """台本を起こす bash。Windows の CreateProcess は道の無い名を PATH より先に System32 で探し、WSL の起動役に当たるので、
+    CI の `shell: bash` と同じ Git for Windows の bash（PATH を整える起動役）を使う（P-10 の段1設計 決め63）。"""
+    if name == "nt":
+        git = Path(env.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
+        if git.is_file():
+            return str(git)
+    return "bash"
+
+
+BASH = script_bash()
+
+
+def run_bash(*args, **kw):
+    # 台本の印字は UTF-8（Windows の既定の符号 cp1252 で読まない）
+    return subprocess.run([BASH, *args], capture_output=True, encoding="utf-8", errors="replace", **kw)
+
+
 TAURI = ROOT / "dev/src/app-tauri"
 FLATPAK = ROOT / "dev/flatpak"
 APP_ID = "jp.nrsd.c2pa4cosplayer"
@@ -321,10 +341,10 @@ class Scripts(unittest.TestCase):
     def test_check_dist_size(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "a.AppImage").write_bytes(b"x" * 10)
-            r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d, "5"], capture_output=True, text=True)
+            r = run_bash(str(ROOT / "tools/check_dist_size.sh"), d, "5")
             self.assertEqual(r.returncode, 1)
             self.assertIn("TOO LARGE", r.stdout)
-            r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d], capture_output=True, text=True)
+            r = run_bash(str(ROOT / "tools/check_dist_size.sh"), d)
             self.assertEqual(r.returncode, 0)
 
     def test_check_dist_size_works_without_gnu_stat(self):
@@ -335,16 +355,63 @@ class Scripts(unittest.TestCase):
             fake.write_text('#!/bin/sh\nfor a in "$@"; do [ "$a" = "-c" ] && { echo "stat: illegal option -- c" >&2; exit 1; }; done\nexit 1\n')
             fake.chmod(0o755)
             env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
-            r = subprocess.run(["bash", str(ROOT / "tools/check_dist_size.sh"), d], capture_output=True, text=True, env=env)
+            r = run_bash(str(ROOT / "tools/check_dist_size.sh"), d, env=env)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("ok  a.dmg  10", r.stdout)
 
+    def test_script_bash_is_git_for_windows_on_windows(self):
+        # P-10 の段1設計 決め63：Windows の CreateProcess は道の無い名を PATH より先に System32 で探し、WSL の起動役に当たる
+        with tempfile.TemporaryDirectory() as pf, tempfile.TemporaryDirectory() as empty:
+            git = Path(pf) / "Git" / "bin" / "bash.exe"
+            git.parent.mkdir(parents=True)
+            git.write_bytes(b"")
+            self.assertEqual(script_bash("nt", {"ProgramFiles": pf}), str(git))
+            self.assertEqual(script_bash("nt", {"ProgramFiles": empty}), "bash")
+            self.assertEqual(script_bash("posix", {}), "bash")
+
+    def test_collect_dist_copies_the_distributables(self):
+        # P-10 の段1設計 決め62：3つの workflow の集める処理を1つの台本に
+        with tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as out:
+            for rel in ("nsis/x.exe", "dmg/y.dmg", "appimage/z.AppImage", "macos/w.app/Contents/Info.plist"):
+                (Path(b) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(b) / rel).write_bytes(b"1")
+            r = run_bash(str(ROOT / "tools/collect_dist.sh"), b, out + "/dist", "--app")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            got = sorted(p.name for p in (Path(out) / "dist").iterdir())
+            self.assertEqual(got, ["w.app", "x.exe", "y.dmg", "z.AppImage"])
+            self.assertTrue((Path(out) / "dist/w.app/Contents/Info.plist").is_file())
+
+    def test_collect_dist_reports_a_missing_app(self):
+        # 記録は認証が無いと読めないので、.app が無い訳を注記に出す（決め62）
+        with tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as out:
+            (Path(b) / "macos").mkdir()
+            (Path(b) / "macos/other.txt").write_bytes(b"1")
+            env = {**os.environ, "GITHUB_ACTIONS": "true"}
+            r = run_bash(str(ROOT / "tools/collect_dist.sh"), b, out, "--app", env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("::error title=collect_dist::no .app in", r.stdout)
+            self.assertIn("other.txt", r.stdout)
+
+    def test_check_dist_size_reports_too_large_as_an_annotation(self):
+        # TOO LARGE を注記に出し、.app があれば中の大きい物の内訳を添える（決め62）
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.dmg").write_bytes(b"x" * 10)
+            (Path(d) / "w.app/Contents/Resources").mkdir(parents=True)
+            (Path(d) / "w.app/Contents/Resources/fonts").write_bytes(b"x" * 4096)
+            env = {**os.environ, "GITHUB_ACTIONS": "true"}
+            r = run_bash(str(ROOT / "tools/check_dist_size.sh"), d, "5", env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("::error title=dist size::a.dmg 10 > 5", r.stdout)
+            self.assertIn("fonts=", r.stdout)
+
+    # AppImage の道具は Linux の job だけで使う。Windows の道は GNU の sha256sum が逃がし、道を外す sed に当たらない（決め63）
+    @unittest.skipIf(os.name == "nt", "AppImage の道具は Linux の job だけで使う")
     def test_appimage_hash_script_fails_without_cache(self):
         with tempfile.TemporaryDirectory() as d:
-            r = subprocess.run(["bash", str(ROOT / "tools/appimage_runtime_hash.sh"), d + "/none"], capture_output=True, text=True)
+            r = run_bash(str(ROOT / "tools/appimage_runtime_hash.sh"), d + "/none")
             self.assertEqual(r.returncode, 2)
             (Path(d) / "linuxdeploy-x86_64.AppImage").write_bytes(b"ld")
-            r = subprocess.run(["bash", str(ROOT / "tools/appimage_runtime_hash.sh"), d], capture_output=True, text=True)
+            r = run_bash(str(ROOT / "tools/appimage_runtime_hash.sh"), d)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertRegex(r.stdout, r"^[0-9a-f]{64}  linuxdeploy-x86_64\.AppImage$")
 

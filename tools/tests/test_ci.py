@@ -351,7 +351,7 @@ class I18nTools(unittest.TestCase):
 
 class Scripts(unittest.TestCase):
     def test_shell_tools_pass_bash_syntax_check(self):
-        for name in ("appimage_libs.sh", "lgpl_sources.sh", "reproducible_compare.sh", "verapdf_check.sh", "check_macos_minos.sh", "cargo_auditable_runner.sh", "fetch_onnxruntime.sh"):
+        for name in ("appimage_libs.sh", "lgpl_sources.sh", "reproducible_compare.sh", "verapdf_check.sh", "check_macos_minos.sh", "cargo_auditable_runner.sh", "fetch_onnxruntime.sh", "collect_dist.sh"):
             r = subprocess.run(["bash", "-n", str(ROOT / "tools" / name)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
 
@@ -1208,8 +1208,14 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("matrix.name == 'linux'", str(job["container"]))
         steps = steps_of(job)
         runs = "\n".join(str(s.get("run", "")) for s in steps)
+        # 集める処理は台本に1つ（決め62）。3つの workflow が呼ぶ
+        script = (ROOT / "tools/collect_dist.sh").read_text(encoding="utf-8")
         for form in ("*.exe", "*.dmg", "*.AppImage"):
-            self.assertIn(form, runs)
+            self.assertIn(form, script)
+        for wf, jb in (("ci.yml", "dist"), ("release.yml", "build"), ("preview.yml", "build")):
+            text = "\n".join(str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"][jb]))
+            self.assertIn("tools/collect_dist.sh", text, wf)
+        self.assertIn("APP=--app", runs)
         minos = [s for s in steps if "check_macos_minos.sh" in str(s.get("run", ""))]
         self.assertEqual([s.get("if") for s in minos], ["matrix.name == 'macos'"])
         for needle in ("apt-get install", "tauri-driver@2.0.6", "xvfb-run"):
