@@ -6,9 +6,11 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import unicodedata
 import unittest
 import xml.etree.ElementTree as ET
@@ -371,6 +373,23 @@ class Scripts(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("ok  a.dmg  10", r.stdout)
 
+    def test_shell_scripts_brace_variables_before_non_ascii(self):
+        # P-9 の段1設計 決め27：macOS の libc は UTF-8 の地域で 0x80〜0xFF の1バイトを Latin-1 の字とみなし、bash は
+        # `$LIMIT（` を `LIMITï` という変数に読む（set -u で止まる）。変数のすぐ後ろに ASCII でない字を置くなら波括弧で書く
+        pat = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]")
+        bad = []
+        for sh in sorted((ROOT / "tools").rglob("*.sh")):
+            if "node_modules" in sh.parts:
+                continue
+            for n, line in enumerate(sh.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.lstrip().startswith("#") and pat.search(line):
+                    bad.append(f"{sh.relative_to(ROOT)}:{n}")
+        for wf in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.lstrip().startswith("#") and pat.search(line):
+                    bad.append(f"{wf.relative_to(ROOT)}:{n}")
+        self.assertEqual(bad, [])
+
     def test_script_bash_is_git_for_windows_on_windows(self):
         # P-10 の段1設計 決め63：Windows の CreateProcess は道の無い名を PATH より先に System32 で探し、WSL の起動役に当たる
         with tempfile.TemporaryDirectory() as pf, tempfile.TemporaryDirectory() as empty:
@@ -492,6 +511,9 @@ class RealArtifacts(unittest.TestCase):
 
     def _extract(self, f):
         out = Path(self.tmp) / f.stem
+        # 前の試みが通らなかった時は場所を作り直す（失敗が後の試験に FileExistsError として続かない。決め27）
+        if out.exists():
+            shutil.rmtree(out, ignore_errors=True)
         out.mkdir()
         if f.suffix == ".AppImage":
             subprocess.run([str(f), "--appimage-extract"], cwd=out, check=True, capture_output=True, env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"})
@@ -502,7 +524,15 @@ class RealArtifacts(unittest.TestCase):
         if f.suffix == ".dmg":
             mount = out / "mnt"
             mount.mkdir()
-            subprocess.run(["hdiutil", "attach", "-nobrowse", "-mountpoint", str(mount), str(f)], check=True, capture_output=True)
+            # hdiutil は一時の使用中で落ちる事がある（Tauri の DMG の台本も detach を待ちを挟んでやり直す）。3度まで試し、
+            # 通らなければ終了コードと誤りの文を出す（試験の注記で訳が読めるように。P-9 の段1設計 決め27）
+            for wait in (2, 4, 0):
+                r = subprocess.run(["hdiutil", "attach", "-nobrowse", "-mountpoint", str(mount), str(f)], capture_output=True, text=True)
+                if r.returncode == 0:
+                    break
+                time.sleep(wait)
+            else:
+                raise AssertionError(f"hdiutil attach {f.name}: exit {r.returncode}: {r.stderr.strip()} {r.stdout.strip()}")
             app = next(mount.glob("*.app"))
             return app / "Contents" / "Resources"
         raise AssertionError(f.suffix)

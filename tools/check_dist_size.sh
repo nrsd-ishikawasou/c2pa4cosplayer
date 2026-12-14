@@ -22,7 +22,8 @@ for f in "$DIR"/*.exe "$DIR"/*.dmg "$DIR"/*.AppImage; do
         [ -d "$app" ] || continue
         parts="$parts $( { du -sk "$app"/Contents/MacOS/* "$app"/Contents/Resources/* 2>/dev/null || true; } | sort -rn | awk -F'\t' 'NR <= 12 { n = $2; sub(/.*\//, "", n); printf "%s=%sKB ", n, $1 }')"
       done
-      echo "::error title=dist size::$(basename "$f") $size > $LIMIT（第9章 2.1）$parts"
+      # 変数のすぐ後ろの日本語の前は波括弧（macOS の bash は 0xEF を名の字に読む。P-9 の段1設計 決め27）
+      echo "::error title=dist size::$(basename "$f") ${size} > ${LIMIT}（第9章 2.1）${parts}"
     fi
   else
     echo "ok  $(basename "$f")  $size"

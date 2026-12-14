@@ -8,7 +8,7 @@
 # 使い方：tools/appimage_runtime_hash.sh [<tauri のキャッシュ。既定 ~/.cache/tauri>]
 set -euo pipefail
 CACHE="${1:-${XDG_CACHE_HOME:-$HOME/.cache}/tauri}"
-[ -d "$CACHE" ] || { echo "no tauri cache: $CACHE（AppImage をまだ組んでいない）" >&2; exit 2; }
+[ -d "$CACHE" ] || { echo "no tauri cache: ${CACHE}（AppImage をまだ組んでいない）" >&2; exit 2; }
 found=0
 while IFS= read -r -d '' f; do
   sha256sum "$f" | sed "s#  $CACHE/#  #"
