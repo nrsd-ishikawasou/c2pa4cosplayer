@@ -1277,6 +1277,16 @@ class FirstCiRun(unittest.TestCase):
             self.assertEqual(s.get("if"), "matrix.name == 'macos'", wf)
             self.assertEqual(set(s.get("env", {})), {"APPLE_API_KEY", "APPLE_API_ISSUER"}, wf)
 
+    def test_core_mark_tests_run_on_windows_and_macos(self):
+        # 決め72：test の job は Linux だけで、core-mark の試験（macOS の Mach-O の署名の読みを Apple の codesign と突き合わせる
+        # 試験を含む。core-mark の段1設計 決め22）は Windows・macOS で流れていなかった。pixels の job で Windows・macOS にだけ流す
+        steps = steps_of(workflows()["ci.yml"]["jobs"]["pixels"])
+        st = [s for s in steps if "-p core-mark" in str(s.get("run", ""))]
+        self.assertEqual(len(st), 1, st)
+        self.assertEqual(st[0].get("if"), "runner.os != 'Linux'")
+        self.assertEqual(st[0].get("shell"), "bash")
+        self.assertIn("python3 tools/known_red.py mark-test.log", st[0]["run"])
+
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）
         for wf, d in workflows().items():
