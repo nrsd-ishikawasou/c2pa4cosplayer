@@ -39,6 +39,8 @@ SPDX-License-Identifier: Apache-2.0
   import Choice from '$components/Choice.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
   import MatchGroups from '$components/MatchGroups.svelte';
+  import StageMark from '$components/StageMark.svelte';
+  import StageLegend from '$components/StageLegend.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
   let { router }: ScreenProps = $props();
@@ -185,7 +187,9 @@ SPDX-License-Identifier: Apache-2.0
       <h1 id="g16-title" class="grow">
         {t('g16.title')} <span class="note" lang="en" data-testid="g16-case-id">{c.case_id}</span>
       </h1>
-      <span class="kind">{t(`status.${d.view.latest_kind}`)}</span>
+      <span class="kind"
+        ><StageMark family="status" stage={d.view.latest_kind} /> {t(`status.${d.view.latest_kind}`)}</span
+      >
       {#if (c.user_notes?.commercial ?? []).some((k) => k !== 'none_or_unknown')}<span class="badge"
           >{t('status.priority')}</span
         >{/if}
@@ -222,8 +226,12 @@ SPDX-License-Identifier: Apache-2.0
       </div>
       <div class="card">
         <h2>{t('g16.match')}</h2>
-        <p><strong>{t(`match_level.${c.match_level}`)}</strong></p>
+        <p>
+          <StageMark family="match" stage={c.match_level} />
+          <strong>{t(`match_level.${c.match_level}`)}</strong>
+        </p>
         <MatchGroups groups={d.view.groups} refs={c.work_refs} />
+        <StageLegend family="match" />
         {#if c.rights_ref}<p class="note">{t('g16.scope', { scope: c.rights_ref.scope_id })}</p>{/if}
         {#if c.violations?.length}<p>{t('g16.violations', { n: c.violations.length })}</p>
           <!-- 何に抵触しているか（第5章 2.3、R-6-4-1。ui の決め160） -->
@@ -299,6 +307,7 @@ SPDX-License-Identifier: Apache-2.0
                 kind={rt.mark}
               />{/if}{#if s.clock.jumped}<TimeMark kind="jumped" />{/if}
             {sep()}
+            <StageMark family="status" stage={s.row.kind} />
             {t(`status.${s.row.kind}`)}{s.row.filing ? ` ${sep()} ${s.row.filing.venue}` : ''}{s.row.response
               ? ` ${sep()} ${t(`status.result.${s.row.response.result}`)}`
               : ''}{s.row.memo ? ` ${sep()} ${s.row.memo}` : ''}
@@ -314,6 +323,7 @@ SPDX-License-Identifier: Apache-2.0
           </li>
         {/each}
       </ol>
+      <StageLegend family="status" />
       <h3>{t('g16.record_status')}</h3>
       <Choice
         kind="radio"

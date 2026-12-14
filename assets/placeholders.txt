@@ -7,6 +7,7 @@
 ui/src/components/Mascot.svelte  # 案内役の絵（6表情）。仮の形の SVG
 ui/src/screens/G04.svelte  # 投稿先ごとの掲げ方の手順の画像（howto-image の figure は空）
 ui/src/screens/G10.svelte  # 基本の範囲の絵（P1・P2。scope-art の figure は空。第10章 3.3 の G-10 の上）
+ui/src/components/StageMark.svelte  # 照合の段階・事件の状況・原本の状態の印（仮の形。第10章 2.3「印の形は担当開発者が決め」）
 dev/src/app-tauri/icons/32x32.png  # アプリのアイコン（Windows・Linux。仮の図形）
 dev/src/app-tauri/icons/128x128.png
 dev/src/app-tauri/icons/128x128@2x.png

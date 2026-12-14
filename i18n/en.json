@@ -1818,6 +1818,7 @@
   "layout_issue.TooSmall": "Text too small",
   "layout_issue.UndrawableGlyph": "Some characters cannot be drawn",
   "legal.disclaimer": "This is not legal advice. It is general information and a guide to each operator's contact points. For individual matters, consult a professional.",
+  "legend.title": "What the marks mean",
   "mascot.caution": "Guide character (caution)",
   "mascot.happy": "Guide character (happy)",
   "mascot.normal": "Guide character",

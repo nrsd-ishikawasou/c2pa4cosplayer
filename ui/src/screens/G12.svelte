@@ -19,7 +19,8 @@ SPDX-License-Identifier: Apache-2.0
   import Button from '$components/Button.svelte';
   import Field from '$components/Field.svelte';
   import VirtualList from '$components/VirtualList.svelte';
-  import Icon from '$components/Icon.svelte';
+  import StageMark from '$components/StageMark.svelte';
+  import StageLegend from '$components/StageLegend.svelte';
   import Thumb from '$components/Thumb.svelte';
   import TimeMark from '$components/TimeMark.svelte';
   let { router }: ScreenProps = $props();
@@ -285,6 +286,7 @@ SPDX-License-Identifier: Apache-2.0
         {t('g12.only_original_issues')}</label
       >
     </div>
+    <StageLegend family="original" />
     {#if pending.length}
       <div class="card" role="status">
         <p>{t('notice.reference_corrections.text', { n: pendingWorks.length })}</p>
@@ -341,7 +343,8 @@ SPDX-License-Identifier: Apache-2.0
               >
               {#if issueByWork.get(w.id)}
                 <span class="note" data-testid="g12-original-mark"
-                  ><Icon name="warn" /> {t(`g12.original_${issueByWork.get(w.id)!.kind}`)}</span
+                  ><StageMark family="original" stage={issueByWork.get(w.id)!.kind} />
+                  {t(`g12.original_${issueByWork.get(w.id)!.kind}`)}</span
                 >
               {/if}
             </span>
@@ -412,7 +415,7 @@ SPDX-License-Identifier: Apache-2.0
               {#if f.device !== checks.device}
                 {sep()} {t('g12.original_other_device')}
               {:else if issue}
-                {sep()} <Icon name="warn" /> {t(`g12.original_${issue.kind}`)}
+                {sep()} <StageMark family="original" stage={issue.kind} /> {t(`g12.original_${issue.kind}`)}
               {/if}
             </li>
           {/each}

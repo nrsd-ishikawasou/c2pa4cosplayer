@@ -21,6 +21,8 @@ SPDX-License-Identifier: Apache-2.0
   import TimeMark from '$components/TimeMark.svelte';
   import ErrorView from '$components/ErrorView.svelte';
   import MatchGroups from '$components/MatchGroups.svelte';
+  import StageMark from '$components/StageMark.svelte';
+  import StageLegend from '$components/StageLegend.svelte';
   let { router }: ScreenProps = $props();
   let path = $state('');
   let insp = $state<Inspection | null>(null);
@@ -164,9 +166,10 @@ SPDX-License-Identifier: Apache-2.0
       <h2>{t('g13.watermark')}</h2>
       <p lang="en">{insp.watermark_id ?? t('g13.no_watermark')}</p>
       {#if match}
-        <p>{t(`match_level.${match.level}`)}</p>
+        <p><StageMark family="match" stage={match.level} /> {t(`match_level.${match.level}`)}</p>
         {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
         <MatchGroups groups={match.groups} refs={match.work_refs} />
+        <StageLegend family="match" />
       {/if}
       {#if insp.ingredients.length}
         <h2>{t('g13.ingredients')}</h2>

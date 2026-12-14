@@ -493,6 +493,10 @@
         "name": "g12-only-original-issues"
       },
       {
+        "kind": "summary",
+        "name": "印の意味"
+      },
+      {
         "kind": "button",
         "name": "fixed-1 夏 ・ 2026/01/01 ・ 保留 原本が見つからない"
       },
@@ -551,6 +555,10 @@
       {
         "kind": "input:radio",
         "name": "無料の TSA"
+      },
+      {
+        "kind": "summary",
+        "name": "取っておくべき証拠 わかる範囲で"
       },
       {
         "kind": "input:text",
@@ -639,6 +647,10 @@
         "name": "取り下げた事件も表示"
       },
       {
+        "kind": "summary",
+        "name": "印の意味"
+      },
+      {
         "kind": "button",
         "name": "登録 http://127.0.0.1:43827/private 2026/0"
       },
@@ -653,8 +665,16 @@
     ],
     "G16": [
       {
+        "kind": "summary",
+        "name": "印の意味"
+      },
+      {
         "kind": "button",
         "name": "予定表に入れる（.ics）"
+      },
+      {
+        "kind": "summary",
+        "name": "印の意味"
       },
       {
         "kind": "input:radio",

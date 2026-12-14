@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { T } from '$lib/bindings';
   import { sep, t } from '$lib/t.svelte';
   import { groupRows } from '$lib/match';
+  import StageMark from './StageMark.svelte';
   let {
     groups,
     refs,
@@ -29,6 +30,7 @@ SPDX-License-Identifier: Apache-2.0
           kind: t(`g08.purpose_${g.ref.stream}`),
         })}{/if}
       {sep()}
+      <StageMark family="match" stage={g.ref.level} />
       {t(`match_level.${g.ref.level}`)}{#if distance && g.ref.pdq_distance != null}
         {sep()} {t('g14.pdq_distance', { d: g.ref.pdq_distance })}{/if}{#if g.others > 0}
         {sep()} {t('match.others', { n: g.others })}{/if}

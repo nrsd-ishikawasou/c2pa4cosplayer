@@ -19,6 +19,8 @@ SPDX-License-Identifier: Apache-2.0
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
+  import StageMark from '$components/StageMark.svelte';
+  import StageLegend from '$components/StageLegend.svelte';
   let { router }: ScreenProps = $props();
   const readOnly = $derived(READ_ONLY_STATES.includes(store.appState));
   let domains = $state<DomainSummary[]>([]);
@@ -72,6 +74,7 @@ SPDX-License-Identifier: Apache-2.0
       onchange={load}
     />
   </div>
+  <StageLegend family="status" />
   {#if domains.length === 0}
     <p class="note">{t('g15.empty')}</p>
   {/if}
@@ -92,7 +95,9 @@ SPDX-License-Identifier: Apache-2.0
         {#each d.cases as c (c.case_id)}
           <li>
             <button class="case" onclick={() => router.go('G16', { case: c.case_id })}>
-              <span class="kind">{t(`status.${c.latest_kind}`)}</span>
+              <span class="kind"
+                ><StageMark family="status" stage={c.latest_kind} /> {t(`status.${c.latest_kind}`)}</span
+              >
               <span class="url" lang="en">{maskUrl(c.url)}</span>
               <span class="note"
                 >{formatDate(store.lang, c.registered_at, { dateOnly: true })}{c.timestamp_pending

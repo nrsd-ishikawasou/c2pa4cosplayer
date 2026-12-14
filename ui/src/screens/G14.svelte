@@ -24,6 +24,8 @@ SPDX-License-Identifier: Apache-2.0
   import ErrorView from '$components/ErrorView.svelte';
   import Field from '$components/Field.svelte';
   import MatchGroups from '$components/MatchGroups.svelte';
+  import StageMark from '$components/StageMark.svelte';
+  import StageLegend from '$components/StageLegend.svelte';
   let { router }: ScreenProps = $props();
   const openedAt = new Date().toISOString();
   let url = $state('');
@@ -247,9 +249,12 @@ SPDX-License-Identifier: Apache-2.0
         <Field id="imgurl" type="url" label={t('g14.image_url')} bind:value={imageUrl} />
       {/if}
       {#if match}
-        <p><strong>{t(`match_level.${match.level}`)}</strong></p>
+        <p>
+          <StageMark family="match" stage={match.level} /> <strong>{t(`match_level.${match.level}`)}</strong>
+        </p>
         {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
         <MatchGroups groups={match.groups} refs={match.work_refs} distance />
+        <StageLegend family="match" />
         <!-- 他の人の番号の透かしは G-24 へ案内する（第6章 4.1。登録の前の入力は残らない。決め100 (b)） -->
         {#if match.level === 'other_owner' && imageFile}
           <p class="note">{t('g14.other_owner_hint')}</p>
