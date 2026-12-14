@@ -176,4 +176,14 @@ SPDX-License-Identifier: Apache-2.0
   .add {
     min-height: var(--target);
   }
+  /* 入力を包むラベルと色の選びは的の大きさ44（第10章 2.7。e2e の測りで 24・31 の高さだった。ui の段1設計 決め187） */
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--target);
+  }
+  select {
+    min-height: var(--target);
+  }
 </style>

@@ -596,6 +596,7 @@ SPDX-License-Identifier: Apache-2.0
           tabindex="-1"
           aria-label={blockOf(id)?.name ?? id}
           aria-pressed={sel}
+          data-target-exception="essential"
           onpointerdown={(e) => !locked && pointerDown(e, id, 'move')}
         >
           <img class="render" src={fileSrc(blk.path)} alt="" draggable="false" />

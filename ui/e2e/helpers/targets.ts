@@ -35,6 +35,9 @@ export async function measureTargets(screen: string): Promise<void> {
     const out: Found[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(sel))) {
       if (el.closest('[aria-hidden="true"], [inert]')) continue;
+      // WCAG 2.5.5 の例外 Essential：形と大きさが意味を持つ物（画布の上の塊。取っ手と数の欄で同じ操作ができる。決め187）。
+      // 印は要素そのものだけに効かせ、塊の子の取っ手（44 の当たりの範囲）は測る
+      if (el.hasAttribute('data-target-exception')) continue;
       if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || cs.display === 'none') continue;
@@ -49,9 +52,11 @@ export async function measureTargets(screen: string): Promise<void> {
       const label = el.closest('label');
       if (label) r = label.getBoundingClientRect();
       if (r.width + 0.5 < min || r.height + 0.5 < min) {
+        const labels = (el as HTMLInputElement).labels;
         const name =
           el.getAttribute('data-testid') ||
           el.getAttribute('aria-label') ||
+          (labels?.[0]?.textContent ?? '').trim().slice(0, 30) ||
           (el.textContent ?? '').trim().slice(0, 30) ||
           el.tagName.toLowerCase();
         out.push({
