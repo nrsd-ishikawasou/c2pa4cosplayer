@@ -185,6 +185,15 @@ jobs:
           # 集める処理と、落ちた時の訳の注記は台本に（P-10 の段1設計 決め62）
           APP=; if [ "${{ matrix.name }}" = macos ]; then APP=--app; fi
           tools/collect_dist.sh "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle" "dist/$V" $APP
+      # macOS の更新用の .app.tar.gz は、公証まで終えた .app から運営者ツールと同じ固め方で作る。CI の包みは
+      # ファイルの許しを保たないので、運営者の PC では固めない（第9章 DD-9-4。P-10 の段1設計 決め68、P-12 の決め15）
+      - if: matrix.name == 'macos'
+        name: macOS の更新用の .app.tar.gz
+        shell: bash
+        run: |
+          V="${{ needs.version.outputs.version }}"
+          A="$(ls -d "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/macos/"*.app)"
+          cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- app-tar --app "$A" --out "dist/$V/$(basename "$A" .app)_${V}_aarch64.app.tar.gz"
       # ---- 配布物の実物を読む試験（T-L5-01・02・04・05・08。tools/tests/test_dist.py の RealArtifacts。署名の試験は資格が無い間 known_red）
       - name: real artifacts
         shell: bash
@@ -228,6 +237,7 @@ jobs:
             dist/${{ needs.version.outputs.version }}/*.exe
             dist/${{ needs.version.outputs.version }}/*.dmg
             dist/${{ needs.version.outputs.version }}/*.AppImage
+            dist/${{ needs.version.outputs.version }}/*.app.tar.gz
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: dist-${{ matrix.name }}

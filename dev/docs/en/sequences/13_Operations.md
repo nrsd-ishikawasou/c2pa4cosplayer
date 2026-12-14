@@ -46,7 +46,7 @@ sequenceDiagram
   OP->>GH: v* tag (owners only)
   GH->>GH: release.yml: builds on three OSes (Linux in an Ubuntu 22.04 container), code signing (Artifact Signing, Developer ID and notarization), SBOM, cargo-auditable, attestations, licence list, SHA-256 of the AppImage runtime, draft release
   OP->>OF: move the artefacts
-  OF->>OF: verify-hashes (UPD-008) → app-tar (.app.tar.gz) → sign-update (minisign; note equivalent to --app-version) → update-json (for GitHub and for the mirror) → tuf-release (hashes and sizes into release.json; offline key)
+  OF->>OF: verify-hashes (UPD-008; also checks the .app.tar.gz packed by CI) → sign-update (minisign; note equivalent to --app-version) → update-json (for GitHub and for the mirror) → tuf-release (hashes and sizes into release.json; offline key)
   OF->>USB: usb-export (release/ and manifest-sha256.txt)
   USB->>PUB: usb-verify (UPD-007)
   PUB->>GH: add the .sig files to the draft release and publish (immutable release)

@@ -172,6 +172,14 @@ jobs:
           tools/collect_dist.sh "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle" "dist/$V"
           tools/check_dist_size.sh "dist/$V"
           cp assets/licenses.txt "dist/$V/licenses-${{ matrix.name }}.txt"
+      # macOS の更新用の .app.tar.gz（正式版と同じ。第9章 DD-9-4。P-10 の段1設計 決め68、P-12 の決め15）
+      - if: matrix.name == 'macos'
+        name: macOS の更新用の .app.tar.gz
+        shell: bash
+        run: |
+          V="${{ inputs.version }}"
+          A="$(ls -d "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/macos/"*.app)"
+          cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- app-tar --app "$A" --out "dist/$V/$(basename "$A" .app)_${V}_aarch64.app.tar.gz"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: preview-${{ matrix.name }}

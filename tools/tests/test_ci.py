@@ -1168,6 +1168,16 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_macos_jobs_pack_the_update_tarball(self):
+        # 決め68（P-12 の決め15、第9章 DD-9-4）：CI の包みはファイルの許しを保たないので、公証済みの .app から CI で固める
+        for wf in ("release.yml", "preview.yml"):
+            steps = steps_of(workflows()[wf]["jobs"]["build"])
+            st = [s for s in steps if "-p app-operator -- app-tar" in str(s.get("run", ""))]
+            self.assertEqual([s.get("if") for s in st], ["matrix.name == 'macos'"], wf)
+            self.assertIn("_aarch64.app.tar.gz", st[0]["run"], wf)
+        att = next(s for s in steps_of(workflows()["release.yml"]["jobs"]["build"]) if "attest-build-provenance" in str(s.get("uses", "")))
+        self.assertIn("*.app.tar.gz", att["with"]["subject-path"])
+
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）
         for wf, d in workflows().items():

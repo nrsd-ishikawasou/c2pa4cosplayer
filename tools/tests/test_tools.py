@@ -249,6 +249,12 @@ class Runbooks(unittest.TestCase):
         self.assertIn("gh release verify v", text)
         self.assertIn("gh release verify-asset v", text)
 
+    def test_release_runbook_signs_the_tarball_ci_packed(self):
+        # macOS の .app.tar.gz は CI が公証済みの .app から固める。CI の包みの .app は許しが落ちている（P-12 の段1設計 決め15）
+        text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        self.assertNotIn("macOS は `nrsd-operator app-tar --app <.app> --out dist/<版>/<名前>.app.tar.gz`", text)
+        self.assertIn("CI が公証を付けた `.app` から固めた `.app.tar.gz`", text)
+
     def test_mirror_runbook_fetches_the_pinned_ossutil(self):
         # ossutil は CI と同じ版を、版と SHA-256 を固定して取る（P-12 の段1設計 決め14）
         text = (TOOLS / "runbooks" / "03_ミラー.md").read_text(encoding="utf-8")
