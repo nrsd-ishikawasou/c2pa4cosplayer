@@ -1109,6 +1109,15 @@ class FirstCiRun(unittest.TestCase):
                         self.assertIn(name, r.stdout)
                     self.assertNotIn("dist (linux)", r.stdout)
 
+    def test_e2e_measures_targets_on_every_screen_it_waits_for(self):
+        # 第10章 2.7 の的の大きさ（44×44）を実の WebView で測る（ui の段1設計 決め174）
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+        wait = app[app.index("export async function waitScreen"):]
+        wait = wait[: wait.index("\n}\n")]
+        self.assertIn("measureTargets(screen)", wait)
+        for spec in sorted((ROOT / "ui/e2e/specs").glob("*.e2e.ts")):
+            self.assertIn("assertTargets", spec.read_text(encoding="utf-8"), spec.name)
+
     def test_pages_resigns_tuf_once_the_operator_root_exists(self):
         # 決め77：運営者ツール（tough）は root を版つきの名（1.root.json）で書く。版の無い root.json を見ると
         # 署名し直し（timestamp の7日）が一度も走らない

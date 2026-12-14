@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { $, expect } from '@wdio/globals';
 
 import { boot, dataDir, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 /** 殻の工程が残っているか（wdio.conf.ts の `pkill -x` と同じ名で見る）。 */
@@ -63,4 +64,6 @@ const isRoot = process.getuid?.() === 0;
       chmodSync(locked, 0o700);
     }
   });
+
+  it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });

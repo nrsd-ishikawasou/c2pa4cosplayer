@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { $, browser, expect } from '@wdio/globals';
 
 import { boot, currentScreen, dataDir, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 import { REPOST_URL } from '../helpers/site.ts';
 
@@ -41,4 +42,6 @@ describe('流れ4 転載の登録', () => {
     expect(existsSync(dir)).toBe(true);
     expect(readdirSync(dir).length).toBeGreaterThan(0);
   });
+
+  it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });

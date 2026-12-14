@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { expect } from '@wdio/globals';
 
 import { boot, dataDir, dropFiles, handFiles, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 function listOutputs(dir: string): string[] {
@@ -93,4 +94,6 @@ describe('流れ3 書き出し', () => {
     await tid('nav-G07').click();
     await waitScreen('G07');
   });
+
+  it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });

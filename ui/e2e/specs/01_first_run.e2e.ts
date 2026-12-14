@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { expect } from '@wdio/globals';
 
 import { dataDir, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { HANDLE, PASSPHRASE } from '../helpers/user.ts';
 
 describe('流れ1 初回の入力と告知の掲示', () => {
@@ -38,4 +39,6 @@ describe('流れ1 初回の入力と告知の掲示', () => {
     await tid('g04-skip-home').click();
     await waitScreen('G07');
   });
+
+  it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });

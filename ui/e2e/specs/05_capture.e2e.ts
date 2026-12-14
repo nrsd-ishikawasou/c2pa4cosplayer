@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { $, $$, browser, expect } from '@wdio/globals';
 
 import { boot, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { binPath } from '../helpers/bin.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
@@ -56,4 +57,6 @@ describe('流れ5 拡張からの受け渡し', () => {
     });
     expect(await $('body').getText()).toContain('capture-e2e.wacz');
   });
+
+  it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });

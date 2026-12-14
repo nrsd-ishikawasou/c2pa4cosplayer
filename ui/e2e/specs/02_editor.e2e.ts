@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { browser, expect } from '@wdio/globals';
 
 import { boot, dataDir, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 describe('流れ2 画像編集', () => {
@@ -38,4 +39,6 @@ describe('流れ2 画像編集', () => {
     await tid('nav-G07').click();
     await waitScreen('G07');
   });
+
+  it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });
