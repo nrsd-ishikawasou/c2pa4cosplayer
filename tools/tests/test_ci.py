@@ -1077,6 +1077,38 @@ class FirstCiRun(unittest.TestCase):
                 if rc:
                     self.assertIn("::error", r.stdout)
 
+    def test_check_reads_every_job_of_the_run(self):
+        # 決め75：needs の字は取り消された matrix の脚と飛ばされた job を通し得る（0964543 の回 49304825516 で
+        # macOS の dist・pixels が runner に取られず取り消され、pixels compare が飛ばされたのに check が緑）
+        check = workflows()["ci.yml"]["jobs"]["check"]
+        self.assertEqual(check.get("permissions", {}).get("actions"), "read")
+        steps = steps_of(check)
+        self.assertTrue(str(steps[0].get("uses", "")).startswith("actions/checkout@"))
+        runs = "\n".join(str(s.get("run", "")) for s in steps)
+        self.assertIn("failure|cancelled|skipped", runs)
+        self.assertIn('python3 tools/ci_jobs_gate.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"', runs)
+        tool = str(ROOT / "tools/ci_jobs_gate.py")
+        that_run = [
+            {"name": "dist (linux)", "status": "completed", "conclusion": "success"},
+            {"name": "dist (macos)", "status": "completed", "conclusion": "cancelled"},
+            {"name": "pixels (macos-latest)", "status": "completed", "conclusion": "cancelled"},
+            {"name": "pixels compare", "status": "completed", "conclusion": "skipped"},
+            {"name": "check", "status": "in_progress", "conclusion": None},
+        ]
+        green = [{"name": "dist (macos)", "status": "completed", "conclusion": "success"}, {"name": "check", "status": "in_progress", "conclusion": None}]
+        with tempfile.TemporaryDirectory() as d:
+            for jobs, rc in ((that_run, 1), (green, 0)):
+                f = Path(d) / "jobs.json"
+                f.write_text(json.dumps({"total_count": len(jobs), "jobs": jobs}), encoding="utf-8")
+                env = {**os.environ, "GITHUB_ACTIONS": "true"}
+                r = subprocess.run([sys.executable, tool, "--repo", "o/r", "--run-id", "1", "--from-file", str(f)], capture_output=True, text=True, env=env)
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                if rc:
+                    self.assertIn("::error", r.stdout)
+                    for name in ("dist (macos)", "pixels (macos-latest)", "pixels compare"):
+                        self.assertIn(name, r.stdout)
+                    self.assertNotIn("dist (linux)", r.stdout)
+
     def test_reproducible_compare_uploads_and_diffs_the_binaries(self):
         # 決め43：2回の組み立ての実行物を上げ、比べの job が取り出しをして reproducible_compare.sh で比べる
         jobs = workflows()["ci.yml"]["jobs"]

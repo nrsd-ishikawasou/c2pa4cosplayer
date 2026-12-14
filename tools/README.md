@@ -55,6 +55,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `notarize_dmg.sh` | DMG の公証と staple（第9章 3.1） | release、preview（macOS） |
 | `cargo_auditable_runner.bat` | Windows の `cargo tauri build --runner`（`.sh` は直に起こせない） | release、preview（Windows） |
 | `release_ci_gate.py` | リリースの門：タグの commit の CI の検査 `check` が緑の時だけ進める | release |
+| `ci_jobs_gate.py` | 集めの `check` の判定：その回の全部の job（matrix の脚ごと）の結論が success の時だけ通す | ci（check） |
 | `pixel_diff.py` | 3つの OS で書き出した同じ作品の画素の差（第1章 14.2 の5、T-L5-06） | ci（pixels-compare） |
 | `fetch_ossutil.sh` | ミラーへ写す道具 ossutil 1.x を版と SHA-256 を固定して取る（手順書 03） | pages（`tuf`）、運営者の PC |
 | `trace_requirements.py` | 要件の追跡の表 `dev/generated/requirements.json`（計画 WP-11） | 手元（`tools/tests/test_requirements.py` が古さを見る） |

@@ -613,8 +613,18 @@ jobs:
     if: always()
     needs: [fmt, lint, deps, test, shell, e2e, dist, pixels-compare, site, i18n, pdf, build, reproducible-compare]
     runs-on: ubuntu-latest
+    # 回の全部の job を Actions の API で読む（読むだけ。P-10 の段1設計 決め75）
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: 全部の job が通ったか
         run: |
           echo '${{ toJSON(needs) }}'
-          if echo '${{ toJSON(needs) }}' | grep -Eq '"result": *"(failure|cancelled)"'; then exit 1; fi
+          if echo '${{ toJSON(needs) }}' | grep -Eq '"result": *"(failure|cancelled|skipped)"'; then exit 1; fi
+      # needs の字は runner に取られず取り消された matrix の脚を通し得るので、脚ごとの結論も見る
+      - name: 回の全部の job（matrix の脚ごと）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/ci_jobs_gate.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
