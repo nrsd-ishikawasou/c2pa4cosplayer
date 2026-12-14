@@ -1109,6 +1109,16 @@ class FirstCiRun(unittest.TestCase):
                         self.assertIn(name, r.stdout)
                     self.assertNotIn("dist (linux)", r.stdout)
 
+    def test_pages_resigns_tuf_once_the_operator_root_exists(self):
+        # 決め77：運営者ツール（tough）は root を版つきの名（1.root.json）で書く。版の無い root.json を見ると
+        # 署名し直し（timestamp の7日）が一度も走らない
+        steps = steps_of(workflows()["pages.yml"]["jobs"]["tuf"])
+        has_root = next(s for s in steps if s.get("id") == "has_root")
+        self.assertIn("test -f site/tuf/1.root.json", has_root["run"])
+        self.assertNotIn("site/tuf/root.json", has_root["run"])
+        runs = [s for s in steps if "tuf_online.sh" in str(s.get("run", ""))]
+        self.assertEqual(runs[0].get("if"), "steps.has_root.outputs.yes == 'true'")
+
     def test_release_sbom_adds_the_asset_inventory_and_bundler_tools(self):
         # 決め76：第11章 6（目録から部品表に自動で加える）と DD-9-8（AppImage の実行部のハッシュを部品表に）
         runs = [str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["build"])]

@@ -35,9 +35,10 @@ jobs:
         with:
           workspaces: dev/src
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
-      # root.json が無い間（初回の tuf-init の前）は署名し直す物が無い
+      # root が無い間（初回の tuf-init の前）は署名し直す物が無い。運営者ツール（tough）は root を版つきの名で書く
+      # （tuf-init が 1.root.json。版の無い root.json は書かない。P-10 の段1設計 決め77）
       - id: has_root
-        run: test -f site/tuf/root.json && echo "yes=true" >> "$GITHUB_OUTPUT" || echo "yes=false" >> "$GITHUB_OUTPUT"
+        run: test -f site/tuf/1.root.json && echo "yes=true" >> "$GITHUB_OUTPUT" || echo "yes=false" >> "$GITHUB_OUTPUT"
       - if: steps.has_root.outputs.yes == 'true'
         run: cargo install --path dev/src/app-operator --locked
       - if: steps.has_root.outputs.yes == 'true'
