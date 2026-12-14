@@ -128,6 +128,7 @@ impl ReleaseSigner {
         artifacts: &[(String, String, String)],
     ) -> Result<(Value, Value), Event> {
         let build = |base: &Url| -> Result<Value, Event> {
+            let base = as_dir(base);
             let ps: Vec<(String, Url, String)> = artifacts
                 .iter()
                 .map(|(platform, file, sig)| {
@@ -140,4 +141,15 @@ impl ReleaseSigner {
         };
         Ok((build(github_base)?, build(mirror_base)?))
     }
+}
+
+/// 配布物を並べる区切りの形の基（段1設計 決め31）：URL の join は `/` で終わらない基の最後の区切りを捨てるので
+/// （WHATWG URL Standard の相対参照の解決）、道が `/` で終わらなければ `/` を足す。問い合わせ・断片は動かさない。
+fn as_dir(base: &Url) -> Url {
+    let mut b = base.clone();
+    if !b.path().ends_with('/') {
+        let p = format!("{}/", b.path());
+        b.set_path(&p);
+    }
+    b
 }

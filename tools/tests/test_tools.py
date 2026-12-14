@@ -299,6 +299,13 @@ class Runbooks(unittest.TestCase):
         self.assertIn("site/update/mirror/preview/latest.json", preview)
         self.assertNotIn("ミラー・README には置かない", preview)
 
+    def test_release_runbook_gives_the_update_json_bases_as_directories(self):
+        # 案内の URL は基に配布物の名を join する。段12 に値の形を書く（P-12 の段1設計 決め19、app-operator の決め31）
+        text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        step = next(l for l in text.splitlines() if l.startswith("12. "))
+        self.assertIn("--github-base https://github.com/<owner/repo>/releases/download/v<版>/", step)
+        self.assertIn("--mirror-base https://<bucket>.<endpoint>/release/<版>/", step)
+
     def test_runbooks_cite_the_release_steps_by_their_current_numbers(self):
         # 手順書 03・06 が引く 02 の段の番号を、02 の段の中身と結ぶ（02 に段が足されて番号がずれたら赤。P-12 の段1設計 決め18）
         two = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")

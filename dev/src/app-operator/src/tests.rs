@@ -1221,6 +1221,51 @@ fn update_json_writes_a_preview_guide_beside_the_official_one() {
     let _ = std::fs::remove_dir_all(&dist);
 }
 
+/// 決め31：末尾に `/` の無い基（手順書 02 の段11 の README の道具に渡す形）でも、案内の URL に版の区切りが残る
+/// （URL の join は `/` で終わらない基の最後の区切りを捨てる）。
+#[test]
+fn update_json_keeps_the_version_dir_without_a_trailing_slash() {
+    use crate::commands::{self, ArtifactRef};
+    let root = tempdir();
+    fixture_clone(&root, "a");
+    let (_g, _home) = commands_on(&root);
+    let dist = tempdir();
+    std::fs::write(dist.join("a.AppImage"), b"aaa").unwrap();
+    std::fs::write(dist.join("a.AppImage.sig"), "c2ln\n").unwrap();
+    let d = PathBuf::from(
+        commands::update_json(
+            "2026.12.1".into(),
+            "要点".into(),
+            "https://github.com/nrsd/c2pa4cosplayer/releases/download/v2026.12.1".into(),
+            "https://mirror.example/release/2026.12.1".into(),
+            vec![ArtifactRef {
+                platform: "linux-x86_64".into(),
+                file: "a.AppImage".into(),
+            }],
+            dist.clone(),
+        )
+        .unwrap(),
+    );
+    let url = |p: PathBuf| -> String {
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+        v["platforms"]["linux-x86_64"]["url"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(
+        url(d.join("latest.json")),
+        "https://github.com/nrsd/c2pa4cosplayer/releases/download/v2026.12.1/a.AppImage"
+    );
+    assert_eq!(
+        url(d.join("mirror").join("latest.json")),
+        "https://mirror.example/release/2026.12.1/a.AppImage"
+    );
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&dist);
+}
+
 /// 決め20・23：更新の案内の対は記録の書き口で書き、形の合わない案内（版が SemVer でない）は REF-008 で何も書き換えない。
 #[test]
 fn update_json_is_written_as_record() {
