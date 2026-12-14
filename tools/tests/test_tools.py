@@ -270,6 +270,18 @@ class Runbooks(unittest.TestCase):
         text = (TOOLS / "runbooks" / "04_tuf-online.md").read_text(encoding="utf-8")
         self.assertIn("NRSD_ONLINE_KEY_B64", text)
 
+    def test_runbook_01_lists_every_workflow_secret(self):
+        # workflow が引く秘密（GITHUB_TOKEN を除く）は全部、手順書 01 の置き場の一覧に出る。名の境で照らす
+        # （APPLE_API_KEY は APPLE_API_KEY_BASE64 の頭）。P-12 の段1設計 決め21
+        one = (TOOLS / "runbooks" / "01_GitHub_の設定.md").read_text(encoding="utf-8")
+        names = set()
+        for p in (ROOT / ".github" / "workflows").glob("*.yml"):
+            names |= set(re.findall(r"secrets\.([A-Z0-9_]+)", p.read_text(encoding="utf-8")))
+        names.discard("GITHUB_TOKEN")
+        missing = [n for n in sorted(names) if not re.search(r"(?<![A-Z0-9_])" + n + r"(?![A-Z0-9_])", one)]
+        self.assertTrue(names)
+        self.assertEqual(missing, [], "手順書 01 に無い workflow の秘密")
+
     def test_runbooks_cover_the_scorecard_pull_request(self):
         # PR を作る許しの確かめ（手順書 01）と、bot の PR の CI の承認（手順書 07。P-12 の段1設計 決め12）
         one = (TOOLS / "runbooks" / "01_GitHub_の設定.md").read_text(encoding="utf-8")

@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
 2. 二段階の認証：パスキーまたはセキュリティキーを2本以上（1本は別の場所）と、時刻の一回きりの番号のアプリ。SMS は使わない。回復の番号（16個）は紙に写して金庫へ。認証用の SSH 鍵と登録済みの端末も回復の要素として持つ。
 3. 他の事業者（Apple Developer、Azure、阿里云、Chrome Web Store、AMO、DNS の登録事業者）も同じ守り。所有者は GitHub と同じ2人。
 4. 組織を失った時の備え：公開リポジトリの写し（`git clone --mirror`）を運営者の PC に保つ（半年ごとに更新）。
-5. リリースの CI の環境（`release`）と `tuf-online` の環境を作り、秘密を置く（第11章 8.3）：`release` にはコード署名の資格（Windows・macOS）と公証の資格、`tuf-online` には TUF の snapshot・timestamp の鍵の合言葉と、ミラーの `tuf/` だけに書ける AccessKey。環境は `v*` のタグの時だけ使えるようにする。
+5. リリースの CI の環境（`release`）と `tuf-online` の環境を作り、秘密を置く（第11章 8.3）：`release` にはコード署名の資格（Windows・macOS）と公証の資格、`tuf-online` には TUF の snapshot・timestamp の鍵のファイルとその合言葉（04）と、ミラーの `tuf/` だけに書ける AccessKey。環境は `v*` のタグの時だけ使えるようにする。
 
 ## gh api で当てる（`tools/github_settings.sh [--dry-run] <owner/repo>`）
 - Issues・Discussions・Wiki・Projects を無効にする（指摘は電子メールだけ。第10章 9）。
@@ -32,6 +32,6 @@ SPDX-License-Identifier: Apache-2.0
 ## CI の環境（P-10。第11章 8.3）
 
 - environment `release`（`v*` のタグのリリースの CI だけが使う）：secret `AZURE_CLIENT_ID`・`AZURE_TENANT_ID`・`AZURE_SUBSCRIPTION_ID`（Artifact Signing の OIDC。Azure 側で GitHub の federated credential を `repo:<owner/repo>:environment:release` に限る）、`NRSD_ARTIFACT_SIGNING_ACCOUNT`・`NRSD_CERTIFICATE_PROFILE`、`APPLE_CERTIFICATE_P12`（base64）・`APPLE_CERTIFICATE_PASSWORD`・`APPLE_SIGNING_IDENTITY`・`APPLE_TEAM_ID`・`APPLE_API_ISSUER`・`APPLE_API_KEY`・`APPLE_API_KEY_BASE64`。deployment branches は tags `v*` だけ。
-- environment `tuf-online`（pages.yml の `tuf` job）：`NRSD_ONLINE_KEY_PASSWORD`、`OSS_BUCKET`・`OSS_ENDPOINT`・`OSS_TUF_ACCESS_KEY_ID`・`OSS_TUF_ACCESS_KEY_SECRET`（`tuf/` の接頭辞にだけ書ける鍵。03）。
+- environment `tuf-online`（pages.yml の `tuf` job）：`NRSD_ONLINE_KEY_B64`（online の鍵のファイルの base64。04）・`NRSD_ONLINE_KEY_PASSWORD`、`OSS_BUCKET`・`OSS_ENDPOINT`・`OSS_TUF_ACCESS_KEY_ID`・`OSS_TUF_ACCESS_KEY_SECRET`（`tuf/` の接頭辞にだけ書ける鍵。03）。
 - environment `github-pages`：Pages の source を「GitHub Actions」にし、custom domain `c2pa4cosplayer.nrsd.jp`（DNS の CNAME。第8章 3.1）。
 - 更新の電子署名の鍵・参照情報の電子署名の鍵・TUF の root・targets の鍵・ミラーの配布物の鍵は CI に置かない（DD-11-13）。
