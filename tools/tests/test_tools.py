@@ -4,6 +4,7 @@
 """P-12 の道具の試験（段1設計 5）。python3 -m unittest discover -s tools/tests で回す（repo-check からも）。"""
 import base64
 import importlib.util
+import json
 import re
 import os
 import shutil
@@ -479,6 +480,42 @@ class ReferenceTerms(unittest.TestCase):
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
+
+
+class ExtensionCompat(unittest.TestCase):
+    # 拡張が書く値（版・software の名・WACZ の版）と互換の表 dev/compat.yaml の行を結ぶ（core-case の check_compat が
+    # 表に無い出力を CAS-003・CAS-004 で断る。P-14 の段1設計 決め20）
+    EXT = ROOT / "extension"
+
+    def problems(self, version, package_version, changelog, rows, software, wacz):
+        out = []
+        if version != package_version:
+            out.append(f"manifest {version} と package.json {package_version}")
+        if not re.search(r"^## \[" + re.escape(version) + r"\]", changelog, re.M):
+            out.append(f"CHANGELOG.md に ## [{version}] が無い")
+        major = int(version.split(".")[0])
+        if not any(
+            r.get("extension_major") == major and r.get("software") == software and str(r.get("wacz_version")) == wacz
+            for r in rows
+        ):
+            out.append(f"compat.yaml に {software} {major} / WACZ {wacz} の行が無い")
+        return out
+
+    def test_manifest_version_has_a_changelog_section_and_a_compat_row(self):
+        import yaml
+
+        manifest = json.loads((self.EXT / "manifest.json").read_text(encoding="utf-8"))
+        package = json.loads((self.EXT / "package.json").read_text(encoding="utf-8"))
+        changelog = (self.EXT / "CHANGELOG.md").read_text(encoding="utf-8")
+        rows = yaml.safe_load((ROOT / "dev" / "compat.yaml").read_text(encoding="utf-8"))
+        m = re.search(r"'([a-z-]+)/' \+ VERSION", (self.EXT / "background.js").read_text(encoding="utf-8"))
+        w = re.search(r"const WACZ_VERSION = '([0-9.]+)'", (self.EXT / "lib" / "wacz.js").read_text(encoding="utf-8"))
+        self.assertTrue(m and w, "software の名と WACZ_VERSION の字")
+        args = (package["version"], changelog, rows, m.group(1), w.group(1))
+        self.assertEqual(self.problems(manifest["version"], *args), [])
+        # 主の版を上げて表の行を足し忘れた形は赤になる
+        bumped = self.problems("2.0.0", "2.0.0", changelog + "\n## [2.0.0] - 2027-01-01\n", rows, m.group(1), w.group(1))
+        self.assertEqual(len(bumped), 1, bumped)
 
 
 class BundleAssets(unittest.TestCase):
