@@ -225,6 +225,16 @@ class TauriBundle(unittest.TestCase):
             self.assertIn(f'"{sub}"', main)
         self.assertIn("asset_protocol_scope()", main)
 
+    def test_macos_floor_is_one_value(self):
+        # 同梱の dylib の minos の上限は、アプリの下限（tauri.macos.conf.json）と CI の minos の段で同じ値（P-9 の段1設計 決め26）
+        floor = ".".join(str(n) for n in macos_floor())
+        for wf in ("ci.yml", "release.yml"):
+            text = (ROOT / ".github" / "workflows" / wf).read_text(encoding="utf-8")
+            # 引数の道は ${{ … }} の空白を含み得るので、行の最後の語を下限として取る
+            args = re.findall(r"check_macos_minos\.sh .*\s(\S+)\s*$", text, re.M)
+            self.assertTrue(args, wf)
+            self.assertEqual(set(args), {floor}, wf)
+
     def test_app_version_is_the_bundle_version(self):
         # app-client の段1設計 決め135：中心が名乗る版（最低限の版と更新の比べ、C2PA、控え、落ちた時の報告）は
         # 配布物と同じ Tauri の package_info の版（tauri.conf.json の version。preview は --config の上書き）
@@ -423,6 +433,12 @@ def dist_dir():
     return Path(d) if d else None
 
 
+def macos_floor():
+    """アプリの macOS の下限（tauri.macos.conf.json の minimumSystemVersion。第11章 3.1）を (主, 副) で。"""
+    v = json.loads((TAURI / "tauri.macos.conf.json").read_text(encoding="utf-8"))["bundle"]["macOS"]["minimumSystemVersion"]
+    return tuple(int(x) for x in v.split(".")[:2])
+
+
 def reuse_assets_sha256():
     """REUSE.toml の素材の目録（nrsd-sha256 を持つ注記）→ {配布物の中の相対の path: sha256}。"""
     t = tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))
@@ -522,17 +538,18 @@ class RealArtifacts(unittest.TestCase):
             self.assertRegex(text, r"(?:使う部品: |, )tauri \d+\.\d+\.\d+", f"{f.name}: 殻の依りが一覧に無い")
 
     def test_t_l5_04_macos_minos(self):
-        # T-L5-04
+        # T-L5-04。下限は tauri.macos.conf.json の minimumSystemVersion から読む（第11章 3.1。P-9 の段1設計 決め26）
         dmgs = [f for f in self.files if f.suffix == ".dmg"]
         if not dmgs:
             self.skipTest("DMG が無い（macOS の CI だけ）")
+        floor = macos_floor()
         for f in dmgs:
             res = self.extracted(f)
             for lib in res.rglob("*.dylib"):
                 out = subprocess.run(["otool", "-l", str(lib)], capture_output=True, text=True, check=True).stdout
                 m = re.search(r"minos (\d+)\.(\d+)", out)
                 self.assertIsNotNone(m, lib.name)
-                self.assertLessEqual((int(m.group(1)), int(m.group(2))), (13, 3), f"{lib.name}: minos {m.group(0)}")
+                self.assertLessEqual((int(m.group(1)), int(m.group(2))), floor, f"{lib.name}: minos {m.group(0)}")
 
     def test_t_l5_05_signatures_present(self):
         # T-L5-05
