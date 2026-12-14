@@ -234,7 +234,7 @@ SPDX-License-Identifier: Apache-2.0
     background: none;
     border: 0;
     color: var(--c-muted);
-    min-width: 32px;
+    min-width: var(--target);
     min-height: var(--target);
     touch-action: none;
   }
@@ -251,5 +251,7 @@ SPDX-License-Identifier: Apache-2.0
   }
   .opacity {
     width: 64px;
+    /* 範囲の入力は箱の全体が押しを受けるので、箱を的の大きさにする（第10章 2.7。ui の段1設計 決め174 の (d)） */
+    min-height: var(--target);
   }
 </style>
