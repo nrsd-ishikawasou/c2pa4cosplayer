@@ -58,9 +58,11 @@ jobs:
           NRSD_ONLINE_KEY_B64: ${{ secrets.NRSD_ONLINE_KEY_B64 }}
           NRSD_ONLINE_KEY_PASSWORD: ${{ secrets.NRSD_ONLINE_KEY_PASSWORD }}
           OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+      # v4 は隠しファイル（dotfile）を包みから外すので、v5 の include-hidden-files で RFC 9116 の .well-known/ を載せる（P-10 の段1設計 決め66）
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
+          include-hidden-files: true
 
   deploy:
     name: deploy

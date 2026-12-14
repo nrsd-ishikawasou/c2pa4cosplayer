@@ -178,6 +178,10 @@ class Workflows(unittest.TestCase):
         on = pg.get("on", pg.get(True))
         self.assertIn("schedule", on, "3日ごと（timestamp の期限 7 日の半分）")
         self.assertIn("*/3", on["schedule"][0]["cron"])
+        # 頁の包みに隠しファイル（RFC 9116 の .well-known/security.txt）を入れる（決め66。v4 は dotfile を外す）
+        up = next(s for s in steps_of(pg["jobs"]["tuf"]) if str(s.get("uses", "")).startswith("actions/upload-pages-artifact@"))
+        self.assertIs(up["with"].get("include-hidden-files"), True)
+        self.assertTrue((ROOT / "site/.well-known/security.txt").is_file())
         # online の鍵のファイルは環境の秘密から渡す（P-10 の段1設計 決め64、P-12 の決め13）
         st = next(s for s in steps_of(pg["jobs"]["tuf"]) if "tuf_online.sh" in str(s.get("run", "")))
         self.assertEqual(st["env"].get("NRSD_ONLINE_KEY_B64"), "${{ secrets.NRSD_ONLINE_KEY_B64 }}")
