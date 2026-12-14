@@ -78,12 +78,14 @@ export const MIN_TARGET_PX = 44;
 /** 窓の最小（第10章 3.3）。 */
 export const MIN_WINDOW = { width: 1024, height: 700 };
 
+/** 焦点の当たる物（確かめの窓の閉じ込めと、焦点の順序の文書 dev/generated/focus-order.json。ui の段1設計 決め178）。 */
+export const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /** 焦点を窓の中に閉じ込める（確かめの窓）。 */
 export function trapFocus(root: HTMLElement, e: KeyboardEvent): void {
   if (e.key !== 'Tab') return;
-  const focusables = root.querySelectorAll<HTMLElement>(
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  );
+  const focusables = root.querySelectorAll<HTMLElement>(FOCUSABLE);
   if (!focusables.length) return;
   const first = focusables[0]!;
   const last = focusables[focusables.length - 1]!;

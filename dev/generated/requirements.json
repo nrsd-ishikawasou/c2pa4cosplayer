@@ -2931,8 +2931,10 @@
     "T-L3-03",
     "T-L3-04",
     "T-L3-06",
+    "T-L3-07",
     "T-L4-08",
     "T-L6-05",
+    "T-L6-09",
     "T-U-04"
    ],
    "where": {
@@ -2950,6 +2952,9 @@
     "T-L3-06": [
      "ui/tests/lang.test.ts"
     ],
+    "T-L3-07": [
+     "ui/tests/focus.test.ts"
+    ],
     "T-L4-08": [
      "ui/e2e/helpers/targets.ts",
      "ui/e2e/specs/06_targets.e2e.ts"
@@ -2957,6 +2962,10 @@
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",
      "tools/runbooks/10_試行と受け入れの記録.md"
+    ],
+    "T-L6-09": [
+     "tools/runbooks/10_試行と受け入れの記録.md",
+     "ui/tests/focus.test.ts"
     ],
     "T-U-04": [
      "tools/runbooks/10_試行と受け入れの記録.md"

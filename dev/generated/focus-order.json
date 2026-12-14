@@ -1,0 +1,1299 @@
+{
+  "schema": "nrsd.generated.focus_order/1",
+  "screens": {
+    "G01": [
+      {
+        "kind": "input:radio",
+        "name": "日本語"
+      },
+      {
+        "kind": "input:radio",
+        "name": "简体中文"
+      },
+      {
+        "kind": "input:radio",
+        "name": "English"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "g01-understood"
+      },
+      {
+        "kind": "button",
+        "name": "確かめるだけ使う"
+      },
+      {
+        "kind": "button",
+        "name": "控えから戻す"
+      },
+      {
+        "kind": "button",
+        "name": "g01-link"
+      }
+    ],
+    "G02": [
+      {
+        "kind": "region",
+        "name": "全文"
+      },
+      {
+        "kind": "button",
+        "name": "g02-agree"
+      },
+      {
+        "kind": "button",
+        "name": "同意せずに次へ"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G03": [
+      {
+        "kind": "input:text",
+        "name": "g03-handle"
+      },
+      {
+        "kind": "input:radio",
+        "name": "g03-role-cosplayer"
+      },
+      {
+        "kind": "input:radio",
+        "name": "g03-role-photographer"
+      },
+      {
+        "kind": "input:radio",
+        "name": "g03-role-authorized"
+      },
+      {
+        "kind": "input:url",
+        "name": "g03-account-1"
+      },
+      {
+        "kind": "button",
+        "name": "アカウントを加える"
+      },
+      {
+        "kind": "button",
+        "name": "g03-create"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G04": [
+      {
+        "kind": "button",
+        "name": "写す"
+      },
+      {
+        "kind": "input:radio",
+        "name": "短"
+      },
+      {
+        "kind": "input:radio",
+        "name": "中"
+      },
+      {
+        "kind": "input:radio",
+        "name": "長"
+      },
+      {
+        "kind": "input:radio",
+        "name": "日本語"
+      },
+      {
+        "kind": "input:radio",
+        "name": "简体中文"
+      },
+      {
+        "kind": "input:radio",
+        "name": "English"
+      },
+      {
+        "kind": "button",
+        "name": "写す"
+      },
+      {
+        "kind": "input:radio",
+        "name": "X"
+      },
+      {
+        "kind": "input:radio",
+        "name": "Instagram"
+      },
+      {
+        "kind": "input:radio",
+        "name": "微博"
+      },
+      {
+        "kind": "input:radio",
+        "name": "小紅書"
+      },
+      {
+        "kind": "switch",
+        "name": "掲げた（任意。アプリは確かめません）"
+      },
+      {
+        "kind": "button",
+        "name": "次へ（控えを作る）"
+      },
+      {
+        "kind": "button",
+        "name": "g04-skip-home"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G05": [
+      {
+        "kind": "button",
+        "name": "外す"
+      },
+      {
+        "kind": "button",
+        "name": "追加"
+      },
+      {
+        "kind": "button",
+        "name": "追加"
+      },
+      {
+        "kind": "button",
+        "name": "フォルダーを選ぶ"
+      },
+      {
+        "kind": "button",
+        "name": "緊急キットを印刷"
+      },
+      {
+        "kind": "input:password",
+        "name": "控えの合言葉（必須）"
+      },
+      {
+        "kind": "input:password",
+        "name": "合言葉（もう一度）（必須）"
+      },
+      {
+        "kind": "switch",
+        "name": "原本を含める"
+      },
+      {
+        "kind": "button",
+        "name": "あとで"
+      }
+    ],
+    "G06": [
+      {
+        "kind": "input:radio",
+        "name": "合言葉で戻す"
+      },
+      {
+        "kind": "input:radio",
+        "name": "緊急キットで戻す 回復の鍵の QR を読む、または文字を入れます。"
+      },
+      {
+        "kind": "input:radio",
+        "name": "引き継ぎとして開く 別の窓で、読み取り専用で開きます。署名はできません。"
+      },
+      {
+        "kind": "button",
+        "name": "ファイルを選ぶ"
+      },
+      {
+        "kind": "input:password",
+        "name": "合言葉"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G07": [
+      {
+        "kind": "button",
+        "name": "g07-export"
+      },
+      {
+        "kind": "button",
+        "name": "g07-register"
+      },
+      {
+        "kind": "button",
+        "name": "g07-make-signature"
+      },
+      {
+        "kind": "button",
+        "name": "続きから"
+      },
+      {
+        "kind": "button",
+        "name": "名前を変える"
+      },
+      {
+        "kind": "button",
+        "name": "消す"
+      },
+      {
+        "kind": "button",
+        "name": "g07-notices"
+      }
+    ],
+    "G08": [
+      {
+        "kind": "button",
+        "name": "g08-choose-folder"
+      },
+      {
+        "kind": "button",
+        "name": "写真を選ぶ"
+      },
+      {
+        "kind": "input:radio",
+        "name": "g08-purpose-sns"
+      },
+      {
+        "kind": "input:radio",
+        "name": "g08-purpose-delivery"
+      },
+      {
+        "kind": "input:radio",
+        "name": "g08-purpose-both"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-1"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-2"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-3"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-4"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-5"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-6"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "preset.fixed-7"
+      },
+      {
+        "kind": "button",
+        "name": "g08-custom-open"
+      },
+      {
+        "kind": "input:text",
+        "name": "撮影の名前"
+      },
+      {
+        "kind": "switch",
+        "name": "SNS 用のファイル名に識別番号を付ける"
+      },
+      {
+        "kind": "select",
+        "name": "g08-template"
+      },
+      {
+        "kind": "input:radio",
+        "name": "コスプレイヤー"
+      },
+      {
+        "kind": "input:radio",
+        "name": "撮影者"
+      },
+      {
+        "kind": "input:radio",
+        "name": "承認を受けた者"
+      },
+      {
+        "kind": "select",
+        "name": "共同の権利者 なし"
+      },
+      {
+        "kind": "button",
+        "name": "書き出し先"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G09": [
+      {
+        "kind": "input:radio",
+        "name": "すべて"
+      },
+      {
+        "kind": "input:radio",
+        "name": "置く前"
+      },
+      {
+        "kind": "input:radio",
+        "name": "自動"
+      },
+      {
+        "kind": "input:radio",
+        "name": "手直し済み"
+      },
+      {
+        "kind": "input:radio",
+        "name": "要手直し"
+      },
+      {
+        "kind": "input:radio",
+        "name": "位置を見直す"
+      },
+      {
+        "kind": "input:radio",
+        "name": "読めない"
+      },
+      {
+        "kind": "button",
+        "name": "「クレジット」の大きさを変えた"
+      },
+      {
+        "kind": "button",
+        "name": "取り消し"
+      },
+      {
+        "kind": "button",
+        "name": "やり直し"
+      },
+      {
+        "kind": "button",
+        "name": "a.jpg"
+      },
+      {
+        "kind": "button",
+        "name": "b.jpg"
+      },
+      {
+        "kind": "select",
+        "name": "g09-bulk-block"
+      },
+      {
+        "kind": "select",
+        "name": "g09-bulk-anchor"
+      },
+      {
+        "kind": "select",
+        "name": "g09-bulk-layer"
+      },
+      {
+        "kind": "select",
+        "name": "g09-bulk-color"
+      },
+      {
+        "kind": "button",
+        "name": "g09-bulk-apply-color"
+      },
+      {
+        "kind": "button",
+        "name": "g09-bulk-hide"
+      },
+      {
+        "kind": "button",
+        "name": "層を出す"
+      },
+      {
+        "kind": "button",
+        "name": "g09-auto-selected"
+      },
+      {
+        "kind": "button",
+        "name": "手直しを消す"
+      },
+      {
+        "kind": "button",
+        "name": "全部を自動で置き直す"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      },
+      {
+        "kind": "button",
+        "name": "g09-next"
+      }
+    ],
+    "G10": [
+      {
+        "kind": "input:radio",
+        "name": "fixed-1 ・ scope.fixed-1.title scope.fixed-1.summary 鑑賞のみ SNS に載せること（紹介を含む）はできません。 加工はできません。 AI の学習・推論・データマイニングには使えません。"
+      },
+      {
+        "kind": "input:radio",
+        "name": "fixed-2 ・ scope.fixed-2.title scope.fixed-2.summary 鑑賞と私的な印刷 SNS に載せること（紹介を含む）はできません。 加工はできません。 AI の学習・推論・データマイニングには使えません。"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "fixed-3 ・ scope.fixed-3.title scope.fixed-3.summary 鑑賞と私的な印刷 SNS での紹介 加工はできません。 AI の学習・推論・データマイニングには使えません。"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "fixed-4 ・ scope.fixed-4.title scope.fixed-4.summary 鑑賞と私的な印刷 個人的な加工 SNS に載せること（紹介を含む）はできません。 AI の学習・推論・データマイニングには使えません。"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "fixed-5 ・ scope.fixed-5.title scope.fixed-5.summary 鑑賞と私的な印刷 AI の学習・推論の許可 SNS に載せること（紹介を含む）はできません。 加工はできません。"
+      },
+      {
+        "kind": "select",
+        "name": "ファイル 00_RIGHTS_README.txt00_RIGHTS_JP.txt00_RIGHTS.json"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G11": [
+      {
+        "kind": "button",
+        "name": "g11-start"
+      }
+    ],
+    "G12": [
+      {
+        "kind": "input:text",
+        "name": "検索"
+      },
+      {
+        "kind": "input:text",
+        "name": "識別番号"
+      },
+      {
+        "kind": "input:text",
+        "name": "撮影の名前"
+      },
+      {
+        "kind": "input:date",
+        "name": "日付（から）"
+      },
+      {
+        "kind": "input:date",
+        "name": "日付（まで）"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "g12-only-original-issues"
+      },
+      {
+        "kind": "button",
+        "name": "fixed-1 夏 ・ 2026/01/01 ・ 保留 原本が見つからない"
+      },
+      {
+        "kind": "button",
+        "name": "fixed-4 夏 ・ 2026/01/01 ・ 保留"
+      },
+      {
+        "kind": "button",
+        "name": "fixed-6 夏 ・ 2026/01/01 ・ 保留"
+      },
+      {
+        "kind": "button",
+        "name": "fixed-9 夏 ・ 2026/01/01 ・ 保留"
+      }
+    ],
+    "G13": [
+      {
+        "kind": "button",
+        "name": "g13-choose-image"
+      },
+      {
+        "kind": "button",
+        "name": "同封文書のフォルダーを選ぶ"
+      }
+    ],
+    "G14": [
+      {
+        "kind": "input:url",
+        "name": "g14-url"
+      },
+      {
+        "kind": "input:radio",
+        "name": "ファイル"
+      },
+      {
+        "kind": "input:radio",
+        "name": "画像の URL"
+      },
+      {
+        "kind": "button",
+        "name": "ファイルを選ぶ"
+      },
+      {
+        "kind": "button",
+        "name": "ファイルを選ぶ"
+      },
+      {
+        "kind": "switch",
+        "name": "登録と同時にページの記録を取る"
+      },
+      {
+        "kind": "button",
+        "name": "拡張の記録（.wacz）を取り込む"
+      },
+      {
+        "kind": "input:radio",
+        "name": "無料の TSA"
+      },
+      {
+        "kind": "input:text",
+        "name": "転載したアカウント"
+      },
+      {
+        "kind": "input:text",
+        "name": "表示されている投稿の日時"
+      },
+      {
+        "kind": "input:text",
+        "name": "閲覧・いいね等の数"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "有料の配布"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "広告"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "グッズ"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "AI の学習"
+      },
+      {
+        "kind": "textarea",
+        "name": "他の投稿（1行に1つ）"
+      },
+      {
+        "kind": "textarea",
+        "name": "その他"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G15": [
+      {
+        "kind": "button",
+        "name": "転載を登録"
+      },
+      {
+        "kind": "input:radio",
+        "name": "すべて"
+      },
+      {
+        "kind": "input:radio",
+        "name": "登録"
+      },
+      {
+        "kind": "input:radio",
+        "name": "申立て済み"
+      },
+      {
+        "kind": "input:radio",
+        "name": "返答あり"
+      },
+      {
+        "kind": "input:radio",
+        "name": "削除された"
+      },
+      {
+        "kind": "input:radio",
+        "name": "再掲載"
+      },
+      {
+        "kind": "input:radio",
+        "name": "確かめた"
+      },
+      {
+        "kind": "input:radio",
+        "name": "時刻証明"
+      },
+      {
+        "kind": "input:radio",
+        "name": "取り下げ"
+      },
+      {
+        "kind": "switch",
+        "name": "取り下げた事件も表示"
+      },
+      {
+        "kind": "button",
+        "name": "登録 http://127.0.0.1:43827/private 2026/0"
+      },
+      {
+        "kind": "button",
+        "name": "登録 http://127.0.0.1:43827/post 2026/01/0"
+      },
+      {
+        "kind": "button",
+        "name": "登録 http://127.0.0.1:43827/nothing 2026/0"
+      }
+    ],
+    "G16": [
+      {
+        "kind": "button",
+        "name": "予定表に入れる（.ics）"
+      },
+      {
+        "kind": "input:radio",
+        "name": "返答あり"
+      },
+      {
+        "kind": "input:radio",
+        "name": "削除された"
+      },
+      {
+        "kind": "input:radio",
+        "name": "再掲載"
+      },
+      {
+        "kind": "input:radio",
+        "name": "受付"
+      },
+      {
+        "kind": "input:radio",
+        "name": "削除"
+      },
+      {
+        "kind": "input:radio",
+        "name": "拒否"
+      },
+      {
+        "kind": "input:radio",
+        "name": "反論の転送"
+      },
+      {
+        "kind": "input:radio",
+        "name": "その他"
+      },
+      {
+        "kind": "input:date",
+        "name": "応答を受けた日"
+      },
+      {
+        "kind": "input:text",
+        "name": "メモ"
+      },
+      {
+        "kind": "button",
+        "name": "保存"
+      },
+      {
+        "kind": "button",
+        "name": "今の状態を確かめる"
+      },
+      {
+        "kind": "button",
+        "name": "g16-act"
+      },
+      {
+        "kind": "button",
+        "name": "証拠一式を取り出す"
+      },
+      {
+        "kind": "button",
+        "name": "取り下げる"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G17": [
+      {
+        "kind": "input:radio",
+        "name": "著作権者 写真を撮った者、または著作権を持つ者。"
+      },
+      {
+        "kind": "input:radio",
+        "name": "被写体 写真に写っている者（肖像・プライバシー）。"
+      },
+      {
+        "kind": "input:radio",
+        "name": "代理を任された者 権利者から申立てを任された者。"
+      },
+      {
+        "kind": "button",
+        "name": "出典"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G18": [
+      {
+        "kind": "input:radio",
+        "name": "承認書"
+      },
+      {
+        "kind": "input:radio",
+        "name": "共同の権利"
+      },
+      {
+        "kind": "input:radio",
+        "name": "確認済みの相手"
+      },
+      {
+        "kind": "button",
+        "name": "ファイルから取り込む"
+      },
+      {
+        "kind": "input:text",
+        "name": "相手のハンドルネーム（必須）"
+      },
+      {
+        "kind": "input:text",
+        "name": "相手の告知コード（必須）"
+      },
+      {
+        "kind": "switch",
+        "name": "すべての撮影を対象にする"
+      },
+      {
+        "kind": "input:date",
+        "name": "期限（開始）"
+      },
+      {
+        "kind": "input:date",
+        "name": "期限（終了）"
+      },
+      {
+        "kind": "textarea",
+        "name": "条件の文"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G19": [
+      {
+        "kind": "button",
+        "name": "写す"
+      },
+      {
+        "kind": "button",
+        "name": "入力を直す"
+      },
+      {
+        "kind": "button",
+        "name": "鍵を作り直す"
+      },
+      {
+        "kind": "button",
+        "name": "告知コードを掲げ直す"
+      },
+      {
+        "kind": "button",
+        "name": "画像から過去のルートを加える"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G20": [
+      {
+        "kind": "input:radio",
+        "name": "日本語"
+      },
+      {
+        "kind": "input:radio",
+        "name": "简体中文"
+      },
+      {
+        "kind": "input:radio",
+        "name": "English"
+      },
+      {
+        "kind": "input:radio",
+        "name": "OS に合わせる"
+      },
+      {
+        "kind": "input:radio",
+        "name": "明るい"
+      },
+      {
+        "kind": "input:radio",
+        "name": "暗い"
+      },
+      {
+        "kind": "input:radio",
+        "name": "小"
+      },
+      {
+        "kind": "input:radio",
+        "name": "標準"
+      },
+      {
+        "kind": "input:radio",
+        "name": "大"
+      },
+      {
+        "kind": "input:radio",
+        "name": "特大"
+      },
+      {
+        "kind": "input:radio",
+        "name": "最大"
+      },
+      {
+        "kind": "input:radio",
+        "name": "OS に合わせる"
+      },
+      {
+        "kind": "input:radio",
+        "name": "減らす"
+      },
+      {
+        "kind": "input:radio",
+        "name": "減らさない"
+      },
+      {
+        "kind": "switch",
+        "name": "表示の配慮"
+      },
+      {
+        "kind": "button",
+        "name": "フォルダーを選ぶ"
+      },
+      {
+        "kind": "select",
+        "name": "g20-default-template"
+      },
+      {
+        "kind": "select",
+        "name": "g20-default-preset"
+      },
+      {
+        "kind": "switch",
+        "name": "SNS 用のファイル名に識別番号を付ける"
+      },
+      {
+        "kind": "switch",
+        "name": "AI の学習の既定"
+      },
+      {
+        "kind": "input:number",
+        "name": "取り消しの段数"
+      },
+      {
+        "kind": "switch",
+        "name": "保存の状態の表示"
+      },
+      {
+        "kind": "input:radio",
+        "name": "P1 鑑賞のみ"
+      },
+      {
+        "kind": "input:radio",
+        "name": "P2 鑑賞と私的な印刷"
+      },
+      {
+        "kind": "input:radio",
+        "name": "短"
+      },
+      {
+        "kind": "input:radio",
+        "name": "中"
+      },
+      {
+        "kind": "input:radio",
+        "name": "長"
+      },
+      {
+        "kind": "input:radio",
+        "name": "日本語"
+      },
+      {
+        "kind": "input:radio",
+        "name": "简体中文"
+      },
+      {
+        "kind": "input:radio",
+        "name": "English"
+      },
+      {
+        "kind": "button",
+        "name": "写す"
+      },
+      {
+        "kind": "switch",
+        "name": "告知を掲げたかの印"
+      },
+      {
+        "kind": "switch",
+        "name": "OS の本人の確かめ"
+      },
+      {
+        "kind": "button",
+        "name": "g20-watch-folder"
+      },
+      {
+        "kind": "switch",
+        "name": "従量制の回線では更新を取得しない"
+      },
+      {
+        "kind": "switch",
+        "name": "控えに原本を含める"
+      },
+      {
+        "kind": "switch",
+        "name": "直接の接続の中継を使う"
+      },
+      {
+        "kind": "button",
+        "name": "g20-open-g18"
+      },
+      {
+        "kind": "button",
+        "name": "g20-open-g19"
+      },
+      {
+        "kind": "button",
+        "name": "g20-open-g23"
+      },
+      {
+        "kind": "switch",
+        "name": "参照情報の取得に同意する"
+      },
+      {
+        "kind": "input:text",
+        "name": "事業者の名前"
+      },
+      {
+        "kind": "input:url",
+        "name": "URL"
+      },
+      {
+        "kind": "input:text",
+        "name": "利用者名"
+      },
+      {
+        "kind": "input:password",
+        "name": "合言葉"
+      },
+      {
+        "kind": "button",
+        "name": "g20-open-g05"
+      },
+      {
+        "kind": "button",
+        "name": "g20-open-g06"
+      },
+      {
+        "kind": "button",
+        "name": "回復の鍵を作り直す"
+      },
+      {
+        "kind": "button",
+        "name": "この端末を外す"
+      },
+      {
+        "kind": "input:text",
+        "name": "相手の端末の QR の中身、または合い言葉"
+      },
+      {
+        "kind": "button",
+        "name": "g20-read-qr"
+      },
+      {
+        "kind": "button",
+        "name": "持ち出しキットを作る（USB へ）"
+      },
+      {
+        "kind": "button",
+        "name": "ファイルから更新"
+      },
+      {
+        "kind": "button",
+        "name": "ファイルから参照情報"
+      },
+      {
+        "kind": "button",
+        "name": "データの場所を開く"
+      },
+      {
+        "kind": "button",
+        "name": "操作の記録の場所を開く"
+      },
+      {
+        "kind": "button",
+        "name": "g20-wipe"
+      }
+    ],
+    "G21": [
+      {
+        "kind": "button",
+        "name": "未読 題"
+      },
+      {
+        "kind": "button",
+        "name": "未読 部品の脆弱性の勧告があります。"
+      },
+      {
+        "kind": "button",
+        "name": "未読 参照情報の新しい版（2）を取得しました。"
+      },
+      {
+        "kind": "button",
+        "name": "未読 控えの置き場が決まっていません。置き場を選んでください。"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G22": [
+      {
+        "kind": "input:radio",
+        "name": "うまく動かない"
+      },
+      {
+        "kind": "input:radio",
+        "name": "分かりにくい"
+      },
+      {
+        "kind": "input:radio",
+        "name": "窓口・文例の誤り"
+      },
+      {
+        "kind": "input:radio",
+        "name": "その他"
+      },
+      {
+        "kind": "textarea",
+        "name": "本文"
+      },
+      {
+        "kind": "switch",
+        "name": "アプリの版・OS・直近のエラーの番号を添える"
+      },
+      {
+        "kind": "button",
+        "name": "閉じる"
+      }
+    ],
+    "G23": [
+      {
+        "kind": "button",
+        "name": "利用規約とプライバシーポリシー"
+      },
+      {
+        "kind": "button",
+        "name": "ライセンスの一覧"
+      },
+      {
+        "kind": "button",
+        "name": "操作の記録の場所を開く"
+      },
+      {
+        "kind": "button",
+        "name": "過去の版（公開ページ）"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G24": [
+      {
+        "kind": "button",
+        "name": "https://x.com/aya"
+      },
+      {
+        "kind": "button",
+        "name": "手がかりを取り出す（PDF と JSON）"
+      },
+      {
+        "kind": "button",
+        "name": "とり得る手段を見る"
+      },
+      {
+        "kind": "button",
+        "name": "戻る"
+      }
+    ],
+    "G25": [
+      {
+        "kind": "button",
+        "name": "g25-save"
+      },
+      {
+        "kind": "button",
+        "name": "g25-save-as"
+      },
+      {
+        "kind": "button",
+        "name": "取り消し"
+      },
+      {
+        "kind": "button",
+        "name": "やり直し"
+      },
+      {
+        "kind": "button",
+        "name": "履歴の一覧"
+      },
+      {
+        "kind": "button",
+        "name": "名前だけ の順を変える"
+      },
+      {
+        "kind": "button",
+        "name": "名前だけ v1・下書き"
+      },
+      {
+        "kind": "button",
+        "name": "名前を変える"
+      },
+      {
+        "kind": "button",
+        "name": "撮影とコスプレイヤー の順を変える"
+      },
+      {
+        "kind": "button",
+        "name": "撮影とコスプレイヤー v1"
+      },
+      {
+        "kind": "button",
+        "name": "名前を変える"
+      },
+      {
+        "kind": "button",
+        "name": "名前と無断転載禁止 の順を変える"
+      },
+      {
+        "kind": "button",
+        "name": "名前と無断転載禁止 v1"
+      },
+      {
+        "kind": "button",
+        "name": "名前を変える"
+      },
+      {
+        "kind": "button",
+        "name": "g25-new-template"
+      },
+      {
+        "kind": "button",
+        "name": "g25-open-photo"
+      },
+      {
+        "kind": "button",
+        "name": "複製"
+      },
+      {
+        "kind": "button",
+        "name": ".nrsdtpl で取り出す"
+      },
+      {
+        "kind": "button",
+        "name": "消す"
+      },
+      {
+        "kind": "button",
+        "name": "g25-import"
+      },
+      {
+        "kind": "button",
+        "name": "明るい写真"
+      },
+      {
+        "kind": "button",
+        "name": "暗い写真"
+      },
+      {
+        "kind": "button",
+        "name": "縦長"
+      },
+      {
+        "kind": "button",
+        "name": "横長"
+      },
+      {
+        "kind": "button",
+        "name": "フォントを取り込む"
+      },
+      {
+        "kind": "button",
+        "name": "まとまりを加える"
+      },
+      {
+        "kind": "button",
+        "name": "クレジット 右下"
+      },
+      {
+        "kind": "button",
+        "name": "{handle} の順を変える"
+      },
+      {
+        "kind": "button",
+        "name": "{handle}"
+      },
+      {
+        "kind": "button",
+        "name": "隠す"
+      },
+      {
+        "kind": "button",
+        "name": "固定する"
+      },
+      {
+        "kind": "input:range",
+        "name": "不透明度"
+      },
+      {
+        "kind": "button",
+        "name": "g25-add-text"
+      },
+      {
+        "kind": "button",
+        "name": "画像の層を加える"
+      },
+      {
+        "kind": "button",
+        "name": "まとまりを消す"
+      },
+      {
+        "kind": "application",
+        "name": "編集の面"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "受け渡し用にも入れる"
+      },
+      {
+        "kind": "button",
+        "name": "g25-compare"
+      },
+      {
+        "kind": "button",
+        "name": "このテンプレートでフォルダーを書き出す"
+      }
+    ]
+  }
+}

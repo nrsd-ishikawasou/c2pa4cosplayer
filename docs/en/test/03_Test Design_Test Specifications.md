@@ -53,6 +53,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L3-04|Colour contrast|Chapter 10 2.3, 2.7|All combinations meet 7:1 and 3:1|
 |T-L3-05|Screens render with generated types|Overall Implementation Design 5.7|Every screen mounts with fixtures with zero unhandled errors (exit code)|
 |T-L3-06|Language attributes|Chapter 10 2.7 (language) and 5 (glyph forms)|In each of the three screen languages, the `lang` of the root element and of html is the BCP 47 value. On 25 screens in three languages, every rendered `lang` is ja, zh-Hans or en, and the language names in their own language (日本語, 简体中文, English) are inside the `lang` of that language (2026-12-15)|
+|T-L3-07|Focus order|Chapter 10 2.7 (focus)|The generated per-screen focus order `dev/generated/focus-order.json` is the same as the current rendering of the screens, and there is no positive tabindex (the focus order is the DOM order) (2026-12-15)|
 
 ## 4. L4 end to end (ui/e2e; WebdriverIO; environments E-1 (xvfb), E-2, E-5; data D-1, D-6; target is the built distributable)
 
@@ -92,6 +93,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L6-06|Items to confirm at the first build|The 7 rows of Chapter 13 5.2|Judgement per row (distributable size, licences, `minos`, start-up without FUSE, detection of launching from the DMG, size of bundled components, WKWebView data location)|Chapter 13 5.2|
 |T-L6-07|Items to confirm before publishing|The 6 rows of Chapter 13 5.4 (survival on posting sites and Cloud, recompression, reachability from mainland China, Weibo limit, pixiv venue)|Claude prepares test images and procedures; NRSD posts and fetches and compares SHA-256 and verification. Results are written into Chapter 3 10.3 and Chapter 8 6.2|Chapter 13 5.4|
 |T-L6-08|Real-machine-only checks|Rows marked “To be confirmed on real machines” in the “Results” after Chapter 13 5.1|Judgement per row|Chapter 13 5.1|
+|T-L6-09|Keyboard-only operation|On 3 OSes, for each screen, move with Tab and Shift+Tab in the order of the generated focus order (`dev/generated/focus-order.json`), operate each element with Enter or Space (arrow keys for radio groups), and open each confirmation dialog and close it with Esc|Every operation of every screen can be done with the keyboard alone. The focus ring is always visible (2.4.7, 2.4.11, 2.4.13), focus never gets stuck (2.1.2), single-character keys work only while the element has focus (2.1.4), and the editing screen accepts position, size and rotation in number fields (Chapter 4 9.1) (2026-12-15)|Chapter 10 2.7 (focus, keyboard)|
 |T-P-01|Start-up|Up to `Startup::run` (measured at L1) and perceived on real machines (L6)|Within 10 seconds (Chapter 1 14.1). CI red at 15 seconds (DT-1-6)|Chapter 1 14.1|
 |T-P-02|SNS export of 500 photographs|D-7|Within 30 minutes. CI red at 45 minutes. Record parallelism and variant|Chapter 1 14.1|
 |T-P-03|One photograph|Medium of D-1 (24 megapixels)|Within 10 seconds (Chapter 3 5)|Chapter 3 5; Chapter 1 14.1|
