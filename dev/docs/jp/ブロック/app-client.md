@@ -12,7 +12,7 @@
 - 下：core-hash を除く全ブロック（[core-common](core-common.md)（SHA256SUMS の SHA-256 は B-003）、[core-store](core-store.md)、[core-net](core-net.md)、[core-image](core-image.md)（QR の画像の確かめ）、[core-render](core-render.md)（手がかりの PDF）、[core-identity](core-identity.md)、[core-mark](core-mark.md)、[core-sign](core-sign.md)、[core-rights](core-rights.md)、[core-work](core-work.md)、[core-case](core-case.md)、[core-guidance](core-guidance.md)、[core-ref](core-ref.md)、[core-backup](core-backup.md)、[core-sync](core-sync.md)）。業務の判断を持たず、命令を受けて業務のブロックに渡し、知らせを画面へ送る（第1章 6.1）。
 - 上：[ui](ui.md)（命令を呼び、知らせを購読する。依存の逆転は `Event` の型を本ブロックが定める）。
 - Linux の鍵保管の合言葉（第2章 7.5）の強さは、core-identity が core-backup に依存しないため、本ブロックが先に `PassphrasePolicy::check`（B-245）を通してから `Keystore::unlock` に渡す。
-- 外部との境界：B-331（配布物の取得。Tauri の更新の部品）、B-336（opener：`mailto:`、URL、`.ics`）、B-339（OS の通知）、B-340（deep-link、保存のフォルダーの監視）、B-341（OS のコード署名の検証）。
+- 外部との境界：B-331（配布物の取得。入れ替えは Tauri の更新の部品。第9章 4.3）、B-336（opener：`mailto:`、URL、`.ics`）、B-339（OS の通知）、B-340（deep-link、保存のフォルダーの監視）、B-341（OS のコード署名の検証）。
 - ブロックをまたぐ配線は本ブロックが行う：参照情報（core-ref）を core-case・core-guidance・core-identity へ渡す、個人のルートの作り直し（core-identity）の行を core-sync の揃えに乗せる、拡張の `.wacz` を core-case へ、`Device` の控えの置き場を core-sync の `backup_folder` から core-backup へ、`WipeNotice`（消す前の請求の期間）を ui へ。
 
 ## クラス図

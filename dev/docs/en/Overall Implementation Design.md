@@ -347,7 +347,7 @@
 |B-323|ui, core-common|P-4|The form of wording files (ICU MessageFormat JSON, three languages) and key naming. Round trip with XLIFF 2.1 is P-10|
 |B-324|ui, app-tauri, P-6, tools|P-13 developer-side documents (generated)|`ui/src/lib/bindings.ts`, `dev/generated/commands.json`, `dev/permissions.yaml`, `dev/generated/fixtures/`, JSON Schemas, test vectors, error list (5)|
 |B-330|core-ref (via core-net)|(outside) public repository, mirror|HTTPS GET: reference information package, update manifest|
-|B-331|app-client (Tauri updater)|(outside) public repository, mirror|HTTPS GET: distributables (after core-ref's verification)|
+|B-331|app-client (core-net; the replacement is Tauri's updater)|(outside) public repository, mirror|HTTPS GET: distributables (after core-ref's verification)|
 |B-332|core-sign (via core-net)|(outside) TSA|RFC 3161 request and response|
 |B-333|core-case (via core-net `Http` and `Dns`)|(outside) RDAP, DNS|Queries|
 |B-334|core-case (via core-net)|(outside) repost pages|HTTP GET (only URLs the user registered)|

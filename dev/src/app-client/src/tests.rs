@@ -385,11 +385,12 @@ fn updater_offline_check_and_staged_flow() {
     let path = dir.join("0.2.0-app.AppImage");
     std::fs::write(&path, &content).unwrap();
     let sha = core_common::hash::hex(&core_common::hash::sha256(&content));
+    // 注記は運営者ツールの形（app-operator の release.rs の trusted_comment。版の照合は段1設計 決め137 (1)）
     let sig = minisign::sign(
         &f.update_key,
         KEY_ID,
         &content,
-        "timestamp:1 file:app.AppImage",
+        "timestamp:1\tfile:app.AppImage\tversion:0.2.0",
     );
     let staged = Staged {
         version: "0.2.0".into(),
@@ -442,6 +443,113 @@ fn updater_offline_check_and_staged_flow() {
     // お知らせに「更新の準備」が出るのは控えがある間だけ
     assert!(!notices::notices(&f.app).iter().any(|n| n.kind == "update"));
     cleanup(f);
+}
+
+/// 置いた物（確かめ済み）を作る手伝い：版 `version`、注記 `comment` の電子署名。
+fn staged_update(f: &Fx, version: &str, comment: &str) -> Staged {
+    let dir = f.app.paths.cache_dir().join("update");
+    std::fs::create_dir_all(&dir).unwrap();
+    let content = format!("bytes of {version}").into_bytes();
+    let path = dir.join(format!("{version}-app.AppImage"));
+    std::fs::write(&path, &content).unwrap();
+    Staged {
+        version: version.into(),
+        path,
+        sha256: core_common::hash::hex(&core_common::hash::sha256(&content)),
+        signature: minisign::sign(&f.update_key, KEY_ID, &content, comment),
+        verified: false,
+    }
+}
+
+/// 決め137 (1)：版の照合（第9章 4.3）。電子署名の信頼された注記の `version:` が置いた物の版と違う・無い物は通さない。
+#[test]
+fn update_verify_requires_the_signed_version() {
+    let f = fx();
+    let u = Updater::new(&f.app);
+    for bad in [
+        "timestamp:1\tfile:app.AppImage\tversion:0.3.0",
+        "timestamp:1\tfile:app.AppImage",
+    ] {
+        let s = staged_update(&f, "0.2.0", bad);
+        assert_eq!(u.verify(&s).unwrap_err().number_text(), "UPD-003", "{bad}");
+    }
+    let s = staged_update(&f, "0.2.0", "timestamp:1\tfile:app.AppImage\tversion:0.2.0");
+    assert!(u.verify(&s).unwrap().verified);
+    cleanup(f);
+}
+
+/// 決め137 (6)：今の版と同じ版の置いた物（Windows の入れ替えの後に残る）は返さず、知らせも出さず、起動で片付ける。
+#[test]
+fn staged_ignores_a_not_newer_update() {
+    let f = fx();
+    let u = Updater::new(&f.app);
+    let mut s = staged_update(&f, &f.app.app_version, "timestamp:1\tfile:app.AppImage");
+    s.verified = true;
+    f.app
+        .settings
+        .set(
+            crate::keys::UPDATE_STAGED,
+            serde_json::to_value(&s).unwrap(),
+        )
+        .unwrap();
+    assert!(u.staged().is_none());
+    assert!(!notices::notices(&f.app).iter().any(|n| n.kind == "update"));
+    u.drop_stale_staged();
+    assert!(!s.path.exists(), "古い配布物を消す");
+    assert!(f
+        .app
+        .settings
+        .get(crate::keys::UPDATE_STAGED)
+        .is_none_or(|v| v.is_null()));
+    cleanup(f);
+}
+
+/// 決め137 (2)：置いた物を読み直して SHA-256 を照らす。置いた後に変わった配布物は入れない。
+#[test]
+fn read_staged_rejects_a_changed_file() {
+    let f = fx();
+    let u = Updater::new(&f.app);
+    let s = staged_update(&f, "0.2.0", "timestamp:1\tfile:app.AppImage\tversion:0.2.0");
+    assert_eq!(u.read_staged(&s).unwrap(), b"bytes of 0.2.0".to_vec());
+    std::fs::write(&s.path, b"changed").unwrap();
+    assert_eq!(u.read_staged(&s).unwrap_err().number_text(), "UPD-003");
+    cleanup(f);
+}
+
+/// 決め137 (2)：入れ替えの案内を 127.0.0.1 で1度だけ渡す（版・URL・電子署名。tauri-plugin-updater の `Dynamic` の形）。
+#[test]
+fn install_manifest_answers_once() {
+    let s = Staged {
+        version: "0.2.0".into(),
+        path: PathBuf::from("unused"),
+        sha256: "00".repeat(32),
+        signature: "c2ln".into(),
+        verified: true,
+    };
+    let m = crate::updater::serve_install_manifest(&s).unwrap();
+    assert_eq!(m.url.host_str(), Some("127.0.0.1"));
+    let get = |url: &url::Url| -> std::io::Result<String> {
+        use std::io::{Read, Write};
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", url.port().unwrap()))?;
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+        write!(
+            c,
+            "GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: application/json\r\n\r\n",
+            url.path()
+        )?;
+        let mut out = String::new();
+        c.read_to_string(&mut out)?;
+        Ok(out)
+    };
+    let r = get(&m.url).unwrap();
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    let body = r.split("\r\n\r\n").nth(1).unwrap();
+    let v: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(v["version"], "0.2.0");
+    assert_eq!(v["signature"], "c2ln");
+    assert!(v["url"].as_str().unwrap().starts_with("http://127.0.0.1:"));
+    // 2度目は答えない（答えた後は口を閉じる）
+    assert!(get(&m.url).map(|r| r.is_empty()).unwrap_or(true));
 }
 
 #[test]

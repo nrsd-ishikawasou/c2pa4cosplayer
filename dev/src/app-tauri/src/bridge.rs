@@ -137,25 +137,40 @@ fn linux_display_output(handle: &AppHandle) -> Option<String> {
         .flatten()
 }
 
-/// 控えた配布物で入れ替える（tauri-plugin-updater の `install`。第9章 4.1 の5）。入れ替えたら真（呼ぶ側が再起動する）。
-/// plugin に検証済みの配布物の場所を渡す形は plugin の版で異なる（要実測）。ここでは案内を再び引いて plugin に取得と検証を任せる。
+/// 置いた物で入れ替える（第9章 4.1 の5・4.3。app-client の段1設計 決め137）。確かめて置いた物のバイトを、SHA-256 を照らし
+/// 直して plugin の `install` に渡す。tauri-plugin-updater 2.13.3 の `Update` は案内の取得の答えからしか作れないので、版と
+/// 電子署名だけの案内を 127.0.0.1 で1度だけ渡す（plugin は網に出ない。ネットの無い次の起動・持ち出しキットでも入る）。
+/// 入れ替えたら真（呼ぶ側が再起動する。Windows は `install` の中で工程が終わる）。
 pub async fn install_staged(handle: &AppHandle, app: &Arc<App>) -> bool {
     use tauri_plugin_updater::UpdaterExt;
-    let Some(staged) = app_client::updater::Updater::new(app).staged() else {
+    let up = app_client::updater::Updater::new(app);
+    let Some(staged) = up.staged() else {
         return false;
     };
-    let Ok(updater) = handle.updater() else {
+    let Ok(bytes) = up.read_staged(&staged) else {
         return false;
     };
-    let Ok(Some(update)) = updater.check().await else {
+    let Ok(manifest) = app_client::updater::serve_install_manifest(&staged) else {
         return false;
     };
-    if update.version != staged.version
-        || update.download_and_install(|_, _| {}, || {}).await.is_err()
-    {
+    let Ok(builder) = handle.updater_builder().endpoints(vec![manifest.url]) else {
+        return false;
+    };
+    let Ok(updater) = builder
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+    else {
+        return false;
+    };
+    let update = match updater.check().await {
+        Ok(Some(u)) if u.version == staged.version => u,
+        _ => return false,
+    };
+    if update.install(&bytes).is_err() {
         return false;
     }
-    let _ = app_client::updater::Updater::new(app).clear_staged();
+    let _ = up.clear_staged();
     true
 }
 

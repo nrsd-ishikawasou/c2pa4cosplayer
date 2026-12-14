@@ -74,10 +74,7 @@
   "plugins": {
     "updater": {
       "pubkey": "（内容の穴：NRSD の minisign の公開鍵。main.rs の UPDATE_PUBKEY と同じ値）",
-      "endpoints": [
-        "https://c2pa4cosplayer.nrsd.jp/update/latest.json",
-        "https://nrsd-ishikawasou.github.io/c2pa4cosplayer/update/latest.json"
-      ]
+      "dangerousInsecureTransportProtocol": true
     },
     "deep-link": {
       "desktop": {

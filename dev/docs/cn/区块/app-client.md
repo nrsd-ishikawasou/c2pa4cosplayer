@@ -12,7 +12,7 @@
 - 下层：除core-hash以外的全部区块（[core-common](core-common.md)（SHA256SUMS的SHA-256为B-003）、[core-store](core-store.md)、[core-net](core-net.md)、[core-image](core-image.md)（QR图片的确认）、[core-render](core-render.md)（线索的PDF）、[core-identity](core-identity.md)、[core-mark](core-mark.md)、[core-sign](core-sign.md)、[core-rights](core-rights.md)、[core-work](core-work.md)、[core-case](core-case.md)、[core-guidance](core-guidance.md)、[core-ref](core-ref.md)、[core-backup](core-backup.md)、[core-sync](core-sync.md)）。不持有业务的判断，接收命令后交给业务的区块，并把通知发送到界面（第1章 6.1）。
 - 上层：[ui](ui.md)（调用命令，订阅通知。依赖的反转为`Event`的类型由本区块定义）。
 - Linux密钥存储口令（第2章 7.5）的强度：因core-identity不依赖core-backup，由本区块先通过`PassphrasePolicy::check`（B-245）后再传给`Keystore::unlock`。
-- 与外部的边界：B-331（分发物的获取。Tauri的更新组件）、B-336（opener：`mailto:`、URL、`.ics`）、B-339（OS的通知）、B-340（deep-link、保存文件夹的监视）、B-341（OS代码签名的验证）。
+- 与外部的边界：B-331（分发物的获取。替换为Tauri的更新组件。第9章 4.3）、B-336（opener：`mailto:`、URL、`.ics`）、B-339（OS的通知）、B-340（deep-link、保存文件夹的监视）、B-341（OS代码签名的验证）。
 - 跨区块的接线由本区块进行：把参考信息（core-ref）传给core-case・core-guidance・core-identity，把个人根证书重新制作（core-identity）的行放到core-sync的对齐上，把扩展的`.wacz`交给core-case，把`Device`的备份存放处从core-sync的`backup_folder`交给core-backup，把`WipeNotice`（清除前的请求期间）交给ui。
 
 ## 类图

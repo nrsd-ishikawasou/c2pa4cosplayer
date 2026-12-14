@@ -52,7 +52,7 @@ sequenceDiagram
   RF->>RF: BundleVerifier::verify(root, TufSet) (tough; timestamp 7 days, then snapshot, then targets, then release)
   RF->>RF: Store::minimum_version (the custom field of the release targets)
   alt new version
-    AC->>AC: Updater::download (twice the free space, a temporary place; passes endpoints to Tauri's update component)
+    AC->>AC: Updater::download (twice the free space, a temporary place; sources in the order of Sources::ordered)
     AC->>AC: Updater::verify (update signature, version match)
     AC->>UI: update_ready (B-294; on close or "Restart and update now")
   else failure
@@ -108,4 +108,4 @@ sequenceDiagram
 ## Gaps (found later and fixed)
 - Attaching timestamps later needs `tsa_set`, but it was not among the arguments of `attach_pending_timestamps`, so `tsa_set` was added to the arguments of B-163 in core-sign.md (alongside the `targets` added in S-05).
 - The “daily trigger of deadline notices” was not in the specification (Chapter 7, 6.3 has only the VALARM time and “those missed while not running, at the next start”), so while running, `alarms` is run on the 24-hour tick of core-net's `Scheduler` (“daily” was added at the end of the background order in Chapter 1, 7). 2026-12-10: for days not running, alarms whose day is today or earlier and whose deadline is today or later remain in G-21, and unread ones are given as OS notifications at startup (core-guidance stage 1 design, decision 19).
-- Passing the order of `Sources::ordered` to the update component (the `endpoints` of Chapter 9, 4.3) is app-client, so “passes `Sources::ordered` to endpoints” was added to the note of `Updater::download` in app-client.md.
+- The order of sources (`Sources::ordered`) is used by app-client's fetching, and Tauri's update component only performs the replacement (Chapter 9, 4.3; revised on 2026-12-14).

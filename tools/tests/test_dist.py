@@ -73,7 +73,12 @@ class TauriBundle(unittest.TestCase):
         self.assertEqual(c["bundle"]["targets"], ["nsis", "app", "dmg", "appimage"])
         self.assertIs(c["bundle"]["createUpdaterArtifacts"], False, "DD-9-4：更新の電子署名は運営者の PC")
         self.assertEqual(c["bundle"]["publisher"], "株式会社流山ソフトウェア開発")
-        self.assertEqual(len(c["plugins"]["updater"]["endpoints"]), 2)
+        # 入れ替えは確かめて置いた物で行い、plugin は 127.0.0.1 の使い捨ての案内だけを引く（app-client の段1設計 決め137、
+        # P-9 の決め30）。案内の場所は設定に置かず、https でない 127.0.0.1 を通す
+        u = c["plugins"]["updater"]
+        self.assertNotIn("endpoints", u)
+        self.assertIs(u["dangerousInsecureTransportProtocol"], True)
+        self.assertIn("pubkey", u)
         self.assertIn("beforeBuildCommand", c["build"])
 
     def test_nsis_per_user_three_languages_no_selector(self):
@@ -200,9 +205,8 @@ class TauriBundle(unittest.TestCase):
     def test_preview_config(self):
         p = conf("tauri.preview.conf.json")
         self.assertRegex(p["version"], r"^\d+\.\d+\.\d+-preview\.\d+$", "第9章 5.1 の版の形")
-        for e in p["plugins"]["updater"]["endpoints"]:
-            self.assertIn("/update/preview/latest.json", e)
-        self.assertEqual(len(p["plugins"]["updater"]["endpoints"]), 2)
+        # 試しの版の案内の道は app-client が版の印から決める（plugin の案内の場所を使わない。P-9 の決め30）
+        self.assertNotIn("plugins", p)
 
     def test_unsigned_overlay_clears_signing(self):
         # 署名の資格が無い時の上書き（段1設計 15）。null が鍵を消す（RFC 7396）

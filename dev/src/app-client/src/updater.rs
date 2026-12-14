@@ -299,6 +299,16 @@ impl<'a> Updater<'a> {
         let sig = SignatureBox::parse(&staged.signature)?;
         let bytes = std::fs::read(&staged.path).map_err(|_| upd(2))?;
         minisign::verify(&pk, &sig, &bytes)?;
+        // 版の照合（第9章 4.3。段1設計 決め137 (1)）：電子署名で守られた信頼された注記の `version:` が置いた物の版と同じ。
+        // 注記は運営者ツールの形（app-operator の release.rs の trusted_comment）で、tauri-plugin-updater の照らしと同じ
+        let signed = sig
+            .trusted_comment
+            .split('\t')
+            .find_map(|field| field.strip_prefix("version:"))
+            .and_then(|v| semver::Version::parse(v.trim_start_matches('v')).ok());
+        if signed.is_none() || signed != semver::Version::parse(&staged.version).ok() {
+            return Err(upd(3));
+        }
         let me = semver::Version::parse(&self.app.app_version).map_err(|_| upd(3))?;
         let v = semver::Version::parse(&staged.version).map_err(|_| upd(3))?;
         if v <= me {
@@ -400,12 +410,37 @@ impl<'a> Updater<'a> {
         }
     }
 
-    pub fn staged(&self) -> Option<Staged> {
+    /// 置いた物の記録そのもの（確かめ済みで配布物が在る）。
+    fn stored(&self) -> Option<Staged> {
         self.app
             .settings
             .get(keys::UPDATE_STAGED)
             .and_then(|v| serde_json::from_value::<Staged>(v).ok())
             .filter(|s| s.verified && s.path.is_file())
+    }
+
+    /// 入れ替えを待つ置いた物：今の版より新しい物だけ（段1設計 決め137 (6)。Windows の入れ替えは工程を終えて
+    /// `clear_staged` が呼ばれないので、新しい版の起動で同じ版の記録が残る）。
+    pub fn staged(&self) -> Option<Staged> {
+        let me = semver::Version::parse(&self.app.app_version).ok()?;
+        self.stored()
+            .filter(|s| semver::Version::parse(&s.version).is_ok_and(|v| v > me))
+    }
+
+    /// 今の版より新しくない置いた物の記録と配布物を片付ける（起動の直列。決め137 (6)）。
+    pub fn drop_stale_staged(&self) {
+        if self.stored().is_some() && self.staged().is_none() {
+            let _ = self.clear_staged();
+        }
+    }
+
+    /// 置いた物を読み直し、SHA-256 を記録と照らし直す（入れる前。置いた後に変わった物は入れない。決め137 (2)）。
+    pub fn read_staged(&self, s: &Staged) -> Result<Vec<u8>, Event> {
+        let bytes = std::fs::read(&s.path).map_err(|_| upd(3))?;
+        if core_common::hash::hex(&core_common::hash::sha256(&bytes)) != s.sha256 {
+            return Err(upd(3));
+        }
+        Ok(bytes)
     }
 
     pub fn pending_marker(&self) -> PathBuf {
@@ -450,7 +485,7 @@ impl<'a> Updater<'a> {
 
     /// 控えを捨てる（入れ替えの後・古い版）。
     pub fn clear_staged(&self) -> Result<(), Event> {
-        if let Some(s) = self.staged() {
+        if let Some(s) = self.stored() {
             let _ = std::fs::remove_file(&s.path);
         }
         self.app
@@ -516,4 +551,60 @@ impl<'a> Updater<'a> {
     pub fn limits() -> Limits {
         Limits::for_target(Target::Distributable)
     }
+}
+
+/// 入れ替えの案内を渡す口（段1設計 決め137 (2)）。`url` を tauri-plugin-updater の `endpoints` に渡す。
+pub struct InstallManifest {
+    pub url: Url,
+}
+
+/// 入れ替えの案内（tauri-plugin-updater 2.13.3 の `Dynamic` の形：版・URL・電子署名）を 127.0.0.1 の使い捨ての口で1度だけ
+/// 渡す。plugin の `Update` は案内の取得の答えからしか作れず、入れるのは殻が `read_staged` で読み直した置いた物のバイト
+/// （案内の URL と電子署名は入れ替えに使われない）。1つの接続に答えたら閉じ、30秒で誰も来なければ閉じる。
+pub fn serve_install_manifest(s: &Staged) -> std::io::Result<InstallManifest> {
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
+    let port = listener.local_addr()?.port();
+    let url = Url::parse(&format!("http://127.0.0.1:{port}/latest.json"))
+        .map_err(std::io::Error::other)?;
+    let body = serde_json::json!({
+        "version": s.version,
+        "url": format!("http://127.0.0.1:{port}/unused"),
+        "signature": s.signature,
+    })
+    .to_string();
+    listener.set_nonblocking(true)?;
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    // 受けた口は OS によって待たない形を受け継ぐ（Windows・macOS）ので戻す
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let mut head = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 8192 {
+                        match stream.read(&mut chunk) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => head.extend_from_slice(&chunk[..n]),
+                        }
+                    }
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.flush();
+                    return;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
+                Err(_) => return,
+            }
+        }
+    });
+    Ok(InstallManifest { url })
 }

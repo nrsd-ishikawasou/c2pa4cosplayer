@@ -103,6 +103,8 @@ impl Startup {
         // 所要時間（第1章 10.4 の処理の種類と所要時間。段1設計 決め133）
         let begun = std::time::Instant::now();
         let paths = &app.paths;
+        // 今の版より新しくない置いた物（Windows の入れ替えの後に残る記録と配布物）を片付ける（段1設計 決め137 (6)）
+        Updater::new(app).drop_stale_staged();
         // update-pending の印と控えがあれば、殻が画面を出す前に入れ替える（第9章 4.1。印は入れ替えの後に消す。決め48）
         let pending = Updater::new(app).pending();
         core_common::logging::init_logging(paths.log_dir(), &app.app_version);
