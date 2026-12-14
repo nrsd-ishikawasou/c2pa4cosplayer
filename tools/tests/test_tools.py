@@ -302,6 +302,9 @@ class Runbooks(unittest.TestCase):
         self.assertIn("`site/src/security.yaml` の `contact_email`", ten)
         self.assertIn("`site/.well-known/openpgp-key.txt`", ten)
         self.assertNotIn("site/src/.well-known/", ten)
+        # macOS の署名の身元は設定でなく release の秘密（P-9 の段1設計 1。P-12 の決め25）
+        self.assertIn("`APPLE_SIGNING_IDENTITY`", ten)
+        self.assertNotIn("`signingIdentity`・`providerShortName`、", ten)
 
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
