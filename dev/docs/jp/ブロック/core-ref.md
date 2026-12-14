@@ -53,6 +53,7 @@ classDiagram
     +import_bundle(bytes) Outcome
     +export_bundle() Bytes
     +verify_update_manifest(bytes, platform) Verified
+    +verify_update_manifest_with_set(bytes, platform) (Verified, TufSet)  %% 確かめに使った組も（持ち出しキットの dist/tuf/）
   }
   class Outcome {
     <<enumeration>>

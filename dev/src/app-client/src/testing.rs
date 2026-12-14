@@ -253,6 +253,8 @@ pub struct BuildOpts {
     pub keystore: Option<KeystoreKind>,
     /// 識別番号の種（無ければ OS の乱数。T-L5-06 の「同じ作業」。段1設計 決め132）。
     pub work_id_seed: Option<u64>,
+    /// 更新の電子署名の鍵（無ければ乱数。送る側と受ける側が同じ公開鍵を持つ持ち出しキットの往復。段1設計 決め139）。
+    pub update_key: Option<SigningKey>,
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
@@ -270,7 +272,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
     let os = Arc::new(RecordingBridge::default());
     // ごみ箱は試験の場所の中（利用者の本物のごみ箱に触らない。段1設計 決め116）
     *os.trash_dir.lock().unwrap() = Some(root.join("trash"));
-    let key = signing_key();
+    let key = o.update_key.clone().unwrap_or_else(signing_key);
     let pubkey = minisign::public_key_of(&key, KEY_ID).to_tauri_string();
     let cfg = AppConfig {
         paths: Paths::new(&root.join("data"), &root.join("cache"), &root.join("log")),

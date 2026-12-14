@@ -17,6 +17,17 @@ use crate::{sto, upd, App};
 pub const KIT_DIR: &str = "c2pa4cosplayer-kit";
 /// 更新で取得して検証した配布物の写し（キャッシュ。1版）。
 pub const KITS_CACHE: &str = "kits";
+/// `kits/<版>/` とキットの `dist/` に置く案内と組の名（第9章 5。段1設計 決め139）。
+const MANIFEST_FILE: &str = "latest.json";
+const TUF_DIR: &str = "tuf";
+
+/// 写しに添える物（第9章 5。決め139）：配布物の元の名（案内の URL の最後の区切り）、確かめた時の案内のバイト、
+/// 配布物を確かめた TUF の組。
+pub struct KitMeta<'a> {
+    pub file_name: &'a str,
+    pub manifest: &'a [u8],
+    pub tuf: &'a core_ref::TufSet,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
@@ -53,12 +64,15 @@ impl PortableKit {
         app.paths.cache_dir().join(KITS_CACHE)
     }
 
-    /// 更新で検証した配布物をキャッシュに1版だけ残す（古い版は消す）。
+    /// 更新で検証した配布物をキャッシュに1版だけ残す（古い版は消す）。`meta` は確かめた時の案内のバイトと、配布物を
+    /// 確かめた TUF の組で、`kits/<版>/latest.json`・`kits/<版>/tuf/` に置く（キットの `dist/latest.json`・`dist/tuf/`。
+    /// 第9章 5。段1設計 決め139）。
     pub fn keep_distributable(
         app: &App,
         version: &str,
         artifact: &Path,
         signature: &str,
+        meta: Option<KitMeta<'_>>,
     ) -> Result<PathBuf, Event> {
         let root = Self::cache_dir(app);
         if root.exists() {
@@ -66,9 +80,27 @@ impl PortableKit {
         }
         let dir = root.join(version).join(&app.platform);
         std::fs::create_dir_all(&dir).map_err(|_| sto(6))?;
-        let dest = dir.join(crate::file_name(artifact));
+        // 配布物の元の名（取得の置き場の名は `<版>-<名>`）
+        let name = match &meta {
+            Some(m) => m.file_name.to_string(),
+            None => crate::file_name(artifact),
+        };
+        let dest = dir.join(name);
         std::fs::copy(artifact, &dest).map_err(|_| sto(6))?;
         std::fs::write(format!("{}.sig", dest.display()), signature).map_err(|_| sto(6))?;
+        if let Some(m) = meta {
+            let v = root.join(version);
+            std::fs::write(v.join(MANIFEST_FILE), m.manifest).map_err(|_| sto(6))?;
+            let t = v.join(TUF_DIR);
+            std::fs::create_dir_all(&t).map_err(|_| sto(6))?;
+            for (name, bytes) in m.tuf {
+                // 名は TUF の役割のファイルの名（`N.root.json` 等）だけ。区切りを含む名は書かない
+                if name.contains(['/', '\\']) || name.starts_with('.') {
+                    continue;
+                }
+                std::fs::write(t.join(name), bytes).map_err(|_| sto(6))?;
+            }
+        }
         Ok(dest)
     }
 
@@ -102,7 +134,18 @@ impl PortableKit {
                 let u = Updater::new(app);
                 let av = u.check()?.ok_or_else(|| upd(1))?;
                 let staged = u.verify(&u.download(&av)?)?;
-                Self::keep_distributable(app, &staged.version, &staged.path, &staged.signature)?;
+                let name = av.file_name();
+                Self::keep_distributable(
+                    app,
+                    &staged.version,
+                    &staged.path,
+                    &staged.signature,
+                    Some(KitMeta {
+                        file_name: &name,
+                        manifest: &av.manifest,
+                        tuf: &av.tuf,
+                    }),
+                )?;
                 Self::cached(app).ok_or_else(|| upd(1))?
             }
         };
@@ -115,19 +158,38 @@ impl PortableKit {
         let cache_root = Self::cache_dir(app).join(&version);
         for f in &files {
             let rel = f.strip_prefix(&cache_root).map_err(|_| sto(6))?;
-            let to = root.join("dist").join(&version).join(rel);
+            let rel_s = rel.to_string_lossy().replace('\\', "/");
+            // 案内と組は dist/ の直下へ、配布物は dist/<版>/ の下へ（第9章 5。決め139）
+            let (to, name, is_dist) = if rel_s == MANIFEST_FILE {
+                (
+                    root.join("dist").join(MANIFEST_FILE),
+                    format!("dist/{MANIFEST_FILE}"),
+                    false,
+                )
+            } else if let Some(t) = rel_s.strip_prefix(&format!("{TUF_DIR}/")) {
+                (
+                    root.join("dist").join(TUF_DIR).join(t),
+                    format!("dist/{TUF_DIR}/{t}"),
+                    false,
+                )
+            } else {
+                (
+                    root.join("dist").join(&version).join(rel),
+                    format!("dist/{version}/{rel_s}"),
+                    true,
+                )
+            };
             if let Some(p) = to.parent() {
                 std::fs::create_dir_all(p).map_err(|_| sto(6))?;
             }
             std::fs::copy(f, &to).map_err(|_| sto(6))?;
             sums.push((
-                format!(
-                    "dist/{version}/{}",
-                    rel.to_string_lossy().replace('\\', "/")
-                ),
+                name,
                 core_common::hash::hex(&core_common::hash::sha256_file(&to).map_err(|_| sto(6))?),
             ));
-            dist_files.push(to);
+            if is_dist {
+                dist_files.push(to);
+            }
         }
         // 参照情報の包み（TUF のメタデータを含む ZIP）を reference/ に展開
         let bundle = app.fetcher.read().unwrap().export_bundle()?;

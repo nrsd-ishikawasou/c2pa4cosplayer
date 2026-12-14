@@ -53,6 +53,7 @@ classDiagram
     +import_bundle(bytes) Outcome
     +export_bundle() Bytes
     +verify_update_manifest(bytes, platform) Verified
+    +verify_update_manifest_with_set(bytes, platform) (Verified, TufSet)  %% also the set used to verify (dist/tuf/ of the portable kit)
   }
   class Outcome {
     <<enumeration>>

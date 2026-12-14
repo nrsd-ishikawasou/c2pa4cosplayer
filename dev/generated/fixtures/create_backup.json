@@ -52,13 +52,14 @@
         "nrsd.status": 1,
         "nrsd.template": 2,
         "nrsd.template_local": 1,
+        "nrsd.tuf_seen": 1,
         "nrsd.update_manifest": 1,
         "nrsd.wacz_identity": 1,
         "nrsd.work": 1,
         "nrsd.work_index": 1
       },
-      "notice_code": "NRSD-19H4X-64GBC-Y0F26-EM5W1",
-      "device": "4NCR1MTS",
+      "notice_code": "NRSD-55FWA-QA87K-7T1TM-8TG46",
+      "device": "K37DP2BC",
       "kind": "full",
       "chain_id": "fixed-1",
       "seq": 1,
@@ -82,12 +83,12 @@
         },
         {
           "path": "/fixed/path",
-          "size": 362,
+          "size": 364,
           "sha256": "0000000000000000000000000000000000000000000000000000000000000005"
         },
         {
           "path": "/fixed/path",
-          "size": 456,
+          "size": 454,
           "sha256": "0000000000000000000000000000000000000000000000000000000000000006"
         },
         {
@@ -97,7 +98,7 @@
         },
         {
           "path": "/fixed/path",
-          "size": 128,
+          "size": 127,
           "sha256": "0000000000000000000000000000000000000000000000000000000000000008"
         },
         {
@@ -137,7 +138,7 @@
         }
       ]
     },
-    "size": 11801,
+    "size": 11833,
     "originals_skipped": []
   }
 }

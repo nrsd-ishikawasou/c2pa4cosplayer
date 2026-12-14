@@ -482,6 +482,17 @@ impl Fetcher {
 
     /// B-222：更新の案内を確かめる。同意に依らず TUF のメタデータを取る（段1設計 6）。
     pub fn verify_update_manifest(&self, bytes: &[u8], platform: &str) -> Result<Verified, Event> {
+        self.verify_update_manifest_with_set(bytes, platform)
+            .map(|(v, _)| v)
+    }
+
+    /// 案内の検証の答えと、確かめに使った取得先の組（root の連なりを含む。持ち出しキットの `dist/tuf/`。第9章 5。
+    /// 段1設計 決め27）。
+    pub fn verify_update_manifest_with_set(
+        &self,
+        bytes: &[u8],
+        platform: &str,
+    ) -> Result<(Verified, TufSet), Event> {
         let mut last_err = r#ref(1);
         for s in self.sources.ordered() {
             match self.fetch_tuf(&s.base) {
@@ -498,7 +509,8 @@ impl Fetcher {
                             &loaded,
                             bytes,
                             platform,
-                        );
+                        )
+                        .map(|v| (v, set));
                     }
                     Err(e) => {
                         let _ = self.sources.report_bad_content(&s.base);
@@ -514,8 +526,7 @@ impl Fetcher {
         Err(last_err)
     }
 
-    /// 更新の案内の経路で届く最低限の版（第9章 4.2）。手元の TUF のメタデータから。
-    /// 手元の組と、網から検証した記録（決め26）のうち snapshot の版の新しい方の値（第9章 4.2。同意しない利用者は
+    /// 更新の案内の経路で届く最低限の版：手元の組と、網から検証した記録（決め26）のうち snapshot の版の新しい方の値（第9章 4.2。同意しない利用者は
     /// 手元の組が同梱の物のままなので、記録の値で届く）。
     pub fn release_minimum_version(&self) -> Option<semver::Version> {
         let set = self.store.tuf_set();

@@ -47,7 +47,7 @@ fn s12a_c_settings_kit_and_imports() {
     // 持ち出しキット（検証済みの配布物の写しがある時）
     let art = f.root.join("app.AppImage");
     std::fs::write(&art, b"binary").unwrap();
-    app_client::kit::PortableKit::keep_distributable(&f.app, "0.2.0", &art, "SIG").unwrap();
+    app_client::kit::PortableKit::keep_distributable(&f.app, "0.2.0", &art, "SIG", None).unwrap();
     let kit = settings::portable_kit(&f.app, &f.root.join("usb")).unwrap();
     fixture("portable_kit", &kit);
     assert!(kit.sums.exists());

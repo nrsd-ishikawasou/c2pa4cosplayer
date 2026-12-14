@@ -133,7 +133,7 @@ classDiagram
     +apply_on(trigger: Close | Now | NextStart)  %% 替换由app-tauri进行（plugin的install与restart）
     +pending() bool  %% 启动开头：若有update-pending标记与暂存则为真（外壳在窗口前替换）
     +clear_pending_marker()  %% 替换之后（成功・失败均是）
-    +import_update_file(path) Staged  %% 随身套件：500MB、套件的TUF、CodeSignVerifier、minisign（UPD-004・005）
+    +import_update_file(path) Staged  %% 随身套件：500MB、套件的dist/tuf/（没有则reference/tuf/）与dist/latest.json、CodeSignVerifier、minisign（UPD-004・005）
   }
   class CodeSignVerifier {
     <<trait>>
@@ -165,8 +165,8 @@ classDiagram
     +wipe_device(app, confirm_word) WipeReport  %% 第9章 2.3第4步的顺序（INP-021）
   }
   class PortableKit {
-    +portable_kit(app, dest) KitReport  %% README.txt、dist/<版本>/<OS>/、reference/、SHA256SUMS
-    +keep_distributable(app, version, artifact, sig)  %% kits/中1个版本
+    +portable_kit(app, dest) KitReport  %% README.txt、dist/<版本>/<OS>/、dist/latest.json、dist/tuf/、reference/、SHA256SUMS（第9章 5）
+    +keep_distributable(app, version, artifact, sig, meta: KitMeta?)  %% kits/中1个版本。通过核对的更新的副本，与原名、更新说明、组一起
   }
   class Notices {
     +all(app) [NoticeItem]  %% 第10章 3.7的全部（条款・参考信息・订正・VEX・更新・备份・期限・空闲・密钥期限・时间戳等待）

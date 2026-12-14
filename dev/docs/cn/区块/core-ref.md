@@ -53,6 +53,7 @@ classDiagram
     +import_bundle(bytes) Outcome
     +export_bundle() Bytes
     +verify_update_manifest(bytes, platform) Verified
+    +verify_update_manifest_with_set(bytes, platform) (Verified, TufSet)  %% 也返回验证所用的组（随身套件的dist/tuf/）
   }
   class Outcome {
     <<enumeration>>

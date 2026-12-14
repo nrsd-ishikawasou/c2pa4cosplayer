@@ -625,6 +625,80 @@ fn import_update_file_checks_size_and_kit_layout() {
     cleanup(f);
 }
 
+/// 決め139：持ち出しキットの往復（第9章 5）。送る側の更新の確かめと照らしで `kits/` に写し・案内・組が残り、
+/// `portable_kit` の `dist/latest.json`・`dist/tuf/` で、受ける側がキットから更新を取り込める。コード署名の確かめは
+/// Windows・macOS の道を受け入れの代わりで通す（Linux は UPD-005 で断る。第9章 4.5）。
+#[test]
+fn portable_kit_round_trip_updates_from_the_kit() {
+    struct Accept;
+    impl crate::updater::CodeSignVerifier for Accept {
+        fn verify(&self, _: &Path) -> Result<(), core_common::error::Event> {
+            Ok(())
+        }
+    }
+    let bytes = b"new version bytes".to_vec();
+    let tuf_key = core_ref::testing::gen_key();
+    let dir = core_ref::testing::tempdir();
+    let mut o = core_ref::testing::Opts::v(2);
+    o.files = fixture_files();
+    o.release = vec![("app.AppImage".into(), bytes.clone(), "0.2.0".into(), None)];
+    let repo = core_ref::testing::build_repo(&dir, &tuf_key, o);
+    let base = core_ref::testing::serve(repo.dir.clone());
+    let update_key = signing_key();
+    let sig = minisign::sign(
+        &update_key,
+        KEY_ID,
+        &bytes,
+        "timestamp:1\tfile:app.AppImage\tversion:0.2.0",
+    );
+    std::fs::create_dir_all(repo.dir.join("dist")).unwrap();
+    std::fs::write(repo.dir.join("dist").join("app.AppImage"), &bytes).unwrap();
+    std::fs::create_dir_all(repo.dir.join("update")).unwrap();
+    let manifest = json!({"version":"0.2.0","notes":"n","pub_date":"2026-12-14T00:00:00Z",
+        "platforms":{"linux-x86_64":{"signature": sig, "url": format!("{base}dist/app.AppImage")}}});
+    std::fs::write(
+        repo.dir.join("update").join("latest.json"),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    let opts = || BuildOpts {
+        online: true,
+        sources: Some(vec![base.clone()]),
+        trusted_root: Some(repo.root.clone()),
+        update_key: Some(update_key.clone()),
+        ..Default::default()
+    };
+    // 送る側：更新を確かめて取り、照らしに通った写しでキットを書く
+    let f = build_with(opts());
+    Startup::run(&f.app).unwrap();
+    let u = Updater::new(&f.app);
+    let av = u.check_now().unwrap().expect("新しい版の案内");
+    u.attempt(&av).unwrap();
+    let kit = crate::kit::PortableKit::portable_kit(&f.app, &f.root.join("usb")).unwrap();
+    let art = kit
+        .root
+        .join("dist")
+        .join("0.2.0")
+        .join("linux-x86_64")
+        .join("app.AppImage");
+    assert!(art.is_file(), "{:?}", kit.dist_files);
+    // 受ける側：同じ倉庫から参照情報を取って同じ root を手元に持ち、キットの配布物を取り込む
+    let g = build_with(opts());
+    Startup::run(&g.app).unwrap();
+    cmd_startup::record_consent(&g.app, "1", true).unwrap();
+    assert!(matches!(
+        g.app.fetcher.read().unwrap().refresh(),
+        core_ref::Outcome::Updated(2)
+    ));
+    let staged = Updater::new(&g.app)
+        .with_code_sign(Box::new(Accept))
+        .import_update_file(&art)
+        .unwrap();
+    assert_eq!(staged.version, "0.2.0");
+    cleanup(g);
+    cleanup(f);
+}
+
 #[test]
 fn wipe_requires_confirm_word_and_removes_dirs() {
     let f = fx();
@@ -807,7 +881,7 @@ fn portable_kit_layout_from_cache_and_reference() {
     // 検証済みの配布物の写し（キャッシュ）
     let art = f.root.join("app.AppImage");
     std::fs::write(&art, b"binary").unwrap();
-    crate::kit::PortableKit::keep_distributable(&f.app, "0.2.0", &art, "SIG").unwrap();
+    crate::kit::PortableKit::keep_distributable(&f.app, "0.2.0", &art, "SIG", None).unwrap();
     let dest = f.root.join("usb");
     let r = settings::portable_kit(&f.app, &dest).unwrap();
     assert_eq!(r.root, dest.join("c2pa4cosplayer-kit"));
@@ -3581,6 +3655,8 @@ fn update_and_set_aside_notices() {
         signature: "not a minisign signature".into(),
         notes: String::new(),
         source: url::Url::parse(&format!("{base}/")).unwrap(),
+        manifest: Vec::new(),
+        tuf: Default::default(),
     };
     let key_in = |evs: &[Ev], k: &str| {
         evs.iter()

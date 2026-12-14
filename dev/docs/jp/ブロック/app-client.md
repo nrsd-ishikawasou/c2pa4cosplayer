@@ -133,7 +133,7 @@ classDiagram
     +apply_on(trigger: Close | Now | NextStart)  %% 入れ替えは app-tauri（plugin の install と restart）
     +pending() bool  %% 起動の先頭：update-pending の印と控えがあれば真（殻が画面の前に入れ替える）
     +clear_pending_marker()  %% 入れ替えの後（成功・失敗とも）
-    +import_update_file(path) Staged  %% 持ち出しキット：500MB、キットの TUF、CodeSignVerifier、minisign（UPD-004・005）
+    +import_update_file(path) Staged  %% 持ち出しキット：500MB、キットの dist/tuf/（無ければ reference/tuf/）と dist/latest.json、CodeSignVerifier、minisign（UPD-004・005）
   }
   class CodeSignVerifier {
     <<trait>>
@@ -165,8 +165,8 @@ classDiagram
     +wipe_device(app, confirm_word) WipeReport  %% 第9章 2.3 の4の順（INP-021）
   }
   class PortableKit {
-    +portable_kit(app, dest) KitReport  %% README.txt、dist/<版>/<OS>/、reference/、SHA256SUMS
-    +keep_distributable(app, version, artifact, sig)  %% kits/ に1版
+    +portable_kit(app, dest) KitReport  %% README.txt、dist/<版>/<OS>/、dist/latest.json、dist/tuf/、reference/、SHA256SUMS（第9章 5）
+    +keep_distributable(app, version, artifact, sig, meta: KitMeta?)  %% kits/ に1版。照らしに通った更新の写しを、元の名・案内・組と一緒に
   }
   class Notices {
     +all(app) [NoticeItem]  %% 第10章 3.7 の全部（規約・参照情報・訂正・VEX・更新・控え・期限・空き・鍵の期限・時刻証明の待ち）

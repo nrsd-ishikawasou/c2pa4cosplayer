@@ -50,10 +50,19 @@ pub struct Available {
     pub notes: String,
     /// 案内を取った取得先の元（失敗した取得先を後ろに回す。第9章 4.3。段1設計 決め102）。
     pub source: Url,
+    /// 確かめた時の案内のバイトと、配布物を確かめた TUF の組（持ち出しキットの `dist/latest.json`・`dist/tuf/`。
+    /// 第9章 5。段1設計 決め139）。
+    pub manifest: Vec<u8>,
+    pub tuf: core_ref::TufSet,
 }
 
 impl Available {
-    fn from_verified(v: Verified, source: Url) -> Available {
+    fn from_verified(
+        v: Verified,
+        source: Url,
+        manifest: Vec<u8>,
+        tuf: core_ref::TufSet,
+    ) -> Available {
         Available {
             version: v.version,
             url: v.url.to_string(),
@@ -62,7 +71,23 @@ impl Available {
             signature: v.signature,
             notes: v.notes,
             source,
+            manifest,
+            tuf,
         }
+    }
+
+    /// 配布物の名（案内の URL の最後の区切り。TUF の target `dist/<名>` と同じ。無ければ `update.bin`）。取得の置き場
+    /// と持ち出しキットの写しの名に使う（決め139）。
+    pub fn file_name(&self) -> String {
+        Url::parse(&self.url)
+            .ok()
+            .and_then(|u| {
+                u.path_segments()
+                    .and_then(|mut s| s.next_back())
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| "update.bin".to_string())
     }
 }
 
@@ -223,18 +248,23 @@ impl<'a> Updater<'a> {
                             .fetcher
                             .read()
                             .unwrap()
-                            .verify_update_manifest(&resp.body, &app.platform)
+                            .verify_update_manifest_with_set(&resp.body, &app.platform)
                         {
-                            Ok(v) => verified.push(v),
+                            // 案内のバイトと組は持ち出しキットのために持つ（決め139）
+                            Ok((v, set)) => verified.push((v, resp.body, set)),
                             Err(e) => bad = Some(e),
                         }
                     }
                 }
             }
-            if let Some(v) = newest(verified) {
+            if let Some((v, manifest, set)) = verified
+                .into_iter()
+                .max_by(|a, b| a.0.version.cmp(&b.0.version))
+            {
                 let _ = app.sources.mark_checked(&s.base, CheckKind::Update);
                 let me = semver::Version::parse(&app.app_version).map_err(|_| upd(3))?;
-                return Ok((v.version > me).then(|| Available::from_verified(v, s.base.clone())));
+                return Ok((v.version > me)
+                    .then(|| Available::from_verified(v, s.base.clone(), manifest, set)));
             }
             match bad {
                 Some(e) => {
@@ -272,12 +302,7 @@ impl<'a> Updater<'a> {
             }
         }
         let url = Url::parse(&av.url).map_err(|_| upd(2))?;
-        let name = url
-            .path_segments()
-            .and_then(|mut s| s.next_back())
-            .filter(|n| !n.is_empty())
-            .unwrap_or("update.bin")
-            .to_string();
+        let name = av.file_name();
         let dest = dir.join(format!("{}-{}", av.version, name));
         let headers = Headers::for_app(&app.app_version);
         // 接続・時間切れ・2xx でない（NET）は NET のまま返す（裏の仕事の再試行。第1章 4.2 末尾）。それ以外は UPD-002
@@ -363,6 +388,21 @@ impl<'a> Updater<'a> {
         match self.download(av) {
             Ok(staged) => match self.verify(&staged) {
                 Ok(_) => {
+                    // 照らしに通った写しを、案内と組と一緒に持ち出しキットのために1版だけ残す（第9章 5。決め139）
+                    let name = av.file_name();
+                    if let Err(e) = crate::kit::PortableKit::keep_distributable(
+                        app,
+                        &staged.version,
+                        &staged.path,
+                        &staged.signature,
+                        Some(crate::kit::KitMeta {
+                            file_name: &name,
+                            manifest: &av.manifest,
+                            tuf: &av.tuf,
+                        }),
+                    ) {
+                        tracing::warn!(error_number = %e.number_text(), "cannot keep the kit copy");
+                    }
                     app.update_status.lock().unwrap().on_success();
                     app.events().emit(crate::events::Event::UpdateReady {
                         version: av.version.to_string(),
@@ -522,7 +562,12 @@ impl<'a> Updater<'a> {
             return Err(upd(4));
         }
         let kit_root = Self::kit_root_of(path).ok_or_else(|| upd(4))?;
-        let tuf_dir = kit_root.join("reference").join("tuf");
+        // 配布物を確かめた組（dist/tuf/）。無いキット（前の形）は包みの組（第9章 5。決め139）
+        let tuf_dir = if kit_root.join("dist").join("tuf").is_dir() {
+            kit_root.join("dist").join("tuf")
+        } else {
+            kit_root.join("reference").join("tuf")
+        };
         let mut set: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         if let Ok(rd) = std::fs::read_dir(&tuf_dir) {
             for e in rd.flatten() {

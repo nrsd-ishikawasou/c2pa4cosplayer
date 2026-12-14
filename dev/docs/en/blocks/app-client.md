@@ -133,7 +133,7 @@ classDiagram
     +apply_on(trigger: Close | Now | NextStart)  %% the swap is done by app-tauri (plugin install and restart)
     +pending() bool  %% at the head of start-up: true if the update-pending marker and a staged update exist (the shell swaps them before the window)
     +clear_pending_marker()  %% after the swap (whether it succeeded or failed)
-    +import_update_file(path) Staged  %% portable kit: 500MB, the kit's TUF, CodeSignVerifier, minisign (UPD-004, 005)
+    +import_update_file(path) Staged  %% portable kit: 500MB, the kit's dist/tuf/ (reference/tuf/ if absent) and dist/latest.json, CodeSignVerifier, minisign (UPD-004, 005)
   }
   class CodeSignVerifier {
     <<trait>>
@@ -165,8 +165,8 @@ classDiagram
     +wipe_device(app, confirm_word) WipeReport  %% the order of Chapter 9, 2.3 step 4 (INP-021)
   }
   class PortableKit {
-    +portable_kit(app, dest) KitReport  %% README.txt, dist/<version>/<OS>/, reference/, SHA256SUMS
-    +keep_distributable(app, version, artifact, sig)  %% one version under kits/
+    +portable_kit(app, dest) KitReport  %% README.txt, dist/<version>/<OS>/, dist/latest.json, dist/tuf/, reference/, SHA256SUMS (Chapter 9, 5)
+    +keep_distributable(app, version, artifact, sig, meta: KitMeta?)  %% one version under kits/; the verified update copy with its original name, manifest and set
   }
   class Notices {
     +all(app) [NoticeItem]  %% everything in Chapter 10, 3.7 (terms, reference, corrections, VEX, update, backup, deadlines, free space, key expiry, pending timestamps)
