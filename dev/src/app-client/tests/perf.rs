@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use app_client::commands::{backup, editor, exporting as ex, startup as st, works};
-use app_client::testing::{build, create_identity, photo_jpeg, Fx};
+use app_client::testing::{build, cleanup, create_identity, photo_jpeg, Fx};
 use core_backup::destinations::DestKind;
 
 fn fx() -> Fx {
@@ -76,6 +76,8 @@ fn t_p_03_one_photo_within_10s() {
     let secs = export_and_wait(&f, &s);
     eprintln!("perf: T-P-03 one_photo_secs={secs:.2}");
     assert!(secs <= 10.0, "1枚 {secs:.1}s（目安 10s）");
+    // 試験の場所を消す（1回の流しで量を足し算にしない。app-client の段1設計 決め136）
+    cleanup(f);
 }
 
 /// T-P-02：500枚の SNS 用の書き出しが30分以内（CI は45分で赤）。並行の数は `Exporting::parallelism` の記録に出る。
@@ -108,6 +110,7 @@ fn t_p_02_500_photos_sns_within_45min() {
         "500枚 {:.0}分（CI の上限 45分、目安 30分）",
         secs / 60.0
     );
+    cleanup(f);
 }
 
 /// T-P-07：5,000枚の作業の自動の保存と読み込みが2秒以内（第4章 11.3）。
@@ -131,6 +134,7 @@ fn t_p_07_session_of_5000_photos_saves_and_loads_within_2s() {
         load <= 2.0 && save <= 2.0,
         "読み込み {load:.2}s、保存 {save:.2}s（目安 2s）"
     );
+    cleanup(f);
 }
 
 /// T-P-05：作品1万件の一覧の最初の表示が2秒以内（第10章 3.4。実機のスクロールは L6）。
@@ -160,6 +164,7 @@ fn t_p_05_list_of_10000_works_within_2s() {
     eprintln!("perf: T-P-05 list_10000_secs={secs:.2} n={n}");
     assert!(n >= 10_000);
     assert!(secs <= 2.0, "一覧 {secs:.2}s（目安 2s）");
+    cleanup(f);
 }
 
 /// T-P-06：5GB の控えが15分以内（第8章 5.2）。原本を含める控え（大きいのは原本）。
@@ -167,18 +172,34 @@ fn t_p_05_list_of_10000_works_within_2s() {
 #[ignore]
 fn t_p_06_backup_of_5gb_within_15min() {
     let f = fx();
-    // 5GB 分の原本（圧縮の効かない中身）を作品の原本の場所に置く
-    let orig = f.root.join("photos");
-    std::fs::create_dir_all(&orig).unwrap();
-    let chunk: Vec<u8> = (0..(8u32 << 20))
-        .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
-        .collect();
-    for i in 0..640 {
-        std::fs::write(orig.join(format!("o{i:03}.bin")), &chunk).unwrap();
-    }
     let s = session_for(&f, photos_24mp(&f, 1), ex::Purpose::Sns);
     ex::auto_place_all(&f.app, &s.id).unwrap();
     export_and_wait(&f, &s);
+    // 5GB 分の原本（圧縮の効かない中身。ファイルごとに種を変えて別々の中身にする）を、書き出した作品を写した
+    // 作品の原本として足す。控えに入る原本は作品の要約の原本だけで、同じ中身は SHA-256 の名で1つになる
+    // （app-client の段1設計 決め136）
+    let one = f
+        .app
+        .works
+        .works(&core_sign::works::Query::default())
+        .remove(0)
+        .data;
+    let orig = f.root.join("originals");
+    std::fs::create_dir_all(&orig).unwrap();
+    for i in 0..640u32 {
+        let chunk: Vec<u8> = (0..(8u32 << 20))
+            .map(|j| ((j ^ (i << 23)).wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
+        let path = orig.join(format!("o{i:03}.bin"));
+        std::fs::write(&path, &chunk).unwrap();
+        let mut d = one.clone();
+        let id = core_common::ids::WorkId::from_bits(1 + u64::from(i));
+        d.id = core_sign::model::WorkIdRecord::of(id);
+        d.original.sha256 = core_common::hash::hex(&core_common::hash::sha256(&chunk));
+        d.original.path = path.to_string_lossy().into_owned();
+        d.original.versions.clear();
+        f.app.works.append_work(&d, 2026).unwrap();
+    }
     let dest = f.root.join("usb");
     std::fs::create_dir_all(&dest).unwrap();
     let added = backup::add_destination(
@@ -202,8 +223,14 @@ fn t_p_06_backup_of_5gb_within_15min() {
     let secs = t0.elapsed().as_secs_f64();
     eprintln!("perf: T-P-06 backup_secs={secs:.1} size={}", file.size);
     assert!(
+        file.size >= 5u64 << 30,
+        "控えの大きさ {}（原本 5GiB が入るはず）",
+        file.size
+    );
+    assert!(
         secs <= 15.0 * 60.0,
         "5GB の控え {:.0}分（目安 15分）",
         secs / 60.0
     );
+    cleanup(f);
 }

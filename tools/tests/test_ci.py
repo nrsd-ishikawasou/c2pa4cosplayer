@@ -1157,6 +1157,15 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("Error in", note)
         self.assertNotIn("Direct eval", note)
 
+    def test_perf_frees_runner_disk_before_the_tests(self):
+        # 決め61：T-P-06 は原本 5GiB と控え約 5GiB を持つ。標準の runner の SSD は 14GB（説明書）なので使わない道具を消す
+        steps = [str(s.get("run", "")) for s in steps_of(workflows()["perf.yml"]["jobs"]["perf"])]
+        free = next(i for i, r in enumerate(steps) if "rm -rf" in r)
+        test = next(i for i, r in enumerate(steps) if "--test perf" in r)
+        self.assertLess(free, test)
+        for p in ("/usr/local/lib/android", "/usr/share/dotnet", "/usr/local/.ghcup"):
+            self.assertIn(p, steps[free].split())
+
     def test_container_jobs_that_pip_install_have_pip(self):
         # 決め60：ubuntu:22.04 の容器は apt の python3（--no-install-recommends）だけでは pip を持たない
         for wf, d in workflows().items():

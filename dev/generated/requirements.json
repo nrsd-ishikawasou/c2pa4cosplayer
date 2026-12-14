@@ -233,7 +233,8 @@
     ],
     "T-P-06": [
      ".github/workflows/perf.yml",
-     "dev/src/app-client/tests/perf.rs"
+     "dev/src/app-client/tests/perf.rs",
+     "tools/tests/test_ci.py"
     ]
    }
   },

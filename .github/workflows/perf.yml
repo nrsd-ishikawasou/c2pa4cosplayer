@@ -34,6 +34,9 @@ jobs:
           workspaces: dev/src
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - run: tools/fetch_onnxruntime.sh
+      # T-P-06 は原本 5GiB と控え約 5GiB を持ち、標準の runner の SSD は 14GB なので、この job が使わない道具を消す
+      # （置き場は actions/runner-images の install の台本。P-10 の段1設計 決め61）
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup
       - run: nproc && free -g && df -h /
       # 短い物から（T-P-03・05・07）、次に長い物（T-P-02 と 04 は同じ試験、T-P-06）
       - run: cargo test --manifest-path dev/src/Cargo.toml -p app-client --release --test perf -- --ignored --nocapture --test-threads=1 2>&1 | tee perf.log
