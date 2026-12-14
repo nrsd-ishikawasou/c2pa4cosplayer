@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { $, $$, browser, expect } from '@wdio/globals';
 
 import { boot, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets } from '../helpers/targets.ts';
+import { assertTargets, measureTargets } from '../helpers/targets.ts';
 import { binPath } from '../helpers/bin.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
@@ -49,6 +49,8 @@ describe('流れ5 拡張からの受け渡し', () => {
         `${e.message}\nbanners: ${JSON.stringify(banners)}\nsecond launch: status ${r.status}, stderr: ${stderr}`,
       );
     });
+    // 知らせの帯（部品の一覧。第10章 2.6）の的を、出ている間に測る（ui の段1設計 決め179）
+    await measureTargets('G07');
     await open.click();
     await waitScreen('G14');
     await browser.waitUntil(async () => (await tid('g14-url').getValue()) === 'https://site.test/p?x=1', {

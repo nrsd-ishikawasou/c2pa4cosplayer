@@ -137,7 +137,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |Secondary button|Other operations|Outline only|
 |Dangerous operation button|Irreversible operations (erase)|danger color. Pressing it shows a confirmation dialog (3.6)|
 |Input field|Text input|Name above the field, explanation and error text below. Required fields have “required” written in the name (not just a mark)|
-|Selection|Radio buttons, checkboxes, toggles|Press targets are 24 pixels square or more (2.7)|
+|Selection|Radio buttons, checkboxes, toggles|The press target, including the name, is 44×44 CSS pixels or more (2.7; pressing the name also selects). The mark (square or circle) is 24 pixels square or more|
 |Stage display|The current stage of multi-stage work|At the top of the screen. Stage names and numbers|
 |List (grid)|A row of reduced photo images|Draw only what is visible (3.4)|
 |List (table)|Rows of cases and works|Sorting, filtering|

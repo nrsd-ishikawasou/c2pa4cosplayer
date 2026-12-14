@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { expect } from '@wdio/globals';
 
 import { boot, dataDir, dropFiles, handFiles, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets } from '../helpers/targets.ts';
+import { assertTargets, measureTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 function listOutputs(dir: string): string[] {
@@ -54,6 +54,8 @@ describe('流れ3 書き出し', () => {
     await waitScreen('G11');
     await tid('g11-start').waitForEnabled({ timeout: 60_000 });
     await tid('g11-start').click();
+    // 進みの表示（部品の一覧。第10章 2.6）の的を、描かれている間に測る（短い時は終わりの画面を測る。ui の段1設計 決め179）
+    await measureTargets('G11');
     await tid('g11-output').waitForExist({ timeout: 240_000 });
     const ids = await tid('g11-ids').$$('li');
     expect(ids.length).toBe(3);

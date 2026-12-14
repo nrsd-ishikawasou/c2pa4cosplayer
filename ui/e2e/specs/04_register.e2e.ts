@@ -25,6 +25,8 @@ describe('流れ4 転載の登録', () => {
     await tid('g14-register').click();
     // 初回だけ「ページの記録を取る」の確かめの窓（第10章 3.6。ui 段2設計の G-14）→ 取る
     await tid('dialog-capture').waitForClickable({ timeout: 10_000 });
+    // 確かめの窓（部品の一覧。第10章 2.6）の的を、開いている間に測る（ui の段1設計 決め179）
+    await measureTargets('G14');
     await tid('dialog-capture').click();
     // G-16 が開くか、失敗の表示が出るまで待つ（失敗なら番号を出して落とす）
     await browser.waitUntil(

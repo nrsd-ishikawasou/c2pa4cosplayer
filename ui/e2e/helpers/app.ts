@@ -128,6 +128,9 @@ export async function boot(passphrase: string): Promise<void> {
     .waitUntil(() => tid('startup-passphrase').isExisting(), { timeout: 6_000 })
     .catch(() => false);
   if (prompted) {
+    // 起動の合言葉の窓の的を測る（根の data-screen が付く前なので名は startup。ui の段1設計 決め179）
+    await fontsLoaded();
+    await measureTargets('startup');
     await tid('startup-passphrase').setValue(passphrase);
     await fontsLoaded();
     await tid('dialog-open').click();

@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { $, expect } from '@wdio/globals';
 
 import { boot, dataDir, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets } from '../helpers/targets.ts';
+import { assertTargets, measureTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 /** 殻の工程が残っているか（wdio.conf.ts の `pkill -x` と同じ名で見る）。 */
@@ -40,6 +40,9 @@ const isRoot = process.getuid?.() === 0;
       await tid('nav-G20').click();
       await waitScreen('G20');
       await tid('g20-wipe').click();
+      // 消す確かめの窓（部品の一覧。第10章 2.6）の的を、開いている間に測る（ui の段1設計 決め179）
+      await $('#wipe-word').waitForExist({ timeout: 10_000 });
+      await measureTargets('G20');
       await $('#wipe-word').setValue('消す');
       await tid('dialog-wipe').click();
       await tid('g20-wipe-failed').waitForExist({ timeout: 60_000 });

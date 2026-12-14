@@ -1118,6 +1118,21 @@ class FirstCiRun(unittest.TestCase):
         for spec in sorted((ROOT / "ui/e2e/specs").glob("*.e2e.ts")):
             self.assertIn("assertTargets", spec.read_text(encoding="utf-8"), spec.name)
 
+    def test_e2e_measures_components_while_open(self):
+        # 部品の一覧の確かめの窓・知らせの帯・進みの表示は、開いている時に測る（第10章 2.6・2.7。ui の段1設計 決め179）
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+        boot = app[app.index("export async function boot"):]
+        boot = boot[: boot.index("\n}\n")]
+        self.assertIn("measureTargets('startup')", boot)
+        specs = ROOT / "ui/e2e/specs"
+        for name, call in [
+            ("03_export.e2e.ts", "measureTargets('G11')"),
+            ("04_register.e2e.ts", "measureTargets('G14')"),
+            ("05_capture.e2e.ts", "measureTargets('G07')"),
+            ("07_wipe.e2e.ts", "measureTargets('G20')"),
+        ]:
+            self.assertIn(call, (specs / name).read_text(encoding="utf-8"), name)
+
     def test_e2e_measures_every_screen(self):
         # 全画面の的を測る（第10章 2.7。ui の段1設計 決め174 の (c)、G-24 は決め177）
         router = (ROOT / "ui/src/lib/router.svelte.ts").read_text(encoding="utf-8")
