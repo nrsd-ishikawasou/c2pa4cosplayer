@@ -131,19 +131,24 @@ def differing_offsets(x, y):
                     yield start + i
 
 
+UNKNOWN_CAP = 100_000  # 知らない違いのバイトをここまで数えたら打ち切る（まるで違う実行物で全部をなめない）
+
+
 def classify(a, b, patterns):
-    """違いを宣言の内と知らない違いに分ける（決め70）→ (知らない違いがあるか, {関数: 違うバイトの数})。節の出入り・大きさの
-    違い・関数の外・宣言に無い関数・節の外のバイトの違いは知らない違い。build-id は、ほかの違いが全部宣言の内の時だけ通す
-    （中身のハッシュなので、それだけが違う事は無い。起きたら知らない違い）。"""
+    """違いを宣言の内と知らない違いに分ける（決め70）→ (知らない違いの説明の並び, {宣言の関数: 違うバイトの数})。説明が
+    空なら宣言の内だけ。節の出入り・大きさの違い・関数の外・宣言に無い関数（関数ごとのバイトの数を全部）・節の外の
+    バイトの違いは知らない違い。build-id は、ほかの違いが全部宣言の内の時だけ通す（中身のハッシュなので、それだけが
+    違う事は無い。起きたら知らない違い）。"""
     sa, sb = sections(a), sections(b)
     if set(sa) != set(sb) or len(a) != len(b):
-        return True, {}
+        return ["the sections or the file sizes differ"], {}
     table = symbol_table(symbols(a, sa))
-    known, build_id, covered = {}, False, []
+    known, unknown, problems, build_id, covered, seen = {}, {}, [], False, [], 0
     for name, (ta, oa, za, addr, index) in sa.items():
         tb, ob, zb, _, _ = sb[name]
         if za != zb or ta != tb or oa != ob:
-            return True, known
+            problems.append(f"{name}: the layout differs")
+            continue
         if ta == NOBITS:
             continue
         covered.append((oa, oa + za))
@@ -155,18 +160,26 @@ def classify(a, b, patterns):
             continue
         for at in differing_offsets(x, y):
             func = lookup(table, addr + at, index)
-            if func is None or not any(p in func for p in patterns):
-                return True, known
-            known[func] = known.get(func, 0) + 1
+            if func is not None and any(p in func for p in patterns):
+                known[func] = known.get(func, 0) + 1
+                continue
+            key = f"{name}: {func if func else 'outside any function'}"
+            unknown[key] = unknown.get(key, 0) + 1
+            seen += 1
+            if seen >= UNKNOWN_CAP:
+                problems.append(f"stopped counting after {UNKNOWN_CAP} unknown bytes")
+                break
     # 節の外（ELF の見出し・節の表・隙間）のバイト
     pos = 0
     for lo, hi in sorted(covered) + [(len(a), len(a))]:
         if lo > pos and a[pos:lo] != b[pos:lo]:
-            return True, known
+            problems.append("bytes outside the sections differ")
+            break
         pos = max(pos, hi)
-    if build_id and not known:
-        return True, known
-    return False, known
+    if build_id and not known and not unknown:
+        problems.append("only the build id differs")
+    problems += [f"{n} bytes in {k}" for k, n in sorted(unknown.items(), key=lambda kv: -kv[1])]
+    return problems, known
 
 
 def printable(raw):
@@ -238,14 +251,20 @@ def main(argv=None):
     try:
         if args.known and args.rustc and a != b:
             patterns = known_patterns(open(args.known, encoding="utf-8").read(), args.rustc)
-            unknown, known = classify(a, b, patterns)
-            if not unknown and known:
+            problems, known = classify(a, b, patterns)
+            kept = [f"{n} bytes in {func}" for func, n in sorted(known.items())]
+            if not problems and known:
                 lines = [f"{sum(known.values())} bytes differ, all inside the toolchain differences declared for rustc "
                          f"{args.rustc} in {os.path.basename(args.known)} (and the build id, a hash of the contents)"]
-                lines += [f"{n} bytes in {func}" for func, n in sorted(known.items())]
-                text = "\n".join(lines)
+                text = "\n".join(lines + kept)
                 print(f"::warning title=REPRODUCIBLE KNOWN DIFF::{escape(fit(text))}" if github else f"== known\n{text}")
                 return 0
+            # 宣言の外の違いを関数ごとに全部（1度の比べで、どの関数を調べるかが決まるように。決め70）
+            lines = [f"differences outside the declared toolchain differences for rustc {args.rustc}:"] + problems
+            if kept:
+                lines += ["inside the declared ones:"] + kept
+            text = "\n".join(lines)
+            print(f"::error title=REPRODUCIBLE UNKNOWN DIFF::{escape(fit(text))}" if github else f"== unknown\n{text}")
         diffs = compare(a, b)
     except (ValueError, struct.error) as e:
         print(f"diff_elf_sections: {e}", file=sys.stderr)

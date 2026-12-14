@@ -980,6 +980,9 @@ class FirstCiRun(unittest.TestCase):
             r = subprocess.run([sys.executable, tool, "--known", str(known), "--rustc", "1.98.1", str(a), str(b)], capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertIn("::error title=REPRODUCIBLE DIFF .text::", r.stdout)
+            # 宣言の外の違いは関数ごとのバイトの数で注記に（1度の比べで調べる関数が決まる）
+            note = next(line for line in r.stdout.splitlines() if "REPRODUCIBLE UNKNOWN DIFF" in line)
+            self.assertIn("1 bytes in .text: _ZN9trustmark4vert17h0123456789abcdefE", note)
 
     def test_reproducible_known_diff_is_per_rustc_version(self):
         # 宣言は rustc の版ごと。版を替えると効かず、比べは赤に戻る（決め70 の KR2）
