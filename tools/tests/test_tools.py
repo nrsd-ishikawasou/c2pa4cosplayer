@@ -431,6 +431,84 @@ if __name__ == "__main__":
     sys.exit(unittest.main())
 
 
+class BundleAssets(unittest.TestCase):
+    # 同梱の包みと root を公開ページの源から写す（第8章 3.4・第9章 4.3。P-9 の段1設計 決め32）
+    def site(self, root):
+        s = Path(root) / "site"
+        for v in ("1", "2"):
+            d = s / "reference" / v
+            (d / "texts").mkdir(parents=True)
+            (d / "index.json").write_text('{"v": %s}' % v, encoding="utf-8")
+            (d / "texts" / "a.md").write_text("a" + v, encoding="utf-8")
+        (s / "reference" / "latest.json").write_text("{}", encoding="utf-8")
+        t = s / "tuf"
+        t.mkdir()
+        for n in ("1.root.json", "2.root.json", "3.targets.json", "timestamp.json"):
+            (t / n).write_text(n, encoding="utf-8")
+        (t / "notes.txt").write_text("x", encoding="utf-8")
+        return s
+
+    def stale_assets(self, root):
+        # 開発機の dev-bundle の跡（試験用の root）と、Git の .gitkeep
+        a = Path(root) / "assets"
+        (a / "reference" / "reference" / "9").mkdir(parents=True)
+        (a / "reference" / "tuf").mkdir(parents=True)
+        (a / "reference" / "tuf" / "1.root.json").write_text("dev", encoding="utf-8")
+        (a / "reference" / ".gitkeep").write_text("", encoding="utf-8")
+        (a / "tuf").mkdir()
+        (a / "tuf" / "root.json").write_text("dev", encoding="utf-8")
+        return a
+
+    def test_copies_the_newest_bundle_and_the_tuf_metadata(self):
+        ba = load("bundle_assets")
+        with tempfile.TemporaryDirectory() as d:
+            s = self.site(d)
+            a = self.stale_assets(d)
+            self.assertEqual(ba.bundle(s, a, None), 2)
+            ref = a / "reference"
+            self.assertEqual(sorted(p.name for p in (ref / "reference").iterdir()), ["2"])
+            self.assertEqual((ref / "reference" / "2" / "texts" / "a.md").read_text(encoding="utf-8"), "a2")
+            self.assertEqual(
+                sorted(p.name for p in (ref / "tuf").iterdir()),
+                ["1.root.json", "2.root.json", "3.targets.json", "timestamp.json"],
+            )
+            self.assertEqual((ref / "tuf" / "1.root.json").read_text(encoding="utf-8"), "1.root.json")
+            self.assertEqual((a / "tuf" / "root.json").read_text(encoding="utf-8"), "1.root.json")
+            self.assertTrue((ref / ".gitkeep").is_file())
+
+    def test_refuses_without_the_root_or_a_bundle(self):
+        ba = load("bundle_assets")
+        for broken in ("root", "index"):
+            with tempfile.TemporaryDirectory() as d:
+                s = self.site(d)
+                if broken == "root":
+                    (s / "tuf" / "1.root.json").unlink()
+                else:
+                    (s / "reference" / "2" / "index.json").unlink()
+                with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as e:
+                    ba.bundle(s, Path(d) / "assets", None)
+                self.assertEqual(e.exception.code, 2, broken)
+
+    def test_zip_is_the_same_bytes_from_the_same_site(self):
+        ba = load("bundle_assets")
+        with tempfile.TemporaryDirectory() as d:
+            s = self.site(d)
+            a = Path(d) / "assets"
+            z1, z2 = Path(d) / "1.zip", Path(d) / "2.zip"
+            ba.bundle(s, a, z1)
+            os.utime(s / "reference" / "2" / "index.json", (1, 1))
+            ba.bundle(s, a, z2)
+            self.assertEqual(z1.read_bytes(), z2.read_bytes())
+            import zipfile
+
+            names = zipfile.ZipFile(z1).namelist()
+            self.assertEqual(names, sorted(names))
+            self.assertIn("root.json", names)
+            self.assertIn("reference/2/texts/a.md", names)
+            self.assertIn("tuf/3.targets.json", names)
+            self.assertFalse(any(n.startswith("reference/1/") for n in names))
+
+
 class PixelDiff(unittest.TestCase):
     """T-L5-06 の道具（tools/pixel_diff.py）。Pillow は CI の test の job が入れる。"""
 

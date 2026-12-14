@@ -138,6 +138,16 @@ jobs:
         run: |
           ( cd dev/src && cargo about generate --manifest-path app-tauri/Cargo.toml --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+      # ---- 同梱の包みと TUF の root（第8章 3.4・第9章 4.3）。NRSD の root（site/tuf/1.root.json）があれば公式の物、
+      #      無い間（初版の前）は試験用の固定の種の物（tools/runbooks/02。P-9 の段1設計 決め32）
+      - name: assets/reference と assets/tuf
+        shell: bash
+        run: |
+          if [ -f site/tuf/1.root.json ]; then
+            python3 tools/bundle_assets.py --site site --assets assets
+          else
+            cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- dev-bundle --out assets/reference --root-out assets/tuf/root.json
+          fi
 
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
       # tauri-cli と linuxdeploy の誤りの行を注記に（P-10 の段1設計 決め42）。tauri の段の後で外す

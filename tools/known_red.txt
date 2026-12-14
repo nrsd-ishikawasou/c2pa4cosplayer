@@ -11,7 +11,7 @@ repo-check::tests_reference::texts_and_templates_are_reviewed  # 文言・ひな
 refbuild::tests::security_txt_contact_is_filled_and_openpgp_key_exists  # security.txt の Contact と OpenPGP の鍵
 refbuild::tests::openacr_contact_is_filled  # 適合報告（OpenACR の2つ）の author・vendor の電子メールアドレス
 
-repo-check::tests_assets::bundled_reference_and_root_exist  # 初版の包みと TUF の root（運営者ツールと NRSD の鍵）
+repo-check::tests_assets::bundled_reference_and_root_exist  # 初版の包みと TUF の root（site/tuf/1.root.json・site/reference。運営者ツールと NRSD の鍵）
 repo-check::tests_assets::bundled_art_is_real  # 案内役の絵・手順の画像・アイコン（assets/placeholders.txt）
 repo-check::tests_assets::shell_has_no_unfilled_markers  # 殻の更新の電子署名の公開鍵とミラーの根（app-tauri の main.rs の【未記入】。手順書 02・03）
 

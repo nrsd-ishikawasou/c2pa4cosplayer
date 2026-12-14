@@ -15,7 +15,7 @@ dev/src/app-operator-tauri/target/
 # 配布の時に tools/build_licenses.py が作る（release.yml）
 assets/licenses.txt
 ui/e2e/out/
-# 開発用の同梱の包み（nrsd-operator dev-bundle の出力。正式版は NRSD の root）
+# 同梱の包みと TUF の root（組む前に tools/bundle_assets.py が site/ から、試験は nrsd-operator dev-bundle が写す。Git に入れない）
 assets/reference/reference/
 assets/reference/tuf/
 assets/tuf/root.json

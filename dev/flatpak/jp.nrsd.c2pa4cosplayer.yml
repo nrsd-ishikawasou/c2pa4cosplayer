@@ -25,7 +25,6 @@ build-options:
     CARGO_HOME: /run/build/c2pa4cosplayer/cargo
     CARGO_NET_OFFLINE: 'true'
     npm_config_offline: 'true'
-    C2PA4COSPLAYER_UPDATE_PUBKEY: PLACEHOLDER_MINISIGN_PUBKEY
 modules:
   - name: c2pa4cosplayer
     buildsystem: simple
@@ -36,6 +35,8 @@ modules:
       - cargo --offline fetch --manifest-path dev/src/app-tauri/Cargo.toml --verbose
       - cargo --offline build --release --manifest-path dev/src/app-tauri/Cargo.toml
       - install -Dm755 dev/src/app-tauri/target/release/c2pa4cosplayer /app/bin/c2pa4cosplayer
+      # 同梱の包みと TUF の root（第9章 4.3：正式版と同じ root.json。元は Git の site/。P-9 の段1設計 決め32）
+      - python3 tools/bundle_assets.py --site site --assets assets
       # 同梱の資源（Linux の殻は /app/lib/c2pa4cosplayer の下の assets を読む）
       - mkdir -p /app/lib/c2pa4cosplayer/assets/runtime/x86_64-unknown-linux-gnu
       - cp -r assets/fonts assets/models assets/passwords assets/reference assets/tuf /app/lib/c2pa4cosplayer/assets/
@@ -54,6 +55,12 @@ modules:
         commit: 0000000000000000000000000000000000000000
       - cargo-sources.json
       - node-sources.json
+      # 同梱の許諾の一覧（Git に入れない生成物なので、リリースに置く licenses-flatpak.txt を取る。版ごとの値は手順書 02 の Flatpak の源の節）
+      - type: file
+        url: https://github.com/nrsd-ishikawasou/c2pa4cosplayer/releases/download/v0.0.0/licenses-flatpak.txt
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+        dest: assets
+        dest-filename: licenses.txt
       # ONNX ランタイム（REUSE.toml の runtime の注記と同じ配布物とハッシュ）
       - type: archive
         url: https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz

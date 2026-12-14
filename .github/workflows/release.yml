@@ -160,6 +160,11 @@ jobs:
         run: |
           ( cd dev/src && cargo about generate --manifest-path app-tauri/Cargo.toml --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt
+      # ---- 同梱の包みと TUF の root（第8章 3.4・第9章 4.3）。元は運営者ツールが commit した site/ で、無ければ止まる
+      #      （正式版を試験用の root で組まない。P-9 の段1設計 決め32）
+      - name: assets/reference と assets/tuf
+        shell: bash
+        run: python3 tools/bundle_assets.py --site site --assets assets
 
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
       # tauri-cli と linuxdeploy の誤りの行を注記に（P-10 の段1設計 決め42）。tauri の段の後で外す
@@ -238,8 +243,16 @@ jobs:
           tools/appimage_libs.sh "dist/$V"/*.AppImage > "dist/$V/appimage-libs.txt"
           tools/lgpl_sources.sh "dist/$V/appimage-libs.txt" "dist/$V/lgpl-sources"
           tar -C "dist/$V" -czf "dist/$V/lgpl-sources-ubuntu-22.04.tar.gz" lgpl-sources && rm -rf "dist/$V/lgpl-sources"
+          # Flatpak が同梱する一覧（同梱の部品を足す前の物。Flathub の箱は cargo about を流せない。P-9 の段1設計 決め32）
+          cp assets/licenses.txt "dist/$V/licenses-flatpak.txt"
           # 同梱の共有の部品の表記を足した一覧（配布物の中の licenses.txt は同梱の部品を知らないので、リリースに置く方で補う）
           python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml --appimage-libs "dist/$V/appimage-libs.txt" -o assets/licenses.txt
+      - name: 同梱した参照情報の包みの写し（第8章 3.1 のリリースの行）
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          V="${{ needs.version.outputs.version }}"
+          python3 tools/bundle_assets.py --site site --assets assets --zip "dist/$V/reference-bundle-$V.zip"
       # ---- 部品表（CycloneDX。第11章 6）
       - name: SBOM
         shell: bash
@@ -285,12 +298,12 @@ jobs:
           python-version: '3.12'
       # リリースの本文は CHANGELOG.md のその版の節（第9章 6.4）
       - run: python3 tools/release_version.py --tag "${GITHUB_REF_NAME}" --notes dist/${{ needs.version.outputs.version }}/RELEASE_NOTES.md
-      - name: SHA256SUMS（配布物・SBOM・ライセンスの一覧・LGPL の包み）
+      - name: SHA256SUMS（配布物・SBOM・ライセンスの一覧・LGPL の包み・同梱の包みの写し）
         shell: bash
         run: |
           cd dist/${{ needs.version.outputs.version }}
           rm -rf *.app
-          sha256sum *.exe *.dmg *.AppImage *.json *.txt *.tar.gz > SHA256SUMS
+          sha256sum *.exe *.dmg *.AppImage *.json *.txt *.tar.gz *.zip > SHA256SUMS
           cat SHA256SUMS
       # 下書きのリリース（改変できないリリース：全部を付けてから運営者が公開する。第8章 3.5、tools/runbooks/02 の 8）
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2

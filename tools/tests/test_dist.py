@@ -303,6 +303,20 @@ class Flatpak(unittest.TestCase):
         self.assertTrue(ort["url"].endswith("/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz"), ort["url"])
         self.assertEqual(json.loads((FLATPAK / "flathub.json").read_text())["only-arches"], ["x86_64"])
 
+    def test_manifest_bundles_the_reference_and_takes_the_licenses_from_the_release(self):
+        # 第9章 4.3（Flatpak も同じ root.json）：Git のタグには同梱の包み・root・許諾の一覧が無い（P-9 の段1設計 決め32）
+        m = self.manifest()
+        mod = m["modules"][0]
+        cmds = mod["build-commands"]
+        i_b = next(i for i, c in enumerate(cmds) if c.startswith("python3 tools/bundle_assets.py --site site --assets assets"))
+        i_cp = next(i for i, c in enumerate(cmds) if "assets/reference assets/tuf" in c)
+        self.assertLess(i_b, i_cp)
+        files = [s for s in mod["sources"] if isinstance(s, dict) and s.get("type") == "file"]
+        self.assertEqual(len(files), 1)
+        self.assertTrue(files[0]["url"].endswith("/licenses-flatpak.txt"), files[0]["url"])
+        self.assertEqual((files[0]["dest"], files[0]["dest-filename"]), ("assets", "licenses.txt"))
+        self.assertNotIn("C2PA4COSPLAYER_UPDATE_PUBKEY", m["build-options"].get("env", {}), "P-9 の決め31 で外した変数")
+
     def test_metainfo_and_desktop(self):
         root = ET.parse(FLATPAK / f"{APP_ID}.metainfo.xml").getroot()
         self.assertEqual(root.get("type"), "desktop-application")

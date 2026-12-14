@@ -653,6 +653,27 @@ class FirstCiRun(unittest.TestCase):
         self.assertLess(next(i for i, r in enumerate(runs) if "cargo about generate" in r), i_tauri)
         self.assertLess(next(i for i, r in enumerate(runs) if "dev-bundle" in r), i_tauri)
 
+    def test_release_and_preview_bundle_the_reference_and_root(self):
+        # 第8章 3.4・第9章 4.3：正式版とプレビュー版も、組む前に同梱の包みと root を置く（P-9 の段1設計 決め32）
+        bundle = "tools/bundle_assets.py --site site --assets assets"
+        for wf in ("release.yml", "preview.yml"):
+            runs = [str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"]["build"])]
+            i_tauri = next(i for i, r in enumerate(runs) if "cargo tauri build" in r)
+            self.assertLess(next(i for i, r in enumerate(runs) if bundle in r), i_tauri, wf)
+        prev = [str(s.get("run", "")) for s in steps_of(workflows()["preview.yml"]["jobs"]["build"])]
+        step = next(r for r in prev if bundle in r)
+        self.assertIn("site/tuf/1.root.json", step)
+        self.assertIn("dev-bundle --out assets/reference --root-out assets/tuf/root.json", step)
+        rel = [str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["build"])]
+        self.assertFalse(any("dev-bundle" in r for r in rel), "正式版は試験用の root で組まない")
+        collect = next(r for r in rel if "--appimage-libs" in r)
+        i_flat = collect.find("licenses-flatpak.txt")
+        self.assertGreaterEqual(i_flat, 0)
+        self.assertLess(i_flat, collect.find("--appimage-libs"), "同梱の部品を足す前の一覧")
+        self.assertTrue(any('--zip "dist/$V/reference-bundle-$V.zip"' in r for r in rel), "リリースに置く包みの写し")
+        draft = [str(s.get("run", "")) for s in steps_of(workflows()["release.yml"]["jobs"]["draft"])]
+        self.assertTrue(any("sha256sum" in r and "*.zip" in r for r in draft))
+
     def test_known_red_shows_the_lines_before_a_crash(self):
         # 決め39：落ちた実行物の抜き出しに、落ちる前に標準誤りへ出た行を入れる
         kr = load("known_red")

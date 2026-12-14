@@ -33,17 +33,29 @@ fn passphrase_list_has_100000_entries_and_is_in_the_inventory() {
     assert!(conf.contains("\"../../../assets/passwords\": \"assets/passwords\""));
 }
 
-/// 第8章 3.4「同梱の包み」・第9章 4.3「root.json を内に持つ」：初版の包みと TUF の root は NRSD が運営者ツールで作る（赤のまま＝穴）。
+/// 第8章 3.4「同梱の包み」・第9章 4.3「root.json を内に持つ」：組み込みの元（公開ページの源の TUF の root と包み）は
+/// NRSD が運営者ツールで写しに書いて commit する（赤のまま＝穴）。殻の資源へは組む前に `tools/bundle_assets.py` が
+/// 写すので、`assets/` ではなく元を見る（P-9 の段1設計 決め32）。
 #[test]
 fn bundled_reference_and_root_exist() {
     let root = repo_root();
     assert!(
-        root.join("assets/tuf/root.json").is_file(),
-        "assets/tuf/root.json が無い（nrsd-operator tuf-init。NRSD）"
+        root.join("site/tuf/1.root.json").is_file(),
+        "site/tuf/1.root.json が無い（nrsd-operator tuf-init。NRSD）"
     );
+    let has_bundle = std::fs::read_dir(root.join("site/reference"))
+        .map(|rd| {
+            rd.flatten().any(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|n| n.parse::<u32>().is_ok())
+                    && e.path().join("index.json").is_file()
+            })
+        })
+        .unwrap_or(false);
     assert!(
-        root.join("assets/reference/index.json").is_file(),
-        "assets/reference/index.json が無い（nrsd-operator build の初版。NRSD）"
+        has_bundle,
+        "site/reference/<版>/index.json が無い（nrsd-operator build。NRSD）"
     );
 }
 
