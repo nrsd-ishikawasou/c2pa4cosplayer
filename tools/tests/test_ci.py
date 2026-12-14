@@ -942,6 +942,87 @@ class FirstCiRun(unittest.TestCase):
             self.assertIn("in f2", note)
             self.assertNotIn("in f1", note)
 
+    def _repro_pair(self, d, func, build_id_differs=True):
+        """関数 `func` の中の1バイトだけが違う2つの ELF（決め70 の試験の入力）。build-id も変えられる。"""
+        name = func.encode()
+        strtab = b"\0" + name + b"\0"
+        symtab = b"\0" * 24 + struct.pack("<IBBHQQ", 1, 0x12, 0, 1, 16, 32)
+        text_a = bytes(range(64))
+        text_b = text_a[:20] + b"\xff" + text_a[21:]
+        bid_a = b"\x04\0\0\0\x14\0\0\0\x03\0\0\0GNU\0" + b"\x11" * 20
+        bid_b = bid_a[:16] + (b"\x22" * 20 if build_id_differs else b"\x11" * 20)
+        a, b = Path(d) / "a", Path(d) / "b"
+        a.write_bytes(make_elf({".text": text_a, ".note.gnu.build-id": bid_a, ".symtab": symtab, ".strtab": strtab}))
+        b.write_bytes(make_elf({".text": text_b, ".note.gnu.build-id": bid_b, ".symtab": symtab, ".strtab": strtab}))
+        known = Path(d) / "known.txt"
+        known.write_text("# 試験\n1.98.1 17fast_image_resize11convolution12vertical_f32  # 道具の揺れ\n", encoding="utf-8")
+        return a, b, known
+
+    def test_reproducible_known_diff_passes_with_a_warning(self):
+        # 決め70：違いが全部、宣言した関数の中（と中身のハッシュの build-id）なら0で通し、warning の注記に出す
+        tool = str(ROOT / "tools/diff_elf_sections.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        func = "_RINvNtNtNtCs1_17fast_image_resize11convolution12vertical_f324avx233vert_convolution_into_one_row_f32"
+        with tempfile.TemporaryDirectory() as d:
+            a, b, known = self._repro_pair(d, func)
+            r = subprocess.run([sys.executable, tool, "--known", str(known), "--rustc", "1.98.1", str(a), str(b)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("::warning title=REPRODUCIBLE KNOWN DIFF::", r.stdout)
+            self.assertIn("vert_convolution_into_one_row_f32", r.stdout)
+            self.assertNotIn("::error", r.stdout)
+
+    def test_reproducible_unknown_function_diff_still_fails(self):
+        # 宣言に無い関数の違いは今のとおり止める（決め70 の KR1）
+        tool = str(ROOT / "tools/diff_elf_sections.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        with tempfile.TemporaryDirectory() as d:
+            a, b, known = self._repro_pair(d, "_ZN9trustmark4vert17h0123456789abcdefE")
+            r = subprocess.run([sys.executable, tool, "--known", str(known), "--rustc", "1.98.1", str(a), str(b)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("::error title=REPRODUCIBLE DIFF .text::", r.stdout)
+
+    def test_reproducible_known_diff_is_per_rustc_version(self):
+        # 宣言は rustc の版ごと。版を替えると効かず、比べは赤に戻る（決め70 の KR2）
+        tool = str(ROOT / "tools/diff_elf_sections.py")
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        func = "_RINvNtNtNtCs1_17fast_image_resize11convolution12vertical_f324sse4"
+        with tempfile.TemporaryDirectory() as d:
+            a, b, known = self._repro_pair(d, func)
+            r = subprocess.run([sys.executable, tool, "--known", str(known), "--rustc", "1.99.0", str(a), str(b)], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_reproducible_compare_passes_declared_toolchain_differences(self):
+        # 台本は rust-toolchain.toml の版で tools/known_repro_diff.txt の宣言を使う（決め70 (c)）
+        func = "_RINvNtNtNtCs1_17fast_image_resize11convolution12vertical_f324avx233vert_convolution_into_one_row_f32"
+        with tempfile.TemporaryDirectory() as d:
+            a, b, _ = self._repro_pair(d, func)
+            r = subprocess.run([str(ROOT / "tools" / "reproducible_compare.sh"), str(a), str(b)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("known_repro_diff.txt", r.stdout)
+            a2, b2, _ = self._repro_pair(d, "_ZN9trustmark4vert17h0123456789abcdefE")
+            r = subprocess.run([str(ROOT / "tools" / "reproducible_compare.sh"), str(a2), str(b2)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_release_waits_for_the_ci_check_of_the_tagged_commit(self):
+        # 決め70 (d)：仕様 第9章 3.2 の「一致しなければリリースを止める」をリリースに入れる
+        job = workflows()["release.yml"]["jobs"]["version"]
+        self.assertEqual(job.get("permissions", {}).get("checks"), "read")
+        runs = "\n".join(str(s.get("run", "")) for s in steps_of(job))
+        self.assertIn('python3 tools/release_ci_gate.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"', runs)
+        tool = str(ROOT / "tools/release_ci_gate.py")
+        with tempfile.TemporaryDirectory() as d:
+            for runs_json, rc in ((
+                [{"name": "check", "status": "completed", "conclusion": "success"}], 0), (
+                [{"name": "check", "status": "completed", "conclusion": "failure"}], 1), (
+                [{"name": "test", "status": "completed", "conclusion": "success"}], 1)):
+                f = Path(d) / "runs.json"
+                f.write_text(json.dumps({"total_count": len(runs_json), "check_runs": runs_json}), encoding="utf-8")
+                env = {**os.environ, "GITHUB_ACTIONS": "true"}
+                r = subprocess.run([sys.executable, tool, "--repo", "o/r", "--sha", "abc", "--from-file", str(f)], capture_output=True, text=True, env=env)
+                self.assertEqual(r.returncode, rc, runs_json)
+                if rc:
+                    self.assertIn("::error", r.stdout)
+
     def test_reproducible_compare_uploads_and_diffs_the_binaries(self):
         # 決め43：2回の組み立ての実行物を上げ、比べの job が取り出しをして reproducible_compare.sh で比べる
         jobs = workflows()["ci.yml"]["jobs"]

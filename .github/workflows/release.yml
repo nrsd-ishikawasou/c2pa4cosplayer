@@ -22,6 +22,10 @@ jobs:
   version:
     name: version
     runs-on: ubuntu-latest
+    # 門の道具がタグの commit の check-runs を読む（P-10 の段1設計 決め70）
+    permissions:
+      contents: read
+      checks: read
     outputs:
       version: ${{ steps.v.outputs.version }}
       epoch: ${{ steps.v.outputs.epoch }}
@@ -30,6 +34,10 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      # タグの commit の CI の検査 check（再現の比べを含む全部の job の集め）が緑の時だけ進める（第9章 3.2。決め70）
+      - run: python3 tools/release_ci_gate.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
       # タグ ＝ tauri.conf.json の version ＝ CHANGELOG の見出し（第9章 6.4）。違えば止める
       - id: v
         run: |

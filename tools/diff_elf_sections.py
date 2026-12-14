@@ -4,10 +4,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """2つの ELF の実行物を節ごとに比べ、違う節を出す（再現可能ビルドの比べの赤の訳。P-10 の段1設計 決め43）。
 
-  tools/diff_elf_sections.py <a> <b>     同じなら 0、違えば 1、ELF でなければ 2
+  tools/diff_elf_sections.py [--known <宣言> --rustc <版>] <a> <b>     同じなら 0、違えば 1、ELF でなければ 2
 違う節ごとに、名・大きさ・違うバイトの数・初めに違う所の前後の字（印字できる字だけ）を出す。GitHub Actions の中
 （`GITHUB_ACTIONS=true`）では節ごとに `::error` の注記にする（1つの段に10まで。ログは認証が無いと読めないため）。
+`--known` と `--rustc` を渡すと、道具（コンパイラ）の欠けとして宣言した関数（tools/known_repro_diff.txt の、その rustc の
+版の行）の中の違いを分ける。違いが全部その中と、中身のハッシュの build-id だけなら 0（`::warning` の注記。決め70）。
 """
+import argparse
+import bisect
 import os
 import struct
 import sys
@@ -83,6 +87,88 @@ def symbol_at(syms, addr, index):
     return None
 
 
+def symbol_table(syms):
+    """節の番号 → (番地の並び, [(番地, 大きさ, 名)])。番地で並べて二分で引く（違うバイトを全部引く時に数万の記号を毎回
+    なめない。決め70 の KR6）。"""
+    by = {}
+    for value, size, name, shndx in syms:
+        by.setdefault(shndx, []).append((value, size, name))
+    out = {}
+    for shndx, rows in by.items():
+        rows.sort()
+        out[shndx] = ([r[0] for r in rows], rows)
+    return out
+
+
+def lookup(table, addr, index):
+    """節 `index` に属し、番地を含む関数の記号の名（無ければ None）。"""
+    starts, rows = table.get(index, ([], []))
+    i = bisect.bisect_right(starts, addr) - 1
+    if i >= 0:
+        value, size, name = rows[i]
+        if value <= addr < value + size:
+            return name
+    return None
+
+
+def known_patterns(text, rustc):
+    """宣言のファイル（1行 = `<rustc の版> <記号の名の一部>  # 訳`）から、その版の行の字の並び。"""
+    out = []
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].split()
+        if len(line) == 2 and line[0] == rustc:
+            out.append(line[1])
+    return out
+
+
+def differing_offsets(x, y):
+    """同じ長さの2つの違うバイトの位置（違う塊の中だけをなめる）。"""
+    for start in range(0, len(x), CHUNK):
+        cx, cy = x[start : start + CHUNK], y[start : start + CHUNK]
+        if cx != cy:
+            for i, (p, q) in enumerate(zip(cx, cy)):
+                if p != q:
+                    yield start + i
+
+
+def classify(a, b, patterns):
+    """違いを宣言の内と知らない違いに分ける（決め70）→ (知らない違いがあるか, {関数: 違うバイトの数})。節の出入り・大きさの
+    違い・関数の外・宣言に無い関数・節の外のバイトの違いは知らない違い。build-id は、ほかの違いが全部宣言の内の時だけ通す
+    （中身のハッシュなので、それだけが違う事は無い。起きたら知らない違い）。"""
+    sa, sb = sections(a), sections(b)
+    if set(sa) != set(sb) or len(a) != len(b):
+        return True, {}
+    table = symbol_table(symbols(a, sa))
+    known, build_id, covered = {}, False, []
+    for name, (ta, oa, za, addr, index) in sa.items():
+        tb, ob, zb, _, _ = sb[name]
+        if za != zb or ta != tb or oa != ob:
+            return True, known
+        if ta == NOBITS:
+            continue
+        covered.append((oa, oa + za))
+        x, y = a[oa : oa + za], b[ob : ob + zb]
+        if x == y:
+            continue
+        if name == BUILD_ID:
+            build_id = True
+            continue
+        for at in differing_offsets(x, y):
+            func = lookup(table, addr + at, index)
+            if func is None or not any(p in func for p in patterns):
+                return True, known
+            known[func] = known.get(func, 0) + 1
+    # 節の外（ELF の見出し・節の表・隙間）のバイト
+    pos = 0
+    for lo, hi in sorted(covered) + [(len(a), len(a))]:
+        if lo > pos and a[pos:lo] != b[pos:lo]:
+            return True, known
+        pos = max(pos, hi)
+    if build_id and not known:
+        return True, known
+    return False, known
+
+
 def printable(raw):
     return "".join(chr(c) if 32 <= c < 127 else "." for c in raw)
 
@@ -141,17 +227,29 @@ def compare(a, b):
 
 def main(argv=None):
     utf8_stdout()
-    argv = argv if argv is not None else sys.argv[1:]
-    if len(argv) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    a, b = (open(p, "rb").read() for p in argv)
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--known", help="道具の欠けとして宣言した関数のファイル（tools/known_repro_diff.txt）")
+    p.add_argument("--rustc", help="宣言のうち使う rustc の版（dev/src/rust-toolchain.toml の channel）")
+    p.add_argument("a")
+    p.add_argument("b")
+    args = p.parse_args(argv if argv is not None else sys.argv[1:])
+    a, b = (open(f, "rb").read() for f in (args.a, args.b))
+    github = os.environ.get("GITHUB_ACTIONS") == "true"
     try:
+        if args.known and args.rustc and a != b:
+            patterns = known_patterns(open(args.known, encoding="utf-8").read(), args.rustc)
+            unknown, known = classify(a, b, patterns)
+            if not unknown and known:
+                lines = [f"{sum(known.values())} bytes differ, all inside the toolchain differences declared for rustc "
+                         f"{args.rustc} in {os.path.basename(args.known)} (and the build id, a hash of the contents)"]
+                lines += [f"{n} bytes in {func}" for func, n in sorted(known.items())]
+                text = "\n".join(lines)
+                print(f"::warning title=REPRODUCIBLE KNOWN DIFF::{escape(fit(text))}" if github else f"== known\n{text}")
+                return 0
         diffs = compare(a, b)
     except (ValueError, struct.error) as e:
         print(f"diff_elf_sections: {e}", file=sys.stderr)
         return 2
-    github = os.environ.get("GITHUB_ACTIONS") == "true"
     for i, (name, text) in enumerate(diffs):
         if github and i < MAX_NOTES:
             print(f"::error title={escape('REPRODUCIBLE DIFF ' + name, prop=True)}::{escape(fit(text))}")

@@ -661,4 +661,4 @@ What to define: the argument that this design achieves the purpose, and the decl
   - Zero gaps is impossible. For each known gap, show why it cannot be closed, how far it was addressed, the remaining risk, and who bears it.
   - Gaps when a premise (“Premises”) breaks down.
   - The impact of unresolved legal points.
-  - The list of gaps is per Basic Design Chapter 13, 4.1 “Gaps in the mechanism” (H-1 to H-51, with reasons, the extent addressed, remaining risks, and who bears them) (not reproduced in this document).
+  - The list of gaps is per Basic Design Chapter 13, 4.1 “Gaps in the mechanism” (H-1 to H-52, with reasons, the extent addressed, remaining risks, and who bears them) (not reproduced in this document).

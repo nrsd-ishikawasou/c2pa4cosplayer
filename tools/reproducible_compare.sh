@@ -21,9 +21,18 @@ strip_sig "$A" "$W/a"; strip_sig "$B" "$W/b"
 ha="$(sha256sum "$W/a" | cut -d' ' -f1)"; hb="$(sha256sum "$W/b" | cut -d' ' -f1)"
 echo "$ha  $A"; echo "$hb  $B"
 if [ "$ha" != "$hb" ]; then
+  # ELF（Linux の実行物）なら、違いが全部、道具の欠けとして宣言した関数の中（tools/known_repro_diff.txt の、rust-toolchain.toml の
+  # 版の行）かを見る。宣言の内だけなら通し（CI では warning の注記）、ほかの違いは節と前後の字を error の注記に出して止める
+  # （P-10 の段1設計 決め43・70）。ELF でなければ道具は 2 を返し、止める
+  HERE="$(cd "$(dirname "$0")" && pwd)"
+  RUSTC="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$HERE/../dev/src/rust-toolchain.toml")"
+  rc=0
+  python3 "$HERE/diff_elf_sections.py" --known "$HERE/known_repro_diff.txt" --rustc "$RUSTC" "$W/a" "$W/b" || rc=$?
+  if [ "$rc" = 0 ]; then
+    echo "reproducible except the toolchain differences declared for rustc $RUSTC in tools/known_repro_diff.txt"
+    exit 0
+  fi
   echo "NOT reproducible" >&2
-  # ELF（Linux の実行物）なら、違う節と前後の字を出す（CI では注記。P-10 の段1設計 決め43）。ELF でなければ道具は 2 を返すだけ
-  python3 "$(dirname "$0")/diff_elf_sections.py" "$W/a" "$W/b" || true
   exit 1
 fi
 echo "reproducible"
