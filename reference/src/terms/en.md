@@ -100,7 +100,7 @@ The System sends nothing for analytics or advertising. It sends the following ou
 
 | Destination | What is sent | When | User information visible to the destination |
 |---|---|---|---|
-| Public repository (GitHub, USA) | Requests to fetch updates and reference information | At start, then every 24 hours while running | IP address. The request header (User-Agent) carries the System's name and version (the updater component's name and version when fetching update components) |
+| Public repository (GitHub, USA) | Requests to fetch updates and reference information | At start, then every 24 hours while running | IP address. The request header (User-Agent) carries the System's name and version |
 | Hong Kong mirror (Alibaba Cloud) | Same as above | When the public repository cannot be reached | Same as above |
 | Time-stamping authorities | The hash of a photograph or of an evidence list (never the photograph itself) | At export, at registration of a repost, and when reconnecting after being offline | IP address (and the user's account for a paid TSA the user configured) |
 | RDAP and DNS | The domain name or IP address being looked up | At registration of a repost | IP address |

@@ -316,6 +316,21 @@ class Runbooks(unittest.TestCase):
         self.assertIn("プレビュー版の案内が指す最新の1つだけ残し", three)
 
 
+class ReferenceTerms(unittest.TestCase):
+    def test_terms_name_only_the_system_in_the_user_agent(self):
+        # 外への要求は全部アプリの取得で、User-Agent は本システムの名と版。殻の更新の部品は端末の外へ出ない
+        # （第9章 4.1・4.3、第12章 5.2。P-7 の段1設計 決め21）
+        for lang, system, updater in (
+            ("ja", "本システムの名前と版", "更新の部品"),
+            ("en", "System's name and version", "updater component"),
+            ("zh", "本系统的名称与版本", "更新组件"),
+        ):
+            text = (ROOT / "reference" / "src" / "terms" / f"{lang}.md").read_text(encoding="utf-8")
+            row = next(l for l in text.splitlines() if "User-Agent" in l)
+            self.assertIn(system, row, lang)
+            self.assertNotIn(updater, row, lang)
+
+
 if __name__ == "__main__":
     sys.exit(unittest.main())
 

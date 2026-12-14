@@ -168,7 +168,7 @@ Word version: [12_Basic Design_Interface with Legal.docx](12_Basic%20Design_Inte
 
 |Destination|Information sent|When|User information visible to the other party|
 |---|---|---|---|
-|Public Repository (GitHub, United States)|Requests to obtain updates and reference information|At start and every 24 hours while running (Chapter 9, 4 “Updates”)|IP address. The request header (User-Agent) is the System's name and version when obtaining reference information and TUF metadata (Chapter 1, 4.2 “Communication with the outside”), and the update component's name and version when obtaining update components (Chapter 9, 4.1 “Flow and states”)|
+|Public Repository (GitHub, United States)|Requests to obtain updates and reference information|At start and every 24 hours while running (Chapter 9, 4 “Updates”)|IP address. The request header (User-Agent) is the System's name and version (for the update manifest, distributables, reference information and TUF metadata alike; Chapter 1, 4.2 “Communication with the outside”, Chapter 9, 4.1 “Flow and states”)|
 |Hong Kong mirror (Alibaba Cloud)|Same|When the Public Repository cannot be reached|Same|
 |Timestamp providers|Hashes of photos or of evidence lists (photos themselves are not sent)|At export, at repost registration, when connecting after being offline|IP address (and, for paid TSAs set up by the User, the User's account)|
 |RDAP, DNS|Domain names and IP addresses being looked up|At repost registration|IP address|

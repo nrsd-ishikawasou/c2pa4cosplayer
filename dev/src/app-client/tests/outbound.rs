@@ -85,4 +85,22 @@ fn outbound_requests_stay_within_chapter_1_4_2() {
             r.path
         );
     }
+    // 更新の確かめの要求も本システムの名前と版を名乗る（第1章 4.2、第9章 4.1。規約の外への送信の表の裏付け。
+    // P-7 の段1設計 決め21）。取得先は `{base}/site/` で、案内が無くても手元の頁は要求を記録する
+    clear_seen_requests();
+    let _ = app_client::updater::Updater::new(&f.app).check_now();
+    let update: Vec<_> = seen_requests()
+        .into_iter()
+        .filter(|r| r.path.contains("/update/"))
+        .collect();
+    assert!(!update.is_empty(), "更新の確かめの要求が来ていない");
+    let ua = format!("c2pa4cosplayer/{}", f.app.app_version);
+    for r in &update {
+        let got = r
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
+            .map(|(_, v)| v.as_str());
+        assert_eq!(got, Some(ua.as_str()), "{}", r.path);
+    }
 }
