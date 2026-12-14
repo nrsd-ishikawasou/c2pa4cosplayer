@@ -2761,7 +2761,7 @@
      "dev/src/app-client/tests/seq_12.rs"
     ],
     "T-L4-07": [
-     "ui/e2e/specs/06_wipe.e2e.ts"
+     "ui/e2e/specs/07_wipe.e2e.ts"
     ]
    }
   },
@@ -2951,7 +2951,8 @@
      "ui/tests/lang.test.ts"
     ],
     "T-L4-08": [
-     "ui/e2e/helpers/targets.ts"
+     "ui/e2e/helpers/targets.ts",
+     "ui/e2e/specs/06_targets.e2e.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",

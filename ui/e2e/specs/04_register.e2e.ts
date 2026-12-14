@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { $, browser, expect } from '@wdio/globals';
 
 import { boot, currentScreen, dataDir, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets } from '../helpers/targets.ts';
+import { assertTargets, measureTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 import { REPOST_URL } from '../helpers/site.ts';
 
@@ -41,6 +41,13 @@ describe('流れ4 転載の登録', () => {
     const dir = join(dataDir(), 'cases', id);
     expect(existsSync(dir)).toBe(true);
     expect(readdirSync(dir).length).toBeGreaterThan(0);
+    // G-16 は waitScreen を通さずに着くので、ここで的を測る。続けて G-17（対処の案内）と G-15（転載の一覧）も開く
+    // （ui の段1設計 決め174 の (c)）
+    await measureTargets('G16');
+    await tid('g16-act').click();
+    await waitScreen('G17');
+    await tid('nav-G15').click();
+    await waitScreen('G15');
   });
 
   it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);

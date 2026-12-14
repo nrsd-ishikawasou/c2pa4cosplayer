@@ -232,7 +232,9 @@ SPDX-License-Identifier: Apache-2.0
           </ul>
         {/if}
         <h2>{t('g07.notices')}</h2>
-        <Button onclick={() => router.go('G21')}>{t('g07.unread', { n: summary.unread_notices })}</Button>
+        <Button testid="g07-notices" onclick={() => router.go('G21')}
+          >{t('g07.unread', { n: summary.unread_notices })}</Button
+        >
       </div>
     </div>
   {/if}

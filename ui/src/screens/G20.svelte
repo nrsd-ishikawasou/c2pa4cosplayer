@@ -388,9 +388,9 @@ SPDX-License-Identifier: Apache-2.0
   <div class="card">
     <h2>{t('g20.group.identity_links')}</h2>
     <div class="row">
-      <Button onclick={() => router.go('G18')}>{t('g18.title')}</Button>
-      <Button onclick={() => router.go('G19')}>{t('g19.title')}</Button>
-      <Button onclick={() => router.go('G23')}>{t('g23.title')}</Button>
+      <Button testid="g20-open-g18" onclick={() => router.go('G18')}>{t('g18.title')}</Button>
+      <Button testid="g20-open-g19" onclick={() => router.go('G19')}>{t('g19.title')}</Button>
+      <Button testid="g20-open-g23" onclick={() => router.go('G23')}>{t('g23.title')}</Button>
     </div>
     <h3>{t('g20.terms')}</h3>
     <Choice
@@ -432,8 +432,8 @@ SPDX-License-Identifier: Apache-2.0
   <div class="card">
     <h2>{t('g20.group.backup')}</h2>
     <div class="row">
-      <Button onclick={() => router.go('G05')}>{t('g05.title')}</Button>
-      <Button onclick={() => router.go('G06')}>{t('g06.title')}</Button>
+      <Button testid="g20-open-g05" onclick={() => router.go('G05')}>{t('g05.title')}</Button>
+      <Button testid="g20-open-g06" onclick={() => router.go('G06')}>{t('g06.title')}</Button>
       <Button disabled={readOnly} onclick={() => (recreating = true)}>{t('g20.recreate_recovery')}</Button>
     </div>
     {#if recreating}

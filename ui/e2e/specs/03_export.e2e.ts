@@ -95,5 +95,22 @@ describe('流れ3 書き出し', () => {
     await waitScreen('G07');
   });
 
+  // 受け渡し用の書き出しだけが通る許可範囲の段（G-10。G09.svelte の次の行き先）を開いて的を測る（ui の段1設計 決め174 の (c)）。
+  // 書き出しは始めずにホームへ戻る
+  it('受け渡し用の書き出しは許可範囲の段（G-10）を通る', async () => {
+    await tid('g07-export').click();
+    await waitScreen('G08');
+    await handFiles([1, 2, 3].map((i) => join(photos, `p${i}.png`)));
+    await tid('g08-purpose-delivery').click();
+    await tid('g08-next').waitForEnabled({ timeout: 60_000 });
+    await tid('g08-next').click();
+    await waitScreen('G09', 60_000);
+    await tid('g09-next').waitForClickable({ timeout: 120_000 });
+    await tid('g09-next').click();
+    await waitScreen('G10');
+    await tid('nav-G07').click();
+    await waitScreen('G07');
+  });
+
   it('的は44×44 CSS 画素以上（第10章 2.7）', assertTargets);
 });

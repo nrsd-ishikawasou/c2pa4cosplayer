@@ -1118,6 +1118,16 @@ class FirstCiRun(unittest.TestCase):
         for spec in sorted((ROOT / "ui/e2e/specs").glob("*.e2e.ts")):
             self.assertIn("assertTargets", spec.read_text(encoding="utf-8"), spec.name)
 
+    def test_e2e_measures_every_screen_but_g24(self):
+        # 全画面の的を測る（第10章 2.7。ui の段1設計 決め174 の (c)）。G-24 は他人の痕跡のある画像が要るので別の単位
+        router = (ROOT / "ui/src/lib/router.svelte.ts").read_text(encoding="utf-8")
+        screens = set(re.findall(r"^  '(G\d\d)',$", router, re.M))
+        self.assertEqual(len(screens), 25)
+        seen = set()
+        for spec in (ROOT / "ui/e2e/specs").glob("*.e2e.ts"):
+            seen |= set(re.findall(r"(?:waitScreen|measureTargets)\('(G\d\d)'", spec.read_text(encoding="utf-8")))
+        self.assertEqual(sorted(screens - seen), ["G24"])
+
     def test_pages_resigns_tuf_once_the_operator_root_exists(self):
         # 決め77：運営者ツール（tough）は root を版つきの名（1.root.json）で書く。版の無い root.json を見ると
         # 署名し直し（timestamp の7日）が一度も走らない

@@ -354,6 +354,7 @@ SPDX-License-Identifier: Apache-2.0
       <Button disabled={readOnly || d.view.withdrawn} onclick={checkNow}>{t('g16.check_now')}</Button>
       <Button
         variant="primary"
+        testid="g16-act"
         disabled={readOnly || d.view.withdrawn}
         onclick={() => router.go('G17', { case: caseId })}>{t('g16.act')}</Button
       >
