@@ -227,6 +227,14 @@ class TauriBundle(unittest.TestCase):
             self.assertIn(f'"{sub}"', main)
         self.assertIn("asset_protocol_scope()", main)
 
+    def test_macos_dmg_has_no_license_agreement(self):
+        # P-9 の段1設計 決め28：licenseFile があると bundler は DMG に使用許諾を入れ、開く時に英語だけの同意を求める。
+        # 仕様の同意はアプリの G-02 なので、macOS の設定で消す（JSON Merge Patch の null）。Windows の NSIS の頁は残す
+        mac = json.loads((TAURI / "tauri.macos.conf.json").read_text(encoding="utf-8"))
+        self.assertIn("licenseFile", mac["bundle"])
+        self.assertIsNone(mac["bundle"]["licenseFile"])
+        self.assertTrue(conf()["bundle"]["licenseFile"], "Windows の NSIS の許諾の頁は最上位の licenseFile")
+
     def test_macos_floor_is_one_value(self):
         # 同梱の dylib の minos の上限は、アプリの下限（tauri.macos.conf.json）と CI の minos の段で同じ値（P-9 の段1設計 決め26）
         floor = ".".join(str(n) for n in macos_floor())
