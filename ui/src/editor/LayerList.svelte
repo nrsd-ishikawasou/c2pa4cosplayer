@@ -124,7 +124,7 @@ SPDX-License-Identifier: Apache-2.0
               aria-label={l.locked ? t('g25.unlock') : t('g25.lock')}
               aria-pressed={l.locked}
               onclick={() => onop({ kind: 'set_layer_locked', layer: l.id, locked: !l.locked })}
-              ><Icon name="lock" /></button
+              ><Icon name={l.locked ? 'lock' : 'unlock'} /></button
             >
             <input
               class="opacity"

@@ -88,4 +88,8 @@ describe('selected states (第10章 2.7。ui の段1設計 決め180)', () => {
     expect(rule).toContain('font-weight: 700');
     expect(css).not.toMatch(/li\.sel\s*\{/);
   });
+  it('the lock toggle shows its state by the shape of the mark (ui の段1設計 決め181)', () => {
+    expect(read(join(SRC, 'editor', 'LayerList.svelte'))).toContain("l.locked ? 'lock' : 'unlock'");
+    expect(read(join(SRC, 'components', 'Icon.svelte'))).toMatch(/\bunlock: '/);
+  });
 });
