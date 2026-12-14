@@ -832,7 +832,8 @@ SPDX-License-Identifier: Apache-2.0
     background: none;
     border: 0;
     color: var(--c-muted);
-    min-width: 32px;
+    /* 的の大きさ（第10章 2.7。e2e の測りで 32〜38×44 だった。ui の段1設計 決め174 の (d)） */
+    min-width: var(--target);
     min-height: var(--target);
   }
   .tname {
