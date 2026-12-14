@@ -1262,6 +1262,21 @@ class FirstCiRun(unittest.TestCase):
         att = next(s for s in steps_of(workflows()["release.yml"]["jobs"]["build"]) if "attest-build-provenance" in str(s.get("uses", "")))
         self.assertIn("*.app.tar.gz", att["with"]["subject-path"])
 
+    def test_release_and_preview_notarize_the_dmg(self):
+        # 決め71（第9章 3.1）：bundler は .app だけを公証して staple し、DMG は署名だけ。DMG の公証と staple は組み立ての後、
+        # 集める段の前（staple は DMG を変えるので、集め・出どころの証明・SHA256SUMS より前）
+        for wf in ("release.yml", "preview.yml"):
+            steps = steps_of(workflows()[wf]["jobs"]["build"])
+            runs = [str(s.get("run", "")) for s in steps]
+            build = next(i for i, r in enumerate(runs) if "cargo tauri build" in r)
+            collect = next(i for i, r in enumerate(runs) if "tools/collect_dist.sh" in r)
+            nt = [i for i, r in enumerate(runs) if "tools/notarize_dmg.sh" in r]
+            self.assertEqual(len(nt), 1, wf)
+            self.assertTrue(build < nt[0] < collect, f"{wf}: {build} {nt[0]} {collect}")
+            s = steps[nt[0]]
+            self.assertEqual(s.get("if"), "matrix.name == 'macos'", wf)
+            self.assertEqual(set(s.get("env", {})), {"APPLE_API_KEY", "APPLE_API_ISSUER"}, wf)
+
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）
         for wf, d in workflows().items():

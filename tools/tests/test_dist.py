@@ -415,6 +415,58 @@ class Scripts(unittest.TestCase):
             self.assertEqual(script_bash("nt", {"ProgramFiles": empty}), "bash")
             self.assertEqual(script_bash("posix", {}), "bash")
 
+    def _fake_xcrun(self, bindir, status):
+        # 偽の xcrun：呼びの引数を1行ずつ書き、notarytool submit には status の JSON を返す（P-10 の段1設計 決め71）
+        fake = Path(bindir) / "xcrun"
+        fake.write_text(
+            "#!/bin/bash\n"
+            'echo "$*" >> "$(dirname "$0")/calls.txt"\n'
+            'if [ "$1 $2" = "notarytool submit" ]; then echo \'{"id": "sub-1", "status": "' + status + '", "message": "m"}\'; fi\n'
+            "exit 0\n"
+        )
+        fake.chmod(0o755)
+        return Path(bindir) / "calls.txt"
+
+    def _notarize_env(self, bindir):
+        return {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "APPLE_API_KEY": "K1", "APPLE_API_ISSUER": "I1", "APPLE_API_KEY_PATH": "/k/AuthKey.p8"}
+
+    @unittest.skipIf(os.name == "nt", "macOS の job だけで使う")
+    def test_notarize_dmg_staples_an_accepted_dmg(self):
+        # 決め71（第9章 3.1）：bundler は DMG を公証しない。資格の渡し方は bundler が .app で使う形（tauri-macos-sign の lib.rs）
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bindir:
+            dmg = Path(d) / "x.dmg"
+            dmg.write_bytes(b"1")
+            calls = self._fake_xcrun(bindir, "Accepted")
+            r = run_bash(str(ROOT / "tools/notarize_dmg.sh"), str(dmg), env=self._notarize_env(bindir))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(calls.read_text().splitlines(), [
+                f"notarytool submit {dmg} --output-format json --wait --key-id K1 --key /k/AuthKey.p8 --issuer I1",
+                f"stapler staple -v {dmg}",
+                f"stapler validate {dmg}",
+            ])
+
+    @unittest.skipIf(os.name == "nt", "macOS の job だけで使う")
+    def test_notarize_dmg_stops_on_an_invalid_submission(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bindir:
+            dmg = Path(d) / "x.dmg"
+            dmg.write_bytes(b"1")
+            calls = self._fake_xcrun(bindir, "Invalid")
+            env = {**self._notarize_env(bindir), "GITHUB_ACTIONS": "true"}
+            r = run_bash(str(ROOT / "tools/notarize_dmg.sh"), str(dmg), env=env)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("::error title=notarize DMG::x.dmg", r.stdout)
+            self.assertIn("Invalid", r.stdout)
+            got = calls.read_text().splitlines()
+            self.assertIn("notarytool log sub-1 --key-id K1 --key /k/AuthKey.p8 --issuer I1", got)
+            self.assertFalse(any(c.startswith("stapler") for c in got), got)
+            # 資格が空なら公証を呼ばずに1
+            calls.unlink()
+            env.pop("APPLE_API_KEY")
+            r = run_bash(str(ROOT / "tools/notarize_dmg.sh"), str(dmg), env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("::error title=notarize DMG::", r.stdout)
+            self.assertFalse(calls.exists())
+
     def test_collect_dist_copies_the_distributables(self):
         # P-10 の段1設計 決め62：3つの workflow の集める処理を1つの台本に
         with tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as out:

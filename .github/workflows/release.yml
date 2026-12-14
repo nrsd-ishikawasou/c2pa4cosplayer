@@ -184,6 +184,20 @@ jobs:
           echo "::remove-matcher owner=nrsd-tauri::"
           echo "::remove-matcher owner=nrsd-linuxdeploy::"
 
+      # ---- DMG の公証と staple（第9章 3.1。bundler は .app だけを公証して staple し、DMG は署名だけ。P-10 の段1設計 決め71）
+      #      staple は DMG を変えるので、集め・出どころの証明・SHA256SUMS より前。.p8 の道は前の段が APPLE_API_KEY_PATH に置く
+      - if: matrix.name == 'macos'
+        name: DMG の公証と staple
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dmgs=(dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then echo "::error title=notarize DMG::DMG が1つでない（${#dmgs[@]} 個）"; exit 1; fi
+          tools/notarize_dmg.sh "${dmgs[0]}"
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
       # ---- 成果物を dist/<版>/ に集める
       # T-L5-08（部品表・証明・ライセンス）：SBOM・cargo-auditable・attestations・ライセンスの一覧は本 job の各段
       - name: collect

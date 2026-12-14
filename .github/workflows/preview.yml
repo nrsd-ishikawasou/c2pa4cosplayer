@@ -163,6 +163,18 @@ jobs:
           echo "::remove-matcher owner=nrsd-tauri::"
           echo "::remove-matcher owner=nrsd-linuxdeploy::"
 
+      # ---- DMG の公証と staple（正式版と同じ。第9章 3.1。P-10 の段1設計 決め71）。集めの前
+      - if: matrix.name == 'macos'
+        name: DMG の公証と staple
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dmgs=(dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then echo "::error title=notarize DMG::DMG が1つでない（${#dmgs[@]} 個）"; exit 1; fi
+          tools/notarize_dmg.sh "${dmgs[0]}"
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
       - name: collect
         shell: bash
