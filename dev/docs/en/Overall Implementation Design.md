@@ -217,7 +217,7 @@
 |Version|Configuration|Difference|
 |---|---|---|
 |Official|`tauri.conf.json` plus `tauri.<os>.conf.json`|Version `year.month.serial`; update manifests at `update/latest.json` on the public page and mirror|
-|Preview|plus `tauri.preview.conf.json`|Version `year.month.serial-preview.serial`; update manifest at a separate URL (Chapter 9 5.1). Identifier, record formats and signing are the same|
+|Preview|plus `tauri.preview.conf.json` (version only)|Version `year.month.serial-preview.serial`; update manifest at `update/preview/latest.json` (the app picks it from the version mark); distributables in the draft prerelease of `preview.yml` (Chapter 9 5.1). Identifier, record formats and signing are the same|
 |Flatpak|Manifest in `dev/flatpak/`|Built by Flathub's CI. `self_update` is false (`FLATPAK_ID`)|
 |Unsigned (while credentials are missing; CI `build` job)|The same configuration with `signCommand` and `signingIdentity` empty|Builds and runs. The signing tests are red (`known_red.txt`)|
 ### 7.3 Tests against distributables

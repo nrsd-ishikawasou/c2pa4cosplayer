@@ -82,6 +82,27 @@ class Workflows(unittest.TestCase):
         self.assertIn("inputs.version", runs)
         self.assertNotIn("attest", str(build.get("permissions", {})))
 
+    def test_preview_drafts_a_prerelease_that_is_not_latest(self):
+        """第9章 5.1：プレビュー版の配布物は更新の案内の URL の先として GitHub のリリースに置く（prerelease、最新にしない）。P-10 の決め73。"""
+        pv = workflows()["preview.yml"]
+        draft = pv["jobs"]["draft"]
+        self.assertEqual(draft["needs"], "build")
+        self.assertEqual(draft["permissions"], {"contents": "write"})
+        runs = "\n".join(str(st.get("run", "")) for st in steps_of(draft))
+        self.assertIn("SHA256SUMS", runs)
+        gh = next(st for st in steps_of(draft) if st.get("uses", "").startswith("softprops/action-gh-release@"))
+        w = gh["with"]
+        self.assertIs(w["draft"], True)
+        self.assertIs(w["prerelease"], True)
+        self.assertIn(str(w["make_latest"]).lower(), ("false",))
+        self.assertEqual(w["tag_name"], "v${{ inputs.version }}")
+        self.assertEqual(w["target_commitish"], "${{ github.sha }}")
+        self.assertEqual(w["files"], "dist/${{ inputs.version }}/*")
+        self.assertIs(w["fail_on_unmatched_files"], True)
+        # 頭の説明は、設定が版だけで案内の道をアプリが決める形（P-9 の決め30）
+        head = (WF / "preview.yml").read_text(encoding="utf-8").split("name: preview", 1)[0]
+        self.assertNotIn("tauri.preview.conf.json の別の URL", head)
+
     def test_every_action_is_pinned_to_a_full_commit_with_a_version_note(self):
         """第11章 8.1「Actions の固定」：版の名前ではなくコミットの番号（完全な長さ）。横に版の注記。"""
         for name, wf in workflows().items():
@@ -151,7 +172,8 @@ class Workflows(unittest.TestCase):
     def test_release_runs_on_version_tags_with_the_release_environment_and_attestations(self):
         rel = workflows()["release.yml"]
         on = rel.get("on", rel.get(True))
-        self.assertEqual(on["push"]["tags"], ["v*"])
+        # プレビュー版のタグ（下書きの prerelease を公開した時にできる）では正式版の流れを起こさない（P-10 の段1設計 決め73）
+        self.assertEqual(on["push"]["tags"], ["v*", "!v*-preview.*"])
         build = rel["jobs"]["build"]
         self.assertEqual(build["environment"], "release")
         self.assertEqual(build["permissions"].get("attestations"), "write")

@@ -48,7 +48,7 @@ sequenceDiagram
   participant ST as core-store
   participant UI as ui
   AC->>RF: Fetcher::verify_update_manifest(platform) (B-222; regardless of consent)
-  RF->>NT: Sources::ordered, then Http::fetch(PublicPage | Mirror, update/latest.json, tuf/*) (B-041, B-040)
+  RF->>NT: Sources::ordered, then Http::fetch(PublicPage | Mirror, update/latest.json (a preview also update/preview/latest.json), tuf/*) (B-041, B-040)
   RF->>RF: BundleVerifier::verify(root, TufSet) (tough; timestamp 7 days, then snapshot, then targets, then release)
   RF->>RF: Store::minimum_version (the custom field of the release targets)
   alt new version

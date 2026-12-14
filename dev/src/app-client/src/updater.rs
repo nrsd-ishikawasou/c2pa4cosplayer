@@ -22,8 +22,23 @@ use crate::{keys, upd, App, CHECK_INTERVAL_HOURS};
 
 /// 持ち出しキット・手で適用する配布物の上限（第9章 4.5）。
 pub const IMPORT_MAX: u64 = 500 * 1024 * 1024;
-/// 更新の案内の置き場（公開ページ・ミラーの相対。第9章 4.3）。
-pub const MANIFEST_PATH: &str = "update/latest.json";
+/// 更新の案内の置き場（公開ページ・ミラーの相対。第9章 4.3・5.1）。見分けと道は core-ref の物（段1設計 決め138 (4)）。
+pub use core_ref::update::{MANIFEST_PATH, PREVIEW_MANIFEST_PATH};
+
+/// 引く案内の道（決め138 (1)）：プレビュー版はプレビュー版の案内と公式の案内、ほか（読めない版を含む）は公式だけ。
+pub fn manifest_paths(app_version: &str) -> &'static [&'static str] {
+    match semver::Version::parse(app_version) {
+        Ok(v) if core_ref::update::is_preview(&v) => &[PREVIEW_MANIFEST_PATH, MANIFEST_PATH],
+        _ => &[MANIFEST_PATH],
+    }
+}
+
+/// 検証に通った案内のうち版の最も高い物（決め138 (2)。正式の版は同じ年.月.連番のプレビュー版より高い）。
+pub fn newest(verified: Vec<Verified>) -> Option<Verified> {
+    verified
+        .into_iter()
+        .max_by(|a, b| a.version.cmp(&b.version))
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Available {
@@ -195,31 +210,38 @@ impl<'a> Updater<'a> {
         let headers = Headers::for_app(&app.app_version);
         let mut last = upd(1);
         for s in app.sources.ordered() {
-            let Ok(url) = s.base.join(MANIFEST_PATH) else {
-                continue;
-            };
-            match app.http.fetch(Target::Manifest, &url, &headers) {
-                Ok(resp) if resp.status == 200 => {
-                    let v = app
-                        .fetcher
-                        .read()
-                        .unwrap()
-                        .verify_update_manifest(&resp.body, &app.platform);
-                    match v {
-                        Ok(v) => {
-                            let _ = app.sources.mark_checked(&s.base, CheckKind::Update);
-                            let me =
-                                semver::Version::parse(&app.app_version).map_err(|_| upd(3))?;
-                            return Ok((v.version > me)
-                                .then(|| Available::from_verified(v, s.base.clone())));
-                        }
-                        Err(e) => {
-                            let _ = app.sources.report_bad_content(&s.base);
-                            last = e;
+            // 道ごとに引き、検証に通った案内から版の最も高い物を取る（プレビュー版はプレビュー版と公式の2つ。段1設計 決め138）
+            let mut verified = Vec::new();
+            let mut bad = None;
+            for path in manifest_paths(&app.app_version) {
+                let Ok(url) = s.base.join(path) else {
+                    continue;
+                };
+                if let Ok(resp) = app.http.fetch(Target::Manifest, &url, &headers) {
+                    if resp.status == 200 {
+                        match app
+                            .fetcher
+                            .read()
+                            .unwrap()
+                            .verify_update_manifest(&resp.body, &app.platform)
+                        {
+                            Ok(v) => verified.push(v),
+                            Err(e) => bad = Some(e),
                         }
                     }
                 }
-                Ok(_) | Err(_) => {
+            }
+            if let Some(v) = newest(verified) {
+                let _ = app.sources.mark_checked(&s.base, CheckKind::Update);
+                let me = semver::Version::parse(&app.app_version).map_err(|_| upd(3))?;
+                return Ok((v.version > me).then(|| Available::from_verified(v, s.base.clone())));
+            }
+            match bad {
+                Some(e) => {
+                    let _ = app.sources.report_bad_content(&s.base);
+                    last = e;
+                }
+                None => {
                     let _ = app.sources.report_failure(&s.base);
                 }
             }

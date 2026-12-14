@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # プレビュー版（第9章 5.1、第17稿 7.2）：手で版（年.月.連番-preview.連番）を入れて3 OS を組む。
-# release.yml の build と同じ段・同じ environment の秘密（署名）。更新の案内は tauri.preview.conf.json の別の URL。公開はしない（成果物を取って試行の参加者に渡す。手順書 02）。
+# release.yml の build と同じ段・同じ environment の秘密（署名）。tauri.preview.conf.json は版だけで、プレビュー版の更新の案内の道は
+# アプリが版の印から決める。配布物は、案内の URL の先として下書きの prerelease（最新にしない）に付け、運営者が公開する（第9章 5.1、手順書 02）。
 name: preview
 
 on:
@@ -196,3 +197,40 @@ jobs:
         with:
           name: preview-${{ matrix.name }}
           path: dist/
+
+  # プレビュー版の配布物を更新の案内の URL の先に置く（第9章 5.1。P-10 の段1設計 決め73）。release.yml の draft と同じ形の下書きに
+  # prerelease の印を付け、最新のリリースにしない。タグ v<版> は運営者が下書きを公開した時にできる（release.yml はこのタグで起こらない）。
+  draft:
+    name: draft prerelease
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          pattern: preview-*
+          merge-multiple: true
+          path: dist/
+      - name: SHA256SUMS（配布物とライセンスの一覧）
+        shell: bash
+        run: |
+          cd "dist/${{ inputs.version }}"
+          sha256sum *.exe *.dmg *.AppImage *.txt *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: true
+          prerelease: true
+          make_latest: false
+          tag_name: v${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ inputs.version }}
+          body: |
+            プレビュー版：試行の参加者のための版で、正式の版ではありません。
+            Preview build for trial participants. This is not an official release.
+            预览版：供试用参加者使用的版本，不是正式的版本。
+          files: dist/${{ inputs.version }}/*
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

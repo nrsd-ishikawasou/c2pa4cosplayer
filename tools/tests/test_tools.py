@@ -291,6 +291,30 @@ class Runbooks(unittest.TestCase):
         self.assertIn("両方の形に合う包み", text)
         self.assertIn("新しい形の包み", text)
 
+    def test_release_runbook_publishes_the_preview_where_its_guide_points(self):
+        # プレビュー版の配布物は案内の URL の先（GitHub の prerelease とミラー）に置く（第9章 5.1。P-12 の段1設計 決め17・18）
+        text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        preview = text.split("## プレビュー版", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("prerelease", preview)
+        self.assertIn("site/update/mirror/preview/latest.json", preview)
+        self.assertNotIn("ミラー・README には置かない", preview)
+
+    def test_runbooks_cite_the_release_steps_by_their_current_numbers(self):
+        # 手順書 03・06 が引く 02 の段の番号を、02 の段の中身と結ぶ（02 に段が足されて番号がずれたら赤。P-12 の段1設計 決め18）
+        two = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
+        for head in ("9. ミラーへ写す", "11. README の区画", "12. 更新の案内", "14. 参照情報の「最低限の版」"):
+            self.assertIn("\n" + head, two)
+        six = (TOOLS / "runbooks" / "06_誤りのある版.md").read_text(encoding="utf-8")
+        self.assertIn("（GitHub 用とミラー用。02 の12）", six)
+        self.assertIn("直した版に上げる（02 の14）", six)
+        self.assertIn("直した版で書き換える（02 の11）", six)
+        three = (TOOLS / "runbooks" / "03_ミラー.md").read_text(encoding="utf-8")
+        self.assertIn("## 写す（リリースごと。02 の9・12）", three)
+        self.assertIn("`tools/readme_dist.py --mirror-base` に渡す（02 の11）", three)
+        self.assertIn("新しい置き場にして出し直す（02 の12）", three)
+        # ミラーに残すプレビュー版は、プレビュー版の案内が指す最新の1つだけ（第9章 5.1）
+        self.assertIn("プレビュー版の案内が指す最新の1つだけ残し", three)
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())

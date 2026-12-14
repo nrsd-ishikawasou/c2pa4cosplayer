@@ -125,7 +125,7 @@ classDiagram
     PeerEvent
   }
   class Updater {
-    +check() Option~Available~  %% 按Sources的顺序取update/latest.json → 以core-ref的TUF验证。24小时内跳过
+    +check() Option~Available~  %% 按Sources的顺序取版本流程的说明（预览版取两个说明中通过验证者的版本较高者。第9章 5.1）→ 以core-ref的TUF验证。24小时内跳过
     +check_now() Option~Available~  %% 不跳过的确认（重试）
     +attempt(av)  %% 获取与验证、状态（G-21的行）与通知。重试时以NET返回
     +download(available) Staged  %% 计量网络不取、空闲2倍、500MB・30分钟、取得后核对SHA-256与大小（UPD-001・002）

@@ -205,7 +205,7 @@ class TauriBundle(unittest.TestCase):
     def test_preview_config(self):
         p = conf("tauri.preview.conf.json")
         self.assertRegex(p["version"], r"^\d+\.\d+\.\d+-preview\.\d+$", "第9章 5.1 の版の形")
-        # 試しの版の案内の道は app-client が版の印から決める（plugin の案内の場所を使わない。P-9 の決め30）
+        # プレビュー版の案内の道は app-client が版の印から決める（plugin の案内の場所を使わない。P-9 の決め30）
         self.assertNotIn("plugins", p)
 
     def test_unsigned_overlay_clears_signing(self):

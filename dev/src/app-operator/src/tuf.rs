@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use aws_lc_rs::rand::SystemRandom;
 use core_common::error::Event;
+use core_ref::update::is_preview;
 use core_ref::writer::SignerAdapter;
 use core_ref::{BundleSigner, SignerKey, TufSet};
 use tough::editor::signed::SignedRole;
@@ -366,7 +367,7 @@ impl TufRepo {
         let top = self.latest_targets()?;
         let delegations = top.signed.delegations.clone().ok_or_else(|| r#ref(15))?;
         let version = self.latest("release").unwrap_or(0) + 1;
-        let mut targets = HashMap::new();
+        let mut targets = self.carried_release_targets(dist);
         for d in dist {
             let mut custom = HashMap::new();
             custom.insert(
@@ -406,6 +407,43 @@ impl TufRepo {
         let signed = sign_role(role, &KeyHolder::Delegations(delegations), signers)?;
         write_role(&signed, &self.dir)?;
         Ok(version)
+    }
+
+    /// 前の release から残す target（第9章 5.1。段1設計 決め30）：委任 `release` は正式版とプレビュー版のそれぞれの
+    /// 最新の版を持つ。前の target が公式の版なら、渡した物に公式の版が無い時だけ残す。プレビュー版なら、渡した物にプレビュー版が
+    /// 無く、渡した公式の版の最大より高い時だけ残す。版の読めない target は残さない。前の release が無い・読めない時は空。
+    fn carried_release_targets(&self, dist: &[ReleaseTarget]) -> HashMap<TargetName, Target> {
+        let Some((_, b)) = self.read_latest("release") else {
+            return HashMap::new();
+        };
+        let Ok(prev) = serde_json::from_slice::<Signed<Targets>>(&b) else {
+            return HashMap::new();
+        };
+        let new: Vec<semver::Version> = dist
+            .iter()
+            .filter_map(|d| semver::Version::parse(&d.version).ok())
+            .collect();
+        let official_max = new.iter().filter(|v| !is_preview(v)).max();
+        let any_preview = new.iter().any(is_preview);
+        prev.signed
+            .targets
+            .into_iter()
+            .filter(|(_, t)| {
+                let Some(v) = t
+                    .custom
+                    .get("version")
+                    .and_then(|x| x.as_str())
+                    .and_then(|s| semver::Version::parse(s).ok())
+                else {
+                    return false;
+                };
+                if is_preview(&v) {
+                    !any_preview && official_max.is_none_or(|m| v > *m)
+                } else {
+                    official_max.is_none()
+                }
+            })
+            .collect()
     }
 
     /// `tuf-online` の仕事：snapshot（targets・reference・release の最新）と timestamp を署名し直す。

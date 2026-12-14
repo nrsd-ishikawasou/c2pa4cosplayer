@@ -626,3 +626,22 @@ fn store_pinned_corrections_and_bundled() {
         "1"
     );
 }
+
+/// 決め24：プレビュー版の見分けと案内の置き場（第9章 5.1）。アプリの引く道・運営者ツールの書く道・委任 release の流れが使う。
+#[test]
+fn preview_mark_and_manifest_path() {
+    use crate::update::{is_preview, manifest_path, MANIFEST_PATH, PREVIEW_MANIFEST_PATH};
+    let v = |s: &str| semver::Version::parse(s).unwrap();
+    assert_eq!(MANIFEST_PATH, "update/latest.json");
+    assert_eq!(PREVIEW_MANIFEST_PATH, "update/preview/latest.json");
+    assert!(!is_preview(&v("2026.12.1")));
+    assert!(is_preview(&v("2026.12.1-preview.3")));
+    assert!(!is_preview(&v("2026.12.1-beta.1")));
+    // build の印は先行の版でない
+    assert!(!is_preview(&v("2026.12.1+preview")));
+    assert_eq!(manifest_path(&v("2026.12.1")), MANIFEST_PATH);
+    assert_eq!(
+        manifest_path(&v("2026.12.1-preview.3")),
+        PREVIEW_MANIFEST_PATH
+    );
+}

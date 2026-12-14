@@ -169,5 +169,5 @@ classDiagram
 - `Store::minimum_version`读取参考信息的`minimum-version.json`与更新清单的TUF（委托`release`的targets的custom）两者，返回较大者（第9章 4.2。未同意、不获取参考信息的使用者也能收到）。
 - `Writer::write_bundle`生成各文件（zstd）、`index.json`、`latest.json`、委托`reference`的`targets.json`（以`BundleSigner`签名）。`snapshot.json`・`timestamp.json`由CI的`tuf-online`重新签名（第11章 DD-11-13。P-10）。
 - 最后确认的日期时间（`fetch-state.json`的`last_ref_check`・`last_update_check`）以core-net的`Sources::mark_checked`写入。
-- 更新清单（`update/latest.json`。`nrsd.update_manifest/1`）的栏依第9章 4.3的表。本区块只验证并返回`Verified`，分发物的获取为app-client，替换为Tauri的更新组件（第9章 4.3）。
+- 更新清单（官方为`update/latest.json`，预览版为`update/preview/latest.json`。`nrsd.update_manifest/1`）的栏依第9章 4.3的表。版本流程的区分与放置处只在`update::is_preview`・`manifest_path`一处（第9章 5.1。应用获取的路径、运营者工具写入的路径、委托`release`的签名都使用）。本区块只验证并返回`Verified`，分发物的获取为app-client，替换为Tauri的更新组件（第9章 4.3）。
 - 标记：`Verdict.timestamp_expired`为获取失败（使用手头的），超过`reference_expiry`为“参考信息已旧”的通知（第8章 3.4的表的5），经同步・文件送达的信息包带`stale_check`（送达的日期时间）标记（第8章 3.4）。

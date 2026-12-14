@@ -169,5 +169,5 @@ classDiagram
 - `Store::minimum_version` は参照情報の `minimum-version.json` と更新の案内の TUF（委任 `release` の targets の custom）の両方を読み、大きい方を返す（第9章 4.2。同意せず参照情報を取らない利用者にも届く）。
 - `Writer::write_bundle` は各ファイル（zstd）、`index.json`、`latest.json`、委任 `reference` の `targets.json`（`BundleSigner` で署名）を作る。`snapshot.json`・`timestamp.json` は CI の `tuf-online` が署名し直す（第11章 DD-11-13。P-10）。
 - 最後の確かめの日時（`fetch-state.json` の `last_ref_check`・`last_update_check`）は core-net の `Sources::mark_checked` で書く。
-- 更新の案内（`update/latest.json`。`nrsd.update_manifest/1`）の欄は第9章 4.3 の表。本ブロックは検証して `Verified` を返すだけで、配布物の取得は app-client、入れ替えは Tauri の更新の部品（第9章 4.3）。
+- 更新の案内（公式は `update/latest.json`、プレビュー版は `update/preview/latest.json`。`nrsd.update_manifest/1`）の欄は第9章 4.3 の表。版の流れの見分けと置き場は `update::is_preview`・`manifest_path` の1か所（第9章 5.1。アプリの引く道、運営者ツールの書く道、委任 `release` の署名が使う）。本ブロックは検証して `Verified` を返すだけで、配布物の取得は app-client、入れ替えは Tauri の更新の部品（第9章 4.3）。
 - 印：`Verdict.timestamp_expired` は取得の失敗（手元を使う）、`reference_expiry` 超過は「参照情報が古い」の知らせ（第8章 3.4 の表の5）、同期・ファイルから届いた包みは `stale_check`（届いた日時）の印（第8章 3.4）。

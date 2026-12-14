@@ -9,7 +9,8 @@ name: release
 
 on:
   push:
-    tags: ['v*']
+    # プレビュー版のタグ（preview.yml の下書きの prerelease を公開した時にできる）では起こさない（P-10 の段1設計 決め73）
+    tags: ['v*', '!v*-preview.*']
 
 permissions:
   contents: read

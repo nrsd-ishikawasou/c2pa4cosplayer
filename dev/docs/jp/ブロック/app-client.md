@@ -125,7 +125,7 @@ classDiagram
     PeerEvent
   }
   class Updater {
-    +check() Option~Available~  %% Sources の順に update/latest.json → core-ref の TUF で検証。24時間以内は飛ばす
+    +check() Option~Available~  %% Sources の順に版の流れの案内（プレビュー版は2つの案内のうち検証に通った物の版の高い方。第9章 5.1）→ core-ref の TUF で検証。24時間以内は飛ばす
     +check_now() Option~Available~  %% 飛ばさない確かめ（取り直し）
     +attempt(av)  %% 取得と検証、状態（G-21 の行）と知らせ。取り直しは NET で返す
     +download(available) Staged  %% 従量制なら取らない、空き2倍、500MB・30分、取得後に SHA-256 と大きさ（UPD-001・002）

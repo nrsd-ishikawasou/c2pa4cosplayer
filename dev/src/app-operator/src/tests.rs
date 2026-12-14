@@ -894,6 +894,69 @@ fn s15_rollback_and_reissue_without_the_bad_artifact() {
     assert_eq!(j["version"], "2026.10.1");
 }
 
+/// 決め30：委任 `release` は2つの流れの最新の版を持つ（第9章 5.1）。プレビュー版を署名しても正式版の target は残り、
+/// 正式版を署名すると、その版より低いプレビュー版の target が消える。取り下げ（同じ流れの1つ前の版）も同じ規則で働く。
+#[test]
+fn sign_release_keeps_the_other_channel() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let schema = Schema::new();
+    let offline = soft(1);
+    let token = soft(2);
+    let online = soft(3);
+    let keys = RoleKeySet::standard(
+        offline.public_key(),
+        vec![token.public_key()],
+        online.public_key(),
+    );
+    let repo = TufRepo::new(ws.tuf_dir());
+    let root = repo
+        .init_root(&keys, std::slice::from_ref(&offline), 365)
+        .unwrap();
+    BundleBuilder::build(&ws, &schema, token, "2026-10-04T00:00:00Z", Vec::new()).unwrap();
+    repo.sign_targets(&keys, std::slice::from_ref(&offline), 180)
+        .unwrap();
+    let dist = tempdir();
+    let target = |version: &str| {
+        let name = format!("c2pa4cosplayer_{version}_amd64.AppImage");
+        std::fs::write(dist.join(&name), name.as_bytes()).unwrap();
+        ReleaseTarget::from_file(&dist.join(&name), version, None).unwrap()
+    };
+    let all = [
+        target("2026.12.1"),
+        target("2026.12.2-preview.1"),
+        target("2026.12.2-preview.2"),
+        target("2026.12.2"),
+        target("2026.12.3-preview.1"),
+    ];
+    let [a, p1, p2, b, p3] = &all;
+    // 署名して公開の形に通し、検証器が引ける target の版を並べる
+    let sign = |t: &ReleaseTarget| -> Vec<String> {
+        repo.sign_release(std::slice::from_ref(&offline), 180, std::slice::from_ref(t))
+            .unwrap();
+        repo.sign_online(std::slice::from_ref(&online), Expiry::default())
+            .unwrap();
+        let loaded = Tough.verify(&root, &repo.tuf_set(), true).unwrap();
+        let mut v: Vec<String> = all
+            .iter()
+            .filter(|x| loaded.target(&format!("dist/{}", x.name)).is_some())
+            .map(|x| x.version.clone())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(sign(a), ["2026.12.1"]);
+    assert_eq!(
+        sign(p1),
+        ["2026.12.1", "2026.12.2-preview.1"],
+        "プレビュー版の署名で正式版の target が消えた"
+    );
+    assert_eq!(sign(p2), ["2026.12.1", "2026.12.2-preview.2"]);
+    assert_eq!(sign(b), ["2026.12.2"], "正式版より低いプレビュー版が残った");
+    assert_eq!(sign(p3), ["2026.12.2", "2026.12.3-preview.1"]);
+    // 取り下げ（第9章 6.5 の段1）：正式版を1つ前の版で署名し直す。それより高いプレビュー版は残る
+    assert_eq!(sign(a), ["2026.12.1", "2026.12.3-preview.1"]);
+}
+
 // ---- 通しの18番目（段2設計 2026-12-10 の項11）
 
 /// 決め22・OB7：原稿の外を指すパス（`..`・絶対）は REF-013 で断り、原稿の外に何も書かない。
@@ -1118,6 +1181,46 @@ fn commands_edit_through_src_file() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// 決め29：プレビュー版の版はプレビュー版の道に書き、公式の案内に触れない（ミラー用は mirror/preview/ の下）。
+#[test]
+fn update_json_writes_a_preview_guide_beside_the_official_one() {
+    use crate::commands::{self, ArtifactRef};
+    let root = tempdir();
+    fixture_clone(&root, "a");
+    let (_g, _home) = commands_on(&root);
+    let dist = tempdir();
+    std::fs::write(dist.join("a.AppImage"), b"aaa").unwrap();
+    std::fs::write(dist.join("a.AppImage.sig"), "c2ln\n").unwrap();
+    let arts = vec![ArtifactRef {
+        platform: "linux-x86_64".into(),
+        file: "a.AppImage".into(),
+    }];
+    let d = PathBuf::from(
+        commands::update_json(
+            "2026.12.1-preview.1".into(),
+            "要点".into(),
+            "https://github.com/nrsd/c2pa4cosplayer/releases/download/v2026.12.1-preview.1/".into(),
+            "https://mirror.example/dist/2026.12.1-preview.1/".into(),
+            arts,
+            dist.clone(),
+        )
+        .unwrap(),
+    );
+    assert!(d.ends_with("update/preview"), "{}", d.display());
+    let v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(d.join("latest.json")).unwrap()).unwrap();
+    assert_eq!(v["version"], "2026.12.1-preview.1");
+    let update = d.parent().unwrap();
+    assert!(update.join("mirror/preview/latest.json").is_file());
+    assert!(
+        !update.join("latest.json").exists(),
+        "公式の案内にプレビュー版を書かない"
+    );
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&dist);
+}
+
 /// 決め20・23：更新の案内の対は記録の書き口で書き、形の合わない案内（版が SemVer でない）は REF-008 で何も書き換えない。
 #[test]
 fn update_json_is_written_as_record() {
@@ -1153,8 +1256,10 @@ fn update_json_is_written_as_record() {
         .as_str()
         .unwrap()
         .starts_with(gh));
+    // ミラー用は mirror/ の下（写しの道具 `update site/update/mirror` がミラーの update/ へ写す。決め29）
+    assert!(!PathBuf::from(&d).join("latest.mirror.json").exists());
     let m: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(PathBuf::from(&d).join("latest.mirror.json")).unwrap(),
+        &std::fs::read(PathBuf::from(&d).join("mirror").join("latest.json")).unwrap(),
     )
     .unwrap();
     assert!(m["platforms"]["linux-x86_64"]["url"]

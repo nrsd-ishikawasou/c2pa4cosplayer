@@ -6,7 +6,7 @@
 //! 同じ関数を呼ぶ（同じ操作を2つの道で書かない）。失敗は `Event` で返し、殻が全体実装設計書 5.3 の `{ number, args }`（`OpError`）にする。
 //! 合言葉・PIN は受けたらすぐ `Secret` に包み、どこにも残さない（決め18）。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use core_common::error::{Arg, Event};
@@ -501,8 +501,9 @@ pub fn app_tar(app: PathBuf, out: PathBuf) -> Result<String, Event> {
     ReleaseSigner::make_app_tar_gz(&app, &out).map(|p| p.display().to_string())
 }
 
-/// 更新の案内の対（GitHub 用 `latest.json` とミラー用 `latest.mirror.json`）を `site/update/` に書く（決め20・23）。`.sig` は
-/// `dir` の `<file>.sig`。戻りは書いたフォルダー。
+/// 更新の案内の対を書く（決め20・23・29）：GitHub 用は `site/` の下の `core_ref::update::manifest_path`（版の流れの道。
+/// プレビュー版を公式の案内に載せない。第9章 5.1）、ミラー用は `site/update/mirror/` の下の同じ道（写しの道具
+/// `update site/update/mirror` がミラーの `update/` へ写す）。`.sig` は `dir` の `<file>.sig`。戻りは GitHub 用のフォルダー。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn update_json(
     version: String,
@@ -531,11 +532,23 @@ pub fn update_json(
         &mirror,
         &arts,
     )?;
-    let d = w.update_dir();
-    std::fs::create_dir_all(&d).map_err(|_| r#ref(14))?;
-    schema.write_record(&d.join("latest.json"), UPDATE_SCHEMA, &gh_json)?;
-    schema.write_record(&d.join("latest.mirror.json"), UPDATE_SCHEMA, &mirror_json)?;
-    Ok(d.display().to_string())
+    let v = semver::Version::parse(&version).map_err(|_| r#ref(8))?;
+    let rel = Path::new(core_ref::update::manifest_path(&v));
+    let gh_file = w.site().join(rel);
+    let mirror_file = w
+        .update_dir()
+        .join("mirror")
+        .join(rel.strip_prefix("update").map_err(|_| r#ref(14))?);
+    for f in [&gh_file, &mirror_file] {
+        std::fs::create_dir_all(f.parent().ok_or_else(|| r#ref(14))?).map_err(|_| r#ref(14))?;
+    }
+    schema.write_record(&gh_file, UPDATE_SCHEMA, &gh_json)?;
+    schema.write_record(&mirror_file, UPDATE_SCHEMA, &mirror_json)?;
+    Ok(gh_file
+        .parent()
+        .ok_or_else(|| r#ref(14))?
+        .display()
+        .to_string())
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]

@@ -51,7 +51,7 @@ classDiagram
     +init_root(keys: RoleKeySet, signers, days)
     +rotate_root(keys, signers, days)  %% 古い鍵と新しい鍵の両方で署名
     +sign_targets(keys, signers, days)  %% 委任 reference・release だけ
-    +sign_release(signers, days, dist: [ReleaseTarget])
+    +sign_release(signers, days, dist: [ReleaseTarget])  %% 前の release から他方の流れ（正式版・プレビュー版）の target を残す（第9章 5.1）
     +sign_online(signers, expiry)  %% snapshot・timestamp（tuf-online）
     +tuf_set() TufSet
   }
@@ -107,7 +107,7 @@ classDiagram
 |記録・出力|形|欄|由来|
 |---|---|---|---|
 |`reference/src/`（リポジトリ）|YAML（表。1表1ファイル、行の鍵は `id`（無い表は `L`・`url`）、`ja:`・`zh:`・`en:`）、Markdown（長い文。1文書1言語1ファイル。前書きに `version`、ひな形は `kind` も）、そのままの形式（RDAP のブートストラップ、ClearURLs、VEX）|第1章 19|第1章 19|
-|`site/`（リポジトリ。公開ページの源）|`reference/<版>/`・`reference/latest.json`・`tuf/N.<役割>.json`・`tuf/timestamp.json`・`update/latest.json`（GitHub 用）・`update/latest.mirror.json`|core-ref の形、第9章 4.3|第8章 3.4、第11章 7|
+|`site/`（リポジトリ。公開ページの源）|`reference/<版>/`・`reference/latest.json`・`tuf/N.<役割>.json`・`tuf/timestamp.json`・`update/latest.json`（GitHub 用）・`update/mirror/latest.json`（ミラー用。ミラーの `update/` へ写す）・プレビュー版は `update/preview/latest.json`・`update/mirror/preview/latest.json`（第9章 5.1）|core-ref の形、第9章 4.3|第8章 3.4、第11章 7|
 |鍵のファイル（更新の鍵、TUF のオフラインの鍵、オンラインの鍵）|minisign の秘密鍵の形の base64（tauri の形）。隣に `.pub`|`Ed`・`Sc`・`B2`、塩、opslimit、memlimit、鍵の番号、秘密鍵、検査値（合言葉で XOR）|第9章 DD-9-4|
 |USB の持ち出し|`release/`（`.sig`・更新の案内・`N.release.json`）、`manifest-sha256.txt`（`<hex>  release/<相対パス>`）|第1章 19|第1章 19|
 |画面 `ui/operator/`（M-01・M-02・設定）|Svelte（`ui/` の道具で組み、`ui/operator-dist` に出す。殻の `frontendDist`）。型は生成物の `bindings.ts`、文言は `text.ts`|`commands` の命令と型（失敗は `OpError`）|第1章 19|

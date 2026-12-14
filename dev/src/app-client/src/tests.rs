@@ -516,6 +516,45 @@ fn read_staged_rejects_a_changed_file() {
     cleanup(f);
 }
 
+/// 決め138：プレビュー版のアプリだけがプレビュー版の案内も見る（第9章 5.1）。
+#[test]
+fn manifest_paths_follow_the_preview_mark() {
+    use crate::updater::{manifest_paths, MANIFEST_PATH, PREVIEW_MANIFEST_PATH};
+    assert_eq!(manifest_paths("2026.12.1"), [MANIFEST_PATH]);
+    assert_eq!(
+        manifest_paths("2026.12.1-preview.3"),
+        [PREVIEW_MANIFEST_PATH, MANIFEST_PATH]
+    );
+    assert_eq!(manifest_paths("2026.12.1-beta.1"), [MANIFEST_PATH]);
+    assert_eq!(manifest_paths("not a version"), [MANIFEST_PATH]);
+}
+
+/// 決め138：検証に通った案内から版の最も高い物を取る（正式の版は同じ年.月.連番のプレビュー版より高い。SemVer）。
+#[test]
+fn newest_picks_the_highest_version() {
+    use crate::updater::newest;
+    let v = |s: &str| core_ref::update::Verified {
+        url: url::Url::parse("https://example.invalid/a").unwrap(),
+        signature: String::new(),
+        version: semver::Version::parse(s).unwrap(),
+        sha256: String::new(),
+        length: 0,
+        minimum_version: None,
+        notes: String::new(),
+    };
+    let pick =
+        |xs: &[&str]| newest(xs.iter().map(|s| v(s)).collect()).map(|x| x.version.to_string());
+    assert_eq!(
+        pick(&["2026.12.1-preview.4", "2026.12.1"]).as_deref(),
+        Some("2026.12.1")
+    );
+    assert_eq!(
+        pick(&["2026.12.1-preview.3", "2026.12.1-preview.4"]).as_deref(),
+        Some("2026.12.1-preview.4")
+    );
+    assert_eq!(pick(&[]), None);
+}
+
 /// 決め137 (2)：入れ替えの案内を 127.0.0.1 で1度だけ渡す（版・URL・電子署名。tauri-plugin-updater の `Dynamic` の形）。
 #[test]
 fn install_manifest_answers_once() {

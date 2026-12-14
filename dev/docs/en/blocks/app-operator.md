@@ -51,7 +51,7 @@ classDiagram
     +init_root(keys: RoleKeySet, signers, days)
     +rotate_root(keys, signers, days)  %% signed by both the old and the new keys
     +sign_targets(keys, signers, days)  %% only the delegations reference and release
-    +sign_release(signers, days, dist: [ReleaseTarget])
+    +sign_release(signers, days, dist: [ReleaseTarget])  %% keeps the other channel's targets (official or preview) from the previous release (Chapter 9, 5.1)
     +sign_online(signers, expiry)  %% snapshot and timestamp (tuf-online)
     +tuf_set() TufSet
   }
@@ -107,7 +107,7 @@ classDiagram
 |Record or output|Form|Fields|Origin|
 |---|---|---|---|
 |`reference/src/` (repository)|YAML (tables; one table per file, the row key is `id` (`L` or `url` where there is none), `ja:`, `zh:`, `en:`), Markdown (long texts; one document, one language per file; `version` in the front matter, and `kind` for model texts), native formats (the RDAP bootstrap, ClearURLs, VEX)|Chapter 1, 19|Chapter 1, 19|
-|`site/` (repository; source of the public page)|`reference/<version>/`, `reference/latest.json`, `tuf/N.<role>.json`, `tuf/timestamp.json`, `update/latest.json` (for GitHub), `update/latest.mirror.json`|core-ref's form; Chapter 9, 4.3|Chapter 8, 3.4; Chapter 11, 7|
+|`site/` (repository; source of the public page)|`reference/<version>/`, `reference/latest.json`, `tuf/N.<role>.json`, `tuf/timestamp.json`, `update/latest.json` (for GitHub), `update/mirror/latest.json` (for the mirror; copied to the mirror's `update/`), and for previews `update/preview/latest.json` and `update/mirror/preview/latest.json` (Chapter 9, 5.1)|core-ref's form; Chapter 9, 4.3|Chapter 8, 3.4; Chapter 11, 7|
 |Key files (the update key, the TUF offline key, the online key)|base64 of the minisign secret-key form (tauri's form); `.pub` beside it|`Ed`, `Sc`, `B2`, salt, opslimit, memlimit, key id, secret key, checksum (XORed with the passphrase stream)|Chapter 9, DD-9-4|
 |USB carry-out|`release/` (`.sig`, the update manifest, `N.release.json`), `manifest-sha256.txt` (`<hex>  release/<relative path>`)|Chapter 1, 19|Chapter 1, 19|
 |Screens `ui/operator/` (M-01, M-02, settings)|Svelte (built with the `ui/` tools into `ui/operator-dist`, the shell's `frontendDist`). Types in the generated `bindings.ts`, wording in `text.ts`|Commands and types of `commands` (failures are `OpError`)|Chapter 1, 19|

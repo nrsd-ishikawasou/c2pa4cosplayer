@@ -51,7 +51,7 @@ classDiagram
     +init_root(keys: RoleKeySet, signers, days)
     +rotate_root(keys, signers, days)  %% 以旧密钥与新密钥两者签名
     +sign_targets(keys, signers, days)  %% 仅委托reference・release
-    +sign_release(signers, days, dist: [ReleaseTarget])
+    +sign_release(signers, days, dist: [ReleaseTarget])  %% 从前一release保留另一方流程（正式版·预览版）的target（第9章 5.1）
     +sign_online(signers, expiry)  %% snapshot・timestamp（tuf-online）
     +tuf_set() TufSet
   }
@@ -107,7 +107,7 @@ classDiagram
 |记录・输出|形式|栏|由来|
 |---|---|---|---|
 |`reference/src/`（仓库）|YAML（表。1表1文件，行的键为`id`（无则`L`・`url`），`ja:`・`zh:`・`en:`）、Markdown（长文。1文档1语言1文件。前言有`version`，模板还有`kind`）、原格式（RDAP的引导、ClearURLs、VEX）|第1章 19|第1章 19|
-|`site/`（仓库。公开页面的源）|`reference/<版本>/`・`reference/latest.json`・`tuf/N.<角色>.json`・`tuf/timestamp.json`・`update/latest.json`（GitHub用）・`update/latest.mirror.json`|core-ref的形式、第9章 4.3|第8章 3.4、第11章 7|
+|`site/`（仓库。公开页面的源）|`reference/<版本>/`・`reference/latest.json`・`tuf/N.<角色>.json`・`tuf/timestamp.json`・`update/latest.json`（GitHub用）・`update/mirror/latest.json`（镜像用。复制到镜像的`update/`）・预览版为`update/preview/latest.json`・`update/mirror/preview/latest.json`（第9章 5.1）|core-ref的形式、第9章 4.3|第8章 3.4、第11章 7|
 |密钥文件（更新的密钥、TUF的离线密钥、在线密钥）|minisign私钥形式的base64（tauri的形式）。旁边有`.pub`|`Ed`・`Sc`・`B2`、盐、opslimit、memlimit、密钥编号、私钥、校验值（以口令XOR）|第9章 DD-9-4|
 |USB的带出|`release/`（`.sig`・更新清单・`N.release.json`）、`manifest-sha256.txt`（`<hex>  release/<相对路径>`）|第1章 19|第1章 19|
 |界面`ui/operator/`（M-01・M-02・设置）|Svelte（用`ui/`的工具构建，输出到`ui/operator-dist`，即外壳的`frontendDist`）。类型在生成物`bindings.ts`，文字在`text.ts`|`commands`的命令与类型（失败为`OpError`）|第1章 19|

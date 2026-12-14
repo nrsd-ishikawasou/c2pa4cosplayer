@@ -125,7 +125,7 @@ classDiagram
     PeerEvent
   }
   class Updater {
-    +check() Option~Available~  %% update/latest.json in Sources order, verified with core-ref's TUF; skipped within 24 hours
+    +check() Option~Available~  %% the manifest of the version's channel in Sources order (a preview takes the higher version of the two manifests that pass verification; Chapter 9, 5.1), verified with core-ref's TUF; skipped within 24 hours
     +check_now() Option~Available~  %% the check without skipping (retry)
     +attempt(av)  %% download and verification, the state (G-21 lines) and notices; a retry returns NET
     +download(available) Staged  %% not on metered networks, twice the free space, 500MB and 30 minutes, SHA-256 and size after download (UPD-001, 002)

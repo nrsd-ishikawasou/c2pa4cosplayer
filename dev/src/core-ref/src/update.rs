@@ -12,6 +12,26 @@ use crate::r#ref;
 use crate::tuf::Loaded;
 
 pub const SCHEMA: &str = "nrsd.update_manifest/1";
+
+/// 公式の更新の案内の置き場（公開ページ・ミラーの根からの道。第9章 4.3）。
+pub const MANIFEST_PATH: &str = "update/latest.json";
+/// プレビュー版の更新の案内の置き場（第9章 5.1）。
+pub const PREVIEW_MANIFEST_PATH: &str = "update/preview/latest.json";
+
+/// プレビュー版か（先行の版の印が `preview` で始まる。第9章 5.1）。アプリが引く道、運営者ツールが書く道、
+/// 委任 `release` の流れの見分けは、この1つで決める（段1設計 決め24）。
+pub fn is_preview(v: &semver::Version) -> bool {
+    v.pre.as_str().starts_with("preview")
+}
+
+/// 版の流れの案内の置き場。
+pub fn manifest_path(v: &semver::Version) -> &'static str {
+    if is_preview(v) {
+        PREVIEW_MANIFEST_PATH
+    } else {
+        MANIFEST_PATH
+    }
+}
 /// 案内の上限（第1章 4.2）。
 pub(crate) const MANIFEST_MAX: usize = 1024 * 1024;
 
