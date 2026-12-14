@@ -221,6 +221,20 @@ fn security_txt_contact_is_filled_and_openpgp_key_exists() {
     );
 }
 
+/// NRSD が決めるまで赤：適合報告（OpenACR）の連絡先（author・vendor の電子メールアドレス）。原稿はそのまま
+/// `accessibility/` に写るので、security.txt の試験では見えない（P-6 の段1設計 決め23）。
+#[test]
+fn openacr_contact_is_filled() {
+    let out = build(&root()).unwrap();
+    for name in [
+        "accessibility/openacr.yaml",
+        "accessibility/openacr-wcag22.yaml",
+    ] {
+        let t = text(&out, name);
+        assert!(!t.contains("【未記入"), "{name} の連絡先が未記入（NRSD）");
+    }
+}
+
 /// 安全の頁の VEX（第11章 5.3。P-6 の段1設計 決め17）：原稿に vex.json が無ければ「勧告は無い」だけを示し、
 /// `security/vex.json` を出さない（勧告0件の文書は OASIS CSAF 2.0 の schema に合わない）。
 #[test]
