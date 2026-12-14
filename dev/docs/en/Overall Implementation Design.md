@@ -204,7 +204,7 @@
 |Executable (shell and core; the screens' `ui/dist` is embedded in the executable)|Inside the OS format|—|Tens of MB|CI `cargo tauri build`|
 |Bundled fonts (screen text and visible signatures)|`resources/assets/fonts/`|`resource_dir()/assets/fonts` (app-tauri's `AppConfig.assets_dir`)|About 71 MB|`assets/fonts` (REUSE.toml)|
 |Models (TrustMark Q encoder and decoder, u2netp)|`resources/assets/models/`|Same|About 70 MB|`assets/models`|
-|ONNX runtime shared library|`resources/assets/runtime/<target triple>/`|`Onnx::verify_runtime` checks the SHA-256|About 21 MB (Linux)|`tools/fetch_onnxruntime.sh` (not in Git)|
+|ONNX runtime shared library|`resources/assets/runtime/<target triple>/` (on macOS, `Contents/Frameworks/`; Chapter 9, 3.1)|`Onnx::verify_runtime` checks the SHA-256 (for the signed macOS distributable, the Team ID rule of DD-11-14 in Chapter 11)|About 21 MB (Linux)|`tools/fetch_onnxruntime.sh` (not in Git)|
 |Password list|`resources/assets/passwords/`|core-backup|A few MB|`assets/passwords`|
 |Initial reference information package and TUF root|`resources/assets/reference/`, `resources/assets/tuf/root.json`|`AppConfig.bundled_reference`, `trusted_root`|Under 1 MB|Operator tool (P-8; NRSD's key). While NRSD's root does not exist, preview builds and L4 are built with the output of `nrsd-operator dev-bundle` (fixed-seed keys; app-operator) (2026-10-12)|
 |Licence list|`resources/assets/licenses.txt`|G-23|A few MB|`tools/build_licenses.py` (cargo-about from the dependencies of the shell `app-tauri`, npm; Chapter 11, DD-11-9)|

@@ -167,13 +167,20 @@ class TauriBundle(unittest.TestCase):
             self.assertTrue(dst.startswith("assets/"), dst)
             self.assertNotIn("runtime", src, "ランタイムは OS ごとのファイルで")
         self.assertTrue((ROOT / "assets/fonts").is_dir() and (ROOT / "assets/models").is_dir())
-        targets = {"tauri.linux.conf.json": "x86_64-unknown-linux-gnu", "tauri.windows.conf.json": "x86_64-pc-windows-msvc", "tauri.macos.conf.json": "aarch64-apple-darwin"}
+        targets = {"tauri.linux.conf.json": "x86_64-unknown-linux-gnu", "tauri.windows.conf.json": "x86_64-pc-windows-msvc"}
         for name, triple in targets.items():
             r = conf(name)["bundle"]["resources"]
             self.assertEqual(len(r), 1, name)
             (src, dst), = r.items()
             self.assertEqual(src, f"../../../assets/runtime/{triple}")
             self.assertEqual(dst, f"assets/runtime/{triple}")
+        # macOS は動的ライブラリを Contents/Frameworks に置き、bundler が本体と同じ身元で署名する（Apple の置き場の表、
+        # ライブラリの検証。P-9 の段1設計 決め29、core-mark の決め22）。字は目録の macOS のランタイムの道と同じ
+        mac = conf("tauri.macos.conf.json")["bundle"]
+        self.assertNotIn("resources", mac, "macOS のランタイムは resources でなく frameworks")
+        runtime = [p for p in reuse_assets_sha256() if p.startswith("assets/runtime/aarch64-apple-darwin/")]
+        self.assertEqual(len(runtime), 1, runtime)
+        self.assertEqual(mac["macOS"].get("frameworks"), [f"../../../{runtime[0]}"])
 
     def test_release_profile_builds_one_codegen_unit(self):
         # P-9 の段1設計 決め24：ThinLTO の内部の記号の付け名が組み立てごとに変わるので、配る実行物は1つの codegen unit で組む（第9章 3.2）
@@ -563,8 +570,29 @@ class RealArtifacts(unittest.TestCase):
                 if rel.startswith("assets/runtime/") and f"/{target}/" not in f"/{rel}/":
                     continue
                 p = root / rel
+                mac_runtime = f.suffix == ".dmg" and rel.startswith("assets/runtime/")
+                if mac_runtime:
+                    # macOS のランタイムは Contents/Frameworks（P-9 の段1設計 決め29）
+                    p = root.parent / "Frameworks" / Path(rel).name
                 self.assertTrue(p.is_file(), f"{f.name}: {rel} が無い")
+                if mac_runtime and sha256_of(p) != h:
+                    # 署名ありの組み立ては本体と同じ身元で署名し直す（core-mark の段1設計 決め22）
+                    self.assert_signed_like_main(root.parent, p)
+                    continue
                 self.assertEqual(sha256_of(p), h, f"{f.name}: {rel} の SHA-256 が目録と違う")
+
+    def assert_signed_like_main(self, contents, lib):
+        """署名ありの .app：その物の署名の Team ID が本体と同じで空でなく、`codesign --verify --strict` が通る（Apple の道具で）。"""
+        def team(p):
+            r = subprocess.run(["codesign", "-dv", "--verbose=2", str(p)], capture_output=True, text=True)
+            return next((line.split("=", 1)[1] for line in r.stderr.splitlines() if line.startswith("TeamIdentifier=")), None)
+
+        main = next((contents / "MacOS").iterdir())
+        t = team(main)
+        self.assertNotIn(t, (None, "not set"), f"{lib.name}: SHA-256 が目録と違い、本体も署名されていない")
+        self.assertEqual(team(lib), t, f"{lib.name}: 本体と違う Team ID の署名")
+        r = subprocess.run(["codesign", "--verify", "--strict", str(lib)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, f"{lib.name}: {r.stderr.strip()}")
 
     def test_t_l5_08_license_list_bundled(self):
         # T-L5-08（ライセンスの一覧の分。SBOM・attestations は release.yml）
@@ -582,8 +610,10 @@ class RealArtifacts(unittest.TestCase):
             self.skipTest("DMG が無い（macOS の CI だけ）")
         floor = macos_floor()
         for f in dmgs:
-            res = self.extracted(f)
-            for lib in res.rglob("*.dylib"):
+            # Contents の下の全部（ランタイムは Frameworks。P-9 の段1設計 決め29）。空のまま通らない
+            libs = sorted(self.extracted(f).parent.rglob("*.dylib"))
+            self.assertTrue(libs, f"{f.name}: dylib が無い")
+            for lib in libs:
                 out = subprocess.run(["otool", "-l", str(lib)], capture_output=True, text=True, check=True).stdout
                 m = re.search(r"minos (\d+)\.(\d+)", out)
                 self.assertIsNotNone(m, lib.name)

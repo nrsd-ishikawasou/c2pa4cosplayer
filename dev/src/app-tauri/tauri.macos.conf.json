@@ -2,10 +2,8 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "licenseFile": null,
-    "resources": {
-      "../../../assets/runtime/aarch64-apple-darwin": "assets/runtime/aarch64-apple-darwin"
-    },
     "macOS": {
+      "frameworks": ["../../../assets/runtime/aarch64-apple-darwin/libonnxruntime.1.23.2.dylib"],
       "minimumSystemVersion": "13.4",
       "hardenedRuntime": true,
       "entitlements": null,

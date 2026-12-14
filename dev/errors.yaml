@@ -558,7 +558,7 @@ entries:
   - number: SIG-003
     kind: fault
     category: SIG
-    condition: 同梱の ONNX ランタイムまたはモデル（透かし・自動配置）の SHA-256 が埋め込んだ値と合わない、または無い（差し替え）
+    condition: 同梱の ONNX ランタイムまたはモデル（透かし・自動配置）の SHA-256 が埋め込んだ値と合わない、または無い（差し替え）。macOS の署名ありの配布物のランタイムは、SHA-256 が合わず、署名の Team ID も本体（Hardened Runtime）と違う
     detection: 起動のたびに REUSE.toml の素材の注記の値（ビルドの時に埋め込む）と照合（DD-11-14）
     handling: 異常検出として止め、透かしのない出力はしない（第3章 5）
     effect: なし

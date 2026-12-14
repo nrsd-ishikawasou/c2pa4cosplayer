@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use core_common::error::{Category, Event, Fault};
 
+use crate::codesign;
 use crate::manifest::{self, Manifest};
 use crate::sig;
 use crate::watermark::TrustMark;
@@ -210,8 +211,25 @@ impl Onnx {
                 }
             }
         }
-        let expected = std::iter::once(runtime).chain(m.items.iter().filter(|i| i.kind == "model"));
-        for item in expected {
+        // ランタイムの道：macOS の .app の中では Contents/Frameworks（P-9 の段1設計 決め29）、ほかは目録の道（段1設計 決め22 の (2)）
+        let exe = if cfg!(target_os = "macos") {
+            std::env::current_exe().ok()
+        } else {
+            None
+        };
+        let lib = runtime_file(&self.0.assets_dir, &runtime.path, exe.as_deref());
+        let got = core_common::hash::sha256_file(&lib)
+            .map_err(|_| fault(3, format!("cannot read {}", lib.display())).raise())?;
+        // 署名ありの macOS の配布物はランタイムを本体と同じ身元で署名し直すので、SHA-256 は取り元と変わる。Team ID が本体
+        // （Hardened Runtime）と同じ時だけ通し、署名そのものは読み込みの時に OS のライブラリの検証が確かめる（決め22 の (3)）
+        if core_common::hash::hex(&got) != runtime.sha256
+            && !exe
+                .as_deref()
+                .is_some_and(|e| codesign::same_team_hardened(e, &lib))
+        {
+            return Err(fault(3, format!("sha256 mismatch {}", runtime.path)).raise());
+        }
+        for item in m.items.iter().filter(|i| i.kind == "model") {
             let path = self.0.assets_dir.join(&item.path);
             let got = core_common::hash::sha256_file(&path)
                 .map_err(|_| fault(3, format!("cannot read {}", path.display())).raise())?;
@@ -219,7 +237,6 @@ impl Onnx {
                 return Err(fault(3, format!("sha256 mismatch {}", item.path)).raise());
             }
         }
-        let lib = self.0.assets_dir.join(&runtime.path);
         let r = ORT_INIT.get_or_init(|| {
             ort::init_from(lib.display().to_string())
                 .with_name("c2pa4cosplayer")
@@ -376,6 +393,18 @@ impl Onnx {
             bytes,
             idle: st.last_used.map(|t| t.elapsed()),
         }
+    }
+}
+
+/// ランタイムの道（段1設計 決め22 の (2)）：本体が .app の中（`exe` の2つ上の `Frameworks/<ファイル名>` が在る）ならそれ、
+/// 無ければ目録の道（`assets_dir` の下。開発・試験・Linux・Windows）。
+pub(crate) fn runtime_file(assets_dir: &Path, rel: &str, exe: Option<&Path>) -> PathBuf {
+    let bundled = exe
+        .and_then(|e| Some(e.parent()?.parent()?.join("Frameworks")))
+        .and_then(|fw| Some(fw.join(Path::new(rel).file_name()?)));
+    match bundled {
+        Some(p) if p.is_file() => p,
+        _ => assets_dir.join(rel),
     }
 }
 

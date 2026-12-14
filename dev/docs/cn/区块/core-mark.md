@@ -72,5 +72,5 @@ classDiagram
 |`Watermark`|TrustMark Q（默认）・P・C|以实测决定，按版本固定（记录在输出中）|第3章 DD-3-2、5|
 
 ## 数据设计
-- 本区块不写入记录。随附的素材（P-8）：`assets/models/encoder_Q.onnx`・`decoder_Q.onnx`（第11章 4.3）、ONNX运行时的共享库（`assets/runtime/<target triple>/`。不入Git，由`tools/fetch_onnxruntime.sh`从官方发布的归档中取出放置）。期望的SHA-256在构建时从`REUSE.toml`的素材注记（第11章 6。`nrsd-`键）嵌入。
+- 本区块不写入记录。随附的素材（P-8）：`assets/models/encoder_Q.onnx`・`decoder_Q.onnx`（第11章 4.3）、ONNX运行时的共享库（`assets/runtime/<target triple>/`。不入Git，由`tools/fetch_onnxruntime.sh`从官方发布的归档中取出放置。macOS的分发物中放入`Contents/Frameworks/`。第9章 3.1）。期望的SHA-256在构建时从`REUSE.toml`的素材注记（第11章 6。`nrsd-`键）嵌入。
 - 值的形式：`SoftBindingValue`为嵌入的位串（TrustMark BCH_5的数据部分的61位）。向清单的记录为core-sign（第3章 3.1）。

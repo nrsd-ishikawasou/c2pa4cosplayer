@@ -220,6 +220,200 @@ fn verify_runtime_fails_without_the_runtime_file() {
     assert_eq!((f.category, f.number), (Category::SIG, 3));
 }
 
+/// ランタイムを差し替えると止める（DD-11-14）。試験の実行物は Team ID を持たないので、macOS でも Team ID の道に入らない
+/// （段2設計 決め22 の4 (e)）。
+#[test]
+fn verify_runtime_detects_a_replaced_runtime() {
+    let d = tempdir();
+    copy_assets(&d);
+    let m = Manifest::embedded();
+    let rel = m.runtime(manifest::target_triple()).unwrap().path.clone();
+    let p = d.join(&rel);
+    let mut bytes = std::fs::read(&p).unwrap();
+    let mid = bytes.len() / 2;
+    bytes[mid] ^= 0x01;
+    std::fs::write(&p, bytes).unwrap();
+    let f = Onnx::new(&d).verify_runtime().unwrap_err();
+    assert_eq!((f.category, f.number), (Category::SIG, 3));
+    assert!(f.detail.contains(&rel), "{}", f.detail);
+}
+
+/// 試験の中で組む薄い 64 ビットの Mach-O（見出し、LC_CODE_SIGNATURE、SuperBlob、版 `version` の CodeDirectory。xnu の
+/// cs_blobs.h の形。段2設計 決め22 の4）。CodeDirectory の見出しは版 0x20400 の 88 バイトで、teamOffset は48バイト目。
+fn macho(team: Option<&str>, flags: u32, version: u32) -> Vec<u8> {
+    let ident = b"x\0".to_vec();
+    let team = team
+        .map(|t| [t.as_bytes(), &[0u8]].concat())
+        .unwrap_or_default();
+    let head = 88u32;
+    let team_off = if team.is_empty() {
+        0
+    } else {
+        head + ident.len() as u32
+    };
+    let mut cd = Vec::new();
+    for v in [0xfade_0c02u32, 0, version, flags, 0, head, 0, 0, 0] {
+        cd.extend_from_slice(&v.to_be_bytes());
+    }
+    cd.extend_from_slice(&[32, 2, 0, 12]);
+    for v in [0u32, 0, team_off, 0] {
+        cd.extend_from_slice(&v.to_be_bytes());
+    }
+    cd.extend_from_slice(&[0u8; 32]);
+    assert_eq!(cd.len(), head as usize);
+    cd.extend_from_slice(&ident);
+    cd.extend_from_slice(&team);
+    let len = cd.len() as u32;
+    cd[4..8].copy_from_slice(&len.to_be_bytes());
+    let mut sb = Vec::new();
+    for v in [0xfade_0cc0u32, 20 + len, 1, 0, 20] {
+        sb.extend_from_slice(&v.to_be_bytes());
+    }
+    sb.extend_from_slice(&cd);
+    let mut f = Vec::new();
+    for v in [0xfeed_facfu32, 0x0100_000c, 0, 6, 1, 16, 0, 0] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [0x1du32, 16, 48, sb.len() as u32] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    f.extend_from_slice(&sb);
+    f
+}
+
+/// 署名の命令（LC_CODE_SIGNATURE）の無い薄い Mach-O（命令は LC_UUID の1つ）。
+fn macho_unsigned() -> Vec<u8> {
+    let mut f = Vec::new();
+    for v in [0xfeed_facfu32, 0x0100_000c, 0, 6, 1, 24, 0, 0, 0x1b, 24] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    f.extend_from_slice(&[0u8; 16]);
+    f
+}
+
+#[test]
+fn codesign_reads_team_and_flags() {
+    use crate::codesign::{read, Signature, CS_RUNTIME};
+    let d = tempdir();
+    let p = d.join("signed");
+    std::fs::write(&p, macho(Some("TEAM123456"), CS_RUNTIME | 0x2, 0x20400)).unwrap();
+    assert_eq!(
+        read(&p),
+        Some(Signature {
+            team: Some("TEAM123456".into()),
+            flags: CS_RUNTIME | 0x2,
+        })
+    );
+    // 版 0x20200 より前の CodeDirectory は teamOffset を持たない
+    let old = d.join("old");
+    std::fs::write(&old, macho(Some("TEAM123456"), 0, 0x20100)).unwrap();
+    assert_eq!(
+        read(&old),
+        Some(Signature {
+            team: None,
+            flags: 0
+        })
+    );
+}
+
+#[test]
+fn codesign_unsigned_or_malformed_is_none() {
+    use crate::codesign::read;
+    let d = tempdir();
+    let put = |name: &str, bytes: &[u8]| {
+        let p = d.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    };
+    assert_eq!(read(&put("unsigned", &macho_unsigned())), None);
+    let mut elf = b"\x7fELF".to_vec();
+    elf.resize(64, 0);
+    assert_eq!(read(&put("elf", &elf)), None);
+    assert_eq!(
+        read(&put("short", &macho(Some("T"), 0, 0x20400)[..10])),
+        None
+    );
+    let mut far = macho(Some("TEAM123456"), 0, 0x20400);
+    far[40..44].copy_from_slice(&0x7fff_0000u32.to_le_bytes());
+    assert_eq!(read(&put("far", &far)), None);
+    let mut magic = macho(Some("TEAM123456"), 0, 0x20400);
+    magic[48] ^= 0xff;
+    assert_eq!(read(&put("magic", &magic)), None);
+    assert_eq!(read(&d.join("missing")), None);
+}
+
+#[test]
+fn runtime_accepted_by_team_only_when_both_signed_by_it() {
+    use crate::codesign::{same_team_hardened, CS_RUNTIME};
+    let d = tempdir();
+    let put = |name: &str, bytes: Vec<u8>| {
+        let p = d.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    };
+    let exe = put("exe", macho(Some("TEAM123456"), CS_RUNTIME, 0x20400));
+    let same = put("same", macho(Some("TEAM123456"), 0, 0x20400));
+    let other = put("other", macho(Some("UBF8T346G9"), 0, 0x20400));
+    let unsigned = put("unsigned", macho_unsigned());
+    let soft = put("soft", macho(Some("TEAM123456"), 0, 0x20400));
+    let noteam = put("noteam", macho(None, CS_RUNTIME, 0x20400));
+    assert!(same_team_hardened(&exe, &same));
+    assert!(!same_team_hardened(&exe, &other), "別の Team ID");
+    assert!(!same_team_hardened(&exe, &unsigned), "署名なし");
+    assert!(
+        !same_team_hardened(&soft, &same),
+        "本体に Hardened Runtime が無い"
+    );
+    assert!(!same_team_hardened(&noteam, &same), "本体に Team ID が無い");
+}
+
+#[test]
+fn runtime_file_prefers_the_bundle_frameworks() {
+    use crate::onnx::runtime_file;
+    let d = tempdir();
+    let rel = "runtime/aarch64-apple-darwin/libonnxruntime.1.23.2.dylib";
+    let exe = d.join("X.app/Contents/MacOS/c2pa4cosplayer");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::write(&exe, b"").unwrap();
+    let assets = d.join("X.app/Contents/Resources/assets");
+    assert_eq!(
+        runtime_file(&assets, rel, Some(&exe)),
+        assets.join(rel),
+        "Frameworks に無い"
+    );
+    let fw = d.join("X.app/Contents/Frameworks/libonnxruntime.1.23.2.dylib");
+    std::fs::create_dir_all(fw.parent().unwrap()).unwrap();
+    std::fs::write(&fw, b"x").unwrap();
+    assert_eq!(runtime_file(&assets, rel, Some(&exe)), fw);
+    assert_eq!(
+        runtime_file(&assets, rel, None),
+        assets.join(rel),
+        "開発・試験・他の OS"
+    );
+}
+
+/// macOS だけ：自前の読みの Team ID が Apple の `codesign -dv` と同じ（段2設計 決め22 の4 (f)）。
+#[cfg(target_os = "macos")]
+#[test]
+fn bundled_runtime_team_matches_codesign() {
+    let m = Manifest::embedded();
+    let p = assets().join(&m.runtime(manifest::target_triple()).unwrap().path);
+    let out = std::process::Command::new("codesign")
+        .args(["-dv", "--verbose=2"])
+        .arg(&p)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    let team = text
+        .lines()
+        .find_map(|l| l.strip_prefix("TeamIdentifier="))
+        .filter(|t| *t != "not set")
+        .map(str::to_string);
+    let got = crate::codesign::read(&p).and_then(|s| s.team);
+    assert!(got.is_some(), "取り元の dylib は署名されている：{text}");
+    assert_eq!(got, team, "{text}");
+}
+
 #[test]
 fn roundtrip_small_image() {
     let o = onnx();

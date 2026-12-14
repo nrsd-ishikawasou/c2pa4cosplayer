@@ -72,5 +72,5 @@ classDiagram
 |`Watermark`|TrustMark Q (default), P, C|Decided by measurement, fixed per version (recorded in the output)|Chapter 3, DD-3-2 and 5|
 
 ## Data design
-- This block writes no records. Bundled assets (P-8): `assets/models/encoder_Q.onnx` and `decoder_Q.onnx` (Chapter 11, 4.3), the ONNX runtime shared library (`assets/runtime/<target triple>/`; not in Git — `tools/fetch_onnxruntime.sh` extracts it from the official release archive and puts it there). The expected SHA-256 values are embedded at build time from the asset annotations of `REUSE.toml` (Chapter 11, 6; the `nrsd-` keys).
+- This block writes no records. Bundled assets (P-8): `assets/models/encoder_Q.onnx` and `decoder_Q.onnx` (Chapter 11, 4.3), the ONNX runtime shared library (`assets/runtime/<target triple>/`; not in Git — `tools/fetch_onnxruntime.sh` extracts it from the official release archive and puts it there; in the macOS distributable it goes into `Contents/Frameworks/`, Chapter 9, 3.1). The expected SHA-256 values are embedded at build time from the asset annotations of `REUSE.toml` (Chapter 11, 6; the `nrsd-` keys).
 - Form of values: `SoftBindingValue` is the embedded bit string (the 61 data bits of TrustMark BCH_5). Recording in the manifest is core-sign (Chapter 3, 3.1).
