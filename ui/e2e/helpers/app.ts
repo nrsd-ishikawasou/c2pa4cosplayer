@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
+import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
 import { measureReflow, measureTargets, measureText, probeReflow, setMinWindow } from './targets.ts';
 
 const IDENT = 'jp.nrsd.c2pa4cosplayer';
@@ -67,6 +68,8 @@ export async function waitScreen(screen: string, timeout = 30_000): Promise<void
  * 決め195）、最小の窓での横のはみ出し（T-L4-12。決め203・205）。spec は状態を開いた所でもこれを呼ぶ。
  */
 export async function measureAll(name: string): Promise<void> {
+  // 後から届く中身で配置が動いている間を測らない（決め213）
+  await browser.execute(settlePage, QUIET_MS, CAP_MS);
   await measureTargets(name);
   await measureText(name);
   await measureReflow(name);

@@ -8,6 +8,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { browser } from '@wdio/globals';
+import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
 
 export const MIN_TARGET = 44;
 
@@ -121,79 +122,86 @@ const shot = new Set<string>();
  * 2.0倍の写しを画面ごとに1枚 e2e/out に撮る（第10章 2.7 の確かめの方法「2.0倍で全画面を撮る」）。
  */
 export async function measureText(screen: string): Promise<void> {
-  const run = (mode: 'scale' | 'spacing' | 'restore') =>
-    browser.execute(async (m: string): Promise<string[]> => {
-      const root = document.documentElement;
-      const w = window as unknown as { __prevScale?: string };
-      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const style = document.getElementById('wcag-text-spacing');
-      if (m === 'scale') {
-        w.__prevScale = root.style.getPropertyValue('--scale');
-        root.style.setProperty('--scale', '2');
-      } else if (m === 'spacing') {
-        if (w.__prevScale) root.style.setProperty('--scale', w.__prevScale);
-        else root.style.removeProperty('--scale');
-        const s = document.createElement('style');
-        s.id = 'wcag-text-spacing';
-        // WCAG 2.2 の 1.4.12 の値（行の高さ 1.5、段落の後 2、字間 0.12、語間 0.16。字の大きさの倍）
-        s.textContent =
-          '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
-        document.head.append(s);
-      } else {
-        // 途中で誤りが出た時も、字間と倍率の両方を前に戻す
-        style?.remove();
-        if (w.__prevScale) root.style.setProperty('--scale', w.__prevScale);
-        else root.style.removeProperty('--scale');
-        await frames();
-        return [];
-      }
-      await frames();
-      const hid = (v: string) => v === 'hidden' || v === 'clip';
-      const found: { el: HTMLElement; text: string }[] = [];
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-        if (el.closest('[aria-hidden="true"], [inert], .visually-hidden, [role="application"]')) continue;
-        const cs = getComputedStyle(el);
-        if (
-          cs.display === 'none' ||
-          cs.visibility === 'hidden' ||
-          cs.display === 'inline' ||
-          cs.display === 'contents'
-        )
-          continue;
-        const text = (el.textContent ?? '').trim();
-        if (!text || (el.clientWidth === 0 && el.clientHeight === 0)) continue;
-        const wide = el.scrollWidth > el.clientWidth + 1;
-        const tall = el.scrollHeight > el.clientHeight + 1;
-        let kind = '';
-        if (cs.textOverflow === 'ellipsis' && wide) kind = 'truncated';
-        else if ((hid(cs.overflowX) && wide) || (hid(cs.overflowY) && tall)) kind = 'clipped';
-        else if (cs.overflowX === 'visible' && cs.overflowY === 'visible' && tall) kind = 'overflows';
-        if (!kind) continue;
-        const name = el.getAttribute('data-testid') || el.getAttribute('aria-label') || text.slice(0, 30);
-        found.push({
-          el,
-          text: `${kind} ${el.tagName.toLowerCase()} "${name}" ${el.clientWidth}×${el.clientHeight}<${el.scrollWidth}×${el.scrollHeight}`,
-        });
-      }
-      // 祖先は子のはみ出しも中身に入れるので、外れの子孫を持たない一番内側の物だけを残す
-      return found.filter((f) => !found.some((g) => g !== f && f.el.contains(g.el))).map((f) => f.text);
-    }, mode);
+  // 置く → 落ち着くまで待つ → 測る（ui の段1設計 決め213。後から届く中身と、行の高さの知らせの前の形を拾わない）
+  const put = async (mode: 'scale' | 'spacing' | 'restore') => {
+    await browser.execute(applyText, mode);
+    await browser.execute(settlePage, QUIET_MS, CAP_MS);
+  };
   try {
-    const scaled = await run('scale');
+    await put('scale');
+    const scaled = await browser.execute(collectText);
     if (!shot.has(screen)) {
       shot.add(screen);
       const dir = join(import.meta.dirname, '..', 'out');
       mkdirSync(dir, { recursive: true });
       await browser.saveScreenshot(join(dir, `scale2-${screen}.png`)).catch(() => undefined);
     }
-    const spaced = await run('spacing');
-    await run('restore');
+    await put('spacing');
+    const spaced = await browser.execute(collectText);
+    await put('restore');
     for (const f of scaled) textIssues.set(`${screen} x2 ${f}`, `${screen} at 2.0x: ${f}`);
     for (const f of spaced) textIssues.set(`${screen} spacing ${f}`, `${screen} with text spacing: ${f}`);
   } catch (e) {
     textIssues.set(`${screen} error`, `${screen}: the text measurement failed: ${String(e)}`);
-    await run('restore').catch(() => undefined);
+    await put('restore').catch(() => undefined);
   }
+}
+
+/** 頁の中で動く：字を2.0倍にする（scale）、等倍で WCAG 1.4.12 の字間を当てる（spacing）、両方を前に戻す（restore）。 */
+function applyText(m: string): void {
+  const root = document.documentElement;
+  const w = window as unknown as { __prevScale?: string };
+  if (m === 'scale') {
+    w.__prevScale = root.style.getPropertyValue('--scale');
+    root.style.setProperty('--scale', '2');
+  } else if (m === 'spacing') {
+    if (w.__prevScale) root.style.setProperty('--scale', w.__prevScale);
+    else root.style.removeProperty('--scale');
+    const s = document.createElement('style');
+    s.id = 'wcag-text-spacing';
+    // WCAG 2.2 の 1.4.12 の値（行の高さ 1.5、段落の後 2、字間 0.12、語間 0.16。字の大きさの倍）
+    s.textContent =
+      '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
+    document.head.append(s);
+  } else {
+    // 途中で誤りが出た時も、字間と倍率の両方を前に戻す
+    document.getElementById('wcag-text-spacing')?.remove();
+    if (w.__prevScale) root.style.setProperty('--scale', w.__prevScale);
+    else root.style.removeProperty('--scale');
+  }
+}
+
+/** 頁の中で動く：省略記号で切れる字、hidden・clip の箱で切れる字、高さを越えてはみ出す字を、一番内側の要素で数える。 */
+function collectText(): string[] {
+  const hid = (v: string) => v === 'hidden' || v === 'clip';
+  const found: { el: HTMLElement; text: string }[] = [];
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+    if (el.closest('[aria-hidden="true"], [inert], .visually-hidden, [role="application"]')) continue;
+    const cs = getComputedStyle(el);
+    if (
+      cs.display === 'none' ||
+      cs.visibility === 'hidden' ||
+      cs.display === 'inline' ||
+      cs.display === 'contents'
+    )
+      continue;
+    const text = (el.textContent ?? '').trim();
+    if (!text || (el.clientWidth === 0 && el.clientHeight === 0)) continue;
+    const wide = el.scrollWidth > el.clientWidth + 1;
+    const tall = el.scrollHeight > el.clientHeight + 1;
+    let kind = '';
+    if (cs.textOverflow === 'ellipsis' && wide) kind = 'truncated';
+    else if ((hid(cs.overflowX) && wide) || (hid(cs.overflowY) && tall)) kind = 'clipped';
+    else if (cs.overflowX === 'visible' && cs.overflowY === 'visible' && tall) kind = 'overflows';
+    if (!kind) continue;
+    const name = el.getAttribute('data-testid') || el.getAttribute('aria-label') || text.slice(0, 30);
+    found.push({
+      el,
+      text: `${kind} ${el.tagName.toLowerCase()} "${name}" ${el.clientWidth}×${el.clientHeight}<${el.scrollWidth}×${el.scrollHeight}`,
+    });
+  }
+  // 祖先は子のはみ出しも中身に入れるので、外れの子孫を持たない一番内側の物だけを残す
+  return found.filter((f) => !found.some((g) => g !== f && f.el.contains(g.el))).map((f) => f.text);
 }
 
 const reflowIssues = new Map<string, string>();

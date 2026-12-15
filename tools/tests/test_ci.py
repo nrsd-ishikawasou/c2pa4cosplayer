@@ -1293,6 +1293,17 @@ class FirstCiRun(unittest.TestCase):
         every = body("export async function measureAll")
         for part in ("measureTargets(name)", "measureText(name)", "measureReflow(name)"):
             self.assertIn(part, every)
+        # 落ち着いた画面を測る（決め213）：3つの測りの前と、字の欠けの測りの置く・戻すの後に待つ
+        self.assertLess(every.index("browser.execute(settlePage, QUIET_MS, CAP_MS)"), every.index("measureTargets(name)"))
+        targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        text = targets[targets.index("export async function measureText"):]
+        text = text[: text.index("\n}\n")]
+        put = text[text.index("const put"):]
+        self.assertLess(
+            put.index("browser.execute(applyText, mode)"), put.index("browser.execute(settlePage, QUIET_MS, CAP_MS)")
+        )
+        for mode in ("put('scale')", "put('spacing')", "put('restore')"):
+            self.assertIn(mode, text)
         self.assertIn("measureAll(screen)", body("export async function waitScreen"))
         self.assertIn("measureAll('startup')", body("export async function boot"))
         self.assertNotIn("measureTargets(", app.replace("measureTargets(name)", ""))
