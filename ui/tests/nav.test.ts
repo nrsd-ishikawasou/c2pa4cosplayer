@@ -44,4 +44,33 @@ describe('help entry on every screen (第10章 3.2・2.7)', () => {
       unmount(app);
     });
   }
+
+  // G-22 は今の画面の説明を出す（第10章 G-22「ヘルプ（今の画面の説明）」、WCAG 3.3.5）。ナビのヘルプの印も F1 と同じく
+  // 開いた元の画面を渡す（ui の段1設計 決め220）
+  it('the help entry of the navigation opens the help of the current screen', async () => {
+    const asked: unknown[] = [];
+    setInvoke(async (cmd, args) => {
+      if (cmd === 'help') asked.push((args as { screen?: string } | undefined)?.screen);
+      // 作品の画面（G-12）を開ける通常の状態で起動する（試験の値の起動の状態は初回の入力の前）
+      if (cmd === 'get_startup_state') return { ...STARTUP, state: 'normal', has_identity: true } as never;
+      try {
+        return fixtureOf(cmd) as never;
+      } catch {
+        return null as never;
+      }
+    });
+    store.lang = 'ja';
+    const root = document.createElement('div');
+    document.body.append(root);
+    const app = mount(App, { target: root });
+    await tick();
+    await tick();
+    root.querySelector<HTMLButtonElement>('[data-testid="nav-G12"]')!.click();
+    await tick();
+    root.querySelector<HTMLButtonElement>('[data-testid="nav-G22"]')!.click();
+    await tick();
+    await tick();
+    expect(asked).toEqual(['G12']);
+    unmount(app);
+  });
 });

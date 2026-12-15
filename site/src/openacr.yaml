@@ -441,7 +441,7 @@ chapters:
       - num: 3.3.5
         components:
           - name: software
-            adherence: {level: supports, notes: "Context-sensitive help is available from the same position on every screen (Help and feedback, G-22)."}
+            adherence: {level: supports, notes: "The help entry in the same position of the navigation on every screen and the F1 key open the help of the current screen (Help and feedback, G-22); a unit test checks that the navigation entry passes the current screen. Input fields carry their own help text."}
       - num: 3.3.6
         components:
           - name: software

@@ -200,7 +200,9 @@ SPDX-License-Identifier: Apache-2.0
       current={router.current}
       {collapsed}
       canOpen={(s) => router.canOpen(s)}
-      onselect={(s) => router.go(s)}
+      onselect={(s) =>
+        // ヘルプの印は F1 と同じく今の画面を渡し、G-22 がその画面の説明を出す（第10章 G-22。決め220）
+        router.go(s, s === 'G22' && router.current !== 'G22' ? { from: router.current } : {})}
       unread={store.notices.filter((n) => !n.read).length}
     />
   {/if}
