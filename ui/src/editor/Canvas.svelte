@@ -829,9 +829,11 @@ SPDX-License-Identifier: Apache-2.0
     top: -46px;
     cursor: grab;
   }
+  /* 寄せの線：白の1画素の両側に黒の1画素（work-focus の2色。決め227） */
   .guide {
     position: absolute;
-    background: var(--c-accent);
+    background: var(--c-focus-inner);
+    box-shadow: 0 0 0 1px var(--c-focus-outer);
     pointer-events: none;
   }
   .guide.v {
@@ -868,9 +870,12 @@ SPDX-License-Identifier: Apache-2.0
     border-radius: var(--radius-sm);
     z-index: 3;
   }
+  /* 選んだ層の印：白の2画素の破線の外に黒の1画素（work-focus の2色。どの写真と灰色の地の上でもどちらかが 3:1 以上。
+     1色の accent は明るい表示の灰色の地に 1.05。決め227）。塊の枠（1画素の破線）・選んだ塊（実線）とは線の形で分かれる */
   .layer-sel {
     position: absolute;
-    border: 2px dashed var(--c-accent);
+    border: 2px dashed var(--c-focus-inner);
+    box-shadow: 0 0 0 1px var(--c-focus-outer);
     pointer-events: none;
     z-index: 2;
   }

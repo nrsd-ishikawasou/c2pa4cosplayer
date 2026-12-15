@@ -211,6 +211,32 @@ describe('contrast', () => {
     expect(THEME).toMatch(/\[data-work\] > \.note \{\s*color: var\(--c-work-text\);/);
   });
 
+  it('marks and lines drawn over the photo use the two colours of work-focus (1.4.11 on any photo. 決め227)', () => {
+    const canvas = readFileSync(join(SRC, 'editor', 'Canvas.svelte'), 'utf8');
+    const style = canvas.slice(canvas.indexOf('<style>'));
+    const rule = (sel: string) => {
+      const i = style.indexOf(`\n  ${sel} {`);
+      if (i < 0) throw new Error(`Canvas.svelte has no rule ${sel}`);
+      return style.slice(i, style.indexOf('}', i));
+    };
+    // 塊の枠・選んだ塊・取っ手・選んだ層の印・寄せの線
+    for (const sel of ['.block', '.block.sel', '.handle::after', '.layer-sel', '.guide']) {
+      const body = rule(sel);
+      expect(body, sel).toContain('var(--c-focus-inner)');
+      expect(body, sel).toContain('var(--c-focus-outer)');
+      expect(body, sel).not.toContain('var(--c-accent)');
+    }
+    // 白と黒：写真のどの明るさの色に対しても、どちらかが 3:1 以上
+    for (const p of [LIGHT, DARK]) {
+      let worst = Infinity;
+      for (let v = 0; v <= 255; v++) {
+        const grey = `#${v.toString(16).padStart(2, '0').repeat(3)}`;
+        worst = Math.min(worst, Math.max(contrast(p['focus-inner'], grey), contrast(p['focus-outer'], grey)));
+      }
+      expect(worst).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('body breaks long unbreakable strings within the line (1.4.10)', () => {
     const bodies = [...THEME.matchAll(/(?:^|\n)body \{([^}]*)\}/g)].map((m) => m[1]!);
     expect(bodies.some((b) => /overflow-wrap:\s*break-word;/.test(b))).toBe(true);
