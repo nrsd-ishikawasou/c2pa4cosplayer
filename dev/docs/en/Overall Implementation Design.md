@@ -13,7 +13,7 @@
 ## 1. Where the system is heading
 ### 1.1 Definition of completion
 - Decision: "completion" of this system is the state in which the first official version (`year.month.1`; Chapter 9 6.4) has been published through S-14 (sequences/13_Operations.md) and `tools/known_red.txt` is empty (no reds by design). Before that comes the state in which the preview version (Chapter 9 5.1) can be handed to trial participants (Chapter 10 2.4), and the official version is released after the trial judgement (the rates in Chapter 10 2.4) passes (order of Chapter 9 5.1). The state in which the preview version can be handed over is when the following four hold at once (revised 2026-10-11; plan 5.2 C-1).
-  1. Distributables: the three OS distributables (the forms of Chapter 9 2.1: NSIS, DMG, AppImage) build on CI. While code-signing credentials and keys (Chapter 1 8.5) are missing they build unsigned, and the gap appears as a red by design (`tools/known_red.txt`).
+  1. Distributables: the three OS distributables (the forms of Chapter 9 2.1: NSIS, DMG, AppImage) build on CI. CI's dist builds them unsigned whether or not credentials exist, and code signing (credentials and keys in Chapter 1 8.5) is checked on the release's distributables. Without credentials, the release's signing steps and the distributable test (T-L5-05) stop (revised on 2026-12-16; P-10 decision 79).
   2. Flows: the four flows the trial requires (Chapter 10 2.4: first-run input and posting the notice G-01 to G-04, image editing G-25, export G-08 to G-11, repost registration G-14 to G-16) run end to end with the real shell and screens and pass the L4 tests of section 6.
   3. Quality scenarios: of the eight scenarios of Chapter 1 14.2, the scenario of goal 2 (a first-time user finishes without explanation) is confirmed by the trial judgement of Chapter 10 2.4, and the other seven pass in the tests of section 6 (L1 to L5) (revised 2026-12-14; goal 2 cannot be an L1 to L5 test).
   4. Acceptance: Chapter 9 6.1 item 5 (fresh install, update from the previous version, record migration, start-up and export in fresh environments with the minimum OS) passes on real machines. The pass criteria are in the test document set (6.3).
@@ -219,7 +219,7 @@
 |Official|`tauri.conf.json` plus `tauri.<os>.conf.json`|Version `year.month.serial`; update manifests at `update/latest.json` on the public page and mirror|
 |Preview|plus `tauri.preview.conf.json` (version only)|Version `year.month.serial-preview.serial`; update manifest at `update/preview/latest.json` (the app picks it from the version mark); distributables in the draft prerelease of `preview.yml` (Chapter 9 5.1). Identifier, record formats and signing are the same|
 |Flatpak|Manifest in `dev/flatpak/`|Built by Flathub's CI. `self_update` is false (`FLATPAK_ID`)|
-|Unsigned (while credentials are missing; CI `build` job)|The same configuration with `signCommand` and `signingIdentity` empty|Builds and runs. The signing tests are red (`known_red.txt`)|
+|Unsigned (CI `dist` job, regardless of credentials)|`tauri.unsigned.conf.json` (`signCommand` and `signingIdentity` empty)|Builds and runs. The signing test (T-L5-05) is skipped by the unsigned-build mark (checked on the release's distributables)|
 ### 7.3 Tests against distributables
 - L5 is against the built artefacts: presence and SHA-256 of every item in the contents table (`test_dist.py` extended to read the real distributable), size, AppImage start-up (L4 run on that AppImage), macOS `minos`, presence of the Windows signature.
 
