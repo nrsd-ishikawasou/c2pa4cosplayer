@@ -358,6 +358,14 @@ fn accessibility(src: &Sources, lang: &str) -> Result<String> {
     let doc = src.page("accessibility", lang)?;
     let title = doc.front.get("title").cloned().unwrap_or_default();
     let mut body = markdown(&doc.body);
+    // 未評価の印がある間は下書き：そう示し、報告の日と報告の版を出さず、YAML を写さない（P-6 の段1設計 決め24）
+    let draft = openacr::is_draft(src);
+    if draft {
+        body.push_str(&format!(
+            "<p class=\"draft\">{}</p>\n",
+            esc(&s("a11y.draft"))
+        ));
+    }
     let meta = &src.openacr;
     body.push_str("<dl>\n");
     for (k, label) in [
@@ -367,6 +375,9 @@ fn accessibility(src: &Sources, lang: &str) -> Result<String> {
         ("version", "a11y.version"),
         ("evaluation_methods_used", "a11y.methods"),
     ] {
+        if draft && (k == "report_date" || k == "version") {
+            continue;
+        }
         let v = match &meta[k] {
             Value::Object(o) => format!(
                 "{} {}",
@@ -388,9 +399,11 @@ fn accessibility(src: &Sources, lang: &str) -> Result<String> {
     body.push_str(&openacr::render_tables(src, lang, &src.openacr, false)?);
     body.push_str(&format!("<h2>{}</h2>\n", esc(&s("a11y.wcag22_heading"))));
     body.push_str(&openacr::render_tables(src, lang, &src.openacr22, true)?);
-    body.push_str(
-        "<p><a href=\"/accessibility/openacr.yaml\">openacr.yaml</a> · <a href=\"/accessibility/openacr-wcag22.yaml\">openacr-wcag22.yaml</a></p>\n",
-    );
+    if !draft {
+        body.push_str(
+            "<p><a href=\"/accessibility/openacr.yaml\">openacr.yaml</a> · <a href=\"/accessibility/openacr-wcag22.yaml\">openacr-wcag22.yaml</a></p>\n",
+        );
+    }
     Ok(page(
         src,
         &Page {
@@ -712,9 +725,12 @@ fn schemas(src: &Sources, out: &mut Output) {
             .into_bytes(),
         );
     }
-    for name in ["openacr.yaml", "openacr-wcag22.yaml"] {
-        if let Ok(b) = std::fs::read(src.root.join("site/src").join(name)) {
-            out.insert(format!("accessibility/{name}"), b);
+    // 適合報告の YAML は未評価の印の無い時だけ（下書きを機械に適合報告として読ませない。決め24）
+    if !openacr::is_draft(src) {
+        for name in ["openacr.yaml", "openacr-wcag22.yaml"] {
+            if let Ok(b) = std::fs::read(src.root.join("site/src").join(name)) {
+                out.insert(format!("accessibility/{name}"), b);
+            }
         }
     }
 }

@@ -124,11 +124,10 @@ fn every_page_has_lang_hreflang_canonical_and_no_external_resource() {
         "ns/odrl/context.jsonld",
         "ns/odrl/profile.ttl",
         "verify-sha256.txt",
-        "accessibility/openacr.yaml",
-        "accessibility/openacr-wcag22.yaml",
     ] {
         assert!(out.contains_key(p), "{p}");
     }
+    // 適合報告の YAML の2つは、未評価の印の無い時だけ出る（accessibility_is_a_draft_while_a_criterion_is_not_evaluated）
     assert!(text(&out, "index.html").contains("url=/en/"), "/ は en へ");
     assert_eq!(text(&out, "CNAME"), "c2pa4cosplayer.nrsd.jp\n");
 }
@@ -222,16 +221,69 @@ fn security_txt_contact_is_filled_and_openpgp_key_exists() {
 }
 
 /// NRSD が決めるまで赤：適合報告（OpenACR）の連絡先（author・vendor の電子メールアドレス）。原稿はそのまま
-/// `accessibility/` に写るので、security.txt の試験では見えない（P-6 の段1設計 決め23）。
+/// `accessibility/` に写るので、security.txt の試験では見えない（P-6 の段1設計 決め23）。下書きの間は写さない
+/// （決め24）ので、出力でなく原稿を読む（印でない訳で赤にならないため）。
 #[test]
 fn openacr_contact_is_filled() {
-    let out = build(&root()).unwrap();
-    for name in [
+    for name in ["openacr.yaml", "openacr-wcag22.yaml"] {
+        let t = std::fs::read_to_string(root().join("site/src").join(name)).unwrap();
+        assert!(!t.contains("【未記入"), "{name} の連絡先が未記入（NRSD）");
+    }
+}
+
+/// 適合報告の下書き（P-6 の段1設計 決め24）：原稿に未評価の印（not-evaluated。原稿が名乗る OpenACR の目録の語では
+/// AAA にだけ使える）が1つでもある間は、頁を下書きと示し、報告の日と報告の版を出さず、YAML の2つを写さない。
+/// 印が無くなれば（受け入れの試験が全件を判定した後）今までどおり出す。
+#[test]
+fn accessibility_is_a_draft_while_a_criterion_is_not_evaluated() {
+    const FILES: [&str; 2] = [
         "accessibility/openacr.yaml",
         "accessibility/openacr-wcag22.yaml",
-    ] {
-        let t = text(&out, name);
-        assert!(!t.contains("【未記入"), "{name} の連絡先が未記入（NRSD）");
+    ];
+    let src = Sources::load(&root()).unwrap();
+    assert!(
+        openacr::is_draft(&src),
+        "今の原稿には受け入れの試験の前の印がある"
+    );
+    let mut out = crate::Output::new();
+    crate::pages::render_all(&src, &mut out).unwrap();
+    for name in FILES {
+        assert!(!out.contains_key(name), "下書きの間は {name} を出さない");
+    }
+    for lang in LANGS {
+        let page = text(&out, &format!("{lang}/accessibility.html"));
+        let esc = |k: &str| crate::html::esc(&src.string(k, lang));
+        assert!(page.contains(&esc("a11y.draft")), "{lang}: 下書きの文");
+        assert!(!page.contains(&esc("a11y.report_date")), "{lang}: 報告の日");
+        assert!(!page.contains(&esc("a11y.version")), "{lang}: 報告の版");
+        assert!(!page.contains("openacr.yaml"), "{lang}: YAML へのリンク");
+    }
+    // 全件を判定した後（印を supports に置き換えた原稿）
+    let mut fin = Sources::load(&root()).unwrap();
+    for doc in [&mut fin.openacr, &mut fin.openacr22] {
+        for (_, body) in doc["chapters"].as_object_mut().unwrap() {
+            for c in body["criteria"].as_array_mut().unwrap() {
+                for comp in c["components"].as_array_mut().unwrap() {
+                    if comp["adherence"]["level"] == "not-evaluated" {
+                        comp["adherence"]["level"] = json!("supports");
+                    }
+                }
+            }
+        }
+    }
+    assert!(!openacr::is_draft(&fin));
+    let mut out = crate::Output::new();
+    crate::pages::render_all(&fin, &mut out).unwrap();
+    for name in FILES {
+        assert!(out.contains_key(name), "{name}");
+    }
+    for lang in LANGS {
+        let page = text(&out, &format!("{lang}/accessibility.html"));
+        let esc = |k: &str| crate::html::esc(&fin.string(k, lang));
+        assert!(!page.contains(&esc("a11y.draft")), "{lang}");
+        assert!(page.contains(&esc("a11y.report_date")), "{lang}");
+        assert!(page.contains(&esc("a11y.version")), "{lang}");
+        assert!(page.contains("/accessibility/openacr.yaml"), "{lang}");
     }
 }
 

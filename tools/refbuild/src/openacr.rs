@@ -78,6 +78,27 @@ fn chapter_of_level(level: &str) -> &'static str {
     }
 }
 
+/// 下書きか：2つの原稿のどちらかに未評価の印（not-evaluated）がある。原稿が名乗る目録（GSA の
+/// `2.4-edition-wcag-2.1-508-en` の terms）は not-evaluated を WCAG 2.x の AAA にだけ許し、仕様（第10章 2.7 の1行目）の
+/// 判定は3つなので、印は受け入れの試験（試験の設計書 第3章 6〜8）がまだ判定していない事を示す下書きの印（P-6 の段1設計 決め24）。
+pub fn is_draft(src: &Sources) -> bool {
+    [&src.openacr, &src.openacr22].iter().any(|doc| {
+        doc["chapters"].as_object().is_some_and(|chapters| {
+            chapters.values().any(|body| {
+                body["criteria"].as_array().is_some_and(|crit| {
+                    crit.iter().any(|c| {
+                        c["components"].as_array().is_some_and(|comps| {
+                            comps
+                                .iter()
+                                .any(|comp| comp["adherence"]["level"] == "not-evaluated")
+                        })
+                    })
+                })
+            })
+        })
+    })
+}
+
 /// 形の確かめ：必須の欄、章の名前、level の語、番号が目録にあり章が水準に合うこと、目録の全件が1回ずつ現れること（2.1 の表は 2.2 で足した物を含まず、追加の表は足した物だけ）。
 pub fn validate(src: &Sources) -> Result<Vec<String>> {
     let mut errs = Vec::new();

@@ -3,6 +3,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 """リリースの版の確定（第9章 6.4、第11章 8.2「版の確定」）。タグ ＝ tauri.conf.json の version ＝ CHANGELOG.md の見出し。
+正式版は適合報告（site/src の OpenACR の2つ。第10章 2.7「版ごとに更新」）も見る：未評価の印（not-evaluated）が無く、
+product.version ＝ 版（P-6 の段1設計 決め24）。
 
   tools/release_version.py --tag v2026.11.1 [--notes <出力.md>]
 --notes を付けると CHANGELOG.md のその版の節（Keep a Changelog。`## [2026.11.1] - 日付` から次の `## ` まで）を書く（リリースの本文と更新の案内の notes の元）。
@@ -31,6 +33,36 @@ def check(tag, conf_text, changelog):
     return v, problems
 
 
+REPORTS = ("site/src/openacr.yaml", "site/src/openacr-wcag22.yaml")
+LEVEL_RE = re.compile(r"\blevel:\s*([a-z-]+)")
+NUM_RE = re.compile(r"^\s*- num:", re.M)
+PRODUCT_RE = re.compile(r"^product:[ \t]*\n((?:[ \t]+.*(?:\n|$))+)", re.M)
+PRODUCT_VERSION_RE = re.compile(r"^[ \t]+version:[ \t]*\"?([^\"\s#]+)\"?", re.M)
+
+
+def check_report(v, texts):
+    """適合報告の2つ（名前 → 字句）。プレビュー版は受け入れの試験の前なので見ない。release の Python（setup-python）に
+    PyYAML は無いので字句で読み、注の行（#）を除く。読めた level の数が達成基準（- num:）の数と違えば読めないとする。"""
+    if "-preview." in v:
+        return []
+    problems = []
+    for name, text in texts.items():
+        body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        levels = LEVEL_RE.findall(body)
+        nums = NUM_RE.findall(body)
+        if not nums or len(levels) != len(nums):
+            problems.append(f"{name}：判定が読めない（level {len(levels)} 件、達成基準 {len(nums)} 件）")
+            continue
+        n = levels.count("not-evaluated")
+        if n:
+            problems.append(f"{name}：未評価の印が {n} 件ある（受け入れの試験で全件を判定してから出す。手順書 02 の1）")
+        block = PRODUCT_RE.search(body)
+        pv = PRODUCT_VERSION_RE.search(block.group(1)) if block else None
+        if not pv or pv.group(1) != v:
+            problems.append(f"{name}：product.version {pv.group(1) if pv else '（無い）'} が版 {v} と違う")
+    return problems
+
+
 def section(v, changelog):
     m = re.search(rf"^## \[{re.escape(v)}\] - \d{{4}}-\d\d-\d\d.*?$(.*?)(?=^## |\Z)", changelog, re.M | re.S)
     return m.group(1).strip() + "\n" if m else ""
@@ -42,9 +74,12 @@ def main(argv=None):
     p.add_argument("--notes")
     p.add_argument("--conf", default=str(ROOT / "dev/src/app-tauri/tauri.conf.json"))
     p.add_argument("--changelog", default=str(ROOT / "CHANGELOG.md"))
+    p.add_argument("--report", action="append", help="適合報告（既定は site/src の OpenACR の2つ）")
     a = p.parse_args(argv)
     changelog = Path(a.changelog).read_text(encoding="utf-8")
     v, problems = check(a.tag, Path(a.conf).read_text(encoding="utf-8"), changelog)
+    reports = a.report or [str(ROOT / r) for r in REPORTS]
+    problems += check_report(v, {Path(r).name: Path(r).read_text(encoding="utf-8") for r in reports})
     for x in problems:
         print(x)
     if problems:

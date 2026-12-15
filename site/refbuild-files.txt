@@ -2,8 +2,6 @@
 .well-known/security.txt
 404.html
 CNAME
-accessibility/openacr-wcag22.yaml
-accessibility/openacr.yaml
 en/accessibility.html
 en/extension-privacy.html
 en/index.html

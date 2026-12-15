@@ -124,7 +124,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-A-01|Scope|WCAG 2.2 level AA (the success criteria in the table of Chapter 10 2.7). Objects are the 25 screens plus confirmation dialogs and notifications (Chapter 10 3.6, 3.7). The public page is P-6's OpenACR|
 |T-A-02|Explore and sample|The sample is all screens (25), including states (empty, processing, error)|
 |T-A-03|Evaluate|Per success criterion, apply automated (axe; T-L3-03), formula (contrast; T-L3-04), measurement in the real WebView (target size; T-L4-08), manual (keyboard order, name and role, plain language) or screen reader (T-L6-05) according to the "how measured" column of the table in Chapter 10 2.7|
-|T-A-04|Report|Results per success criterion are copied into OpenACR (site/src/openacr.yaml). Only confirmed items are marked supports (P-6)|
+|T-A-04|Report|Results per success criterion are copied into OpenACR (site/src/openacr.yaml). Only confirmed items are marked supports (P-6). No draft mark not-evaluated is left, AAA included (the "Publication" row of Chapter 10 2.7; the release gate counts them)|
 
 ## 8. Trial (Chapter 10 2.4; preview version; environment E-8; data D-6)
 

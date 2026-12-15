@@ -94,6 +94,10 @@ a11y.product: {ja: 対象, zh: 对象, en: Product}
 a11y.report_date: {ja: 報告の日, zh: 报告日期, en: Report date}
 a11y.last_modified: {ja: 最終更新, zh: 最后修改, en: Last modified}
 a11y.version: {ja: 報告の版, zh: 报告版本, en: Report version}
+a11y.draft:
+  ja: この表は受け入れの試験（試験の設計書 第3章 6〜8）の前の下書きで、適合報告ではありません。全件を判定した版から、適合報告（OpenACR の YAML）を公開します。
+  zh: 此表是验收测试（测试设计书 第3章 6〜8）之前的草稿，不是符合性报告。从全部成功标准判定完毕的版本起，公开符合性报告（OpenACR 的 YAML）。
+  en: This table is a draft made before the acceptance tests (Test Design chapter 3, 6 to 8) and is not a conformance report. The conformance report (OpenACR YAML) is published from the release in which every criterion has been judged.
 a11y.methods: {ja: 測り方, zh: 评估方法, en: Evaluation methods}
 a11y.notes_lang:
   ja: 達成基準ごとの備考は OpenACR の YAML（英語）をそのまま示します。

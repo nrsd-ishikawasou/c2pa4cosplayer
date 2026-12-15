@@ -319,6 +319,30 @@ class ChangelogAndVersion(unittest.TestCase):
         self.assertTrue(rv.check("v2026.09.1", json.dumps({"version": "2026.09.1"}), log)[1], "月に 0 を付けない")
         self.assertEqual(rv.check("v2026.11.1-preview.2", json.dumps({"version": "2026.11.1-preview.2"}), log + "\n## [2026.11.1-preview.2] - 2026-10-30\n")[1], [])
 
+    def test_release_version_checks_the_conformance_report(self):
+        # 正式版は適合報告（OpenACR の2つ）に未評価の印が無く、product.version がタグの版と同じ時だけ（P-6 の段1設計 決め24）。
+        # release の Python に PyYAML は無いので字句で読む。2つの書き方（ブロックの level の行と流れの {level: …}）
+        rv = load("release_version")
+        final = (
+            "# level: の字が注の中にあっても数えない\nproduct:\n  name: c2pa4cosplayer\n  version: \"2026.11.1\"\n"
+            "version: 2\nchapters:\n  success_criteria_level_a:\n    criteria:\n"
+            "      - num: 1.1.1\n        components:\n          - name: software\n            adherence:\n"
+            "              level: supports\n              notes: \"x\"\n"
+            "      - num: 1.2.1\n        components:\n          - name: software\n"
+            "            adherence: {level: not-applicable, notes: \"No audio.\"}\n"
+        )
+        self.assertEqual(rv.check_report("2026.11.1", {"a.yaml": final}), [])
+        draft = final.replace("level: supports", "level: not-evaluated")
+        self.assertTrue(any("未評価" in p for p in rv.check_report("2026.11.1", {"a.yaml": draft})))
+        self.assertTrue(any("product.version" in p for p in rv.check_report("2026.11.2", {"a.yaml": final})))
+        broken = final.replace("            adherence: {level: not-applicable", "            adherence: {lvl: not-applicable")
+        self.assertTrue(any("読めない" in p for p in rv.check_report("2026.11.1", {"a.yaml": broken})))
+        # プレビュー版は受け入れの試験の前なので見ない
+        self.assertEqual(rv.check_report("2026.11.1-preview.2", {"a.yaml": draft}), [])
+        # 今の原稿は受け入れの試験の前の下書きなので、正式版の門で止まる
+        texts = {n: (ROOT / "site/src" / n).read_text(encoding="utf-8") for n in ("openacr.yaml", "openacr-wcag22.yaml")}
+        self.assertTrue(any("未評価" in p for p in rv.check_report("2026.11.1", texts)))
+
 
 class I18nTools(unittest.TestCase):
     def test_xliff_roundtrip_is_exact_for_all_languages(self):

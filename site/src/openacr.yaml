@@ -4,7 +4,9 @@
 #
 # アクセシビリティ適合報告（OpenACR の形。GSA の schema openacr-0.1.0、catalog 2.4-edition-wcag-2.1-508-en）。
 # 第10章 2.7 の表（観点・基準・値・測り方）を達成基準ごとに写す。level は「確かめが通った物」だけ supports。
-# CI・実機・スクリーンリーダーで未確認の物は not-evaluated。満たさない物は理由を書く（H-41）。版ごとに更新する。
+# 受け入れの試験（試験の設計書 第3章 6〜8）がまだ判定していない物は下書きの印 not-evaluated。原稿が名乗る目録の語では
+# AAA にだけ使えるので、印がある間 refbuild は頁を下書きと示して YAML を出さず、正式版の門（tools/release_version.py）が
+# 止める（P-6 の段1設計 決め24）。満たさない物は理由を書く（H-41）。版ごとに更新する。
 # 2.2 で加わった達成基準は openacr-wcag22.yaml。component は software（デスクトップのアプリ）1つ。
 title: c2pa4cosplayer Accessibility Conformance Report
 product:
@@ -21,10 +23,10 @@ vendor:
   email: "【未記入：電子メールアドレス】"
   website: https://nrsd.jp/
 report_date: "2026-10-10"
-last_modified_date: "2026-10-10"
+last_modified_date: "2026-12-15"
 version: 1
-notes: "The application is a desktop program (Tauri, Svelte UI). The target is WCAG 2.2 A and AA in full, with AAA listed criterion by criterion (Basic Design chapter 10, 2.7). 'Supports' is used only where the check named in that table has actually run; everything that still waits for the CI run (axe-core, target measurement, lang check), the three screen readers or the built application is 'not evaluated'. This report is updated with every release."
-evaluation_methods_used: "Unit tests of the UI component library (colour contrast by the WCAG formula for every pair of design tokens; one-character shortcuts; dialog focus trap). Code review of every screen against chapter 10, 2.7. Pending: axe-core run over all screens in CI, measurement of all targets, Windows Narrator, macOS VoiceOver and Linux Orca walk-throughs, usability trial with at least one assistive-technology user."
+notes: "The application is a desktop program (Tauri, Svelte UI). The target is WCAG 2.2 A and AA in full, with AAA listed criterion by criterion (Basic Design chapter 10, 2.7). 'Supports' is used only where the check named in that table has actually passed. Until the acceptance tests (Test Design chapter 3, sections 6 to 8) have judged every criterion, this report is a draft: 'not evaluated' marks a criterion they have not judged yet (the catalog allows that term only for Level AAA in a published report), and the YAML is not published. This report is updated with every release."
+evaluation_methods_used: "Unit tests of the UI in the CI: colour contrast by the WCAG formula for every pair of design tokens; one-character shortcuts; dialog focus trap; axe-core on all 25 screens (jsdom); accessible names against visible labels; the lang attribute of every screen in the three languages; live region attributes only on the two announcers; the sentence length and glossary entries of every wording file. End-to-end tests of the CI in the real WebView on Linux (Japanese and English) and Windows (Chinese), on every screen and on components while they are open: target sizes, targets covered by other elements, text at 2.0 times and with the text spacing of WCAG 1.4.12, the minimum window of 1024 by 700, keyboard reach of boxes that scroll, and axe-core. Code review of every screen against chapter 10, 2.7. Not yet run (acceptance tests): Windows Narrator, macOS VoiceOver and Linux Orca walk-throughs, the keyboard-only pass through every screen, the grey-scale and colour-vision checks, the contrast and text-size settings of the operating systems, the settings that stop motion, the walk-through of error prevention, measurements on macOS, and a usability trial with at least one assistive-technology user."
 legal_disclaimer: The information herein is provided in good faith based on the analysis of the application at the time of the review and does not represent a legally-binding claim.
 repository: https://github.com/nrsd-ishikawasou/c2pa4cosplayer/blob/main/site/src/openacr.yaml
 license: CC-BY-4.0
@@ -89,8 +91,8 @@ chapters:
         components:
           - name: software
             adherence:
-              level: partially-supports
-              notes: "Dialogs trap focus intentionally and release it on Escape or on the dialog's buttons (unit-tested in the component library). Whether no other component traps focus has not been confirmed on the built application."
+              level: not-evaluated
+              notes: "Dialogs trap focus intentionally and release it on Escape or on the dialog's buttons (unit-tested in the component library). No component is known to trap focus; that no other component does is to be confirmed by the keyboard-only pass through every screen (acceptance test T-L6-09)."
       - num: 2.1.4
         components:
           - name: software
@@ -275,8 +277,8 @@ chapters:
         components:
           - name: software
             adherence:
-              level: partially-supports
-              notes: "Focus ring is 2 CSS pixels or more with 3:1 contrast in the design tokens; verified for the component library, not yet for every screen."
+              level: not-evaluated
+              notes: "Focus ring is 2 CSS pixels or more with 3:1 contrast in the design tokens; verified for the component library. No screen is known to hide it; every screen is to be confirmed by the keyboard-only pass (acceptance test T-L6-09)."
       - num: 3.1.2
         components:
           - name: software
