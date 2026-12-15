@@ -49,7 +49,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Design rule: the focus ring is never hidden (chapter 10, 2.7 'Focus'). Confirmed only by code review; the keyboard walk-through of every screen with sticky headers and dialogs is pending."
+              notes: "Design rule: the focus ring is never hidden (chapter 10, 2.7 'Focus'). No screen has sticky or fixed content except the modal confirmation dialog, which keeps the focus inside (an end-to-end test sends Shift+Tab in the real WebView). The keyboard walk-through of every screen is pending."
       - num: 2.5.7
         components:
           - name: software
@@ -61,7 +61,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. Measured only for the component library in unit tests; the CI measurement of all screens is pending."
+              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. The end-to-end tests of the CI measure every screen, and components while they are open, in the real WebView on Linux and Windows, with no target below 44 by 44 (inline links and the Essential exception for blocks on the image canvas, see 2.5.5). macOS and states outside the tested flows are not measured."
       - num: 3.3.8
         components:
           - name: software
