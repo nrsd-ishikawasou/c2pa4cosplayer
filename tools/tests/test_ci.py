@@ -93,6 +93,27 @@ class Workflows(unittest.TestCase):
         self.assertIn("inputs.version", runs)
         self.assertNotIn("attest", str(build.get("permissions", {})))
 
+    def test_preview_runs_the_release_checks_that_reach_participants(self):
+        """プレビュー版は試行の参加者に渡す配布（第9章 5.1）なので、CI の門・配布物の試験・minos・LGPL の段は release と同じ道具で
+        （部品表・出どころの証明・同梱の包みの写しは正式版だけ）。P-10 の段1設計 決め80。"""
+        pv = workflows()["preview.yml"]
+        guard = pv["jobs"]["guard"]
+        self.assertIn("release_ci_gate.py", "\n".join(str(st.get("run", "")) for st in steps_of(guard)))
+        self.assertEqual(guard.get("permissions", {}).get("checks"), "read")
+        runs = "\n".join(str(st.get("run", "")) for st in steps_of(pv["jobs"]["build"]))
+        for tool in (
+            "python3 -m unittest tools.tests.test_dist",
+            "known_red.py dist-test.log",
+            "check_macos_minos.sh",
+            "appimage_runtime_hash.sh",
+            "appimage_libs.sh",
+            "lgpl_sources.sh",
+            "--appimage-libs",
+            "python3-pip",
+        ):
+            self.assertIn(tool, runs, tool)
+        self.assertNotIn("C2PA4COSPLAYER_DIST_UNSIGNED", runs)
+
     def test_preview_drafts_a_prerelease_that_is_not_latest(self):
         """第9章 5.1：プレビュー版の配布物は更新の案内の URL の先として GitHub のリリースに置く（prerelease、最新にしない）。P-10 の決め73。"""
         pv = workflows()["preview.yml"]

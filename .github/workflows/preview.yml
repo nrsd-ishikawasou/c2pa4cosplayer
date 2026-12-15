@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # プレビュー版（第9章 5.1、第17稿 7.2）：手で版（年.月.連番-preview.連番）を入れて3 OS を組む。
-# release.yml の build と同じ段・同じ environment の秘密（署名）。tauri.preview.conf.json は版だけで、プレビュー版の更新の案内の道は
+# release.yml と同じ CI の門・同じ environment の秘密（署名・公証）・同じ配布物の試験・minos・LGPL の段（試行の参加者への配布。
+# P-10 の段1設計 決め80）。部品表・出どころの証明・同梱の包みの写し・CHANGELOG の本文は正式版だけ。tauri.preview.conf.json は版だけで、プレビュー版の更新の案内の道は
 # アプリが版の印から決める。配布物は、案内の URL の先として下書きの prerelease（最新にしない）に付け、運営者が公開する（第9章 5.1、手順書 02）。
 name: preview
 
@@ -26,9 +27,21 @@ jobs:
   guard:
     name: version form
     runs-on: ubuntu-latest
+    # 門の道具が組む commit の check-runs を読む（正式版と同じ。P-10 の段1設計 決め70・80）
+    permissions:
+      contents: read
+      checks: read
     steps:
       - run: |
           echo "${{ inputs.version }}" | grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+-preview\.[0-9]+$' || { echo "版の形が違う（年.月.連番-preview.連番）"; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      # 組む commit の CI の検査 check（全部の job の集め）が緑の時だけ、試行の参加者に渡す版を組む（第9章 3.2・5.1。決め80）
+      - run: python3 tools/release_ci_gate.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
   build:
     needs: guard
     name: build (${{ matrix.name }})
@@ -58,7 +71,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-tomli libclang-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli libclang-dev \
             dpkg-dev xdg-utils
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
@@ -198,6 +211,32 @@ jobs:
           V="${{ inputs.version }}"
           A="$(ls -d "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/macos/"*.app)"
           cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- app-tar --app "$A" --out "dist/$V/$(basename "$A" .app)_${V}_aarch64.app.tar.gz"
+      # ---- 試行の参加者に渡す配布物の確かめ（release.yml の build と同じ道具。P-10 の段1設計 決め80）。署名の試験 T-L5-05 は
+      #      一覧に無いので、署名が無ければ止まる（決め79）
+      - name: real artifacts
+        shell: bash
+        run: |
+          V="${{ inputs.version }}"
+          pip install --disable-pip-version-check pyyaml
+          C2PA4COSPLAYER_DIST="$PWD/dist/$V" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
+          python3 tools/known_red.py dist-test.log
+      - name: macOS の同梱の dylib の minos がアプリの下限（13.4）以下（第11章 8.2）
+        if: matrix.name == 'macos'
+        shell: bash
+        run: tools/check_macos_minos.sh dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app 13.4
+      # AppImage の実行部のハッシュ（DD-9-8）と、同梱した LGPL の共有の部品の表記とソースの包み（第9章 6.1 の6・6.2。
+      # 参加者への配布も配布なので正式版と同じ。LGPL-2.1 の第4節・第6節(d)）。許諾の一覧は共有の部品を足して写し直す
+      - name: AppImage の実行部のハッシュと同梱の共有の部品
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          V="${{ inputs.version }}"
+          tools/appimage_runtime_hash.sh > "dist/$V/bundler-tools-sha256.txt"
+          tools/appimage_libs.sh "dist/$V"/*.AppImage > "dist/$V/appimage-libs.txt"
+          tools/lgpl_sources.sh "dist/$V/appimage-libs.txt" "dist/$V/lgpl-sources"
+          tar -C "dist/$V" -czf "dist/$V/lgpl-sources-ubuntu-22.04.tar.gz" lgpl-sources && rm -rf "dist/$V/lgpl-sources"
+          python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml --appimage-libs "dist/$V/appimage-libs.txt" -o assets/licenses.txt
+          cp assets/licenses.txt "dist/$V/licenses-linux.txt"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: preview-${{ matrix.name }}

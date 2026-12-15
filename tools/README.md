@@ -30,7 +30,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 
 | 道具 | 役目 | 呼ぶ workflow |
 |---|---|---|
-| `known_red.py`・`known_red.txt` | 設計どおり赤い試験（NRSD が置く物が無い間）だけを許す | ci（test、shell、e2e、dist、pixels）、release |
+| `known_red.py`・`known_red.txt` | 設計どおり赤い試験（NRSD が置く物が無い間）だけを許す | ci（test、shell、e2e、dist、pixels）、release、preview |
 | `xliff.py` | 文言の XLIFF 2.1 への書き出しと戻し、往復の確かめ（第10章 5） | ci（i18n） |
 | `plain_language.py` | 文言の平易さ（1文60字、専門の語の用語集、略語。第10章 2.7） | ci（i18n） |
 | `i18n_crosscheck.py` | Rust と JavaScript の ICU MessageFormat の出力の一致（第11章 4.2） | ci（i18n） |
@@ -44,19 +44,19 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4）。正式版は、適合報告に未評価の印が無く版が合う事と、`known_red.txt` に項が無い事も（第11章 8.2） | release |
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
-| `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release |
-| `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2） | release |
+| `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release、preview |
+| `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2） | release、preview |
 | `scorecard_fetch.py` | OpenSSF Scorecard の結果を `site/src/scorecard.json` に（第8章 3.3） | scorecard |
 | `tuf_online.sh` | snapshot・timestamp の署名し直しとミラー（04） | pages（environment `tuf-online`） |
 | `build_licenses.py` | 同梱するライセンスの一覧 `assets/licenses.txt`（DD-11-9、第9章 6.2） | ci（build、reproducible、shell、e2e、dist）、release、preview |
 | `bundle_assets.py` | 同梱の参照情報の包みと TUF の root を `site/` から殻の資源に写す（第8章 3.4、第9章 4.3）。リリースに置く写しの zip も作る | release、preview、Flatpak の定め |
 | `collect_dist.sh` | 組んだ配布物を集める（`--app` は macOS の .app も） | ci（dist）、release、preview |
 | `check_dist_size.sh` | 配布物（.exe・.dmg・.AppImage）が 300MB 以下（第9章 2.1） | ci（dist）、release、preview |
-| `appimage_runtime_hash.sh` | AppImage の実行部と linuxdeploy とそのプラグインの SHA-256（DD-9-8） | release |
+| `appimage_runtime_hash.sh` | AppImage の実行部と linuxdeploy とそのプラグインの SHA-256（DD-9-8） | release、preview |
 | `sbom_assets.py` | 同梱の素材（素材の目録）と AppImage の実行部のハッシュの部品表（CycloneDX 1.6。第11章 6、DD-9-8） | release |
 | `notarize_dmg.sh` | DMG の公証と staple（第9章 3.1） | release、preview（macOS） |
 | `cargo_auditable_runner.bat` | Windows の `cargo tauri build --runner`（`.sh` は直に起こせない） | release、preview（Windows） |
-| `release_ci_gate.py` | リリースの門：タグの commit の CI の検査 `check` が緑の時だけ進める | release |
+| `release_ci_gate.py` | リリースの門：タグ（プレビュー版は組む）の commit の CI の検査 `check` が緑の時だけ進める | release、preview |
 | `ci_jobs_gate.py` | 集めの `check` の判定：その回の全部の job（matrix の脚ごと）の結論が success の時だけ通す | ci（check） |
 | `pixel_diff.py` | 3つの OS で書き出した同じ作品の画素の差（第1章 14.2 の5、T-L5-06） | ci（pixels-compare） |
 | `fetch_ossutil.sh` | ミラーへ写す道具 ossutil 1.x を版と SHA-256 を固定して取る（手順書 03） | pages（`tuf`）、運営者の PC |
