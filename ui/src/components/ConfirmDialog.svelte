@@ -46,6 +46,8 @@ SPDX-License-Identifier: Apache-2.0
   let cancelBtn = $state<HTMLButtonElement | null>(null);
   /** 開いた順の段（1から）。幕の z-index は 100 にこれを足す。 */
   let depth = $state(0);
+  /** 題と本文の id は窓ごと（窓が2つ開くと決め打ちの id が重なり、名と説明が先の窓を指す。決め197）。 */
+  const uid = $props.id();
 
   // 開いている間、焦点は窓の外へ出さない（WAI-ARIA APG のモーダルの窓。WCAG 2.4.3・2.4.11。ui の段1設計 決め192）。
   // 窓の中の字を押すと焦点は body へ移るので、鍵と焦点の移りを文書の捕まえの段で受ける（窓の要素の keydown では届かない）
@@ -104,12 +106,12 @@ SPDX-License-Identifier: Apache-2.0
       class="dialog"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="dlg-title"
-      aria-describedby="dlg-body"
+      aria-labelledby={`${uid}-title`}
+      aria-describedby={`${uid}-body`}
       bind:this={root}
     >
-      <h2 id="dlg-title">{title}</h2>
-      <p id="dlg-body">{body}</p>
+      <h2 id={`${uid}-title`}>{title}</h2>
+      <p id={`${uid}-body`} data-testid="dialog-body">{body}</p>
       {@render children?.()}
       <div class="actions">
         <button

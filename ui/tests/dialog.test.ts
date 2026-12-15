@@ -63,6 +63,36 @@ describe('stacking order of open dialogs (決め196)', () => {
   });
 });
 
+describe('names of open dialogs (決め197)', () => {
+  it('2つの窓が開いていても、名と説明はそれぞれ自分の題と本文を指す', async () => {
+    const hosts = [document.createElement('div'), document.createElement('div')];
+    document.body.append(...hosts);
+    const apps = hosts.map((target, i) =>
+      mount(ConfirmDialog, {
+        target,
+        props: {
+          open: true,
+          title: `T${i}`,
+          body: `B${i}`,
+          actions: [{ value: 'ok', label: 'OK' }],
+          cancelLabel: 'Cancel',
+          onchoose: () => undefined,
+        },
+      }),
+    );
+    flushSync();
+    await tick();
+    for (const host of hosts) {
+      const dlg = host.querySelector<HTMLElement>('[role="dialog"]')!;
+      for (const attr of ['aria-labelledby', 'aria-describedby']) {
+        const ref = document.getElementById(dlg.getAttribute(attr) ?? '');
+        expect(ref && dlg.contains(ref), `${attr} of ${dlg.textContent}`).toBe(true);
+      }
+    }
+    for (const a of apps) unmount(a);
+  });
+});
+
 describe('two open dialogs (決め192 の DF9)', () => {
   it('2つが開いている時は後から開いた窓だけが焦点と Esc を受ける（戻し合いで止まらない）', async () => {
     const chosen: string[] = [];

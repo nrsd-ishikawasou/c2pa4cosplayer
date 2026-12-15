@@ -71,7 +71,7 @@ const isRoot = process.getuid?.() === 0;
       await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
       expect(await focusState()).toEqual({ id: 'dialog-cancel', inside: true, outside: 0 });
       // 窓の本文を押して（焦点は body へ）から Shift＋Tab を送っても窓の中
-      await $('#dlg-body').click();
+      await tid('dialog-body').click();
       await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
       expect(await focusState()).toMatchObject({ inside: true, outside: 0 });
       await $('#wipe-word').setValue('消す');

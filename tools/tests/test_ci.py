@@ -1159,7 +1159,7 @@ class FirstCiRun(unittest.TestCase):
     def test_e2e_checks_that_the_focus_stays_in_the_dialog(self):
         # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る
         spec = (ROOT / "ui/e2e/specs/07_wipe.e2e.ts").read_text(encoding="utf-8")
-        for part in ("$('#dlg-body').click()", "down(SHIFT).down(TAB)", "closest('[role=\"dialog\"]')", "outside: 0"):
+        for part in ("tid('dialog-body').click()", "down(SHIFT).down(TAB)", "closest('[role=\"dialog\"]')", "outside: 0"):
             self.assertIn(part, spec)
 
     def test_e2e_measures_every_screen(self):
