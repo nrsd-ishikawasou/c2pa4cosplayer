@@ -335,6 +335,8 @@ export async function measureAxe(screen: string): Promise<void> {
       const r = await ax.run(document, {
         rules: Object.fromEntries([
           ['target-size', { enabled: false }],
+          // AAA の色の対比（1.4.6、7:1。既定で切。仕様の第10章 2.7 は本文と補足を 7:1。決め226）
+          ['color-contrast-enhanced', { enabled: true }],
           ...experimental.map((x) => [x, { enabled: true }]),
         ]),
         resultTypes: ['violations'],

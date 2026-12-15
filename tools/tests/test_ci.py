@@ -1219,6 +1219,8 @@ class FirstCiRun(unittest.TestCase):
         measure = targets[targets.index("export async function measureAxe"):]
         measure = measure[: measure.index("\n}\n")]
         self.assertEqual(re.findall(r"\['([a-z-]+)', \{ enabled: false \}\]", measure), ["target-size"])
+        # 決め226：AAA の色の対比（1.4.6、7:1）は axe の既定で切なので明示で回す（仕様の第10章 2.7 は本文と補足を 7:1）
+        self.assertIn("['color-contrast-enhanced', { enabled: true }]", measure)
         probe = targets[targets.index("export async function probeAxe"):]
         probe = probe[: probe.index("\n}\n")]
         self.assertIn("color-contrast", probe)

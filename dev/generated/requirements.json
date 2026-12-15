@@ -3013,6 +3013,7 @@
      "tools/tests/test_ci.py",
      "ui/e2e/helpers/app.ts",
      "ui/e2e/helpers/targets.ts",
+     "ui/tests/a11y.test.ts",
      "ui/tests/axe.test.ts"
     ],
     "T-L6-05": [
