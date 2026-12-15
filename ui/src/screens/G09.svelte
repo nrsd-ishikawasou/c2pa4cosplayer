@@ -506,9 +506,11 @@ SPDX-License-Identifier: Apache-2.0
     display: grid;
     gap: var(--sp-2);
   }
+  /* 高さは最小だけ決め、字の倍率・理由の文の折り返しで伸びる（2.0倍で中身が 162〜174 になった。e2e の T-L4-11。
+     行の間隔は仮想化の一覧が描いた高さに合わせる。ui の段1設計 決め198） */
   .cell {
     width: 100%;
-    height: 140px;
+    min-height: 140px;
     border: 2px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--c-surface);
@@ -532,12 +534,12 @@ SPDX-License-Identifier: Apache-2.0
     gap: var(--sp-1);
     max-width: 100%;
   }
+  /* 理由の文は折り返して全部を見せる（1行で省略記号付きに切ると、最小の窓のセルでは等倍でも4分の1ほどしか見えず、
+     全文は選んだ時の拡大の画布の札にしか無かった。決め198） */
   .issues {
     font-size: var(--fs-note);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
   .name {
     font-size: var(--fs-note);

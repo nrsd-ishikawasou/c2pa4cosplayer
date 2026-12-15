@@ -2978,7 +2978,8 @@
     "T-L4-11": [
      "tools/tests/test_ci.py",
      "ui/e2e/helpers/app.ts",
-     "ui/e2e/helpers/targets.ts"
+     "ui/e2e/helpers/targets.ts",
+     "ui/tests/virtuallist.test.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",

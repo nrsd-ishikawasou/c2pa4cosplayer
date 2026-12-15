@@ -38,8 +38,10 @@ SPDX-License-Identifier: Apache-2.0
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    /* 字の倍率に従う（2.0倍で番号の字が 28 の丸からはみ出した。e2e の T-L4-11。ui の段1設計 決め198）。終えた段は
+       字の大きさが 0 なので em では丸が潰れる */
+    width: calc(28px * var(--scale, 1));
+    height: calc(28px * var(--scale, 1));
     border-radius: 50%;
     border: 2px solid var(--c-border);
     font-weight: 700;
