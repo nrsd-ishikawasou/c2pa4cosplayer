@@ -852,6 +852,9 @@ SPDX-License-Identifier: Apache-2.0
   }
   .tname {
     flex: 1;
+    /* 名は利用者が入れる。空白の無い長い名も欄の中で折り返す（左の欄を横に動かさない。決め208） */
+    min-width: 0;
+    overflow-wrap: anywhere;
     background: none;
     border: 0;
     text-align: left;

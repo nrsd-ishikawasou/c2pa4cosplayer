@@ -28,6 +28,7 @@ import {
   toFrame,
   stepOrigin,
   zoomOrigin,
+  gridColumns,
 } from '../src/lib/geometry';
 
 describe('nudge', () => {
@@ -203,5 +204,15 @@ describe('virtual list', () => {
     expect(visibleRange(1000, 400, 100, 50)).toEqual({ start: 8, end: 16 });
     expect(visibleRange(4900, 400, 100, 50)).toEqual({ start: 47, end: 50 });
     expect(visibleRange(0, 400, 0, 50)).toEqual({ start: 0, end: 0 });
+  });
+  // 格子の列の数は箱の幅から決め、横にはみ出さない（第10章 2.7「再配置」。ui の段1設計 決め208。e2e の T-L4-12 で
+  // G-09 の箱の中 177 に4列の格子が 360 だった）
+  it('fits as many columns of the minimum width as the box holds, between 1 and the maximum', () => {
+    expect(gridColumns(177, 112, 4, 8, 8)).toBe(1);
+    expect(gridColumns(433, 112, 4, 8, 8)).toBe(3);
+    expect(gridColumns(1000, 112, 4, 8, 8)).toBe(4);
+    expect(gridColumns(60, 112, 4, 8, 8)).toBe(1);
+    expect(gridColumns(433, 0, 4, 8, 8)).toBe(4);
+    expect(gridColumns(0, 112, 4, 8, 8)).toBe(4);
   });
 });

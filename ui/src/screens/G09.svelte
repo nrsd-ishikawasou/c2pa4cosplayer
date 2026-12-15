@@ -307,7 +307,15 @@ SPDX-License-Identifier: Apache-2.0
     {#if failure}<ErrorView number={failure} />{/if}
   </section>
   <div class="center" data-work>
-    <VirtualList items={shown} rowHeight={150} columns={4} height={560} ariaLabel={t('g09.grid')}>
+    <!-- 列は箱の幅に入るだけ（最大4。1列の最小は縮小の画像 96 にセルの余白 8 と枠 4 と余り。決め208） -->
+    <VirtualList
+      items={shown}
+      rowHeight={150}
+      columns={4}
+      minColumnWidth={112}
+      height={560}
+      ariaLabel={t('g09.grid')}
+    >
       {#snippet row(r, _i)}
         <button
           class="cell"
@@ -516,6 +524,8 @@ SPDX-License-Identifier: Apache-2.0
   .cell {
     width: 100%;
     min-height: 140px;
+    /* 余白を決めて、1列の最小（minColumnWidth の 112）に縮小の画像と余白と枠を収める（決め208） */
+    padding: var(--sp-1);
     border: 2px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--c-surface);

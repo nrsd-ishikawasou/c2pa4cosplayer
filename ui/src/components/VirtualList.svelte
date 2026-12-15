@@ -7,29 +7,40 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts" generics="T">
   // 大量の一覧（第10章 3.4）：見えている行だけ描く。
   import type { Snippet } from 'svelte';
-  import { visibleRange } from '$lib/geometry';
+  import { gridColumns, visibleRange } from '$lib/geometry';
   let {
     items,
     rowHeight,
     height = 480,
     columns = 1,
+    minColumnWidth = 0,
     row,
     ariaLabel = '',
   }: {
     items: T[];
     rowHeight: number;
     height?: number;
+    /** 列の数の最大（minColumnWidth が無ければ、この数で並べる） */
     columns?: number;
+    /** 1列の最小の幅（CSS 画素）。あれば箱の幅に入るだけの列で並べる（ui の段1設計 決め208） */
+    minColumnWidth?: number;
     row: Snippet<[T, number]>;
     ariaLabel?: string;
   } = $props();
+  /** 行の左右の余白と列の間（CSS 画素）。列の数の計算と行の style の両方がこの値を使う（決め208） */
+  const ROW_PAD = 8;
+  const ROW_GAP = 8;
   let scrollTop = $state(0);
   let spacer = $state<HTMLDivElement | null>(null);
+  let viewport = $state<HTMLDivElement | null>(null);
+  /** 箱の中の幅（minColumnWidth がある時だけ見張る） */
+  let width = $state(0);
   /** 描いた行の高さの最大。字の倍率（第10章 2.5 の最大 2.0倍）・字間・訳の長さで rowHeight を越えた時に、行の間隔を
    *  これに合わせる（決め打ちの間隔では次の行に重なる。ui の段1設計 決め198）。 */
   let measured = $state(0);
   const step = $derived(Math.max(rowHeight, measured));
-  const rows = $derived(Math.ceil(items.length / columns));
+  const cols = $derived(gridColumns(width, minColumnWidth, columns, ROW_PAD, ROW_GAP));
+  const rows = $derived(Math.ceil(items.length / cols));
   const range = $derived(visibleRange(scrollTop, height, step, rows));
   const visible = $derived(
     Array.from({ length: Math.max(0, range.end - range.start) }, (_, i) => range.start + i),
@@ -46,9 +57,20 @@ SPDX-License-Identifier: Apache-2.0
     for (const el of rowEls()) ro.observe(el);
     return () => ro.disconnect();
   });
+  // 箱の中の幅を見張り、列の数を決め直す（決め208）
+  $effect(() => {
+    const box = viewport;
+    if (!box || minColumnWidth <= 0) return;
+    const ro = new ResizeObserver(() => {
+      width = box.clientWidth;
+    });
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
 </script>
 
 <div
+  bind:this={viewport}
   class="viewport"
   style={`height:${height}px`}
   role="list"
@@ -59,9 +81,9 @@ SPDX-License-Identifier: Apache-2.0
     {#each visible as r (r)}
       <div
         class="vrow"
-        style={`top:${r * step}px;min-height:${rowHeight}px;grid-template-columns:repeat(${columns},1fr)`}
+        style={`top:${r * step}px;min-height:${rowHeight}px;grid-template-columns:repeat(${cols},1fr);gap:${ROW_GAP}px;padding:0 ${ROW_PAD}px`}
       >
-        {#each Array.from({ length: columns }, (_, c) => r * columns + c) as idx (idx)}
+        {#each Array.from({ length: cols }, (_, c) => r * cols + c) as idx (idx)}
           {#if idx < items.length}
             <div role="listitem">{@render row(items[idx] as T, idx)}</div>
           {/if}
@@ -87,8 +109,6 @@ SPDX-License-Identifier: Apache-2.0
     left: 0;
     right: 0;
     display: grid;
-    gap: var(--sp-2);
-    padding: 0 var(--sp-2);
     box-sizing: border-box;
   }
 </style>

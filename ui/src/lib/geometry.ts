@@ -294,3 +294,13 @@ export function visibleRange(
   const end = Math.min(total, Math.ceil((scrollTop + viewportHeight) / rowHeight) + overscan);
   return { start, end };
 }
+
+/**
+ * 格子の一覧（第10章 3.4）の列の数：箱の中の幅に、1列の最小の幅の列が入るだけ（1 から max の間）。箱の中で横に
+ * はみ出さない（第10章 2.7「再配置」。ui の段1設計 決め208）。幅か最小の幅が分からない時は max。
+ */
+export function gridColumns(width: number, minWidth: number, max: number, pad: number, gap: number): number {
+  if (minWidth <= 0 || width <= 0) return max;
+  const fit = Math.floor((width - 2 * pad + gap) / (minWidth + gap));
+  return Math.max(1, Math.min(max, fit));
+}

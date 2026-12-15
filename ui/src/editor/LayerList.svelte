@@ -112,34 +112,38 @@ SPDX-License-Identifier: Apache-2.0
               <Icon name={'text' in l ? 'pencil' : 'works'} />
               {l.name}
             </button>
-            <button
-              class="tog"
-              aria-label={l.visible ? t('g25.hide') : t('g25.show')}
-              aria-pressed={l.visible}
-              onclick={() => onop({ kind: 'set_layer_visible', layer: l.id, visible: !l.visible })}
-              ><Icon name={l.visible ? 'eye' : 'eyeoff'} /></button
-            >
-            <button
-              class="tog"
-              aria-label={l.locked ? t('g25.unlock') : t('g25.lock')}
-              aria-pressed={l.locked}
-              onclick={() => onop({ kind: 'set_layer_locked', layer: l.id, locked: !l.locked })}
-              ><Icon name={l.locked ? 'lock' : 'unlock'} /></button
-            >
-            <input
-              class="opacity"
-              type="range"
-              min="0"
-              max="100"
-              value={Math.round((l.opacity ?? 1) * 100)}
-              aria-label={t('g25.opacity')}
-              onchange={(e) =>
-                onop({
-                  kind: 'set_layer_opacity',
-                  layer: l.id,
-                  opacity: Number((e.currentTarget as HTMLInputElement).value) / 100,
-                })}
-            />
+            <!-- 表示・錠・不透明度は1つの組。左の欄（260px）の1行に収まらない時は、組ごと名の下の行へ折り返す
+                 （横に動かさない。第10章 2.7「再配置」。ui の段1設計 決め208） -->
+            <span class="ctrl">
+              <button
+                class="tog"
+                aria-label={l.visible ? t('g25.hide') : t('g25.show')}
+                aria-pressed={l.visible}
+                onclick={() => onop({ kind: 'set_layer_visible', layer: l.id, visible: !l.visible })}
+                ><Icon name={l.visible ? 'eye' : 'eyeoff'} /></button
+              >
+              <button
+                class="tog"
+                aria-label={l.locked ? t('g25.unlock') : t('g25.lock')}
+                aria-pressed={l.locked}
+                onclick={() => onop({ kind: 'set_layer_locked', layer: l.id, locked: !l.locked })}
+                ><Icon name={l.locked ? 'lock' : 'unlock'} /></button
+              >
+              <input
+                class="opacity"
+                type="range"
+                min="0"
+                max="100"
+                value={Math.round((l.opacity ?? 1) * 100)}
+                aria-label={t('g25.opacity')}
+                onchange={(e) =>
+                  onop({
+                    kind: 'set_layer_opacity',
+                    layer: l.id,
+                    opacity: Number((e.currentTarget as HTMLInputElement).value) / 100,
+                  })}
+              />
+            </span>
           </li>
         {/each}
       </ul>
@@ -223,6 +227,15 @@ SPDX-License-Identifier: Apache-2.0
     font-weight: 700;
     width: 100%;
   }
+  /* 名は利用者が入れる。空白の無い長い名も欄の中で折り返す（横に動かさない。決め208） */
+  .bname,
+  .lname {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .lname {
+    flex: 1 1 8em;
+  }
   /* 選んだ塊・層は左の帯と太字で示す（色だけにしない。第10章 2.7 の 1.4.1。ui の段1設計 決め180） */
   .bname[aria-pressed='true'],
   .lname[aria-pressed='true'] {
@@ -236,9 +249,15 @@ SPDX-License-Identifier: Apache-2.0
   }
   li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-1);
     min-height: var(--target);
+  }
+  .ctrl {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
   }
   li.over {
     outline: 2px dashed var(--c-accent);
