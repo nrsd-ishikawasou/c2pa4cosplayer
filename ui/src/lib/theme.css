@@ -138,6 +138,9 @@ body {
 body {
   font-family: var(--font-ja);
   font-synthesis: weight;
+  /* 空白の無い長い字（URL・道・ファイル名・ハッシュ・ハンドルネーム）は、行に収まらない時だけ欄の幅で折る（第10章 2.7
+     「再配置」。min-content は変えない。ui の段1設計 決め211） */
+  overflow-wrap: break-word;
 }
 :lang(ja) {
   font-family: var(--font-ja);

@@ -191,4 +191,10 @@ describe('contrast', () => {
     expect(MIN_TARGET_PX).toBe(44);
     expect(MIN_WINDOW).toEqual({ width: 1024, height: 700 });
   });
+  // 空白の無い長い字（URL・道・ファイル名・ハッシュ・ハンドルネーム）は欄の幅で折る（第10章 2.7「再配置」。ui の段1設計
+  // 決め211。e2e の T-L4-12 で G-16 の URL の行が頁を横に押し広げた）。min-content を変えない break-word
+  it('body breaks long unbreakable strings within the line (1.4.10)', () => {
+    const bodies = [...THEME.matchAll(/(?:^|\n)body \{([^}]*)\}/g)].map((m) => m[1]!);
+    expect(bodies.some((b) => /overflow-wrap:\s*break-word;/.test(b))).toBe(true);
+  });
 });

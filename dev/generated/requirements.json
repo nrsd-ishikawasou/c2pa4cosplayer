@@ -2997,6 +2997,7 @@
      "ui/e2e/helpers/app.ts",
      "ui/e2e/helpers/targets.ts",
      "ui/e2e/specs/01_first_run.e2e.ts",
+     "ui/tests/a11y.test.ts",
      "ui/tests/geometry.test.ts",
      "ui/tests/virtuallist.test.ts"
     ],
