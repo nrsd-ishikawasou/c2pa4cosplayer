@@ -219,9 +219,29 @@ function collectReflow(): string[] {
     const near = el.parentElement?.closest('[data-testid]')?.getAttribute('data-testid');
     return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ''}${near ? ` in ${near}` : ''}`;
   };
+  // はみ出させた元：箱の client の右端を越える子孫と、自分の中身（字）が横に出る visible の子孫のうち、ほかの候補を
+  // 含まない一番内側の物を2つまで。箱との間の overflow が visible でない祖先に閉じ込められた物は外す（決め212）
+  const culprits = (box: Element): string => {
+    const limit = box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+    const contained = (d: Element): boolean => {
+      for (let a = d.parentElement; a && a !== box; a = a.parentElement)
+        if (getComputedStyle(a).overflowX !== 'visible') return true;
+      return false;
+    };
+    const found = Array.from(box.querySelectorAll('*')).filter((d) => {
+      const cs = getComputedStyle(d);
+      const r = d.getBoundingClientRect();
+      if (cs.display === 'none' || (r.width === 0 && r.height === 0) || contained(d)) return false;
+      return r.right > limit + 1 || (cs.overflowX === 'visible' && d.scrollWidth > d.clientWidth + 1);
+    });
+    const inner = found.filter((c) => !found.some((o) => o !== c && c.contains(o))).slice(0, 2);
+    return inner.length
+      ? ` <- ${inner.map((d) => `${label(d)} "${(d.textContent ?? '').trim().slice(0, 30)}"`).join(', ')}`
+      : '';
+  };
   const root = document.scrollingElement;
   if (root && root.scrollWidth > root.clientWidth + 1)
-    out.push(`page ${root.clientWidth}<${root.scrollWidth}`);
+    out.push(`page ${root.clientWidth}<${root.scrollWidth}${culprits(root)}`);
   for (const el of Array.from(document.body.querySelectorAll('*'))) {
     if (
       el instanceof HTMLInputElement ||
@@ -231,7 +251,8 @@ function collectReflow(): string[] {
       continue;
     const x = getComputedStyle(el).overflowX;
     if (x !== 'auto' && x !== 'scroll') continue;
-    if (el.scrollWidth > el.clientWidth + 1) out.push(`${label(el)} ${el.clientWidth}<${el.scrollWidth}`);
+    if (el.scrollWidth > el.clientWidth + 1)
+      out.push(`${label(el)} ${el.clientWidth}<${el.scrollWidth}${culprits(el)}`);
   }
   return out;
 }

@@ -1195,6 +1195,9 @@ class FirstCiRun(unittest.TestCase):
         collect = body(targets, "function collectReflow")
         for part in ("document.scrollingElement", "overflowX", "'auto'", "'scroll'", "HTMLInputElement"):
             self.assertIn(part, collect)
+        # はみ出させた元（一番内側の要素）を記録に添える（決め212）
+        for part in ("const culprits", "getBoundingClientRect", " <- "):
+            self.assertIn(part, collect)
         self.assertIn("browser.execute(collectReflow)", body(targets, "export async function measureReflow"))
         probe = body(targets, "export async function probeReflow")
         self.assertIn("browser.execute(collectReflow)", probe)
