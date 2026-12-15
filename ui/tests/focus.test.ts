@@ -42,11 +42,14 @@ function entry(el: HTMLElement): Entry {
     el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
       ? squash(el.labels?.[0]?.textContent)
       : '';
+  // 中身の字は読み上げと同じく aria-hidden の中を除く（G-21 の未読の印「●」。ui の決め191）
+  const shown = el.cloneNode(true) as HTMLElement;
+  shown.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
   const name =
     el.getAttribute('data-testid') ||
     squash(el.getAttribute('aria-label')) ||
     label ||
-    squash(el.textContent).slice(0, 40);
+    squash(shown.textContent).slice(0, 40);
   return { kind: role ?? `${el.tagName.toLowerCase()}${type}`, name };
 }
 

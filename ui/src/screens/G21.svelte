@@ -110,8 +110,10 @@ SPDX-License-Identifier: Apache-2.0
           class:unread={!n.read}
           onclick={() => open(n)}
           aria-expanded={EXPAND.includes(name(n)) ? expanded === n.id : undefined}
-          aria-label={`${n.read ? '' : t('g21.unread') + ' '}${rowText(n)}`}
         >
+          <!-- 名は見える字の全部（種類・本文・番号・日付）から取り、未読は目に見えない字で頭に（WCAG 2.5.3 名に見える字。
+               aria-label で本文だけを名にしていた。ui の決め191） -->
+          {#if !n.read}<span class="visually-hidden">{t('g21.unread')}</span>{/if}
           <span class="dot" aria-hidden="true">{n.read ? '' : '●'}</span>
           <span class="col">
             <span class="kind">{t(`notice_kind.${name(n)}`)}</span>

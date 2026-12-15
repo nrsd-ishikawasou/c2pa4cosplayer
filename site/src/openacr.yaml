@@ -56,7 +56,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Headings, lists, tables and form labels are expressed in markup (Svelte components with explicit roles and labels). Automated check pending."
+              notes: "Headings, lists, tables and form labels are expressed in markup (Svelte components with explicit roles and labels). axe-core, with its experimental rules for paragraphs styled as headings and captions in table cells, runs on all 25 screens in the unit tests (jsdom). Confirmation on the built application pending."
       - num: 1.3.2
         components:
           - name: software
@@ -154,7 +154,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Accessible names start with the visible label by design. Automated check pending."
+              notes: "Accessible names contain the visible label; the unit tests compare them on all 25 screens as the Understanding document describes (case, punctuation and symbolic characters ignored). Unread notices put the word unread before the visible text. Confirmation with speech input pending."
       - num: 2.5.4
         components:
           - name: software
