@@ -1202,6 +1202,37 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("throw new Error", probe)
         self.assertIn("reflowIssues.size", targets[targets.index("export function assertTargets"):])
 
+    def test_e2e_runs_in_three_languages(self):
+        # ui の段1設計 決め209：第10章 5「英語の長さで崩れないことを確かめる」。e2e（linux）は日本語、dist（linux）の
+        # AppImage は英語、e2e（windows）は中国語で流し、spec は画面の字に頼らない
+        lang = (ROOT / "ui/e2e/helpers/lang.ts").read_text(encoding="utf-8")
+        words = dict(re.findall(r"(ja|zh|en): '([^']+)'", lang[lang.index("CONFIRM_WORD"):]))
+        wipe = (ROOT / "dev/src/app-client/src/wipe.rs").read_text(encoding="utf-8")
+        rust = dict(re.findall(r'Lang::(Ja|ZhHans|En) => "([^"]+)"', wipe[wipe.index("pub fn confirm_word"):]))
+        self.assertEqual(words, {"ja": rust["Ja"], "zh": rust["ZhHans"], "en": rust["En"]})
+        self.assertIn("entry(E2E_LANG)", (ROOT / "ui/e2e/wdio.conf.ts").read_text(encoding="utf-8"))
+        kana = re.compile(r"['\"`][^'\"`\n]*[぀-ヿ一-鿿][^'\"`\n]*['\"`]")
+        # 言語ごとの字を持つのは言語の口（lang.ts）だけ
+        files = sorted((ROOT / "ui/e2e/specs").glob("*.ts")) + sorted(
+            f for f in (ROOT / "ui/e2e/helpers").glob("*.ts") if f.name != "lang.ts"
+        )
+        for f in files:
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                code = line.strip()
+                if code.startswith(("//", "*", "/**")) or re.match(r"(\(.*\)|describe|it)\(", code):
+                    continue
+                if f.name == "targets.ts" and "第10章 2.7" in code:
+                    continue
+                self.assertIsNone(kana.search(code), f"{f.name}:{n}: {code}")
+        ci = workflows()["ci.yml"]
+        dist = [str(s.get("run", "")) for s in steps_of(ci["jobs"]["dist"]) if "run e2e" in str(s.get("run", ""))]
+        self.assertTrue(dist and all("E2E_LANG=en" in r for r in dist), dist)
+        e2e = [s for s in steps_of(ci["jobs"]["e2e"]) if "run e2e" in str(s.get("run", ""))]
+        win = [str(s["run"]) for s in e2e if s.get("if") == "matrix.name == 'windows'"]
+        lin = [str(s["run"]) for s in e2e if s.get("if") == "matrix.name == 'linux'"]
+        self.assertTrue(win and "E2E_LANG=zh" in win[0], win)
+        self.assertTrue(lin and "E2E_LANG" not in lin[0], lin)
+
     def test_known_red_turns_e2e_notices_into_one_notice_annotation(self):
         # ui の段1設計 決め205 (d)：回さなかった確かめの記録は、赤に数えず notice の注記にする（同じ文は1つ）
         kr = load("known_red")

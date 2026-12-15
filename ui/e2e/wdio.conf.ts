@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import type { TauriCapabilities } from '@wdio/tauri-service';
 
 import { binPath } from './helpers/bin.ts';
+import { E2E_LANG } from './helpers/lang.ts';
 import { startSite, stopSite } from './helpers/site.ts';
 
 const bin = binPath();
@@ -177,10 +178,10 @@ if (process.platform === 'win32' && process.env.GITHUB_ACTIONS !== 'true') {
 function seedSettings(dataDir: string): void {
   mkdirSync(dataDir, { recursive: true });
   const entry = (value: unknown) => ({ value, updated_at: '2026-01-01T00:00:00Z', device: '00000000' });
-  // 画面の言語は機械の言語に依らず日本語（試験の字は日本語。CI の機械は英語。ui の段1設計 決め164）
+  // 画面の言語は機械の言語に依らず `E2E_LANG`（無ければ日本語。CI の機械は英語。ui の段1設計 決め164・209）
   const entries = {
     'device.identity.os_auth': entry(false),
-    'device.display.language': entry('ja'),
+    'device.display.language': entry(E2E_LANG),
   };
   writeFileSync(
     join(dataDir, 'settings.json'),

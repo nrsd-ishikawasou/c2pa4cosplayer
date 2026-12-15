@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { $, browser, expect } from '@wdio/globals';
 
 import { boot, dataDir, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { CONFIRM_WORD, E2E_LANG } from '../helpers/lang.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
@@ -74,7 +75,7 @@ const isRoot = process.getuid?.() === 0;
       await tid('dialog-body').click();
       await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
       expect(await focusState()).toMatchObject({ inside: true, outside: 0 });
-      await $('#wipe-word').setValue('消す');
+      await $('#wipe-word').setValue(CONFIRM_WORD[E2E_LANG]);
       await tid('dialog-wipe').click();
       await tid('g20-wipe-failed').waitForExist({ timeout: 60_000 });
       const text = await tid('g20-wipe-failed').getText();

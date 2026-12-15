@@ -14,6 +14,7 @@ import { $, $$, browser, expect } from '@wdio/globals';
 import { boot, measureAll, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { binPath } from '../helpers/bin.ts';
+import { longestLiteral } from '../helpers/lang.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 describe('流れ5 拡張からの受け渡し', () => {
@@ -35,9 +36,12 @@ describe('流れ5 拡張からの受け渡し', () => {
       encoding: 'utf8',
     });
     if (r.error) throw r.error;
-    // 「開く」は直す画面がある帯に付く（ui の段1設計 決め73・115）。拡張の記録の帯を字で選んで押す
+    // 「開く」は直す画面がある帯に付く（ui の段1設計 決め73・115）。拡張の記録の帯を、流す言語の文言の字で選んで押す
+    // （決め209）
+    const words = longestLiteral('notice.capture_arrived.text');
+    expect(words.includes('"')).toBe(false);
     const open = $(
-      '//div[contains(@class,"banner")][contains(., "拡張の記録")]//button[contains(@class,"open")]',
+      `//div[contains(@class,"banner")][contains(., "${words}")]//button[contains(@class,"open")]`,
     );
     await open.waitForClickable({ timeout: 90_000 }).catch(async (e: Error) => {
       // CI で落ちた時に訳が見えるよう、出ている帯の字と2つ目の起動の終わり方を添える（取り込みの誤りは帯にだけ

@@ -424,8 +424,9 @@ jobs:
       - if: matrix.name == 'linux'
         run: '{ xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
         shell: bash
+      # 画面の言語：linux は日本語、windows は中国語、dist（linux）の AppImage は英語（第10章 5「文字の長さ」。ui の段1設計 決め209）
       - if: matrix.name == 'windows'
-        run: '{ npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
+        run: '{ E2E_LANG=zh npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
         shell: bash
       - run: python3 tools/known_red.py e2e.log
         shell: bash
@@ -526,7 +527,7 @@ jobs:
         run: tools/check_macos_minos.sh dist/*.app 13.4
         shell: bash
       - if: matrix.name == 'linux'
-        run: '{ APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
+        run: '{ E2E_LANG=en APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
         shell: bash
       # L4 の記録は AppImage を流す Linux だけにある（決め57）
       - run: if [ -f dist-e2e.log ]; then python3 tools/known_red.py dist-test.log dist-e2e.log; else python3 tools/known_red.py dist-test.log; fi
