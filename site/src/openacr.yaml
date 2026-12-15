@@ -108,7 +108,7 @@ chapters:
           - name: software
             adherence:
               level: supports
-              notes: "Nothing moves, blinks or auto-updates, and no notification disappears by itself (chapter 10, 2.6)."
+              notes: "Nothing moves or blinks, and no notification disappears by itself (chapter 10, 2.6). The only content that updates by itself is the progress of a task the user started, while it runs; export, backup, restore, automatic placement and registration can be cancelled there. Background tasks started by the application, such as automatic backups, show no progress."
       - num: 2.3.1
         components:
           - name: software
