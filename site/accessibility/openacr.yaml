@@ -124,7 +124,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Every screen sets the window title to the screen name. Confirmation on the three operating systems pending."
+              notes: "The window title is the name of the application, which describes its purpose; the interface is one page whose screens each have a heading (h1) and are marked in the navigation. Confirmation on the three operating systems pending."
       - num: 2.4.3
         components:
           - name: software
@@ -393,7 +393,7 @@ chapters:
           - name: software
             adherence:
               level: supports
-              notes: "The current screen is marked in the navigation and in the window title."
+              notes: "The current screen is marked in the navigation (aria-current) and named by its heading; the window title stays the name of the application."
       - num: 2.4.9
         components:
           - name: software
