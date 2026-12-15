@@ -423,7 +423,7 @@ chapters:
       - num: 3.1.4
         components:
           - name: software
-            adherence: {level: supports, notes: "Abbreviations are not used in the UI wording (chapter 10, 2.7 'Plain language')."}
+            adherence: {level: supports, notes: "Abbreviations are limited to names of standards, formats, products and organizations and widely used ones; the help screen (G-22, reachable from every screen) lists the expansion and meaning of every one of them (technique G62), and technical sentences put a plain wording beside them (G97). A CI check stops wording that uses an abbreviation missing from the list (chapter 10, 2.7 'Plain language')."}
       - num: 3.1.5
         components:
           - name: software

@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MESSAGES, brokenMessages, defaultLang, errorParts, hasKey, translate } from '../src/lib/i18n';
+import { ABBREVIATIONS } from '../src/lib/abbreviations';
 import type { Lang } from '../src/lib/lang';
 
 const ROOT = join(__dirname, '..', '..');
@@ -26,6 +27,14 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe('message files', () => {
+  // 略語の一覧（G-22）の並びと文言の鍵 `abbr.*` は同じ（WCAG 3.1.4 の G62。ui の決め201）
+  it('the abbreviation list of G-22 shows every abbr.* message', () => {
+    const keys = Object.keys(MESSAGES.ja)
+      .filter((k) => k.startsWith('abbr.'))
+      .map((k) => k.slice('abbr.'.length))
+      .sort();
+    expect([...ABBREVIATIONS].map((a) => a.toLowerCase()).sort()).toEqual(keys);
+  });
   it('have the same key set in all three languages', () => {
     const ja = Object.keys(MESSAGES.ja).sort();
     for (const l of ['zh', 'en'] as const) {

@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { sep, t } from '$lib/t.svelte';
   import { announce } from '$lib/announce.svelte';
   import { hasKey } from '$lib/i18n';
+  import { ABBREVIATIONS } from '$lib/abbreviations';
   import { store } from '$lib/store.svelte';
   import type { T } from '$lib/bindings';
   type CrashReportView = T.app_client.commands.notices.CrashReportView;
@@ -65,6 +66,14 @@ SPDX-License-Identifier: Apache-2.0
       {#each ['identifier', 'notice_code', 'scope', 'enclosure', 'case', 'repost', 'c2pa_signature', 'manifest', 'timestamp', 'original'] as term (term)}
         <dt>{t(`glossary.${term}.term`)}</dt>
         <dd>{t(`glossary.${term}.def`)}</dd>
+      {/each}
+    </dl>
+    <!-- 略語の展開と意味（第10章 2.7「言葉の平易さ」、WCAG 3.1.4 の G62。ui の決め201） -->
+    <h3>{t('g22.abbreviations')}</h3>
+    <dl data-testid="g22-abbreviations">
+      {#each ABBREVIATIONS as a (a)}
+        <dt>{a}</dt>
+        <dd>{t(`abbr.${a.toLowerCase()}`)}</dd>
       {/each}
     </dl>
   </div>

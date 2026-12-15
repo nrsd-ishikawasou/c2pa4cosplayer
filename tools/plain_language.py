@@ -62,7 +62,26 @@ def check(max_ja=60, max_en=30):
                 for ab in ABBREVIATIONS[lang]:
                     if ab in text:
                         problems.append(f"{lang}: {key}: 略語「{ab.strip()}」")
+            # 使う略語は全部、略語の一覧（鍵 `abbr.<小文字>`。ヘルプ G-22 が示す）に展開と意味がある
+            # （第10章 2.7「言葉の平易さ」、WCAG 3.1.4 の G62。ui の段1設計 決め201）
+            if not key.startswith(("abbr.", "glossary.")):
+                for token in abbreviations_in(text):
+                    if f"abbr.{token.lower()}" not in d:
+                        problems.append(f"{lang}: {key}: 略語「{token}」に略語の一覧 abbr.{token.lower()} が無い")
     return problems
+
+
+# 略語の一覧に置かない大文字の語（略語でない物）：許可範囲の記号（G-10 の札が名と説明を並べる）、ファイルの名、
+# ASN.1 の型の名、製品の名 Touch ID の一部
+NOT_ABBREVIATIONS = {"P1", "P2", "A1", "A2", "A3", "README", "SHA256SUMS", "SEQUENCE", "ID"}
+TOKEN = re.compile(r"(?<![A-Za-z])[A-Z][A-Z0-9]{1,}(?![A-Za-z])")
+
+
+def abbreviations_in(text):
+    """文言の中の略語（独り立ちの大文字2字以上の語）。差し込みの名 {…} と誤りの番号（例 TSA-003）は除く。"""
+    t = re.sub(r"\{[^}]*\}", "", text)
+    t = re.sub(r"\b[A-Z]{2,5}-\d{3}\b", "", t)
+    return {m.group(0) for m in TOKEN.finditer(t)} - NOT_ABBREVIATIONS
 
 
 def main(argv=None):

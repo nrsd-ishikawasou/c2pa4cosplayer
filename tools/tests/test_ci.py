@@ -334,6 +334,9 @@ class I18nTools(unittest.TestCase):
         self.assertEqual(pl.check(), [])
         self.assertEqual(pl.length("one two three", "en"), 3)
         self.assertEqual(pl.length("あいう。", "ja"), 4)
+        # 略語の拾い方（ui の段1設計 決め201）：独り立ちの大文字2字以上の語。sRGB の中の RGB、差し込みの名、誤りの番号、
+        # 略語でない物（許可範囲の記号 P1 等）は拾わない
+        self.assertEqual(pl.abbreviations_in("sRGB と Adobe RGB、{URL} と TSA-003、P1 と ABC"), {"RGB", "ABC"})
 
     def test_known_red_parses_cargo_output(self):
         kr = load("known_red")

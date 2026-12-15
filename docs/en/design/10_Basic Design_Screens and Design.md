@@ -166,7 +166,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |Motion|2.3.3, 2.2.2|Motion stops by the OS setting and the app setting. Nothing moves or blinks automatically. No notice disappears automatically (2.6)|Check by switching the settings|
 |Time limits|2.2.1, 2.2.3|No time limits are placed on operations. Long processing can be cancelled|—|
 |Error prevention|3.3.1, 3.3.3, 3.3.4, 3.3.6|Input errors are shown in text with how to fix them. Irreversible operations have a confirmation dialog and a button named for the operation. Reversible operations are reverted with undo|Trace every item in the list of confirmation dialogs (3.6) and the failure-handling sections of each chapter|
-|Plain language|3.1.5, 3.1.3, 3.1.4|Screen text can be understood at a lower secondary education reading level. Technical terms (C2PA signature, manifest, timestamp, notice code, etc.) get a one-sentence explanation at first appearance and a path to the glossary. No abbreviations are used|Check the full text of the message files in CI for sentence length (60 characters or less per sentence) and against the list of technical terms. Add to the judgment of User trials (2.4)|
+|Plain language|3.1.5, 3.1.3, 3.1.4|Screen text can be understood at a lower secondary education reading level. Technical terms (C2PA signature, manifest, timestamp, notice code, etc.) get a one-sentence explanation at first appearance and a path to the glossary. Abbreviations are used only for the names of standards, formats, products and organizations and for widely used ones (C2PA, JPEG, URL, OS, etc.), and the expansion and meaning of every one of them is in the abbreviation list of G-22 “Help and Feedback” (technique G62 of WCAG 3.1.4). In technical sentences they are placed beside a plain wording (for example, visual fingerprint (PDQ); technique G97). Rewording the names of standards and formats would harm accuracy and plainness, so a form that never uses abbreviations is not taken (2026-12-15)|Check the full text of the message files in CI for sentence length (60 characters or less per sentence) and against the list of technical terms. Also check in CI that the capitalized abbreviations in the messages are in the abbreviation list. Add to the judgment of User trials (2.4)|
 |Consistency|3.2.3, 3.2.4, 3.2.6|The position and names of navigation and buttons are the same on all screens. The help entrance is in the same position on all screens|Check with the component list and the screen specifications|
 |Language|3.1.1, 3.1.2|The language attribute of the screen and the language attribute of the User's input (5)|Check the `lang` of elements on all screens in CI|
 |OS support|—|Follow the OS high-contrast setting (Windows forced colors and the equivalents on macOS and Linux) and OS text magnification|Check all screens by switching the settings of the three OSes|
@@ -512,7 +512,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-22 Help and Feedback
 
 - Purpose: read per-screen help and the matching procedure, and compose feedback text (6.3, 9).
-- Elements: help (explanation of the current screen), matching procedure, feedback (kind, body, choice of information to attach, open in e-mail software or copy).
+- Elements: help (explanation of the current screen), matching procedure, glossary, abbreviation list (expansion and meaning; 2.7 “Plain language”), feedback (kind, body, choice of information to attach, open in e-mail software or copy).
 - Exit: the screen it was opened from (close).
 
 #### G-23 About This App
