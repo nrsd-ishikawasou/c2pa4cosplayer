@@ -158,6 +158,7 @@ SPDX-License-Identifier: Apache-2.0
           id="g01-pp1"
           testid="g01-pp1"
           type="password"
+          autocomplete="new-password"
           label={keystoreStep === 'create' ? t('g03.passphrase.label') : t('dialog.passphrase.field')}
           help={keystoreStep === 'create' ? t('g03.passphrase.help') : ''}
           required
@@ -169,6 +170,7 @@ SPDX-License-Identifier: Apache-2.0
             id="g01-pp2"
             testid="g01-pp2"
             type="password"
+            autocomplete="new-password"
             label={t('g03.passphrase2.label')}
             required
             bind:value={pp2}

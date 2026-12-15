@@ -420,10 +420,11 @@ SPDX-License-Identifier: Apache-2.0
     </ul>
     <Field id="tsa-name" label={t('g20.tsa_name')} bind:value={tsaForm.name} />
     <Field id="tsa-url" type="url" label={t('g20.tsa_url')} bind:value={tsaForm.url} />
-    <Field id="tsa-user" label={t('g20.tsa_user')} bind:value={tsaForm.user} />
+    <Field id="tsa-user" autocomplete="username" label={t('g20.tsa_user')} bind:value={tsaForm.user} />
     <Field
       id="tsa-pass"
       type="password"
+      autocomplete="current-password"
       label={t('g20.tsa_pass')}
       help={t('g20.tsa_pass_help')}
       bind:value={tsaForm.passphrase}
@@ -442,6 +443,7 @@ SPDX-License-Identifier: Apache-2.0
       <Field
         id="rk-pp"
         type="password"
+        autocomplete="new-password"
         label={t('g05.passphrase')}
         help={t('g05.passphrase_help')}
         bind:value={newPass}
@@ -453,7 +455,13 @@ SPDX-License-Identifier: Apache-2.0
       {#if newStrength && newStrength.crack_time_secs > 0}<p class="note" data-testid="g20-crack-time">
           {t('g05.crack_time', { seconds: newStrength.crack_time_secs })}
         </p>{/if}
-      <Field id="rk-pp2" type="password" label={t('g05.passphrase2')} bind:value={newPass2} />
+      <Field
+        id="rk-pp2"
+        type="password"
+        autocomplete="new-password"
+        label={t('g05.passphrase2')}
+        bind:value={newPass2}
+      />
       <div class="row">
         <Button
           variant="primary"

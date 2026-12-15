@@ -39,7 +39,9 @@ SPDX-License-Identifier: Apache-2.0
     multiline?: boolean;
     rows?: number;
     disabled?: boolean;
-    autocomplete?: 'off' | 'on' | 'username' | 'current-password' | 'new-password';
+    /** 入力の目的（WCAG 1.3.5。利用者自身の情報の欄は WCAG 2.2 第7節の目的。ui の段1設計 決め217） */
+    autocomplete?:
+      'off' | 'on' | 'username' | 'current-password' | 'new-password' | 'nickname' | 'url' | 'name';
     oninput?: (v: string) => void;
     onblur?: () => void;
     lang?: string;

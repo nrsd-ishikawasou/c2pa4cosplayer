@@ -383,7 +383,12 @@ SPDX-License-Identifier: Apache-2.0
       actions={[{ value: 'export', label: t('g16.export_bundle'), kind: 'primary' }]}
       onchoose={doExportBundle}
     >
-      <Field id="bf-name" label={t('core.case.report.field_name')} bind:value={fieldName} />
+      <Field
+        id="bf-name"
+        autocomplete="name"
+        label={t('core.case.report.field_name')}
+        bind:value={fieldName}
+      />
       <Field id="bf-ip" label={t('core.case.report.field_collector_ip')} bind:value={fieldIp} />
       <Field id="bf-note" label={t('core.case.report.field_note')} multiline bind:value={fieldNote} />
     </ConfirmDialog>

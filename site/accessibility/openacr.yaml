@@ -218,7 +218,7 @@ chapters:
           - name: software
             adherence:
               level: not-applicable
-              notes: "The application collects no personal data fields of the autocomplete kinds (name, address, e-mail); the handle name is a pseudonym by design."
+              notes: "Fields that collect information about the user name their purpose with the HTML autocomplete attribute (WCAG 2.2 section 7): the handle name is nickname, the notice account URLs url, the name in the evidence report name, the user name of a time-stamping service username, and every passphrase field new-password or current-password; a unit test reads these from the source of every screen. Address, e-mail and telephone are not collected."
       - num: 1.4.3
         components:
           - name: software

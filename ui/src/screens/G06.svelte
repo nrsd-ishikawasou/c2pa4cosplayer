@@ -173,7 +173,13 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     </div>
     {#if mode === 'passphrase' && !successorWindow}
-      <Field id="rs-pp" type="password" label={t('g06.passphrase')} bind:value={secret} />
+      <Field
+        id="rs-pp"
+        type="password"
+        autocomplete="current-password"
+        label={t('g06.passphrase')}
+        bind:value={secret}
+      />
     {:else}
       <Field
         id="rs-key"

@@ -131,6 +131,7 @@ SPDX-License-Identifier: Apache-2.0
   <Field
     id="handle"
     testid="g03-handle"
+    autocomplete="nickname"
     label={t('g03.handle.label')}
     help={t('g03.handle.help')}
     required
@@ -146,6 +147,7 @@ SPDX-License-Identifier: Apache-2.0
       id="pp1"
       testid="g03-pp1"
       type="password"
+      autocomplete="new-password"
       label={t('g03.passphrase.label')}
       help={t('g03.passphrase.help')}
       required
@@ -156,6 +158,7 @@ SPDX-License-Identifier: Apache-2.0
       id="pp2"
       testid="g03-pp2"
       type="password"
+      autocomplete="new-password"
       label={t('g03.passphrase2.label')}
       required
       bind:value={passphrase2}
@@ -187,6 +190,7 @@ SPDX-License-Identifier: Apache-2.0
           <Field
             id={`acc-${i}`}
             type="url"
+            autocomplete="url"
             label={t('g03.accounts.item', { n: i + 1 })}
             testid={`g03-account-${i + 1}`}
             bind:value={accounts[i]}

@@ -69,6 +69,7 @@ SPDX-License-Identifier: Apache-2.0
     id="os-password"
     testid="os-password"
     type="password"
+    autocomplete="current-password"
     label={t('dialog.os_password.field')}
     bind:value={password}
     error={error ? t(`err.${error}.what`) : null}

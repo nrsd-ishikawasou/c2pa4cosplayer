@@ -258,6 +258,7 @@ SPDX-License-Identifier: Apache-2.0
       id="startup-passphrase"
       testid="startup-passphrase"
       type="password"
+      autocomplete="current-password"
       label={t('dialog.passphrase.field')}
       bind:value={passphrase}
       error={passphraseError ? t(`err.${passphraseError}.what`) : null}

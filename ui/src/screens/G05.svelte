@@ -191,7 +191,13 @@ SPDX-License-Identifier: Apache-2.0
     <div class="card">
       <h2>{t('g05.unlock_title')}</h2>
       <p class="note">{t('g05.unlock_help')}</p>
-      <Field id="bk-unlock" type="password" label={t('g05.passphrase')} bind:value={unlockPass} />
+      <Field
+        id="bk-unlock"
+        type="password"
+        autocomplete="current-password"
+        label={t('g05.passphrase')}
+        bind:value={unlockPass}
+      />
       <Button disabled={!unlockPass || readOnly} onclick={unlock}>{t('g05.unlock_button')}</Button>
     </div>
   {/if}
@@ -210,6 +216,7 @@ SPDX-License-Identifier: Apache-2.0
     <Field
       id="bk-pp"
       type="password"
+      autocomplete="new-password"
       label={t('g05.passphrase')}
       help={t('g05.passphrase_help')}
       required
@@ -222,7 +229,14 @@ SPDX-License-Identifier: Apache-2.0
     {#if strength && strength.crack_time_secs > 0}<p class="note" data-testid="g05-crack-time">
         {t('g05.crack_time', { seconds: strength.crack_time_secs })}
       </p>{/if}
-    <Field id="bk-pp2" type="password" label={t('g05.passphrase2')} required bind:value={passphrase2} />
+    <Field
+      id="bk-pp2"
+      type="password"
+      autocomplete="new-password"
+      label={t('g05.passphrase2')}
+      required
+      bind:value={passphrase2}
+    />
     <Choice kind="switch" name="orig" legend={t('g05.include_originals')} bind:value={includeOriginals} />
     <p class="note">{t('g05.auto_note')}</p>
   </div>
