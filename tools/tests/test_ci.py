@@ -1144,6 +1144,18 @@ class FirstCiRun(unittest.TestCase):
         for call in ("measureCovered('G09', 'canvas-view')", "measureCovered('G09', 'g09-photo-tools')"):
             self.assertIn(call, spec)
 
+    def test_e2e_measures_text_at_double_size_and_with_text_spacing(self):
+        # T-L4-11（ui の段1設計 決め195）：画面を待つたびに、2.0倍と字間（WCAG 1.4.4・1.4.12）の字の欠けを測り、流れの最後に並べる
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+        wait = app[app.index("export async function waitScreen"):]
+        wait = wait[: wait.index("\n}\n")]
+        self.assertIn("measureText(screen)", wait)
+        targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        tail = targets[targets.index("export function assertTargets"):]
+        self.assertIn("textIssues.size", tail)
+        for part in ("letter-spacing: 0.12em", "word-spacing: 0.16em", "line-height: 1.5", "margin-bottom: 2em"):
+            self.assertIn(part, targets)
+
     def test_e2e_checks_that_the_focus_stays_in_the_dialog(self):
         # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る
         spec = (ROOT / "ui/e2e/specs/07_wipe.e2e.ts").read_text(encoding="utf-8")

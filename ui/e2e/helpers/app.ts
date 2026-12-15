@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
-import { measureTargets } from './targets.ts';
+import { measureTargets, measureText } from './targets.ts';
 
 const IDENT = 'jp.nrsd.c2pa4cosplayer';
 
@@ -60,6 +60,8 @@ export async function waitScreen(screen: string, timeout = 30_000): Promise<void
   }
   // 的の大きさを測る（記録だけ。spec の最後の it が並べる。ui の段1設計 決め174）
   await measureTargets(screen);
+  // 字を2.0倍にした時と字間を広げた時の字の欠け（T-L4-11。決め195）
+  await measureText(screen);
 }
 
 /**

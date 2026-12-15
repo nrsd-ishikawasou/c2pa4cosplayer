@@ -5,6 +5,8 @@
 // 的の大きさ（第10章 2.7 の表の WCAG 2.5.8・2.5.5：押せる的は44×44 CSS 画素以上）を実の WebView で測る（ui の段1設計
 // 決め174）。jsdom は配置を計算しないので、画面の試験（vitest）では測れない。測りは記録だけで投げず、spec の最後の it で
 // その spec の全部の画面の外れを1度に並べる（最初の外れで流れを止めない）。T-L4-08。
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { browser } from '@wdio/globals';
 
 export const MIN_TARGET = 44;
@@ -110,6 +112,90 @@ export async function measureCovered(screen: string, testid: string): Promise<vo
   for (const f of found) covered.set(`${screen} ${f}`, `${screen}: ${f}`);
 }
 
+const textIssues = new Map<string, string>();
+const shot = new Set<string>();
+
+/**
+ * 字を2.0倍にした時（WCAG 1.4.4。第10章 2.5 の設定の最大）と、等倍で字間を広げた時（1.4.12）に、字が欠けないかを
+ * 実の WebView で測る（T-L4-11。ui の段1設計 決め195）。`--scale` と字間の style は一時に当てて、測った後に戻す。
+ * 2.0倍の写しを画面ごとに1枚 e2e/out に撮る（第10章 2.7 の確かめの方法「2.0倍で全画面を撮る」）。
+ */
+export async function measureText(screen: string): Promise<void> {
+  const run = (mode: 'scale' | 'spacing' | 'restore') =>
+    browser.execute(async (m: string): Promise<string[]> => {
+      const root = document.documentElement;
+      const w = window as unknown as { __prevScale?: string };
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const style = document.getElementById('wcag-text-spacing');
+      if (m === 'scale') {
+        w.__prevScale = root.style.getPropertyValue('--scale');
+        root.style.setProperty('--scale', '2');
+      } else if (m === 'spacing') {
+        if (w.__prevScale) root.style.setProperty('--scale', w.__prevScale);
+        else root.style.removeProperty('--scale');
+        const s = document.createElement('style');
+        s.id = 'wcag-text-spacing';
+        // WCAG 2.2 の 1.4.12 の値（行の高さ 1.5、段落の後 2、字間 0.12、語間 0.16。字の大きさの倍）
+        s.textContent =
+          '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
+        document.head.append(s);
+      } else {
+        // 途中で誤りが出た時も、字間と倍率の両方を前に戻す
+        style?.remove();
+        if (w.__prevScale) root.style.setProperty('--scale', w.__prevScale);
+        else root.style.removeProperty('--scale');
+        await frames();
+        return [];
+      }
+      await frames();
+      const hid = (v: string) => v === 'hidden' || v === 'clip';
+      const found: { el: HTMLElement; text: string }[] = [];
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+        if (el.closest('[aria-hidden="true"], [inert], .visually-hidden, [role="application"]')) continue;
+        const cs = getComputedStyle(el);
+        if (
+          cs.display === 'none' ||
+          cs.visibility === 'hidden' ||
+          cs.display === 'inline' ||
+          cs.display === 'contents'
+        )
+          continue;
+        const text = (el.textContent ?? '').trim();
+        if (!text || (el.clientWidth === 0 && el.clientHeight === 0)) continue;
+        const wide = el.scrollWidth > el.clientWidth + 1;
+        const tall = el.scrollHeight > el.clientHeight + 1;
+        let kind = '';
+        if (cs.textOverflow === 'ellipsis' && wide) kind = 'truncated';
+        else if ((hid(cs.overflowX) && wide) || (hid(cs.overflowY) && tall)) kind = 'clipped';
+        else if (cs.overflowX === 'visible' && cs.overflowY === 'visible' && tall) kind = 'overflows';
+        if (!kind) continue;
+        const name = el.getAttribute('data-testid') || el.getAttribute('aria-label') || text.slice(0, 30);
+        found.push({
+          el,
+          text: `${kind} ${el.tagName.toLowerCase()} "${name}" ${el.clientWidth}×${el.clientHeight}<${el.scrollWidth}×${el.scrollHeight}`,
+        });
+      }
+      // 祖先は子のはみ出しも中身に入れるので、外れの子孫を持たない一番内側の物だけを残す
+      return found.filter((f) => !found.some((g) => g !== f && f.el.contains(g.el))).map((f) => f.text);
+    }, mode);
+  try {
+    const scaled = await run('scale');
+    if (!shot.has(screen)) {
+      shot.add(screen);
+      const dir = join(import.meta.dirname, '..', 'out');
+      mkdirSync(dir, { recursive: true });
+      await browser.saveScreenshot(join(dir, `scale2-${screen}.png`)).catch(() => undefined);
+    }
+    const spaced = await run('spacing');
+    await run('restore');
+    for (const f of scaled) textIssues.set(`${screen} x2 ${f}`, `${screen} at 2.0x: ${f}`);
+    for (const f of spaced) textIssues.set(`${screen} spacing ${f}`, `${screen} with text spacing: ${f}`);
+  } catch (e) {
+    textIssues.set(`${screen} error`, `${screen}: the text measurement failed: ${String(e)}`);
+    await run('restore').catch(() => undefined);
+  }
+}
+
 /** この spec で測った画面の全部の外れ（大きさと覆い）を並べて落とす。 */
 export function assertTargets(): void {
   const parts: string[] = [];
@@ -121,5 +207,7 @@ export function assertTargets(): void {
   }
   if (covered.size > 0)
     parts.push(`targets covered by another element (T-L4-09):\n` + [...covered.values()].join('\n'));
+  if (textIssues.size > 0)
+    parts.push(`text lost at 2.0x or with text spacing (T-L4-11):\n` + [...textIssues.values()].join('\n'));
   if (parts.length > 0) throw new Error(parts.join('\n'));
 }
