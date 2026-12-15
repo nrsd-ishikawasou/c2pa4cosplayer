@@ -60,7 +60,7 @@ Word version: [01_Test Design_Policy and Plan.docx](01_Test%20Design_Policy%20an
 
 ### 4.2 Reds that may be put on the list
 
-- Only tests that fail solely while an item NRSD must provide (keys, credentials, artwork, expert confirmation of texts, addresses, the initial package) is missing. One line holds the test name and the "missing item"; the line is removed once the item is provided and the test passes (`known_red.py` reports "now green"). Unimplemented, unconfirmed or difficult tests are never put on the list.
+- Only tests that fail solely while an item NRSD must provide (keys, credentials, artwork, expert confirmation of texts, addresses, the initial package) is missing. One line holds the test name and the "missing item"; the line is removed once the item is provided and the test passes (`known_red.py` reports "now green"). Unimplemented, unconfirmed or difficult tests are never put on the list. A test that cannot become green in the environment that checks it even after the item is provided (e.g., the signing test T-L5-05 of the distributables, since CI's dist builds with an unsigned configuration) is not put on the list; it is skipped there with the reason and must pass in the environment that confirms it (release). A release is made only when the list is empty (Chapter 11, 8.2; 2026-12-16).
 
 ### 4.3 Judgement per level
 
