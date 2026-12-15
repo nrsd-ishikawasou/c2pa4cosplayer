@@ -84,7 +84,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Every function is reachable by keyboard; the image editor has numeric fields for position, size and rotation (chapter 4, 9.1) and buttons that move the view of the canvas (chapter 4, 9.2). The keyboard-only pass through every screen is written as a test procedure but has not yet been run on the built application."
+              notes: "Every function is reachable by keyboard; the image editor has numeric fields for position, size and rotation (chapter 4, 9.1) and buttons that move the view of the canvas (chapter 4, 9.2). The end-to-end tests of the CI check on every screen, and on components while they are open, that every box that scrolls can be reached by keyboard (it receives focus or holds an element that does), in the real WebView on Linux and Windows. The keyboard-only pass through every screen is written as a test procedure (acceptance test T-L6-09) but has not yet been run on the built application."
       - num: 2.1.2
         components:
           - name: software
