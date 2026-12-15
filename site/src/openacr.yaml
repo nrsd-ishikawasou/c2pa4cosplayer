@@ -23,10 +23,10 @@ vendor:
   email: "【未記入：電子メールアドレス】"
   website: https://nrsd.jp/
 report_date: "2026-10-10"
-last_modified_date: "2026-12-15"
+last_modified_date: "2026-12-16"
 version: 1
 notes: "The application is a desktop program (Tauri, Svelte UI). The target is WCAG 2.2 A and AA in full, with AAA listed criterion by criterion (Basic Design chapter 10, 2.7). 'Supports' is used only where the check named in that table has actually passed. Until the acceptance tests (Test Design chapter 3, sections 6 to 8) have judged every criterion, this report is a draft: 'not evaluated' marks a criterion they have not judged yet (the catalog allows that term only for Level AAA in a published report), and the YAML is not published. This report is updated with every release."
-evaluation_methods_used: "Unit tests of the UI in the CI: colour contrast by the WCAG formula for every pair of design tokens; one-character shortcuts; dialog focus trap; axe-core on all 25 screens (jsdom); accessible names against visible labels; the lang attribute of every screen in the three languages; live region attributes only on the two announcers; the sentence length and glossary entries of every wording file. End-to-end tests of the CI in the real WebView on Linux (Japanese and English) and Windows (Chinese), on every screen and on components while they are open: target sizes, targets covered by other elements, text at 2.0 times and with the text spacing of WCAG 1.4.12, the minimum window of 1024 by 700, keyboard reach of boxes that scroll, and axe-core. Code review of every screen against chapter 10, 2.7. Not yet run (acceptance tests): Windows Narrator, macOS VoiceOver and Linux Orca walk-throughs, the keyboard-only pass through every screen, the grey-scale and colour-vision checks, the contrast and text-size settings of the operating systems, the settings that stop motion, the walk-through of error prevention, measurements on macOS, and a usability trial with at least one assistive-technology user."
+evaluation_methods_used: "Unit tests of the UI in the CI: colour contrast by the WCAG formula for every pair of design tokens; one-character shortcuts; dialog focus trap; axe-core on all 25 screens (jsdom); accessible names against visible labels; the lang attribute of every screen in the three languages; live region attributes only on the two announcers; the sentence length and glossary entries of every wording file; marks and lines over the photo in two colours. End-to-end tests of the CI in the real WebView on Linux (Japanese and English) and Windows (Chinese), on every screen and on components while they are open: target sizes, targets covered by other elements, text at 2.0 times and with the text spacing of WCAG 1.4.12, the minimum window of 1024 by 700, keyboard reach of boxes that scroll, and axe-core including its 7:1 contrast rule. Code review of every screen against chapter 10, 2.7. Not yet run (acceptance tests): Windows Narrator, macOS VoiceOver and Linux Orca walk-throughs, the keyboard-only pass through every screen, the grey-scale and colour-vision checks, the contrast and text-size settings of the operating systems, the settings that stop motion, the walk-through of error prevention, measurements on macOS, and a usability trial with at least one assistive-technology user."
 legal_disclaimer: The information herein is provided in good faith based on the analysis of the application at the time of the review and does not represent a legally-binding claim.
 repository: https://github.com/nrsd-ishikawasou/c2pa4cosplayer/blob/main/site/src/openacr.yaml
 license: CC-BY-4.0
@@ -40,7 +40,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Every photo, guide figure, status mark and colour swatch has alternative text by design (chapter 10, 2.7 'Name, role, value'). axe-core runs on all 25 screens in the unit tests of the CI (jsdom); the screen-reader walk-throughs are pending."
+              notes: "Every photo, guide figure, status mark and colour swatch has alternative text by design (chapter 10, 2.7 'Name, role, value'). axe-core runs on all 25 screens in the unit tests of the CI (jsdom), and in the end-to-end tests of the CI in the real WebView on every screen and on components while they are open (Linux and Windows); the screen-reader walk-throughs are pending."
       - num: 1.2.1
         components:
           - name: software
@@ -58,7 +58,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Headings, lists, tables and form labels are expressed in markup (Svelte components with explicit roles and labels). axe-core, with its experimental rules for paragraphs styled as headings and captions in table cells, runs on all 25 screens in the unit tests (jsdom). Confirmation on the built application pending."
+              notes: "Headings, lists, tables and form labels are expressed in markup (Svelte components with explicit roles and labels). axe-core, with its experimental rules for paragraphs styled as headings and captions in table cells, runs on all 25 screens in the unit tests (jsdom), and in the real WebView on every screen and on components while they are open (end-to-end tests of the CI on Linux and Windows). The screen-reader walk-throughs are pending."
       - num: 1.3.2
         components:
           - name: software
@@ -188,7 +188,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Every input has a visible label; the label rules of axe-core run on all 25 screens in the unit tests of the CI (jsdom). Walk-through of all input fields pending."
+              notes: "Every input has a visible label; the label rules of axe-core run on all 25 screens in the unit tests of the CI (jsdom), and in the real WebView on every screen and on components while they are open (end-to-end tests of the CI on Linux and Windows). Walk-through of all input fields pending."
       - num: 4.1.1
         components:
           - name: software
@@ -200,7 +200,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Every component has a name, a role and a state in the component library; axe-core runs on all 25 screens in the unit tests of the CI (jsdom). The three screen-reader walk-throughs are pending."
+              notes: "Every component has a name, a role and a state in the component library; axe-core runs on all 25 screens in the unit tests of the CI (jsdom), and in the real WebView on every screen and on components while they are open (end-to-end tests of the CI on Linux and Windows). The three screen-reader walk-throughs are pending."
   success_criteria_level_aa:
     criteria:
       - num: 1.2.4
@@ -226,7 +226,7 @@ chapters:
           - name: software
             adherence:
               level: supports
-              notes: "Every text colour over every background of the design tokens is 7:1 or more (the enhanced level), computed with the WCAG formula in the UI unit tests (ui/tests/a11y.test.ts)."
+              notes: "Every text colour over every background of the design tokens is 7:1 or more (the enhanced level), computed with the WCAG formula in the UI unit tests (ui/tests/a11y.test.ts). The contrast rules of axe-core (4.5:1 and 7:1) find no violation in the real WebView on every screen and on components while they are open (end-to-end tests of the CI on Linux and Windows); text that axe cannot measure, such as text over a photo, is not counted."
       - num: 1.4.4
         components:
           - name: software
@@ -248,7 +248,7 @@ chapters:
           - name: software
             adherence:
               level: supports
-              notes: "Borders, marks and lines are 3:1 or more against their background; checked with the same unit test as 1.4.3."
+              notes: "Borders, marks and lines are 3:1 or more against their background; checked with the same unit test as 1.4.3. Marks and lines drawn over the photo (frames of blocks, handles, marks of selected layers, alignment guides) are white with black around it, so that one of the two is 3:1 or more on any photo; a unit test checks these rules."
       - num: 1.4.12
         components:
           - name: software
@@ -345,7 +345,7 @@ chapters:
           - name: software
             adherence:
               level: supports
-              notes: "7:1 for body text and 4.5:1 for large text, computed in the UI unit tests for every token pair (chapter 10, 2.3 and 2.7)."
+              notes: "7:1 for body text and 4.5:1 for large text, computed in the UI unit tests for every token pair (chapter 10, 2.3 and 2.7). The enhanced contrast rule of axe-core finds no violation in the real WebView on every screen and on components while they are open (end-to-end tests of the CI on Linux and Windows; text that axe cannot measure is not counted)."
       - num: 1.4.7
         components:
           - name: software
