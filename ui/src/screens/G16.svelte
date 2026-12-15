@@ -227,10 +227,11 @@ SPDX-License-Identifier: Apache-2.0
       </div>
       <div class="card">
         <h2>{t('g16.match')}</h2>
-        <p>
+        <!-- 状態の行（段落でない。見出しに見える段落にしない。axe の p-as-heading。ui の段1設計 決め225） -->
+        <div>
           <StageMark family="match" stage={c.match_level} />
           <strong>{t(`match_level.${c.match_level}`)}</strong>
-        </p>
+        </div>
         <MatchGroups groups={d.view.groups} refs={c.work_refs} />
         <StageLegend family="match" />
         {#if c.rights_ref}<p class="note">{t('g16.scope', { scope: c.rights_ref.scope_id })}</p>{/if}

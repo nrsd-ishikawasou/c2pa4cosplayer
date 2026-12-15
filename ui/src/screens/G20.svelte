@@ -353,10 +353,10 @@ SPDX-License-Identifier: Apache-2.0
             />
             <p class="note">{t(`settings.${key}.help`)}</p>
           {:else if key === 'rights.countries'}
-            <p>
+            <div>
               <strong>{t(`settings.${key}.label`)}</strong>
               <span class="note">{Array.isArray(v) ? v.join(', ') : '—'}</span>
-            </p>
+            </div>
           {:else if typeof v === 'number'}
             <Field
               id={key}
@@ -368,10 +368,11 @@ SPDX-License-Identifier: Apache-2.0
               oninput={(x) => Number(x) >= 50 && Number(x) <= 1000 && set(key, Number(x))}
             />
           {:else}
-            <p>
+            <!-- 名と値の行（段落でない。値が空の時に見出しに見える段落にしない。決め225） -->
+            <div>
               <strong>{t(`settings.${key}.label`)}</strong>
               <span class="note">{typeof v === 'string' ? v : JSON.stringify(v ?? null)}</span>
-            </p>
+            </div>
           {/if}
           <p class="note">{t(`settings.${key}.help`)}</p>
         </div>
