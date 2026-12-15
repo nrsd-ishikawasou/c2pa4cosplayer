@@ -2941,6 +2941,9 @@
     "T-L4-12",
     "T-L6-05",
     "T-L6-09",
+    "T-L6-10",
+    "T-L6-11",
+    "T-L6-12",
     "T-U-04"
    ],
    "where": {
@@ -2998,6 +3001,15 @@
     "T-L6-09": [
      "tools/runbooks/10_試行と受け入れの記録.md",
      "ui/tests/focus.test.ts"
+    ],
+    "T-L6-10": [
+     "tools/runbooks/10_試行と受け入れの記録.md"
+    ],
+    "T-L6-11": [
+     "tools/runbooks/10_試行と受け入れの記録.md"
+    ],
+    "T-L6-12": [
+     "tools/runbooks/10_試行と受け入れの記録.md"
     ],
     "T-U-04": [
      "tools/runbooks/10_試行と受け入れの記録.md"
