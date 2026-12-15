@@ -493,6 +493,43 @@ describe('g25_save', () => {
 });
 
 describe('g25_list', () => {
+  it('テンプレートと層は、ドラッグしない「上へ」「下へ」でも並べ替えられる（WCAG 2.5.7。決め188）', async () => {
+    const a = { ...(DOC.template as object), id: 't-a', name: 'A' };
+    const b = { ...(DOC.template as object), id: 't-b', name: 'B' };
+    const tpl = JSON.parse(JSON.stringify(DOC.template)) as {
+      blocks: { id: string; layers: { id: string; name: string }[] }[];
+    };
+    const first = tpl.blocks[0]!.layers[0]!;
+    tpl.blocks[0]!.layers.push({ ...first, id: `${first.id}-2`, name: 'second' });
+    const calls = record({
+      templates_list: () => [a, b],
+      templates_reorder: () => null,
+      edit_document: () => ({ ...DOC, template: tpl }),
+      apply_edit: () => null,
+    });
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id: 't-b' } });
+    await tick();
+    flushSync();
+    // テンプレート：開いている B は最後なので「下へ」は押せず、「上へ」で1つ前へ
+    expect(byTestId<HTMLButtonElement>(root, 'g25-template-down').disabled).toBe(true);
+    byTestId<HTMLButtonElement>(root, 'g25-template-up').click();
+    await tick();
+    expect(argsOf(calls, 'templates_reorder')).toEqual([{ ids: ['t-b', 't-a'] }]);
+    // 層：2つ目を選ぶと「層を上へ」で1つ上へ。先頭の層では押せない
+    root.querySelectorAll<HTMLButtonElement>('.lname')[1]!.click();
+    await tick();
+    flushSync();
+    byTestId<HTMLButtonElement>(root, 'g25-layer-up').click();
+    await tick();
+    expect(argsOf(calls, 'apply_edit').at(-1)).toMatchObject({
+      op: { kind: 'reorder_layer', block: tpl.blocks[0]!.id, from: 1, to: 0 },
+    });
+    root.querySelectorAll<HTMLButtonElement>('.lname')[0]!.click();
+    await tick();
+    flushSync();
+    expect(byTestId<HTMLButtonElement>(root, 'g25-layer-up').disabled).toBe(true);
+  });
+
   it('テンプレートの一覧は Alt＋下で並べ替え、写真を開くは写真の選択の作業を作る（決め61・62・71）', async () => {
     const a = { ...(DOC.template as object), id: 't-a', name: 'A' };
     const b = { ...(DOC.template as object), id: 't-b', name: 'B' };

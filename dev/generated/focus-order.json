@@ -1220,6 +1220,10 @@
       },
       {
         "kind": "button",
+        "name": "g25-template-down"
+      },
+      {
+        "kind": "button",
         "name": "g25-open-photo"
       },
       {

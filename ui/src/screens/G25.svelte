@@ -532,6 +532,16 @@ SPDX-License-Identifier: Apache-2.0
       <div class="row">
         <Button testid="g25-new-template" onclick={create}>{t('g25.new_template')}</Button>
         {#if target?.kind === 'template'}
+          {@const ti = templates.findIndex((x) => x.id === target!.id)}
+          <!-- ドラッグしない並べ替え（WCAG 2.5.7。第4章 8.1。決め188）：開いているテンプレートを1つずつ動かす -->
+          <Button testid="g25-template-up" disabled={ti <= 0} onclick={() => reorderTo(target!.id, ti - 1)}
+            >{t('g25.template_up')}</Button
+          >
+          <Button
+            testid="g25-template-down"
+            disabled={ti < 0 || ti >= templates.length - 1}
+            onclick={() => reorderTo(target!.id, ti + 1)}>{t('g25.template_down')}</Button
+          >
           <Button testid="g25-open-photo" onclick={openPhoto}>{t('g25.open_photo')}</Button>
           <Button onclick={() => commands.templates_duplicate(target!.id).then(loadTemplates)}
             >{t('common.duplicate')}</Button

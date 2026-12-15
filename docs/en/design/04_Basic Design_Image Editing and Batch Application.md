@@ -142,7 +142,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Duplicate|Copy a layer and place it at the top of the same group|
 |Delete|Delete a layer|
 |Name|The name in the layer list (by default the first 10 characters of the text, or the image's file name)|
-|Stacking order|Drag within the layer list to reorder. Layers higher in the list are drawn in front|
+|Stacking order|Drag within the layer list to reorder. As a way that does not need dragging, “Move layer up” and “Move layer down” move the selected layer one place at a time within its group (WCAG 2.2, 2.5.7; chapter 10, 2.7). Layers higher in the list are drawn in front|
 |Show/hide|Hide a layer. Hidden layers are not drawn in export either|
 |Lock|Make a layer unselectable and immovable on the photo (so a logo laid in the background is not moved by mistake). It can still be selected from the layer list|
 |Opacity|0% to 100%|
@@ -286,7 +286,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Create by copying|Copy an existing template|
 |Rename|—|
 |Delete|Deleting does not affect work sessions made from that template, because they hold their own copies (DD-4-10“A work session holds a copy of the template”). This is shown before deleting|
-|Reorder|Change the order in the list|
+|Reorder|Change the order in the list by dragging the grip, or with the “Move template up” and “Move template down” buttons, which move the open template one place at a time (a way that does not need dragging; WCAG 2.2, 2.5.7)|
 |Export and import|8.3|
 
 - There is no limit on the number. The list is ordered by most recently used.

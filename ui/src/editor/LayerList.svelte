@@ -168,6 +168,20 @@ SPDX-License-Identifier: Apache-2.0
         >
         <Button onclick={() => onaddimage(b.id)}>{t('g25.add_image')}</Button>
         {#if selectedLayer && b.layers.some((l) => l.id === selectedLayer)}
+          {@const li = b.layers.findIndex((l) => l.id === selectedLayer)}
+          <!-- ドラッグしない並べ替え（WCAG 2.5.7。第4章 4.2。決め188）：選んだ層をまとまりの中で1つずつ動かす -->
+          <Button
+            testid="g25-layer-up"
+            disabled={li <= 0}
+            onclick={() => onop({ kind: 'reorder_layer', block: b.id, from: li, to: li - 1 })}
+            >{t('g25.layer_up')}</Button
+          >
+          <Button
+            testid="g25-layer-down"
+            disabled={li >= b.layers.length - 1}
+            onclick={() => onop({ kind: 'reorder_layer', block: b.id, from: li, to: li + 1 })}
+            >{t('g25.layer_down')}</Button
+          >
           <Button onclick={() => onop({ kind: 'duplicate_layer', layer: selectedLayer })}
             >{t('common.duplicate')}</Button
           >
