@@ -148,7 +148,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Actions trigger on the up event (native buttons); custom drag handles in the editor have not been checked on the built application."
+              notes: "Buttons act on the up event. Picking a colour from the photo acts on release inside the canvas; releasing outside cancels it. Moving, resizing and rotating in the image editor complete on release and can be undone. Confirmation on the built application pending."
       - num: 2.5.3
         components:
           - name: software

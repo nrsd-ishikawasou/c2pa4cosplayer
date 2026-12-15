@@ -71,6 +71,8 @@ SPDX-License-Identifier: Apache-2.0
   /** 写真から拾う色を待っている時の返し先（決め61）。 */
   let picking: ((c: string | null) => void) | null = null;
   let pickArmed = $state(false);
+  /** 今の押しがスペースを押しながらの表示の移しか（その押しの click では色を拾わない。決め190）。 */
+  let pressPanned = false;
   /** ドラッグの間の画面の上のずらし（描き直さない。第4章 9.4）。 */
   let dragDelta = $state<{ dx: number; dy: number } | null>(null);
 
@@ -303,7 +305,7 @@ SPDX-License-Identifier: Apache-2.0
     await send(ops);
   }
   /** 画面の上の点（枠の座標）。 */
-  function local(e: PointerEvent): { x: number; y: number } {
+  function local(e: MouseEvent): { x: number; y: number } {
     const r = el?.getBoundingClientRect();
     return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
   }
@@ -324,7 +326,7 @@ SPDX-License-Identifier: Apache-2.0
     for (const l of pb.layers) if (!locked.has(l.id) && hitRotated(q, l, l.rotation)) return l.id;
     return null;
   }
-  async function pickAt(e: PointerEvent) {
+  async function pickAt(e: MouseEvent) {
     // 中心は「点 ÷ 倍率 ＋ 原点」で原本の画素にするので、真ん中に置くずらしと動かす途中のずらしを引いて送る
     const p = local(e);
     const x = p.x - shift.x - pan.dx;
@@ -344,10 +346,8 @@ SPDX-License-Identifier: Apache-2.0
       startPan(e);
       return;
     }
-    if (picking) {
-      void pickAt(e);
-      return;
-    }
+    // 写真から拾う間は選ばず動かさない（拾うのは画布の根の click。決め190）
+    if (picking) return;
     const b = blockOf(id);
     if (!b) return;
     const additive = e.shiftKey;
@@ -571,8 +571,13 @@ SPDX-License-Identifier: Apache-2.0
     onpointermove={pointerMove}
     onpointerup={pointerUp}
     onpointerdown={(e) => {
+      pressPanned = spaceHeld;
       if (spaceHeld) startPan(e);
-      else if (picking) void pickAt(e);
+    }}
+    onclick={(e) => {
+      // 写真から拾う色は離した時に取る（click は押した所と離した所の共通の祖先に届くので、画布の外で離すと届かず
+      // 中止になる。WCAG 2.5.2。決め190）。表示を動かした押しの click では取らない
+      if (picking && !pressPanned) void pickAt(e);
     }}
     class:picking={pickArmed}
     class:panning={spaceHeld}

@@ -780,6 +780,56 @@ describe('canvas_viewport', () => {
 });
 
 // 前後の比較のボタン（第4章 9.2 の表、第10章 3.5 の G-25 の「下」。ui の決め121）：押す間だけ可視署名を隠す。
+// 写真から拾う色（第4章 3.2 の色の選び方）は離した時に取る（WCAG 2.5.2 の Pointer Cancellation。ui の決め190）
+describe('canvas_pick', () => {
+  it('画布を押しただけでは取らず、画布の中で離すと1度だけ取り、外で離すと取らない', async () => {
+    HTMLElement.prototype.setPointerCapture ??= () => undefined;
+    const calls = record({ pick_color: () => '#123456', apply_edit: () => null });
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id: 't-a' } });
+    await tick();
+    flushSync();
+    const canvas = root.querySelector<HTMLElement>('.canvas')!;
+    const press = (type: string) =>
+      canvas.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: 100, clientY: 100 }),
+      );
+    const radio = (v: string) => root.querySelector<HTMLInputElement>(`input[name="color"][value="${v}"]`)!;
+    // 待たせる：選ばれたままの「拾う」は change が起きないので、一度「自動」を押してから
+    const arm = async () => {
+      radio('auto').click();
+      await tick();
+      radio('pick').click();
+      await tick();
+      flushSync();
+      expect(canvas.querySelector('.hint')).not.toBeNull();
+    };
+    root.querySelector<HTMLButtonElement>('.lname')!.click();
+    await tick();
+    flushSync();
+    await arm();
+    press('pointerdown');
+    await tick();
+    expect(argsOf(calls, 'pick_color')).toEqual([]);
+    press('pointerup');
+    canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 100, clientY: 100 }));
+    await tick();
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'pick_color')).toHaveLength(1);
+    expect(argsOf(calls, 'apply_edit').at(-1)).toMatchObject({
+      op: { kind: 'set_style', style: { color: '#123456' } },
+    });
+    // 押した後に画布の外で離すと（click は画布に届かない）取らず、待ったまま
+    await arm();
+    press('pointerdown');
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await tick();
+    flushSync();
+    expect(argsOf(calls, 'pick_color')).toHaveLength(1);
+    expect(canvas.querySelector('.hint')).not.toBeNull();
+  });
+});
+
 describe('canvas_compare', () => {
   it('「前後を比べる」を押す間だけまとまりを隠す（押しとキーボード）', async () => {
     const first = (DOC.template.blocks as { id: string }[])[0]!.id;

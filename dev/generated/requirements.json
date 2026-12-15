@@ -2992,6 +2992,7 @@
    "tests": [
     "T-L3-01",
     "T-L4-01",
+    "T-L4-09",
     "T-P-05"
    ],
    "where": {
@@ -3001,6 +3002,11 @@
     ],
     "T-L4-01": [
      "ui/e2e/specs/01_first_run.e2e.ts"
+    ],
+    "T-L4-09": [
+     "tools/tests/test_ci.py",
+     "ui/e2e/helpers/targets.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-05": [
      ".github/workflows/perf.yml",
