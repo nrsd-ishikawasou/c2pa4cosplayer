@@ -1233,6 +1233,23 @@ class FirstCiRun(unittest.TestCase):
         self.assertTrue(win and "E2E_LANG=zh" in win[0], win)
         self.assertTrue(lin and "E2E_LANG" not in lin[0], lin)
 
+    def test_e2e_user_values_are_at_the_specified_maximum_length(self):
+        # ui の段1設計 決め210：表示に出る利用者の入力は仕様の上限の長さ（ハンドルネーム 50字。第2章 2.3）と、折れ目の
+        # 無い長い URL で流し、最小の窓と2.0倍の測りに当てる
+        user = (ROOT / "ui/e2e/helpers/user.ts").read_text(encoding="utf-8")
+        m = re.search(r"HANDLE = '([^']*)' \+ '(.)'\.repeat\((\d+)\);", user)
+        self.assertIsNotNone(m)
+        handle = m.group(1) + m.group(2) * int(m.group(3))
+        rust = (ROOT / "dev/src/core-identity/src/validator.rs").read_text(encoding="utf-8")
+        limit = int(re.search(r"HANDLE_MAX_CHARS: usize = (\d+);", rust).group(1))
+        self.assertEqual(len(handle), limit)
+        self.assertRegex(handle, r"^[a-z0-9_]+$")
+        site = (ROOT / "ui/e2e/helpers/site.ts").read_text(encoding="utf-8")
+        m = re.search(r"REPOST_PATH = '(/post/)' \+ '([0-9a-f]+)'\.repeat\((\d+)\);", site)
+        self.assertIsNotNone(m)
+        self.assertGreaterEqual(len(m.group(2)) * int(m.group(3)), 100)
+        self.assertIn("req.url === REPOST_PATH", site)
+
     def test_known_red_turns_e2e_notices_into_one_notice_annotation(self):
         # ui の段1設計 決め205 (d)：回さなかった確かめの記録は、赤に数えず notice の注記にする（同じ文は1つ）
         kr = load("known_red")
