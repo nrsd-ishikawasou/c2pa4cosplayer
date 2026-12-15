@@ -41,7 +41,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `tuf_expiry.py` | TUF の root・targets・委任 reference・委任 release の期限が30日を切ったら落とす（第9章 4.3、第1章 18.1） | pages（expiry） |
 | `tuf_consistency.py` | 公開する TUF の委任の targets と、包み（`site/reference/`）・リリースの配布物（SHA256SUMS）の一致（第11章 8.1） | pages（tuf） |
 | `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |
-| `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4） | release |
+| `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4）。正式版は、適合報告に未評価の印が無く版が合う事と、`known_red.txt` に項が無い事も（第11章 8.2） | release |
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
 | `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release |
