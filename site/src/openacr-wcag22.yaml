@@ -20,7 +20,7 @@ vendor:
   email: "【未記入：電子メールアドレス】"
   website: https://nrsd.jp/
 report_date: "2026-10-10"
-last_modified_date: "2026-12-15"
+last_modified_date: "2026-12-16"
 version: 1
 notes: Additional table for the success criteria introduced in WCAG 2.2 (2.4.11, 2.4.12, 2.4.13, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8, 3.3.9). Same component and levels as the main report.
 evaluation_methods_used: Same as the main report (Basic Design chapter 10, 2.7).
@@ -62,7 +62,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. The end-to-end tests of the CI measure every screen, and components while they are open, in the real WebView on Linux (Japanese and English) and Windows (Chinese) in the minimum window of 1024 by 700, with no target below 44 by 44 (inline links and the Essential exception for blocks on the image canvas, see 2.5.5). macOS and states outside the tested flows are not measured."
+              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. The end-to-end tests of the CI measure every screen, and components while they are open, in the real WebView on Linux (Japanese and English) and Windows (Chinese) in the minimum window of 1024 by 700, with no target below 44 by 44 (inline links and the Essential exception for blocks on the image canvas, see 2.5.5). macOS is checked by hand in acceptance (acceptance test T-L6-14); states outside the tested flows are not measured."
       - num: 3.3.8
         components:
           - name: software
