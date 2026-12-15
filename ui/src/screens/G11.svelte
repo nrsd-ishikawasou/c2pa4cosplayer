@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { colon, paren, t, presetLabel } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
   type ExportResult = T.app_client.commands.exporting.ExportResult;
@@ -205,7 +206,7 @@ SPDX-License-Identifier: Apache-2.0
             {id} <span class="note">({presetLabel(preset)})</span>
           </li>{/each}
       </ul>
-      <Button onclick={copyIds}>{t('common.copy')}</Button>{#if copied}<span aria-live="polite"
+      <Button onclick={copyIds}>{t('common.copy')}</Button>{#if copied}<span use:announce
           >{t('common.copied')}</span
         >{/if}
     </div>
@@ -228,7 +229,7 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {/if}
   {:else if started}
-    <p aria-live="polite">{t('g11.running')}</p>
+    <p use:announce>{t('g11.running')}</p>
     <!-- ここまでに失敗した数（第3章 9 の進捗の表示。決め141） -->
     {#if result?.failures.length}<p class="warn" data-testid="g11-running-failures">
         {t('g11.running_failures', { n: result.failures.length })}

@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { AppError } from '$lib/runtime';
   import { err, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate, formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
   type PendingCorrection = T.app_client.commands.works.PendingCorrection;
@@ -288,8 +289,8 @@ SPDX-License-Identifier: Apache-2.0
     </div>
     <StageLegend family="original" />
     {#if pending.length}
-      <div class="card" role="status">
-        <p>{t('notice.reference_corrections.text', { n: pendingWorks.length })}</p>
+      <div class="card">
+        <p use:announce>{t('notice.reference_corrections.text', { n: pendingWorks.length })}</p>
         <!-- 影響する販売の一覧と1ボタン（第10章 3.7「参照情報の訂正」。決め136） -->
         <ul data-testid="g12-errata-list">
           {#each pendingWorks as id (id)}
@@ -307,7 +308,7 @@ SPDX-License-Identifier: Apache-2.0
     {/if}
     {#if allDone}
       <div class="card" data-testid="g12-errata-all-done">
-        <p role="status">{t('g12.errata_all_done', { n: allDone.made })}</p>
+        <p use:announce>{t('g12.errata_all_done', { n: allDone.made })}</p>
         {#if allDone.untraceable}<p class="warn">
             {t('g12.errata_all_untraceable', { n: allDone.untraceable })}
           </p>{/if}
@@ -360,7 +361,7 @@ SPDX-License-Identifier: Apache-2.0
       <div class="row">
         <h2 lang="en">{d.id.display}</h2>
         <Button testid="g12-copy-id" onclick={() => copyId(d.id.display)}>{t('common.copy')}</Button>
-        {#if copiedId}<span aria-live="polite">{t('common.copied')}</span>{/if}
+        {#if copiedId}<span use:announce>{t('common.copied')}</span>{/if}
       </div>
       <dl>
         <dt>{t('g12.d_shoot')}</dt>
@@ -462,7 +463,7 @@ SPDX-License-Identifier: Apache-2.0
           disabled={readOnly || noSession === d.id.display}
           onclick={openSession}>{t('g12.open_session')}</Button
         >
-        {#if noSession === d.id.display}<span class="note" role="status">{t('g12.session_gone')}</span>{/if}
+        {#if noSession === d.id.display}<span class="note" use:announce>{t('g12.session_gone')}</span>{/if}
         <Button disabled={readOnly} onclick={regenerate}>{t('g12.regenerate')}</Button>
         {#if pendingForDetail.length}<Button variant="primary" disabled={readOnly} onclick={errata}
             >{t('g12.errata')}</Button
@@ -516,11 +517,11 @@ SPDX-License-Identifier: Apache-2.0
       <Button disabled={readOnly} onclick={() => router.go('G14', { work: d.id.display })}
         >{t('g12.register_repost')}</Button
       >
-      {#if done}<p role="status">{done}</p>{/if}
+      {#if done}<p use:announce>{done}</p>{/if}
       {#if regenDiffers.length}<p class="warn" data-testid="g12-regenerated-differs">
           {t('g12.regenerated_differs', { names: regenDiffers.join(sep()) })}
         </p>{/if}
-      {#if untraceable}<p class="warn" role="status">{t('g12.errata_untraceable')}</p>{/if}
+      {#if untraceable}<p class="warn" use:announce>{t('g12.errata_untraceable')}</p>{/if}
     {:else}
       <p class="note">{t('g12.select')}</p>
     {/if}

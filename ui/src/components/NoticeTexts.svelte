@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { asLang, LANG_ATTR } from '$lib/i18n';
   import Button from './Button.svelte';
   import Choice from './Choice.svelte';
@@ -98,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0
     <p class="note" data-testid="notice-fits">{t('g04.fits', { n: answer.chars })}</p>
   {/if}
   <Button onclick={copy}>{t('common.copy')}</Button>
-  {#if copied}<span aria-live="polite">{t('common.copied')}</span>{/if}
+  {#if copied}<span use:announce>{t('common.copied')}</span>{/if}
 {/if}
 <p class="note">{t('g04.ai_note')}</p>
 

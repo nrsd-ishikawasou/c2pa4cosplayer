@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type NoticeItem = T.app_client.notices.NoticeItem;
@@ -91,15 +92,17 @@ SPDX-License-Identifier: Apache-2.0
 <section aria-labelledby="g21-title">
   <h1 id="g21-title">{t('g21.title')}</h1>
   {#if store.updateReady}
-    <div class="card" role="status">
-      <p>{t('notice.update_ready.text', { version: store.updateReady })}</p>
-      <p class="note">{t('g21.update_on_close')}</p>
+    <div class="card">
+      <div use:announce>
+        <p>{t('notice.update_ready.text', { version: store.updateReady })}</p>
+        <p class="note">{t('g21.update_on_close')}</p>
+      </div>
       <!-- 上端と同じ「今すぐ再起動して更新」。一括処理・登録・控えの作成の途中は押せない（第10章 3.5、第9章 DD-9-5。決め103 (c)） -->
       <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
     </div>
   {/if}
   {#if store.appState === 'below_minimum_version'}
-    <div class="card" role="alert"><p>{t('g21.below_minimum')}</p></div>
+    <div class="card" use:announce={'alert'}><p>{t('g21.below_minimum')}</p></div>
   {/if}
   {#if store.notices.length === 0}<p class="note">{t('g21.empty')}</p>{/if}
   <ul>

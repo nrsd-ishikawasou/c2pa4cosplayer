@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { AppError, setPasswordPrompt } from '$lib/runtime';
   import { t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import Field from './Field.svelte';
 
@@ -72,5 +73,5 @@ SPDX-License-Identifier: Apache-2.0
     bind:value={password}
     error={error ? t(`err.${error}.what`) : null}
   />
-  {#if busy}<p aria-live="polite">{t('dialog.os_password.checking')}</p>{/if}
+  {#if busy}<p use:announce>{t('dialog.os_password.checking')}</p>{/if}
 </ConfirmDialog>

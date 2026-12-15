@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands, type T } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { t, presetLabel } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -43,7 +44,7 @@ SPDX-License-Identifier: Apache-2.0
     <h2>{t('g04.code')}</h2>
     <p class="code" lang="en" data-testid="g04-code">{code}</p>
     <Button onclick={copy}>{t('common.copy')}</Button>
-    {#if copied}<span aria-live="polite">{t('common.copied')}</span>{/if}
+    {#if copied}<span use:announce>{t('common.copied')}</span>{/if}
   </div>
   <div class="card">
     <h2>{t('g04.texts')}</h2>

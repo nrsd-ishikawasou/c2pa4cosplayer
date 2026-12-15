@@ -15,6 +15,7 @@ import { AppError } from '../src/lib/runtime';
 import type { T } from '../src/lib/bindings';
 import { fixtureOf, useFixtures } from './fixtures';
 import { stampDate } from '../src/lib/backup';
+import { announcer } from '../src/lib/announce.svelte';
 import ja from '../../i18n/ja.json';
 
 const STARTUP = fixtureOf('get_startup_state') as T.app_client.commands.startup.StartupState;
@@ -231,10 +232,10 @@ describe('G-05 originals in the first backup', () => {
       { kind: 'cloud_folder', provider: 'Dropbox' },
       { count: 0, bytes: 0 },
     );
-    const done = [...target.querySelectorAll('[role="status"]')].find((e) =>
-      e.textContent?.includes('作りました'),
-    );
+    const done = [...target.querySelectorAll('p')].find((e) => e.textContent?.includes('作りました'));
     expect(done?.textContent).toContain('Dropbox');
+    // 終わりの知らせは告げ役へ届く（WCAG 4.1.3。ui の決め199）
+    expect(announcer.status).toContain('Dropbox');
     unmount(app);
   });
 });

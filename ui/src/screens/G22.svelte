@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
   import { sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { hasKey } from '$lib/i18n';
   import { store } from '$lib/store.svelte';
   import type { T } from '$lib/bindings';
@@ -111,7 +112,7 @@ SPDX-License-Identifier: Apache-2.0
         {#if fb.mailto}<Button variant="primary" onclick={openMail}>{t('g22.open_mail')}</Button>{:else}<span
             class="note">{t('g22.too_long')}</span
           >{/if}
-        <Button onclick={copy}>{t('g22.copy_all')}</Button>{#if copied}<span aria-live="polite"
+        <Button onclick={copy}>{t('g22.copy_all')}</Button>{#if copied}<span use:announce
             >{t('common.copied')}</span
           >{/if}
       </div>

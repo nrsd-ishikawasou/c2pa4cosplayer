@@ -19,6 +19,7 @@ import type { T } from '../src/lib/bindings';
 import { fixtureOf } from './fixtures';
 import { formatDate } from '../src/lib/format';
 import { noticeTarget } from '../src/lib/notices';
+import { announcer } from '../src/lib/announce.svelte';
 import ja from '../../i18n/ja.json';
 
 const JA = ja as Record<string, string>;
@@ -2581,7 +2582,11 @@ describe('g18_import_result_by_kind', () => {
 
   it('期限の外と漏れの疑いは、その種類の文を示す', async () => {
     let target = await importWith({ OutOfTerm: doc });
-    expect(target.querySelector('p[role="status"]')?.textContent).toBe(words['g18.import_outofterm']!);
+    expect(
+      [...target.querySelectorAll('p')].some((p) => p.textContent === words['g18.import_outofterm']),
+    ).toBe(true);
+    // 結果の知らせは告げ役へ届く（WCAG 4.1.3。ui の決め199）
+    expect(announcer.status).toBe(words['g18.import_outofterm']);
     target = await importWith({ SuspectedLeakCode: doc });
     expect(target.querySelector('.warn')?.textContent).toContain(words['g18.import_suspectedleakcode']!);
   });
@@ -2972,7 +2977,9 @@ describe('screen_elements_recheck', () => {
     store.updateReady = '2026.12.2';
     const { target } = mountScreen('G21');
     await settle();
-    const card = target.querySelector('section > .card[role="status"]')!;
+    const card = [...target.querySelectorAll('section > .card')].find((c) =>
+      c.textContent?.includes(words['g21.update_on_close']!),
+    )!;
     const b = [...card.querySelectorAll('button')].find((x) =>
       x.textContent?.includes(words['g21.restart_now']!),
     );
@@ -4088,7 +4095,7 @@ describe('crash_recovery_drafts', () => {
     });
     const { target, router } = mountScreen('G07');
     await settle();
-    const button = [...target.querySelectorAll<HTMLButtonElement>('.card[role="status"] button')].find((b) =>
+    const button = [...target.querySelectorAll<HTMLButtonElement>('.card button')].find((b) =>
       b.textContent?.includes(first.name),
     );
     expect(button).toBeDefined();

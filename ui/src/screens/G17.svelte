@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError, argText } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { colon, langAttr, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { asLang, LANG_ATTR } from '$lib/i18n';
   import { formatDate, formatList } from '$lib/format';
   import { maskIn } from '$lib/privacy';
@@ -143,12 +144,12 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g17-title">
   <h1 id="g17-title">{t('g17.title')}</h1>
-  {#if options?.reference_overdue}<p class="warn" role="status">
+  {#if options?.reference_overdue}<p class="warn" use:announce>
       {t('g17.reference_overdue', {
         date: formatDate(store.lang, options.reference_last_check, { dateOnly: true }),
       })}
     </p>{/if}
-  {#if options?.weak_match}<p class="warn" role="alert">
+  {#if options?.weak_match}<p class="warn" use:announce={'alert'}>
       {t(`core.guidance.warning.weak_match.${options.weak_match}`)}
     </p>{/if}
   {#if options}
@@ -268,7 +269,10 @@ SPDX-License-Identifier: Apache-2.0
       {@const d = view.draft}
       <div class="card">
         <h2>{t('g17.draft')}</h2>
-        {#each d.warnings as w, i (i)}<p class="warn" role="alert">{warningText(w)}</p>{/each}
+        <!-- 警告はまとめて1度告げる（告げ役は1つの字なので、1つずつ告げると最後の物だけが読まれる。決め199） -->
+        <div use:announce={'alert'}>
+          {#each d.warnings as w, i (i)}<p class="warn">{warningText(w)}</p>{/each}
+        </div>
         <p class="note">{t('g17.fields_not_saved')}</p>
         {#each d.user_fields as f (f.name)}
           {#if typeof f.kind === 'object'}
@@ -310,7 +314,7 @@ SPDX-License-Identifier: Apache-2.0
           {#each d.attachments as a (a)}<li>{t(a)}</li>{/each}
         </ul>
         <div class="row">
-          <Button onclick={copy}>{t('common.copy')}</Button>{#if copied}<span aria-live="polite"
+          <Button onclick={copy}>{t('common.copy')}</Button>{#if copied}<span use:announce
               >{t('common.copied')}</span
             >{/if}
           <Button onclick={openVenue}>{t('g17.open_venue')}</Button>
@@ -325,7 +329,7 @@ SPDX-License-Identifier: Apache-2.0
           {#if caseId}<Button variant="primary" disabled={filed} onclick={recordFiled}
               >{t('g17.record_filed')}</Button
             >{/if}
-          {#if filed}<span role="status">{t('g17.filed')}</span>
+          {#if filed}<span use:announce>{t('g17.filed')}</span>
             <Button variant="link" onclick={() => router.replace('G16', { case: caseId })}
               >{t('g16.title')}</Button
             >{/if}

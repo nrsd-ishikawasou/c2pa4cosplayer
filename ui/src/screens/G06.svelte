@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { err, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type MergePolicy = T.core_backup.reader.MergePolicy;
@@ -145,7 +146,7 @@ SPDX-License-Identifier: Apache-2.0
     <div class="card">
       <p>{t('g06.successor_separate')}</p>
       <Button variant="primary" onclick={() => openSuccessor(null)}>{t('g06.successor_open_new')}</Button>
-      {#if opened}<p role="status">{t('g06.successor_opened')}</p>{/if}
+      {#if opened}<p use:announce>{t('g06.successor_opened')}</p>{/if}
       <h2>{t('g06.successor_list_title')}</h2>
       {#if successors.length === 0}<p class="note">{t('g06.successor_none')}</p>{/if}
       <ul>
@@ -184,28 +185,31 @@ SPDX-License-Identifier: Apache-2.0
     {/if}
     {#if failure}<ErrorView number={failure} />{/if}
     {#if cancelled}
-      <p role="status" data-testid="restore-cancelled">{t('err.BAK-015.what')} {t('err.BAK-015.safe')}</p>
+      <p use:announce data-testid="restore-cancelled">{t('err.BAK-015.what')} {t('err.BAK-015.safe')}</p>
     {/if}
     {#if gap !== null}
-      <div class="card" role="status">
-        <p>{t('g06.gap', { n: gap })}</p>
+      <div class="card">
+        <p use:announce>{t('g06.gap', { n: gap })}</p>
         <Button onclick={() => restore(null, true)}>{t('g06.restore_until_gap')}</Button>
       </div>
     {/if}
     {#if result}
       {@const rejected = rejectedOf(result)}
-      <div class="card" role="status">
-        <p>{t('g06.done', { count: Number(result.rows_added ?? 0) })}</p>
+      <div class="card">
+        <!-- 知らせの文だけを告げる（断った行の一覧とボタンは読ませない。ui の決め199 の LR2） -->
+        <div use:announce>
+          <p>{t('g06.done', { count: Number(result.rows_added ?? 0) })}</p>
+          {#if rejected.length}<p class="note">{t('g06.rejected', { count: rejected.length })}</p>{/if}
+          <!-- 控えの身元を入れなかった理由（台帳の AUT-013・014。知らせと同じ番号の文。ui の決め103 (a)） -->
+          {#if typeof result.identity_error === 'string'}<p class="warn">
+              {err(result.identity_error).what}
+            </p>{/if}
+        </div>
         {#if rejected.length}
-          <p class="note">{t('g06.rejected', { count: rejected.length })}</p>
           <ul data-testid="g06-rejected">
             {#each rejected as r, i (i)}<li lang="en">{r}</li>{/each}
           </ul>
         {/if}
-        <!-- 控えの身元を入れなかった理由（台帳の AUT-013・014。知らせと同じ番号の文。ui の決め103 (a)） -->
-        {#if typeof result.identity_error === 'string'}<p class="warn">
-            {err(result.identity_error).what}
-          </p>{/if}
         <Button variant="primary" onclick={next}>{t('common.next')}</Button>
       </div>
     {:else}

@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { BannerItem } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
   import { MIN_WINDOW } from '$lib/a11y';
+  import { announce, announcer } from '$lib/announce.svelte';
   import { restartForUpdate } from '$lib/update';
   import { NOTICE_LINK, noticeName, noticeTarget } from '$lib/notices';
   import Nav from '$components/Nav.svelte';
@@ -209,8 +210,8 @@ SPDX-License-Identifier: Apache-2.0
       <WipeFailed list={store.wipeFailed} />
     {:else}
       {#if store.updateReady}
-        <div class="update-bar" role="status">
-          <span>{t('notice.update_ready.text', { version: store.updateReady })}</span>
+        <div class="update-bar">
+          <span use:announce>{t('notice.update_ready.text', { version: store.updateReady })}</span>
           <Button onclick={restartForUpdate} disabled={!!store.busy}>{t('g21.restart_now')}</Button>
         </div>
       {/if}
@@ -238,7 +239,7 @@ SPDX-License-Identifier: Apache-2.0
       {#if bootError}
         <ErrorView number={bootError} withMascot />
       {:else if !booted}
-        <p aria-live="polite">{t('common.loading')}</p>
+        <p use:announce>{t('common.loading')}</p>
       {:else}
         <Screen {router} />
       {/if}
@@ -290,6 +291,14 @@ SPDX-License-Identifier: Apache-2.0
     ]}
     onchoose={(v) => crashChoice(v ?? 'discard')}
   />
+
+  <!-- 状態の知らせの告げ役（WCAG 4.1.3。知らせの前から在る入れ物。画面の知らせは use:announce で字を写す。決め199） -->
+  <div class="visually-hidden" role="status" aria-atomic="true" data-testid="announce-status">
+    {announcer.status}
+  </div>
+  <div class="visually-hidden" role="alert" aria-atomic="true" data-testid="announce-alert">
+    {announcer.alert}
+  </div>
 </div>
 
 <style>

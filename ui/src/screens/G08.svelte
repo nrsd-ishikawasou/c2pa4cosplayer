@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { paren, sep, t, presetLabel } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type CreateSessionInput = T.app_client.commands.exporting.CreateSessionInput;
@@ -254,7 +255,7 @@ SPDX-License-Identifier: Apache-2.0
         <Button onclick={pickPhotos}>{t('g08.choose_photos')}</Button>
       </div>
       {#if photos.length}
-        <p role="status">{t('g08.counts', { ok: readable, unreadable, blocked })}</p>
+        <p use:announce>{t('g08.counts', { ok: readable, unreadable, blocked })}</p>
         {#if blocked}<p class="note">{t('g08.blocked_note')}</p>{/if}
         {#if formatOnly}<p class="note">{t('g08.unreadable_note')}</p>{/if}
         {#if cmykOnly}<p class="note">{t('g08.cmyk_note')}</p>{/if}
@@ -364,7 +365,7 @@ SPDX-License-Identifier: Apache-2.0
           >{/each}
       </select>
     </label>
-    {#if grantMismatch > 0}<p class="note" role="status">
+    {#if grantMismatch > 0}<p class="note" use:announce>
         {t('g08.grant_mismatch', { n: grantMismatch })}
       </p>{/if}
     {#if grants.length === 0}<p class="note">
@@ -386,7 +387,7 @@ SPDX-License-Identifier: Apache-2.0
         (effectiveDest ? `${t('g08.dest_default')}${paren(effectiveDest)}` : t('g08.dest_default'))}</span
     >
   </div>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" use:announce={'alert'}>{error}</p>{/if}
   {#if failure}<ErrorView number={failure} />{/if}
   <div class="row">
     <Button

@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { colon, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { maskUrl } from '$lib/privacy';
   import { formatDate, formatDateRange, formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
@@ -97,7 +98,7 @@ SPDX-License-Identifier: Apache-2.0
           await navigator.clipboard.writeText(st!.notice_code);
           copied = true;
         }}>{t('common.copy')}</Button
-      >{#if copied}<span aria-live="polite">{t('common.copied')}</span>{/if}
+      >{#if copied}<span use:announce>{t('common.copied')}</span>{/if}
       <p class="note">{t('g19.code_public')}</p>
     </div>
     <div class="card">

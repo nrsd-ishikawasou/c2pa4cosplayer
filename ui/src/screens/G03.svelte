@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { paren, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import type { T } from '$lib/bindings';
   type IdentityInput = T.core_identity.validator.IdentityInput;
   type Role = T.core_identity.validator.Role;
@@ -218,7 +219,7 @@ SPDX-License-Identifier: Apache-2.0
     <Button variant="primary" testid="g03-create" busy={creating} onclick={create}
       >{editing ? t('g03.update') : t('g03.create')}</Button
     >
-    {#if creating}<span aria-live="polite">{t('g03.creating')}</span>{/if}
+    {#if creating}<span use:announce>{t('g03.creating')}</span>{/if}
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
   </div>
 </section>

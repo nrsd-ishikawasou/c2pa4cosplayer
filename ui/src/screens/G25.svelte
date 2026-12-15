@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError, eventNumber } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { err, sep, stepText, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type EditTarget = T.app_client.commands.editor.EditTarget;
@@ -470,12 +471,15 @@ SPDX-License-Identifier: Apache-2.0
           })}
     </h1>
     <!-- 保存の状態の表示は設定で切れる。失敗は必ず出す（第10章 3.7・10。決め63 の(b)） -->
-    {#if store.saveState && !store.saveState.ok}<span class="warn" role="alert" data-testid="save-failed"
+    {#if store.saveState && !store.saveState.ok}<span
+        class="warn"
+        use:announce={'alert'}
+        data-testid="save-failed"
         >{t('notice.save_failed.text')}
         <!-- 理由（第4章 11.3。ui の決め116） -->
         {#if store.saveState.error}{err(store.saveState.error).what}
           <span class="num" lang="en">{store.saveState.error}</span>{/if}</span
-      >{:else if showSaved}<span class="note" aria-live="polite"
+      >{:else if showSaved}<span class="note" use:announce
         >{store.saveState
           ? t('g25.saved_at', { time: formatDate(store.lang, store.saveState.saved_at) })
           : t('g25.autosave')}</span
@@ -571,7 +575,7 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {:else}
       <Button onclick={() => router.back()}>{t('common.back')}</Button>
-      {#if readOnly}<p class="warn" role="status" data-testid="g25-read-only">{t('g25.read_only')}</p>{/if}
+      {#if readOnly}<p class="warn" use:announce data-testid="g25-read-only">{t('g25.read_only')}</p>{/if}
       {#if sessionView?.template_newer}
         <p class="note" data-testid="g25-template-newer">{t('notice.template_newer.text')}</p>
         <Button onclick={adopt} disabled={readOnly}>{t('g09.adopt_version')}</Button>
@@ -579,7 +583,7 @@ SPDX-License-Identifier: Apache-2.0
       <!-- 作業を開いた時の写真の問題（G-09 と同じ文。場所の選び直しは G-09。第4章 11.4・11.6。決め147） -->
       {#if sessionView && sessionView.restored_from !== null}<p
           class="note"
-          role="status"
+          use:announce
           data-testid="g25-restored"
         >
           {t('g09.restored_from', { seq: sessionView.restored_from })}
@@ -685,7 +689,7 @@ SPDX-License-Identifier: Apache-2.0
         <p class="glyph-marks" aria-hidden="true" data-testid="g25-glyph-marks">
           {#each glyphMarks as m, n (n)}<span class:miss={m.miss}>{m.ch}</span>{/each}
         </p>
-        <p class="warn" role="alert">
+        <p class="warn" use:announce={'alert'}>
           {t('g25.missing_glyphs', { chars: missing.join(' ') })}
         </p>
       {/if}
@@ -706,7 +710,7 @@ SPDX-License-Identifier: Apache-2.0
   </section>
   <footer class="bottom row">
     {#if failure}<ErrorView number={failure} />{/if}
-    {#if notice}<p class="note" role="status" data-testid="g25-notice">{notice}</p>{/if}
+    {#if notice}<p class="note" use:announce data-testid="g25-notice">{notice}</p>{/if}
     {#if target}
       <!-- 押す間だけ可視署名を隠す（第4章 9.2 の表の「前後の比較」、第10章 3.5 の G-25 の「下」。決め121） -->
       <Button

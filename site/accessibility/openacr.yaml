@@ -312,7 +312,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Progress and results are announced through live regions; screen-reader confirmation pending."
+              notes: "Progress, results and errors are copied into two announcers (role=status and role=alert) that are always present before a message occurs, as the W3C techniques ARIA22 and ARIA19 test; a unit test in the CI checks that only these announcers carry live region attributes. Screen-reader confirmation pending."
   success_criteria_level_aaa:
     notes: "AAA criteria are listed one by one; those not met are declared with the reason (chapter 10, 2.7)."
     criteria:

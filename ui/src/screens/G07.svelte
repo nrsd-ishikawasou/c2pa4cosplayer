@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES, type ScreenId } from '$lib/router.svelte';
   import { colon, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatAgo, formatDate } from '$lib/format';
   import { destLabel } from '$lib/backup';
   import type { T } from '$lib/bindings';
@@ -121,8 +122,8 @@ SPDX-License-Identifier: Apache-2.0
   </div>
   <h1 id="g07-title" class="visually-hidden">{t('g07.title')}</h1>
   {#if summary && !summary.last_exit_was_clean}
-    <div class="card" role="status">
-      <p>{t('notice.unclean_exit.text')}</p>
+    <div class="card">
+      <p use:announce>{t('notice.unclean_exit.text')}</p>
       {#each crashed as s (s.id)}
         <Button onclick={() => resume(s)}>{t('g07.resume_named', { name: s.name })}</Button>
       {/each}

@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { t, presetLabel } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { asLang } from '$lib/i18n';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
@@ -259,7 +260,7 @@ SPDX-License-Identifier: Apache-2.0
 <section aria-labelledby="g20-title">
   <h1 id="g20-title">{t('g20.title')}</h1>
   {#if failure}<ErrorView number={failure} />{/if}
-  {#if done}<p role="status">{done}</p>{/if}
+  {#if done}<p use:announce>{done}</p>{/if}
   {#each Object.entries(GROUPS) as [group, keys] (group)}
     <div class="card">
       <h2>{t(`g20.group.${group}`)}</h2>
@@ -463,7 +464,7 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {/if}
     {#if newSecret}
-      <p class="warn" role="status">{t('g20.recreate_recovery_done')}</p>
+      <p class="warn" use:announce>{t('g20.recreate_recovery_done')}</p>
       <p class="code" lang="en">{newSecret}</p>
       <Button variant="primary" onclick={printKit}>{t('g05.print_kit')}</Button>
     {/if}

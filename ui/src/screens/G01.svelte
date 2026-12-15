@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -185,7 +186,7 @@ SPDX-License-Identifier: Apache-2.0
           src={`data:image/svg+xml;utf8,${encodeURIComponent(linkQr.svg)}`}
         />
         <p>{t('g01.link_phrase', { phrase: linkPhrase })}</p>
-        <p aria-live="polite">{t('g01.link_waiting')}</p>
+        <p use:announce>{t('g01.link_waiting')}</p>
       {/if}
     </div>
   {/if}

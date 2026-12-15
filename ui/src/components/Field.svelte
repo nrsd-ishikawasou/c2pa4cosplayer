@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 入力の欄（第10章 2.6）：欄の上に名前、下に説明と誤りの文。必須は名前に「必須」と書く。
   import { paren, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   let {
     id,
     testid,
@@ -86,7 +87,7 @@ SPDX-License-Identifier: Apache-2.0
     />
   {/if}
   <div id={helpId} class="note">{help}</div>
-  <div id={errId} class="error" role="alert">{error ?? ''}</div>
+  <div id={errId} class="error" use:announce={'alert'}>{error ?? ''}</div>
 </div>
 
 <style>

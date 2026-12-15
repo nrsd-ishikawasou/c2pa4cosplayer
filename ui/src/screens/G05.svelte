@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatBytes, formatDate } from '$lib/format';
   import { destLabel, stampDate } from '$lib/backup';
   import type { T } from '$lib/bindings';
@@ -227,15 +228,15 @@ SPDX-License-Identifier: Apache-2.0
   </div>
   {#if failure}<ErrorView number={failure} />{/if}
   {#if cancelled}
-    <p role="status" data-testid="backup-cancelled">{t('err.BAK-015.what')} {t('err.BAK-015.safe')}</p>
+    <p use:announce data-testid="backup-cancelled">{t('err.BAK-015.what')} {t('err.BAK-015.safe')}</p>
   {/if}
-  {#if done}<p role="status">
+  {#if done}<p use:announce>
       {t('g05.done', {
         dests: new Intl.ListFormat(LOCALE[store.lang], { type: 'conjunction' }).format(done.dests),
         date: formatDate(store.lang, done.at),
       })}
     </p>{/if}
-  {#if upToDate}<p role="status">{t('g05.up_to_date')}</p>{/if}
+  {#if upToDate}<p use:announce>{t('g05.up_to_date')}</p>{/if}
   <div class="row">
     <Button
       variant="primary"

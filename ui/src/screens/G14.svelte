@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { err, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import type { T } from '$lib/bindings';
   type CaseInput = T.core_case.model.CaseInput_Deserialize;
   type CommercialKind = T.core_case.model.CommercialKind;
@@ -215,7 +216,7 @@ SPDX-License-Identifier: Apache-2.0
     onblur={onUrl}
   />
   <!-- 常に1行分の場所を取る：欄を離れた時に行が増えて下の押す物がずれ、押し始めと押し終わりの要素が変わって押せない（L4 で露見） -->
-  <p class="note hint" role="status">
+  <p class="note hint" use:announce>
     {#if hint}
       {hint.platform ? t('g14.platform', { platform: hint.platform }) : t('g14.platform_unknown')}
       {#if hint.same_domain}{sep()}{t('g14.same_domain', { n: hint.same_domain })}{/if}
@@ -313,9 +314,9 @@ SPDX-License-Identifier: Apache-2.0
   </details>
   <p class="note">{t('g14.save_warning')}</p>
   {#if failure}<ErrorView number={failure} />{/if}
-  {#if cancelled}<p class="note" role="status">{t('g14.cancelled')}</p>{/if}
-  {#if busy}<div class="row" role="status">
-      <span class="note">{t(`g14.step.${step}`)}</span>
+  {#if cancelled}<p class="note" use:announce>{t('g14.cancelled')}</p>{/if}
+  {#if busy}<div class="row">
+      <span class="note" use:announce>{t(`g14.step.${step}`)}</span>
       <Button testid="g14-cancel" onclick={cancelRegister}>{t('g14.cancel')}</Button>
     </div>{/if}
   <div class="row">

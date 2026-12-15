@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { fileSrc } from '$lib/runtime';
   import { commands } from '$lib/bindings';
   import { sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { actionFor, detectPlatform, isTyping } from '$lib/keymap';
   import {
     align,
@@ -582,7 +583,7 @@ SPDX-License-Identifier: Apache-2.0
     class:picking={pickArmed}
     class:panning={spaceHeld}
   >
-    {#if pickArmed}<p class="hint" role="status">{t('g25.pick_hint')}</p>{/if}
+    {#if pickArmed}<p class="hint" use:announce>{t('g25.pick_hint')}</p>{/if}
     <!-- 写真・切り出し・まとまり・層の印は、答えを描いた時の見え方の座標で置き、今の見え方へ動かす（決め120） -->
     <div class="stage" style={`transform:translate(${stageT.x}px,${stageT.y}px) scale(${stageK})`}>
       {#if out?.photo_preview}
@@ -693,7 +694,7 @@ SPDX-License-Identifier: Apache-2.0
         </div>
       {/if}
     {/if}
-    <div class="zoom" aria-live="polite">
+    <div class="zoom" use:announce>
       {Math.round(zoom * 100)}%{compare ? ` ${sep()} ${t('g25.comparing')}` : ''}
     </div>
   </div>

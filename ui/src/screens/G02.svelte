@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
   type TermsView = T.app_client.commands.startup.TermsView;
@@ -47,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0
   <h1 id="g02-title">{t('g02.title')}</h1>
   <!-- 規約が変わった時の変更点（規約の前付けの要約。第12章 4.3 の3。ui の段1設計 決め59、段2設計 項16） -->
   {#if changed && terms?.summary}
-    <div class="card" role="status" data-testid="g02-changes">
+    <div class="card" use:announce data-testid="g02-changes">
       <h2>{t('g02.changes')}</h2>
       <p class="changes">{terms.summary}</p>
     </div>

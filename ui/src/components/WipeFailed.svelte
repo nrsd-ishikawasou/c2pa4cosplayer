@@ -9,13 +9,14 @@ SPDX-License-Identifier: Apache-2.0
   // App が画面・ナビ・帯の代わりに描く（消した後の記録の上で中心の他の命令を呼ばせない）。
   import { commands } from '$lib/bindings';
   import { colon, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import Button from './Button.svelte';
 
   let { list }: { list: [string, string][] } = $props();
 </script>
 
-<section class="card" role="alert" aria-labelledby="wipe-failed-title" data-testid="g20-wipe-failed">
-  <h1 id="wipe-failed-title">{t('g20.wipe_failed')}</h1>
+<section class="card" aria-labelledby="wipe-failed-title" data-testid="g20-wipe-failed">
+  <h1 id="wipe-failed-title" use:announce={'alert'}>{t('g20.wipe_failed')}</h1>
   <p class="note">{t('g20.wipe_failed_note')}</p>
   <ul>
     {#each list as [path, why], i (i)}<li><code>{path}</code>{colon()}{why}</li>{/each}

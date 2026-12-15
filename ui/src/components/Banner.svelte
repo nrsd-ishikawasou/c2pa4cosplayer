@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 知らせの帯（第10章 2.6・3.7）：閉じるまで残る。自動で消さない。
   import { t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { store, type BannerItem } from '$lib/store.svelte';
   import { formatDate } from '$lib/format';
   import Icon from './Icon.svelte';
@@ -45,9 +46,9 @@ SPDX-License-Identifier: Apache-2.0
 
 {#each items as b (b.id)}
   {@const kind = kindOf(b.key)}
-  <div class={`banner ${kind}`} role="status">
+  <div class={`banner ${kind}`}>
     <Icon name={kind === 'danger' ? 'error' : kind === 'warn' ? 'warn' : 'info'} />
-    <span class="text">
+    <span class="text" use:announce>
       {t(`${b.key}.text`, argsOf(b))}
       {#if b.number}<span class="num">{b.number}</span>{/if}
     </span>

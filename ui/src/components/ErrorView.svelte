@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // エラーの型（第10章 DD-10-8・6.3）：何が起きたか／原本と記録は無事か／次にすること／番号。
   import { err, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import Mascot from './Mascot.svelte';
   let {
     number,
@@ -22,7 +23,7 @@ SPDX-License-Identifier: Apache-2.0
   const offline = $derived(number.startsWith('NET-'));
 </script>
 
-<div class="error-view" role="alert" data-testid="error-view" data-number={number}>
+<div class="error-view" use:announce={'alert'} data-testid="error-view" data-number={number}>
   {#if withMascot}<Mascot mood="troubled" size={64} />{/if}
   <dl>
     <dt>{t('error.what')}</dt>

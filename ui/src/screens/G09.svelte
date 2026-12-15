@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { err, sep, stepText, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate } from '$lib/format';
   import * as thumbs from '$lib/thumbqueue';
   import type { T } from '$lib/bindings';
@@ -230,10 +231,10 @@ SPDX-License-Identifier: Apache-2.0
         <span class="note">{t('g07.photos', { n: session.photo_count })}</span>
       </p>
       <!-- 作業を開いた時の知らせ（第4章 11.4・11.6・11.7、第10章 3.7。決め38・55） -->
-      {#if session.read_only}<p class="warn" role="status" data-testid="g09-read-only">
+      {#if session.read_only}<p class="warn" use:announce data-testid="g09-read-only">
           {t('g09.read_only')}
         </p>{/if}
-      {#if session.restored_from !== null}<p class="note" role="status" data-testid="g09-restored">
+      {#if session.restored_from !== null}<p class="note" use:announce data-testid="g09-restored">
           {t('g09.restored_from', { seq: session.restored_from })}
         </p>{/if}
       {#if session.missing.length}
@@ -255,7 +256,7 @@ SPDX-License-Identifier: Apache-2.0
       {/if}
       {#if session.changed.length}<p class="note">{t('g09.changed', { n: session.changed.length })}</p>{/if}
       {#if session.broken.length}<p class="note">{t('g09.broken', { n: session.broken.length })}</p>{/if}
-      {#if message}<p class="note" role="status">{message}</p>{/if}
+      {#if message}<p class="note" use:announce>{message}</p>{/if}
       {#if session.template_newer}
         <p class="note">{t('notice.template_newer.text')}</p>
         <Button onclick={adopt}>{t('g09.adopt_version')}</Button>
@@ -290,13 +291,17 @@ SPDX-License-Identifier: Apache-2.0
       >
     </div>
     <!-- 保存の状態の表示は設定で切れる。失敗は必ず出す（第10章 3.7・10。決め63 の(b)） -->
-    {#if store.saveState && !store.saveState.ok}<p class="warn" role="alert" data-testid="save-failed">
+    {#if store.saveState && !store.saveState.ok}<p
+        class="warn"
+        use:announce={'alert'}
+        data-testid="save-failed"
+      >
         {t('notice.save_failed.text')}
         <!-- 理由（第4章 11.3。ui の決め116） -->
         {#if store.saveState.error}{err(store.saveState.error).what}
           <span class="num" lang="en">{store.saveState.error}</span>{/if}
       </p>
-    {:else if store.saveState && showSaved}<p class="note" aria-live="polite">
+    {:else if store.saveState && showSaved}<p class="note" use:announce>
         {t('g25.saved_at', { time: formatDate(store.lang, store.saveState.saved_at) })}
       </p>{/if}
     {#if failure}<ErrorView number={failure} />{/if}
@@ -432,7 +437,7 @@ SPDX-License-Identifier: Apache-2.0
     <div class="grow"></div>
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     <!-- 読むだけの作業は書き出せない（使用中の印が要る。段2設計 UG1） -->
-    {#if placing}<p class="note" data-testid="g09-placing" aria-live="polite">
+    {#if placing}<p class="note" data-testid="g09-placing" use:announce>
         {t('g09.placing_remaining', { n: pendingCount })}
       </p>{/if}
     <Button variant="primary" testid="g09-next" disabled={readOnly || placing || !loadedOnce} onclick={next}

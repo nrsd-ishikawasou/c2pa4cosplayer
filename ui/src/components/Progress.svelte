@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 <script lang="ts">
   // 進みの表示（第10章 2.6）：何枚目か、残りの見込み、取り消し。
   import { sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { etaParts } from '$lib/format';
   import type { ProgressState } from '$lib/store.svelte';
   import Button from './Button.svelte';
@@ -24,7 +25,7 @@ SPDX-License-Identifier: Apache-2.0
     aria-valuemax={progress.total}
     aria-valuenow={progress.done}
   ></progress>
-  <span aria-live="polite">
+  <span use:announce>
     {#if inMb}
       {t('common.progress_mb', { done: progress.done, total: progress.total })}
     {:else}

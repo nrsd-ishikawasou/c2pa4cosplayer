@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { commands } from '$lib/bindings';
   import { store } from '$lib/store.svelte';
   import { colon, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { maskUrl } from '$lib/privacy';
   import { formatDate } from '$lib/format';
   import type { T } from '$lib/bindings';
@@ -88,7 +89,7 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     </div>
   {/if}
-  {#if done}<p role="status">{done}</p>{/if}
+  {#if done}<p use:announce>{done}</p>{/if}
   <div class="row">
     <Button onclick={exportClues}>{t('g24.export')}</Button>
     <Button variant="primary" onclick={() => router.go('G17')}>{t('g24.means')}</Button>

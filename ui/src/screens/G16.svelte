@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES } from '$lib/router.svelte';
   import { colon, err, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { LOCALE } from '$lib/i18n';
   import { formatBytes, formatDate } from '$lib/format';
   import { maskUrl } from '$lib/privacy';
@@ -180,7 +181,7 @@ SPDX-License-Identifier: Apache-2.0
 
 <section aria-labelledby="g16-title">
   <!-- 登録の直後だけ：画面の画像の撮った日時が登録と24時間以上違う（第6章 2.2.2 の「確かめを求める」。ui の決め103 (b)） -->
-  {#if router.params.dateCheck}<p class="warn" role="alert">{t('g16.date_check')}</p>{/if}
+  {#if router.params.dateCheck}<p class="warn" use:announce={'alert'}>{t('g16.date_check')}</p>{/if}
   {#if d}
     {@const c = d.view.case}
     <div class="top row">
@@ -201,7 +202,7 @@ SPDX-License-Identifier: Apache-2.0
       <div class="card">
         <h2>{t('g16.evidence')} <span class="note">{formatBytes(store.lang, d.evidence_size)}</span></h2>
         <!-- 証拠のファイルが無い（台帳 CAS-005「事件の画面に…示し、控えから戻すよう案内する」。ui の決め106 (a)） -->
-        {#if missing.size}<p class="warn" role="status" data-testid="g16-evidence-missing">
+        {#if missing.size}<p class="warn" use:announce data-testid="g16-evidence-missing">
             {err('CAS-005').what}
             {err('CAS-005').next}
           </p>{/if}
@@ -359,7 +360,7 @@ SPDX-License-Identifier: Apache-2.0
       <Button disabled={readOnly} onclick={recordStatus}>{t('common.save')}</Button>
     </div>
     {#if failure}<ErrorView number={failure} />{/if}
-    {#if done}<p role="status">{done}</p>{/if}
+    {#if done}<p use:announce>{done}</p>{/if}
     <div class="row">
       <Button disabled={readOnly || d.view.withdrawn} onclick={checkNow}>{t('g16.check_now')}</Button>
       <Button
@@ -415,7 +416,7 @@ SPDX-License-Identifier: Apache-2.0
   {:else if failure}
     <ErrorView number={failure} />
   {:else}
-    <p aria-live="polite">{t('common.loading')}</p>
+    <p use:announce>{t('common.loading')}</p>
   {/if}
   <!-- 読み込みの状態に依らず最下部に常に示す（第10章 6.2。決め97） -->
   <p class="note disclaimer">{t('legal.disclaimer')}</p>

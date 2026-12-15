@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { maskUrl } from '$lib/privacy';
   import { formatDate, formatList } from '$lib/format';
   import type { T } from '$lib/bindings';
@@ -186,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0
       {#if insp.existing === 'Tampered'}<p class="warn">{t('g13.tampered')}</p>{/if}
       <!-- 第2章 5.1：手元の承認書による出力（core-sign の段1設計 決め23） -->
       <!-- 取り消した自分の承認書で作られた出力（第13章 H-23。ui の段1設計 決め65） -->
-      {#if insp.own_grant_revoked}<p class="warn" role="status" data-testid="g13-own-grant-revoked">
+      {#if insp.own_grant_revoked}<p class="warn" use:announce data-testid="g13-own-grant-revoked">
           {t('g13.own_grant_revoked')}
         </p>
       {:else if insp.own_grant}<p class="note" data-testid="g13-own-grant">{t('g13.own_grant')}</p>{/if}

@@ -2934,6 +2934,7 @@
     "T-L3-07",
     "T-L3-08",
     "T-L3-09",
+    "T-L3-10",
     "T-L4-08",
     "T-L4-10",
     "T-L4-11",
@@ -2965,6 +2966,9 @@
     ],
     "T-L3-09": [
      "ui/tests/sizes.test.ts"
+    ],
+    "T-L3-10": [
+     "ui/tests/live.test.ts"
     ],
     "T-L4-08": [
      "ui/e2e/helpers/targets.ts",

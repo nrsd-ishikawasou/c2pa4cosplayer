@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
   import { AppError, eventNumber } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { err, sep, t } from '$lib/t.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { formatDate, formatDateRange } from '$lib/format';
   import type { T } from '$lib/bindings';
   type ContactQr = T.app_client.commands.grants.ContactQr;
@@ -283,11 +284,11 @@ SPDX-License-Identifier: Apache-2.0
     bind:value={tab}
   />
   {#if failure}<ErrorView number={failure} />{/if}
-  {#if done}<p role="status">{done}</p>{/if}
-  {#if leak}<p class="warn" role="alert">{leak}</p>{/if}
+  {#if done}<p use:announce>{done}</p>{/if}
+  {#if leak}<p class="warn" use:announce={'alert'}>{leak}</p>{/if}
   {#if renewals.length}
-    <div class="card" role="status">
-      {t('g18.renewals', { n: renewals.length })}
+    <div class="card">
+      <span use:announce>{t('g18.renewals', { n: renewals.length })}</span>
       <ul>
         {#each renewals as r (r.id)}<li class="row">
             <span class="grow"
@@ -499,10 +500,13 @@ SPDX-License-Identifier: Apache-2.0
         >
       </div>
       {#if pendingSafety}
-        <div class="card" role="status">
-          <h3>{t('g18.safety_number')}</h3>
-          <p class="note">{t('g18.safety_help')}</p>
-          <p class="safety" lang="en">{pendingSafety.number}</p>
+        <div class="card">
+          <!-- 照合の番号の知らせ（見出し・案内・番号）だけを告げ、ボタンは読ませない（決め199 の LR2） -->
+          <div use:announce>
+            <h3>{t('g18.safety_number')}</h3>
+            <p class="note">{t('g18.safety_help')}</p>
+            <p class="safety" lang="en">{pendingSafety.number}</p>
+          </div>
           <Button variant="primary" onclick={() => confirm(pendingSafety!.peer)}
             >{t('g18.mark_confirmed')}</Button
           >
