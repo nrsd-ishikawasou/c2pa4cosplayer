@@ -35,6 +35,34 @@ describe('trapFocus sees the Shift+Tab of WebKitGTK', () => {
   });
 });
 
+describe('stacking order of open dialogs (決め196)', () => {
+  it('後から開いた窓の幕は、DOM の前に書かれていても先の窓の幕より上（z-index が大きい）', async () => {
+    // G-16 の並び：報告書の欄の窓（後から開く）が DOM の先、取り下げの窓（先に開く）が後
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    document.body.append(first, second);
+    const props = (name: string, open: boolean) => ({
+      open,
+      title: name,
+      body: name,
+      actions: [{ value: 'export', label: 'Export' }],
+      cancelLabel: 'Cancel',
+      onchoose: () => undefined,
+    });
+    const withdraw = mount(ConfirmDialog, { target: second, props: props('withdraw', true) });
+    flushSync();
+    await tick();
+    const fields = mount(ConfirmDialog, { target: first, props: props('fields', true) });
+    flushSync();
+    await tick();
+    // jsdom は部品の CSS を当てないので、幕に直に置く z-index を読む（置いていなければ 0）
+    const z = (host: HTMLElement) => Number(host.querySelector<HTMLElement>('.backdrop')!.style.zIndex || 0);
+    expect(z(first)).toBeGreaterThan(z(second));
+    unmount(fields);
+    unmount(withdraw);
+  });
+});
+
 describe('two open dialogs (決め192 の DF9)', () => {
   it('2つが開いている時は後から開いた窓だけが焦点と Esc を受ける（戻し合いで止まらない）', async () => {
     const chosen: string[] = [];

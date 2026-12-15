@@ -142,7 +142,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |List (grid)|A row of reduced photo images|Draw only what is visible (3.4)|
 |List (table)|Rows of cases and works|Sorting, filtering|
 |Notice bar|Temporary notices at the top of the screen (3.7)|Remains until closed. Not dismissed automatically (so it does not disappear before being read). A notice whose fix is on another screen has one “Open” that moves to that screen (the destinations are after the table in 3.7)|
-|Confirmation dialog|Before irreversible operations (3.6)|The button shows the operation's name rather than “Yes” (e.g., “Erase”). When it opens, the focus is put on “Cancel”. While it is open, the focus does not leave the dialog (Tab and Shift+Tab after clicking text in the dialog also go into the dialog; the modal dialog of the WAI-ARIA APG; WCAG 2.4.3 and 2.4.11). Esc is the same as “Cancel”|
+|Confirmation dialog|Before irreversible operations (3.6)|The button shows the operation's name rather than “Yes” (e.g., “Erase”). When it opens, the focus is put on “Cancel”. While it is open, the focus does not leave the dialog (Tab and Shift+Tab after clicking text in the dialog also go into the dialog; the modal dialog of the WAI-ARIA APG; WCAG 2.4.3 and 2.4.11). Esc is the same as “Cancel”. When another dialog is opened from a dialog (such as “Extract the evidence package” in the withdrawal dialog), the dialog opened later is drawn on top, and it also receives the focus and the keys|
 |Progress display|Progress of long processing|Which item, estimated remaining time, cancel|
 |Guide|The character (DD-10-1“The look is pale colors, rounded shapes, and one guide character”)|Only at first run, empty states, completion, and errors|
 

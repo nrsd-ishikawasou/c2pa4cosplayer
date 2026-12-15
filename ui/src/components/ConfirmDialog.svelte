@@ -44,6 +44,8 @@ SPDX-License-Identifier: Apache-2.0
 
   let root = $state<HTMLDivElement | null>(null);
   let cancelBtn = $state<HTMLButtonElement | null>(null);
+  /** 開いた順の段（1から）。幕の z-index は 100 にこれを足す。 */
+  let depth = $state(0);
 
   // 開いている間、焦点は窓の外へ出さない（WAI-ARIA APG のモーダルの窓。WCAG 2.4.3・2.4.11。ui の段1設計 決め192）。
   // 窓の中の字を押すと焦点は body へ移るので、鍵と焦点の移りを文書の捕まえの段で受ける（窓の要素の keydown では届かない）
@@ -51,6 +53,8 @@ SPDX-License-Identifier: Apache-2.0
     if (!open) return;
     const me = {};
     openDialogs.push(me);
+    // 後から開いた窓を上に描く（幕の z-index を開いた順に。DOM の順で重ねると、前に書いた窓が後から開いても下に隠れる。決め196）
+    depth = openDialogs.length;
     const top = () => openDialogs[openDialogs.length - 1] === me;
     queueMicrotask(() => cancelBtn?.focus());
     const inside = (n: EventTarget | null) => !!root && n instanceof Node && root.contains(n);
@@ -95,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0
 </script>
 
 {#if open}
-  <div class="backdrop">
+  <div class="backdrop" style={`z-index:${100 + depth}`}>
     <div
       class="dialog"
       role="dialog"
