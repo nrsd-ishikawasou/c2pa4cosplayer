@@ -37,6 +37,8 @@ SPDX-License-Identifier: Apache-2.0
       'device.display.font_size',
       'device.display.reduce_motion',
       'device.display.privacy_mask',
+      // 知らせの帯（WCAG 2.2.4。第10章 10。決め219）
+      'device.display.notice_banners',
     ],
     export: [
       'device.export.output_dir',

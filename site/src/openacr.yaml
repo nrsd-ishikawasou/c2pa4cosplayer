@@ -371,7 +371,7 @@ chapters:
       - num: 2.2.4
         components:
           - name: software
-            adherence: {level: supports, notes: "No interruptions; notices wait in the notices screen and never pop up by themselves."}
+            adherence: {level: supports, notes: "Notices appear in a bar at the top of the screen and stay until closed; the notice bar setting turns this off, and notices are then kept only in the notifications screen, counted in the navigation. A failed save and low free space are still shown, because work or records may be lost (an emergency in the sense of the criterion). A unit test checks this."}
       - num: 2.2.5
         components:
           - name: software

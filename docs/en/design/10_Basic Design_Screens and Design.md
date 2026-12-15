@@ -141,7 +141,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |Stage display|The current stage of multi-stage work|At the top of the screen. Stage names and numbers|
 |List (grid)|A row of reduced photo images|Draw only what is visible (3.4)|
 |List (table)|Rows of cases and works|Sorting, filtering|
-|Notice bar|Temporary notices at the top of the screen (3.7)|Remains until closed. Not dismissed automatically (so it does not disappear before being read). A notice whose fix is on another screen has one “Open” that moves to that screen (the destinations are after the table in 3.7)|
+|Notice bar|Temporary notices at the top of the screen (3.7)|Remains until closed. Not dismissed automatically (so it does not disappear before being read). A notice whose fix is on another screen has one “Open” that moves to that screen (the destinations are after the table in 3.7). When the bar is turned off in the settings (10), notices are neither shown in the bar nor read aloud and are kept only in G-21 “Notifications”. A failed save and low free space are shown even when it is off, because work or records may be lost (interruptions and emergencies of WCAG 2.2.4; 2026-12-15)|
 |Confirmation dialog|Before irreversible operations (3.6)|The button shows the operation's name rather than “Yes” (e.g., “Erase”). When it opens, the focus is put on “Cancel”. While it is open, the focus does not leave the dialog (Tab and Shift+Tab after clicking text in the dialog also go into the dialog; the modal dialog of the WAI-ARIA APG; WCAG 2.4.3 and 2.4.11). Esc is the same as “Cancel”. When another dialog is opened from a dialog (such as “Extract the evidence package” in the withdrawal dialog), the dialog opened later is drawn on top, and it also receives the focus and the keys|
 |Progress display|Progress of long processing|Which item, estimated remaining time, cancel|
 |Guide|The character (DD-10-1“The look is pale colors, rounded shapes, and one guide character”)|Only at first run, empty states, completion, and errors|
@@ -812,6 +812,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Display|Text size|Standard (small, standard, large, extra large, maximum; 2.5)|
 |Display|Reduce motion|Follow the OS|
 |Display|Display consideration (hide Notice accounts and case URLs)|Off|
+|Display|Notice bar (when off, notices are kept only in G-21 “Notifications”; a failed save and low free space are shown even when off; 2.6; 2026-12-15)|On|
 |Display|Window size and position (per device; tauri-plugin-window-state)|Previous values|
 |Export|Default output folder|Next to the photo folder|
 |Export|Default export preset for social media. Presets made with “Decide myself” are saved with names in `export.presets` and listed|X (2048 on the long side, JPEG 92, sRGB; Chapter 4, 14.1 “Export presets”)|

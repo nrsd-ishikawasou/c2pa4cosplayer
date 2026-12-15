@@ -2059,6 +2059,8 @@
   "settings.device.display.language.ja": "日本語",
   "settings.device.display.language.label": "界面语言",
   "settings.device.display.language.zh": "简体中文",
+  "settings.device.display.notice_banners.help": "关闭后，通知不显示在界面上端的通知栏，只保存在“通知”中。保存失败与剩余空间不足即使关闭也会显示。",
+  "settings.device.display.notice_banners.label": "通知栏",
   "settings.device.display.privacy_mask.help": "直播或共享屏幕时隐藏声明所在账号与案件 URL。",
   "settings.device.display.privacy_mask.label": "显示保护",
   "settings.device.display.reduce_motion.help": "停止界面切换与完成时的动效。",

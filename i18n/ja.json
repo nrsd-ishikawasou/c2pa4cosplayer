@@ -2059,6 +2059,8 @@
   "settings.device.display.language.ja": "日本語",
   "settings.device.display.language.label": "画面の言語",
   "settings.device.display.language.zh": "简体中文",
+  "settings.device.display.notice_banners.help": "切にすると、知らせを画面の上端に出さず、お知らせの画面にだけ置きます。保存の失敗と空きの不足は切っても出します。",
+  "settings.device.display.notice_banners.label": "知らせの帯",
   "settings.device.display.privacy_mask.help": "配信や画面共有のとき、告知先アカウントと事件の URL を伏せます。",
   "settings.device.display.privacy_mask.label": "表示の配慮",
   "settings.device.display.reduce_motion.help": "画面の切り替えと完了の演出を止めます。",

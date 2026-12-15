@@ -2059,6 +2059,8 @@
   "settings.device.display.language.ja": "日本語",
   "settings.device.display.language.label": "Screen language",
   "settings.device.display.language.zh": "简体中文",
+  "settings.device.display.notice_banners.help": "When off, notices are not shown in the bar at the top of the screen and are kept only in Notices. A failed save and low free space are shown even when off.",
+  "settings.device.display.notice_banners.label": "Notice bar",
   "settings.device.display.privacy_mask.help": "Hides notice accounts and case URLs when streaming or sharing the screen.",
   "settings.device.display.privacy_mask.label": "Privacy mask",
   "settings.device.display.reduce_motion.help": "Stops transitions and completion effects.",

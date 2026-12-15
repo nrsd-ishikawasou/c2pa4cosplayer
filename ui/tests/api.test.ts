@@ -94,4 +94,34 @@ describe('events', () => {
     store.receive({ kind: 'dropped_files', paths: ['/a.jpg'], screen: 'G13' });
     expect(store.dropped).toEqual({ paths: ['/a.jpg'], screen: 'G13' });
   });
+  // 割り込みを止める設定（WCAG 2.2.4。第10章 2.6・10。ui の段1設計 決め219）：切ると知らせは帯に出ず（お知らせの画面に
+  // だけ残る）、作業や記録を失う恐れのある知らせ（空きの不足・保存の失敗）は出る
+  it('the notice banner setting keeps notices off the banner except urgent ones', () => {
+    const saved = store.settings;
+    try {
+      store.banners = [];
+      store.settings = [
+        { key: 'device.display.notice_banners', value: false, is_default: false, device_scoped: true },
+      ];
+      store.receive({ kind: 'notice', key: 'notice.capture_arrived', number: null, args: {} });
+      expect(store.banners).toHaveLength(0);
+      store.receive({ kind: 'notice', key: 'notice.free_space', number: 'STO-031', args: {} });
+      expect(store.banners.map((b) => b.key)).toEqual(['notice.free_space']);
+      store.receive({
+        kind: 'save_state',
+        session: 's',
+        saved_at: '2026-10-04T00:00:00Z',
+        ok: false,
+        error: 'STO-006',
+      });
+      expect(store.banners.map((b) => b.key)).toEqual(['notice.free_space', 'notice.save_failed']);
+      // 設定が無い（既定の入）時は今どおり出る
+      store.settings = [];
+      store.receive({ kind: 'notice', key: 'notice.capture_arrived', number: null, args: {} });
+      expect(store.banners).toHaveLength(3);
+    } finally {
+      store.settings = saved;
+      store.banners = [];
+    }
+  });
 });

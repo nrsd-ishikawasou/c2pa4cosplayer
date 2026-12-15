@@ -8,6 +8,7 @@ import type { T } from '$lib/bindings';
 type AppEvent = T.app_client.events.AppEvent;
 type AppState = T.app_client.AppState;
 import type { Lang } from '$lib/lang';
+import { showsBanner } from '$lib/notices';
 type NoticeItem = T.app_client.notices.NoticeItem;
 type SettingView = T.app_client.commands.settings.SettingView;
 type StartupState = T.app_client.commands.startup.StartupState;
@@ -84,7 +85,9 @@ export class AppStore {
         for (const [name, a] of Object.entries(e.args ?? {})) {
           args[name] = (a as { Text?: string }).Text ?? (a as { Number?: number }).Number ?? '';
         }
-        this.banners = [...this.banners, { id: ++bannerSeq, key: e.key, number: e.number, args }];
+        // 知らせの帯を切った時は帯に出さず読み上げもしない（G-21 にだけ残る）。緊急の知らせは出す（決め219）
+        if (showsBanner(e.key, this.setting<boolean>('device.display.notice_banners')))
+          this.banners = [...this.banners, { id: ++bannerSeq, key: e.key, number: e.number, args }];
         break;
       }
       case 'save_state':

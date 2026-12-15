@@ -16,6 +16,9 @@ pub fn default_for(key: &str) -> Option<Value> {
         "device.display.font_size" => json!("standard"),
         "device.display.reduce_motion" => json!("system"),
         "device.display.privacy_mask" => json!(false),
+        // 知らせの帯（切ると G-21 にだけ置く。保存の失敗と空きの不足は切っても出す。第10章 2.6・10、WCAG 2.2.4。
+        // ui の段1設計 決め219）
+        "device.display.notice_banners" => json!(true),
         // 書き出し
         "device.export.output_dir" => json!(null),
         "export.default_preset" => json!("x"),
@@ -65,6 +68,7 @@ pub const KEYS: &[&str] = &[
     "device.display.font_size",
     "device.display.reduce_motion",
     "device.display.privacy_mask",
+    "device.display.notice_banners",
     "device.export.output_dir",
     "export.default_preset",
     "export.presets",

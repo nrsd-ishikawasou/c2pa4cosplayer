@@ -30,6 +30,12 @@
     "device_scoped": true
   },
   {
+    "key": "device.display.notice_banners",
+    "value": true,
+    "is_default": true,
+    "device_scoped": true
+  },
+  {
     "key": "device.display.privacy_mask",
     "value": false,
     "is_default": true,
@@ -115,6 +121,18 @@
   },
   {
     "key": "export.id_in_filename",
+    "value": true,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "export.keep_camera_model",
+    "value": true,
+    "is_default": true,
+    "device_scoped": false
+  },
+  {
+    "key": "export.keep_capture_date",
     "value": true,
     "is_default": true,
     "device_scoped": false

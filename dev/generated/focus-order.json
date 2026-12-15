@@ -901,6 +901,10 @@
         "name": "表示の配慮"
       },
       {
+        "kind": "switch",
+        "name": "知らせの帯"
+      },
+      {
         "kind": "button",
         "name": "フォルダーを選ぶ"
       },
@@ -919,6 +923,14 @@
       {
         "kind": "switch",
         "name": "AI の学習の既定"
+      },
+      {
+        "kind": "switch",
+        "name": "撮影日時を残す"
+      },
+      {
+        "kind": "switch",
+        "name": "カメラ・レンズの機種名を残す"
       },
       {
         "kind": "input:number",

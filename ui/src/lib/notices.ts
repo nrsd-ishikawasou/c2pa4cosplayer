@@ -46,6 +46,17 @@ export function noticeName(key: string): string {
   return key.replace(/^notice\./, '');
 }
 
+/**
+ * 知らせの帯を切っても帯に出す知らせ（作業や記録を失う恐れがあり、今すぐの行いが要る物。WCAG 2.2.4 の緊急。
+ * 保存の失敗と空きの不足。第10章 2.6・10。ui の段1設計 決め219）。
+ */
+export const URGENT_NOTICES: ReadonlySet<string> = new Set(['save_failed', 'free_space']);
+
+/** 知らせを帯に出すか。設定 `device.display.notice_banners` が偽でなければ出し、偽でも緊急の知らせは出す。 */
+export function showsBanner(key: string, setting: boolean | undefined): boolean {
+  return setting !== false || URGENT_NOTICES.has(noticeName(key));
+}
+
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /**
