@@ -222,7 +222,8 @@ jobs:
           V="${{ needs.version.outputs.version }}"
           A="$(ls -d "dev/src/app-tauri/target/${{ matrix.target }}/release/bundle/macos/"*.app)"
           cargo run --manifest-path dev/src/Cargo.toml -p app-operator -- app-tar --app "$A" --out "dist/$V/$(basename "$A" .app)_${V}_aarch64.app.tar.gz"
-      # ---- 配布物の実物を読む試験（T-L5-01・02・04・05・08。tools/tests/test_dist.py の RealArtifacts。署名の試験は資格が無い間 known_red）
+      # ---- 配布物の実物を読む試験（T-L5-01・02・04・05・08。tools/tests/test_dist.py の RealArtifacts。署名の試験 T-L5-05 は設計どおりの赤の
+      #      一覧に無いので、署名が無ければここで止まる。CI の dist は署名しない組み立ての印で飛ばす。P-10 の段1設計 決め79）
       - name: real artifacts
         shell: bash
         run: |

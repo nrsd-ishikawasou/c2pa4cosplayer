@@ -65,6 +65,17 @@ class Workflows(unittest.TestCase):
         self.assertIn("C2PA4COSPLAYER_DIST", dist_runs)
         self.assertIn("APPIMAGE_EXTRACT_AND_RUN=1", dist_runs)
         self.assertIn("known_red.py dist-test.log dist-e2e.log", dist_runs)
+        # CI の dist は署名しない組み立てなので署名の試験（T-L5-05）を飛ばす印を置き、release は置かない。
+        # 署名の試験は一覧に無く、release で署名が無ければ止まる（P-10 の段1設計 決め79）
+        self.assertIn("C2PA4COSPLAYER_DIST_UNSIGNED=1", dist_runs)
+        release = workflows()["release.yml"]["jobs"]
+        real = [st for j in release.values() for st in j.get("steps", []) if st.get("name") == "real artifacts"]
+        self.assertTrue(real)
+        self.assertNotIn("C2PA4COSPLAYER_DIST_UNSIGNED", "\n".join(str(st.get("run", "")) for st in real))
+        self.assertNotIn("test_t_l5_05", (ROOT / "tools" / "known_red.txt").read_text(encoding="utf-8"))
+        t_dist = (ROOT / "tools" / "tests" / "test_dist.py").read_text(encoding="utf-8")
+        body = t_dist.split("def test_t_l5_05_signatures_present", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn('os.environ.get("C2PA4COSPLAYER_DIST_UNSIGNED") == "1"', body)
         self.assertEqual(sorted(jobs["pixels"]["strategy"]["matrix"]["os"]), ["macos-latest", "ubuntu-latest", "windows-latest"])
         # 第1章 14.2 の5 の許し方（P-10 の段1設計 決め50）
         self.assertIn("pixel_diff.py --max 2 --over 1 --share 0.001", "\n".join(str(st.get("run", "")) for st in jobs["pixels-compare"]["steps"]))

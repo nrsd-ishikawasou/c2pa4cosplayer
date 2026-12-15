@@ -701,8 +701,10 @@ class RealArtifacts(unittest.TestCase):
                 self.assertLessEqual((int(m.group(1)), int(m.group(2))), floor, f"{lib.name}: minos {m.group(0)}")
 
     def test_t_l5_05_signatures_present(self):
-        # T-L5-05
-        # 資格が無い間は赤（tools/known_red.txt）。Windows は Authenticode、macOS は codesign
+        # T-L5-05。Windows は Authenticode、macOS は codesign。CI の dist は署名しない組み立て（tauri.unsigned.conf.json）
+        # なので、その印がある時は飛ばす。release の配布物では走り、署名が無ければ一覧に無い赤として止まる（P-10 の段1設計 決め79）
+        if os.environ.get("C2PA4COSPLAYER_DIST_UNSIGNED") == "1":
+            self.skipTest("CI の dist は署名しない組み立て。署名は release の配布物で確かめる")
         for f in self.files:
             if f.suffix == ".exe":
                 r = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-AuthenticodeSignature '{f}').Status"], capture_output=True, text=True)

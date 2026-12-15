@@ -521,7 +521,7 @@ jobs:
           APP=; if [ "${{ matrix.name }}" = macos ]; then APP=--app; fi
           tools/collect_dist.sh dev/src/app-tauri/target/release/bundle dist $APP
           tools/check_dist_size.sh dist
-          { C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
+          { C2PA4COSPLAYER_DIST="$PWD/dist" C2PA4COSPLAYER_DIST_UNSIGNED=1 python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
         shell: bash
       - if: matrix.name == 'macos'
         run: tools/check_macos_minos.sh dist/*.app 13.4
