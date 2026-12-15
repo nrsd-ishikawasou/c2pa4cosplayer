@@ -136,7 +136,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Links and buttons carry their purpose in their own text (no 'click here'). Review of all wording files pending in the plain-language CI check."
+              notes: "Links and buttons carry their purpose in their own text (no 'click here'). Review of all wording files pending."
       - num: 2.5.1
         components:
           - name: software
@@ -270,7 +270,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Headings and labels describe their content; review by the plain-language check pending."
+              notes: "Headings and labels describe their content; review of all wording files pending."
       - num: 2.4.7
         components:
           - name: software
@@ -419,7 +419,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Technical terms (C2PA signature, manifest, timestamp, notice code) get a one-sentence explanation on first use and a glossary entry; the CI check of wording files against the term list is pending."
+              notes: "Technical terms (C2PA signature, manifest, timestamp, notice code) get a one-sentence explanation on first use and a glossary entry; the CI checks that every wording using a glossary term has its glossary entry. Review of the first-use explanations pending."
       - num: 3.1.4
         components:
           - name: software
