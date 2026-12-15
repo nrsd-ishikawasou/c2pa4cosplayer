@@ -343,6 +343,16 @@ class ChangelogAndVersion(unittest.TestCase):
         texts = {n: (ROOT / "site/src" / n).read_text(encoding="utf-8") for n in ("openacr.yaml", "openacr-wcag22.yaml")}
         self.assertTrue(any("未評価" in p for p in rv.check_report("2026.11.1", texts)))
 
+    def test_release_version_refuses_designed_reds(self):
+        # 正式版は設計どおりの赤（NRSD が置く物）が一覧に残る間は出さない（P-12 の段1設計 決め28）。プレビューは見ない
+        rv = load("release_version")
+        listed = "# 注\n\nrepo-check::tests::x  # 理由\n"
+        self.assertTrue(rv.check_known_red("2026.11.1", listed))
+        self.assertEqual(rv.check_known_red("2026.11.1", "# 注だけ\n\n"), [])
+        self.assertEqual(rv.check_known_red("2026.11.1-preview.2", listed), [])
+        now = (ROOT / "tools" / "known_red.txt").read_text(encoding="utf-8")
+        self.assertTrue(any("設計どおりの赤" in p for p in rv.check_known_red("2026.11.1", now)))
+
 
 class I18nTools(unittest.TestCase):
     def test_xliff_roundtrip_is_exact_for_all_languages(self):
