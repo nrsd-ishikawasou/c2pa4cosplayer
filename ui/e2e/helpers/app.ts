@@ -11,7 +11,14 @@ import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
 import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
-import { measureReflow, measureTargets, measureText, probeReflow, setMinWindow } from './targets.ts';
+import {
+  measureReflow,
+  measureScrollers,
+  measureTargets,
+  measureText,
+  probeReflow,
+  setMinWindow,
+} from './targets.ts';
 
 const IDENT = 'jp.nrsd.c2pa4cosplayer';
 
@@ -73,6 +80,8 @@ export async function measureAll(name: string): Promise<void> {
   await measureTargets(name);
   await measureText(name);
   await measureReflow(name);
+  // キーボードで届かないスクロールする箱（T-L4-13。決め215）
+  await measureScrollers(name);
 }
 
 /**

@@ -45,9 +45,23 @@ function entry(el: HTMLElement): Entry {
   // 中身の字は読み上げと同じく aria-hidden の中を除く（G-21 の未読の印「●」。ui の決め191）
   const shown = el.cloneNode(true) as HTMLElement;
   shown.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+  // aria-labelledby が指す要素の字（select は選んだ option の字。AccName 1.2 の 2B・2E。G-10 の見本の区画。決め215）
+  const labelledBy = squash(
+    (el.getAttribute('aria-labelledby') ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => {
+        const r = document.getElementById(id);
+        return r instanceof HTMLSelectElement
+          ? (r.selectedOptions[0]?.textContent ?? '')
+          : (r?.textContent ?? '');
+      })
+      .join(' '),
+  );
   const name =
     el.getAttribute('data-testid') ||
     squash(el.getAttribute('aria-label')) ||
+    labelledBy ||
     label ||
     squash(shown.textContent).slice(0, 40);
   return { kind: role ?? `${el.tagName.toLowerCase()}${type}`, name };

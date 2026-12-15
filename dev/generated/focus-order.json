@@ -457,6 +457,10 @@
         "name": "ファイル 00_RIGHTS_README.txt00_RIGHTS_JP.txt00_RIGHTS.json"
       },
       {
+        "kind": "region",
+        "name": "ファイル 00_RIGHTS_README.txt"
+      },
+      {
         "kind": "button",
         "name": "戻る"
       }

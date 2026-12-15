@@ -150,12 +150,16 @@ SPDX-License-Identifier: Apache-2.0
       </p>{/if}
     {#if preview.length}
       <label class="sel"
-        >{t('g10.preview_file')}
-        <select bind:value={previewName}>
+        ><span id="g10-preview-label">{t('g10.preview_file')}</span>
+        <select id="g10-preview-select" bind:value={previewName}>
           {#each preview as [name] (name)}<option value={name}>{name}</option>{/each}
         </select>
       </label>
-      <pre>{preview.find(([n]) => n === previewName)?.[1] ?? ''}</pre>
+      <!-- 字だけのスクロールする箱は、焦点を受ける名前つきの区画にする（名は「見本のファイル」と選んだファイル。
+           WCAG 2.1.1。ui の段1設計 決め215） -->
+      <pre tabindex="0" role="region" aria-labelledby="g10-preview-label g10-preview-select">{preview.find(
+          ([n]) => n === previewName,
+        )?.[1] ?? ''}</pre>
     {/if}
   </section>
   <footer class="bottom row">

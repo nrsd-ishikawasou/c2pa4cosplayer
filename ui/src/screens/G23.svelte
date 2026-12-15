@@ -89,15 +89,17 @@ SPDX-License-Identifier: Apache-2.0
     <Button onclick={() => commands.open_url(`${PUBLIC_SITE}terms/`)}>{t('g23.past_terms')}</Button>
   </div>
   {#if show === 'terms'}
+    <!-- 字だけのスクロールする箱は、焦点を受ける名前つきの区画にする（キーボードで送れる。WCAG 2.1.1。G-02 と同じ形。
+         ui の段1設計 決め215） -->
     <div class="card">
-      <h2>{t('g23.terms')}</h2>
-      <pre>{terms}</pre>
+      <h2 id="g23-terms-title">{t('g23.terms')}</h2>
+      <pre tabindex="0" role="region" aria-labelledby="g23-terms-title">{terms}</pre>
     </div>
   {:else if show === 'licenses'}
     <div class="card">
-      <h2>{t('g23.licenses')}</h2>
+      <h2 id="g23-licenses-title">{t('g23.licenses')}</h2>
       <p class="note">{t('g23.own_license')}</p>
-      <pre lang="en">{licenses}</pre>
+      <pre lang="en" tabindex="0" role="region" aria-labelledby="g23-licenses-title">{licenses}</pre>
     </div>
   {/if}
   <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>

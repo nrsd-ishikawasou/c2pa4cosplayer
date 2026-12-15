@@ -1205,6 +1205,29 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("throw new Error", probe)
         self.assertIn("reflowIssues.size", targets[targets.index("export function assertTargets"):])
 
+    def test_scrolling_text_boxes_are_reachable_by_keyboard(self):
+        # ui の段1設計 決め215：字だけのスクロールする箱は焦点を受ける名前つきの区画（WCAG 2.1.1。G-02 と同じ形）
+        g23 = (ROOT / "ui/src/screens/G23.svelte").read_text(encoding="utf-8")
+        for name in ("terms", "licenses"):
+            self.assertIn(f'id="g23-{name}-title"', g23)
+            self.assertRegex(g23, rf'<pre[^>]*tabindex="0" role="region" aria-labelledby="g23-{name}-title"')
+        g10 = (ROOT / "ui/src/screens/G10.svelte").read_text(encoding="utf-8")
+        self.assertIn('id="g10-preview-label"', g10)
+        self.assertIn('id="g10-preview-select"', g10)
+        self.assertRegex(g10, r'<pre\s+tabindex="0"\s+role="region"\s+aria-labelledby="g10-preview-label g10-preview-select"')
+        # e2e の T-L4-13：スクロールする箱は焦点を受けるか、中に焦点を受ける要素を持つ
+        targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        collect = targets[targets.index("function collectScrollers"):]
+        collect = collect[: collect.index("\n}\n")]
+        for part in ("overflowX", "overflowY", "scrollHeight", "getAttribute('tabindex')", "a[href]", ":not([disabled])"):
+            self.assertIn(part, collect)
+        self.assertIn("scrollIssues.size", targets[targets.index("export function assertTargets"):])
+        probe = targets[targets.index("export async function probeReflow"):]
+        self.assertIn("browser.execute(collectScrollers)", probe[: probe.index("\n}\n")])
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+        every = app[app.index("export async function measureAll"):]
+        self.assertIn("measureScrollers(name)", every[: every.index("\n}\n")])
+
     def test_e2e_runs_in_three_languages(self):
         # ui の段1設計 決め209：第10章 5「英語の長さで崩れないことを確かめる」。e2e（linux）は日本語、dist（linux）の
         # AppImage は英語、e2e（windows）は中国語で流し、spec は画面の字に頼らない

@@ -295,9 +295,64 @@ export async function probeReflow(): Promise<void> {
       throw new Error(
         `the reflow measurement did not find the probe box (T-L4-12): ${JSON.stringify(found)}`,
       );
+    // 同じ箱は、中に焦点を受ける物の無いスクロールする箱でもある（T-L4-13。ui の段1設計 決め215）
+    const unreachable = await browser.execute(collectScrollers);
+    if (!unreachable.some((f) => f.startsWith('reflow-probe ')))
+      throw new Error(
+        `the keyboard reach measurement did not find the probe box (T-L4-13): ${JSON.stringify(unreachable)}`,
+      );
   } finally {
     await browser.execute(() => document.querySelector('[data-testid="reflow-probe"]')?.remove());
   }
+}
+
+const scrollIssues = new Map<string, string>();
+
+/**
+ * 頁の中で動く：スクロールする箱（計算した overflow-x か overflow-y が auto・scroll）で中身が箱より大きい物のうち、
+ * キーボードで届かない物（`tabindex` の属性が 0 以上でなく、中に焦点を受ける要素も無い）を返す（WCAG 2.1.1。axe-core の
+ * scrollable-region-focusable と同じ考え。エンジンの既定（Chromium の送れる箱）に依らず、作りの側の印で見る。決め215）。
+ */
+function collectScrollers(): string[] {
+  const out: string[] = [];
+  const label = (el: Element): string => {
+    const own = el.getAttribute('data-testid') ?? (el.id || null);
+    if (own) return own;
+    const cls = Array.from(el.classList).find((c) => !c.startsWith('svelte-'));
+    const near = el.parentElement?.closest('[data-testid]')?.getAttribute('data-testid');
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ''}${near ? ` in ${near}` : ''}`;
+  };
+  const focusable =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  const reachable = (el: Element) => {
+    const t = el.getAttribute('tabindex');
+    return t !== null && Number(t) >= 0;
+  };
+  for (const el of Array.from(document.body.querySelectorAll('*'))) {
+    if (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement
+    )
+      continue;
+    const cs = getComputedStyle(el);
+    const scrolls = (v: string) => v === 'auto' || v === 'scroll';
+    if (!scrolls(cs.overflowX) && !scrolls(cs.overflowY)) continue;
+    const over = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+    if (!over || reachable(el)) continue;
+    const inner = Array.from(el.querySelectorAll(focusable)).some(
+      (d) => !d.matches('[tabindex]') || reachable(d),
+    );
+    if (!inner)
+      out.push(`${label(el)} ${el.clientWidth}×${el.clientHeight}<${el.scrollWidth}×${el.scrollHeight}`);
+  }
+  return out;
+}
+
+/** 画面の、キーボードで届かないスクロールする箱を記録する（T-L4-13。窓の大きさに依らず回す）。 */
+export async function measureScrollers(screen: string): Promise<void> {
+  const found = await browser.execute(collectScrollers);
+  for (const f of found) scrollIssues.set(`${screen} ${f}`, `${screen}: ${f}`);
 }
 
 /** この spec で測った画面の全部の外れ（大きさと覆い）を並べて落とす。 */
@@ -316,6 +371,11 @@ export function assertTargets(): void {
   if (reflowIssues.size > 0)
     parts.push(
       `horizontal scroll in the minimum window 1024x700 (T-L4-12):\n` + [...reflowIssues.values()].join('\n'),
+    );
+  if (scrollIssues.size > 0)
+    parts.push(
+      `boxes that scroll but cannot be reached by keyboard (T-L4-13):\n` +
+        [...scrollIssues.values()].join('\n'),
     );
   if (parts.length > 0) throw new Error(parts.join('\n'));
 }
