@@ -65,6 +65,25 @@ describe('input purposes (WCAG 1.3.5。決め217)', () => {
     }
   });
 
+  // 認証の手立て（WCAG 3.3.8・3.3.9。ui の段1設計 決め222）：合言葉は貼り付けと合言葉の管理の道具で入れられる。貼り付けを
+  // 止める受けをどの源にも置かない
+  it('no source blocks pasting into inputs', () => {
+    const BLOCK = /\bonpaste\s*=|addEventListener\(\s*['"]paste['"]/;
+    expect(BLOCK.test('<input onpaste={(e) => e.preventDefault()} />')).toBe(true);
+    expect(BLOCK.test("el.addEventListener('paste', stop)")).toBe(true);
+    const found: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(svelte|ts)$/.test(p) && BLOCK.test(readFileSync(p, 'utf8')))
+          found.push(p.slice(SRC.length + 1));
+      }
+    };
+    walk(SRC);
+    expect(found).toEqual([]);
+  });
+
   it('every password field says whether it is a new or the current password', () => {
     const passwords = fields().filter((f) => f.type === 'password');
     expect(passwords.length).toBeGreaterThanOrEqual(13);

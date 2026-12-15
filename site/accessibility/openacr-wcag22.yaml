@@ -66,8 +66,8 @@ chapters:
         components:
           - name: software
             adherence:
-              level: not-applicable
-              notes: "The application has no login of its own. The only authentication is the operating system's own prompt for the key store (Windows Hello, Touch ID, polkit), which is outside the application."
+              level: supports
+              notes: "The application asks for a passphrase in its own dialogs: the key file passphrase at startup on Linux without a key store, the operating system password where the system has no prompt of its own, and the backup passphrase. No field blocks pasting and every passphrase field is marked current-password or new-password, so copy and paste or a password manager can fill it (the mechanism of the criterion); unit tests check both. The key store prompts of the operating system (Windows Hello, Touch ID, polkit) are outside the application."
   success_criteria_level_aaa:
     criteria:
       - num: 2.4.12
@@ -86,5 +86,5 @@ chapters:
         components:
           - name: software
             adherence:
-              level: not-applicable
-              notes: "No authentication inside the application (see 3.3.8)."
+              level: supports
+              notes: "Same as 3.3.8: every passphrase can be pasted or filled by a password manager, which the enhanced level also accepts."
