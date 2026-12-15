@@ -863,6 +863,8 @@ SPDX-License-Identifier: Apache-2.0
     margin: 0;
     padding: var(--sp-1) var(--sp-2);
     background: var(--c-surface);
+    /* 面の上の字（灰色の地の白を受け継がない。決め224） */
+    color: var(--c-text);
     border-radius: var(--radius-sm);
     z-index: 3;
   }

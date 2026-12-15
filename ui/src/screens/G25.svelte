@@ -460,7 +460,8 @@ SPDX-License-Identifier: Apache-2.0
   const layer = $derived(block?.layers.find((l) => l.id === selectedLayer) ?? null);
 </script>
 
-<section aria-labelledby="g25-title" class="layout" data-work>
+<!-- 灰色の地は画布（写真を置く所）だけ。帯と欄は通常の地（第10章 2.1・2.3。ui の段1設計 決め224） -->
+<section aria-labelledby="g25-title" class="layout">
   <header class="top row">
     <h1 id="g25-title" class="state" data-testid="g25-state">
       {mode === 'template'

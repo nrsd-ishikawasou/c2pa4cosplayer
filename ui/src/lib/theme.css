@@ -180,6 +180,10 @@ a {
   background: var(--c-work-bg);
   color: var(--c-work-text);
 }
+/* 写真を置く所の地にじかに置く注は白（灰色の上で7:1に届く字は白だけ。中の面の上の注は今どおり。決め224） */
+[data-work] > .note {
+  color: var(--c-work-text);
+}
 [data-work] *:focus-visible {
   outline: 2px solid var(--c-focus-inner);
   box-shadow: 0 0 0 3px var(--c-focus-outer);

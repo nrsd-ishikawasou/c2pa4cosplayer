@@ -59,7 +59,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |Shape|Components with rounded corners (radius 8 to 12 pixels), with weak shadows of one level only|
 |Text|Rounded gothic type (2.2)|
 |Character|One guide character. Motif proposal: “a small creature holding a wax seal (sealing stamp)” (a metaphor for sealing by C2PA signature). Six expressions (normal, happy, thinking, troubled, caution, good night (when offline)). The name is decided by the Lead Developer|
-|Showing photos|On working screens the ground color switches to achromatic (gray) so as not to disturb judgment of photo colors|
+|Showing photos|On working screens the ground where photos are placed (the canvas of image editing, the grid and the zoomed canvas of batch application) switches to achromatic (gray) so as not to disturb judgment of photo colors. Bars, navigation, the step display and panels keep the normal ground of 2.3 (on gray only white text reaches 7:1, and this keeps component colors within the normal combinations; the same as Figma and Photoshop, which make only the area around the canvas achromatic; 2026-12-15)|
 |Motion|Only screen transitions and completion effects. Stopped by the OS's “reduce motion” setting or by the app's setting|
 
 ### 2.2 Fonts
@@ -91,7 +91,7 @@ Word version: [10_Basic Design_Screens and Design.docx](10_Basic%20Design_Screen
 |border|#9C7E95|3.4|#8C7389|4.1|Boundaries of input fields and components (3:1 or more)|
 |on-danger|#FFFFFF|7.6 (against danger)|#2A0E1C|8.1 (against danger)|Text on buttons for dangerous operations|
 |on-warn|#FFFFFF|7.5 (against warn)|#2A0E1C|10.8 (against warn)|Text on caution badges (on the warn ground)|
-|work-bg|#595959|—|#3A3A3A|—|Ground of working screens (editing, batch application, photo display). Achromatic (“Showing photos” in 2.1)|
+|work-bg|#595959|—|#3A3A3A|—|Ground where photos are placed on working screens (editing, batch application, photo display). Achromatic (“Showing photos” in 2.1)|
 |work-text|#FFFFFF|7.0 (against work-bg)|#FFFFFF|11.4 (against work-bg)|Text on the ground of working screens|
 |work-focus|A 2-pixel #FFFFFF frame with a 1-pixel #000000 frame outside it|7.0 (against work-bg; the inner white)|Same|11.4 (against work-bg; the inner white)|Focus frame on working screens. On bright photos the outer black is visible|
 

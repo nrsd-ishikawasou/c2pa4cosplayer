@@ -193,6 +193,24 @@ describe('contrast', () => {
   });
   // 空白の無い長い字（URL・道・ファイル名・ハッシュ・ハンドルネーム）は欄の幅で折る（第10章 2.7「再配置」。ui の段1設計
   // 決め211。e2e の T-L4-12 で G-16 の URL の行が頁を横に押し広げた）。min-content を変えない break-word
+  // 作業の画面の灰色の地は写真を置く所だけ（第10章 2.1・2.3。ui の段1設計 決め224）：灰色の上で7:1に届く字は白だけで、
+  // 帯・ナビ・段の表示・欄は通常の地の色の組（2.3 の表）に入れる。e2e の T-L4-14 で段の表示と上の帯のボタンが足りなかった
+  it('the grey work ground is only behind photos, and notes directly on it are white', () => {
+    const places: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (p.endsWith('.svelte') && /\bdata-work\b/.test(readFileSync(p, 'utf8')))
+          for (const m of readFileSync(p, 'utf8').matchAll(/<(\w+)\s+([^>]*?)\bdata-work\b/g))
+            places.push(`${p.slice(SRC.length + 1)} ${/class="([^"]+)"/.exec(m[2]!)?.[1] ?? m[1]}`);
+      }
+    };
+    walk(SRC);
+    expect(places.sort()).toEqual(['editor/Canvas.svelte canvas', 'screens/G09.svelte center']);
+    expect(THEME).toMatch(/\[data-work\] > \.note \{\s*color: var\(--c-work-text\);/);
+  });
+
   it('body breaks long unbreakable strings within the line (1.4.10)', () => {
     const bodies = [...THEME.matchAll(/(?:^|\n)body \{([^}]*)\}/g)].map((m) => m[1]!);
     expect(bodies.some((b) => /overflow-wrap:\s*break-word;/.test(b))).toBe(true);
