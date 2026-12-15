@@ -1159,6 +1159,20 @@ class FirstCiRun(unittest.TestCase):
         for part in ("letter-spacing: 0.12em", "word-spacing: 0.16em", "line-height: 1.5", "margin-bottom: 2em"):
             self.assertIn(part, targets)
 
+    def test_e2e_runs_in_the_minimum_window_and_measures_reflow(self):
+        # T-L4-12（ui の段1設計 決め203）：起動で窓の中を 1024x700 にそろえ、画面を待つたびに横のはみ出しを測る
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+        boot = app[app.index("export async function boot"):]
+        boot = boot[: boot.index("\n}\n")]
+        self.assertIn("useMinWindow()", boot)
+        self.assertIn("setMinWindow(", boot)
+        wait = app[app.index("export async function waitScreen"):]
+        wait = wait[: wait.index("\n}\n")]
+        self.assertIn("measureReflow(screen)", wait)
+        self.assertIn("const want = { w: 1024, h: 700 }", app)
+        targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        self.assertIn("reflowIssues.size", targets[targets.index("export function assertTargets"):])
+
     def test_e2e_checks_that_the_focus_stays_in_the_dialog(self):
         # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る
         spec = (ROOT / "ui/e2e/specs/07_wipe.e2e.ts").read_text(encoding="utf-8")

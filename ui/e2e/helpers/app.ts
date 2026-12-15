@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
-import { measureTargets, measureText } from './targets.ts';
+import { measureReflow, measureTargets, measureText, setMinWindow } from './targets.ts';
 
 const IDENT = 'jp.nrsd.c2pa4cosplayer';
 
@@ -62,6 +62,28 @@ export async function waitScreen(screen: string, timeout = 30_000): Promise<void
   await measureTargets(screen);
   // 字を2.0倍にした時と字間を広げた時の字の欠け（T-L4-11。決め195）
   await measureText(screen);
+  // 最小の窓での横のはみ出し（T-L4-12。決め203）
+  await measureReflow(screen);
+}
+
+/**
+ * 窓の中を仕様の最小 1024×700 にそろえる（第10章 3.1・2.7「再配置」。T-L4-12。ui の段1設計 決め203）。WebDriver で窓の
+ * 大きさを置き、中の大きさが違えば差（窓の枠）を足して置き直す。そろったかを返す（運び手が窓を変えられない時は偽）。
+ */
+export async function useMinWindow(): Promise<boolean> {
+  const want = { w: 1024, h: 700 };
+  const inner = () => browser.execute(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  try {
+    await browser.setWindowSize(want.w, want.h);
+    let now = await inner();
+    if (now.w !== want.w || now.h !== want.h) {
+      await browser.setWindowSize(want.w * 2 - now.w, want.h * 2 - now.h);
+      now = await inner();
+    }
+    return now.w === want.w && now.h === want.h;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -125,6 +147,12 @@ export async function currentScreen(): Promise<string> {
 /** 起動の直後：Secret Service の無い Linux では合言葉の窓（第10章 3.6）が出るので開ける。 */
 export async function boot(passphrase: string): Promise<void> {
   await $('[data-testid="app"]').waitForExist({ timeout: 90_000 });
+  // 流れと測りの全部を最小の窓で行う（T-L4-12。決め203）。Linux の WebKitWebDriver は窓を変えられる（手元で確かめた）
+  const min = await useMinWindow();
+  setMinWindow(min);
+  if (!min && process.platform === 'linux')
+    throw new Error('the window could not be set to 1024x700 (T-L4-12)');
+  if (!min) console.warn('T-L4-12 is not run: the driver could not set the window to 1024x700');
   // 窓は get_startup_state の後に出る。出るまで（出ないなら 6 秒）待つ
   const prompted = await browser
     .waitUntil(() => tid('startup-passphrase').isExisting(), { timeout: 6_000 })

@@ -196,6 +196,32 @@ export async function measureText(screen: string): Promise<void> {
   }
 }
 
+const reflowIssues = new Map<string, string>();
+let minWindow = false;
+
+/** 起動で窓の中を最小の 1024×700 にそろえられたか（app.ts の useMinWindow。ui の段1設計 決め203）。 */
+export function setMinWindow(ok: boolean): void {
+  minWindow = ok;
+}
+
+/**
+ * 最小の窓（第10章 3.1・2.7「再配置」：窓の最小 1024×700 で横の移動なし）で、頁の根と App の main（overflow: auto。
+ * 画面の中身が横に出るのはここ）に横のはみ出しが無いかを測る（T-L4-12）。写真の表示の2方向の移動（H-41）は画布の中で入らない。
+ */
+export async function measureReflow(screen: string): Promise<void> {
+  if (!minWindow) return;
+  const found = await browser.execute((): string[] => {
+    const out: string[] = [];
+    const check = (el: Element | null, what: string) => {
+      if (el && el.scrollWidth > el.clientWidth + 1) out.push(`${what} ${el.clientWidth}<${el.scrollWidth}`);
+    };
+    check(document.scrollingElement, 'page');
+    check(document.getElementById('main'), 'main');
+    return out;
+  });
+  for (const f of found) reflowIssues.set(`${screen} ${f}`, `${screen}: ${f}`);
+}
+
 /** この spec で測った画面の全部の外れ（大きさと覆い）を並べて落とす。 */
 export function assertTargets(): void {
   const parts: string[] = [];
@@ -209,5 +235,9 @@ export function assertTargets(): void {
     parts.push(`targets covered by another element (T-L4-09):\n` + [...covered.values()].join('\n'));
   if (textIssues.size > 0)
     parts.push(`text lost at 2.0x or with text spacing (T-L4-11):\n` + [...textIssues.values()].join('\n'));
+  if (reflowIssues.size > 0)
+    parts.push(
+      `horizontal scroll in the minimum window 1024x700 (T-L4-12):\n` + [...reflowIssues.values()].join('\n'),
+    );
   if (parts.length > 0) throw new Error(parts.join('\n'));
 }
