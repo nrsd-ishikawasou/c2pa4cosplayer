@@ -1160,18 +1160,52 @@ class FirstCiRun(unittest.TestCase):
             self.assertIn(part, targets)
 
     def test_e2e_runs_in_the_minimum_window_and_measures_reflow(self):
-        # T-L4-12（ui の段1設計 決め203）：起動で窓の中を 1024x700 にそろえ、画面を待つたびに横のはみ出しを測る
+        # T-L4-12（ui の段1設計 決め203・205）：起動で窓の中を 1024x700 にそろえ、画面を待つたびに横のはみ出しを測る
         app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
-        boot = app[app.index("export async function boot"):]
-        boot = boot[: boot.index("\n}\n")]
-        self.assertIn("useMinWindow()", boot)
-        self.assertIn("setMinWindow(", boot)
-        wait = app[app.index("export async function waitScreen"):]
-        wait = wait[: wait.index("\n}\n")]
-        self.assertIn("measureReflow(screen)", wait)
+
+        def body(text, head):
+            part = text[text.index(head):]
+            return part[: part.index("\n}\n")]
+
+        enter = body(app, "export async function enterMinWindow")
+        for part in ("useMinWindow()", "setMinWindow(", "probeReflow()", "NOTICE T-L4-12 is not run", "setWindowRect"):
+            self.assertIn(part, enter)
+        self.assertIn("enterMinWindow()", body(app, "export async function boot"))
+        self.assertIn("measureReflow(screen)", body(app, "export async function waitScreen"))
         self.assertIn("const want = { w: 1024, h: 700 }", app)
+        # (a) どの流れも、最初の画面を待つ前に最小の窓に入る（流れ1 は boot を通らない）。spec の手伝いの関数は
+        # describe の前に置かれる（流れ6 の fromSettings）ので、describe の後の最初の画面の待ちと比べる（流れ7 は
+        # `describe.skip : describe` の形）
+        specs = sorted((ROOT / "ui/e2e/specs").glob("*.e2e.ts"))
+        self.assertEqual(len(specs), 7)
+        for spec in specs:
+            text = spec.read_text(encoding="utf-8")
+            first = text.index("waitScreen(", re.search(r"\bdescribe\b", text).start())
+            starts = [i for i in (text.find("boot("), text.find("enterMinWindow()")) if i >= 0]
+            self.assertTrue(starts and min(starts) < first, spec.name)
+        # (b) 頁の根と横に動ける全部の箱を測る。(c) わざとはみ出す箱で測りが働く事を確かめる
         targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        collect = body(targets, "function collectReflow")
+        for part in ("document.scrollingElement", "overflowX", "'auto'", "'scroll'", "HTMLInputElement"):
+            self.assertIn(part, collect)
+        self.assertIn("browser.execute(collectReflow)", body(targets, "export async function measureReflow"))
+        probe = body(targets, "export async function probeReflow")
+        self.assertIn("browser.execute(collectReflow)", probe)
+        self.assertIn("reflow-probe", probe)
+        self.assertIn("throw new Error", probe)
         self.assertIn("reflowIssues.size", targets[targets.index("export function assertTargets"):])
+
+    def test_known_red_turns_e2e_notices_into_one_notice_annotation(self):
+        # ui の段1設計 決め205 (d)：回さなかった確かめの記録は、赤に数えず notice の注記にする（同じ文は1つ）
+        kr = load("known_red")
+        line = "[0-0] NOTICE T-L4-12 is not run on win32: x (setWindowRect=false)\n"
+        log = line + "[0-1] other\n" + line.replace("[0-0]", "[0-1]") + "known_red-exit: 0\n"
+        self.assertEqual(kr.notices(log), ["T-L4-12 is not run on win32: x (setWindowRect=false)"])
+        code, out = run_known_red(kr, log, github=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("::notice title=e2e::"), 1)
+        self.assertIn("::notice title=e2e::T-L4-12 is not run on win32", out)
+        self.assertNotIn("::notice", run_known_red(kr, log)[1])
 
     def test_e2e_checks_that_the_focus_stays_in_the_dialog(self):
         # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る

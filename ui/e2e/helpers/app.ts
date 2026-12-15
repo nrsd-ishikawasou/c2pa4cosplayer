@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
-import { measureReflow, measureTargets, measureText, setMinWindow } from './targets.ts';
+import { measureReflow, measureTargets, measureText, probeReflow, setMinWindow } from './targets.ts';
 
 const IDENT = 'jp.nrsd.c2pa4cosplayer';
 
@@ -145,14 +145,30 @@ export async function currentScreen(): Promise<string> {
 }
 
 /** 起動の直後：Secret Service の無い Linux では合言葉の窓（第10章 3.6）が出るので開ける。 */
-export async function boot(passphrase: string): Promise<void> {
-  await $('[data-testid="app"]').waitForExist({ timeout: 90_000 });
-  // 流れと測りの全部を最小の窓で行う（T-L4-12。決め203）。Linux の WebKitWebDriver は窓を変えられる（手元で確かめた）
+/**
+ * 流れと測りの全部を最小の窓で行う（T-L4-12。ui の段1設計 決め203・205）。アプリの根が出た後、最初の画面を待つ前に
+ * 呼ぶ（`boot` と流れ1）。Linux の WebKitWebDriver は窓を変えられる（手元で確かめた）ので、変えられなければ止める。
+ * ほかの OS で変えられなければ回さず、`NOTICE` の行を記録に出す（known_red.py が notice の注記にする）。そろったら
+ * 測りが実の WebView で働く事を確かめる。
+ */
+export async function enterMinWindow(): Promise<void> {
   const min = await useMinWindow();
   setMinWindow(min);
   if (!min && process.platform === 'linux')
     throw new Error('the window could not be set to 1024x700 (T-L4-12)');
-  if (!min) console.warn('T-L4-12 is not run: the driver could not set the window to 1024x700');
+  if (!min) {
+    const cap = (browser.capabilities as { setWindowRect?: unknown }).setWindowRect;
+    console.warn(
+      `NOTICE T-L4-12 is not run on ${process.platform}: the driver could not set the window to 1024x700 (setWindowRect=${String(cap)})`,
+    );
+    return;
+  }
+  await probeReflow();
+}
+
+export async function boot(passphrase: string): Promise<void> {
+  await $('[data-testid="app"]').waitForExist({ timeout: 90_000 });
+  await enterMinWindow();
   // 窓は get_startup_state の後に出る。出るまで（出ないなら 6 秒）待つ
   const prompted = await browser
     .waitUntil(() => tid('startup-passphrase').isExisting(), { timeout: 6_000 })

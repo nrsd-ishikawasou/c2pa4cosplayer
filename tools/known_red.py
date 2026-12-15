@@ -56,6 +56,8 @@ BLOCK_CAP = 2000
 NOTE_BYTES = 4000
 # @wdio/tauri-service の窓の状態の知らせ（焦点合わせを飛ばすだけ）。worker の行から、続く stack の行と一緒に除く（決め47）
 WINDOW_WARN = re.compile(r"\bWARN tauri-service:window:")
+# e2e が回さなかった確かめの記録（worker の前置きの後が `NOTICE `。ui の段1設計 決め205 (d)）。赤には数えず notice の注記に
+NOTICE = re.compile(r"^\[\d+-\d+\] ?NOTICE (.+)$")
 
 
 def fit(text, limit=NOTE_BYTES):
@@ -233,6 +235,16 @@ def failures(log):
     return parse(log)[0]
 
 
+def notices(log):
+    """e2e の記録の `NOTICE` の行の文を、出た順に重ねずに返す（spec ごとの起動が同じ文を出す。ui の段1設計 決め205 (d)）。"""
+    out = []
+    for raw in log.splitlines():
+        m = NOTICE.match(ANSI.sub("", raw.rstrip()))
+        if m and m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
 def escape(text, prop=False):
     """GitHub Actions の workflow commands の値の書き方（`%`・`\\r`・`\\n`、題などの属性は `:`・`,` も）。"""
     out = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -284,6 +296,10 @@ def main(argv=None):
     annotate(unexpected, excerpts)
     for k in passed_now:
         print(f"now green (remove from tools/known_red.txt): {k}")
+    for n in notices("\n".join(text for _, text in texts)):
+        print(f"NOTICE: {n}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::notice title=e2e::{escape(fit(n))}")
     print(f"known red: {len(red & set(allowed))}, unexpected: {len(unexpected)}")
     return 1 if unexpected else 0
 

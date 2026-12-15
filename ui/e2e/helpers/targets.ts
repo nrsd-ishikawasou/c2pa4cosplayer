@@ -205,21 +205,70 @@ export function setMinWindow(ok: boolean): void {
 }
 
 /**
- * 最小の窓（第10章 3.1・2.7「再配置」：窓の最小 1024×700 で横の移動なし）で、頁の根と App の main（overflow: auto。
- * 画面の中身が横に出るのはここ）に横のはみ出しが無いかを測る（T-L4-12）。写真の表示の2方向の移動（H-41）は画布の中で入らない。
+ * 頁の中で動く測り（`browser.execute` に字で送るので、外の名に触れない）。頁の根と、横に動ける全部の箱（計算した
+ * overflow-x が auto・scroll。overflow-y だけを書いた箱も横は auto に計算される）のうち、scroll の幅が client の幅を
+ * 1 超える物を「名 client<scroll」で返す。入力の欄（1行の値の横の送りは欄の常の動き）は除く。写真の画布（H-41）は
+ * overflow が hidden で入らない（ui の段1設計 決め205）。
+ */
+function collectReflow(): string[] {
+  const out: string[] = [];
+  const label = (el: Element): string => {
+    const own = el.getAttribute('data-testid') ?? (el.id || null);
+    if (own) return own;
+    const cls = Array.from(el.classList).find((c) => !c.startsWith('svelte-'));
+    const near = el.parentElement?.closest('[data-testid]')?.getAttribute('data-testid');
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ''}${near ? ` in ${near}` : ''}`;
+  };
+  const root = document.scrollingElement;
+  if (root && root.scrollWidth > root.clientWidth + 1)
+    out.push(`page ${root.clientWidth}<${root.scrollWidth}`);
+  for (const el of Array.from(document.body.querySelectorAll('*'))) {
+    if (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement
+    )
+      continue;
+    const x = getComputedStyle(el).overflowX;
+    if (x !== 'auto' && x !== 'scroll') continue;
+    if (el.scrollWidth > el.clientWidth + 1) out.push(`${label(el)} ${el.clientWidth}<${el.scrollWidth}`);
+  }
+  return out;
+}
+
+/**
+ * 最小の窓（第10章 3.1・2.7「再配置」：窓の最小 1024×700 で横の移動なし）で、頁と横に動ける全部の箱に横の
+ * はみ出しが無いかを測る（T-L4-12。ui の段1設計 決め203・205）。
  */
 export async function measureReflow(screen: string): Promise<void> {
   if (!minWindow) return;
-  const found = await browser.execute((): string[] => {
-    const out: string[] = [];
-    const check = (el: Element | null, what: string) => {
-      if (el && el.scrollWidth > el.clientWidth + 1) out.push(`${what} ${el.clientWidth}<${el.scrollWidth}`);
-    };
-    check(document.scrollingElement, 'page');
-    check(document.getElementById('main'), 'main');
-    return out;
-  });
+  const found = await browser.execute(collectReflow);
   for (const f of found) reflowIssues.set(`${screen} ${f}`, `${screen}: ${f}`);
+}
+
+/**
+ * 測りが実の WebView で働く事を、わざと横にはみ出す箱で確かめる（ui の段1設計 決め205 (c)。8.6 の「わざと違反する
+ * 入力で働くことを確かめる」）。拾われなければ止める（0件が確かめでなくなるため）。
+ */
+export async function probeReflow(): Promise<void> {
+  await browser.execute(() => {
+    const box = document.createElement('div');
+    box.dataset.testid = 'reflow-probe';
+    box.style.cssText = 'position:fixed;left:0;top:0;width:40px;height:8px;overflow-x:auto;overflow-y:hidden';
+    const wide = document.createElement('div');
+    wide.style.cssText = 'width:200px;height:1px';
+    box.appendChild(wide);
+    document.body.appendChild(box);
+  });
+  try {
+    const found = await browser.execute(collectReflow);
+    if (!found.some((f) => f.startsWith('reflow-probe ')))
+      throw new Error(
+        `the reflow measurement did not find the probe box (T-L4-12): ${JSON.stringify(found)}`,
+      );
+  } finally {
+    await browser.execute(() => document.querySelector('[data-testid="reflow-probe"]')?.remove());
+  }
 }
 
 /** この spec で測った画面の全部の外れ（大きさと覆い）を並べて落とす。 */

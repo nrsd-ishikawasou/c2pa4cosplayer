@@ -2992,7 +2992,8 @@
     "T-L4-12": [
      "tools/tests/test_ci.py",
      "ui/e2e/helpers/app.ts",
-     "ui/e2e/helpers/targets.ts"
+     "ui/e2e/helpers/targets.ts",
+     "ui/e2e/specs/01_first_run.e2e.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",

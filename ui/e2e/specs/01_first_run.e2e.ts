@@ -6,14 +6,17 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect } from '@wdio/globals';
+import { $, expect } from '@wdio/globals';
 
-import { dataDir, tid, waitScreen } from '../helpers/app.ts';
+import { dataDir, enterMinWindow, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { HANDLE, PASSPHRASE } from '../helpers/user.ts';
 
 describe('流れ1 初回の入力と告知の掲示', () => {
   it('G-01 から G-04 を通り、署名の情報が記録の場所に残る', async () => {
+    // 最初の画面から最小の窓で測る（T-L4-12。ui の段1設計 決め205 (a)）
+    await $('[data-testid="app"]').waitForExist({ timeout: 90_000 });
+    await enterMinWindow();
     await waitScreen('G01', 90_000);
     await tid('g01-understood').click();
     await tid('g01-start').click();
