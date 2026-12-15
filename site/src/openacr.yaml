@@ -230,7 +230,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Text scales from 0.9 to 2.0 in the settings (chapter 10, 2.5). The screenshots of every screen at 2.0 have not yet been taken."
+              notes: "Text scales from 0.9 to 2.0 in the settings (chapter 10, 2.5). The end-to-end tests of the CI set 2.0 on every screen in the real WebView on Linux and Windows, check that no text is cut or overflows its box, and keep a screenshot of every screen at 2.0. macOS and states outside the tested flows are not measured."
       - num: 1.4.5
         components:
           - name: software
@@ -252,7 +252,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Line height 1.6, paragraph spacing twice the font size; letter and word spacing can be widened without clipping by design. Not yet measured on every screen."
+              notes: "Line height 1.6 and paragraph spacing twice the font size by design. The end-to-end tests of the CI apply the text spacing of the criterion (line height 1.5, 2 times the font size after paragraphs, letter spacing 0.12 and word spacing 0.16 times) on every screen in the real WebView on Linux and Windows and check that no text is cut or overflows its box. macOS and states outside the tested flows are not measured."
       - num: 1.4.13
         components:
           - name: software
