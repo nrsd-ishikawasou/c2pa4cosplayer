@@ -99,15 +99,26 @@ pub fn is_draft(src: &Sources) -> bool {
     })
 }
 
-/// 形の確かめ：必須の欄、章の名前、level の語、番号が目録にあり章が水準に合うこと、目録の全件が1回ずつ現れること（2.1 の表は 2.2 で足した物を含まず、追加の表は足した物だけ）。
+/// GSA の OpenACR の公式の形（GSA/openacr の `schema/openacr-0.1.0.json` の写し。CC0-1.0。P-6 の段1設計 決め26）。
+const SCHEMA: &str = include_str!("../openacr-0.1.0.json");
+
+/// 形の確かめ：公式の形（schema）、必須の欄、章の名前、level の語、番号が目録にあり章が水準に合うこと、目録の全件が1回ずつ現れること（2.1 の表は 2.2 で足した物を含まず、追加の表は足した物だけ）。
 pub fn validate(src: &Sources) -> Result<Vec<String>> {
     let mut errs = Vec::new();
     let cat = catalog(src)?;
     let by_num: BTreeMap<&str, &CatalogRow> = cat.iter().map(|r| (r.num.as_str(), r)).collect();
+    let schema: Value =
+        serde_json::from_str(SCHEMA).map_err(|e| format!("openacr-0.1.0.json: {e}"))?;
+    let schema = jsonschema::options()
+        .build(&schema)
+        .map_err(|e| format!("openacr-0.1.0.json: {e}"))?;
     for (name, doc, added) in [
         ("openacr.yaml", &src.openacr, false),
         ("openacr-wcag22.yaml", &src.openacr22, true),
     ] {
+        for e in schema.iter_errors(doc) {
+            errs.push(format!("{name}: schema: {} {e}", e.instance_path()));
+        }
         for k in ["title", "product", "author"] {
             if doc.get(k).is_none() {
                 errs.push(format!("{name}: missing {k}"));

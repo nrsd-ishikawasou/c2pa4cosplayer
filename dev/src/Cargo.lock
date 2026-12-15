@@ -8072,6 +8072,7 @@ dependencies = [
  "core-rights",
  "core-sign",
  "core-store",
+ "jsonschema",
  "pulldown-cmark",
  "serde",
  "serde_json",

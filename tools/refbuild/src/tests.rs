@@ -391,6 +391,16 @@ fn openacr_is_valid_and_covers_every_criterion_once() {
         .unwrap()
         .iter()
         .any(|e| e.contains("is missing")));
+    // 公式の形（GSA の schema openacr-0.1.0）にも当てる：連絡先（vendor）は email が要る（P-6 の段1設計 決め26）
+    let mut bad3 = Sources::load(&root()).unwrap();
+    bad3.openacr["vendor"] = json!({"name": "x"});
+    assert!(
+        openacr::validate(&bad3)
+            .unwrap()
+            .iter()
+            .any(|e| e.contains("openacr.yaml: schema")),
+        "公式の形の誤りが出る"
+    );
 }
 
 #[test]

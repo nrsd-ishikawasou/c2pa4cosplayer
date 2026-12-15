@@ -27,6 +27,13 @@ path = "tools/odrl-check/odrl.jsonld"
 SPDX-FileCopyrightText = "World Wide Web Consortium"
 SPDX-License-Identifier = "W3C-20150513"
 
+# GSA の OpenACR の公式の形（GSA/openacr の schema/openacr-0.1.0.json の写し。refbuild が原稿を当てる。P-6 の段1設計 決め26）。
+# 米国政府の著作物で米国では public domain、世界では CC0 1.0 で権利を放棄（GSA/openacr の LICENSE.md）。
+[[annotations]]
+path = "tools/refbuild/openacr-0.1.0.json"
+SPDX-FileCopyrightText = "U.S. General Services Administration"
+SPDX-License-Identifier = "CC0-1.0"
+
 # 同梱の素材の目録（第11章 6）。path の最初がその素材。nrsd-sha256・nrsd-size は実ファイルの値。
 [[annotations]]
 path = "assets/models/encoder_Q.onnx"
