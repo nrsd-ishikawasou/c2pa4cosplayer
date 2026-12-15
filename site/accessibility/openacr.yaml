@@ -102,7 +102,7 @@ chapters:
           - name: software
             adherence:
               level: supports
-              notes: "No operation has a time limit; long tasks can be cancelled (chapter 10, 2.7 'Time limits'). There is no timer in the UI code."
+              notes: "No operation has a time limit; long tasks can be cancelled (chapter 10, 2.7 'Time limits'). The only timers in the UI code check whether the display changed and poll the result of a running export; none of them limits the user's time."
       - num: 2.2.2
         components:
           - name: software
