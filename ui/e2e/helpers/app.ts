@@ -12,10 +12,12 @@ import { $, browser } from '@wdio/globals';
 import { binPath } from './bin.ts';
 import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
 import {
+  measureAxe,
   measureReflow,
   measureScrollers,
   measureTargets,
   measureText,
+  probeAxe,
   probeReflow,
   setMinWindow,
 } from './targets.ts';
@@ -82,6 +84,8 @@ export async function measureAll(name: string): Promise<void> {
   await measureReflow(name);
   // キーボードで届かないスクロールする箱（T-L4-13。決め215）
   await measureScrollers(name);
+  // 実の WebView の axe-core（T-L4-14。決め223）
+  await measureAxe(name);
 }
 
 /**
@@ -170,6 +174,8 @@ export async function currentScreen(): Promise<string> {
  * 測りが実の WebView で働く事を確かめる。
  */
 export async function enterMinWindow(): Promise<void> {
+  // axe-core が実の WebView で働く事を確かめる（窓の大きさに依らない。T-L4-14。決め223）
+  await probeAxe();
   const min = await useMinWindow();
   setMinWindow(min);
   if (!min && process.platform === 'linux')

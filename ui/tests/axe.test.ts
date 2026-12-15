@@ -6,7 +6,8 @@
 
 // 見やすさの自動の検査（第10章 2.7「CI で自動の検査（axe-core の系統）を全画面に回し、違反があれば止める」、第11章 8.1）。
 // jsdom で全画面を mount して axe-core を回す。中心の代わりは setInvoke。jsdom では配置と色が無いので、その規則は除く（下の DISABLED）。
-// 実機のブラウザでの検査は未確認（P-10 段1設計 11）。
+// 実の WebView では、e2e の T-L4-14 が DISABLED の規則も含めて全画面と開いている部品に回す（target-size を除く。
+// ui/e2e/helpers/targets.ts の measureAxe。ui の段1設計 決め223）。
 import axe from 'axe-core';
 import { mount, unmount, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

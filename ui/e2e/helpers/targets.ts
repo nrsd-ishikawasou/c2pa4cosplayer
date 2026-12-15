@@ -5,7 +5,7 @@
 // 的の大きさ（第10章 2.7 の表の WCAG 2.5.8・2.5.5：押せる的は44×44 CSS 画素以上）を実の WebView で測る（ui の段1設計
 // 決め174）。jsdom は配置を計算しないので、画面の試験（vitest）では測れない。測りは記録だけで投げず、spec の最後の it で
 // その spec の全部の画面の外れを1度に並べる（最初の外れで流れを止めない）。T-L4-08。
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { browser } from '@wdio/globals';
 import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
@@ -306,6 +306,82 @@ export async function probeReflow(): Promise<void> {
   }
 }
 
+/** axe-core（ui の依存の版）の字。頁に流して `window.axe` を置く（T-L4-14。ui の段1設計 決め223）。 */
+const AXE_SOURCE = readFileSync(
+  join(import.meta.dirname, '..', '..', 'node_modules', 'axe-core', 'axe.min.js'),
+  'utf8',
+);
+/** L3（ui/tests/axe.test.ts の EXPERIMENTAL_A_AA）と同じ試しの規則。tools/tests の test_ci が一覧を比べる。 */
+const AXE_EXPERIMENTAL = ['css-orientation-lock', 'p-as-heading', 'table-fake-caption'];
+const axeIssues = new Map<string, string>();
+
+/** 頁に axe-core が無ければ入れる（頁ごとに1度）。 */
+async function ensureAxe(): Promise<void> {
+  const has = await browser.execute(() => typeof (window as unknown as { axe?: unknown }).axe === 'object');
+  if (!has) await browser.execute(AXE_SOURCE);
+}
+
+/**
+ * 実の WebView の文書の全体に axe-core を回す（第10章 2.7「CI で自動の検査（axe-core の系統）を全画面に回し」。T-L4-14）。
+ * L3（jsdom）が止めた配置・描画・App の作りの規則も回す。止めるのは target-size だけ（T-L4-08 が 44px と本質の例外の
+ * 印で測る。axe は印を知らない）。
+ */
+export async function measureAxe(screen: string): Promise<void> {
+  try {
+    await ensureAxe();
+    const found = await browser.execute(async (experimental: string[]): Promise<string[]> => {
+      type Result = { violations: { id: string; nodes: { target: unknown[] }[] }[] };
+      const ax = (window as unknown as { axe: { run: (c: Document, o: object) => Promise<Result> } }).axe;
+      const r = await ax.run(document, {
+        rules: Object.fromEntries([
+          ['target-size', { enabled: false }],
+          ...experimental.map((x) => [x, { enabled: true }]),
+        ]),
+        resultTypes: ['violations'],
+      });
+      return r.violations.map(
+        (v) =>
+          `${v.id}: ${v.nodes
+            .slice(0, 3)
+            .map((n) => n.target.join(' '))
+            .join(', ')}`,
+      );
+    }, AXE_EXPERIMENTAL);
+    for (const f of found) axeIssues.set(`${screen} ${f}`, `${screen}: ${f}`);
+  } catch (e) {
+    axeIssues.set(`${screen} error`, `${screen}: axe-core failed: ${String(e)}`);
+  }
+}
+
+/**
+ * axe-core が実の WebView で働く事を、わざと色の比の足りない字で確かめる（ui の段1設計 決め223 (b)。8.6 の「わざと違反
+ * する入力で働くことを確かめる」）。拾わなければ止める。
+ */
+export async function probeAxe(): Promise<void> {
+  await ensureAxe();
+  await browser.execute(() => {
+    const p = document.createElement('p');
+    p.dataset.testid = 'axe-probe';
+    p.textContent = 'axe probe';
+    p.style.cssText = 'position:fixed;left:0;top:24px;margin:0;color:#777;background:#888';
+    document.body.appendChild(p);
+  });
+  try {
+    const n = await browser.execute(async (): Promise<number> => {
+      type Result = { violations: { id: string }[] };
+      const ax = (window as unknown as { axe: { run: (c: object, o: object) => Promise<Result> } }).axe;
+      const r = await ax.run(
+        { include: [['[data-testid="axe-probe"]']] },
+        { runOnly: { type: 'rule', values: ['color-contrast'] }, resultTypes: ['violations'] },
+      );
+      return r.violations.length;
+    });
+    if (n === 0) throw new Error('axe-core did not find the low contrast probe (T-L4-14)');
+  } finally {
+    await browser.execute(() => document.querySelector('[data-testid="axe-probe"]')?.remove());
+  }
+}
+
 const scrollIssues = new Map<string, string>();
 
 /**
@@ -377,5 +453,7 @@ export function assertTargets(): void {
       `boxes that scroll but cannot be reached by keyboard (T-L4-13):\n` +
         [...scrollIssues.values()].join('\n'),
     );
+  if (axeIssues.size > 0)
+    parts.push(`axe-core violations in the real WebView (T-L4-14):\n` + [...axeIssues.values()].join('\n'));
   if (parts.length > 0) throw new Error(parts.join('\n'));
 }

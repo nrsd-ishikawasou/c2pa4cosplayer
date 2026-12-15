@@ -2940,6 +2940,7 @@
     "T-L4-11",
     "T-L4-12",
     "T-L4-13",
+    "T-L4-14",
     "T-L6-05",
     "T-L6-09",
     "T-L6-10",
@@ -3007,6 +3008,12 @@
      "tools/tests/test_ci.py",
      "ui/e2e/helpers/app.ts",
      "ui/e2e/helpers/targets.ts"
+    ],
+    "T-L4-14": [
+     "tools/tests/test_ci.py",
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/helpers/targets.ts",
+     "ui/tests/axe.test.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",

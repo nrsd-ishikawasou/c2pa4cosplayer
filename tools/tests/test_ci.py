@@ -1205,6 +1205,31 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("throw new Error", probe)
         self.assertIn("reflowIssues.size", targets[targets.index("export function assertTargets"):])
 
+    def test_e2e_runs_axe_in_the_real_webview(self):
+        # ui の段1設計 決め223（T-L4-14）：L3（jsdom）で止めた規則も、実の WebView で全画面と開いている部品に回す。止めるのは
+        # target-size だけ（T-L4-08 が 44px と本質の例外の印で測る）。試しの規則は L3 と同じ
+        targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        l3 = (ROOT / "ui/tests/axe.test.ts").read_text(encoding="utf-8")
+        exp = lambda text, name: re.search(name + r" = \[([^\]]*)\]", text).group(1)
+        self.assertEqual(
+            re.findall(r"'([a-z-]+)'", exp(targets, "AXE_EXPERIMENTAL")),
+            re.findall(r"'([a-z-]+)'", exp(l3, "EXPERIMENTAL_A_AA")),
+        )
+        self.assertIn("'axe-core', 'axe.min.js'", targets)
+        measure = targets[targets.index("export async function measureAxe"):]
+        measure = measure[: measure.index("\n}\n")]
+        self.assertEqual(re.findall(r"\['([a-z-]+)', \{ enabled: false \}\]", measure), ["target-size"])
+        probe = targets[targets.index("export async function probeAxe"):]
+        probe = probe[: probe.index("\n}\n")]
+        self.assertIn("color-contrast", probe)
+        self.assertIn("throw new Error", probe)
+        self.assertIn("axeIssues.size", targets[targets.index("export function assertTargets"):])
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+        every = app[app.index("export async function measureAll"):]
+        self.assertIn("measureAxe(name)", every[: every.index("\n}\n")])
+        enter = app[app.index("export async function enterMinWindow"):]
+        self.assertIn("probeAxe()", enter[: enter.index("\n}\n")])
+
     def test_scrolling_text_boxes_are_reachable_by_keyboard(self):
         # ui の段1設計 決め215：字だけのスクロールする箱は焦点を受ける名前つきの区画（WCAG 2.1.1。G-02 と同じ形）
         g23 = (ROOT / "ui/src/screens/G23.svelte").read_text(encoding="utf-8")
