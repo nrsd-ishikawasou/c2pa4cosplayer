@@ -1144,6 +1144,12 @@ class FirstCiRun(unittest.TestCase):
         for call in ("measureCovered('G09', 'canvas-view')", "measureCovered('G09', 'g09-photo-tools')"):
             self.assertIn(call, spec)
 
+    def test_e2e_checks_that_the_focus_stays_in_the_dialog(self):
+        # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る
+        spec = (ROOT / "ui/e2e/specs/07_wipe.e2e.ts").read_text(encoding="utf-8")
+        for part in ("$('#dlg-body').click()", "down(SHIFT).down(TAB)", "closest('[role=\"dialog\"]')", "outside: 0"):
+            self.assertIn(part, spec)
+
     def test_e2e_measures_every_screen(self):
         # 全画面の的を測る（第10章 2.7。ui の段1設計 決め174 の (c)、G-24 は決め177）
         router = (ROOT / "ui/src/lib/router.svelte.ts").read_text(encoding="utf-8")

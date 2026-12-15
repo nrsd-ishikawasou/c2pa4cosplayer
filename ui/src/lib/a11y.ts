@@ -83,8 +83,14 @@ export const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 /** 焦点を窓の中に閉じ込める（確かめの窓）。 */
+/** Tab の鍵か。WebKitGTK 2.52 の Shift＋Tab は `key` が "Unidentified"、`code` が "Tab" で届く（GTK は Shift＋Tab を
+ *  鍵の値 ISO_Left_Tab にする。X の鍵の事件で確かめた。ui の段1設計 決め192 の DF8）ので、`code` でも見る。 */
+export function isTab(e: KeyboardEvent): boolean {
+  return e.key === 'Tab' || e.code === 'Tab';
+}
+
 export function trapFocus(root: HTMLElement, e: KeyboardEvent): void {
-  if (e.key !== 'Tab') return;
+  if (!isTab(e)) return;
   const focusables = root.querySelectorAll<HTMLElement>(FOCUSABLE);
   if (!focusables.length) return;
   const first = focusables[0]!;

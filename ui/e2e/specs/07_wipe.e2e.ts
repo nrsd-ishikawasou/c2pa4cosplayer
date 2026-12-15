@@ -12,11 +12,15 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { $, expect } from '@wdio/globals';
+import { $, browser, expect } from '@wdio/globals';
 
 import { boot, dataDir, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets, measureTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
+
+/** W3C WebDriver の鍵の字（Shift と Tab。仕様の Keyboard actions の表）。 */
+const SHIFT = String.fromCharCode(0xe008);
+const TAB = String.fromCharCode(0xe004);
 
 /** 殻の工程が残っているか（wdio.conf.ts の `pkill -x` と同じ名で見る）。 */
 const running = () => spawnSync('pgrep', ['-x', 'c2pa4cosplayer'], { stdio: 'ignore' }).status === 0;
@@ -43,6 +47,33 @@ const isRoot = process.getuid?.() === 0;
       // 消す確かめの窓（部品の一覧。第10章 2.6）の的を、開いている間に測る（ui の段1設計 決め179）
       await $('#wipe-word').waitForExist({ timeout: 10_000 });
       await measureTargets('G20');
+      // 焦点は一度も窓の外へ出ない（T-L4-10。ui の段1設計 決め192）。窓の外への focusin を数える（戻しで通らない形）。
+      // WebKitGTK の Shift＋Tab は key が Unidentified で届く（DF8）
+      await browser.execute(() => {
+        const w = window as unknown as { __outside: number };
+        w.__outside = 0;
+        document.addEventListener(
+          'focusin',
+          (e) => {
+            if (!(e.target as Element).closest?.('[role="dialog"]')) w.__outside++;
+          },
+          true,
+        );
+      });
+      const focusState = () =>
+        browser.execute(() => ({
+          id: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.id ?? null,
+          inside: document.activeElement?.closest('[role="dialog"]') !== null,
+          outside: (window as unknown as { __outside: number }).__outside,
+        }));
+      // 窓の先頭（消す語の欄）で Shift＋Tab は末尾（押せる「やめる」）へ回る
+      await $('#wipe-word').click();
+      await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
+      expect(await focusState()).toEqual({ id: 'dialog-cancel', inside: true, outside: 0 });
+      // 窓の本文を押して（焦点は body へ）から Shift＋Tab を送っても窓の中
+      await $('#dlg-body').click();
+      await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
+      expect(await focusState()).toMatchObject({ inside: true, outside: 0 });
       await $('#wipe-word').setValue('消す');
       await tid('dialog-wipe').click();
       await tid('g20-wipe-failed').waitForExist({ timeout: 60_000 });

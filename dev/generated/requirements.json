@@ -2935,6 +2935,7 @@
     "T-L3-08",
     "T-L3-09",
     "T-L4-08",
+    "T-L4-10",
     "T-L6-05",
     "T-L6-09",
     "T-U-04"
@@ -2968,6 +2969,10 @@
      "ui/e2e/helpers/targets.ts",
      "ui/e2e/specs/06_targets.e2e.ts",
      "ui/tests/sizes.test.ts"
+    ],
+    "T-L4-10": [
+     "tools/tests/test_ci.py",
+     "ui/e2e/specs/07_wipe.e2e.ts"
     ],
     "T-L6-05": [
      "tools/runbooks/02_リリース.md",

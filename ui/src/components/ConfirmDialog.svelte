@@ -4,9 +4,15 @@ SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagarey
 SPDX-License-Identifier: Apache-2.0
 -->
 
+<script module lang="ts">
+  /** 開いている確かめの窓（後から開いた物が末尾）。焦点と鍵は末尾の窓だけが受ける。窓の操作の中で別の窓
+   *  （本人の確かめ等）が重なると、2つの受けが焦点を戻し合って止まらない（ui の段1設計 決め192 の DF9）。 */
+  const openDialogs: object[] = [];
+</script>
+
 <script lang="ts">
   // 確かめの窓（第10章 2.6・3.6）：「はい」でなく操作の名前。既定のボタンは取り消せない側にしない（Enter で消えないため）。
-  import { trapFocus } from '$lib/a11y';
+  import { FOCUSABLE, isTab, trapFocus } from '$lib/a11y';
   import { t } from '$lib/t.svelte';
   import Button from './Button.svelte';
   import type { Snippet } from 'svelte';
@@ -39,24 +45,52 @@ SPDX-License-Identifier: Apache-2.0
   let root = $state<HTMLDivElement | null>(null);
   let cancelBtn = $state<HTMLButtonElement | null>(null);
 
+  // 開いている間、焦点は窓の外へ出さない（WAI-ARIA APG のモーダルの窓。WCAG 2.4.3・2.4.11。ui の段1設計 決め192）。
+  // 窓の中の字を押すと焦点は body へ移るので、鍵と焦点の移りを文書の捕まえの段で受ける（窓の要素の keydown では届かない）
   $effect(() => {
-    if (open) queueMicrotask(() => cancelBtn?.focus());
+    if (!open) return;
+    const me = {};
+    openDialogs.push(me);
+    const top = () => openDialogs[openDialogs.length - 1] === me;
+    queueMicrotask(() => cancelBtn?.focus());
+    const inside = (n: EventTarget | null) => !!root && n instanceof Node && root.contains(n);
+    const onKey = (e: KeyboardEvent) => {
+      if (!root || !top()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onchoose(null);
+        return;
+      }
+      if (!isTab(e)) return;
+      if (inside(document.activeElement)) {
+        trapFocus(root, e);
+        return;
+      }
+      const all = root.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const to = e.shiftKey ? all[all.length - 1] : all[0];
+      if (to) {
+        e.preventDefault();
+        to.focus();
+      }
+    };
+    const onFocus = (e: FocusEvent) => {
+      if (root && top() && !inside(e.target)) cancelBtn?.focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocus, true);
+      const i = openDialogs.indexOf(me);
+      if (i >= 0) openDialogs.splice(i, 1);
+    };
   });
 
   /** 取り消せない側（danger）は既定にしない：Enter は「やめる」へ。 */
   export function defaultAction(list: Action[]): string | null {
     const safe = list.find((a) => a.kind !== 'danger');
     return safe ? safe.value : null;
-  }
-
-  function onkeydown(e: KeyboardEvent) {
-    if (!root) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onchoose(null);
-      return;
-    }
-    trapFocus(root, e);
   }
 </script>
 
@@ -69,7 +103,6 @@ SPDX-License-Identifier: Apache-2.0
       aria-labelledby="dlg-title"
       aria-describedby="dlg-body"
       bind:this={root}
-      {onkeydown}
     >
       <h2 id="dlg-title">{title}</h2>
       <p id="dlg-body">{body}</p>
