@@ -343,7 +343,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Zoom in/out|Ctrl and + / − (Command on macOS). Mouse wheel with Ctrl|
 |Fit to screen|Ctrl and 0|
 |Actual size|Ctrl and 1. Actual size shows one pixel of the full-size photo as one screen pixel; when zooming beyond the scale of the preview's reduced image, the visible area is redrawn from the full-size photo and sent (9.4)|
-|Pan|Drag while holding the space bar|
+|Pan|Drag while holding the space bar. As a way that does not need dragging, the left, up, down and right buttons of “Move the view” below the canvas move it by a quarter of the visible width or height. The buttons can also be pressed with the keyboard (WCAG 2.2, 2.1.1 and 2.5.7; chapter 10, 2.7). The view does not move past the edge of the photo, and a button for a direction that cannot move cannot be pressed|
 |Before/after comparison|Switch between views with and without the Visible Signature only while a key is held (\; on a Mac with a Japanese keyboard layout, entered with Option and ¥) or while the on-screen “Compare before/after” button is held|
 |Change the sample photo|When editing a template, switch to sample photos (bright, dark, portrait, landscape; the User's own photos chosen by the User) to check how it looks. The location of sample photos is kept in device settings separate from the template (`templates/<number>/local.json`) and is not included in the template file for passing on (`.nrsdtpl`; 8.3) (because paths to photos may contain the User's name)|
 

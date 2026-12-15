@@ -26,6 +26,7 @@ import {
   snapDistancePx,
   snapEdges,
   toFrame,
+  stepOrigin,
   zoomOrigin,
 } from '../src/lib/geometry';
 
@@ -169,6 +170,23 @@ describe('viewport (決め120)', () => {
     expect(clampOrigin([9000, 9000], view, photo, 1)).toEqual([5200, 3400]);
     expect(clampOrigin([300, 300], view, photo, 0.1)).toEqual([0, 0]);
     expect(clampOrigin([300, 300], view, { w: 0, h: 0 }, 0)).toEqual([0, 0]);
+  });
+  it('moves the view by a quarter of what is visible, inside the photo (WCAG 2.5.7・2.1.1。決め189)', () => {
+    // 等倍で見えるのは 800×600：横は 200、縦は 150 ずつ
+    expect(stepOrigin([1000, 1000], 'left', view, photo, 1)).toEqual([800, 1000]);
+    expect(stepOrigin([1000, 1000], 'right', view, photo, 1)).toEqual([1200, 1000]);
+    expect(stepOrigin([1000, 1000], 'up', view, photo, 1)).toEqual([1000, 850]);
+    expect(stepOrigin([1000, 1000], 'down', view, photo, 1)).toEqual([1000, 1150]);
+    // 2倍なら見えるのは 400×300：100 ずつ
+    expect(stepOrigin([1000, 1000], 'left', view, photo, 2)).toEqual([900, 1000]);
+    // 写真の外へ出ない
+    expect(stepOrigin([100, 0], 'left', view, photo, 1)).toEqual([0, 0]);
+    expect(stepOrigin([5200, 3400], 'right', view, photo, 1)).toEqual([5200, 3400]);
+    expect(stepOrigin([5200, 3400], 'down', view, photo, 1)).toEqual([5200, 3400]);
+    // 大きく拡大しても1画素は動く
+    expect(stepOrigin([1000, 1000], 'right', view, photo, 1e6)).toEqual([1001, 1000]);
+    // 倍率や写真の大きさが分からない時は動かない
+    expect(stepOrigin([0, 0], 'right', view, { w: 0, h: 0 }, 0)).toEqual([0, 0]);
   });
   it('keeps the photo point at the center of the view when the zoom changes', () => {
     const z = fitZoom(view, photo);

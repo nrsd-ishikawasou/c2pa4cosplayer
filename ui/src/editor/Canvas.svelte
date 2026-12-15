@@ -26,10 +26,13 @@ SPDX-License-Identifier: Apache-2.0
     snapDistancePx,
     snapEdges,
     snapRotation,
+    stepOrigin,
     toFrame,
     zoomOrigin,
     type AlignKind,
   } from '$lib/geometry';
+  import Button from '$components/Button.svelte';
+  import Icon from '$components/Icon.svelte';
   import type { T } from '$lib/bindings';
   type Block = T.core_render.snapshot.Block;
   type EditTarget = T.app_client.commands.editor.EditTarget;
@@ -214,6 +217,23 @@ SPDX-License-Identifier: Apache-2.0
     if (panStart) return;
     panStart = { x: e.clientX, y: e.clientY, o: [origin[0], origin[1]] };
     el?.setPointerCapture(e.pointerId);
+  }
+  /** 「表示を動かす」のボタン（第4章 9.2。ドラッグしない道で、鍵でも押せる。WCAG 2.5.7・2.1.1。決め189）。
+   *  動かせない向き（写真の端、全体を表示）は押せない。読むだけでも押せる（表示の操作）。 */
+  const VIEW_DIRS = ['left', 'up', 'down', 'right'] as const;
+  type ViewDir = (typeof VIEW_DIRS)[number];
+  const viewLabelId = $props.id();
+  const viewNext = $derived(
+    Object.fromEntries(
+      VIEW_DIRS.map((d) => [d, stepOrigin(origin, d, { w: width, h: height }, photo, zoom)]),
+    ) as Record<ViewDir, [number, number]>,
+  );
+  function canMove(d: ViewDir): boolean {
+    const n = viewNext[d];
+    return n[0] !== origin[0] || n[1] !== origin[1];
+  }
+  function moveView(d: ViewDir) {
+    if (canMove(d)) origin = viewNext[d];
   }
   /** 動かした後の原点（写真の外へ出ない整数）。 */
   function panOrigin(p: { x: number; y: number; o: [number, number] }, e: PointerEvent): [number, number] {
@@ -535,148 +555,192 @@ SPDX-License-Identifier: Apache-2.0
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
-<div
-  class="canvas"
-  bind:this={el}
-  data-work
-  tabindex="0"
-  role="application"
-  aria-label={t('g25.canvas')}
-  onkeydown={keydown}
-  onkeyup={keyup}
-  onwheel={wheel}
-  onpointermove={pointerMove}
-  onpointerup={pointerUp}
-  onpointerdown={(e) => {
-    if (spaceHeld) startPan(e);
-    else if (picking) void pickAt(e);
-  }}
-  class:picking={pickArmed}
-  class:panning={spaceHeld}
->
-  {#if pickArmed}<p class="hint" role="status">{t('g25.pick_hint')}</p>{/if}
-  <!-- 写真・切り出し・まとまり・層の印は、答えを描いた時の見え方の座標で置き、今の見え方へ動かす（決め120） -->
-  <div class="stage" style={`transform:translate(${stageT.x}px,${stageT.y}px) scale(${stageK})`}>
-    {#if out?.photo_preview}
-      <img
-        class="photo"
-        src={fileSrc(out.photo_preview)}
-        alt={t('g25.preview_alt')}
-        draggable="false"
-        style={`left:${-shown.o[0] * shown.z}px;top:${-shown.o[1] * shown.z}px;width:${photo.w * shown.z}px;height:${photo.h * shown.z}px`}
-      />
-    {/if}
-    <!-- 縮小の画像の倍率を超えた拡大の原寸の切り出し（第4章 9.4。倍率1未満は画面の画素へ縮めて来る） -->
-    {#if out?.region}
-      <!-- 道が変われば作り直す（読み込みの間、前の切り出しを新しい見え方の所に出さない） -->
-      {#key out.region}
+<!-- 画布と、その下の「表示を動かす」の列（決め189）。高さは親に従い、画布の最小の高さは CSS の変数で親が決める -->
+<div class="frame">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
+  <div
+    class="canvas"
+    bind:this={el}
+    data-work
+    tabindex="0"
+    role="application"
+    aria-label={t('g25.canvas')}
+    onkeydown={keydown}
+    onkeyup={keyup}
+    onwheel={wheel}
+    onpointermove={pointerMove}
+    onpointerup={pointerUp}
+    onpointerdown={(e) => {
+      if (spaceHeld) startPan(e);
+      else if (picking) void pickAt(e);
+    }}
+    class:picking={pickArmed}
+    class:panning={spaceHeld}
+  >
+    {#if pickArmed}<p class="hint" role="status">{t('g25.pick_hint')}</p>{/if}
+    <!-- 写真・切り出し・まとまり・層の印は、答えを描いた時の見え方の座標で置き、今の見え方へ動かす（決め120） -->
+    <div class="stage" style={`transform:translate(${stageT.x}px,${stageT.y}px) scale(${stageK})`}>
+      {#if out?.photo_preview}
         <img
-          class="region"
-          class:pixelated={shown.z > 1}
-          src={fileSrc(out.region)}
-          alt=""
+          class="photo"
+          src={fileSrc(out.photo_preview)}
+          alt={t('g25.preview_alt')}
           draggable="false"
-          style={`transform:scale(${Math.max(1, shown.z)})`}
+          style={`left:${-shown.o[0] * shown.z}px;top:${-shown.o[1] * shown.z}px;width:${photo.w * shown.z}px;height:${photo.h * shown.z}px`}
         />
-      {/key}
-    {/if}
+      {/if}
+      <!-- 縮小の画像の倍率を超えた拡大の原寸の切り出し（第4章 9.4。倍率1未満は画面の画素へ縮めて来る） -->
+      {#if out?.region}
+        <!-- 道が変われば作り直す（読み込みの間、前の切り出しを新しい見え方の所に出さない） -->
+        {#key out.region}
+          <img
+            class="region"
+            class:pixelated={shown.z > 1}
+            src={fileSrc(out.region)}
+            alt=""
+            draggable="false"
+            style={`transform:scale(${Math.max(1, shown.z)})`}
+          />
+        {/key}
+      {/if}
+      {#if out && !compare}
+        {#each out.blocks as blk (blk.id)}
+          {@const id = blk.id}
+          {@const [x, y, w, h] = [blk.x, blk.y, blk.w, blk.h]}
+          {@const sel = selected.includes(id)}
+          {@const locked = blockOf(id)?.layers.every((l) => l.locked) ?? false}
+          <div
+            class="block"
+            class:sel
+            class:locked
+            style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px${sel && dragDelta ? `;transform:translate(${dragDelta.dx}px,${dragDelta.dy}px)` : ''}`}
+            role="button"
+            tabindex="-1"
+            aria-label={blockOf(id)?.name ?? id}
+            aria-pressed={sel}
+            data-target-exception="essential"
+            onpointerdown={(e) => !locked && pointerDown(e, id, 'move')}
+          >
+            <img class="render" src={fileSrc(blk.path)} alt="" draggable="false" />
+            {#if sel && !locked}
+              <div
+                class="handle rotate"
+                role="slider"
+                aria-label={t('g25.rotate_handle')}
+                aria-valuenow={blockOf(id)?.rotation ?? 0}
+                tabindex="-1"
+                onpointerdown={(e) => {
+                  e.stopPropagation();
+                  pointerDown(e, id, 'rotate');
+                }}
+              ></div>
+              <div
+                class="handle corner"
+                role="slider"
+                aria-label={t('g25.scale_handle')}
+                aria-valuenow={blockOf(id)?.scale ?? 1}
+                tabindex="-1"
+                onpointerdown={(e) => {
+                  e.stopPropagation();
+                  pointerDown(e, id, 'scale');
+                }}
+              ></div>
+            {/if}
+          </div>
+        {/each}
+        {#each layerMarks as m (m.id)}<div
+            class="layer-sel"
+            data-testid="g25-layer-mark"
+            aria-hidden="true"
+            style={`left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px;transform:${dragDelta ? `translate(${dragDelta.dx}px,${dragDelta.dy}px) ` : ''}rotate(${m.deg}deg)`}
+          ></div>{/each}
+      {/if}
+    </div>
     {#if out && !compare}
-      {#each out.blocks as blk (blk.id)}
-        {@const id = blk.id}
-        {@const [x, y, w, h] = [blk.x, blk.y, blk.w, blk.h]}
-        {@const sel = selected.includes(id)}
-        {@const locked = blockOf(id)?.layers.every((l) => l.locked) ?? false}
-        <div
-          class="block"
-          class:sel
-          class:locked
-          style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px${sel && dragDelta ? `;transform:translate(${dragDelta.dx}px,${dragDelta.dy}px)` : ''}`}
-          role="button"
-          tabindex="-1"
-          aria-label={blockOf(id)?.name ?? id}
-          aria-pressed={sel}
-          data-target-exception="essential"
-          onpointerdown={(e) => !locked && pointerDown(e, id, 'move')}
-        >
-          <img class="render" src={fileSrc(blk.path)} alt="" draggable="false" />
-          {#if sel && !locked}
-            <div
-              class="handle rotate"
-              role="slider"
-              aria-label={t('g25.rotate_handle')}
-              aria-valuenow={blockOf(id)?.rotation ?? 0}
-              tabindex="-1"
-              onpointerdown={(e) => {
-                e.stopPropagation();
-                pointerDown(e, id, 'rotate');
-              }}
-            ></div>
-            <div
-              class="handle corner"
-              role="slider"
-              aria-label={t('g25.scale_handle')}
-              aria-valuenow={blockOf(id)?.scale ?? 1}
-              tabindex="-1"
-              onpointerdown={(e) => {
-                e.stopPropagation();
-                pointerDown(e, id, 'scale');
-              }}
-            ></div>
+      <!-- 寄せの線は枠の端から端まで（.stage の座標を枠の座標へ） -->
+      {#if guides.x !== null}<div class="guide v" style={`left:${stageT.x + stageK * guides.x}px`}></div>{/if}
+      {#if guides.y !== null}<div class="guide h" style={`top:${stageT.y + stageK * guides.y}px`}></div>{/if}
+      <!-- 配置の知らせ（決め85）：種類の文言と足りない字。同じまとまりに同じ種類が並び得るので番号を鍵にする -->
+      {#each out.issues as i, n (n)}<span class="issue"
+          >{t(`layout_issue.${i.kind}`, { chars: i.chars.join(' ') })}</span
+        >{/each}
+      {#if layerSel.length >= 2}
+        <div class="aligner" role="toolbar" aria-label={t('g25.align_layers')}>
+          {#if alignBlock}
+            {#each ['left', 'h-center', 'right', 'top', 'v-center', 'bottom'] as k (k)}<button
+                data-testid={`g25-align-${k}`}
+                disabled={readonly}
+                onclick={() => alignLayers(k as AlignKind)}>{t(`align_layers.${k}`)}</button
+              >{/each}
+            <button
+              data-testid="g25-dist-h"
+              disabled={readonly || layerSel.length < 3}
+              onclick={() => alignLayers('dist-h')}>{t('align_layers.dist_h')}</button
+            >
+            <button
+              data-testid="g25-dist-v"
+              disabled={readonly || layerSel.length < 3}
+              onclick={() => alignLayers('dist-v')}>{t('align_layers.dist_v')}</button
+            >
+          {:else}
+            <span class="note">{t('g25.align_one_block')}</span>
           {/if}
         </div>
-      {/each}
-      {#each layerMarks as m (m.id)}<div
-          class="layer-sel"
-          data-testid="g25-layer-mark"
-          aria-hidden="true"
-          style={`left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px;transform:${dragDelta ? `translate(${dragDelta.dx}px,${dragDelta.dy}px) ` : ''}rotate(${m.deg}deg)`}
-        ></div>{/each}
+      {/if}
     {/if}
+    <div class="zoom" aria-live="polite">
+      {Math.round(zoom * 100)}%{compare ? ` ${sep()} ${t('g25.comparing')}` : ''}
+    </div>
   </div>
-  {#if out && !compare}
-    <!-- 寄せの線は枠の端から端まで（.stage の座標を枠の座標へ） -->
-    {#if guides.x !== null}<div class="guide v" style={`left:${stageT.x + stageK * guides.x}px`}></div>{/if}
-    {#if guides.y !== null}<div class="guide h" style={`top:${stageT.y + stageK * guides.y}px`}></div>{/if}
-    <!-- 配置の知らせ（決め85）：種類の文言と足りない字。同じまとまりに同じ種類が並び得るので番号を鍵にする -->
-    {#each out.issues as i, n (n)}<span class="issue"
-        >{t(`layout_issue.${i.kind}`, { chars: i.chars.join(' ') })}</span
-      >{/each}
-    {#if layerSel.length >= 2}
-      <div class="aligner" role="toolbar" aria-label={t('g25.align_layers')}>
-        {#if alignBlock}
-          {#each ['left', 'h-center', 'right', 'top', 'v-center', 'bottom'] as k (k)}<button
-              data-testid={`g25-align-${k}`}
-              disabled={readonly}
-              onclick={() => alignLayers(k as AlignKind)}>{t(`align_layers.${k}`)}</button
-            >{/each}
-          <button
-            data-testid="g25-dist-h"
-            disabled={readonly || layerSel.length < 3}
-            onclick={() => alignLayers('dist-h')}>{t('align_layers.dist_h')}</button
-          >
-          <button
-            data-testid="g25-dist-v"
-            disabled={readonly || layerSel.length < 3}
-            onclick={() => alignLayers('dist-v')}>{t('align_layers.dist_v')}</button
-          >
-        {:else}
-          <span class="note">{t('g25.align_one_block')}</span>
-        {/if}
-      </div>
-    {/if}
-  {/if}
-  <div class="zoom" aria-live="polite">
-    {Math.round(zoom * 100)}%{compare ? ` ${sep()} ${t('g25.comparing')}` : ''}
+  <div class="view" role="group" aria-labelledby={viewLabelId} data-testid="canvas-view">
+    <span id={viewLabelId}>{t('g25.view_move')}</span>
+    <Button
+      testid="canvas-view-left"
+      ariaLabel={t('g25.view_left')}
+      disabled={!canMove('left')}
+      onclick={() => moveView('left')}><Icon name="left" /></Button
+    >
+    <Button
+      testid="canvas-view-up"
+      ariaLabel={t('g25.view_up')}
+      disabled={!canMove('up')}
+      onclick={() => moveView('up')}><Icon name="up" /></Button
+    >
+    <Button
+      testid="canvas-view-down"
+      ariaLabel={t('g25.view_down')}
+      disabled={!canMove('down')}
+      onclick={() => moveView('down')}><Icon name="down" /></Button
+    >
+    <Button
+      testid="canvas-view-right"
+      ariaLabel={t('g25.view_right')}
+      disabled={!canMove('right')}
+      onclick={() => moveView('right')}><Icon name="right" /></Button
+    >
   </div>
 </div>
 
 <style>
-  .canvas {
-    position: relative;
+  /* 親の高さに従う縦の並び。画布の最小の高さは親が CSS の変数で決める（既定 480px。G-09 の拡大は 0。決め189） */
+  .frame {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
     width: 100%;
     height: 100%;
-    min-height: 480px;
+  }
+  .view {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .canvas {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: var(--canvas-min-height, 480px);
     overflow: hidden;
     border-radius: var(--radius);
     touch-action: none;

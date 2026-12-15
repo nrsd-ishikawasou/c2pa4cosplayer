@@ -1135,6 +1135,15 @@ class FirstCiRun(unittest.TestCase):
         ]:
             self.assertIn(call, (specs / name).read_text(encoding="utf-8"), name)
 
+    def test_e2e_checks_that_targets_are_not_covered(self):
+        # T-L4-09（ui の段1設計 決め189）：G-09 の拡大の画布が写真の道具の上を覆っていた。覆いの外れも spec の最後に並べる
+        targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
+        tail = targets[targets.index("export function assertTargets"):]
+        self.assertIn("covered.size", tail)
+        spec = (ROOT / "ui/e2e/specs/03_export.e2e.ts").read_text(encoding="utf-8")
+        for call in ("measureCovered('G09', 'canvas-view')", "measureCovered('G09', 'g09-photo-tools')"):
+            self.assertIn(call, spec)
+
     def test_e2e_measures_every_screen(self):
         # 全画面の的を測る（第10章 2.7。ui の段1設計 決め174 の (c)、G-24 は決め177）
         router = (ROOT / "ui/src/lib/router.svelte.ts").read_text(encoding="utf-8")

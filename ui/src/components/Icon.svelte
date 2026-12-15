@@ -30,6 +30,8 @@ SPDX-License-Identifier: Apache-2.0
     eyeoff: 'M3 3l18 18M2 12s4-6 10-6c2 0 3.5.5 5 1.3M22 12s-4 6-10 6c-2 0-3.5-.5-5-1.3',
     up: 'M6 15l6-6 6 6',
     down: 'M6 9l6 6 6-6',
+    left: 'M15 6l-6 6 6 6',
+    right: 'M9 6l6 6-6 6',
     copy: 'M8 8h12v12H8zM4 16V4h12',
     folder: 'M3 6h6l2 2h10v11H3z',
     plus: 'M12 5v14M5 12h14',

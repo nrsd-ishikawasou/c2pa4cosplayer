@@ -598,6 +598,34 @@ describe('g25_inspector', () => {
   });
 });
 
+describe('g25_view', () => {
+  it('画布の表示は、ドラッグしない「表示を動かす」のボタンでも動かせる（WCAG 2.5.7・2.1.1。決め189）', async () => {
+    const calls = record({});
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id: 't-a' } });
+    await tick();
+    flushSync();
+    const btn = (d: string) => byTestId<HTMLButtonElement>(root, `canvas-view-${d}`);
+    // 全体を表示（試験の写真 640×480 を既定の 800×600 の画布に）では、どの向きにも動かない
+    for (const d of ['left', 'up', 'down', 'right']) expect(btn(d).disabled, d).toBe(true);
+    root
+      .querySelector<HTMLElement>('[role="application"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: '+', ctrlKey: true, bubbles: true }));
+    await tick();
+    flushSync();
+    // 1.5倍：真ん中を保つ原点は (53, 40)。見えている幅 533 の4分の1（133）で、左へ1回で写真の左端
+    const viewport = () =>
+      (argsOf(calls, 'preview').at(-1) as { viewport: { scale: number; origin: [number, number] } }).viewport;
+    expect(viewport()).toMatchObject({ scale: 1.5, origin: [53, 40] });
+    expect(btn('left').disabled).toBe(false);
+    btn('left').click();
+    await tick();
+    flushSync();
+    expect(viewport()).toMatchObject({ scale: 1.5, origin: [0, 40] });
+    expect(btn('left').disabled).toBe(true);
+    expect(btn('right').disabled).toBe(false);
+  });
+});
+
 describe('g25_clipboard', () => {
   it('写すは画面の状態（Proxy）でも素の値に写し、貼るは id を付け直す。写真の範囲ではまとまりを貼れない（決め49）', () => {
     const block = structuredClone(DOC.template.blocks as T.core_render.snapshot.Block[])[0]!;

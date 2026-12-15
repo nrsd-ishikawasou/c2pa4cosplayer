@@ -84,7 +84,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Every function is reachable by keyboard; the image editor has numeric fields for position, size and rotation (chapter 4, 9.1). The keyboard-only pass through every screen is written as a test procedure but has not yet been run on the built application."
+              notes: "Every function is reachable by keyboard; the image editor has numeric fields for position, size and rotation (chapter 4, 9.1) and buttons that move the view of the canvas (chapter 4, 9.2). The keyboard-only pass through every screen is written as a test procedure but has not yet been run on the built application."
       - num: 2.1.2
         components:
           - name: software

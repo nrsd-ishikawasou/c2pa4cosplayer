@@ -493,9 +493,12 @@ SPDX-License-Identifier: Apache-2.0
     gap: var(--sp-2);
     align-items: center;
   }
+  /* 拡大の画布は 280px と、その下の「表示を動かす」の列。画布の既定の最小の高さ（480px）を外し、下の写真の道具に
+     重ならない（ui の段1設計 決め189。最小の高さで入れ物の外へはみ出し、写真の道具の上を覆っていた） */
   .zoom-area {
     position: relative;
-    height: 280px;
+    --canvas-min-height: 0px;
+    height: calc(280px + var(--target) + var(--sp-2));
   }
   .bulk {
     border: 0;

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { expect } from '@wdio/globals';
 
 import { boot, dataDir, dropFiles, handFiles, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets, measureTargets } from '../helpers/targets.ts';
+import { assertTargets, measureCovered, measureTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 function listOutputs(dir: string): string[] {
@@ -53,6 +53,9 @@ describe('流れ3 書き出し', () => {
     await tid('g09-cell-0').click();
     await tid('g09-photo-tools').waitForExist({ timeout: 60_000 });
     await measureTargets('G09');
+    // 拡大の画布の「表示を動かす」の列と写真の道具が、画布に覆われていない（T-L4-09。決め189）
+    await measureCovered('G09', 'canvas-view');
+    await measureCovered('G09', 'g09-photo-tools');
     await tid('g09-next').waitForClickable({ timeout: 120_000 });
     await tid('g09-next').click();
     await waitScreen('G11');

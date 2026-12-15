@@ -243,6 +243,29 @@ export function clampOrigin(o: [number, number], view: Size, photo: Size, zoom: 
   return [Math.min(Math.max(Math.round(o[0]), 0), maxX), Math.min(Math.max(Math.round(o[1]), 0), maxY)];
 }
 
+/** 「表示を動かす」のボタンの1回（第4章 9.2。WCAG 2.5.7・2.1.1。ui の決め189）：見えている幅・高さの4分の1
+ *  （原本の画素。少なくとも1画素）だけ原点を動かし、写真の外へ出さない。 */
+export function stepOrigin(
+  o: [number, number],
+  dir: 'left' | 'up' | 'down' | 'right',
+  view: Size,
+  photo: Size,
+  zoom: number,
+): [number, number] {
+  if (!(zoom > 0)) return clampOrigin(o, view, photo, zoom);
+  const dx = Math.max(1, Math.floor(view.w / zoom / 4));
+  const dy = Math.max(1, Math.floor(view.h / zoom / 4));
+  const next: [number, number] =
+    dir === 'left'
+      ? [o[0] - dx, o[1]]
+      : dir === 'right'
+        ? [o[0] + dx, o[1]]
+        : dir === 'up'
+          ? [o[0], o[1] - dy]
+          : [o[0], o[1] + dy];
+  return clampOrigin(next, view, photo, zoom);
+}
+
 /** 倍率を from から to へ変える時、見えている中央の写真の点を保つ原点。 */
 export function zoomOrigin(
   o: [number, number],
