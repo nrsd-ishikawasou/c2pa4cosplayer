@@ -8,8 +8,8 @@ import { join } from 'node:path';
 
 import { expect } from '@wdio/globals';
 
-import { boot, dataDir, dropFiles, handFiles, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets, measureCovered, measureTargets } from '../helpers/targets.ts';
+import { boot, dataDir, dropFiles, handFiles, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets, measureCovered } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 function listOutputs(dir: string): string[] {
@@ -52,7 +52,7 @@ describe('流れ3 書き出し', () => {
     // 1枚だけ選んだ時に右に出る写真の道具の的も測る（ui の段1設計 決め183。選びは次へに響かない）
     await tid('g09-cell-0').click();
     await tid('g09-photo-tools').waitForExist({ timeout: 60_000 });
-    await measureTargets('G09');
+    await measureAll('G09');
     // 拡大の画布の「表示を動かす」の列と写真の道具が、画布に覆われていない（T-L4-09。決め189）
     await measureCovered('G09', 'canvas-view');
     await measureCovered('G09', 'g09-photo-tools');
@@ -62,7 +62,7 @@ describe('流れ3 書き出し', () => {
     await tid('g11-start').waitForEnabled({ timeout: 60_000 });
     await tid('g11-start').click();
     // 進みの表示（部品の一覧。第10章 2.6）の的を、描かれている間に測る（短い時は終わりの画面を測る。ui の段1設計 決め179）
-    await measureTargets('G11');
+    await measureAll('G11');
     await tid('g11-output').waitForExist({ timeout: 240_000 });
     const ids = await tid('g11-ids').$$('li');
     expect(ids.length).toBe(3);

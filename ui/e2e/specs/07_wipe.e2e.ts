@@ -14,8 +14,8 @@ import { join } from 'node:path';
 
 import { $, browser, expect } from '@wdio/globals';
 
-import { boot, dataDir, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets, measureTargets } from '../helpers/targets.ts';
+import { boot, dataDir, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
 /** W3C WebDriver の鍵の字（Shift と Tab。仕様の Keyboard actions の表）。 */
@@ -46,7 +46,7 @@ const isRoot = process.getuid?.() === 0;
       await tid('g20-wipe').click();
       // 消す確かめの窓（部品の一覧。第10章 2.6）の的を、開いている間に測る（ui の段1設計 決め179）
       await $('#wipe-word').waitForExist({ timeout: 10_000 });
-      await measureTargets('G20');
+      await measureAll('G20');
       // 焦点は一度も窓の外へ出ない（T-L4-10。ui の段1設計 決め192）。窓の外への focusin を数える（戻しで通らない形）。
       // WebKitGTK の Shift＋Tab は key が Unidentified で届く（DF8）
       await browser.execute(() => {

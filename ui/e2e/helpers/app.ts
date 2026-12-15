@@ -58,12 +58,18 @@ export async function waitScreen(screen: string, timeout = 30_000): Promise<void
       { cause: e },
     );
   }
-  // 的の大きさを測る（記録だけ。spec の最後の it が並べる。ui の段1設計 決め174）
-  await measureTargets(screen);
-  // 字を2.0倍にした時と字間を広げた時の字の欠け（T-L4-11。決め195）
-  await measureText(screen);
-  // 最小の窓での横のはみ出し（T-L4-12。決め203）
-  await measureReflow(screen);
+  await measureAll(screen);
+}
+
+/**
+ * 画面と、開いている時だけ描かれる部品を開いた状態を、3つの測りで測る（記録だけ。spec の最後の it が並べる。
+ * ui の段1設計 決め206）：的の大きさ（T-L4-08。決め174）、字を2.0倍にした時と字間を広げた時の字の欠け（T-L4-11。
+ * 決め195）、最小の窓での横のはみ出し（T-L4-12。決め203・205）。spec は状態を開いた所でもこれを呼ぶ。
+ */
+export async function measureAll(name: string): Promise<void> {
+  await measureTargets(name);
+  await measureText(name);
+  await measureReflow(name);
 }
 
 /**
@@ -176,7 +182,7 @@ export async function boot(passphrase: string): Promise<void> {
   if (prompted) {
     // 起動の合言葉の窓の的を測る（根の data-screen が付く前なので名は startup。ui の段1設計 決め179）
     await fontsLoaded();
-    await measureTargets('startup');
+    await measureAll('startup');
     await tid('startup-passphrase').setValue(passphrase);
     await fontsLoaded();
     await tid('dialog-open').click();

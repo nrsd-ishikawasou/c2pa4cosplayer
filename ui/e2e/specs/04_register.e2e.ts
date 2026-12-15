@@ -8,8 +8,8 @@ import { join } from 'node:path';
 
 import { $, browser, expect } from '@wdio/globals';
 
-import { boot, currentScreen, dataDir, tid, waitScreen } from '../helpers/app.ts';
-import { assertTargets, measureTargets } from '../helpers/targets.ts';
+import { boot, currentScreen, dataDir, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 import { REPOST_URL } from '../helpers/site.ts';
 
@@ -26,7 +26,7 @@ describe('流れ4 転載の登録', () => {
     // 初回だけ「ページの記録を取る」の確かめの窓（第10章 3.6。ui 段2設計の G-14）→ 取る
     await tid('dialog-capture').waitForClickable({ timeout: 10_000 });
     // 確かめの窓（部品の一覧。第10章 2.6）の的を、開いている間に測る（ui の段1設計 決め179）
-    await measureTargets('G14');
+    await measureAll('G14');
     await tid('dialog-capture').click();
     // G-16 が開くか、失敗の表示が出るまで待つ（失敗なら番号を出して落とす）
     await browser.waitUntil(
@@ -45,7 +45,7 @@ describe('流れ4 転載の登録', () => {
     expect(readdirSync(dir).length).toBeGreaterThan(0);
     // G-16 は waitScreen を通さずに着くので、ここで的を測る。続けて G-17（対処の案内）と G-15（転載の一覧）も開く
     // （ui の段1設計 決め174 の (c)）
-    await measureTargets('G16');
+    await measureAll('G16');
     await tid('g16-act').click();
     await waitScreen('G17');
     await tid('nav-G15').click();

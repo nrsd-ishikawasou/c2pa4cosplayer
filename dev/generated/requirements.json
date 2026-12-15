@@ -2975,6 +2975,8 @@
      "ui/tests/live.test.ts"
     ],
     "T-L4-08": [
+     "tools/tests/test_ci.py",
+     "ui/e2e/helpers/app.ts",
      "ui/e2e/helpers/targets.ts",
      "ui/e2e/specs/06_targets.e2e.ts",
      "ui/tests/sizes.test.ts"

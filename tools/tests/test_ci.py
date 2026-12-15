@@ -1117,7 +1117,10 @@ class FirstCiRun(unittest.TestCase):
         app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
         wait = app[app.index("export async function waitScreen"):]
         wait = wait[: wait.index("\n}\n")]
-        self.assertIn("measureTargets(screen)", wait)
+        # 3つの測りは measureAll にまとまる（決め206）
+        self.assertIn("measureAll(screen)", wait)
+        every = app[app.index("export async function measureAll"):]
+        self.assertIn("measureTargets(name)", every[: every.index("\n}\n")])
         for spec in sorted((ROOT / "ui/e2e/specs").glob("*.e2e.ts")):
             self.assertIn("assertTargets", spec.read_text(encoding="utf-8"), spec.name)
 
@@ -1126,15 +1129,16 @@ class FirstCiRun(unittest.TestCase):
         app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
         boot = app[app.index("export async function boot"):]
         boot = boot[: boot.index("\n}\n")]
-        self.assertIn("measureTargets('startup')", boot)
+        # 開いている所でも3つの測りを（決め206）
+        self.assertIn("measureAll('startup')", boot)
         specs = ROOT / "ui/e2e/specs"
         for name, call in [
-            ("03_export.e2e.ts", "measureTargets('G11')"),
-            ("03_export.e2e.ts", "measureTargets('G09')"),
-            ("02_editor.e2e.ts", "measureTargets('G25')"),
-            ("04_register.e2e.ts", "measureTargets('G14')"),
-            ("05_capture.e2e.ts", "measureTargets('G07')"),
-            ("07_wipe.e2e.ts", "measureTargets('G20')"),
+            ("03_export.e2e.ts", "measureAll('G11')"),
+            ("03_export.e2e.ts", "measureAll('G09')"),
+            ("02_editor.e2e.ts", "measureAll('G25')"),
+            ("04_register.e2e.ts", "measureAll('G14')"),
+            ("05_capture.e2e.ts", "measureAll('G07')"),
+            ("07_wipe.e2e.ts", "measureAll('G20')"),
         ]:
             self.assertIn(call, (specs / name).read_text(encoding="utf-8"), name)
 
@@ -1152,7 +1156,9 @@ class FirstCiRun(unittest.TestCase):
         app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
         wait = app[app.index("export async function waitScreen"):]
         wait = wait[: wait.index("\n}\n")]
-        self.assertIn("measureText(screen)", wait)
+        self.assertIn("measureAll(screen)", wait)
+        every = app[app.index("export async function measureAll"):]
+        self.assertIn("measureText(name)", every[: every.index("\n}\n")])
         targets = (ROOT / "ui/e2e/helpers/targets.ts").read_text(encoding="utf-8")
         tail = targets[targets.index("export function assertTargets"):]
         self.assertIn("textIssues.size", tail)
@@ -1171,7 +1177,8 @@ class FirstCiRun(unittest.TestCase):
         for part in ("useMinWindow()", "setMinWindow(", "probeReflow()", "NOTICE T-L4-12 is not run", "setWindowRect"):
             self.assertIn(part, enter)
         self.assertIn("enterMinWindow()", body(app, "export async function boot"))
-        self.assertIn("measureReflow(screen)", body(app, "export async function waitScreen"))
+        self.assertIn("measureAll(screen)", body(app, "export async function waitScreen"))
+        self.assertIn("measureReflow(name)", body(app, "export async function measureAll"))
         self.assertIn("const want = { w: 1024, h: 700 }", app)
         # (a) どの流れも、最初の画面を待つ前に最小の窓に入る（流れ1 は boot を通らない）。spec の手伝いの関数は
         # describe の前に置かれる（流れ6 の fromSettings）ので、describe の後の最初の画面の待ちと比べる（流れ7 は
@@ -1220,8 +1227,32 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(len(screens), 25)
         seen = set()
         for spec in (ROOT / "ui/e2e/specs").glob("*.e2e.ts"):
-            seen |= set(re.findall(r"(?:waitScreen|measureTargets)\('(G\d\d)'", spec.read_text(encoding="utf-8")))
+            seen |= set(re.findall(r"(?:waitScreen|measureAll)\('(G\d\d)'", spec.read_text(encoding="utf-8")))
         self.assertEqual(sorted(screens - seen), [])
+
+    def test_e2e_measures_states_with_all_three_measurements(self):
+        # ui の段1設計 決め206：的（T-L4-08）・字の欠け（T-L4-11）・最小の窓（T-L4-12）を、画面を待つ所と、開いている
+        # 時だけ描かれる部品を開いた所の両方で同じに測る（G-16 は waitScreen を通らずに着く）
+        app = (ROOT / "ui/e2e/helpers/app.ts").read_text(encoding="utf-8")
+
+        def body(head):
+            part = app[app.index(head):]
+            return part[: part.index("\n}\n")]
+
+        every = body("export async function measureAll")
+        for part in ("measureTargets(name)", "measureText(name)", "measureReflow(name)"):
+            self.assertIn(part, every)
+        self.assertIn("measureAll(screen)", body("export async function waitScreen"))
+        self.assertIn("measureAll('startup')", body("export async function boot"))
+        self.assertNotIn("measureTargets(", app.replace("measureTargets(name)", ""))
+        # spec の中の状態の測りは7か所（G-25・G-09・G-11・G-14・G-16・G-07・G-20）。起動の窓は boot の中
+        states = 0
+        for spec in (ROOT / "ui/e2e/specs").glob("*.e2e.ts"):
+            text = spec.read_text(encoding="utf-8")
+            self.assertNotIn("measureTargets(", text, spec.name)
+            states += len(re.findall(r"measureAll\('", text))
+        self.assertGreaterEqual(states, 7)
+        self.assertIn("measureAll('G16')", (ROOT / "ui/e2e/specs/04_register.e2e.ts").read_text(encoding="utf-8"))
 
     def test_pages_resigns_tuf_once_the_operator_root_exists(self):
         # 決め77：運営者ツール（tough）は root を版つきの名（1.root.json）で書く。版の無い root.json を見ると
