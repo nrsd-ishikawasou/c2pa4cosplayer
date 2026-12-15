@@ -35,7 +35,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "The help entry (Help and feedback, G-22) sits in the same position of the navigation on every screen by design (chapter 10, 2.7 'Consistency'). To be confirmed by the screen-by-screen keyboard walk-through."
+              notes: "The help entry (Help and feedback, G-22) sits in the same position of the navigation on every screen by design (chapter 10, 2.7 'Consistency'). To be confirmed by the screen-by-screen keyboard walk-through (acceptance test T-L6-09)."
       - num: 3.3.7
         components:
           - name: software
@@ -61,7 +61,7 @@ chapters:
           - name: software
             adherence:
               level: not-evaluated
-              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. The end-to-end tests of the CI measure every screen, and components while they are open, in the real WebView on Linux and Windows, with no target below 44 by 44 (inline links and the Essential exception for blocks on the image canvas, see 2.5.5). macOS and states outside the tested flows are not measured."
+              notes: "Rule: every target is at least 44 by 44 CSS pixels including editor handles. The end-to-end tests of the CI measure every screen, and components while they are open, in the real WebView on Linux (Japanese and English) and Windows (Chinese) in the minimum window of 1024 by 700, with no target below 44 by 44 (inline links and the Essential exception for blocks on the image canvas, see 2.5.5). macOS and states outside the tested flows are not measured."
       - num: 3.3.8
         components:
           - name: software
