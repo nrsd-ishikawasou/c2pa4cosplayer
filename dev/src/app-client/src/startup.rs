@@ -60,33 +60,16 @@ impl Startup {
         }
     }
 
-    /// x86_64 は x86-64-v3 の機能（第11章 3.1）。他は通す。
+    /// x86_64 は x86-64-v2 の機能（第11章 3.1。本体は core-mark の `cpu::supported`。段1設計 決め145）。他は通す。
     pub fn cpu_supported() -> bool {
-        #[cfg(target_arch = "x86_64")]
-        {
-            std::arch::is_x86_feature_detected!("avx")
-                && std::arch::is_x86_feature_detected!("avx2")
-                && std::arch::is_x86_feature_detected!("bmi1")
-                && std::arch::is_x86_feature_detected!("bmi2")
-                && std::arch::is_x86_feature_detected!("f16c")
-                && std::arch::is_x86_feature_detected!("fma")
-                && std::arch::is_x86_feature_detected!("lzcnt")
-                && std::arch::is_x86_feature_detected!("movbe")
-                && std::arch::is_x86_feature_detected!("popcnt")
-                && std::arch::is_x86_feature_detected!("sse4.2")
-                && std::arch::is_x86_feature_detected!("xsave")
-        }
-        #[cfg(not(target_arch = "x86_64"))]
-        {
-            true
-        }
+        core_mark::cpu::supported()
     }
 
     /// 対応外の CPU の窓の文（第10章 3.7「対応外の CPU」：対応する機械の条件（第11章 3.1）を示して終了する）。言語は OS の
     /// 言語（第10章 5 の既定と同じ選び）。窓は App の組み立ての前に出るので、文言の置き場を受けて読む（工程全体の文言は
     /// 触らない。core-common の決め47）。文言のファイルが無ければ3言語の1行。段1設計 決め114。
     pub fn cpu_message(messages_dir: &std::path::Path, os_lang: Option<&str>) -> String {
-        const FALLBACK: &str = "この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / The CPU of this PC is not supported (x86-64-v3)";
+        const FALLBACK: &str = "この PC の CPU には対応していません / 此电脑的 CPU 不受支持 / The CPU of this PC is not supported (x86-64-v2)";
         core_common::text::text_in(
             messages_dir,
             "core.client.cpu_unsupported",

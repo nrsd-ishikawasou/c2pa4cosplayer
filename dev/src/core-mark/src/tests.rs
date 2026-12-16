@@ -414,6 +414,25 @@ fn bundled_runtime_team_matches_codesign() {
     assert_eq!(got, team, "{text}");
 }
 
+/// 決め23：x86_64 の CPU の水準（x86-64-v2）の確かめ。CI の cpu-baseline は qemu の CPU の型ごとに期待を
+/// `NRSD_EXPECT_CPU_V2` で渡す（Westmere は 1、core2duo は 0）。無い時は、AVX2 を持つ機械（x86-64-v3 は v2 を含む）で真。
+#[test]
+fn cpu_level_matches_the_expectation() {
+    let got = crate::cpu::supported();
+    match std::env::var("NRSD_EXPECT_CPU_V2").as_deref() {
+        Ok("1") => assert!(got, "x86-64-v2 を持つ CPU の型"),
+        Ok("0") => assert!(!got, "x86-64-v2 を持たない CPU の型"),
+        _ => {
+            #[cfg(target_arch = "x86_64")]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                assert!(got, "AVX2 を持つ機械");
+            }
+            #[cfg(not(target_arch = "x86_64"))]
+            assert!(got, "x86_64 でない CPU は通す");
+        }
+    }
+}
+
 #[test]
 fn roundtrip_small_image() {
     let o = onnx();

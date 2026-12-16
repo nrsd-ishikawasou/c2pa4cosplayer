@@ -4091,15 +4091,19 @@ fn template_drafts_lists_unconfirmed_drafts() {
 fn cpu_message_uses_the_os_language_and_the_condition() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n");
     let ja = Startup::cpu_message(&dir, Some("ja-JP"));
+    // 要件は x86-64-v2（決め145）：当たる世代の始まり（Intel の Nehalem）を示す
     assert!(
-        ja.contains("対応していません") && ja.contains("Haswell"),
+        ja.contains("対応していません") && ja.contains("x86-64-v2") && ja.contains("Nehalem"),
         "{ja}"
     );
     let zh = Startup::cpu_message(&dir, Some("zh_CN.UTF-8"));
-    assert!(zh.contains("不受支持") && zh.contains("Haswell"), "{zh}");
+    assert!(
+        zh.contains("不受支持") && zh.contains("x86-64-v2") && zh.contains("Nehalem"),
+        "{zh}"
+    );
     let en = Startup::cpu_message(&dir, None);
     assert!(
-        en.contains("not supported") && en.contains("Haswell"),
+        en.contains("not supported") && en.contains("x86-64-v2") && en.contains("Nehalem"),
         "{en}"
     );
     let none = Startup::cpu_message(&dir.join("none"), Some("ja-JP"));

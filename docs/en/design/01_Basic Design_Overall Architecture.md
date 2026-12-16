@@ -84,7 +84,7 @@ Word version: [01_Basic Design_Overall Architecture.docx](01_Basic%20Design_Over
 |Technical|Does not collect User information. Requires no registration|D-5-1“The System does not confirm Users and collects no User information. No registration is required in order to use the System”|
 |Technical|Main work can be done offline|DD-1-7“C2PA signing, editing, export, and Registration work offline”|
 |Technical|Bundled assets (fonts, models) are under licenses that permit redistribution|Chapter 4, 6 “Fonts and Emoji”, Chapter 11|
-|Technical|Supported machines: Windows 10/11 and Linux (glibc 2.35 or later) on CPUs supporting x86-64-v3; macOS 13.4 or later on Apple CPUs. Intel Macs are not supported|Chapter 11, 3.1 “Minimum supported OS versions” (due to ONNX Runtime support)|
+|Technical|Supported machines: Windows 10/11 and Linux (glibc 2.35 or later) on CPUs supporting x86-64-v2; macOS 13.4 or later on Apple CPUs. Intel Macs are not supported|Chapter 11, 3.1 “Minimum supported OS versions” (due to ONNX Runtime support)|
 |Organizational|NRSD holds no certificate authority license|NRSD's decision (2026-09-29)|
 |Organizational|NRSD is not a lawyer. It makes no legal judgments|Design Plan D-2-6“Representation in legal proceedings and legal judgment are not performed”|
 |Organizational|NRSD's development and operations structure is small. As of 2026-09-30, development, design, and operations are all done by one Lead Developer, and there is no commissioned designer (Chapter 10, DD-10-2“Design is done and judged by NRSD's Lead Developer”). Whether to add people is NRSD's decision|—|

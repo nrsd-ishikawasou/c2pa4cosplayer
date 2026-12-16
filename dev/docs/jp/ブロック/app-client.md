@@ -65,7 +65,7 @@ classDiagram
     +OsBridge os
   }
   class Startup {
-    +cpu_supported() bool  %% x86-64-v3 の機能を全部見る（第11章 3.1）。殻は単一起動の登録の直後（setup の先頭、窓の前）に呼び、対応しなければ dialog で示して終了（第1章 7）
+    +cpu_supported() bool  %% x86-64-v2 の7つの機能を見る（本体は core-mark の B-104。第11章 3.1）。殻は単一起動の登録の直後（setup の先頭、窓の前）に呼び、対応しなければ dialog で示して終了（第1章 7）
     +run(app) StartupReport  %% 直列：update-pending → 記録・時計の版 → RunMarker → 同意・規約の変更 → 移行 →（通れば）時計の床・既定・設定の移行 → 最低限の版 → モデルの照合 → 範囲 → 署名の情報と鍵保管 → 状態
     +second_instance(app, args) [Path]  %% 2つ目の起動から受けた写真・フォルダー → dropped_files
     +deep_links_in(args) [String]  %% 起動の引数・2つ目の起動の引数の c2pa4cosplayer: の URL（Linux・Windows）。殻が裏で deep_link へ

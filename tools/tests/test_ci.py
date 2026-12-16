@@ -1797,6 +1797,18 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(len(q), 1, runs)
         self.assertIn("cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib roundtrip_small_image", q[0]["run"])
         self.assertIn("python3 tools/known_red.py", q[0]["run"])
+        # 決め85：要件の x86-64-v2 の確かめ（core-mark の cpu）を、持つ型（Westmere）で真、持たない型（core2duo）で偽
+        run = q[0]["run"]
+        self.assertIn(
+            'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere" NRSD_EXPECT_CPU_V2=1 '
+            "cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib cpu_level_matches_the_expectation",
+            run,
+        )
+        self.assertIn(
+            'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu core2duo" NRSD_EXPECT_CPU_V2=0 '
+            "cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib cpu_level_matches_the_expectation",
+            run,
+        )
 
     def test_core_mark_tests_run_on_windows_and_macos(self):
         # 決め72：test の job は Linux だけで、core-mark の試験（macOS の Mach-O の署名の読みを Apple の codesign と突き合わせる

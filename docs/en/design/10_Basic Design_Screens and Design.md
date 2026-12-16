@@ -582,7 +582,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |App update|G-21“Notifications” and the top of the screen|When an update is ready (replaced on closing or with “Restart now to update”; Chapter 9, 4.1 “Flow and states”)|
 |Changes of the app update|G-21“Notifications”|At the first start of a new version (newer than the version that last started; step 6 of Chapter 9, 4.1). Shows the previous and new versions and the summary of that version's changes (in the User's language; Added, Changed, Fixed and Security of that version's section of the CHANGELOG.md built into the app; Chapter 9, 6.4) (2026-12-14)|
 |Reference information is old|G-21“Notifications”. More than 30 days after expiry, also at the top of G-17“Action Guide”|When the reference information package has expired (Chapter 8, 3.4 “Reference information package”)|
-|Unsupported CPU|A dialog at start (before opening the app's screens)|When the CPU does not support x86-64-v3. Shows “The CPU of this PC is not supported” and the conditions of supported machines (Chapter 11, 3.1 “Minimum supported OS versions”), then exits|
+|Unsupported CPU|A dialog at start (before opening the app's screens)|When the CPU does not support x86-64-v2. Shows “The CPU of this PC is not supported” and the conditions of supported machines (Chapter 11, 3.1 “Minimum supported OS versions”), then exits|
 |Recommending OS encryption|G-01“Welcome”|First run only (Chapter 8, DD-8-7“Encryption of records is left to full-disk encryption of the OS”)|
 |Changes to the terms|G-02“Consent” at start|The first start after the effective date|
 |Low free space|Notice bar|Free space under 1 GB (Chapter 8, 6.1 “Guide to device capacity”)|

@@ -6,6 +6,7 @@
 //! 外側は dev/docs/jp/ブロック/core-mark.md、決めは claude_plan/loop/core-mark/段1設計.md。
 
 mod codesign;
+pub mod cpu;
 pub mod embedder;
 pub mod manifest;
 pub mod onnx;

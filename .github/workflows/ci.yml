@@ -362,7 +362,8 @@ jobs:
 
   # ---- AVX の無い CPU（qemu の user mode の CPU の型 Westmere）で、同梱の ONNX ランタイムが埋めと読みを通すか。x86-64-v3 の
   #      要件の前提を確かめる（P-10 の段1設計 決め83）。ubuntu-26.04 の runner は系の部品が x86-64-v3 の変種（runner-images
-  #      #15409）で、その上では始める時に落ちるので、配る物を組むのと同じ 22.04 の容器で流す（決め84）
+  #      #15409）で、その上では始める時に落ちるので、配る物を組むのと同じ 22.04 の容器で流す（決め84）。要件の x86-64-v2 の
+  #      確かめ（core-mark の cpu）を、持つ型（Westmere）で真、持たない型（core2duo）で偽と見る（決め85）
   cpu-baseline:
     name: cpu-baseline
     runs-on: ubuntu-latest
@@ -384,7 +385,7 @@ jobs:
       - run: tools/fetch_onnxruntime.sh
       - run: |
           set -o pipefail
-          { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere" cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib roundtrip_small_image && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee qemu-test.log
+          { st=0; CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere" cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib roundtrip_small_image || st=$?; CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere" NRSD_EXPECT_CPU_V2=1 cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib cpu_level_matches_the_expectation || st=$?; CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu core2duo" NRSD_EXPECT_CPU_V2=0 cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib cpu_level_matches_the_expectation || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee qemu-test.log
           python3 tools/known_red.py qemu-test.log
         shell: bash
 

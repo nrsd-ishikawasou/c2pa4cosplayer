@@ -13,7 +13,7 @@ sequenceDiagram
   participant MK as core-mark
   participant UI as ui
   OS->>AC: launch
-  AC->>AC: CPU check (x86-64-v3; Chapter 11, 3.1)
+  AC->>AC: CPU check (x86-64-v2; Chapter 11, 3.1)
   alt not supported
     AC->>OS: dialog "This PC's CPU is not supported", then exit
   end

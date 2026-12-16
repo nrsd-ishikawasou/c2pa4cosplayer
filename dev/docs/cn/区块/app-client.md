@@ -65,7 +65,7 @@ classDiagram
     +OsBridge os
   }
   class Startup {
-    +cpu_supported() bool  %% 检查x86-64-v3的全部特性（第11章 3.1）。外壳在登记单一启动之后立即调用（setup开头、创建窗口之前），不支持时以dialog提示并退出（第1章 7）
+    +cpu_supported() bool  %% 检查x86-64-v2的7项特性（本体为core-mark的B-104。第11章 3.1）。外壳在登记单一启动之后立即调用（setup开头、创建窗口之前），不支持时以dialog提示并退出（第1章 7）
     +run(app) StartupReport  %% 串行：update-pending → 日志・时钟文件的版本 → RunMarker → 同意・条款变更 → 迁移 →（通过时）时钟的下限・默认・设置的迁移 → 最低版本 → 模型的核对 → 范围 → 签名信息与密钥存储 → 状态
     +second_instance(app, args) [Path]  %% 第2次启动收到的照片・文件夹 → dropped_files
     +deep_links_in(args) [String]  %% 启动参数・第2次启动参数中的c2pa4cosplayer:的URL（Linux・Windows）。外壳在后台交给deep_link

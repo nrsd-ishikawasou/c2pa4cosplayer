@@ -22,6 +22,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ### 3. 入れ方
 
+- 動く機械：Windows 10 / 11 と Linux は x86-64-v2 に対応する CPU（Intel は Nehalem（2008年）以降の Core 等と、Silvermont（2013年）以降の Atom・Pentium・Celeron。AMD は Bulldozer（2011年）以降と Jaguar（2013年）以降）。macOS は Apple の CPU。対応しない CPU では、起動の時にその旨を示して終わります。
 - Windows 10 / 11：インストーラ（`.exe`）を開きます。SmartScreen が「Windows によって PC が保護されました」と出したら、発行元が「株式会社流山ソフトウェア開発」であることを確かめ、［詳細情報］、次に［実行］を押します。管理者権限は要りません。
   ![Windows の手順 1](docs/jp/install/windows-1.png) ![Windows の手順 2](docs/jp/install/windows-2.png)
 - macOS 13.4 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。
@@ -86,6 +87,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ### 3. 安装方法
 
+- 可运行的机器：Windows 10 / 11 与 Linux 需要支持 x86-64-v2 的 CPU（Intel 为 Nehalem（2008年）以后的 Core 等，以及 Silvermont（2013年）以后的 Atom、Pentium、Celeron；AMD 为 Bulldozer（2011年）以后与 Jaguar（2013年）以后）。macOS 需要 Apple 芯片。在不支持的 CPU 上，启动时会显示提示并退出。
 - Windows 10 / 11：打开安装程序（`.exe`）。若 SmartScreen 提示「Windows 已保护你的电脑」，请确认发布者为「株式会社流山ソフトウェア開発」，然后点击［更多信息］、［仍要运行］。无需管理员权限。
   ![Windows 步骤 1](docs/cn/install/windows-1.png) ![Windows 步骤 2](docs/cn/install/windows-2.png)
 - macOS 13.4 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。
@@ -150,6 +152,7 @@ There is no release yet. Once the first version ships, this block will list the 
 
 ### 3. How to install
 
+- Supported machines: Windows 10 / 11 and Linux need a CPU with x86-64-v2 (Intel Core and similar from Nehalem (2008), Intel Atom, Pentium and Celeron from Silvermont (2013), or AMD from Bulldozer (2011) and Jaguar (2013)). macOS needs Apple silicon. On an unsupported CPU, the app says so at start and exits.
 - Windows 10 / 11: open the installer (`.exe`). If SmartScreen says "Windows protected your PC", check that the publisher is "株式会社流山ソフトウェア開発", then click "More info" and "Run anyway". No administrator rights are needed.
   ![Windows step 1](docs/en/install/windows-1.png) ![Windows step 2](docs/en/install/windows-2.png)
 - macOS 13.4 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself.

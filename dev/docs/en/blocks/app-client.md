@@ -65,7 +65,7 @@ classDiagram
     +OsBridge os
   }
   class Startup {
-    +cpu_supported() bool  %% checks all x86-64-v3 features (Chapter 11, 3.1); the shell calls it right after registering single-instance (top of setup, before any window) and exits with a dialog if unsupported (Chapter 1, 7)
+    +cpu_supported() bool  %% checks the seven x86-64-v2 features (the body is core-mark's B-104; Chapter 11, 3.1); the shell calls it right after registering single-instance (top of setup, before any window) and exits with a dialog if unsupported (Chapter 1, 7)
     +run(app) StartupReport  %% serial: update-pending, logging and the clock file's version, RunMarker, consent and terms change, migration, (if it passed) the clock floor, defaults and settings migration, minimum version, model check, scope, signing information and keystore, state
     +second_instance(app, args) [Path]  %% photos and folders from the second launch, as dropped_files
     +deep_links_in(args) [String]  %% c2pa4cosplayer: URLs in the start arguments and the second start's arguments (Linux, Windows); the shell passes them to deep_link in the background

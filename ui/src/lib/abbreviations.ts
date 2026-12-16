@@ -10,7 +10,6 @@ export const ABBREVIATIONS = [
   'AMD',
   'ASN',
   'ATS',
-  'AVX2',
   'C2PA',
   'CDN',
   'CMYK',
