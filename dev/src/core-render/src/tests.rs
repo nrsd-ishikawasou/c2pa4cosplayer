@@ -1088,6 +1088,65 @@ fn composite_onto_srgb8_and_adobe_rgb16() {
     assert!((v[0] as i32 - 64).abs() <= 1);
 }
 
+/// 第4章 3.5 の判定（段1設計 決め25）：16ビットの Adobe RGB の写真に、白・黒・原色・二次色の不透明の札を重ね、重ねた画素を
+/// Adobe RGB (1998) の定めで読んだ色と、札の sRGB の値の色差 ΔE2000 の最大が1未満。同じ画素を sRGB とみなせば1を超える
+/// （色空間を取り違えれば落ちる比べである事）。
+#[test]
+fn composite_onto_adobe_rgb16_keeps_colors_within_delta_e_1() {
+    use core_image::testing::{adobe_rgb_to_lab, delta_e_2000, srgb8_to_lab};
+    let engine = core_image::color::default_engine();
+    let colors: [[u8; 3]; 8] = [
+        [255, 255, 255],
+        [0, 0, 0],
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255],
+        [0, 255, 255],
+        [255, 0, 255],
+        [255, 255, 0],
+    ];
+    let mut photo = Image::new_rgb8(32, 4, Vec::new());
+    photo.pixels = Pixels::Rgb16(vec![30000; 32 * 4 * 3]);
+    photo.icc = Some(core_image::color::adobe_rgb_icc().unwrap());
+    photo.icc_source = IccSource::Embedded;
+    let cards: Vec<_> = colors
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let card = RgbaImage {
+                width: 4,
+                height: 4,
+                rgba: [c[0], c[1], c[2], 255].repeat(16),
+            };
+            (Arc::new(card), ((i * 4) as i32, 0))
+        })
+        .collect();
+    let out = Renderer::composite(&photo, &cards, engine.as_ref()).unwrap();
+    assert_eq!(out.bit_depth(), 16);
+    let Pixels::Rgb16(v) = &out.pixels else {
+        panic!()
+    };
+    let (mut worst, mut as_srgb) = ((0.0f64, [0u8; 3]), 0.0f64);
+    for (i, c) in colors.iter().enumerate() {
+        let k = (32 + i * 4 + 1) * 3;
+        let px = [v[k], v[k + 1], v[k + 2]];
+        let got = adobe_rgb_to_lab(px.map(|x| x as f64 / 65535.0));
+        let e = delta_e_2000(got, srgb8_to_lab(c));
+        if e > worst.0 {
+            worst = (e, *c);
+        }
+        // 取り違えの比べ（青は2つの色空間で原色が同じなので差が小さい。最大で見る）
+        let wrong = srgb8_to_lab(&px.map(|x| (x / 257) as u8));
+        as_srgb = as_srgb.max(delta_e_2000(wrong, srgb8_to_lab(c)));
+    }
+    assert!(worst.0 < 1.0, "最大の色差 {worst:?}");
+    assert!(as_srgb > 1.0, "sRGB とみなした色差の最大 {as_srgb}");
+    println!(
+        "composite onto Adobe RGB 16-bit: max ΔE2000 {:.3} at {:?}; read as sRGB {as_srgb:.1}",
+        worst.0, worst.1
+    );
+}
+
 /// 背景が無い時の「自動」は白の背景とみなして黒（段1設計 決め7・16）。
 #[test]
 fn auto_color_without_background_is_black() {

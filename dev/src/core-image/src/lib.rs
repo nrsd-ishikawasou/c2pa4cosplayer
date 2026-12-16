@@ -38,5 +38,8 @@ pub(crate) fn component_fault(what: &str) -> Event {
     img(7)
 }
 
+/// 試験の手伝い（色差）。core-render の試験も使う（段1設計 決め25）。
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;

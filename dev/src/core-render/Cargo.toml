@@ -33,6 +33,7 @@ tracing = "0.1"
 [dev-dependencies]
 serde_json = "1"
 core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
+core-image = { path = "../core-image", features = ["test-support"] }  # 色差の手伝い `testing`（段1設計 決め25）
 
 [features]
 specta = ["dep:specta", "dep:specta-typescript", "core-common/specta", "core-image/specta"]

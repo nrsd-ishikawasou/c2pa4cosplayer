@@ -46,3 +46,5 @@ wayland-protocols = { version = "0.32", features = ["server", "staging"] }
 [features]
 specta = ["dep:specta", "core-common/specta"]
 lcms2 = ["dep:lcms2"]
+# 試験の手伝い `testing`（色差）を他の crate の試験に出す（段1設計 決め25）
+test-support = []
