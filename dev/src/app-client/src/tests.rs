@@ -47,6 +47,61 @@ fn seeded_work_ids_repeat_and_random_ones_differ() {
     assert_ne!(r.next(), r.next(), "乱数は毎回違う");
 }
 
+/// Flatpak の版の通知は通知の portal の `AddNotification` に id・題・本文を渡す（段1設計 決め142）。本物の portal は机に
+/// 知らせを出すので、p2p の繋ぎの偽の portal に届いた物を見る。
+#[cfg(target_os = "linux")]
+#[test]
+fn flatpak_notify_goes_to_the_portal() {
+    use std::collections::HashMap;
+    use std::os::unix::net::UnixStream;
+    use std::sync::{Arc, Mutex};
+    type Got = Arc<Mutex<Option<(String, HashMap<String, String>)>>>;
+    struct FakeNotification {
+        got: Got,
+    }
+    #[zbus::interface(name = "org.freedesktop.portal.Notification")]
+    impl FakeNotification {
+        fn add_notification(
+            &self,
+            id: String,
+            notification: HashMap<String, zbus::zvariant::OwnedValue>,
+        ) {
+            let fields = notification
+                .into_iter()
+                .filter_map(|(k, v)| String::try_from(v).ok().map(|s| (k, s)))
+                .collect();
+            *self.got.lock().unwrap() = Some((id, fields));
+        }
+    }
+    let got: Got = Arc::new(Mutex::new(None));
+    let (a, b) = UnixStream::pair().unwrap();
+    let fake = FakeNotification { got: got.clone() };
+    let guid = zbus::Guid::generate();
+    let server = std::thread::spawn(move || {
+        zbus::blocking::connection::Builder::async_io_unix_stream(b)
+            .server(guid)
+            .unwrap()
+            .p2p()
+            .serve_at("/org/freedesktop/portal/desktop", fake)
+            .unwrap()
+            .build()
+            .unwrap()
+    });
+    let client = zbus::blocking::connection::Builder::async_io_unix_stream(a)
+        .p2p()
+        .build()
+        .unwrap();
+    let _server = server.join().unwrap();
+    OsBridgeOps::portal_notify(&client, "backup_done-1", "控えが終わりました", "本文").unwrap();
+    let (id, fields) = got.lock().unwrap().clone().expect("portal に届く");
+    assert_eq!(id, "backup_done-1");
+    assert_eq!(
+        fields.get("title").map(String::as_str),
+        Some("控えが終わりました")
+    );
+    assert_eq!(fields.get("body").map(String::as_str), Some("本文"));
+}
+
 #[test]
 fn guard_table_follows_screen_states() {
     // T-L2-01（命令の門）

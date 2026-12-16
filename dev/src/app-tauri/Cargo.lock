@@ -257,6 +257,7 @@ dependencies = [
  "url",
  "uuid 1.28.0",
  "windows",
+ "zbus",
  "zeroize",
 ]
 
@@ -290,8 +291,10 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "tokio",
+ "tracing",
  "url",
  "uuid 1.28.0",
+ "zbus",
 ]
 
 [[package]]

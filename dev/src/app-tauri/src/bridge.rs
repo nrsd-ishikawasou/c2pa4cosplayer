@@ -25,8 +25,31 @@ impl EventSink for TauriSink {
 pub struct TauriBridge(pub AppHandle);
 
 impl OsBridge for TauriBridge {
-    fn notify(&self, _kind: &str, title: &str, body: &str) {
+    fn notify(&self, kind: &str, title: &str, body: &str) {
         use tauri_plugin_notification::NotificationExt;
+        // Flatpak の版は通知の portal へ（plugin の Linux の道は砂箱の許しの外。app-client の段1設計 決め142）。id は
+        // 種類の名と通し番号（同じ id は前の知らせを置き換えるので重ねない）
+        #[cfg(target_os = "linux")]
+        if core_common::sandbox::in_flatpak(std::path::Path::new("/")) {
+            static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let sent = zbus::blocking::Connection::session()
+                .map_err(|e| e.to_string())
+                .and_then(|conn| {
+                    app_client::osbridge::OsBridgeOps::portal_notify(
+                        &conn,
+                        &format!("{kind}-{n}"),
+                        title,
+                        body,
+                    )
+                });
+            if let Err(e) = sent {
+                tracing::warn!(error = %e, "notification portal");
+            }
+            return;
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = kind;
         // 題と本文は利用者の言語の文（app-client の `notify_text`。段1設計 決め40 (d)）
         let _ = self
             .0

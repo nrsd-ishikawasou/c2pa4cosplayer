@@ -48,6 +48,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
 uuid = { version = "1", features = ["serde"] }
+# 殻の記録（Flatpak の通知の portal の失敗。app-client の段1設計 決め142。中心の記録の初めは core-common）
+tracing = "0.1"
 tokio = { version = "1", features = ["time"] }
 
 # 窓を表示している画面の接続口の名（第4章 14.3。gtk-rs は `gdk_screen_get_monitor_plug_name` を包まないので gdk-sys）。
@@ -55,6 +57,8 @@ tokio = { version = "1", features = ["time"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 gdk-sys = "0.18"
+# Flatpak の版の通知を portal へ（app-client の段1設計 決め142。形は core-backup と同じ。版は lock に在る物）
+zbus = { version = "5", default-features = false, features = ["blocking-api"] }
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

@@ -302,6 +302,7 @@ dependencies = [
  "url",
  "uuid 1.26.1",
  "windows",
+ "zbus",
  "zeroize",
 ]
 

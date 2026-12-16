@@ -534,6 +534,33 @@ impl OsBridgeOps {
         imported
     }
 
+    /// Flatpak の版の通知（殻の `notify` が砂箱の中で呼ぶ）。tauri-plugin-notification の Linux の道（notify-rust）は
+    /// `org.freedesktop.Notifications` に直に話し、砂箱の既定の許し（自分の名・バス・`org.freedesktop.portal.*`）の外なので、
+    /// 通知の portal の `AddNotification(s id, a{sv})` に題と本文を渡す（同じ id は前の知らせを置き換える。段1設計
+    /// 決め142）。
+    #[cfg(target_os = "linux")]
+    pub fn portal_notify(
+        conn: &zbus::blocking::Connection,
+        id: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        use zbus::zvariant::Value;
+        let notification: std::collections::HashMap<&str, Value<'_>> =
+            [("title", Value::from(title)), ("body", Value::from(body))]
+                .into_iter()
+                .collect();
+        conn.call_method(
+            Some("org.freedesktop.portal.Desktop"),
+            "/org/freedesktop/portal/desktop",
+            Some("org.freedesktop.portal.Notification"),
+            "AddNotification",
+            &(id, notification),
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    }
+
     /// mailto の文面（2,000 文字まで。超えれば「写す」だけ）。
     pub fn mailto_url(to: &str, subject: &str, body: &str) -> Option<String> {
         let enc = |s: &str| {
