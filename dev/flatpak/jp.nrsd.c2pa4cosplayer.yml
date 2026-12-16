@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 #
-# Flathub に出す manifest（第9章 2.1）。許可は網と表示の口だけで、--filesystem は付けない。
+# Flathub に出す manifest（第9章 2.1）。許可は網と表示の口と、拡張の置き場だけの狭い許し（下の --filesystem）。
 # 自己更新は FLATPAK_ID を見た殻が切る。cargo-sources.json と node-sources.json は flatpak-builder-tools で作る（tools/runbooks/02）。
 # tag と commit はリリースの時に置き換える。
 app-id: jp.nrsd.c2pa4cosplayer
@@ -19,6 +19,8 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
+  # 拡張の置き場だけ（訳は P-14 の段1設計 決め22、第9章 2.1）
+  - --filesystem=xdg-download/c2pa4cosplayer:create
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
   env:

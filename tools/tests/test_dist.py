@@ -50,6 +50,8 @@ APP_ID = "jp.nrsd.c2pa4cosplayer"
 ACCEPTED_BY_SPEC = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "IJG", "OFL-1.1",
                     "BSL-1.0", "NCSA", "bzip2-1.0.6", "MIT-0", "Unlicense", "CC0-1.0", "CDLA-Permissive-2.0",
                     "Apache-2.0 WITH LLVM-exception"}
+# 拡張の置き場だけの狭い許し（Flatpak が作って同じ道に見せ、砂箱の user-dirs.dirs に置き場を書く。P-14 の段1設計 決め22）
+CAPTURE_FS_ARG = "--filesystem=xdg-download/{}:create"
 ALLOWED_FINISH_ARGS = {"--share=network", "--share=ipc", "--socket=wayland", "--socket=fallback-x11", "--device=dri"}
 
 
@@ -315,8 +317,10 @@ class Flatpak(unittest.TestCase):
         self.assertEqual(m["app-id"], APP_ID)
         self.assertEqual(m["runtime"], "org.gnome.Platform")
         self.assertEqual(m["command"], "c2pa4cosplayer")
-        self.assertEqual(set(m["finish-args"]), ALLOWED_FINISH_ARGS)
-        self.assertFalse(any(a.startswith("--filesystem") for a in m["finish-args"]))
+        capture = re.search(r'pub const CAPTURE_DIR: &str = "([^"]+)";',
+                            (ROOT / "dev/src/app-client/src/osbridge.rs").read_text(encoding="utf-8")).group(1)
+        self.assertEqual(set(m["finish-args"]), ALLOWED_FINISH_ARGS | {CAPTURE_FS_ARG.format(capture)})
+        self.assertEqual([a for a in m["finish-args"] if a.startswith("--filesystem")], [CAPTURE_FS_ARG.format(capture)])
         srcs = m["modules"][0]["sources"]
         self.assertIn("cargo-sources.json", srcs)
         self.assertIn("node-sources.json", srcs)

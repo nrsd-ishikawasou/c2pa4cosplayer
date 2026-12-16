@@ -282,18 +282,28 @@ pub fn downloads_dir() -> Option<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".config"))
             .join("user-dirs.dirs");
-        if let Ok(text) = std::fs::read_to_string(conf) {
-            for line in text.lines() {
-                if let Some(v) = line.trim().strip_prefix("XDG_DOWNLOAD_DIR=") {
-                    let v = v
-                        .trim_matches('"')
-                        .replace("$HOME", &home.to_string_lossy());
-                    return Some(PathBuf::from(v));
-                }
-            }
+        if let Some(d) = std::fs::read_to_string(conf)
+            .ok()
+            .and_then(|text| user_dirs_download(&home, &text))
+        {
+            return Some(d);
         }
     }
     Some(home.join("Downloads"))
+}
+
+/// `user-dirs.dirs` の `XDG_DOWNLOAD_DIR`（引用符を外し `$HOME` を置き換える）。xdg-user-dirs の書く `$HOME/…` の形も、
+/// Flatpak が砂箱に書く絶対の道の形（P-14 の段1設計 決め22）も読む。
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn user_dirs_download(home: &Path, text: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        line.trim().strip_prefix("XDG_DOWNLOAD_DIR=").map(|v| {
+            PathBuf::from(
+                v.trim_matches('"')
+                    .replace("$HOME", &home.to_string_lossy()),
+            )
+        })
+    })
 }
 
 /// 監視のフォルダー（拡張の `.wacz` の受け口。利用者が G-20 で選ぶ。設定 `device.registration.watch_folder`）。

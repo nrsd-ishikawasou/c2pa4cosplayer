@@ -433,6 +433,29 @@ fn captures_arrive_once_from_watch_and_deep_link() {
     cleanup(f);
 }
 
+/// P-14 の段1設計 決め22：Flatpak は `xdg-download/…` の許しを見せる時、砂箱の `user-dirs.dirs` にホストの道を
+/// 絶対の道で書く（flatpak-context.c の `"%s=\"%s\"\n"`）。xdg-user-dirs の `$HOME` の形も、注の行も読める。
+#[test]
+fn user_dirs_reads_the_flatpak_line() {
+    use crate::osbridge::user_dirs_download;
+    let home = Path::new("/home/u");
+    assert_eq!(
+        user_dirs_download(home, "XDG_DOWNLOAD_DIR=\"/home/u/ダウンロード\"\n"),
+        Some(PathBuf::from("/home/u/ダウンロード"))
+    );
+    assert_eq!(
+        user_dirs_download(
+            home,
+            "# This file is written by xdg-user-dirs-update\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\n"
+        ),
+        Some(PathBuf::from("/home/u/Downloads"))
+    );
+    assert_eq!(
+        user_dirs_download(home, "XDG_MUSIC_DIR=\"$HOME/Music\"\n"),
+        None
+    );
+}
+
 /// P-14 の段1設計 決め14・18：監視の場所の決め方と、起動の引数から deep link を分ける口。
 #[test]
 fn watch_dirs_and_deep_links_in_args() {
