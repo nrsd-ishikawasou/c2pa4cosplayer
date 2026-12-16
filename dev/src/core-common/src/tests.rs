@@ -1236,11 +1236,133 @@ pub mod logging {
 }
 
 pub mod crash {
-    /// 穴：Linux 以外の生きているプロセスの書き手は未実装（段2設計 crash）。
-    #[cfg(not(target_os = "linux"))]
+    /// 試験の子（`live_dump_writes_a_minidump` が起こす）の環境の値。
+    const CHILD_SOCKET: &str = "NRSD_TEST_CRASH_SOCKET";
+    const CHILD_DIR: &str = "NRSD_TEST_CRASH_DIR";
+
+    /// 試験の実行物を落ちた時の報告の子として動かす（`--exact tests::crash::crash_child --ignored` で起こす。値が無ければ
+    /// 何もしない。段1設計 決め51 CR6）。
     #[test]
-    fn live_dump_is_implemented() {
-        panic!("dump_live is not implemented on this OS");
+    #[ignore = "live_dump_writes_a_minidump が子として起こす"]
+    fn crash_child() {
+        if let (Some(s), Some(d)) = (std::env::var_os(CHILD_SOCKET), std::env::var_os(CHILD_DIR)) {
+            crate::crash::CrashReport::serve(&s.to_string_lossy(), std::path::Path::new(&d));
+        }
+    }
+
+    /// 異常検出の頼みで、本物の子が生きている親（この試験の実行物）の minidump を書き終え、頼みはそれを待つ（第1章 10.3
+    /// 「エラー」、段1設計 決め51。3つの OS。Windows・macOS は CI の pixels の job で流す）。
+    #[test]
+    fn live_dump_writes_a_minidump() {
+        use crate::crash::{CrashExtra, CrashReport, EXTRA_FILE, MINIDUMP_FILE};
+        use std::time::{Duration, Instant};
+        // 落ちた時も子を残さず、ソケットの道を消す（子は `exit` で終わり、Server の後始末が走らない）
+        struct Kill(std::process::Child, std::path::PathBuf);
+        impl Drop for Kill {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+                let _ = std::fs::remove_file(&self.1);
+            }
+        }
+        let crashes = super::clock::tempdir();
+        // ソケットの道は短く（macOS は103バイトまで。決め41）
+        #[cfg(unix)]
+        let base = std::path::PathBuf::from("/tmp");
+        #[cfg(windows)]
+        let base = std::env::temp_dir();
+        let sock = base.join(format!(
+            "nrsd-crash-{}-{}.sock",
+            std::process::id(),
+            uuid::Uuid::now_v7().simple()
+        ));
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::crash::crash_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD_SOCKET, &sock)
+            .env(CHILD_DIR, &crashes)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut child = Kill(child, sock.clone());
+        // SAFETY: この試験の実行物を子が ptrace で読めるようにする（本番の `set_ptracer` と同じ。Yama の ptrace_scope=1）
+        #[cfg(target_os = "linux")]
+        unsafe {
+            libc::prctl(
+                libc::PR_SET_PTRACER,
+                libc::c_ulong::from(child.0.id()),
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+            )
+        };
+        let cr = CrashReport::new(None, &crashes, "1.0");
+        assert!(cr.connect(&sock), "子の待ち受けに繋がる");
+        let started = Instant::now();
+        let dir = cr.request(Some("TST-000"));
+        let err = std::fs::read_to_string(dir.join("minidump.err")).ok();
+        let md = std::fs::read(dir.join(MINIDUMP_FILE)).unwrap_or_else(|e| {
+            panic!(
+                "minidump: {e}; minidump.err: {err:?}; {:?}",
+                started.elapsed()
+            )
+        });
+        assert_eq!(md.get(..4), Some(&b"MDMP"[..]), "minidump の印");
+        assert_eq!(err, None);
+        assert!(
+            !dir.join("minidump.dmp.part").exists(),
+            "書きかけは残らない"
+        );
+        let extra: CrashExtra =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(EXTRA_FILE)).unwrap()).unwrap();
+        assert_eq!(extra.error_number.as_deref(), Some("TST-000"));
+        // 繋ぎを落とすと子は終わる（受けが0。決め51 CS4）
+        drop(cr);
+        let until = Instant::now() + Duration::from_secs(10);
+        while child.0.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < until, "子が終わらない");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(child);
+        let _ = std::fs::remove_dir_all(&crashes);
+    }
+
+    /// macOS の頼みの欄から報告のフォルダーを組む（印・欄・親が作ったフォルダーの3つを見る。段1設計 決め51 CR3）。
+    #[test]
+    fn live_dir_reads_the_report_folder() {
+        use crate::crash::{live_dir, live_port_name, LIVE_KIND};
+        let crashes = super::clock::tempdir();
+        let id = uuid::Uuid::now_v7();
+        let (hi, lo) = id.as_u64_pair();
+        assert_eq!(
+            live_dir(&crashes, LIVE_KIND, hi, Some(lo)),
+            None,
+            "親が作っていないフォルダーには書かない"
+        );
+        std::fs::create_dir_all(crashes.join(id.to_string())).unwrap();
+        assert_eq!(
+            live_dir(&crashes, LIVE_KIND, hi, Some(lo)),
+            Some(crashes.join(id.to_string()))
+        );
+        assert_eq!(live_dir(&crashes, 0, hi, Some(lo)), None, "印が違う");
+        assert_eq!(
+            live_dir(&crashes, LIVE_KIND, hi, None),
+            None,
+            "下の64ビットが無い"
+        );
+        assert_eq!(
+            live_port_name(std::path::Path::new("/tmp/a.sock"))
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "/tmp/a.sock.live"
+        );
+        let _ = std::fs::remove_dir_all(&crashes);
     }
 
     /// 落ちた時の中身は前もって組んで箱に置き、読むだけで送れる（段2設計 A17・M5）。

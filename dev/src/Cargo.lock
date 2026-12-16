@@ -1649,6 +1649,7 @@ dependencies = [
  "idna",
  "jiff",
  "libc",
+ "mach2",
  "minidump-writer",
  "minidumper",
  "qrcode",

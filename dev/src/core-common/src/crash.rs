@@ -87,6 +87,57 @@ pub(crate) fn connect_retry(
 pub const MINIDUMP_FILE: &str = "minidump.dmp";
 pub const EXTRA_FILE: &str = "extra.json";
 const KEEP_MARK: &str = "keep";
+/// 子が書く途中の minidump。書き終えてから `MINIDUMP_FILE` に置き換える（段1設計 決め51 (3)）。
+const DUMP_PART_FILE: &str = "minidump.dmp.part";
+/// 子が minidump を書けなかった訳。
+const DUMP_ERR_FILE: &str = "minidump.err";
+/// 異常検出の頼みの後に書き終わりを待つ長さ（minidumper 0.11.0 の macOS の `request_dump` の受けの待ちと同じ）。
+const REQUEST_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// macOS の2つ目の口で送る頼みの印（例外の欄の kind。段1設計 決め51 (2)）。
+pub(crate) const LIVE_KIND: u32 = u32::from_be_bytes(*b"NRSD");
+
+/// macOS の2つ目の mach の口の名（ソケットの道に `.live`。段1設計 決め51 (2)）。名は NUL 込みで128バイトまでで、道は
+/// 103バイトまで（決め41）なので入る。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn live_port_name(socket: &Path) -> Option<std::ffi::CString> {
+    std::ffi::CString::new(format!("{}.live", socket.to_str()?)).ok()
+}
+
+/// macOS の頼みの欄から報告のフォルダーを組む（code に UUID の上の64ビット、subcode に下の64ビット）。印が違う・欄が欠ける・
+/// 親が作ったフォルダーが無いなら None（段1設計 決め51 CR3）。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn live_dir(
+    crashes_dir: &Path,
+    kind: u32,
+    code: u64,
+    subcode: Option<u64>,
+) -> Option<PathBuf> {
+    if kind != LIVE_KIND {
+        return None;
+    }
+    let id = uuid::Uuid::from_u64_pair(code, subcode?);
+    let dir = crashes_dir.join(id.to_string());
+    dir.is_dir().then_some(dir)
+}
+
+/// 頼んだ後に子の書き終わり（`minidump.dmp` か `minidump.err`）を待つ（段1設計 決め51 (3)）。
+fn wait_dump(dir: &Path, limit: std::time::Duration) {
+    let start = std::time::Instant::now();
+    while start.elapsed() < limit {
+        if dir.join(MINIDUMP_FILE).exists() || dir.join(DUMP_ERR_FILE).exists() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// 子が書かなかった訳を親が残す（どちらのファイルも無い時だけ）。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn note_err(dir: &Path, why: &str) {
+    if !dir.join(MINIDUMP_FILE).exists() && !dir.join(DUMP_ERR_FILE).exists() {
+        let _ = std::fs::write(dir.join(DUMP_ERR_FILE), why);
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
@@ -104,6 +155,11 @@ pub struct CrashReport {
     /// 落ちた時に使う報告のフォルダー（例外の中でフォルダーの名前を決めないため、先に決めておく）。
     crash_dir: PathBuf,
     _child: Mutex<Option<std::process::Child>>,
+    /// macOS の異常検出の頼みの口（段1設計 決め51 (2)）。`client` と一緒に繋ぐ。
+    #[cfg(target_os = "macos")]
+    live: OnceLock<crash_context::ipc::Client>,
+    /// 異常検出の頼みを1つずつにする（決め51 (3)。落ちる時の道では取らない）。
+    request_lock: Mutex<()>,
 }
 
 static GLOBAL: OnceLock<CrashReport> = OnceLock::new();
@@ -224,14 +280,7 @@ impl CrashReport {
     ) {
         let _ = std::fs::create_dir_all(crashes_dir);
         Self::sweep_kept(crashes_dir);
-        let cr = CrashReport {
-            client: OnceLock::new(),
-            crashes_dir: crashes_dir.to_path_buf(),
-            app_version: app_version.to_string(),
-            last_op: Mutex::new(String::new()),
-            crash_dir: crashes_dir.join(uuid::Uuid::now_v7().to_string()),
-            _child: Mutex::new(Some(handler)),
-        };
+        let cr = CrashReport::new(Some(handler), crashes_dir, app_version);
         let child_pid = cr
             ._child
             .lock()
@@ -254,15 +303,49 @@ impl CrashReport {
         let _ = std::thread::Builder::new()
             .name("crash-connect".into())
             .spawn(move || {
-                match connect_retry(&socket, 50, std::time::Duration::from_millis(100)) {
-                    Some(c) => {
-                        if let Some(g) = GLOBAL.get() {
-                            let _ = g.client.set(c);
-                        }
+                if let Some(g) = GLOBAL.get() {
+                    if !g.connect(&socket) {
+                        tracing::warn!("crash handler not connected");
                     }
-                    None => tracing::warn!("crash handler not connected"),
                 }
             });
+    }
+
+    /// 組み立て（`init` と試験。段2設計 決め51）。子は `init` が渡す（試験は自分で持つので None）。
+    pub(crate) fn new(
+        handler: Option<std::process::Child>,
+        crashes_dir: &Path,
+        app_version: &str,
+    ) -> CrashReport {
+        CrashReport {
+            client: OnceLock::new(),
+            crashes_dir: crashes_dir.to_path_buf(),
+            app_version: app_version.to_string(),
+            last_op: Mutex::new(String::new()),
+            crash_dir: crashes_dir.join(uuid::Uuid::now_v7().to_string()),
+            _child: Mutex::new(handler),
+            #[cfg(target_os = "macos")]
+            live: OnceLock::new(),
+            request_lock: Mutex::new(()),
+        }
+    }
+
+    /// 子の待ち受けを待って繋ぐ（100ミリ秒ごとに5秒まで。決め41 (b)）。macOS は異常検出の頼みの口も繋ぐ（子は
+    /// ソケットより先に開く。決め51 (2)）。
+    pub(crate) fn connect(&self, socket: &Path) -> bool {
+        let Some(c) = connect_retry(socket, 50, std::time::Duration::from_millis(100)) else {
+            return false;
+        };
+        let _ = self.client.set(c);
+        #[cfg(target_os = "macos")]
+        match live_port_name(socket).map(|n| crash_context::ipc::Client::create(&n)) {
+            Some(Ok(l)) => {
+                let _ = self.live.set(l);
+            }
+            Some(Err(e)) => tracing::warn!(error = %e, "crash handler live port not connected"),
+            None => tracing::warn!("crash handler live port has no name"),
+        }
+        true
     }
     pub fn global() -> &'static CrashReport {
         GLOBAL.get().expect("CrashReport::init が先")
@@ -298,6 +381,19 @@ impl CrashReport {
     /// 子プロセスの本体（段1設計 7）。app-client の入口から呼ぶ。終わるとプロセスを終える。
     pub fn serve(socket_name: &str, crashes_dir: &Path) -> ! {
         let _ = std::fs::create_dir_all(crashes_dir);
+        // macOS：異常検出の頼みの口をソケットより先に開く（親はソケットに繋いだ後にこの口を引く。段1設計 決め51 (2)）
+        #[cfg(target_os = "macos")]
+        match live_port_name(Path::new(socket_name)).map(|n| crash_context::ipc::Server::create(&n))
+        {
+            Some(Ok(port)) => {
+                let dir = crashes_dir.to_path_buf();
+                let _ = std::thread::Builder::new()
+                    .name("crash-live".into())
+                    .spawn(move || Handler::serve_live(port, &dir));
+            }
+            Some(Err(e)) => eprintln!("crash handler: cannot open the live port: {e}"),
+            None => eprintln!("crash handler: the live port has no name"),
+        }
         // 開けなければ落ちずに終わる（本体は報告の付随の情報だけを書く。段1設計 決め41 (c)。子は操作の記録を持たない）
         let mut server = match Server::with_name(SocketName::Path(Path::new(socket_name))) {
             Ok(s) => s,
@@ -316,9 +412,12 @@ impl CrashReport {
     }
 
     /// 異常検出の時に子プロセスへ要求（minidump はヒープを含めない）。付随の情報は本体が集める（段1設計 12）。
+    /// 子が書き終えるまで待つ（5秒まで。頼んだスレッドの stack が頼んだ所を写す。段1設計 決め51 (3)）。
     /// 戻りは報告のフォルダー（子が書けなくても extra.json は親が書く）。
     pub fn request(&self, error_number: Option<&str>) -> PathBuf {
-        let dir = self.crashes_dir.join(uuid::Uuid::now_v7().to_string());
+        let _one = self.request_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let id = uuid::Uuid::now_v7();
+        let dir = self.crashes_dir.join(id.to_string());
         let msg = self.message(error_number, dir.clone());
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(
@@ -326,9 +425,58 @@ impl CrashReport {
             serde_json::to_vec_pretty(&msg.extra).unwrap_or_default(),
         );
         if let Some(c) = self.client.get() {
-            let _ = c.send_message(MSG_REQUEST, serde_json::to_vec(&msg).unwrap_or_default());
+            if c.send_message(MSG_REQUEST, serde_json::to_vec(&msg).unwrap_or_default())
+                .is_ok()
+            {
+                #[cfg(target_os = "macos")]
+                self.send_live(id, &dir);
+                #[cfg(not(target_os = "macos"))]
+                let _ = id;
+                wait_dump(&dir, REQUEST_WAIT);
+            }
         }
         dir
+    }
+
+    /// macOS：今の task と今のスレッドの権利を2つ目の口で子へ渡し、書き終わりの知らせを待つ（段1設計 決め51 (2)）。
+    #[cfg(target_os = "macos")]
+    fn send_live(&self, id: uuid::Uuid, dir: &Path) {
+        let Some(live) = self.live.get() else {
+            note_err(dir, "live port not connected");
+            return;
+        };
+        let (hi, lo) = id.as_u64_pair();
+        // SAFETY: 今のスレッドの送りの権利を1つ得る（送った後に返す）。task の名は数を持たない写し
+        let (task, thread) = unsafe {
+            (
+                mach2::traps::mach_task_self(),
+                mach2::mach_init::mach_thread_self(),
+            )
+        };
+        let ctx = crash_context::CrashContext {
+            task,
+            thread,
+            handler_thread: mach2::port::MACH_PORT_NULL,
+            exception: Some(crash_context::ExceptionInfo {
+                kind: LIVE_KIND,
+                code: hi,
+                subcode: Some(lo),
+            }),
+        };
+        let sent = live.send_crash_context(
+            &ctx,
+            Some(std::time::Duration::from_secs(2)),
+            Some(REQUEST_WAIT),
+        );
+        // SAFETY: 上で得た今のスレッドの権利を返す
+        unsafe { mach2::mach_port::mach_port_deallocate(task, thread) };
+        match sent {
+            Ok(Some(1)) => {}
+            // 子が書けなかった（訳は子が `minidump.err` に書く。書けない時は親が残す）
+            Ok(Some(_)) => note_err(dir, "live dump not written"),
+            Ok(None) => note_err(dir, "live dump not acknowledged"),
+            Err(e) => note_err(dir, &e.to_string()),
+        }
     }
     /// OS の例外は crash-handler が受ける（`OnCrash`）。手で呼ぶのは試験だけ。
     pub fn on_crash(&self) {
@@ -396,19 +544,99 @@ impl Handler {
         );
     }
 
+    /// 書いた一時のファイルを `minidump.dmp` に置き換える。書けなければ訳を `minidump.err` に（親はどちらかを待つ。
+    /// 段1設計 決め51 (3)）。書き手はファイルを閉じてから返す（Windows は開いたままでは置き換えられない）。
+    fn finish(dir: &Path, written: Result<(), String>) {
+        let result = written.and_then(|()| {
+            std::fs::rename(dir.join(DUMP_PART_FILE), dir.join(MINIDUMP_FILE))
+                .map_err(|e| e.to_string())
+        });
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(dir.join(DUMP_PART_FILE));
+            let _ = std::fs::write(dir.join(DUMP_ERR_FILE), e);
+        }
+    }
+
     /// 生きているプロセスの minidump（異常検出の時）。ヒープを含めない（既定）。
     #[cfg(target_os = "linux")]
     fn dump_live(dir: &Path, pid: u32) -> Result<(), String> {
         use minidump_writer::minidump_writer::MinidumpWriterConfig;
-        let mut f = std::fs::File::create(dir.join(MINIDUMP_FILE)).map_err(|e| e.to_string())?;
+        let mut f = std::fs::File::create(dir.join(DUMP_PART_FILE)).map_err(|e| e.to_string())?;
         let mut cfg = MinidumpWriterConfig::new(pid as i32, pid as i32);
         cfg.skip_stacks_if_mapping_unreferenced().sanitize_stack();
         cfg.write(&mut f).map(|_| ()).map_err(|e| e.to_string())
     }
-    #[cfg(not(target_os = "linux"))]
-    fn dump_live(_dir: &Path, _pid: u32) -> Result<(), String> {
-        // 穴：Windows・macOS の生きているプロセスの書き手は未実装（段2設計 crash）。
-        Err("live dump not implemented on this OS".to_string())
+    /// Windows：親を開いて例外なしで書く（型は既定の Normal でヒープを含めない。スレッドの番号は例外が無い時と外の
+    /// プロセスでは使われない。minidump-writer 0.13.0 の windows/minidump_writer.rs 156〜200行。段1設計 決め51 (1)）。
+    #[cfg(windows)]
+    fn dump_live(dir: &Path, pid: u32) -> Result<(), String> {
+        let mut f = std::fs::File::create(dir.join(DUMP_PART_FILE)).map_err(|e| e.to_string())?;
+        let ctx = minidump_writer::crash_context::CrashContext {
+            exception_pointers: std::ptr::null(),
+            exception_code: 0,
+            process_id: pid,
+            thread_id: 0,
+        };
+        minidump_writer::minidump_writer::MinidumpWriter::dump_crash_context(&ctx, None, &mut f)
+            .map_err(|e| e.to_string())
+    }
+
+    /// macOS：2つ目の口で親の task と頼んだスレッドの権利を受け、欄のフォルダーに書いて知らせを返す（書けたら1）。
+    /// 受けた権利は書いた後に返す。子が終わる（ソケットの繋ぎが0）まで受け続ける（段1設計 決め51 (2)）。
+    #[cfg(target_os = "macos")]
+    fn serve_live(mut port: crash_context::ipc::Server, crashes_dir: &Path) {
+        loop {
+            let mut got = match port.try_recv_crash_context(Some(std::time::Duration::from_secs(1)))
+            {
+                Ok(Some(got)) => got,
+                Ok(None) => continue,
+                Err(e) => {
+                    eprintln!("crash handler: live port: {e}");
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    continue;
+                }
+            };
+            let cc = got.crash_context;
+            let dir = cc
+                .exception
+                .and_then(|e| live_dir(crashes_dir, e.kind, e.code, e.subcode));
+            let ok = match &dir {
+                Some(d) => {
+                    // 欄は頼みの印に使ったので外す（例外の流れを書かない）
+                    let ctx = crash_context::CrashContext {
+                        task: cc.task,
+                        thread: cc.thread,
+                        handler_thread: cc.handler_thread,
+                        exception: None,
+                    };
+                    let written = Self::dump_task(d, ctx);
+                    let ok = written.is_ok();
+                    Self::finish(d, written);
+                    ok
+                }
+                None => false,
+            };
+            let _ = got
+                .acker
+                .send_ack(u32::from(ok), Some(std::time::Duration::from_secs(2)));
+            // SAFETY: 受けた送りの権利を返す（NULL は返さない）
+            unsafe {
+                let me = mach2::traps::mach_task_self();
+                for name in [cc.task, cc.thread, cc.handler_thread] {
+                    if name != mach2::port::MACH_PORT_NULL {
+                        mach2::mach_port::mach_port_deallocate(me, name);
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    fn dump_task(dir: &Path, ctx: crash_context::CrashContext) -> Result<(), String> {
+        let mut f = std::fs::File::create(dir.join(DUMP_PART_FILE)).map_err(|e| e.to_string())?;
+        minidump_writer::minidump_writer::MinidumpWriter::with_crash_context(ctx)
+            .dump(&mut f)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -448,9 +676,9 @@ impl ServerHandler for Handler {
             }
             MSG_REQUEST => {
                 Self::write_extra(&msg.dir, &msg.extra);
-                if let Err(e) = Self::dump_live(&msg.dir, msg.pid) {
-                    let _ = std::fs::write(msg.dir.join("minidump.err"), e);
-                }
+                // macOS は親の task の権利が要るので2つ目の口で書く（`serve_live`。段1設計 決め51 (2)）
+                #[cfg(not(target_os = "macos"))]
+                Self::finish(&msg.dir, Self::dump_live(&msg.dir, msg.pid));
             }
             _ => {}
         }

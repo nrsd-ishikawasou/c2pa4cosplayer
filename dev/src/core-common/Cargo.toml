@@ -60,6 +60,10 @@ test-support = []
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# 異常検出の minidump の macOS の口（今の task とスレッドの権利。crash.rs。段1設計 決め51）。版は lock の 0.6.0
+[target.'cfg(target_os = "macos")'.dependencies]
+mach2 = "0.6"
+
 # 置き換えの MoveFileExW と書き切りの指定（第1章 10.2 の3）、休止を含む単調な時計 QueryInterruptTime
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }

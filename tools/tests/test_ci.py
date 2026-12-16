@@ -1767,6 +1767,8 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("-p core-work --lib available_memory_is_read_on_this_os", st[0]["run"])
         # 取り外せる媒体の検出の口も同じ段で流す（core-backup の段1設計 決め53）
         self.assertIn("-p core-backup --lib detect_removable_runs_on_this_os", st[0]["run"])
+        # 異常検出の minidump を本物の子で書く試験も同じ段で流す（core-common の段1設計 決め51）
+        self.assertIn("-p core-common --lib live_dump_writes_a_minidump", st[0]["run"])
 
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）
