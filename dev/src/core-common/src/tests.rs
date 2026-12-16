@@ -1332,6 +1332,23 @@ pub mod crash {
         let _ = std::fs::remove_dir_all(&crashes);
     }
 
+    /// 同じ番号の異常検出は1日に1度だけ報告を作り、2度目からは前の報告のフォルダーを返す（一括の処理の品物ごとに
+    /// 報告と書き終わりの待ちが積み上がらない。段1設計 決め52）。別の番号は別の報告。
+    #[test]
+    fn repeated_fault_reports_once_a_day() {
+        use crate::crash::CrashReport;
+        let crashes = super::clock::tempdir();
+        let cr = CrashReport::new(None, &crashes, "1.0");
+        let first = cr.request(Some("IMG-007"));
+        let again = cr.request(Some("IMG-007"));
+        assert_eq!(first, again, "同じ番号は前の報告のフォルダー");
+        let other = cr.request(Some("IMG-008"));
+        assert_ne!(first, other, "別の番号は別の報告");
+        let dirs = std::fs::read_dir(&crashes).unwrap().count();
+        assert_eq!(dirs, 2, "報告のフォルダーは番号ごとに1つ");
+        let _ = std::fs::remove_dir_all(&crashes);
+    }
+
     /// macOS の頼みの欄から報告のフォルダーを組む（印・欄・親が作ったフォルダーの3つを見る。段1設計 決め51 CR3）。
     #[test]
     fn live_dir_reads_the_report_folder() {

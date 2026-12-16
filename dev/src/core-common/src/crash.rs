@@ -95,6 +95,9 @@ const DUMP_ERR_FILE: &str = "minidump.err";
 const REQUEST_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// macOS の2つ目の口で送る頼みの印（例外の欄の kind。段1設計 決め51 (2)）。
 pub(crate) const LIVE_KIND: u32 = u32::from_be_bytes(*b"NRSD");
+/// 同じ番号の異常検出の報告を作り直さない間（Chromium の `DumpWithoutCrashing` の既定の `time_between_dumps` と同じ
+/// 1日。段1設計 決め52）。
+const REPEAT_GAP: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// macOS の2つ目の mach の口の名（ソケットの道に `.live`。段1設計 決め51 (2)）。名は NUL 込みで128バイトまでで、道は
 /// 103バイトまで（決め41）なので入る。
@@ -160,6 +163,8 @@ pub struct CrashReport {
     live: OnceLock<crash_context::ipc::Client>,
     /// 異常検出の頼みを1つずつにする（決め51 (3)。落ちる時の道では取らない）。
     request_lock: Mutex<()>,
+    /// 番号ごとに最後に報告を作った時とそのフォルダー（決め52。頼みの錠の内でだけ読み書きする）。
+    reported: Mutex<std::collections::HashMap<String, (std::time::Instant, PathBuf)>>,
 }
 
 static GLOBAL: OnceLock<CrashReport> = OnceLock::new();
@@ -327,6 +332,7 @@ impl CrashReport {
             #[cfg(target_os = "macos")]
             live: OnceLock::new(),
             request_lock: Mutex::new(()),
+            reported: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -416,8 +422,18 @@ impl CrashReport {
     /// 戻りは報告のフォルダー（子が書けなくても extra.json は親が書く）。
     pub fn request(&self, error_number: Option<&str>) -> PathBuf {
         let _one = self.request_lock.lock().unwrap_or_else(|e| e.into_inner());
+        // 同じ番号は1日の内は作り直さず、前の報告のフォルダーを返す（記録の行は `raise` が毎回書く。決め52）
+        let key = error_number.unwrap_or_default().to_string();
+        let mut reported = self.reported.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, prev)) = reported.get(&key) {
+            if at.elapsed() < REPEAT_GAP {
+                return prev.clone();
+            }
+        }
         let id = uuid::Uuid::now_v7();
         let dir = self.crashes_dir.join(id.to_string());
+        reported.insert(key, (std::time::Instant::now(), dir.clone()));
+        drop(reported);
         let msg = self.message(error_number, dir.clone());
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(
