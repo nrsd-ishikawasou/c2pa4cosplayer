@@ -180,6 +180,13 @@ class Workflows(unittest.TestCase):
         # ci.yml の6つの容器の job（build・reproducible・shell・cpu-baseline・e2e・dist）と release・preview の build
         self.assertEqual(tmp_uses, 8)
 
+    def test_verapdf_image_is_pinned(self):
+        # P-10 の段1設計 決め95：PDF/A・PDF/UA の検証の像は、版の札と digest で固定する（`latest` は検証の規則の更新で、こちらが
+        # 何も変えずに判定が変わり得る）。上げる時は札と digest を一緒に替える
+        text = (ROOT / "tools" / "verapdf_check.sh").read_text(encoding="utf-8")
+        self.assertRegex(text, r'IMG="\$\{VERAPDF_IMAGE:-verapdf/cli:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}\}"')
+        self.assertNotIn("verapdf/cli:latest", text)
+
     def test_flatpak_metainfo_and_desktop_are_validated(self):
         # P-9 の段1設計 決め42：Flathub に出す metainfo と desktop を、AppStream の参照の道具（strict）と desktop-file-validate で
         # 毎回確かめる（Flathub の CI が出す時に初めて落ちる形にしない）
