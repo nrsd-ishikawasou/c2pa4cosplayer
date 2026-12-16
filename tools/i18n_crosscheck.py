@@ -9,15 +9,35 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# 型つきの差し込み（{名, plural|select|date|number|time …}）。比べの値は1組だけで、その枝を通らない（P-10 の段1設計 決め87）
+TYPED = re.compile(r"\{\s*[A-Za-z0-9_]+\s*,\s*([a-z]+)")
+
+
+def typed_arguments(files):
+    """言語 → 文言の辞書から、`core.*` の文の型つきの差し込みを「言語 鍵 型」の並びで返す。"""
+    found = []
+    for lang, d in files.items():
+        for k, v in d.items():
+            if k.startswith("core.") and isinstance(v, str):
+                found += [f"{lang} {k} {m.group(1)}" for m in TYPED.finditer(v)]
+    return sorted(found)
 
 
 def main():
+    files = {l: json.loads((ROOT / "i18n" / f"{l}.json").read_text(encoding="utf-8")) for l in ("ja", "zh", "en")}
+    typed = typed_arguments(files)
+    if typed:
+        for t in typed:
+            print(t)
+        print("型つきの差し込みを使う core.* がある。比べの値がその枝（複数形・select・日付）を覆うよう、両側の値の組を足してから使う")
+        return 1
     with tempfile.TemporaryDirectory() as d:
         rust = Path(d) / "rust.json"
         env = dict(os.environ, NRSD_I18N_OUT=str(rust), CARGO_TERM_COLOR="never")

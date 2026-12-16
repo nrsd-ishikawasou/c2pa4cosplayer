@@ -176,7 +176,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |---|---|---|
 |Svelte 5 (5.57.1), Vite (8.3.2), TypeScript (5.9.3; svelte-check 4.7 accepts only 5 and 6; 2026-10-04)|MIT, MIT, Apache-2.0|Screen framework|
 |intl-messageformat (FormatJS, 12.1.2)|BSD-3-Clause|Formatting ICU MessageFormat texts (screen)|
-|formatjs_icu_messageformat (Rust; 0.1.3, 2026-09-12; depends on icu 2.1)|BSD-3-Clause|Composes the fixed texts composed by the core (the `core.*` keys of Chapter 10, 5) from the same message files. The Rust port of FormatJS. [To be measured] that plural, select, and date formatting give the same output as the screen's intl-messageformat (CI composes all texts in three languages with both and compares)|
+|formatjs_icu_messageformat (Rust; 0.1.3, 2026-09-12; depends on icu 2.1)|BSD-3-Clause|Composes the fixed texts composed by the core (the `core.*` keys of Chapter 10, 5) from the same message files. The Rust port of FormatJS. That it gives the same output as the screen's intl-messageformat is confirmed by CI's i18n job, which composes all `core.*` texts in three languages with both and compares them (`tools/i18n_crosscheck.py`. As of 2026-12-17, `core.*` uses only `{name}` substitutions and no plural, select, or date formatting. If a text using them is added, the tool stops until the compared values cover those branches)|
 |@tauri-apps/api (2.12.0)|Apache-2.0 OR MIT|Calling core commands|
 |WebdriverIO (10.0.2), @wdio/tauri-service (1.5.0) (CI and development tools)|MIT|End-to-end tests (L4; `ui/e2e/`). Not included in distributables|
 

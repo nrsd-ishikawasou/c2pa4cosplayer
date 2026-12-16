@@ -434,6 +434,14 @@ class I18nTools(unittest.TestCase):
         lang, back = x.import_xliff(x.export_xliff("en", src, trg))
         self.assertEqual((lang, back), ("en", {"a.b": "Hello {name}"}))
 
+    def test_i18n_crosscheck_refuses_typed_arguments(self):
+        # P-10 の段1設計 決め87：比べの値は1組だけで、複数形・select・日付の枝を通らない。型つきの差し込みを使う core.* があれば止める
+        cc = load("i18n_crosscheck")
+        sample = {"ja": {"core.a.n": "{n, plural, one {# 件} other {# 件}}", "core.a.b": "{name} です", "g01.x": "{n, plural, other {#}}"}}
+        self.assertEqual(cc.typed_arguments(sample), ["ja core.a.n plural"])
+        files = {l: json.loads((ROOT / "i18n" / f"{l}.json").read_text(encoding="utf-8")) for l in ("ja", "zh", "en")}
+        self.assertEqual(cc.typed_arguments(files), [])
+
     def test_plain_language_passes_on_the_current_wording(self):
         pl = load("plain_language")
         self.assertEqual(pl.check(), [])
