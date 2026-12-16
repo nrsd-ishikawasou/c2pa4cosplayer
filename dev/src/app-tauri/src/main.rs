@@ -273,7 +273,14 @@ fn main() {
             );
             // 作る前と後を記録に書く（前だけが残れば、作る途中で止まったか誤りで終わった。決め133）
             Startup::log_main_window(begun, false);
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &win)?.build()?;
+            // 画面の読み終わりも所要時間つきで記録に（app-client の段1設計 決め146）
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &win)?
+                .on_page_load(move |_, p| {
+                    if p.event() == tauri::webview::PageLoadEvent::Finished {
+                        Startup::log_page_loaded(begun);
+                    }
+                })
+                .build()?;
             Startup::log_main_window(begun, true);
             Ok(())
         })

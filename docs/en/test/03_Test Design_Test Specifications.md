@@ -83,7 +83,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |---|---|---|---|
 |T-L5-01|Contents|Built distributables (three OSes)|Every item of the table in Overall Implementation Design 7.1 is present and its SHA-256 matches the asset inventory|
 |T-L5-02|Size|Same|300 MB or less per OS (Chapter 9 2.1)|
-|T-L5-03|AppImage start-up|Fresh Ubuntu 22.04 and 24.04 containers (no FUSE)|Starts and shows G-01 (T-L4-01 on this distributable)|
+|T-L5-03|AppImage start-up|A fresh Ubuntu 22.04 container (no FUSE; the extraction route) and an Ubuntu 24.04 runner (mounted with FUSE)|On 22.04, it starts and shows G-01 (T-L4-01 on this distributable). On 24.04, the finished loading of the main window's page appears in the log (WebDriver is not used because the container's WebKitWebDriver and the bundled WebKitGTK differ in version)|
 |T-L5-04|macOS minimum|Dynamic libraries inside the DMG|`minos` is at or below the application minimum (Chapter 11 8.2)|
 |T-L5-05|Signing|Distributables|Windows signature and macOS notarization present. Checked on the release's distributables; if missing, the release stops (not placed on the list of reds by design). Skipped in CI's dist, which builds unsigned|
 |T-L5-06|Pixel differences across three OSes|The same session exported on three OSes (identification numbers aligned by the test seed)|The tolerance of Chapter 1 14.2 item 5 (maximum channel difference 2, pixels differing by more than 1 at most 0.1%). The maximum difference and the number of pixels over it are recorded. The watermark of the delivery output is readable on each OS and equals the number in the manifest|

@@ -261,6 +261,13 @@ impl Startup {
         }
     }
 
+    /// 主の窓の画面の読み終わり（殻の `on_page_load` の Finished）を、setup の始めからの所要時間つきで記録に書く（第1章
+    /// 14.1 の起動の目安の測り。24.04 の runner の T-L5-03 が待つ印。段1設計 決め146）。
+    pub fn log_page_loaded(begun: std::time::Instant) {
+        let elapsed_ms = begun.elapsed().as_millis() as u64;
+        tracing::info!(elapsed_ms, "main page loaded");
+    }
+
     /// 2つ目の起動から受けた写真・フォルダー（9.3）。画面に落とされた物と同じ扱い。
     /// 引数の並びから deep link（`c2pa4cosplayer:` の URL。スキームは大文字と小文字を区別しない。RFC 3986 の 3.1）を拾う。
     /// Linux・Windows は起動の引数と2つ目の起動の引数で届く（P-14 の段1設計 決め18）。

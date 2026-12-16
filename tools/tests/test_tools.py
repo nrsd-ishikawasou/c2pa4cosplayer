@@ -156,6 +156,28 @@ class ShellTools(unittest.TestCase):
         self.assertIn("gh api -X PUT /repos/o/r/actions/permissions/workflow --input -", r.stdout)
         self.assertIn('"can_approve_pull_request_reviews": true', r.stdout)
 
+    def test_appimage_smoke_waits_for_the_page_loaded_line(self):
+        # P-10 の段1設計 決め88：T-L5-03 の 24.04。偽の AppImage が画面の読み終わりの記録を書けば0、書かずに居続ければ待ちの
+        # 後に1で本体の出力の末尾を注記に。成果物は実行の許しを保たないので、台本が付ける
+        def run(body):
+            d = Path(tempfile.mkdtemp())
+            app = d / "x.AppImage"
+            app.write_text("#!/bin/bash\n" + body)
+            app.chmod(0o644)
+            env = {**os.environ, "APPIMAGE_SMOKE_RUNNER": "", "APPIMAGE_SMOKE_TIMEOUT": "3"}
+            r = subprocess.run(["bash", str(TOOLS / "appimage_smoke.sh"), str(app)], capture_output=True, text=True, env=env, timeout=60)
+            shutil.rmtree(d)
+            return r
+
+        logs = '"$XDG_DATA_HOME/jp.nrsd.c2pa4cosplayer/logs"'
+        ok = run(f"mkdir -p {logs}\necho '{{\"fields\":{{\"message\":\"main page loaded\"}}}}' >> {logs}/app.log\nexec sleep 30\n")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("appimage smoke ok", ok.stdout)
+        ng = run('echo "error while loading shared libraries: libfoo.so.1"\nexec sleep 30\n')
+        self.assertEqual(ng.returncode, 1, ng.stdout + ng.stderr)
+        self.assertIn("::error title=appimage-smoke::", ng.stdout)
+        self.assertIn("libfoo.so.1", ng.stdout)
+
     def test_apt_get_retries_and_notes_the_reason(self):
         # P-10 の段1設計 決め81・82：runner の apt の落ちは出力の末尾を注記に出す（記録は認証が無いと読めない）。update の落ち
         # （使わない置き場の 403）では止めず install に進み、成否は install で決める。install が落ちたら update から3回まで

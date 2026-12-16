@@ -2784,6 +2784,12 @@ fn startup_logs_its_end_and_duration() {
         wait_for_log("main window created"),
         "窓を作った後の行が届かない"
     );
+    // 画面の読み終わり（殻の on_page_load の Finished。決め146）
+    Startup::log_page_loaded(begun);
+    assert!(
+        wait_for_log("main page loaded"),
+        "画面の読み終わりの行が届かない"
+    );
     cleanup(f);
 }
 

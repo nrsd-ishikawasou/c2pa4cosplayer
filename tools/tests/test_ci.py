@@ -143,10 +143,30 @@ class Workflows(unittest.TestCase):
                     run = str(st.get("run", ""))
                     self.assertNotIn("sudo apt-get", run, f"{name} {job_name}")
                     if "apt_get.sh" in run:
-                        self.assertIn("tools/apt_get.sh libdbus-1-dev pkg-config", run, f"{name} {job_name}")
+                        # 24.04 の runner で AppImage を起こす job だけは画面の部品（決め88）
+                        want = "tools/apt_get.sh xvfb xauth dbus" if job_name == "appimage-2404" else "tools/apt_get.sh libdbus-1-dev pkg-config"
+                        self.assertIn(want, run, f"{name} {job_name}")
         uses = sum(str(st.get("run", "")).count("tools/apt_get.sh") for wf in workflows().values()
                    for job in wf.get("jobs", {}).values() for st in job.get("steps", []))
-        self.assertEqual(uses, 5)
+        self.assertEqual(uses, 6)
+
+    def test_appimage_starts_on_ubuntu_2404(self):
+        # 決め88：T-L5-03 の 24.04。dist の Linux の AppImage を ubuntu-24.04 の runner で FUSE で付けて起こし、画面の読み終わりの
+        # 記録を待つ（容器の WebKitWebDriver と同梱の WebKitGTK の版が違うので WebDriver を使わない）
+        jobs = workflows()["ci.yml"]["jobs"]
+        job = jobs["appimage-2404"]
+        self.assertEqual(job.get("runs-on"), "ubuntu-24.04")
+        self.assertEqual(job.get("needs"), "dist")
+        self.assertEqual(job.get("if"), "${{ !cancelled() }}")
+        self.assertIsNone(job.get("container"))
+        steps = steps_of(job)
+        dl = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact@")]
+        self.assertEqual(len(dl), 1)
+        self.assertEqual(dl[0]["with"]["name"], "dist-linux-unsigned")
+        runs = [str(s.get("run", "")) for s in steps]
+        self.assertTrue(any(r.startswith("tools/appimage_smoke.sh ") for r in runs), runs)
+        self.assertNotIn("APPIMAGE_EXTRACT_AND_RUN", "\n".join(runs))
+        self.assertIn("appimage-2404", jobs["check"]["needs"])
 
     def test_every_action_is_pinned_to_a_full_commit_with_a_version_note(self):
         """第11章 8.1「Actions の固定」：版の名前ではなくコミットの番号（完全な長さ）。横に版の注記。"""

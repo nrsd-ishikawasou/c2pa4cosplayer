@@ -569,6 +569,23 @@ jobs:
           name: dist-${{ matrix.name }}-unsigned
           path: dist/
 
+  # ---- T-L5-03 の 24.04（P-10 の段1設計 決め88）：dist の Linux の AppImage を ubuntu-24.04 の runner（VM）で FUSE で付けて
+  #      起こし、主の窓の画面の読み終わりの記録を待つ。容器の WebKitWebDriver（24.04）と同梱の WebKitGTK（22.04）の版が
+  #      違うので WebDriver は使わない
+  appimage-2404:
+    name: appimage (ubuntu-24.04)
+    needs: dist
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: dist-linux-unsigned
+          path: dist
+      - run: tools/apt_get.sh xvfb xauth dbus
+      - run: tools/appimage_smoke.sh dist/*.AppImage
+
   # ---- 3 OS の画素の差（T-L5-06。第1章 14.2 の5）：同じ作業を書き出し、差の最大値 ≤1
   pixels:
     name: pixels (${{ matrix.os }})
@@ -649,7 +666,7 @@ jobs:
   check:
     name: check
     if: always()
-    needs: [fmt, lint, deps, test, shell, cpu-baseline, e2e, dist, pixels-compare, site, i18n, pdf, build, reproducible-compare]
+    needs: [fmt, lint, deps, test, shell, cpu-baseline, e2e, dist, appimage-2404, pixels-compare, site, i18n, pdf, build, reproducible-compare]
     runs-on: ubuntu-latest
     # 回の全部の job を Actions の API で読む（読むだけ。P-10 の段1設計 決め75）
     permissions:
