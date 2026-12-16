@@ -449,6 +449,24 @@ class DenyAndDependabot(unittest.TestCase):
         self.assertEqual(deny["sources"]["unknown-git"], "deny")
         self.assertEqual(deny["advisories"]["yanked"], "deny")
 
+    def test_every_pip_install_pins_its_packages(self):
+        # 第11章 4（依存の固定。P-10 の段1設計 決め100）：workflow の pip は包みごとに == で版を置く（pyyaml が版なしで、取る日の
+        # 最新を入れていた）
+        import shlex
+
+        loose = []
+        for name, wf in workflows().items():
+            for job_name, job in wf.get("jobs", {}).items():
+                for st in job.get("steps", []):
+                    for line in str(st.get("run", "")).splitlines():
+                        if "pip install" not in line:
+                            continue
+                        args = shlex.split(line.split("pip install", 1)[1].split("&&")[0])
+                        for a in args:
+                            if not a.startswith("-") and "==" not in a:
+                                loose.append(f"{name} {job_name}: {a}")
+        self.assertEqual(loose, [])
+
     def test_cargo_locks_must_match_their_manifests(self):
         # 第9章 3.2「Cargo.lock の固定」（P-10 の段1設計 決め99）：CI の組み立ては --locked を付けないので、lock が manifest と
         # 合わないと黙って選び直す（運営の殻の lock は依りの欠けのまま CI を通っていた）。lint の job が3つの lock を --locked で見る

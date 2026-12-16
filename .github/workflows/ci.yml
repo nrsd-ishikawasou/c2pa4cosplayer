@@ -141,7 +141,7 @@ jobs:
       # wacz（py-wacz）・warcio・bagit は WACZ・WARC・証拠の束（core-case）、pillow の ImageCms（LittleCMS 2）は画面の ICC への
       # 色の変換（core-image）。skia-python・blackrenderer（と fontTools・uharfbuzz・numpy）は COLRv1 の絵文字の描画を Skia と
       # 見比べる（tools/colr_compare.py。core-render の段1設計 決め27）
-      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow==13.0.0 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0 skia-python==144.1 blackrenderer==0.8.2 fonttools==4.69.1 uharfbuzz==0.57.0 numpy==2.5.5
+      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml==6.0.4 pillow==13.0.0 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0 skia-python==144.1 blackrenderer==0.8.2 fonttools==4.69.1 uharfbuzz==0.57.0 numpy==2.5.5
       - run: tools/fetch_onnxruntime.sh
       - run: npm --prefix ui ci && npm --prefix extension ci && npm --prefix tools/odrl-check ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。
@@ -573,7 +573,7 @@ jobs:
           python-version: '3.12'
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
         shell: bash
-      - run: pip install --disable-pip-version-check pyyaml
+      - run: pip install --disable-pip-version-check pyyaml==6.0.4
       - run: npm --prefix ui ci
       - run: tools/fetch_onnxruntime.sh
         shell: bash

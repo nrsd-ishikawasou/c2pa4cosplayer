@@ -224,7 +224,7 @@ jobs:
         shell: bash
         run: |
           V="${{ inputs.version }}"
-          pip install --disable-pip-version-check pyyaml
+          pip install --disable-pip-version-check pyyaml==6.0.4
           C2PA4COSPLAYER_DIST="$PWD/dist/$V" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
           python3 tools/known_red.py dist-test.log
       - name: macOS の同梱の dylib の minos がアプリの下限（13.4）以下（第11章 8.2）
