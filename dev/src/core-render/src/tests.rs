@@ -413,6 +413,31 @@ fn vertical_shaping_uses_vert_forms_and_rotates_latin() {
     assert!(v.lines[0].glyphs[1].y > v.lines[0].glyphs[0].y);
 }
 
+/// 段1設計 決め22（第4章 3.4 の［要実測］）：縦書きの字形を持つ同梱の3つのフォントで、試験の文の括弧・句読点・長音・小書きの
+/// かなが縦の形（`vert`・`vrt2` の置き換え）になる。横と縦で組んだ字形の番号が同じ組は縦の形を持たない。
+#[test]
+fn vertical_forms_in_the_three_fonts() {
+    let f = fonts();
+    let v_style = TextStyle {
+        direction: Direction::Vertical,
+        ..Default::default()
+    };
+    let mut missing = Vec::new();
+    for family in ["Klee One", "Yomogi", "LXGW WenKai Lite"] {
+        let id = f
+            .by_family(family)
+            .unwrap_or_else(|| panic!("{family} が無い"));
+        for ch in ["「", "」", "：", "ー", "、", "。", "ぁ", "ぃ", "っ"] {
+            let h = HarfRustShaper.shape(f, ch, &TextStyle::default(), &[id], 40.0);
+            let v = HarfRustShaper.shape(f, ch, &v_style, &[id], 40.0);
+            if h.lines[0].glyphs[0].gid == v.lines[0].glyphs[0].gid {
+                missing.push(format!("{family} {ch}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "縦の形にならない：{missing:?}");
+}
+
 #[test]
 fn layout_places_blocks_by_anchor_and_inset() {
     let photo = (1000u32, 800u32);
