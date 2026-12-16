@@ -52,6 +52,12 @@ impl OsAuth {
     pub(crate) fn probe() -> bool {
         platform::probe()
     }
+
+    /// PAM に渡す利用者の名（試験。段1設計 決め49）。
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn pam_user() -> Option<String> {
+        platform::pam_user()
+    }
 }
 
 /// 答えの判定（OS を問わない。段2設計の決め29 の 2）。
@@ -193,6 +199,11 @@ mod platform {
         !sandboxed()
     }
 
+    #[cfg(test)]
+    pub fn pam_user() -> Option<String> {
+        pam::user_name().and_then(|c| c.into_string().ok())
+    }
+
     mod pam {
         use super::*;
         use libc::{c_char, c_int, c_void};
@@ -258,20 +269,31 @@ mod platform {
         type PamAuth = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
         type PamEnd = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
 
-        fn user_name() -> Option<String> {
-            std::env::var("USER").ok().or_else(|| {
-                let uid = unsafe { libc::getuid() };
-                let pw = unsafe { libc::getpwuid(uid) };
-                if pw.is_null() {
-                    None
-                } else {
-                    Some(
-                        unsafe { CStr::from_ptr((*pw).pw_name) }
-                            .to_string_lossy()
-                            .into_owned(),
-                    )
+        /// 工程の実の uid の passwd の名（段1設計 決め49）。環境変数（USER 等）は起こし方で何でも入るので読まない。
+        /// getpwuid は糸に安全でなくてよい（POSIX）ので getpwuid_r。名は C の字のまま返す（UTF-8 に直して写さない）。
+        pub(super) fn user_name() -> Option<CString> {
+            // SAFETY: getuid は失敗しない
+            let uid = unsafe { libc::getuid() };
+            let mut len = 1024usize;
+            loop {
+                let mut buf = vec![0 as libc::c_char; len];
+                // SAFETY: passwd の欄は字の指しと数だけで、零で初めてよい
+                let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+                let mut found: *mut libc::passwd = std::ptr::null_mut();
+                // SAFETY: buf と pwd はこの呼びの間生き、成功なら found は pwd を指し、名は buf の中の NUL で終わる字
+                let rc = unsafe {
+                    libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut found)
+                };
+                if rc == libc::ERANGE && len < 1 << 20 {
+                    len *= 2;
+                    continue;
                 }
-            })
+                if rc != 0 || found.is_null() || pwd.pw_name.is_null() {
+                    return None;
+                }
+                // SAFETY: 上のとおり pw_name は buf の中の NUL で終わる字で、buf はここで生きている
+                return Some(unsafe { CStr::from_ptr(pwd.pw_name) }.to_owned());
+            }
         }
 
         /// 読めない・記号が無い・始められない時は対応しない（段1設計 決め29）。戻りは `judge::pam`。
@@ -290,10 +312,10 @@ mod platform {
             let Ok((start, auth, end)) = syms else {
                 return AuthOutcome::NotSupported;
             };
-            let Some(user) = user_name() else {
+            let Some(c_user) = user_name() else {
                 return AuthOutcome::NotSupported;
             };
-            let (Ok(c_service), Ok(c_user)) = (CString::new(service), CString::new(user)) else {
+            let Ok(c_service) = CString::new(service) else {
                 return AuthOutcome::NotSupported;
             };
             // 合言葉に NUL を含めば、どの利用者の合言葉にも合わない

@@ -1902,6 +1902,46 @@ pub mod osauth_tests {
         assert_ne!(r, AuthOutcome::Verified);
     }
 
+    /// Linux：PAM に渡す利用者は工程の実の uid の利用者で、環境変数 USER・LOGNAME に従わない（段1設計 決め49）。工程の値
+    /// の環境変数を試験の中で変えず、別の名を持たせた子の工程で確かめる。子の名の取り違えで0本が走って通る形を断つため、
+    /// 子の要約の行に「1 passed」がある事も見る。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn pam_user_is_the_process_user() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::osauth_tests::pam_user_child",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .env("USER", "nrsd-not-a-user")
+            .env("LOGNAME", "nrsd-not-a-user")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && stdout.contains("1 passed"),
+            "子が工程の利用者の名を得る: {:?}\n{stdout}\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// 上の試験の子（直には流さない）。`id -un` の名（実の uid の passwd の名）と比べる。
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn pam_user_child() {
+        let id = std::process::Command::new("id")
+            .arg("-un")
+            .output()
+            .unwrap();
+        let want = String::from_utf8(id.stdout).unwrap().trim().to_string();
+        assert!(!want.is_empty());
+        assert_eq!(OsAuth::pam_user().as_deref(), Some(want.as_str()));
+    }
+
     /// 空の理由は OS を呼ばずに断られた（macOS は空の理由で例外。段1設計 決め29 の IA1）。
     #[test]
     fn blank_reason_is_denied() {
