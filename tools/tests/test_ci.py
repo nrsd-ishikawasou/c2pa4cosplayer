@@ -135,6 +135,19 @@ class Workflows(unittest.TestCase):
         head = (WF / "preview.yml").read_text(encoding="utf-8").split("name: preview", 1)[0]
         self.assertNotIn("tauri.preview.conf.json の別の URL", head)
 
+    def test_runner_apt_goes_through_the_retrying_script(self):
+        """runner の上の apt は tools/apt_get.sh を通す（落ちた訳を注記に出し3回まで試す。P-10 の段1設計 決め81）。"""
+        for name, wf in workflows().items():
+            for job_name, job in wf.get("jobs", {}).items():
+                for st in job.get("steps", []):
+                    run = str(st.get("run", ""))
+                    self.assertNotIn("sudo apt-get", run, f"{name} {job_name}")
+                    if "apt_get.sh" in run:
+                        self.assertIn("tools/apt_get.sh libdbus-1-dev pkg-config", run, f"{name} {job_name}")
+        uses = sum(str(st.get("run", "")).count("tools/apt_get.sh") for wf in workflows().values()
+                   for job in wf.get("jobs", {}).values() for st in job.get("steps", []))
+        self.assertEqual(uses, 5)
+
     def test_every_action_is_pinned_to_a_full_commit_with_a_version_note(self):
         """第11章 8.1「Actions の固定」：版の名前ではなくコミットの番号（完全な長さ）。横に版の注記。"""
         for name, wf in workflows().items():

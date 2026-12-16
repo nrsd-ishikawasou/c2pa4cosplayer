@@ -32,7 +32,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: dev/src
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: tools/apt_get.sh libdbus-1-dev pkg-config
       - run: tools/fetch_onnxruntime.sh
       # T-P-06 は原本 5GiB と控え約 5GiB を持ち、標準の runner の SSD は 14GB なので、この job が使わない道具を消す
       # （置き場は actions/runner-images の install の台本。P-10 の段1設計 決め61）

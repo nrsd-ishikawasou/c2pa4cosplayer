@@ -34,7 +34,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: dev/src
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: tools/apt_get.sh libdbus-1-dev pkg-config
       # root が無い間（初回の tuf-init の前）は署名し直す物が無い。運営者ツール（tough）は root を版つきの名で書く
       # （tuf-init が 1.root.json。版の無い root.json は書かない。P-10 の段1設計 決め77）
       - id: has_root

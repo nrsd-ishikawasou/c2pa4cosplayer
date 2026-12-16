@@ -156,6 +156,37 @@ class ShellTools(unittest.TestCase):
         self.assertIn("gh api -X PUT /repos/o/r/actions/permissions/workflow --input -", r.stdout)
         self.assertIn('"can_approve_pull_request_reviews": true', r.stdout)
 
+    def test_apt_get_retries_and_notes_the_reason(self):
+        # P-10 の段1設計 決め81：runner の apt の取得が落ちたら、出力の末尾を注記に出して3回まで試す（記録は認証が無いと読めない）
+        def run(fail_updates):
+            d = tempfile.mkdtemp()
+            bindir, log, state = Path(d) / "bin", Path(d) / "log.txt", Path(d) / "updates"
+            bindir.mkdir()
+            (bindir / "sudo").write_text('#!/bin/bash\nexec "$@"\n')
+            (bindir / "apt-get").write_text(
+                '#!/bin/bash\necho "ARGS=$*" >> "$LOG"\n'
+                'if [[ " $* " == *" update "* ]]; then n=$(cat "$STATE" 2>/dev/null || echo 0); echo $((n + 1)) > "$STATE"\n'
+                '  if [ "$n" -lt "$FAIL" ]; then echo "E: Failed to fetch http://example.invalid/x 404 Not Found"; exit 100; fi\nfi\nexit 0\n'
+            )
+            for f in ("sudo", "apt-get"):
+                (bindir / f).chmod(0o755)
+            env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "GITHUB_ACTIONS": "true",
+                   "APT_GET_WAIT": "0", "LOG": str(log), "STATE": str(state), "FAIL": str(fail_updates)}
+            r = subprocess.run(["bash", str(TOOLS / "apt_get.sh"), "libdbus-1-dev", "pkg-config"], capture_output=True, text=True, env=env)
+            calls = log.read_text().splitlines() if log.exists() else []
+            shutil.rmtree(d)
+            return r, calls
+
+        r, calls = run(1)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("::error title=apt-get::apt-get update の 1 回目が落ちた（終了コード 100）", r.stdout)
+        self.assertIn("Failed to fetch http://example.invalid/x", r.stdout)
+        self.assertEqual(calls[-1], "ARGS=-o Acquire::Retries=3 install -y --no-install-recommends libdbus-1-dev pkg-config")
+        r, calls = run(3)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("::error title=apt-get::apt-get update"), 3)
+        self.assertFalse(any(" install " in f" {c} " for c in calls))
+
     def test_fetch_ossutil_refuses_a_wrong_download(self):
         # P-10 の段1設計 決め65：版と SHA-256 を固定して取る。中身が違えば止め、CI では注記を出す（網には出ない）
         with tempfile.TemporaryDirectory() as d:
