@@ -48,38 +48,36 @@ fn seeded_work_ids_repeat_and_random_ones_differ() {
 }
 
 /// portal で守る鍵のファイルは、導いた字で合言葉を求めずに開き、組み直しても同じ字で鍵を読む。違う字（portal の秘密が
-/// 変わった）では解けず、OS の鍵保管に替わる（core-identity の段1設計 決め43）。
+/// 変わった）では解けず、OS の鍵保管に替わる（core-identity の段1設計 決め43）。OS の鍵保管に替わった app を組むと試験の
+/// 組み立てが端末の番号を本物の鍵保管に聞くので、組み直しと替わりは app を組まずに `portal_keystore_in` で見る（鍵保管は
+/// 作るだけで触らない）。
 #[test]
 fn portal_file_keystore_unlocks_without_a_passphrase() {
     use core_identity::keystore::KeystoreStatus;
-    let opts = |root: Option<PathBuf>, pass: &str| BuildOpts {
-        root,
+    const TEST_ID: &str = "jp.nrsd.c2pa4cosplayer.test-portal";
+    let f = build_with(BuildOpts {
         keystore: Some(crate::KeystoreKind::PortalFile),
-        portal_passphrase: Some(pass.to_string()),
+        portal_passphrase: Some("derived-1".into()),
         ..Default::default()
-    };
-    let f = build_with(opts(None, "derived-1"));
+    });
     assert_eq!(f.app.keystore.status(), KeystoreStatus::FileUnlocked);
-    assert!(core_identity::keystore::portal_marker(f.app.paths.data_dir()).exists());
+    let data = f.app.paths.data_dir().to_path_buf();
+    assert!(core_identity::keystore::portal_marker(&data).exists());
     f.app.keystore.set_secret("tsa-test", b"v").unwrap();
-    let root = f.root.clone();
     drop(f);
-    let again = build_with(opts(Some(root.clone()), "derived-1"));
-    assert_eq!(again.app.keystore.status(), KeystoreStatus::FileUnlocked);
+    let again = crate::portal_keystore_in(TEST_ID, &data, Some("derived-1"));
+    assert_eq!(again.status(), KeystoreStatus::FileUnlocked);
     assert_eq!(
         again
-            .app
-            .keystore
             .get_secret("tsa-test")
             .unwrap()
             .as_deref()
             .map(|v| v.as_slice()),
         Some(&b"v"[..])
     );
-    drop(again);
-    let other = build_with(opts(Some(root), "derived-2"));
+    let other = crate::portal_keystore_in(TEST_ID, &data, Some("derived-2"));
     assert_eq!(
-        other.app.keystore.status(),
+        other.status(),
         KeystoreStatus::Os,
         "解けない時は OS の鍵保管"
     );
@@ -2841,25 +2839,21 @@ fn passphrase_keystore_needs_the_os_store() {
     cleanup(f);
 }
 
-/// Flatpak の版で portal が取れずに OS の鍵保管に落ちた所から合言葉の保管を選ぶと、鍵の無い portal の印を消す（次の起動で
-/// 合言葉の鍵のファイルを portal の字で解こうとしない。core-identity の段1設計 決め43）。組むだけで本物の鍵保管には触らない。
+/// Flatpak の版で portal が取れずに OS の鍵保管に落ちた所から合言葉の保管を選ぶと（`use_passphrase_keystore`）、鍵の無い
+/// portal の印を消す（次の起動で合言葉の鍵のファイルを portal の字で解こうとしない。core-identity の段1設計 決め43）。
+/// OS の鍵保管の app を組むと試験の組み立てが本物の鍵保管に聞くので、印を消す口を直に見る。
 #[test]
 fn passphrase_keystore_drops_the_portal_marker() {
-    use core_identity::keystore::{portal_marker, KeystoreStatus};
-    let f = build_with(BuildOpts {
-        keystore: Some(crate::KeystoreKind::Os),
-        ..Default::default()
-    });
-    let marker = portal_marker(f.app.paths.data_dir());
+    use core_identity::keystore::portal_marker;
+    let data = core_common::testing::tempdir("client-portal-marker");
+    let marker = portal_marker(&data);
     std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
     std::fs::write(&marker, b"").unwrap();
-    assert_eq!(
-        commands::identity::use_passphrase_keystore(&f.app).unwrap(),
-        KeystoreStatus::FileUnset
-    );
+    commands::identity::drop_portal_marker(&data).unwrap();
     assert!(!marker.exists(), "合言葉の保管を選んだら印は消える");
+    commands::identity::drop_portal_marker(&data).unwrap();
     assert_eq!(
-        crate::KeystoreKind::choose(f.app.paths.data_dir(), true, false, true),
+        crate::KeystoreKind::choose(&data, true, false, true),
         crate::KeystoreKind::PortalFile,
         "鍵がまだ無ければ次の起動は portal の道に戻れる"
     );

@@ -191,11 +191,24 @@ impl KeystoreKind {
 /// 求めない）。字が無い・解けない（portal の秘密が変わった等）時は記録に残して OS の鍵保管に替える（読めない鍵保管と
 /// して、使う時に誤りになる。Secret Service が壊れた時と同じ）。
 fn portal_keystore(cfg: &AppConfig, data_dir: &Path) -> Keystore {
+    portal_keystore_in(
+        &cfg.identifier,
+        data_dir,
+        cfg.portal_passphrase.as_ref().map(|p| p.as_str()),
+    )
+}
+
+/// `portal_keystore` の本体（app を組まずに試せるよう、識別子・データの置き場・字だけを受ける）。OS の鍵保管に替える時も
+/// 作るだけで、鍵保管には触らない。
+pub(crate) fn portal_keystore_in(
+    identifier: &str,
+    data_dir: &Path,
+    pass: Option<&str>,
+) -> Keystore {
     let os = || {
-        Keystore::os(&cfg.identifier)
-            .with_device_file(core_identity::keystore::device_file(data_dir))
+        Keystore::os(identifier).with_device_file(core_identity::keystore::device_file(data_dir))
     };
-    let Some(pass) = cfg.portal_passphrase.as_ref() else {
+    let Some(pass) = pass else {
         tracing::warn!("portal keystore without a passphrase");
         return os();
     };

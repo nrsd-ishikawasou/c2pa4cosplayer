@@ -274,6 +274,13 @@ pub fn build_with(o: BuildOpts) -> Fx {
     let os = Arc::new(RecordingBridge::default());
     // ごみ箱は試験の場所の中（利用者の本物のごみ箱に触らない。段1設計 決め116）
     *os.trash_dir.lock().unwrap() = Some(root.join("trash"));
+    // 試験は本物の OS の鍵保管に触らない（下の設定の書き込みが端末の番号を鍵保管に聞き、開発の機械では利用者の鍵束の
+    // 本番の service の項目を読み書きし、CI には Secret Service が無い。core-identity の段1設計 決め43 の (259) で露見）
+    assert_ne!(
+        o.keystore,
+        Some(KeystoreKind::Os),
+        "試験の組み立ては OS の鍵保管を使わない"
+    );
     let key = o.update_key.clone().unwrap_or_else(signing_key);
     let pubkey = minisign::public_key_of(&key, KEY_ID).to_tauri_string();
     let cfg = AppConfig {
