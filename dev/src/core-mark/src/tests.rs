@@ -728,31 +728,110 @@ fn watermark_read_rate_16bit() {
     assert!(b >= 11 && c >= 11 && b >= a, "{a} {b} {c}");
 }
 
-/// 同じ率を本物の写真で（`NRSD_PHOTO_SAMPLES` の置き場の JPEG。長辺1024に縮める。見本は Git に入れない）。
+/// 第3章 5 の［要実測］のうち手元でできる3つの加工（段1設計 決め24）：8ビットに埋めた写真を (i) JPEG 品質70 で保存し直す、
+/// (ii) 1/2 に縮める（Lanczos3）、(iii) 中央の幅と高さの 80% を切り抜く（周りを 10% ずつ落とす）。各条件で識別番号を正しく
+/// 読めた数を印字する。判定は第3章 5 の「各条件で90%以上」。
+#[test]
+fn watermark_read_rate_jpeg70_half_crop20() {
+    let o = onnx();
+    let photos: Vec<Pixels8> = (0..12).map(|s| shaped_photo(1024, 768, s)).collect();
+    let [a, b, c] = transform_rates(o.watermark().unwrap().as_ref(), &photos);
+    println!(
+        "watermark read rate (12 shaped photos): JPEG q70 {a}/12, half {b}/12, center crop 80% {c}/12"
+    );
+    assert!(a >= 11 && b >= 11 && c >= 11, "{a} {b} {c}");
+}
+
+/// 同じ3つの加工を本物の写真で（`NRSD_PHOTO_SAMPLES` の置き場の JPEG。長辺1024に縮める。見本は Git に入れない）。
 #[test]
 #[ignore]
-fn watermark_read_rate_16bit_on_photos() {
+fn watermark_read_rate_jpeg70_half_crop20_on_photos() {
+    let photos = sample_photos();
+    let n = photos.len();
+    let o = onnx();
+    let [a, b, c] = transform_rates(o.watermark().unwrap().as_ref(), &photos);
+    println!(
+        "watermark read rate ({n} photos): JPEG q70 {a}/{n}, half {b}/{n}, center crop 80% {c}/{n}"
+    );
+    assert!(
+        a * 10 >= n * 9 && b * 10 >= n * 9 && c * 10 >= n * 9,
+        "{a} {b} {c}"
+    );
+}
+
+/// 写真ごとに8ビットに埋め、3つの加工の後に識別番号を正しく読めた数。
+fn transform_rates(wm: &dyn Watermark, photos: &[Pixels8]) -> [usize; 3] {
+    use core_image::resample::{Lanczos3, Resampler, Size};
+    let dir = tempdir();
+    let mut ok = [0usize; 3];
+    for (s, p) in photos.iter().enumerate() {
+        let w = id(2000 + s as u64);
+        let (out8, _) = wm.embed(p, w).unwrap();
+        let img = Image::new_rgb8(out8.width, out8.height, out8.rgb.clone());
+        // (i) JPEG 品質70
+        let mut settings = core_image::encode::EncodeSettings::for_social();
+        settings.jpeg_quality = 70;
+        let bytes =
+            core_image::encode::Encoder::encode(&img, core_image::Format::Jpeg, &settings, None)
+                .unwrap();
+        let path = dir.join(format!("q70-{s}.jpg"));
+        std::fs::write(&path, bytes).unwrap();
+        let back = core_image::Decoder::decode(&path).unwrap();
+        ok[0] += usize::from(Embedder::extract_image(wm, &back, false).unwrap() == Some(w));
+        // (ii) 1/2 に縮める（長辺を元の半分に）
+        let half = Lanczos3.resize(
+            &img,
+            Size::fit_long(img.width, img.height, img.width.max(img.height) / 2),
+        );
+        ok[1] += usize::from(Embedder::extract_image(wm, &half, false).unwrap() == Some(w));
+        // (iii) 中央の 80%×80%
+        let (cw, ch) = (out8.width * 8 / 10, out8.height * 8 / 10);
+        let (x0, y0) = ((out8.width - cw) / 2, (out8.height - ch) / 2);
+        let mut rgb = Vec::with_capacity((cw * ch * 3) as usize);
+        for y in y0..y0 + ch {
+            let row = ((y * out8.width + x0) * 3) as usize;
+            rgb.extend_from_slice(&out8.rgb[row..row + (cw * 3) as usize]);
+        }
+        let crop = Image::new_rgb8(cw, ch, rgb);
+        ok[2] += usize::from(Embedder::extract_image(wm, &crop, false).unwrap() == Some(w));
+    }
+    ok
+}
+
+/// `NRSD_PHOTO_SAMPLES` の置き場の JPEG を長辺1024に縮めた写し。
+fn sample_photos() -> Vec<Pixels8> {
     use core_image::resample::{Lanczos3, Resampler, Size};
     let dir = PathBuf::from(
         std::env::var("NRSD_PHOTO_SAMPLES").expect("NRSD_PHOTO_SAMPLES に写真の置き場"),
     );
-    let mut photos = Vec::new();
-    for e in std::fs::read_dir(&dir).unwrap() {
-        let p = e.unwrap().path();
-        let ext = p
-            .extension()
-            .and_then(|x| x.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if ext != "jpg" && ext != "jpeg" {
-            continue;
-        }
-        let img = core_image::Decoder::decode(&p).unwrap();
-        let small = Lanczos3.resize(&img, Size::fit_long(img.width, img.height, 1024));
-        photos.push(small.to_pixels8());
-    }
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("");
+            ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg")
+        })
+        .collect();
+    paths.sort();
+    let photos: Vec<Pixels8> = paths
+        .iter()
+        .map(|p| {
+            let img = core_image::Decoder::decode(p).unwrap();
+            Lanczos3
+                .resize(&img, Size::fit_long(img.width, img.height, 1024))
+                .to_pixels8()
+        })
+        .collect();
+    assert!(!photos.is_empty(), "写真が無い");
+    photos
+}
+
+/// 同じ率を本物の写真で（`NRSD_PHOTO_SAMPLES` の置き場の JPEG。長辺1024に縮める。見本は Git に入れない）。
+#[test]
+#[ignore]
+fn watermark_read_rate_16bit_on_photos() {
+    let photos = sample_photos();
     let n = photos.len();
-    assert!(n > 0, "写真が無い");
     let o = onnx();
     let [a, b, c] = read_rates(o.watermark().unwrap().as_ref(), &photos);
     println!(
