@@ -348,8 +348,12 @@ impl CrashReport {
             Some(Ok(l)) => {
                 let _ = self.live.set(l);
             }
-            Some(Err(e)) => tracing::warn!(error = %e, "crash handler live port not connected"),
-            None => tracing::warn!("crash handler live port has no name"),
+            Some(Err(e)) => {
+                tracing::warn!(error = %e, "crash handler live port not connected");
+            }
+            None => {
+                tracing::warn!("crash handler live port has no name");
+            }
         }
         true
     }
