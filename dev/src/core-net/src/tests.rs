@@ -581,6 +581,55 @@ pub mod reach {
         assert!(!r.is_online());
     }
 
+    /// Flatpak の版は NetworkMonitor の portal に聞く：接続の段4 だけが回線あり（3 の captive portal は無し）、従量は
+    /// `GetMetered`（段1設計 決め23）。本物の portal の代わりに p2p の繋ぎの偽を置く。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn flatpak_reads_the_network_monitor_portal() {
+        use std::os::unix::net::UnixStream;
+        struct FakeMonitor {
+            level: u32,
+            metered: bool,
+        }
+        #[zbus::interface(name = "org.freedesktop.portal.NetworkMonitor")]
+        impl FakeMonitor {
+            fn get_connectivity(&self) -> u32 {
+                self.level
+            }
+            fn get_metered(&self) -> bool {
+                self.metered
+            }
+        }
+        for (level, metered, online) in [(4u32, true, true), (3, false, false), (1, false, false)] {
+            let (a, b) = UnixStream::pair().unwrap();
+            let guid = zbus::Guid::generate();
+            let server = std::thread::spawn(move || {
+                zbus::blocking::connection::Builder::async_io_unix_stream(b)
+                    .server(guid)
+                    .unwrap()
+                    .p2p()
+                    .serve_at(
+                        "/org/freedesktop/portal/desktop",
+                        FakeMonitor { level, metered },
+                    )
+                    .unwrap()
+                    .build()
+                    .unwrap()
+            });
+            let client = zbus::blocking::connection::Builder::async_io_unix_stream(a)
+                .p2p()
+                .build()
+                .unwrap();
+            let _server = server.join().unwrap();
+            assert_eq!(
+                crate::reach::portal::online(&client),
+                Ok(Some(online)),
+                "段 {level}"
+            );
+            assert_eq!(crate::reach::portal::metered(&client), Ok(Some(metered)));
+        }
+    }
+
     /// Windows（`INetworkListManager` の事象と `GetConnectionCost`）と macOS（`NWPathMonitor`）の口が、その OS で答える
     /// （段1設計 14・決め22。CI の pixels の job の Windows・macOS の段で流す。Linux の CI の容器には NetworkManager が
     /// 無いので除く）。回線の有無と従量の値は runner の網で決まるので、答えの形だけを見る。

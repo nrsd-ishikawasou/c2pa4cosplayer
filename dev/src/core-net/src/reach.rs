@@ -175,19 +175,38 @@ mod platform {
         proxy(&conn)?.get_property(name).map_err(|_| net(10))
     }
 
-    /// 回線あり（`State` が全接続）。
+    /// Flatpak の砂箱の中か（system bus の NetworkManager に届かないので portal に聞く。段1設計 決め23）。
+    fn sandboxed() -> bool {
+        core_common::sandbox::in_flatpak(std::path::Path::new("/"))
+    }
+
+    fn session() -> Result<zbus::blocking::Connection, Event> {
+        zbus::blocking::Connection::session().map_err(|_| net(10))
+    }
+
+    /// 回線あり（`State` が全接続。砂箱は portal の接続の段）。
     pub fn online() -> Result<Option<bool>, Event> {
+        if sandboxed() {
+            return super::portal::online(&session()?);
+        }
         Ok(Some(nm_state_is_online(property("State")?)))
     }
 
-    /// 従量制（`Metered` が YES・GUESS_YES。第1章 4.2 の `connection.metered` を NetworkManager がまとめた値）。
+    /// 従量制（`Metered` が YES・GUESS_YES。第1章 4.2 の `connection.metered` を NetworkManager がまとめた値。砂箱は
+    /// portal の `GetMetered`）。
     pub fn metered() -> Result<Option<bool>, Event> {
+        if sandboxed() {
+            return super::portal::metered(&session()?);
+        }
         Ok(Some(nm_metered_is_metered(property("Metered")?)))
     }
 
     /// `StateChanged` を待つスレッド。事象のたびに `Metered` も読み直して覚える（OS に聞けない時の `is_metered`
-    /// の値。決め19）。
+    /// の値。決め19）。砂箱は portal の `changed`。
     pub fn watch(f: impl Fn(bool, Option<bool>) + Send + Sync + 'static) -> Result<(), Event> {
+        if sandboxed() {
+            return super::portal::watch(session()?, f);
+        }
         let conn = zbus::blocking::Connection::system().map_err(|_| net(10))?;
         let p = proxy(&conn)?;
         let signals = p.receive_signal("StateChanged").map_err(|_| net(10))?;
@@ -201,6 +220,62 @@ mod platform {
                             .ok()
                             .map(nm_metered_is_metered);
                         f(nm_state_is_online(state), metered);
+                    }
+                }
+            })
+            .map_err(|_| net(10))?;
+        Ok(())
+    }
+}
+
+/// Flatpak の版の網の口：xdg-desktop-portal の NetworkMonitor（版2からの口。段1設計 決め23）。呼びの誤りは全部
+/// NET-010（portal が無い・版1 の時も。今の NetworkManager の誤りと同じ扱い）。
+#[cfg(target_os = "linux")]
+pub(crate) mod portal {
+    use super::*;
+
+    const DEST: &str = "org.freedesktop.portal.Desktop";
+    const PATH: &str = "/org/freedesktop/portal/desktop";
+    const IFACE: &str = "org.freedesktop.portal.NetworkMonitor";
+    /// 接続の段の「full network」（インターネットの全体に届く。NetworkManager の全接続に当たる）。
+    const FULL_NETWORK: u32 = 4;
+
+    fn call(conn: &zbus::blocking::Connection, method: &str) -> Result<zbus::Message, Event> {
+        conn.call_method(Some(DEST), PATH, Some(IFACE), method, &())
+            .map_err(|_| net(10))
+    }
+
+    /// 回線あり：接続の段が4。
+    pub fn online(conn: &zbus::blocking::Connection) -> Result<Option<bool>, Event> {
+        let level: u32 = call(conn, "GetConnectivity")?
+            .body()
+            .deserialize()
+            .map_err(|_| net(10))?;
+        Ok(Some(level == FULL_NETWORK))
+    }
+
+    /// 従量制：既定の接続が従量。
+    pub fn metered(conn: &zbus::blocking::Connection) -> Result<Option<bool>, Event> {
+        let m: bool = call(conn, "GetMetered")?
+            .body()
+            .deserialize()
+            .map_err(|_| net(10))?;
+        Ok(Some(m))
+    }
+
+    /// `changed`（引数なし）を待つスレッド。知らせのたびに段と従量を聞き直す。
+    pub fn watch(
+        conn: zbus::blocking::Connection,
+        f: impl Fn(bool, Option<bool>) + Send + Sync + 'static,
+    ) -> Result<(), Event> {
+        let p = zbus::blocking::Proxy::new(&conn, DEST, PATH, IFACE).map_err(|_| net(10))?;
+        let signals = p.receive_signal("changed").map_err(|_| net(10))?;
+        std::thread::Builder::new()
+            .name("net-reach".into())
+            .spawn(move || {
+                for _ in signals {
+                    if let Ok(Some(on)) = online(&conn) {
+                        f(on, metered(&conn).ok().flatten());
                     }
                 }
             })
