@@ -1781,14 +1781,21 @@ class FirstCiRun(unittest.TestCase):
             self.assertEqual(set(s.get("env", {})), {"APPLE_API_KEY", "APPLE_API_ISSUER"}, wf)
 
     def test_onnx_round_trip_runs_on_a_cpu_without_avx(self):
-        # 決め83：x86-64-v3 の要件の前提を確かめる。test の job で、qemu の user mode の CPU の型 Westmere（AVX なし）を cargo の
-        # runner に置き、同梱の ONNX ランタイムで core-mark の埋めと読みを流す（workspace と同じ feature の組で組み直さない）
-        steps = steps_of(workflows()["ci.yml"]["jobs"]["test"])
+        # 決め83・84：x86-64-v3 の要件の前提を確かめる。qemu の user mode の CPU の型 Westmere（AVX なし）を cargo の runner に
+        # 置き、同梱の ONNX ランタイムで core-mark の埋めと読みを流す。ubuntu-26.04 の runner は系の部品が x86-64-v3 の変種
+        # （runner-images #15409）で、その上では始める時に落ちるので、配る物を組むのと同じ 22.04 の容器の job で流す
+        jobs = workflows()["ci.yml"]["jobs"]
+        test_runs = [str(s.get("run", "")) for s in steps_of(jobs["test"])]
+        self.assertFalse(any("qemu" in r for r in test_runs), test_runs)
+        job = jobs["cpu-baseline"]
+        self.assertEqual(job.get("container"), "ubuntu:22.04")
+        steps = steps_of(job)
         runs = [str(s.get("run", "")) for s in steps]
-        self.assertTrue(any("tools/apt_get.sh" in r and "qemu-user" in r for r in runs), runs)
+        self.assertTrue(any("apt-get install" in r and "qemu-user" in r for r in runs), runs)
+        self.assertTrue(any("tools/fetch_onnxruntime.sh" in r for r in runs), runs)
         q = [s for s in steps if 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere"' in str(s.get("run", ""))]
         self.assertEqual(len(q), 1, runs)
-        self.assertIn("cargo test --manifest-path dev/src/Cargo.toml --workspace --lib roundtrip_small_image", q[0]["run"])
+        self.assertIn("cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib roundtrip_small_image", q[0]["run"])
         self.assertIn("python3 tools/known_red.py", q[0]["run"])
 
     def test_core_mark_tests_run_on_windows_and_macos(self):

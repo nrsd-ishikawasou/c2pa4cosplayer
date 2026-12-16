@@ -119,8 +119,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      # qemu-user は下の AVX の無い CPU の段（P-10 の段1設計 決め83）
-      - run: tools/apt_get.sh libdbus-1-dev pkg-config qemu-user
+      - run: tools/apt_get.sh libdbus-1-dev pkg-config
       # 一般の道具で確かめる試験（試験の設計書 04 の E-10）：pyjwt は記録の JWS（core-store）と WACZ の身元の JWS、
       # wacz（py-wacz）・warcio・bagit は WACZ・WARC・証拠の束（core-case）、pillow の ImageCms（LittleCMS 2）は画面の ICC への
       # 色の変換（core-image）
@@ -133,13 +132,6 @@ jobs:
           set -o pipefail
           { cargo test --manifest-path dev/src/Cargo.toml --workspace --no-fail-fast && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee test.log
           python3 tools/known_red.py test.log
-      # AVX の無い CPU（qemu の user mode の CPU の型 Westmere）で、同梱の ONNX ランタイムが埋めと読みを通すか。x86-64-v3 の要件の
-      # 前提を確かめる（P-10 の段1設計 決め83）。--workspace は上の段と同じ feature の組で組み直さない（他の crate は名で0件）
-      - if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere" cargo test --manifest-path dev/src/Cargo.toml --workspace --lib roundtrip_small_image && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee qemu-test.log
-          python3 tools/known_red.py qemu-test.log
       - run: npm --prefix ui test
       - run: npm --prefix extension test
       - run: python3 -m unittest discover -s tools/tests -v
@@ -367,6 +359,34 @@ jobs:
       - run: '{ cargo test --manifest-path dev/src/app-tauri/Cargo.toml --no-fail-fast && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee shell-test.log'
         shell: bash
       - run: python3 tools/known_red.py shell-test.log
+
+  # ---- AVX の無い CPU（qemu の user mode の CPU の型 Westmere）で、同梱の ONNX ランタイムが埋めと読みを通すか。x86-64-v3 の
+  #      要件の前提を確かめる（P-10 の段1設計 決め83）。ubuntu-26.04 の runner は系の部品が x86-64-v3 の変種（runner-images
+  #      #15409）で、その上では始める時に落ちるので、配る物を組むのと同じ 22.04 の容器で流す（決め84）
+  cpu-baseline:
+    name: cpu-baseline
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: 組む物と qemu（Ubuntu 22.04）
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev curl ca-certificates git python3 python3-tomli libclang-dev qemu-user
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: echo "::add-matcher::.github/problem-matchers/rustc.json"
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: dev/src
+      - run: tools/fetch_onnxruntime.sh
+      - run: |
+          set -o pipefail
+          { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere" cargo test --manifest-path dev/src/Cargo.toml -p core-mark --lib roundtrip_small_image && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee qemu-test.log
+          python3 tools/known_red.py qemu-test.log
+        shell: bash
 
   # ---- 端から端（L4。第10章 2.4 の4つの流れ。第11章 7.1・8.1）
   e2e:
@@ -627,7 +647,7 @@ jobs:
   check:
     name: check
     if: always()
-    needs: [fmt, lint, deps, test, shell, e2e, dist, pixels-compare, site, i18n, pdf, build, reproducible-compare]
+    needs: [fmt, lint, deps, test, shell, cpu-baseline, e2e, dist, pixels-compare, site, i18n, pdf, build, reproducible-compare]
     runs-on: ubuntu-latest
     # 回の全部の job を Actions の API で読む（読むだけ。P-10 の段1設計 決め75）
     permissions:
