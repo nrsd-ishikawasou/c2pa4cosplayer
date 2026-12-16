@@ -10,6 +10,8 @@ pub mod grants;
 pub mod identity;
 pub mod keystore;
 pub mod osauth;
+#[cfg(target_os = "linux")]
+pub mod portal_secret;
 pub mod signer;
 pub mod validator;
 

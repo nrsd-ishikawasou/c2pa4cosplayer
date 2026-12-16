@@ -251,6 +251,8 @@ pub struct BuildOpts {
     pub root: Option<PathBuf>,
     /// 鍵保管の種類（無ければ記憶。合言葉のファイルの試験。段2設計 2026-12-11 の項2）。
     pub keystore: Option<KeystoreKind>,
+    /// `KeystoreKind::PortalFile` の字（core-identity の決め43）。
+    pub portal_passphrase: Option<String>,
     /// 識別番号の種（無ければ OS の乱数。T-L5-06 の「同じ作業」。段1設計 決め132）。
     pub work_id_seed: Option<u64>,
     /// 更新の電子署名の鍵（無ければ乱数。送る側と受ける側が同じ公開鍵を持つ持ち出しキットの往復。段1設計 決め139）。
@@ -281,6 +283,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
         app_version,
         platform: "linux-x86_64".into(),
         keystore: o.keystore.unwrap_or(KeystoreKind::Memory),
+        portal_passphrase: o.portal_passphrase.clone().map(zeroize::Zeroizing::new),
         online: o.online,
         with_models,
         sources: o.sources.unwrap_or_else(|| {

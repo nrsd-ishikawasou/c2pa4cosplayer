@@ -151,18 +151,72 @@ pub struct WebviewInfo {
 pub enum KeystoreKind {
     Os,
     File,
+    /// 鍵のファイルを Secret の portal の秘密から導いた字で守る（Flatpak の版。利用者に合言葉を求めない。
+    /// core-identity の段1設計 決め43）。字は `AppConfig::portal_passphrase`。
+    PortalFile,
     Memory,
 }
 
 impl KeystoreKind {
     /// 起動の時の鍵保管（第2章 7.5「Linux の保管の選び」。段1設計 決め106 (a)）：Linux は鍵のファイル
     /// （`keystore/key.age`）があればファイル（鍵のある所に従う）、無ければ Secret Service があれば OS、無ければファイル。
-    /// Windows・macOS は OS。`os_available` は殻が core-identity の `OsStore::available()` で見た値。
-    pub fn choose(data_dir: &Path, linux: bool, os_available: bool) -> KeystoreKind {
-        if linux && (FileStore::new(data_dir).exists() || !os_available) {
+    /// Windows・macOS は OS。`os_available` は殻が core-identity の `OsStore::available()` で見た値。`portal` は殻が
+    /// Flatpak の中で Secret の portal の秘密を取れたか：portal の印（`keystore/key.portal`）のある鍵は portal でだけ
+    /// 解き、取れなければ OS の鍵保管（読めない鍵保管として使う時に誤りになる）。印の無い鍵のファイルは今の合言葉の道。
+    /// 鍵が無く portal が取れれば portal で守る鍵のファイル（core-identity の決め43）。
+    pub fn choose(data_dir: &Path, linux: bool, os_available: bool, portal: bool) -> KeystoreKind {
+        if !linux {
+            return KeystoreKind::Os;
+        }
+        if core_identity::keystore::portal_marker(data_dir).exists() {
+            return if portal {
+                KeystoreKind::PortalFile
+            } else {
+                KeystoreKind::Os
+            };
+        }
+        if FileStore::new(data_dir).exists() {
+            KeystoreKind::File
+        } else if portal {
+            KeystoreKind::PortalFile
+        } else if !os_available {
             KeystoreKind::File
         } else {
             KeystoreKind::Os
+        }
+    }
+}
+
+/// portal で守る鍵のファイル（core-identity の段1設計 決め43）：印を置き、導いた字で作る・解く（利用者に合言葉を
+/// 求めない）。字が無い・解けない（portal の秘密が変わった等）時は記録に残して OS の鍵保管に替える（読めない鍵保管と
+/// して、使う時に誤りになる。Secret Service が壊れた時と同じ）。
+fn portal_keystore(cfg: &AppConfig, data_dir: &Path) -> Keystore {
+    let os = || {
+        Keystore::os(&cfg.identifier)
+            .with_device_file(core_identity::keystore::device_file(data_dir))
+    };
+    let Some(pass) = cfg.portal_passphrase.as_ref() else {
+        tracing::warn!("portal keystore without a passphrase");
+        return os();
+    };
+    let marker = core_identity::keystore::portal_marker(data_dir);
+    if !marker.exists() {
+        let written = marker
+            .parent()
+            .map(std::fs::create_dir_all)
+            .transpose()
+            .and_then(|_| std::fs::write(&marker, b""));
+        if let Err(e) = written {
+            tracing::warn!(error = %e, "could not mark the portal keystore");
+            return os();
+        }
+    }
+    let ks = Keystore::file(FileStore::new(data_dir));
+    match ks.create(pass) {
+        Ok(()) => ks,
+        Err(e) => {
+            tracing::warn!(error_number = %e.number_text(), "portal keystore could not be opened");
+            os()
         }
     }
 }
@@ -178,6 +232,9 @@ pub struct AppConfig {
     /// `linux-x86_64`・`windows-x86_64`・`darwin-aarch64`（更新の案内の platform の鍵）。
     pub platform: String,
     pub keystore: KeystoreKind,
+    /// `KeystoreKind::PortalFile` の鍵のファイルの合言葉の代わりの字（殻が Secret の portal の秘密から
+    /// `core_identity::keystore::portal_passphrase` で導く。他の種類では使わない。core-identity の決め43）。
+    pub portal_passphrase: Option<zeroize::Zeroizing<String>>,
     /// 偽なら通信しない（取得・時刻証明・同期の中継を使わない）。
     pub online: bool,
     pub with_models: bool,
@@ -370,6 +427,7 @@ impl App {
             KeystoreKind::Os => Keystore::os(&cfg.identifier)
                 .with_device_file(core_identity::keystore::device_file(paths.data_dir())),
             KeystoreKind::File => Keystore::file(FileStore::new(paths.data_dir())),
+            KeystoreKind::PortalFile => portal_keystore(&cfg, paths.data_dir()),
             KeystoreKind::Memory => Keystore::memory(),
         });
         // 時計は1つだけ開き、身元と連鎖に配る（2つ開くと同じ state/seq を別々に進め、単調な番号が重なる。I1）。

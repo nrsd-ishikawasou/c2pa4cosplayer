@@ -152,6 +152,24 @@ pub fn device_file(data_dir: &Path) -> PathBuf {
     keystore_dir(data_dir).join("device.pub")
 }
 
+/// 鍵のファイルが Secret の portal の秘密で守られている印（Flatpak の版。利用者の合言葉では解けない。段1設計 決め43）。
+pub fn portal_marker(data_dir: &Path) -> PathBuf {
+    keystore_dir(data_dir).join("key.portal")
+}
+
+/// Secret の portal が返した `token`（次の `RetrieveSecret` に渡す。秘密ではない。決め43）。
+pub fn portal_token_file(data_dir: &Path) -> PathBuf {
+    keystore_dir(data_dir).join("portal-token")
+}
+
+/// portal の秘密から鍵のファイルの合言葉の代わりの字を導く（形が不定の秘密を SHA-256 で伸ばす。portal の文書の
+/// 「要れば KDF で伸ばす」。決め43）。
+pub fn portal_passphrase(secret: &[u8]) -> Zeroizing<String> {
+    let mut input = Zeroizing::new(b"jp.nrsd.c2pa4cosplayer keystore".to_vec());
+    input.extend_from_slice(secret);
+    Zeroizing::new(core_common::hash::hex(&core_common::hash::sha256(&input)))
+}
+
 impl FileStore {
     pub fn new(data_dir: &Path) -> FileStore {
         FileStore {

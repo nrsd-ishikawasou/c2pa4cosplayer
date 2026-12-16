@@ -159,12 +159,15 @@ fn main() {
                     );
                 }
             }
-            // 鍵のある所に従う（第2章 7.5「Linux の保管の選び」。app-client の段1設計 決め106 (a)）
+            // 鍵のある所に従う（第2章 7.5「Linux の保管の選び」。app-client の段1設計 決め106 (a)）。Flatpak の版は
+            // Secret の portal の秘密で鍵のファイルを守る（core-identity の段1設計 決め43）
             let linux = cfg!(target_os = "linux");
+            let portal_passphrase = portal_keystore_passphrase(paths.data_dir());
             let keystore = KeystoreKind::choose(
                 paths.data_dir(),
                 linux,
                 linux && core_identity_os_available(),
+                portal_passphrase.is_some(),
             );
             let cfg = AppConfig {
                 paths,
@@ -174,6 +177,7 @@ fn main() {
                 app_version: app_version.clone(),
                 platform: platform(),
                 keystore,
+                portal_passphrase,
                 online: true,
                 with_models: true,
                 sources: SOURCES.iter().filter_map(|s| s.parse().ok()).collect(),
@@ -301,6 +305,47 @@ fn hostname() -> String {
 
 fn core_identity_os_available() -> bool {
     core_identity_keystore_probe()
+}
+
+/// Flatpak の中で Secret の portal からアプリの秘密を取り、鍵のファイルの合言葉の代わりの字を導く（core-identity の
+/// 段1設計 決め43）。portal が返した token は次の起動のために置く。Flatpak の外・取れない時は無し（今の道）。
+#[cfg(target_os = "linux")]
+fn portal_keystore_passphrase(data_dir: &std::path::Path) -> Option<zeroize::Zeroizing<String>> {
+    use core_identity::keystore::{portal_passphrase, portal_token_file};
+    if !core_common::sandbox::in_flatpak(std::path::Path::new("/")) {
+        return None;
+    }
+    let conn = zbus::blocking::Connection::session().ok()?;
+    let token_file = portal_token_file(data_dir);
+    let token = std::fs::read_to_string(&token_file).ok();
+    match core_identity::portal_secret::retrieve(
+        &conn,
+        token.as_deref().map(str::trim),
+        std::time::Duration::from_secs(10),
+    ) {
+        Ok((secret, new_token)) => {
+            if let Some(t) = new_token {
+                let written = token_file
+                    .parent()
+                    .map(std::fs::create_dir_all)
+                    .transpose()
+                    .and_then(|_| std::fs::write(&token_file, t));
+                if let Err(e) = written {
+                    tracing::warn!(error = %e, "could not keep the secret portal token");
+                }
+            }
+            Some(portal_passphrase(&secret))
+        }
+        Err(e) => {
+            tracing::warn!(error_number = %e.number_text(), "secret portal");
+            None
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn portal_keystore_passphrase(_data_dir: &std::path::Path) -> Option<zeroize::Zeroizing<String>> {
+    None
 }
 
 fn core_identity_keystore_probe() -> bool {

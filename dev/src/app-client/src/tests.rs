@@ -47,6 +47,44 @@ fn seeded_work_ids_repeat_and_random_ones_differ() {
     assert_ne!(r.next(), r.next(), "乱数は毎回違う");
 }
 
+/// portal で守る鍵のファイルは、導いた字で合言葉を求めずに開き、組み直しても同じ字で鍵を読む。違う字（portal の秘密が
+/// 変わった）では解けず、OS の鍵保管に替わる（core-identity の段1設計 決め43）。
+#[test]
+fn portal_file_keystore_unlocks_without_a_passphrase() {
+    use core_identity::keystore::KeystoreStatus;
+    let opts = |root: Option<PathBuf>, pass: &str| BuildOpts {
+        root,
+        keystore: Some(crate::KeystoreKind::PortalFile),
+        portal_passphrase: Some(pass.to_string()),
+        ..Default::default()
+    };
+    let f = build_with(opts(None, "derived-1"));
+    assert_eq!(f.app.keystore.status(), KeystoreStatus::FileUnlocked);
+    assert!(core_identity::keystore::portal_marker(f.app.paths.data_dir()).exists());
+    f.app.keystore.set_secret("tsa-test", b"v").unwrap();
+    let root = f.root.clone();
+    drop(f);
+    let again = build_with(opts(Some(root.clone()), "derived-1"));
+    assert_eq!(again.app.keystore.status(), KeystoreStatus::FileUnlocked);
+    assert_eq!(
+        again
+            .app
+            .keystore
+            .get_secret("tsa-test")
+            .unwrap()
+            .as_deref()
+            .map(|v| v.as_slice()),
+        Some(&b"v"[..])
+    );
+    drop(again);
+    let other = build_with(opts(Some(root), "derived-2"));
+    assert_eq!(
+        other.app.keystore.status(),
+        KeystoreStatus::Os,
+        "解けない時は OS の鍵保管"
+    );
+}
+
 /// Flatpak の版の通知は通知の portal の `AddNotification` に id・題・本文を渡す（段1設計 決め142）。本物の portal は机に
 /// 知らせを出すので、p2p の繋ぎの偽の portal に届いた物を見る。
 #[cfg(target_os = "linux")]
@@ -2747,22 +2785,46 @@ fn probe_marks_fingerprint_only_inputs() {
     cleanup(f);
 }
 
-/// 段1設計 決め106 (a)（(29a)。第2章 7.5）：Linux の起動の鍵保管は鍵のある所に従う。
+/// 段1設計 決め106 (a)（(29a)。第2章 7.5）：Linux の起動の鍵保管は鍵のある所に従う。portal（Flatpak の版）は、鍵が
+/// 無ければ portal で守る鍵のファイル、印の無い鍵のファイルは合言葉の道、印のある鍵は portal でだけ解き、取れなければ
+/// OS の鍵保管（読めない鍵保管）（core-identity の段1設計 決め43）。
 #[test]
 fn keystore_choice_follows_the_key_file() {
     use crate::KeystoreKind as K;
     let data = core_common::testing::tempdir("client-keystore-choice");
-    assert_eq!(K::choose(&data, true, true), K::Os);
-    assert_eq!(K::choose(&data, true, false), K::File);
-    assert_eq!(K::choose(&data, false, false), K::Os);
+    assert_eq!(K::choose(&data, true, true, false), K::Os);
+    assert_eq!(K::choose(&data, true, false, false), K::File);
+    assert_eq!(K::choose(&data, false, false, false), K::Os);
+    assert_eq!(
+        K::choose(&data, true, true, true),
+        K::PortalFile,
+        "鍵が無く portal が取れた"
+    );
+    assert_eq!(K::choose(&data, false, false, true), K::Os, "Linux の外");
     std::fs::create_dir_all(data.join("keystore")).unwrap();
     std::fs::write(data.join("keystore/key.age"), b"age").unwrap();
     assert_eq!(
-        K::choose(&data, true, true),
+        K::choose(&data, true, true, false),
         K::File,
         "鍵のファイルがあれば Secret Service があってもファイル"
     );
-    assert_eq!(K::choose(&data, false, true), K::Os);
+    assert_eq!(K::choose(&data, false, true, false), K::Os);
+    assert_eq!(
+        K::choose(&data, true, true, true),
+        K::File,
+        "印の無い鍵のファイルは合言葉の道"
+    );
+    std::fs::write(core_identity::keystore::portal_marker(&data), b"").unwrap();
+    assert_eq!(
+        K::choose(&data, true, false, true),
+        K::PortalFile,
+        "印のある鍵は portal で"
+    );
+    assert_eq!(
+        K::choose(&data, true, true, false),
+        K::Os,
+        "portal が取れなければ読めない鍵保管"
+    );
 }
 
 /// 段1設計 決め106 (b)（(29a)。第2章 8 の1行目）：合言葉で守る保管へ替えるのは OS の鍵保管の時だけ（試験の記憶の鍵保管は断る）。

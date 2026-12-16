@@ -50,6 +50,8 @@ url = "2"
 uuid = { version = "1", features = ["serde"] }
 # 殻の記録（Flatpak の通知の portal の失敗。app-client の段1設計 決め142。中心の記録の初めは core-common）
 tracing = "0.1"
+# Flatpak の版の鍵の字（Secret の portal の秘密から導く。core-identity の段1設計 決め43）を消える形で持つ
+zeroize = "1"
 tokio = { version = "1", features = ["time"] }
 
 # 窓を表示している画面の接続口の名（第4章 14.3。gtk-rs は `gdk_screen_get_monitor_plug_name` を包まないので gdk-sys）。

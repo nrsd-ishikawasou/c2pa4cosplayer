@@ -295,6 +295,7 @@ dependencies = [
  "url",
  "uuid 1.28.0",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]

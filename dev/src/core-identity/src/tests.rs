@@ -401,6 +401,100 @@ pub mod certs_tests {
 pub mod keystore_tests {
     use super::*;
 
+    /// portal の秘密から導く字は、同じ秘密なら同じ・違う秘密なら違い、秘密そのものを含まない（段1設計 決め43）。
+    #[test]
+    fn portal_passphrase_is_stable_and_separates_secrets() {
+        use crate::keystore::portal_passphrase;
+        let a = portal_passphrase(b"secret-a");
+        assert_eq!(*a, *portal_passphrase(b"secret-a"));
+        assert_ne!(*a, *portal_passphrase(b"secret-b"));
+        assert_eq!(a.len(), 64, "SHA-256 の16進");
+        assert!(!a.contains("secret"));
+    }
+
+    /// 偽の `org.freedesktop.portal.Secret`（p2p の繋ぎ）：fd に秘密を書いて閉じ、返す handle の道に `Response` を送る。
+    #[cfg(target_os = "linux")]
+    fn fake_secret_portal(response: u32) -> zbus::blocking::Connection {
+        use std::collections::HashMap;
+        use std::os::unix::net::UnixStream;
+        use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue};
+        struct FakeSecret {
+            response: u32,
+        }
+        #[zbus::interface(name = "org.freedesktop.portal.Secret")]
+        impl FakeSecret {
+            async fn retrieve_secret(
+                &self,
+                #[zbus(connection)] conn: &zbus::Connection,
+                fd: OwnedFd,
+                options: HashMap<String, OwnedValue>,
+            ) -> zbus::fdo::Result<OwnedObjectPath> {
+                let token = options
+                    .get("handle_token")
+                    .and_then(|v| String::try_from(v.clone()).ok())
+                    .unwrap_or_default();
+                let handle = OwnedObjectPath::try_from(format!(
+                    "/org/freedesktop/portal/desktop/request/peer/{token}"
+                ))
+                .unwrap();
+                let mut f = std::fs::File::from(std::os::fd::OwnedFd::from(fd));
+                std::io::Write::write_all(&mut f, b"app-master-secret").unwrap();
+                drop(f);
+                let results: HashMap<&str, zbus::zvariant::Value<'_>> =
+                    [("token", zbus::zvariant::Value::from("t-1"))]
+                        .into_iter()
+                        .collect();
+                conn.emit_signal(
+                    None::<()>,
+                    handle.as_str(),
+                    "org.freedesktop.portal.Request",
+                    "Response",
+                    &(self.response, results),
+                )
+                .await
+                .unwrap();
+                Ok(handle)
+            }
+        }
+        let (a, b) = UnixStream::pair().unwrap();
+        let guid = zbus::Guid::generate();
+        let server = std::thread::spawn(move || {
+            zbus::blocking::connection::Builder::async_io_unix_stream(b)
+                .server(guid)
+                .unwrap()
+                .p2p()
+                .serve_at("/org/freedesktop/portal/desktop", FakeSecret { response })
+                .unwrap()
+                .build()
+                .unwrap()
+        });
+        let client = zbus::blocking::connection::Builder::async_io_unix_stream(a)
+            .p2p()
+            .build()
+            .unwrap();
+        // 繋ぎの片方を試験の間だけ生かす（落とすと繋ぎが切れる）
+        std::mem::forget(server.join().unwrap());
+        client
+    }
+
+    /// Secret の portal の秘密は fd から読み、`results` の `token` も返す（段1設計 決め43）。答えが0でなければ AUT-002。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn portal_secret_is_read_from_the_fd() {
+        use std::time::Duration;
+        let conn = fake_secret_portal(0);
+        let (secret, token) =
+            crate::portal_secret::retrieve(&conn, Some("t-0"), Duration::from_secs(5)).unwrap();
+        assert_eq!(secret.as_slice(), b"app-master-secret");
+        assert_eq!(token.as_deref(), Some("t-1"));
+        let conn = fake_secret_portal(1);
+        assert_eq!(
+            crate::portal_secret::retrieve(&conn, None, Duration::from_secs(5)).unwrap_err(),
+            crate::aut(2),
+            "利用者が断った（答え1）"
+        );
+    }
+
     /// OS の鍵保管の service は構成から受ける（段1設計 決め20）。本人のアプリの既定は今までの値のまま
     /// （名を変えると今ある鍵が読めなくなる）。OS の鍵保管そのものはこの機械の試験では開かない。
     #[test]
