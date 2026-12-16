@@ -369,6 +369,32 @@ class Flatpak(unittest.TestCase):
         for s in (64, 128, 256, 512):
             self.assertTrue((FLATPAK / "icons" / f"{s}.png").is_file())
 
+    def test_metainfo_screenshots(self):
+        # Flathub は screenshot を求める（linter の metainfo-missing-screenshots。P-9 の段1設計 決め38）。画像は NRSD が撮る
+        # （ファイルの有無は repo-check の flathub_screenshots_exist）。URL はタグの形で、版は一番上の release
+        root = ET.parse(FLATPAK / f"{APP_ID}.metainfo.xml").getroot()
+        version = root.find("releases").find("release").get("version")
+        shots = root.find("screenshots").findall("screenshot") if root.find("screenshots") is not None else []
+        self.assertTrue(3 <= len(shots) <= 6, len(shots))
+        self.assertEqual([s.get("type") for s in shots], ["default"] + [None] * (len(shots) - 1))
+        url = re.compile(
+            rf"^https://raw\.githubusercontent\.com/[A-Za-z0-9-]+/c2pa4cosplayer/v{re.escape(version)}"
+            r"/dev/flatpak/screenshots/[1-9]\.png$"
+        )
+        lang = "{http://www.w3.org/XML/1998/namespace}lang"
+        for s in shots:
+            images = s.findall("image")
+            self.assertEqual(len(images), 1)
+            self.assertRegex(images[0].text, url)
+            caps = s.findall("caption")
+            self.assertEqual(sorted(c.get(lang) or "" for c in caps), ["", "ja", "zh-CN"])
+            for c in caps:
+                t = (c.text or "").strip()
+                self.assertTrue(t, "caption が空")
+                self.assertFalse(t[-1] in ".。", t)
+                self.assertFalse(t[0].isdigit(), t)
+                self.assertFalse(". " in t or "。" in t, f"1文だけ：{t}")
+
 
 class Licenses(unittest.TestCase):
     def test_about_toml_accepted_is_within_the_spec(self):

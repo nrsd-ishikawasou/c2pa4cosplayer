@@ -4,7 +4,7 @@
 
 //! 手順9：P-8 同梱の素材（残り）の試験（段1設計）。合言葉の一覧、初版の包みと TUF の root、仮の絵の一覧。
 //! 設計どおり赤（NRSD が置くまで）：`bundled_reference_and_root_exist`・`bundled_art_is_real`・
-//! `shell_has_no_unfilled_markers`（tools/known_red.txt）。
+//! `shell_has_no_unfilled_markers`・`flathub_screenshots_exist`（tools/known_red.txt）。
 
 use crate::{read, repo_root, reuse_toml, sha256_hex};
 
@@ -87,5 +87,34 @@ fn bundled_art_is_real() {
         rows.is_empty(),
         "仮の絵が {} 件残っている：{rows:?}",
         rows.len()
+    );
+}
+
+/// Flathub の screenshot（metainfo の image が指す PNG）が置かれるまで赤（Flathub は screenshot を求める。撮るのは NRSD：
+/// 手順書 02 の「Flathub の screenshot」。P-9 の段1設計 決め38）。
+#[test]
+fn flathub_screenshots_exist() {
+    let xml = read("dev/flatpak/jp.nrsd.c2pa4cosplayer.metainfo.xml");
+    let re = regex::Regex::new(
+        r"<image>https://raw\.githubusercontent\.com/[A-Za-z0-9-]+/c2pa4cosplayer/[^/<]+/([^<]+)</image>",
+    )
+    .unwrap();
+    let paths: Vec<&str> = re
+        .captures_iter(&xml)
+        .map(|c| c.get(1).unwrap().as_str())
+        .collect();
+    assert!(!paths.is_empty(), "metainfo に screenshot の image が無い");
+    let missing: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|p| {
+            !p.starts_with("dev/flatpak/screenshots/")
+                || !std::fs::read(repo_root().join(p))
+                    .is_ok_and(|b| b.starts_with(b"\x89PNG\r\n\x1a\n"))
+        })
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "Flathub の screenshot（PNG）が無い：{missing:?}（手順書 02）"
     );
 }

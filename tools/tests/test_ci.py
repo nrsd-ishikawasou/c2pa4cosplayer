@@ -398,6 +398,32 @@ class ChangelogAndVersion(unittest.TestCase):
         now = (ROOT / "tools" / "known_red.txt").read_text(encoding="utf-8")
         self.assertTrue(any("設計どおりの赤" in p for p in rv.check_known_red("2026.11.1", now)))
 
+    def test_release_version_checks_the_metainfo(self):
+        # 正式版は Flatpak の metainfo の一番上の release がその版で、日が CHANGELOG と同じ、0.1.0 の仮の行が無く、
+        # screenshot の URL の版もその版（P-12 の段1設計 決め29、P-9 の決め38）。プレビューは Flathub に出さないので見ない
+        rv = load("release_version")
+        log = "## [Unreleased]\n\n## [2026.11.1] - 2026-11-03\n\n### Added\n- a\n"
+        base = "https://raw.githubusercontent.com/o/c2pa4cosplayer"
+
+        def meta(top="2026.11.1", date="2026-11-03", shot="v2026.11.1", old=""):
+            return (
+                '<component type="desktop-application"><screenshots><screenshot type="default">'
+                f"<image>{base}/{shot}/dev/flatpak/screenshots/1.png</image><caption>A</caption></screenshot>"
+                f'</screenshots><releases><release version="{top}" date="{date}"><description><p>x</p></description>'
+                f"</release>{old}</releases></component>"
+            )
+
+        self.assertEqual(rv.check_metainfo("2026.11.1", meta(), log), [])
+        placeholder = '<release version="0.1.0" date="2026-10-10"/>'
+        self.assertTrue(any("0.1.0" in p for p in rv.check_metainfo("2026.11.1", meta(old=placeholder), log)))
+        self.assertTrue(rv.check_metainfo("2026.11.1", meta(top="2026.10.2"), log))
+        self.assertTrue(any("日" in p for p in rv.check_metainfo("2026.11.1", meta(date="2026-11-04"), log)))
+        self.assertTrue(any("screenshot" in p for p in rv.check_metainfo("2026.11.1", meta(shot="v2026.10.2"), log)))
+        self.assertEqual(rv.check_metainfo("2026.11.1-preview.2", meta(old=placeholder), log), [])
+        # 今の metainfo（0.1.0 の仮の行だけ）は正式版の門で止まる
+        now = (ROOT / rv.METAINFO).read_text(encoding="utf-8")
+        self.assertTrue(rv.check_metainfo("2026.11.1", now, log))
+
 
 class I18nTools(unittest.TestCase):
     def test_xliff_roundtrip_is_exact_for_all_languages(self):

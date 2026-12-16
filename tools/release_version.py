@@ -5,6 +5,7 @@
 """リリースの版の確定（第9章 6.4、第11章 8.2「版の確定」）。タグ ＝ tauri.conf.json の version ＝ CHANGELOG.md の見出し。
 正式版は適合報告（site/src の OpenACR の2つ。第10章 2.7「版ごとに更新」）も見る：未評価の印（not-evaluated）が無く、
 product.version ＝ 版（P-6 の段1設計 決め24）。設計どおりの赤の一覧（tools/known_red.txt）が空である事も（P-12 の段1設計 決め28）。
+Flatpak の metainfo の一番上の release ＝ 版（日は CHANGELOG と同じ）、screenshot の URL の版も同じ事も（P-12 の段1設計 決め29）。
 
   tools/release_version.py --tag v2026.11.1 [--notes <出力.md>]
 --notes を付けると CHANGELOG.md のその版の節（Keep a Changelog。`## [2026.11.1] - 日付` から次の `## ` まで）を書く（リリースの本文と更新の案内の notes の元）。
@@ -14,6 +15,7 @@ import argparse
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,6 +76,35 @@ def check_known_red(v, text):
     return [f"tools/known_red.txt に設計どおりの赤が {len(items)} 件ある（NRSD が置く物。手順書 10）：" + "、".join(items)]
 
 
+METAINFO = "dev/flatpak/jp.nrsd.c2pa4cosplayer.metainfo.xml"
+
+
+def check_metainfo(v, text, changelog):
+    """Flatpak の metainfo（Flathub の頁の版と screenshot）。正式版だけ見る（プレビュー版は Flathub に出さない。第9章 5.1）。
+    release は新しい順で、一番上がこの版、日は CHANGELOG の見出しの日。0.1.0 の仮の行は初めての正式版で消す（手順書 02 の1）。"""
+    if "-preview." in v:
+        return []
+    problems = []
+    root = ET.fromstring(text)
+    releases = root.findall("releases/release")
+    if not releases:
+        return [f"{METAINFO}：release の行が無い（手順書 02 の1）"]
+    for r in releases:
+        rv = r.get("version") or ""
+        if not VERSION_RE.match(rv) or "-preview." in rv:
+            problems.append(f"{METAINFO}：release の版 {rv} が正式版の形でない（0.1.0 の仮の行は初めての正式版で消す。手順書 02 の1）")
+    top = releases[0]
+    if top.get("version") != v:
+        problems.append(f"{METAINFO}：一番上の release の版 {top.get('version')} が版 {v} と違う（手順書 02 の1）")
+    m = re.search(rf"^## \[{re.escape(v)}\] - (\d{{4}}-\d\d-\d\d)", changelog, re.M)
+    if m and top.get("date") != m.group(1):
+        problems.append(f"{METAINFO}：一番上の release の日 {top.get('date')} が CHANGELOG の日 {m.group(1)} と違う")
+    stale = [i.text for i in root.findall("screenshots/screenshot/image") if f"/c2pa4cosplayer/v{v}/" not in (i.text or "")]
+    if stale:
+        problems.append(f"{METAINFO}：screenshot の URL の版が v{v} でない：" + "、".join(stale))
+    return problems
+
+
 def section(v, changelog):
     m = re.search(rf"^## \[{re.escape(v)}\] - \d{{4}}-\d\d-\d\d.*?$(.*?)(?=^## |\Z)", changelog, re.M | re.S)
     return m.group(1).strip() + "\n" if m else ""
@@ -87,12 +118,14 @@ def main(argv=None):
     p.add_argument("--changelog", default=str(ROOT / "CHANGELOG.md"))
     p.add_argument("--report", action="append", help="適合報告（既定は site/src の OpenACR の2つ）")
     p.add_argument("--known-red", default=str(ROOT / "tools/known_red.txt"))
+    p.add_argument("--metainfo", default=str(ROOT / METAINFO))
     a = p.parse_args(argv)
     changelog = Path(a.changelog).read_text(encoding="utf-8")
     v, problems = check(a.tag, Path(a.conf).read_text(encoding="utf-8"), changelog)
     reports = a.report or [str(ROOT / r) for r in REPORTS]
     problems += check_report(v, {Path(r).name: Path(r).read_text(encoding="utf-8") for r in reports})
     problems += check_known_red(v, Path(a.known_red).read_text(encoding="utf-8"))
+    problems += check_metainfo(v, Path(a.metainfo).read_text(encoding="utf-8"), changelog)
     for x in problems:
         print(x)
     if problems:
