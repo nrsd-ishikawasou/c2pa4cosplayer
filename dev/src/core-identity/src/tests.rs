@@ -1963,10 +1963,16 @@ pub mod osauth_tests {
     }
 
     /// 可否の問い（窓を出さない。Windows・macOS は OS の API、Linux は砂箱の印）が戻る。確かめそのものは窓を出すので
-    /// 試験で呼ばない（段2設計の決め29 の 7）。
+    /// 試験で呼ばない（段2設計の決め29 の 7）。Windows・macOS の口は CI の pixels の段で流し、60秒の内に戻らなければ赤
+    /// （画面の無い runner で OS の問いが返らない形を知らせる。答えの真偽は runner の作りに依るので見ない。段1設計 決め45）。
     #[test]
     fn probe_answers_without_a_dialog() {
-        let _ = OsAuth::probe();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(OsAuth::probe());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(60))
+            .expect("OS の本人の確かめの可否の問いが60秒の内に戻る");
     }
 }
 
