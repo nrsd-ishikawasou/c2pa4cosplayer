@@ -971,6 +971,23 @@ pub mod atomic {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 300字を超える道（日本語の名を含む）に置き換えで2度書いて読み戻す。Windows は本ブロックの `MoveFileExW` が接頭を
+    /// 付ける道を通る（第3章 10.1、段1設計 決め53。CI の pixels の job の Windows・macOS の段でも流す）。
+    #[test]
+    fn long_path_replace_on_this_os() {
+        let dir = super::clock::tempdir();
+        let mut deep = dir.clone();
+        while deep.as_os_str().len() < 300 {
+            deep = deep.join("長いフォルダーの名前_0123456789");
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        let p = deep.join("記録.json");
+        crate::atomic::replace_file(&p, b"one").unwrap();
+        crate::atomic::replace_file(&p, b"two").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 長いパスの接頭（第3章 10.1。段1設計 36）：ドライブ・UNC・既に接頭つき・機器のパス。
     #[test]
     fn verbatim_prefix() {

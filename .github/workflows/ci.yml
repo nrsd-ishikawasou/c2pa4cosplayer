@@ -577,11 +577,12 @@ jobs:
       # 空いている記憶を OS ごとに読む試験（core-work の段1設計 決め64）、取り外せる媒体の検出の口の試験（core-backup の
       # 段1設計 決め53）、異常検出の minidump を本物の子で書く試験（core-common の段1設計 決め51）、網の口の試験（core-net の
       # 段1設計 決め22）、OS のごみ箱へ移す試験（本物のごみ箱に触るので既定では流さない。core-case の段1設計 決め58）、
-      # OS の鍵保管の書き・読み・消し（同じく既定では流さない。core-identity の段1設計 決め44）も同じ段で流す
+      # OS の鍵保管の書き・読み・消し（同じく既定では流さない。core-identity の段1設計 決め44）、Windows の長いパスの
+      # 置き換え（core-common の段1設計 決め53）も同じ段で流す
       - if: runner.os != 'Linux'
         run: |
           set -o pipefail
-          { st=0; cargo test --manifest-path dev/src/Cargo.toml -p core-mark || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-work --lib available_memory_is_read_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-backup --lib detect_removable_runs_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-common --lib live_dump_writes_a_minidump || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-net --lib platform_watch_and_state_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-case --lib os_trash_moves_a_folder_on_this_os -- --ignored || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-identity --lib os_keystore_round_trip_on_this_os -- --ignored || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee mark-test.log
+          { st=0; cargo test --manifest-path dev/src/Cargo.toml -p core-mark || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-work --lib available_memory_is_read_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-backup --lib detect_removable_runs_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-common --lib live_dump_writes_a_minidump || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-common --lib long_path_replace_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-net --lib platform_watch_and_state_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-case --lib os_trash_moves_a_folder_on_this_os -- --ignored || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-identity --lib os_keystore_round_trip_on_this_os -- --ignored || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee mark-test.log
           python3 tools/known_red.py mark-test.log
         shell: bash
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
