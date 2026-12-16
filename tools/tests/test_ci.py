@@ -192,7 +192,7 @@ class Workflows(unittest.TestCase):
         # 毎回確かめる（Flathub の CI が出す時に初めて落ちる形にしない）
         steps = steps_of(workflows()["ci.yml"]["jobs"]["test"])
         runs = "\n".join(str(s.get("run", "")) for s in steps)
-        self.assertIn("tools/apt_get.sh libdbus-1-dev pkg-config appstream desktop-file-utils", runs)
+        self.assertIn("tools/apt_get.sh libdbus-1-dev pkg-config appstream desktop-file-utils libegl1 libgl1", runs)
         self.assertIn("appstreamcli validate --no-net --strict dev/flatpak/jp.nrsd.c2pa4cosplayer.metainfo.xml", runs)
         self.assertIn("desktop-file-validate dev/flatpak/jp.nrsd.c2pa4cosplayer.desktop", runs)
 
@@ -210,6 +210,9 @@ class Workflows(unittest.TestCase):
         pip = "\n".join(r for r in runs if "pip install" in r)
         for p in ("skia-python==144.1", "blackrenderer==0.8.2", "fonttools==4.69.1", "uharfbuzz==0.57.0", "numpy==2.5.5"):
             self.assertIn(p, pip)
+        # skia-python の本体は系の libEGL・libGL を読む（ldd。同梱しない）。runner の像に頼らず入れる
+        apt = "\n".join(r for r in runs if "tools/apt_get.sh" in r)
+        self.assertIn("libegl1 libgl1", apt)
 
     def test_distributable_containers_upgrade_and_ci_checks_lgpl_sources(self):
         # 決め91：配る物を組む容器（ci の dist、release・preview の build）は入れる前に包みを置き場の最新に上げる（同梱の部品に最新の
