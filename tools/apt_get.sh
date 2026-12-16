@@ -5,6 +5,8 @@
 
 # CI の runner の上で apt の包みを入れる（ci.yml の test・lint・pixels、perf.yml、pages.yml。P-10 の段1設計 決め81・82）。
 # 使い方：tools/apt_get.sh <包み>…
+# 包みの並びに apt-get install の選択肢（例 `--no-upgrade`：入っている包みを上げない。24.04 の AppImage の job。P-10 の段1設計
+# 決め97）を置くと、そのまま apt-get に渡る。
 # CI の記録は認証が無いと読めないので、落ちた回ごとに apt の出力の末尾を注記に出す。2026-12-16 の落ちの訳は、runner の像
 # （ubuntu-latest、Ubuntu 26.04）が置く Microsoft の置き場（packages.microsoft.com）の 403 で、試し直しでは通らなかった。
 # 入れる包みは Ubuntu の置き場の物なので、update の落ちでは止めず（警告）install に進み、成否は install で決める。install が
