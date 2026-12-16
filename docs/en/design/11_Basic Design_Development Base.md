@@ -306,7 +306,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |Formatting|Check rustfmt and prettier (stop if different)|
 |Static checks|clippy (warnings treated as errors), eslint, TypeScript type checks|
 |Dependency checks|cargo-deny (vulnerabilities, bans, licenses, sources), npm audit|
-|Pinning Actions|Third-party Actions are specified by full-length commit hash rather than version name (GitHub's “Security hardening for GitHub Actions”: pinning to a commit hash is the only way to use an action as an immutable release)|
+|Pinning Actions|Third-party Actions are specified by full-length commit hash rather than version name (GitHub's “Security hardening for GitHub Actions”: pinning to a commit hash is the only way to use an action as an immutable release). The pinned versions are ones that run on Node 24 or later (the runner forces Node 20 Actions to run on Node 24 with a warning; GitHub's 2025-09-19 notice “Deprecation of Node 20 on GitHub Actions runners”; steps inside composite actions included; 2026-12-17)|
 |Build|Windows, macOS, Linux|
 |Reproducible builds|Fixing `SOURCE_DATE_EPOCH` and matching the SHA-256 of two builds (Chapter 9, 3.2). `reuse lint` (9)|
 |Repository health|Run OpenSSF Scorecard in CI and publish the score and items on the vulnerability policy page of the public page (branch protection, dependency pinning, signed releases, SECURITY.md, and other items) (2026-10-01, NRSD's requirement)|

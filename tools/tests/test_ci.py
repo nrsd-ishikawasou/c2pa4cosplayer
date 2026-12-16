@@ -803,6 +803,25 @@ class FirstCiRun(unittest.TestCase):
         self.assertTrue(cp.matches("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "v3", ls))
         self.assertFalse(cp.matches("3c6349835b2b7b196a839186cb8b78e02f7b5f25", "v21", ls))
 
+    def test_action_runtimes_are_node24_or_newer_including_composite_steps(self):
+        # 決め92：固定の action が古い Node（24 未満）で走らない事（runner は Node 20 の action を Node 24 で無理に走らせて警告を
+        # 出す）。composite は中の段も1段まで見る。action.yml が無ければ action.yaml。読めなければ外れ
+        cp = load("check_action_pins")
+        raw = "https://raw.githubusercontent.com/"
+        files = {
+            raw + "o/new/aaa/action.yml": "runs:\n  using: 'node24'\n",
+            raw + "o/old/bbb/action.yml": "runs:\n  using: node20\n",
+            raw + "o/comp/ccc/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: o/old@bbb # v1\n    - uses: o/new/sub@ddd\n",
+            raw + "o/new/ddd/sub/action.yaml": 'runs:\n  using: "node24"\n',
+            raw + "o/dock/eee/action.yml": "runs:\n  using: docker\n  image: x\n",
+        }
+        fetch = files.get
+        self.assertEqual(cp.old_node("o/new", "aaa", fetch), [])
+        self.assertEqual(cp.old_node("o/old", "bbb", fetch), ["o/old@bbb (node20)"])
+        self.assertEqual(cp.old_node("o/comp", "ccc", fetch), ["o/old@bbb (node20)"])
+        self.assertEqual(cp.old_node("o/dock", "eee", fetch), [])
+        self.assertEqual(cp.old_node("o/gone", "fff", fetch), ["o/gone@fff (action.yml unreadable)"])
+
     def test_workflows_pin_commits_not_tag_objects(self):
         # 決め37：10月に `--refs` で取った札の物の SHA を、札の物が指していた commit に直す
         text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(WF.glob("*.yml")))

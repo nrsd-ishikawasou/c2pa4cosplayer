@@ -308,7 +308,7 @@ jobs:
         working-directory: dev/src/app-tauri
       - run: sha256sum dev/src/app-tauri/target/release/c2pa4cosplayer
       # 比べの job が違う所を節ごとに見るので、実行物そのものを上げる（P-10 の段1設計 決め43）
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reproducible-${{ matrix.run }}
           path: dev/src/app-tauri/target/release/c2pa4cosplayer
@@ -321,7 +321,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # 2つの実行物は同じ名なので、成果物ごとのフォルダー（reproducible-1/・reproducible-2/）に落とす
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: reproducible-*
       # 違えば ELF の節ごとの違いを注記に出す（tools/diff_elf_sections.py。P-10 の段1設計 決め43）
@@ -491,7 +491,7 @@ jobs:
         run: python3 tools/e2e_postmortem.py
         shell: bash
       - if: failure()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-${{ matrix.name }}-screens
           path: ui/e2e/out/
@@ -606,7 +606,7 @@ jobs:
       # 落ちた時、試験の場所の殻の記録の末尾等を注記に（P-10 の段1設計 決め45）。e2e を流すのは Linux だけ（決め69）
       - if: failure() && matrix.name == 'linux'
         run: python3 tools/e2e_postmortem.py
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.name }}-unsigned
           path: dist/
@@ -621,7 +621,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist-linux-unsigned
           path: dist
@@ -677,7 +677,7 @@ jobs:
           { st=0; cargo test --manifest-path dev/src/Cargo.toml -p core-mark || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-work --lib available_memory_is_read_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-backup --lib detect_removable_runs_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-common --lib live_dump_writes_a_minidump || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-common --lib long_path_replace_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-common --lib os_crash_writes_a_minidump || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p app-client --test os_lang || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p app-client --test os_location || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-identity --lib probe_answers_without_a_dialog || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-net --lib platform_watch_and_state_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-case --lib os_trash_moves_a_folder_on_this_os -- --ignored || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-identity --lib os_keystore_round_trip_on_this_os -- --ignored || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee mark-test.log
           python3 tools/known_red.py mark-test.log
         shell: bash
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pixels-${{ matrix.os }}
           path: pixels/
@@ -693,7 +693,7 @@ jobs:
           python-version: '3.12'
       # Pillow は試験の job と同じ版（P-10 の段1設計 決め21・46）
       - run: pip install --disable-pip-version-check pillow==13.0.0
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pixels-*
           path: pixels

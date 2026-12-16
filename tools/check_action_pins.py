@@ -10,16 +10,62 @@
 注記が `v` で始まる時は、注記の名の札か、注記に `.` が続く名の札の commit（注釈つきの札は剥いた先 `^{}`）に sha があれば良し。
 注釈つきの札の物（tag object）の SHA は commit でないので外れ（`git ls-remote --tags --refs` はこちらを返す）。
 注記が枝の名（`master` 等）の時は、空の一時の repo で本家から `git fetch --depth=1` できれば良し。網を要する（CI の deps の job で流す）。
+固定の action が古い Node（24 未満）で走る形（action.yml の `runs.using`）も外れ（runner は Node 20 の action を Node 24 で無理に
+走らせて警告を出す）。composite は中の段の action も1段まで見る（P-10 の段1設計 決め92）。
 """
 import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WF = ROOT / ".github" / "workflows"
 USES = re.compile(r"uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[A-Za-z0-9_./-]+)?@([0-9a-f]{40})\s*#\s*(\S+)")
+# action の道（owner/repo[/下の道]）と sha（固定の行）、composite の中の段の道と ref
+SPEC = re.compile(r"uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?)@([0-9a-f]{40})")
+STEP_USES = re.compile(r"^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?)@([^\s#'\"]+)", re.M)
+RUNTIME = re.compile(r"^\s*using:\s*['\"]?([A-Za-z0-9]+)", re.M)
+MIN_NODE = 24
+
+
+def fetch_text(url):
+    """URL の字。無い（404）・読めない時は None。"""
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            return r.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError):
+        return None
+
+
+def action_yml(spec, ref, fetch):
+    """action.yml（無ければ action.yaml）の字。spec は owner/repo[/下の道]。"""
+    parts = spec.split("/")
+    base, sub = "/".join(parts[:2]), "/".join(parts[2:])
+    for name in ("action.yml", "action.yaml"):
+        text = fetch(f"https://raw.githubusercontent.com/{base}/{ref}/{sub + '/' if sub else ''}{name}")
+        if text is not None:
+            return text
+    return None
+
+
+def old_node(spec, ref, fetch=fetch_text, depth=0):
+    """古い Node（24 未満）で走る action の一覧（`道@ref (nodeNN)`）。composite は中の段を1段まで見る。読めなければ外れ。"""
+    text = action_yml(spec, ref, fetch)
+    if text is None:
+        return [f"{spec}@{ref} (action.yml unreadable)"]
+    m = RUNTIME.search(text)
+    using = m.group(1) if m else ""
+    out = []
+    n = re.fullmatch(r"node(\d+)", using)
+    if n and int(n.group(1)) < MIN_NODE:
+        out.append(f"{spec}@{ref} ({using})")
+    if using == "composite" and depth < 1:
+        for s, r in STEP_USES.findall(text):
+            out += old_node(s, r, fetch, depth + 1)
+    return out
 
 
 def tag_commits(ls_remote_text):
@@ -77,8 +123,19 @@ def main():
             bad.append(f"{name}:{n} {text}")
     for b in bad:
         print(f"PIN NOT A TAG COMMIT OF THE NOTE: {b}")
-    print(f"pins: {len(found)}, bad: {len(bad)}")
-    return 1 if bad else 0
+    # 走らせる Node の版（決め92）。同じ action と sha は1度だけ読む
+    seen, old = set(), []
+    for name, n, _repo, _sha, _note, text in found:
+        m = SPEC.search(text)
+        if not m or m.groups() in seen:
+            continue
+        seen.add(m.groups())
+        for o in old_node(m.group(1), m.group(2)):
+            old.append(f"{name}:{n} {o}")
+    for o in old:
+        print(f"ACTION RUNS ON AN OLD NODE (< {MIN_NODE}): {o}")
+    print(f"pins: {len(found)}, bad: {len(bad)}, old node: {len(old)}")
+    return 1 if bad or old else 0
 
 
 if __name__ == "__main__":

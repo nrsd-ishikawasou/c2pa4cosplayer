@@ -78,9 +78,9 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # root・targets・委任 reference・委任 release の期限が30日を切ったら落として運営者に知らせる（第9章 4.3、第1章 18.1。
   # P-10 の段1設計 決め74）。deploy の後なので、落ちても timestamp の署名し直しと公開は済んでいる
