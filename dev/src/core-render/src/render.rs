@@ -237,21 +237,6 @@ impl<'a> ColrPainter<'a> {
             (c[3] as f32 * alpha.clamp(0.0, 1.0)).round() as u8,
         )
     }
-    fn stops(&self, stops: &[skrifa::color::ColorStop]) -> Vec<GradientStop> {
-        let mut v: Vec<GradientStop> = stops
-            .iter()
-            .map(|s| {
-                GradientStop::new(
-                    s.offset.clamp(0.0, 1.0),
-                    self.color(s.palette_index, s.alpha),
-                )
-            })
-            .collect();
-        if v.is_empty() {
-            v.push(GradientStop::new(0.0, SkColor::BLACK));
-        }
-        v
-    }
     fn push_clip_path(&mut self, path: Option<Path>) {
         let mut m = Mask::new(self.size.0, self.size.1).expect("mask");
         if let Some(p) = path {
@@ -274,6 +259,97 @@ fn spread(e: skrifa::raw::tables::colr::Extend) -> SpreadMode {
         Extend::Reflect => SpreadMode::Reflect,
         _ => SpreadMode::Pad,
     }
+}
+
+/// COLRv1 の塗りの形（段1設計 決め26）。
+pub(crate) enum Shade {
+    /// 塗る。
+    Paint(Shader<'static>),
+    /// 仕様が何も塗らないと定める形（OpenType の COLR の円形の手順「c₀＝c₁ かつ r₀＝r₁ なら何も塗らない」、色の点の無い色の線）。
+    Nothing,
+    /// tiny-skia が組み立てない形（長さが有限でない、変換が逆にできない＝平たく潰れた、負の半径等）。描けない塗りとし、字を
+    /// 描かずに「描けない字」とする（第4章 3.4・6.3）。前は黒で塗っていた。
+    Unbuildable,
+}
+
+/// 塗りを tiny-skia の shader に。`color` は色の番号と不透明度から色を作る（描く時は CPAL、探査では使わない）。
+pub(crate) fn shade(brush: Brush<'_>, ts: Transform, color: &dyn Fn(u16, f32) -> SkColor) -> Shade {
+    let stops = |s: &[skrifa::color::ColorStop]| -> Vec<GradientStop> {
+        s.iter()
+            .map(|s| GradientStop::new(s.offset.clamp(0.0, 1.0), color(s.palette_index, s.alpha)))
+            .collect()
+    };
+    let built = match brush {
+        Brush::Solid {
+            palette_index,
+            alpha,
+        } => return Shade::Paint(Shader::SolidColor(color(palette_index, alpha))),
+        Brush::LinearGradient { color_stops, .. }
+        | Brush::RadialGradient { color_stops, .. }
+        | Brush::SweepGradient { color_stops, .. }
+            if color_stops.is_empty() =>
+        {
+            return Shade::Nothing
+        }
+        Brush::RadialGradient { c0, r0, c1, r1, .. } if c0 == c1 && r0 == r1 => {
+            return Shade::Nothing
+        }
+        // 平たく潰す変換（行列式が0）の中のグラデーションは degenerate で描かない（OpenType の COLR。近さの閾は実装が決める：
+        // ここでは0だけ）。tiny-skia の逆の計算は拡大縮小だけの変換で0を割って無限を返し、None にならない（tiny-skia-path
+        // 0.12.0 transform.rs 309〜320行）ので、ここで見る。行列式が有限でなければ描けない塗り
+        _ if (ts.sx * ts.sy - ts.kx * ts.ky) == 0.0 => return Shade::Nothing,
+        _ if !(ts.sx * ts.sy - ts.kx * ts.ky).is_finite() => return Shade::Unbuildable,
+        Brush::LinearGradient {
+            p0,
+            p1,
+            color_stops,
+            extend,
+        } => tiny_skia::LinearGradient::new(
+            Point::from_xy(p0.x, p0.y),
+            Point::from_xy(p1.x, p1.y),
+            stops(color_stops),
+            spread(extend),
+            ts,
+        ),
+        Brush::RadialGradient {
+            c0,
+            r0,
+            c1,
+            r1,
+            color_stops,
+            extend,
+        } => tiny_skia::RadialGradient::new(
+            Point::from_xy(c0.x, c0.y),
+            r0,
+            Point::from_xy(c1.x, c1.y),
+            r1,
+            stops(color_stops),
+            spread(extend),
+            ts,
+        ),
+        Brush::SweepGradient {
+            c0,
+            start_angle,
+            end_angle,
+            color_stops,
+            extend,
+        } => {
+            let (s, e) = if start_angle <= end_angle {
+                (start_angle, end_angle)
+            } else {
+                (end_angle, start_angle)
+            };
+            tiny_skia::SweepGradient::new(
+                Point::from_xy(c0.x, c0.y),
+                s,
+                e,
+                stops(color_stops),
+                spread(extend),
+                ts,
+            )
+        }
+    };
+    built.map_or(Shade::Unbuildable, Shade::Paint)
 }
 
 fn blend(m: CompositeMode) -> Option<BlendMode> {
@@ -363,61 +439,13 @@ impl ColorPainter for ColrPainter<'_> {
     }
     fn fill(&mut self, brush: Brush<'_>) {
         let ts = self.current();
-        let shader = match brush {
-            Brush::Solid {
-                palette_index,
-                alpha,
-            } => Shader::SolidColor(self.color(palette_index, alpha)),
-            Brush::LinearGradient {
-                p0,
-                p1,
-                color_stops,
-                extend,
-            } => LinearGradientBuilder::build(
-                Point::from_xy(p0.x, p0.y),
-                Point::from_xy(p1.x, p1.y),
-                self.stops(color_stops),
-                spread(extend),
-                ts,
-            ),
-            Brush::RadialGradient {
-                c0,
-                r0,
-                c1,
-                r1,
-                color_stops,
-                extend,
-            } => tiny_skia::RadialGradient::new(
-                Point::from_xy(c0.x, c0.y),
-                r0,
-                Point::from_xy(c1.x, c1.y),
-                r1,
-                self.stops(color_stops),
-                spread(extend),
-                ts,
-            )
-            .unwrap_or(Shader::SolidColor(SkColor::BLACK)),
-            Brush::SweepGradient {
-                c0,
-                start_angle,
-                end_angle,
-                color_stops,
-                extend,
-            } => {
-                let (s, e) = if start_angle <= end_angle {
-                    (start_angle, end_angle)
-                } else {
-                    (end_angle, start_angle)
-                };
-                tiny_skia::SweepGradient::new(
-                    Point::from_xy(c0.x, c0.y),
-                    s,
-                    e,
-                    self.stops(color_stops),
-                    spread(extend),
-                    ts,
-                )
-                .unwrap_or(Shader::SolidColor(SkColor::BLACK))
+        // 仕様が何も塗らない形は塗らず、組み立てられない形は描けない塗り（段1設計 決め26）
+        let shader = match shade(brush, ts, &|i, a| self.color(i, a)) {
+            Shade::Paint(s) => s,
+            Shade::Nothing => return,
+            Shade::Unbuildable => {
+                self.unsupported = true;
+                return;
             }
         };
         let paint = Paint {
@@ -450,32 +478,42 @@ impl ColorPainter for ColrPainter<'_> {
     }
 }
 
-struct LinearGradientBuilder;
-impl LinearGradientBuilder {
-    fn build(
-        a: Point,
-        b: Point,
-        stops: Vec<GradientStop>,
-        mode: SpreadMode,
-        ts: Transform,
-    ) -> Shader<'static> {
-        tiny_skia::LinearGradient::new(a, b, stops, mode, ts)
-            .unwrap_or(Shader::SolidColor(SkColor::BLACK))
-    }
-}
-
-/// 探査用：描けない塗りがあるか（組み立ての時に見る。段1設計 5）。
+/// 探査用：描けない塗りがあるか（組み立ての時に見る。段1設計 5）。塗りの木の変換をたどり、描く時と同じ `shade` の判断で
+/// 組み立てられない塗りを見る（描く時だけ描けずに印が無い、を作らない。段1設計 決め26）。
 struct ColrProbe {
     unsupported: bool,
     depth: usize,
+    transforms: Vec<Transform>,
+}
+impl ColrProbe {
+    fn current(&self) -> Transform {
+        self.transforms
+            .last()
+            .copied()
+            .unwrap_or(Transform::identity())
+    }
 }
 impl ColorPainter for ColrProbe {
-    fn push_transform(&mut self, _t: ColrTransform) {}
-    fn pop_transform(&mut self) {}
+    fn push_transform(&mut self, t: ColrTransform) {
+        let cur = self.current();
+        self.transforms
+            .push(cur.pre_concat(Transform::from_row(t.xx, t.yx, t.xy, t.yy, t.dx, t.dy)));
+    }
+    fn pop_transform(&mut self) {
+        self.transforms.pop();
+    }
     fn push_clip_glyph(&mut self, _g: GlyphId) {}
     fn push_clip_box(&mut self, _b: BoundingBox<f32>) {}
     fn pop_clip(&mut self) {}
-    fn fill(&mut self, _b: Brush<'_>) {}
+    fn fill(&mut self, b: Brush<'_>) {
+        // 色は組み立てられるかに関わらないので黒で足りる
+        if matches!(
+            shade(b, self.current(), &|_, _| SkColor::BLACK),
+            Shade::Unbuildable
+        ) {
+            self.unsupported = true;
+        }
+    }
     fn push_layer(&mut self, mode: CompositeMode) {
         self.depth += 1;
         if blend(mode).is_none() || self.depth > 64 {
@@ -498,6 +536,7 @@ pub(crate) fn has_undrawable(fonts: &Fonts, shaped: &ShapedText) -> bool {
                 let mut p = ColrProbe {
                     unsupported: false,
                     depth: 0,
+                    transforms: Vec::new(),
                 };
                 if cg.paint(LocationRef::default(), &mut p).is_err() || p.unsupported {
                     return true;
@@ -524,8 +563,8 @@ fn palette(fonts: &Fonts, font: FontId) -> Vec<[u8; 4]> {
         .collect()
 }
 
-/// 色つきの字形を `target` に描く。描けなければ偽。
-fn draw_color_glyph(
+/// 色つきの字形を `target` に描く。描けなければ偽（描けない塗りがある字は描かない。段1設計 決め26）。
+pub(crate) fn draw_color_glyph(
     fonts: &Fonts,
     g: &ShapedGlyph,
     size_px: f32,
@@ -864,7 +903,8 @@ impl Renderer {
             match path {
                 Some(p) => body.fill_path(p, &fill, FillRule::Winding, *ts, None),
                 None => {
-                    draw_color_glyph(fonts, g, size, *ts, &mut body);
+                    // 描けない字は組み立ての時に印を付ける（has_undrawable）。ここでは描けた分だけを重ねる
+                    let _ = draw_color_glyph(fonts, g, size, *ts, &mut body);
                 }
             }
         }

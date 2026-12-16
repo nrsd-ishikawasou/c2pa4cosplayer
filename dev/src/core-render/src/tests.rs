@@ -740,6 +740,127 @@ fn render_emoji_colrv1_has_multiple_colors() {
     assert!(colors.len() >= 4, "絵文字は色つき: {colors:?}");
 }
 
+/// 段1設計 決め26：COLRv1 の塗りの3つの分け。OpenType の COLR の円形の手順は「c₀＝c₁ かつ r₀＝r₁ なら何も塗らない」（半径0も）。
+/// 色の点の無い色の線も何も塗らない。tiny-skia が組み立てない形（潰れた変換）は描けない塗り（字を描かずに「描けない字」）。
+#[test]
+fn colr_shade_follows_opentype() {
+    use crate::render::{shade, Shade};
+    use skrifa::color::{Brush, ColorStop, Extend};
+    use skrifa::raw::types::Point;
+    use tiny_skia::Transform;
+    let stops = [
+        ColorStop {
+            offset: 0.0,
+            palette_index: 0,
+            alpha: 1.0,
+        },
+        ColorStop {
+            offset: 1.0,
+            palette_index: 1,
+            alpha: 1.0,
+        },
+    ];
+    let color = |i: u16, _a: f32| {
+        if i == 0 {
+            tiny_skia::Color::WHITE
+        } else {
+            tiny_skia::Color::BLACK
+        }
+    };
+    let radial = |c0: f32, r0: f32, c1: f32, r1: f32| Brush::RadialGradient {
+        c0: Point::new(c0, 5.0),
+        r0,
+        c1: Point::new(c1, 5.0),
+        r1,
+        color_stops: &stops,
+        extend: Extend::Pad,
+    };
+    let id = Transform::identity();
+    assert!(matches!(
+        shade(radial(5.0, 0.0, 5.0, 0.0), id, &color),
+        Shade::Nothing
+    ));
+    assert!(matches!(
+        shade(radial(5.0, 3.0, 5.0, 3.0), id, &color),
+        Shade::Nothing
+    ));
+    assert!(matches!(
+        shade(radial(5.0, 0.0, 5.0, 10.0), id, &color),
+        Shade::Paint(_)
+    ));
+    fn linear(stops: &[ColorStop]) -> Brush<'_> {
+        Brush::LinearGradient {
+            p0: Point::new(0.0, 0.0),
+            p1: Point::new(10.0, 0.0),
+            color_stops: stops,
+            extend: Extend::Pad,
+        }
+    }
+    assert!(matches!(shade(linear(&stops), id, &color), Shade::Paint(_)));
+    // 平たく潰す変換の中は degenerate で描かない（拡大縮小だけの0も、傾きで潰れるのも）
+    assert!(matches!(
+        shade(linear(&stops), Transform::from_scale(1.0, 0.0), &color),
+        Shade::Nothing
+    ));
+    assert!(matches!(
+        shade(
+            linear(&stops),
+            Transform::from_row(1.0, 1.0, 1.0, 1.0, 0.0, 0.0),
+            &color
+        ),
+        Shade::Nothing
+    ));
+    assert!(matches!(shade(linear(&[]), id, &color), Shade::Nothing));
+    // tiny-skia が組み立てない形（長さが有限でない）は描けない塗り
+    let far = Brush::LinearGradient {
+        p0: Point::new(0.0, 0.0),
+        p1: Point::new(f32::INFINITY, 0.0),
+        color_stops: &stops,
+        extend: Extend::Pad,
+    };
+    assert!(matches!(shade(far, id, &color), Shade::Unbuildable));
+}
+
+/// 第4章 6.3 の判定の一部（段1設計 決め26）：同梱の Noto Color Emoji の色の字形を全部、製品の描画で描く。どれも描け（描けない
+/// 塗りが無い）、インクがある。
+#[test]
+fn colrv1_every_emoji_glyph_draws() {
+    use skrifa::raw::TableProvider;
+    use skrifa::MetadataProvider;
+    let f = fonts();
+    let id = f.by_family("Noto Color Emoji").unwrap();
+    let fref = f.font_ref(id);
+    let n = fref.maxp().unwrap().num_glyphs() as u32;
+    let colr = fref.color_glyphs();
+    let (mut total, mut undrawn, mut empty) = (0, Vec::new(), Vec::new());
+    for gid in 1..n {
+        if colr.get(skrifa::GlyphId::new(gid)).is_none() {
+            continue;
+        }
+        total += 1;
+        let g = crate::shape::ShapedGlyph {
+            font: id,
+            gid,
+            x: 8.0,
+            y: 48.0,
+            rotate90: false,
+        };
+        let ts = crate::render::glyph_transform(&g, 1.0, (0.0, 0.0));
+        let mut pm = tiny_skia::Pixmap::new(64, 64).unwrap();
+        if !crate::render::draw_color_glyph(f, &g, 48.0, ts, &mut pm) {
+            undrawn.push(gid);
+        } else if pm.pixels().iter().all(|p| p.alpha() == 0) {
+            empty.push(gid);
+        }
+    }
+    assert!(total > 3000, "色の字形の数 {total}");
+    assert!(
+        undrawn.is_empty() && empty.is_empty(),
+        "全 {total}：描けない {undrawn:?}、インク無し {empty:?}"
+    );
+    println!("COLRv1: {total} color glyphs drawn");
+}
+
 #[test]
 fn image_layer_is_recolored_and_scaled() {
     let mut rgba = vec![0u8; 20 * 10 * 4];
