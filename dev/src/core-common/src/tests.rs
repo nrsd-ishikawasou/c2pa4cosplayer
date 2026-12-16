@@ -1336,10 +1336,18 @@ pub mod crash {
         let dir = cr.request(Some("TST-000"));
         let err = std::fs::read_to_string(dir.join("minidump.err")).ok();
         let md = std::fs::read(dir.join(MINIDUMP_FILE)).unwrap_or_else(|e| {
-            panic!(
-                "minidump: {e}; minidump.err: {err:?}; {:?}",
-                started.elapsed()
-            )
+            // 頼みの待ちが切れた時だけ、遅れて書かれるかを15秒まで見て訳を分ける（段1設計 決め56）
+            let waited = started.elapsed();
+            let late = Instant::now();
+            let mut seen = None;
+            while late.elapsed() < Duration::from_secs(15) {
+                if dir.join(MINIDUMP_FILE).exists() || dir.join("minidump.err").exists() {
+                    seen = Some(late.elapsed());
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            panic!("minidump: {e}; minidump.err: {err:?}; {waited:?}; late: {seen:?}")
         });
         assert_eq!(md.get(..4), Some(&b"MDMP"[..]), "minidump の印");
         assert_eq!(err, None);
