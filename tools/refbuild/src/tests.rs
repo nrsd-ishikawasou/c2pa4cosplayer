@@ -356,6 +356,76 @@ fn security_page_lists_each_status_with_product_names() {
     }
 }
 
+/// 公開ページの色（site/src/style.css の頭の注：字 7:1、境界 3:1。P-6 の段1設計 決め29）。明るい表示と暗い表示の
+/// 2つの :root で、字の色6つが地と面に 7:1 以上、境界が 3:1 以上、:root の外に直の色が無い。
+#[test]
+fn site_colors_reach_their_contrast_targets() {
+    fn lum(hex: &str) -> f64 {
+        let h = hex.trim_start_matches('#');
+        let ch = |i: usize| {
+            let v = f64::from(u8::from_str_radix(&h[i..i + 2], 16).unwrap()) / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4)
+    }
+    fn ratio(a: &str, b: &str) -> f64 {
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+    let raw = std::fs::read_to_string(root().join("site/src/style.css")).unwrap();
+    let re_comment = regex_lite_strip_comments(&raw);
+    let mut blocks: Vec<BTreeMap<String, String>> = Vec::new();
+    let mut outside = re_comment.clone();
+    for (i, _) in re_comment.match_indices(":root") {
+        let open = i + re_comment[i..].find('{').unwrap();
+        let close = open + re_comment[open..].find('}').unwrap();
+        let mut vars = BTreeMap::new();
+        for decl in re_comment[open + 1..close].split(';') {
+            if let Some((k, v)) = decl.trim().split_once(':') {
+                if let Some(name) = k.trim().strip_prefix("--") {
+                    vars.insert(name.to_string(), v.trim().to_string());
+                }
+            }
+        }
+        blocks.push(vars);
+        outside.replace_range(open..=close, &" ".repeat(close - open + 1));
+    }
+    assert_eq!(blocks.len(), 2, "明るい表示と暗い表示の :root");
+    let mut bad = Vec::new();
+    for (n, vars) in blocks.iter().enumerate() {
+        for bg in ["bg", "panel"] {
+            for fg in ["fg", "muted", "accent", "ok", "warn", "bad"] {
+                let r = ratio(&vars[fg], &vars[bg]);
+                if r < 7.0 {
+                    bad.push(format!("{n}: {fg} on {bg} {r:.2}"));
+                }
+            }
+            let r = ratio(&vars["line"], &vars[bg]);
+            if r < 3.0 {
+                bad.push(format!("{n}: line on {bg} {r:.2}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+    assert!(!outside.contains('#'), ":root の外に直の色がある");
+}
+
+/// CSS の注（`/* … */`）を空白に置き換える（位置は変えない）。
+fn regex_lite_strip_comments(css: &str) -> String {
+    let mut out = css.to_string();
+    let mut from = 0;
+    while let Some(s) = out[from..].find("/*").map(|p| p + from) {
+        let e = out[s..].find("*/").map(|p| p + s + 2).unwrap_or(out.len());
+        out.replace_range(s..e, &" ".repeat(e - s));
+        from = e;
+    }
+    out
+}
+
 #[test]
 fn openacr_is_valid_and_covers_every_criterion_once() {
     let src = Sources::load(&root()).unwrap();

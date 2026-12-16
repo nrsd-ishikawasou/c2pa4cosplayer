@@ -11,15 +11,16 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-/* 公開ページの見た目。外部のフォント・画像は読まない。文字 7:1、境界 3:1（第10章 2.3・2.7 と同じ考え）。 */
+/* 公開ページの見た目。外部のフォント・画像は読まない。文字 7:1、境界 3:1（第10章 2.3・2.7 と同じ考え）。
+ * 字の色は地（bg）と面（panel）の両方に 7:1（refbuild の試験 site_colors_reach_their_contrast_targets。P-6 の段1設計 決め29） */
 :root {
   --fg: #1b1b1f;
   --bg: #ffffff;
-  --muted: #614f5e;
+  --muted: #5e4d5b;
   --line: #6b6b73;
-  --accent: #1d4ed8;
-  --ok: #1d6042;
-  --warn: #754c00;
+  --accent: #1a45c0;
+  --ok: #1c5d40;
+  --warn: #714a00;
   --bad: #9b1c1c;
   --panel: #f3f3f6;
 }

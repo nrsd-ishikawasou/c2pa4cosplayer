@@ -11,6 +11,6 @@ reason:
 date: '2026-10-10'
 # 「確かめる」頁の SHA-256（第8章 3.3）。`cargo run -p refbuild -- sums --write-reference` が書く（リリースの手順 02）。
 verify_page_sha256:
-  ja: 43f6b5ccd6b93140275238c27905c7291cf1ca791b5e1ae7d7ce6dc6343aaa04
-  zh: a281b03ee68168790336896cf8445815c3fd3ae2e05c0c8e688286cf46481085
-  en: 15361eea7ba201ee974c80e61ae68d78545a0c34998e2c36e670fa521422867b
+  ja: 5cb8f609155f4169ec1dfee80b5fd1928de845a8cdbedc1e7dde86315575ba3b
+  zh: ed56ad74e228b7560e02a4480beb93c2deb27b3f631c92d04eafac4188befbc8
+  en: 2d827474fcfd6d0898948fe4c6077f9f9261197bdbc93d18cdbbaa0a66a01474
