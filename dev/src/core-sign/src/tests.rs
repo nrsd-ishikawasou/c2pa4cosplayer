@@ -398,7 +398,14 @@ fn sign_and_read_manifest_roundtrip() {
     let reader = c2pa::Reader::from_context(crate::manifest::context().unwrap())
         .with_file(&out_path)
         .unwrap();
-    assert_ne!(reader.validation_state(), c2pa::ValidationState::Invalid);
+    // 第13章 H-42：個人のルートを x5chain に入れた2段でも、c2pa-rs は Valid と示す（Trusted でも Invalid でもない。段1設計
+    // 決め67）
+    assert_eq!(
+        reader.validation_state(),
+        c2pa::ValidationState::Valid,
+        "{:?}",
+        reader.validation_status()
+    );
     // 第3章 3.4：書き出しの操作の7種（と c2pa-rs が足す c2pa.opened）に、採用した c2pa-rs の検証が操作の記録の番号を
     // 出さない（段1設計 決め66）
     assert!(
