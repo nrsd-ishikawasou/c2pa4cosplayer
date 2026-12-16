@@ -345,10 +345,10 @@ rows:
   c2pa_survives: null
   windows:
     copyright:
-      url: https://policies.pixiv.net/ja/provider.html
+      url: https://privacy-portal.pixiv.help/hc
       method: form
       jp_art22: true
-      notes: 情報流通プラットフォーム対処法に関する手続きの案内・問い合わせフォーム。大規模特定電気通信役務提供者（2026-08-31 指定）。［要確認］届出の後の窓口の URL を総務省の一覧で確かめる
+      notes: 情報流通プラットフォーム対処法の削除申出窓口（第21条で総務省に届け出た物。総務省の届出の一覧で 2026-12-17 に確かめた）。大規模特定電気通信役務提供者（2026-08-31 指定）
       country: JP
     portrait:
       url: https://www.pixiv.net/support
@@ -357,9 +357,10 @@ rows:
       notes: お問い合わせフォーム（プライバシー・肖像の侵害）
       country: JP
   sources:
-  - https://policies.pixiv.net/ja/provider.html
+  - https://www.soumu.go.jp/main_content/001103981.pdf
   - https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/ihoyugai.html
-  checked_at: '2026-10-10'
+  - https://policies.pixiv.net/index.html
+  checked_at: '2026-12-17'
   tests:
   - url: https://www.pixiv.net/users/12345
     kind: profile
