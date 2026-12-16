@@ -45,6 +45,15 @@ getrandom = "0.4"
 sha2 = "0.11"
 tracing = "0.1"
 
+# Flatpak の版の取り下げを机のごみ箱へ（xdg-desktop-portal の Trash に O_PATH の fd を渡す。段1設計 決め59）。形は core-backup と同じ
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api"] }
+libc = "0.2"
+
+# 試験の偽の portal（UnixStream の対の上の p2p の繋ぎ。決め59）
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api", "p2p", "async-io"] }
+
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
 zip = "9"  # WACZ の archive/ の項の圧縮の方式を見る（段1設計 決め52、core-store の決め67）

@@ -85,7 +85,7 @@ pub trait TrashBin: Send + Sync {
 
 /// OS のごみ箱（trash の crate。Linux は freedesktop の Trash の仕様）。macOS は Finder に AppleScript で頼む既定の方式
 /// （利用者に追加の許しを求めることがある）でなく、許しの要らない NSFileManager の `trashItemAtURL` で移す（段1設計
-/// 決め58）。
+/// 決め58）。Flatpak の版は砂箱の `XDG_DATA_HOME` の下のごみ箱でなく、portal で机のごみ箱へ移す（決め59）。
 pub struct OsTrash;
 
 impl TrashBin for OsTrash {
@@ -97,10 +97,49 @@ impl TrashBin for OsTrash {
             ctx.set_delete_method(DeleteMethod::NsFileManager);
             ctx.delete(path).map_err(|e| e.to_string())
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            if core_common::sandbox::in_flatpak(std::path::Path::new("/")) {
+                let conn = zbus::blocking::Connection::session().map_err(|e| e.to_string())?;
+                return portal_trash(&conn, path);
+            }
+            trash::delete(path).map_err(|e| e.to_string())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             trash::delete(path).map_err(|e| e.to_string())
         }
+    }
+}
+
+/// xdg-desktop-portal の `org.freedesktop.portal.Trash.TrashFile(h) → u`（1 は移した、0 は移せなかった。版1）に、
+/// O_PATH で開いたフォルダーを渡す。portal は O_PATH の fd を書けるかで受け（普通の fd ではフォルダーを書ける形で
+/// 開けない）、O_NOFOLLOW の付いた O_PATH は断る（flatpak/xdg-desktop-portal の desktop-portal/trash.c・
+/// shared/xdp-app-info.c。段1設計 決め59）。
+#[cfg(target_os = "linux")]
+pub(crate) fn portal_trash(
+    conn: &zbus::blocking::Connection,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    let reply = conn
+        .call_method(
+            Some("org.freedesktop.portal.Desktop"),
+            "/org/freedesktop/portal/desktop",
+            Some("org.freedesktop.portal.Trash"),
+            "TrashFile",
+            &(zbus::zvariant::Fd::from(&f),),
+        )
+        .map_err(|e| e.to_string())?;
+    match reply.body().deserialize::<u32>() {
+        Ok(1) => Ok(()),
+        Ok(n) => Err(format!("the trash portal answered {n}")),
+        Err(e) => Err(e.to_string()),
     }
 }
 

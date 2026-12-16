@@ -1693,6 +1693,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "html5ever 0.40.1",
+ "libc",
  "p256 0.14.0",
  "p384",
  "regex",
@@ -1705,6 +1706,7 @@ dependencies = [
  "url",
  "uuid 1.28.0",
  "warc",
+ "zbus",
 ]
 
 [[package]]

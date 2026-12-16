@@ -115,10 +115,11 @@ pub(crate) mod judge {
         }
     }
 
-    /// Flatpak の砂箱の中か（`<root>/.flatpak-info`。flatpak-metadata(5)）。
+    /// Flatpak の砂箱の中か（規則は core-common の `sandbox::in_flatpak`。ごみ箱へ移す道と同じ。core-case の段1設計
+    /// 決め59）。
     #[cfg_attr(not(any(test, target_os = "linux")), allow(dead_code))]
     pub fn in_flatpak(root: &Path) -> bool {
-        root.join(".flatpak-info").exists()
+        core_common::sandbox::in_flatpak(root)
     }
 }
 

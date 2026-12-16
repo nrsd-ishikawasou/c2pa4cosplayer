@@ -77,6 +77,72 @@ fn os_trash_moves_a_folder_on_this_os() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Flatpak の版は、証拠のフォルダーを O_PATH の fd で xdg-desktop-portal の `org.freedesktop.portal.Trash.TrashFile`
+/// に渡し、答え1で移した、0で誤り（段1設計 決め59）。本物の portal は机のごみ箱に触るので、p2p の繋ぎの偽の portal で、
+/// 渡った fd の開き方と指す道を見る。
+#[cfg(target_os = "linux")]
+#[test]
+fn flatpak_trash_passes_an_o_path_fd_to_the_portal() {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixStream;
+    struct FakeTrash {
+        answer: u32,
+        got: Arc<Mutex<Option<(i32, PathBuf)>>>,
+    }
+    #[zbus::interface(name = "org.freedesktop.portal.Trash")]
+    impl FakeTrash {
+        fn trash_file(&self, fd: zbus::zvariant::OwnedFd) -> u32 {
+            // SAFETY: 受けた fd の開き方の印を読むだけ
+            let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
+            let path = std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).unwrap();
+            *self.got.lock().unwrap() = Some((flags, path));
+            self.answer
+        }
+    }
+    let root = tempdir();
+    let evidence = root.join("evidence");
+    std::fs::create_dir_all(&evidence).unwrap();
+    for answer in [1u32, 0] {
+        let got = Arc::new(Mutex::new(None));
+        let (a, b) = UnixStream::pair().unwrap();
+        let fake = FakeTrash {
+            answer,
+            got: got.clone(),
+        };
+        let guid = zbus::Guid::generate();
+        let server = std::thread::spawn(move || {
+            zbus::blocking::connection::Builder::async_io_unix_stream(b)
+                .server(guid)
+                .unwrap()
+                .p2p()
+                .serve_at("/org/freedesktop/portal/desktop", fake)
+                .unwrap()
+                .build()
+                .unwrap()
+        });
+        let client = zbus::blocking::connection::Builder::async_io_unix_stream(a)
+            .p2p()
+            .build()
+            .unwrap();
+        let _server = server.join().unwrap();
+        let r = crate::portal_trash(&client, &evidence);
+        let (flags, path) = got.lock().unwrap().clone().expect("portal に届く");
+        assert_eq!(flags & libc::O_PATH, libc::O_PATH, "O_PATH で渡す");
+        assert_eq!(
+            flags & libc::O_NOFOLLOW,
+            0,
+            "portal は O_NOFOLLOW の O_PATH を断る"
+        );
+        assert_eq!(path, evidence.canonicalize().unwrap());
+        if answer == 1 {
+            assert_eq!(r, Ok(()));
+        } else {
+            assert!(r.is_err(), "答え0は移せなかった（第6章 7 の道）");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn assets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
 }

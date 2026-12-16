@@ -378,7 +378,7 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |That the `.ics` (VTODO and VALARM) can be read by Google Calendar, Outlook, and Apple's Calendar|Chapter 7, 6.3|
 |That records in the WACZ Signing form can be verified with py-wacz and ReplayWeb.page. That the BagIt bag can be verified with bagit tools. Creation and renewal of ERS EvidenceRecords|Chapter 6, 2.2.1, 3.2, 3.4|
 |Verification of TUF metadata (tough) and its connection to Tauri's update mechanism. Root replacement|Chapter 9, 4.3|
-|That in the Flatpak version, selection, URLs, and notifications via xdg-desktop-portal work. Flathub's review|Chapter 9, 2.1|
+|That in the Flatpak version, selection, URLs, notifications, and the trash via xdg-desktop-portal work. Flathub's review|Chapter 9, 2.1|
 |Reproducibility of two builds (three OSes; agreement of the contents with signatures removed)|Chapter 9, 3.2|
 |Agreement between iscc-lib's Content-Code and the original reference implementation|Chapter 3, 6|
 |That detached JWS records can be verified with common JWS tools (jose, etc.). Acceptance of the JAdES headers|Chapter 1, 8.3|

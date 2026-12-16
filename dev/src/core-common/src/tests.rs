@@ -1190,6 +1190,18 @@ pub mod hash {
     }
 }
 
+pub mod sandbox {
+    /// Flatpak の砂箱の印（`<root>/.flatpak-info`。flatpak-metadata(5)。core-case の段1設計 決め59）。
+    #[test]
+    fn in_flatpak_reads_the_sandbox_marker() {
+        let root = super::clock::tempdir();
+        assert!(!crate::sandbox::in_flatpak(&root));
+        std::fs::write(root.join(".flatpak-info"), "[Application]\n").unwrap();
+        assert!(crate::sandbox::in_flatpak(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 pub mod logging {
     /// 段1設計 決め46（(31)）：記録の初めは工程に1度で、2度目の呼びは別の置き場に記録のファイルを作らない（app-client の
     /// 試験は工程に1つの記録の置き場を先に始める。app-client の段1設計 決め110 (a)）。
