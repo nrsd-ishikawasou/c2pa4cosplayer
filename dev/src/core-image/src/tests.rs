@@ -895,15 +895,7 @@ sys.stdout.buffer.write(out.tobytes())
     /// 冪の曲線の0の近くでそれ自身がずれる（この機械の HDMI-1 の profile で、Adobe RGB の (40,40,0) の青は float64 の
     /// 計算で 1.596、既定の LittleCMS は 0。段1設計 決め20）。
     fn max_diff_against_pillow(src_icc: &[u8], dst_icc: &[u8]) -> i32 {
-        let levels = [0u8, 40, 100, 160, 220, 255];
-        let mut px = Vec::new();
-        for r in levels {
-            for g in levels {
-                for b in levels {
-                    px.extend([r, g, b]);
-                }
-            }
-        }
+        let px = grid(&[0u8, 40, 100, 160, 220, 255]);
         let w = (px.len() / 3) as u32;
         let img = Image {
             pixels: Pixels::Rgb8(px.clone()),
@@ -915,6 +907,31 @@ sys.stdout.buffer.write(out.tobytes())
         let Pixels::Rgb8(ours) = ours.pixels else {
             panic!("8ビットの並びのまま");
         };
+        let theirs = pillow_rgb8(src_icc, dst_icc, &px);
+        assert_eq!(theirs.len(), ours.len());
+        ours.iter()
+            .zip(&theirs)
+            .map(|(a, b)| (*a as i32 - *b as i32).abs())
+            .max()
+            .unwrap()
+    }
+
+    /// 値の段の全部の組み合わせ（RGB の8ビットの並び）。
+    fn grid(levels: &[u8]) -> Vec<u8> {
+        let mut px = Vec::new();
+        for &r in levels {
+            for &g in levels {
+                for &b in levels {
+                    px.extend([r, g, b]);
+                }
+            }
+        }
+        px
+    }
+
+    /// Pillow の ImageCms（LittleCMS 2。最適化なし）で、8ビットの並びを `src_icc` から `dst_icc` へ変えた値。
+    fn pillow_rgb8(src_icc: &[u8], dst_icc: &[u8], px: &[u8]) -> Vec<u8> {
+        let w = (px.len() / 3) as u32;
         let dir = tempdir();
         let (src, dst, raw) = (
             dir.join("src.icc"),
@@ -923,7 +940,7 @@ sys.stdout.buffer.write(out.tobytes())
         );
         std::fs::write(&src, src_icc).unwrap();
         std::fs::write(&dst, dst_icc).unwrap();
-        std::fs::write(&raw, &px).unwrap();
+        std::fs::write(&raw, px).unwrap();
         let out = std::process::Command::new(tools_python())
             .arg("-I")
             .arg("-c")
@@ -939,12 +956,130 @@ sys.stdout.buffer.write(out.tobytes())
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert_eq!(out.stdout.len(), ours.len());
-        ours.iter()
-            .zip(&out.stdout)
-            .map(|(a, b)| (*a as i32 - *b as i32).abs())
-            .max()
-            .unwrap()
+        out.stdout
+    }
+
+    /// sRGB の8ビットの値 → CIE Lab（D65。sRGB の白）。IEC 61966-2-1 の曲線と行列。
+    fn srgb8_to_lab(c: &[u8]) -> [f64; 3] {
+        let lin = |v: u8| {
+            let x = v as f64 / 255.0;
+            if x <= 0.04045 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let (r, g, b) = (lin(c[0]), lin(c[1]), lin(c[2]));
+        let x = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b;
+        let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        let z = 0.0193339 * r + 0.1191920 * g + 0.9503041 * b;
+        let e = (6.0f64 / 29.0).powi(3);
+        let f = |t: f64| {
+            if t > e {
+                t.cbrt()
+            } else {
+                t / (3.0 * (6.0f64 / 29.0).powi(2)) + 4.0 / 29.0
+            }
+        };
+        let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883));
+        [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+    }
+
+    /// CIEDE2000（Sharma・Wu・Dalal 2005 の式。kL＝kC＝kH＝1）。
+    fn delta_e_2000(p: [f64; 3], q: [f64; 3]) -> f64 {
+        let (l1, a1, b1) = (p[0], p[1], p[2]);
+        let (l2, a2, b2) = (q[0], q[1], q[2]);
+        let p7 = |x: f64| x.powi(7);
+        let c_bar = ((a1 * a1 + b1 * b1).sqrt() + (a2 * a2 + b2 * b2).sqrt()) / 2.0;
+        let g = 0.5 * (1.0 - (p7(c_bar) / (p7(c_bar) + p7(25.0))).sqrt());
+        let (a1p, a2p) = ((1.0 + g) * a1, (1.0 + g) * a2);
+        let (c1p, c2p) = ((a1p * a1p + b1 * b1).sqrt(), (a2p * a2p + b2 * b2).sqrt());
+        let hue = |b: f64, a: f64| {
+            if a == 0.0 && b == 0.0 {
+                0.0
+            } else {
+                b.atan2(a).to_degrees().rem_euclid(360.0)
+            }
+        };
+        let (h1p, h2p) = (hue(b1, a1p), hue(b2, a2p));
+        let dlp = l2 - l1;
+        let dcp = c2p - c1p;
+        let dhp = if c1p * c2p == 0.0 {
+            0.0
+        } else if (h2p - h1p).abs() <= 180.0 {
+            h2p - h1p
+        } else if h2p - h1p > 180.0 {
+            h2p - h1p - 360.0
+        } else {
+            h2p - h1p + 360.0
+        };
+        let d_hp = 2.0 * (c1p * c2p).sqrt() * (dhp.to_radians() / 2.0).sin();
+        let lbp = (l1 + l2) / 2.0;
+        let cbp = (c1p + c2p) / 2.0;
+        let hbp = if c1p * c2p == 0.0 {
+            h1p + h2p
+        } else if (h1p - h2p).abs() <= 180.0 {
+            (h1p + h2p) / 2.0
+        } else if h1p + h2p < 360.0 {
+            (h1p + h2p + 360.0) / 2.0
+        } else {
+            (h1p + h2p - 360.0) / 2.0
+        };
+        let t = 1.0 - 0.17 * (hbp - 30.0).to_radians().cos()
+            + 0.24 * (2.0 * hbp).to_radians().cos()
+            + 0.32 * (3.0 * hbp + 6.0).to_radians().cos()
+            - 0.20 * (4.0 * hbp - 63.0).to_radians().cos();
+        let dtheta = 30.0 * (-((hbp - 275.0) / 25.0).powi(2)).exp();
+        let rc = 2.0 * (p7(cbp) / (p7(cbp) + p7(25.0))).sqrt();
+        let sl = 1.0 + 0.015 * (lbp - 50.0).powi(2) / (20.0 + (lbp - 50.0).powi(2)).sqrt();
+        let sc = 1.0 + 0.045 * cbp;
+        let sh = 1.0 + 0.015 * cbp * t;
+        let rt = -(2.0 * dtheta).to_radians().sin() * rc;
+        ((dlp / sl).powi(2)
+            + (dcp / sc).powi(2)
+            + (d_hp / sh).powi(2)
+            + rt * (dcp / sc) * (d_hp / sh))
+            .sqrt()
+    }
+
+    /// 第4章 14.1 の SNS 用の sRGB への変換（段1設計 決め24）：Adobe RGB と Display P3 の値の格子（9段の3乗）を、製品の
+    /// moxcms と、一般の道具（Pillow の ImageCms＝LittleCMS 2。最適化なし）で sRGB へ変えた2つの出力の色差 ΔE2000 の最大が
+    /// 1未満。ΔE2000 の式は Sharma・Wu・Dalal（2005）の検査の値（表1の1行目と17行目）で確かめる。
+    #[test]
+    fn srgb_conversion_matches_lcms2_within_delta_e_1() {
+        let de = delta_e_2000([50.0, 2.6772, -79.7751], [50.0, 0.0, -82.7485]);
+        assert!((de - 2.0425).abs() < 1e-4, "{de}");
+        let de = delta_e_2000([50.0, 2.5, 0.0], [73.0, 25.0, -18.0]);
+        assert!((de - 27.1492).abs() < 1e-4, "{de}");
+        let p3 = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        let px = grid(&[0u8, 32, 64, 96, 128, 160, 192, 224, 255]);
+        let w = (px.len() / 3) as u32;
+        for (src, what) in [(adobe_rgb_icc().unwrap(), "Adobe RGB"), (p3, "Display P3")] {
+            let img = Image {
+                pixels: Pixels::Rgb8(px.clone()),
+                icc: Some(src.clone()),
+                icc_source: IccSource::Embedded,
+                ..pattern(w, 1)
+            };
+            let Pixels::Rgb8(ours) = Moxcms.to_srgb(&img).unwrap().pixels else {
+                panic!("8ビットの並びのまま");
+            };
+            let theirs = pillow_rgb8(&src, &srgb_icc().unwrap(), &px);
+            assert_eq!(theirs.len(), ours.len());
+            let (worst, at) = ours
+                .chunks(3)
+                .zip(theirs.chunks(3))
+                .zip(px.chunks(3))
+                .map(|((a, b), s)| (delta_e_2000(srgb8_to_lab(a), srgb8_to_lab(b)), s))
+                .fold(
+                    (0.0f64, &px[0..3]),
+                    |m, (d, s)| if d > m.0 { (d, s) } else { m },
+                );
+            assert!(
+                worst < 1.0,
+                "{what}：ΔE2000 の最大 {worst:.3}（元の値 {at:?}）"
+            );
+        }
     }
 
     /// 第13章 5.1 の「変換したプレビューの色の一致」：画面の ICC への変換（moxcms）は、一般の道具（Pillow の ImageCms＝
