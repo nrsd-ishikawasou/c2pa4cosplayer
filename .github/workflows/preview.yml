@@ -74,8 +74,9 @@ jobs:
             require('fs').writeFileSync('/tmp/apt_get.sh', Buffer.from(r.data.content, 'base64'), { mode: 0o755 })
       - name: Tauri の前提（Ubuntu 22.04。第11章 8.2）
         if: matrix.name == 'linux'
+        # 像が先に入れた包みも置き場の最新に上げる（同梱の部品に最新の修正、その版の源が置き場にある。P-10 の段1設計 決め91）
         run: |
-          /tmp/apt_get.sh \
+          /tmp/apt_get.sh --upgrade \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli libclang-dev \
             dpkg-dev xdg-utils

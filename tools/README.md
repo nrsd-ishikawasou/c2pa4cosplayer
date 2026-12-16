@@ -45,7 +45,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
 | `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release、preview |
-| `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2） | release、preview |
+| `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2）。源は組むのに使った版を名指しで取る。`--check` は版が置き場にあるかだけを見る | ci（dist の Linux。`--check`）、release、preview |
 | `scorecard_fetch.py` | OpenSSF Scorecard の結果を `site/src/scorecard.json` に（第8章 3.3） | scorecard |
 | `tuf_online.sh` | snapshot・timestamp の署名し直しとミラー（04） | pages（environment `tuf-online`） |
 | `build_licenses.py` | 同梱するライセンスの一覧 `assets/licenses.txt`（DD-11-9、第9章 6.2） | ci（build、reproducible、shell、e2e、dist）、release、preview |

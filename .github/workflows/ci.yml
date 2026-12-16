@@ -524,8 +524,9 @@ jobs:
             require('fs').writeFileSync('/tmp/apt_get.sh', Buffer.from(r.data.content, 'base64'), { mode: 0o755 })
       - name: Tauri の前提（Ubuntu 22.04）
         if: matrix.name == 'linux'
+        # 配る物を組むので、像が先に入れた包みも置き場の最新に上げる（P-10 の段1設計 決め91）
         run: |
-          /tmp/apt_get.sh \
+          /tmp/apt_get.sh --upgrade \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli libclang-dev \
             webkit2gtk-driver xvfb dpkg-dev dbus xdg-utils
@@ -584,6 +585,14 @@ jobs:
           tools/collect_dist.sh dev/src/app-tauri/target/release/bundle dist $APP
           tools/check_dist_size.sh dist
           { C2PA4COSPLAYER_DIST="$PWD/dist" C2PA4COSPLAYER_DIST_UNSIGNED=1 python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
+        shell: bash
+      # 同梱の部品の一覧と LGPL の源の版を、release と同じ道具で毎回見る（源は落とさず、組むのに使った版が置き場にあるかだけ。
+      # P-10 の段1設計 決め91）
+      - if: matrix.name == 'linux'
+        run: |
+          tools/appimage_libs.sh dist/*.AppImage > /tmp/appimage-libs.txt
+          tools/lgpl_sources.sh --check /tmp/appimage-libs.txt /tmp/lgpl-sources
+          cat /tmp/lgpl-sources/SOURCES.txt
         shell: bash
       - if: matrix.name == 'macos'
         run: tools/check_macos_minos.sh dist/*.app 13.4

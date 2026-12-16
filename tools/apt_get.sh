@@ -12,8 +12,12 @@
 # DEBIAN_FRONTEND=noninteractive を sudo を越えて渡す（sudo は環境を落とすので env で）。
 # 容器の job（ubuntu:22.04。checkout が使う git が無い）は、checkout の前にこの台本だけを API で回の commit から /tmp に取って
 # 走らせる（P-10 の段1設計 決め90）。台本は自分の場所の他を読まない。
+# --upgrade：配る物を組む容器は、入れる前に包みを置き場の最新に上げる（update の後に dist-upgrade。像が先に入れた包みも上げ、
+# 同梱の部品に最新の修正を入れ、その版の源が置き場にあるように。決め91）。
 set -uo pipefail
-[ $# -gt 0 ] || { echo "使い方：tools/apt_get.sh <包み>…" >&2; exit 2; }
+UPGRADE=
+if [ "${1:-}" = --upgrade ]; then UPGRADE=1; shift; fi
+[ $# -gt 0 ] || { echo "使い方：tools/apt_get.sh [--upgrade] <包み>…" >&2; exit 2; }
 SUDO=sudo
 [ "$(id -u)" = 0 ] && SUDO=
 WAIT="${APT_GET_WAIT:-15}"
@@ -31,18 +35,29 @@ run() { # run <命令…>：出力を写し、末尾を $OUT に残して終了�
   return "$rc"
 }
 tail_of() { tail -n 15 "$OUT" | tr '\n' ' ' | head -c 3000; }
+aptget() { run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 "$@"; }
 for i in 1 2 3; do
-  run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 update
+  aptget update
   rc=$?
   [ "$rc" -eq 0 ] || note warning "apt-get update の ${i} 回目が落ちた（終了コード ${rc}。入れる段へ進む）：$(tail_of)"
-  run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@"
-  rc=$?
-  [ "$rc" -eq 0 ] && exit 0
+  step=install
+  rc=0
+  if [ -n "$UPGRADE" ]; then
+    step=dist-upgrade
+    aptget -y dist-upgrade
+    rc=$?
+  fi
+  if [ "$rc" -eq 0 ]; then
+    step=install
+    aptget install -y --no-install-recommends "$@"
+    rc=$?
+    [ "$rc" -eq 0 ] && exit 0
+  fi
   if [ "$i" -lt 3 ]; then
-    note warning "apt-get install の ${i} 回目が落ちた（終了コード ${rc}。update からやり直す）：$(tail_of)"
+    note warning "apt-get ${step} の ${i} 回目が落ちた（終了コード ${rc}。update からやり直す）：$(tail_of)"
     sleep "$WAIT"
   else
-    note error "apt-get install の ${i} 回目が落ちた（終了コード ${rc}）：$(tail_of)"
+    note error "apt-get ${step} の ${i} 回目が落ちた（終了コード ${rc}）：$(tail_of)"
   fi
 done
 exit 1

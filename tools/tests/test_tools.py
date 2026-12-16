@@ -181,7 +181,7 @@ class ShellTools(unittest.TestCase):
     def test_apt_get_retries_and_notes_the_reason(self):
         # P-10 の段1設計 決め81・82：runner の apt の落ちは出力の末尾を注記に出す（記録は認証が無いと読めない）。update の落ち
         # （使わない置き場の 403）では止めず install に進み、成否は install で決める。install が落ちたら update から3回まで
-        def run(fail_updates, fail_installs):
+        def run(fail_updates, fail_installs, args=("libdbus-1-dev", "pkg-config")):
             d = tempfile.mkdtemp()
             bindir, log, state = Path(d) / "bin", Path(d) / "log.txt", Path(d) / "count"
             bindir.mkdir()
@@ -199,7 +199,7 @@ class ShellTools(unittest.TestCase):
             env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "GITHUB_ACTIONS": "true",
                    "APT_GET_WAIT": "0", "LOG": str(log), "STATE": str(state),
                    "FAIL_UPDATE": str(fail_updates), "FAIL_INSTALL": str(fail_installs)}
-            r = subprocess.run(["bash", str(TOOLS / "apt_get.sh"), "libdbus-1-dev", "pkg-config"], capture_output=True, text=True, env=env)
+            r = subprocess.run(["bash", str(TOOLS / "apt_get.sh"), *args], capture_output=True, text=True, env=env)
             calls = log.read_text().splitlines() if log.exists() else []
             shutil.rmtree(d)
             return r, calls
@@ -226,6 +226,72 @@ class ShellTools(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("::error", r.stdout)
         self.assertEqual(calls, [update, install] * 2)
+        # (d) 配る物を組む容器は、入れる前に包みを置き場の最新に上げる（決め91。同梱の部品に最新の修正を入れ、その版の源が置き場にある）
+        r, calls = run(0, 0, ("--upgrade", "libdbus-1-dev", "pkg-config"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(calls, [update, "ARGS=-o Acquire::Retries=3 -y dist-upgrade FRONTEND=noninteractive", install])
+
+    def test_lgpl_sources_names_the_built_version(self):
+        # P-10 の段1設計 決め91：LGPL の源は組むのに使った版（包みの源の版）を名指しで取る（第9章 6.1 の6）。--check は URI を
+        # 引くだけ（CI の dist）。取れなければ止める（違う版の源を黙って置かない）
+        def run(args, missing=False, src_lines=True, fail_updates=0):
+            d = Path(tempfile.mkdtemp())
+            bindir, log, out = d / "bin", d / "log.txt", d / "out"
+            bindir.mkdir()
+            (d / "sources.list").write_text("deb http://archive.ubuntu.com/ubuntu jammy main\n"
+                                            + ("deb-src http://archive.ubuntu.com/ubuntu jammy main\n" if src_lines else ""))
+            (d / "libs.txt").write_text("libglib-2.0.so.0\nlibbundled.so.1\n")
+            fakes = {
+                "dpkg": '#!/bin/bash\n[ "$1" = -S ] || exit 2\n'
+                        'case "$2" in libglib-2.0.so.0) echo "libglib2.0-0:amd64: /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0";; *) exit 1;; esac\n',
+                # 入れてある包みの源の名と版（置き場の最新 2.72.4-0ubuntu2.9 ではない）
+                "dpkg-query": '#!/bin/bash\necho "Q=$*" >> "$LOG"\nprintf "glib2.0 2.72.4-0ubuntu2.6\\n"\n',
+                # update は FAIL_UPDATE 回まで落ちる（置き場の同期の途中。2026-12-17 に security.ubuntu.com で実際に出た文）
+                "apt-get": '#!/bin/bash\necho "ARGS=$*" >> "$LOG"\n'
+                           'if [[ " $* " == *" update "* ]]; then n=$(cat "$LOG.n" 2>/dev/null || echo 0); echo $((n + 1)) > "$LOG.n"\n'
+                           '  if [ "$n" -lt "$FAIL_UPDATE" ]; then echo "E: Failed to fetch Sources.gz  File has unexpected size (495441 != 495442). Mirror sync in progress?"; exit 100; fi; exit 0; fi\n'
+                           'if [ -n "$MISSING" ]; then echo "E: Can not find version"; exit 100; fi\nexit 0\n',
+            }
+            for name, body in fakes.items():
+                (bindir / name).write_text(body)
+                (bindir / name).chmod(0o755)
+            env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "LOG": str(log), "GITHUB_ACTIONS": "true",
+                   "LGPL_SOURCES_LIST": str(d / "sources.list"), "MISSING": "1" if missing else "",
+                   "FAIL_UPDATE": str(fail_updates), "LGPL_WAIT": "0"}
+            r = subprocess.run(["bash", str(TOOLS / "lgpl_sources.sh"), *args, str(d / "libs.txt"), str(out)],
+                               capture_output=True, text=True, env=env)
+            calls = [c for c in log.read_text().splitlines() if c.startswith("ARGS=")] if log.exists() else []
+            queried = log.read_text() if log.exists() else ""
+            sources = (out / "SOURCES.txt").read_text() if (out / "SOURCES.txt").exists() else ""
+            shutil.rmtree(d)
+            return r, calls, queried, sources
+
+        get = "ARGS=-o Acquire::Retries=3 source --download-only -qq glib2.0=2.72.4-0ubuntu2.6"
+        update = "ARGS=-o Acquire::Retries=3 update -qq"
+        r, calls, queried, sources = run([])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(calls, [get])
+        self.assertIn("${source:Package} ${source:Version}", queried)
+        self.assertIn("libglib-2.0.so.0 -> libglib2.0-0 -> source glib2.0 2.72.4-0ubuntu2.6", sources)
+        self.assertIn("libbundled.so.1: not from a package", sources)
+        r, calls, _, sources = run(["--check"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(calls, ["ARGS=-o Acquire::Retries=3 source --print-uris -qq glib2.0=2.72.4-0ubuntu2.6"])
+        self.assertIn("source glib2.0 2.72.4-0ubuntu2.6", sources)
+        r, _, _, _ = run([], missing=True)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        # 記録は認証が無いと読めないので、止めた訳を注記に
+        self.assertIn("::error title=lgpl-sources::libglib-2.0.so.0 -> libglib2.0-0 -> source glib2.0 2.72.4-0ubuntu2.6", r.stdout)
+        # deb-src を足した時の目録の取得：同期の途中の落ちは間を置いて取り直し、3回とも落ちれば apt の文を注記に出して止める
+        # （目録が無いまま「置き場に無い」と言わない）
+        r, calls, _, _ = run([], src_lines=False, fail_updates=1)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(calls, [update, update, get])
+        r, calls, _, _ = run([], src_lines=False, fail_updates=9)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(calls, [update] * 3)
+        self.assertIn("::error title=lgpl-sources::apt-get update (deb-src) failed 3 times", r.stdout)
+        self.assertIn("Mirror sync in progress?", r.stdout)
 
     def test_fetch_ossutil_refuses_a_wrong_download(self):
         # P-10 の段1設計 決め65：版と SHA-256 を固定して取る。中身が違えば止め、CI では注記を出す（網には出ない）

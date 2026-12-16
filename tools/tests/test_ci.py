@@ -180,6 +180,23 @@ class Workflows(unittest.TestCase):
         # ci.yml の6つの容器の job（build・reproducible・shell・cpu-baseline・e2e・dist）と release・preview の build
         self.assertEqual(tmp_uses, 8)
 
+    def test_distributable_containers_upgrade_and_ci_checks_lgpl_sources(self):
+        # 決め91：配る物を組む容器（ci の dist、release・preview の build）は入れる前に包みを置き場の最新に上げる（同梱の部品に最新の
+        # 修正、その版の源が置き場にある）。CI の dist は、組んだ AppImage の同梱の部品の一覧と LGPL の源の版を release と同じ道具で
+        # 毎回見る（源は落とさず URI を引くだけ）
+        wfs = workflows()
+        for wf, job in (("ci.yml", "dist"), ("release.yml", "build"), ("preview.yml", "build")):
+            apt = [str(s.get("run", "")) for s in steps_of(wfs[wf]["jobs"][job]) if "/tmp/apt_get.sh" in str(s.get("run", ""))]
+            self.assertEqual(len(apt), 1, f"{wf} {job}")
+            self.assertIn("/tmp/apt_get.sh --upgrade", apt[0], f"{wf} {job}")
+        dist = steps_of(wfs["ci.yml"]["jobs"]["dist"])
+        lg = [s for s in dist if "lgpl_sources.sh --check" in str(s.get("run", ""))]
+        self.assertEqual(len(lg), 1)
+        self.assertIn("tools/appimage_libs.sh", lg[0]["run"])
+        self.assertEqual(lg[0].get("if"), "matrix.name == 'linux'")
+        built = [k for k, s in enumerate(dist) if "collect_dist.sh" in str(s.get("run", ""))]
+        self.assertTrue(built and built[0] < dist.index(lg[0]), "AppImage を組んで集めた後")
+
     def test_appimage_starts_on_ubuntu_2404(self):
         # 決め88：T-L5-03 の 24.04。dist の Linux の AppImage を ubuntu-24.04 の runner で FUSE で付けて起こし、画面の読み終わりの
         # 記録を待つ（容器の WebKitWebDriver と同梱の WebKitGTK の版が違うので WebDriver を使わない）
