@@ -5,7 +5,7 @@ The extension "Keep evidence" (Chromium browsers and Firefox; id `capture@c2pa4c
 
 ## Information collected
 
-The extension collects no user information. Nothing is sent for analytics or advertising. The extension connects to no server (NRSD operates none).
+The extension collects no user information. Nothing is sent for analytics or advertising. The extension connects to no server of NRSD or of any third party (NRSD operates none). Its only network requests are those that fetch the images of the page being saved, which go to that page's site (see "What is sent to the site" below).
 
 ## What the file contains
 
