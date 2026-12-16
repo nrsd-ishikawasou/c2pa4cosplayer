@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- 日本語：Chrome の最低の版を 116 から 121 に上げた。Chrome 121 より前は、MV3 で `background.scripts` を持つ拡張を読み込まない（Firefox のために書く鍵）。
+- English: Raised the minimum Chrome version from 116 to 121. Before Chrome 121, Chrome refuses to load a Manifest V3 extension that has `background.scripts` (the key written for Firefox).
+- 中文：将 Chrome 的最低版本由 116 提高到 121。Chrome 121 之前不加载带有 `background.scripts`（为 Firefox 写的键）的 MV3 扩展。
+
 ## [1.0.0] - 2026-10-10
 
 ### Added
