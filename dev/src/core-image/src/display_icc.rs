@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! B-071：窓を表示している画面の ICC（第4章 14.3。Linux）。画面の接続口の名（例 `DP-1`）で、Wayland の
-//! wp_color_management_v1 → X11 の `_ICC_PROFILE`・`_ICC_PROFILE_n` → colord（`XRANDR_name`）→ None。
+//! wp_color_management_v1（出力の説明が ICC か sRGB でない時は compositor が変えるので None。段1設計 決め23）→ X11 の
+//! `_ICC_PROFILE`・`_ICC_PROFILE_n` → colord（`XRANDR_name`）→ None。
 
 /// 窓を表示している画面の ICC（第4章 14.3）。`output` はその画面の接続口の名（GTK の `gdk_screen_get_monitor_plug_name`
 /// と同じ字）。その名の画面がどの道にも無い時と名が無い時は、名を使わずに取る。その名の画面があって ICC が無い時と、
@@ -20,6 +21,15 @@ use linux as platform;
 pub(crate) mod linux {
     /// 道ごとの答え：ICC と、その名の画面をその道が知っていたか。
     pub(crate) type Found = (Option<Vec<u8>>, bool);
+
+    /// Wayland の道の答え（段1設計 決め23）：compositor が出力の色を変える（出力の説明が ICC か sRGB でない数の形。印の無い
+    /// 面は sRGB と扱われて出力へ変わるので、アプリは変えずに sRGB のまま）か、colord へ落とすか（出力の説明が sRGB か
+    /// 取れない。bool はその名の出力を知っていたか）。
+    #[derive(Debug, PartialEq, Eq)]
+    pub(crate) enum Wl {
+        Managed,
+        Fallback(bool),
+    }
 
     pub fn display_icc(output: Option<&str>) -> Option<Vec<u8>> {
         pick(output, &|o| {
@@ -47,17 +57,22 @@ pub(crate) mod linux {
     /// 起こしうる。第4章 14.3。段2設計の実装の敵対的監査 DI27）。
     pub(crate) fn by(
         output: Option<&str>,
-        wayland: &dyn Fn(Option<&str>) -> Option<Found>,
+        wayland: &dyn Fn(Option<&str>) -> Option<Wl>,
         x11: &dyn Fn(Option<&str>) -> Found,
         colord: &dyn Fn(Option<&str>) -> Found,
     ) -> Found {
-        let (icc, known) = match wayland(output) {
-            Some(found) => found,
-            None => x11(output),
+        let known = match wayland(output) {
+            // compositor が sRGB の面を出力へ変えるので、アプリは変えない（二重に変えない。決め23）
+            Some(Wl::Managed) => return (None, true),
+            Some(Wl::Fallback(k)) => k,
+            None => {
+                let (icc, k) = x11(output);
+                if icc.is_some() {
+                    return (icc, true);
+                }
+                k
+            }
         };
-        if icc.is_some() {
-            return (icc, true);
-        }
         let (icc, k) = colord(output);
         (icc, known || k)
     }
@@ -103,11 +118,12 @@ pub(crate) mod linux {
     }
 
     pub(crate) mod wayland {
-        use std::os::fd::OwnedFd;
-        use std::os::unix::fs::FileExt;
-
+        use super::Wl;
         use wayland_client::protocol::{wl_output, wl_registry};
-        use wayland_client::{Connection, Dispatch, QueueHandle};
+        use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+        use wayland_protocols::wp::color_management::v1::client::wp_color_manager_v1::{
+            Primaries, TransferFunction,
+        };
         use wayland_protocols::wp::color_management::v1::client::{
             wp_color_management_output_v1, wp_color_manager_v1, wp_image_description_info_v1,
             wp_image_description_v1,
@@ -118,7 +134,11 @@ pub(crate) mod linux {
             manager: Option<wp_color_manager_v1::WpColorManagerV1>,
             /// 出力ごとの（出力、名）。名は版4の `name`（bind の後に送られる。wayland.xml）。
             outputs: Vec<(wl_output::WlOutput, Option<String>)>,
-            icc: Option<(OwnedFd, u32)>,
+            /// 出力の説明の形（決め23）：ICC が来たか、名の付いた原色と転送の関数。ICC の中身は使わない（受けた fd は
+            /// 捨てる）。
+            icc: bool,
+            primaries: Option<WEnum<Primaries>>,
+            tf: Option<WEnum<TransferFunction>>,
             done: bool,
             failed: bool,
         }
@@ -221,9 +241,11 @@ pub(crate) mod linux {
                 _: &QueueHandle<Self>,
             ) {
                 match ev {
-                    wp_image_description_info_v1::Event::IccFile { icc, icc_size } => {
-                        st.icc = Some((icc, icc_size))
+                    wp_image_description_info_v1::Event::IccFile { .. } => st.icc = true,
+                    wp_image_description_info_v1::Event::PrimariesNamed { primaries } => {
+                        st.primaries = Some(primaries)
                     }
+                    wp_image_description_info_v1::Event::TfNamed { tf } => st.tf = Some(tf),
                     wp_image_description_info_v1::Event::Done => st.done = true,
                     _ => {}
                 }
@@ -231,12 +253,14 @@ pub(crate) mod linux {
         }
 
         /// Wayland の表示に繋がらない時（往復もできない時）は None（X11 の道へ）。
-        pub fn icc(output: Option<&str>) -> Option<super::Found> {
+        pub fn icc(output: Option<&str>) -> Option<Wl> {
             icc_with(Connection::connect_to_env().ok()?, output)
         }
 
-        /// 繋いだ表示で（試験は偽の compositor を socketpair で渡す。段1設計 決め22）。
-        pub(crate) fn icc_with(conn: Connection, output: Option<&str>) -> Option<super::Found> {
+        /// 繋いだ表示で（試験は偽の compositor を socketpair で渡す。段1設計 決め22・23）。名の出力が無ければ
+        /// `Fallback(false)`。色管理の物が無い、説明が取れない、出力の説明が sRGB の数の形なら `Fallback(名を知っていたか)`。
+        /// 出力の説明が ICC か sRGB でない数の形なら `Managed`。
+        pub(crate) fn icc_with(conn: Connection, output: Option<&str>) -> Option<Wl> {
             let display = conn.display();
             let mut queue = conn.new_event_queue::<State>();
             let qh = queue.handle();
@@ -248,46 +272,48 @@ pub(crate) mod linux {
             }
             let names: Vec<Option<String>> = st.outputs.iter().map(|o| o.1.clone()).collect();
             let Some(i) = super::by_name(&names, output) else {
-                return Some((None, false));
+                return Some(Wl::Fallback(false));
             };
             let known = output.is_some();
             let Some(manager) = st.manager.clone() else {
-                return Some((None, known));
+                return Some(Wl::Fallback(known));
             };
             let cm_output = manager.get_output(&st.outputs[i].0, &qh, ());
             let desc = cm_output.get_image_description(&qh, ());
             for _ in 0..8 {
                 if queue.roundtrip(&mut st).is_err() {
-                    return Some((None, known));
+                    return Some(Wl::Fallback(known));
                 }
                 if st.done || st.failed {
                     break;
                 }
             }
             desc.destroy();
-            let Some((fd, size)) = st.icc.take() else {
-                return Some((None, known));
-            };
-            Some((read_icc(&std::fs::File::from(fd), size), known))
+            Some(if !st.done {
+                Wl::Fallback(known)
+            } else if st.icc {
+                Wl::Managed
+            } else {
+                match (st.primaries, st.tf) {
+                    (None, None) => Wl::Fallback(known),
+                    (Some(p), Some(t)) if srgb(p, t) => Wl::Fallback(known),
+                    _ => Wl::Managed,
+                }
+            })
         }
 
-        /// `icc_file` の fd の中身：位置0から `icc_size`（規約 color-management-v1.xml の「Offset always 0」。fd の今の
-        /// 位置は定めない）。位置を動かさない読み（pread）で塊ごとに読み、確保はファイルに実際にある分を超えない。足りない
-        /// か空なら無し（段1設計 決め22）。
-        pub(crate) fn read_icc(f: &std::fs::File, size: u32) -> Option<Vec<u8>> {
-            let size = u64::from(size);
-            let mut buf = Vec::new();
-            let mut chunk = vec![0u8; 64 * 1024];
-            while (buf.len() as u64) < size {
-                let want = (size - buf.len() as u64).min(chunk.len() as u64) as usize;
-                match f.read_at(&mut chunk[..want], buf.len() as u64) {
-                    Ok(0) => break,
-                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                    Err(_) => return None,
-                }
-            }
-            (buf.len() as u64 == size && !buf.is_empty()).then_some(buf)
+        /// 出力の説明が sRGB の数の形か（原色 srgb、転送 gamma22・srgb・compound_power_2_4。mutter の SDR の出力は
+        /// srgb と gamma22。決め23）。
+        fn srgb(p: WEnum<Primaries>, t: WEnum<TransferFunction>) -> bool {
+            matches!(p, WEnum::Value(Primaries::Srgb))
+                && matches!(
+                    t,
+                    WEnum::Value(
+                        TransferFunction::Gamma22
+                            | TransferFunction::Srgb
+                            | TransferFunction::CompoundPower24
+                    )
+                )
         }
     }
 

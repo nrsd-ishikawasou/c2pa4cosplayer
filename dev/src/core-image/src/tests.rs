@@ -740,6 +740,32 @@ pub mod display {
         );
     }
 
+    /// 第4章 14.3 の Wayland の道を本物の compositor で（段1設計 決め23）：この机（GNOME Shell 50.1 の mutter）は色管理の
+    /// 規約を出し、SDR の出力の説明を sRGB の数の形（原色 srgb、転送 gamma22）で返すので、Wayland の道は colord へ落とし、
+    /// 各画面の ICC は colord の当てた profile と同じバイト列になる。出力の説明の違う机（出力の ICC を返す、HDR）では赤
+    /// （この試験は sRGB の説明の机で流す）。画面のある機械で `--ignored` で流す。
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn display_icc_wayland_on_this_desktop() {
+        use crate::display_icc::linux::Wl;
+        let digest =
+            |b: Option<Vec<u8>>| b.map(|b| core_common::hash::hex(&core_common::hash::sha256(&b)));
+        let devs = colord_displays();
+        assert!(!devs.is_empty(), "colord に画面が無い");
+        for (name, _, profile) in &devs {
+            let wl = crate::display_icc::linux::wayland::icc(Some(name));
+            println!("{name}: Wayland の道 {wl:?}");
+            assert_eq!(wl, Some(Wl::Fallback(true)), "{name}: sRGB の説明の出力");
+            let expected = profile.as_ref().map(|p| std::fs::read(p).unwrap());
+            assert_eq!(
+                digest(crate::display_icc::display_icc(Some(name))),
+                digest(expected),
+                "{name}"
+            );
+        }
+    }
+
     /// 段2設計 1：名から番号、番号から X11 の属性の名、colord の装置の選び（純な関数）。
     #[cfg(target_os = "linux")]
     #[test]
@@ -782,7 +808,7 @@ pub mod display {
     #[cfg(target_os = "linux")]
     #[test]
     fn display_routes_and_name_fallback() {
-        use crate::display_icc::linux::{by, pick, Found};
+        use crate::display_icc::linux::{by, pick, Found, Wl};
         let calls = std::cell::RefCell::new(Vec::<String>::new());
         let log = |what: &str, o: Option<&str>| {
             calls
@@ -797,19 +823,31 @@ pub mod display {
             log("colord", o);
             (Some(b"colord".to_vec()), true)
         };
-        // Wayland に繋がる（規約が無く ICC は無いが、名の出力はある）：X11 を通さず colord
-        let wayland = |o: Option<&str>| -> Option<Found> {
+        // Wayland に繋がる（規約が無いか出力の説明が sRGB で、名の出力はある）：X11 を通さず colord
+        let wayland = |o: Option<&str>| -> Option<Wl> {
             log("wayland", o);
-            Some((None, o.is_some()))
+            Some(Wl::Fallback(o.is_some()))
         };
         assert_eq!(
             by(Some("DP-1"), &wayland, &x11, &colord).0,
             Some(b"colord".to_vec())
         );
         assert_eq!(*calls.borrow(), ["wayland:DP-1", "colord:DP-1"]);
+        // compositor が出力の色を変える（出力の説明が ICC か sRGB でない）：sRGB のまま。colord も X11 も通さない（決め23）
+        calls.borrow_mut().clear();
+        let managed = |o: Option<&str>| -> Option<Wl> {
+            log("wayland", o);
+            Some(Wl::Managed)
+        };
+        assert_eq!(by(Some("DP-1"), &managed, &x11, &colord), (None, true));
+        assert_eq!(*calls.borrow(), ["wayland:DP-1"]);
+        assert_eq!(
+            pick(Some("DP-1"), &|o| by(o, &managed, &x11, &colord)),
+            None
+        );
         // Wayland に繋がらない：X11 の道
         calls.borrow_mut().clear();
-        let no_wayland = |o: Option<&str>| -> Option<Found> {
+        let no_wayland = |o: Option<&str>| -> Option<Wl> {
             log("wayland", o);
             None
         };
@@ -1019,39 +1057,62 @@ sys.stdout.buffer.write(out.tobytes())
     }
 
     /// Wayland の色管理（wp_color_management_v1）の受け手を、試験の中の偽の compositor（wayland-server）と socketpair で
-    /// 繋いで試す（段1設計 決め22）。偽は ICC を書いた fd の位置を戻さずに送る（規約は中身を位置0からと定め、fd の位置は
-    /// 定めない）。名で選んだ出力、名なしで最初の出力、知らない名、色管理の物が無い、failed の5つ。
+    /// 繋いで試す（段1設計 決め22・23）。出力の説明が ICC か sRGB でない数の形（HDR の BT.2020・PQ）なら compositor が
+    /// 変える（`Managed`）。sRGB の数の形（mutter の SDR の出力の形）、説明が取れない（failed）、色管理の物が無い時は
+    /// colord へ落とす。知らない名は名を知らない答え、名なしは最初の出力。
     #[cfg(target_os = "linux")]
     #[test]
-    fn display_icc_wayland_reads_icc_from_fake_compositor() {
-        use fake_wayland::{with_fake, Fake};
-        let dir = super::tempdir();
-        let outputs = || {
-            vec![
-                ("DP-1", b"icc-of-DP-1".to_vec()),
-                ("HDMI-1", b"icc-of-HDMI-1".to_vec()),
-            ]
+    fn display_icc_wayland_decides_who_converts() {
+        use crate::display_icc::linux::Wl;
+        use fake_wayland::{with_fake, Desc, Fake};
+        use wayland_protocols::wp::color_management::v1::server::wp_color_manager_v1::{
+            Primaries, TransferFunction,
         };
-        let fake = |manager, fail| Fake::new(&dir, outputs(), manager, fail);
+        let dir = super::tempdir();
+        let srgb = || Desc::Params(Primaries::Srgb, TransferFunction::Gamma22);
+        let hdr = || Desc::Params(Primaries::Bt2020, TransferFunction::St2084Pq);
+        let icc = || Desc::Icc(b"icc-of-HDMI-1".to_vec());
+        let fake = |manager, outputs: Vec<(&'static str, Desc)>| Fake::new(&dir, outputs, manager);
         assert_eq!(
-            with_fake(fake(true, false), Some("HDMI-1")),
-            Some((Some(b"icc-of-HDMI-1".to_vec()), true))
+            with_fake(
+                fake(true, vec![("DP-1", srgb()), ("HDMI-1", icc())]),
+                Some("HDMI-1")
+            ),
+            Some(Wl::Managed)
         );
         assert_eq!(
-            with_fake(fake(true, false), None),
-            Some((Some(b"icc-of-DP-1".to_vec()), false))
+            with_fake(
+                fake(true, vec![("DP-1", srgb()), ("HDMI-1", hdr())]),
+                Some("HDMI-1")
+            ),
+            Some(Wl::Managed)
         );
         assert_eq!(
-            with_fake(fake(true, false), Some("NO-SUCH-1")),
-            Some((None, false))
+            with_fake(
+                fake(true, vec![("DP-1", srgb()), ("HDMI-1", icc())]),
+                Some("DP-1")
+            ),
+            Some(Wl::Fallback(true))
         );
         assert_eq!(
-            with_fake(fake(false, false), Some("DP-1")),
-            Some((None, true))
+            with_fake(fake(true, vec![("DP-1", srgb()), ("HDMI-1", icc())]), None),
+            Some(Wl::Fallback(false))
         );
         assert_eq!(
-            with_fake(fake(true, true), Some("DP-1")),
-            Some((None, true))
+            with_fake(fake(true, vec![("DP-1", hdr())]), None),
+            Some(Wl::Managed)
+        );
+        assert_eq!(
+            with_fake(fake(true, vec![("DP-1", srgb())]), Some("NO-SUCH-1")),
+            Some(Wl::Fallback(false))
+        );
+        assert_eq!(
+            with_fake(fake(false, vec![("DP-1", hdr())]), Some("DP-1")),
+            Some(Wl::Fallback(true))
+        );
+        assert_eq!(
+            with_fake(fake(true, vec![("DP-1", Desc::Fail)]), Some("DP-1")),
+            Some(Wl::Fallback(true))
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1067,7 +1128,7 @@ sys.stdout.buffer.write(out.tobytes())
 
         use wayland_protocols::wp::color_management::v1::server::{
             wp_color_management_output_v1::{self, WpColorManagementOutputV1},
-            wp_color_manager_v1::{self, WpColorManagerV1},
+            wp_color_manager_v1::{self, Primaries, TransferFunction, WpColorManagerV1},
             wp_image_description_info_v1::{self, WpImageDescriptionInfoV1},
             wp_image_description_v1::{self, WpImageDescriptionV1},
         };
@@ -1076,13 +1137,19 @@ sys.stdout.buffer.write(out.tobytes())
             Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource,
         };
 
-        /// 偽の compositor の状態：出力（名と ICC）、色管理の物を出すか、像の説明に failed を返すか。送った fd の元の
-        /// ファイルは終わりまで持つ。情報の物への送り（`done` は壊す印の事件）は頼みの受けの後に回す（wayland-server は
-        /// 受けの中で壊れた新しい物に値を置けずに落ちる。wayland-backend 0.3.17 の common_poll.rs 284行）。
+        /// 出力の像の説明：ICC（書いた fd の位置を戻さずに送る）、名の付いた原色と転送の関数、failed。
+        pub(super) enum Desc {
+            Icc(Vec<u8>),
+            Params(Primaries, TransferFunction),
+            Fail,
+        }
+
+        /// 偽の compositor の状態：出力（名と説明）と、色管理の物を出すか。送った fd の元のファイルは終わりまで持つ。情報の
+        /// 物への送り（`done` は壊す印の事件）は頼みの受けの後に回す（wayland-server は受けの中で壊れた新しい物に値を
+        /// 置けずに落ちる。wayland-backend 0.3.17 の common_poll.rs 284行）。
         pub(super) struct Fake {
-            outputs: Vec<(&'static str, Vec<u8>)>,
+            outputs: Vec<(&'static str, Desc)>,
             manager: bool,
-            fail: bool,
             dir: PathBuf,
             sent: Vec<std::fs::File>,
             infos: Vec<(WpImageDescriptionInfoV1, usize)>,
@@ -1091,34 +1158,40 @@ sys.stdout.buffer.write(out.tobytes())
         impl Fake {
             pub(super) fn new(
                 dir: &Path,
-                outputs: Vec<(&'static str, Vec<u8>)>,
+                outputs: Vec<(&'static str, Desc)>,
                 manager: bool,
-                fail: bool,
             ) -> Fake {
                 Fake {
                     outputs,
                     manager,
-                    fail,
                     dir: dir.to_path_buf(),
                     sent: Vec::new(),
                     infos: Vec::new(),
                 }
             }
 
-            /// 受けの後：ICC を書いたファイルを読むだけで開き、位置を終わりに置いて送り、`done` で終える。
+            /// 受けの後：説明を送り、`done` で終える。ICC は書いたファイルを読むだけで開き、位置を終わりに置いて送る。
             fn send_infos(&mut self) {
                 for (info, i) in std::mem::take(&mut self.infos) {
-                    let icc = &self.outputs[i].1;
-                    let path = self.dir.join(format!("icc-{i}-{}", self.sent.len()));
-                    std::fs::File::create(&path)
-                        .unwrap()
-                        .write_all(icc)
-                        .unwrap();
-                    let mut ro = std::fs::File::open(&path).unwrap();
-                    ro.seek(SeekFrom::End(0)).unwrap();
-                    info.icc_file(ro.as_fd(), icc.len() as u32);
+                    match &self.outputs[i].1 {
+                        Desc::Icc(icc) => {
+                            let path = self.dir.join(format!("icc-{i}-{}", self.sent.len()));
+                            std::fs::File::create(&path)
+                                .unwrap()
+                                .write_all(icc)
+                                .unwrap();
+                            let mut ro = std::fs::File::open(&path).unwrap();
+                            ro.seek(SeekFrom::End(0)).unwrap();
+                            info.icc_file(ro.as_fd(), icc.len() as u32);
+                            self.sent.push(ro);
+                        }
+                        Desc::Params(p, t) => {
+                            info.primaries_named(*p);
+                            info.tf_named(*t);
+                        }
+                        Desc::Fail => {}
+                    }
                     info.done();
-                    self.sent.push(ro);
                 }
             }
         }
@@ -1130,7 +1203,7 @@ sys.stdout.buffer.write(out.tobytes())
         pub(super) fn with_fake(
             fake: Fake,
             output: Option<&str>,
-        ) -> Option<crate::display_icc::linux::Found> {
+        ) -> Option<crate::display_icc::linux::Wl> {
             let (srv, cli) = UnixStream::pair().unwrap();
             let stop = Arc::new(AtomicBool::new(false));
             let th = {
@@ -1234,7 +1307,7 @@ sys.stdout.buffer.write(out.tobytes())
                 } = req
                 {
                     let d = di.init(image_description, *i);
-                    if st.fail {
+                    if matches!(st.outputs[*i].1, Desc::Fail) {
                         d.failed(wp_image_description_v1::Cause::Unsupported, "fake".into());
                     } else {
                         d.ready(1);
