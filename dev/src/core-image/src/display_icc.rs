@@ -102,9 +102,9 @@ pub(crate) mod linux {
         devs[i].profile.is_some().then_some(i)
     }
 
-    mod wayland {
-        use std::io::Read;
+    pub(crate) mod wayland {
         use std::os::fd::OwnedFd;
+        use std::os::unix::fs::FileExt;
 
         use wayland_client::protocol::{wl_output, wl_registry};
         use wayland_client::{Connection, Dispatch, QueueHandle};
@@ -232,7 +232,11 @@ pub(crate) mod linux {
 
         /// Wayland の表示に繋がらない時（往復もできない時）は None（X11 の道へ）。
         pub fn icc(output: Option<&str>) -> Option<super::Found> {
-            let conn = Connection::connect_to_env().ok()?;
+            icc_with(Connection::connect_to_env().ok()?, output)
+        }
+
+        /// 繋いだ表示で（試験は偽の compositor を socketpair で渡す。段1設計 決め22）。
+        pub(crate) fn icc_with(conn: Connection, output: Option<&str>) -> Option<super::Found> {
             let display = conn.display();
             let mut queue = conn.new_event_queue::<State>();
             let qh = queue.handle();
@@ -264,12 +268,26 @@ pub(crate) mod linux {
             let Some((fd, size)) = st.icc.take() else {
                 return Some((None, known));
             };
-            let mut f = std::fs::File::from(fd);
-            let mut buf = Vec::with_capacity(size as usize);
-            if f.read_to_end(&mut buf).is_err() || buf.is_empty() {
-                return Some((None, known));
+            Some((read_icc(&std::fs::File::from(fd), size), known))
+        }
+
+        /// `icc_file` の fd の中身：位置0から `icc_size`（規約 color-management-v1.xml の「Offset always 0」。fd の今の
+        /// 位置は定めない）。位置を動かさない読み（pread）で塊ごとに読み、確保はファイルに実際にある分を超えない。足りない
+        /// か空なら無し（段1設計 決め22）。
+        pub(crate) fn read_icc(f: &std::fs::File, size: u32) -> Option<Vec<u8>> {
+            let size = u64::from(size);
+            let mut buf = Vec::new();
+            let mut chunk = vec![0u8; 64 * 1024];
+            while (buf.len() as u64) < size {
+                let want = (size - buf.len() as u64).min(chunk.len() as u64) as usize;
+                match f.read_at(&mut chunk[..want], buf.len() as u64) {
+                    Ok(0) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => return None,
+                }
             }
-            Some((Some(buf), known))
+            (buf.len() as u64 == size && !buf.is_empty()).then_some(buf)
         }
     }
 

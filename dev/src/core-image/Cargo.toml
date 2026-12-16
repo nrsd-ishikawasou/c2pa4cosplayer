@@ -38,6 +38,11 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
 
+# 試験の中の偽の compositor（Wayland の色管理の受け手を socketpair で試す。段1設計 決め22）
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+
 [features]
 specta = ["dep:specta", "core-common/specta"]
 lcms2 = ["dep:lcms2"]

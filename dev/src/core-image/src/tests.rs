@@ -1018,6 +1018,260 @@ sys.stdout.buffer.write(out.tobytes())
         );
     }
 
+    /// Wayland の色管理（wp_color_management_v1）の受け手を、試験の中の偽の compositor（wayland-server）と socketpair で
+    /// 繋いで試す（段1設計 決め22）。偽は ICC を書いた fd の位置を戻さずに送る（規約は中身を位置0からと定め、fd の位置は
+    /// 定めない）。名で選んだ出力、名なしで最初の出力、知らない名、色管理の物が無い、failed の5つ。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn display_icc_wayland_reads_icc_from_fake_compositor() {
+        use fake_wayland::{with_fake, Fake};
+        let dir = super::tempdir();
+        let outputs = || {
+            vec![
+                ("DP-1", b"icc-of-DP-1".to_vec()),
+                ("HDMI-1", b"icc-of-HDMI-1".to_vec()),
+            ]
+        };
+        let fake = |manager, fail| Fake::new(&dir, outputs(), manager, fail);
+        assert_eq!(
+            with_fake(fake(true, false), Some("HDMI-1")),
+            Some((Some(b"icc-of-HDMI-1".to_vec()), true))
+        );
+        assert_eq!(
+            with_fake(fake(true, false), None),
+            Some((Some(b"icc-of-DP-1".to_vec()), false))
+        );
+        assert_eq!(
+            with_fake(fake(true, false), Some("NO-SUCH-1")),
+            Some((None, false))
+        );
+        assert_eq!(
+            with_fake(fake(false, false), Some("DP-1")),
+            Some((None, true))
+        );
+        assert_eq!(
+            with_fake(fake(true, true), Some("DP-1")),
+            Some((None, true))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    mod fake_wayland {
+        use std::io::{Seek, SeekFrom, Write};
+        use std::os::fd::AsFd;
+        use std::os::unix::net::UnixStream;
+        use std::path::{Path, PathBuf};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        use wayland_protocols::wp::color_management::v1::server::{
+            wp_color_management_output_v1::{self, WpColorManagementOutputV1},
+            wp_color_manager_v1::{self, WpColorManagerV1},
+            wp_image_description_info_v1::{self, WpImageDescriptionInfoV1},
+            wp_image_description_v1::{self, WpImageDescriptionV1},
+        };
+        use wayland_server::protocol::wl_output::{self, WlOutput};
+        use wayland_server::{
+            Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource,
+        };
+
+        /// 偽の compositor の状態：出力（名と ICC）、色管理の物を出すか、像の説明に failed を返すか。送った fd の元の
+        /// ファイルは終わりまで持つ。情報の物への送り（`done` は壊す印の事件）は頼みの受けの後に回す（wayland-server は
+        /// 受けの中で壊れた新しい物に値を置けずに落ちる。wayland-backend 0.3.17 の common_poll.rs 284行）。
+        pub(super) struct Fake {
+            outputs: Vec<(&'static str, Vec<u8>)>,
+            manager: bool,
+            fail: bool,
+            dir: PathBuf,
+            sent: Vec<std::fs::File>,
+            infos: Vec<(WpImageDescriptionInfoV1, usize)>,
+        }
+
+        impl Fake {
+            pub(super) fn new(
+                dir: &Path,
+                outputs: Vec<(&'static str, Vec<u8>)>,
+                manager: bool,
+                fail: bool,
+            ) -> Fake {
+                Fake {
+                    outputs,
+                    manager,
+                    fail,
+                    dir: dir.to_path_buf(),
+                    sent: Vec::new(),
+                    infos: Vec::new(),
+                }
+            }
+
+            /// 受けの後：ICC を書いたファイルを読むだけで開き、位置を終わりに置いて送り、`done` で終える。
+            fn send_infos(&mut self) {
+                for (info, i) in std::mem::take(&mut self.infos) {
+                    let icc = &self.outputs[i].1;
+                    let path = self.dir.join(format!("icc-{i}-{}", self.sent.len()));
+                    std::fs::File::create(&path)
+                        .unwrap()
+                        .write_all(icc)
+                        .unwrap();
+                    let mut ro = std::fs::File::open(&path).unwrap();
+                    ro.seek(SeekFrom::End(0)).unwrap();
+                    info.icc_file(ro.as_fd(), icc.len() as u32);
+                    info.done();
+                    self.sent.push(ro);
+                }
+            }
+        }
+
+        struct NoData;
+        impl wayland_server::backend::ClientData for NoData {}
+
+        /// 偽を裏の糸で回し、受け手（`icc_with`）を socketpair の向こうで呼ぶ。
+        pub(super) fn with_fake(
+            fake: Fake,
+            output: Option<&str>,
+        ) -> Option<crate::display_icc::linux::Found> {
+            let (srv, cli) = UnixStream::pair().unwrap();
+            let stop = Arc::new(AtomicBool::new(false));
+            let th = {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    let mut display = Display::<Fake>::new().unwrap();
+                    let mut dh = display.handle();
+                    for i in 0..fake.outputs.len() {
+                        dh.create_global::<Fake, WlOutput, usize>(4, i);
+                    }
+                    if fake.manager {
+                        dh.create_global::<Fake, WpColorManagerV1, ()>(1, ());
+                    }
+                    dh.insert_client(srv, Arc::new(NoData)).unwrap();
+                    let mut st = fake;
+                    while !stop.load(Ordering::Relaxed) {
+                        let _ = display.dispatch_clients(&mut st);
+                        st.send_infos();
+                        let _ = display.flush_clients();
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                })
+            };
+            let conn = wayland_client::Connection::from_socket(cli).unwrap();
+            let got = crate::display_icc::linux::wayland::icc_with(conn, output);
+            stop.store(true, Ordering::Relaxed);
+            th.join().unwrap();
+            got
+        }
+
+        impl GlobalDispatch<WlOutput, usize> for Fake {
+            fn bind(
+                st: &mut Self,
+                _: &DisplayHandle,
+                _: &Client,
+                res: New<WlOutput>,
+                i: &usize,
+                di: &mut DataInit<'_, Self>,
+            ) {
+                let out = di.init(res, *i);
+                if out.version() >= 4 {
+                    out.name(st.outputs[*i].0.to_string());
+                }
+                if out.version() >= 2 {
+                    out.done();
+                }
+            }
+        }
+        impl Dispatch<WlOutput, usize> for Fake {
+            fn request(
+                _: &mut Self,
+                _: &Client,
+                _: &WlOutput,
+                _: wl_output::Request,
+                _: &usize,
+                _: &DisplayHandle,
+                _: &mut DataInit<'_, Self>,
+            ) {
+            }
+        }
+        impl GlobalDispatch<WpColorManagerV1, ()> for Fake {
+            fn bind(
+                _: &mut Self,
+                _: &DisplayHandle,
+                _: &Client,
+                res: New<WpColorManagerV1>,
+                _: &(),
+                di: &mut DataInit<'_, Self>,
+            ) {
+                di.init(res, ()).done();
+            }
+        }
+        impl Dispatch<WpColorManagerV1, ()> for Fake {
+            fn request(
+                _: &mut Self,
+                _: &Client,
+                _: &WpColorManagerV1,
+                req: wp_color_manager_v1::Request,
+                _: &(),
+                _: &DisplayHandle,
+                di: &mut DataInit<'_, Self>,
+            ) {
+                if let wp_color_manager_v1::Request::GetOutput { id, output } = req {
+                    let i = *output.data::<usize>().expect("出力の番号");
+                    di.init(id, i);
+                }
+            }
+        }
+        impl Dispatch<WpColorManagementOutputV1, usize> for Fake {
+            fn request(
+                st: &mut Self,
+                _: &Client,
+                _: &WpColorManagementOutputV1,
+                req: wp_color_management_output_v1::Request,
+                i: &usize,
+                _: &DisplayHandle,
+                di: &mut DataInit<'_, Self>,
+            ) {
+                if let wp_color_management_output_v1::Request::GetImageDescription {
+                    image_description,
+                } = req
+                {
+                    let d = di.init(image_description, *i);
+                    if st.fail {
+                        d.failed(wp_image_description_v1::Cause::Unsupported, "fake".into());
+                    } else {
+                        d.ready(1);
+                    }
+                }
+            }
+        }
+        impl Dispatch<WpImageDescriptionV1, usize> for Fake {
+            fn request(
+                st: &mut Self,
+                _: &Client,
+                _: &WpImageDescriptionV1,
+                req: wp_image_description_v1::Request,
+                i: &usize,
+                _: &DisplayHandle,
+                di: &mut DataInit<'_, Self>,
+            ) {
+                if let wp_image_description_v1::Request::GetInformation { information } = req {
+                    let info = di.init(information, ());
+                    st.infos.push((info, *i));
+                }
+            }
+        }
+        impl Dispatch<WpImageDescriptionInfoV1, ()> for Fake {
+            fn request(
+                _: &mut Self,
+                _: &Client,
+                _: &WpImageDescriptionInfoV1,
+                _: wp_image_description_info_v1::Request,
+                _: &(),
+                _: &DisplayHandle,
+                _: &mut DataInit<'_, Self>,
+            ) {
+            }
+        }
+    }
+
     /// 第4章 14.3 の X11 の2つ目の画面（段1設計 決め21）：Xvfb の出力 `screen` を主にし、RandR 1.5 の利用者の画面
     /// `SECOND` を足す。`RRGetMonitors` の並びは主、利用者の画面、CRTC の画面の順（xserver の randr/rrmonitor.c）なので
     /// `SECOND` は番号1で、`_ICC_PROFILE_1` を読む。Xvfb の要る機械で `--ignored` で流す。
