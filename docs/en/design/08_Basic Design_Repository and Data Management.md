@@ -115,7 +115,7 @@ Word version: [08_Basic Design_Repository and Data Management.docx](08_Basic%20D
 |`/.well-known/security.txt` (RFC 9116; Contact, Encryption, Policy, Expires) and the vulnerability reporting policy page (acknowledgement within about 7 days; not disclosed until a fixed version is released)|—|
 |Vulnerability advisories for components (VEX in OASIS CSAF 2.0, or CycloneDX VEX: not affected, affected, fixed version, under investigation, with reasons. Linked to the SBOM; Chapter 11, 5.3)|—|
 |The “Accessibility” page is published in the OpenACR form (US GSA; YAML and HTML). The success criteria added in WCAG 2.2 are an additional table of the same form (Chapter 10, 2.7)|—|
-|The privacy policy page of the browser extension “Save evidence” (required by the extension stores; that the extension sends nothing, and the contents of the file passed to the app)|—|
+|The privacy policy page of the browser extension “Save evidence” (required by the extension stores; the data handled (the content and URL of the page shown when the button is pressed), that nothing is sent to NRSD or third parties, and the contents of the file passed to the app)|—|
 |That the System is not involved in the rights of the original works, and that it is not legal advice|—|
 |Outages and announcements (Chapter 1, 18.1 “NRSD's points of involvement and structure”)|—|
 
