@@ -13,7 +13,13 @@
 set -u
 app=${1:?AppImage を渡す}
 timeout=${APPIMAGE_SMOKE_TIMEOUT:-120}
-runner=${APPIMAGE_SMOKE_RUNNER-dbus-run-session -- xvfb-run -a -s "-screen 0 1400x900x24"}
+# 既定の値は引用符ごと値に残す（`${VAR-…}` の既定の語は引用符が外れ、server の引数が分かれて xvfb-run が「0」を起こした。
+# f5dba5e5 の回。P-10 の段1設計 決め94）
+if [ -n "${APPIMAGE_SMOKE_RUNNER+set}" ]; then
+  runner=$APPIMAGE_SMOKE_RUNNER
+else
+  runner='dbus-run-session -- xvfb-run -a -s "-screen 0 1400x900x24"'
+fi
 home=$(mktemp -d)
 out="$home/out.log"
 export HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" XDG_STATE_HOME="$home/.local/state"
@@ -21,8 +27,10 @@ logs="$XDG_DATA_HOME/jp.nrsd.c2pa4cosplayer/logs"
 # 成果物は実行の許しを保たない（actions/upload-artifact の Permission Loss）
 chmod +x "$app"
 start=$(date +%s%N)
+# setsid を後ろの仕事そのものにし（$! が新しい組の頭）、起こし方は組の中で exec する。eval の子にすると setsid の組が
+# $! と別になり、止める時に xvfb-run・Xvfb・本体が残った（決め94）
 if [ -n "$runner" ]; then
-  eval "setsid $runner \"\$app\"" >"$out" 2>&1 &
+  setsid bash -c "exec $runner \"\$0\"" "$app" >"$out" 2>&1 &
 else
   setsid "$app" >"$out" 2>&1 &
 fi

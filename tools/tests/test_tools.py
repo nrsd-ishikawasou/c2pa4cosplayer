@@ -187,13 +187,39 @@ class ShellTools(unittest.TestCase):
     def test_appimage_smoke_waits_for_the_page_loaded_line(self):
         # P-10 の段1設計 決め88：T-L5-03 の 24.04。偽の AppImage が画面の読み終わりの記録を書けば0、書かずに居続ければ待ちの
         # 後に1で本体の出力の末尾を注記に。成果物は実行の許しを保たないので、台本が付ける
-        def run(body, wait=3):
+        def run(body, wait=3, default_runner=False):
             d = Path(tempfile.mkdtemp())
             app = d / "x.AppImage"
-            app.write_text("#!/bin/bash\n" + body)
+            # 本体は自分の番号を書き残す（台本が終わった後に、起こした物が残っていない事を見る。決め94）
+            app.write_text('#!/bin/bash\necho $$ > "$APP_PID"\n' + body)
             app.chmod(0o644)
-            env = {**os.environ, "APPIMAGE_SMOKE_RUNNER": "", "APPIMAGE_SMOKE_TIMEOUT": str(wait)}
+            env = {**os.environ, "APPIMAGE_SMOKE_RUNNER": "", "APPIMAGE_SMOKE_TIMEOUT": str(wait), "APP_PID": str(d / "app.pid")}
+            if default_runner:
+                # 既定の起こし方（dbus-run-session と xvfb-run）の引数の渡りを、偽の2つで見る。偽の xvfb-run は本物と同じく -a と
+                # -s <server の引数> を読んで残りを起こし、server の引数を書き残す（決め94）
+                bindir = d / "bin"
+                bindir.mkdir()
+                (bindir / "dbus-run-session").write_text('#!/bin/bash\n[ "$1" = -- ] && shift\nexec "$@"\n')
+                (bindir / "xvfb-run").write_text(
+                    '#!/bin/bash\nwhile [ $# -gt 0 ]; do case "$1" in -a) shift;; -s) printf "%s" "$2" > "$SERVER_ARGS"; shift 2;; *) break;; esac; done\n'
+                    'exec "$@"\n'
+                )
+                for f in ("dbus-run-session", "xvfb-run"):
+                    (bindir / f).chmod(0o755)
+                del env["APPIMAGE_SMOKE_RUNNER"]
+                env["PATH"] = f"{bindir}{os.pathsep}{env['PATH']}"
+                env["SERVER_ARGS"] = str(d / "server-args.txt")
             r = subprocess.run(["bash", str(TOOLS / "appimage_smoke.sh"), str(app)], capture_output=True, text=True, env=env, timeout=60)
+            r.server_args = (d / "server-args.txt").read_text() if (d / "server-args.txt").exists() else None
+            r.left = False
+            if (d / "app.pid").exists():
+                pid = int((d / "app.pid").read_text())
+                try:
+                    os.kill(pid, 0)
+                    r.left = True
+                    os.kill(pid, 9)
+                except ProcessLookupError:
+                    pass
             shutil.rmtree(d)
             return r
 
@@ -209,6 +235,14 @@ class ShellTools(unittest.TestCase):
         slow = run(f"sleep 11\nmkdir -p {logs}\necho '{line}' >> {logs}/app.log\nexec sleep 30\n", wait=20)
         self.assertEqual(slow.returncode, 0, slow.stdout + slow.stderr)
         self.assertIn("::warning title=appimage-smoke::", slow.stdout)
+        # 既定の起こし方：server の引数（"-screen 0 1400x900x24"）が1つの引数のまま xvfb-run に渡り、本体が起きる（f5dba5e5 の
+        # 回では既定の値の展開で引用符が外れ、xvfb-run が「0」を起こして落ちた）
+        dflt = run(f"mkdir -p {logs}\necho '{line}' >> {logs}/app.log\nexec sleep 30\n", default_runner=True)
+        self.assertEqual(dflt.returncode, 0, dflt.stdout + dflt.stderr)
+        self.assertEqual(dflt.server_args, "-screen 0 1400x900x24")
+        # 起こした物（本体と、xvfb-run・dbus-run-session）は台本が止める。setsid の組の頭が $! でないと残る
+        self.assertFalse(ok.left, "直に起こした本体が残った")
+        self.assertFalse(dflt.left, "既定の起こし方の本体が残った")
         ng = run('echo "error while loading shared libraries: libfoo.so.1"\nexec sleep 30\n')
         self.assertEqual(ng.returncode, 1, ng.stdout + ng.stderr)
         self.assertIn("::error title=appimage-smoke::", ng.stdout)
