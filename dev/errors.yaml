@@ -293,7 +293,7 @@ entries:
     handling: 回線ありとみなして進む（記録に残す）
     effect: なし
     message_key: err.NET-010
-    test: core_net::tests::reach::platform_watch_is_implemented
+    test: core_net::tests::reach::platform_watch_and_state_on_this_os
   - number: IMG-001
     kind: normal
     category: IMG

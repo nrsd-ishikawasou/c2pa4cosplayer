@@ -149,6 +149,13 @@ impl Reachability {
     }
 }
 
+/// OS に聞く口の答えそのまま（試験。Windows・macOS の口を CI のその OS で見る。段1設計 決め22）。Linux の試験は呼ばない。
+#[cfg(test)]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+pub(crate) fn ask_os() -> (Result<Option<bool>, Event>, Result<Option<bool>, Event>) {
+    (platform::online(), platform::metered())
+}
+
 #[cfg(target_os = "linux")]
 mod platform {
     use super::*;

@@ -581,12 +581,35 @@ pub mod reach {
         assert!(!r.is_online());
     }
 
-    /// Windows（`INetworkListManager` の事象）と macOS（`NWPathMonitor`）の監視が始まる（段1設計 14。実行は CI の
-    /// その OS。Linux の CI の容器には NetworkManager が無いので除く）。
+    /// Windows（`INetworkListManager` の事象と `GetConnectionCost`）と macOS（`NWPathMonitor`）の口が、その OS で答える
+    /// （段1設計 14・決め22。CI の pixels の job の Windows・macOS の段で流す。Linux の CI の容器には NetworkManager が
+    /// 無いので除く）。回線の有無と従量の値は runner の網で決まるので、答えの形だけを見る。
     #[cfg(not(target_os = "linux"))]
     #[test]
-    fn platform_watch_is_implemented() {
-        Reachability::new().start_watch().unwrap();
+    fn platform_watch_and_state_on_this_os() {
+        let r = Reachability::new();
+        r.start_watch().unwrap();
+        let (online, metered) = crate::reach::ask_os();
+        #[cfg(windows)]
+        {
+            // 使う時に聞く同期の口が答える（決め19）
+            assert!(matches!(online, Ok(Some(_))), "{online:?}");
+            assert!(matches!(metered, Ok(Some(_))), "{metered:?}");
+        }
+        #[cfg(target_os = "macos")]
+        {
+            // 同期の口は無く、始めた見張りが今の経路を知らせて従量の値を覚える
+            assert!(matches!(online, Ok(None)), "{online:?}");
+            assert!(matches!(metered, Ok(None)), "{metered:?}");
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            while r.known_metered().is_none() {
+                assert!(
+                    std::time::Instant::now() < until,
+                    "NWPathMonitor の最初の知らせが来ない"
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
     }
 }
 
