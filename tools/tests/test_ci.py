@@ -681,6 +681,24 @@ class Scripts(unittest.TestCase):
             b.write_bytes(b"diff")
             self.assertEqual(subprocess.run([str(ROOT / "tools" / "reproducible_compare.sh"), str(a), str(b)], capture_output=True).returncode, 1)
 
+    def test_windows_signing_tools_are_pinned_by_version_and_sha512(self):
+        # P-10 の段1設計 決め101：SignTool と Artifact Signing の dlib は、release（署名の資格のある job）と preview で、
+        # nuget.org の包みを版で取り、SHA-512（nuget.org の目録の packageHash と同じ値）を確かめてから展開する。latest の nuget.exe と
+        # 版なしの install は使わない
+        pins = {}
+        for wf in ("release.yml", "preview.yml"):
+            step = next(s for s in steps_of(workflows()[wf]["jobs"]["build"]) if s.get("name") == "SignTool と Artifact Signing の dlib")
+            # 注の行（PowerShell の #）を除いた式だけを見る
+            run = "\n".join(line for line in str(step["run"]).splitlines() if not line.strip().startswith("#"))
+            self.assertNotIn("nuget.exe", run, wf)
+            self.assertNotIn("/latest/", run, wf)
+            self.assertIn("https://api.nuget.org/v3-flatcontainer/", run, wf)
+            self.assertIn("Get-FileHash -Algorithm SHA512", run, wf)
+            found = re.findall(r"Id = '([^']+)'; Version = '([0-9.]+)'; Sha512 = '([0-9a-f]{128})'", run)
+            self.assertEqual({i for i, _, _ in found}, {"Microsoft.Windows.SDK.BuildTools", "Microsoft.ArtifactSigning.Client"}, wf)
+            pins[wf] = sorted(found)
+        self.assertEqual(pins["release.yml"], pins["preview.yml"])
+
     def test_sign_windows_script_follows_the_signtool_form(self):
         t = (ROOT / "tools" / "sign_windows.ps1").read_text(encoding="utf-8")
         for s in ("/fd SHA256", "/tr \"http://timestamp.acs.microsoft.com\"", "/td SHA256", "/dlib", "/dmdf"):

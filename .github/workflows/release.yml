@@ -132,9 +132,21 @@ jobs:
         name: SignTool と Artifact Signing の dlib
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri https://dist.nuget.org/win-x86-commandline/latest/nuget.exe -OutFile nuget.exe
-          .\nuget.exe install Microsoft.Windows.SDK.BuildTools -x -OutputDirectory tools-win | Out-Null
-          .\nuget.exe install Microsoft.ArtifactSigning.Client -x -OutputDirectory tools-win | Out-Null
+          # 署名の道具は nuget.org の包みを版で取り、SHA-512（nuget.org の目録の packageHash と同じ値）を確かめてから展開する。
+          # latest の nuget.exe と版なしの install は使わない（署名の資格のある job で動く物を固定する。P-10 の段1設計 決め101）。
+          # どちらの包みも NuGet の依りを持たない。Expand-Archive は .zip の名しか受けないので .zip で置く
+          $pkgs = @(
+            @{ Id = 'Microsoft.Windows.SDK.BuildTools'; Version = '10.0.28000.3231'; Sha512 = '7e327450dc134a1f8d2f16e69b011a4e353f70df856314745da9d6a866795f5203bf40773335e2214fc41533f26f7ceaec62c7b86b875760b3007043120d3d37' },
+            @{ Id = 'Microsoft.ArtifactSigning.Client'; Version = '1.0.151'; Sha512 = '06f3c0a43fc1c5bce3dae7fca81609d303e8658bc0c921dfaec20c6762643105f2ecd7536d0f351acef50349ffb4e60e216937c69298dd8559d55b47d2371985' }
+          )
+          foreach ($p in $pkgs) {
+            $lid = $p.Id.ToLowerInvariant()
+            $zip = "$lid.$($p.Version).zip"
+            Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$lid/$($p.Version)/$lid.$($p.Version).nupkg" -OutFile $zip
+            $h = (Get-FileHash -Algorithm SHA512 $zip).Hash.ToLowerInvariant()
+            if ($h -ne $p.Sha512) { throw "$($p.Id) $($p.Version) の SHA-512 が記録と違う：$h" }
+            Expand-Archive -Path $zip -DestinationPath "tools-win\$($p.Id)" -Force
+          }
           $signtool = (Get-ChildItem -Recurse tools-win\Microsoft.Windows.SDK.BuildTools -Filter signtool.exe | Where-Object { $_.FullName -like '*\x64\*' } | Select-Object -First 1).FullName
           $dlib = (Get-ChildItem -Recurse tools-win\Microsoft.ArtifactSigning.Client -Filter Azure.CodeSigning.Dlib.dll | Where-Object { $_.FullName -like '*\x64\*' } | Select-Object -First 1).FullName
           $meta = "$PWD\tools-win\metadata.json"
