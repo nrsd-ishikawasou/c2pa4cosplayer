@@ -373,7 +373,7 @@ Word version: [13_Basic Design_Design Verification.docx](13_Basic%20Design_Desig
 |That direct connections (iroh) between devices and with verified counterparties work on the three OSes and from mainland China. Comparing safety numbers, and the QR code and passphrase flows (the passphrase flow includes publication to and lookup in pkarr's DHT and SPAKE2 key agreement). Exchange of reference information and documents|Chapter 8, 5.4 “Device-to-device synchronization”, 3.4 “Reference information package”, Chapter 2, 5.5|
 |That the browser extension “Save evidence” can, on the Chrome family and Firefox, gather the full-page screenshot, HTML, images, URL, and date/time into one file and hand it to the app. That it passes the extension stores' review|Chapter 6, 2.2.2, Chapter 9, 2|
 |Generation of the emergency kit (a single PDF), restoring from the recovery key's QR code, and the read-only state of “Open as a handover”|Chapter 8, 5.1, 5.3|
-|That OS user verification (LAContext, IUserConsentVerifierInterop, polkit) can be called from a Tauri window on the three OSes|Chapter 2, 7.4|
+|That OS user verification (LAContext, IUserConsentVerifierInterop, and the PAM password for the distributed Linux builds) can be called from a Tauri window on the three OSes|Chapter 2, 7.4|
 |Extracting the display ICC on Linux (the Wayland color management protocol, X11's `_ICC_PROFILE`, colord), and agreement of the colors of the converted preview|Chapter 4, 9.4|
 |That moving to the OS trash (trash) works on the three OSes and can be undone|Chapter 6, 7|
 |That the `.ics` (all-day VEVENT and VALARM) can be read by Google Calendar, Outlook, and Apple's Calendar|Chapter 7, 6.3|

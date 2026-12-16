@@ -841,7 +841,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Data|Portable kit (the app and reference information to USB), importing reference information and updates from files (Chapter 9, 5, 4.5)|—|
 |Data|“Open the data folder” (opens the app data location of Chapter 8, 2.1 “Arrangement” in the OS file manager), “Open the log folder” (Chapter 1, 10.4 “Operation log”)|—|
 |Reference information|Exchange reference information with one's other devices and verified counterparties (Chapter 8, 3.4). Use relays for direct connections (when off, only the same network and the Cloud sync folder)|On|
-|Signing information|OS user verification before signing, documents, importing backups, and erasing records (Touch ID, Windows Hello, polkit; Chapter 2, 7.4)|On|
+|Signing information|OS user verification before signing, documents, importing backups, and erasing records (Touch ID, Windows Hello, the OS password on Linux; Chapter 2, 7.4)|On|
 |Data|Erase this device's records (including signing keys; typing a confirmation word is required; Chapter 9, 2.3 “Procedure for “Erase this device's records””)|—|
 |Updates|Obtaining updates (cannot be turned off; replaced on closing or with “Restart now to update”; Chapter 9, 4.1 “Flow and states”)|Replace on closing|
 
