@@ -256,6 +256,11 @@ pub(crate) fn crash_message(app_version: &str, last_op: &str, crash_dir: &Path) 
     build("")
 }
 
+/// 試験：落ちた時に付随の情報を送らない（macOS の子は落ちた時の頼みを socket の知らせより先に扱うので、落ちた時の送りは
+/// 間に合わない。その順をどの OS でも写す。段1設計 決め55）。
+#[cfg(test)]
+pub(crate) static SKIP_CRASH_SEND: AtomicBool = AtomicBool::new(false);
+
 struct OnCrash;
 
 unsafe impl crash_handler::CrashEvent for OnCrash {
@@ -264,6 +269,12 @@ unsafe impl crash_handler::CrashEvent for OnCrash {
             // `OnceLock::get` は錠を取らない（例外の受け手の中で読む。段2設計 2026-12-11 の項2）
             if let Some(c) = cr.client.get() {
                 let bytes = PREBUILT.read();
+                #[cfg(test)]
+                let bytes: &[u8] = if SKIP_CRASH_SEND.load(Ordering::Relaxed) {
+                    &[]
+                } else {
+                    bytes
+                };
                 if !bytes.is_empty() {
                     let _ = c.send_message(MSG_CRASH, bytes);
                 }
@@ -343,6 +354,8 @@ impl CrashReport {
             return false;
         };
         let _ = self.client.set(c);
+        let op = self.last_op.lock().map(|s| s.clone()).unwrap_or_default();
+        self.send_extra(&crash_message(&self.app_version, &op, &self.crash_dir));
         #[cfg(target_os = "macos")]
         match live_port_name(socket).map(|n| crash_context::ipc::Client::create(&n)) {
             Some(Ok(l)) => {
@@ -367,6 +380,11 @@ impl CrashReport {
     #[cfg(test)]
     pub(crate) fn connected(&self) -> bool {
         self.client.get().is_some()
+    }
+    /// 子が先に送った知らせを受け終えたか（試験。子は1つの繋ぎの知らせを順に扱い、ping に答える。決め55）。
+    #[cfg(test)]
+    pub(crate) fn sync(&self) -> bool {
+        self.client.get().is_some_and(|c| c.ping().is_ok())
     }
 
     fn sweep_kept(crashes_dir: &Path) {
@@ -545,12 +563,24 @@ impl CrashReport {
     pub fn keep(&self, id: uuid::Uuid) {
         let _ = std::fs::write(self.crashes_dir.join(id.to_string()).join(KEEP_MARK), b"");
     }
-    /// 直前の操作の種類。落ちた時の中身の箱も組み直す（例外の中では組まない。A17）。
+    /// 直前の操作の種類。落ちた時の中身の箱も組み直す（例外の中では組まない。A17）。同じ物を子にも送って置く（決め55）。
     pub fn set_last_operation(&self, kind: &str) {
         if let Ok(mut s) = self.last_op.lock() {
             *s = kind.to_string();
         }
-        PREBUILT.write(&crash_message(&self.app_version, kind, &self.crash_dir));
+        let bytes = crash_message(&self.app_version, kind, &self.crash_dir);
+        PREBUILT.write(&bytes);
+        self.send_extra(&bytes);
+    }
+    /// 落ちた時の付随の情報を、落ちる前から子に置く（繋いだ時と直前の操作を置いた時。段1設計 決め55）。minidumper 0.11.0
+    /// の macOS の子は、落ちた時の頼み（mach の口）を socket の知らせより先に扱うので、落ちた時の送りは間に合わない。
+    /// 直前の操作を置いてから子の繰り返しの1回（10ミリ秒）より短い間に落ちると、その前の操作の名になり得る。
+    fn send_extra(&self, bytes: &[u8]) {
+        if let Some(c) = self.client.get() {
+            if !bytes.is_empty() && bytes.len() <= PREBUILT_CAP {
+                let _ = c.send_message(MSG_CRASH, bytes);
+            }
+        }
     }
 }
 

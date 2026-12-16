@@ -1363,9 +1363,11 @@ pub mod crash {
 
     const CRASHER_SOCKET: &str = "NRSD_TEST_CRASHER_SOCKET";
     const CRASHER_DIR: &str = "NRSD_TEST_CRASHER_DIR";
+    const CRASHER_SKIP_SEND: &str = "NRSD_TEST_CRASHER_SKIP_SEND";
 
     /// わざと落ちる役（`os_crash_writes_a_minidump` が起こす）：本物の子を起こして `CrashReport::init` で繋ぎ、繋がって
-    /// から不正な番地へ書いて落ちる。値が無ければ何もしない（段1設計 決め54）。
+    /// から不正な番地へ書いて落ちる。値が無ければ何もしない（段1設計 決め54）。`CRASHER_SKIP_SEND` が `1` なら落ちた時に
+    /// 付随の情報を送らない（macOS の子の順を写す。決め55）。直前の操作を置いた後、子が受け終えるのを待ってから落ちる。
     #[test]
     #[ignore = "os_crash_writes_a_minidump が起こす"]
     fn crasher() {
@@ -1398,7 +1400,11 @@ pub mod crash {
             assert!(Instant::now() < until, "子に繋がらない");
             std::thread::sleep(Duration::from_millis(50));
         }
+        if std::env::var(CRASHER_SKIP_SEND).as_deref() == Ok("1") {
+            crate::crash::SKIP_CRASH_SEND.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         cr.set_last_operation("crash-test");
+        assert!(cr.sync(), "子が知らせを受ける");
         // SAFETY: わざと落ちる（OS の例外を起こす）。番地 16 はどの OS でも読み書きできない最初の頁
         unsafe { std::ptr::without_provenance_mut::<u8>(16).write_volatile(1) };
         unreachable!("落ちなかった");
@@ -1406,9 +1412,14 @@ pub mod crash {
 
     /// 本当に落ちた時（OS の例外）の報告：落ちる役が終わり、報告の置き場に `MDMP` で始まる minidump と、直前の操作の名の
     /// 入った付随の情報があり、子が終わる（第1章 10.3、段1設計 決め54。3つの OS。Windows・macOS は CI の pixels の
-    /// job で流す）。
+    /// job で流す）。落ちた時に送る形と、送らない形（macOS の子の順。付随の情報は落ちる前に子に置いた物。決め55）の2度。
     #[test]
     fn os_crash_writes_a_minidump() {
+        crash_once(false);
+        crash_once(true);
+    }
+
+    fn crash_once(skip_send: bool) {
         use crate::crash::{CrashExtra, EXTRA_FILE, MINIDUMP_FILE};
         use std::time::{Duration, Instant};
         let crashes = super::clock::tempdir();
@@ -1431,6 +1442,7 @@ pub mod crash {
             ])
             .env(CRASHER_SOCKET, &sock)
             .env(CRASHER_DIR, &crashes)
+            .env(CRASHER_SKIP_SEND, if skip_send { "1" } else { "0" })
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
@@ -1455,9 +1467,9 @@ pub mod crash {
         assert_eq!(dumps.len(), 1, "報告のフォルダー: {dumps:?}");
         let md = std::fs::read(dumps[0].join(MINIDUMP_FILE)).unwrap();
         assert_eq!(md.get(..4), Some(&b"MDMP"[..]), "minidump の印");
-        let extra: CrashExtra =
-            serde_json::from_str(&std::fs::read_to_string(dumps[0].join(EXTRA_FILE)).unwrap())
-                .unwrap();
+        let extra = std::fs::read_to_string(dumps[0].join(EXTRA_FILE))
+            .unwrap_or_else(|e| panic!("付随の情報（落ちた時に送る: {}）: {e}", !skip_send));
+        let extra: CrashExtra = serde_json::from_str(&extra).unwrap();
         assert_eq!(extra.last_operation_kind, "crash-test");
         assert_eq!(extra.error_number, None);
         // 子は書いた後に終わる（macOS は minidumper が繋ぎの数の合図を送らないので、書いた後の受けが終わらせる。決め54）
