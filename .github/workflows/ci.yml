@@ -610,10 +610,11 @@ jobs:
         run: tools/apt_get.sh libdbus-1-dev pkg-config
       - run: tools/fetch_onnxruntime.sh
         shell: bash
-      # 赤の訳は known_red.py が注記に出す（ログは認証が無いと読めない。P-10 の段1設計 決め32）
+      # 赤の訳は known_red.py が注記に出す（ログは認証が無いと読めない。P-10 の段1設計 決め32）。層の種類・フォント・縦書き・
+      # 絵文字・飾り・回転の見本の札（core-render の段1設計 決め23）も同じ置き場に書き、pixels-compare が3つの OS で比べる
       - run: |
           set -o pipefail
-          { cargo test --manifest-path dev/src/Cargo.toml -p app-client --test seq_04 && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee pixels-test.log
+          { st=0; cargo test --manifest-path dev/src/Cargo.toml -p app-client --test seq_04 || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-render --lib render_cards_for_pixels || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee pixels-test.log
           python3 tools/known_red.py pixels-test.log
         shell: bash
         env:

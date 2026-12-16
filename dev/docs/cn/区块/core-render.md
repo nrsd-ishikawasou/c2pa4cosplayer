@@ -132,4 +132,4 @@ classDiagram
 ## 数据设计
 - 本区块不写入记录。自带字体的文件由core-work放在`assets/`（SHA-256的名称。第8章 2.1），本区块接收路径后读取。随附的字体在仓库的`assets/fonts/<家族名>/`（附OFL.txt。SHA-256在`REUSE.toml`的素材注记）。
 - `TemplateSnapshot`・`Block`・`Layer`・`TextStyle`・`Tiling`・`Inserts`・`RgbaImage`的类型由本区块持有，core-work使用（因为core-work依赖本区块）。
-- `TextStyle`的栏与范围・默认值依第4章 3.2的表，`PlacedBlock`的基准点・边距・缩小依7.1・7.3，平铺的栏依7.4的表。在模板的记录（`nrsd.template/2`）中持有这些的是core-work（第4章 15.1）。
+- `TextStyle`的栏与范围・默认值依第4章 3.2的表，`PlacedBlock`的框（`bounds_px`，包含图层的旋转）・基准点・边距・缩小依7.1・7.3，平铺的栏依7.4的表。在模板的记录（`nrsd.template/2`）中持有这些的是core-work（第4章 15.1）。

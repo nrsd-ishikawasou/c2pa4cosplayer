@@ -132,4 +132,4 @@ classDiagram
 ## Data design
 - This block writes no records. Files of brought-in fonts are placed by core-work in `assets/` (named by SHA-256; Chapter 8, 2.1), and this block receives the path and reads them. The bundled fonts are in the repository under `assets/fonts/<family>/` (with OFL.txt; SHA-256 in the asset annotations of `REUSE.toml`).
 - The types `TemplateSnapshot`, `Block`, `Layer`, `TextStyle`, `Tiling`, `Inserts`, and `RgbaImage` are owned by this block and used by core-work (because core-work depends on this block).
-- The fields, ranges, and defaults of `TextStyle` are the table in Chapter 4, 3.2; the anchors, margins, and shrinking of `PlacedBlock` are 7.1 and 7.3; the tiling fields are the table in 7.4. Holding these inside the template record (`nrsd.template/2`) is core-work (Chapter 4, 15.1).
+- The fields, ranges, and defaults of `TextStyle` are the table in Chapter 4, 3.2; the frame (`bounds_px`, including layer rotation), anchors, margins, and shrinking of `PlacedBlock` are 7.1 and 7.3; the tiling fields are the table in 7.4. Holding these inside the template record (`nrsd.template/2`) is core-work (Chapter 4, 15.1).

@@ -222,6 +222,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 - A group's position is held as one of 9 anchor points (top left, top center, top right, middle left, center, middle right, bottom left, bottom center, bottom right) and a margin inward from the anchor (horizontal and vertical; a ratio of the photo's short side).
 - The default margin is 3% of the photo's short side (initial value).
 - A group's size is determined by the sizes of its layers (ratios of the photo's short side). Even if the photo's pixel count and aspect ratio differ, it is drawn at the same ratio.
+- A group's frame is the smallest rectangle, with sides parallel to the photo's edges, that contains every layer's box (the line box for a text layer, the image rectangle for an image layer) rotated about the layer's center by that layer's rotation. The anchor point and margin, the background that the “Auto” text color looks at (3.2), auto-placement (7.2), shrinking (7.3) and the selection frame on the edit screen are measured with this frame. The parts of glyphs that extend outside the line box, and the outline, shadow and background plate, do not count toward the frame's size, but are drawn without being cut (2026-12-17).
 
 ### 7.2 Auto-placement
 
@@ -691,7 +692,7 @@ Forms of values: `anchor` is one of `top-left`, `top`, `top-right`, `left`, `cen
 |Item|Criterion|
 |---|---|
 |Vertical glyphs (three fonts)|Vertical forms in the test sentence (3.3)|
-|Drawing match across three OSes|Every pixel value differs by 1 or less (3.5)|
+|Drawing match across three OSes|The tolerance in Chapter 1, 14.2 item 5 (3.5)|
 |COLRv1 paints of emoji|All paints can be drawn, with the same shapes and colors as browser rendering (6.3)|
 |Drawing and displaying one group|Within 100 ms (9.4)|
 |Auto-placement time|About 3 minutes estimated for 500 photos on a 4-core PC (not a pass criterion; 7.2)|

@@ -665,8 +665,16 @@ fn render_block_draws_text_outline_shadow_plate() {
         None,
     );
     let r = Renderer::render_block(fonts(), &l, 0).unwrap();
-    let px = r.image.pixel(r.image.width / 2, 3);
-    assert_eq!((px[1], px[3]), (255, 255), "上の端は板の色 {px:?}");
+    // 中央の列で上から最初の描かれた画素は板の色（余白は板の角まで含むので、板は面の縁から離れる。段1設計 決め24）
+    let top = (0..r.image.height)
+        .map(|y| r.image.pixel(r.image.width / 2, y))
+        .find(|p| p[3] > 0)
+        .unwrap();
+    assert_eq!(
+        (top[0], top[1], top[2]),
+        (0, 255, 0),
+        "上の端は板の色 {top:?}"
+    );
     // 回転した面は大きくなる
     let mut rotated = block(
         vec![text_layer("花子 Hanako", style_with(|_| {}))],
@@ -779,6 +787,199 @@ fn image_layer_is_recolored_and_scaled() {
         count_alpha(&r.image) > 2000 && count_alpha(&r.image) < 3500,
         "{}",
         count_alpha(&r.image)
+    );
+}
+
+/// 段1設計 決め24 の (a)：まとまりの枠は、層の箱を層の回転で回した範囲を含む（回さない層は今と同じ）。
+#[test]
+fn rotated_layer_widens_the_frame() {
+    let frame = |rotation: f32| {
+        let logo = Layer {
+            id: "logo".into(),
+            name: "ロゴ".into(),
+            visible: true,
+            locked: false,
+            opacity: 1.0,
+            offset: (0.0, 0.0),
+            rotation,
+            kind: LayerKind::Image {
+                image: ImageLayer {
+                    asset: "x".into(),
+                    width: 0.3,
+                    recolor: Recolor::None,
+                    image: Some(Arc::new(RgbaImage {
+                        width: 40,
+                        height: 10,
+                        rgba: vec![255; 40 * 10 * 4],
+                    })),
+                },
+            },
+        };
+        let snap = TemplateSnapshot {
+            blocks: vec![block(vec![logo], Anchor::TopLeft)],
+        };
+        layout_of(&snap, (1000, 500), None).blocks[0].bounds_px
+    };
+    let flat = frame(0.0);
+    assert!(
+        (flat.w - 150.0).abs() < 0.01 && (flat.h - 37.5).abs() < 0.01,
+        "{flat:?}"
+    );
+    let up = frame(90.0);
+    assert!(
+        (up.w - 37.5).abs() < 0.01 && (up.h - 150.0).abs() < 0.01,
+        "{up:?}"
+    );
+    // 回した層の枠も基準点と余白で置く
+    let inset = 0.03 * 500.0;
+    assert!(
+        (up.x - inset).abs() < 0.01 && (up.y - inset).abs() < 0.01,
+        "{up:?}"
+    );
+}
+
+/// 段1設計 決め23（第4章 3.5 の3つの OS の描画の一致の幅）：決まった見本の札を製品の配置と描画で描く。何かが描かれる事を
+/// 見て、`NRSD_PIXELS_OUT` があれば灰色の地に重ねた RGB を PPM（P6）で `render_<札>.ppm` に書く。CI の pixels の段が3つの
+/// OS で流し、pixels-compare が第1章 14.2 の5 の許し方で比べる。
+#[test]
+fn render_cards_for_pixels() {
+    let font = |name: &str| {
+        vec![FontRefSpec {
+            name: name.into(),
+            sha256: None,
+        }]
+    };
+    let mut cards: Vec<(&str, Block)> = Vec::new();
+    for (name, family, text) in [
+        ("klee", "Klee One", "撮影 Cosplay 2026「無断転載禁止」"),
+        ("yomogi", "Yomogi", "撮影 Cosplay 2026「無断転載禁止」"),
+        ("lxgw", "LXGW WenKai Lite", "摄影 Cosplay 2026「禁止转载」"),
+        ("caveat", "Caveat", "Photo by Cosplay 2026"),
+    ] {
+        let style = style_with(|s| {
+            s.fonts = font(family);
+            s.size_ratio = 0.06;
+        });
+        cards.push((name, block(vec![text_layer(text, style)], Anchor::TopLeft)));
+    }
+    for (name, family) in [
+        ("v_klee", "Klee One"),
+        ("v_yomogi", "Yomogi"),
+        ("v_lxgw", "LXGW WenKai Lite"),
+    ] {
+        let style = style_with(|s| {
+            s.fonts = font(family);
+            s.size_ratio = 0.06;
+            s.direction = Direction::Vertical;
+        });
+        let layer = text_layer("「撮影：ー、。」ぁぃっ", style);
+        cards.push((name, block(vec![layer], Anchor::TopRight)));
+    }
+    let emoji = style_with(|s| {
+        s.size_ratio = 0.12;
+        s.outline = None;
+    });
+    cards.push((
+        "emoji",
+        block(vec![text_layer("😀🎉🌈✨", emoji)], Anchor::Center),
+    ));
+    let decorated = style_with(|s| {
+        s.size_ratio = 0.08;
+        s.outline = Some(Outline {
+            width: 0.08,
+            color: Some(Color::BLACK),
+        });
+        s.shadow = Some(Shadow {
+            angle: 135.0,
+            distance: 0.05,
+            blur: 0.05,
+            color: Color::BLACK,
+            opacity: 0.6,
+        });
+        s.plate = Some(Plate {
+            color: Color::rgb(20, 60, 120),
+            opacity: 0.5,
+            radius: 0.2,
+            padding: 0.2,
+        });
+        s.rotation = 12.0;
+        s.opacity = 0.8;
+    });
+    cards.push((
+        "decorated",
+        block(
+            vec![text_layer("@cosplayer 2026", decorated)],
+            Anchor::BottomRight,
+        ),
+    ));
+    let mut rgba = vec![0u8; 64 * 32 * 4];
+    for (i, px) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i % 64) as u8, (i / 64) as u8);
+        *px = [x * 4, y * 8, 255 - x * 4, 128 + y * 4];
+    }
+    let logo = Layer {
+        id: "logo".into(),
+        name: "ロゴ".into(),
+        visible: true,
+        locked: false,
+        opacity: 0.7,
+        offset: (0.0, 0.0),
+        rotation: 15.0,
+        kind: LayerKind::Image {
+            image: ImageLayer {
+                asset: "x".into(),
+                width: 0.3,
+                recolor: Recolor::None,
+                image: Some(Arc::new(RgbaImage {
+                    width: 64,
+                    height: 32,
+                    rgba,
+                })),
+            },
+        },
+    };
+    cards.push(("image", block(vec![logo], Anchor::BottomLeft)));
+    let out = std::env::var_os("NRSD_PIXELS_OUT").map(PathBuf::from);
+    if let Some(dir) = &out {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let mut clipped = Vec::new();
+    for (name, b) in cards {
+        let l = layout_of(&TemplateSnapshot { blocks: vec![b] }, (800, 600), None);
+        assert!(
+            !l.issues
+                .iter()
+                .any(|(_, _, i)| *i == Issue::UndrawableGlyph),
+            "{name}: {:?}",
+            l.issues
+        );
+        let r = Renderer::render_block(fonts(), &l, 0).unwrap();
+        assert!(count_alpha(&r.image) > 100, "{name} が描かれない");
+        // 描いた面の縁の画素は透明（回した層や飾りが面の縁で切れていない。決め24）
+        let (w, h) = (r.image.width as usize, r.image.height as usize);
+        let edge = (0..w)
+            .flat_map(|x| [(x, 0), (x, h - 1)])
+            .chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]))
+            .filter(|&(x, y)| r.image.rgba[(y * w + x) * 4 + 3] > 0)
+            .count();
+        if edge > 0 {
+            clipped.push(format!("{name}：{edge}"));
+        }
+        if let Some(dir) = &out {
+            // 灰色（128）の地に straight α で重ねる（透けの差も画素に出る）
+            let mut ppm = format!("P6\n{} {}\n255\n", r.image.width, r.image.height).into_bytes();
+            for p in r.image.rgba.as_chunks::<4>().0 {
+                let a = p[3] as u32;
+                for c in &p[..3] {
+                    ppm.push(((*c as u32 * a + 128 * (255 - a) + 127) / 255) as u8);
+                }
+            }
+            std::fs::write(dir.join(format!("render_{name}.ppm")), ppm).unwrap();
+        }
+    }
+    assert!(
+        clipped.is_empty(),
+        "面の縁に描かれた画素がある（切れている）：{clipped:?}"
     );
 }
 

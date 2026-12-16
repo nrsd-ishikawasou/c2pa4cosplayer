@@ -19,6 +19,24 @@ use crate::style::{Color, ColorSpec, Outline, Recolor, TextStyle, Tiling, OUTLIN
 pub(crate) const BLOCK_MAX: f32 = 0.40;
 /// 字の下限（第4章 7.3）。
 pub(crate) const TEXT_MIN: f32 = 0.015;
+/// これ以下の回転（度）は回さない（配置の枠と描画で同じ閾。段1設計 決め24）。
+pub(crate) const MIN_ROTATION: f32 = 0.01;
+
+/// 層の箱を中心で回した範囲（写真の辺に沿った最小の四角）。まとまりの枠はこれの和（第4章 7.1。段1設計 決め24）。
+fn rotated_box(r: Rect, deg: f32) -> Rect {
+    if deg.abs() <= MIN_ROTATION {
+        return r;
+    }
+    let (s, c) = deg.to_radians().sin_cos();
+    let (s, c) = (s.abs(), c.abs());
+    let (w, h) = (r.w * c + r.h * s, r.w * s + r.h * c);
+    Rect {
+        x: r.x + (r.w - w) / 2.0,
+        y: r.y + (r.h - h) / 2.0,
+        w,
+        h,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
@@ -165,12 +183,13 @@ impl Layouter {
                             w: shaped.width,
                             h: shaped.height,
                         };
-                        bounds = bounds.union(rect);
+                        let rotation = layer.rotation + t.style.rotation;
+                        bounds = bounds.union(rotated_box(rect, rotation));
                         layers.push(PlacedLayer {
                             layer: li,
                             id: layer.id.clone(),
                             rect,
-                            rotation: layer.rotation + t.style.rotation,
+                            rotation,
                             opacity: layer.opacity * t.style.opacity,
                             text: Some(PlacedText {
                                 shaped,
@@ -189,7 +208,7 @@ impl Layouter {
                             w * img.height as f32 / img.width as f32
                         };
                         let rect = Rect { x: ox, y: oy, w, h };
-                        bounds = bounds.union(rect);
+                        bounds = bounds.union(rotated_box(rect, layer.rotation));
                         layers.push(PlacedLayer {
                             layer: li,
                             id: layer.id.clone(),

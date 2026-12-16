@@ -21,7 +21,7 @@ use tiny_skia::{
 };
 
 use crate::fonts::{FontId, Fonts};
-use crate::layout::{Layout, PlacedBlock, PlacedLayer, Rect};
+use crate::layout::{Layout, PlacedBlock, PlacedLayer, Rect, MIN_ROTATION};
 use crate::shape::{ShapedGlyph, ShapedText};
 use crate::snapshot::RgbaImage;
 use crate::style::{Color, Tiling};
@@ -602,27 +602,65 @@ fn text_paths(
     TextPaths { glyphs }
 }
 
+/// 字の形が行の箱（0,0〜幅×高さ）を出る長さ。x と y の出の √(x²+y²)（字の角は2つの軸で出る）。輪郭は描くのと同じ物、
+/// 色の字形は COLRv1 の clip box（無ければ見ない）。段1設計 決め24。
+fn ink_overflow(fonts: &Fonts, t: &crate::layout::PlacedText, scale: f32) -> f32 {
+    let size = t.shaped.size_px * scale;
+    let (bw, bh) = (t.shaped.width * scale, t.shaped.height * scale);
+    let (mut x0, mut y0, mut x1, mut y1) = (0.0f32, 0.0f32, bw, bh);
+    for (path, ts, g) in text_paths(fonts, t, scale, (0.0, 0.0)).glyphs {
+        let r = match path {
+            Some(p) => Some(p.bounds()),
+            None => fonts
+                .font_ref(g.font)
+                .color_glyphs()
+                .get(GlyphId::new(g.gid))
+                .and_then(|cg| cg.bounding_box(LocationRef::default(), Size::new(size)))
+                .and_then(|b| SkRect::from_ltrb(b.x_min, -b.y_max, b.x_max, -b.y_min)),
+        };
+        let Some(r) = r else { continue };
+        let mut pts = [
+            Point::from_xy(r.left(), r.top()),
+            Point::from_xy(r.right(), r.top()),
+            Point::from_xy(r.left(), r.bottom()),
+            Point::from_xy(r.right(), r.bottom()),
+        ];
+        ts.map_points(&mut pts);
+        for p in pts {
+            x0 = x0.min(p.x);
+            y0 = y0.min(p.y);
+            x1 = x1.max(p.x);
+            y1 = y1.max(p.y);
+        }
+    }
+    let ox = (-x0).max(x1 - bw).max(0.0);
+    let oy = (-y0).max(y1 - bh).max(0.0);
+    (ox * ox + oy * oy).sqrt()
+}
+
 pub struct Renderer;
 
 impl Renderer {
-    /// まとまりの余白（縁取り・影・板の分）。画素。
-    fn padding(block: &PlacedBlock) -> f32 {
-        let mut pad = 2.0f32;
+    /// まとまりの余白（字の形のはみ出し・縁取り・影・板の分）。画素。層の箱から外への距離の上限で、回しても距離は変わらない
+    /// ので、回した層の箱を含む枠（第4章 7.1）の外へ出る長さも各軸でこれ以下（段1設計 決め24）。
+    fn padding(fonts: &Fonts, block: &PlacedBlock) -> f32 {
+        let mut pad = 0.0f32;
         for l in &block.layers {
-            if let Some(t) = &l.text {
-                let size = t.shaped.size_px * block.scale;
-                if let Some(o) = t.style.outline {
-                    pad = pad.max(o.width * size);
-                }
-                if let Some(s) = t.style.shadow {
-                    pad = pad.max((s.distance + s.blur * 1.5) * size);
-                }
-                if let Some(p) = t.style.plate {
-                    pad = pad.max(p.padding * size);
-                }
+            let Some(t) = &l.text else { continue };
+            let size = t.shaped.size_px * block.scale;
+            // 影は字と縁取りの形をぼかしてずらす（第4章 3.5）ので、3つを足す。ぼかしの核の半径は 3σ（σ はぼかし×大きさ÷2）
+            let outline = t.style.outline.map_or(0.0, |o| o.width * size);
+            let shadow = t
+                .style
+                .shadow
+                .map_or(0.0, |s| (s.distance + s.blur * 1.5) * size);
+            pad = pad.max(ink_overflow(fonts, t, block.scale) + outline + shadow);
+            // 板の角は辺より √2 倍まで外へ出る
+            if let Some(p) = t.style.plate {
+                pad = pad.max(p.padding * size * std::f32::consts::SQRT_2);
             }
         }
-        pad.ceil()
+        (pad + 2.0).ceil()
     }
 
     /// 1つのまとまり（回す前の面に描いてから回す）。
@@ -637,7 +675,7 @@ impl Renderer {
         rotation: f32,
         opacity: f32,
     ) -> Result<Rendered, Event> {
-        let pad = Self::padding(block);
+        let pad = Self::padding(fonts, block);
         let w = (block.bounds_px.w + pad * 2.0).ceil().max(1.0) as u32;
         let h = (block.bounds_px.h + pad * 2.0).ceil().max(1.0) as u32;
         let mut pm = pixmap(w, h)?;
@@ -648,7 +686,7 @@ impl Renderer {
             (block.bounds_px.x - pad).round() as i32,
             (block.bounds_px.y - pad).round() as i32,
         );
-        let (image, pos) = if rotation.abs() > 0.01 {
+        let (image, pos) = if rotation.abs() > MIN_ROTATION {
             let rad = rotation.to_radians();
             let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
             let rw = (w as f32 * rad.cos().abs() + h as f32 * rad.sin().abs()).ceil() as u32;
@@ -696,19 +734,29 @@ impl Renderer {
         pm: &mut Pixmap,
     ) -> Result<(), Event> {
         let scale = block.scale;
-        let (w, h) = (pm.width(), pm.height());
-        let mut lp = pixmap(w, h)?;
-        let offset = (layer.rect.x * scale + pad, layer.rect.y * scale + pad);
+        let (lw, lh) = (layer.rect.w * scale, layer.rect.h * scale);
+        // 回す層は、層の箱と余白の面に描いてから、層の中心で回して枠の面へ重ねる（枠の面に回さずに描くと、回す前にも
+        // 回した後にも角が切れる。段1設計 決め24）
+        let rotate = layer.rotation.abs() > MIN_ROTATION;
+        let (mut lp, offset) = if rotate {
+            let w = (lw + pad * 2.0).ceil().max(1.0) as u32;
+            let h = (lh + pad * 2.0).ceil().max(1.0) as u32;
+            (pixmap(w, h)?, (pad, pad))
+        } else {
+            let at = (layer.rect.x * scale + pad, layer.rect.y * scale + pad);
+            (pixmap(pm.width(), pm.height())?, at)
+        };
         if let Some(t) = &layer.text {
             Self::draw_text(fonts, t, scale, offset, &mut lp)?;
         }
         if let Some(im) = &layer.image {
             Self::draw_image(im, &layer.rect, scale, offset, &mut lp);
         }
-        let cx = offset.0 + layer.rect.w * scale / 2.0;
-        let cy = offset.1 + layer.rect.h * scale / 2.0;
-        let ts = if layer.rotation.abs() > 0.01 {
-            Transform::from_rotate_at(layer.rotation, cx, cy)
+        // 層の中心（枠の面の上）は回さない時と同じ所
+        let ts = if rotate {
+            Transform::from_translate(layer.rect.x * scale, layer.rect.y * scale).pre_concat(
+                Transform::from_rotate_at(layer.rotation, pad + lw / 2.0, pad + lh / 2.0),
+            )
         } else {
             Transform::identity()
         };

@@ -77,6 +77,12 @@ class Workflows(unittest.TestCase):
         body = t_dist.split("def test_t_l5_05_signatures_present", 1)[1].split("\n    def ", 1)[0]
         self.assertIn('os.environ.get("C2PA4COSPLAYER_DIST_UNSIGNED") == "1"', body)
         self.assertEqual(sorted(jobs["pixels"]["strategy"]["matrix"]["os"]), ["macos-latest", "ubuntu-latest", "windows-latest"])
+        # 層の種類・フォント・絵文字の見本の札も同じ置き場に書いて比べる（core-render の段1設計 決め23）。札の試験は seq_04 と
+        # 別の命令で流す（試験の名の絞りは選んだ全部の試験の物に掛かる）
+        out = [st for st in jobs["pixels"]["steps"] if "NRSD_PIXELS_OUT" in str(st.get("env", ""))]
+        self.assertEqual(len(out), 1)
+        self.assertIn("-p core-render --lib render_cards_for_pixels", out[0]["run"])
+        self.assertNotIn("--test seq_04 -p core-render", out[0]["run"])
         # 第1章 14.2 の5 の許し方（P-10 の段1設計 決め50）
         self.assertIn("pixel_diff.py --max 2 --over 1 --share 0.001", "\n".join(str(st.get("run", "")) for st in jobs["pixels-compare"]["steps"]))
         for j in ("shell", "e2e", "dist", "pixels-compare"):

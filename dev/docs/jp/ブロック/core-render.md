@@ -132,4 +132,4 @@ classDiagram
 ## データ設計
 - 本ブロックは記録を書かない。持ち込みのフォントのファイルは `assets/`（SHA-256 の名前。第8章 2.1）に core-work が置き、本ブロックはパスを受けて読む。同梱のフォントはリポジトリの `assets/fonts/<家族名>/`（OFL.txt を同梱。SHA-256 は `REUSE.toml` の素材の注記）。
 - `TemplateSnapshot`・`Block`・`Layer`・`TextStyle`・`Tiling`・`Inserts`・`RgbaImage` の型は本ブロックが持ち、core-work が使う（core-work が本ブロックに依存するため）。
-- `TextStyle` の欄と範囲・既定は第4章 3.2 の表、`PlacedBlock` の基準点・余白・縮みは 7.1・7.3、敷き詰めの欄は 7.4 の表。テンプレートの記録（`nrsd.template/2`）の中でこれらを持つのは core-work（第4章 15.1）。
+- `TextStyle` の欄と範囲・既定は第4章 3.2 の表、`PlacedBlock` の枠（`bounds_px`。層の回転を入れる）・基準点・余白・縮みは 7.1・7.3、敷き詰めの欄は 7.4 の表。テンプレートの記録（`nrsd.template/2`）の中でこれらを持つのは core-work（第4章 15.1）。
