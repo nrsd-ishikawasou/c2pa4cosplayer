@@ -54,6 +54,29 @@ fn all_actions(m: &c2pa::Manifest) -> Vec<c2pa::assertions::Action> {
         .collect()
 }
 
+/// 作った側のマニフェストの検証の番号のうち、操作の記録の物（`assertion.action.`。c2pa-rs 0.92.8 ではどれも失敗の番号）。
+/// 成功・情報・失敗の3つの並びを見る（段1設計 決め66）。
+fn action_codes_in(results: &c2pa::validation_results::ValidationResults) -> Vec<String> {
+    let Some(active) = results.active_manifest() else {
+        return Vec::new();
+    };
+    active
+        .success()
+        .iter()
+        .chain(active.informational())
+        .chain(active.failure())
+        .map(|s| s.code().to_string())
+        .filter(|c| c.starts_with("assertion.action."))
+        .collect()
+}
+
+fn action_codes(reader: &c2pa::Reader) -> Vec<String> {
+    reader
+        .validation_results()
+        .map(action_codes_in)
+        .unwrap_or_default()
+}
+
 #[test]
 fn rfc3161_request_matches_openssl_form() {
     let der = Rfc3161::request(b"abc", &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
@@ -356,6 +379,8 @@ fn sign_and_read_manifest_roundtrip() {
             ActionSpec::VisibleSignature,
             ActionSpec::Watermarked,
             ActionSpec::EditedMetadata,
+            ActionSpec::Orientation,
+            ActionSpec::AdjustedColor,
             ActionSpec::Transcoded,
         ],
     );
@@ -374,6 +399,13 @@ fn sign_and_read_manifest_roundtrip() {
         .with_file(&out_path)
         .unwrap();
     assert_ne!(reader.validation_state(), c2pa::ValidationState::Invalid);
+    // 第3章 3.4：書き出しの操作の7種（と c2pa-rs が足す c2pa.opened）に、採用した c2pa-rs の検証が操作の記録の番号を
+    // 出さない（段1設計 決め66）
+    assert!(
+        action_codes(&reader).is_empty(),
+        "{:?}",
+        action_codes(&reader)
+    );
     let m = reader.active_manifest().unwrap();
     let g = m
         .ingredients()
@@ -472,6 +504,45 @@ fn sign_and_read_manifest_roundtrip() {
     assert!(insp.has_identity_assertion);
 }
 
+/// `action_codes_in` の言明が働き、操作の記録の失敗は書き出しの物に入らない：作り方の種類の無い `c2pa.created`（c2pa-rs
+/// 0.92.8 の claim_verify.rs の規則 2.b.v）を足すと、署名の後の検証（設定の `verify_after_sign`）が
+/// `InvalidManifest` で断り、その報告に `assertion.action.malformed` が出る。本アプリの署名も断る（SIG-007。段1設計 決め66）。
+#[test]
+fn action_codes_catch_a_malformed_action() {
+    let root = tempdir();
+    let id = identity_in(&root, "あや", Role::Cosplayer);
+    let photo = write_jpeg(&root, "orig.jpg", 640, 480);
+    let input = manifest_input(
+        &photo,
+        WorkId::from_bits(0x0123456789ABCDE),
+        vec![ActionSpec::Resized],
+    );
+    let signer = signer_for(&id, Some("jp.nrsd.subject"), None);
+    let source = std::fs::read(&photo).unwrap();
+    let malformed = || {
+        let mut b = ManifestBuilder::build(&input).unwrap();
+        b.add_action(serde_json::json!({"action": "c2pa.created"}))
+            .unwrap();
+        b
+    };
+    let mut src = std::io::Cursor::new(source.clone());
+    let mut dest = std::io::Cursor::new(Vec::new());
+    match malformed().sign(&signer, "image/jpeg", &mut src, &mut dest) {
+        Err(c2pa::Error::InvalidManifest(r)) => {
+            let codes = action_codes_in(&r);
+            assert!(
+                codes.iter().any(|c| c == "assertion.action.malformed"),
+                "{codes:?}"
+            );
+        }
+        other => panic!("署名の後の検証が断る: {:?}", other.map(|m| m.len())),
+    }
+    assert!(
+        ManifestBuilder::sign_with_timestamp(&mut malformed(), &signer, Format::Jpeg, &source)
+            .is_err()
+    );
+}
+
 /// 第3章 3.8「素材のマニフェストの墨消し」・第13章 5.1 の行（入れ子の奥の墨消し。(38) の続き）：素材が持ち込むマニフェストの
 /// 全部（素材の今のマニフェストと、それが素材として参照する前のマニフェスト）のメタデータを墨消しし、出力は検証に通る。
 /// `c2pa.redacted` の `parameters.redacted` は1つの URI（C2PA 2.4 の 18.15.4.7、c2pa-rs の `ActionParameters::redacted`）。
@@ -541,6 +612,12 @@ fn redaction_reaches_nested_ingredient_manifests() {
         c2pa::ValidationState::Invalid,
         "{:?}",
         reader.validation_status()
+    );
+    // 墨消しの操作にも、採用した c2pa-rs の検証が操作の記録の番号を出さない（段1設計 決め66）
+    assert!(
+        action_codes(&reader).is_empty(),
+        "{:?}",
+        action_codes(&reader)
     );
     // 素材の側のマニフェストには c2pa.metadata が残らない
     let active = reader.active_label().unwrap().to_string();
