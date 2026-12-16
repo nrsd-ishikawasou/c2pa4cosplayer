@@ -187,7 +187,7 @@ class ShellTools(unittest.TestCase):
             bindir.mkdir()
             (bindir / "sudo").write_text('#!/bin/bash\nexec "$@"\n')
             (bindir / "apt-get").write_text(
-                '#!/bin/bash\necho "ARGS=$*" >> "$LOG"\n'
+                '#!/bin/bash\necho "ARGS=$* FRONTEND=${DEBIAN_FRONTEND:-}" >> "$LOG"\n'
                 'count() { local n; n=$(cat "$STATE.$1" 2>/dev/null || echo 0); echo $((n + 1)) > "$STATE.$1"; echo "$n"; }\n'
                 'if [[ " $* " == *" update "* ]] && [ "$(count update)" -lt "$FAIL_UPDATE" ]; then\n'
                 '  echo "E: Failed to fetch https://packages.microsoft.com/ubuntu/26.04/prod/dists/resolute/InRelease  403  Forbidden"; exit 100\nfi\n'
@@ -204,8 +204,9 @@ class ShellTools(unittest.TestCase):
             shutil.rmtree(d)
             return r, calls
 
-        install = "ARGS=-o Acquire::Retries=3 install -y --no-install-recommends libdbus-1-dev pkg-config"
-        update = "ARGS=-o Acquire::Retries=3 update"
+        # 包みの問い（tzdata 等）で止まらないよう、sudo を越えて DEBIAN_FRONTEND を渡す（容器の段も通る。決め90）
+        install = "ARGS=-o Acquire::Retries=3 install -y --no-install-recommends libdbus-1-dev pkg-config FRONTEND=noninteractive"
+        update = "ARGS=-o Acquire::Retries=3 update FRONTEND=noninteractive"
         # (a) 使わない置き場が毎回 403（5edfcf46 の回の test の job の形）：install に進んで通る。落ちは警告に残る
         r, calls = run(99, 0)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

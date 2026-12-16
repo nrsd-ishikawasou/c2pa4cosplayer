@@ -8,7 +8,10 @@
 # CI の記録は認証が無いと読めないので、落ちた回ごとに apt の出力の末尾を注記に出す。2026-12-16 の落ちの訳は、runner の像
 # （ubuntu-latest、Ubuntu 26.04）が置く Microsoft の置き場（packages.microsoft.com）の 403 で、試し直しでは通らなかった。
 # 入れる包みは Ubuntu の置き場の物なので、update の落ちでは止めず（警告）install に進み、成否は install で決める。install が
-# 落ちたら間を置いて update から3回まで試す。root（容器の中）では sudo を使わない。
+# 落ちたら間を置いて update から3回まで試す。root（容器の中）では sudo を使わない。包みの問い（tzdata 等）で止まらないよう、
+# DEBIAN_FRONTEND=noninteractive を sudo を越えて渡す（sudo は環境を落とすので env で）。
+# 容器の job（ubuntu:22.04。checkout が使う git が無い）は、checkout の前にこの台本だけを API で回の commit から /tmp に取って
+# 走らせる（P-10 の段1設計 決め90）。台本は自分の場所の他を読まない。
 set -uo pipefail
 [ $# -gt 0 ] || { echo "使い方：tools/apt_get.sh <包み>…" >&2; exit 2; }
 SUDO=sudo
@@ -29,10 +32,10 @@ run() { # run <命令…>：出力を写し、末尾を $OUT に残して終了�
 }
 tail_of() { tail -n 15 "$OUT" | tr '\n' ' ' | head -c 3000; }
 for i in 1 2 3; do
-  run $SUDO apt-get -o Acquire::Retries=3 update
+  run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 update
   rc=$?
   [ "$rc" -eq 0 ] || note warning "apt-get update の ${i} 回目が落ちた（終了コード ${rc}。入れる段へ進む）：$(tail_of)"
-  run $SUDO apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@"
+  run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@"
   rc=$?
   [ "$rc" -eq 0 ] && exit 0
   if [ "$i" -lt 3 ]; then

@@ -51,7 +51,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `build_licenses.py` | 同梱するライセンスの一覧 `assets/licenses.txt`（DD-11-9、第9章 6.2） | ci（build、reproducible、shell、e2e、dist）、release、preview |
 | `bundle_assets.py` | 同梱の参照情報の包みと TUF の root を `site/` から殻の資源に写す（第8章 3.4、第9章 4.3）。リリースに置く写しの zip も作る | release、preview、Flatpak の定め |
 | `collect_dist.sh` | 組んだ配布物を集める（`--app` は macOS の .app も） | ci（dist）、release、preview |
-| `apt_get.sh` | runner の上で apt の包みを入れる。落ちた回ごとに apt の出力の末尾を注記に出す。update の落ちでは止めず、install が通るまで update から3回まで試す | ci（lint、test、pixels、appimage-2404）、perf、pages |
+| `apt_get.sh` | CI で apt の包みを入れる。落ちた回ごとに apt の出力の末尾を注記に出す。update の落ちでは止めず、install が通るまで update から3回まで試す。容器（git が無い）の job は checkout の前に API で取った写しを `/tmp` から走らせる | ci（lint、test、pixels、appimage-2404、容器の build・reproducible・shell・cpu-baseline・e2e・dist）、perf、pages、release、preview |
 | `check_dist_size.sh` | 配布物（.exe・.dmg・.AppImage）が 300MB 以下（第9章 2.1） | ci（dist）、release、preview |
 | `appimage_smoke.sh` | 組んだ AppImage を FUSE で付けて起こし、主の窓の画面の読み終わりの記録を待つ（試験設計書 03 の T-L5-03 の 24.04） | ci（appimage-2404） |
 | `appimage_runtime_hash.sh` | AppImage の実行部と linuxdeploy とそのプラグインの SHA-256（DD-9-8） | release、preview |

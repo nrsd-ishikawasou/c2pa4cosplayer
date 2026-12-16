@@ -74,11 +74,17 @@ jobs:
     env:
       SOURCE_DATE_EPOCH: ${{ needs.version.outputs.epoch }}
     steps:
+      # apt の台本（再試行と訳の注記）を checkout の前に API で回の commit から取る（容器に git が無い。P-10 の段1設計 決め90）
+      - if: matrix.name == 'linux'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const r = await github.rest.repos.getContent({ ...context.repo, path: 'tools/apt_get.sh', ref: context.sha })
+            require('fs').writeFileSync('/tmp/apt_get.sh', Buffer.from(r.data.content, 'base64'), { mode: 0o755 })
       - name: Tauri の前提（Ubuntu 22.04。第11章 8.2）
         if: matrix.name == 'linux'
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          /tmp/apt_get.sh \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config git ca-certificates python3 python3-pip python3-tomli libclang-dev \
             dpkg-dev xdg-utils

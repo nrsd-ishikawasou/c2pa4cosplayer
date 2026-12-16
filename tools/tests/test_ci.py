@@ -141,20 +141,44 @@ class Workflows(unittest.TestCase):
         head = (WF / "preview.yml").read_text(encoding="utf-8").split("name: preview", 1)[0]
         self.assertNotIn("tauri.preview.conf.json の別の URL", head)
 
-    def test_runner_apt_goes_through_the_retrying_script(self):
-        """runner の上の apt は tools/apt_get.sh を通す（落ちた訳を注記に出し3回まで試す。P-10 の段1設計 決め81）。"""
+    def test_every_apt_goes_through_the_retrying_script(self):
+        """apt は全部 tools/apt_get.sh を通す（落ちた訳を注記に出し3回まで試す）。runner の上は checkout の後に tools/ から、
+        容器（git が無く checkout の前に入れる）は API で回の commit から取った写しを /tmp から（P-10 の段1設計 決め81・90）。"""
+        fetch = "github.rest.repos.getContent"
+        direct = re.compile(r"(?m)^\s*(?:DEBIAN_FRONTEND=\S+\s+)?apt-get\s+(?:update|install)\b")
+        tmp_uses = 0
         for name, wf in workflows().items():
             for job_name, job in wf.get("jobs", {}).items():
-                for st in job.get("steps", []):
+                steps = job.get("steps", [])
+                runs = "\n".join(str(st.get("run", "")) for st in steps)
+                if job.get("container"):
+                    self.assertIn("/tmp/apt_get.sh", runs, f"{name} {job_name}：容器の job の apt も台本を通す")
+                for i, st in enumerate(steps):
                     run = str(st.get("run", ""))
                     self.assertNotIn("sudo apt-get", run, f"{name} {job_name}")
-                    if "apt_get.sh" in run:
+                    self.assertIsNone(direct.search(run), f"{name} {job_name}：直の apt-get")
+                    if "/tmp/apt_get.sh" in run:
+                        tmp_uses += 1
+                        self.assertTrue(job.get("container"), f"{name} {job_name}")
+                        got = [s for s in steps[:i] if fetch in str((s.get("with") or {}).get("script", ""))]
+                        self.assertTrue(got, f"{name} {job_name}：台本を取る段が前に無い")
+                        self.assertTrue(str(got[-1]["uses"]).startswith("actions/github-script@"), f"{name} {job_name}")
+                        self.assertIn("'tools/apt_get.sh'", got[-1]["with"]["script"])
+                        self.assertIn("ref: context.sha", got[-1]["with"]["script"])
+                        self.assertIn("'/tmp/apt_get.sh'", got[-1]["with"]["script"])
+                        self.assertEqual(got[-1].get("if"), st.get("if"), f"{name} {job_name}：取る段と入れる段の条件")
+                        checkout = [k for k, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/checkout@")]
+                        self.assertTrue(checkout and checkout[0] > i, f"{name} {job_name}：checkout（git）は apt の後")
+                    elif "apt_get.sh" in run:
+                        self.assertFalse(job.get("container"), f"{name} {job_name}")
                         # 24.04 の runner で AppImage を起こす job だけは画面の部品（決め88）
                         want = "tools/apt_get.sh xvfb xauth dbus" if job_name == "appimage-2404" else "tools/apt_get.sh libdbus-1-dev pkg-config"
                         self.assertIn(want, run, f"{name} {job_name}")
         uses = sum(str(st.get("run", "")).count("tools/apt_get.sh") for wf in workflows().values()
                    for job in wf.get("jobs", {}).values() for st in job.get("steps", []))
         self.assertEqual(uses, 6)
+        # ci.yml の6つの容器の job（build・reproducible・shell・cpu-baseline・e2e・dist）と release・preview の build
+        self.assertEqual(tmp_uses, 8)
 
     def test_appimage_starts_on_ubuntu_2404(self):
         # 決め88：T-L5-03 の 24.04。dist の Linux の AppImage を ubuntu-24.04 の runner で FUSE で付けて起こし、画面の読み終わりの
@@ -785,7 +809,7 @@ class FirstCiRun(unittest.TestCase):
                 runs = "\n".join(str(s.get("run", "")) for s in steps_of(job))
                 if not re.search(r"\bcargo (run|build|test|tauri build)\b", runs):
                     continue
-                apt = next(s for s in steps_of(job) if "apt-get install" in str(s.get("run", "")))
+                apt = next(s for s in steps_of(job) if "/tmp/apt_get.sh" in str(s.get("run", "")))
                 self.assertIn("libclang-dev", apt["run"], f"{wf_name}:{name}")
 
     def test_reproducible_job_places_the_resources(self):
@@ -867,7 +891,7 @@ class FirstCiRun(unittest.TestCase):
                 runs = "\n".join(str(s.get("run", "")) for s in steps)
                 if "python3" not in runs and "fetch_onnxruntime" not in runs:
                     continue
-                apt = next(s for s in steps if "apt-get install" in str(s.get("run", "")))
+                apt = next(s for s in steps if "/tmp/apt_get.sh" in str(s.get("run", "")))
                 self.assertIn("python3-tomli", apt["run"], f"{wf_name}:{name}")
                 for s in steps:
                     if str(s.get("uses", "")).startswith("actions/setup-python@"):
@@ -1825,7 +1849,7 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(job.get("container"), "ubuntu:22.04")
         steps = steps_of(job)
         runs = [str(s.get("run", "")) for s in steps]
-        self.assertTrue(any("apt-get install" in r and "qemu-user" in r for r in runs), runs)
+        self.assertTrue(any("/tmp/apt_get.sh" in r and "qemu-user" in r for r in runs), runs)
         self.assertTrue(any("tools/fetch_onnxruntime.sh" in r for r in runs), runs)
         q = [s for s in steps if 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="qemu-x86_64 -cpu Westmere"' in str(s.get("run", ""))]
         self.assertEqual(len(q), 1, runs)
@@ -1908,7 +1932,7 @@ class FirstCiRun(unittest.TestCase):
                 pip = [s for s in steps if "pip install" in str(s.get("run", "")) and "!= 'linux'" not in str(s.get("if", ""))]
                 if not pip:
                     continue
-                apt = " ".join(str(s.get("run", "")) for s in steps if "apt-get install" in str(s.get("run", "")))
+                apt = " ".join(str(s.get("run", "")) for s in steps if "/tmp/apt_get.sh" in str(s.get("run", "")))
                 self.assertIn("python3-pip", apt.split(), f"{wf} {name}")
 
     def test_windows_builds_use_a_batch_runner(self):
@@ -1950,7 +1974,7 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("APP=--app", runs)
         minos = [s for s in steps if "check_macos_minos.sh" in str(s.get("run", ""))]
         self.assertEqual([s.get("if") for s in minos], ["matrix.name == 'macos'"])
-        for needle in ("apt-get install", "tauri-driver@2.0.6", "xvfb-run"):
+        for needle in ("/tmp/apt_get.sh", "tauri-driver@2.0.6", "xvfb-run"):
             hits = [s for s in steps if needle in str(s.get("run", ""))]
             self.assertTrue(hits, needle)
             self.assertTrue(all(s.get("if") == "matrix.name == 'linux'" for s in hits), needle)
@@ -1970,7 +1994,7 @@ class FirstCiRun(unittest.TestCase):
         # 決め48：deep link を持つアプリの AppImage は組む機械の /usr/bin/xdg-mime を写す（tauri-bundler）。容器には無い
         for wf, job in (("ci.yml", "dist"), ("release.yml", "build"), ("preview.yml", "build")):
             runs = [str(s.get("run", "")) for s in steps_of(workflows()[wf]["jobs"][job])]
-            apt = [r for r in runs if "apt-get install" in r and "libwebkit2gtk-4.1-dev" in r]
+            apt = [r for r in runs if "/tmp/apt_get.sh" in r and "libwebkit2gtk-4.1-dev" in r]
             self.assertTrue(apt, f"{wf} {job}")
             self.assertTrue(all(re.search(r"\bxdg-utils\b", r) for r in apt), f"{wf} {job}")
 
