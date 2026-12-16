@@ -1422,7 +1422,7 @@
   "g17.open_venue": "打开窗口",
   "g17.operator": "查明运营者",
   "g17.operator_cdn": "有 {n} 个 CDN 窗口。",
-  "g17.operator_give_up": "无法查明所在。",
+  "g17.operator_give_up": "无法查明所在。对于无法查明所在的转载，本应用能做的到此为止。",
   "g17.operator_icp": "ICP 备案号：{number}",
   "g17.original": "原文",
   "g17.receipt_no": "受理编号（如有）",

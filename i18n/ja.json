@@ -1422,7 +1422,7 @@
   "g17.open_venue": "窓口を開く",
   "g17.operator": "運営者の特定",
   "g17.operator_cdn": "CDN の窓口が {n} 件あります。",
-  "g17.operator_give_up": "所在は分かりませんでした。",
+  "g17.operator_give_up": "所在は分かりませんでした。所在が分からない転載に、このアプリで取れる手はここまでです。",
   "g17.operator_icp": "ICP 番号：{number}",
   "g17.original": "原文",
   "g17.receipt_no": "受付の番号（あれば）",

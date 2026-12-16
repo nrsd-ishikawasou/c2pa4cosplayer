@@ -2365,6 +2365,18 @@ describe('operator_step_one_lists_who_and_where', () => {
     rows = byTestId(target, 'g17-whois').textContent ?? '';
     expect(rows).not.toContain('ASN');
   });
+  // ui の決め233（第7章 5 の手順4、D-9-7）：所在が分からない時は、断念する旨（このアプリで取れる手はここまで）を示す
+  it('G-17 の手順4は所在が分からない事と断念する旨を示す', async () => {
+    const opts = fixtureOf('guidance_options') as Record<string, unknown>;
+    record({ guidance_options: () => ({ ...opts, operator_steps: ['give_up'] }) });
+    const { target } = mountScreen('G17', { case: 'fixed-1' });
+    await settle();
+    target.querySelector<HTMLInputElement>('input[name="standing"]')!.click();
+    await settle();
+    const text = target.textContent ?? '';
+    expect(text).toContain('所在は分かりませんでした');
+    expect(text).toContain('このアプリで取れる手はここまで');
+  });
   it('G-16 の IP の行に ASN を添える', async () => {
     const detail = fixtureOf('case_detail') as { view: { case: Record<string, unknown> } };
     const whois = {

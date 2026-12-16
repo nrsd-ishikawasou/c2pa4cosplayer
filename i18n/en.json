@@ -1422,7 +1422,7 @@
   "g17.open_venue": "Open the contact point",
   "g17.operator": "Identifying the operator",
   "g17.operator_cdn": "{n} CDN contact points.",
-  "g17.operator_give_up": "The location could not be determined.",
+  "g17.operator_give_up": "The location could not be determined. For a repost whose location is unknown, this is as far as this app can go.",
   "g17.operator_icp": "ICP number: {number}",
   "g17.original": "Original text",
   "g17.receipt_no": "Receipt number (if any)",
