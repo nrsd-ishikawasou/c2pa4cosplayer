@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# AppImage が同梱せず、動く機械に求める共有の部品（ELF の DT_NEEDED のうち中に無い物）。1行 = <soname> <Ubuntu の包み>。
+# linuxdeploy の除く部品の一覧による物で、Linux の机（Ubuntu の desktop 等）には在る。CI の runner は机の像でなく、
+# GL の部品（libEGL・libGL。同梱の GStreamer の GL の部品が読む）等が無い（b8e0cd79 の回で libEGL.so.1 が無く本体が起きなかった）。
+# 24.04 の AppImage の job（ci.yml）は、ここの包みのうち無い物を入れてから起こす。dist の job の配布物の試験
+# （tools/tests/test_dist.py の RealArtifacts）が、実物の AppImage の読む部品が全部ここか中に在る事を毎回見る（P-10 の段1設計 決め97）。
+# DT_NEEDED に出ず dlopen で開く物も載せる：libGLESv2.so.2 は同梱の libepoxy が開き、開けないと abort する（libepoxy 1.5.10 の
+# dispatch_common.c 313〜316行。ubuntu:24.04 の容器で「Couldn't open libGLESv2.so.2」の後に本体が落ちた）。
+libGLESv2.so.2 libgles2
+ld-linux-x86-64.so.2 libc6
+libc.so.6 libc6
+libdl.so.2 libc6
+libm.so.6 libc6
+libpthread.so.0 libc6
+libresolv.so.2 libc6
+librt.so.1 libc6
+libgcc_s.so.1 libgcc-s1
+libstdc++.so.6 libstdc++6
+libz.so.1 zlib1g
+libexpat.so.1 libexpat1
+libgmp.so.10 libgmp10
+libgpg-error.so.0 libgpg-error0
+libcom_err.so.2 libcom-err2
+libEGL.so.1 libegl1
+libGL.so.1 libgl1
+libgbm.so.1 libgbm1
+libdrm.so.2 libdrm2
+libX11.so.6 libx11-6
+libX11-xcb.so.1 libx11-xcb1
+libxcb.so.1 libxcb1
+libfontconfig.so.1 libfontconfig1
+libfreetype.so.6 libfreetype6
+libharfbuzz.so.0 libharfbuzz0b
+libfribidi.so.0 libfribidi0

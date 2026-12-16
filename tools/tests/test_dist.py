@@ -625,6 +625,36 @@ def dist_dir():
     return Path(d) if d else None
 
 
+def appimage_host_libs():
+    """tools/appimage_host_libs.txt → {soname: Ubuntu の包み}（AppImage が同梱せず動く機械に求める共有の部品。P-10 の段1設計 決め97）。"""
+    out = {}
+    for line in (ROOT / "tools" / "appimage_host_libs.txt").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        soname, package = line.split()
+        out[soname] = package
+    return out
+
+
+class AppImageHostLibs(unittest.TestCase):
+    def test_list_is_well_formed(self):
+        # 1行 = soname と包みの2つ。重なりは無い。b8e0cd79 の回で 24.04 の runner に無かった libEGL（GStreamer の GL の部品が
+        # 読む）と、同じ部品が読む libGL が載る
+        names = []
+        for line in (ROOT / "tools" / "appimage_host_libs.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                self.assertEqual(len(line.split()), 2, line)
+                names.append(line.split()[0])
+        self.assertEqual(len(names), len(set(names)))
+        libs = appimage_host_libs()
+        self.assertEqual(libs["libEGL.so.1"], "libegl1")
+        self.assertEqual(libs["libGL.so.1"], "libgl1")
+        # DT_NEEDED に出ない dlopen の物：同梱の libepoxy が開き、開けないと abort する（ubuntu:24.04 の容器で本体が落ちた）
+        self.assertEqual(libs["libGLESv2.so.2"], "libgles2")
+
+
 def macos_floor():
     """アプリの macOS の下限（tauri.macos.conf.json の minimumSystemVersion。第11章 3.1）を (主, 副) で。"""
     v = json.loads((TAURI / "tauri.macos.conf.json").read_text(encoding="utf-8"))["bundle"]["macOS"]["minimumSystemVersion"]
@@ -743,6 +773,36 @@ class RealArtifacts(unittest.TestCase):
                             needed += tag == 1  # DT_NEEDED
                 self.assertNotIn(3, types, f"{f.name}: 読み込み役（PT_INTERP）がある")
                 self.assertEqual(needed, 0, f"{f.name}: 読み込む共有の部品（DT_NEEDED）がある")
+
+    def test_appimage_host_libs_are_declared(self):
+        # T-L5-03 の 24.04（P-10 の段1設計 決め97）：AppImage の ELF が読む部品（DT_NEEDED）のうち中に無い物は、動く機械が持つ物で、
+        # tools/appimage_host_libs.txt に全部が載る（24.04 の job はその包みを入れてから起こす）。除く部品の一覧は linuxdeploy
+        # （continuous）が持ち、組む日で替わり得るので、毎回の実物で見る
+        apps = [p for p in self.files if p.suffix == ".AppImage"]
+        if not apps:
+            self.skipTest("AppImage が無い")
+        readelf = shutil.which("readelf")
+        self.assertIsNotNone(readelf, "readelf が無い")
+        declared = appimage_host_libs()
+        for f in apps:
+            tree = self.extracted(f).parents[2]  # squashfs-root
+            bundled, needed = set(), set()
+            for p in tree.rglob("*"):
+                if p.is_symlink():
+                    bundled.add(p.name)
+                    continue
+                if not p.is_file():
+                    continue
+                with open(p, "rb") as h:
+                    if h.read(4) != b"\x7fELF":
+                        continue
+                bundled.add(p.name)
+                # readelf は言語の設定で「Shared library」を訳す（ja_JP では「共有ライブラリ」）ので C で読む
+                out = subprocess.run([readelf, "-d", str(p)], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
+                needed |= set(re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", out))
+            self.assertGreater(len(needed), 0, f"{f.name}: 読む部品が1つも見えない（readelf の読みの誤り）")
+            missing = sorted(needed - bundled - declared.keys())
+            self.assertEqual(missing, [], f"{f.name}: 同梱せず tools/appimage_host_libs.txt にも無い共有の部品")
 
     def test_t_l5_01_contents_and_asset_hashes(self):
         # T-L5-01

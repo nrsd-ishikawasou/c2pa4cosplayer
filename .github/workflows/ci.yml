@@ -636,7 +636,10 @@ jobs:
         with:
           name: dist-linux-unsigned
           path: dist
-      - run: tools/apt_get.sh xvfb xauth dbus
+      # AppImage が同梱せず机に求める共有の部品（tools/appimage_host_libs.txt。libEGL・libGL 等）のうち無い物を入れる。runner は机の
+      # 像でなく、b8e0cd79 の回で libEGL.so.1 が無く本体が起きなかった。入れてある包みは上げない（P-10 の段1設計 決め97）
+      - run: |
+          tools/apt_get.sh --no-upgrade xvfb xauth dbus $(awk '!/^#/ && NF {print $2}' tools/appimage_host_libs.txt | sort -u)
       - run: tools/appimage_smoke.sh dist/*.AppImage
 
   # ---- 3 OS の画素の差（T-L5-06。第1章 14.2 の5）：同じ作業を書き出し、差の最大値 ≤1

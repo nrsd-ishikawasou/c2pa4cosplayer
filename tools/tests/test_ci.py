@@ -172,7 +172,7 @@ class Workflows(unittest.TestCase):
                     elif "apt_get.sh" in run:
                         self.assertFalse(job.get("container"), f"{name} {job_name}")
                         # 24.04 の runner で AppImage を起こす job だけは画面の部品（決め88）
-                        want = "tools/apt_get.sh xvfb xauth dbus" if job_name == "appimage-2404" else "tools/apt_get.sh libdbus-1-dev pkg-config"
+                        want = "tools/apt_get.sh --no-upgrade xvfb xauth dbus" if job_name == "appimage-2404" else "tools/apt_get.sh libdbus-1-dev pkg-config"
                         self.assertIn(want, run, f"{name} {job_name}")
         uses = sum(str(st.get("run", "")).count("tools/apt_get.sh") for wf in workflows().values()
                    for job in wf.get("jobs", {}).values() for st in job.get("steps", []))
@@ -252,6 +252,14 @@ class Workflows(unittest.TestCase):
         runs = [str(s.get("run", "")) for s in steps]
         self.assertTrue(any(r.startswith("tools/appimage_smoke.sh ") for r in runs), runs)
         self.assertNotIn("APPIMAGE_EXTRACT_AND_RUN", "\n".join(runs))
+        # 決め97：起こす前に、AppImage が同梱せず机に求める共有の部品（tools/appimage_host_libs.txt）のうち無い物を入れる
+        # （b8e0cd79 の回で 24.04 の runner に libEGL.so.1 が無く本体が起きなかった）。入れてある包みは上げない
+        apt = [k for k, r in enumerate(runs) if "tools/apt_get.sh" in r]
+        smoke = [k for k, r in enumerate(runs) if r.startswith("tools/appimage_smoke.sh ")]
+        self.assertEqual(len(apt), 1, runs)
+        self.assertIn("tools/appimage_host_libs.txt", runs[apt[0]])
+        self.assertIn("--no-upgrade", runs[apt[0]])
+        self.assertLess(apt[0], smoke[0])
         self.assertIn("appimage-2404", jobs["check"]["needs"])
 
     def test_every_action_is_pinned_to_a_full_commit_with_a_version_note(self):
