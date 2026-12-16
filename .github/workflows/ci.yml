@@ -397,6 +397,14 @@ jobs:
       - run: '{ cargo test --manifest-path dev/src/app-tauri/Cargo.toml --no-fail-fast && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee shell-test.log'
         shell: bash
       - run: python3 tools/known_red.py shell-test.log
+      # 運営の殻（workspace の外。自分の Cargo.lock）も組めるかを毎回見る。generate_context! が運営の画面（ui/operator-dist）と
+      # アイコンを見るので画面を先に組む。部品は app-tauri の target を使い回す（P-10 の段1設計 決め102）
+      - if: ${{ !cancelled() }}
+        name: 運営の殻
+        shell: bash
+        run: |
+          npm --prefix ui run build:operator
+          CARGO_TARGET_DIR=dev/src/app-tauri/target cargo check --locked --manifest-path dev/src/app-operator-tauri/Cargo.toml
 
   # ---- AVX の無い CPU（qemu の user mode の CPU の型 Westmere）で、同梱の ONNX ランタイムが埋めと読みを通すか。x86-64-v3 の
   #      要件の前提を確かめる（P-10 の段1設計 決め83）。ubuntu-26.04 の runner は系の部品が x86-64-v3 の変種（runner-images

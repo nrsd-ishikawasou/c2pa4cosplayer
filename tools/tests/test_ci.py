@@ -467,6 +467,14 @@ class DenyAndDependabot(unittest.TestCase):
                                 loose.append(f"{name} {job_name}: {a}")
         self.assertEqual(loose, [])
 
+    def test_operator_shell_is_built_in_ci(self):
+        # P-10 の段1設計 決め102：運営の殻（workspace の外。自分の Cargo.lock）は CI で一度も組まれず、core の口が変わって組めなく
+        # なっても気づけなかった。shell の job（22.04 の容器。WebKit の開発の包み）が運営の画面を組んでから --locked で確かめる
+        runs = "\n".join(str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["shell"]))
+        self.assertIn("npm --prefix ui run build:operator", runs)
+        self.assertIn("cargo check --locked --manifest-path dev/src/app-operator-tauri/Cargo.toml", runs)
+        self.assertLess(runs.index("build:operator"), runs.index("app-operator-tauri/Cargo.toml"))
+
     def test_cargo_locks_must_match_their_manifests(self):
         # 第9章 3.2「Cargo.lock の固定」（P-10 の段1設計 決め99）：CI の組み立ては --locked を付けないので、lock が manifest と
         # 合わないと黙って選び直す（運営の殻の lock は依りの欠けのまま CI を通っていた）。lint の job が3つの lock を --locked で見る
