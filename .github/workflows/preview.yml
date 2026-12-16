@@ -238,7 +238,7 @@ jobs:
         shell: bash
         run: |
           V="${{ inputs.version }}"
-          tools/appimage_runtime_hash.sh > "dist/$V/bundler-tools-sha256.txt"
+          tools/appimage_runtime_hash.sh --appimage "dist/$V"/*.AppImage > "dist/$V/bundler-tools-sha256.txt"
           tools/appimage_libs.sh "dist/$V"/*.AppImage > "dist/$V/appimage-libs.txt"
           tools/lgpl_sources.sh "dist/$V/appimage-libs.txt" "dist/$V/lgpl-sources"
           tar -C "dist/$V" -czf "dist/$V/lgpl-sources-ubuntu-22.04.tar.gz" lgpl-sources && rm -rf "dist/$V/lgpl-sources"

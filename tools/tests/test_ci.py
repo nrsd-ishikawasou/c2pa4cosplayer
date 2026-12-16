@@ -211,6 +211,11 @@ class Workflows(unittest.TestCase):
         self.assertEqual(lg[0].get("if"), "matrix.name == 'linux'")
         built = [k for k, s in enumerate(dist) if "collect_dist.sh" in str(s.get("run", ""))]
         self.assertTrue(built and built[0] < dist.index(lg[0]), "AppImage を組んで集めた後")
+        # 実行部（type2-runtime）のハッシュは組んだ AppImage から（tauri のキャッシュに無い。P-9 の段1設計 決め41）。CI の dist も毎回
+        self.assertIn("tools/appimage_runtime_hash.sh --appimage dist/*.AppImage", lg[0]["run"])
+        for wf in ("release.yml", "preview.yml"):
+            runs = "\n".join(str(s.get("run", "")) for s in steps_of(wfs[wf]["jobs"]["build"]))
+            self.assertIn('tools/appimage_runtime_hash.sh --appimage "dist/$V"/*.AppImage >', runs, wf)
 
     def test_appimage_starts_on_ubuntu_2404(self):
         # 決め88：T-L5-03 の 24.04。dist の Linux の AppImage を ubuntu-24.04 の runner で FUSE で付けて起こし、画面の読み終わりの

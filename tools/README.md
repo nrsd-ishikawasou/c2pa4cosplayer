@@ -54,7 +54,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `apt_get.sh` | CI で apt の包みを入れる。落ちた回ごとに apt の出力の末尾を注記に出す。update の落ちでは止めず、install が通るまで update から3回まで試す。容器（git が無い）の job は checkout の前に API で取った写しを `/tmp` から走らせる | ci（lint、test、pixels、appimage-2404、容器の build・reproducible・shell・cpu-baseline・e2e・dist）、perf、pages、release、preview |
 | `check_dist_size.sh` | 配布物（.exe・.dmg・.AppImage）が 300MB 以下（第9章 2.1） | ci（dist）、release、preview |
 | `appimage_smoke.sh` | 組んだ AppImage を FUSE で付けて起こし、主の窓の画面の読み終わりの記録を待つ（試験設計書 03 の T-L5-03 の 24.04） | ci（appimage-2404） |
-| `appimage_runtime_hash.sh` | AppImage の実行部と linuxdeploy とそのプラグインの SHA-256（DD-9-8） | release、preview |
+| `appimage_runtime_hash.sh` | AppImage の実行部と linuxdeploy とそのプラグインの SHA-256（DD-9-8）。実行部は `--appimage` で組んだ AppImage の始めの ELF から（上流の commit も） | ci（dist の Linux）、release、preview |
 | `sbom_assets.py` | 同梱の素材（素材の目録）と AppImage の実行部のハッシュの部品表（CycloneDX 1.6。第11章 6、DD-9-8） | release |
 | `notarize_dmg.sh` | DMG の公証と staple（第9章 3.1） | release、preview（macOS） |
 | `cargo_auditable_runner.bat` | Windows の `cargo tauri build --runner`（`.sh` は直に起こせない） | release、preview（Windows） |

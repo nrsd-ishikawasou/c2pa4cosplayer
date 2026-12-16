@@ -591,10 +591,11 @@ jobs:
           tools/check_dist_size.sh dist
           { C2PA4COSPLAYER_DIST="$PWD/dist" C2PA4COSPLAYER_DIST_UNSIGNED=1 python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
         shell: bash
-      # 同梱の部品の一覧と LGPL の源の版を、release と同じ道具で毎回見る（源は落とさず、組むのに使った版が置き場にあるかだけ。
-      # P-10 の段1設計 決め91）
+      # 同梱の部品の一覧と LGPL の源の版、実行部と組む道具のハッシュ（DD-9-8）を、release と同じ道具で毎回見る（源は落とさず、
+      # 組むのに使った版が置き場にあるかだけ。P-10 の段1設計 決め91、P-9 の段1設計 決め41）
       - if: matrix.name == 'linux'
         run: |
+          tools/appimage_runtime_hash.sh --appimage dist/*.AppImage
           tools/appimage_libs.sh dist/*.AppImage > /tmp/appimage-libs.txt
           tools/lgpl_sources.sh --check /tmp/appimage-libs.txt /tmp/lgpl-sources
           cat /tmp/lgpl-sources/SOURCES.txt

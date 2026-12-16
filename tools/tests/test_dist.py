@@ -594,6 +594,31 @@ class Scripts(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertRegex(r.stdout, r"^[0-9a-f]{64}  linuxdeploy-x86_64\.AppImage$")
 
+    @unittest.skipIf(os.name == "nt", "AppImage の道具は Linux の job だけで使う")
+    def test_appimage_hash_script_reads_the_embedded_runtime(self):
+        # P-9 の段1設計 決め41：実行部（type2-runtime）は tauri のキャッシュに無く、AppImage の始めの ELF（大きさは section の表の
+        # 終わり＝--appimage-offset）。そのバイトの SHA-256 と、中の上流の版の字（commit）を印字する
+        import hashlib
+        import struct
+        head = bytearray(64)
+        head[:6] = b"\x7fELF\x02\x01"
+        struct.pack_into("<Q", head, 0x28, 200)  # e_shoff
+        struct.pack_into("<HH", head, 0x3A, 64, 2)  # e_shentsize・e_shnum → 終わりは 200＋128＝328
+        elf = bytes(head) + b"https://github.com/AppImage/type2-runtime/commit/abc1234\0".ljust(264, b"\0")
+        self.assertEqual(len(elf), 328)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "linuxdeploy-x86_64.AppImage").write_bytes(b"ld")
+            app = Path(d) / "x.AppImage"
+            app.write_bytes(elf + b"hsqs" + b"\1" * 500)  # 後ろは埋めた像（ハッシュに入らない）
+            r = run_bash(str(ROOT / "tools/appimage_runtime_hash.sh"), "--appimage", str(app), d)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(f"{hashlib.sha256(elf).hexdigest()}  type2-runtime@abc1234\n", r.stdout)
+            self.assertRegex(r.stdout, r"[0-9a-f]{64}  linuxdeploy-x86_64\.AppImage")
+            # ELF でなければ止める
+            (Path(d) / "y.AppImage").write_bytes(b"#!/bin/sh\n")
+            r = run_bash(str(ROOT / "tools/appimage_runtime_hash.sh"), "--appimage", str(Path(d) / "y.AppImage"), d)
+            self.assertEqual(r.returncode, 2, r.stdout)
+
 
 def dist_dir():
     d = os.environ.get("C2PA4COSPLAYER_DIST")
