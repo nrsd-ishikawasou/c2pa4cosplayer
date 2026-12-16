@@ -64,7 +64,29 @@ def load(name):
     return mod
 
 
+CSP_ALLOWED = {"'self'", "asset:", "http://asset.localhost", "data:", "'unsafe-inline'"}
+
+
+def csp_outside_sources(csp):
+    """CSP の源のうち、アプリの内の資源でない物（第1章 4「画面は外部の読み込みを禁じる」。P-9 の段1設計 決め36）。"""
+    bad = []
+    for directive in filter(None, (d.strip() for d in csp.split(";"))):
+        name, *sources = directive.split()
+        bad += [f"{name} {s}" for s in sources if s not in CSP_ALLOWED]
+    return bad
+
+
 class TauriBundle(unittest.TestCase):
+    def test_csp_loads_nothing_from_outside_the_app(self):
+        csp = conf()["app"]["security"]["csp"]
+        self.assertEqual(csp_outside_sources(csp), [])
+        self.assertIn("default-src 'self'", csp)
+        # 外の源を足せば止まる
+        self.assertEqual(csp_outside_sources(csp + "; connect-src https:"), ["connect-src https:"])
+        # OS ごと・プレビュー・署名無しの重ねの設定は CSP を上書きしない（JSON Merge Patch で重なる）
+        for name in sorted(p.name for p in TAURI.glob("tauri.*.conf.json")):
+            self.assertNotIn("security", conf(name).get("app", {}), name)
+
     def test_targets_and_updater_artifacts(self):
         c = conf()
         self.assertEqual(c["identifier"], APP_ID)
