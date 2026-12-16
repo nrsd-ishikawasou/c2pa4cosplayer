@@ -166,10 +166,19 @@ pub fn use_passphrase_keystore(app: &App) -> Result<KeystoreStatus, Event> {
     if !keystore_can_use_file(app) {
         return Err(Event::new(core_common::error::Category::AUT, 18));
     }
-    app.keystore
+    let next = app
+        .keystore
         .switch_to_file(core_identity::keystore::FileStore::new(
             app.paths.data_dir(),
-        ))
+        ))?;
+    // Flatpak の版で portal が取れずにここへ来た時、鍵の無い portal の印が残っていると、次の起動で合言葉の鍵のファイルを
+    // portal の字で解こうとして読めない。合言葉の保管を選んだので印を消す（core-identity の段1設計 決め43）
+    let marker = core_identity::keystore::portal_marker(app.paths.data_dir());
+    if marker.exists() {
+        std::fs::remove_file(&marker)
+            .map_err(|_| Event::new(core_common::error::Category::AUT, 1))?;
+    }
+    Ok(next)
 }
 
 #[cfg_attr(feature = "bindings", specta::specta)]

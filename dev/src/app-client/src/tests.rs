@@ -2841,6 +2841,30 @@ fn passphrase_keystore_needs_the_os_store() {
     cleanup(f);
 }
 
+/// Flatpak の版で portal が取れずに OS の鍵保管に落ちた所から合言葉の保管を選ぶと、鍵の無い portal の印を消す（次の起動で
+/// 合言葉の鍵のファイルを portal の字で解こうとしない。core-identity の段1設計 決め43）。組むだけで本物の鍵保管には触らない。
+#[test]
+fn passphrase_keystore_drops_the_portal_marker() {
+    use core_identity::keystore::{portal_marker, KeystoreStatus};
+    let f = build_with(BuildOpts {
+        keystore: Some(crate::KeystoreKind::Os),
+        ..Default::default()
+    });
+    let marker = portal_marker(f.app.paths.data_dir());
+    std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+    std::fs::write(&marker, b"").unwrap();
+    assert_eq!(
+        commands::identity::use_passphrase_keystore(&f.app).unwrap(),
+        KeystoreStatus::FileUnset
+    );
+    assert!(!marker.exists(), "合言葉の保管を選んだら印は消える");
+    assert_eq!(
+        crate::KeystoreKind::choose(f.app.paths.data_dir(), true, false, true),
+        crate::KeystoreKind::PortalFile,
+        "鍵がまだ無ければ次の起動は portal の道に戻れる"
+    );
+}
+
 /// 決め45：作業の命令（relink_and_remove_photo_commands・open_session_reports_missing_and_read_only・
 /// grid_thumbnail_returns_jpeg・save_from_session_command）。
 #[test]
