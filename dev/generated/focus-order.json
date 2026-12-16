@@ -1105,6 +1105,10 @@
     ],
     "G22": [
       {
+        "kind": "button",
+        "name": "出典"
+      },
+      {
         "kind": "input:radio",
         "name": "うまく動かない"
       },

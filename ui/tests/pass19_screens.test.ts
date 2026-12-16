@@ -2216,6 +2216,19 @@ describe('pre_app_photos_on_g01_and_g22', () => {
       expect(target.textContent, id).toContain('消さずに残し');
     }
   });
+
+  // ui の決め230（R-7-3-1）：各国法の参照先を、事件の無い時も G-22 で読める（G-17 と同じ並び）
+  it('G-22 が各国法の参照先（国・要旨・出典）を出す', async () => {
+    record({});
+    const { target } = mountScreen('G22');
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+    const card = byTestId(target, 'g22-laws');
+    expect(card.textContent).toContain('各国法の参照先');
+    expect(card.textContent).toContain('JP');
+    expect(card.textContent).toContain('要旨');
+    expect(card.textContent).toContain('出典');
+  });
 });
 
 // ui の決め92：G-22 の用語は、文言の用語集（`glossary.<名>.term`。第10章 2.7・5）の語を全部出す（並びは画面が決める）

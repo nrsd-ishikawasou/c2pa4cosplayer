@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { T } from '$lib/bindings';
   type CrashReportView = T.app_client.commands.notices.CrashReportView;
   type Feedback = T.app_client.commands.notices.Feedback;
+  type References = T.app_client.commands.guidance.References;
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import Choice from '$components/Choice.svelte';
@@ -29,11 +30,14 @@ SPDX-License-Identifier: Apache-2.0
   let fb = $state<Feedback | null>(null);
   let copied = $state(false);
   let crash = $state<CrashReportView | null>(null);
+  // 各国法の参照先（R-7-3-1。事件の無い時も読める。G-17 と同じ並び。ui の決め230）
+  let refs = $state<References | null>(null);
 
   onMount(async () => {
     helpKey = await commands.help(from);
     const id = router.params.crash as string | undefined;
     if (id) crash = (await commands.crash_reports()).find((c) => c.id === id) ?? null;
+    refs = await commands.references(null).catch(() => null);
   });
   async function compose() {
     fb = await commands.compose_feedback(kind, body, attach);
@@ -61,6 +65,23 @@ SPDX-License-Identifier: Apache-2.0
       {#each [1, 2, 3, 4] as i (i)}<li>{t(`g22.verify_step_${i}`)}</li>{/each}
     </ol>
     <p class="note">{t('common.pre_app_photos')}</p>
+    {#if refs && refs.laws.length}
+      <!-- 各国法の参照先（R-7-3-1。事件の無い時も読める。G-17 と同じ並び。ui の決め230） -->
+      <div data-testid="g22-laws">
+        <h3>{t('g22.laws')}</h3>
+        <ul>
+          <!-- 番号（L）は国・領域で重なる（L-32 等）ので、並びの番号を鍵にする -->
+          {#each refs.laws as l, i (i)}
+            <li>
+              {l.country}
+              {sep()}
+              {l.summary[store.lang]}
+              <Button variant="link" onclick={() => commands.open_url(l.url)}>{t('g22.source')}</Button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     <h3>{t('g22.glossary')}</h3>
     <dl>
       {#each ['identifier', 'notice_code', 'scope', 'enclosure', 'case', 'repost', 'c2pa_signature', 'manifest', 'timestamp', 'original'] as term (term)}

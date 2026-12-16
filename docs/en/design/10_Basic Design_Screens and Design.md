@@ -512,7 +512,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-22 Help and Feedback
 
 - Purpose: read per-screen help and the matching procedure, and compose feedback text (6.3, 9).
-- Elements: help (explanation of the current screen), matching procedure, the text on photos from before adoption (the same as G-01), glossary, abbreviation list (expansion and meaning; 2.7 “Plain language”), feedback (kind, body, choice of information to attach, open in e-mail software or copy).
+- Elements: help (explanation of the current screen), matching procedure, the text on photos from before adoption (the same as G-01), legal references by country (country, summary, source; Chapter 7, 4 “References to Each Country's Law”; the same list as G-17, readable without a case; 2026-12-17), glossary, abbreviation list (expansion and meaning; 2.7 “Plain language”), feedback (kind, body, choice of information to attach, open in e-mail software or copy).
 - Exit: the screen it was opened from (close).
 
 #### G-23 About This App
