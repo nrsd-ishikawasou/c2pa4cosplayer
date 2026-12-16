@@ -690,6 +690,35 @@ class RealArtifacts(unittest.TestCase):
         for f in self.files:
             self.assertLessEqual(f.stat().st_size, self.LIMIT, f"{f.name}: {f.stat().st_size} bytes")
 
+    def test_appimage_runtime_needs_no_libfuse2(self):
+        # 第9章 2.1：AppImage の実行部は静的（type2-runtime。libfuse を内に持ち libfuse2 を要さない）。組む日で替わり得るので
+        # （linuxdeploy の appimage の plugin は continuous）、実物の ELF に読み込み役（PT_INTERP）と読み込む部品（DT_NEEDED）が
+        # 無い事を毎回見る（P-9 の段1設計 決め40）
+        import struct
+
+        for f in [p for p in self.files if p.suffix == ".AppImage"]:
+            with open(f, "rb") as h:
+                head = h.read(64)
+                self.assertEqual(head[:4], b"\x7fELF", f.name)
+                (phoff,) = struct.unpack_from("<Q", head, 32)
+                phentsize, phnum = struct.unpack_from("<HH", head, 54)
+                h.seek(phoff)
+                ph = h.read(phentsize * phnum)
+                types, needed = [], 0
+                for i in range(phnum):
+                    p_type, _, p_offset, _, _, p_filesz = struct.unpack_from("<IIQQQQ", ph, i * phentsize)
+                    types.append(p_type)
+                    if p_type == 2:  # PT_DYNAMIC
+                        h.seek(p_offset)
+                        dyn = h.read(p_filesz)
+                        for j in range(0, len(dyn) - 15, 16):
+                            tag, _ = struct.unpack_from("<qQ", dyn, j)
+                            if tag == 0:
+                                break
+                            needed += tag == 1  # DT_NEEDED
+                self.assertNotIn(3, types, f"{f.name}: 読み込み役（PT_INTERP）がある")
+                self.assertEqual(needed, 0, f"{f.name}: 読み込む共有の部品（DT_NEEDED）がある")
+
     def test_t_l5_01_contents_and_asset_hashes(self):
         # T-L5-01
         want = reuse_assets_sha256()
