@@ -106,6 +106,23 @@ pub mod validator {
             "ラテンとキリルの混在"
         );
         assert_eq!(Validator::skeleton("pаypal"), Validator::skeleton("paypal"));
+        // 中国語の名前（第13章 5.1 の判定。段1設計 決め46）：簡体字、繁体字、ラテンの読み、中黒、注音と漢字は受ける
+        for ok in [
+            "李华",
+            "李华 Li Hua",
+            "陳大文 Chan Tai Man",
+            "王小明·Wang Xiaoming",
+            "ㄨㄤˊ王",
+        ] {
+            assert!(Validator::normalize_handle(ok).is_ok(), "{ok}");
+        }
+        // 注音とかなの混在は、UTS #39 の HighlyRestrictive の組のどれにも入らない
+        assert!(Validator::normalize_handle("ㄨ王あ").is_err());
+        // 違う名前の skeleton は重ならない（簡体と繁体の別の字も別の名前）
+        for (a, b) in [("李华", "李伟"), ("李华", "李華"), ("佐藤花子", "佐藤華子")]
+        {
+            assert_ne!(Validator::skeleton(a), Validator::skeleton(b), "{a} {b}");
+        }
     }
 
     /// 段1設計 決め39：主な投稿先のホストで形の外の URL は INP-011 と例、知らないホストは受けて番号を返す。数の上限は
