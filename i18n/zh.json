@@ -48,6 +48,7 @@
   "common.done": "完成",
   "common.duplicate": "复制一份",
   "common.eta": "剩余约 {minutes} 分 {seconds} 秒",
+  "common.joint_action": "对于同一转载，其他权利人（摄影师、被摄者）也可以各自提出申诉。本应用不在使用者之间共享信息，因此无法得知他人是否已提出申诉。",
   "common.loading": "正在读取…",
   "common.next": "下一步",
   "common.ng": "不通过",

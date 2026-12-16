@@ -111,6 +111,8 @@ SPDX-License-Identifier: Apache-2.0
       <p class="note">{t('g15.means_hint')}</p>
     </div>
   {/each}
+  <!-- 共同での対応の考え方（R-7-5-2、第7章 6.2。G-17 と同じ文。ui の決め232） -->
+  <p class="note" data-testid="g15-joint">{t('common.joint_action')}</p>
 </section>
 
 <style>

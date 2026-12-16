@@ -48,6 +48,7 @@
   "common.done": "Done",
   "common.duplicate": "Duplicate",
   "common.eta": "about {minutes} min {seconds} s left",
+  "common.joint_action": "Other rights holders (the photographer or the subject) can each file their own complaint about the same repost. This app does not share information between users, so it cannot tell whether someone else has filed.",
   "common.loading": "Loading…",
   "common.next": "Next",
   "common.ng": "fails",

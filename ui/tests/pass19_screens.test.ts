@@ -2238,6 +2238,21 @@ describe('pre_app_photos_on_g01_and_g22', () => {
     }
   });
 
+  // ui の決め232（R-7-5-2、第7章 6.2）：共同での対応の考え方を G-15 と G-17 に出す
+  it('G-15 と G-17 が共同での対応の文を出す', async () => {
+    record({});
+    for (const [id, params] of [
+      ['G15', {}],
+      ['G17', { case: 'fixed-1' }],
+    ] as const) {
+      const { target } = mountScreen(id, params);
+      await new Promise((r) => setTimeout(r, 30));
+      flushSync();
+      expect(target.textContent, id).toContain('各自で申し立てられます');
+      expect(target.textContent, id).toContain('ほかの人が申し立てたかは分かりません');
+    }
+  });
+
   // ui の決め230（R-7-3-1）：各国法の参照先を、事件の無い時も G-22 で読める（G-17 と同じ並び）
   it('G-22 が各国法の参照先（国・要旨・出典）を出す', async () => {
     record({});

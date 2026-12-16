@@ -48,6 +48,7 @@
   "common.done": "完了",
   "common.duplicate": "複製",
   "common.eta": "残り およそ {minutes}分{seconds}秒",
+  "common.joint_action": "同じ転載には、ほかの権利者（撮影者・被写体）も各自で申し立てられます。このアプリは利用者の間で情報を共有しないので、ほかの人が申し立てたかは分かりません。",
   "common.loading": "読み込んでいます…",
   "common.next": "次へ",
   "common.ng": "通らない",

@@ -369,6 +369,8 @@ SPDX-License-Identifier: Apache-2.0
       </div>
     {/if}
   {/if}
+  <!-- 共同での対応の考え方（R-7-5-2、第7章 6.2。G-15 と同じ文。ui の決め232） -->
+  <p class="note" data-testid="g17-joint">{t('common.joint_action')}</p>
   <p class="note disclaimer">{t('legal.disclaimer')}</p>
   <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
 </section>
