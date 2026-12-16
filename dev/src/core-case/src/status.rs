@@ -154,7 +154,8 @@ impl<'a> Status<'a> {
         let mut row = StatusRow::new(StatusKind::Checked, at);
         row.evidence_hashes_sha256 = Some(message.clone());
         if let Some(http) = self.env.http.as_deref() {
-            let set = refs.tsa_set(&TsaChoice::Free);
+            // 事件の選び（第6章 3.2。段1設計 決め60）。その事業者のアカウントの無い端末では `tsa_set` が無料だけにする
+            let set = refs.tsa_set(&view.case.tsa);
             if let Ok(resps) = self
                 .env
                 .timestamps

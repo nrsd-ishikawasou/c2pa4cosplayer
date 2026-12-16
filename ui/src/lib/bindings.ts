@@ -1152,6 +1152,11 @@ error: string | null } | { kind: "update_ready"; version: string } |
 				signer: T.core_case.model.SignerRef,
 				collection: T.core_case.model.Collection_Deserialize,
 				icp?: string | null,
+				/**
+				 *  証拠用の時刻証明の選び（第6章 3.2）。登録と今の状態の確かめ（6.2）の時刻証明に使う。無料だけの時は書かない
+				 *  （段1設計 決め60）。
+				 */
+				tsa?: T.core_case.model.TsaChoice,
 			};
 
 			/**  事件記録（`nrsd.case/1`。第6章 2.4）。`clock`・`chain`・`created_at` は連鎖の行（core-store の `Row`）が持つ。 */
@@ -1177,6 +1182,11 @@ error: string | null } | { kind: "update_ready"; version: string } |
 				signer: T.core_case.model.SignerRef,
 				collection: T.core_case.model.Collection_Serialize,
 				icp?: string | null,
+				/**
+				 *  証拠用の時刻証明の選び（第6章 3.2）。登録と今の状態の確かめ（6.2）の時刻証明に使う。無料だけの時は書かない
+				 *  （段1設計 決め60）。
+				 */
+				tsa?: T.core_case.model.TsaChoice,
 			};
 
 			/**  第6章 6.2 の記録。 */

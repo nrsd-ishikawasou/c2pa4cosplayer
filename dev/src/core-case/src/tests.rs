@@ -2054,6 +2054,40 @@ fn register_refuses_over_evidence_limit() {
 // ---------------------------------------------------------------------------
 // 状況（第6章 6.1・6.2・7）、一覧（8）、証拠の有無、証拠一式（3.4）
 
+/// 第6章 3.2（段1設計 決め60）：有料の事業者を選んで登録した事件は、今の状態の確かめ（6.2）の時刻証明にもその事業者を
+/// 使う。その事業者のアカウントの無い端末（同期した別の端末）では無料の事業者だけ。
+#[test]
+fn check_now_uses_the_case_tsa_choice() {
+    let base = serve_site();
+    let tsa = fake_tsa();
+    let root = tempdir();
+    let id = identity_in(&root);
+    let env = env_in(&id, Some(http()), None);
+    let mut refs = refs_for(&base, Some(&tsa));
+    refs.tsa_paid = vec![core_sign::timestamps::TsaCredential {
+        id: "paid1".into(),
+        ..tsa.credential(2)
+    }];
+    let mut inp = input(&format!("{base}/post"), None, None, true);
+    inp.tsa = TsaChoice::Paid("paid1".into());
+    let r = Registrar::new(&env).register(&inp, &refs, &[]).unwrap();
+    let cid = r.case.case_id.clone();
+    // 記録に選びが残る（読み直しても）
+    assert_eq!(
+        Cases::new(&env).case(&cid).unwrap().case.tsa,
+        TsaChoice::Paid("paid1".into())
+    );
+    let st = Status::new(&env);
+    let row = st.check_now(&cid, &refs).unwrap();
+    let ids: Vec<&str> = row.timestamps.iter().map(|t| t.tsa_id.as_str()).collect();
+    assert!(ids.contains(&"paid1"), "{ids:?}");
+    let mut other = refs_for(&base, Some(&tsa));
+    other.tsa_paid.clear();
+    let row2 = st.check_now(&cid, &other).unwrap();
+    assert!(!row2.timestamps.is_empty());
+    assert!(row2.timestamps.iter().all(|t| t.tsa_id != "paid1"));
+}
+
 #[test]
 fn status_check_now_filing_copy_withdraw_and_bundle() {
     init_messages();

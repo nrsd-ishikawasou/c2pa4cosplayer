@@ -535,6 +535,7 @@ impl<'a> Registrar<'a> {
                     extension: p.extension.clone(),
                 },
                 icp,
+                tsa: p.input.tsa.clone(),
             });
             if let Some(d) = p.draft.as_mut() {
                 d.collection.dns = d.whois.as_ref().map(|w| w.dns.clone()).unwrap_or_default();

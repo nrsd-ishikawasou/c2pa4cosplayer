@@ -127,7 +127,19 @@
         "extension": { "$ref": "#/$defs/extension" }
       }
     },
-    "icp": { "type": "string" }
+    "icp": { "type": "string" },
+    "tsa": {
+      "description": "証拠用の時刻証明の選び（第6章 3.2）。無料だけの時は書かない",
+      "oneOf": [
+        { "const": "free" },
+        {
+          "type": "object",
+          "required": ["paid"],
+          "additionalProperties": false,
+          "properties": { "paid": { "type": "string" } }
+        }
+      ]
+    }
   },
   "$defs": {
     "strings": { "type": "array", "items": { "type": "string" } },

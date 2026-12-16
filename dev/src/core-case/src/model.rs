@@ -146,12 +146,19 @@ impl UserNotes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum TsaChoice {
+    #[default]
     Free,
     Paid(String),
+}
+
+impl TsaChoice {
+    pub fn is_free(&self) -> bool {
+        matches!(self, TsaChoice::Free)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -403,6 +410,10 @@ pub struct Case {
     pub collection: Collection,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icp: Option<String>,
+    /// 証拠用の時刻証明の選び（第6章 3.2）。登録と今の状態の確かめ（6.2）の時刻証明に使う。無料だけの時は書かない
+    /// （段1設計 決め60）。
+    #[serde(default, skip_serializing_if = "TsaChoice::is_free")]
+    pub tsa: TsaChoice,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

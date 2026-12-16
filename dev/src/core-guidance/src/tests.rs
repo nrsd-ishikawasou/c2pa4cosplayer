@@ -196,6 +196,7 @@ fn case_view(platform: Option<&str>, level: MatchLevel, whois: Option<WhoisResul
                 ..Default::default()
             },
             icp: None,
+            tsa: Default::default(),
         },
         seq: 1,
         device: "DEVICE01".into(),
