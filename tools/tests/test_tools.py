@@ -228,6 +228,80 @@ class CheckVendored(unittest.TestCase):
         self.assertEqual(cv.check_advisories(c, fetch=gone), [])
 
 
+class SbomLocal(unittest.TestCase):
+    """部品表の path の部品から組む機械の道を除き、直した写しに出どころを書く（tools/sbom_local.py。P-10 の段1設計 決め98）。"""
+
+    def bom(self, root_url):
+        """cargo-cyclonedx 0.5.10 の形（頭の部品の下に実行物の部品、path の部品、registry の部品、依りの節）。"""
+        mw = f"path+file://{root_url}/dev/vendor/minidump-writer-0.13.0#minidump-writer@0.13.0"
+        cc = f"path+file://{root_url}/dev/src/core-common#0.1.0"
+        top = f"path+file://{root_url}/dev/src/app-tauri#0.1.0"
+        reg = "registry+https://github.com/rust-lang/crates.io-index#minidumper@0.11.0"
+        return {
+            "bomFormat": "CycloneDX", "specVersion": "1.3",
+            "metadata": {"component": {
+                "type": "application", "name": "app-tauri", "version": "0.1.0", "bom-ref": top,
+                "purl": "pkg:cargo/app-tauri@0.1.0?download_url=file://.",
+                "components": [{"type": "application", "name": "c2pa4cosplayer", "version": "0.1.0",
+                                "bom-ref": top + " bin-target-0",
+                                "purl": "pkg:cargo/app-tauri@0.1.0?download_url=file://.#src/main.rs"}]}},
+            "components": [
+                {"type": "library", "name": "minidump-writer", "version": "0.13.0", "bom-ref": mw,
+                 "purl": f"pkg:cargo/minidump-writer@0.13.0?download_url=file://{root_url}/dev/vendor/minidump-writer-0.13.0"},
+                {"type": "library", "name": "core-common", "version": "0.1.0", "bom-ref": cc,
+                 "purl": f"pkg:cargo/core-common@0.1.0?download_url=file://{root_url}/dev/src/core-common"},
+                {"type": "library", "name": "minidumper", "version": "0.11.0", "bom-ref": reg,
+                 "purl": "pkg:cargo/minidumper@0.11.0"},
+            ],
+            "dependencies": [{"ref": top, "dependsOn": [cc]}, {"ref": cc, "dependsOn": [mw, reg]},
+                             {"ref": mw, "dependsOn": []}, {"ref": reg, "dependsOn": []}],
+        }
+
+    def check(self, root, root_url):
+        sl = load("sbom_local")
+        b = self.bom(root_url)
+        base = "https://github.com/o/r/tree/abc"
+        self.assertEqual(sl.process(b, root, "https://github.com/o/r", "abc", "dev/src/app-tauri"), [])
+        text = json.dumps(b)
+        self.assertNotIn("file://", text)
+        top = b["metadata"]["component"]
+        self.assertEqual(top["purl"], f"pkg:cargo/app-tauri@0.1.0?download_url={base}/dev/src/app-tauri")
+        self.assertEqual(top["components"][0]["purl"], f"pkg:cargo/app-tauri@0.1.0?download_url={base}/dev/src/app-tauri#src/main.rs")
+        mw, cc, reg = b["components"]
+        self.assertEqual(mw["purl"], f"pkg:cargo/minidump-writer@0.13.0?download_url={base}/dev/vendor/minidump-writer-0.13.0")
+        self.assertEqual(cc["bom-ref"], f"path+{base}/dev/src/core-common#0.1.0")
+        self.assertEqual(reg["purl"], "pkg:cargo/minidumper@0.11.0")
+        # 直した写しだけに出どころ（crates.io の purl と .crate の SHA-256）
+        anc = mw["pedigree"]["ancestors"][0]
+        self.assertEqual((anc["type"], anc["name"], anc["version"], anc["purl"]), ("library", "minidump-writer", "0.13.0", "pkg:cargo/minidump-writer@0.13.0"))
+        self.assertEqual(anc["hashes"], [{"alg": "SHA-256", "content": "f742d7445a9d4c63826d302dadbbcb607745560108e88b21c4014a9724d09dbe"}])
+        self.assertIn("src/process_reader.rs", mw["pedigree"]["notes"])
+        self.assertNotIn("pedigree", cc)
+        # 依りの節の引きは全部、部品の bom-ref に在る
+        refs = {c["bom-ref"] for c in sl.components(b)}
+        for d in b["dependencies"]:
+            for r in [d["ref"], *d["dependsOn"]]:
+                self.assertIn(r, refs)
+
+    def test_linux_and_macos_paths(self):
+        self.check(Path("/home/runner/work/r/r"), "/home/runner/work/r/r")
+
+    def test_windows_paths(self):
+        # Url::from_file_path は file:///D:/a/…、runner の GITHUB_WORKSPACE は D:\a\…
+        self.check(Path("D:\\a\\r\\r"), "/D:/a/r/r")
+
+    def test_percent_encoded_paths(self):
+        # 手元の道は日本語を % で逃がした形で入る（cargo-cyclonedx の手元の出力で見た）
+        self.check(Path("/home/u/デスクトップ/r"), "/home/u/%E3%83%87%E3%82%B9%E3%82%AF%E3%83%88%E3%83%83%E3%83%97/r")
+
+    def test_paths_outside_the_repository_fail(self):
+        sl = load("sbom_local")
+        b = self.bom("/elsewhere")
+        errs = sl.process(b, Path("/home/runner/work/r/r"), "https://github.com/o/r", "abc", "dev/src/app-tauri")
+        self.assertTrue(any("repo の外" in e for e in errs), errs)
+        self.assertTrue(any("file://" in e for e in errs), errs)
+
+
 class CheckWindows(unittest.TestCase):
     def test_urls_and_report_with_fake_prober(self):
         cw = load("check_windows")

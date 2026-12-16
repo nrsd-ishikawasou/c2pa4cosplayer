@@ -2052,6 +2052,15 @@ class FirstCiRun(unittest.TestCase):
         self.assertTrue(all("/" not in n for n in names), names)
         self.assertRegex(runs, r'mv "dev/src/app-tauri/sbom-rust-\$\{\{ matrix\.name \}\}\.json" "dist/\$V/"')
 
+    def test_release_sbom_drops_machine_paths_and_records_the_vendored_crate(self):
+        # 決め98：cargo-cyclonedx は path の部品に組む機械の道（file://）を書くので、移した後に repo の URL と commit の道に替え、
+        # 直した写しに pedigree を足す（tools/sbom_local.py。替えた後に file:// が残れば落ちる）
+        sbom = next(str(s["run"]) for s in steps_of(workflows()["release.yml"]["jobs"]["build"]) if "cargo cyclonedx" in str(s.get("run", "")))
+        cmd = ('python3 tools/sbom_local.py "dist/$V/sbom-rust-${{ matrix.name }}.json" '
+               '--repo "${{ github.server_url }}/${{ github.repository }}" --commit "${{ github.sha }}" --top dev/src/app-tauri')
+        self.assertIn(cmd, sbom)
+        self.assertLess(sbom.index('mv "dev/src/app-tauri/sbom-rust-'), sbom.index(cmd))
+
     def test_ci_dist_builds_the_three_os_distributables(self):
         # 決め57：第17稿 1.1 の1（3つの OS の配布物が CI で組める）と試験の設計書 04 の E-3（Windows・macOS の L5）
         job = workflows()["ci.yml"]["jobs"]["dist"]

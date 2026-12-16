@@ -269,6 +269,8 @@ jobs:
           # cargo-cyclonedx 0.5.10 は名に「/」を断り、crate のフォルダーに <名>.json を書くので、名だけ渡して移す（P-10 の段1設計 決め58）
           ( cd dev/src && cargo cyclonedx --manifest-path app-tauri/Cargo.toml --format json --override-filename "sbom-rust-${{ matrix.name }}" )
           mv "dev/src/app-tauri/sbom-rust-${{ matrix.name }}.json" "dist/$V/"
+          # path の部品の組む機械の道（file://）を repo の URL と commit の道に替え、直した写しに pedigree を足す（P-10 の段1設計 決め98）
+          python3 tools/sbom_local.py "dist/$V/sbom-rust-${{ matrix.name }}.json" --repo "${{ github.server_url }}/${{ github.repository }}" --commit "${{ github.sha }}" --top dev/src/app-tauri
           npm --prefix ui sbom --sbom-format cyclonedx --omit dev > "dist/$V/sbom-ui.cdx.json"
           # 同梱の素材（目録）と、Linux は AppImage の実行部のハッシュの記録を部品表に（第11章 6、DD-9-8。P-10 の段1設計 決め76）
           BT=""; [ "${{ matrix.name }}" = linux ] && BT="--bundler-tools dist/$V/bundler-tools-sha256.txt"
