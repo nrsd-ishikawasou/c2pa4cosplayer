@@ -24,6 +24,8 @@ pub(crate) const DATA_BITS: usize = 61;
 pub(crate) const MODEL_VERSION: &str = "trustmark 0.4.0";
 /// C2PA のソフトバインディングの一覧の名前（第3章 3.1）。
 pub const SOFT_BINDING_ALG: &str = "com.adobe.trustmark.Q";
+/// soft-binding の値の頭の schema の番号（TrustMark の `Encoding.BCH_5`。python/trustmark/trustmark.py。段1設計 決め25）。
+pub const SOFT_BINDING_SCHEMA: char = '1';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
@@ -40,7 +42,8 @@ pub struct ModelInfo {
     pub decoder_sha256: String,
 }
 
-/// `c2pa.soft-binding` の値：61ビットを大端の8バイト（段1設計 8）。
+/// `c2pa.soft-binding` の値：TrustMark が C2PA で示す形（c2pa/c2pa_watermark_example.py の
+/// `str(schema) + "*" + ID`）で、schema の番号と「*」と、埋めた61ビットの字（上位から）を UTF-8 にした物（段1設計 決め25）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SoftBindingValue {
     pub bits: Vec<u8>,
@@ -49,16 +52,13 @@ pub struct SoftBindingValue {
 impl SoftBindingValue {
     pub fn from_work_id(id: WorkId) -> SoftBindingValue {
         SoftBindingValue {
-            bits: id.to_bits().to_be_bytes().to_vec(),
+            bits: format!("{SOFT_BINDING_SCHEMA}*{}", work_id_bits(id)).into_bytes(),
         }
     }
     pub fn work_id(&self) -> Option<WorkId> {
-        let arr: [u8; 8] = self.bits.as_slice().try_into().ok()?;
-        let v = u64::from_be_bytes(arr);
-        if v >> DATA_BITS != 0 {
-            return None;
-        }
-        Some(WorkId::from_bits(v))
+        let s = std::str::from_utf8(&self.bits).ok()?;
+        let rest = s.strip_prefix(SOFT_BINDING_SCHEMA)?.strip_prefix('*')?;
+        work_id_from_bits(rest)
     }
 }
 

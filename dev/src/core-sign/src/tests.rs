@@ -319,7 +319,7 @@ fn manifest_input<'a>(
         original_path: original,
         original_format: Format::Jpeg,
         actions,
-        soft_binding_value: id.to_bits().to_be_bytes().to_vec(),
+        soft_binding_value: core_mark::watermark::SoftBindingValue::from_work_id(id).bits,
         rights: nrsd_rights(id),
         cawg_metadata: cawg_metadata(
             &["あや".into()],

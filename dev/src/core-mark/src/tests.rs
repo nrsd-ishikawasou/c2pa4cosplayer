@@ -137,14 +137,22 @@ fn bits_mapping_is_msb_first_61() {
         format!("1{}", "0".repeat(60))
     );
     assert!(work_id_from_bits("01").is_none());
+    // c2pa.soft-binding の値は TrustMark が C2PA で示す形：schema の番号（BCH_5 は 1）と「*」と埋めた ID の字（段1設計
+    // 決め25。TrustMark の c2pa/c2pa_watermark_example.py）
     let v = SoftBindingValue::from_work_id(w);
-    assert_eq!(v.bits.len(), 8);
+    assert_eq!(
+        String::from_utf8(v.bits.clone()).unwrap(),
+        format!("1*{}", work_id_bits(w))
+    );
     assert_eq!(v.work_id(), Some(w));
-    assert!(SoftBindingValue {
-        bits: vec![0xFF; 8]
+    for bad in [
+        w.to_bits().to_be_bytes().to_vec(),
+        format!("2*{}", work_id_bits(w)).into_bytes(),
+        format!("1*{}", &work_id_bits(w)[1..]).into_bytes(),
+        vec![0xFF; 63],
+    ] {
+        assert!(SoftBindingValue { bits: bad }.work_id().is_none());
     }
-    .work_id()
-    .is_none());
 }
 
 /// 同梱のランタイムとモデルの SHA-256 が目録と合う（DD-11-14）。runtime は tools/fetch_onnxruntime.sh で置く。
