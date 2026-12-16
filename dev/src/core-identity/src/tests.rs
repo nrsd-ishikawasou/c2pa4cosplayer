@@ -495,6 +495,41 @@ pub mod keystore_tests {
         );
     }
 
+    /// OS の鍵保管の口（keyring の Windows・macOS の店）で書く・読む・消す。Windows は保存の種類が Local（第2章 7.5）。
+    /// 本物の鍵保管に触るので既定では流さず、CI の pixels の job の Windows・macOS の段で `--ignored` で流す（段1設計
+    /// 決め44）。
+    #[test]
+    #[ignore = "OS の本物の鍵保管に触る（CI の Windows・macOS の段で流す）"]
+    fn os_keystore_round_trip_on_this_os() {
+        use crate::keystore::{OsStore, SecretStore};
+        let mut nonce = [0u8; 8];
+        getrandom::fill(&mut nonce).unwrap();
+        let service = format!(
+            "jp.nrsd.c2pa4cosplayer.ci-{}",
+            core_common::hash::hex(&nonce)
+        );
+        let store = OsStore::new(&service);
+        assert!(OsStore::available(), "OS の鍵保管が使える");
+        store.set("probe", b"value").unwrap();
+        assert_eq!(
+            store.get("probe").unwrap().as_deref().map(|v| v.as_slice()),
+            Some(&b"value"[..])
+        );
+        #[cfg(windows)]
+        {
+            let m = std::collections::HashMap::from([("persistence", "Local")]);
+            let e = keyring_core::Entry::new_with_modifiers(&service, "probe", &m).unwrap();
+            let attrs = e.get_attributes().unwrap();
+            assert_eq!(
+                attrs.get("persistence").map(|p| p.to_ascii_lowercase()),
+                Some("local".to_string()),
+                "保存の種類は「この PC」"
+            );
+        }
+        store.delete("probe").unwrap();
+        assert!(store.get("probe").unwrap().is_none(), "消した後は無い");
+    }
+
     /// OS の鍵保管の service は構成から受ける（段1設計 決め20）。本人のアプリの既定は今までの値のまま
     /// （名を変えると今ある鍵が読めなくなる）。OS の鍵保管そのものはこの機械の試験では開かない。
     #[test]

@@ -1775,6 +1775,10 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn(
             "-p core-case --lib os_trash_moves_a_folder_on_this_os -- --ignored", st[0]["run"]
         )
+        # OS の鍵保管の書き・読み・消しも同じ段で（本物の鍵保管に触るので既定では流さない。core-identity の決め44）
+        self.assertIn(
+            "-p core-identity --lib os_keystore_round_trip_on_this_os -- --ignored", st[0]["run"]
+        )
 
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）
