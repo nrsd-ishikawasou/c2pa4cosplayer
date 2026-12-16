@@ -1771,6 +1771,10 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("-p core-common --lib live_dump_writes_a_minidump", st[0]["run"])
         # Windows・macOS の網の口の試験も同じ段で流す（core-net の段1設計 決め22）
         self.assertIn("-p core-net --lib platform_watch_and_state_on_this_os", st[0]["run"])
+        # OS のごみ箱へ移す試験も同じ段で流す（本物のごみ箱に触るので既定では流さない。core-case の段1設計 決め58）
+        self.assertIn(
+            "-p core-case --lib os_trash_moves_a_folder_on_this_os -- --ignored", st[0]["run"]
+        )
 
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）

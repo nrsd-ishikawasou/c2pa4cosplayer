@@ -61,6 +61,22 @@ fn tempdir() -> PathBuf {
     core_common::testing::tempdir("case")
 }
 
+/// 取り下げた証拠のフォルダーを OS のごみ箱へ移すと、元の場所から消える（第6章 7。段1設計 決め58。macOS は許しの
+/// 要らない NSFileManager の方式）。利用者の本物のごみ箱に触るので既定では流さず、CI の pixels の job の Windows・macOS
+/// の段で `--ignored` で流す（runner のごみ箱は使い捨て）。
+#[test]
+#[ignore = "OS の本物のごみ箱に触る（CI の Windows・macOS の段で流す）"]
+fn os_trash_moves_a_folder_on_this_os() {
+    use crate::TrashBin;
+    let root = tempdir();
+    let evidence = root.join("evidence");
+    std::fs::create_dir_all(evidence.join("warc")).unwrap();
+    std::fs::write(evidence.join("warc").join("a.warc"), b"x").unwrap();
+    crate::OsTrash.trash(&evidence).unwrap();
+    assert!(!evidence.exists(), "元の場所に残らない");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn assets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets")
 }

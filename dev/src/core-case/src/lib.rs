@@ -83,12 +83,24 @@ pub trait TrashBin: Send + Sync {
     fn trash(&self, path: &std::path::Path) -> Result<(), String>;
 }
 
-/// OS のごみ箱（trash の crate。Linux は freedesktop の Trash の仕様）。
+/// OS のごみ箱（trash の crate。Linux は freedesktop の Trash の仕様）。macOS は Finder に AppleScript で頼む既定の方式
+/// （利用者に追加の許しを求めることがある）でなく、許しの要らない NSFileManager の `trashItemAtURL` で移す（段1設計
+/// 決め58）。
 pub struct OsTrash;
 
 impl TrashBin for OsTrash {
     fn trash(&self, path: &std::path::Path) -> Result<(), String> {
-        trash::delete(path).map_err(|e| e.to_string())
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            let mut ctx = trash::TrashContext::default();
+            ctx.set_delete_method(DeleteMethod::NsFileManager);
+            ctx.delete(path).map_err(|e| e.to_string())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            trash::delete(path).map_err(|e| e.to_string())
+        }
     }
 }
 
