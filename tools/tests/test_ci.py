@@ -1773,6 +1773,8 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("-p core-common --lib long_path_replace_on_this_os", st[0]["run"])
         # 本当に落ちた時の報告（落ちる役を起こす）も同じ段で（core-common の段1設計 決め54）
         self.assertIn("-p core-common --lib os_crash_writes_a_minidump", st[0]["run"])
+        # OS の表示の言語の口（Windows の FFI。app-client の段1設計 決め143）も同じ段で
+        self.assertIn("-p app-client --test os_lang", st[0]["run"])
         # Windows・macOS の網の口の試験も同じ段で流す（core-net の段1設計 決め22）
         self.assertIn("-p core-net --lib platform_watch_and_state_on_this_os", st[0]["run"])
         # OS のごみ箱へ移す試験も同じ段で流す（本物のごみ箱に触るので既定では流さない。core-case の段1設計 決め58）
