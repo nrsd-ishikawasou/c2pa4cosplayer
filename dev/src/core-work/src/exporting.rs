@@ -131,7 +131,7 @@ impl Exporting {
             .max()
             .unwrap_or(1)
             .max(1);
-        let free = free_memory.or_else(available_memory);
+        let free = free_memory.or_else(crate::sysmem::available_memory);
         let by_mem = match free {
             Some(f) => (f / 2) / per,
             None => cores,
@@ -185,24 +185,5 @@ impl Exporting {
             }
         }
         Ok(out)
-    }
-}
-
-/// 空いている記憶（Linux：`MemAvailable`）。他の OS は未実装（段1設計 14）。
-pub(crate) fn available_memory() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-        for line in text.lines() {
-            if let Some(rest) = line.strip_prefix("MemAvailable:") {
-                let kb: u64 = rest.trim().trim_end_matches("kB").trim().parse().ok()?;
-                return Some(kb * 1024);
-            }
-        }
-        None
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        None
     }
 }

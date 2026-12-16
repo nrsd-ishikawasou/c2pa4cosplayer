@@ -1763,6 +1763,8 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(st[0].get("if"), "runner.os != 'Linux'")
         self.assertEqual(st[0].get("shell"), "bash")
         self.assertIn("python3 tools/known_red.py mark-test.log", st[0]["run"])
+        # 空いている記憶を Windows・macOS で読む試験も同じ段で流す（core-work の段1設計 決め64）
+        self.assertIn("-p core-work --lib available_memory_is_read_on_this_os", st[0]["run"])
 
     def test_workflows_do_not_pipe_downloads_into_a_shell(self):
         # 決め65：取った台本を直に流す形は版も中身も固定しない（OpenSSF Scorecard の Pinned-Dependencies）

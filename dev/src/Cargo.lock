@@ -1997,12 +1997,15 @@ dependencies = [
  "core-render",
  "core-rights",
  "core-store",
+ "libc",
+ "mach2",
  "serde",
  "serde_json",
  "specta",
  "time",
  "tracing",
  "uuid 1.26.1",
+ "windows",
 ]
 
 [[package]]

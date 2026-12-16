@@ -14,6 +14,7 @@ pub mod model;
 pub mod presets;
 pub mod saliency;
 pub mod sessions;
+mod sysmem;
 pub mod templates;
 
 #[cfg(test)]

@@ -2064,11 +2064,14 @@ dependencies = [
  "core-render",
  "core-rights",
  "core-store",
+ "libc",
+ "mach2",
  "serde",
  "serde_json",
  "time",
  "tracing",
  "uuid 1.28.0",
+ "windows",
 ]
 
 [[package]]

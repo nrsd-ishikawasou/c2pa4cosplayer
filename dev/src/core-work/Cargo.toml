@@ -30,6 +30,14 @@ uuid = { version = "1", features = ["v5", "v7", "serde"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
 tracing = "0.1"
 
+# 空いている記憶を OS ごとに読む（src/sysmem.rs。段1設計 決め64）。版は lock に在る物（core-net の windows 0.62 等）
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_System_SystemInformation"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+mach2 = "0.6"
+
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # 試験の作業の場所 `testing::tempdir`（core-common の段1設計 決め42）
 

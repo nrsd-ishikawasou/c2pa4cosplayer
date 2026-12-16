@@ -1772,9 +1772,15 @@ fn parallelism_bounded_by_cores_and_memory() {
         .map(|n| n.get())
         .unwrap_or(1) as u32;
     assert_eq!(many, cores);
+}
+
+/// 空いている記憶を3つの OS で読む（段1設計 決め64。Windows・macOS は CI の pixels の job で流す）。
+#[test]
+fn available_memory_is_read_on_this_os() {
+    let free = crate::sysmem::available_memory();
     assert!(
-        crate::exporting::available_memory().is_some(),
-        "Linux 以外は未実装（段1設計 14）"
+        free.is_some_and(|b| b > 16 << 20),
+        "空いている記憶が読めない：{free:?}"
     );
 }
 
