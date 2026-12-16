@@ -2201,6 +2201,23 @@ describe('g25_import', () => {
   });
 });
 
+// ui の決め229（R-2-3-2、第13章 H-25）：導入前の写真の限りと、原本を残す方法を G-01 と G-22 に出す
+describe('pre_app_photos_on_g01_and_g22', () => {
+  it('G-01 と G-22 が導入前の写真の文（原本を残す方法つき）を出す', async () => {
+    record({});
+    for (const [id, state] of [
+      ['G01', 'before_first_run'],
+      ['G22', 'normal'],
+    ] as const) {
+      const { target } = mountScreen(id, {}, state);
+      await new Promise((r) => setTimeout(r, 30));
+      flushSync();
+      expect(target.textContent, id).toContain('示せる手がかりは原本と公開の事実に限られます');
+      expect(target.textContent, id).toContain('消さずに残し');
+    }
+  });
+});
+
 // ui の決め92：G-22 の用語は、文言の用語集（`glossary.<名>.term`。第10章 2.7・5）の語を全部出す（並びは画面が決める）
 describe('g22_glossary_lists_every_term', () => {
   it('G-22 の用語に用語集の全部の語が出る', async () => {

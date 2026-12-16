@@ -60,7 +60,7 @@ SPDX-License-Identifier: Apache-2.0
     <ol>
       {#each [1, 2, 3, 4] as i (i)}<li>{t(`g22.verify_step_${i}`)}</li>{/each}
     </ol>
-    <p class="note">{t('g22.pre_app_photos')}</p>
+    <p class="note">{t('common.pre_app_photos')}</p>
     <h3>{t('g22.glossary')}</h3>
     <dl>
       {#each ['identifier', 'notice_code', 'scope', 'enclosure', 'case', 'repost', 'c2pa_signature', 'manifest', 'timestamp', 'original'] as term (term)}

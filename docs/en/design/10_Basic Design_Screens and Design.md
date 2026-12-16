@@ -354,7 +354,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 - Purpose: choose the language, and read what this app can and cannot do and that it is not involved in the rights of the original works.
 - Recommending device encryption: after the three key points, a line “Records are saved on this PC. Please enable PC encryption (Windows device encryption / BitLocker, macOS FileVault, Linux LUKS)” and guidance on how to open each OS's setting are placed (Chapter 8, DD-8-7“Encryption of records is left to full-disk encryption of the OS”).
 - Entrance: first start.
-- Elements: language selection (Japanese, Chinese, English), the three key points (does not collect, does not match on others' behalf, not involved in the rights of the original works), “Start”, “Use only to verify”, “Restore from backup”, “Connect to another device”.
+- Elements: language selection (Japanese, Chinese, English), the three key points (does not collect, does not match on others' behalf, not involved in the rights of the original works), the text on photos from before adoption (the clues that can be shown are limited to the Original and the fact of publication, and keep the Originals (RAW files and unpublished photos) without deleting them and note where and when they were published; Chapter 2, 4.5, Chapter 13 H-25; the same text as G-22; 2026-12-17), “Start”, “Use only to verify”, “Restore from backup”, “Connect to another device”.
 - Connect to another device (2026-12-10; Chapter 8, 5.4): when the keystore is a passphrase file, the passphrase is created or opened first (the same fields as G-03). Then the link QR code, the passphrase and a waiting message are shown; when an existing device reads them under “Link the device” in G-20 and the identity is received, it goes on to G-02 “Consent”.
 - Exits: G-02“Consent”, G-13“Verify”, G-06“Restore from Backup”.
 
@@ -512,7 +512,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 #### G-22 Help and Feedback
 
 - Purpose: read per-screen help and the matching procedure, and compose feedback text (6.3, 9).
-- Elements: help (explanation of the current screen), matching procedure, glossary, abbreviation list (expansion and meaning; 2.7 “Plain language”), feedback (kind, body, choice of information to attach, open in e-mail software or copy).
+- Elements: help (explanation of the current screen), matching procedure, the text on photos from before adoption (the same as G-01), glossary, abbreviation list (expansion and meaning; 2.7 “Plain language”), feedback (kind, body, choice of information to attach, open in e-mail software or copy).
 - Exit: the screen it was opened from (close).
 
 #### G-23 About This App
