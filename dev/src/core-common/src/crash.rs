@@ -363,6 +363,11 @@ impl CrashReport {
     pub fn try_global() -> Option<&'static CrashReport> {
         GLOBAL.get()
     }
+    /// 子に繋がったか（試験。落ちる役は繋がってから落ちる。段1設計 決め54）。
+    #[cfg(test)]
+    pub(crate) fn connected(&self) -> bool {
+        self.client.get().is_some()
+    }
 
     fn sweep_kept(crashes_dir: &Path) {
         let Ok(rd) = std::fs::read_dir(crashes_dir) else {
@@ -672,6 +677,10 @@ impl ServerHandler for Handler {
         let path = dir.join(MINIDUMP_FILE);
         Ok((std::fs::File::create(&path)?, path))
     }
+    /// 落ちた時の頼みの書きの後（minidumper の `handle_crash_request` からだけ呼ばれる。生きている時の書きは別の道。
+    /// 段1設計 決め51）。書けても書けなくても親は終わるので、子も終わる：minidumper 0.11.0 の macOS の道は、書いた後に
+    /// 繋ぎを外しても繋ぎの数の合図（`on_client_disconnected`）を送らず、子が残り続けていた（決め54）。頼み手への知らせは
+    /// Exit の前に送られる。
     fn on_minidump_created(&self, result: Result<MinidumpBinary, minidumper::Error>) -> LoopAction {
         if let Ok(md) = result {
             if let Some(dir) = md.path.parent() {
@@ -682,7 +691,7 @@ impl ServerHandler for Handler {
                 }
             }
         }
-        LoopAction::Continue
+        LoopAction::Exit
     }
     fn on_message(&self, kind: u32, buffer: Vec<u8>) {
         let Ok(msg) = serde_json::from_slice::<Message>(&buffer) else {

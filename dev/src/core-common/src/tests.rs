@@ -1361,6 +1361,128 @@ pub mod crash {
         let _ = std::fs::remove_dir_all(&crashes);
     }
 
+    const CRASHER_SOCKET: &str = "NRSD_TEST_CRASHER_SOCKET";
+    const CRASHER_DIR: &str = "NRSD_TEST_CRASHER_DIR";
+
+    /// わざと落ちる役（`os_crash_writes_a_minidump` が起こす）：本物の子を起こして `CrashReport::init` で繋ぎ、繋がって
+    /// から不正な番地へ書いて落ちる。値が無ければ何もしない（段1設計 決め54）。
+    #[test]
+    #[ignore = "os_crash_writes_a_minidump が起こす"]
+    fn crasher() {
+        use std::time::{Duration, Instant};
+        let (Some(sock), Some(dir)) = (
+            std::env::var_os(CRASHER_SOCKET),
+            std::env::var_os(CRASHER_DIR),
+        ) else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::crash::crash_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD_SOCKET, &sock)
+            .env(CHILD_DIR, &dir)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::fs::write(dir.join("child.pid"), child.id().to_string()).unwrap();
+        crate::crash::CrashReport::init(child, &sock.to_string_lossy(), &dir, "1.0");
+        let cr = crate::crash::CrashReport::global();
+        let until = Instant::now() + Duration::from_secs(10);
+        while !cr.connected() {
+            assert!(Instant::now() < until, "子に繋がらない");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        cr.set_last_operation("crash-test");
+        // SAFETY: わざと落ちる（OS の例外を起こす）。番地 16 はどの OS でも読み書きできない最初の頁
+        unsafe { std::ptr::without_provenance_mut::<u8>(16).write_volatile(1) };
+        unreachable!("落ちなかった");
+    }
+
+    /// 本当に落ちた時（OS の例外）の報告：落ちる役が終わり、報告の置き場に `MDMP` で始まる minidump と、直前の操作の名の
+    /// 入った付随の情報があり、子が終わる（第1章 10.3、段1設計 決め54。3つの OS。Windows・macOS は CI の pixels の
+    /// job で流す）。
+    #[test]
+    fn os_crash_writes_a_minidump() {
+        use crate::crash::{CrashExtra, EXTRA_FILE, MINIDUMP_FILE};
+        use std::time::{Duration, Instant};
+        let crashes = super::clock::tempdir();
+        #[cfg(unix)]
+        let base = std::path::PathBuf::from("/tmp");
+        #[cfg(windows)]
+        let base = std::env::temp_dir();
+        let sock = base.join(format!(
+            "nrsd-crasher-{}-{}.sock",
+            std::process::id(),
+            uuid::Uuid::now_v7().simple()
+        ));
+        let mut crasher = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::crash::crasher",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CRASHER_SOCKET, &sock)
+            .env(CRASHER_DIR, &crashes)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(60);
+        let status = loop {
+            if let Some(s) = crasher.try_wait().unwrap() {
+                break s;
+            }
+            if Instant::now() > until {
+                let _ = crasher.kill();
+                panic!("落ちる役が終わらない");
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert!(!status.success(), "落ちて終わる: {status:?}");
+        let dumps: Vec<std::path::PathBuf> = std::fs::read_dir(&crashes)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join(MINIDUMP_FILE).exists())
+            .collect();
+        assert_eq!(dumps.len(), 1, "報告のフォルダー: {dumps:?}");
+        let md = std::fs::read(dumps[0].join(MINIDUMP_FILE)).unwrap();
+        assert_eq!(md.get(..4), Some(&b"MDMP"[..]), "minidump の印");
+        let extra: CrashExtra =
+            serde_json::from_str(&std::fs::read_to_string(dumps[0].join(EXTRA_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(extra.last_operation_kind, "crash-test");
+        assert_eq!(extra.error_number, None);
+        // 子は書いた後に終わる（macOS は minidumper が繋ぎの数の合図を送らないので、書いた後の受けが終わらせる。決め54）
+        #[cfg(unix)]
+        {
+            let pid: i32 = std::fs::read_to_string(crashes.join("child.pid"))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            let until = Instant::now() + Duration::from_secs(10);
+            // SAFETY: 信号0は工程の有無だけを問う
+            while unsafe { libc::kill(pid, 0) } == 0 {
+                if Instant::now() > until {
+                    // SAFETY: 残った子を片づける
+                    unsafe { libc::kill(pid, libc::SIGKILL) };
+                    panic!("報告の子が落ちた後も終わらない");
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let _ = std::fs::remove_file(&sock);
+        let _ = std::fs::remove_dir_all(&crashes);
+    }
+
     /// 同じ番号の異常検出は1日に1度だけ報告を作り、2度目からは前の報告のフォルダーを返す（一括の処理の品物ごとに
     /// 報告と書き終わりの待ちが積み上がらない。段1設計 決め52）。別の番号は別の報告。
     #[test]
