@@ -855,8 +855,10 @@ fn missed_three_day_alarm_stays_until_due_and_due_day_has_only_today() {
     assert!(Deadlines::alarms(date!(2026 - 10 - 08), &due).is_empty());
 }
 
+/// 段1設計 決め34：Google・Outlook・Apple のカレンダーの取り込みは予定（VEVENT）だけなので、期限は期限の日の終日の
+/// 予定にし、VALARM は予定ごとに1つ（Outlook の変換 MS-OXCICAL は 0 か 1）。
 #[test]
-fn ics_has_vtodo_valarms_prodid_and_folds_lines() {
+fn ics_has_all_day_vevent_with_one_valarm() {
     let mut rules = rules();
     rules[0].text.ja = "情報流通プラットフォーム対処法 第25条の7日以内の通知、".repeat(4);
     let d = Deadlines::deadlines(
@@ -877,19 +879,43 @@ fn ics_has_vtodo_valarms_prodid_and_folds_lines() {
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//NRSD//c2pa4cosplayer 0.1.0//JA\r\n"
     ));
     assert!(s.contains(
-        "BEGIN:VTODO\r\nUID:C0192f3a0-0000-7000-8000-000000000001-D1-1-jp_7d@c2pa4cosplayer.nrsd.jp\r\n"
+        "BEGIN:VEVENT\r\nUID:C0192f3a0-0000-7000-8000-000000000001-D1-1-jp_7d@c2pa4cosplayer.nrsd.jp\r\n"
     ));
     assert!(s.contains("DTSTAMP:19700101T000000Z\r\n"));
-    assert!(s.contains("DUE;VALUE=DATE:20261008\r\n"));
-    assert!(s.contains("TRIGGER;RELATED=END:-P3D\r\n"));
-    assert!(s.contains("TRIGGER;RELATED=END:PT0S\r\n"));
-    assert_eq!(s.matches("BEGIN:VALARM").count(), 2);
+    assert!(s.contains(
+        "DTSTART;VALUE=DATE:20261008\r\nDTEND;VALUE=DATE:20261009\r\nTRANSP:TRANSPARENT\r\n"
+    ));
+    assert_eq!(s.matches("BEGIN:VALARM").count(), 1);
+    assert!(s.contains("BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P3D\r\n"));
+    for gone in ["VTODO", "DUE;", "RELATED=END"] {
+        assert!(!s.contains(gone), "{gone}");
+    }
+    assert!(s.contains("END:VEVENT\r\n"));
     assert!(s.ends_with("END:VCALENDAR\r\n"));
     for line in s.split("\r\n") {
         assert!(line.len() <= 75, "{line}");
     }
     assert!(s.contains("\r\n "), "folded");
     assert!(s.contains("DESCRIPTION:basis-jp_7d"));
+    // 月末の期限の終わりは次の月の1日
+    let d = Deadlines::deadlines(
+        &[ev(Trigger::Filed, date!(2026 - 10 - 24), "JP", true)],
+        &rules,
+        &BTreeMap::new(),
+        &StandardCalendar,
+    );
+    let s = String::from_utf8(Deadlines::ics(
+        "C1",
+        &d,
+        Lang::Ja,
+        "0.1.0",
+        OffsetDateTime::UNIX_EPOCH,
+    ))
+    .unwrap();
+    assert!(
+        s.contains("DTSTART;VALUE=DATE:20261031\r\nDTEND;VALUE=DATE:20261101\r\n"),
+        "{s}"
+    );
 }
 
 /// ★ CG4：同じ規則に当たる2つの起点（同じ窓口への出し直し、2つの端末の行）の期限は別の番号で、UID も別。

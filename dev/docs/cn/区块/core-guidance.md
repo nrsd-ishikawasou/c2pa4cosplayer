@@ -118,4 +118,4 @@ classDiagram
 |输出|形式|栏|由来|
 |---|---|---|---|
 |申诉的文字|TXT（原文与参考译文）|填入范本的栏之物。不保存在应用中|第7章 3.3|
-|`.ics`|iCalendar（RFC 5545）|第7章 6.3的VTODO与VALARM|第7章 6.3|
+|`.ics`|iCalendar（RFC 5545）|第7章 6.3的全天VEVENT与VALARM|第7章 6.3|

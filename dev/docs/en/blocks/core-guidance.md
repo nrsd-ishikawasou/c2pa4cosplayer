@@ -118,4 +118,4 @@ classDiagram
 |Output|Form|Fields|Origin|
 |---|---|---|---|
 |Complaint text|TXT (original and reference translation)|The model text with its fields filled in. Not saved in the app|Chapter 7, 3.3|
-|`.ics`|iCalendar (RFC 5545)|The VTODO and VALARM of Chapter 7, 6.3|Chapter 7, 6.3|
+|`.ics`|iCalendar (RFC 5545)|The all-day VEVENT and VALARM of Chapter 7, 6.3|Chapter 7, 6.3|

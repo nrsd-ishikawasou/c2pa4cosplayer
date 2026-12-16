@@ -576,7 +576,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Extension record arrived|G-21“Notifications” and the top of the screen|When a record from the browser extension is received and checked (stays until the User registers with that record or marks it read; Chapter 6, 2.2.2. 2026-12-11)|
 |Extension record could not be received|Top of the screen (numbered)|When the location is outside the accepted ones or the check of the record fails (opening it lets the User choose the record file in G-14“Register a Repost”; Chapter 6, 2.2.2. 2026-12-11)|
 |Reference information correction|G-21“Notifications” (one line in the same form as the content of app updates), G-12“Works”|When a version carrying the correction mark has been obtained. The list of affected sales and a single button “Make corrected-version Enclosed Documents” (Chapter 5, 2.4)|
-|Procedural deadline|G-21“Notifications”, OS notification, G-16“Case Details”|3 days before the deadline and on the day (the VALARM of RFC 5545; Chapter 7, 6.3). Those missed while not running are shown at the next start|
+|Procedural deadline|G-21“Notifications”, OS notification, G-16“Case Details”|3 days before the deadline and on the day (Chapter 7, 6.3). Those missed while not running are shown at the next start|
 |Vulnerability advisory for components|G-21“Notifications”, G-23“About This App”|When a VEX of CSAF 2.0 has come in the reference information package (affected, not affected, fixed version; Chapter 11, 5.3)|
 |Anomaly detection and crash report|A dialog at the next start|If there is a report (Chapter 1, 10.3 “Errors”), show “See the contents”, “Send (attach to an e-mail)”, and “Do not send” (9)|
 |App update|G-21“Notifications” and the top of the screen|When an update is ready (replaced on closing or with “Restart now to update”; Chapter 9, 4.1 “Flow and states”)|
@@ -793,7 +793,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 
 - DD-10-5“No OS integration; drag and drop is used instead”. No right-click menus, file associations, or resident presence (notification area icons). The URL scheme registered with the OS (Chapter 1, 10.10) is only the app's own one (receiving from the browser extension) and does not fall under the three that DD-10-5 rejects.
 - Drag and drop onto the window: dropping photos and folders on G-07“Home” or G-08“Export: Photos and Purpose” starts the export flow, on G-13“Verify” verifies, on G-06“Restore from Backup” restores from a backup, and on G-14“Register a Repost” puts them in the reposted image and screenshot fields.
-- OS notifications: OS notifications are used only for the completion of long processing (export, backups) and for procedural deadlines (3.7; the time of the VALARM of RFC 5545) (Tauri's notification feature) (aligned with 3.7 on 2026-10-01).
+- OS notifications: OS notifications are used only for the completion of long processing (export, backups) and for procedural deadlines (3.7; 3 days before the deadline and on the day; Chapter 7, 6.3) (Tauri's notification feature) (aligned with 3.7 on 2026-10-01).
 
 ## 9. Feedback Channel
 

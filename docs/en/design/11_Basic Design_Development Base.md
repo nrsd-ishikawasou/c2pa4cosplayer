@@ -164,7 +164,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |ciborium|Latest stable|Apache-2.0|Messages of device-to-device sync (CBOR; Chapter 8, 5.4)|Chapter 8|
 |jsonschema|Latest stable|MIT|Validation of records against JSON Schema (Chapter 1, 8.3)|Chapter 1|
 |semver|Latest stable|MIT OR Apache-2.0|Version comparison (the minimum version, the pre-release of the preview version; Chapter 9, 4.2)|Chapter 9|
-|(In-house) Export of iCalendar (RFC 5545) VTODO and VALARM|—|—|The `.ics` of procedural deadlines (Chapter 7, 6.3). No reading is done, so no component is brought in|Chapter 7|
+|(In-house) Export of iCalendar (RFC 5545) VEVENT and VALARM|—|—|The `.ics` of procedural deadlines (Chapter 7, 6.3). No reading is done, so no component is brought in|Chapter 7|
 
 - For “latest stable”, the version is decided at the start of implementation and pinned in Cargo.lock.
 - The development tools installed in CI (tauri-cli, tauri-driver, cargo-about, cargo-auditable, cargo-cyclonedx) are pinned with `cargo install <name>@<version> --locked` in the workflows; to raise a version, the distribution is first built and checked on the developer's machine, and then all workflows are raised together (2026-12-12).

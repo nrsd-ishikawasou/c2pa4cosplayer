@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! 手続の期限（第7章 6.3。B-202）。起点は事件の状況の行から作り（段1設計 決め16）、`deadlines.json` の規則を当て
-//! （決め17）、暦日・営業日で数え、期限の番号（決め18）、VTODO の `.ics`、知らせの日（決め19）を出す。
+//! （決め17）、暦日・営業日で数え、期限の番号（決め18）、終日の予定（VEVENT）の `.ics`（決め34）、知らせの日（決め19）を出す。
 
 use std::collections::BTreeMap;
 
@@ -309,7 +309,9 @@ impl Deadlines {
         out
     }
 
-    /// B-202：iCalendar（VTODO と VALARM の3日前・当日）。UID は事件の番号と期限の番号。
+    /// B-202：iCalendar。期限ごとに期限の日の終日の予定（VEVENT。翌日の DTEND）と、3日前の VALARM を1つ。Google・
+    /// Outlook・Apple のカレンダーの取り込みは予定（VEVENT）だけで、Outlook の変換は予定ごとに VALARM を1つまでとする
+    /// （段1設計 決め34）。当日の知らせはアプリの知らせ（`alarms`）が担う。UID は事件の番号と期限の番号。
     pub fn ics(
         case_id: &str,
         deadlines: &[DeadlineDue],
@@ -339,20 +341,23 @@ impl Deadlines {
                 core_common::text::Lang::ZhHans => &d.text.zh,
                 core_common::text::Lang::En => &d.text.en,
             };
-            lines.push("BEGIN:VTODO".into());
+            lines.push("BEGIN:VEVENT".into());
             lines.push(format!("UID:{case_id}-{}@c2pa4cosplayer.nrsd.jp", d.key));
             lines.push(format!("DTSTAMP:{stamp}"));
-            lines.push(format!("DUE;VALUE=DATE:{}", date_text(d.due)));
+            lines.push(format!("DTSTART;VALUE=DATE:{}", date_text(d.due)));
+            // 終日の予定の終わりは翌日（RFC 5545 の 3.6.1。翌日の無い日だけ省き、1日の予定のまま）
+            if let Some(end) = d.due.next_day() {
+                lines.push(format!("DTEND;VALUE=DATE:{}", date_text(end)));
+            }
+            lines.push("TRANSP:TRANSPARENT".into());
             lines.push(format!("SUMMARY:{}", ics_escape(summary)));
             lines.push(format!("DESCRIPTION:{}", ics_escape(&d.basis)));
-            for trig in ["-P3D", "PT0S"] {
-                lines.push("BEGIN:VALARM".into());
-                lines.push("ACTION:DISPLAY".into());
-                lines.push(format!("TRIGGER;RELATED=END:{trig}"));
-                lines.push(format!("DESCRIPTION:{}", ics_escape(summary)));
-                lines.push("END:VALARM".into());
-            }
-            lines.push("END:VTODO".into());
+            lines.push("BEGIN:VALARM".into());
+            lines.push("ACTION:DISPLAY".into());
+            lines.push("TRIGGER:-P3D".into());
+            lines.push(format!("DESCRIPTION:{}", ics_escape(summary)));
+            lines.push("END:VALARM".into());
+            lines.push("END:VEVENT".into());
         }
         lines.push("END:VCALENDAR".into());
         let mut s = String::new();

@@ -118,4 +118,4 @@ classDiagram
 |出力|形|欄|由来|
 |---|---|---|---|
 |申立ての文面|TXT（原文と参考の訳）|ひな形の欄を埋めたもの。アプリに保存しない|第7章 3.3|
-|`.ics`|iCalendar（RFC 5545）|第7章 6.3 の VTODO と VALARM|第7章 6.3|
+|`.ics`|iCalendar（RFC 5545）|第7章 6.3 の終日の VEVENT と VALARM|第7章 6.3|
