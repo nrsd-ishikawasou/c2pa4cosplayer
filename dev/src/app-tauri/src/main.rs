@@ -318,10 +318,11 @@ fn portal_keystore_passphrase(data_dir: &std::path::Path) -> Option<zeroize::Zer
     let conn = zbus::blocking::Connection::session().ok()?;
     let token_file = portal_token_file(data_dir);
     let token = std::fs::read_to_string(&token_file).ok();
+    // 鍵束が閉じている系では portal が利用者に鍵束の合言葉を尋ねるので、打つ間を待つ（2分。尋ねない時はすぐ返る）
     match core_identity::portal_secret::retrieve(
         &conn,
         token.as_deref().map(str::trim),
-        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(120),
     ) {
         Ok((secret, new_token)) => {
             if let Some(t) = new_token {
