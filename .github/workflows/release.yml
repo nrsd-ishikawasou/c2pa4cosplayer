@@ -288,6 +288,11 @@ jobs:
           BT=""; [ "${{ matrix.name }}" = linux ] && BT="--bundler-tools dist/$V/bundler-tools-sha256.txt"
           python3 tools/sbom_assets.py --reuse REUSE.toml --target "${{ matrix.target }}" --version "$V" $BT -o "dist/$V/sbom-assets-${{ matrix.name }}.cdx.json"
           cp assets/licenses.txt "dist/$V/licenses-${{ matrix.name }}.txt"
+      # 組んだ時の環境（commit、SOURCE_DATE_EPOCH・RUSTFLAGS、道具の版、OS。Linux は容器の包みの全部）を配布物と一緒に置く。
+      # draft の SHA256SUMS（*.txt）とリリースの添え物に入る（第9章 3.2「ビルドの環境を記録」。P-9 の段1設計 決め43）
+      - name: ビルドの環境の記録（第9章 3.2）
+        shell: bash
+        run: tools/build_env.sh > "dist/${{ needs.version.outputs.version }}/build-env-${{ matrix.name }}.txt"
       - name: 大きさの判定（第9章 2.1。300MB 以下）
         shell: bash
         run: tools/check_dist_size.sh dist/${{ needs.version.outputs.version }}

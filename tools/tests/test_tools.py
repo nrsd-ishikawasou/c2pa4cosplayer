@@ -284,6 +284,20 @@ class CheckVendored(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+class BuildEnv(unittest.TestCase):
+    def test_records_commit_flags_tools_and_os(self):
+        # 第9章 3.2「ビルドの環境を記録」（tools/build_env.sh。P-9 の段1設計 決め43）
+        env = {**os.environ, "SOURCE_DATE_EPOCH": "1765900000", "RUSTFLAGS": "--remap-path-prefix=/w=/src", "GITHUB_SHA": "abc123"}
+        r = subprocess.run(["bash", str(TOOLS / "build_env.sh")], capture_output=True, text=True, env=env, cwd="/")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        for want in ("commit: abc123", "SOURCE_DATE_EPOCH: 1765900000", "RUSTFLAGS: --remap-path-prefix=/w=/src", "## tools", "## os"):
+            self.assertIn(want, out)
+        if shutil.which("dpkg-query"):
+            self.assertIn("## dpkg (installed packages)", out)
+            self.assertIn("libc6", out)
+
+
 class SbomLocal(unittest.TestCase):
     """部品表の path の部品から組む機械の道を除き、直した写しに出どころを書く（tools/sbom_local.py。P-10 の段1設計 決め98）。"""
 

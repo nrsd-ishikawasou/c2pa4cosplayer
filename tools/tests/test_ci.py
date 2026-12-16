@@ -681,6 +681,15 @@ class Scripts(unittest.TestCase):
             b.write_bytes(b"diff")
             self.assertEqual(subprocess.run([str(ROOT / "tools" / "reproducible_compare.sh"), str(a), str(b)], capture_output=True).returncode, 1)
 
+    def test_release_records_the_build_environment(self):
+        # 第9章 3.2「ビルドの環境を記録」（P-9 の段1設計 決め43）：release の build が OS ごとに build-env-<OS>.txt を書き、
+        # draft の SHA256SUMS（*.txt）とリリースの添え物に入る
+        rel = workflows()["release.yml"]
+        runs = "\n".join(str(s.get("run", "")) for s in steps_of(rel["jobs"]["build"]))
+        self.assertIn('tools/build_env.sh > "dist/${{ needs.version.outputs.version }}/build-env-${{ matrix.name }}.txt"', runs)
+        sums = "\n".join(str(s.get("run", "")) for s in steps_of(rel["jobs"]["draft"]))
+        self.assertIn("*.txt", sums)
+
     def test_windows_signing_tools_are_pinned_by_version_and_sha512(self):
         # P-10 の段1設計 決め101：SignTool と Artifact Signing の dlib は、release（署名の資格のある job）と preview で、
         # nuget.org の包みを版で取り、SHA-512（nuget.org の目録の packageHash と同じ値）を確かめてから展開する。latest の nuget.exe と
