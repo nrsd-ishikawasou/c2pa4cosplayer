@@ -449,6 +449,19 @@ class DenyAndDependabot(unittest.TestCase):
         self.assertEqual(deny["sources"]["unknown-git"], "deny")
         self.assertEqual(deny["advisories"]["yanked"], "deny")
 
+    def test_cargo_locks_must_match_their_manifests(self):
+        # 第9章 3.2「Cargo.lock の固定」（P-10 の段1設計 決め99）：CI の組み立ては --locked を付けないので、lock が manifest と
+        # 合わないと黙って選び直す（運営の殻の lock は依りの欠けのまま CI を通っていた）。lint の job が3つの lock を --locked で見る
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["lint"])]
+        clippy = [r for r in runs if "cargo clippy" in r]
+        self.assertEqual(len(clippy), 1)
+        self.assertIn("--locked", clippy[0])
+        self.assertIn("--manifest-path dev/src/Cargo.toml", clippy[0])
+        meta = "\n".join(r for r in runs if "cargo metadata" in r)
+        self.assertIn("--locked", meta)
+        for m in ("dev/src/app-tauri/Cargo.toml", "dev/src/app-operator-tauri/Cargo.toml"):
+            self.assertIn(m, meta)
+
     def test_vendored_crates_are_checked_against_crates_io_and_rustsec(self):
         # core-common の段1設計 決め57：手で直して置く外の部品は source を持たず、cargo-deny が勧告を照らさない。deps の job が
         # .crate を取り直して記録の出どころを、RustSec の勧告を見る（前の段が落ちても流す）

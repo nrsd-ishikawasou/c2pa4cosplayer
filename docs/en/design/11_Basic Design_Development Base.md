@@ -166,7 +166,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |semver|Latest stable|MIT OR Apache-2.0|Version comparison (the minimum version, the pre-release of the preview version; Chapter 9, 4.2)|Chapter 9|
 |(In-house) Export of iCalendar (RFC 5545) VEVENT and VALARM|—|—|The `.ics` of procedural deadlines (Chapter 7, 6.3). No reading is done, so no component is brought in|Chapter 7|
 
-- For “latest stable”, the version is decided at the start of implementation and pinned in Cargo.lock.
+- For “latest stable”, the version is decided at the start of implementation and pinned in Cargo.lock. The CI lint job checks with `--locked` that the Cargo.lock of the workspace and of the two shells match their manifests, and fails if they do not (when they match, the other builds use the locked versions as they are; 2026-12-17).
 - The development tools installed in CI (tauri-cli, tauri-driver, cargo-about, cargo-auditable, cargo-cyclonedx) are pinned with `cargo install <name>@<version> --locked` in the workflows; to raise a version, the distribution is first built and checked on the developer's machine, and then all workflows are raised together (2026-12-12).
 - Versions stated explicitly are those confirmed in the research for Chapter 4.
 

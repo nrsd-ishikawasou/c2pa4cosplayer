@@ -62,7 +62,13 @@ jobs:
         with:
           node-version: '22'
       - run: tools/apt_get.sh libdbus-1-dev pkg-config
-      - run: cargo clippy --manifest-path dev/src/Cargo.toml --workspace --all-targets -- -D warnings
+      # 3つの Cargo.lock が manifest と合う事（第9章 3.2 の固定）。ほかの組み立ては --locked を付けず、合わないと黙って選び直す
+      # ので、ここで落とす（workspace は clippy の --locked、殻2つは cargo metadata。P-10 の段1設計 決め99）
+      - run: cargo clippy --locked --manifest-path dev/src/Cargo.toml --workspace --all-targets -- -D warnings
+      - run: |
+          for m in dev/src/app-tauri/Cargo.toml dev/src/app-operator-tauri/Cargo.toml; do
+            cargo metadata --locked --format-version 1 --manifest-path "$m" > /dev/null || { echo "::error title=cargo-lock::$m の Cargo.lock が manifest と合わない（cargo metadata で書き直して置く）"; exit 1; }
+          done
       - run: npm --prefix ui ci && npm --prefix ui run lint && npm --prefix ui run check
       - run: npm ci && npm exec -- eslint .
         working-directory: extension
