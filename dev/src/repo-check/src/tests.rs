@@ -136,32 +136,67 @@ fn readme_states_the_official_sources_and_provenance() {
     }
 }
 
-/// 持ち主の名は README と site/src（源）で1つ（組織へ移す時に一部だけ替えると赤。P-11 段1設計 決め17、
-/// 段2設計 2026-12-11 の項2・RB1・RB2）。
+/// 持ち主の名は追跡のファイル（生成物と試験を除く）の全部で1つ（組織へ移す時に一部だけ替えると赤。P-11 段1設計
+/// 決め17・21、段2設計 2026-12-11 の項2・RB1・RB2、2026-12-17 の項）。
 #[test]
 fn owner_name_is_the_same_everywhere() {
-    let re = regex::Regex::new(
-        r"github\.com/([A-Za-z0-9-]+)/c2pa4cosplayer|--owner ([A-Za-z0-9-]+)|-R ([A-Za-z0-9-]+)/c2pa4cosplayer",
-    )
-    .unwrap();
-    let mut files = vec!["README.md".to_string()];
-    files.extend(
-        tracked_files()
-            .into_iter()
-            .filter(|f| f.starts_with("site/src/")),
-    );
+    // 生成物（site/ の site/src の外）と、見本の名を使う試験のファイルは見ない
+    let skip = |f: &str| {
+        (f.starts_with("site/") && !f.starts_with("site/src/"))
+            || f.ends_with("tests.rs")
+            || f.ends_with("testing.rs")
+            || f.contains("/tests/")
+    };
     let mut found: BTreeSet<(String, String)> = BTreeSet::new();
-    for f in &files {
-        let Ok(text) = std::fs::read_to_string(repo_root().join(f)) else {
+    for f in tracked_files() {
+        if skip(&f) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(repo_root().join(&f)) else {
             continue;
         };
-        for c in re.captures_iter(&text) {
-            let name = c.get(1).or(c.get(2)).or(c.get(3)).unwrap().as_str();
-            found.insert((name.to_string(), f.clone()));
+        for name in owner_names(&text) {
+            found.insert((name, f.clone()));
         }
     }
     let names: BTreeSet<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names.len(), 1, "持ち主の名が1つでない：{found:?}");
+    // 殻の取得先（GitHub Pages）も読む（移したリポジトリの Pages は転送されない。P-11 段1設計 決め21）
+    assert!(
+        found
+            .iter()
+            .any(|(_, f)| f == "dev/src/app-tauri/src/main.rs"),
+        "殻の取得先の名を読んでいない：{found:?}"
+    );
+}
+
+/// 持ち主の名の形（P-11 段1設計 決め17・21）。当たった名を小文字で返す。
+fn owner_names(text: &str) -> Vec<String> {
+    let re = regex::Regex::new(
+        r"github\.com/([A-Za-z0-9-]+)/c2pa4cosplayer|githubusercontent\.com/([A-Za-z0-9-]+)/c2pa4cosplayer|([A-Za-z0-9-]+)\.github\.io/c2pa4cosplayer|--owner ([A-Za-z0-9-]+)|-R ([A-Za-z0-9-]+)/c2pa4cosplayer",
+    )
+    .unwrap();
+    re.captures_iter(text)
+        .filter_map(|c| {
+            c.iter()
+                .skip(1)
+                .flatten()
+                .next()
+                .map(|m| m.as_str().to_ascii_lowercase())
+        })
+        .collect()
+}
+
+#[test]
+fn owner_name_forms_are_read() {
+    let text = "https://github.com/Nrsd/c2pa4cosplayer/releases \
+                https://raw.githubusercontent.com/nrsd/c2pa4cosplayer/v1/a.png \
+                https://NRSD.github.io/c2pa4cosplayer/ \
+                gh attestation verify x --owner nrsd \
+                gh release verify v1 -R nrsd/c2pa4cosplayer \
+                https://iipc.github.io/warc-specifications/ \
+                https://github.com/other/thing";
+    assert_eq!(owner_names(text), vec!["nrsd"; 5]);
 }
 
 /// README の相対リンクと画像の先が存在する（入れ方の画像は NRSD が置くまで赤）。

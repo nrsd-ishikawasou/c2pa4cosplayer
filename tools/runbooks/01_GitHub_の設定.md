@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
 画面で行う物と、`tools/github_settings.sh`（`gh api`）で当てる物に分ける。先に `tools/github_settings.sh --dry-run` で呼び出しを見る。
 
 ## 画面で行う（組織とアカウント）
-1. 組織：NRSD の組織のアカウントを作り、所有者を2人にする（置けるまでは1人。本人の2つ目のアカウントは使わない）。組織の設定で全員に二段階の認証を求める。リポジトリを組織へ移したら、README と `site/src` の持ち主の名（`github.com/<名>/c2pa4cosplayer`、`--owner <名>`、`-R <名>/c2pa4cosplayer`）を組織の名に替え、`cargo run -p refbuild -- build` で公開ページを作り直し、repo-check の試験 `owner_name_is_the_same_everywhere` で食い違いが無いことを見る（P-11 段1設計 決め17）。
+1. 組織：NRSD の組織のアカウントを作り、所有者を2人にする（置けるまでは1人。本人の2つ目のアカウントは使わない）。組織の設定で全員に二段階の認証を求める。リポジトリを組織へ移したら、持ち主の名（`github.com/<名>/c2pa4cosplayer`、`<名>.github.io/c2pa4cosplayer`、`--owner <名>` 等）を組織の名に替える。替える所は、repo-check の試験 `owner_name_is_the_same_everywhere` が挙げる全部のファイル（README、`site/src`、CHANGELOG、REUSE.toml、Flatpak の定めと metainfo、殻の取得先）。`cargo run -p refbuild -- build` で公開ページを作り直し、この試験で食い違いが無いことを見る（P-11 段1設計 決め17・21）。移すのは最初の正式版の前にする。GitHub は移したリポジトリの Pages を転送しないので、前に出した版は、更新するまで2つ目の取得先が働かない。
 2. 二段階の認証：パスキーまたはセキュリティキーを2本以上（1本は別の場所）と、時刻の一回きりの番号のアプリ。SMS は使わない。回復の番号（16個）は紙に写して金庫へ。認証用の SSH 鍵と登録済みの端末も回復の要素として持つ。
 3. 他の事業者（Apple Developer、Azure、阿里云、Chrome Web Store、AMO、DNS の登録事業者）も同じ守り。所有者は GitHub と同じ2人。
 4. 組織を失った時の備え：公開リポジトリの写し（`git clone --mirror`）を運営者の PC に保つ（半年ごとに更新）。
