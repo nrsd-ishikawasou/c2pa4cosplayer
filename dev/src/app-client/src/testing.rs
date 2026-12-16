@@ -257,6 +257,8 @@ pub struct BuildOpts {
     pub work_id_seed: Option<u64>,
     /// 更新の電子署名の鍵（無ければ乱数。送る側と受ける側が同じ公開鍵を持つ持ち出しキットの往復。段1設計 決め139）。
     pub update_key: Option<SigningKey>,
+    /// 更新を入れ替えられない場所から起動した形（実の道は見ない。段1設計 決め144）。
+    pub install_read_only: bool,
 }
 
 pub fn build_with(o: BuildOpts) -> Fx {
@@ -312,6 +314,7 @@ pub fn build_with(o: BuildOpts) -> Fx {
             .unwrap_or_else(|| Arc::new(MemoryDirectory::new())),
         sync_in_memory: true,
         self_update,
+        install_read_only: o.install_read_only,
         tsa_override: o.tsa,
         identifier: match &o.successor {
             Some(n) => crate::commands::backup::successor_identifier(n),

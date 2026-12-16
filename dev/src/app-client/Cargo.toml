@@ -57,6 +57,10 @@ specta-serde = { version = "=0.0.12", optional = true }
 #（WinVerifyTrust と証明書の名。codesign/windows.rs。段1設計 決め124）
 windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_Globalization", "Win32_Foundation", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip"] }
 
+# 更新を入れ替えられない場所の見分け（`updater::read_only_install` の statfs。段1設計 決め144）
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 # Flatpak の版の通知を portal へ（`OsBridgeOps::portal_notify`。段1設計 決め142）。形は core-backup と同じ
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false, features = ["blocking-api"] }

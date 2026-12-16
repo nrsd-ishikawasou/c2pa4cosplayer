@@ -59,6 +59,7 @@ classDiagram
     +[u8] trusted_root  %% TUF の初版の root
     +String update_pubkey  %% minisign
     +bool self_update  %% Flatpak の版は偽（第9章 2.1。殻が FLATPAK_ID で決める）
+    +bool install_read_only  %% 更新を入れ替えられない場所（macOS の読み取り専用の場所）からの起動（第9章 2.1。殻が実行物の道で決める）
     +Option~[TsaCredential]~ tsa_override  %% 試験の手元の TSA（第17稿 2.5。本番は無し）
     +EventSink events
     +OsBridge os

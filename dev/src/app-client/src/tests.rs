@@ -740,16 +740,9 @@ fn import_update_file_checks_size_and_kit_layout() {
 }
 
 /// 決め139：持ち出しキットの往復（第9章 5）。送る側の更新の確かめと照らしで `kits/` に写し・案内・組が残り、
-/// `portable_kit` の `dist/latest.json`・`dist/tuf/` で、受ける側がキットから更新を取り込める。コード署名の確かめは
-/// Windows・macOS の道を受け入れの代わりで通す（Linux は UPD-005 で断る。第9章 4.5）。
-#[test]
-fn portable_kit_round_trip_updates_from_the_kit() {
-    struct Accept;
-    impl crate::updater::CodeSignVerifier for Accept {
-        fn verify(&self, _: &Path) -> Result<(), core_common::error::Event> {
-            Ok(())
-        }
-    }
+/// 手元の TUF の置き場に版 0.2.0 の更新（Linux の配布物と更新の案内）を置き、そこを取得先にする組み立ての選択を返す
+/// （持ち出しキットの往復と、更新を入れ替えられない場所の試験）。
+fn update_site() -> impl Fn() -> BuildOpts {
     let bytes = b"new version bytes".to_vec();
     let tuf_key = core_ref::testing::gen_key();
     let dir = core_ref::testing::tempdir();
@@ -775,13 +768,27 @@ fn portable_kit_round_trip_updates_from_the_kit() {
         serde_json::to_vec(&manifest).unwrap(),
     )
     .unwrap();
-    let opts = || BuildOpts {
+    let root = repo.root.clone();
+    move || BuildOpts {
         online: true,
         sources: Some(vec![base.clone()]),
-        trusted_root: Some(repo.root.clone()),
+        trusted_root: Some(root.clone()),
         update_key: Some(update_key.clone()),
         ..Default::default()
-    };
+    }
+}
+
+/// `portable_kit` の `dist/latest.json`・`dist/tuf/` で、受ける側がキットから更新を取り込める。コード署名の確かめは
+/// Windows・macOS の道を受け入れの代わりで通す（Linux は UPD-005 で断る。第9章 4.5）。
+#[test]
+fn portable_kit_round_trip_updates_from_the_kit() {
+    struct Accept;
+    impl crate::updater::CodeSignVerifier for Accept {
+        fn verify(&self, _: &Path) -> Result<(), core_common::error::Event> {
+            Ok(())
+        }
+    }
+    let opts = update_site();
     // 送る側：更新を確かめて取り、照らしに通った写しでキットを書く
     let f = build_with(opts());
     Startup::run(&f.app).unwrap();
@@ -811,6 +818,88 @@ fn portable_kit_round_trip_updates_from_the_kit() {
     assert_eq!(staged.version, "0.2.0");
     cleanup(g);
     cleanup(f);
+}
+
+/// macOS の読むだけの場所（ディスクイメージの中、App Translocation の場所）から起動した時は、更新を入れ替えられないので
+/// 裏の更新の確かめをせず、移すよう示す（第9章 2.1。段1設計 決め144、台帳 UPD-011）。書ける場所の組み立てと比べる。
+#[test]
+fn read_only_install_turns_updates_off_and_tells_to_move() {
+    let opts = update_site();
+    let on = build_with(BuildOpts {
+        self_update: true,
+        ..opts()
+    });
+    Startup::run(&on.app).unwrap();
+    crate::jobs::BackgroundJobs::ref_and_update(&on.app).ok();
+    assert!(
+        on.sink
+            .take()
+            .iter()
+            .any(|e| matches!(e, Ev::UpdateReady { .. })),
+        "書ける場所では裏で取る"
+    );
+    cleanup(on);
+    let f = build_with(BuildOpts {
+        self_update: true,
+        install_read_only: true,
+        ..opts()
+    });
+    Startup::run(&f.app).unwrap();
+    assert!(f
+        .sink
+        .take()
+        .iter()
+        .any(|e| matches!(e, Ev::Notice { key, .. } if key == "notice.update_location")));
+    crate::jobs::BackgroundJobs::ref_and_update(&f.app).ok();
+    assert!(
+        !f.sink
+            .take()
+            .iter()
+            .any(|e| matches!(e, Ev::UpdateReady { .. })),
+        "裏の更新の確かめをしない"
+    );
+    let u = Updater::new(&f.app);
+    let file = f.root.join("app.AppImage");
+    std::fs::write(&file, b"x").unwrap();
+    assert_eq!(
+        u.import_update_file(&file).unwrap_err().number_text(),
+        "UPD-011"
+    );
+    // 置いた物（持ち出しキットを作る時の取得等）があっても、入れ替えに渡さず、起動の入れ替えもしない（印は残す）
+    let av = u.check_now().unwrap().expect("新しい版の案内");
+    u.attempt(&av).unwrap();
+    assert!(u.staged().is_some());
+    assert!(u.apply_on(ApplyTrigger::Close).unwrap().is_none());
+    u.mark_pending().unwrap();
+    assert!(!u.pending());
+    assert!(u.pending_marker().exists());
+    let items = notices::notices(&f.app);
+    assert!(items.iter().any(|n| n.key == "notice.update_location"));
+    assert!(!items.iter().any(|n| n.key == "notice.update_ready"));
+    cleanup(f);
+}
+
+/// 決め144 (a)：実行物の道から .app を引く（`<名>.app/Contents/MacOS/<実行物>` の形だけ）。macOS でない OS は当てない。
+#[test]
+fn app_bundle_is_read_from_the_executable_path() {
+    use crate::updater::{app_bundle, read_only_install};
+    let p = Path::new("/Volumes/c2pa4cosplayer/c2pa4cosplayer.app/Contents/MacOS/c2pa4cosplayer");
+    assert_eq!(
+        app_bundle(p),
+        Some(Path::new("/Volumes/c2pa4cosplayer/c2pa4cosplayer.app"))
+    );
+    assert_eq!(app_bundle(Path::new("/usr/bin/c2pa4cosplayer")), None);
+    assert_eq!(
+        app_bundle(Path::new("/a/x.app/Contents/Resources/c2pa4cosplayer")),
+        None
+    );
+    assert_eq!(
+        app_bundle(Path::new("/a/x/Contents/MacOS/c2pa4cosplayer")),
+        None
+    );
+    if !cfg!(target_os = "macos") {
+        assert!(!read_only_install(p));
+    }
 }
 
 /// 決め141：アプリの鍵は更新の案内の形の platforms の名（macOS は Tauri の形の `darwin`。第9章 4.3 の表）。

@@ -59,6 +59,7 @@ classDiagram
     +[u8] trusted_root  %% TUF的初版root
     +String update_pubkey  %% minisign
     +bool self_update  %% Flatpak版为假（第9章 2.1。外壳依FLATPAK_ID决定）
+    +bool install_read_only  %% 从无法替换更新的位置（macOS的只读位置）启动（第9章 2.1。外壳依可执行文件的路径决定）
     +Option~[TsaCredential]~ tsa_override  %% 测试用的本地TSA（第17稿 2.5。正式版无）
     +EventSink events
     +OsBridge os

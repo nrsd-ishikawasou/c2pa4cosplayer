@@ -289,6 +289,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "flate2",
  "getrandom 0.4.3",
+ "libc",
  "semver",
  "serde",
  "serde_json",

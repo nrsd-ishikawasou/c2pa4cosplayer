@@ -1819,6 +1819,8 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("-p core-common --lib os_crash_writes_a_minidump", st[0]["run"])
         # OS の表示の言語の口（Windows の FFI。app-client の段1設計 決め143）も同じ段で
         self.assertIn("-p app-client --test os_lang", st[0]["run"])
+        # 更新を入れ替えられない場所（macOS の読むだけの mount と DMG。app-client の段1設計 決め144）も同じ段で
+        self.assertIn("-p app-client --test os_location", st[0]["run"])
         # OS の本人の確かめの可否の問い（窓を出さない。core-identity の段1設計 決め45）も同じ段で
         self.assertIn("-p core-identity --lib probe_answers_without_a_dialog", st[0]["run"])
         # Windows・macOS の網の口の試験も同じ段で流す（core-net の段1設計 決め22）

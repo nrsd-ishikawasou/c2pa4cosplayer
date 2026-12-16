@@ -193,6 +193,10 @@ fn main() {
                 sync_in_memory: false,
                 // Flatpak の砂箱では FLATPAK_ID が置かれる。更新は Flathub に任せる（第9章 2.1）。引き継ぎの窓は更新しない
                 self_update: std::env::var_os("FLATPAK_ID").is_none() && successor.is_none(),
+                // macOS の読むだけの場所（ディスクイメージの中等）からの起動は更新を入れ替えられない（第9章 2.1。
+                // app-client の段1設計 決め144）
+                install_read_only: std::env::current_exe()
+                    .is_ok_and(|e| app_client::updater::read_only_install(&e)),
                 tsa_override: None,
                 identifier: identifier.clone(),
                 successor: successor.clone(),

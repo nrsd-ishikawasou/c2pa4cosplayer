@@ -451,8 +451,8 @@ impl BackgroundJobs {
 
     /// 更新の案内と参照情報（第1章 7.5・7.6）。同意に依らず更新は確かめ、参照情報は同意ありの時だけ。
     pub fn ref_and_update(app: &Arc<App>) -> Result<(), Event> {
-        // Flatpak の版は Flathub が更新する（第9章 2.1）。
-        if app.self_update {
+        // Flatpak の版は Flathub が更新する。読むだけの場所では入れ替えられないので確かめない（第9章 2.1。決め144）
+        if app.self_update && !app.install_read_only {
             // 確かめ → 取得 → 検証（第9章 4.1 の段1〜3。失敗は状態と知らせ。段1設計 決め102）
             let u = Updater::new(app);
             match u.check() {

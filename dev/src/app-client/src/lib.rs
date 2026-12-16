@@ -13,6 +13,7 @@ pub mod codesign;
 pub mod commands;
 pub mod events;
 pub mod guard;
+mod install_location;
 pub mod jobs;
 pub mod kit;
 #[cfg(windows)]
@@ -261,6 +262,9 @@ pub struct AppConfig {
     pub update_pubkey: String,
     /// 偽なら自己更新の確かめをしない（Flatpak の版。第9章 2.1。殻が `FLATPAK_ID` で決める）。
     pub self_update: bool,
+    /// 更新を入れ替えられない場所（macOS の読むだけの mount）から起動している。殻が実行物の道で
+    /// `updater::read_only_install` を呼んで決める（第9章 2.1。段1設計 決め144）。
+    pub install_read_only: bool,
     pub device_name: String,
     pub events: Arc<dyn EventSink>,
     pub os: Arc<dyn OsBridge>,
@@ -315,6 +319,8 @@ pub struct App {
     pub online: bool,
     pub update_pubkey: String,
     pub self_update: bool,
+    /// 更新を入れ替えられない場所から起動している（`AppConfig::install_read_only`。決め144）。
+    pub install_read_only: bool,
     pub device_name: String,
     pub schema: Arc<Schema>,
     /// App ごとに1つの時計（core-common の段1設計 決め31）。身元・連鎖・時刻証明・起動の下限に同じ1つを配る。
@@ -559,6 +565,7 @@ impl App {
             online: cfg.online,
             update_pubkey: cfg.update_pubkey,
             self_update: cfg.self_update,
+            install_read_only: cfg.install_read_only,
             device_name: cfg.device_name,
             schema,
             clock,

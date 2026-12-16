@@ -33,6 +33,9 @@ pub fn manifest_paths(app_version: &str) -> &'static [&'static str] {
     }
 }
 
+/// 更新を入れ替えられない場所の見分け（第9章 2.1。段1設計 決め144 (a)。本体は `install_location`）。
+pub use crate::install_location::{app_bundle, read_only_install};
+
 /// 検証に通った案内のうち版の最も高い物（決め138 (2)。正式の版は同じ年.月.連番のプレビュー版より高い）。
 pub fn newest(verified: Vec<Verified>) -> Option<Verified> {
     verified
@@ -516,6 +519,10 @@ impl<'a> Updater<'a> {
 
     /// 4〜5 入れ替えの時期。`Close`・`Now` は app-tauri が plugin で入れ替える。本体は時期の記録だけ。
     pub fn apply_on(&self, trigger: ApplyTrigger) -> Result<Option<Staged>, Event> {
+        // 読むだけの場所では入れ替えに渡さない（決め144 (c)）
+        if self.app.install_read_only {
+            return Ok(None);
+        }
         let Some(s) = self.staged() else {
             return Ok(None);
         };
@@ -529,6 +536,10 @@ impl<'a> Updater<'a> {
     /// 消さず、入れ替えの後（成功・失敗とも）に `clear_pending_marker` で消す（途中で落ちても次の起動で試す。監査 AU1）。
     /// 控えが無ければ印だけ消して偽（入れ替えの輪にしない。監査 AU2）。
     pub fn pending(&self) -> bool {
+        // 読むだけの場所では入れ替えない。印は消さず、書ける場所から起動し直した時に入れ替える（決め144 (c)）
+        if self.app.install_read_only {
+            return false;
+        }
         let marker = self.pending_marker();
         if !marker.exists() {
             return false;
@@ -557,6 +568,10 @@ impl<'a> Updater<'a> {
 
     /// 持ち出しキットから手で適用する（第9章 4.5）：500MB まで、キットの TUF、OS のコード署名、更新の電子署名。
     pub fn import_update_file(&self, path: &Path) -> Result<Staged, Event> {
+        // 読むだけの場所では入れ替えられないので断る（台帳 UPD-011。決め144 (c)）
+        if self.app.install_read_only {
+            return Err(upd(11));
+        }
         let meta = std::fs::metadata(path).map_err(|_| upd(4))?;
         if meta.len() > IMPORT_MAX {
             return Err(upd(4));

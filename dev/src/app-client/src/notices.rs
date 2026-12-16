@@ -426,8 +426,17 @@ impl Notices {
                 );
             }
         }
-        // 更新
-        if let Some(s) = Updater::new(app).staged() {
+        // 更新。読むだけの場所では準備の行を出さず、移す知らせを出す（第9章 2.1、第10章 3.7。段1設計 決め144 (b)）
+        if app.install_read_only {
+            push(
+                "update_location".into(),
+                "update",
+                "notice.update_location",
+                None,
+                None,
+                serde_json::json!({}),
+            );
+        } else if let Some(s) = Updater::new(app).staged() {
             push(
                 format!("update:{}", s.version),
                 "update",

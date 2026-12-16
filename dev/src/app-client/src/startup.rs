@@ -121,6 +121,14 @@ impl Startup {
             );
             app.events().notice("notice.clock_newer", None, vec![]);
         }
+        // 更新を入れ替えられない場所から起動した：移すよう示す（第9章 2.1、第10章 3.7。段1設計 決め144 (b)）
+        if app.install_read_only {
+            tracing::warn!(
+                op = "install_location",
+                "the app runs from a read-only location; updates are off"
+            );
+            app.events().notice("notice.update_location", None, vec![]);
+        }
         let marker = RunMarker::new(paths);
         let last_clean = marker.last_exit_was_clean();
         marker.start().map_err(|_| crate::sto(6))?;

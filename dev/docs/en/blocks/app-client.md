@@ -59,6 +59,7 @@ classDiagram
     +[u8] trusted_root  %% TUF's initial root
     +String update_pubkey  %% minisign
     +bool self_update  %% false for the Flatpak build (Chapter 9, 2.1; the shell decides by FLATPAK_ID)
+    +bool install_read_only  %% started from a location where updates cannot be installed (read-only on macOS; Chapter 9, 2.1; the shell decides by the executable path)
     +Option~[TsaCredential]~ tsa_override  %% local TSA for tests (17th draft 2.5; none in production)
     +EventSink events
     +OsBridge os

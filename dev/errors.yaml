@@ -1358,3 +1358,12 @@ entries:
     effect: なし
     message_key: err.UPD-010
     test: app_client::tests::codesign::unpack_app_tar_gz_returns_the_app_and_refuses_escapes
+  - number: UPD-011
+    kind: normal
+    category: UPD
+    condition: アプリが更新を入れ替えられない場所（macOS の読むだけの mount。ディスクイメージの中、App Translocation の場所）から起動している（第9章 2.1）
+    detection: Updater::import_update_file
+    handling: 手で適用する更新を断る。アプリケーションのフォルダーへ移して起動し直すよう示す
+    effect: なし
+    message_key: err.UPD-011
+    test: app_client::tests::read_only_install_turns_updates_off_and_tells_to_move
