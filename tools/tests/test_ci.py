@@ -180,6 +180,21 @@ class Workflows(unittest.TestCase):
         # ci.yml の6つの容器の job（build・reproducible・shell・cpu-baseline・e2e・dist）と release・preview の build
         self.assertEqual(tmp_uses, 8)
 
+    def test_colr_glyphs_are_compared_with_skia(self):
+        # core-render の段1設計 決め27：test の job は COLRv1 の全字の描画を書き出し、Skia（blackrenderer）と見比べる
+        steps = steps_of(workflows()["ci.yml"]["jobs"]["test"])
+        runs = [str(s.get("run", "")) for s in steps]
+        cargo = [k for k, r in enumerate(runs) if "cargo test" in r and "--workspace" in r]
+        self.assertEqual(len(cargo), 1)
+        self.assertEqual((steps[cargo[0]].get("env") or {}).get("NRSD_COLR_OUT"), "${{ runner.temp }}/colr.bin")
+        cmp = [k for k, r in enumerate(runs) if "tools/colr_compare.py" in r]
+        self.assertEqual(len(cmp), 1)
+        self.assertGreater(cmp[0], cargo[0])
+        self.assertIn('"$RUNNER_TEMP/colr.bin"', runs[cmp[0]])
+        pip = "\n".join(r for r in runs if "pip install" in r)
+        for p in ("skia-python==144.1", "blackrenderer==0.8.2", "fonttools==4.69.1", "uharfbuzz==0.57.0", "numpy==2.5.5"):
+            self.assertIn(p, pip)
+
     def test_distributable_containers_upgrade_and_ci_checks_lgpl_sources(self):
         # 決め91：配る物を組む容器（ci の dist、release・preview の build）は入れる前に包みを置き場の最新に上げる（同梱の部品に最新の
         # 修正、その版の源が置き場にある）。CI の dist は、組んだ AppImage の同梱の部品の一覧と LGPL の源の版を release と同じ道具で

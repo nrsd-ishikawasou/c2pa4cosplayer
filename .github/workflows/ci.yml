@@ -122,16 +122,21 @@ jobs:
       - run: tools/apt_get.sh libdbus-1-dev pkg-config
       # 一般の道具で確かめる試験（試験の設計書 04 の E-10）：pyjwt は記録の JWS（core-store）と WACZ の身元の JWS、
       # wacz（py-wacz）・warcio・bagit は WACZ・WARC・証拠の束（core-case）、pillow の ImageCms（LittleCMS 2）は画面の ICC への
-      # 色の変換（core-image）
-      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow==13.0.0 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0
+      # 色の変換（core-image）。skia-python・blackrenderer（と fontTools・uharfbuzz・numpy）は COLRv1 の絵文字の描画を Skia と
+      # 見比べる（tools/colr_compare.py。core-render の段1設計 決め27）
+      - run: pip install --disable-pip-version-check reuse==6.2.0 pyyaml pillow==13.0.0 'pyjwt[crypto]==2.7.0' wacz==0.6.0 warcio==1.8.2 bagit==1.9.0 skia-python==144.1 blackrenderer==0.8.2 fonttools==4.69.1 uharfbuzz==0.57.0 numpy==2.5.5
       - run: tools/fetch_onnxruntime.sh
       - run: npm --prefix ui ci && npm --prefix extension ci && npm --prefix tools/odrl-check ci
       # 設計どおり赤い試験（NRSD が置く物が無い間）は tools/known_red.txt の分だけ許す。穴以外の赤で止める。
       # 命令の終了コードは記録の終わりの行に残し、成否は known_red.py が決める（P-10 の段1設計 決め33）
+      # NRSD_COLR_OUT：core-render の全字の試験が字ごとの描画を書く（次の段で Skia と見比べる）
       - run: |
           set -o pipefail
           { cargo test --manifest-path dev/src/Cargo.toml --workspace --no-fail-fast && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee test.log
           python3 tools/known_red.py test.log
+        env:
+          NRSD_COLR_OUT: ${{ runner.temp }}/colr.bin
+      - run: python3 tools/colr_compare.py assets/fonts/noto-color-emoji/NotoColorEmoji-Regular.ttf "$RUNNER_TEMP/colr.bin"
       - run: npm --prefix ui test
       - run: npm --prefix extension test
       - run: python3 -m unittest discover -s tools/tests -v

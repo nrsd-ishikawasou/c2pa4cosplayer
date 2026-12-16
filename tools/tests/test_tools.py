@@ -104,6 +104,34 @@ class CryptoComponents(unittest.TestCase):
         self.assertEqual(unknown, [], "新しい暗号の部品は第9章 6.3 で確かめて allowlist へ")
 
 
+class ColrCompare(unittest.TestCase):
+    """COLRv1 の描画の Skia との見比べの値（core-render の段1設計 決め27）。numpy が要る（CI の test の job は入れる）。"""
+
+    def setUp(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy が無い")
+
+    def test_metrics_catch_a_patch_and_soften_edge_pixels(self):
+        import numpy as np
+        cc = load("colr_compare")
+        gray = np.zeros((64, 64, 4))
+        same = cc.metrics(gray, gray)
+        self.assertEqual((same["mean"], same["blur_max"]), (0.0, 0.0))
+        # 3×3 の黒い不透明の染み：ならした差の最大は灰（128）との差そのもの
+        patch = gray.copy()
+        patch[30:33, 30:33] = [0, 0, 0, 255]
+        m = cc.metrics(patch, gray)
+        self.assertAlmostEqual(m["blur_max"], 128.0)
+        self.assertGreater(m["blur_max"], cc.BLUR_MAX)
+        # 縁の1画素だけの違いは、ならすと 1/9 に
+        dot = gray.copy()
+        dot[10, 10] = [0, 0, 0, 255]
+        self.assertLess(cc.metrics(dot, gray)["blur_max"], cc.BLUR_MAX)
+        self.assertLess(cc.metrics(dot, gray)["mean"], cc.MEAN_MAX)
+
+
 class CheckWindows(unittest.TestCase):
     def test_urls_and_report_with_fake_prober(self):
         cw = load("check_windows")

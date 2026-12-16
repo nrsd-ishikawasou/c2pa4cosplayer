@@ -832,6 +832,9 @@ fn colrv1_every_emoji_glyph_draws() {
     let fref = f.font_ref(id);
     let n = fref.maxp().unwrap().num_glyphs() as u32;
     let colr = fref.color_glyphs();
+    // NRSD_COLR_OUT があれば、字ごとに「字の番号（u32 LE）＋64×64 の straight の RGBA」を1つのファイルに書く（Skia との見比べ。
+    // tools/colr_compare.py。段1設計 決め27）
+    let mut dump = std::env::var_os("NRSD_COLR_OUT").map(|_| Vec::<u8>::new());
     let (mut total, mut undrawn, mut empty) = (0, Vec::new(), Vec::new());
     for gid in 1..n {
         if colr.get(skrifa::GlyphId::new(gid)).is_none() {
@@ -852,6 +855,16 @@ fn colrv1_every_emoji_glyph_draws() {
         } else if pm.pixels().iter().all(|p| p.alpha() == 0) {
             empty.push(gid);
         }
+        if let Some(d) = dump.as_mut() {
+            d.extend_from_slice(&gid.to_le_bytes());
+            for p in pm.pixels() {
+                let c = p.demultiply();
+                d.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+            }
+        }
+    }
+    if let (Some(d), Some(path)) = (dump, std::env::var_os("NRSD_COLR_OUT")) {
+        std::fs::write(path, d).unwrap();
     }
     assert!(total > 3000, "色の字形の数 {total}");
     assert!(
