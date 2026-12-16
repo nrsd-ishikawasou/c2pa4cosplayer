@@ -492,7 +492,7 @@
   "err.BAK-011.what": "The monthly restore check failed for a destination.",
   "err.BAK-012.next": "Choose the destination yourself.",
   "err.BAK-012.safe": "Your originals and records are unchanged.",
-  "err.BAK-012.what": "Removable-drive detection is not available on this OS.",
+  "err.BAK-012.what": "Removable drives could not be detected.",
   "err.BAK-013.next": "Enter your backup passphrase once.",
   "err.BAK-013.safe": "Your originals and records are unchanged.",
   "err.BAK-013.what": "This PC does not have the recovery key for making backups yet.",

@@ -1026,12 +1026,12 @@ entries:
   - number: BAK-012
     kind: normal
     category: BAK
-    condition: Windows・macOS で取り外せる媒体の検出が未実装（GetDriveType・DiskArbitration）
-    detection: Linux 以外で Destinations::detect
+    condition: OS の取り外せる媒体の検出の口が失敗した（Windows の GetLogicalDrives、macOS の getmntinfo・DiskArbitration のセッション。Linux は UDisks2 が無ければ sysfs に替えるので出ない）
+    detection: Destinations::detect（core-backup の段1設計 決め53）
     handling: 検出せず、利用者が置き場を選ぶ（第8章 5.5「見つからなければ利用者が選ぶ」）
     effect: なし
     message_key: err.BAK-012
-    test: core_backup::tests::destinations_detect_sysfs_and_cloud_folders
+    test: core_backup::tests::detect_removable_runs_on_this_os
   - number: BAK-013
     kind: normal
     category: BAK

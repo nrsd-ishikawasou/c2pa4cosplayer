@@ -574,11 +574,12 @@ jobs:
           NRSD_PIXELS_OUT: ${{ github.workspace }}/pixels
       # 同梱の ONNX ランタイムの照らしと読み込み（core-mark）を Windows・macOS でも流す。test の job は Linux だけで、macOS の
       # Mach-O の署名の読みを Apple の codesign と突き合わせる試験（core-mark の段1設計 決め22）はここで流れる（P-10 の段1設計 決め72）。
-      # 空いている記憶を OS ごとに読む試験（core-work の段1設計 決め64）も同じ段で流す
+      # 空いている記憶を OS ごとに読む試験（core-work の段1設計 決め64）と、取り外せる媒体の検出の口の試験（core-backup の
+      # 段1設計 決め53）も同じ段で流す
       - if: runner.os != 'Linux'
         run: |
           set -o pipefail
-          { st=0; cargo test --manifest-path dev/src/Cargo.toml -p core-mark || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-work --lib available_memory_is_read_on_this_os || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee mark-test.log
+          { st=0; cargo test --manifest-path dev/src/Cargo.toml -p core-mark || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-work --lib available_memory_is_read_on_this_os || st=$?; cargo test --manifest-path dev/src/Cargo.toml -p core-backup --lib detect_removable_runs_on_this_os || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee mark-test.log
           python3 tools/known_red.py mark-test.log
         shell: bash
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

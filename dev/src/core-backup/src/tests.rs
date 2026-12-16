@@ -1690,6 +1690,14 @@ fn successor_opens_read_only_without_keys() {
 // ---------------------------------------------------------------------------
 // 置き場・自動の控え・確かめ
 
+/// 取り外せる媒体の検出が3つの OS で口として動く（段1設計 決め53。Windows・macOS は CI の pixels の job で流す。
+/// runner に媒体は無いので、誤りでない事だけを見る）。
+#[test]
+fn detect_removable_runs_on_this_os() {
+    let r = crate::destinations::detect_removable();
+    assert!(r.is_ok(), "{:?}", r.err());
+}
+
 #[test]
 fn destinations_detect_sysfs_and_cloud_folders() {
     let root = tempdir();

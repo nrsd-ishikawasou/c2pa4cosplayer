@@ -38,6 +38,14 @@ tracing = "0.1"
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false, features = ["blocking-api"] }
 
+# 取り外せる媒体の検出（src/removable.rs。段1設計 決め53）。版は lock に在る物
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+core-foundation-sys = "0.8"
+
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
 core-sign = { path = "../core-sign", features = ["test-support"] }  # 作品データの見本 sample_work（原本の扱い O1。2026-12-11）

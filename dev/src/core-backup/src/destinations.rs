@@ -400,8 +400,27 @@ pub fn detect_removable() -> Result<Vec<Detected>, Event> {
     }
 }
 
-/// Windows（`GetDriveType`）・macOS（DiskArbitration）は未実装（段1設計 10）。
-#[cfg(not(target_os = "linux"))]
+/// Windows（`GetDriveTypeW` の `DRIVE_REMOVABLE`）・macOS（DiskArbitration の Removable・Ejectable）。口は
+/// removable.rs（段1設計 決め53）。口そのものが失敗した時だけ BAK-012（利用者が置き場を選ぶ）。
+#[cfg(any(windows, target_os = "macos"))]
+pub fn detect_removable() -> Result<Vec<Detected>, Event> {
+    match crate::removable::mounted() {
+        Ok(v) => Ok(v
+            .into_iter()
+            .map(|(path, label)| Detected {
+                kind: DestKind::Removable { label },
+                path,
+            })
+            .collect()),
+        Err(e) => {
+            tracing::info!(error = %e, "removable-drive detection unavailable");
+            Err(bak(12))
+        }
+    }
+}
+
+/// ほかの OS は口を持たない（利用者が置き場を選ぶ）。
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 pub fn detect_removable() -> Result<Vec<Detected>, Event> {
     Err(bak(12))
 }

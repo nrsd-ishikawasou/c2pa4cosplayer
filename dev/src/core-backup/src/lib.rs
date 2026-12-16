@@ -12,6 +12,8 @@ pub mod manifest;
 pub mod passphrase;
 pub mod reader;
 pub mod recovery;
+#[cfg(any(windows, target_os = "macos"))]
+mod removable;
 pub mod scheduler;
 pub mod writer;
 
