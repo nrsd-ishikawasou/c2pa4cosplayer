@@ -180,6 +180,15 @@ class Workflows(unittest.TestCase):
         # ci.yml の6つの容器の job（build・reproducible・shell・cpu-baseline・e2e・dist）と release・preview の build
         self.assertEqual(tmp_uses, 8)
 
+    def test_flatpak_metainfo_and_desktop_are_validated(self):
+        # P-9 の段1設計 決め42：Flathub に出す metainfo と desktop を、AppStream の参照の道具（strict）と desktop-file-validate で
+        # 毎回確かめる（Flathub の CI が出す時に初めて落ちる形にしない）
+        steps = steps_of(workflows()["ci.yml"]["jobs"]["test"])
+        runs = "\n".join(str(s.get("run", "")) for s in steps)
+        self.assertIn("tools/apt_get.sh libdbus-1-dev pkg-config appstream desktop-file-utils", runs)
+        self.assertIn("appstreamcli validate --no-net --strict dev/flatpak/jp.nrsd.c2pa4cosplayer.metainfo.xml", runs)
+        self.assertIn("desktop-file-validate dev/flatpak/jp.nrsd.c2pa4cosplayer.desktop", runs)
+
     def test_colr_glyphs_are_compared_with_skia(self):
         # core-render の段1設計 決め27：test の job は COLRv1 の全字の描画を書き出し、Skia（blackrenderer）と見比べる
         steps = steps_of(workflows()["ci.yml"]["jobs"]["test"])
