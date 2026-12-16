@@ -246,6 +246,43 @@ class CheckVendored(unittest.TestCase):
 
         self.assertEqual(cv.check_advisories(c, fetch=gone), [])
 
+    def test_fetch_retries_transient_failures_but_not_404(self):
+        # CI の網の一時の落ちで deps を赤にしない（3度まで。404 は答えなので試し直さない）
+        import urllib.error
+
+        cv = load("check_vendored")
+        calls = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b"ok"
+
+        def flaky(req, timeout):
+            calls.append(req.full_url)
+            if len(calls) < 3:
+                raise urllib.error.URLError("temporary")
+            return Resp()
+
+        with mock.patch.object(cv.urllib.request, "urlopen", flaky), mock.patch.object(cv.time, "sleep", lambda s: None):
+            self.assertEqual(cv.fetch_bytes("https://example.invalid/x"), b"ok")
+        self.assertEqual(len(calls), 3)
+
+        def not_found(req, timeout):
+            calls.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", None, None)
+
+        calls.clear()
+        with mock.patch.object(cv.urllib.request, "urlopen", not_found), mock.patch.object(cv.time, "sleep", lambda s: None):
+            with self.assertRaises(urllib.error.HTTPError):
+                cv.fetch_bytes("https://example.invalid/y")
+        self.assertEqual(len(calls), 1)
+
 
 class SbomLocal(unittest.TestCase):
     """部品表の path の部品から組む機械の道を除き、直した写しに出どころを書く（tools/sbom_local.py。P-10 の段1設計 決め98）。"""

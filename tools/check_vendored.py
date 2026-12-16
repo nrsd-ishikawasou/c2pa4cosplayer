@@ -23,6 +23,7 @@ import json
 import os
 import sys
 import tarfile
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -92,10 +93,19 @@ def check_patch_and_lock(root, c):
     return errors
 
 
-def fetch_bytes(url, headers=None):
+def fetch_bytes(url, headers=None, tries=3, wait=10):
+    """取る。網の一時の落ちは間を置いて3度まで試す（HTTP の答え（404 等）はそのまま返す）。"""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
 
 
 def check_fetch(root, c, fetch=fetch_bytes):
