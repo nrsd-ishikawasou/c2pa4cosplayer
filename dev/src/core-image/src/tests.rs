@@ -1017,4 +1017,102 @@ sys.stdout.buffer.write(out.tobytes())
             (Some(b"icc-of-screen-0".to_vec()), false)
         );
     }
+
+    /// 第4章 14.3 の X11 の2つ目の画面（段1設計 決め21）：Xvfb の出力 `screen` を主にし、RandR 1.5 の利用者の画面
+    /// `SECOND` を足す。`RRGetMonitors` の並びは主、利用者の画面、CRTC の画面の順（xserver の randr/rrmonitor.c）なので
+    /// `SECOND` は番号1で、`_ICC_PROFILE_1` を読む。Xvfb の要る機械で `--ignored` で流す。
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn display_icc_x11_second_monitor_on_xvfb() {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::randr::{ConnectionExt as _, MonitorInfo};
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let x = xvfb();
+        {
+            let (conn, screen) = x11rb::connect(Some(&x.1)).unwrap();
+            let root = conn.setup().roots[screen].root;
+            conn.randr_query_version(1, 5).unwrap().reply().unwrap();
+            let res = conn
+                .randr_get_screen_resources(root)
+                .unwrap()
+                .reply()
+                .unwrap();
+            let out = res
+                .outputs
+                .iter()
+                .copied()
+                .find(|o| {
+                    conn.randr_get_output_info(*o, res.config_timestamp)
+                        .unwrap()
+                        .reply()
+                        .unwrap()
+                        .name
+                        == b"screen"
+                })
+                .expect("Xvfb の出力 screen");
+            conn.randr_set_output_primary(root, out)
+                .unwrap()
+                .check()
+                .unwrap();
+            let name = conn
+                .intern_atom(false, b"SECOND")
+                .unwrap()
+                .reply()
+                .unwrap()
+                .atom;
+            conn.randr_set_monitor(
+                root,
+                MonitorInfo {
+                    name,
+                    primary: false,
+                    automatic: false,
+                    x: 0,
+                    y: 0,
+                    width: 320,
+                    height: 240,
+                    width_in_millimeters: 80,
+                    height_in_millimeters: 60,
+                    outputs: vec![],
+                },
+            )
+            .unwrap()
+            .check()
+            .unwrap();
+            let names: Vec<Vec<u8>> = conn
+                .randr_get_monitors(root, true)
+                .unwrap()
+                .reply()
+                .unwrap()
+                .monitors
+                .iter()
+                .map(|m| conn.get_atom_name(m.name).unwrap().reply().unwrap().name)
+                .collect();
+            assert_eq!(names, vec![b"screen".to_vec(), b"SECOND".to_vec()]);
+            for (prop, value) in [
+                ("_ICC_PROFILE", &b"icc-of-screen-0"[..]),
+                ("_ICC_PROFILE_1", b"icc-of-screen-1"),
+            ] {
+                let atom = conn
+                    .intern_atom(false, prop.as_bytes())
+                    .unwrap()
+                    .reply()
+                    .unwrap()
+                    .atom;
+                conn.change_property8(PropMode::REPLACE, root, atom, AtomEnum::STRING, value)
+                    .unwrap();
+            }
+            conn.sync().unwrap();
+        }
+        use crate::display_icc::linux::x11::icc;
+        assert_eq!(
+            icc(Some(&x.1), Some("SECOND")),
+            (Some(b"icc-of-screen-1".to_vec()), true)
+        );
+        assert_eq!(
+            icc(Some(&x.1), Some("screen")),
+            (Some(b"icc-of-screen-0".to_vec()), true)
+        );
+    }
 }
