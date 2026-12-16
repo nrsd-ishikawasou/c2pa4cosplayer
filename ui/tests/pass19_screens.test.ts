@@ -1773,6 +1773,27 @@ describe('g11_precheck_shows_kind_and_photos', () => {
     expect(target.querySelector('[data-testid="g11-rechoose-dest"]')).toBeNull();
   });
 
+  // ui の決め231（R-3-1-1）：読めない写真の文に、HEIC・RAW の変換の案内を添える（G-08 と同じ案内）
+  it('読めない写真に HEIC・RAW の変換の案内を添える', async () => {
+    const pre = fixtureOf('precheck') as Record<string, unknown>;
+    record({
+      open_session: () => ({ ...SESSION, dest: '/rec' }),
+      platform_residual: () => null,
+      precheck: () => ({
+        ...pre,
+        issues: [{ kind: 'Unreadable', photos: [1], preset: null }],
+        can_start: true,
+        refuse: null,
+      }),
+    });
+    const { target } = mountScreen('G11', { session: SESSION.id });
+    await tick();
+    flushSync();
+    const text = target.textContent ?? '';
+    expect(text).toContain('読めない写真があります');
+    expect(text).toContain('JPEG か PNG に変換');
+  });
+
   // 決め159（第10章 6.3、台帳 STO-006・INP-027）：始めない時は理由を番号つきのエラーの型で示し、書き出し先の問題なら選び直させる
   it('空きが足りず始めない時は理由を示し、書き出し先を選び直すと確かめを引き直す', async () => {
     const pre = fixtureOf('precheck') as Record<string, unknown>;

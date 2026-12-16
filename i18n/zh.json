@@ -1194,7 +1194,7 @@
   "g11.issue.NotEnoughSpace": "导出位置的剩余空间不足。",
   "g11.issue.Reposition": "有需要重新确认位置的照片。",
   "g11.issue.SameFolderAsOriginal": "导出位置与原图是同一文件夹。",
-  "g11.issue.Unreadable": "有无法读取的照片。",
+  "g11.issue.Unreadable": "有无法读取的照片。若是 HEIC・RAW，转换为 JPEG 或 PNG 后即可导出。",
   "g11.open_folder": "打开文件夹",
   "g11.output": "输出",
   "g11.pending_timestamps": "待取得的时间戳 {n} 件（联网时补加）",

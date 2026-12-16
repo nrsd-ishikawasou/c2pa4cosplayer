@@ -1194,7 +1194,7 @@
   "g11.issue.NotEnoughSpace": "Not enough free space at the destination.",
   "g11.issue.Reposition": "Some photos need their placement reviewed.",
   "g11.issue.SameFolderAsOriginal": "The destination is the same folder as the originals.",
-  "g11.issue.Unreadable": "Some photos cannot be read.",
+  "g11.issue.Unreadable": "Some photos cannot be read. HEIC and RAW files can be exported after you convert them to JPEG or PNG.",
   "g11.open_folder": "Open folder",
   "g11.output": "Output",
   "g11.pending_timestamps": "{n} timestamps pending (added when online)",

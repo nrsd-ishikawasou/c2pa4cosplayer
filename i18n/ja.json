@@ -1194,7 +1194,7 @@
   "g11.issue.NotEnoughSpace": "書き出し先の空きが足りません。",
   "g11.issue.Reposition": "位置を見直す写真があります。",
   "g11.issue.SameFolderAsOriginal": "書き出し先が原本と同じフォルダーです。",
-  "g11.issue.Unreadable": "読めない写真があります。",
+  "g11.issue.Unreadable": "読めない写真があります。HEIC・RAW なら、JPEG か PNG に変換すると書き出せます。",
   "g11.open_folder": "フォルダーを開く",
   "g11.output": "出力",
   "g11.pending_timestamps": "時刻証明の待ち {n} 件（接続の時に後付けします）",
