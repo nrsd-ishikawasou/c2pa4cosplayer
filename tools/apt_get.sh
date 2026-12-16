@@ -3,37 +3,43 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# CI の runner の上で apt の包みを入れる（ci.yml の test・lint・pixels、perf.yml、pages.yml。P-10 の段1設計 決め81）。
+# CI の runner の上で apt の包みを入れる（ci.yml の test・lint・pixels、perf.yml、pages.yml。P-10 の段1設計 決め81・82）。
 # 使い方：tools/apt_get.sh <包み>…
-# runner の apt の取得は時に落ちる（2026-12-16 に2つの job で終了コード 100）。CI の記録は認証が無いと読めないので、
-# 落ちた回ごとに apt の出力の末尾を注記に出し、update と install を間を置いて3回まで試す。root（容器の中）では sudo を使わない。
+# CI の記録は認証が無いと読めないので、落ちた回ごとに apt の出力の末尾を注記に出す。2026-12-16 の落ちの訳は、runner の像
+# （ubuntu-latest、Ubuntu 26.04）が置く Microsoft の置き場（packages.microsoft.com）の 403 で、試し直しでは通らなかった。
+# 入れる包みは Ubuntu の置き場の物なので、update の落ちでは止めず（警告）install に進み、成否は install で決める。install が
+# 落ちたら間を置いて update から3回まで試す。root（容器の中）では sudo を使わない。
 set -uo pipefail
 [ $# -gt 0 ] || { echo "使い方：tools/apt_get.sh <包み>…" >&2; exit 2; }
 SUDO=sudo
 [ "$(id -u)" = 0 ] && SUDO=
 WAIT="${APT_GET_WAIT:-15}"
-note() { # 訳を注記に（CI の外は標準の誤りの出力に）。% を %25 に、改行を空白に
-  local m="${1//%/%25}"
+OUT="$(mktemp)"
+trap 'rm -f "$OUT"' EXIT
+note() { # note <warning|error> <文>：訳を注記に（CI の外は標準の誤りの出力に）。% を %25 に、改行を空白に
+  local m="${2//%/%25}"
   m="${m//$'\n'/ }"
-  if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=apt-get::$m"; else echo "$1" >&2; fi
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::$1 title=apt-get::$m"; else echo "$2" >&2; fi
 }
-try() { # try <名> <命令…>：3回まで。落ちた回ごとに注記
-  local name="$1" out rc i
-  shift
-  out="$(mktemp)"
-  for i in 1 2 3; do
-    "$@" >"$out" 2>&1
-    rc=$?
-    cat "$out"
-    if [ "$rc" -eq 0 ]; then
-      rm -f "$out"
-      return 0
-    fi
-    note "${name} の ${i} 回目が落ちた（終了コード ${rc}）：$(tail -n 15 "$out" | tr '\n' ' ' | head -c 3000)"
-    [ "$i" -lt 3 ] && sleep "$WAIT"
-  done
-  rm -f "$out"
-  return 1
+run() { # run <命令…>：出力を写し、末尾を $OUT に残して終了コードを返す
+  "$@" >"$OUT" 2>&1
+  local rc=$?
+  cat "$OUT"
+  return "$rc"
 }
-try "apt-get update" $SUDO apt-get -o Acquire::Retries=3 update || exit 1
-try "apt-get install" $SUDO apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@" || exit 1
+tail_of() { tail -n 15 "$OUT" | tr '\n' ' ' | head -c 3000; }
+for i in 1 2 3; do
+  run $SUDO apt-get -o Acquire::Retries=3 update
+  rc=$?
+  [ "$rc" -eq 0 ] || note warning "apt-get update の ${i} 回目が落ちた（終了コード ${rc}。入れる段へ進む）：$(tail_of)"
+  run $SUDO apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$@"
+  rc=$?
+  [ "$rc" -eq 0 ] && exit 0
+  if [ "$i" -lt 3 ]; then
+    note warning "apt-get install の ${i} 回目が落ちた（終了コード ${rc}。update からやり直す）：$(tail_of)"
+    sleep "$WAIT"
+  else
+    note error "apt-get install の ${i} 回目が落ちた（終了コード ${rc}）：$(tail_of)"
+  fi
+done
+exit 1
