@@ -69,7 +69,7 @@ Word version: [08_Basic Design_Repository and Data Management.docx](08_Basic%20D
 |Copy of the distributable for the portable kit (one version)|`kits/` in the cache location (Chapter 9, 5)|App|Non-public|Verified when fetched|Not included|
 |Operation log|The log location (app_log_dir; `logs/` under the app's data location on Windows and Linux, `~/Library/Logs/<identifier>` on macOS)|App|Non-public (appears only when the User attaches it to feedback)|—|Not included|
 |Crash reports|`crashes/` (Chapter 10, 9)|App|Same as above|—|Not included|
-|Screen component data|`EBWebView/` (Windows WebView2), `~/Library/WebKit/<identifier>` (macOS; [To be measured]). Subject to erasure (Chapter 9, 2.3)|Screen component|Non-public|—|Not included|
+|Screen component data|`EBWebView/` (Windows WebView2), `~/Library/WebKit/<identifier>` (macOS; WebKit's default data store, where the identifier is the .app's bundle ID. Caches go to `~/Library/Caches/<identifier>/WebKit`, under the cache location. The handover window is a separate process of the same .app and so uses the same location, which the main app erases. Confirmed on 2026-12-17 in WebKit's source; app-client Stage 1 design decision 147). Subject to erasure (Chapter 9, 2.3)|Screen component|Non-public|—|Not included|
 |Backup files|The locations the User chooses (external storage, the Cloud sync folder, another device; 5.5)|App|Non-public|age's authenticated encryption (5.1)|—|
 |Recovery key|The private key in each device's OS key store and on the printed emergency kit. The public key and the passphrase-wrapped private key are device-independent settings (5.1)|App|The private key is secret|—|The public key is included|
 

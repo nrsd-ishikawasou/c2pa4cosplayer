@@ -130,16 +130,16 @@ impl Wipe {
             app.paths.cache_dir().to_path_buf(),
             app.paths.log_dir().to_path_buf(),
         ];
-        // 6. macOS の WebKit のデータ
+        // 6. macOS の WebKit のデータ（段1設計 決め147。キャッシュは 4 の cache_dir の下で消える）
         if cfg!(target_os = "macos") {
             if let Some(home) = std::env::var_os("HOME") {
-                targets.push(
-                    PathBuf::from(home)
-                        .join("Library")
-                        .join("WebKit")
-                        // 窓の識別子（引き継ぎの窓は別。core-backup の段2設計 12）
-                        .join(&app.identifier),
-                );
+                if let Some(d) = macos_webkit_dir(
+                    std::path::Path::new(&home),
+                    &app.identifier,
+                    app.successor.is_some(),
+                ) {
+                    targets.push(d);
+                }
             }
         }
         for t in targets {
@@ -154,6 +154,17 @@ impl Wipe {
         }
         Ok(report)
     }
+}
+
+/// macOS で消す WebKit のデータの置き場（段1設計 決め147）。WebKit（既定のデータの置き場）は .app の bundle の id の
+/// `~/Library/WebKit/<id>` に置き、bundle の id は本人のアプリの構成の identifier と同じ。引き継ぎの窓は同じ .app を別の工程で
+/// 起こすので同じ置き場を使い、本人のアプリが動いている事があるので消さない（`None`）。
+pub(crate) fn macos_webkit_dir(
+    home: &std::path::Path,
+    identifier: &str,
+    successor: bool,
+) -> Option<PathBuf> {
+    (!successor).then(|| home.join("Library").join("WebKit").join(identifier))
 }
 
 /// 「この端末を外した」の端末ごとの結果を、届いた端末の名と、届かなかった端末の行（`device/<名>` と誤りの番号）に

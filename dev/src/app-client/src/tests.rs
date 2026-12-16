@@ -975,6 +975,25 @@ fn app_updated_notice_after_a_version_change() {
     cleanup(g);
 }
 
+/// macOS の WebKit の置き場（段1設計 決め147）：WebKit は .app の bundle の id の置き場を使う。本人のアプリは
+/// `~/Library/WebKit/<identifier>` を消し、引き継ぎの窓（同じ .app の別の工程。同じ置き場）は消さない。
+#[test]
+fn macos_webkit_dir_is_the_bundles_and_the_successor_leaves_it() {
+    let home = std::path::Path::new("/Users/u");
+    assert_eq!(
+        crate::wipe::macos_webkit_dir(home, "jp.nrsd.c2pa4cosplayer", false),
+        Some(
+            home.join("Library")
+                .join("WebKit")
+                .join("jp.nrsd.c2pa4cosplayer")
+        )
+    );
+    assert_eq!(
+        crate::wipe::macos_webkit_dir(home, "jp.nrsd.c2pa4cosplayer.successor.a", true),
+        None
+    );
+}
+
 #[test]
 fn wipe_requires_confirm_word_and_removes_dirs() {
     let f = fx();
