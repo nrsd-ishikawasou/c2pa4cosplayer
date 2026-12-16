@@ -925,6 +925,49 @@ fn inspector_classifies_existing_signatures() {
     );
 }
 
+/// 決め65（第3章 10.2 の［要実測］）：表の10行の番号は採用する c2pa-rs の番号と同じ字で、重さ（成功・情報・失敗）も
+/// c2pa-rs の `log_kind` と同じ。表の行は「その他」の鍵にならない。
+#[test]
+fn status_table_matches_c2pa_rs_codes_and_kinds() {
+    use c2pa::status_tracker::LogKind::{Failure, Informational, Success};
+    use c2pa::validation_status as vs;
+    // 第3章 10.2 の表の字と重さ
+    let table = [
+        ("claimSignature.validated", Success),
+        ("assertion.dataHash.match", Success),
+        ("assertion.dataHash.mismatch", Failure),
+        ("claimSignature.mismatch", Failure),
+        ("signingCredential.trusted", Success),
+        ("signingCredential.untrusted", Failure),
+        ("claimSignature.outsideValidity", Failure),
+        ("claimSignature.insideValidity", Success),
+        ("timeStamp.validated", Success),
+        ("timeStamp.untrusted", Informational),
+    ];
+    // c2pa-rs の定め（同じ並び）
+    let codes = [
+        vs::CLAIM_SIGNATURE_VALIDATED,
+        vs::ASSERTION_DATAHASH_MATCH,
+        vs::ASSERTION_DATAHASH_MISMATCH,
+        vs::CLAIM_SIGNATURE_MISMATCH,
+        vs::SIGNING_CREDENTIAL_TRUSTED,
+        vs::SIGNING_CREDENTIAL_UNTRUSTED,
+        vs::CLAIM_SIGNATURE_OUTSIDE_VALIDITY,
+        vs::CLAIM_SIGNATURE_INSIDE_VALIDITY,
+        vs::TIMESTAMP_VALIDATED,
+        vs::TIMESTAMP_UNTRUSTED,
+    ];
+    for ((name, kind), code) in table.into_iter().zip(codes) {
+        assert_eq!(code, name);
+        assert_eq!(vs::log_kind(code), kind, "{name} の重さ");
+        assert_ne!(
+            Inspector::status_word_key(code),
+            "core.sign.status.other",
+            "{name}"
+        );
+    }
+}
+
 /// 決め63：表にない検証の状態の番号は英語の説明を答えに入れ、表にある番号は入れない（第3章 10.2）。同じ番号は先の物。
 #[test]
 fn inspection_keeps_explanations_of_other_codes() {

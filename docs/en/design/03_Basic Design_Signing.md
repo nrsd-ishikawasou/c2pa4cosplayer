@@ -343,7 +343,7 @@ Figure 3-1 Processing order
 |`timeStamp.validated`|Success|The timestamp is correct|
 |`timeStamp.untrusted`|Informational|The timestamp provider is not on the C2PA trust list (4)|
 
-- The codes in the table above were confirmed to exist in the list of validation status codes in C2PA technical specification 2.4 (original text) (2026-09-30; `signingCredential.expired` in the second draft is not a code in the specification and was changed to `claimSignature.outsideValidity`). [To be measured] Check the names and severities of the codes in the table above against the list of codes returned by the adopted c2pa-rs version, and show codes not in the table as “Other” with the code and its English description.
+- The codes in the table above were confirmed to exist in the list of validation status codes in C2PA technical specification 2.4 (original text) (2026-09-30; `signingCredential.expired` in the second draft is not a code in the specification and was changed to `claimSignature.outsideValidity`). Tests confirmed that the names and severities of the codes in the table above are the same as the code definitions and severity classification of the adopted c2pa-rs version (0.92.8; the `validation_status` constants and `log_kind`) (2026-12-17; Chapter 13, 5.1). Codes not in the table are shown as “Other” with the code and its English description.
 
 ### 10.3 Retention on posting sites and in the cloud
 
