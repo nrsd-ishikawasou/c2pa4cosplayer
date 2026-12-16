@@ -90,6 +90,12 @@ jobs:
           manifest-path: dev/src/app-operator-tauri/Cargo.toml
           command: check
           arguments: --config deny.toml
+      # 手で直して置く外の部品（dev/vendor/vendored.toml）：.crate を取り直して記録の出どころを、RustSec の勧告を見る（source の無い
+      # 部品は cargo-deny が勧告を照らさない。core-common の段1設計 決め57）
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check_vendored.py --fetch --advisories
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'

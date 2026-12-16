@@ -38,6 +38,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `reproducible_compare.sh` | 2つの成果物の署名を外して SHA-256 を比べる（第9章 3.2） | ci（reproducible）、手元 |
 | `diff_elf_sections.py` | 2つの ELF の実行物を節ごとに比べ、違う節と前後の字を出す（`reproducible_compare.sh` が違った時に呼ぶ） | ci（reproducible）、手元 |
 | `check_action_pins.py` | workflow の action の固定が、注記の版の札の commit であること（第11章 8.1）。固定の action（composite は中の段も）が Node 24 未満で走らないこと | ci（deps） |
+| `check_vendored.py` | 手で直して置く外の部品（`dev/vendor/vendored.toml`）が上流の .crate と直したファイルの外で同じ事、3つの manifest の差し替えと Cargo.lock の項。`--fetch` は .crate を取り直して記録の出どころを、`--advisories` は RustSec の勧告を見る（core-common の段1設計 決め57） | ci（deps）、道具の試験 |
 | `tuf_expiry.py` | TUF の root・targets・委任 reference・委任 release の期限が30日を切ったら落とす（第9章 4.3、第1章 18.1） | pages（expiry） |
 | `tuf_consistency.py` | 公開する TUF の委任の targets と、包み（`site/reference/`）・リリースの配布物（SHA256SUMS）の一致（第11章 8.1） | pages（tuf） |
 | `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |

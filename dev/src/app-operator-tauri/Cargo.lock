@@ -1601,6 +1601,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "html5ever 0.40.1",
+ "libc",
  "p256 0.14.0",
  "p384 0.14.0",
  "regex",
@@ -1613,6 +1614,7 @@ dependencies = [
  "url",
  "uuid 1.28.0",
  "warc",
+ "zbus",
 ]
 
 [[package]]
@@ -1626,6 +1628,7 @@ dependencies = [
  "idna",
  "jiff",
  "libc",
+ "mach2",
  "minidump-writer",
  "minidumper",
  "qrcode",
@@ -1946,11 +1949,14 @@ dependencies = [
  "core-render",
  "core-rights",
  "core-store",
+ "libc",
+ "mach2",
  "serde",
  "serde_json",
  "time",
  "tracing",
  "uuid 1.28.0",
+ "windows",
 ]
 
 [[package]]
@@ -5604,8 +5610,6 @@ dependencies = [
 [[package]]
 name = "minidump-writer"
 version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f742d7445a9d4c63826d302dadbbcb607745560108e88b21c4014a9724d09dbe"
 dependencies = [
  "bitflags 2.13.2",
  "byteorder",

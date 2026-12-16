@@ -69,3 +69,7 @@ tauri = { version = "2", features = ["test"] }
 # 変わり、同じ源から同じ実行物にならない（rust-lang/rust #126976。再現可能ビルド、第9章 3.2。P-9 の段1設計 決め24）
 [profile.release]
 codegen-units = 1
+
+# minidump-writer は1か所を直した写しを使う（dev/vendor/vendored.toml。core-common の段1設計 決め57。workspace と同じ）
+[patch.crates-io]
+minidump-writer = { path = "../../vendor/minidump-writer-0.13.0" }

@@ -449,11 +449,25 @@ class DenyAndDependabot(unittest.TestCase):
         self.assertEqual(deny["sources"]["unknown-git"], "deny")
         self.assertEqual(deny["advisories"]["yanked"], "deny")
 
+    def test_vendored_crates_are_checked_against_crates_io_and_rustsec(self):
+        # core-common の段1設計 決め57：手で直して置く外の部品は source を持たず、cargo-deny が勧告を照らさない。deps の job が
+        # .crate を取り直して記録の出どころを、RustSec の勧告を見る（前の段が落ちても流す）
+        steps = steps_of(workflows()["ci.yml"]["jobs"]["deps"])
+        got = [s for s in steps if "tools/check_vendored.py" in str(s.get("run", ""))]
+        self.assertEqual(len(got), 1)
+        self.assertIn("--fetch", got[0]["run"])
+        self.assertIn("--advisories", got[0]["run"])
+        self.assertEqual(got[0].get("if"), "${{ !cancelled() }}")
+        self.assertEqual(got[0].get("env", {}).get("GITHUB_TOKEN"), "${{ secrets.GITHUB_TOKEN }}")
+
     def test_dependabot_covers_cargo_npm_and_actions_monthly(self):
-        # 第11章 5.4：Git にある lockfile を全部、月1回で見る（配る実行物の殻は別の workspace。P-10 の段1設計 決め67）
+        # 第11章 5.4：Git にある lockfile を全部、月1回で見る（配る実行物の殻は別の workspace。P-10 の段1設計 決め67）。
+        # 手で直して置く外の部品（dev/vendor/vendored.toml）の中の lockfile は上流の物で、見ない
         d = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
         eco = {(u["package-ecosystem"], u["directory"]) for u in d["updates"]}
         locks = subprocess.run(["git", "ls-files", "-z", "*Cargo.lock", "*package-lock.json"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
+        vendored = [c["path"] + "/" for c in tomllib.loads((ROOT / "dev" / "vendor" / "vendored.toml").read_text(encoding="utf-8"))["crate"]]
+        locks = [p for p in locks if not any(p.startswith(v) for v in vendored)]
         want = {("cargo" if p.endswith("Cargo.lock") else "npm", "/" + str(Path(p).parent)) for p in locks if p}
         want.add(("github-actions", "/"))
         self.assertEqual(eco, want)

@@ -32,3 +32,7 @@ app-operator = { path = "../app-operator" }
 core-common = { path = "../core-common" }
 core-ref = { path = "../core-ref" }
 tauri = { version = "2", features = [] }
+
+# minidump-writer は1か所を直した写しを使う（dev/vendor/vendored.toml。core-common の段1設計 決め57。workspace と同じ）
+[patch.crates-io]
+minidump-writer = { path = "../../vendor/minidump-writer-0.13.0" }

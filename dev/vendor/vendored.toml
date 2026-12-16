@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# 手で直して置く外の部品（crates.io の .crate をそのまま展開し、`patched` のファイルだけを直す）。3つの manifest
+# （dev/src、dev/src/app-tauri、dev/src/app-operator-tauri）の `[patch.crates-io]` が差し替える。
+# `<path>.sha256` は .crate の中の全部のファイルの上流の SHA-256。tools/check_vendored.py が、置き場が上流と `patched` の外で
+# 同じ事、差し替えと Cargo.lock の項を毎回見る。`--fetch` は .crate を取り直して記録の出どころを、`--advisories` は
+# RustSec の勧告を見る（cargo-deny は source の無い部品の勧告を照らさない）。外すのは、上流が直すか、minidumper が直った版を
+# 求める時（core-common の段1設計 決め57）。
+
+[[crate]]
+name = "minidump-writer"
+version = "0.13.0"
+path = "dev/vendor/minidump-writer-0.13.0"
+# crates.io の minidump-writer-0.13.0.crate（差し替える前の Cargo.lock の checksum と同じ）
+crate_sha256 = "f742d7445a9d4c63826d302dadbbcb607745560108e88b21c4014a9724d09dbe"
+# read_to_vec の0で埋めた記憶を失敗し得る形で取る（Linux・Android）。対象の記憶から取った長さで abort し、ptrace で止めた
+# 本体を SIGSTOP のまま残していた
+patched = ["src/process_reader.rs"]
+# 見て当たらないと決めた RUSTSEC の ID（2026-12-17：rustsec/advisory-db に crates/minidump-writer は無い）
+reviewed_advisories = []
+reason = "core-common 段1設計 決め57"

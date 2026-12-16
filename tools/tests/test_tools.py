@@ -132,6 +132,102 @@ class ColrCompare(unittest.TestCase):
         self.assertLess(cc.metrics(dot, gray)["mean"], cc.MEAN_MAX)
 
 
+class CheckVendored(unittest.TestCase):
+    """手で直して置く外の部品の確かめ（tools/check_vendored.py。core-common の段1設計 決め57）。"""
+
+    def quiet_main(self, cv, argv):
+        with mock.patch("sys.stdout", new=open(os.devnull, "w")) as out:
+            try:
+                return cv.main(argv)
+            finally:
+                out.close()
+
+    def test_repository_is_consistent(self):
+        cv = load("check_vendored")
+        self.assertEqual(self.quiet_main(cv, ["--root", str(ROOT)]), 0)
+
+    def test_every_vendored_file_is_tracked(self):
+        # 上流の .crate は自分の .gitignore（Cargo.lock 等）を持つので、git に入れ損ねると CI の取り出しで欠ける
+        cv = load("check_vendored")
+        for c in cv.crates(ROOT):
+            out = subprocess.run(["git", "ls-files", "-z", "--", c["path"]], cwd=ROOT, capture_output=True, check=True).stdout
+            tracked = {p[len(c["path"]) + 1:] for p in out.decode().split("\0") if p}
+            self.assertEqual(tracked, set(cv.upstream_hashes(ROOT, c)), c["name"])
+
+    def copy_root(self, d):
+        """置き場と記録、3つの manifest と Cargo.lock を写した repo の形。"""
+        shutil.copytree(ROOT / "dev" / "vendor", d / "dev" / "vendor")
+        cv = load("check_vendored")
+        for m in cv.MANIFESTS:
+            for name in (Path(m).name, "Cargo.lock"):
+                src = ROOT / Path(m).parent / name
+                (d / Path(m).parent).mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, d / Path(m).parent / name)
+        return cv
+
+    def test_changes_are_caught(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            cv = self.copy_root(d)
+            c = cv.crates(d)[0]
+            self.assertEqual(cv.check_tree(d, c) + cv.check_patch_and_lock(d, c), [])
+            base = d / c["path"]
+            # 直したと記録していないファイルを変える・上流に無いファイルを足す
+            (base / "README.md").write_bytes((base / "README.md").read_bytes() + b"\n")
+            (base / "extra.rs").write_text("// x\n")
+            errs = "\n".join(cv.check_tree(d, c))
+            self.assertIn("README.md が上流と違う", errs)
+            self.assertIn("extra.rs は上流の .crate に無い", errs)
+            # 記録の版が Cargo.lock と合わない、差し替えが1つの manifest に無い
+            errs = "\n".join(cv.check_patch_and_lock(d, {**c, "version": "0.13.1"}))
+            self.assertIn("Cargo.lock", errs)
+            m = d / cv.MANIFESTS[1]
+            m.write_text(m.read_text(encoding="utf-8").replace("[patch.crates-io]", "[patch.unused]"), encoding="utf-8")
+            self.assertIn("[patch.crates-io] に", "\n".join(cv.check_patch_and_lock(d, c)))
+
+    def test_fetch_compares_the_crate(self):
+        import io
+        import tarfile
+
+        cv = load("check_vendored")
+
+        def crate(files):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+                for name, data in files.items():
+                    info = tarfile.TarInfo(f"x-1.0/{name}")
+                    info.size = len(data)
+                    tf.addfile(info, io.BytesIO(data))
+            return buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            files = {"Cargo.toml": b"[package]\n", "src/lib.rs": b"// lib\n"}
+            (d / "v").mkdir()
+            (d / "v" / "x-1.0.sha256").write_text("".join(f"{cv.sha256(b)}  {n}\n" for n, b in files.items()))
+            data = crate(files)
+            c = {"name": "x", "version": "1.0", "path": "v/x-1.0", "crate_sha256": cv.sha256(data)}
+            self.assertEqual(cv.check_fetch(d, c, fetch=lambda url: data), [])
+            self.assertIn("SHA-256", "\n".join(cv.check_fetch(d, {**c, "crate_sha256": "0" * 64}, fetch=lambda url: data)))
+            other = crate({**files, "src/lib.rs": b"// changed\n"})
+            errs = cv.check_fetch(d, {**c, "crate_sha256": cv.sha256(other)}, fetch=lambda url: other)
+            self.assertIn("src/lib.rs", "\n".join(errs))
+
+    def test_advisories_must_be_reviewed(self):
+        import urllib.error
+
+        cv = load("check_vendored")
+        listing = json.dumps([{"name": "RUSTSEC-2027-0001.md"}, {"name": "README.txt"}]).encode()
+        c = {"name": "x", "reviewed_advisories": []}
+        self.assertIn("RUSTSEC-2027-0001", "\n".join(cv.check_advisories(c, fetch=lambda url, h: listing)))
+        self.assertEqual(cv.check_advisories({**c, "reviewed_advisories": ["RUSTSEC-2027-0001"]}, fetch=lambda url, h: listing), [])
+
+        def gone(url, h):
+            raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+        self.assertEqual(cv.check_advisories(c, fetch=gone), [])
+
+
 class CheckWindows(unittest.TestCase):
     def test_urls_and_report_with_fake_prober(self):
         cw = load("check_windows")

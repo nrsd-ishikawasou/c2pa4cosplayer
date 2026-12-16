@@ -10,3 +10,8 @@ members = ["core-common", "core-store", "core-net", "core-hash", "core-image", "
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.89"
+
+# 落ちた時の報告の子の minidump-writer は、対象の記憶から取った長さの確保で abort し、止めていた本体を SIGSTOP のまま
+# 残すので、1か所を直した写しを使う（dev/vendor/vendored.toml。core-common の段1設計 決め57）。殻2つの manifest も同じ
+[patch.crates-io]
+minidump-writer = { path = "../vendor/minidump-writer-0.13.0" }

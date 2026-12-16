@@ -1372,6 +1372,8 @@ pub mod crash {
     const CRASHER_SOCKET: &str = "NRSD_TEST_CRASHER_SOCKET";
     const CRASHER_DIR: &str = "NRSD_TEST_CRASHER_DIR";
     const CRASHER_SKIP_SEND: &str = "NRSD_TEST_CRASHER_SKIP_SEND";
+    /// `1` なら落ちる前に、minidump-writer の写しの読みを誤らせる ELF を写す（Linux。段1設計 決め57）。
+    const CRASHER_MISLEADING: &str = "NRSD_TEST_CRASHER_MISLEADING";
 
     /// わざと落ちる役（`os_crash_writes_a_minidump` が起こす）：本物の子を起こして `CrashReport::init` で繋ぎ、繋がって
     /// から不正な番地へ書いて落ちる。値が無ければ何もしない（段1設計 決め54）。`CRASHER_SKIP_SEND` が `1` なら落ちた時に
@@ -1413,6 +1415,10 @@ pub mod crash {
         }
         cr.set_last_operation("crash-test");
         assert!(cr.sync(), "子が知らせを受ける");
+        #[cfg(target_os = "linux")]
+        if std::env::var(CRASHER_MISLEADING).as_deref() == Ok("1") {
+            map_misleading_modules(&dir);
+        }
         // SAFETY: わざと落ちる（OS の例外を起こす）。番地 16 はどの OS でも読み書きできない最初の頁
         unsafe { std::ptr::without_provenance_mut::<u8>(16).write_volatile(1) };
         unreachable!("落ちなかった");
@@ -1423,11 +1429,125 @@ pub mod crash {
     /// job で流す）。落ちた時に送る形と、送らない形（macOS の子の順。付随の情報は落ちる前に子に置いた物。決め55）の2度。
     #[test]
     fn os_crash_writes_a_minidump() {
-        crash_once(false);
-        crash_once(true);
+        crash_once(false, false);
+        crash_once(true, false);
     }
 
-    fn crash_once(skip_send: bool) {
+    /// 写しの読みを誤らせる物を持つ工程が落ちても、報告の子は書き終え、落ちた工程は終わる（段1設計 決め57）。
+    /// minidump-writer 0.13.0 は対象の記憶から取った長さ（節の頭の sh_size、DT_STRSZ）をそのまま確保して abort し、
+    /// ptrace で止めていた落ちる役が SIGSTOP のまま残っていた（ubuntu:24.04 の容器の AppImage で2度）。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn os_crash_with_misleading_modules_ends() {
+        crash_once(false, true);
+    }
+
+    /// minidump-writer の写しの読みを誤らせる ELF（8192バイト。段2設計 決め57 の7）。どちらも PT_NOTE に0でない
+    /// build id を持つ（読む値打ちのある写しになる）。`dynamic` が偽なら PT_DYNAMIC が無く、節の頭に大きな sh_size の
+    /// SHT_DYNAMIC（節の頭の道）。真なら PT_DYNAMIC の DT_STRSZ が大きい（program header の道）。長さ 1<<50 は利用者の
+    /// 番地の広さ（47ビット）を超え、overcommit の設定に依らず確保は取れない。
+    #[cfg(target_os = "linux")]
+    fn misleading_module(dynamic: bool) -> Vec<u8> {
+        const HUGE: u64 = 1 << 50;
+        fn put(b: &mut [u8], at: usize, bytes: &[u8]) {
+            b[at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        /// Elf64_Phdr（56バイト）。位置と番地は同じ。
+        fn ph(b: &mut [u8], at: usize, p_type: u32, off: u64, size: u64, align: u64) {
+            put(b, at, &p_type.to_le_bytes());
+            put(b, at + 4, &4u32.to_le_bytes()); // PF_R
+            put(b, at + 8, &off.to_le_bytes()); // p_offset
+            put(b, at + 16, &off.to_le_bytes()); // p_vaddr
+            put(b, at + 24, &off.to_le_bytes()); // p_paddr
+            put(b, at + 32, &size.to_le_bytes()); // p_filesz
+            put(b, at + 40, &size.to_le_bytes()); // p_memsz
+            put(b, at + 48, &align.to_le_bytes()); // p_align
+        }
+        /// Elf64_Shdr（64バイト）を 0x1000 からの i 番目に。
+        fn sh(b: &mut [u8], i: usize, sh_type: u32, addr: u64, size: u64, link: u32) {
+            let at = 0x1000 + i * 64;
+            put(b, at + 4, &sh_type.to_le_bytes());
+            put(b, at + 16, &addr.to_le_bytes()); // sh_addr
+            put(b, at + 24, &addr.to_le_bytes()); // sh_offset
+            put(b, at + 32, &size.to_le_bytes()); // sh_size
+            put(b, at + 40, &link.to_le_bytes()); // sh_link
+        }
+        #[cfg(target_arch = "x86_64")]
+        let machine: u16 = 62;
+        #[cfg(target_arch = "aarch64")]
+        let machine: u16 = 183;
+        let mut b = vec![0u8; 8192];
+        // Elf64_Ehdr：ELFCLASS64・ELFDATA2LSB・EV_CURRENT、ET_DYN
+        let (shoff, phnum, shnum, shstrndx): (u64, u16, u16, u16) = if dynamic {
+            (0, 2, 0, 0)
+        } else {
+            (0x1000, 1, 3, 2)
+        };
+        put(&mut b, 0, &[0x7f, b'E', b'L', b'F', 2, 1, 1, 0]);
+        put(&mut b, 16, &3u16.to_le_bytes());
+        put(&mut b, 18, &machine.to_le_bytes());
+        put(&mut b, 20, &1u32.to_le_bytes());
+        put(&mut b, 32, &64u64.to_le_bytes()); // e_phoff
+        put(&mut b, 40, &shoff.to_le_bytes()); // e_shoff
+        put(&mut b, 52, &64u16.to_le_bytes()); // e_ehsize
+        put(&mut b, 54, &56u16.to_le_bytes()); // e_phentsize
+        put(&mut b, 56, &phnum.to_le_bytes()); // e_phnum
+        put(&mut b, 58, &64u16.to_le_bytes()); // e_shentsize
+        put(&mut b, 60, &shnum.to_le_bytes()); // e_shnum
+        put(&mut b, 62, &shstrndx.to_le_bytes()); // e_shstrndx
+
+        // PT_NOTE：NT_GNU_BUILD_ID（名 "GNU\0"、型 3、20バイト）
+        ph(&mut b, 64, 4, 0x200, 0x28, 4);
+        put(&mut b, 0x200, &4u32.to_le_bytes());
+        put(&mut b, 0x204, &20u32.to_le_bytes());
+        put(&mut b, 0x208, &3u32.to_le_bytes());
+        put(&mut b, 0x20c, b"GNU\0");
+        put(&mut b, 0x210, &[0x5a; 20]);
+        if dynamic {
+            // PT_DYNAMIC：DT_STRTAB 0x400、DT_STRSZ 1<<50、DT_SONAME 1、DT_NULL
+            ph(&mut b, 64 + 56, 2, 0x300, 64, 8);
+            for (i, (tag, val)) in [(5u64, 0x400u64), (10, HUGE), (14, 1), (0, 0)]
+                .into_iter()
+                .enumerate()
+            {
+                put(&mut b, 0x300 + i * 16, &tag.to_le_bytes());
+                put(&mut b, 0x308 + i * 16, &val.to_le_bytes());
+            }
+        } else {
+            // 節0 は SHT_NULL、節1 SHT_DYNAMIC（sh_link 2）、節2 SHT_STRTAB
+            sh(&mut b, 1, 6, 0x300, HUGE, 2);
+            sh(&mut b, 2, 3, 0x400, 16, 0);
+        }
+        b
+    }
+
+    /// 2つの誤らせる ELF を `dir` に書き、読むだけで位置0から写したままにする（落ちる役は落ちて終わる）。
+    #[cfg(target_os = "linux")]
+    fn map_misleading_modules(dir: &std::path::Path) {
+        use std::os::fd::AsRawFd;
+        for (name, dynamic) in [
+            ("misleading-sections.so", false),
+            ("misleading-dynamic.so", true),
+        ] {
+            let path = dir.join(name);
+            std::fs::write(&path, misleading_module(dynamic)).unwrap();
+            let f = std::fs::File::open(&path).unwrap();
+            // SAFETY: 開いたファイルを読むだけで写す。写しは工程が終わるまで外さない
+            let p = unsafe {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    8192,
+                    libc::PROT_READ,
+                    libc::MAP_PRIVATE,
+                    f.as_raw_fd(),
+                    0,
+                )
+            };
+            assert_ne!(p, libc::MAP_FAILED, "{name} を写せない");
+        }
+    }
+
+    fn crash_once(skip_send: bool, misleading: bool) {
         use crate::crash::{CrashExtra, EXTRA_FILE, MINIDUMP_FILE};
         use std::time::{Duration, Instant};
         let crashes = super::clock::tempdir();
@@ -1451,6 +1571,7 @@ pub mod crash {
             .env(CRASHER_SOCKET, &sock)
             .env(CRASHER_DIR, &crashes)
             .env(CRASHER_SKIP_SEND, if skip_send { "1" } else { "0" })
+            .env(CRASHER_MISLEADING, if misleading { "1" } else { "0" })
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();

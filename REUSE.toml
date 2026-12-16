@@ -219,3 +219,22 @@ path = ["ui/e2e/fixtures/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"
 SPDX-License-Identifier = "Apache-2.0"
+
+# 手で直して置く外の部品（dev/vendor/vendored.toml。core-common の段1設計 決め57）：crates.io の minidump-writer 0.13.0 の
+# .crate そのまま（MIT。LICENSE の持ち主の欄は空なので、Cargo.toml の authors）。上の `**/*.json`・`**/*.lock` より後に置き、
+# この中では上流の物にする（後の注記が勝つ）。直した1つのファイルは NRSD の直しも MIT で出す。
+[[annotations]]
+path = ["dev/vendor/minidump-writer-0.13.0/**"]
+SPDX-FileCopyrightText = "2020 Martin Sirringhaus"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["dev/vendor/minidump-writer-0.13.0/src/process_reader.rs"]
+SPDX-FileCopyrightText = ["2020 Martin Sirringhaus", "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"]
+SPDX-License-Identifier = "MIT"
+
+# 上流の .crate の中のファイルの SHA-256 の記録（sha256sum の形で見出しを持てない）
+[[annotations]]
+path = ["dev/vendor/*.sha256"]
+SPDX-FileCopyrightText = "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"
+SPDX-License-Identifier = "Apache-2.0"
