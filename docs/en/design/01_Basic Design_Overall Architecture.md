@@ -503,7 +503,7 @@ Figure 1-3 Trust boundaries
 |Social media export of 500 images (24 megapixels)|Within 30 minutes (initial value)|[To be measured]|
 |App startup|Operable within 10 seconds (until the screen appears and can be operated; background processing is not included. 7)|[To be measured]|
 
-- A “typical PC” has a CPU with 4 or more cores (supporting x86-64-v3, or an Apple CPU), 16 GB of memory, and an SSD (initial value).
+- A “typical PC” has a CPU with 4 or more cores (supporting x86-64-v3, or an Apple CPU), 16 GB of memory, and an SSD (initial value). This is the basis for the performance targets and is set apart from the minimum the app runs on (x86-64-v2 in Chapter 11, 3.1). On a minimum CPU, performance can fall short of the targets (2026-12-17).
 - Design handling when targets are missed: if startup exceeds 10 seconds, loading of ONNX Runtime and models and of bundled fonts is deferred until first use (export, opening the editing screen). If exporting 500 images for social media exceeds 30 minutes, the number of images processed simultaneously (Chapter 4, 14.4 “Large images and parallel processing”) and the watermark variant (Chapter 3, 5 “Invisible Watermark”) are reviewed. The same applies if one image exceeds 10 seconds.
 
 ### 14.2 Quality scenarios

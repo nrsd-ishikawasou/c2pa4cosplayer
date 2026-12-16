@@ -5,6 +5,8 @@
 #
 # T-L5-03 の 24.04（P-10 の段1設計 決め88）：組んだ AppImage を FUSE で付ける本物の道で起こし、主の窓の画面の読み終わりの
 # 記録（`main page loaded`。app-client の段1設計 決め146）を待つ。家と XDG の場所は一時の場所に切り離す。
+# 読み終えたら、起こしてからの秒と、記録の elapsed_ms（殻の setup の始めから）を注記に出す（第1章 14.1 の起動の目安の記録。
+# 10秒を超えれば警告。目安なので落とさない。P-10 の段1設計 決め93）。
 # 使い方：tools/appimage_smoke.sh <AppImage>
 #   APPIMAGE_SMOKE_RUNNER  起こす前に付ける命令（既定は dbus-run-session と xvfb-run。試験は空にして直に起こす）
 #   APPIMAGE_SMOKE_TIMEOUT 待つ秒（既定 120）
@@ -18,6 +20,7 @@ export HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.c
 logs="$XDG_DATA_HOME/jp.nrsd.c2pa4cosplayer/logs"
 # 成果物は実行の許しを保たない（actions/upload-artifact の Permission Loss）
 chmod +x "$app"
+start=$(date +%s%N)
 if [ -n "$runner" ]; then
   eval "setsid $runner \"\$app\"" >"$out" 2>&1 &
 else
@@ -25,20 +28,27 @@ else
 fi
 pid=$!
 found=
-for _ in $(seq 1 "$timeout"); do
+for _ in $(seq 1 $((timeout * 5))); do
   if grep -rqs "main page loaded" "$logs" 2>/dev/null; then
     found=1
     break
   fi
   kill -0 "$pid" 2>/dev/null || break
-  sleep 1
+  sleep 0.2
 done
+tenths=$((($(date +%s%N) - start) / 100000000))
 # 起こした工程の組を止める（setsid で組の頭は pid）
 kill -TERM -- "-$pid" 2>/dev/null
 sleep 1
 kill -KILL -- "-$pid" 2>/dev/null
 if [ -n "$found" ]; then
   echo "appimage smoke ok: $(basename "$app")"
+  ms=$(grep -rhs "main page loaded" "$logs" | grep -o '"elapsed_ms":[0-9]*' | head -n 1 | cut -d: -f2)
+  took="$((tenths / 10)).$((tenths % 10))"
+  echo "::notice title=appimage-smoke::$(basename "$app") の画面の読み終わり：起こしてから ${took} 秒（殻の setup から ${ms:-?} ms。第1章 14.1 の起動の目安は10秒）"
+  if [ "$tenths" -gt 100 ]; then
+    echo "::warning title=appimage-smoke::起動が第1章 14.1 の目安（10秒）を超えた：起こしてから ${took} 秒（外れた時の設計の扱いは 14.1 の文）"
+  fi
   rm -rf "$home"
   exit 0
 fi

@@ -187,20 +187,28 @@ class ShellTools(unittest.TestCase):
     def test_appimage_smoke_waits_for_the_page_loaded_line(self):
         # P-10 の段1設計 決め88：T-L5-03 の 24.04。偽の AppImage が画面の読み終わりの記録を書けば0、書かずに居続ければ待ちの
         # 後に1で本体の出力の末尾を注記に。成果物は実行の許しを保たないので、台本が付ける
-        def run(body):
+        def run(body, wait=3):
             d = Path(tempfile.mkdtemp())
             app = d / "x.AppImage"
             app.write_text("#!/bin/bash\n" + body)
             app.chmod(0o644)
-            env = {**os.environ, "APPIMAGE_SMOKE_RUNNER": "", "APPIMAGE_SMOKE_TIMEOUT": "3"}
+            env = {**os.environ, "APPIMAGE_SMOKE_RUNNER": "", "APPIMAGE_SMOKE_TIMEOUT": str(wait)}
             r = subprocess.run(["bash", str(TOOLS / "appimage_smoke.sh"), str(app)], capture_output=True, text=True, env=env, timeout=60)
             shutil.rmtree(d)
             return r
 
         logs = '"$XDG_DATA_HOME/jp.nrsd.c2pa4cosplayer/logs"'
-        ok = run(f"mkdir -p {logs}\necho '{{\"fields\":{{\"message\":\"main page loaded\"}}}}' >> {logs}/app.log\nexec sleep 30\n")
+        line = '{"fields":{"message":"main page loaded","elapsed_ms":1234}}'
+        ok = run(f"mkdir -p {logs}\necho '{line}' >> {logs}/app.log\nexec sleep 30\n")
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
         self.assertIn("appimage smoke ok", ok.stdout)
+        # 決め93：起こしてからの秒と、殻の setup からの elapsed_ms を緑の時も注記に（第1章 14.1 の起動の目安の記録）
+        self.assertRegex(ok.stdout, r"::notice title=appimage-smoke::.*起こしてから [0-9]+\.[0-9] 秒.*1234 ms")
+        self.assertNotIn("::warning", ok.stdout)
+        # 10秒を超えれば警告（目安なので落とさない）
+        slow = run(f"sleep 11\nmkdir -p {logs}\necho '{line}' >> {logs}/app.log\nexec sleep 30\n", wait=20)
+        self.assertEqual(slow.returncode, 0, slow.stdout + slow.stderr)
+        self.assertIn("::warning title=appimage-smoke::", slow.stdout)
         ng = run('echo "error while loading shared libraries: libfoo.so.1"\nexec sleep 30\n')
         self.assertEqual(ng.returncode, 1, ng.stdout + ng.stderr)
         self.assertIn("::error title=appimage-smoke::", ng.stdout)
