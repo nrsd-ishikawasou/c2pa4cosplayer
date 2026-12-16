@@ -132,6 +132,25 @@ class ColrCompare(unittest.TestCase):
         self.assertLess(cc.metrics(dot, gray)["mean"], cc.MEAN_MAX)
 
 
+class ColrCompareFailures(unittest.TestCase):
+    def test_failures_before_the_comparison_are_annotated(self):
+        # CI の記録は認証が無いと読めないので、見比べの前の落ち（部品の読み込み等）も訳を注記に出す（`b8e0cd79` の回は
+        # 注記なしに終了コード 1 だった。core-render の段1設計 決め28）。読み込みは部品を None にして必ず落とす
+        import contextlib
+        import io
+
+        cc = load("colr_compare")
+        with tempfile.TemporaryDirectory() as d:
+            dump = Path(d) / "colr.bin"
+            dump.write_bytes(b"\0" * (4 + cc.SIZE * cc.SIZE * 4))
+            out = io.StringIO()
+            with mock.patch.dict(sys.modules, {"numpy": None, "skia": None}), contextlib.redirect_stdout(out):
+                rc = cc.main([str(Path(d) / "x.ttf"), str(dump)])
+        self.assertEqual(rc, 1)
+        self.assertIn("::error title=colr-compare::", out.getvalue())
+        self.assertIn("numpy", out.getvalue())
+
+
 class CheckVendored(unittest.TestCase):
     """手で直して置く外の部品の確かめ（tools/check_vendored.py。core-common の段1設計 決め57）。"""
 

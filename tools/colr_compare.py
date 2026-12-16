@@ -58,6 +58,15 @@ def main(argv):
     if not Path(dump).is_file():
         print(f"::error title=colr-compare::{escape(f'書き出しが無い（core-render の試験が落ちたか、NRSD_COLR_OUT が無い）：{dump}')}")
         return 1
+    try:
+        return compare(ttf, dump)
+    except Exception as e:  # noqa: BLE001  部品の読み込み・字の描きの落ちも訳を注記に（CI の記録は認証が無いと読めない）
+        print(f"::error title=colr-compare::{escape(fit(f'{type(e).__name__}: {e}'))}")
+        return 1
+
+
+def compare(ttf, dump):
+    """Skia（blackrenderer）で描いた字と見比べる。違う字があれば注記を出して 1。"""
     import numpy as np
     import skia
     from blackrenderer.backends.skia import SkiaCanvas
