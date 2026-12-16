@@ -65,6 +65,8 @@ SPDX-License-Identifier: Apache-2.0
 
 記録はこの PC にしかなく、入れ直せばそのまま使えます。記録も消したいときは、アプリを消す前に「設定」の「この端末の記録を消す」を使ってください。
 
+記録と署名鍵はこの PC に置きます。PC の盗難や紛失に備えて、OS のディスクの暗号化を有効にしてください（Windows：設定 → プライバシーとセキュリティ → デバイスの暗号化（または BitLocker）。macOS：システム設定 → プライバシーとセキュリティ → FileVault。Linux：インストール時の LUKS）。
+
 ### 7. 関与しないこと・集めないこと
 
 - コスプレの原作（作品・キャラクター）の権利には関与しません。守るのは、権利者が自分の写真に持つ権利だけです。
@@ -130,6 +132,8 @@ SPDX-License-Identifier: Apache-2.0
 
 记录只存在于这台电脑上，重新安装后可直接使用。若要连记录一起删除，请在卸载前使用「设置」中的「删除此设备的记录」。
 
+记录与签名密钥保存在这台电脑上。为防电脑被盗或丢失，请开启操作系统的磁盘加密（Windows：设置 → 隐私和安全性 → 设备加密（或 BitLocker）。macOS：系统设置 → 隐私与安全性 → 文件保险箱。Linux：安装时的 LUKS）。
+
 ### 7. 不涉及的事与不收集的信息
 
 - 不涉及 cosplay 原作（作品、角色）的权利。保护的只是权利人对自己照片所拥有的权利。
@@ -194,6 +198,8 @@ The official sources are three: the GitHub Releases, the NRSD mirror listed here
 | Linux | delete the AppImage file | the records in `~/.local/share/jp.nrsd.c2pa4cosplayer` and the signing key in Secret Service (or the key file) |
 
 Records exist only on this computer and are reused after a reinstall. To delete them too, use "Delete this device's records" in "Settings" before removing the app.
+
+Records and the signing key are kept on this computer. In case it is stolen or lost, turn on the OS disk encryption (Windows: Settings → Privacy & security → Device encryption (or BitLocker). macOS: System Settings → Privacy & Security → FileVault. Linux: LUKS chosen at installation).
 
 ### 7. What it does not do and does not collect
 

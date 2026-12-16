@@ -27,6 +27,15 @@ def load(name):
 
 
 class ReadmeDist(unittest.TestCase):
+    def test_readme_recommends_disk_encryption_in_three_languages(self):
+        # 第13章 H-38 の手当て「初回の案内と README で OS の暗号化を勧める」の README の側（初回の案内は G-01 の文言
+        # g01.pc_encryption_*）。日英中の節ごとに Windows・Linux の名、macOS は日英が FileVault・中が 文件保险箱
+        t = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(t.count("BitLocker"), 3)
+        self.assertEqual(t.count("LUKS"), 3)
+        self.assertEqual(t.count("FileVault"), 2)
+        self.assertEqual(t.count("文件保险箱"), 1)
+
     def test_rewrites_only_the_blocks(self):
         rd = load("readme_dist")
         text = (
