@@ -115,7 +115,7 @@ Word version: [02_Basic Design_Signing Information and Matching.docx](02_Basic%2
 - When the handle name or Notice accounts are corrected, only the signing certificate is remade (it expires with the personal root). The C2PA signatures of images made before the correction remain shown valid with the previous certificate until the personal root expires.
 - The User is prompted to remake the personal root 19 years after its creation, and after 20 years C2PA signing stops and export does not start until it is remade (8 “Handling Failures”). As a result, every image is shown valid for at least 20 years from signing (the remaining period of the personal root). Remaking changes the notice code, so the User is guided to re-post it and to keep the old code in the Notice as “old code (until date)” (3.6). Images signed with an old personal root are shown valid until that old personal root expires (40 years after its creation).
 - The 20 and 19 years (3.4, 8) are counted from the day the first timestamp was obtained (if none, the device clock on the day of creation), which is recorded in `identity/epoch.json` (Chapter 8, 2.1 “Arrangement”). Because the device clock plays no part in judging certificate validity, “not yet valid” cannot occur whatever the clock says (NRSD's request, 2026-09-30).
-- Certificate dates: dates in 2050 and later are written in GeneralizedTime form in X.509 (RFC 5280, 4.1.2.5). rcgen supports this. [To be measured] that c2pa-rs and the parser of the public page's “Check notice code” page can read certificates with notAfter in 2050 or later.
+- Certificate dates: dates in 2050 and later are written in GeneralizedTime form in X.509 (RFC 5280, 4.1.2.5). rcgen supports this. The check on the reader side (c2pa-rs and the public page's parser) is the row in the table of Chapter 13, 5.1, and was confirmed by tests.
 - Images past the old personal root's expiry are shown as failed by general validators (Chapter 13, H-18“C2PA validators do not treat the System's timestamps as trusted time and check certificate validity at the time of checking; images past the personal root's expiry (40 years from creation) are shown as failed by general validators”). The RFC 3161 timestamps and work data remain as evidence of the time of signing.
 
 ### 3.5 Fields
@@ -138,7 +138,7 @@ Word version: [02_Basic Design_Signing Information and Matching.docx](02_Basic%2
 
 - No organization name, country, or e-mail is placed in the subject (they are not asked for; DD-2-1“The only inputs for C2PA signing are handle name, role, and Notice accounts”).
 - Serial numbers are random so that certificates remade under the same personal root do not share numbers.
-- Certificates are created with rcgen (Chapter 11, 4.1 “Rust components”). [To be measured] that c2pa-rs creates a C2PA signature with the two-tier certificates and verification yields “valid (signer not on the trust list)”.
+- Certificates are created with rcgen (Chapter 11, 4.1 “Rust components”). That c2pa-rs creates a C2PA signature with the two-tier certificates and verification yields “valid (signer not on the trust list)” (the state is not invalid but `signingCredential.untrusted`) was confirmed by tests (Chapter 13, 5.1).
 
 ### 3.6 Past personal roots
 
