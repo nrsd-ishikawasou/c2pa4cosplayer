@@ -104,7 +104,9 @@ SPDX-License-Identifier: Apache-2.0
     />
     <div class="grow"></div>
     {#if summary}
-      <span class="note">{t('g07.pending_timestamps', { n: summary.pending_timestamps })}</span>
+      <span class="note" data-testid="g07-pending" data-value={summary.pending_timestamps}
+        >{t('g07.pending_timestamps', { n: summary.pending_timestamps })}</span
+      >
       <span class="note"
         >{summary.last_backup_at
           ? t('g07.last_backup', { ago: formatAgo(store.lang, summary.last_backup_at) })

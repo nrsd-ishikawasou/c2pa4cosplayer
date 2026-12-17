@@ -4,6 +4,7 @@
 
 // 転載の登録（流れ4）の相手：手元の HTTP サーバーが転載のページと画像を返す。
 import { createServer, type Server } from 'node:http';
+import { createServer as createNetServer, type Server as NetServer } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -35,4 +36,26 @@ export async function startSite(): Promise<void> {
 export async function stopSite(): Promise<void> {
   await new Promise<void>((ok) => (server ? server.close(() => ok()) : ok()));
   server = null;
+}
+
+/**
+ * 外の網を切る代理（試験の設計書 04 の「L4 の切り離し」。ui の段1設計 決め236）：つながった口を直ちに壊す。殻の網
+ * （reqwest の system-proxy）は `HTTP_PROXY`・`HTTPS_PROXY` を先に読むので、時刻証明の局・RDAP・参照情報の取得は
+ * 外に届かず落ちる。手元（127.0.0.1・localhost）は `NO_PROXY` で外す。
+ */
+export const PROXY_PORT = 18081;
+export const PROXY_URL = `http://127.0.0.1:${PROXY_PORT}`;
+let proxy: NetServer | null = null;
+
+export async function startRefusingProxy(): Promise<void> {
+  proxy = createNetServer((socket) => socket.destroy());
+  await new Promise<void>((ok, ng) => {
+    proxy!.once('error', ng);
+    proxy!.listen(PROXY_PORT, '127.0.0.1', ok);
+  });
+}
+
+export async function stopRefusingProxy(): Promise<void> {
+  await new Promise<void>((ok) => (proxy ? proxy.close(() => ok()) : ok()));
+  proxy = null;
 }

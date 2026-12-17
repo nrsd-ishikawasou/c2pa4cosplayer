@@ -129,7 +129,7 @@ SPDX-License-Identifier: Apache-2.0
       <div class="row">
         <Button onclick={() => router.go('G03')}>{t('g19.edit_input')}</Button>
         <Button variant="danger" onclick={() => (askRotate = true)}>{t('g19.rotate')}</Button>
-        <Button onclick={() => router.go('G04')}>{t('g19.repost')}</Button>
+        <Button testid="g19-repost" onclick={() => router.go('G04')}>{t('g19.repost')}</Button>
       </div>
     </div>
     {#if st.past_roots.length}

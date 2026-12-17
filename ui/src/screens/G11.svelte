@@ -161,7 +161,11 @@ SPDX-License-Identifier: Apache-2.0
           ? t('g11.done_with_failures', { ok: result.exported.length, ng: result.failures.length })
           : t('g11.done', { n: result.exported.length })}
       />
-      {#if result.pending_timestamps}<p class="note">
+      {#if result.pending_timestamps}<p
+          class="note"
+          data-testid="g11-pending"
+          data-value={result.pending_timestamps}
+        >
           {t('g11.pending_timestamps', { n: result.pending_timestamps })}
         </p>{/if}
       {#if result.finish_failures.length}<p class="warn">

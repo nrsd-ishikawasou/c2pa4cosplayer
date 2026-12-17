@@ -15,7 +15,7 @@ import type { TauriCapabilities } from '@wdio/tauri-service';
 
 import { binPath } from './helpers/bin.ts';
 import { E2E_LANG } from './helpers/lang.ts';
-import { startSite, stopSite } from './helpers/site.ts';
+import { PROXY_URL, startRefusingProxy, startSite, stopRefusingProxy, stopSite } from './helpers/site.ts';
 
 const bin = binPath();
 const WIN = process.platform === 'win32';
@@ -268,6 +268,17 @@ export const config: WebdriverIO.Config = {
   onPrepare: async () => {
     isolateHome();
     await startSite();
+    // 外の網を切る（試験の設計書 04 の「L4 の切り離し」。ui の段1設計 決め236）。殻は起動役の環境で起こされる
+    // （tauri-service の tauri-driver、Windows は beforeSession）ので、その前に置く。手元は NO_PROXY で外す
+    try {
+      await startRefusingProxy();
+    } catch (e) {
+      // onPrepare の誤りは wdio が記録に書くだけで先へ進むので、訳を書いて止める（P-10 の決め167 と同じ形）
+      console.error(`e2e setup failed: the refusing proxy could not listen: ${(e as Error).message}`);
+      process.exit(1);
+    }
+    for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy']) process.env[k] = PROXY_URL;
+    for (const k of ['NO_PROXY', 'no_proxy']) process.env[k] = '127.0.0.1,localhost';
     if (WIN) {
       try {
         process.env.C2PA4COSPLAYER_E2E_DOWNLOADS = windowsDownloads();
@@ -292,6 +303,7 @@ export const config: WebdriverIO.Config = {
   onComplete: async () => {
     edgeDriver?.kill();
     await stopSite();
+    await stopRefusingProxy();
     if (privateBusPid) {
       try {
         process.kill(privateBusPid);

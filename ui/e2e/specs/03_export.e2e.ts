@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 
 import { boot, dataDir, dropFiles, handFiles, measureAll, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets, measureCovered } from '../helpers/targets.ts';
@@ -74,6 +74,14 @@ describe('流れ3 書き出し', () => {
     expect(outDir.startsWith(shoot)).toBe(true);
     expect(listOutputs(outDir).length).toBe(10);
     expect(existsSync(join(dataDir(), 'works', 'index.json'))).toBe(true);
+    // 外の網は切ってある（wdio.conf.ts の代理）ので、時刻証明は全部保留になり、待ちの件数が出る（T-L4-03。TSA-001。決め236）
+    expect(await tid('g11-pending').getAttribute('data-value')).toBe('10');
+    await tid('nav-G07').click();
+    await waitScreen('G07');
+    await browser.waitUntil(async () => (await tid('g07-pending').getAttribute('data-value')) === '10', {
+      timeout: 30_000,
+      timeoutMsg: 'the home screen does not show 10 pending timestamps',
+    });
   });
 
   // T-L4-05（改ざんの検出。第1章 14.2 の4）：出力の画素を変えた写しを G-13 へ → 改ざんと示す
@@ -102,8 +110,21 @@ describe('流れ3 書き出し', () => {
     await dropFiles([file]);
     await tid('g13-existing').waitForExist({ timeout: 60_000 });
     expect(await tid('g13-existing').getAttribute('data-value')).toBe('OwnRoot');
-    // 証明書の連なりから求めた告知コード（T-L4-03 の判定「告知コードと有効」。ui の段1設計 決め235）
-    expect(await tid('g13-expected-code').getText()).toMatch(/^NRSD-[0-9A-Z]{5}-/);
+    // 証明書の連なりから求めた告知コードが、利用者の告知コード（G-20 → G-19 → G-04 の掲示し直し）と同じ
+    // （T-L4-03 の判定「告知コードと有効」。ui の段1設計 決め235・236）
+    const expected = await tid('g13-expected-code').getText();
+    expect(expected).toMatch(/^NRSD-[0-9A-Z]{5}-/);
+    await tid('nav-G20').click();
+    await waitScreen('G20');
+    await tid('g20-open-g19').click();
+    await waitScreen('G19');
+    await tid('g19-repost').click();
+    await waitScreen('G04');
+    await browser.waitUntil(async () => (await tid('g04-code').getText()) !== '', {
+      timeout: 30_000,
+      timeoutMsg: 'G-04 does not show the notice code',
+    });
+    expect(await tid('g04-code').getText()).toBe(expected);
     await tid('nav-G07').click();
     await waitScreen('G07');
   });
