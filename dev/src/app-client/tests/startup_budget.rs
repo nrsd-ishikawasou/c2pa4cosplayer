@@ -14,6 +14,10 @@ fn startup_within_budget() {
     Startup::run(&f.app).unwrap();
     let secs = t0.elapsed().as_secs_f64();
     eprintln!("startup_serial_secs={secs:.3}");
-    assert!(secs < 10.0, "起動の直列 {secs:.1}s（目安 10s）");
+    // CI の runner の赤は目安の1.5倍（試験の設計書 01 の DT-1-6、03 の T-P-01。段1設計 決め164）
+    assert!(
+        secs < 15.0,
+        "起動の直列 {secs:.1}s（CI の上限 15s、目安 10s）"
+    );
     cleanup(f);
 }

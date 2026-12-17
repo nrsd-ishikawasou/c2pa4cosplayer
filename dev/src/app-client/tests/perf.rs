@@ -75,7 +75,8 @@ fn t_p_03_one_photo_within_10s() {
     ex::auto_place_all(&f.app, &s.id).unwrap();
     let secs = export_and_wait(&f, &s);
     eprintln!("perf: T-P-03 one_photo_secs={secs:.2}");
-    assert!(secs <= 10.0, "1枚 {secs:.1}s（目安 10s）");
+    // CI の runner の赤は目安の1.5倍（試験の設計書 01 の DT-1-6。段1設計 決め164）
+    assert!(secs <= 15.0, "1枚 {secs:.1}s（CI の上限 15s、目安 10s）");
     // 試験の場所を消す（1回の流しで量を足し算にしない。app-client の段1設計 決め136）
     cleanup(f);
 }
@@ -131,8 +132,8 @@ fn t_p_07_session_of_5000_photos_saves_and_loads_within_2s() {
     let save = t1.elapsed().as_secs_f64();
     eprintln!("perf: T-P-07 load_secs={load:.2} save_secs={save:.2}");
     assert!(
-        load <= 2.0 && save <= 2.0,
-        "読み込み {load:.2}s、保存 {save:.2}s（目安 2s）"
+        load <= 3.0 && save <= 3.0,
+        "読み込み {load:.2}s、保存 {save:.2}s（CI の上限 3s、目安 2s）"
     );
     cleanup(f);
 }
@@ -163,7 +164,7 @@ fn t_p_05_list_of_10000_works_within_2s() {
     let secs = t0.elapsed().as_secs_f64();
     eprintln!("perf: T-P-05 list_10000_secs={secs:.2} n={n}");
     assert!(n >= 10_000);
-    assert!(secs <= 2.0, "一覧 {secs:.2}s（目安 2s）");
+    assert!(secs <= 3.0, "一覧 {secs:.2}s（CI の上限 3s、目安 2s）");
     cleanup(f);
 }
 
@@ -228,8 +229,8 @@ fn t_p_06_backup_of_5gb_within_15min() {
         file.size
     );
     assert!(
-        secs <= 15.0 * 60.0,
-        "5GB の控え {:.0}分（目安 15分）",
+        secs <= 22.5 * 60.0,
+        "5GB の控え {:.0}分（CI の上限 22.5分、目安 15分）",
         secs / 60.0
     );
     cleanup(f);
