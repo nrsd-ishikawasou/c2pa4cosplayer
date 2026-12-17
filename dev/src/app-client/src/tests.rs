@@ -2100,6 +2100,72 @@ fn start_export_refuses_second_run_of_same_kind() {
     cleanup(f);
 }
 
+/// 書き出しの結果は走りの印を先に読む（段1設計 決め176。CI の e2e（windows）の流れ3 で、記録を読んだ後に書き出しが
+/// 終わり、古い記録と下ろした印が1つの答えになって、G-11 が問い合わせを止めて 10 のうち 8 を出し続けた）。印が偽の
+/// 答えは全部の済みの印を持つ。
+#[test]
+fn export_result_reads_the_running_mark_before_the_records() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let outside = tempdir();
+    let photos: Vec<PathBuf> = (0..2)
+        .map(|i| photo_jpeg(&outside.join("shoot"), &format!("p{i}.jpg"), 64, 48))
+        .collect();
+    for p in &photos {
+        pick(&f.app, p);
+    }
+    let t = editor::templates_create(&f.app).unwrap();
+    let s = exporting::create_session(
+        &f.app,
+        &exporting::CreateSessionInput {
+            name: "撮影".into(),
+            photos,
+            template_id: t.id,
+            purpose: exporting::Purpose::Sns,
+            shoot: None,
+            id_in_filename: false,
+            presets: vec![],
+            coholder: None,
+            grant_id: None,
+            dest: None,
+            editing: false,
+            role: None,
+        },
+    )
+    .unwrap();
+    // 書き出しが走っている（済みの印はまだ無い）
+    f.app.export_running.store(true, Ordering::Release);
+    // 読みの間に書き出しが終わる：2枚に済みの印を書いてから印を下ろす（書き出しの糸と同じ順）
+    let finish = || {
+        let mut done = f.app.sessions().load(&s.id).unwrap();
+        for p in &mut done.photos {
+            p.exports.push(core_work::model::ExportRecord {
+                preset: core_work::presets::PresetId::X,
+                work_id: format!("W{}", p.index),
+                output_sha256: "0".repeat(64),
+                at: "2026-12-18T00:00:00Z".into(),
+            });
+        }
+        f.app.sessions().save(&mut done).unwrap();
+        f.app.export_running.store(false, Ordering::Release);
+    };
+    let r = exporting::export_result_after(&f.app, &s.id, &finish).unwrap();
+    assert!(
+        r.running || r.exported.len() == 2,
+        "印が偽の答えは全部の済みの印を持つ（running={}、済み={}）",
+        r.running,
+        r.exported.len()
+    );
+    // 次の問い合わせは終わった形
+    let r = exporting::export_result(&f.app, &s.id).unwrap();
+    assert!(!r.running);
+    assert_eq!(r.exported.len(), 2);
+    let _ = std::fs::remove_dir_all(&outside);
+    cleanup(f);
+}
+
 /// 書き出しと自動配置は同じ作業の写真の記録を書くので、互いに動いている間は始めない（第4章 7.2 の「時間」の3、第1章
 /// 10.5、INP-022。段1設計 決め170。CI の e2e の流れ3 で、配置の後の束が書き出しの済みの印を上書きした）。
 /// 断るのは同じ作業の時だけで、別の作業の書き出しと配置は並べて動かせる（第1章 10.5。段1設計 決め170 の改め）。

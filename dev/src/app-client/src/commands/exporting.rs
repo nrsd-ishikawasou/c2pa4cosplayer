@@ -1634,6 +1634,22 @@ pub fn cancel_export(app: &App) {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
+    export_result_after(app, id, &|| {})
+}
+
+/// `export_result` の本体。`between` は試験だけが使う口（読みの間に書き出しの終わりを差し込む。段1設計 決め176）。
+pub(crate) fn export_result_after(
+    app: &App,
+    id: &Uuid,
+    between: &dyn Fn(),
+) -> Result<ExportResult, Event> {
+    // 走りの印を先に読む（Acquire）。偽を読めば、書き出しの糸が印を下ろす前（Release）に書いた済みの印・失敗・注記は全部
+    // この後の読みに入る。記録を先に読むと、読んだ後に終わった書き出しの下ろした印と古い記録が1つの答えになり、G-11 は
+    // 問い合わせを止めて古い数を出し続けた（段1設計 決め176）
+    let running = app
+        .export_running
+        .load(std::sync::atomic::Ordering::Acquire);
+    between();
     // 読むだけ（G-11 が書き出しの間に呼び続ける。`Sessions::open` は触れた写真の記録を書くので、書き出しの済みの印を古い
     // 記録で上書きし得る。段1設計 決め171、段2設計 IB6）
     let s = app.sessions().load(id)?;
@@ -1682,9 +1698,7 @@ pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
             .collect(),
         pending_timestamps: app.works.pending_timestamps_count(),
         output_dirs: dirs,
-        running: app
-            .export_running
-            .load(std::sync::atomic::Ordering::Acquire),
+        running,
     })
 }
 
