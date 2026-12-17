@@ -128,7 +128,7 @@ SPDX-License-Identifier: Apache-2.0
             {/each}
           </dd>
           <dt>{t('g13.expected_code')}</dt>
-          <dd lang="en">{insp.expected_notice_code ?? '—'}</dd>
+          <dd lang="en" data-testid="g13-expected-code">{insp.expected_notice_code ?? '—'}</dd>
           <dt>{t('g13.signed_at')}</dt>
           <!-- 署名の時刻は時刻証明の genTime（c2pa の SignatureInfo.time）で、あれば「確認済み」（第1章 10.7。決め112） -->
           <dd>

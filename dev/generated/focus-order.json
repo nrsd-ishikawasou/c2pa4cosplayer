@@ -1188,11 +1188,11 @@
       },
       {
         "kind": "button",
-        "name": "取り消し"
+        "name": "g25-undo"
       },
       {
         "kind": "button",
-        "name": "やり直し"
+        "name": "g25-redo"
       },
       {
         "kind": "button",
@@ -1288,7 +1288,7 @@
       },
       {
         "kind": "button",
-        "name": "クレジット 右下"
+        "name": "g25-block-select"
       },
       {
         "kind": "button",

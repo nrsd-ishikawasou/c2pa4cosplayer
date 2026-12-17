@@ -496,8 +496,8 @@ SPDX-License-Identifier: Apache-2.0
         >{t('g25.save_to_template')}</Button
       >
     {/if}
-    <Button onclick={() => action('undo')}>{t('common.undo')}</Button>
-    <Button onclick={() => action('redo')}>{t('common.redo')}</Button>
+    <Button testid="g25-undo" onclick={() => action('undo')}>{t('common.undo')}</Button>
+    <Button testid="g25-redo" onclick={() => action('redo')}>{t('common.redo')}</Button>
     <Button onclick={() => (showHistory = !showHistory)} ariaLabel={t('g25.history')}
       >{t('g25.history')}</Button
     >

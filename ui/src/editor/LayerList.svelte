@@ -91,6 +91,7 @@ SPDX-License-Identifier: Apache-2.0
     <div class="block" class:sel={selectedBlock === b.id}>
       <button
         class="bname"
+        data-testid="g25-block-select"
         onclick={() => onselect(b.id, null)}
         aria-pressed={selectedBlock === b.id && selectedLayer === null}
         >{b.name}

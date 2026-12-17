@@ -32,17 +32,19 @@ describe('流れ3 書き出し', () => {
 
   before(() => {
     mkdirSync(photos, { recursive: true });
-    // 中身の違う3枚（同じ中身は1枚に寄せられる）
-    for (let i = 1; i <= 3; i++)
+    // 中身の違う10枚（同じ中身は1枚に寄せられる。T-L4-03。ui の段1設計 決め235）
+    for (let i = 1; i <= 10; i++)
       copyFileSync(join(import.meta.dirname, '..', 'fixtures', `photo${i}.png`), join(photos, `p${i}.png`));
   });
 
-  it('フォルダーの写真を SNS 用に書き出し、識別番号が出る', async () => {
+  it('10枚の写真を SNS 用に書き出し、識別番号が出る', async function (this: Mocha.Context) {
+    // 自動配置と書き出しは枚数に比例する。3枚の時の待ち（120秒・240秒）と試験の上限（300秒）を10枚に合わせる
+    this.timeout(1_400_000);
     await boot(PASSPHRASE);
     await waitScreen('G07');
     await tid('g07-export').click();
     await waitScreen('G08');
-    await handFiles([1, 2, 3].map((i) => join(photos, `p${i}.png`)));
+    await handFiles(Array.from({ length: 10 }, (_, i) => join(photos, `p${i + 1}.png`)));
     await tid('g08-purpose-sns').click();
     await tid('g08-next').waitForEnabled({ timeout: 60_000 });
     // 書き出し先は選ばない：既定（写真のフォルダーの隣。第10章 10）
@@ -56,21 +58,21 @@ describe('流れ3 書き出し', () => {
     // 拡大の画布の「表示を動かす」の列と写真の道具が、画布に覆われていない（T-L4-09。決め189）
     await measureCovered('G09', 'canvas-view');
     await measureCovered('G09', 'g09-photo-tools');
-    await tid('g09-next').waitForClickable({ timeout: 120_000 });
+    await tid('g09-next').waitForClickable({ timeout: 400_000 });
     await tid('g09-next').click();
     await waitScreen('G11');
     await tid('g11-start').waitForEnabled({ timeout: 60_000 });
     await tid('g11-start').click();
     // 進みの表示（部品の一覧。第10章 2.6）の的を、描かれている間に測る（短い時は終わりの画面を測る。ui の段1設計 決め179）
     await measureAll('G11');
-    await tid('g11-output').waitForExist({ timeout: 240_000 });
+    await tid('g11-output').waitForExist({ timeout: 800_000 });
     const ids = await tid('g11-ids').$$('li');
-    expect(ids.length).toBe(3);
+    expect(ids.length).toBe(10);
     // 識別番号は13文字を 5-5-3 に区切った表示（第3章 7.1）
     for (const li of ids) expect(await li.getText()).toMatch(/^[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{3}/);
     const outDir = await tid('g11-output-dir').getText();
     expect(outDir.startsWith(shoot)).toBe(true);
-    expect(listOutputs(outDir).length).toBe(3);
+    expect(listOutputs(outDir).length).toBe(10);
     expect(existsSync(join(dataDir(), 'works', 'index.json'))).toBe(true);
   });
 
@@ -100,6 +102,8 @@ describe('流れ3 書き出し', () => {
     await dropFiles([file]);
     await tid('g13-existing').waitForExist({ timeout: 60_000 });
     expect(await tid('g13-existing').getAttribute('data-value')).toBe('OwnRoot');
+    // 証明書の連なりから求めた告知コード（T-L4-03 の判定「告知コードと有効」。ui の段1設計 決め235）
+    expect(await tid('g13-expected-code').getText()).toMatch(/^NRSD-[0-9A-Z]{5}-/);
     await tid('nav-G07').click();
     await waitScreen('G07');
   });
