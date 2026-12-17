@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0
   // G-07 ホーム（第10章 3.3・3.5）。最近の作品、途中の作業、進行中の事件、お知らせ、時刻証明の待ち、最後のバックアップ。
   import { onMount } from 'svelte';
   import { commands } from '$lib/bindings';
+  import { AppError } from '$lib/runtime';
   import { store } from '$lib/store.svelte';
   import { READ_ONLY_STATES, type ScreenId } from '$lib/router.svelte';
   import { colon, sep, t } from '$lib/t.svelte';
@@ -22,6 +23,7 @@ SPDX-License-Identifier: Apache-2.0
   import type { ScreenProps } from './index';
   import Button from '$components/Button.svelte';
   import ConfirmDialog from '$components/ConfirmDialog.svelte';
+  import ErrorView from '$components/ErrorView.svelte';
   import Mascot from '$components/Mascot.svelte';
   import Thumb from '$components/Thumb.svelte';
   let { router }: ScreenProps = $props();
@@ -76,19 +78,31 @@ SPDX-License-Identifier: Apache-2.0
     const [screen, params] = resumeTarget(s);
     router.go(screen, params);
   }
+  // 消す・名を変えるの誤り（書き出しの間の作業は STO-016 で断られる。決め244、app-client の決め171）
+  let failure = $state<string | null>(null);
   async function confirmDelete(v: string | null) {
-    if (v === 'delete' && deleting) {
-      await commands.session_delete(deleting.id);
-      await load();
+    try {
+      if (v === 'delete' && deleting) {
+        await commands.session_delete(deleting.id);
+        await load();
+      }
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    } finally {
+      deleting = null;
     }
-    deleting = null;
   }
   async function rename() {
-    if (renaming && newName.trim()) {
-      await commands.session_rename(renaming.id, newName.trim());
-      await load();
+    try {
+      if (renaming && newName.trim()) {
+        await commands.session_rename(renaming.id, newName.trim());
+        await load();
+      }
+    } catch (e) {
+      failure = e instanceof AppError ? e.number : 'INP-000';
+    } finally {
+      renaming = null;
     }
-    renaming = null;
   }
   const empty = $derived(
     summary !== null && summary.recent_works.length === 0 && summary.sessions_in_progress.length === 0,
@@ -154,6 +168,7 @@ SPDX-License-Identifier: Apache-2.0
     <div class="grid">
       <div class="card">
         <h2>{t('g07.in_progress')}</h2>
+        {#if failure}<ErrorView number={failure} />{/if}
         {#if summary.sessions_in_progress.length === 0}<p class="note">{t('g07.none')}</p>{/if}
         <ul>
           {#each summary.sessions_in_progress as s (s.id)}
@@ -175,12 +190,18 @@ SPDX-License-Identifier: Apache-2.0
               <Button disabled={readOnly} onclick={() => resume(s)}>{t('g07.resume')}</Button>
               <Button
                 onclick={() => {
+                  failure = null;
                   renaming = s;
                   newName = s.name;
                 }}>{t('common.rename')}</Button
               >
-              <Button variant="danger" disabled={readOnly} onclick={() => (deleting = s)}
-                >{t('common.delete')}</Button
+              <Button
+                variant="danger"
+                disabled={readOnly}
+                onclick={() => {
+                  failure = null;
+                  deleting = s;
+                }}>{t('common.delete')}</Button
               >
             </li>
           {/each}

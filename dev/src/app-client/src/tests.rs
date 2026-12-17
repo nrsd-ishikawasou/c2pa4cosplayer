@@ -3295,6 +3295,119 @@ fn session_rename_keeps_save_seq_monotonic() {
     cleanup(f);
 }
 
+/// 書き出しが動いている作業は読むだけで開き、手直し・名の確定は STO-016 で断る。終われば書ける（第4章 11.7。
+/// 段1設計 決め171。書き出しは自分の写しで済みの印を書くので、重なると手直しが済みの印を上書きする）。
+#[test]
+fn session_is_read_only_while_its_export_runs() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    let target = editor::EditTarget::Session {
+        id: s.id,
+        photo: None,
+    };
+    let block = editor::edit_document(&f.app, &target)
+        .unwrap()
+        .template
+        .blocks[0]
+        .id
+        .clone();
+    let rot = |r: f32| core_work::EditOp::SetBlockRotation {
+        block: block.clone(),
+        rotation: r,
+    };
+    // 書き出しが動いている間（時機に頼らず、作業ごとの長い処理の表に書き出しを書く）
+    f.app
+        .session_ops
+        .lock()
+        .unwrap()
+        .insert(s.id, crate::LongOp::Export);
+    assert!(exporting::open_session(&f.app, &s.id).unwrap().read_only);
+    let e = editor::apply_edit(&f.app, &target, &rot(5.0)).unwrap_err();
+    assert_eq!(e.number_text(), "STO-016");
+    let e = home::session_rename(&f.app, &s.id, "秋").unwrap_err();
+    assert_eq!(e.number_text(), "STO-016");
+    // 消すのも書きなので断る（開いている作業は表の印を使うので、印では止まらない）
+    let e = home::session_delete(&f.app, &s.id).unwrap_err();
+    assert_eq!(e.number_text(), "STO-016");
+    assert!(
+        f.app.sessions().dir_of(&s.id).exists(),
+        "書き出しの間は消えない"
+    );
+    // 終われば書ける（表の写しに読むだけの印は残らない）
+    f.app.session_ops.lock().unwrap().remove(&s.id);
+    assert!(!exporting::open_session(&f.app, &s.id).unwrap().read_only);
+    editor::apply_edit(&f.app, &target, &rot(5.0)).unwrap();
+    home::session_rename(&f.app, &s.id, "秋").unwrap();
+    cleanup(f);
+}
+
+/// 表に無い作業を書き出しの間に開いても、読めるようになった写真を置いて書かない（書き出しが写真の記録を書くため）。
+/// 書き出しが終わった後に開き直すと置く（段1設計 決め171、段2設計 IB5。seq_04 の
+/// `s04_readable_again_is_placed_without_history` と同じ道）。
+#[test]
+fn readable_again_is_not_placed_while_exporting() {
+    use core_work::model::PhotoStatus;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let good = std::fs::read(&a).unwrap();
+    let s = sns_session(&f, vec![a.clone()], None, "夏");
+    exporting::place_pending(&f.app, &s.id).unwrap();
+    let status = |f: &Fx| f.app.sessions().photos_of(&s.id)[0].status;
+    let reopen = |f: &Fx| {
+        f.app.open_sessions.lock().unwrap().remove(&s.id);
+        exporting::open_session(&f.app, &s.id).unwrap()
+    };
+    std::fs::write(&a, b"broken").unwrap();
+    reopen(&f);
+    assert_eq!(status(&f), PhotoStatus::Unreadable);
+    std::fs::write(&a, &good).unwrap();
+    f.app
+        .session_ops
+        .lock()
+        .unwrap()
+        .insert(s.id, crate::LongOp::Export);
+    assert!(reopen(&f).read_only);
+    assert_eq!(
+        status(&f),
+        PhotoStatus::Unreadable,
+        "書き出しの間は置いて書かない"
+    );
+    f.app.session_ops.lock().unwrap().remove(&s.id);
+    reopen(&f);
+    assert_ne!(status(&f), PhotoStatus::Unreadable, "終われば置く");
+    cleanup(f);
+}
+
+/// G-11 が書き出しの間に呼び続ける書き出しの結果は、作業を読むだけで書かない（書き出しが同じ写真の記録に済みの印を
+/// 書くので、読んだ古い記録で上書きしない。段1設計 決め171、段2設計 IB6）。
+#[test]
+fn export_result_does_not_write_the_session() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a.clone()], None, "夏");
+    let record = f.app.sessions().dir_of(&s.id).join("photos").join("0.json");
+    let before = std::fs::read(&record).unwrap();
+    // 中身は同じまま時刻だけを変える（`Sessions::open` は「触れた」写真の記録を書き直す）
+    std::fs::File::options()
+        .write(true)
+        .open(&a)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120))
+        .unwrap();
+    exporting::export_result(&f.app, &s.id).unwrap();
+    // 大きなバイト列を誤りの文に並べない（`assert!` で見る）
+    let after = std::fs::read(&record).unwrap();
+    assert!(after == before, "書き出しの結果は写真の記録を書かない");
+    cleanup(f);
+}
+
 /// 段1設計 決め57（ui の UF21）：表にある作業でも、開くたびに欠けた写真を返す。
 #[test]
 fn open_session_reports_missing_photos_every_time() {

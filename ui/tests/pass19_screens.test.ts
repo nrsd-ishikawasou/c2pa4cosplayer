@@ -1777,6 +1777,45 @@ describe('app_resume', () => {
   });
 });
 
+// 決め244（app-client の決め171）：書き出しの間の作業を消すのは STO-016 で断られる。G-07 は誤りを表示に出し、確かめの
+// 窓を閉じる（前は誤りを受けず、窓が閉じず何も示さなかった）
+describe('g07_delete_shows_the_refusal', () => {
+  it('作業を消すのが断られると誤りを示し、確かめの窓を閉じる', async () => {
+    const s = {
+      id: 's-export',
+      name: '撮影',
+      stage: 'export',
+      updated_at: '2026-01-01T00:00:00Z',
+      photos: 2,
+      exported: 0,
+      thumb: null,
+    };
+    record({
+      home_summary: () => ({
+        ...(fixtureOf('home_summary') as object),
+        sessions_in_progress: [s],
+      }),
+      notices: () => [],
+      session_delete: () => Promise.reject(new AppError('STO-016')),
+    });
+    const { target } = mountScreen('G07');
+    await tick();
+    flushSync();
+    const del = [...target.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === JA['common.delete'],
+    )!;
+    del.click();
+    flushSync();
+    byTestId<HTMLButtonElement>(document.body, 'dialog-delete').click();
+    await tick();
+    flushSync();
+    await tick();
+    flushSync();
+    expect(byTestId(target, 'error-view').getAttribute('data-number')).toBe('STO-016');
+    expect(document.body.querySelector('[data-testid="dialog-body"]')).toBeNull();
+  });
+});
+
 // 決め83（第10章 G-11 の書き出しの前の確かめ、第4章 12.2）：知らせは種類の文言と写真の番号（1から）で出し、Rust の字を
 // 出さない。要手直しがあっても中心が止めなければ「書き出す」を押せる。
 describe('g11_precheck_shows_kind_and_photos', () => {

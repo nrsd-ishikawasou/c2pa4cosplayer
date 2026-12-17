@@ -230,7 +230,8 @@ fn view(app: &App, s: &Session) -> SessionView {
         changed: Vec::new(),
         broken: Vec::new(),
         restored_from: None,
-        read_only: s.read_only,
+        // 書き出しが動いている作業は読むだけ（第4章 11.7。段1設計 決め171）
+        read_only: s.read_only || exporting(app, &s.id),
         dest: s.dest.clone(),
         reference_version: if s.reference.version > 0 {
             s.reference.version
@@ -619,7 +620,20 @@ pub fn save_custom_preset(app: &App, preset: &ExportPreset) -> Result<Vec<Export
 /// 作業を開く（使用中の印を取り、取れなければ読むだけ。第4章 11.7。core-work の決め27）。読めるようになった写真は
 /// 自動配置で置き直す（第4章 12.2。core-work の Y9。読むだけでは書かない。段1設計 決め45）。
 pub(crate) fn open_fresh(app: &App, id: &Uuid) -> Result<core_work::sessions::Opened, Event> {
-    let mut o = app.sessions().open(id)?;
+    // 書き出しが動いている作業は、写真のファイルを確かめず何も書かない読み方で開く（`Sessions::open` は確かめで触れた写真の
+    // 記録を書くため。欠け等は終わった後に開く時に確かめる。第4章 11.7。段1設計 決め171、段2設計 IB5 の改め）
+    let mut o = if exporting(app, id) {
+        core_work::sessions::Opened {
+            session: app.sessions().load(id)?,
+            missing: Vec::new(),
+            changed: Vec::new(),
+            readable_again: Vec::new(),
+            broken: Vec::new(),
+            restored_from: None,
+        }
+    } else {
+        app.sessions().open(id)?
+    };
     // 記録の書き出し先は記録する時に範囲を確かめた物か写真の既定なので、読めた後に範囲に足す（再起動の後の続きから。
     // 作業を読むのはここだけで、`open_session` と `with_session` の両方が通る。段1設計 決め70、段2設計 AU16・DC15）
     if let Some(d) = &o.session.dest {
@@ -636,7 +650,8 @@ pub(crate) fn open_fresh(app: &App, id: &Uuid) -> Result<core_work::sessions::Op
             }
         }
     }
-    if !o.readable_again.is_empty() && !o.session.read_only {
+    // 書き出しが動いている作業には書かない（終われば次に開く時に置く。第4章 11.7。段1設計 決め171、段2設計 IB5）
+    if !o.readable_again.is_empty() && !o.session.read_only && !exporting(app, id) {
         let again = o.readable_again.clone();
         // 読めるようになった写真の最初の配置は段にしない（段1設計 決め87）
         if let Err(e) = place_unrecorded(app, &mut o.session, &again) {
@@ -683,17 +698,31 @@ pub fn open_session(app: &App, id: &Uuid) -> Result<SessionView, Event> {
     Ok(v)
 }
 
+/// 作業の書き出しが動いているか（`session_ops`。錠は短く持つ。段1設計 決め171）。
+pub(crate) fn exporting(app: &App, id: &Uuid) -> bool {
+    app.session_ops.lock().unwrap().get(id) == Some(&crate::LongOp::Export)
+}
+
 pub(crate) fn with_session<T>(
     app: &App,
     id: &Uuid,
     f: impl FnOnce(&mut Session) -> Result<T, Event>,
 ) -> Result<T, Event> {
+    // 書き出しが動いている作業は、この呼びの間だけ読むだけにする（書く口は core-work の `writable` で STO-016。写しに印を
+    // 残さないので、書き出しが終われば次の呼びは書ける。第4章 11.7。段1設計 決め171）。`session_ops` の錠は表の錠の前に放す
+    let exporting = exporting(app, id);
     let mut open = app.open_sessions.lock().unwrap();
     if !open.contains_key(id) {
         let o = open_fresh(app, id)?;
         open.insert(*id, o.session);
     }
     let s = open.get_mut(id).ok_or_else(|| crate::sto(14))?;
+    if exporting && !s.read_only {
+        s.read_only = true;
+        let r = f(s);
+        s.read_only = false;
+        return r;
+    }
     f(s)
 }
 
@@ -1602,7 +1631,9 @@ pub fn cancel_export(app: &App) {
 
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn export_result(app: &App, id: &Uuid) -> Result<ExportResult, Event> {
-    let s = app.sessions().open(id)?.session;
+    // 読むだけ（G-11 が書き出しの間に呼び続ける。`Sessions::open` は触れた写真の記録を書くので、書き出しの済みの印を古い
+    // 記録で上書きし得る。段1設計 決め171、段2設計 IB6）
+    let s = app.sessions().load(id)?;
     let exported = Exporting::exported(&s)
         .into_iter()
         .map(|(photo, r)| (photo, r.preset, r.work_id))

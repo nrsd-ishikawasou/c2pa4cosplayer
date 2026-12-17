@@ -464,6 +464,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 - The in-use mark per work session is the `lock` in the work session's folder (the folder in-use mark of Chapter 1, 10.2 “Storage”).
 - If a second app opens the same work session, it opens read-only and shows so.
 - If the lock can be taken (the holder has ended), the session is opened as it is.
+- A work session whose export is running opens read-only until the export ends (the export writes the done marks into the photo records). Auto-placement of the same work session is not started during the export either (item 3 of 7.2 “Time”; 2026-12-17).
 
 ### 11.8 Where kept
 

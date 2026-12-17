@@ -171,6 +171,11 @@ pub fn session_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {
 /// 作業を消す（第10章 3.6：手直しと履歴を消す。書き出した画像は消えない）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn session_delete(app: &App, id: &Uuid) -> Result<(), Event> {
+    // 書き出しが動いている作業は消さない（読むだけ。開いている作業は表の印を使うので印では止まらない。第4章 11.7。
+    // 段1設計 決め171、段2設計 IB7）
+    if super::exporting::exporting(app, id) {
+        return Err(crate::sto(16));
+    }
     let sessions = app.sessions();
     let dir = sessions.dir_of(id);
     {
