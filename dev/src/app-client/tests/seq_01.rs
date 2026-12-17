@@ -146,3 +146,34 @@ fn s01d_close_and_os_exit() {
     );
     cleanup(f);
 }
+
+/// T-L1-01 の「20年超」（段1設計 決め149、core-identity の段1設計 決め50。第2章 3.4、8）：個人のルートを作ってから
+/// 19年は通常の状態で19年の知らせ、20年で状態が `Over20Years` になり20年の知らせ。倉の時計だけを進める。
+#[test]
+fn s01e_root_age_19_and_20_years() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    assert_eq!(Startup::run(&f.app).unwrap().state, AppState::Normal);
+    let keys = |f: &Fx| -> Vec<String> {
+        app_client::commands::notices::notices(&f.app)
+            .into_iter()
+            .map(|n| n.key)
+            .collect()
+    };
+    // 19年と6日（暦の19年に閏日は高々5）
+    f.app
+        .identity
+        .advance_clock_for_test(time::Duration::days(365 * 19 + 6));
+    assert_eq!(Startup::run(&f.app).unwrap().state, AppState::Normal);
+    let k19 = keys(&f);
+    assert!(k19.iter().any(|k| k == "notice.root_19y"), "{k19:?}");
+    f.app
+        .identity
+        .advance_clock_for_test(time::Duration::days(400));
+    assert_eq!(Startup::run(&f.app).unwrap().state, AppState::Over20Years);
+    let k20 = keys(&f);
+    assert!(k20.iter().any(|k| k == "notice.root_20y"), "{k20:?}");
+    cleanup(f);
+}

@@ -207,6 +207,8 @@ pub struct IdentityStore {
     signer: Arc<IdentitySigner>,
     schema: Arc<Schema>,
     clock: fn() -> OffsetDateTime,
+    /// 試験で倉の時計だけを進めた秒（本番は常に0。段1設計 決め50。工程の時計は並んだ試験に漏れるので使わない）。
+    skew_for_test: std::sync::atomic::AtomicI64,
     /// 身元を書く口を1つずつにする錠（段1設計 決め24。並んだ時刻証明が2度延ばさない）。
     write: std::sync::Mutex<()>,
 }
@@ -231,6 +233,7 @@ impl IdentityStore {
             signer,
             schema,
             clock: OffsetDateTime::now_utc,
+            skew_for_test: std::sync::atomic::AtomicI64::new(0),
             write: std::sync::Mutex::new(()),
         };
         st.load_certs()?;
@@ -244,8 +247,18 @@ impl IdentityStore {
     pub(crate) fn set_clock(&mut self, f: fn() -> OffsetDateTime) {
         self.clock = f;
     }
+    /// 倉の時計だけを進める（累積。L1 の19年・20年の試験。段1設計 決め50）。殻（feature なし）からは呼べない。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn advance_clock_for_test(&self, by: time::Duration) {
+        self.skew_for_test
+            .fetch_add(by.whole_seconds(), std::sync::atomic::Ordering::Relaxed);
+    }
     fn now(&self) -> OffsetDateTime {
         (self.clock)()
+            + time::Duration::seconds(
+                self.skew_for_test
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            )
     }
     pub fn signer(&self) -> Arc<IdentitySigner> {
         self.signer.clone()

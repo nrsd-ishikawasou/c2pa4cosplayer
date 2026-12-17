@@ -59,6 +59,8 @@ block2 = "0.6"
 
 [features]
 specta = ["dep:specta", "core-common/specta", "core-store/specta"]
+# 試験だけの口（倉の時計の進め `advance_clock_for_test`。段1設計 決め50）。app-client の L1 が有効にする
+test-support = []
 
 # 試験の偽の Secret の portal（UnixStream の対の上の p2p の繋ぎ。段1設計 決め43）
 [target.'cfg(target_os = "linux")'.dev-dependencies]
