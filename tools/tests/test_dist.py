@@ -661,6 +661,23 @@ def macos_floor():
     return tuple(int(x) for x in v.split(".")[:2])
 
 
+def macos_signature_commands(dmg, app):
+    """T-L5-05 の DMG の確かめ（P-9 の段1設計 決め47）：中の .app の署名と、DMG に staple した公証の票（tools/notarize_dmg.sh の
+    最後の確かめと同じ命令）。どれも終了コード0で通る。"""
+    return [
+        ("codesign", ["codesign", "--verify", "--strict", str(app)]),
+        ("notarization", ["xcrun", "stapler", "validate", str(dmg)]),
+    ]
+
+
+class SignatureChecks(unittest.TestCase):
+    def test_t_l5_05_dmg_checks_include_notarization(self):
+        # 実物の T-L5-05 は署名ありの release でだけ流れるので、DMG の確かめが公証の票まで見る事をここで見る
+        cmds = [c for _, c in macos_signature_commands(Path("a.dmg"), Path("A.app"))]
+        self.assertIn(["xcrun", "stapler", "validate", "a.dmg"], cmds)
+        self.assertIn(["codesign", "--verify", "--strict", "A.app"], cmds)
+
+
 def reuse_assets_sha256():
     """REUSE.toml の素材の目録（nrsd-sha256 を持つ注記）→ {配布物の中の相対の path: sha256}。"""
     t = tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))
@@ -899,8 +916,10 @@ class RealArtifacts(unittest.TestCase):
                 self.assertEqual(r.stdout.strip(), "Valid", f"{f.name}: Authenticode の署名が無い")
             elif f.suffix == ".dmg":
                 app = next((self.extracted(f).parent.parent).glob("*.app"), None) or self.extracted(f).parent.parent
-                r = subprocess.run(["codesign", "--verify", "--strict", str(app)], capture_output=True, text=True)
-                self.assertEqual(r.returncode, 0, f"{f.name}: codesign が通らない")
+                # 署名と公証の票（P-9 の段1設計 決め47）
+                for label, cmd in macos_signature_commands(f, app):
+                    r = subprocess.run(cmd, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 0, f"{f.name}: {label} が通らない: {r.stderr.strip()}")
             else:
                 self.skipTest("AppImage は署名を持たない（更新の電子署名は minisign。第9章 3.1）")
 
