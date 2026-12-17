@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use app_client::commands::{backup, editor, exporting as ex, startup as st, works};
-use app_client::testing::{build, cleanup, create_identity, photo_jpeg, Fx};
+use app_client::testing::{build, cleanup, create_identity, photo_jpeg, photo_jpeg_seeded, Fx};
 use core_backup::destinations::DestKind;
 
 fn fx() -> Fx {
@@ -23,9 +23,49 @@ fn fx() -> Fx {
 /// 2,400万画素（6000×4000）の試験の写真を n 枚（D-1 の「中」）。
 fn photos_24mp(f: &Fx, n: usize) -> Vec<PathBuf> {
     let dir = f.root.join("photos");
-    (0..n)
-        .map(|i| photo_jpeg(&dir, &format!("p{i:04}.jpg"), 6000, 4000))
-        .collect()
+    (0..n).map(|i| perf_photo(&dir, i, 6000, 4000)).collect()
+}
+
+/// 性能の試験の写真（番号ごとに別の中身。同じ中身は製品から見て同じ写真で、識別番号が1つになる。app-client の段1設計
+/// 決め175 の (C)）。
+fn perf_photo(dir: &std::path::Path, i: usize, w: u32, h: u32) -> PathBuf {
+    photo_jpeg_seeded(dir, &format!("p{i:04}.jpg"), w, h, i as u32)
+}
+
+/// T-P-06 の原本の中身（番号ごとに別の中身。圧縮の効かない物。決め175 の (C)）。種を番号から作る splitmix64 で 8 バイト
+/// ずつ（64 ビットの混ぜで種が全部のビットに効く。前の式は 32 ビットの積の 13〜20 ビットを取り、番号の効く 23 ビットより
+/// 上が出に届かず、640 のファイルが同じ中身だった）。
+fn chunk_for(i: u32, len: usize) -> Vec<u8> {
+    let mut s = (u64::from(i) + 1) << 40;
+    let mut out = Vec::with_capacity(len + 8);
+    while out.len() < len {
+        s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        out.extend_from_slice(&z.to_le_bytes());
+    }
+    out.truncate(len);
+    out
+}
+
+/// 性能の試験の入力が番号ごとに別の中身である事（作り方の退行を通常の試験で止める。決め175 の (C)）。
+#[test]
+fn perf_inputs_differ_by_seed() {
+    let dir = core_common::testing::tempdir("client-perf-inputs");
+    let photos: std::collections::BTreeSet<String> = (0..20)
+        .map(|i| {
+            let p = perf_photo(&dir, i, 640, 480);
+            core_common::hash::hex(&core_common::hash::sha256(&std::fs::read(p).unwrap()))
+        })
+        .collect();
+    assert_eq!(photos.len(), 20, "写真の SHA-256 の別々の数");
+    let chunks: std::collections::BTreeSet<String> = (0..20u32)
+        .map(|i| core_common::hash::hex(&core_common::hash::sha256(&chunk_for(i, 8 << 10))))
+        .collect();
+    assert_eq!(chunks.len(), 20, "原本の中身の SHA-256 の別々の数");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn session_for(f: &Fx, photos: Vec<PathBuf>, purpose: ex::Purpose) -> ex::SessionView {
@@ -93,6 +133,12 @@ fn t_p_02_500_photos_sns_within_45min() {
         "perf: T-P-02 generate_500_secs={:.1}",
         t0.elapsed().as_secs_f64()
     );
+    // 500 は別々の写真（同じ中身は製品から見て同じ写真で、識別番号が1つになる。試験の設計書 04 の D-7。決め175 の (C)）
+    let distinct: std::collections::BTreeSet<String> = photos
+        .iter()
+        .map(|p| core_common::hash::hex(&core_common::hash::sha256_file(p).unwrap()))
+        .collect();
+    assert_eq!(distinct.len(), 500, "写真の SHA-256 の別々の数");
     let s = session_for(&f, photos, ex::Purpose::Sns);
     // T-P-05 の「500枚の格子」：G-09 を開いた時に描くまでの命令（G09.svelte の load。最初の自動配置は裏で待たない）。
     // 目安2秒、CI は1.5倍の3秒で赤（第10章 3.4、DT-1-6。app-client の段1設計 決め167）
@@ -146,10 +192,12 @@ fn t_p_07_session_of_5000_photos_saves_and_loads_within_2s() {
     let photos: Vec<PathBuf> = (0..5000)
         .map(|i| photo_jpeg(&dir, &format!("s{i:04}.jpg"), 64, 48))
         .collect();
+    // 保存と読み込みが測るのは写真の記録の数（中身が同じでも作業は別の写真として持つ。決め175 の (C)）
     let s = session_for(&f, photos, ex::Purpose::Sns);
     let t0 = Instant::now();
     let mut sess = f.app.sessions().open(&s.id).unwrap().session;
     let load = t0.elapsed().as_secs_f64();
+    assert_eq!(sess.photos.len(), 5000, "作業の写真の記録の数");
     let t1 = Instant::now();
     f.app.sessions().save(&mut sess).unwrap();
     let save = t1.elapsed().as_secs_f64();
@@ -212,9 +260,7 @@ fn t_p_06_backup_of_5gb_within_15min() {
     let orig = f.root.join("originals");
     std::fs::create_dir_all(&orig).unwrap();
     for i in 0..640u32 {
-        let chunk: Vec<u8> = (0..(8u32 << 20))
-            .map(|j| ((j ^ (i << 23)).wrapping_mul(2654435761) >> 13) as u8)
-            .collect();
+        let chunk = chunk_for(i, 8 << 20);
         let path = orig.join(format!("o{i:03}.bin"));
         std::fs::write(&path, &chunk).unwrap();
         let mut d = one.clone();
@@ -236,6 +282,11 @@ fn t_p_06_backup_of_5gb_within_15min() {
     )
     .unwrap();
     backup::set_backup_options(&f.app, true).unwrap();
+    // 前提：索引がこの端末の原本を 641（書き出した作品の写真と足した640）並べる。落ちた所を索引の側と控えの書き手の側に
+    // 分ける（app-client の段1設計 決め175）
+    let own = f.app.backup_env().chain.signer().device_id().display();
+    let planned = f.app.works.own_original_files(&own).len();
+    assert_eq!(planned, 641, "索引がこの端末の原本として並べる数");
     let t0 = Instant::now();
     let core_backup::writer::BackupOutcome::Written { file } = backup::create_backup(
         &f.app,
@@ -249,8 +300,9 @@ fn t_p_06_backup_of_5gb_within_15min() {
     eprintln!("perf: T-P-06 backup_secs={secs:.1} size={}", file.size);
     assert!(
         file.size >= 5u64 << 30,
-        "控えの大きさ {}（原本 5GiB が入るはず）",
-        file.size
+        "控えの大きさ {}（原本 5GiB が入るはず。入れなかった原本 {}）",
+        file.size,
+        file.originals_skipped.len()
     );
     assert!(
         secs <= 22.5 * 60.0,

@@ -407,6 +407,17 @@ pub fn create_identity(fx: &Fx) {
 }
 
 pub fn photo_jpeg(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
+    photo_jpeg_from(dir, name, w, h, None)
+}
+
+/// 種ごとに別の中身の試験の写真（`photo_jpeg` の模様に、種で場所を変えた 64×64 の白い四角を描く。性能の試験の写真は
+/// 番号ごとに別の写真でないと、製品から見て同じ写真（識別番号が1つ）になる。段1設計 決め175 の (C)）。左上は
+/// `(種×97 mod (幅−64), 種×61 mod (高さ−64))`。
+pub fn photo_jpeg_seeded(dir: &Path, name: &str, w: u32, h: u32, seed: u32) -> PathBuf {
+    photo_jpeg_from(dir, name, w, h, Some(seed))
+}
+
+fn photo_jpeg_from(dir: &Path, name: &str, w: u32, h: u32, seed: Option<u32>) -> PathBuf {
     use core_image::encode::{EncodeSettings, Encoder};
     let mut rgb = Vec::with_capacity((w * h * 3) as usize);
     for y in 0..h {
@@ -414,6 +425,18 @@ pub fn photo_jpeg(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
             let base = if x < w / 2 { 40 } else { 220 };
             let n = ((x * 7 + y * 13) % 17) as u8;
             rgb.extend_from_slice(&[base + n, base.saturating_sub(n), base]);
+        }
+    }
+    if let Some(s) = seed {
+        const SQ: u32 = 64;
+        assert!(w > SQ && h > SQ, "種つきの試験の写真は 64 画素より大きく");
+        let (x0, y0) = (
+            (u64::from(s) * 97 % u64::from(w - SQ)) as u32,
+            (u64::from(s) * 61 % u64::from(h - SQ)) as u32,
+        );
+        for y in y0..y0 + SQ {
+            let row = ((y * w + x0) * 3) as usize;
+            rgb[row..row + (SQ * 3) as usize].fill(255);
         }
     }
     let img = core_image::image::Image::new_rgb8(w, h, rgb);
