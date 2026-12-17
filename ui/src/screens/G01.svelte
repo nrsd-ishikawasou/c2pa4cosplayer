@@ -122,14 +122,14 @@ SPDX-License-Identifier: Apache-2.0
     bind:value={lang}
     onchange={changeLang}
   />
-  <ul class="points">
+  <ul class="points" data-testid="g01-points">
     <li>{t('g01.point_no_collect')}</li>
     <li>{t('g01.point_no_matching')}</li>
     <li>{t('g01.point_no_original_rights')}</li>
   </ul>
   <!-- 導入前の写真の手がかりと原本を残す方法（R-2-3-2、第13章 H-25。G-22 と同じ文。ui の決め229） -->
   <p class="note" data-testid="g01-pre-app">{t('common.pre_app_photos')}</p>
-  <div class="card">
+  <div class="card" data-testid="g01-original">
     <h2>{t('g01.original_title')}</h2>
     <p>{t('g01.original_line1')}</p>
     <p>{t('g01.original_line2')}</p>

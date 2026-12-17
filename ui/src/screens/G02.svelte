@@ -67,7 +67,7 @@ SPDX-License-Identifier: Apache-2.0
   </p>
   <div class="full" role="region" tabindex="0" aria-label={t('g02.full_text')}>
     {#if terms?.text}
-      <pre>{terms.text}</pre>
+      <pre data-testid="g02-terms">{terms.text}</pre>
     {:else}
       <p class="note">{t('g02.no_text')}</p>
     {/if}

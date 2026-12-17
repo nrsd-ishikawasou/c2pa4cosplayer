@@ -249,7 +249,7 @@ SPDX-License-Identifier: Apache-2.0
       <div class="card">
         <h2>{t('g17.confirm')}</h2>
         {#each [...consentView.consent.privacy, ...consentView.consent.liability, ...consentView.consent.counter] as k (k)}
-          <p class="note">{t(k)}</p>
+          <p class="note" data-testid="g17-consent-note" data-key={k}>{t(k)}</p>
         {/each}
         <label class="chk"
           ><input type="checkbox" data-testid="g17-consent-personal" bind:checked={consentPersonal} />

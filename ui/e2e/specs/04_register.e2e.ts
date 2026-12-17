@@ -74,6 +74,13 @@ describe('流れ4 転載の登録', () => {
     await $('[data-testid^="g17-standing-"]').click();
     await $('[data-testid^="g17-venue-"]').waitForClickable({ timeout: 30_000 });
     await $('[data-testid^="g17-venue-"]').click();
+    // 申立てで個人の情報が渡り得る事と、法的な助言でない事の文（R-10-4-2。第7章。ui の段1設計 決め240）
+    await tid('g17-consent-note').waitForExist({ timeout: 30_000 });
+    const notes = await $$('[data-testid="g17-consent-note"]').map(
+      async (e) => (await e.getAttribute('data-key')) ?? '',
+    );
+    expect(notes.some((k) => k.startsWith('core.guidance.privacy.'))).toBe(true);
+    expect(notes.some((k) => k.startsWith('core.guidance.liability.'))).toBe(true);
     await tid('g17-consent-personal').waitForClickable({ timeout: 30_000 });
     await tid('g17-consent-personal').click();
     await tid('g17-consent-confirm').click();

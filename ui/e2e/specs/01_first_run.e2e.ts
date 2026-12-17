@@ -18,9 +18,15 @@ describe('流れ1 初回の入力と告知の掲示', () => {
     await $('[data-testid="app"]').waitForExist({ timeout: 90_000 });
     await enterMinWindow();
     await waitScreen('G01', 90_000);
+    // 本システムが守るもの・守らないもの（3つの点と原作の権利の節。R-10-4-1。ui の段1設計 決め240）
+    expect(await tid('g01-points').$$('li').length).toBe(3);
+    expect((await tid('g01-original').getText()).trim()).not.toBe('');
     await tid('g01-understood').click();
     await tid('g01-start').click();
     await waitScreen('G02');
+    // 同意の前に規約の本文が見える（R-10-4-1）
+    await tid('g02-terms').waitForExist({ timeout: 30_000 });
+    expect((await tid('g02-terms').getText()).trim()).not.toBe('');
     await tid('g02-agree').click();
     await waitScreen('G03');
     // 誤りの状態も測りの標本にする（T-A-02。ui の段1設計 決め239）：上限を1字超えるハンドルネームで欄を離れると、欄の
