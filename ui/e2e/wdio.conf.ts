@@ -310,11 +310,22 @@ export const config: WebdriverIO.Config = {
       }
     }
   },
-  // 殻が残ると次の起動は単一起動で1つ目へ送って終わり、WebDriver の session が作れない（AppImage は展開した子が残る）
-  afterSession: () => {
-    if (process.platform === 'win32')
+  // 殻が残ると次の起動は単一起動で1つ目へ送って終わり、WebDriver の session が作れない（AppImage は展開した子が残る）。
+  // 殻は SIGTERM で OS の終了の流れ（保存と正しく終わった印）を通ってから終わる（app-client の決め173 (F)）ので、生きている
+  // 工程（zombie を除く）が居なくなるまで待ち（15秒まで）、残れば止める（ui の決め246）
+  afterSession: async () => {
+    if (process.platform === 'win32') {
       spawnSync('taskkill', ['/IM', 'c2pa4cosplayer.exe', '/F'], { stdio: 'ignore' });
-    else spawnSync('pkill', ['-x', 'c2pa4cosplayer'], { stdio: 'ignore' });
+      return;
+    }
+    spawnSync('pkill', ['-x', 'c2pa4cosplayer'], { stdio: 'ignore' });
+    const until = Date.now() + 15_000;
+    while (
+      Date.now() < until &&
+      spawnSync('pgrep', ['-x', '-r', 'D,R,S,T', 'c2pa4cosplayer'], { stdio: 'ignore' }).status === 0
+    )
+      await new Promise((r) => setTimeout(r, 200));
+    spawnSync('pkill', ['-KILL', '-x', 'c2pa4cosplayer'], { stdio: 'ignore' });
   },
   // 要素の click を、押す前に窓の中へ送って止まるのを待つ形に差し替える（ui の段1設計 決め172）。worker の中だけで読む
   before: async () => {

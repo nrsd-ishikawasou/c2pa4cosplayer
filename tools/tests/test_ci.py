@@ -1634,6 +1634,19 @@ class FirstCiRun(unittest.TestCase):
         self.assertTrue(win and "E2E_LANG=zh" in win[0], win)
         self.assertTrue(lin and "E2E_LANG" not in lin[0], lin)
 
+    def test_e2e_waits_for_the_shell_to_end_after_each_session(self):
+        # ui の段1設計 決め246：殻は SIGTERM で OS の終了の流れを通ってから終わる（app-client の決め173 (F)）ので、送った後に
+        # 生きている工程（zombie を除く）が居なくなるまで待ち、残れば SIGKILL（次の session が単一起動で1つ目へ送られない）
+        conf = (ROOT / "ui/e2e/wdio.conf.ts").read_text(encoding="utf-8")
+        after = conf[conf.index("afterSession"):]
+        after = after[: after.index("\n  },") + 5]
+        term = after.index("'pkill', ['-x', 'c2pa4cosplayer']")
+        wait = after.index("'pgrep', ['-x', '-r', 'D,R,S,T', 'c2pa4cosplayer']")
+        kill = after.index("'pkill', ['-KILL', '-x', 'c2pa4cosplayer']")
+        self.assertLess(term, wait)
+        self.assertLess(wait, kill)
+        self.assertIn("'taskkill', ['/IM', 'c2pa4cosplayer.exe', '/F']", after)
+
     def test_e2e_user_values_are_at_the_specified_maximum_length(self):
         # ui の段1設計 決め210：表示に出る利用者の入力は仕様の上限の長さ（ハンドルネーム 50字。第2章 2.3）と、折れ目の
         # 無い長い URL で流し、最小の窓と2.0倍の測りに当てる
