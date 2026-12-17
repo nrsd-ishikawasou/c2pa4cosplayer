@@ -121,8 +121,13 @@ async fn tuf_init(token_pub: Vec<PathBuf>, password: String) -> R<String> {
 }
 
 #[tauri::command]
-async fn tuf_rotate(token_pub: Vec<PathBuf>, password: String) -> R<()> {
-    off(move || commands::tuf_rotate(token_pub, password)).await
+async fn tuf_rotate(
+    token_pub: Vec<PathBuf>,
+    password: String,
+    cosign: Option<commands::Cosign>,
+    new_chain: bool,
+) -> R<u32> {
+    off(move || commands::tuf_rotate(token_pub, password, cosign, new_chain)).await
 }
 
 #[tauri::command]

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use core_common::error::Event;
-use tough::schema::{DelegatedRole, Target};
+use tough::schema::{DelegatedRole, RoleType, Target};
 use tough::{ExpirationEnforcement, RepositoryLoader, TargetName};
 use url::Url;
 
@@ -130,6 +130,21 @@ impl Loaded {
     /// snapshot の版（戻しの確かめと、最低限の版の新しさの比べ。決め26）。
     pub fn snapshot_version(&self) -> u64 {
         self.repo.snapshot().signed.version.get()
+    }
+    /// 検証した root の timestamp・snapshot の役割の鍵の番号（小文字の16進、並べ替え済み）。鍵が替わったかを
+    /// 戻しの記録と比べる（TUF の仕様 5.3.11。段1設計 決め28）。
+    pub fn online_keyids(&self) -> (Vec<String>, Vec<String>) {
+        let root = &self.repo.root().signed;
+        let ids = |t: RoleType| -> Vec<String> {
+            let mut v: Vec<String> = root
+                .roles
+                .get(&t)
+                .map(|r| r.keyids.iter().map(|k| core_common::hash::hex(k)).collect())
+                .unwrap_or_default();
+            v.sort();
+            v
+        };
+        (ids(RoleType::Timestamp), ids(RoleType::Snapshot))
     }
     pub fn verdict(&self, bundle_version: u32) -> Verdict {
         Verdict {

@@ -30,6 +30,14 @@ pub struct TufSeen {
     #[serde(default)]
     pub release_minimum: Option<String>,
     pub checked_at: String,
+    /// 記録した時の root の版と、timestamp・snapshot の役割の鍵の番号（小文字の16進、並べ替え済み）。root が進んで
+    /// 鍵が替わった時に版の記録を捨てるため（TUF の仕様 5.3.11。段1設計 決め28）。前の記録には無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_keyids: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_keyids: Option<Vec<String>>,
 }
 
 /// `reference/latest.json`（手元は記録 `nrsd.ref_latest/1`。公開の物は同じ形で `schema` が無い）。
@@ -342,6 +350,25 @@ impl Store {
             }
         }
         set
+    }
+
+    /// 網から検証した root の連なりのうち、版が `from` より新しく `upto` 以下の物を手元の `tuf/` に書く（TUF の仕様
+    /// 5.3.8「Persist root metadata」。段1設計 決め28）。戻りは書いた数。読み取り専用の間は STO-013。
+    pub(crate) fn persist_roots(&self, set: &TufSet, from: u64, upto: u64) -> Result<usize, Event> {
+        if !self.schema.writable() {
+            return Err(sto(13));
+        }
+        let mut n = 0;
+        for v in from.saturating_add(1)..=upto {
+            let name = format!("{v}.root.json");
+            if let Some(bytes) = set.get(&name) {
+                std::fs::create_dir_all(&self.tuf_dir).map_err(|_| sto(6))?;
+                core_common::atomic::replace_file(&self.tuf_dir.join(&name), bytes)
+                    .map_err(|_| sto(6))?;
+                n += 1;
+            }
+        }
+        Ok(n)
     }
 
     /// 手元で最も新しい root（版の番号が最大の `N.root.json`）。無ければ None。

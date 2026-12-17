@@ -193,6 +193,8 @@ pub struct Opts {
     pub release: Vec<(String, Vec<u8>, String, Option<String>)>,
     /// 目録の訂正の行（第8章 3.4。app-client の S-07c の訂正の場面）。
     pub corrections: Vec<crate::Correction>,
+    /// root の版（新しい連なりを前の最新の次の版で始める場面。段1設計 決め28 の (4)）。
+    pub root_version: u64,
 }
 impl Opts {
     pub fn v(version: u32) -> Opts {
@@ -209,6 +211,7 @@ impl Opts {
                 Some("0.2.0".into()),
             )],
             corrections: Vec::new(),
+            root_version: 1,
         }
     }
 }
@@ -219,11 +222,8 @@ pub struct Repo {
 pub fn sha(b: &[u8]) -> Vec<u8> {
     core_common::hash::sha256(b).to_vec()
 }
-/// 第9章 4.3 の形の置き場：root（1本の鍵で全役割）、委任 reference と release。
-pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
-    let rt = rt();
-    let keys: Vec<Box<dyn KeySource>> = vec![Box::new(MemKey(key.to_vec()))];
-    let signer: Arc<dyn BundleSigner> = Arc::new(SoftSigner(key.to_vec()));
+/// 1本の鍵で全役割を持つ root（`build_repo` と `add_root`）。
+fn single_key_root(key: &[u8], version: u64) -> Root {
     let tuf_key: Key = tough::sign::parse_keypair(key).unwrap().tuf_key();
     let keyid = tuf_key.key_id().unwrap();
     let mut roles = HashMap::new();
@@ -244,15 +244,41 @@ pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
     }
     let mut keymap = HashMap::new();
     keymap.insert(keyid, tuf_key);
-    let root = Root {
+    Root {
         spec_version: "1.0.0".into(),
         consistent_snapshot: true,
-        version: NonZeroU64::new(1).unwrap(),
+        version: NonZeroU64::new(version).unwrap(),
         expires: now_plus_days(365),
         keys: keymap,
         roles,
         _extra: HashMap::new(),
-    };
+    }
+}
+
+/// 同じ鍵で署名した root の版 `version` を `<dir>/tuf/<version>.root.json` に足し、中身を返す（鍵を替えない root の
+/// 版の連なり。段1設計 決め28 の root の保存の試験）。
+pub fn add_root(dir: &Path, key: &[u8], version: u64) -> Vec<u8> {
+    let keys: Vec<Box<dyn KeySource>> = vec![Box::new(MemKey(key.to_vec()))];
+    let root = single_key_root(key, version);
+    let signed = rt()
+        .block_on(SignedRole::new(
+            root.clone(),
+            &KeyHolder::Root(root),
+            &keys,
+            &SystemRandom::new(),
+        ))
+        .unwrap();
+    let bytes = signed.buffer().clone();
+    std::fs::write(dir.join("tuf").join(format!("{version}.root.json")), &bytes).unwrap();
+    bytes
+}
+
+/// 第9章 4.3 の形の置き場：root（1本の鍵で全役割。版は `Opts::root_version`）、委任 reference と release。
+pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
+    let rt = rt();
+    let keys: Vec<Box<dyn KeySource>> = vec![Box::new(MemKey(key.to_vec()))];
+    let signer: Arc<dyn BundleSigner> = Arc::new(SoftSigner(key.to_vec()));
+    let root = single_key_root(key, o.root_version);
     let tuf_dir = dir.join("tuf");
     std::fs::create_dir_all(&tuf_dir).unwrap();
     let signed_root = rt
@@ -264,7 +290,11 @@ pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
         ))
         .unwrap();
     let root_bytes = signed_root.buffer().clone();
-    std::fs::write(tuf_dir.join("1.root.json"), &root_bytes).unwrap();
+    std::fs::write(
+        tuf_dir.join(format!("{}.root.json", o.root_version)),
+        &root_bytes,
+    )
+    .unwrap();
     std::fs::write(tuf_dir.join("root.json"), &root_bytes).unwrap();
     // 包み（Writer）
     let out = Writer::write_bundle(
@@ -401,6 +431,66 @@ pub fn build_repo(dir: &Path, key: &[u8], o: Opts) -> Repo {
         root: root_bytes,
     }
 }
+/// 試験の中心の参照情報の口（core-ref の試験と、app-operator の T-O-03 が使う。段2設計 2026-12-17 の項6）。
+pub struct TestClient {
+    pub data: PathBuf,
+    pub schema: Arc<core_store::schema::Schema>,
+    pub store: Arc<crate::store::Store>,
+    pub consent: Arc<crate::consent::Consent>,
+    pub fetcher: crate::fetch::Fetcher,
+    pub sources: Arc<core_net::sources::Sources>,
+}
+
+/// `data` の置き場で、同梱 `bundled`（`reference/<版>/` と `tuf/`）と取得先 `bases`、埋め込みの root `root` を持つ口。
+pub fn test_client(
+    data: PathBuf,
+    bundled: Option<&Path>,
+    bases: &[Url],
+    root: &[u8],
+    consented: bool,
+) -> TestClient {
+    use core_store::schema::Schema;
+    let schema = Arc::new(Schema::new());
+    let state = data.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    let store = Arc::new(crate::store::Store::open(&data, bundled, schema.clone()));
+    let consent = Arc::new(crate::consent::Consent::open(&data, schema.clone()));
+    if consented {
+        consent
+            .consent(&crate::consent::ConsentState {
+                version: Some("1".into()),
+                at: Some("2026-10-03T00:00:00Z".into()),
+                declined: false,
+                language: Some("ja".into()),
+            })
+            .unwrap();
+    }
+    let sources = Arc::new(core_net::sources::Sources::open(
+        &state,
+        bases,
+        schema.clone(),
+    ));
+    let http = Arc::new(core_net::http::Http::new("0.1.0-test").unwrap());
+    let fetcher = crate::fetch::Fetcher::new(
+        http,
+        sources.clone(),
+        store.clone(),
+        consent.clone(),
+        schema.clone(),
+        Box::new(crate::tuf::Tough),
+        root.to_vec(),
+        "0.1.0-test",
+    );
+    TestClient {
+        data,
+        schema,
+        store,
+        consent,
+        fetcher,
+        sources,
+    }
+}
+
 /// 手元の HTTP（GET だけ。無ければ 404）。
 pub fn serve(dir: PathBuf) -> Url {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

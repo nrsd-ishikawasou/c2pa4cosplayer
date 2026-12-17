@@ -95,6 +95,12 @@ export const TEXT = {
     init: 'root の初版を作る',
     rotate: 'root を入れ替える',
     rotateConfirm: 'root を入れ替えます。古い鍵と新しい鍵の両方で署名します。続けますか。',
+    cosign: 'トークンでも署名する（オフラインの鍵の事故で残る root の鍵）',
+    cosignSoftKey: '共に署名する鍵のファイル（開発。空ならトークン）',
+    cosignSecret: 'トークンの PIN（鍵のファイルなら合言葉）',
+    newChain: '新しい連なりを始める（root の鍵を両方失った時）',
+    newChainConfirm:
+      'root の鍵を両方失った時だけ使います。今のアプリはこの版をたどれず、利用者は README から入れ直します。続けますか。',
     targets: '最上位の targets を署名し直す（委任し直し）',
     usbExport: 'USB へ写す',
     usbVerify: 'USB の写しを照らす',

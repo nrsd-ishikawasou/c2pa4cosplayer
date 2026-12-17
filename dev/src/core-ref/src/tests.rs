@@ -8,33 +8,24 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use core_common::error::Category;
-use core_net::http::Http;
-use core_net::sources::{CheckKind, Sources};
+use core_net::sources::CheckKind;
 
 use core_store::schema::Schema;
 
 use url::Url;
 
 use crate::bundle::{parse_front_matter, schema_id_of, Correction, RefBundle};
-use crate::consent::{Consent, ConsentState};
-use crate::fetch::{BundleSource, Fetcher, Outcome};
+use crate::consent::ConsentState;
+use crate::fetch::{BundleSource, Outcome};
 use crate::store::Store;
 use crate::testing::*;
-use crate::tuf::Tough;
 use crate::writer::{BundleSigner, Writer};
 
 fn tempdir() -> PathBuf {
     core_common::testing::tempdir("ref")
 }
 
-struct App {
-    data: PathBuf,
-    schema: Arc<Schema>,
-    store: Arc<Store>,
-    consent: Arc<Consent>,
-    fetcher: Fetcher,
-    sources: Arc<Sources>,
-}
+use crate::testing::TestClient as App;
 
 fn app(bases: &[Url], root: &[u8], consented: bool) -> App {
     app_in(tempdir(), bases, root, consented)
@@ -42,41 +33,7 @@ fn app(bases: &[Url], root: &[u8], consented: bool) -> App {
 
 /// 同じ手元の置き場で、取得先だけを替えた app（決め26 の戻しの試験）。
 fn app_in(data: PathBuf, bases: &[Url], root: &[u8], consented: bool) -> App {
-    let schema = Arc::new(Schema::new());
-    let state = data.join("state");
-    std::fs::create_dir_all(&state).unwrap();
-    let store = Arc::new(Store::open(&data, None, schema.clone()));
-    let consent = Arc::new(Consent::open(&data, schema.clone()));
-    if consented {
-        consent
-            .consent(&ConsentState {
-                version: Some("1".into()),
-                at: Some("2026-10-03T00:00:00Z".into()),
-                declined: false,
-                language: Some("ja".into()),
-            })
-            .unwrap();
-    }
-    let sources = Arc::new(Sources::open(&state, bases, schema.clone()));
-    let http = Arc::new(Http::new("0.1.0-test").unwrap());
-    let fetcher = Fetcher::new(
-        http,
-        sources.clone(),
-        store.clone(),
-        consent.clone(),
-        schema.clone(),
-        Box::new(Tough),
-        root.to_vec(),
-        "0.1.0-test",
-    );
-    App {
-        data,
-        schema,
-        store,
-        consent,
-        fetcher,
-        sources,
-    }
+    test_client(data, None, bases, root, consented)
 }
 
 fn is(e: &core_common::error::Event, n: u16) -> bool {
@@ -500,6 +457,137 @@ fn network_rollback_is_refused() {
         2,
         "記録は戻らない"
     );
+}
+
+/// 決め28 (2)：root が進み timestamp・snapshot の鍵が替われば、前の版を捨てて小さい版を受ける（TUF の仕様 5.3.11）。
+/// root が進まなければ鍵が違っても REF-003（入れ替えの前の組の出し直し）。欄の無い前の記録は決め26 のとおり。
+#[test]
+fn seen_record_resets_only_when_the_root_advances_with_new_online_keys() {
+    use crate::fetch::{next_seen, SeenNow};
+    use crate::store::TufSeen;
+    let k = |s: &str| vec![s.to_string()];
+    let now = |ts: u64, root: u64, key: &str| SeenNow {
+        timestamp_version: ts,
+        snapshot_version: ts,
+        root_version: root,
+        timestamp_keyids: k(key),
+        snapshot_keyids: k(key),
+        release_minimum: None,
+        checked_at: "2026-12-17T00:00:00Z".into(),
+    };
+    let seen = |ts: u64, root: Option<u64>, key: Option<&str>| TufSeen {
+        schema: None,
+        timestamp_version: ts,
+        snapshot_version: ts,
+        release_minimum: None,
+        checked_at: "2026-12-16T00:00:00Z".into(),
+        root_version: root,
+        timestamp_keyids: key.map(k),
+        snapshot_keyids: key.map(k),
+    };
+    // 漏れた鍵で 999 まで進められた記録。root 3 で鍵 bb に替えた組（版6）を受け、記録は今の値になる
+    let prev = seen(999, Some(2), Some("aa"));
+    let next = next_seen(Some(&prev), &now(6, 3, "bb")).unwrap();
+    assert_eq!((next.timestamp_version, next.root_version), (6, Some(3)));
+    assert_eq!(next.timestamp_keyids, Some(k("bb")));
+    // root が進まなければ、鍵が違っても小さい版は断る
+    assert!(is(
+        &next_seen(Some(&prev), &now(6, 2, "bb")).unwrap_err(),
+        3
+    ));
+    // root が進んでも鍵が同じなら比べる
+    assert!(is(
+        &next_seen(Some(&prev), &now(6, 3, "aa")).unwrap_err(),
+        3
+    ));
+    // snapshot の鍵だけが替わっても捨てる
+    let mut only_snapshot = now(6, 3, "aa");
+    only_snapshot.snapshot_keyids = k("bb");
+    assert!(next_seen(Some(&prev), &only_snapshot).is_ok());
+    // root の版と鍵の番号の無い前の記録は決め26 のとおり比べ、書く時に足す
+    let old = seen(5, None, None);
+    assert!(is(&next_seen(Some(&old), &now(4, 3, "bb")).unwrap_err(), 3));
+    let next = next_seen(Some(&old), &now(7, 3, "bb")).unwrap();
+    assert_eq!((next.timestamp_version, next.root_version), (7, Some(3)));
+    // 網の root が記録より古い時は、記録の root の版と鍵の番号を戻さない
+    let next = next_seen(Some(&seen(5, Some(4), Some("cc"))), &now(6, 3, "bb")).unwrap();
+    assert_eq!(
+        (next.root_version, next.timestamp_keyids),
+        (Some(4), Some(k("cc")))
+    );
+}
+
+/// 決め28 (3)：網の確かめの後に、組の root の連なり（起点より新しい版）が手元の `tuf/` に書かれ（TUF の仕様 5.3.8）、
+/// 記録に root の版と鍵の番号が残る。
+#[test]
+fn network_check_persists_the_root_chain() {
+    let key = gen_key();
+    let repo = build_repo(&tempdir(), &key, Opts::v(1));
+    add_root(&repo.dir, &key, 2);
+    let a = app(&[serve(repo.dir.clone())], &repo.root, false);
+    a.fetcher
+        .verify_update_manifest(&update_manifest_bytes(), "linux-x86_64")
+        .unwrap();
+    assert!(
+        a.data.join("tuf/2.root.json").exists(),
+        "root 2 が手元に無い"
+    );
+    assert!(
+        !a.data.join("tuf/1.root.json").exists(),
+        "起点の版は書かない"
+    );
+    let seen = a.store.tuf_seen().unwrap();
+    assert_eq!(seen.root_version, Some(2));
+    assert_eq!(seen.timestamp_keyids.map(|k| k.len()), Some(1));
+}
+
+/// 決め28 (4)：root の鍵を両方失った後の新しい連なり（第1章 18.3 の4）。手元に前の連なりの root 1・2 があっても、
+/// 同梱の組の root 3（前の最新の次の版、別の鍵）を起点にして網の組を確かめられる。前の版のアプリは確かめられない。
+#[test]
+fn bundled_new_chain_anchors_over_the_stored_old_chain() {
+    let m = update_manifest_bytes();
+    let old_key = gen_key();
+    let old = build_repo(&tempdir(), &old_key, Opts::v(1));
+    let old2 = add_root(&old.dir, &old_key, 2);
+    let new_key = gen_key();
+    let new = build_repo(
+        &tempdir(),
+        &new_key,
+        Opts {
+            root_version: 3,
+            ..Opts::v(1)
+        },
+    );
+    let data = tempdir();
+    let tuf = data.join("tuf");
+    std::fs::create_dir_all(&tuf).unwrap();
+    std::fs::write(tuf.join("1.root.json"), &old.root).unwrap();
+    std::fs::write(tuf.join("2.root.json"), &old2).unwrap();
+    // 新しい版のアプリ：同梱は新しい連なりの置き場、埋め込みの root は前の連なりの版1（bundle_assets.py の形）
+    let a = test_client(
+        data,
+        Some(&new.dir),
+        &[serve(new.dir.clone())],
+        &old.root,
+        false,
+    );
+    a.fetcher
+        .verify_update_manifest(&m, "linux-x86_64")
+        .unwrap();
+    // 前の版のアプリ（同梱は前の連なり）は新しい連なりの組を確かめられない
+    let b = test_client(
+        tempdir(),
+        Some(&old.dir),
+        &[serve(new.dir.clone())],
+        &old.root,
+        false,
+    );
+    assert!(is(
+        &b.fetcher
+            .verify_update_manifest(&m, "linux-x86_64")
+            .unwrap_err(),
+        3
+    ));
 }
 
 /// 決め26 (b)：同意せず参照情報を取らない利用者にも、網の更新の確かめで検証した委任 release の最低限の版が残り、

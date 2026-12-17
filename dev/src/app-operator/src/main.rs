@@ -122,10 +122,20 @@ enum Cmd {
         #[arg(long)]
         token_pub: Vec<PathBuf>,
     },
-    /// TUF の root の版を上げる（鍵の入れ替え）
+    /// TUF の root の版を上げる（鍵の入れ替え。第1章 18.3 の4）。前の版の鍵と新しい版の鍵の両方のしきい値で署名できなければ
+    /// 書かない
     TufRotate {
         #[arg(long)]
         token_pub: Vec<PathBuf>,
+        /// トークン（feature piv。PIN は NRSD_TOKEN_PIN）でも署名する（オフラインの鍵の事故で残る root の鍵）
+        #[arg(long)]
+        cosign: bool,
+        /// 共に署名する鍵のファイル（開発・試験でトークンの代わり。合言葉は --password-env）
+        #[arg(long)]
+        cosign_soft_key: Option<PathBuf>,
+        /// root の鍵を両方失った時：新しい鍵だけで前の最新の次の版を書く（既存の利用者は README から入れ直す）
+        #[arg(long)]
+        new_chain: bool,
     },
     /// 最上位の targets を署名する
     TufTargets {
@@ -352,9 +362,22 @@ fn run(cli: Cli) -> Result<(), Event> {
             }
         }
         Cmd::TufInit { token_pub } => println!("{}", commands::tuf_init(token_pub, pw)?),
-        Cmd::TufRotate { token_pub } => {
-            commands::tuf_rotate(token_pub, pw)?;
-            println!("rotated");
+        Cmd::TufRotate {
+            token_pub,
+            cosign,
+            cosign_soft_key,
+            new_chain,
+        } => {
+            let co = (cosign || cosign_soft_key.is_some()).then(|| commands::Cosign {
+                secret: bundle_secret(cosign_soft_key.as_ref(), &pw),
+                soft_key: cosign_soft_key,
+            });
+            let v = commands::tuf_rotate(token_pub, pw, co, new_chain)?;
+            if new_chain {
+                println!("new chain {v}: existing installs cannot follow it and must reinstall from the README");
+            } else {
+                println!("rotated {v}");
+            }
         }
         Cmd::TufTargets { token_pub } => {
             println!("{}.targets.json", commands::tuf_targets(token_pub, pw)?)

@@ -19,7 +19,7 @@ use url::Url;
 use crate::bundle::{Index, FILE_MAX, INDEX_MAX, SCHEMA_INDEX, TOTAL_MAX};
 use crate::consent::Consent;
 use crate::r#ref;
-use crate::store::{Store, VerifiedBundle};
+use crate::store::{Store, TufSeen, VerifiedBundle};
 use crate::tuf::{BundleVerifier, Loaded, TufSet};
 use crate::update::Verified;
 
@@ -70,6 +70,78 @@ fn root_version(root: &[u8]) -> Option<u64> {
         .as_u64()
 }
 
+/// 戻しの比べに使う、今の確かめの値（段1設計 決め28）。
+pub(crate) struct SeenNow {
+    pub timestamp_version: u64,
+    pub snapshot_version: u64,
+    pub root_version: u64,
+    pub timestamp_keyids: Vec<String>,
+    pub snapshot_keyids: Vec<String>,
+    pub release_minimum: Option<String>,
+    pub checked_at: String,
+}
+
+/// 決め26 の比べと次の記録：前に網で検証した timestamp・snapshot の版より小さければ REF-003、でなければ大きい方を
+/// 残す。root の版が前の記録より進み、timestamp・snapshot の役割の鍵のどちらかが替わった時は、前の版を捨ててから
+/// 比べる（TUF の仕様 5.3.11。決め28）。root が進まない時は鍵が違っても捨てない（入れ替えの前の組の出し直し）。
+pub(crate) fn next_seen(prev: Option<&TufSeen>, now: &SeenNow) -> Result<TufSeen, Event> {
+    let rotated = prev.is_some_and(|p| {
+        p.root_version.is_some_and(|rv| now.root_version > rv)
+            && (p
+                .timestamp_keyids
+                .as_ref()
+                .is_some_and(|k| *k != now.timestamp_keyids)
+                || p.snapshot_keyids
+                    .as_ref()
+                    .is_some_and(|k| *k != now.snapshot_keyids))
+    });
+    if rotated {
+        tracing::warn!(
+            root_version = now.root_version,
+            "tuf online keys rotated; version record reset"
+        );
+    }
+    let base = if rotated { None } else { prev };
+    if let Some(p) = base {
+        if now.timestamp_version < p.timestamp_version || now.snapshot_version < p.snapshot_version
+        {
+            tracing::warn!(
+                timestamp = now.timestamp_version,
+                snapshot = now.snapshot_version,
+                seen_timestamp = p.timestamp_version,
+                seen_snapshot = p.snapshot_version,
+                "tuf rollback refused"
+            );
+            return Err(r#ref(3));
+        }
+    }
+    // 網の root が記録より古い（新しい root を出さない取得先）時は、記録の root の版と鍵の番号を戻さない
+    let keep = base.filter(|p| p.root_version.is_some_and(|rv| rv > now.root_version));
+    Ok(TufSeen {
+        schema: None,
+        timestamp_version: now
+            .timestamp_version
+            .max(base.map_or(0, |p| p.timestamp_version)),
+        snapshot_version: now
+            .snapshot_version
+            .max(base.map_or(0, |p| p.snapshot_version)),
+        release_minimum: now.release_minimum.clone(),
+        checked_at: now.checked_at.clone(),
+        root_version: Some(
+            keep.and_then(|p| p.root_version)
+                .unwrap_or(now.root_version),
+        ),
+        timestamp_keyids: Some(
+            keep.and_then(|p| p.timestamp_keyids.clone())
+                .unwrap_or_else(|| now.timestamp_keyids.clone()),
+        ),
+        snapshot_keyids: Some(
+            keep.and_then(|p| p.snapshot_keyids.clone())
+                .unwrap_or_else(|| now.snapshot_keyids.clone()),
+        ),
+    })
+}
+
 #[derive(Clone, Debug, serde::Deserialize)]
 struct LatestRemote {
     version: u32,
@@ -103,34 +175,38 @@ impl Fetcher {
         }
     }
 
-    /// 網から取って検証した組を受ける前の戻しの確かめと記録（第9章 4.2・4.3。段1設計 決め26）：前に網で検証した
-    /// timestamp・snapshot の版より小さければ REF-003。でなければ版（大きい方）と委任 release の最低限の版を残す。
-    /// 書けない時は警告だけで、確かめの結果は変えない。
-    fn accept_network(&self, loaded: &Loaded) -> Result<(), Event> {
+    /// 網から取って検証した組を受ける前の戻しの確かめと記録（第9章 4.2・4.3。段1設計 決め26・28）：比べは
+    /// `next_seen`。通れば記録を書き、組の root の連なり（確かめの起点 `from_root` より新しく、検証した root の版
+    /// 以下）を手元に書く（TUF の仕様 5.3.8）。書けない時は警告だけで、確かめの結果は変えない。
+    fn accept_network(&self, loaded: &Loaded, set: &TufSet, from_root: u64) -> Result<(), Event> {
         let _g = self.seen.lock().unwrap_or_else(|e| e.into_inner());
-        let (ts, snap) = (loaded.timestamp_version(), loaded.snapshot_version());
-        let prev = self.store.tuf_seen();
-        if let Some(p) = &prev {
-            if ts < p.timestamp_version || snap < p.snapshot_version {
-                tracing::warn!(
-                    timestamp = ts,
-                    snapshot = snap,
-                    seen_timestamp = p.timestamp_version,
-                    seen_snapshot = p.snapshot_version,
-                    "tuf rollback refused"
-                );
-                return Err(r#ref(3));
-            }
-        }
-        let next = crate::store::TufSeen {
-            schema: None,
-            timestamp_version: ts.max(prev.as_ref().map_or(0, |p| p.timestamp_version)),
-            snapshot_version: snap.max(prev.as_ref().map_or(0, |p| p.snapshot_version)),
+        let (timestamp_keyids, snapshot_keyids) = loaded.online_keyids();
+        let now = SeenNow {
+            timestamp_version: loaded.timestamp_version(),
+            snapshot_version: loaded.snapshot_version(),
+            root_version: loaded.root_version,
+            timestamp_keyids,
+            snapshot_keyids,
             release_minimum: loaded.release_minimum_version().map(|v| v.to_string()),
             checked_at: Self::now_stamp(),
         };
+        let next = next_seen(self.store.tuf_seen().as_ref(), &now)?;
         if let Err(e) = self.store.set_tuf_seen(&next) {
             tracing::warn!(error_number = %e.number_text(), "cannot write tuf-seen.json");
+        }
+        match self
+            .store
+            .persist_roots(set, from_root, loaded.root_version)
+        {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(
+                written = n,
+                root_version = loaded.root_version,
+                "tuf root chain persisted"
+            ),
+            Err(e) => {
+                tracing::warn!(error_number = %e.number_text(), "cannot persist the tuf root chain");
+            }
         }
         Ok(())
     }
@@ -334,8 +410,9 @@ impl Fetcher {
 
     fn fetch_network(&self, base: &Url, v: u32) -> Result<VerifiedBundle, Event> {
         let set = self.fetch_tuf(base)?;
-        let loaded = self.verifier.verify(&self.trusted_root(), &set, true)?;
-        self.accept_network(&loaded)?;
+        let anchor = self.trusted_root();
+        let loaded = self.verifier.verify(&anchor, &set, true)?;
+        self.accept_network(&loaded, &set, root_version(&anchor).unwrap_or(0))?;
         if v <= self.store.current_version() {
             return Err(r#ref(4));
         }
@@ -496,27 +573,33 @@ impl Fetcher {
         let mut last_err = r#ref(1);
         for s in self.sources.ordered() {
             match self.fetch_tuf(&s.base) {
-                Ok(set) => match self
-                    .verifier
-                    .verify(&self.trusted_root(), &set, true)
-                    // 戻しの確かめと記録（決め26）。戻しはその取得先の中身の誤り
-                    .and_then(|loaded| self.accept_network(&loaded).map(|()| loaded))
-                {
-                    Ok(loaded) => {
-                        let _ = self.sources.mark_checked(&s.base, CheckKind::Update);
-                        return crate::update::verify_manifest(
-                            &self.schema,
-                            &loaded,
-                            bytes,
-                            platform,
-                        )
-                        .map(|v| (v, set));
+                Ok(set) => {
+                    let anchor = self.trusted_root();
+                    let from = root_version(&anchor).unwrap_or(0);
+                    let checked = self
+                        .verifier
+                        .verify(&anchor, &set, true)
+                        // 戻しの確かめと記録（決め26・28）。戻しはその取得先の中身の誤り
+                        .and_then(|loaded| {
+                            self.accept_network(&loaded, &set, from).map(|()| loaded)
+                        });
+                    match checked {
+                        Ok(loaded) => {
+                            let _ = self.sources.mark_checked(&s.base, CheckKind::Update);
+                            return crate::update::verify_manifest(
+                                &self.schema,
+                                &loaded,
+                                bytes,
+                                platform,
+                            )
+                            .map(|v| (v, set));
+                        }
+                        Err(e) => {
+                            let _ = self.sources.report_bad_content(&s.base);
+                            last_err = e;
+                        }
                     }
-                    Err(e) => {
-                        let _ = self.sources.report_bad_content(&s.base);
-                        last_err = e;
-                    }
-                },
+                }
                 Err(e) => {
                     let _ = self.sources.report_failure(&s.base);
                     last_err = e;

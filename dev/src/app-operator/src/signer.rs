@@ -56,6 +56,36 @@ impl BundleSigner for PublicOnly {
     }
 }
 
+/// Ed25519 の公開鍵の SubjectPublicKeyInfo（RFC 8410 の 4：`SEQUENCE { SEQUENCE { OID 1.3.101.112 } BIT STRING }`、
+/// 44バイト）の頭の12バイト。
+const ED25519_SPKI_PREFIX: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+];
+
+/// Ed25519 の公開鍵（32バイト）の SPKI の PEM（開発と試験でトークンの公開鍵のファイルの代わり。決め33）。
+pub fn ed25519_spki_pem(public: &[u8; 32]) -> String {
+    let mut der = ED25519_SPKI_PREFIX.to_vec();
+    der.extend_from_slice(public);
+    pem("PUBLIC KEY", &der)
+}
+
+/// `PUBLIC KEY` の PEM が Ed25519 の SPKI なら公開鍵の32バイト。他（ECDSA 等）は None。
+pub fn ed25519_from_spki_pem(text: &str) -> Option<[u8; 32]> {
+    use base64::Engine as _;
+    let body: String = text
+        .lines()
+        .filter(|l| !l.starts_with("-----"))
+        .map(str::trim)
+        .collect();
+    let der = base64::engine::general_purpose::STANDARD
+        .decode(body)
+        .ok()?;
+    if der.len() != 44 || der[..12] != ED25519_SPKI_PREFIX {
+        return None;
+    }
+    der[12..].try_into().ok()
+}
+
 /// DER を PEM に（64字で折る）。
 pub fn pem(label: &str, der: &[u8]) -> String {
     use base64::Engine as _;

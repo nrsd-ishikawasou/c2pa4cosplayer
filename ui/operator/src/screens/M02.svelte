@@ -29,6 +29,9 @@ SPDX-License-Identifier: Apache-2.0
   let dist = $state('');
   let minimum = $state('');
   let tokenPub = $state('');
+  let cosignOn = $state(false);
+  let cosignSoftKey = $state('');
+  let cosignSecret = $state('');
   let src = $state('');
   let dest = $state('');
 
@@ -36,6 +39,13 @@ SPDX-License-Identifier: Apache-2.0
     const p = password;
     password = '';
     return p;
+  }
+
+  /** 共に署名する鍵（第1章 18.3 の4。app-operator の段1設計 決め33）。PIN・合言葉は送る前に空にする（決め18）。 */
+  function takeCosign(): { soft_key: string | null; secret: string } | null {
+    const secret = cosignSecret;
+    cosignSecret = '';
+    return cosignOn ? { soft_key: cosignSoftKey.trim() || null, secret } : null;
   }
 
   async function show(f: () => Promise<string | string[] | number | null>) {
@@ -129,14 +139,30 @@ SPDX-License-Identifier: Apache-2.0
       void show(() => commands.tuf_init(lines(tokenPub), p));
     }}>{TEXT.m02.init}</button
   >
+  <label><input type="checkbox" bind:checked={cosignOn} /> {TEXT.m02.cosign}</label>
+  {#if cosignOn}
+    <label>{TEXT.m02.cosignSoftKey} <input bind:value={cosignSoftKey} /></label>
+    <label>{TEXT.m02.cosignSecret} <input type="password" bind:value={cosignSecret} /></label>
+  {/if}
   <button
     type="button"
     disabled={r.busy}
     onclick={() => {
       if (!confirm(TEXT.m02.rotateConfirm)) return;
       const p = takePassword();
-      void show(() => commands.tuf_rotate(lines(tokenPub), p));
+      const co = takeCosign();
+      void show(() => commands.tuf_rotate(lines(tokenPub), p, co, false));
     }}>{TEXT.m02.rotate}</button
+  >
+  <button
+    type="button"
+    disabled={r.busy}
+    onclick={() => {
+      if (!confirm(TEXT.m02.newChainConfirm)) return;
+      const p = takePassword();
+      const co = takeCosign();
+      void show(() => commands.tuf_rotate(lines(tokenPub), p, co, true));
+    }}>{TEXT.m02.newChain}</button
   >
   <button
     type="button"

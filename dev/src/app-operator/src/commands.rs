@@ -103,6 +103,16 @@ pub struct BudgetView {
     pub budget: u64,
 }
 
+/// root の入れ替えで設定のオフラインの鍵と共に署名する鍵（第1章 18.3 の4。オフラインの鍵の事故で残る root の鍵は
+/// トークン。段1設計 決め33 の (2)）。選びは包みの署名者と同じ：feature `piv` で `soft_key` が無ければ設定の
+/// `token` のトークン（`secret` は PIN）、他は鍵のファイル（`secret` は合言葉。開発・試験の代わり）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct Cosign {
+    pub soft_key: Option<PathBuf>,
+    pub secret: String,
+}
+
 /// 包みの作成の結果（第1章 19 の M-01：前の版との違い、予算の80%の警告）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
@@ -183,13 +193,17 @@ fn bundle_signer(
     soft(soft_key, secret)
 }
 
+/// トークンの公開鍵のファイル（SPKI の PEM）。ECDSA P-256（PIV の 9c）のほか、Ed25519 の SPKI（RFC 8410）も読む：
+/// 鍵のファイルの鍵を開発と試験でトークンの代わりに委任・root に置く（包みの `--soft-key` と同じ考え。決め33）。
 fn token_keys(paths: &[PathBuf]) -> Result<Vec<core_ref::SignerKey>, Event> {
     paths
         .iter()
         .map(|p| {
-            std::fs::read_to_string(p)
-                .map(core_ref::SignerKey::EcdsaP256Pem)
-                .map_err(|_| r#ref(15))
+            let pem = std::fs::read_to_string(p).map_err(|_| r#ref(15))?;
+            Ok(match crate::signer::ed25519_from_spki_pem(&pem) {
+                Some(k) => core_ref::SignerKey::Ed25519(k.to_vec()),
+                None => core_ref::SignerKey::EcdsaP256Pem(pem),
+            })
         })
         .collect()
 }
@@ -426,16 +440,35 @@ pub fn tuf_init(token_pub: Vec<PathBuf>, password: String) -> Result<String, Eve
     Ok("1.root.json".to_string())
 }
 
-/// root の入れ替え（古い鍵と新しい鍵の両方で署名。第1章 18.3）。
+/// root の入れ替え（前の版の鍵と新しい版の鍵の両方のしきい値で署名。第1章 18.3 の4）。署名者は設定のオフラインの
+/// 鍵と、あれば `cosign`。`new_chain` は root の鍵を両方失った時の新しい連なり（新しい鍵だけ。段1設計 決め33）。
+/// 戻りは書いた root の版。
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub fn tuf_rotate(token_pub: Vec<PathBuf>, password: String) -> Result<(), Event> {
+pub fn tuf_rotate(
+    token_pub: Vec<PathBuf>,
+    password: String,
+    cosign: Option<Cosign>,
+    new_chain: bool,
+) -> Result<u32, Event> {
     let password = Secret::new(password);
     let cfg = OperatorConfig::load();
     let w = ws()?;
     let k = role_keys(&cfg, &token_pub, &password)?;
-    TufRepo::new(w.tuf_dir())
-        .rotate_root(&k.set, &[k.offline], Expiry::default().root)
-        .map(|_| ())
+    let mut signers = vec![k.offline];
+    if let Some(c) = cosign {
+        signers.push(bundle_signer(
+            &cfg,
+            c.soft_key.as_ref(),
+            &Secret::new(c.secret),
+        )?);
+    }
+    let repo = TufRepo::new(w.tuf_dir());
+    if new_chain {
+        repo.new_chain_root(&k.set, &signers, Expiry::default().root)?;
+    } else {
+        repo.rotate_root(&k.set, &signers, Expiry::default().root)?;
+    }
+    Ok(role_version(repo.latest("root").unwrap_or(0)))
 }
 
 /// 役割の版を線上の数に（specta は 64 ビットの数を出さない。版は1から上げるだけで 2^32 に届かない）。

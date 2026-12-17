@@ -479,6 +479,70 @@ fn tuf_chain_signed_here_verifies_with_core_ref() {
     assert_eq!(repo.latest("timestamp"), Some(3));
 }
 
+/// 決め33 (1)：前の root の鍵のしきい値で確かめられない版は REF-015 で、書かない。tough は署名者が root の鍵の一覧に
+/// 1つも無ければ断る（editor/keys.rs 93行）が、一覧にあって root の役割に無い鍵（snapshot・timestamp の鍵）だけなら、
+/// 署名の無い root を作る（editor/signed.rs 104行は Root のしきい値を見ない）。残る鍵（トークン）が共に署名すれば通る。
+#[test]
+fn rotate_root_refuses_a_root_the_previous_root_cannot_verify() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let (offline, token, online) = (soft(1), soft(2), soft(3));
+    let keys = RoleKeySet::standard(
+        offline.public_key(),
+        vec![token.public_key()],
+        online.public_key(),
+    );
+    let repo = TufRepo::new(ws.tuf_dir());
+    repo.init_root(&keys, std::slice::from_ref(&offline), 365)
+        .unwrap();
+    // オフラインの鍵を失い、新しいオフラインの鍵だけで入れ替えようとする
+    let offline2 = soft(4);
+    let keys2 = RoleKeySet::standard(
+        offline2.public_key(),
+        vec![token.public_key()],
+        online.public_key(),
+    );
+    assert_eq!(
+        repo.rotate_root(&keys2, std::slice::from_ref(&offline2), 365)
+            .unwrap_err()
+            .number_text(),
+        "REF-015"
+    );
+    // 取り違え：snapshot・timestamp の鍵（root の鍵の一覧にあり root の役割に無い）で署名する
+    assert_eq!(
+        repo.rotate_root(&keys2, std::slice::from_ref(&online), 365)
+            .unwrap_err()
+            .number_text(),
+        "REF-015"
+    );
+    assert!(
+        !ws.tuf_dir().join("2.root.json").exists(),
+        "前の root がたどれない版を書いた"
+    );
+    repo.rotate_root(&keys2, &[offline2, token], 365).unwrap();
+    assert_eq!(repo.latest("root"), Some(2));
+}
+
+/// 決め33 の AO1：自分の root の鍵で署名されない版1は書かない（snapshot・timestamp の鍵だけでは署名の無い版1に
+/// なる）。
+#[test]
+fn init_root_refuses_a_root_its_own_keys_do_not_sign() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let online = soft(3);
+    let keys = RoleKeySet::standard(
+        soft(1).public_key(),
+        vec![soft(2).public_key()],
+        online.public_key(),
+    );
+    let repo = TufRepo::new(ws.tuf_dir());
+    assert_eq!(
+        repo.init_root(&keys, std::slice::from_ref(&online), 365)
+            .unwrap_err()
+            .number_text(),
+        "REF-015"
+    );
+    assert!(!ws.tuf_dir().join("1.root.json").exists());
+}
+
 #[test]
 fn iana_diff_and_accept() {
     let ws = fixture_clone(&tempdir(), "x");
@@ -926,6 +990,220 @@ fn s15_rollback_and_reissue_without_the_bad_artifact() {
     )
     .unwrap();
     assert_eq!(j["version"], "2026.10.1");
+}
+
+/// T-O-03（試験の設計書 03。手順書 05 の段4）：第1章 18.3 の4 の分岐を運営者ツールの命令で1度ずつ通し、`site/` を
+/// 手元の HTTP で出して、アプリの取得（core-ref の `Fetcher`）が入れ替えた鍵の包み・案内を取り、事故の鍵の物と
+/// 入れ替えの前の root の物を取らない事を見る（段1設計 決め33、core-ref の段1設計 決め28）。トークンは鍵のファイル
+/// （Ed25519 の SPKI の PEM を公開鍵のファイルにする）で代える。
+#[test]
+fn t_o_03_key_accidents_through_the_commands() {
+    use crate::commands::{self, Cosign};
+    use core_ref::Outcome;
+    let root = tempdir();
+    let ws = fixture_clone(&root, "k");
+    let (_g, home) = commands_on(&root);
+    let keys = tempdir();
+    // 合言葉は空（鍵のファイルを暗号化しない：keyfile.rs 66行。scrypt の計算を省き、試験を数秒で終える）
+    let pw = || String::new();
+    let key = |name: &str| -> PathBuf {
+        let p = keys.join(format!("{name}.key"));
+        commands::keygen(p.clone(), pw(), name.into(), false).unwrap();
+        p
+    };
+    let token = |name: &str| -> (PathBuf, PathBuf) {
+        let k = key(name);
+        let public = KeyFile::load(&k, "")
+            .unwrap()
+            .signing
+            .verifying_key()
+            .to_bytes();
+        let pem = keys.join(format!("{name}.pem"));
+        std::fs::write(&pem, crate::signer::ed25519_spki_pem(&public)).unwrap();
+        (k, pem)
+    };
+    let set_keys = |offline: &Path, online: &Path| {
+        commands::set_config(OperatorConfig {
+            clone: Some(root.clone()),
+            offline_key: Some(offline.to_path_buf()),
+            online_key: Some(online.to_path_buf()),
+            ..OperatorConfig::default()
+        })
+        .unwrap();
+    };
+    // CI の `tuf-online` の仕事（main.rs の `TufOnline` と同じ）
+    let online_sign = |online: &Path| {
+        let s: Arc<dyn BundleSigner> =
+            Arc::new(SoftSigner::new(&KeyFile::load(online, "").unwrap()));
+        TufRepo::new(ws.tuf_dir())
+            .sign_online(&[s], Expiry::default())
+            .unwrap();
+    };
+    let dist = tempdir().join("app.AppImage");
+    std::fs::write(&dist, b"app").unwrap();
+    let release = |version: &str| {
+        commands::tuf_release(pw(), vec![dist.clone()], version.into(), None).unwrap();
+    };
+    let manifest = |version: &str| {
+        serde_json::to_vec(&json!({"version": version, "notes": "n", "pub_date": "2026-12-17T00:00:00Z",
+            "platforms": {"linux-x86_64": {"signature": "sig", "url": "https://example.org/dist/app.AppImage"}}}))
+        .unwrap()
+    };
+    let refused = |o: Outcome| match o {
+        Outcome::Rejected(e) => e.number_text(),
+        other => panic!("断られていない：{other:?}"),
+    };
+    let (offline, online) = (key("offline"), key("online"));
+    let (t1, t1_pem) = token("t1");
+    let (t2, t2_pem) = token("t2");
+    set_keys(&offline, &online);
+
+    // 初めの置き場：root 1 {オフライン, 主 t1}、委任 reference {t1, t2}
+    commands::tuf_init(vec![t1_pem.clone(), t2_pem.clone()], pw()).unwrap();
+    commands::build(pw(), Some(t1.clone()), None).unwrap();
+    commands::tuf_targets(vec![t1_pem.clone(), t2_pem.clone()], pw()).unwrap();
+    release("1.0.0");
+    online_sign(&online);
+    let embedded = std::fs::read(ws.tuf_dir().join("1.root.json")).unwrap();
+    let site = core_ref::testing::serve(ws.site());
+    let app = core_ref::testing::test_client(
+        tempdir(),
+        None,
+        std::slice::from_ref(&site),
+        &embedded,
+        true,
+    );
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(1)));
+
+    // 主のトークン（root の2本目）の事故：予備 t2 を主に、新しい予備 t3。root と委任を入れ替え、予備で包みを出す
+    let (t3, t3_pem) = token("t3");
+    assert_eq!(
+        commands::tuf_rotate(vec![t2_pem.clone(), t3_pem.clone()], pw(), None, false).unwrap(),
+        2
+    );
+    commands::tuf_targets(vec![t2_pem.clone(), t3_pem.clone()], pw()).unwrap();
+    commands::build(pw(), Some(t2.clone()), None).unwrap();
+    online_sign(&online);
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(2)));
+    assert!(
+        app.data.join("tuf/2.root.json").exists(),
+        "網から検証した root を手元に書く（TUF の仕様 5.3.8）"
+    );
+    // 事故の鍵 t1 で署名した包みは取らない
+    commands::build(pw(), Some(t1), None).unwrap();
+    online_sign(&online);
+    assert_eq!(refused(app.fetcher.refresh()), "REF-003");
+
+    // トークンの両方（t2・t3）の事故：新しい t4（主）・t5
+    let (t4, t4_pem) = token("t4");
+    let (_t5, t5_pem) = token("t5");
+    let tokens = vec![t4_pem.clone(), t5_pem.clone()];
+    assert_eq!(
+        commands::tuf_rotate(tokens.clone(), pw(), None, false).unwrap(),
+        3
+    );
+    commands::tuf_targets(tokens.clone(), pw()).unwrap();
+    commands::build(pw(), Some(t4.clone()), None).unwrap();
+    online_sign(&online);
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(4)));
+    commands::build(pw(), Some(t3), None).unwrap();
+    online_sign(&online);
+    assert_eq!(refused(app.fetcher.refresh()), "REF-003");
+
+    // root の片方（オフラインの鍵）の事故：残る root の鍵は主のトークン t4。新しいオフラインの鍵だけでは書かない
+    let offline2 = key("offline2");
+    set_keys(&offline2, &online);
+    assert_eq!(
+        commands::tuf_rotate(tokens.clone(), pw(), None, false)
+            .unwrap_err()
+            .number_text(),
+        "REF-015"
+    );
+    assert!(!ws.tuf_dir().join("4.root.json").exists());
+    let cosign_t4 = Some(Cosign {
+        soft_key: Some(t4.clone()),
+        secret: pw(),
+    });
+    assert_eq!(
+        commands::tuf_rotate(tokens.clone(), pw(), cosign_t4.clone(), false).unwrap(),
+        4
+    );
+    commands::tuf_targets(tokens.clone(), pw()).unwrap();
+    release("1.0.1");
+    commands::build(pw(), Some(t4.clone()), None).unwrap();
+    online_sign(&online);
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(6)));
+    // アプリは root 4（targets の鍵は新しいオフラインの鍵）を起点に持つので、古いオフラインの鍵の targets は通らない
+    assert!(app.data.join("tuf/4.root.json").exists());
+
+    // snapshot・timestamp の鍵の事故：漏れた鍵で版を先に進められた端末（記録の版が 999）は、鍵を替えるまで取れず、
+    // root の新しい版で鍵を替えると記録を捨てて取れる（TUF の仕様 5.3.11）
+    let mut seen = serde_json::to_value(app.store.tuf_seen().unwrap()).unwrap();
+    seen["schema"] = json!("nrsd.tuf_seen/1");
+    seen["timestamp_version"] = json!(999);
+    seen["snapshot_version"] = json!(999);
+    std::fs::write(
+        app.data.join("reference/tuf-seen.json"),
+        serde_json::to_vec(&seen).unwrap(),
+    )
+    .unwrap();
+    commands::build(pw(), Some(t4.clone()), None).unwrap();
+    online_sign(&online);
+    assert_eq!(refused(app.fetcher.refresh()), "REF-003");
+    let online2 = key("online2");
+    set_keys(&offline2, &online2);
+    assert_eq!(
+        commands::tuf_rotate(tokens.clone(), pw(), None, false).unwrap(),
+        5
+    );
+    online_sign(&online2);
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(7)));
+
+    // root の両方（オフラインの鍵 offline2 と主のトークン t4）を失った：新しい連なり。前の root の鍵（t4）で
+    // 署名できるなら断る
+    let offline3 = key("offline3");
+    let (t6, t6_pem) = token("t6");
+    let (_t7, t7_pem) = token("t7");
+    let tokens3 = vec![t6_pem, t7_pem];
+    set_keys(&offline3, &online2);
+    assert_eq!(
+        commands::tuf_rotate(tokens3.clone(), pw(), cosign_t4, true)
+            .unwrap_err()
+            .number_text(),
+        "REF-015"
+    );
+    assert_eq!(
+        commands::tuf_rotate(tokens3.clone(), pw(), None, true).unwrap(),
+        6
+    );
+    commands::tuf_targets(tokens3, pw()).unwrap();
+    release("2.0.0");
+    commands::build(pw(), Some(t6), None).unwrap();
+    online_sign(&online2);
+    // 入れ替えの前のアプリは新しい連なりを確かめられず、更新も取れない（既存の利用者は README から入れ直す）
+    assert_eq!(
+        app.fetcher
+            .verify_update_manifest(&manifest("2.0.0"), "linux-x86_64")
+            .unwrap_err()
+            .number_text(),
+        "REF-003"
+    );
+    // 入れ直した版：同じ手元の置き場に、`site/` を同梱にし、埋め込みは前の連なりの版1（bundle_assets.py の形）
+    let reinstalled = core_ref::testing::test_client(
+        app.data.clone(),
+        Some(&ws.site()),
+        std::slice::from_ref(&site),
+        &embedded,
+        true,
+    );
+    reinstalled
+        .fetcher
+        .verify_update_manifest(&manifest("2.0.0"), "linux-x86_64")
+        .unwrap();
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&home);
+    let _ = std::fs::remove_dir_all(&keys);
 }
 
 /// 決め30：委任 `release` は2つの流れの最新の版を持つ（第9章 5.1）。プレビュー版を署名しても正式版の target は残り、

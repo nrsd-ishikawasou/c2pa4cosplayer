@@ -211,6 +211,8 @@
      "dev/src/core-common/src/clock.rs"
     ],
     "T-O-03": [
+     "dev/src/app-operator/src/tests.rs",
+     "dev/src/core-ref/src/testing.rs",
      "tools/runbooks/05_鍵の事故.md",
      "tools/runbooks/06_誤りのある版.md"
     ]
@@ -409,6 +411,8 @@
      "dev/src/core-common/src/clock.rs"
     ],
     "T-O-03": [
+     "dev/src/app-operator/src/tests.rs",
+     "dev/src/core-ref/src/testing.rs",
      "tools/runbooks/05_鍵の事故.md",
      "tools/runbooks/06_誤りのある版.md"
     ]
@@ -2735,6 +2739,8 @@
    ],
    "where": {
     "T-O-03": [
+     "dev/src/app-operator/src/tests.rs",
+     "dev/src/core-ref/src/testing.rs",
      "tools/runbooks/05_鍵の事故.md",
      "tools/runbooks/06_誤りのある版.md"
     ]
@@ -2832,6 +2838,8 @@
      "tools/runbooks/02_リリース.md"
     ],
     "T-O-03": [
+     "dev/src/app-operator/src/tests.rs",
+     "dev/src/core-ref/src/testing.rs",
      "tools/runbooks/05_鍵の事故.md",
      "tools/runbooks/06_誤りのある版.md"
     ]
@@ -2896,6 +2904,8 @@
      "dev/src/core-common/src/clock.rs"
     ],
     "T-O-03": [
+     "dev/src/app-operator/src/tests.rs",
+     "dev/src/core-ref/src/testing.rs",
      "tools/runbooks/05_鍵の事故.md",
      "tools/runbooks/06_誤りのある版.md"
     ]

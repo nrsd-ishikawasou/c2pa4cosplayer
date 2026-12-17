@@ -34,6 +34,16 @@ export namespace T {
 				warnings: T.app_operator.commands.BudgetView[],
 			};
 
+			/**
+			 *  root の入れ替えで設定のオフラインの鍵と共に署名する鍵（第1章 18.3 の4。オフラインの鍵の事故で残る root の鍵は
+			 *  トークン。段1設計 決め33 の (2)）。選びは包みの署名者と同じ：feature `piv` で `soft_key` が無ければ設定の
+			 *  `token` のトークン（`secret` は PIN）、他は鍵のファイル（`secret` は合言葉。開発・試験の代わり）。
+			 */
+			export type Cosign = {
+				soft_key: string | null,
+				secret: string,
+			};
+
 			export type ErrataView = {
 				version: number,
 				/**  目録の訂正の行の数（受け継いだ行を含む）。 */
@@ -196,8 +206,8 @@ export const commands = {
   tuf_init(tokenPub: string[], password: string): Promise<string> {
     return getInvoke()<string>('tuf_init', { tokenPub, password });
   },
-  tuf_rotate(tokenPub: string[], password: string): Promise<null> {
-    return getInvoke()<null>('tuf_rotate', { tokenPub, password });
+  tuf_rotate(tokenPub: string[], password: string, cosign: T.app_operator.commands.Cosign | null, newChain: boolean): Promise<number> {
+    return getInvoke()<number>('tuf_rotate', { tokenPub, password, cosign, newChain });
   },
   tuf_targets(tokenPub: string[], password: string): Promise<number> {
     return getInvoke()<number>('tuf_targets', { tokenPub, password });

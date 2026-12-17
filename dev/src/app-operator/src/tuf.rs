@@ -174,6 +174,21 @@ fn sign_role<T: Role + Clone + serde::Serialize>(
     })
 }
 
+/// root の版が自分の root の役割の鍵のしきい値と、`prev` があれば前の版の root の役割の鍵のしきい値を満たすか（TUF の
+/// 仕様「Key management and migration」、5.3 の3・4。段1設計 決め33）。tough の `SignedRole::new` は Root の時に
+/// しきい値を見ない（editor/signed.rs 104行）ので、書く前にここで当てる。
+fn check_root(signed: &Signed<Root>, prev: Option<&Root>) -> Result<(), Event> {
+    let own = signed.signed.verify_role(signed);
+    let by_prev = prev.map_or(Ok(()), |p| p.verify_role(signed));
+    for (what, r) in [("own", own), ("previous", by_prev)] {
+        if let Err(e) = r {
+            tracing::warn!(keys = what, error = %e, "root not signed by a threshold of the keys; not written");
+            return Err(r#ref(15));
+        }
+    }
+    Ok(())
+}
+
 fn write_role<T: Role + serde::Serialize>(signed: &SignedRole<T>, dir: &Path) -> Result<(), Event> {
     rt()?.block_on(async { signed.write(dir, true).await.map_err(|_| r#ref(15)) })
 }
@@ -293,6 +308,7 @@ impl TufRepo {
         }
         let root = Self::root_of(keys, 1, days)?;
         let signed = sign_role(root.clone(), &KeyHolder::Root(root), signers)?;
+        check_root(signed.signed(), None)?;
         std::fs::create_dir_all(&self.dir).map_err(|_| r#ref(15))?;
         write_role(&signed, &self.dir)?;
         Ok(signed.buffer().clone())
@@ -311,6 +327,38 @@ impl TufRepo {
         let signed = sign_role(root.clone(), &KeyHolder::Root(root), signers)?
             .add_old_signatures(by_old.signed().signatures.clone())
             .map_err(|_| r#ref(15))?;
+        check_root(signed.signed(), Some(&old.signed))?;
+        write_role(&signed, &self.dir)?;
+        Ok(signed.buffer().clone())
+    }
+
+    /// root の鍵を両方失った時の新しい連なり（第1章 18.3 の4。段1設計 決め33 の (3)）：前の最新の次の版を新しい鍵
+    /// だけで署名して同じ置き場に書く。前の版の root の役割の鍵で署名できる署名者があれば REF-015（入れ替えを使う）。
+    /// 前の root を信じる端末はこの版をたどれない（既存の利用者は入れ直す）。
+    pub fn new_chain_root(
+        &self,
+        keys: &RoleKeySet,
+        signers: &[Arc<dyn BundleSigner>],
+        days: i64,
+    ) -> Result<Vec<u8>, Event> {
+        let old = self.latest_root()?;
+        let old_ids = old
+            .signed
+            .roles
+            .get(&RoleType::Root)
+            .map(|r| r.keyids.clone())
+            .unwrap_or_default();
+        for s in signers {
+            if old_ids.contains(&key_id(&s.public_key())?) {
+                tracing::warn!(
+                    "a key of the previous root can sign; rotate instead of starting a new chain"
+                );
+                return Err(r#ref(15));
+            }
+        }
+        let root = Self::root_of(keys, old.signed.version.get() + 1, days)?;
+        let signed = sign_role(root.clone(), &KeyHolder::Root(root), signers)?;
+        check_root(signed.signed(), None)?;
         write_role(&signed, &self.dir)?;
         Ok(signed.buffer().clone())
     }
