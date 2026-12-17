@@ -387,6 +387,7 @@
    ],
    "where": {
     "T-O-01": [
+     "dev/src/app-operator/src/tests.rs",
      "tools/runbooks/07_四半期の追従.md"
     ],
     "T-O-02": [
@@ -2434,6 +2435,7 @@
      "dev/src/core-common/src/clock.rs"
     ],
     "T-O-01": [
+     "dev/src/app-operator/src/tests.rs",
      "tools/runbooks/07_四半期の追従.md"
     ]
    }
@@ -2620,6 +2622,7 @@
    ],
    "where": {
     "T-O-01": [
+     "dev/src/app-operator/src/tests.rs",
      "tools/runbooks/07_四半期の追従.md"
     ]
    }

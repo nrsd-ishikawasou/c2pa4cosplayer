@@ -1074,6 +1074,58 @@ fn s15_rollback_and_reissue_without_the_bad_artifact() {
     assert_eq!(j["version"], "2026.10.1");
 }
 
+/// 運営の試験（T-O-01・T-O-03）の手伝い：鍵のファイル（合言葉は空：keyfile.rs 66行で暗号化しない。scrypt の計算を
+/// 省き、試験を数秒で終える）、設定、CI の `tuf-online` の仕事（main.rs の `TufOnline` と同じ）。
+struct OpsKit {
+    root: PathBuf,
+    tuf: PathBuf,
+    keys: PathBuf,
+}
+
+impl OpsKit {
+    fn new(root: &Path, ws: &Workspace) -> OpsKit {
+        OpsKit {
+            root: root.to_path_buf(),
+            tuf: ws.tuf_dir(),
+            keys: tempdir(),
+        }
+    }
+    fn key(&self, name: &str) -> PathBuf {
+        let p = self.keys.join(format!("{name}.key"));
+        crate::commands::keygen(p.clone(), String::new(), name.into(), false).unwrap();
+        p
+    }
+    /// トークンの代わり：鍵のファイルと、その公開鍵の Ed25519 の SPKI の PEM（段1設計 決め33）。
+    fn token(&self, name: &str) -> (PathBuf, PathBuf) {
+        let k = self.key(name);
+        let public = KeyFile::load(&k, "")
+            .unwrap()
+            .signing
+            .verifying_key()
+            .to_bytes();
+        let pem = self.keys.join(format!("{name}.pem"));
+        std::fs::write(&pem, crate::signer::ed25519_spki_pem(&public)).unwrap();
+        (k, pem)
+    }
+    fn set_keys(&self, offline: &Path, online: &Path, update: Option<&Path>) {
+        crate::commands::set_config(OperatorConfig {
+            clone: Some(self.root.clone()),
+            offline_key: Some(offline.to_path_buf()),
+            online_key: Some(online.to_path_buf()),
+            update_key: update.map(Path::to_path_buf),
+            ..OperatorConfig::default()
+        })
+        .unwrap();
+    }
+    fn online_sign(&self, online: &Path) {
+        let s: Arc<dyn BundleSigner> =
+            Arc::new(SoftSigner::new(&KeyFile::load(online, "").unwrap()));
+        TufRepo::new(self.tuf.clone())
+            .sign_online(&[s], Expiry::default())
+            .unwrap();
+    }
+}
+
 /// T-O-03（試験の設計書 03。手順書 05 の段4）：第1章 18.3 の4 の分岐を運営者ツールの命令で1度ずつ通し、`site/` を
 /// 手元の HTTP で出して、アプリの取得（core-ref の `Fetcher`）が入れ替えた鍵の包み・案内を取り、事故の鍵の物と
 /// 入れ替えの前の root の物を取らない事を見る（段1設計 決め33、core-ref の段1設計 決め28）。トークンは鍵のファイル
@@ -1085,42 +1137,12 @@ fn t_o_03_key_accidents_through_the_commands() {
     let root = tempdir();
     let ws = fixture_clone(&root, "k");
     let (_g, home) = commands_on(&root);
-    let keys = tempdir();
-    // 合言葉は空（鍵のファイルを暗号化しない：keyfile.rs 66行。scrypt の計算を省き、試験を数秒で終える）
+    let kit = OpsKit::new(&root, &ws);
     let pw = || String::new();
-    let key = |name: &str| -> PathBuf {
-        let p = keys.join(format!("{name}.key"));
-        commands::keygen(p.clone(), pw(), name.into(), false).unwrap();
-        p
-    };
-    let token = |name: &str| -> (PathBuf, PathBuf) {
-        let k = key(name);
-        let public = KeyFile::load(&k, "")
-            .unwrap()
-            .signing
-            .verifying_key()
-            .to_bytes();
-        let pem = keys.join(format!("{name}.pem"));
-        std::fs::write(&pem, crate::signer::ed25519_spki_pem(&public)).unwrap();
-        (k, pem)
-    };
-    let set_keys = |offline: &Path, online: &Path| {
-        commands::set_config(OperatorConfig {
-            clone: Some(root.clone()),
-            offline_key: Some(offline.to_path_buf()),
-            online_key: Some(online.to_path_buf()),
-            ..OperatorConfig::default()
-        })
-        .unwrap();
-    };
-    // CI の `tuf-online` の仕事（main.rs の `TufOnline` と同じ）
-    let online_sign = |online: &Path| {
-        let s: Arc<dyn BundleSigner> =
-            Arc::new(SoftSigner::new(&KeyFile::load(online, "").unwrap()));
-        TufRepo::new(ws.tuf_dir())
-            .sign_online(&[s], Expiry::default())
-            .unwrap();
-    };
+    let key = |name: &str| kit.key(name);
+    let token = |name: &str| kit.token(name);
+    let set_keys = |offline: &Path, online: &Path| kit.set_keys(offline, online, None);
+    let online_sign = |online: &Path| kit.online_sign(online);
     let dist = tempdir().join("app.AppImage");
     std::fs::write(&dist, b"app").unwrap();
     let release = |version: &str| {
@@ -1285,7 +1307,175 @@ fn t_o_03_key_accidents_through_the_commands() {
     std::env::remove_var("NRSD_OPERATOR_HOME");
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&home);
-    let _ = std::fs::remove_dir_all(&keys);
+    let _ = std::fs::remove_dir_all(&kit.keys);
+}
+
+/// T-O-03（試験の設計書 03。手順書 06）：第9章 6.5 の4段を運営者ツールの命令で1度ずつ通し、アプリ（core-ref の
+/// `Fetcher`）が誤りのある版の案内を断り、お知らせ・直した版・最低限の版を受ける事を見る（P-12 の段1設計 決め33）。
+#[test]
+fn t_o_03_bad_release_through_the_commands() {
+    use crate::commands::{self, ArtifactRef};
+    use core_ref::Outcome;
+    let root = tempdir();
+    let ws = fixture_clone(&root, "b");
+    let (_g, home) = commands_on(&root);
+    let kit = OpsKit::new(&root, &ws);
+    let pw = || String::new();
+    let (offline, online, update) = (kit.key("offline"), kit.key("online"), kit.key("update"));
+    let (t1, t1_pem) = kit.token("t1");
+    let (_t2, t2_pem) = kit.token("t2");
+    kit.set_keys(&offline, &online, Some(&update));
+    let dist = tempdir();
+    // 版の配布物を出す（手順書 02 の段5・6・12）：更新の電子署名、委任 release、更新の案内（GitHub 用とミラー用）、
+    // snapshot・timestamp。戻りは公開ページに置いた GitHub 用の案内のバイト
+    let publish = |version: &str, bytes: &[u8], minimum: Option<&str>| -> Vec<u8> {
+        let file = format!("app_{version}.AppImage");
+        let p = dist.join(&file);
+        std::fs::write(&p, bytes).unwrap();
+        commands::sign_update(pw(), p.clone(), version.into()).unwrap();
+        commands::tuf_release(pw(), vec![p], version.into(), minimum.map(str::to_string)).unwrap();
+        commands::update_json(
+            version.into(),
+            "n".into(),
+            "https://example.org/download/".into(),
+            "https://mirror.example/download/".into(),
+            vec![ArtifactRef {
+                platform: "linux-x86_64".into(),
+                file,
+            }],
+            dist.clone(),
+        )
+        .unwrap();
+        kit.online_sign(&online);
+        let v = semver::Version::parse(version).unwrap();
+        std::fs::read(ws.site().join(core_ref::update::manifest_path(&v))).unwrap()
+    };
+    commands::tuf_init(vec![t1_pem.clone(), t2_pem.clone()], pw()).unwrap();
+    commands::build(pw(), Some(t1.clone()), None).unwrap();
+    commands::tuf_targets(vec![t1_pem, t2_pem], pw()).unwrap();
+    publish("2026.10.1", b"good", None);
+    let embedded = std::fs::read(ws.tuf_dir().join("1.root.json")).unwrap();
+    let site = core_ref::testing::serve(ws.site());
+    let app = core_ref::testing::test_client(
+        tempdir(),
+        None,
+        std::slice::from_ref(&site),
+        &embedded,
+        true,
+    );
+    let check = |guide: &[u8]| {
+        app.fetcher
+            .verify_update_manifest(guide, "linux-x86_64")
+            .map(|v| v.version.to_string())
+            .map_err(|e| e.number_text())
+    };
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(1)));
+    // 誤りのある版を出した
+    let bad = publish("2026.10.2", b"bad", None);
+    assert_eq!(check(&bad), Ok("2026.10.2".to_string()));
+    // 段1：1つ前の版で委任 release と案内を出し直す。誤りのある版の案内が残っていてもアプリは取らない
+    let previous = publish("2026.10.1", b"good", None);
+    assert_eq!(check(&bad), Err("REF-008".to_string()));
+    assert_eq!(check(&previous), Ok("2026.10.1".to_string()));
+    // 段2：お知らせの行を足して包みを出す
+    commands::add_table_row(
+        "notices.yaml".into(),
+        "id: n-incident\ndate: '2026-12-17'\nkind: correction\ntitle:\n  ja: 誤りのある版\n  zh: 有错误的版本\n  en: Faulty version\n\
+         body:\n  ja: 2026.10.2 を使わないでください。\n  zh: 请勿使用 2026.10.2。\n  en: Do not use 2026.10.2.\nexpires: null\n"
+            .into(),
+    )
+    .unwrap();
+    commands::build(pw(), Some(t1.clone()), None).unwrap();
+    kit.online_sign(&online);
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(2)));
+    assert!(app
+        .store
+        .current()
+        .unwrap()
+        .notices()
+        .iter()
+        .any(|n| n.id == "n-incident"));
+    // 段3：直した版（誤りのある版より大きい番号）
+    let fixed = publish("2026.10.3", b"fixed", None);
+    assert_eq!(check(&fixed), Ok("2026.10.3".to_string()));
+    // 段4：参照情報と委任 release の最低限の版を直した版に上げる
+    commands::edit_table(
+        "minimum-version.yaml".into(),
+        String::new(),
+        "app".into(),
+        None,
+        "2026.10.3".into(),
+    )
+    .unwrap();
+    commands::build(pw(), Some(t1), None).unwrap();
+    let fixed = publish("2026.10.3", b"fixed", Some("2026.10.3"));
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(3)));
+    assert_eq!(
+        app.store.current().unwrap().minimum_version().unwrap().app,
+        "2026.10.3"
+    );
+    assert_eq!(check(&fixed), Ok("2026.10.3".to_string()));
+    assert_eq!(
+        app.fetcher.release_minimum_version().map(|v| v.to_string()),
+        Some("2026.10.3".to_string())
+    );
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&home);
+    let _ = std::fs::remove_dir_all(&kit.keys);
+}
+
+/// T-O-01（試験の設計書 03。手順書 07 の段6）：原稿 → 包み → 署名 → 公開（commit）→ アプリの `refresh` を運営者
+/// ツールの命令で通す（P-12 の段1設計 決め33）。トークンの署名と attestation は実機（手順書 10）。
+#[test]
+fn t_o_01_reference_publish_through_the_commands() {
+    use crate::commands;
+    use core_ref::Outcome;
+    let root = tempdir();
+    let ws = fixture_clone(&root, "p");
+    for args in [
+        &["init", "-q"][..],
+        &["config", "user.email", "t@example.com"],
+        &["config", "user.name", "t"],
+        &["config", "commit.gpgsign", "false"],
+    ] {
+        let o = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    }
+    let (_g, home) = commands_on(&root);
+    let kit = OpsKit::new(&root, &ws);
+    let pw = || String::new();
+    let (offline, online) = (kit.key("offline"), kit.key("online"));
+    let (t1, t1_pem) = kit.token("t1");
+    let (_t2, t2_pem) = kit.token("t2");
+    kit.set_keys(&offline, &online, None);
+    assert!(commands::validate().unwrap().is_empty());
+    commands::tuf_init(vec![t1_pem.clone(), t2_pem.clone()], pw()).unwrap();
+    commands::build(pw(), Some(t1), None).unwrap();
+    commands::tuf_targets(vec![t1_pem, t2_pem], pw()).unwrap();
+    let dist = tempdir().join("app.AppImage");
+    std::fs::write(&dist, b"app").unwrap();
+    commands::tuf_release(pw(), vec![dist], "1.0.0".into(), None).unwrap();
+    kit.online_sign(&online);
+    let hash = commands::commit("reference v1".into(), false, false, false).unwrap();
+    assert_eq!(hash.len(), 40);
+    let embedded = std::fs::read(ws.tuf_dir().join("1.root.json")).unwrap();
+    let app = core_ref::testing::test_client(
+        tempdir(),
+        None,
+        &[core_ref::testing::serve(ws.site())],
+        &embedded,
+        true,
+    );
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(1)));
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&home);
+    let _ = std::fs::remove_dir_all(&kit.keys);
 }
 
 /// 決め30：委任 `release` は2つの流れの最新の版を持つ（第9章 5.1）。プレビュー版を署名しても正式版の target は残り、
