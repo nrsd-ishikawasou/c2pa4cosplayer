@@ -2883,12 +2883,17 @@
    ],
    "tests": [
     "T-L1-07",
+    "T-L2-04",
     "T-L6-02"
    ],
    "where": {
     "T-L1-07": [
      "dev/src/app-client/tests/seq_07.rs",
      "dev/src/core-common/src/clock.rs"
+    ],
+    "T-L2-04": [
+     "dev/src/app-tauri/tests/close.rs",
+     "dev/src/app-tauri/tests/updater.rs"
     ],
     "T-L6-02": [
      "tools/runbooks/02_リリース.md"

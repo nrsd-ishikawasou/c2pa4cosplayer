@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
+mod close;
 mod commands;
 
 use std::path::PathBuf;
@@ -66,6 +67,8 @@ fn main() {
     let identifier = context.config().identifier.clone();
     // 受け渡し（deep link）は本人のアプリだけが受ける（引き継ぎの窓は受けない）
     let takes_links = successor.is_none();
+    // 閉じる時の入れ替えの途中の印（段2設計 GB5）
+    let installing = Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::Builder::default()
         // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ。Linux・Windows の deep link もここに届く
         // （部品の feature `deep-link` は付けない。P-14 の段1設計 決め18）
@@ -284,13 +287,20 @@ fn main() {
             Startup::log_main_window(begun, true);
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // 閉じる時（S-01d）：作業の保存、閉じる時の控え、印を消す。更新の準備ができていれば入れ替え
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+        .on_window_event(move |window, event| {
+            // 閉じる時（S-01d）：作業の保存、閉じる時の控え、印を消す。更新の準備ができていれば、入れ替えが終わるまで
+            // 窓を閉じずに入れ替える（段1設計 決め172 (A)。「今すぐ再起動して更新」も窓を閉じるのでここを通る）
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if let Some(state) = window.try_state::<Arc<App>>() {
-                    if let Ok(true) = Startup::on_close(&state) {
-                        bridge::install_staged_update(window.app_handle(), &state);
-                    }
+                    let app = state.inner().clone();
+                    let for_install = app.clone();
+                    close::on_close_requested(
+                        window,
+                        api,
+                        &installing,
+                        || matches!(Startup::on_close(&app), Ok(true)),
+                        move |h| async move { bridge::install_staged(&h, &for_install).await },
+                    );
                 }
             }
         })

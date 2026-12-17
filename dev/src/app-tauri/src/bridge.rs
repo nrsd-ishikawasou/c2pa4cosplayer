@@ -196,14 +196,3 @@ pub async fn install_staged(handle: &AppHandle, app: &Arc<App>) -> bool {
     let _ = up.clear_staged();
     true
 }
-
-/// 閉じる時の入れ替え（裏で走らせ、入れ替えたら再起動）。
-pub fn install_staged_update(handle: &AppHandle, app: &Arc<App>) {
-    let h = handle.clone();
-    let a = app.clone();
-    tauri::async_runtime::spawn(async move {
-        if install_staged(&h, &a).await {
-            h.restart();
-        }
-    });
-}

@@ -307,7 +307,33 @@ impl Startup {
             let _ = core_backup::scheduler::Scheduler::new(&app.backup_env()).run_all();
         }
         app.run_marker.clean_exit().map_err(|_| crate::sto(6))?;
-        Ok(Updater::new(app).staged().is_some())
+        // 長い処理（書き出し・自動配置・登録・控え）の途中は入れ替えない（第9章 DD-9-5。段1設計 決め172 (B)）。入れ替える
+        // 時は先に次の起動の印を書く（殻の入れ替えが途中で止まっても次の起動で入れ替える。決め172 (A) の GA1）。読むだけの
+        // 場所は `apply_on` が渡さない（決め144 (c)）
+        if Self::long_running(app) {
+            return Ok(false);
+        }
+        let u = Updater::new(app);
+        if u.apply_on(crate::updater::ApplyTrigger::Close)?.is_none() {
+            return Ok(false);
+        }
+        u.mark_pending()?;
+        Ok(true)
+    }
+
+    /// 中心の長い処理の印のどれかが立つ（画面の `store.busy` の5つ（書き出し・控え・戻し・自動配置・登録）と裏の控え。
+    /// 段1設計 決め172 (B) の GA4）。
+    pub(crate) fn long_running(app: &App) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        [
+            &app.export_running,
+            &app.auto_place_running,
+            &app.registering,
+            &app.backup_user_active,
+            &app.backup_bg_running,
+        ]
+        .iter()
+        .any(|f| f.load(SeqCst))
     }
 
     /// OS の終了（第9章 4.1）：作業の保存と `update-pending` の印だけ。入れ替えは次の起動。
@@ -324,7 +350,20 @@ impl Startup {
 
     fn save_all_open(app: &App) {
         let sessions = app.sessions();
+        // 書き出しが動いている作業は書かない（表の写しには書き出しが区切りで記録に書いた済みの印が無い。第4章 11.7。
+        // 段1設計 決め172 (C)）。表の錠の前に集める（`with_session` と同じ順）
+        let exporting: Vec<uuid::Uuid> = app
+            .session_ops
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, op)| **op == crate::LongOp::Export)
+            .map(|(id, _)| *id)
+            .collect();
         for s in app.open_sessions.lock().unwrap().values_mut() {
+            if exporting.contains(&s.id) {
+                continue;
+            }
             let _ = sessions.autosave(s, &[]);
         }
         let templates = app.templates();

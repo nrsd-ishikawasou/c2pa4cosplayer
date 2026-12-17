@@ -3408,6 +3408,100 @@ fn export_result_does_not_write_the_session() {
     cleanup(f);
 }
 
+/// 段1設計 決め172 (C)（第4章 11.7）：閉じる時の保存は、書き出しが動いている作業の表の写し（書き出しが記録に書いた
+/// 済みの印の無い写し）を書かない。
+#[test]
+fn close_does_not_write_a_session_whose_export_runs() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    let a = photo_jpeg(&f.root.join("photos"), "a.jpg", 64, 48);
+    let s = sns_session(&f, vec![a], None, "夏");
+    exporting::open_session(&f.app, &s.id).unwrap();
+    assert!(f.app.open_sessions.lock().unwrap().contains_key(&s.id));
+    f.app
+        .session_ops
+        .lock()
+        .unwrap()
+        .insert(s.id, crate::LongOp::Export);
+    // 書き出しが区切りで記録に書いた済みの印（表の写しには無い）
+    let sessions = f.app.sessions();
+    let mut disk = sessions.load(&s.id).unwrap();
+    let preset = disk.export_presets[0].id.clone();
+    disk.photos[0].exports.push(core_work::model::ExportRecord {
+        preset,
+        work_id: "W".into(),
+        output_sha256: "00".repeat(32),
+        at: "2026-12-17T00:00:00Z".into(),
+    });
+    sessions.autosave(&mut disk, &[0]).unwrap();
+    let dir = sessions.dir_of(&s.id);
+    let read = || {
+        (
+            std::fs::read(dir.join("work.json")).unwrap(),
+            std::fs::read(dir.join("snapshot.json")).unwrap(),
+        )
+    };
+    let before = read();
+    Startup::on_close(&f.app).unwrap();
+    // 大きなバイト列を誤りの文に並べない（`assert!` で見る）
+    assert!(
+        read() == before,
+        "閉じる時に書き出しの間の作業の写しを書いた"
+    );
+    f.app.session_ops.lock().unwrap().clear();
+    cleanup(f);
+}
+
+/// 段1設計 決め172 (B)（第9章 DD-9-5）：書き出し・自動配置・登録・控え（利用者・裏）の途中は、閉じる時に入れ替えない。
+/// 入れ替える時は先に次の起動の印を書く（(A) の GA1。入れ替えの途中で止まっても次の起動で入れ替える）。
+#[test]
+fn close_swaps_the_update_only_when_no_long_process_runs() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    let u = Updater::new(&f.app);
+    // 置いた物（`updater_offline_check_and_staged_flow` と同じ手順）
+    let dir = f.app.paths.cache_dir().join("update");
+    std::fs::create_dir_all(&dir).unwrap();
+    let content = b"new version bytes".to_vec();
+    let path = dir.join("0.2.0-app.AppImage");
+    std::fs::write(&path, &content).unwrap();
+    let staged = Staged {
+        version: "0.2.0".into(),
+        path,
+        sha256: core_common::hash::hex(&core_common::hash::sha256(&content)),
+        signature: minisign::sign(
+            &f.update_key,
+            KEY_ID,
+            &content,
+            "timestamp:1\tfile:app.AppImage\tversion:0.2.0",
+        ),
+        verified: false,
+    };
+    u.verify(&staged).unwrap();
+    assert!(u.staged().is_some());
+    let flags = [
+        &f.app.export_running,
+        &f.app.auto_place_running,
+        &f.app.registering,
+        &f.app.backup_user_active,
+        &f.app.backup_bg_running,
+    ];
+    for (i, flag) in flags.iter().enumerate() {
+        flag.store(true, Ordering::SeqCst);
+        let swap = Startup::on_close(&f.app).unwrap();
+        flag.store(false, Ordering::SeqCst);
+        assert!(!swap, "長い処理（{i} 番目の印）の途中は入れ替えない");
+        assert!(!u.pending_marker().exists());
+    }
+    assert!(Startup::on_close(&f.app).unwrap());
+    assert!(
+        u.pending_marker().exists(),
+        "入れ替えの前に次の起動の印を書く"
+    );
+    cleanup(f);
+}
+
 /// 段1設計 決め57（ui の UF21）：表にある作業でも、開くたびに欠けた写真を返す。
 #[test]
 fn open_session_reports_missing_photos_every_time() {

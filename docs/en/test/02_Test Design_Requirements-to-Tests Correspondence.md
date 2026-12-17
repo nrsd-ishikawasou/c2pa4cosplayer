@@ -142,7 +142,7 @@ Word version: [02_Test Design_Requirements-to-Tests Correspondence.docx](02_Test
 |R-9-1-2|The handling of device data on uninstall is determined.|Chapter 9 2.2 2.3|T-L1-12 (wipe), T-L4-07 (what could not be erased, and exit); L0: README etc., app-client|
 |R-9-2-1|It can be distinguished from fake apps.|Chapter 9 3|T-L5-05, T-L6-01; L0: README etc., Repository skeleton and CI|
 |R-9-2-2|The keys used for releases are protected.|Chapter 9 3.2 4.3（TUF の役割の鍵）|T-O-02, T-O-03; L0: README etc., core-ref|
-|R-9-3-1|It is updated without User operation, and what is received is verified.|Chapter 9 4.1|T-L1-07, T-L6-02; L0: app-client|
+|R-9-3-1|It is updated without User operation, and what is received is verified.|Chapter 9 4.1|T-L1-07, T-L2-04, T-L6-02; L0: app-client|
 |R-9-3-2|Failure does not break it, and data is migrated.|Chapter 9 4.4 4.5|T-L1-07, T-L6-03; L0: app-client, core-store|
 |R-9-3-3|There is a provision for when the update route is taken over.|Chapter 9 4.3（TUF） 4.5|T-L1-07 (forged manifest), T-O-03; L0: app-client, core-ref|
 |R-9-4-1|It can be obtained from the README without confusion, including from mainland China.|Chapter 9 5|T-L6-01, T-L6-07; L0: README etc., app-client, Distributables|
