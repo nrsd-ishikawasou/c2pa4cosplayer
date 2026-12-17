@@ -2140,6 +2140,10 @@ class FirstCiRun(unittest.TestCase):
         self.assertIn("known_red-exit", runs[test])
         self.assertIn("tee perf.log", runs[test])
         notice = next(i for i, r in enumerate(runs) if "::notice title=perf::" in r)
+        # --nocapture・1本ずつでは、試験の名の後ろに同じ行で perf: が続く（`test t_p_03_… ... perf: …`）ので、行の頭で
+        # 絞らず perf: から後を取る（P-10 の決め108 の (396)。手元の記録で見た）
+        self.assertIn("grep -o 'perf: .*' perf.log", runs[notice])
+        self.assertNotIn("'^perf:'", runs[notice])
         red = next(i for i, r in enumerate(runs) if "tools/known_red.py perf.log" in r)
         self.assertLess(test, notice)
         self.assertLess(notice, red)

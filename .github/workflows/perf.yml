@@ -53,7 +53,8 @@ jobs:
         shell: bash
       - if: always()
         run: |
-          grep '^perf:' perf.log | tee perf-summary.txt || true
+          # --nocapture・1本ずつでは試験の名の後ろに同じ行で perf: が続くので、行の頭で絞らない
+          grep -o 'perf: .*' perf.log | tee perf-summary.txt || true
           sed 's/^/::notice title=perf::/' perf-summary.txt
         shell: bash
       - run: python3 tools/known_red.py perf.log
