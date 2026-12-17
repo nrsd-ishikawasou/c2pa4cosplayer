@@ -63,7 +63,7 @@ SPDX-License-Identifier: Apache-2.0
 | macOS | 「アプリケーション」から `.app` をゴミ箱へ | `~/Library/Application Support/jp.nrsd.c2pa4cosplayer` の記録と、キーチェーンの署名鍵 |
 | Linux | AppImage のファイルを消す | `~/.local/share/jp.nrsd.c2pa4cosplayer` の記録と、Secret Service の署名鍵（または鍵のファイル） |
 
-記録はこの PC にしかなく、入れ直せばそのまま使えます。記録も消したいときは、アプリを消す前に「設定」の「この端末の記録を消す」を使ってください。
+記録はこの PC にしかなく、入れ直せばそのまま使えます。更新の後にアプリが起動しない時は、公式の入手先から入れ直してください（記録はそのまま使えます）。記録も消したいときは、アプリを消す前に「設定」の「この端末の記録を消す」を使ってください。
 
 記録と署名鍵はこの PC に置きます。PC の盗難や紛失に備えて、OS のディスクの暗号化を有効にしてください（Windows：設定 → プライバシーとセキュリティ → デバイスの暗号化（または BitLocker）。macOS：システム設定 → プライバシーとセキュリティ → FileVault。Linux：インストール時の LUKS）。
 
@@ -130,7 +130,7 @@ SPDX-License-Identifier: Apache-2.0
 | macOS | 从「应用程序」把 `.app` 移到废纸篓 | `~/Library/Application Support/jp.nrsd.c2pa4cosplayer` 的记录，以及钥匙串中的签名密钥 |
 | Linux | 删除 AppImage 文件 | `~/.local/share/jp.nrsd.c2pa4cosplayer` 的记录，以及 Secret Service 中的签名密钥（或密钥文件） |
 
-记录只存在于这台电脑上，重新安装后可直接使用。若要连记录一起删除，请在卸载前使用「设置」中的「删除此设备的记录」。
+记录只存在于这台电脑上，重新安装后可直接使用。若更新后应用无法启动，请从官方获取渠道重新安装（记录可直接使用）。若要连记录一起删除，请在卸载前使用「设置」中的「删除此设备的记录」。
 
 记录与签名密钥保存在这台电脑上。为防电脑被盗或丢失，请开启操作系统的磁盘加密（Windows：设置 → 隐私和安全性 → 设备加密（或 BitLocker）。macOS：系统设置 → 隐私与安全性 → 文件保险箱。Linux：安装时的 LUKS）。
 
@@ -197,7 +197,7 @@ The official sources are three: the GitHub Releases, the NRSD mirror listed here
 | macOS | drag the `.app` from "Applications" to the Trash | the records in `~/Library/Application Support/jp.nrsd.c2pa4cosplayer` and the signing key in Keychain |
 | Linux | delete the AppImage file | the records in `~/.local/share/jp.nrsd.c2pa4cosplayer` and the signing key in Secret Service (or the key file) |
 
-Records exist only on this computer and are reused after a reinstall. To delete them too, use "Delete this device's records" in "Settings" before removing the app.
+Records exist only on this computer and are reused after a reinstall. If the app does not start after an update, reinstall it from an official source (the records are reused). To delete them too, use "Delete this device's records" in "Settings" before removing the app.
 
 Records and the signing key are kept on this computer. In case it is stolen or lost, turn on the OS disk encryption (Windows: Settings → Privacy & security → Device encryption (or BitLocker). macOS: System Settings → Privacy & Security → FileVault. Linux: LUKS chosen at installation).
 
