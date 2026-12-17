@@ -25,19 +25,46 @@ fn s10_template_edit_preview_import_export_roundtrip() {
     editor::set_sample_photo(&f.app, &t.id, "bright", &sample).unwrap();
     fixture("set_sample_photo", &());
     let block = t.blocks[0].id.clone();
+    let scale_of = || {
+        editor::edit_document(&f.app, &target)
+            .unwrap()
+            .template
+            .blocks
+            .iter()
+            .find(|b| b.id == block)
+            .unwrap()
+            .scale
+    };
+    let s0 = scale_of();
     let op = core_work::EditOp::SetBlockScale {
         block: block.clone(),
         scale: 1.5,
     };
     editor::apply_edit(&f.app, &target, &op).unwrap();
     fixture("apply_edit", &());
+    // 同じ鍵の続けた入力は1段に畳む（第4章 10.2。段1設計 決め158）
+    let op2 = core_work::EditOp::SetBlockScale {
+        block: block.clone(),
+        scale: 1.7,
+    };
+    editor::apply_edit(&f.app, &target, &op2).unwrap();
     let h = editor::history(&f.app, &target);
     fixture("history", &h);
-    assert_eq!(h.len(), 1);
+    assert_eq!(h.len(), 1, "畳む");
+    assert_eq!(scale_of(), 1.7);
     let u = editor::undo(&f.app, &target).unwrap();
     fixture("undo", &u);
+    assert_eq!(scale_of(), s0, "畳んだ1段で初めに戻る");
     let r = editor::redo(&f.app, &target).unwrap();
     fixture("redo", &r);
+    assert_eq!(scale_of(), 1.7);
+    // 鍵の違う操作は別の段
+    let rot = core_work::EditOp::SetBlockRotation {
+        block: block.clone(),
+        rotation: 10.0,
+    };
+    editor::apply_edit(&f.app, &target, &rot).unwrap();
+    assert_eq!(editor::history(&f.app, &target).len(), 2);
     let first = editor::history(&f.app, &target)[0].0.seq;
     let g = editor::goto(&f.app, &target, core_common::num::U64(first)).unwrap();
     fixture("goto", &g);
@@ -171,6 +198,10 @@ fn s10_template_edit_preview_import_export_roundtrip() {
     fixture("templates_rename", &());
     editor::templates_reorder(&f.app, &[dup.id, t.id]).unwrap();
     fixture("templates_reorder", &());
+    let before = editor::templates_list(&f.app)
+        .into_iter()
+        .find(|x| x.id == dup.id)
+        .unwrap();
     let out = f.root.join("tpl");
     let file = editor::templates_export(&f.app, &dup.id, &out, false).unwrap();
     fixture("templates_export", &file);
@@ -187,6 +218,11 @@ fn s10_template_edit_preview_import_export_roundtrip() {
         .find(|x| x.id == dup.id)
         .expect("往復で戻る");
     assert_eq!(back.name, "写し");
+    // 受け渡しの往復で同じ中身（段1設計 決め158。並びと最後に使った日時はテンプレートの外の記録）
+    assert_eq!(
+        serde_json::to_value(&back).unwrap(),
+        serde_json::to_value(&before).unwrap()
+    );
     assert_clean(&f);
     cleanup(f);
 }
