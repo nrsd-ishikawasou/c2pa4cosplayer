@@ -2758,9 +2758,14 @@
     "l0"
    ],
    "tests": [
+    "T-L1-07",
     "T-O-03"
    ],
    "where": {
+    "T-L1-07": [
+     "dev/src/app-client/tests/seq_07.rs",
+     "dev/src/core-common/src/clock.rs"
+    ],
     "T-O-03": [
      "dev/src/app-operator/src/tests.rs",
      "dev/src/core-ref/src/testing.rs",

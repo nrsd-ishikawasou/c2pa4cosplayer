@@ -169,6 +169,40 @@ fn s07c_reference_refresh_from_local_tuf_and_update_check() {
     cleanup(f);
 }
 
+/// S-07c・第8章 7「GitHub への依存」：最初の取得先（GitHub の公開ページ）が落ちていても、次の取得先（ミラー）から
+/// 参照情報の新しい版を取り、落ちた取得先は後ろへ回る（T-L1-07、R-8-7-1。app-client の段1設計 決め169）。
+#[test]
+fn s07c_reference_from_the_second_source_when_the_first_is_down() {
+    let key = core_ref::testing::gen_key();
+    let dir = core_ref::testing::tempdir();
+    let mut o = core_ref::testing::Opts::v(2);
+    o.files = fixture_files();
+    let repo = core_ref::testing::build_repo(&dir, &key, o);
+    let mirror = core_ref::testing::serve(repo.dir.clone());
+    let down = url::Url::parse("http://127.0.0.1:9/").unwrap();
+    let f = build_with(BuildOpts {
+        online: true,
+        sources: Some(vec![down.clone(), mirror.clone()]),
+        trusted_root: Some(repo.root.clone()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    assert_eq!(f.app.ref_store.current_version(), 1, "同梱の包み");
+    BackgroundJobs::ref_and_update(&f.app.arc()).unwrap();
+    assert_eq!(
+        f.app.ref_store.current_version(),
+        2,
+        "最初の取得先が落ちていても次の取得先から新しい版"
+    );
+    let order = f.app.sources.ordered();
+    assert_eq!(order[0].base, mirror, "落ちた取得先は後ろへ回る");
+    let dead = order.iter().find(|s| s.base == down).unwrap();
+    assert_eq!(dead.failures, 1);
+    cleanup(f);
+}
+
 /// S-07d・f：原本の確かめ（無い・違う）、掃除と空き、期限の知らせ。
 /// 段1設計 決め85：作品の縮小の画像は、訂正の後の出力の場所と、結び付け直した後の原本から探す（書き出しの時の場所に
 /// 出力も原本も無い作品）。
