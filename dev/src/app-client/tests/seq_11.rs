@@ -83,3 +83,90 @@ fn s11_identity_update_rotate_grants_and_errata() {
     assert_clean(&f);
     cleanup(f);
 }
+
+/// T-L1-11 の承認書の確かめと漏れの疑いの作り直し（段1設計 決め155。第2章 3.6・5.4、台帳 AUT-005〜009）：発行の A が
+/// 書いたファイルを受けの B が取り込む。B 宛て・書き換え・期限の外・別の人宛て、B が漏れの疑いで作り直した後の古い
+/// コード宛て。
+#[test]
+fn s11_grant_import_checks_and_leaked_old_code() {
+    use core_identity::grants::{Counterparty, ImportResult, Scope, Term};
+    let a = fx();
+    Startup::run(&a.app).unwrap();
+    create_identity(&a);
+    let b = fx();
+    Startup::run(&b.app).unwrap();
+    create_identity(&b);
+    let out = a.root.join("docs");
+    pick(&b.app, &out);
+    let grant = |to: &str, term: Option<Term>| {
+        grants::create_grant(
+            &a.app,
+            &grants::GrantInput {
+                to: Counterparty {
+                    handle: "B".into(),
+                    notice_code: to.to_string(),
+                },
+                scope: Scope {
+                    all: true,
+                    shoots: vec![],
+                    period: None,
+                },
+                term,
+                text: "use-ok".into(),
+                renews: None,
+            },
+            Some(&out),
+        )
+        .unwrap()
+    };
+    let file = |id: &str| out.join(format!("grant-{id}.nrsdgrant"));
+    let code_b = identity::notice_code(&b.app).unwrap();
+    // B 宛て：取り込む
+    let ok = grant(&code_b, None);
+    let r = grants::import_grant(&b.app, &file(&ok.id)).unwrap();
+    assert!(matches!(r, ImportResult::Imported(_)), "{r:?}");
+    assert!(grants::list_grants(&b.app).iter().any(|d| d.id == ok.id));
+    // 中身を書き換えた写し：記録の電子署名が合わず取り込まない（AUT-006）
+    let tampered = out.join("tampered.nrsdgrant");
+    let text = std::fs::read_to_string(file(&ok.id)).unwrap();
+    assert!(text.contains("use-ok"));
+    std::fs::write(&tampered, text.replace("use-ok", "use-no")).unwrap();
+    let r = grants::import_grant(&b.app, &tampered).unwrap();
+    assert!(
+        matches!(&r, ImportResult::Invalid(e) if e.number_text() == "AUT-006"),
+        "{r:?}"
+    );
+    // 期限の外：取り込んで「期限の外」の印（AUT-009）
+    let old = grant(
+        &code_b,
+        Some(Term {
+            start: "2020-01-01".into(),
+            end: "2020-12-31".into(),
+        }),
+    );
+    let r = grants::import_grant(&b.app, &file(&old.id)).unwrap();
+    assert!(matches!(r, ImportResult::OutOfTerm(_)), "{r:?}");
+    // 別の人宛て：「あなた宛てではない」（AUT-008）で取り込まない
+    let other = grant(&identity::notice_code(&a.app).unwrap(), None);
+    assert_eq!(
+        grants::import_grant(&b.app, &file(&other.id)).unwrap(),
+        ImportResult::NotForMe
+    );
+    assert!(grants::list_grants(&b.app).iter().all(|d| d.id != other.id));
+    // B が漏れの疑いで作り直す：過去のルートに印が付き、古いコード宛ての書類は印を示して確かめる
+    ids::rotate_root(&b.app, core_identity::identity::RotateReason::SuspectedLeak).unwrap();
+    assert_ne!(identity::notice_code(&b.app).unwrap(), code_b);
+    assert!(b
+        .app
+        .identity
+        .past_roots()
+        .iter()
+        .any(|p| p.notice_code == code_b && p.suspected_leak));
+    let leaked = grant(&code_b, None);
+    let r = grants::import_grant(&b.app, &file(&leaked.id)).unwrap();
+    assert!(matches!(r, ImportResult::SuspectedLeakCode(_)), "{r:?}");
+    assert_clean(&a);
+    assert_clean(&b);
+    cleanup(a);
+    cleanup(b);
+}
