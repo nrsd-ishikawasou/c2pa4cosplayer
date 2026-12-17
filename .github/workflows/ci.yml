@@ -658,7 +658,10 @@ jobs:
       # 落ちた時、試験の場所の殻の記録の末尾等を注記に（P-10 の段1設計 決め45）。e2e を流すのは Linux だけ（決め69）
       - if: failure() && matrix.name == 'linux'
         run: python3 tools/e2e_postmortem.py
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # 前の段（配布物の試験・e2e）が赤でも、組めた配布物を上げる（appimage-2404 の 24.04 の起動の確かめが包みの無い赤に
+      # 巻き込まれない。P-10 の段1設計 決め106）
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.name }}-unsigned
           path: dist/

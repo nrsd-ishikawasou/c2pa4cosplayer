@@ -269,6 +269,12 @@ class Workflows(unittest.TestCase):
         self.assertIn("--no-upgrade", runs[apt[0]])
         self.assertLess(apt[0], smoke[0])
         self.assertIn("appimage-2404", jobs["check"]["needs"])
+        # 決め106：dist の e2e が赤でも、組めた配布物を上げる（上げないと 24.04 の起動の確かめが包みの無い赤に巻き込まれる。
+        # 383bbd3c の回）
+        up = [s for s in steps_of(jobs["dist"]) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+        self.assertEqual(len(up), 1)
+        self.assertEqual(up[0]["with"]["name"], "dist-${{ matrix.name }}-unsigned")
+        self.assertEqual(up[0].get("if"), "${{ !cancelled() }}")
 
     def test_every_action_is_pinned_to_a_full_commit_with_a_version_note(self):
         """第11章 8.1「Actions の固定」：版の名前ではなくコミットの番号（完全な長さ）。横に版の注記。"""
