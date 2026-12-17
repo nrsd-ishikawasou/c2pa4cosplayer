@@ -68,7 +68,7 @@ fn record_consent(app: State<Arc<App>>, version: String, accepted: bool) -> R<Va
 }
 #[tauri::command]
 fn verify_only(app: State<Arc<App>>) -> R<Value> {
-    v(guarded(&app, "get_startup_state", || c::startup::verify_only(&app)))
+    v(guarded(&app, "verify_only", || c::startup::verify_only(&app)))
 }
 
 // B-281
@@ -702,7 +702,7 @@ fn remove_tsa_account(app: State<Arc<App>>, id: String) -> R<()> {
 }
 #[tauri::command]
 fn retention_notice(app: State<Arc<App>>) -> R<Value> {
-    v(guarded(&app, "wipe_device", || Ok(c::settings::retention_notice(&app))))
+    v(guarded(&app, "retention_notice", || Ok(c::settings::retention_notice(&app))))
 }
 #[tauri::command]
 async fn wipe_device(

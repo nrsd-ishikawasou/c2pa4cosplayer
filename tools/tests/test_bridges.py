@@ -47,6 +47,30 @@ class Bridges(unittest.TestCase):
         self.assertEqual(debug, ["a"])
         self.assertEqual(seen, {"a", "b", "c", "d"})
 
+    def test_shell_wrappers_guard_with_their_own_name(self):
+        """殻の包み（app-tauri の commands.rs）の全部が、自分の名で命令の門（`guarded`）を通す（T-L2-01 の殻の側。app-client の
+        段1設計 決め166）。殻は実行物だけの crate で試験から包みを呼べないので、源を読む。門を通さない3つ（起動の前の B-295、
+        App を持たない help、OS の事件の dropped）は、commands.json で8状態の全部に通る（門を飛ばしても同じ）。"""
+        text = (ROOT / "dev/src/app-tauri/src/commands.rs").read_text(encoding="utf-8")
+        gen = {c["name"]: c for c in json.loads((ROOT / "dev/generated/commands.json").read_text(encoding="utf-8"))["commands"]}
+        unguarded = {"webview_info", "help", "dropped"}
+        parts = re.split(r"#\[tauri::command\]\s*\n", text)[1:]
+        self.assertGreater(len(parts), 100)
+        wrong, missing = [], []
+        for p in parts:
+            name = re.search(r"(?:async\s+)?fn\s+(\w+)\s*\(", p).group(1)
+            body = p.split("\n}\n", 1)[0]
+            names = re.findall(r'guarded\(\s*&?\w+\s*,\s*"(\w+)"', body)
+            if name in unguarded:
+                self.assertEqual(names, [], name)
+                self.assertEqual(len(gen[name]["states"]), 8, f"{name} は門を通さないので全部の状態に通る命令であること")
+            elif not names:
+                missing.append(name)
+            elif set(names) != {name}:
+                wrong.append((name, names))
+        self.assertEqual(wrong, [], "自分の名でない門を通す包み")
+        self.assertEqual(missing, [], "門を通さない包み")
+
     def test_generated_commands_match_the_ui_and_the_shell(self):
         b = load("bridges")
         self.assertEqual(b.check(), [])

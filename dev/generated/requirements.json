@@ -31,7 +31,8 @@
      "dev/src/app-client/tests/zz_generated.rs"
     ],
     "T-L2-01": [
-     "dev/src/app-client/src/tests.rs"
+     "dev/src/app-client/src/tests.rs",
+     "tools/tests/test_bridges.py"
     ]
    }
   },

@@ -35,7 +35,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 |T-L1-16|Freshness of generated files and fixture coverage|Overall Implementation Design 5|—|`bindings_up_to_date`; a fixture for every command|—|
 |T-L1-17|Secrets and personal information do not appear in the logs|Chapter 1 10.4 “not written”, Chapter 13 3.1 T-14|Run all sequences with the markers of D-10 in their inputs|At the end of each sequence, search `logs/` in the record location with core-common's `logging::find_in_logs`; no marker is found. For photo locations only the file name appears|T-L1-02, 03, 05, 08|
 
-## 2. L2 shell commands (app-tauri `tests/ipc.rs`; environments E-1, E-2)
+## 2. L2 shell commands (app-client `src/tests.rs` (command gate) and `tests/wire.rs` (wire form), and `tools/tests/test_bridges.py` reading the shell wrappers from the source; the shell is an executable-only crate whose wrappers cannot be called from tests; environments E-1, E-2)
 
 |No.|Objective|Coverage items|Inputs|Expected results and judgement|
 |---|---|---|---|---|
