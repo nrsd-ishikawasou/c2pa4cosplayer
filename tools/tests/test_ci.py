@@ -2117,6 +2117,20 @@ class FirstCiRun(unittest.TestCase):
         for p in ("/usr/local/lib/android", "/usr/share/dotnet", "/usr/local/.ghcup"):
             self.assertIn(p, steps[free].split())
 
+    def test_perf_runs_on_feature_branches_when_its_definition_changes(self):
+        # P-10 の決め107：定時と手で起こす道は既定の枝の物だけなので、性能の試験の定めか試験を変えた feat の枝の push でも
+        # 流す（WP-10 の閉じる試験を合流の前に見る）。ふつうの push では流さない
+        pf = workflows()["perf.yml"]
+        on = pf.get("on", pf.get(True))
+        push = on.get("push") or {}
+        self.assertEqual(push.get("branches"), ["feat/**"])
+        self.assertEqual(
+            sorted(push.get("paths") or []),
+            [".github/workflows/perf.yml", "dev/src/app-client/tests/perf.rs"],
+        )
+        self.assertIn("schedule", on)
+        self.assertIn("workflow_dispatch", on)
+
     def test_container_jobs_that_pip_install_have_pip(self):
         # 決め60：ubuntu:22.04 の容器は apt の python3（--no-install-recommends）だけでは pip を持たない
         for wf, d in workflows().items():

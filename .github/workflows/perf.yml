@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # 性能（試験設計書 03 の T-P-02〜T-P-07、第1章 14.1、第13章 5.3。計画 WP-10）。
-# 重いので変更のたびには回さず、週1回と手で起動する。Linux の runner（4 vCPU・16GB）は第1章 14.1 の「一般的な PC」に近い。
+# 重いので変更のたびには回さず、週1回と手で起動する。定時と手で起こす道は既定の枝の workflow の物だけなので、この定めか
+# 性能の試験（app-client の tests/perf.rs）を変えた feat の枝の push でも流す（合流の前に見る。P-10 の段1設計 決め107）。
+# Linux の runner（4 vCPU・16GB）は第1章 14.1 の「一般的な PC」に近い。
 # 時間は記録（perf: の行）に残し、CI の上限（目安の1.5倍。DT-1-6：T-P-02 45分、T-P-03 15秒、T-P-05 3秒（作品1万件の一覧と
 # 500枚の格子）、T-P-06 22.5分、T-P-07 3秒）を外れれば赤 → 第1章 14.1 の備えへ戻す。
 name: perf
@@ -12,6 +14,11 @@ on:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+  push:
+    branches: ['feat/**']
+    paths:
+      - '.github/workflows/perf.yml'
+      - 'dev/src/app-client/tests/perf.rs'
 
 permissions:
   contents: read
