@@ -81,7 +81,10 @@ pub fn fixture_files_with(site_base: Option<&str>) -> Vec<(String, Vec<u8>)> {
             "id":"loop","name":{"ja":"手元","zh":"本地","en":"Local"},"hosts":[host],
             "paths":[{"kind":"post","glob":"/post"}],
             "profile_limit":160,"c2pa_survives":true,
-            "windows":{"copyright":{"url":format!("{b}/report"),"method":"form","jp_art22":false,"notes":null},"portrait":null},
+            // 第22条の窓口（国は印から JP）と肖像の窓口：T-L1-06 の立場3種と期限（段1設計 決め151）
+            "windows":{"copyright":{"url":format!("{b}/report"),"method":"form","jp_art22":false,"notes":null},
+                "copyright_jp":{"url":format!("{b}/report-jp"),"method":"form","jp_art22":true,"notes":null},
+                "portrait":{"url":format!("{b}/privacy"),"method":"form","jp_art22":false,"notes":null}},
             "sources":[b],"checked_at":"2026-10-11",
             "tests":[{"url":format!("{b}/post"),"kind":"post"}]}));
     }
@@ -90,7 +93,8 @@ pub fn fixture_files_with(site_base: Option<&str>) -> Vec<(String, Vec<u8>)> {
     let notices = json!({"schema":"nrsd.ref.notices/1","rows":[{"id":"n1","date":"2026-10-03","kind":"info","title":{"ja":"題","zh":"题","en":"t"},"body":{"ja":"本文","zh":"正文","en":"body"},"expires":null}]});
     let tsa = json!({"schema":"nrsd.ref.tsa/1","rows":[{"id":"freetsa","name":"FreeTSA","url":"https://freetsa.org/tsr","roots":["-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"],"kind":"free","auth":"none","order":2},{"id":"digicert","name":"DigiCert","url":"http://timestamp.digicert.com","roots":[],"kind":"paid","auth":"basic","order":1}]});
     let relays = json!({"schema":"nrsd.ref.relays/1","rows":[{"url":"https://relay.example/","region":"ap","operator":"n0"}]});
-    let deadlines = json!({"schema":"nrsd.ref.deadlines/1","rows":[{"id":"jp7","country":"JP","venue_kind":"large_platform","trigger":"filed","days":7,"unit":"calendar","basis":"情報流通プラットフォーム対処法 第25条","text":{"ja":"7日","zh":"7天","en":"7 days"}}]});
+    // 本物の表（reference/src/deadlines.yaml の jp_platform_7d）と同じ形。種類は窓口の種類の値（段1設計 決め151）
+    let deadlines = json!({"schema":"nrsd.ref.deadlines/1","rows":[{"id":"jp7","jp_art22":true,"country":"JP","venue_kind":"platform","trigger":"filed","days":7,"unit":"calendar","basis":"情報流通プラットフォーム対処法 第25条","text":{"ja":"7日","zh":"7天","en":"7 days"}}]});
     let laws = json!({"schema":"nrsd.ref.laws/1","rows":[{"country":"JP","area":"copyright","L":"L-32","summary":{"ja":"要旨","zh":"要旨","en":"summary"},"note":null,"url":"https://www.npa.go.jp/bureau/cyber/soudan.html","official":true,"checked_at":"2026-10-03"}]});
     let holidays = json!({"schema":"nrsd.ref.holidays/1","countries":{"JP":["2026-01-01","2026-01-12"],"US":["2026-01-01"]}});
     let clearurls = json!({"schema":"nrsd.ref.clearurls/1","providers":{"global":{"urlPattern":".*","rules":["utm_source","utm_medium","fbclid"],"rawRules":[],"exceptions":[]}}});

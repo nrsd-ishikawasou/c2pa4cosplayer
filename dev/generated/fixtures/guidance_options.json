@@ -9,17 +9,35 @@
       },
       "kind": "platform",
       "notice": "copyright",
-      "country": null,
+      "country": "JP",
       "method": {
-        "web_form": "http://127.0.0.1:45981/report"
+        "web_form": "http://127.0.0.1:39047/report-jp"
       },
-      "jp_article22": false,
+      "jp_article22": true,
       "sources": [
-        "http://127.0.0.1:45981"
+        "http://127.0.0.1:39047"
       ]
     },
     {
       "id": "fixed-2",
+      "name": {
+        "ja": "手元",
+        "zh": "本地",
+        "en": "Local"
+      },
+      "kind": "platform",
+      "notice": "copyright",
+      "country": null,
+      "method": {
+        "web_form": "http://127.0.0.1:39047/report"
+      },
+      "jp_article22": false,
+      "sources": [
+        "http://127.0.0.1:39047"
+      ]
+    },
+    {
+      "id": "fixed-3",
       "name": {
         "ja": "Loop Org",
         "zh": "Loop Org",
