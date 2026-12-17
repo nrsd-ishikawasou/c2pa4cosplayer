@@ -156,6 +156,7 @@ SPDX-License-Identifier: Apache-2.0
     <Choice
       kind="radio"
       name="standing"
+      testid="g17-standing"
       legend={t('g17.standing')}
       options={options.standing_choices.map((s) => ({
         value: s,
@@ -175,6 +176,7 @@ SPDX-License-Identifier: Apache-2.0
           <Choice
             kind="radio"
             name="venue"
+            testid="g17-venue"
             legend={t('g17.venue')}
             options={options.venues.map((v) => ({
               value: v.id,
@@ -250,14 +252,16 @@ SPDX-License-Identifier: Apache-2.0
           <p class="note">{t(k)}</p>
         {/each}
         <label class="chk"
-          ><input type="checkbox" bind:checked={consentPersonal} /> {t('g17.consent_personal')}</label
+          ><input type="checkbox" data-testid="g17-consent-personal" bind:checked={consentPersonal} />
+          {t('g17.consent_personal')}</label
         >
         <label class="chk"
-          ><input type="checkbox" bind:checked={consentConfirm} />
+          ><input type="checkbox" data-testid="g17-consent-confirm" bind:checked={consentConfirm} />
           {t(consentView.consent.confirm)}</label
         >
         <!-- 文面ができた後は「申立て済みを記録」が主（第10章 2.6。ui の決め93） -->
         <Button
+          testid="g17-show-draft"
           variant={view?.draft ? 'secondary' : 'primary'}
           disabled={!consentPersonal || !consentConfirm}
           onclick={draft}>{t('g17.show_draft')}</Button

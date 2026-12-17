@@ -244,7 +244,10 @@ SPDX-License-Identifier: Apache-2.0
       />
       {#if imageKind === 'file'}
         <div class="row">
-          <Button onclick={pickImage}>{t('common.choose_file')}</Button><span class="note">{imageFile}</span>
+          <Button onclick={pickImage}>{t('common.choose_file')}</Button><span
+            class="note"
+            data-testid="g14-image-file">{imageFile}</span
+          >
         </div>
       {:else}
         <Field id="imgurl" type="url" label={t('g14.image_url')} bind:value={imageUrl} />
@@ -274,7 +277,7 @@ SPDX-License-Identifier: Apache-2.0
       </ol>
       <Button onclick={pickShots}>{t('common.choose_file')}</Button>
       <ul>
-        {#each screenshots as s (s)}<li class="note">{s}</li>{/each}
+        {#each screenshots as s (s)}<li class="note" data-testid="g14-shot">{s}</li>{/each}
       </ul>
       <h2>{t('g14.capture')}</h2>
       <Choice kind="switch" name="capture" legend={t('g14.capture_switch')} bind:value={capture} />

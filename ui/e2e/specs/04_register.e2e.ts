@@ -2,24 +2,39 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// 流れ4（第10章 2.4）：転載の登録 G-14 → G-16（手元の HTTP サーバーの転載のページ。時刻証明は保留のまま）。T-L4-04。
-import { existsSync, readdirSync } from 'node:fs';
+// 流れ4（第10章 2.4）：転載の登録 G-14 → G-16 → G-17（手元の代理が返す投稿先 X の転載のページ。時刻証明は保留のまま）。T-L4-04。
+import { copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { $, browser, expect } from '@wdio/globals';
+import { $, $$, browser, expect } from '@wdio/globals';
 
-import { boot, currentScreen, dataDir, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { boot, currentScreen, dataDir, dropFiles, measureAll, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 import { REPOST_URL } from '../helpers/site.ts';
 
 describe('流れ4 転載の登録', () => {
-  it('URL だけで登録でき、事件のフォルダーができる', async () => {
+  it('URL と転載の画像と画面の画像で登録し、証拠の一覧と対処の案内の文面が出る（T-L4-04）', async () => {
     await boot(PASSPHRASE);
     await waitScreen('G07');
     await tid('g07-register').click();
     await waitScreen('G14');
     await tid('g14-url').setValue(REPOST_URL);
+    // 転載の画像と画面の画像（第6章 2.2.2）を1つずつ窓に落とす：1つ目は画像の欄、2つ目からは画面の画像
+    // （G14.svelte の落としの受け。ui の段1設計 決め237）
+    const home = process.env.C2PA4COSPLAYER_E2E_HOME!;
+    const image = join(home, 'repost-image.png');
+    const shot = join(home, 'repost-screen.png');
+    copyFileSync(join(import.meta.dirname, '..', 'fixtures', 'photo1.png'), image);
+    copyFileSync(join(import.meta.dirname, '..', 'fixtures', 'photo2.png'), shot);
+    await dropFiles([image]);
+    await browser.waitUntil(async () => (await tid('g14-image-file').getText()) === image, {
+      timeout: 30_000,
+      timeoutMsg: 'the dropped image did not fill the image field',
+    });
+    await dropFiles([shot]);
+    await tid('g14-shot').waitForExist({ timeout: 30_000 });
+    expect(await tid('g14-shot').getText()).toBe(shot);
     await tid('g14-register').waitForEnabled();
     // 窓の下にはみ出した物は、click の差し替えが押す前に真ん中へ送る（helpers/app.ts の installClickGuard。ui の決め172）
     await tid('g14-register').click();
@@ -43,11 +58,31 @@ describe('流れ4 転載の登録', () => {
     const dir = join(dataDir(), 'cases', id);
     expect(existsSync(dir)).toBe(true);
     expect(readdirSync(dir).length).toBeGreaterThan(0);
+    // 証拠の一覧：転載の画像・画面の画像・ページの記録（第6章 2.1）
+    const kinds = await $$('[data-testid="g16-evidence"]').map(
+      async (e) => (await e.getAttribute('data-kind')) ?? '',
+    );
+    expect(kinds).toContain('image');
+    expect(kinds).toContain('screenshot');
+    expect(kinds.some((k) => k === 'wacz' || k === 'warc')).toBe(true);
     // G-16 は waitScreen を通さずに着くので、ここで的を測る。続けて G-17（対処の案内）と G-15（転載の一覧）も開く
     // （ui の段1設計 決め174 の (c)）
     await measureAll('G16');
     await tid('g16-act').click();
     await waitScreen('G17');
+    // 対処の案内の文面（第7章 3）：立場と窓口（投稿先 X の行から）の1つ目を選び、2つの確かめに印を付けて文面を出す
+    await $('[data-testid^="g17-standing-"]').click();
+    await $('[data-testid^="g17-venue-"]').waitForClickable({ timeout: 30_000 });
+    await $('[data-testid^="g17-venue-"]').click();
+    await tid('g17-consent-personal').waitForClickable({ timeout: 30_000 });
+    await tid('g17-consent-personal').click();
+    await tid('g17-consent-confirm').click();
+    await tid('g17-show-draft').waitForEnabled({ timeout: 30_000 });
+    await tid('g17-show-draft').click();
+    await tid('g17-draft-text').waitForExist({ timeout: 60_000 });
+    expect((await tid('g17-draft-text').getText()).trim().length).toBeGreaterThan(0);
+    // 窓口・確かめ・文面が描かれた G-17 の的も測る
+    await measureAll('G17');
     await tid('nav-G15').click();
     await waitScreen('G15');
   });

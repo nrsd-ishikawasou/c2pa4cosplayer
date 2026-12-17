@@ -208,7 +208,7 @@ SPDX-License-Identifier: Apache-2.0
           </p>{/if}
         <ul>
           {#each c.evidence as e (e.sha256)}
-            <li>
+            <li data-testid="g16-evidence" data-kind={e.kind}>
               {t(`evidence.${e.kind}`)}
               {sep()}
               {e.original_name}

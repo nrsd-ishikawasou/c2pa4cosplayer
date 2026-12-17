@@ -748,15 +748,15 @@
     "G17": [
       {
         "kind": "input:radio",
-        "name": "著作権者 写真を撮った者、または著作権を持つ者。"
+        "name": "g17-standing-copyright_holder"
       },
       {
         "kind": "input:radio",
-        "name": "被写体 写真に写っている者（肖像・プライバシー）。"
+        "name": "g17-standing-subject"
       },
       {
         "kind": "input:radio",
-        "name": "代理を任された者 権利者から申立てを任された者。"
+        "name": "g17-standing-agent"
       },
       {
         "kind": "button",

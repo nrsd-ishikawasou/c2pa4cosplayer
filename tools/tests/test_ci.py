@@ -1640,10 +1640,20 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(len(handle), limit)
         self.assertRegex(handle, r"^[a-z0-9_]+$")
         site = (ROOT / "ui/e2e/helpers/site.ts").read_text(encoding="utf-8")
-        m = re.search(r"REPOST_PATH = '(/post/)' \+ '([0-9a-f]+)'\.repeat\((\d+)\);", site)
+        m = re.search(r"REPOST_PATH = '(/[a-z0-9_]+/status/)' \+ '([0-9a-f]+)'\.repeat\((\d+)\);", site)
         self.assertIsNotNone(m)
         self.assertGreaterEqual(len(m.group(2)) * int(m.group(3)), 100)
-        self.assertIn("req.url === REPOST_PATH", site)
+        self.assertIn("target.pathname === REPOST_PATH", site)
+        # 決め237：転載の頁は投稿先 X の host の平文の HTTP（手元の代理が返す）。投稿先が当たり、G-17 に窓口が出る
+        host = re.search(r"REPOST_HOST = '([^']+)';", site)
+        self.assertIsNotNone(host)
+        self.assertIn("REPOST_URL = `http://${REPOST_HOST}${REPOST_PATH}`", site)
+        platforms = (ROOT / "reference/src/platforms.yaml").read_text(encoding="utf-8")
+        x_row = re.search(r"^- id: x\n(.*?)(?=^- id: )", platforms, re.S | re.M)
+        self.assertIsNotNone(x_row)
+        hosts = re.search(r"^  hosts:\n((?:  - .+\n)+)", x_row.group(1), re.M)
+        self.assertIsNotNone(hosts)
+        self.assertIn(f"  - {host.group(1)}\n", hosts.group(1))
 
     def test_known_red_turns_e2e_notices_into_one_notice_annotation(self):
         # ui の段1設計 決め205 (d)：回さなかった確かめの記録は、赤に数えず notice の注記にする（同じ文は1つ）
