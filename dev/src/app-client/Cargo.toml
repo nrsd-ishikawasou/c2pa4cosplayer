@@ -81,6 +81,11 @@ name = "gen-bindings"
 path = "src/bin/gen_bindings.rs"
 required-features = ["bindings"]
 
+# 自分の出力を試験のデータに置く（試験の設計書 01 の DT-1-8。core-sign の段1設計 決め68）
+[[example]]
+name = "own_outputs"
+required-features = ["test-support"]
+
 [dev-dependencies]
 core-common = { path = "../core-common", features = ["test-support"] }  # Clock::open_for_test・advance_for_test（2026-12-09）
 core-sign = { path = "../core-sign", features = ["test-support"] }

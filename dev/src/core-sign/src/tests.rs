@@ -828,6 +828,40 @@ fn redaction_targets_follow_samples() {
     }
 }
 
+/// 置いた自分の出力（試験の設計書 01 の DT-1-8。段1設計 決め68）：前の版が書いた SNS 用と受け渡し用の4形式を、身元なしで
+/// 確かめると改ざんの番号が無く、身元の記録を持つ他人の署名（③④の④）として読め、軽い結び付けの値が在る。マニフェストの
+/// 組み方や c2pa-rs の版を変えても、前に書いた出力が読める事を見る（`tests/own-outputs`。app-client の example own_outputs）。
+#[test]
+fn stored_own_outputs_still_verify() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/own-outputs");
+    let mut seen = Vec::new();
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        let Some(ext) = p.extension().and_then(|x| x.to_str()).map(str::to_string) else {
+            continue;
+        };
+        if !["jpg", "png", "tif", "webp"].contains(&ext.as_str()) {
+            continue;
+        }
+        let i = Inspector::inspect(&p, None, None, &[], None).unwrap();
+        assert_eq!(
+            i.existing,
+            ExistingSignature::Stranger,
+            "{}: {:?}",
+            p.display(),
+            i.validation_codes
+        );
+        assert!(i.has_identity_assertion, "{}", p.display());
+        assert!(i.soft_binding_value.is_some(), "{}", p.display());
+        assert!(i.signer.is_some(), "{}", p.display());
+        seen.push(ext);
+    }
+    // 版ごとに足していく（試験の設計書 04 の D-11）ので数でなく、4形式が揃う事を見る
+    for ext in ["jpg", "png", "tif", "webp"] {
+        assert!(seen.iter().any(|s| s == ext), "{ext}: {seen:?}");
+    }
+}
+
 /// 第3章 3.8 の公開の見本（c2pa-org の public-testfiles の `legacy/1.4/image/jpeg`。CC-BY-SA-4.0 なので Git に入れない）：
 /// 置き場を `NRSD_C2PA_SAMPLES` で渡し、`--ignored` で流す。Nikon Z 9 と Truepic Lens の見本の墨消しの対象を挙げる。
 #[test]

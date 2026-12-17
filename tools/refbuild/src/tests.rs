@@ -1111,6 +1111,40 @@ fn verify_page_reads_public_samples() {
     }
 }
 
+/// 置いた自分の出力（試験の設計書 01 の DT-1-8。core-sign の段1設計 決め68）を確かめる頁の JS に通すと、claim v2、署名者の
+/// 名（試験の身元）、期待される告知コード（自己署名の root）が読める。前の版の出力を後の版の頁が読める事を見る。
+#[test]
+fn verify_page_reads_stored_own_outputs() {
+    let dir = root().join("dev/src/core-sign/tests/own-outputs");
+    let mut n = 0;
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        if !p
+            .extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(|x| ["jpg", "png", "tif", "webp"].contains(&x))
+        {
+            continue;
+        }
+        let out = node(&["site/src/verify/cli.mjs", "image", p.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "{}: {}",
+            p.display(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(v["hasManifest"], true, "{}", p.display());
+        assert_eq!(v["claimVersion"], 2, "{}", p.display());
+        assert_eq!(v["signer"]["handle"], "あやD10MARKNAME", "{}", p.display());
+        assert!(v["noticeCode"].is_string(), "{}: {v}", p.display());
+        assert_eq!(v["selfSignatureChecked"], true, "{}", p.display());
+        n += 1;
+    }
+    // 版ごとに足していく（試験の設計書 04 の D-11）。今は SNS 用1つと受け渡し用4形式
+    assert!(n >= 5, "{n}");
+}
+
 #[test]
 fn node_deed_matches_rust_for_every_scope_and_language() {
     let src = Sources::load(&root()).unwrap();
