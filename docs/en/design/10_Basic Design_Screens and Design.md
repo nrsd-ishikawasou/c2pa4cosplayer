@@ -543,6 +543,7 @@ Figure 10-6 Layout of G-16“Case Details” (rough proposal)
 |Passphrase at start (Linux using the key file only; Chapter 2, 7.5)|Enter the passphrase to open the signing key. If you forget it, the key cannot be restored without a backup file (Chapter 2, 7.5 “Storage method per OS”)|Open, Use only to verify (no C2PA signing)|
 |Withdraw a case|Choose a reason (mistake, already permitted, other). The evidence files are deleted and a record of withdrawal is kept. If they may be needed within the period for claiming damages (3 years from knowledge, etc.; Chapter 1, 8.4 “Retention and deletion”), extract the evidence package first|Extract evidence package, Withdraw, Cancel|
 |Delete a template|Work sessions made from this template are not affected|Delete, Cancel|
+|Close during a long task the User started (the kinds of task are in Chapter 1, 10.5; 2026-12-17)|(Task) is in progress. Stop it and close? You can do it again the next time you open the app|Stop and close, Cancel|
 |Delete a work session|Deletes the photo adjustments and history. Exported images are not deleted|Delete, Cancel|
 |Re-place automatically (all, or the selected photos)|Adjustments will be lost (can be undone. Chapter 4, 12.3 “Adjusting together”. 2026-12-10)|Re-place, Cancel|
 |Remove a photo from the work session|The adjustments of that photo and the layers for that photo only will be deleted. Exported images are not deleted (Chapter 4, 11.6 “Replacing or moving photos”. 2026-12-10)|Remove, Cancel|

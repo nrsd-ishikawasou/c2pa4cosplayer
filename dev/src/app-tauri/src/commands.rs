@@ -729,6 +729,14 @@ fn exit_app(app: State<Arc<App>>) -> R<()> {
     .map_err(e)
 }
 #[tauri::command]
+fn confirm_close(app: State<Arc<App>>) -> R<()> {
+    guarded(&app, "confirm_close", || {
+        c::settings::confirm_close(&app);
+        Ok(())
+    })
+    .map_err(e)
+}
+#[tauri::command]
 fn consent(app: State<Arc<App>>, accept: bool) -> R<Value> {
     v(guarded(&app, "consent", || c::settings::consent(&app, accept)))
 }
@@ -1126,6 +1134,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         retention_notice,
         wipe_device,
         exit_app,
+        confirm_close,
         consent,
         verify_os_password,
         notices,

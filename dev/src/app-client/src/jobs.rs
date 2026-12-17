@@ -24,6 +24,15 @@ use crate::{App, AppState, CHECK_INTERVAL_HOURS};
 
 pub struct BackgroundJobs;
 
+/// 控えを作らない間：書き出し・登録・利用者の控えの処理の途中（第8章 5.2 の2、第1章 10.5。次の回に。core-backup の
+/// 段1設計 決め41・43）。裏の控えと閉じる時の控え（段1設計 決め173 (E)）が使う。
+pub(crate) fn backup_must_wait(app: &App) -> bool {
+    use std::sync::atomic::Ordering;
+    app.export_running.load(Ordering::SeqCst)
+        || app.registering.load(Ordering::SeqCst)
+        || app.backup_user_active.load(Ordering::SeqCst)
+}
+
 /// 裏の処理はデータの門の読みの鍵を持って走る（控えの取り込みが書きの鍵で待つ。core-backup の段1設計 決め41）。
 fn job(app: &Arc<App>, f: impl Fn() -> Result<(), Event> + Send + Sync + 'static) -> Job {
     let a = app.clone();
@@ -277,18 +286,11 @@ impl BackgroundJobs {
 
     /// 自動の控え（S-07e → S-08a）、月1の確かめとまとめ直し。控えが止まった知らせは知らせの一覧（`Notices`）。
     pub fn backup_due(app: &Arc<App>) -> Result<(), Event> {
-        use std::sync::atomic::Ordering;
         // 引き継ぎの窓は読み取り専用（core-backup の段2設計の実装の監査 BM19）
         if app.successor.is_some() {
             return Ok(());
         }
-        // 書き出し・登録・利用者の控えの処理の途中は作らない（第8章 5.2 の2、第1章 10.5。次の回に。
-        // core-backup の段1設計 決め41・43）
-        let busy = || {
-            app.export_running.load(Ordering::SeqCst)
-                || app.registering.load(Ordering::SeqCst)
-                || app.backup_user_active.load(Ordering::SeqCst)
-        };
+        let busy = || backup_must_wait(app);
         if busy() {
             return Ok(());
         }

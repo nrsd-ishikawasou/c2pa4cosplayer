@@ -3788,6 +3788,24 @@
       ]
     },
     {
+      "name": "confirm_close",
+      "args": [],
+      "ret": "void",
+      "bridge": "B-290",
+      "group": "B290Settings",
+      "states": [
+        "no_consent",
+        "normal",
+        "over20_years",
+        "below_minimum_version",
+        "migration_failed",
+        "successor"
+      ],
+      "screens": [
+        "G-20"
+      ]
+    },
+    {
       "name": "consent",
       "args": [
         {
@@ -4494,7 +4512,8 @@
     "update_ready",
     "startup_prompt",
     "dropped_files",
-    "peer_event"
+    "peer_event",
+    "close_blocked"
   ],
   "startup": "webview_info"
 }

@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0
   import { MIN_WINDOW } from '$lib/a11y';
   import { announce, announcer } from '$lib/announce.svelte';
   import { restartForUpdate } from '$lib/update';
+  import { busyOpKey, closeAfterStopping } from '$lib/close';
   import { NOTICE_LINK, noticeName, noticeTarget } from '$lib/notices';
   import Nav from '$components/Nav.svelte';
   import Banner from '$components/Banner.svelte';
@@ -118,6 +119,7 @@ SPDX-License-Identifier: Apache-2.0
         'startup_prompt',
         'dropped_files',
         'peer_event',
+        'close_blocked',
       ] as const
     ).map((n) => on(n, (e) => store.receive(e)));
     // 窓に落とした物は、今の画面が受け先の時だけ中心へ渡す（範囲に足して `dropped_files` で返る。決め156）
@@ -292,6 +294,18 @@ SPDX-License-Identifier: Apache-2.0
       { value: 'send', label: t('dialog.crash.send') },
     ]}
     onchoose={(v) => crashChoice(v ?? 'discard')}
+  />
+
+  <!-- 長い処理の途中の閉じる（第1章 10.5。決め245）：止めて閉じるか、閉じない -->
+  <ConfirmDialog
+    open={store.closeBlocked}
+    title={t('dialog.close_busy.title')}
+    body={t('dialog.close_busy.body', { op: t(busyOpKey(store.busy)) })}
+    actions={[{ value: 'close', label: t('dialog.close_busy.close'), kind: 'danger' }]}
+    onchoose={(v) => {
+      store.closeBlocked = false;
+      if (v === 'close') closeAfterStopping().catch(() => undefined);
+    }}
   />
 
   <!-- 状態の知らせの告げ役（WCAG 4.1.3。知らせの前から在る入れ物。画面の知らせは use:announce で字を写す。決め199） -->

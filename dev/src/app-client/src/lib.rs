@@ -390,6 +390,9 @@ pub struct App {
     /// この端末の記録を消した印（第9章 2.3 の4・5。段1設計 決め127）。立っている間は、閉じる時の保存・裏の仕事・見回り・
     /// `exit_app` 以外の命令が消した場所に書き戻さない。記憶の中だけ（次の起動は初回）。
     pub wiped: std::sync::atomic::AtomicBool,
+    /// 利用者が長い処理の途中の閉じるで「止めて閉じる」を選んだ印（`confirm_close`）。立っていれば閉じる時に確かめを
+    /// 頼まない。記憶の中だけ（段1設計 決め173 (D)）。
+    pub closing_confirmed: std::sync::atomic::AtomicBool,
     /// 利用者の控えの処理（作成・取り込み・引き継ぎの開き）の取り消しの印。書き出しの `cancel` と別に持つ
     /// （core-backup の段1設計 決め43）。
     pub backup_cancel: Mutex<Cancel>,
@@ -624,6 +627,7 @@ impl App {
             open_locks: Mutex::new(HashMap::new()),
             data_gate,
             wiped: std::sync::atomic::AtomicBool::new(false),
+            closing_confirmed: std::sync::atomic::AtomicBool::new(false),
             backup_cancel: Mutex::new(Cancel::new()),
             backup_bg_cancel: Mutex::new(Cancel::new()),
             backup_user_active: std::sync::atomic::AtomicBool::new(false),

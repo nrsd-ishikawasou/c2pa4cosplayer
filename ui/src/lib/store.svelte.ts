@@ -46,6 +46,8 @@ export class AppStore {
   /** 落とされたファイル（画面が受け取る）。 */
   dropped = $state<{ paths: string[]; screen: string | null } | null>(null);
   startupPrompt = $state<'passphrase' | null>(null);
+  /** 長い処理の途中の閉じるで、殻が閉じるを止めて確かめを頼んだ（`close_blocked`。第1章 10.5。決め245）。 */
+  closeBlocked = $state(false);
   peerEvents = $state<AppEvent[]>([]);
   /**
    * この端末の記録を消して消せなかった物（場所と理由）。空でない間は App が画面・ナビ・帯の代わりに一覧と「終了する」だけを
@@ -109,6 +111,9 @@ export class AppStore {
         break;
       case 'peer_event':
         this.peerEvents = [...this.peerEvents, e];
+        break;
+      case 'close_blocked':
+        this.closeBlocked = true;
         break;
     }
   }

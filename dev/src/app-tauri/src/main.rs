@@ -67,9 +67,9 @@ fn main() {
     let identifier = context.config().identifier.clone();
     // 受け渡し（deep link）は本人のアプリだけが受ける（引き継ぎの窓は受けない）
     let takes_links = successor.is_none();
-    // 閉じる時の入れ替えの途中の印（段2設計 GB5）
-    let installing = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    tauri::Builder::default()
+    // 閉じる時の流れの状態（段1設計 決め172 (A)・決め173）
+    let close_state = Arc::new(close::CloseState::default());
+    let app = tauri::Builder::default()
         // 単一起動（最初に登録。9.3）。2つ目の起動の引数は1つ目へ。Linux・Windows の deep link もここに届く
         // （部品の feature `deep-link` は付けない。P-14 の段1設計 決め18）
         .plugin(tauri_plugin_single_instance::init(
@@ -233,6 +233,23 @@ fn main() {
                     }
                 }
             }
+            // Unix の信号（systemd の止め・端末の Ctrl+C・端末を閉じる）は工程の終わりの道へ（`exit(0)` から `RunEvent::Exit`
+            // の OS の終了の流れ。段1設計 決め173 (F)）
+            #[cfg(unix)]
+            for kind in [
+                tokio::signal::unix::SignalKind::terminate(),
+                tokio::signal::unix::SignalKind::interrupt(),
+                tokio::signal::unix::SignalKind::hangup(),
+            ] {
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(mut s) = tokio::signal::unix::signal(kind) {
+                        if s.recv().await.is_some() {
+                            h.exit(0);
+                        }
+                    }
+                });
+            }
             // 画面を出した後の裏（S-01b）と、監視のフォルダー（5秒ごと）
             let a = app_state.clone();
             let last_clean = report.last_exit_was_clean;
@@ -287,26 +304,48 @@ fn main() {
             Startup::log_main_window(begun, true);
             Ok(())
         })
-        .on_window_event(move |window, event| {
-            // 閉じる時（S-01d）：作業の保存、閉じる時の控え、印を消す。更新の準備ができていれば、入れ替えが終わるまで
-            // 窓を閉じずに入れ替える（段1設計 決め172 (A)。「今すぐ再起動して更新」も窓を閉じるのでここを通る）
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if let Some(state) = window.try_state::<Arc<App>>() {
-                    let app = state.inner().clone();
-                    let for_install = app.clone();
-                    close::on_close_requested(
-                        window,
-                        api,
-                        &installing,
-                        || matches!(Startup::on_close(&app), Ok(true)),
-                        move |h| async move { bridge::install_staged(&h, &for_install).await },
-                    );
-                }
-            }
-        })
         .invoke_handler(commands::handler())
-        .run(context)
+        .build(context)
         .expect("tauri");
+    // 窓の閉じると工程の終わりは輪の受けで扱う（道を1つに。L2 の試験が同じ受けを通る。段1設計 決め173 の段2設計）
+    app.run(move |handle, event| match event {
+        // 閉じる時（S-01d）：利用者の長い処理の途中は画面が確かめる。止めて待ってから作業の保存、閉じる時の控え、印。
+        // 更新の準備ができていれば入れ替えが終わるまで工程を終えない（決め172 (A)・決め173 (D)。「今すぐ再起動して更新」も
+        // 窓を閉じるのでここを通る）
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } => {
+            let (Some(state), Some(ww)) = (
+                handle.try_state::<Arc<App>>(),
+                handle.get_webview_window(&label),
+            ) else {
+                return;
+            };
+            let webview: &tauri::Webview = ww.as_ref();
+            let app = state.inner().clone();
+            let (for_close, for_install) = (app.clone(), app.clone());
+            close::on_close_requested(
+                &webview.window(),
+                &api,
+                &close_state,
+                || Startup::close_requested(&app),
+                move || matches!(Startup::on_close(&for_close), Ok(true)),
+                move |h| async move { bridge::install_staged(&h, &for_install).await },
+            );
+        }
+        // 工程の終わり（macOS のメニューの終了・ログアウト、Windows の電源断、信号、記録を消した後の終了）：閉じる時の
+        // 流れが済んでいなければ OS の終了の流れ（第9章 4.1。決め173 (F)）
+        tauri::RunEvent::Exit => {
+            if let Some(state) = handle.try_state::<Arc<App>>() {
+                close::on_exit(&close_state, || {
+                    let _ = Startup::on_os_exit(&state);
+                });
+            }
+        }
+        _ => {}
+    });
 }
 
 /// 受け渡し（deep link）の取り込みは裏のスレッドで（ZIP の確かめと時刻証明の網の呼びで主スレッドを止めない。第1章 10.5。

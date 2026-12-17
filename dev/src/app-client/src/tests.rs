@@ -3487,9 +3487,10 @@ fn close_swaps_the_update_only_when_no_long_process_runs() {
         &f.app.backup_user_active,
         &f.app.backup_bg_running,
     ];
+    // 閉じる時の流れは長い処理を止めて待つ（決め173 (D)）ので、待ちが切れて処理が残った形を待ちの後の口で見る
     for (i, flag) in flags.iter().enumerate() {
         flag.store(true, Ordering::SeqCst);
-        let swap = Startup::on_close(&f.app).unwrap();
+        let swap = Startup::close_after_wait(&f.app).unwrap();
         flag.store(false, Ordering::SeqCst);
         assert!(!swap, "長い処理（{i} 番目の印）の途中は入れ替えない");
         assert!(!u.pending_marker().exists());
@@ -3499,6 +3500,110 @@ fn close_swaps_the_update_only_when_no_long_process_runs() {
         u.pending_marker().exists(),
         "入れ替えの前に次の起動の印を書く"
     );
+    cleanup(f);
+}
+
+/// 偽の長い処理：印を立て、取り消しを頼まれたら区切り（200ms）の後に下ろす（10秒で諦める）。
+fn fake_long_process(
+    flag: &'static str,
+    app: &std::sync::Arc<crate::App>,
+) -> std::thread::JoinHandle<()> {
+    use std::sync::atomic::Ordering;
+    let cancel = core_common::progress::Cancel::new();
+    let (raised, slot) = match flag {
+        "export" => (&app.export_running, &app.cancel),
+        _ => (&app.auto_place_running, &app.auto_place_cancel),
+    };
+    raised.store(true, Ordering::SeqCst);
+    *slot.lock().unwrap() = cancel.clone();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..1000 {
+            if cancel.is_requested() {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let raised = match flag {
+            "export" => &app.export_running,
+            _ => &app.auto_place_running,
+        };
+        raised.store(false, Ordering::SeqCst);
+    })
+}
+
+/// 段1設計 決め173 (D)（第1章 10.5）：閉じる時の流れは、長い処理に取り消しを頼み、区切りで止まるまで待ってから
+/// 保存する（工程の終わりで写真の途中で止めて、書き出し先に書きかけを残さない）。
+#[test]
+fn close_stops_long_processes_before_saving() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let worker = fake_long_process("export", &f.app);
+    Startup::on_close(&f.app).unwrap();
+    let still = f.app.export_running.load(Ordering::SeqCst);
+    worker.join().unwrap();
+    assert!(!still, "閉じる時の流れが長い処理の止まりを待たなかった");
+    cleanup(f);
+}
+
+/// 段1設計 決め173 (D)：利用者の長い処理（書き出し・自動配置・登録・利用者の控え・原本を探す）の途中の閉じるは、画面に
+/// 確かめを頼む（`close_blocked`）。「止めて閉じる」（`confirm_close`）の後と、裏の控えだけの時は頼まない。
+#[test]
+fn close_asks_while_a_user_process_runs() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    assert!(
+        !Startup::close_requested(&f.app),
+        "処理の無い閉じるは確かめない"
+    );
+    f.app.backup_bg_running.store(true, Ordering::SeqCst);
+    assert!(
+        !Startup::close_requested(&f.app),
+        "裏の控えだけなら確かめない"
+    );
+    f.app.backup_bg_running.store(false, Ordering::SeqCst);
+    f.sink.take();
+    for flag in [
+        &f.app.export_running,
+        &f.app.auto_place_running,
+        &f.app.registering,
+        &f.app.backup_user_active,
+        &f.app.finding_originals,
+    ] {
+        flag.store(true, Ordering::SeqCst);
+        let asked = Startup::close_requested(&f.app);
+        flag.store(false, Ordering::SeqCst);
+        assert!(asked, "利用者の長い処理の途中は確かめる");
+    }
+    let blocked = f
+        .sink
+        .take()
+        .iter()
+        .filter(|e| matches!(e, Ev::CloseBlocked {}))
+        .count();
+    assert_eq!(blocked, 5);
+    f.app.export_running.store(true, Ordering::SeqCst);
+    settings::confirm_close(&f.app);
+    fixture("confirm_close", &());
+    let asked = Startup::close_requested(&f.app);
+    f.app.export_running.store(false, Ordering::SeqCst);
+    assert!(!asked, "止めて閉じるを選んだ後は確かめない");
+    cleanup(f);
+}
+
+/// 段1設計 決め173 (F)：OS の終了の流れも、長い処理に取り消しを頼み、区切りで止まるのを短く待ってから保存する。
+#[test]
+fn os_exit_stops_long_processes() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    let worker = fake_long_process("autoplace", &f.app);
+    Startup::on_os_exit(&f.app).unwrap();
+    let still = f.app.auto_place_running.load(Ordering::SeqCst);
+    worker.join().unwrap();
+    assert!(!still, "OS の終了の流れが長い処理の止まりを待たなかった");
     cleanup(f);
 }
 

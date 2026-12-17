@@ -276,6 +276,14 @@ pub fn exit_app(app: &App) {
     app.os.exit();
 }
 
+/// 長い処理の途中の閉じるで「止めて閉じる」を選んだ（第1章 10.5。段1設計 決め173 (D)）。印を立てるだけで、画面は
+/// この後に窓を閉じる（殻は確かめを頼まずに閉じる時の流れへ。流れが処理を止めて待つ）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn confirm_close(app: &App) {
+    app.closing_confirmed
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// 同意の変更（第12章 DD-12-3）。
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn consent(app: &App, accept: bool) -> Result<AppState, Event> {

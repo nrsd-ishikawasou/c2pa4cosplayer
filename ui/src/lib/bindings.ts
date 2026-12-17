@@ -708,7 +708,12 @@ error: string | null } | { kind: "update_ready"; version: string } |
 			/**  画面の前の確かめの窓（合言葉）。 */
 { kind: "startup_prompt"; prompt: T.app_client.events.StartupPromptKind } | { kind: "dropped_files"; paths: string[]; screen: string | null } | 
 			/**  相手の端末の出来事（core-sync の `Inbound`）。 */
-{ kind: "peer_event"; peer: T.app_client.events.PeerEventKind; detail: unknown };
+{ kind: "peer_event"; peer: T.app_client.events.PeerEventKind; detail: unknown } | 
+			/**
+			 *  利用者の長い処理の途中に窓を閉じようとした（殻は閉じるを止めた）。画面は止めて閉じるかを確かめる（第1章 10.5。
+			 *  段1設計 決め173 (D)）。処理の名は画面の `store.busy`。
+			 */
+{ kind: "close_blocked" };
 
 			export type PeerEventKind = "inbound_document" | "inbound_template" | "contact_pending" | 
 			/**  確認済みの相手が鍵を作り直し、記録のルートを替えた（core-sync の `Inbound::ContactRotated`）。 */
@@ -3108,7 +3113,7 @@ keep_on?: [number, number] | null }) & { anchor?: never; auto_place?: never; col
 		}
 	}
 }
-export const EVENT_NAMES = ["progress","notice","save_state","update_ready","startup_prompt","dropped_files","peer_event"] as const;
+export const EVENT_NAMES = ["progress","notice","save_state","update_ready","startup_prompt","dropped_files","peer_event","close_blocked"] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
 export const commands = {
@@ -3606,6 +3611,9 @@ export const commands = {
   },
   exit_app(): Promise<void> {
     return getInvoke()<void>('exit_app', {});
+  },
+  confirm_close(): Promise<void> {
+    return getInvoke()<void>('confirm_close', {});
   },
   consent(accept: boolean): Promise<T.app_client.AppState> {
     return getInvoke()<T.app_client.AppState>('consent', { accept });

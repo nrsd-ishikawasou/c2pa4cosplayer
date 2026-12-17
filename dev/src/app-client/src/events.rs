@@ -54,6 +54,9 @@ pub enum AppEvent {
         #[cfg_attr(feature = "bindings", specta(type = core_common::specta::Unknown))]
         detail: serde_json::Value,
     },
+    /// 利用者の長い処理の途中に窓を閉じようとした（殻は閉じるを止めた）。画面は止めて閉じるかを確かめる（第1章 10.5。
+    /// 段1設計 決め173 (D)）。処理の名は画面の `store.busy`。
+    CloseBlocked {},
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +91,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "startup_prompt",
     "dropped_files",
     "peer_event",
+    "close_blocked",
 ];
 
 /// 旧名（呼ぶ側の互換）。
@@ -103,6 +107,7 @@ impl AppEvent {
             Event::StartupPrompt { .. } => "startup_prompt",
             Event::DroppedFiles { .. } => "dropped_files",
             Event::PeerEvent { .. } => "peer_event",
+            Event::CloseBlocked {} => "close_blocked",
         }
     }
 }

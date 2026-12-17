@@ -301,9 +301,20 @@ impl Startup {
         if app.is_wiped() {
             return Ok(false);
         }
+        // 長い処理に取り消しを頼み、区切りで止まるまで待つ（書き出し先に書きかけを残さない。第1章 10.5。段1設計
+        // 決め173 (D)。殻は窓を隠してから裏で呼ぶ）。上限で切れたら残りは工程の終わりで止まる
+        Self::stop_long_processes(app);
+        Self::wait_quiet(app, std::time::Duration::from_secs(30));
+        Self::close_after_wait(app)
+    }
+
+    /// 閉じる時の流れの待ちの後：作業の保存、閉じる時の控え、正しく終わった印、入れ替えの決め（待ちが切れて長い処理が
+    /// 残っていても通る。試験はこの口で待ちの切れた形を見る）。
+    pub(crate) fn close_after_wait(app: &Arc<App>) -> Result<bool, Event> {
         Self::save_all_open(app);
-        // 閉じる時は間隔を見ずに、変わった物があれば作る（第8章 5.5。core-backup の段2設計の監査 BM14）
-        if app.successor.is_none() {
+        // 閉じる時は間隔を見ずに、変わった物があれば作る（第8章 5.5。core-backup の段2設計の監査 BM14）。書き出し・
+        // 登録・利用者の控えの途中は作らない（第8章 5.2 の表の2。待ちが切れた時。決め173 (E)）
+        if app.successor.is_none() && !crate::jobs::backup_must_wait(app) {
             let _ = core_backup::scheduler::Scheduler::new(&app.backup_env()).run_all();
         }
         app.run_marker.clean_exit().map_err(|_| crate::sto(6))?;
@@ -319,6 +330,60 @@ impl Startup {
         }
         u.mark_pending()?;
         Ok(true)
+    }
+
+    /// 窓の閉じるの受け（殻）：利用者の長い処理の途中で、利用者がまだ「止めて閉じる」を選んでいなければ、画面に確かめを
+    /// 頼み（`close_blocked`）真を返す（殻は閉じるを止める。第1章 10.5。段1設計 決め173 (D)）。
+    pub fn close_requested(app: &App) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        if app.closing_confirmed.load(SeqCst) || !Self::user_busy(app) {
+            return false;
+        }
+        app.events().emit(crate::events::Event::CloseBlocked {});
+        true
+    }
+
+    /// 利用者が始めて進みか取り消しを画面に持つ長い処理（書き出し・自動配置・登録・利用者の控え・原本を探す）。
+    pub(crate) fn user_busy(app: &App) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        [
+            &app.export_running,
+            &app.auto_place_running,
+            &app.registering,
+            &app.backup_user_active,
+            &app.finding_originals,
+        ]
+        .iter()
+        .any(|f| f.load(SeqCst))
+    }
+
+    /// 長い処理の全部（裏の控えと原本を探すを含む）に取り消しを頼む（協調の取り消し。第1章 10.5）。
+    pub fn stop_long_processes(app: &App) {
+        for c in [
+            &app.cancel,
+            &app.auto_place_cancel,
+            &app.register_cancel,
+            &app.backup_cancel,
+            &app.backup_bg_cancel,
+            &app.find_cancel,
+        ] {
+            c.lock().unwrap().request();
+        }
+    }
+
+    /// 長い処理の印が全部下りるまで待つ（上限まで。下りれば真）。
+    pub fn wait_quiet(app: &App, limit: std::time::Duration) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        let start = std::time::Instant::now();
+        loop {
+            if !Self::long_running(app) && !app.finding_originals.load(SeqCst) {
+                return true;
+            }
+            if start.elapsed() >= limit {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
 
     /// 中心の長い処理の印のどれかが立つ（画面の `store.busy` の5つ（書き出し・控え・戻し・自動配置・登録）と裏の控え。
@@ -341,6 +406,9 @@ impl Startup {
         if app.is_wiped() {
             return Ok(());
         }
+        // 確かめずに取り消しを頼み、短く待つ（OS の終了の待ちに収める。段1設計 決め173 (F) の GC2）
+        Self::stop_long_processes(app);
+        Self::wait_quiet(app, std::time::Duration::from_secs(5));
         Self::save_all_open(app);
         if Updater::new(app).staged().is_some() {
             Updater::new(app).mark_pending()?;

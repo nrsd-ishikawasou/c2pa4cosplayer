@@ -19,7 +19,7 @@ fn failures_cross_the_wire_as_number_and_args() {
 }
 
 /// T-L2-03（知らせ。app-client.md の B-294、全体実装設計書 5「`kind` で分ける serde の形」。段1設計 決め160）：殻は知らせを
-/// `name()` の名で送り、画面はその名で受けて中身の `kind` で分けるので、7種のどれも `kind` が名と同じで、名の並びは
+/// `name()` の名で送り、画面はその名で受けて中身の `kind` で分けるので、8種のどれも `kind` が名と同じで、名の並びは
 /// `EVENT_NAMES` と同じ。
 #[test]
 fn events_cross_the_wire_with_kind_equal_to_the_name() {
@@ -56,6 +56,7 @@ fn events_cross_the_wire_with_kind_equal_to_the_name() {
             peer: PeerEventKind::Linked,
             detail: serde_json::json!({}),
         },
+        AppEvent::CloseBlocked {},
     ];
     let mut names = Vec::new();
     for e in &all {

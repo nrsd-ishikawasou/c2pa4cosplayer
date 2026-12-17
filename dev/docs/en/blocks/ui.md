@@ -65,7 +65,7 @@ classDiagram
     +fileSrc(path)  %% an asset URL inside the shell, the plain path outside
   }
   class EventBus {
-    +on(kind: Event, handler)  %% progress, notice, save_state, update_ready, startup_prompt, dropped_files, peer_event
+    +on(kind: Event, handler)  %% progress, notice, save_state, update_ready, startup_prompt, dropped_files, peer_event, close_blocked
   }
   class Store {
     +AppState app_state

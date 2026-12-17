@@ -187,6 +187,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::settings::retention_notice,
         crate::commands::settings::wipe_device,
         crate::commands::settings::exit_app,
+        crate::commands::settings::confirm_close,
         crate::commands::settings::consent,
         crate::commands::settings::verify_os_password,
         crate::commands::startup::webview_info,
