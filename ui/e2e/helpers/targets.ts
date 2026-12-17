@@ -187,8 +187,11 @@ function collectText(): string[] {
       continue;
     const text = (el.textContent ?? '').trim();
     if (!text || (el.clientWidth === 0 && el.clientHeight === 0)) continue;
-    const wide = el.scrollWidth > el.clientWidth + 1;
-    const tall = el.scrollHeight > el.clientHeight + 1;
+    // select の中の字は内側の塊の中にあり、その塊の余白（WebKitGTK 2.52.6 の Adwaita：上下左 5px、右 5px＋矢印 16px）の
+    // 内の溢れは字を切らない（新しい WebKitGTK は 2px 溢れる）。select だけ許しを余白より小さい 4px にする（ui の決め248）
+    const slack = el.tagName === 'SELECT' ? 4 : 1;
+    const wide = el.scrollWidth > el.clientWidth + slack;
+    const tall = el.scrollHeight > el.clientHeight + slack;
     let kind = '';
     if (cs.textOverflow === 'ellipsis' && wide) kind = 'truncated';
     else if ((hid(cs.overflowX) && wide) || (hid(cs.overflowY) && tall)) kind = 'clipped';
