@@ -5,7 +5,9 @@
 //! L1 S-07 裏の処理（T-L1-07）：時刻証明の後付け（偽の TSA）、束ねた時刻証明と ERS、参照情報の取得（手元の TUF の置き場）と更新の案内、
 //! 原本の確かめ・掃除・空き、期限の知らせ。時を進めて24時間の判定を見る。
 
-use app_client::commands::{backup, editor, exporting as ex, home, notices, startup as st, works};
+use app_client::commands::{
+    backup, cases, editor, exporting as ex, guidance, home, notices, startup as st, works,
+};
 use app_client::events::Event as Ev;
 use app_client::jobs::BackgroundJobs;
 use app_client::startup::Startup;
@@ -524,5 +526,91 @@ fn s07c_corrections_list_affected_works_and_errata_records() {
         works::corrections_pending(&f.app).is_empty(),
         "作った後は並ばない"
     );
+    cleanup(f);
+}
+
+/// T-L1-07 の「期限の知らせ」（段1設計 決め153。第7章 6.3、第10章 3.7「手続の期限」）：期限の3日前の窓と当日に、
+/// 知らせの事件・OS の通知・G-21 の行が出る。同じ知らせは2度通知しない。
+#[test]
+fn s07f_deadline_alarms_three_days_before_and_on_the_day() {
+    let base = serve_site(vec![]);
+    let f = build_with(BuildOpts {
+        online: true,
+        site_base: Some(base.clone()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let r = cases::register_case(
+        &f.app,
+        &core_case::model::CaseInput {
+            url: format!("{base}/post"),
+            image: None,
+            screenshots: vec![],
+            wacz: None,
+            capture_page: true,
+            notes: core_case::model::UserNotes::default(),
+            tsa: core_case::model::TsaChoice::Free,
+            screen_opened_at: "2026-10-11T00:00:00Z".into(),
+        },
+    )
+    .unwrap();
+    let id = r.case.case_id.clone();
+    // 第22条の窓口（試験の参照情報の手元の投稿先。期限 jp7 は申し出た日から7日）へ、送った日を選んで2度申し立てる。
+    // 5日前の申立ての期限は2日後（3日前の窓）、7日前の申立ての期限は今日
+    let today = core_common::clock::local_today();
+    for back in [5, 7] {
+        guidance::record_filing(
+            &f.app,
+            &guidance::FilingInput {
+                case_id: id.clone(),
+                venue: "loop:copyright_jp".into(),
+                method: core_case::model::FilingMethod::Form,
+                sent_at: Some((today - time::Duration::days(back)).to_string()),
+                receipt_no: None,
+                standing: core_case::model::Standing::CopyrightHolder,
+                filing_copy: None,
+            },
+        )
+        .unwrap();
+    }
+    f.sink.take();
+    BackgroundJobs::alarms(&f.app.arc());
+    let keys: Vec<String> = f
+        .sink
+        .take()
+        .into_iter()
+        .filter_map(|e| match e {
+            Ev::Notice { key, .. } if key.starts_with("notice.deadline_") => Some(key),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        keys.iter().any(|k| k == "notice.deadline_3days")
+            && keys.iter().any(|k| k == "notice.deadline_today"),
+        "{keys:?}"
+    );
+    let notified = |f: &Fx| {
+        f.os.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.starts_with("notify:deadline:"))
+            .count()
+    };
+    assert_eq!(notified(&f), 2);
+    let ns = notices::notices(&f.app);
+    for kind in [":3days", ":today"] {
+        assert!(
+            ns.iter()
+                .any(|n| n.id.starts_with(&format!("deadline:{id}:")) && n.id.ends_with(kind)),
+            "{ns:?}"
+        );
+    }
+    // 同じ知らせは2度通知しない
+    BackgroundJobs::alarms(&f.app.arc());
+    assert_eq!(notified(&f), 2);
+    assert_clean(&f);
     cleanup(f);
 }
