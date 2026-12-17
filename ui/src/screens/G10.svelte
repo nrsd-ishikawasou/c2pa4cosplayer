@@ -135,6 +135,7 @@ SPDX-License-Identifier: Apache-2.0
       <Choice
         kind="checkbox"
         name="countries"
+        testid="g10-countries"
         legend={t('g10.countries')}
         options={options.countries.map((c) => ({ value: c, label: t(`country.${c}`) }))}
         bind:value={countries}
@@ -165,7 +166,9 @@ SPDX-License-Identifier: Apache-2.0
   <footer class="bottom row">
     <Button variant="link" onclick={() => router.back()}>{t('common.back')}</Button>
     <div class="grow"></div>
-    <Button variant="primary" disabled={!countries.length} onclick={next}>{t('common.next')}</Button>
+    <Button variant="primary" testid="g10-next" disabled={!countries.length} onclick={next}
+      >{t('common.next')}</Button
+    >
   </footer>
 </section>
 

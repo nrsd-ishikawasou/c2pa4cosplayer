@@ -215,7 +215,13 @@ SPDX-License-Identifier: Apache-2.0
   {:else if folder}
     <div class="card">
       <h2>{t('g13.enclosure')}</h2>
-      <p data-testid="g13-folder-counts">
+      <p
+        data-testid="g13-folder-counts"
+        data-matched={folder.matched.length}
+        data-mismatched={folder.mismatched.length}
+        data-missing={folder.missing.length}
+        data-extra={folder.extra.length}
+      >
         {t('g13.enclosure_result', {
           matched: folder.matched.length,
           mismatched: folder.mismatched.length,

@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { browser, expect } from '@wdio/globals';
+import { $$, browser, expect } from '@wdio/globals';
 
 import {
   boot,
@@ -208,7 +208,9 @@ describe('流れ3 書き出し', () => {
 
   // 受け渡し用の書き出しだけが通る許可範囲の段（G-10。G09.svelte の次の行き先）を開いて的を測る（ui の段1設計 決め174 の (c)）。
   // 書き出しは始めずにホームへ戻る
-  it('受け渡し用の書き出しは許可範囲の段（G-10）を通る', async () => {
+  it('受け渡し用の書き出しは許可範囲の段（G-10）を通り、同封文書のフォルダーが G-13 で一致する', async function (this: Mocha.Context) {
+    // 自動配置と書き出しの待ち（T-L4-03 の受け渡し用。ui の段1設計 決め241）
+    this.timeout(900_000);
     await tid('g07-export').click();
     await waitScreen('G08');
     await handFiles([1, 2, 3].map((i) => join(photos, `p${i}.png`)));
@@ -219,6 +221,32 @@ describe('流れ3 書き出し', () => {
     await tid('g09-next').waitForClickable({ timeout: 120_000 });
     await tid('g09-next').click();
     await waitScreen('G10');
+    // 国（同封する国。第5章 5）：今の国に JP が無ければ印を付ける。許可範囲の基は既定のまま
+    const jp = tid('g10-countries-JP');
+    await jp.waitForExist({ timeout: 30_000 });
+    if (!(await jp.isSelected())) await jp.click();
+    await tid('g10-next').waitForEnabled({ timeout: 30_000 });
+    await tid('g10-next').click();
+    await waitScreen('G11');
+    await tid('g11-start').waitForEnabled({ timeout: 60_000 });
+    await tid('g11-start').click();
+    await tid('g11-output').waitForExist({ timeout: 600_000 });
+    // 受け渡し用の出力：同封文書の一覧（00_INDEX.txt）と画像3つ（第3章 10.1、第5章 3）
+    const dirs = await $$('[data-testid="g11-output-dir"]').map((e) => e.getText());
+    const delivery = dirs.find((d) => existsSync(join(d, '00_INDEX.txt')));
+    expect(delivery).toBeDefined();
+    expect(listOutputs(delivery!).length).toBe(3);
+    // G-13 に受け渡し用のフォルダーを落とすと、同封文書の一覧と全部が一致する（第5章 3.4、DD-5-4）
+    await tid('nav-G13').click();
+    await waitScreen('G13');
+    await dropFiles([delivery!]);
+    await tid('g13-folder-counts').waitForExist({ timeout: 60_000 });
+    const counts = tid('g13-folder-counts');
+    expect(await counts.getAttribute('data-matched')).toBe('3');
+    expect(await counts.getAttribute('data-mismatched')).toBe('0');
+    expect(await counts.getAttribute('data-missing')).toBe('0');
+    expect(await counts.getAttribute('data-extra')).toBe('0');
+    await measureAll('G13');
     await tid('nav-G07').click();
     await waitScreen('G07');
   });
