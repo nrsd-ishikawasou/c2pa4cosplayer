@@ -75,9 +75,40 @@ fn s09ad_link_device_and_sync() {
         st::record_consent(&b.app, "1", true).unwrap(),
         app_client::AppState::Normal
     );
+    // 揃えの前に A でテンプレートを作り、端末に依らない設定と端末ごとの設定を変える（段1設計 決め156。T-L1-09・12）
+    let t = editor::templates_create(&a.app).unwrap();
+    settings::set_setting(
+        &a.app,
+        "rights.countries",
+        settings::JsonValue(serde_json::json!(["JP", "US"])),
+    )
+    .unwrap();
+    settings::set_setting(
+        &a.app,
+        "device.display.theme",
+        settings::JsonValue(serde_json::json!("dark")),
+    )
+    .unwrap();
     BackgroundJobs::device_sync(&a.app.arc());
     BackgroundJobs::device_sync(&b.app.arc());
     assert!(b.app.identity.current().is_some(), "鍵と身元が渡る");
+    // 揃えでファイル（テンプレート）と端末に依らない設定が届き、端末ごとの設定は B のまま（第8章 5.4、第10章 10）
+    assert!(
+        editor::templates_list(&b.app).iter().any(|x| x.id == t.id),
+        "A のテンプレートが届く"
+    );
+    let value = |f: &Fx, key: &str| {
+        settings::get_settings(&f.app)
+            .into_iter()
+            .find(|s| s.key == key)
+            .map(|s| s.value)
+    };
+    assert_eq!(value(&b, "rights.countries"), value(&a, "rights.countries"));
+    assert_ne!(
+        value(&b, "device.display.theme"),
+        value(&a, "device.display.theme"),
+        "端末ごとの項目は揃えない"
+    );
     let removed = settings::remove_device(&a.app, &devs[0].id.display()).unwrap();
     fixture("remove_device", &removed);
     assert_clean(&a);
