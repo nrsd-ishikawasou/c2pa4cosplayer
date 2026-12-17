@@ -47,11 +47,18 @@ jobs:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup
       - run: nproc && free -g && df -h /
       # 短い物から（T-P-03・05・07）、次に長い物（T-P-02 と 04 は同じ試験、T-P-06）
-      - run: cargo test --manifest-path dev/src/Cargo.toml -p app-client --release --test perf -- --ignored --nocapture --test-threads=1 2>&1 | tee perf.log
+      # 終了の値を記録に書き、落ちても後の段で測った秒と落ちた訳を注記に出す（記録の本文は認証が要る。ci.yml の試験の段と
+      # 同じ形。P-10 の段1設計 決め108）
+      - run: '{ cargo test --manifest-path dev/src/Cargo.toml -p app-client --release --test perf --no-fail-fast -- --ignored --nocapture --test-threads=1 && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee perf.log'
         shell: bash
-      - run: grep '^perf:' perf.log | tee perf-summary.txt
+      - if: always()
+        run: |
+          grep '^perf:' perf.log | tee perf-summary.txt || true
+          sed 's/^/::notice title=perf::/' perf-summary.txt
         shell: bash
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - run: python3 tools/known_red.py perf.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: perf-summary
           path: perf-summary.txt

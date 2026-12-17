@@ -31,7 +31,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 
 | 道具 | 役目 | 呼ぶ workflow |
 |---|---|---|
-| `known_red.py`・`known_red.txt` | 設計どおり赤い試験（NRSD が置く物が無い間）だけを許す | ci（test、shell、e2e、dist、pixels）、release、preview |
+| `known_red.py`・`known_red.txt` | 設計どおり赤い試験（NRSD が置く物が無い間）だけを許す | ci（test、shell、e2e、dist、pixels）、release、preview、perf |
 | `xliff.py` | 文言の XLIFF 2.1 への書き出しと戻し、往復の確かめ（第10章 5） | ci（i18n） |
 | `plain_language.py` | 文言の平易さ（1文60字、専門の語の用語集、略語。第10章 2.7） | ci（i18n） |
 | `i18n_crosscheck.py` | Rust と JavaScript の ICU MessageFormat の出力の一致（第11章 4.2） | ci（i18n） |

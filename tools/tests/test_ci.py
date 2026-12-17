@@ -2130,6 +2130,23 @@ class FirstCiRun(unittest.TestCase):
         for p in ("/usr/local/lib/android", "/usr/share/dotnet", "/usr/local/.ghcup"):
             self.assertIn(p, steps[free].split())
 
+    def test_perf_reports_failures_and_values_as_annotations(self):
+        # P-10 の決め108：perf の最初の流れは注記が「exit code 101」だけで、落ちた試験と測った秒を読めなかった。
+        # ci.yml の試験の段と同じく終了の値を記録に書き、測った秒（perf: の行）を注記に出し、known_red.py が一覧に無い赤を
+        # 注記にして落とす。取り出しと上げは落ちても流す
+        steps = steps_of(workflows()["perf.yml"]["jobs"]["perf"])
+        runs = [str(s.get("run", "")) for s in steps]
+        test = next(i for i, r in enumerate(runs) if "--test perf" in r)
+        self.assertIn("known_red-exit", runs[test])
+        self.assertIn("tee perf.log", runs[test])
+        notice = next(i for i, r in enumerate(runs) if "::notice title=perf::" in r)
+        red = next(i for i, r in enumerate(runs) if "tools/known_red.py perf.log" in r)
+        self.assertLess(test, notice)
+        self.assertLess(notice, red)
+        self.assertIn("always()", str(steps[notice].get("if", "")))
+        upload = next(s for s in steps if "upload-artifact" in str(s.get("uses", "")))
+        self.assertIn("always()", str(upload.get("if", "")))
+
     def test_perf_runs_on_feature_branches_when_its_definition_changes(self):
         # P-10 の決め107：定時と手で起こす道は既定の枝の物だけなので、性能の試験の定めか試験を変えた feat の枝の push でも
         # 流す（WP-10 の閉じる試験を合流の前に見る）。ふつうの push では流さない
