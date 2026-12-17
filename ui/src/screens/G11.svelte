@@ -198,7 +198,7 @@ SPDX-License-Identifier: Apache-2.0
       <h2 data-testid="g11-output">{t('g11.output')}</h2>
       {#each result.output_dirs as d (d)}
         <div class="row">
-          <span class="grow note" data-testid="g11-output-dir">{d}</span><Button
+          <span class="grow note path" data-testid="g11-output-dir">{d}</span><Button
             onclick={() => commands.open_output_folder(d)}>{t('g11.open_folder')}</Button
           >
         </div>

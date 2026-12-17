@@ -241,4 +241,26 @@ describe('contrast', () => {
     const bodies = [...THEME.matchAll(/(?:^|\n)body \{([^}]*)\}/g)].map((m) => m[1]!);
     expect(bodies.some((b) => /overflow-wrap:\s*break-word;/.test(b))).toBe(true);
   });
+
+  // 決め247：道（ファイル・フォルダーの場所）は語でないのでどこでも折る（Windows の `\` は UAX #14 で折れ目にならず、
+  // flex・grid の項を押し広げる。e2e（windows）の T-L4-12 の G-14 の外れ）。道を出す要素は全部 `.path` を持つ
+  it('file paths shown on screens break anywhere (1.4.10)', () => {
+    const rule = THEME.match(/(?:^|\n)\.path \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/overflow-wrap:\s*anywhere;/);
+    expect(rule).toMatch(/min-width:\s*0;/);
+    const src = (f: string) => readFileSync(join(import.meta.dirname, '../src', f), 'utf8');
+    const shown: [string, RegExp][] = [
+      ['screens/G14.svelte', /class="note path"\s+data-testid="g14-image-file">\{imageFile\}/],
+      ['screens/G14.svelte', /<li class="note path" data-testid="g14-shot">\{s\}<\/li>/],
+      ['screens/G14.svelte', /<span class="note path">\{wacz\}<\/span>/],
+      ['screens/G13.svelte', /<span class="note path">\{path\}<\/span>/],
+      ['screens/G11.svelte', /<span class="grow note path" data-testid="g11-output-dir">\{d\}<\/span>/],
+      ['screens/G05.svelte', /<span class="note path">\{c\.dest\.path\}<\/span>/],
+      ['screens/G05.svelte', /<span class="note path">\{d\.path\}<\/span>/],
+      ['screens/G12.svelte', /<span lang="en" class="path">\{f\.path\}<\/span>/],
+      ['screens/G22.svelte', /<p class="note path">\{crash\.dir\}<\/p>/],
+      ['components/WipeFailed.svelte', /<code class="path">\{path\}<\/code>/],
+    ];
+    for (const [f, re] of shown) expect(src(f), `${f} ${re}`).toMatch(re);
+  });
 });

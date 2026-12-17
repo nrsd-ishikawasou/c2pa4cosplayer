@@ -412,7 +412,7 @@ SPDX-License-Identifier: Apache-2.0
             {@const issue = checks.issues.find((x) => x.work_id === d.id.display && x.sha256 === f.sha256)}
             <li data-testid="g12-original">
               {t(`g12.original_kind_${f.kind}`)}
-              {sep()} <span lang="en">{f.path}</span>
+              {sep()} <span lang="en" class="path">{f.path}</span>
               {#if f.device !== checks.device}
                 {sep()} {t('g12.original_other_device')}
               {:else if issue}

@@ -84,7 +84,7 @@ SPDX-License-Identifier: Apache-2.0
     <div class="row">
       <Button testid="g13-choose-image" onclick={pickImage}>{t('g13.choose_image')}</Button>
       <Button onclick={pickFolder}>{t('g13.choose_folder')}</Button>
-      <span class="note">{path}</span>
+      <span class="note path">{path}</span>
     </div>
   </div>
   {#if failure}<ErrorView number={failure} />{/if}

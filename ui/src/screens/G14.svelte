@@ -245,7 +245,7 @@ SPDX-License-Identifier: Apache-2.0
       {#if imageKind === 'file'}
         <div class="row">
           <Button onclick={pickImage}>{t('common.choose_file')}</Button><span
-            class="note"
+            class="note path"
             data-testid="g14-image-file">{imageFile}</span
           >
         </div>
@@ -279,13 +279,13 @@ SPDX-License-Identifier: Apache-2.0
       </ol>
       <Button onclick={pickShots}>{t('common.choose_file')}</Button>
       <ul>
-        {#each screenshots as s (s)}<li class="note" data-testid="g14-shot">{s}</li>{/each}
+        {#each screenshots as s (s)}<li class="note path" data-testid="g14-shot">{s}</li>{/each}
       </ul>
       <h2>{t('g14.capture')}</h2>
       <Choice kind="switch" name="capture" legend={t('g14.capture_switch')} bind:value={capture} />
       <p class="note">{t('g14.capture_ip')} {t('g14.capture_vpn')} {t('g14.capture_only_page')}</p>
       <div class="row">
-        <Button onclick={pickWacz}>{t('g14.wacz')}</Button><span class="note">{wacz}</span>
+        <Button onclick={pickWacz}>{t('g14.wacz')}</Button><span class="note path">{wacz}</span>
       </div>
       <Choice
         kind="radio"

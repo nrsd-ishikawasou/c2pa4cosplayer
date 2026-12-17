@@ -226,6 +226,12 @@ a {
   align-items: center;
   flex-wrap: wrap;
 }
+/* 道（ファイル・フォルダーの場所）は語でないので、どこでも折る。Windows の道の `\` は UAX #14 で折れ目にならず（LB24）、
+   flex・grid の項の最小の大きさが道の幅になって欄を押し広げる（ui の段1設計 決め247） */
+.path {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 .col {
   display: flex;
   flex-direction: column;

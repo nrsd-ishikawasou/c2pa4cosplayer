@@ -146,7 +146,7 @@ SPDX-License-Identifier: Apache-2.0
         {#each view.configured as c (c.dest.id)}
           <li class="row">
             <span class="grow"
-              >{destLabel(c.dest)} <span class="note">{c.dest.path}</span>
+              >{destLabel(c.dest)} <span class="note path">{c.dest.path}</span>
               <!-- 最後に作った日（第10章 3.1 の G-05。控えの名の地方時。ui の決め102 (c)） -->
               {#if c.backups.length}{@const last = stampDate(
                   c.backups[c.backups.length - 1]!.stamp,
@@ -176,7 +176,7 @@ SPDX-License-Identifier: Apache-2.0
       <ul>
         {#each view.detected as d, i (i)}
           <li class="row">
-            <span class="grow">{destLabel(d)} <span class="note">{d.path}</span></span><Button
+            <span class="grow">{destLabel(d)} <span class="note path">{d.path}</span></span><Button
               disabled={readOnly}
               onclick={() => addDetected(d)}>{t('common.add')}</Button
             >

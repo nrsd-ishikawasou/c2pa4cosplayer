@@ -19,7 +19,7 @@ SPDX-License-Identifier: Apache-2.0
   <h1 id="wipe-failed-title" use:announce={'alert'}>{t('g20.wipe_failed')}</h1>
   <p class="note">{t('g20.wipe_failed_note')}</p>
   <ul>
-    {#each list as [path, why], i (i)}<li><code>{path}</code>{colon()}{why}</li>{/each}
+    {#each list as [path, why], i (i)}<li><code class="path">{path}</code>{colon()}{why}</li>{/each}
   </ul>
   <Button variant="primary" testid="g20-wipe-exit" onclick={() => commands.exit_app()}
     >{t('g20.wipe_exit')}</Button

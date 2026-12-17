@@ -110,7 +110,7 @@ SPDX-License-Identifier: Apache-2.0
         {sep()}
         {crash.last_operation}
       </p>
-      <p class="note">{crash.dir}</p>
+      <p class="note path">{crash.dir}</p>
     </div>
   {/if}
   <div class="card">
