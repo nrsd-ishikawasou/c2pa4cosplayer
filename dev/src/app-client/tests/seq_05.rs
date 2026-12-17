@@ -286,3 +286,46 @@ fn s05_offline_registration_holds_timestamp_then_attaches() {
     assert_clean(&f);
     cleanup(f);
 }
+
+/// 試験の設計書 03 の T-L1-05 の「有料の TSA の選択」（段1設計 決め148、core-case の段1設計 決め60）：有料の事業者を
+/// 選んで登録すると、事件の記録に選びが残り、登録と今の状態の確かめの時刻証明にその事業者が入る。
+#[test]
+fn s05_paid_tsa_choice_reaches_the_case_and_the_check() {
+    let base = serve_site(vec![]);
+    let tsa = core_sign::testing::fake_tsa();
+    let paid = core_sign::timestamps::TsaCredential {
+        id: "paid1".into(),
+        auth: Some(("user".into(), "pass".into())),
+        ..tsa.credential(2)
+    };
+    let f = build_with(BuildOpts {
+        online: true,
+        site_base: Some(base.clone()),
+        tsa: Some(vec![tsa.credential(1), paid]),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let mut inp = input(&format!("{base}/post"), None, None, None);
+    inp.tsa = TsaChoice::Paid("paid1".into());
+    let r = cases::register_case(&f.app, &inp).unwrap();
+    assert_eq!(r.case.tsa, TsaChoice::Paid("paid1".into()));
+    let id = r.case.case_id.clone();
+    let ids_of = |rows: &[core_case::model::TsRecord]| -> Vec<String> {
+        rows.iter().map(|t| t.tsa_id.clone()).collect()
+    };
+    let detail = cases::case_detail(&f.app, &id).unwrap();
+    let registered: Vec<String> = detail
+        .view
+        .status
+        .iter()
+        .flat_map(|s| ids_of(&s.row.timestamps))
+        .collect();
+    assert!(registered.iter().any(|i| i == "paid1"), "{registered:?}");
+    let row = cases::check_now(&f.app, &id).unwrap();
+    let checked = ids_of(&row.timestamps);
+    assert!(checked.iter().any(|i| i == "paid1"), "{checked:?}");
+    assert_clean(&f);
+    cleanup(f);
+}
