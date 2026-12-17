@@ -23,7 +23,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | [10_試行と受け入れの記録](runbooks/10_試行と受け入れの記録.md) | 第10章 2.4、第13章 5.1・5.4・5.5、試験設計書 03・05 | `trial_kit.py`（`trial_photos.txt`・`trial_repost.mjs`） |
 
 - `fetch_onnxruntime.sh`：開発の機械に ONNX ランタイムを置く（第11章 DD-11-14）。
-- `trial_kit.py`：試行の作業の束（試験の設計書 04 の D-6）を作る。`trial_photos.txt` の写真50枚（The Met の Open Access。CC0）を取ってハッシュを照らし、`trial_repost.mjs`（拡張の源）で転載の例の記録を作り、課題と出どころの README を書く。記録の日時は作った時なので試行の直前に作る（手順書 10。P-12 の段1設計 決め30）。Node と Pillow が要る。
+- `trial_kit.py`：試行の作業の束（試験の設計書 04 の D-6）を作る。`--cosplay` の NRSD のコスプレ写真（自動配置の当たりの率 T-U-05 を測る。写る人の同意のある物）を写し、`trial_photos.txt` の写真50枚（The Met の Open Access。CC0）を取ってハッシュを照らし、`trial_repost.mjs`（拡張の源）で転載の例の記録を作り、課題と出どころの README を書く。記録の日時は作った時なので試行の直前に作る（手順書 10。P-12 の段1設計 決め30）。Node と Pillow が要る。
 - `refbuild/`：公開ページの生成（P-6。第8章 3.3）。`cargo run -p refbuild -- build` で `site/src/`・`reference/src/`・`dev/schemas/` から `site/` を作り、`-- check` で入れてある `site/` と一致するかを見る（CI）。`site/reference/`・`site/tuf/`・`site/update/` は `nrsd-operator` の物で触らない。試験は `cargo test -p refbuild`（Node 22 が要る。`site/src/verify/verify.test.mjs` も回す）。
 - 試験：`python3 -m unittest discover -s tools/tests`（repo-check の `cargo test` からも回る）。
 

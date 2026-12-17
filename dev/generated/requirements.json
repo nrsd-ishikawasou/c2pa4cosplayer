@@ -1746,7 +1746,8 @@
      "dev/src/app-client/tests/seq_03.rs"
     ],
     "T-U-05": [
-     "tools/runbooks/10_試行と受け入れの記録.md"
+     "tools/runbooks/10_試行と受け入れの記録.md",
+     "tools/tests/test_tools.py"
     ]
    }
   },

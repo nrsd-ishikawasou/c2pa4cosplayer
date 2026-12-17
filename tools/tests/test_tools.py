@@ -244,6 +244,27 @@ class TrialKit(unittest.TestCase):
         for _, oid, _ in items:
             self.assertIn(f"{tk.OBJECT_PAGE}{oid}", text)
         self.assertIn("CC0", text)
+        self.assertIn("photos-cosplay", text)
+
+    def test_cosplay_photos_are_required_and_copied(self):
+        # T-U-05 は第4章 7.2 のとおりコスプレ写真で測る（P-12 の段1設計 決め30 の改め）
+        tk = load("trial_kit")
+        with tempfile.TemporaryDirectory() as d:
+            dest, src = Path(d) / "kit", Path(d) / "src"
+            src.mkdir()
+            (src / "a.jpg").write_bytes(b"jpg")
+            (src / "b.PNG").write_bytes(b"png")
+            (src / "notes.txt").write_text("x")
+            self.assertEqual(tk.place_cosplay(dest, src), 2)
+            self.assertEqual(sorted(p.name for p in (dest / "photos-cosplay").iterdir()), ["a.jpg", "b.PNG"])
+            with mock.patch("sys.stderr", new=open(os.devnull, "w")) as err:
+                try:
+                    with self.assertRaises(SystemExit) as cm:
+                        tk.main([str(dest)])
+                    self.assertEqual(cm.exception.code, 2, "--cosplay が無ければ止まる")
+                    self.assertEqual(tk.main([str(dest), "--cosplay", str(Path(d) / "none")]), 1)
+                finally:
+                    err.close()
 
 
 class CheckVendored(unittest.TestCase):

@@ -7,9 +7,13 @@
 <置き場>/photos/ に tools/trial_photos.txt の写真50枚（The Met の Open Access。CC0）をハッシュを照らして置き、
 <置き場>/repost-example.wacz に転載の例（拡張「証拠を残す」と同じ形の記録。tools/trial_repost.mjs）を作り、
 <置き場>/README.txt に課題と写真の出どころを書く。記録の日時は作った時なので、束は試行の直前に作る（手順書 10）。
+自動配置の当たりの率（T-U-05）は第4章 7.2 のとおりコスプレ写真で測るので、NRSD が置く写る人の同意のある写真のフォルダーを
+`--cosplay` で受けて <置き場>/photos-cosplay/ に写す（無ければ止める。P-12 の段1設計 決め30 の改め）。
 要る物：Node（拡張の源で記録を作る）と Pillow（画面の画像を作る）。ハッシュが合わなければ名を出して終了コード1。
-使い方：python3 tools/trial_kit.py <置き場>
+使い方：python3 tools/trial_kit.py <置き場> --cosplay <コスプレ写真のフォルダー>
 """
+import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -24,12 +28,14 @@ README = """試行の作業の束 / Trial kit
 
 中身 / Contents
 - photos/：写真50枚 / 50 photos
+- photos-cosplay/：コスプレ写真（写る人の同意を得た物。ほかに渡さない） / cosplay photos (used with the consent of the people in them; do not pass on)
 - repost-example.wacz：転載の例の記録 / a record of an example repost
 
 課題 / Tasks
 1. アプリを起動し、告知の掲示まで進めてください。 / Start the app and go as far as posting your notice.
 2. photos フォルダーの写真をまとめて書き出してください。 / Export the photos in the photos folder at once.
 3. repost-example.wacz を転載として登録してください。 / Register repost-example.wacz as a repost.
+4. photos-cosplay フォルダーの写真もまとめて書き出してください。 / Also export the photos in the photos-cosplay folder at once.
 
 写真の出どころ / Photo sources
 The Metropolitan Museum of Art, Open Access (CC0)。各写真の作品の頁 / object page of each photo:
@@ -90,12 +96,30 @@ def readme(items):
     return README + "".join(f"- {OBJECT_PAGE}{oid}\n" for _, oid, _ in items)
 
 
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"}
+
+
+def place_cosplay(dest, src):
+    """NRSD のコスプレ写真（画像だけ）を dest/photos-cosplay に写す。戻りは写した数。"""
+    out = dest / "photos-cosplay"
+    out.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for p in sorted(Path(src).iterdir()) if Path(src).is_dir() else []:
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
+            shutil.copy2(p, out / p.name)
+            n += 1
+    return n
+
+
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 1:
-        print("使い方：trial_kit.py <置き場>", file=sys.stderr)
-        return 2
-    dest = Path(argv[0])
+    ap = argparse.ArgumentParser(description="試行の作業の束（試験の設計書 04 の D-6）を作る")
+    ap.add_argument("dest", help="束の置き場")
+    ap.add_argument("--cosplay", required=True, help="NRSD のコスプレ写真のフォルダー（T-U-05。写る人の同意のある物）")
+    args = ap.parse_args(argv)
+    dest = Path(args.dest)
+    if place_cosplay(dest, args.cosplay) == 0:
+        print(f"コスプレ写真が無い：{args.cosplay}（手順書 10 の NRSD が置く物）", file=sys.stderr)
+        return 1
     items = entries(LIST.read_text(encoding="utf-8"))
     bad = place_photos(dest, items)
     for oid in bad:
