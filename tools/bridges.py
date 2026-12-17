@@ -153,7 +153,8 @@ def shell_returns(text=None):
         sig = body.split("{\n", 1)[0]
         r = re.search(r"->\s*R<(.+)>\s*$", sig, re.S)
         rets[name] = r.group(1).strip() if r else None
-        if 'format!("{:?}"' in body:
+        # Debug の書式は `{:?}` のほか、名を字の中に書く `{s:?}`・`{:#?}` も（P-13 の決め14）
+        if re.search(r'format!\(\s*"[^"]*\{[A-Za-z0-9_]*:#?\?\}', body):
             debug.append(name)
     return rets, debug, seen
 

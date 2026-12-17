@@ -360,8 +360,7 @@ pub fn withdraw_case(
     Ok(r)
 }
 
-/// この事件の期限（第7章 6.3）。
-#[cfg_attr(feature = "bindings", specta::specta)]
+/// この事件の期限（第7章 6.3）。画面の命令ではない（G-16 は `case_detail` の `deadlines` で読む。段1設計 決め177）。
 pub fn case_deadlines(app: &App, id: &str) -> Vec<DeadlineDue> {
     Notices::deadlines_for(&app.arc(), Some(id))
 }

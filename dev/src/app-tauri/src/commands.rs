@@ -234,10 +234,6 @@ fn template_drafts(app: State<Arc<App>>) -> R<Value> {
     v(guarded(&app, "template_drafts", || Ok(c::home::template_drafts(&app))))
 }
 #[tauri::command]
-fn pending_timestamps(app: State<Arc<App>>) -> R<u32> {
-    guarded(&app, "pending_timestamps", || Ok(c::home::pending_timestamps(&app))).map_err(e)
-}
-#[tauri::command]
 fn session_rename(app: State<Arc<App>>, id: Uuid, name: String) -> R<()> {
     guarded(&app, "session_rename", || c::home::session_rename(&app, &id, &name)).map_err(e)
 }
@@ -493,10 +489,6 @@ fn withdraw_case(app: State<Arc<App>>, id: String, reason: core_case::model::Wit
     v(guarded(&app, "withdraw_case", || c::cases::withdraw_case(&app, &id, reason)))
 }
 #[tauri::command]
-fn case_deadlines(app: State<Arc<App>>, id: String) -> R<Value> {
-    v(guarded(&app, "case_deadlines", || Ok(c::cases::case_deadlines(&app, &id))))
-}
-#[tauri::command]
 fn export_ics(app: State<Arc<App>>, id: String, dest: PathBuf) -> R<PathBuf> {
     guarded(&app, "export_ics", || c::cases::export_ics(&app, &id, &dest)).map_err(e)
 }
@@ -526,10 +518,6 @@ fn record_filing(app: State<Arc<App>>, input: c::guidance::FilingInput) -> R<Val
 fn references(app: State<Arc<App>>, country: Option<String>) -> R<Value> {
     // 生成した型（app-client）をそのまま返す。手で JSON を組むと形がずれる（L4 の G-16 で露見。2026-10-12）
     v(guarded(&app, "references", || c::guidance::references(&app, country.as_deref())))
-}
-#[tauri::command]
-fn operator_steps(app: State<Arc<App>>, case_id: String) -> R<Vec<String>> {
-    guarded(&app, "operator_steps", || Ok(c::guidance::operator_steps(&app, &case_id)?.iter().map(|s| format!("{s:?}")).collect())).map_err(e)
 }
 
 // B-288
@@ -1032,7 +1020,6 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         home_summary,
         recover_after_crash,
         template_drafts,
-        pending_timestamps,
         session_rename,
         session_delete,
         probe_photos,
@@ -1088,13 +1075,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         record_status,
         export_bundle,
         withdraw_case,
-        case_deadlines,
         export_ics,
         guidance_options,
         guidance_draft,
         record_filing,
         references,
-        operator_steps,
         list_grants,
         create_grant,
         create_revoke,

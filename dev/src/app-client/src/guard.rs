@@ -69,7 +69,6 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         "home_summary"
         | "recover_after_crash"
         | "template_drafts"
-        | "pending_timestamps"
         | "session_rename"
         | "session_delete" => B283Home,
         "probe_photos"
@@ -120,11 +119,10 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "export_clues" => B285Works,
         "normalize_url" | "match_image" | "import_capture" | "register_case"
         | "cancel_register" | "tsa_accounts" | "list_cases" | "case_detail" | "check_now"
-        | "record_status" | "export_bundle" | "withdraw_case" | "case_deadlines" | "export_ics" => {
+        | "record_status" | "export_bundle" | "withdraw_case" | "export_ics" => {
             B286Cases
         }
-        "guidance_options" | "guidance_draft" | "record_filing" | "references"
-        | "operator_steps" => B287Guidance,
+        "guidance_options" | "guidance_draft" | "record_filing" | "references" => B287Guidance,
         "list_grants"
         | "create_grant"
         | "create_revoke"
@@ -538,8 +536,7 @@ impl Guard {
                 "normalize_url" | "import_capture" | "register_case" | "tsa_accounts" => {
                     matches!(state, Normal | NoConsent)
                 }
-                "list_cases" | "case_detail" | "export_bundle" | "case_deadlines"
-                | "export_ics" => matches!(
+                "list_cases" | "case_detail" | "export_bundle" | "export_ics" => matches!(
                     state,
                     Normal
                         | NoConsent

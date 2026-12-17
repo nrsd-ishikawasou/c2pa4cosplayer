@@ -41,11 +41,14 @@ class Bridges(unittest.TestCase):
             "    let app = app.inner().clone();\n    blocking(move || {\n        Ok(vec![])\n    })\n    .await\n}\n"
             "#[tauri::command]\nfn c(app: State<Arc<App>>, paths: Vec<PathBuf>) {\n    c::os::dropped(&app, paths);\n}\n"
             "#[tauri::command]\nfn d(app: State<Arc<App>>) -> R<()> {\n    Ok(())\n}\n"
+            # 名を字の中に書く Debug の書式も Debug の字句（P-13 の決め14。殻の operator_steps の包みがこの形だった）
+            "#[tauri::command]\nfn e(app: State<Arc<App>>) -> R<Vec<String>> {\n"
+            '    guarded(&app, "e", || Ok(c::y(&app)?.iter().map(|s| format!("{s:?}")).collect())).map_err(e)\n}\n'
         )
         rets, debug, seen = b.shell_returns(text)
-        self.assertEqual(rets, {"a": "String", "b": "Vec<String>", "c": None, "d": "()"})
-        self.assertEqual(debug, ["a"])
-        self.assertEqual(seen, {"a", "b", "c", "d"})
+        self.assertEqual(rets, {"a": "String", "b": "Vec<String>", "c": None, "d": "()", "e": "Vec<String>"})
+        self.assertEqual(debug, ["a", "e"])
+        self.assertEqual(seen, {"a", "b", "c", "d", "e"})
 
     def test_shell_wrappers_guard_with_their_own_name(self):
         """殻の包み（app-tauri の commands.rs）の全部が、自分の名で命令の門（`guarded`）を通す（T-L2-01 の殻の側。app-client の
@@ -79,6 +82,22 @@ class Bridges(unittest.TestCase):
         self.assertTrue(all(isinstance(c["args"], list) and c["ret"] and c["bridge"] and c["states"] for c in gen["commands"]))
         self.assertIn("progress", gen["events"])
         self.assertEqual(gen["startup"], "webview_info")
+
+    def test_every_command_is_called_by_a_screen(self):
+        # 第1章 6.2：画面から呼べる命令は画面ごと・命令ごとに最小。画面の源に呼びの無い命令を置かない（app-client の決め177。
+        # 答えの欄の名が命令の名と同じ物があるので、名の字でなく `.名(` の呼びで見る。行をまたぐ形も）
+        gen = json.loads((ROOT / "dev/generated/commands.json").read_text(encoding="utf-8"))
+        texts = [
+            p.read_text(encoding="utf-8")
+            for p in (ROOT / "ui/src").rglob("*")
+            if p.suffix in (".svelte", ".ts") and p.name != "bindings.ts"
+        ]
+        uncalled = [
+            c["name"]
+            for c in gen["commands"]
+            if not any(re.search(r"\.\s*" + re.escape(c["name"]) + r"\s*\(", t) for t in texts)
+        ]
+        self.assertEqual(uncalled, [])
 
     def test_permissions_yaml_equals_the_capability_file(self):
         y = yaml.safe_load((ROOT / "dev/permissions.yaml").read_text(encoding="utf-8"))

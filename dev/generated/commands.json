@@ -728,32 +728,6 @@
       ]
     },
     {
-      "name": "case_deadlines",
-      "args": [
-        {
-          "name": "id",
-          "key": "id",
-          "ts": "string"
-        }
-      ],
-      "ret": "T.core_guidance.deadlines.DeadlineDue[]",
-      "bridge": "B-286",
-      "group": "B286Cases",
-      "states": [
-        "no_consent",
-        "normal",
-        "over20_years",
-        "below_minimum_version",
-        "migration_failed",
-        "successor"
-      ],
-      "screens": [
-        "G-14",
-        "G-15",
-        "G-16"
-      ]
-    },
-    {
       "name": "export_ics",
       "args": [
         {
@@ -2525,26 +2499,6 @@
       ]
     },
     {
-      "name": "operator_steps",
-      "args": [
-        {
-          "name": "case_id",
-          "key": "caseId",
-          "ts": "string"
-        }
-      ],
-      "ret": "T.core_guidance.operator.OperatorStep_Serialize[]",
-      "bridge": "B-287",
-      "group": "B287Guidance",
-      "states": [
-        "no_consent",
-        "normal"
-      ],
-      "screens": [
-        "G-17"
-      ]
-    },
-    {
       "name": "home_summary",
       "args": [],
       "ret": "T.app_client.commands.home.HomeSummary",
@@ -2584,24 +2538,6 @@
       "name": "template_drafts",
       "args": [],
       "ret": "T.app_client.commands.home.TemplateDraft[]",
-      "bridge": "B-283",
-      "group": "B283Home",
-      "states": [
-        "no_consent",
-        "normal",
-        "over20_years",
-        "below_minimum_version",
-        "migration_failed",
-        "successor"
-      ],
-      "screens": [
-        "G-07"
-      ]
-    },
-    {
-      "name": "pending_timestamps",
-      "args": [],
-      "ret": "number",
       "bridge": "B-283",
       "group": "B283Home",
       "states": [

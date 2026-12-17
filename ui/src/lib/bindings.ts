@@ -3207,9 +3207,6 @@ export const commands = {
   withdraw_case(id: string, reason: T.core_case.model.WithdrawReason): Promise<T.core_case.model.RetentionNotice> {
     return getInvoke()<T.core_case.model.RetentionNotice>('withdraw_case', { id, reason });
   },
-  case_deadlines(id: string): Promise<T.core_guidance.deadlines.DeadlineDue[]> {
-    return getInvoke()<T.core_guidance.deadlines.DeadlineDue[]>('case_deadlines', { id });
-  },
   export_ics(id: string, dest: string): Promise<string> {
     return getInvoke()<string>('export_ics', { id, dest });
   },
@@ -3444,9 +3441,6 @@ export const commands = {
   references(country: string | null): Promise<T.app_client.commands.guidance.References> {
     return getInvoke()<T.app_client.commands.guidance.References>('references', { country });
   },
-  operator_steps(caseId: string): Promise<T.core_guidance.operator.OperatorStep_Serialize[]> {
-    return getInvoke()<T.core_guidance.operator.OperatorStep_Serialize[]>('operator_steps', { caseId });
-  },
   home_summary(): Promise<T.app_client.commands.home.HomeSummary> {
     return getInvoke()<T.app_client.commands.home.HomeSummary>('home_summary', {});
   },
@@ -3455,9 +3449,6 @@ export const commands = {
   },
   template_drafts(): Promise<T.app_client.commands.home.TemplateDraft[]> {
     return getInvoke()<T.app_client.commands.home.TemplateDraft[]>('template_drafts', {});
-  },
-  pending_timestamps(): Promise<number> {
-    return getInvoke()<number>('pending_timestamps', {});
   },
   session_rename(id: string, name: string): Promise<null> {
     return getInvoke()<null>('session_rename', { id, name });

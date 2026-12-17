@@ -216,8 +216,6 @@ fn s05_register_check_withdraw_and_bundle() {
         core_case::model::ResponseResult::CounterForwarded
     );
     assert_eq!(rec.venue.as_deref(), Some("x:copyright"));
-    let dl = cases::case_deadlines(&f.app, &id);
-    fixture("case_deadlines", &dl);
     let ics = cases::export_ics(&f.app, &id, &f.root.join("ics")).unwrap();
     fixture("export_ics", &ics);
     assert!(std::fs::read_to_string(&ics)
@@ -337,10 +335,6 @@ fn s05_offline_registration_holds_timestamp_then_attaches() {
         cases::register_case(&f.app, &input(&format!("{base}/post"), None, None, None)).unwrap();
     assert!(r.timestamp_pending);
     assert!(app_client::commands::home::pending_timestamps(&f.app) >= 1);
-    fixture(
-        "pending_timestamps",
-        &app_client::commands::home::pending_timestamps(&f.app),
-    );
     assert_clean(&f);
     cleanup(f);
 }

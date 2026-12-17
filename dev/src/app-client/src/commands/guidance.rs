@@ -220,7 +220,3 @@ pub fn references(app: &App, country: Option<&str>) -> Result<References, Event>
     })
 }
 
-#[cfg_attr(feature = "bindings", specta::specta)]
-pub fn operator_steps(app: &App, case_id: &str) -> Result<Vec<Step>, Event> {
-    Ok(guidance_options(app, Some(case_id), None)?.operator_steps)
-}

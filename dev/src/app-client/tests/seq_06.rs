@@ -83,8 +83,6 @@ fn s06_guidance_from_case_to_filing_and_deadlines() {
     assert_eq!(jp.id, "loop:copyright_jp", "{:?}", o.venues);
     assert!(jp.jp_article22);
     assert_eq!(jp.country.as_deref(), Some("JP"));
-    let steps = guidance::operator_steps(&f.app, &id).unwrap();
-    fixture("operator_steps", &steps);
     // 4〜6 文面（確認なしでは返さない）
     let venue = jp.id.clone();
     let no = draft(&f, &id, &venue, Standing::CopyrightHolder, false);

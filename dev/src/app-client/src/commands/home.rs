@@ -139,9 +139,10 @@ pub fn template_drafts(app: &App) -> Vec<TemplateDraft> {
         .collect()
 }
 
-#[cfg_attr(feature = "bindings", specta::specta)]
+/// 時刻証明の保留の数：作品データの保留と、事件の状況の保留の和（S-07a の2つの対象。2026-10-11 L1 で露見）。画面の命令では
+/// ない：G-07 の数は第10章のとおり作品データの索引の要約から引く `home_summary` の欄（作品だけ）。L1 の試験が S-07a の
+/// 2つの対象を見るのに使う（段1設計 決め177）。
 pub fn pending_timestamps(app: &App) -> u32 {
-    // 作品データの保留と、事件の状況の保留の和（S-07a の2つの対象。2026-10-11 L1 で露見）
     let env = app.case_env();
     app.works.pending_timestamps_count()
         + core_case::cases::Cases::new(&env)
