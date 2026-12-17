@@ -18,8 +18,8 @@ Word version: [05_Test Design_Records and Reports.docx](05_Test%20Design_Records
 |---|---|---|---|
 |L0 to L5|CI job logs and the output of `tools/known_red.py` (number of reds not on the list, "now green" lines)|GitHub Actions run logs (public repository)|GitHub retention period|
 |L0 to L5 (development machine)|Output of the same commands. The Brief and 自走.md record "passed count, red count, zero reds not on the list"|claude_plan (outside Git)|—|
-|L6|Record fields of the runbook `tools/runbooks/02`: environment (machine and OS version of Chapter 4 E-4), application version, result per item, date, recorder|Repository (internal operator document; not distributed to users)|Kept per version|
-|Trial|Only the rates in the same runbook fields (no personal information, photographs or remarks of participants; Chapter 12)|Same|Same|
+|L6|Record fields of the runbook `tools/runbooks/02` (T-L6-01 to 06, per release) and of `tools/runbooks/10` (T-L6-07 to 14): environment (machine and OS version of Chapter 4 E-4), application version, result per item, date, recorder|Repository (internal operator document; not distributed to users)|Kept per version|
+|Trial|Only the rates in the user trial fields of the runbook `tools/runbooks/10` (no personal information, photographs or remarks of participants; Chapter 12)|Same|Same|
 
 ## 2. Incident reports
 
