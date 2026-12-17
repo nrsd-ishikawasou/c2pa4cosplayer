@@ -429,7 +429,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -457,7 +458,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -485,7 +487,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -513,7 +516,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -622,7 +626,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -650,7 +655,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -678,7 +684,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -706,7 +713,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -734,7 +742,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -762,7 +771,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -790,7 +800,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-04": [
      "dev/src/app-client/tests/seq_04.rs"
@@ -2049,7 +2060,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ]
    }
   },
@@ -2065,7 +2077,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ]
    }
   },
@@ -3373,7 +3386,8 @@
    ],
    "where": {
     "T-L1-02": [
-     "dev/src/app-client/tests/seq_02.rs"
+     "dev/src/app-client/tests/seq_02.rs",
+     "dev/src/app-client/tests/seq_07.rs"
     ],
     "T-L1-06": [
      "dev/src/app-client/src/testing.rs",

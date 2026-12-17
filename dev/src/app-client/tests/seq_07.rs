@@ -322,6 +322,30 @@ fn s07d_backup_skipping_a_changed_original_tells() {
     cleanup(f);
 }
 
+/// T-L1-02 の「不同意では参照情報を取らず他は動く」（段1設計 決め159。第12章 4.3、台帳 REF-007）：新しい版の置き場を
+/// 取得先にしても、同意を断った端末の裏の取得は参照情報を取らない。
+#[test]
+fn s07c_refused_consent_does_not_fetch_reference() {
+    let key = core_ref::testing::gen_key();
+    let mut o = core_ref::testing::Opts::v(2);
+    o.files = fixture_files();
+    let repo = core_ref::testing::build_repo(&core_ref::testing::tempdir(), &key, o);
+    let base = core_ref::testing::serve(repo.dir.clone());
+    let f = build_with(BuildOpts {
+        online: true,
+        sources: Some(vec![base]),
+        trusted_root: Some(repo.root.clone()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", false).unwrap();
+    BackgroundJobs::ref_and_update(&f.app.arc()).unwrap();
+    assert_eq!(f.app.ref_store.current_version(), 1, "同梱の包みのまま");
+    assert_clean(&f);
+    cleanup(f);
+}
+
 /// T-L1-07 の「偽・期限切れ」の参照情報（段1設計 決め152。第8章 3.4 の確かめの表、台帳 REF-005・REF-006・REF-009）：
 /// 書き換えた包みは使わずに番号つきで知らせ、網からの TUF の timestamp の切れは取得の失敗として知らせず、委任
 /// `reference` の期限を過ぎた包みは使い続けて G-21 に「参照情報が古い」を出す。

@@ -161,6 +161,14 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
     std::fs::remove_file(&readme).unwrap();
     let missing = works::verify_enclosure_folder(&f.app, &delivery).unwrap();
     assert!(!missing.missing.is_empty(), "{missing:?}");
+    // 余分：同封文書の前置きが付き、目録に無いファイル（段1設計 決め159。T-L1-04）
+    std::fs::write(delivery.join("00_RIGHTS_EXTRA.txt"), b"x").unwrap();
+    let extra = works::verify_enclosure_folder(&f.app, &delivery).unwrap();
+    assert_eq!(
+        extra.extra,
+        vec!["00_RIGHTS_EXTRA.txt".to_string()],
+        "{extra:?}"
+    );
     // S-04c：手がかり（自分の出力は自分の作品データと関わる）
     let clues = works::clues(&f.app, &out_file).unwrap();
     fixture("clues", &clues);
