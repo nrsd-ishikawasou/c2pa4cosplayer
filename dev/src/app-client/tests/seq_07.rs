@@ -320,6 +320,87 @@ fn s07d_backup_skipping_a_changed_original_tells() {
     cleanup(f);
 }
 
+/// T-L1-07 の「偽・期限切れ」の参照情報（段1設計 決め152。第8章 3.4 の確かめの表、台帳 REF-005・REF-006・REF-009）：
+/// 書き換えた包みは使わずに番号つきで知らせ、網からの TUF の timestamp の切れは取得の失敗として知らせず、委任
+/// `reference` の期限を過ぎた包みは使い続けて G-21 に「参照情報が古い」を出す。
+#[test]
+fn s07c_forged_and_expired_references() {
+    let key = core_ref::testing::gen_key();
+    // 置き場を作って `tweak` で手を加え、それを取得先にした組み立てで裏の取得を1度流す
+    let run = |o: core_ref::testing::Opts, tweak: &dyn Fn(&std::path::Path)| -> (Fx, Vec<Ev>) {
+        let repo = core_ref::testing::build_repo(&core_ref::testing::tempdir(), &key, o);
+        tweak(&repo.dir);
+        let base = core_ref::testing::serve(repo.dir.clone());
+        let f = build_with(BuildOpts {
+            online: true,
+            sources: Some(vec![base]),
+            trusted_root: Some(repo.root.clone()),
+            ..Default::default()
+        });
+        Startup::run(&f.app).unwrap();
+        create_identity(&f);
+        st::record_consent(&f.app, "1", true).unwrap();
+        f.sink.take();
+        BackgroundJobs::ref_and_update(&f.app.arc()).unwrap();
+        let evs = f.sink.take();
+        (f, evs)
+    };
+    let rejected = |evs: &[Ev]| -> Vec<Option<String>> {
+        evs.iter()
+            .filter_map(|e| match e {
+                Ev::Notice { key, number, .. } if key == "notice.reference_rejected" => {
+                    Some(number.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let v2 = || {
+        let mut o = core_ref::testing::Opts::v(2);
+        o.files = fixture_files();
+        o
+    };
+    // 偽：ファイルを書き換えた包みは全体を使わず、「参照情報を使わなかった」を番号つきで知らせる（REF-005）。手元と
+    // SHA-256 が違うファイルだけを取得する（第8章 3.4）ので、同梱と中身の違うファイルを1つ置いてそれを書き換える
+    let mut o = v2();
+    for (name, bytes) in o.files.iter_mut() {
+        if name == "notices.json" {
+            bytes.push(b'\n');
+        }
+    }
+    let (f, evs) = run(o, &|d| {
+        let p = d.join("reference/2/notices.json.zst");
+        let mut b = std::fs::read(&p).unwrap();
+        b.push(0);
+        std::fs::write(&p, b).unwrap();
+    });
+    assert_eq!(f.app.ref_store.current_version(), 1, "同梱の包みのまま");
+    assert_eq!(rejected(&evs), vec![Some("REF-005".to_string())], "{evs:?}");
+    assert_clean(&f);
+    cleanup(f);
+    // TUF の timestamp の切れ：取得の失敗として次の確かめで試し、利用者には知らせない（REF-009）
+    let mut o = v2();
+    o.timestamp_days = -1;
+    let (f, evs) = run(o, &|_| {});
+    assert_eq!(f.app.ref_store.current_version(), 1);
+    assert!(rejected(&evs).is_empty(), "{evs:?}");
+    assert_clean(&f);
+    cleanup(f);
+    // 委任 reference の期限の切れ：手元の最新として使い、G-21 に「参照情報が古い」を出す（REF-006）
+    let mut o = v2();
+    o.reference_days = -1;
+    let (f, _) = run(o, &|_| {});
+    assert_eq!(f.app.ref_store.current_version(), 2, "期限を過ぎても使う");
+    let ns = notices::notices(&f.app);
+    assert!(
+        ns.iter()
+            .any(|n| n.id == "ref-expired" && n.number.as_deref() == Some("REF-006")),
+        "{ns:?}"
+    );
+    assert_clean(&f);
+    cleanup(f);
+}
+
 /// S-07c の訂正（app-client の段1設計 決め51・(33)）：訂正の行の付いた版を取ると、誤りを含む版で書き出しその文言の
 /// ファイルを使った作品だけが並び、訂正版は作品の出力の場所に作られ、作品データに記録されて並ばなくなる。
 #[test]

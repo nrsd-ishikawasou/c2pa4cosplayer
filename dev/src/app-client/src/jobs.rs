@@ -449,6 +449,19 @@ impl BackgroundJobs {
         );
     }
 
+    /// 取得の失敗（どこにも届かない、網からの timestamp の切れ）の後、包みの期限が切れていれば知らせる。
+    fn tell_reference_expired(app: &Arc<App>) {
+        if app.ref_store.reference_expired() {
+            // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）。最終の確かめの日付（決め105）
+            let date = crate::notices::last_ref_check(app);
+            app.events().notice(
+                "notice.reference_expired",
+                Some("REF-006"),
+                vec![("date", core_common::error::Arg::Text(date))],
+            );
+        }
+    }
+
     /// 更新の案内と参照情報（第1章 7.5・7.6）。同意に依らず更新は確かめ、参照情報は同意ありの時だけ。
     pub fn ref_and_update(app: &Arc<App>) -> Result<(), Event> {
         // Flatpak の版は Flathub が更新する。読むだけの場所では入れ替えられないので確かめない（第9章 2.1。決め144）
@@ -494,16 +507,17 @@ impl BackgroundJobs {
                     );
                 }
             }
-            core_ref::fetch::Outcome::Stale(_) => {
-                if app.ref_store.reference_expired() {
-                    // 期限切れの参照情報は REF-006（core-ref の決め18。段1設計 決め40）。最終の確かめの日付（決め105）
-                    let date = crate::notices::last_ref_check(app);
-                    app.events().notice(
-                        "notice.reference_expired",
-                        Some("REF-006"),
-                        vec![("date", core_common::error::Arg::Text(date))],
-                    );
-                }
+            core_ref::fetch::Outcome::Stale(_) => Self::tell_reference_expired(app),
+            // 網からの TUF の timestamp の切れ（REF-009）は取得の失敗として扱い、次の確かめで試す。利用者に知らせるのは
+            // 包みの期限だけ（第8章 3.4 の確かめの表の5、台帳 REF-009。段1設計 決め152）
+            core_ref::fetch::Outcome::Rejected(e)
+                if e.category == core_common::error::Category::REF && e.number == 9 =>
+            {
+                tracing::warn!(
+                    error_number = "REF-009",
+                    "reference timestamp expired, retry at the next check"
+                );
+                Self::tell_reference_expired(app);
             }
             core_ref::fetch::Outcome::Rejected(e) => {
                 app.events()
