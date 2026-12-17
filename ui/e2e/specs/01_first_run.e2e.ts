@@ -6,9 +6,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { $, expect } from '@wdio/globals';
+import { $, browser, expect } from '@wdio/globals';
 
-import { dataDir, enterMinWindow, tid, waitScreen } from '../helpers/app.ts';
+import { dataDir, enterMinWindow, measureAll, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { HANDLE, PASSPHRASE } from '../helpers/user.ts';
 
@@ -23,7 +23,23 @@ describe('流れ1 初回の入力と告知の掲示', () => {
     await waitScreen('G02');
     await tid('g02-agree').click();
     await waitScreen('G03');
+    // 誤りの状態も測りの標本にする（T-A-02。ui の段1設計 決め239）：上限を1字超えるハンドルネームで欄を離れると、欄の
+    // 横に誤りの文が出る（INP-010）。正しい値に直して誤りの文が消えてから進む
+    const leaveField = () => browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+    const handleError = async () => (await $('#handle-err').getText()).trim();
+    await tid('g03-handle').setValue(HANDLE + 'x');
+    await leaveField();
+    await browser.waitUntil(async () => (await handleError()) !== '', {
+      timeout: 30_000,
+      timeoutMsg: 'G-03 did not show the error of a too long handle',
+    });
+    await measureAll('G03');
     await tid('g03-handle').setValue(HANDLE);
+    await leaveField();
+    await browser.waitUntil(async () => (await handleError()) === '', {
+      timeout: 30_000,
+      timeoutMsg: 'the error of the handle did not clear',
+    });
     // Secret Service の無い Linux だけ合言葉の欄が出る（第10章 G-03）
     if (await tid('g03-pp1').isExisting()) {
       await tid('g03-pp1').setValue(PASSPHRASE);

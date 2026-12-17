@@ -151,6 +151,21 @@ describe('流れ3 書き出し', () => {
     await waitScreen('G07');
   });
 
+  // 誤りの状態も測りの標本にする（T-A-02。ui の段1設計 決め239）：画像でもフォルダーでもない物を G-13 に落とすと、
+  // 同封文書のフォルダーとして確かめて読めず、誤りの表示（ErrorView。STO-006）が出る
+  it('G-13 に画像でもフォルダーでもない物を落とすと誤りの表示が出る', async () => {
+    const file = join(home, 'notes.txt');
+    writeFileSync(file, 'not an image\n');
+    await tid('nav-G13').click();
+    await waitScreen('G13');
+    await dropFiles([file]);
+    await tid('error-view').waitForExist({ timeout: 60_000 });
+    expect(await tid('error-view').getAttribute('data-number')).toBe('STO-006');
+    await measureAll('G13');
+    await tid('nav-G07').click();
+    await waitScreen('G07');
+  });
+
   // 試験の設計書 04 の D-2（C2PA の公開の試験ファイル。tools/fetch_c2pa_testfiles.py が置く）：他の作り手の正しい署名は
   // 身元の記録を持たない署名（②）、署名が通らない見本は改ざん（⑤）と示す（ui の段1設計 決め234）
   it('G-13 で公開の試験ファイルの good と bad を分ける', async () => {
