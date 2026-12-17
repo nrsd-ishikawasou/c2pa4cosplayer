@@ -93,6 +93,24 @@ fn t_p_02_500_photos_sns_within_45min() {
         t0.elapsed().as_secs_f64()
     );
     let s = session_for(&f, photos, ex::Purpose::Sns);
+    // T-P-05 の「500枚の格子」：G-09 を開いた時に描くまでの命令（G09.svelte の load。最初の自動配置は裏で待たない）。
+    // 目安2秒、CI は1.5倍の3秒で赤（第10章 3.4、DT-1-6。app-client の段1設計 決め167）
+    let tg = Instant::now();
+    ex::open_session(&f.app, &s.id).unwrap();
+    let grid = ex::session_grid(&f.app, &s.id);
+    let doc = editor::EditTarget::Session {
+        id: s.id,
+        photo: None,
+    };
+    editor::history(&f.app, &doc);
+    editor::edit_document(&f.app, &doc).unwrap();
+    let grid_secs = tg.elapsed().as_secs_f64();
+    eprintln!("perf: T-P-05 grid_500_secs={grid_secs:.2}");
+    assert_eq!(grid.photos.len(), 500);
+    assert!(
+        grid_secs <= 3.0,
+        "500枚の格子 {grid_secs:.2}s（CI の上限 3s、目安 2s）"
+    );
     let t1 = Instant::now();
     // 最初の自動配置（G-09 を開いた時の道。第4章 7.2 の「時間」。app-client の決め86）
     ex::place_pending(&f.app, &s.id).unwrap();
@@ -138,7 +156,8 @@ fn t_p_07_session_of_5000_photos_saves_and_loads_within_2s() {
     cleanup(f);
 }
 
-/// T-P-05：作品1万件の一覧の最初の表示が2秒以内（第10章 3.4。実機のスクロールは L6）。
+/// T-P-05：作品1万件の一覧の最初の表示が2秒以内（第10章 3.4。実機のスクロールは L6）。500枚の格子は、500枚の作業を
+/// 作る T-P-02 の試験で測る（app-client の段1設計 決め167）。
 #[test]
 #[ignore]
 fn t_p_05_list_of_10000_works_within_2s() {
