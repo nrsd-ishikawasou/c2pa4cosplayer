@@ -189,3 +189,52 @@ describe('confirm dialog keeps the focus inside (決め192)', () => {
     unmount(app);
   });
 });
+
+// WebKit は押した要素から祖先へ歩き、tabindex を持つ最初の要素に焦点を移す（EventHandler.cpp）。画面を包む
+// <main tabindex="-1"> の中の窓で、焦点を受けない字を押すと main（窓の外）に移っていた。窓の箱で止める（決め251）
+describe('clicking text in the dialog keeps the focus on the dialog box (決め251)', () => {
+  it('窓の箱は tabindex -1 を持ち、窓の箱からの Shift＋Tab は最後、Tab は最初へ回る', async () => {
+    const main = document.createElement('main');
+    main.tabIndex = -1;
+    document.body.append(main);
+    const app = mount(ConfirmDialog, {
+      target: main,
+      props: {
+        open: true,
+        title: 'T',
+        body: 'B',
+        actions: [{ value: 'ok', label: 'OK' }],
+        cancelLabel: 'やめる',
+        onchoose: () => {},
+      },
+    });
+    flushSync();
+    await tick();
+    await Promise.resolve();
+    const box = main.querySelector<HTMLElement>('[role="dialog"]')!;
+    const cancel = main.querySelector<HTMLButtonElement>('[data-testid="dialog-cancel"]')!;
+    const ok = main.querySelector<HTMLButtonElement>('[data-testid="dialog-ok"]')!;
+    expect(box.getAttribute('tabindex')).toBe('-1');
+    // 字を押した時と同じく、焦点は窓の箱（祖先の main より近い）
+    box.focus();
+    expect(document.activeElement).toBe(box);
+    // 窓の箱からの Shift＋Tab（WebKitGTK の形）は窓の最後の押せる物へ、既定（窓の箱の前＝窓の外へ移る）を止める
+    const back = new KeyboardEvent('keydown', {
+      key: 'Unidentified',
+      code: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    box.dispatchEvent(back);
+    expect(document.activeElement).toBe(ok);
+    expect(back.defaultPrevented).toBe(true);
+    // 窓の箱からの Tab は窓の最初の押せる物へ
+    box.focus();
+    const fwd = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    box.dispatchEvent(fwd);
+    expect(document.activeElement).toBe(cancel);
+    expect(fwd.defaultPrevented).toBe(true);
+    unmount(app);
+  });
+});

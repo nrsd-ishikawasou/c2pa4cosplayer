@@ -48,15 +48,22 @@ const isRoot = process.getuid?.() === 0;
       // 消す確かめの窓（部品の一覧。第10章 2.6）の的を、開いている間に測る（ui の段1設計 決め179）
       await $('#wipe-word').waitForExist({ timeout: 10_000 });
       await measureAll('G20');
-      // 焦点は一度も窓の外へ出ない（T-L4-10。ui の段1設計 決め192）。窓の外への focusin を数える（戻しで通らない形）。
-      // WebKitGTK の Shift＋Tab は key が Unidentified で届く（DF8）
+      // 焦点は一度も窓の外へ出ない（T-L4-10。ui の段1設計 決め192）。窓の外で焦点を受けた要素を名で集める（戻しで通らない
+      // 形。誤りの文に何が焦点を受けたかが出る。決め251）。WebKitGTK の Shift＋Tab は key が Unidentified で届く（DF8）
       await browser.execute(() => {
-        const w = window as unknown as { __outside: number };
-        w.__outside = 0;
+        const w = window as unknown as { __outside: string[] };
+        w.__outside = [];
         document.addEventListener(
           'focusin',
           (e) => {
-            if (!(e.target as Element).closest?.('[role="dialog"]')) w.__outside++;
+            const el = e.target;
+            if (el instanceof Element && el.closest('[role="dialog"]')) return;
+            const testid = el instanceof Element ? el.getAttribute('data-testid') : null;
+            w.__outside.push(
+              el instanceof Element
+                ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${testid ? `[${testid}]` : ''}`
+                : String(el),
+            );
           },
           true,
         );
@@ -65,16 +72,17 @@ const isRoot = process.getuid?.() === 0;
         browser.execute(() => ({
           id: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.id ?? null,
           inside: document.activeElement?.closest('[role="dialog"]') !== null,
-          outside: (window as unknown as { __outside: number }).__outside,
+          outside: (window as unknown as { __outside: string[] }).__outside,
         }));
-      // 窓の先頭（消す語の欄）で Shift＋Tab は末尾（押せる「やめる」）へ回る
+      // 窓の先頭（消す語の欄）で Shift＋Tab を送っても窓の中。行き先は、鍵として受ければ最後の押せる物（控えが無ければ
+      // 「先に控えを作る」）、受けなければ戻しの「やめる」で、WebView による（仕様は外へ出ない事。ui の決め250）
       await $('#wipe-word').click();
       await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
-      expect(await focusState()).toEqual({ id: 'dialog-cancel', inside: true, outside: 0 });
-      // 窓の本文を押して（焦点は body へ）から Shift＋Tab を送っても窓の中
+      expect(await focusState()).toMatchObject({ inside: true, outside: [] });
+      // 窓の本文を押して（焦点は窓の箱へ。祖先の main でなく。決め251）から Shift＋Tab を送っても窓の中
       await tid('dialog-body').click();
       await browser.action('key').down(SHIFT).down(TAB).up(TAB).up(SHIFT).perform();
-      expect(await focusState()).toMatchObject({ inside: true, outside: 0 });
+      expect(await focusState()).toMatchObject({ inside: true, outside: [] });
       await $('#wipe-word').setValue(CONFIRM_WORD[E2E_LANG]);
       await tid('dialog-wipe').click();
       await tid('g20-wipe-failed').waitForExist({ timeout: 60_000 });

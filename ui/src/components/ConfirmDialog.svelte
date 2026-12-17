@@ -69,7 +69,9 @@ SPDX-License-Identifier: Apache-2.0
         return;
       }
       if (!isTab(e)) return;
-      if (inside(document.activeElement)) {
+      // 焦点が窓の箱そのもの（字を押した後。決め251）の時は、窓の外・body の時と同じく最初・最後へ回す（既定の Shift＋Tab
+      // は窓の箱の前、つまり窓の外へ移る）
+      if (inside(document.activeElement) && document.activeElement !== root) {
         trapFocus(root, e);
         return;
       }
@@ -102,9 +104,12 @@ SPDX-License-Identifier: Apache-2.0
 
 {#if open}
   <div class="backdrop" style={`z-index:${100 + depth}`}>
+    <!-- 窓の箱は tabindex -1：WebKit は押した要素から祖先へ歩いて tabindex を持つ最初の要素に焦点を移すので、焦点を受けない
+         字を押した時に、画面を包む main（窓の外）でなく窓の箱で止める（ui の決め251） -->
     <div
       class="dialog"
       role="dialog"
+      tabindex="-1"
       aria-modal="true"
       aria-labelledby={`${uid}-title`}
       aria-describedby={`${uid}-body`}
@@ -134,6 +139,8 @@ SPDX-License-Identifier: Apache-2.0
 {/if}
 
 <style>
+  /* 中身が窓より高い時（2.0倍の字・小さい窓）は、窓の箱（role="dialog"）の中で動かす。覆いを動かすと、窓の本文を押した時に
+     動かせる覆い（窓の外）へ焦点が入る（ui の決め249）。覆いは中央寄せのまま上下に余白を置き、窓の箱の高さはその内に収める */
   .backdrop {
     position: fixed;
     inset: 0;
@@ -141,6 +148,7 @@ SPDX-License-Identifier: Apache-2.0
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: var(--sp-4) 0;
     z-index: 100;
   }
   .dialog {
@@ -151,6 +159,11 @@ SPDX-License-Identifier: Apache-2.0
     padding: var(--sp-6);
     max-width: 560px;
     width: calc(100% - 2 * var(--sp-6));
+    /* 上限は余白を含めた箱の高さ（content-box では余白が上限に乗り、覆いを越えた。HTML の標準の dialog:modal の上限も
+       縁と余白を引いた形） */
+    box-sizing: border-box;
+    max-height: 100%;
+    overflow-y: auto;
   }
   h2 {
     margin-top: 0;

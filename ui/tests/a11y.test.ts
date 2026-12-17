@@ -242,6 +242,21 @@ describe('contrast', () => {
     expect(bodies.some((b) => /overflow-wrap:\s*break-word;/.test(b))).toBe(true);
   });
 
+  // 決め249：確かめの窓の中身が窓より高い時（2.0倍の字・小さい窓）も、窓の箱（role="dialog"）の中で動かして上と下に届く
+  // （固定の覆いの中央寄せは上下を見える所の外へ押し出していた）。動かせる箱は窓の中に置き、覆いは動かさない（覆いを動かすと
+  // 窓の本文を押した時に窓の外の覆いへ焦点が入る）
+  it('confirm dialogs scroll inside the dialog box when taller than the window (1.4.4, 1.4.10)', () => {
+    const css = readFileSync(join(import.meta.dirname, '../src/components/ConfirmDialog.svelte'), 'utf8');
+    const backdrop = css.match(/\.backdrop \{([^}]*)\}/)?.[1] ?? '';
+    const dialog = css.match(/\.dialog \{([^}]*)\}/)?.[1] ?? '';
+    expect(dialog).toMatch(/max-height:\s*100%;/);
+    expect(dialog).toMatch(/overflow-y:\s*auto;/);
+    // 上限は余白を含めた箱の高さ（content-box では余白 24px×2 が乗り、覆いの下の縁を 8px 越えた。HTML の標準の
+    // dialog:modal も縁と余白を引いた上限）
+    expect(dialog).toMatch(/box-sizing:\s*border-box;/);
+    expect(backdrop).not.toMatch(/overflow/);
+  });
+
   // 決め247：道（ファイル・フォルダーの場所）は語でないのでどこでも折る（Windows の `\` は UAX #14 で折れ目にならず、
   // flex・grid の項を押し広げる。e2e（windows）の T-L4-12 の G-14 の外れ）。道を出す要素は全部 `.path` を持つ
   it('file paths shown on screens break anywhere (1.4.10)', () => {

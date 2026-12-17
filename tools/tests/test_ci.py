@@ -1687,10 +1687,18 @@ class FirstCiRun(unittest.TestCase):
         self.assertNotIn("::notice", run_known_red(kr, log)[1])
 
     def test_e2e_checks_that_the_focus_stays_in_the_dialog(self):
-        # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る
+        # T-L4-10（ui の段1設計 決め192）：窓の本文を押してから Shift＋Tab を送り、焦点が窓の中にある事を実の WebView で見る。
+        # 窓の外で焦点を受けた要素は名で集め、誤りの文に何が焦点を受けたかを出す（決め251）
         spec = (ROOT / "ui/e2e/specs/07_wipe.e2e.ts").read_text(encoding="utf-8")
-        for part in ("tid('dialog-body').click()", "down(SHIFT).down(TAB)", "closest('[role=\"dialog\"]')", "outside: 0"):
+        for part in (
+            "tid('dialog-body').click()",
+            "down(SHIFT).down(TAB)",
+            "closest('[role=\"dialog\"]')",
+            "w.__outside.push(",
+            "outside: []",
+        ):
             self.assertIn(part, spec)
+        self.assertNotIn("outside: 0", spec)
 
     def test_e2e_measures_every_screen(self):
         # 全画面の的を測る（第10章 2.7。ui の段1設計 決め174 の (c)、G-24 は決め177）
