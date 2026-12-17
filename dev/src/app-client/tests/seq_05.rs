@@ -268,6 +268,60 @@ fn s05_register_check_withdraw_and_bundle() {
 }
 
 /// 接続が無い登録は時刻証明が保留になり、接続の後に後付けされる（S-07a の入口）。
+/// 試行の作業の束の転載の例（試験の設計書 04 の D-6。段1設計 決め163、P-12 の段1設計 決め30）：拡張の源で作った記録を
+/// G-14 の道（記録を選ぶ → 取り込み → 登録）で登録できる。網は切ってあり、取りに行かない。
+#[test]
+fn s05_trial_kit_repost_example_registers() {
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let dir = f.root.join("kit");
+    let photo = photo_jpeg(&dir, "photo.jpg", 320, 240);
+    let png = dir.join("page.png");
+    let shot = core_image::image::Image::new_rgb8(64, 48, vec![200; 64 * 48 * 3]);
+    std::fs::write(
+        &png,
+        core_image::encode::Encoder::encode(
+            &shot,
+            core_image::Format::Png,
+            &core_image::encode::EncodeSettings::for_delivery(core_image::Format::Png),
+            None,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let wacz = dir.join("repost-example.wacz");
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let st = std::process::Command::new("node")
+        .arg(repo.join("tools/trial_repost.mjs"))
+        .args([&photo, &png, &wacz])
+        .status()
+        .expect("node（22 以上）が要る");
+    assert!(st.success(), "trial_repost.mjs");
+    pick(&f.app, &dir);
+    let cap = cases::import_capture(&f.app, &wacz).unwrap();
+    assert_eq!(
+        cap.page_url.as_deref(),
+        Some("https://repost.example/posts/1")
+    );
+    let r = cases::register_case(
+        &f.app,
+        &input(&cap.page_url.unwrap(), None, Some(wacz.clone()), None),
+    )
+    .unwrap();
+    assert!(
+        r.case
+            .evidence
+            .iter()
+            .any(|e| e.original_name == "repost-example.wacz"),
+        "{:?}",
+        r.case.evidence
+    );
+    assert_clean(&f);
+    cleanup(f);
+}
+
 #[test]
 fn s05_offline_registration_holds_timestamp_then_attaches() {
     let base = serve_site(vec![]);

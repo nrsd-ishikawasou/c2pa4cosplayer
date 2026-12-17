@@ -206,6 +206,46 @@ class FetchC2paTestfiles(unittest.TestCase):
             self.assertEqual(calls, [])
 
 
+class TrialKit(unittest.TestCase):
+    """試行の作業の束（tools/trial_kit.py。試験の設計書 04 の D-6、P-12 の段1設計 決め30）。"""
+
+    def test_photo_list_has_fifty_public_domain_photos(self):
+        tk = load("trial_kit")
+        items = tk.entries(tk.LIST.read_text(encoding="utf-8"))
+        self.assertEqual(len(items), 50)
+        self.assertEqual(len({oid for _, oid, _ in items}), 50, "物の番号が重ならない")
+        self.assertEqual(len({d for d, _, _ in items}), 50, "同じ画像が重ならない")
+
+    def test_entries_refuse_malformed_lines(self):
+        tk = load("trial_kit")
+        for bad in [
+            "0" * 64 + "  1  http://images.metmuseum.org/a.jpg",
+            "0" * 64 + "  x  https://images.metmuseum.org/a.jpg",
+            "0" * 64 + "  1  https://example.org/a.jpg",
+            "abc  1  https://images.metmuseum.org/a.jpg",
+        ]:
+            with self.assertRaises(ValueError, msg=bad):
+                tk.entries(bad)
+
+    def test_place_photos_checks_the_hash_and_readme_names_every_source(self):
+        tk = load("trial_kit")
+        good = b"photo bytes"
+        items = [(tk.sha256(good), "11", "https://images.metmuseum.org/a.jpg"), (tk.sha256(good), "22", "https://images.metmuseum.org/b.jpg")]
+
+        def fetch(url):
+            return good if url.endswith("a.jpg") else b"other"
+
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d)
+            self.assertEqual(tk.place_photos(dest, items, fetch=fetch), ["22"])
+            self.assertEqual((dest / "photos" / "met-11.jpg").read_bytes(), good)
+            self.assertFalse((dest / "photos" / "met-22.jpg").exists())
+        text = tk.readme(items)
+        for _, oid, _ in items:
+            self.assertIn(f"{tk.OBJECT_PAGE}{oid}", text)
+        self.assertIn("CC0", text)
+
+
 class CheckVendored(unittest.TestCase):
     """手で直して置く外の部品の確かめ（tools/check_vendored.py。core-common の段1設計 決め57）。"""
 

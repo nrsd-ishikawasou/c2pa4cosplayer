@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 試験の設計書 04 の D-6（試行の作業の束）の写真50枚。1行 = <SHA-256>  <The Met の物の番号>  <画像の URL>。
+# The Met の Open Access（公有と判断した作品の画像を CC0 で出す）から、物の記録の isPublicDomain が真で web の大きさの
+# 画像（primaryImageSmall。長い辺は約600画素）を持つ物を選んだ（2026-12-17。衣装20・甲冑15・彫刻15）。中身は Git に入れず、
+# tools/trial_kit.py が取ってハッシュを照らして置く（P-12 の段1設計 決め30）。物の頁は
+# https://www.metmuseum.org/art/collection/search/<物の番号>。
+141c6d7a2d77de59fdcdf7fa208bac724a0414e221b5060e5d44c54fa4eaca08  159244  https://images.metmuseum.org/CRDImages/ci/web-large/48.134.1a-b_front_CP4.jpg
+8e8e869d0b4bda88bf78db65c9a60dd7c0ff2b7640680f1e80e03f4d8c2c84ed  159482  https://images.metmuseum.org/CRDImages/ci/web-large/66.101.107_CP4.jpg
+002d4e418f02cb6a81c63e2b7dfeeb9edd4e2659cf3e38cbb42c97e5a71d50b9  157943  https://images.metmuseum.org/CRDImages/ci/web-large/46.168.2a-b_front_CP4.jpg
+5cae54c02163937a5a613461b31ead72f2de62272a2552da1adf50ebc4f3a6b1  159222  https://images.metmuseum.org/CRDImages/ci/web-large/41.995_CP4.jpg
+a69ee1a03dcabeec5b62a3e76dddc76f6ba6439f1041389fec4912f701928527  82122  https://images.metmuseum.org/CRDImages/ci/web-large/1971.242.1abde_F.JPG
+51b5b3fd32576d685640831b99dcac1734f00603a67f52cc9ac82f7bfe9ea024  159216  https://images.metmuseum.org/CRDImages/ci/web-large/41.338a-b_CP4.jpg
+2d417b44e4f218712a637a1bc5d0ff619cd211971a29cfa183c1e059801d08fe  157729  https://images.metmuseum.org/CRDImages/ci/web-large/62.97.5a-c_front_CP4.jpg
+024dca99b24b4ceb6837058acdcb1339f9ed362879f2b6ddfb27900ac03de6dd  159199  https://images.metmuseum.org/CRDImages/ci/web-large/33.208.15_front_CP4.jpg
+668cbd66f34cbab207f90f9e131280606c9debba663d4ae122e0cf538d01520a  80769  https://images.metmuseum.org/CRDImages/ci/web-large/DT6974.jpg
+371e73b195fb63d8832e9a89caec33c9322f4795e36f870a7010087208d3d2e3  159509  https://images.metmuseum.org/CRDImages/ci/web-large/69.2.34_CP4.jpg
+08c2d2ce9f23bcfeafdbc04078b9b7cf76a2222a6025c5df24275e6e01aac792  82633  https://images.metmuseum.org/CRDImages/ci/web-large/CI55.64ab_F.jpg
+961e97b1a3870262e580a248eae840f098acc5451d9a2d3a052a6b73854b0175  158248  https://images.metmuseum.org/CRDImages/ci/web-large/68.74.4_CP4.jpg
+53d6f73f1e3d579e2f609abcf594b41b8ae7df611055780d5b994d5ecf0b1fbf  87018  https://images.metmuseum.org/CRDImages/ci/web-large/CI28.jpg
+6e3c91759f83e66d0045d8f6227119737a357c14656734e22e7396b4fb2dcba8  159375  https://images.metmuseum.org/CRDImages/ci/web-large/55.193.2a_CP4.jpg
+26d986435af239e1a649dbc052c60e13f524ff95cc1b58a8baadffbd83f3b023  82155  https://images.metmuseum.org/CRDImages/ci/web-large/37.192_F.JPG
+debabc9951f834a05064563998bea527f2ef193e91fda94c561693edfe006a78  81778  https://images.metmuseum.org/CRDImages/ci/web-large/DT988.jpg
+ee2cf635f08f18507bf8f01fc6866e358ef8865f3a4c2e9a2ddf5a4f1d1ecf2a  158120  https://images.metmuseum.org/CRDImages/ci/web-large/60.173.4a-b_CP4.jpg
+bbf791bf6b684a2fc601827acad961ad040cf79bd0c21e5bd88ac90ff712481f  105336  https://images.metmuseum.org/CRDImages/ci/web-large/DP108288.jpg
+50c724611f42a4d91ba9a427451b64746d9fbd0c22a0e16e0bc9e95bcd4b1103  157871  https://images.metmuseum.org/CRDImages/ci/web-large/27.956_CP4.jpg
+32d2fa4ea53b237c23b1dcfb9f5ec734f2992f4d6d1c880680893aae0e531363  82626  https://images.metmuseum.org/CRDImages/ci/web-large/DT11828.jpg
+5c406a6e9da556af7a746dd191ef8b49722bb15c7031af130c4424e71f561382  35937  https://images.metmuseum.org/CRDImages/aa/web-large/DP-36206-003.jpg
+5a95b45069717478dac1261a182ebb5aefcd0e49b5e37a2ef45e8d00d07f9811  35855  https://images.metmuseum.org/CRDImages/aa/web-large/DP-36185-003.jpg
+ecc4ce589bfc61000d6d26c4ea7cb7875984a36a4660b93e843b0cd2bec09d2a  35935  https://images.metmuseum.org/CRDImages/aa/web-large/DP-36184-003.jpg
+256d882d8b2d84c2b87ac36d69f55853c7e0c878bba96b0aee8647ae23647706  35922  https://images.metmuseum.org/CRDImages/aa/web-large/DP271145.jpg
+654e6e0a0732a594e0fe385449aa21cf967411b08efa938e23b13f7afe7a6549  22276  https://images.metmuseum.org/CRDImages/aa/web-large/25233.jpg
+518764394f8038806954c3933ed860a37bb46da5820e310415fb13d07540616a  23205  https://images.metmuseum.org/CRDImages/aa/web-large/DP-46028-001.jpg
+d025ac1df8125679e2d393dc39890864e9de8971a57534447efe28cc40af3dd2  22000  https://images.metmuseum.org/CRDImages/aa/web-large/4868.jpg
+b1daf81a66e6f9ddb4195050b7a9d66b80ef4b5e47bb9c35b25e79b815c32ea0  22624  https://images.metmuseum.org/CRDImages/aa/web-large/DP277203.jpg
+ac45579bd33ab1fe6d08ae16c59439b6d4d79f3251cc31b41749f9c4cf32f884  22270  https://images.metmuseum.org/CRDImages/aa/web-large/DP-36242-003.jpg
+8e0ecb3853a5be89a30fa30b844b04d77cc9c8b7c6649f3a489fa1ae0c5a9508  35778  https://images.metmuseum.org/CRDImages/aa/web-large/DP341737.jpg
+67946a2e72bea4b38f0b9d22efa71a89972ead88f35aa7bef68065b4c841c3c9  23093  https://images.metmuseum.org/CRDImages/aa/web-large/SC-29_150_10-009.jpg
+0c8ada2655e493fb65b6e77a62d7ee8a643230651883dcef11ef7894e3250530  24830  https://images.metmuseum.org/CRDImages/aa/web-large/170544.jpg
+dcc1bf3296a6737f833169e13236887436ab9b5dcdb7ef6a6ef160ebc1baab13  21928  https://images.metmuseum.org/CRDImages/aa/web-large/69988.jpg
+9590a75e3ebfb911eff7f98a64867411d16a7b0f8660358c63aa1651f490905d  22274  https://images.metmuseum.org/CRDImages/aa/web-large/25158.jpg
+85e8523df180ca5f940d89163574fe4f12774b1261b5774c861f13af5d1f003c  22020  https://images.metmuseum.org/CRDImages/aa/web-large/DP264123.jpg
+dad0ce564bc03e20a87a2042de6dd5739bf85c681c6942dd653c1c497596cf3e  248717  https://images.metmuseum.org/CRDImages/gr/web-large/LC-12_232_18.jpg
+29756b04187ca30b156906e3c345157f282fc4b483b8ad1140b48600d180203a  248718  https://images.metmuseum.org/CRDImages/gr/web-large/LC-12_232_19a.jpg
+1c2523134b62dfa89267140c4938c1a0c20f4e7ee73144df2a89cb25f164793e  248795  https://images.metmuseum.org/CRDImages/gr/web-large/LC-13_227_15.jpg
+a5d4b26229ec55649db81d3185905a49834fe19d14e28c826ba130f913007c0c  251115  https://images.metmuseum.org/CRDImages/gr/web-large/DP117040.jpg
+8f26240d8b2621617b5ae306e870874bb97dad046203a3e900273738fa8a90f7  254925  https://images.metmuseum.org/CRDImages/gr/web-large/DP253642.jpg
+30cf9cfbb2ffe79415b6a25fabe60b83d6c74c64da06e4efc54f590c52614a46  254608  https://images.metmuseum.org/CRDImages/gr/web-large/DP271747.jpg
+53e6dc5bd2adb8a9997d83d2d5de60941966f863889ca36398913d6ccfd88def  254697  https://images.metmuseum.org/CRDImages/gr/web-large/DP138723.jpg
+5f54dd0b8208be721bdc1aa5a0dca85ccb0680af55f5463d34ac5efb38e568e0  252958  https://images.metmuseum.org/CRDImages/gr/web-large/DP279058.jpg
+3beba04d12691aa0fe180031712400ecec59a3806d3e5fa71b32b886a278363c  251094  https://images.metmuseum.org/CRDImages/gr/web-large/LC-21_88_70d.jpg
+9b5678e2b813150541e29d32d613093ff3d33c2ad051db04074cacad1b87bda8  256879  https://images.metmuseum.org/CRDImages/gr/web-large/DP117048.jpg
+9cecc0fdc35beb87b0d48032e3c2ae2189613395a65a5e3d6799ca217f0ee821  256127  https://images.metmuseum.org/CRDImages/gr/web-large/DT6835.jpg
+af5b42316ac103506ccdf78efe92780c868b8b11379d97243badd915b94c9634  255210  https://images.metmuseum.org/CRDImages/gr/web-large/250346.jpg
+6bdd4ad4c9f6177393e87e2de4f9d4ad3e0988e4e83b94172781a4716ab0d700  250954  https://images.metmuseum.org/CRDImages/gr/web-large/DP-23278-001.jpg
+08bbc58d01747ee6afef90ca4f4fc8f2fbaea522fe1e31c69e098ad52347df7f  252534  https://images.metmuseum.org/CRDImages/gr/web-large/DP165545.jpg
+6945183215c1d3942e7392d068b561429d88e76a2c15119b1849ea20a00e8682  252469  https://images.metmuseum.org/CRDImages/gr/web-large/DP-14287-084.jpg
