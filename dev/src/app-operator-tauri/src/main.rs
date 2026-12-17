@@ -75,6 +75,11 @@ async fn edit_table(
 }
 
 #[tauri::command]
+async fn add_table_row(path: String, row: String) -> R<()> {
+    off(move || commands::add_table_row(path, row)).await
+}
+
+#[tauri::command]
 async fn edit_text(path: String, body: String) -> R<()> {
     off(move || commands::edit_text(path, body)).await
 }
@@ -199,6 +204,7 @@ fn main() {
             read_table,
             read_text,
             edit_table,
+            add_table_row,
             edit_text,
             edit_front,
             build,

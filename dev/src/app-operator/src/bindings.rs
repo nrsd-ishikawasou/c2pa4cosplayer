@@ -24,6 +24,7 @@ fn collect(types: &mut Types) -> Vec<specta::datatype::Function> {
         crate::commands::read_table,
         crate::commands::read_text,
         crate::commands::edit_table,
+        crate::commands::add_table_row,
         crate::commands::edit_text,
         crate::commands::edit_front,
         crate::commands::build,

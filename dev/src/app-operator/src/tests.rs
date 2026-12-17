@@ -543,6 +543,88 @@ fn init_root_refuses_a_root_its_own_keys_do_not_sign() {
     assert!(!ws.tuf_dir().join("1.root.json").exists());
 }
 
+/// 決め34 (1)(2)：お知らせの表に行を足すと、包みの `notices.json` にその行が載る（手順書 06 の段2・07 の段6）。同じ
+/// id・3言語のそろわない行・形に合わない行・並びの印の付いた行・行の無い表は REF-013 で、ファイルは変わらない。
+#[test]
+fn add_table_row_appends_a_notice() {
+    use crate::commands;
+    let root = tempdir();
+    let ws = fixture_clone(&root, "a");
+    let (_g, home) = commands_on(&root);
+    let notices = ws.src().join("notices.yaml");
+    let row = "id: n2\ndate: '2026-12-17'\nkind: info\ntitle:\n  ja: 題\n  zh: 题\n  en: t\nbody:\n  ja: 本文\n  zh: 正文\n  en: body\nexpires: null\n";
+    let before = std::fs::read_to_string(&notices).unwrap();
+    for (bad, why) in [
+        (row.replace("id: n2", "id: n1"), "同じ id"),
+        (row.replace("  en: body\n", ""), "3言語がそろわない"),
+        (row.replace("kind: info", "kind: rumor"), "形に合わない"),
+        (format!("- {}", row.replace('\n', "\n  ")), "並びの印"),
+    ] {
+        assert_eq!(
+            commands::add_table_row("notices.yaml".into(), bad)
+                .err()
+                .map(|e| e.number_text()),
+            Some("REF-013".to_string()),
+            "{why}"
+        );
+        assert_eq!(std::fs::read_to_string(&notices).unwrap(), before, "{why}");
+    }
+    assert_eq!(
+        commands::add_table_row("minimum-version.yaml".into(), row.into())
+            .unwrap_err()
+            .number_text(),
+        "REF-013"
+    );
+    commands::add_table_row("notices.yaml".into(), row.into()).unwrap();
+    let t = commands::read_table("notices.yaml".into()).unwrap();
+    assert_eq!(t.value["rows"][1]["id"], "n2");
+    let r = BundleBuilder::build(
+        &ws,
+        &Schema::new(),
+        soft(2),
+        "2026-12-17T00:00:00Z",
+        Vec::new(),
+    )
+    .unwrap();
+    let bundle = core_ref::bundle::RefBundle::open(&r.out.dir).unwrap();
+    assert!(
+        bundle
+            .notices()
+            .iter()
+            .any(|n| n.id == "n2" && n.body.en == "body"),
+        "包みに足した行が無い"
+    );
+    std::env::remove_var("NRSD_OPERATOR_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// 決め34 (4)：表の編集は頭の注（SPDX の見出し）と最上位の鍵の上の注を残す（REUSE.toml の注記は reference/src の
+/// YAML を覆わないので、見出しが消えると `reuse lint` が外れる）。見出しの字句は割って書く（この源の見出しと読まれない）。
+#[test]
+fn edit_table_keeps_the_comments() {
+    let ws = fixture_clone(&tempdir(), "x");
+    let copyright = format!("# SPDX-{}: 2026 NRSD", "FileCopyrightText");
+    let license = format!("# SPDX-{}: Apache-2.0", "License-Identifier");
+    let text = format!(
+        "{copyright}\n#\n{license}\n#\n# 最低限の版。\napp: 0.1.0\nreason:\n  ja: 初版\n  zh: 初版\n  en: first\n\
+         date: '2026-10-03'\n# 確かめる頁の SHA-256。\nverify_page_sha256:\n  ja: aa\n  zh: bb\n  en: cc\n"
+    );
+    std::fs::write(ws.src().join("minimum-version.yaml"), &text).unwrap();
+    Editor::edit_table(&ws, "minimum-version.yaml", "", "app", None, "2026.10.3").unwrap();
+    let out = std::fs::read_to_string(ws.src().join("minimum-version.yaml")).unwrap();
+    assert!(
+        out.starts_with(&format!(
+            "{copyright}\n#\n{license}\n#\n# 最低限の版。\napp: 2026.10.3\n"
+        )),
+        "{out}"
+    );
+    assert!(
+        out.contains("# 確かめる頁の SHA-256。\nverify_page_sha256:"),
+        "{out}"
+    );
+}
+
 #[test]
 fn iana_diff_and_accept() {
     let ws = fixture_clone(&tempdir(), "x");

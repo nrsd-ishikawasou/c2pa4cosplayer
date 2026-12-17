@@ -27,6 +27,56 @@ fn issue(file: &str, what: impl Into<String>) -> Issue {
     }
 }
 
+/// 字下げの無い `名:` の行の名（最上位の鍵）。注・並びの印・字下げの在る行は None。
+fn top_key(line: &str) -> Option<String> {
+    if line.starts_with(|c: char| c.is_whitespace() || c == '#' || c == '-') {
+        return None;
+    }
+    let (k, _) = line.split_once(':')?;
+    Some(k.trim_matches(['\'', '"']).to_string())
+}
+
+/// 元の YAML の注を、serde_yaml で書き直した中身に戻す（段1設計 決め34 の (4)。serde_yaml の値は注を持たない）：
+/// 頭の塊（初めの中身の行までの `#` の行と空の行）を頭に置き、最上位の鍵の行の直前に続く字下げ無しの `#` の行の塊を、
+/// 書き直した中身の同じ名の行の前に戻す。字下げの在る行の注は戻さない（今の原稿に無い。決め34 の AT3）。
+pub fn keep_comments(original: &str, rewritten: &str) -> String {
+    let lines: Vec<&str> = original.lines().collect();
+    let head = lines
+        .iter()
+        .take_while(|l| l.trim_start().starts_with('#') || l.trim().is_empty())
+        .count();
+    let mut before: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut pending: Vec<&str> = Vec::new();
+    for l in &lines[head..] {
+        if l.starts_with('#') {
+            pending.push(l);
+            continue;
+        }
+        if let Some(k) = top_key(l) {
+            if !pending.is_empty() {
+                before.entry(k).or_insert_with(|| pending.clone());
+            }
+        }
+        pending.clear();
+    }
+    let mut out = String::new();
+    for l in &lines[..head] {
+        out.push_str(l);
+        out.push('\n');
+    }
+    for l in rewritten.lines() {
+        if let Some(block) = top_key(l).and_then(|k| before.get(&k)) {
+            for c in block {
+                out.push_str(c);
+                out.push('\n');
+            }
+        }
+        out.push_str(l);
+        out.push('\n');
+    }
+    out
+}
+
 pub struct Editor;
 
 impl Editor {
@@ -81,7 +131,58 @@ impl Editor {
             }
         }
         let out = serde_yaml::to_string(&doc).map_err(|_| r#ref(13))?;
-        core_common::atomic::replace_file(&path, out.as_bytes()).map_err(|_| r#ref(13))
+        core_common::atomic::replace_file(&path, keep_comments(&text, &out).as_bytes())
+            .map_err(|_| r#ref(13))
+    }
+
+    /// 表の `rows` の終わりに1行を足す（段1設計 決め34 の (1)）。行は YAML の写像で、行を引く欄（`id`・`L`・`url` の
+    /// 初めの物。`edit_table` と同じ）が要り、同じ値の行があれば REF-013。足した後の表を `validate` と同じ当て（形と
+    /// 3言語の欄のそろい）に通し、外れれば書かない。注は `keep_comments` で残す。
+    pub fn add_row(ws: &Workspace, file: &str, row_yaml: &str) -> Result<(), Event> {
+        let Kind::Table(stem) = classify(file) else {
+            return Err(r#ref(13));
+        };
+        let path = ws.src_file(file)?;
+        let text = std::fs::read_to_string(&path).map_err(|_| r#ref(13))?;
+        let mut doc: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|_| r#ref(13))?;
+        let row: serde_yaml::Value = serde_yaml::from_str(row_yaml).map_err(|_| r#ref(13))?;
+        if !row.is_mapping() {
+            return Err(r#ref(13));
+        }
+        let (key, id) = ["id", "L", "url"]
+            .iter()
+            .find_map(|k| {
+                row.get(k)
+                    .and_then(|v| v.as_str())
+                    .map(|v| (*k, v.to_string()))
+            })
+            .ok_or_else(|| r#ref(13))?;
+        let rows = doc
+            .get_mut("rows")
+            .and_then(|r| r.as_sequence_mut())
+            .ok_or_else(|| r#ref(13))?;
+        if rows
+            .iter()
+            .any(|r| r.get(key).and_then(|v| v.as_str()) == Some(id.as_str()))
+        {
+            tracing::warn!(file = %file, row = %id, "a row with the same key already exists; not added");
+            return Err(r#ref(13));
+        }
+        rows.push(row);
+        let out = serde_yaml::to_string(&doc).map_err(|_| r#ref(13))?;
+        let json = crate::workspace::yaml_to_json(out.as_bytes(), &stem)?;
+        let mut issues = text3_gaps(&json, "");
+        if let Some(schema_id) = schema_id_of(&format!("{stem}.json")) {
+            if Schema::new().validate(&schema_id, &json).is_err() {
+                issues.push(schema_id);
+            }
+        }
+        if !issues.is_empty() {
+            tracing::warn!(file = %file, issues = ?issues, "the table with the added row does not validate; not written");
+            return Err(r#ref(13));
+        }
+        core_common::atomic::replace_file(&path, keep_comments(&text, &out).as_bytes())
+            .map_err(|_| r#ref(13))
     }
 
     /// 前書き（`---` の間）は残し、本文だけ置き換える。

@@ -332,6 +332,12 @@ pub fn edit_table(
     Editor::edit_table(&ws()?, &path, &row, &field, lang.as_deref(), &value)
 }
 
+/// 表に1行を足す（行は YAML の写像。`id`・`L`・`url` のどれかが要る。段1設計 決め34）。
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub fn add_table_row(path: String, row: String) -> Result<(), Event> {
+    Editor::add_row(&ws()?, &path, &row)
+}
+
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn edit_text(path: String, body: String) -> Result<(), Event> {
     Editor::edit_text(&ws()?, &path, &body)

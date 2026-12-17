@@ -185,6 +185,9 @@ export const commands = {
   edit_table(path: string, row: string, field: string, lang: string | null, value: string): Promise<null> {
     return getInvoke()<null>('edit_table', { path, row, field, lang, value });
   },
+  add_table_row(path: string, row: string): Promise<null> {
+    return getInvoke()<null>('add_table_row', { path, row });
+  },
   edit_text(path: string, body: string): Promise<null> {
     return getInvoke()<null>('edit_text', { path, body });
   },

@@ -45,6 +45,9 @@ export const TEXT = {
     front: '前書き（版・専門家の確認など）',
     fieldKey: '足す項目の名（英小文字と下線。例 summary）',
     addField: '項目を足す',
+    // 表に行を足す（お知らせ等。app-operator の段1設計 決め34）
+    newRow: '足す行（YAML。id: から書き、先頭に「- 」を付けない。3言語の欄は ja・zh・en）',
+    addRow: '行を足す',
     iana: 'IANA の差分を取る',
     ianaAccept: '取った一覧を原稿に置く',
     ianaWritten: '原稿に置いたファイル',

@@ -94,6 +94,19 @@ SPDX-License-Identifier: Apache-2.0
     await r.run(() => commands.edit_table(path, id, field, lang, value));
   }
 
+  /** 表に1行を足す（お知らせ等。app-operator の段1設計 決め34）。通れば欄を空にして表を読み直す。 */
+  let newRow = $state('');
+  async function addRow() {
+    if (!selected) return;
+    const f = selected;
+    const row = newRow;
+    const res = await r.run(() => commands.add_table_row(f.path, row));
+    if (res !== undefined) {
+      newRow = '';
+      await open(f);
+    }
+  }
+
   async function saveText() {
     if (!selected) return;
     const path = selected.path;
@@ -217,6 +230,13 @@ SPDX-License-Identifier: Apache-2.0
             {/each}
           </fieldset>
         {/each}
+        <label
+          >{TEXT.m01.newRow}
+          <textarea data-testid="op-new-row" rows="8" bind:value={newRow}></textarea></label
+        >
+        <button type="button" data-testid="op-add-row" disabled={r.busy || !newRow.trim()} onclick={addRow}
+          >{TEXT.m01.addRow}</button
+        >
       {:else if selected?.kind === 'markdown' && doc}
         <!-- 前書きの項目の欄（決め28） -->
         <fieldset data-testid="op-front">

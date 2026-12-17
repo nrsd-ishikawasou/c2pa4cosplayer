@@ -69,6 +69,13 @@ enum Cmd {
         #[arg(long)]
         value: String,
     },
+    /// 表に1行を足す（行は YAML の写像のファイル。`id`・`L`・`url` のどれかが要る。足した表が形に合わなければ書かない）
+    TableAdd {
+        #[arg(long)]
+        file: String,
+        #[arg(long)]
+        row_file: PathBuf,
+    },
     /// Markdown の本文を置き換える（前書きは残る）
     Text {
         #[arg(long)]
@@ -294,6 +301,10 @@ fn run(cli: Cli) -> Result<(), Event> {
             lang,
             value,
         } => commands::edit_table(file, row, field, lang, value)?,
+        Cmd::TableAdd { file, row_file } => {
+            let row = std::fs::read_to_string(&row_file).map_err(|_| app_operator::r#ref(13))?;
+            commands::add_table_row(file, row)?;
+        }
         Cmd::Text { file, body_file } => {
             let body = std::fs::read_to_string(&body_file).map_err(|_| app_operator::r#ref(13))?;
             commands::edit_text(file, body)?;
