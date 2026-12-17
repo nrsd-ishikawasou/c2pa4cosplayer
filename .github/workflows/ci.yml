@@ -293,6 +293,7 @@ jobs:
   # T-L5-07（再現可能ビルド。第9章 3.2）
   reproducible:
     name: reproducible (linux, run ${{ matrix.run }})
+    needs: test # 中断と再開（試験の設計書 01。P-10 の段1設計 決め105）
     strategy:
       matrix:
         run: [1, 2]
@@ -453,6 +454,8 @@ jobs:
   # ---- 端から端（L4。第10章 2.4 の4つの流れ。第11章 7.1・8.1）
   e2e:
     name: e2e (${{ matrix.name }})
+    # 試験の設計書 01 の「中断と再開」：test（L0〜L3）が赤の間は L4・L5 を回さない（P-10 の段1設計 決め105）
+    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -545,6 +548,7 @@ jobs:
   # （P-10 の段1設計 決め57）
   dist:
     name: dist (${{ matrix.name }})
+    needs: test # 中断と再開（試験の設計書 01。P-10 の段1設計 決め105）
     strategy:
       fail-fast: false
       matrix:
@@ -682,6 +686,7 @@ jobs:
   # ---- 3 OS の画素の差（T-L5-06。第1章 14.2 の5）：同じ作業を書き出し、差の最大値 ≤1
   pixels:
     name: pixels (${{ matrix.os }})
+    needs: test # 中断と再開（試験の設計書 01。P-10 の段1設計 決め105）
     strategy:
       fail-fast: false
       matrix:

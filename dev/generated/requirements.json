@@ -3356,7 +3356,8 @@
    ],
    "where": {
     "T-L5-07": [
-     ".github/workflows/ci.yml"
+     ".github/workflows/ci.yml",
+     "tools/tests/test_ci.py"
     ],
     "T-L5-08": [
      ".github/workflows/release.yml",

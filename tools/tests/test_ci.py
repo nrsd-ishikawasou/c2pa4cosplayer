@@ -300,6 +300,14 @@ class Workflows(unittest.TestCase):
                 if uses_secret:
                     self.assertIn(env_name, ("release", "tuf-online"), f"{name}:{job_name} は環境の外で秘密を使う")
 
+    def test_l4_and_l5_jobs_wait_for_the_test_job(self):
+        # 試験の設計書 01 の「中断と再開」：test（L0〜L3）が赤の間は L4（e2e）・L5（dist、pixels の T-L5-06、
+        # reproducible の T-L5-07）を回さない（P-10 の段1設計 決め105）
+        jobs = workflows()["ci.yml"]["jobs"]
+        for j in ("e2e", "dist", "pixels", "reproducible"):
+            needs = jobs[j].get("needs")
+            self.assertIn("test", [needs] if isinstance(needs, str) else (needs or []), j)
+
     def test_ci_has_the_aggregating_check_job_that_waits_for_everything(self):
         ci = workflows()["ci.yml"]
         jobs = ci["jobs"]
