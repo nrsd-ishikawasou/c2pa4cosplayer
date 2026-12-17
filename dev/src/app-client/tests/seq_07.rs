@@ -352,15 +352,35 @@ fn s07c_refused_consent_does_not_fetch_reference() {
 #[test]
 fn s07c_forged_and_expired_references() {
     let key = core_ref::testing::gen_key();
-    // 置き場を作って `tweak` で手を加え、それを取得先にした組み立てで裏の取得を1度流す
-    let run = |o: core_ref::testing::Opts, tweak: &dyn Fn(&std::path::Path)| -> (Fx, Vec<Ev>) {
-        let repo = core_ref::testing::build_repo(&core_ref::testing::tempdir(), &key, o);
+    // 置き場を作って `tweak` で手を加え、それを取得先にした組み立てで裏の取得を1度流す。`sign_key` があれば置き場は
+    // その鍵で署名し、信頼の起点は元の鍵の root のまま（偽の署名。試験の設計書 04 の D-9。段1設計 決め161）
+    let run_signed = |o: core_ref::testing::Opts,
+                      tweak: &dyn Fn(&std::path::Path),
+                      sign_key: Option<&[u8]>|
+     -> (Fx, Vec<Ev>) {
+        let repo = core_ref::testing::build_repo(
+            &core_ref::testing::tempdir(),
+            sign_key.unwrap_or(&key),
+            o,
+        );
         tweak(&repo.dir);
+        // 信頼の起点の root は鍵だけで決まる（core-ref の `tampered_metadata_is_rejected` と同じ作り方）
+        let trust = match sign_key {
+            Some(_) => {
+                core_ref::testing::build_repo(
+                    &core_ref::testing::tempdir(),
+                    &key,
+                    core_ref::testing::Opts::v(1),
+                )
+                .root
+            }
+            None => repo.root.clone(),
+        };
         let base = core_ref::testing::serve(repo.dir.clone());
         let f = build_with(BuildOpts {
             online: true,
             sources: Some(vec![base]),
-            trusted_root: Some(repo.root.clone()),
+            trusted_root: Some(trust),
             ..Default::default()
         });
         Startup::run(&f.app).unwrap();
@@ -371,6 +391,8 @@ fn s07c_forged_and_expired_references() {
         let evs = f.sink.take();
         (f, evs)
     };
+    let run =
+        |o: core_ref::testing::Opts, tweak: &dyn Fn(&std::path::Path)| run_signed(o, tweak, None);
     let rejected = |evs: &[Ev]| -> Vec<Option<String>> {
         evs.iter()
             .filter_map(|e| match e {
@@ -423,6 +445,13 @@ fn s07c_forged_and_expired_references() {
             .any(|n| n.id == "ref-expired" && n.number.as_deref() == Some("REF-006")),
         "{ns:?}"
     );
+    assert_clean(&f);
+    cleanup(f);
+    // 偽の署名：信頼の起点の root と違う鍵で署名した置き場は使わない（REF-003。段1設計 決め161）
+    let other = core_ref::testing::gen_key();
+    let (f, evs) = run_signed(v2(), &|_| {}, Some(&other));
+    assert_eq!(f.app.ref_store.current_version(), 1, "同梱の包みのまま");
+    assert_eq!(rejected(&evs), vec![Some("REF-003".to_string())], "{evs:?}");
     assert_clean(&f);
     cleanup(f);
 }
