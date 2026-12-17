@@ -81,7 +81,8 @@ fn t_p_03_one_photo_within_10s() {
     cleanup(f);
 }
 
-/// T-P-02：500枚の SNS 用の書き出しが30分以内（CI は45分で赤）。並行の数は `Exporting::parallelism` の記録に出る。
+/// T-P-02：500枚の SNS 用の書き出しが30分以内（CI は45分で赤）。並行の数（書き出しと同じ式で求める）と透かしの
+/// variant を perf: の行に出す。
 #[test]
 #[ignore]
 fn t_p_02_500_photos_sns_within_45min() {
@@ -117,9 +118,13 @@ fn t_p_02_500_photos_sns_within_45min() {
     let place = t1.elapsed().as_secs_f64();
     // T-P-04：500枚の縮小と自動配置（第4章 7.2 の「時間」の見込み。判定はしない。時間を記録）
     eprintln!("perf: T-P-04 auto_place_500_secs={place:.1}");
+    // 並行の数と透かしの variant（第1章 14.1 の備え。app-client の段1設計 決め168）：並行の数は書き出しの本体と同じ式と
+    // 組（幅・高さ・8ビットの RGBA の4）で、書き出しの直前に求める（空きの記憶で変わる）
+    let par = core_work::exporting::Exporting::parallelism(&vec![(6000, 4000, 4); 500], None);
+    let variant = f.app.watermark().unwrap().model_info().variant;
     let secs = export_and_wait(&f, &s);
     eprintln!(
-        "perf: T-P-02 export_500_secs={secs:.1} cpus={}",
+        "perf: T-P-02 export_500_secs={secs:.1} cpus={} parallelism_at_start={par} variant={variant:?}",
         std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(0)
