@@ -154,11 +154,13 @@ jobs:
         env:
           NRSD_COLR_OUT: ${{ runner.temp }}/colr.bin
       # 試験の設計書 04 の D-2（C2PA の公開の試験ファイル。CC-BY-SA-4.0 なので Git に入れない）を固定の commit から取って
-      # ハッシュを確かめ、それを使う `#[ignore]` の試験を流す（P-10 の段1設計 決め104、app-client の段1設計 決め162）
+      # ハッシュを確かめ、それを使う `#[ignore]` の試験を流す（P-10 の段1設計 決め104、app-client の段1設計 決め162、P-6 の
+      # 段1設計 決め30）
       - run: |
           python3 tools/fetch_c2pa_testfiles.py "$NRSD_C2PA_SAMPLES"
           cargo test --manifest-path dev/src/Cargo.toml -p core-sign --lib redaction_on_public_samples -- --ignored
           cargo test --manifest-path dev/src/Cargo.toml -p app-client --test seq_04 s04_public_samples -- --ignored
+          cargo test --manifest-path dev/src/Cargo.toml -p refbuild verify_page_reads_public_samples -- --ignored
         env:
           NRSD_C2PA_SAMPLES: ${{ runner.temp }}/c2pa-samples
       - run: python3 tools/colr_compare.py assets/fonts/noto-color-emoji/NotoColorEmoji-Regular.ttf "$RUNNER_TEMP/colr.bin"

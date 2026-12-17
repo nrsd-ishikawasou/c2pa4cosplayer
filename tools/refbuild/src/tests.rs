@@ -1077,6 +1077,40 @@ fn node_reads_four_formats_and_agrees_with_rust() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// 試験の設計書 04 の D-2 の P-6（P-6 の段1設計 決め30）：c2pa-org の公開の試験ファイル（claim v1。good も bad も箱の形は
+/// 保つ）を確かめる頁の JS に通すと、落ちずにマニフェストと署名者の連なりを読む。置き場は `tools/fetch_c2pa_testfiles.py` が
+/// 置き、`NRSD_C2PA_SAMPLES` で渡して `--ignored` で流す（CI の test の job）。
+#[test]
+#[ignore]
+fn verify_page_reads_public_samples() {
+    let dir = PathBuf::from(
+        std::env::var("NRSD_C2PA_SAMPLES").expect("NRSD_C2PA_SAMPLES に見本の置き場"),
+    );
+    for name in [
+        "adobe-20220124-CA.jpg",
+        "adobe-20220124-E-sig-CA.jpg",
+        "adobe-20220124-E-dat-CA.jpg",
+        "nikon-20221019-building.jpeg",
+        "truepic-20230212-camera.jpg",
+    ] {
+        let p = dir.join(name);
+        let out = node(&["site/src/verify/cli.mjs", "image", p.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(v["format"], "jpeg", "{name}");
+        assert_eq!(v["hasManifest"], true, "{name}");
+        assert_eq!(v["claimVersion"], 1, "{name}");
+        assert!(
+            v["signer"]["chainLength"].as_u64().unwrap_or(0) >= 1,
+            "{name}: {v}"
+        );
+    }
+}
+
 #[test]
 fn node_deed_matches_rust_for_every_scope_and_language() {
     let src = Sources::load(&root()).unwrap();
