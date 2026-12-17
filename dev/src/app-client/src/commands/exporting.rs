@@ -1047,14 +1047,17 @@ pub fn available_countries(app: &App) -> Vec<String> {
     let Ok(b) = app.bundle() else {
         return Vec::new();
     };
+    // 国の文書は `texts/country.{国}.{言語}.md`（core-ref の bundle.rs の `text`、同封文書も名 `country.{国}` で引く。
+    // 段1設計 決め174。前は `texts/country/` で絞り、一覧がいつも空だった）
     let mut v: Vec<String> = b
         .index
         .files
         .iter()
         .filter_map(|f| {
             f.path
-                .strip_prefix("texts/country/")
+                .strip_prefix("texts/country.")
                 .and_then(|r| r.split('.').next())
+                .filter(|c| !c.is_empty())
                 .map(|c| c.to_ascii_uppercase())
         })
         .collect();

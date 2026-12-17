@@ -453,6 +453,18 @@
         "name": "fixed-5 ・ scope.fixed-5.title scope.fixed-5.summary 鑑賞と私的な印刷 AI の学習・推論の許可 SNS に載せること（紹介を含む）はできません。 加工はできません。"
       },
       {
+        "kind": "input:checkbox",
+        "name": "g10-countries-CN"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "g10-countries-JP"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "g10-countries-US"
+      },
+      {
         "kind": "select",
         "name": "ファイル 00_RIGHTS_README.txt00_RIGHTS_JP.txt00_RIGHTS.json"
       },
@@ -939,6 +951,18 @@
       {
         "kind": "switch",
         "name": "保存の状態の表示"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "中国"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "日本"
+      },
+      {
+        "kind": "input:checkbox",
+        "name": "米国"
       },
       {
         "kind": "input:radio",

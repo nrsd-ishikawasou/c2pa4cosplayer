@@ -58,6 +58,10 @@
       ]
     }
   ],
-  "countries": [],
+  "countries": [
+    "CN",
+    "JP",
+    "US"
+  ],
   "current_countries": []
 }

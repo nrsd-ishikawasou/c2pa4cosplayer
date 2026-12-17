@@ -95,9 +95,16 @@ fn s03_export_sns_and_delivery_then_inspect() {
     let opts = ex::get_scope_options(&f.app).unwrap();
     fixture("get_scope_options", &opts);
     assert!(!opts.bases.is_empty());
+    // 同封する国は包みの国の文書から（`texts/country.JP.ja.md` の形。段1設計 決め174）。一覧から選んで渡す
     let countries = ex::available_countries(&f.app);
     fixture("available_countries", &countries);
-    let scoped = ex::set_scope(&f.app, &s.id, &opts.bases[0].id, &["JP".to_string()]).unwrap();
+    assert!(
+        countries.contains(&"JP".to_string()),
+        "同封できる国の一覧に JP が無い：{countries:?}"
+    );
+    assert_eq!(opts.countries, countries);
+    let jp: Vec<String> = countries.iter().filter(|c| *c == "JP").cloned().collect();
+    let scoped = ex::set_scope(&f.app, &s.id, &opts.bases[0].id, &jp).unwrap();
     fixture("set_scope", &scoped);
     assert!(scoped.rights.is_some());
     let enc = ex::preview_enclosure(&f.app, &s.id).unwrap();
