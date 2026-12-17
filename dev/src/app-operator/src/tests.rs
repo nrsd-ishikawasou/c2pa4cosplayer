@@ -1310,6 +1310,107 @@ fn t_o_03_key_accidents_through_the_commands() {
     let _ = std::fs::remove_dir_all(&kit.keys);
 }
 
+/// T-O-02（試験の設計書 03。手順書 02）：CI の成果物を照らし、更新の電子署名・委任 release・更新の案内を出し、USB で
+/// 公開する PC へ運び、USB の中を公開ページとして出すと、アプリ（core-ref の `Fetcher`）が新しい版の案内を受ける
+/// （P-12 の段1設計 決め34）。README の和（`readme_dist.py --verify-sums`）は道具の試験が見る。
+#[test]
+fn t_o_02_release_through_the_commands() {
+    use crate::commands::{self, ArtifactRef};
+    use core_ref::Outcome;
+    let root = tempdir();
+    let ws = fixture_clone(&root, "b");
+    let (_g, _home) = commands_on(&root);
+    let kit = OpsKit::new(&root, &ws);
+    let pw = || String::new();
+    let (offline, online, update) = (kit.key("offline"), kit.key("online"), kit.key("update"));
+    let (t1, t1_pem) = kit.token("t1");
+    let (_t2, t2_pem) = kit.token("t2");
+    kit.set_keys(&offline, &online, Some(&update));
+    commands::tuf_init(vec![t1_pem.clone(), t2_pem.clone()], pw()).unwrap();
+    commands::build(pw(), Some(t1.clone()), None).unwrap();
+    commands::tuf_targets(vec![t1_pem, t2_pem], pw()).unwrap();
+    let embedded = std::fs::read(ws.tuf_dir().join("1.root.json")).unwrap();
+    // 段4：CI の成果物を SHA256SUMS で照らす。1バイト違えば UPD-008
+    let version = "2026.10.1";
+    let dist = tempdir();
+    let file = format!("app_{version}.AppImage");
+    let art = dist.join(&file);
+    std::fs::write(&art, b"release").unwrap();
+    let sums = dist.join("SHA256SUMS");
+    std::fs::write(
+        &sums,
+        format!(
+            "{}  {file}\n",
+            core_common::hash::hex(&core_common::hash::sha256(b"release"))
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        commands::verify_hashes(dist.clone(), sums.clone()).unwrap(),
+        vec![file.clone()]
+    );
+    std::fs::write(&art, b"releasf").unwrap();
+    assert_eq!(
+        commands::verify_hashes(dist.clone(), sums.clone())
+            .unwrap_err()
+            .number_text(),
+        "UPD-008"
+    );
+    std::fs::write(&art, b"release").unwrap();
+    // 段5・6・12：更新の電子署名、委任 release、更新の案内。snapshot・timestamp は online の鍵
+    commands::sign_update(pw(), art.clone(), version.into()).unwrap();
+    commands::tuf_release(pw(), vec![art.clone()], version.into(), None).unwrap();
+    commands::update_json(
+        version.into(),
+        "n".into(),
+        "https://example.org/download/".into(),
+        "https://mirror.example/download/".into(),
+        vec![ArtifactRef {
+            platform: "linux-x86_64".into(),
+            file: file.clone(),
+        }],
+        dist.clone(),
+    )
+    .unwrap();
+    kit.online_sign(&online);
+    // USB で公開する PC へ運ぶ（S-14）。運ぶ途中で1バイト変われば UPD-007
+    let usb = tempdir();
+    commands::usb_export(ws.site(), usb.clone()).unwrap();
+    assert!(!commands::usb_verify(usb.clone()).unwrap().is_empty());
+    let v = semver::Version::parse(version).unwrap();
+    let guide_path = usb
+        .join("release")
+        .join(core_ref::update::manifest_path(&v));
+    let guide = std::fs::read(&guide_path).unwrap();
+    let mut bent = guide.clone();
+    bent.push(b'\n');
+    std::fs::write(&guide_path, &bent).unwrap();
+    assert_eq!(
+        commands::usb_verify(usb.clone()).unwrap_err().number_text(),
+        "UPD-007"
+    );
+    std::fs::write(&guide_path, &guide).unwrap();
+    commands::usb_verify(usb.clone()).unwrap();
+    // 公開する PC：USB の中を公開ページとして出すと、アプリが参照情報を取り、更新の案内の版を受ける
+    let site = core_ref::testing::serve(usb.join("release"));
+    let app = core_ref::testing::test_client(
+        tempdir(),
+        None,
+        std::slice::from_ref(&site),
+        &embedded,
+        true,
+    );
+    assert!(matches!(app.fetcher.refresh(), Outcome::Updated(_)));
+    assert_eq!(
+        app.fetcher
+            .verify_update_manifest(&guide, "linux-x86_64")
+            .map(|v| v.version.to_string())
+            .map_err(|e| e.number_text()),
+        Ok(version.to_string())
+    );
+    let _ = std::fs::remove_dir_all(&kit.keys);
+}
+
 /// T-O-03（試験の設計書 03。手順書 06）：第9章 6.5 の4段を運営者ツールの命令で1度ずつ通し、アプリ（core-ref の
 /// `Fetcher`）が誤りのある版の案内を断り、お知らせ・直した版・最低限の版を受ける事を見る（P-12 の段1設計 決め33）。
 #[test]

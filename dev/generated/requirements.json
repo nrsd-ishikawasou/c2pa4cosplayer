@@ -392,6 +392,7 @@
      "tools/runbooks/07_四半期の追従.md"
     ],
     "T-O-02": [
+     "dev/src/app-operator/src/tests.rs",
      "tools/runbooks/02_リリース.md"
     ]
    }
@@ -2857,6 +2858,7 @@
    ],
    "where": {
     "T-O-02": [
+     "dev/src/app-operator/src/tests.rs",
      "tools/runbooks/02_リリース.md"
     ],
     "T-O-03": [
