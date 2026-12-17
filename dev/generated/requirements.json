@@ -1556,7 +1556,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1589,7 +1591,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1641,7 +1645,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1674,7 +1680,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1727,7 +1735,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1781,7 +1791,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1814,7 +1826,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"
@@ -1847,7 +1861,9 @@
      "dev/src/app-client/tests/seq_10.rs"
     ],
     "T-L4-02": [
-     "ui/e2e/specs/02_editor.e2e.ts"
+     "ui/e2e/helpers/app.ts",
+     "ui/e2e/specs/02_editor.e2e.ts",
+     "ui/e2e/specs/03_export.e2e.ts"
     ],
     "T-P-04": [
      "dev/src/app-client/tests/perf.rs"

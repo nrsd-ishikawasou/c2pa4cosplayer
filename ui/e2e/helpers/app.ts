@@ -264,3 +264,25 @@ export async function watchPageErrors(): Promise<void> {
 export async function pageErrors(): Promise<string[]> {
   return browser.execute(() => (window as unknown as { __e2eErrors?: string[] }).__e2eErrors ?? []);
 }
+
+/** G-25 の上端の保存の状態の時刻（事件 `save_state` の `saved_at`。無ければ空）。 */
+export async function savedAt(): Promise<string> {
+  const e = tid('g25-save-state');
+  return (await e.isExisting()) ? ((await e.getAttribute('data-saved')) ?? '') : '';
+}
+
+/**
+ * G-25 の上端の保存の状態が `before` から変わるのを待ち、保存の失敗の表示が無い事を確かめて、事件の文書の id が
+ * 開いている文書（`g25-state` の `data-target`）と同じかを返す（T-L4-02 の「保存済み」。ui の段1設計 決め238）。
+ */
+export async function saveStateChanges(before: string): Promise<{ saved: string; sameDocument: boolean }> {
+  await browser.waitUntil(async () => (await savedAt()) !== before && (await savedAt()) !== '', {
+    timeout: 30_000,
+    timeoutMsg: `the save state of G-25 did not change from "${before}"`,
+  });
+  if (await tid('save-failed').isExisting())
+    throw new Error(`G-25 shows a failed save: ${await tid('save-failed').getText()}`);
+  const session = (await tid('g25-save-state').getAttribute('data-session')) ?? '';
+  const target = (await tid('g25-state').getAttribute('data-target')) ?? '';
+  return { saved: await savedAt(), sameDocument: session !== '' && session === target };
+}

@@ -273,6 +273,7 @@ SPDX-License-Identifier: Apache-2.0
       bind:value={filter}
     />
     <Button
+      testid="g09-fix-signature"
       disabled={current === null || readOnly}
       onclick={() =>
         router.go('G25', { target: { kind: 'session', id: sessionId, photo: current }, from: 'G09' })}

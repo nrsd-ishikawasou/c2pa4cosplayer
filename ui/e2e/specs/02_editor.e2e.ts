@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { $, $$, browser, expect } from '@wdio/globals';
 
-import { boot, dataDir, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { boot, dataDir, measureAll, savedAt, saveStateChanges, tid, waitScreen } from '../helpers/app.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
@@ -28,11 +28,15 @@ describe('流れ2 画像編集', () => {
     // 層の一覧の行の数（ui の段1設計 決め235）
     const rows = async () => (await $$('.layers li')).length;
     const n0 = await rows();
+    // 上端の保存の状態（テンプレートの下書きの自動の保存。決め238）：足す前の時刻を読み、秒を進めてから足す
+    const savedBefore = await savedAt();
+    await browser.pause(1100);
     await tid('g25-add-text').click();
     await browser.waitUntil(async () => (await rows()) === n0 + 1, {
       timeout: 30_000,
       timeoutMsg: 'the text layer was not added',
     });
+    expect((await saveStateChanges(savedBefore)).sameDocument).toBe(true);
     // 履歴：取り消しで戻り、やり直しで戻る（第4章 9.2）
     await tid('g25-undo').click();
     await browser.waitUntil(async () => (await rows()) === n0, {

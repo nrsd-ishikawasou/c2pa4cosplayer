@@ -8,7 +8,17 @@ import { join } from 'node:path';
 
 import { browser, expect } from '@wdio/globals';
 
-import { boot, dataDir, dropFiles, handFiles, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import {
+  boot,
+  dataDir,
+  dropFiles,
+  handFiles,
+  measureAll,
+  savedAt,
+  saveStateChanges,
+  tid,
+  waitScreen,
+} from '../helpers/app.ts';
 import { assertTargets, measureCovered } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
@@ -58,6 +68,18 @@ describe('流れ3 書き出し', () => {
     // 拡大の画布の「表示を動かす」の列と写真の道具が、画布に覆われていない（T-L4-09。決め189）
     await measureCovered('G09', 'canvas-view');
     await measureCovered('G09', 'g09-photo-tools');
+    // 作業を直す G-25（G-09 の「署名を直す」。選んだ1枚の範囲）：文字を足して上端の保存の状態が作業の自動の保存で
+    // 変わり、戻って書き出しを続ける（T-L4-02 の「作業を直す」「保存済み」。ui の段1設計 決め238）
+    await tid('g09-fix-signature').waitForClickable({ timeout: 60_000 });
+    await tid('g09-fix-signature').click();
+    await waitScreen('G25');
+    await tid('g25-add-text').waitForClickable({ timeout: 30_000 });
+    const savedBefore = await savedAt();
+    await browser.pause(1100);
+    await tid('g25-add-text').click();
+    expect((await saveStateChanges(savedBefore)).sameDocument).toBe(true);
+    await tid('g25-back').click();
+    await waitScreen('G09');
     await tid('g09-next').waitForClickable({ timeout: 400_000 });
     await tid('g09-next').click();
     await waitScreen('G11');

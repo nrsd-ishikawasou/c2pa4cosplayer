@@ -463,7 +463,7 @@ SPDX-License-Identifier: Apache-2.0
 <!-- 灰色の地は画布（写真を置く所）だけ。帯と欄は通常の地（第10章 2.1・2.3。ui の段1設計 決め224） -->
 <section aria-labelledby="g25-title" class="layout">
   <header class="top row">
-    <h1 id="g25-title" class="state" data-testid="g25-state">
+    <h1 id="g25-title" class="state" data-testid="g25-state" data-target={target?.id ?? ''}>
       {mode === 'template'
         ? t('g25.state_template', { name: template?.name ?? '' })
         : t('g25.state_session', {
@@ -480,7 +480,12 @@ SPDX-License-Identifier: Apache-2.0
         <!-- 理由（第4章 11.3。ui の決め116） -->
         {#if store.saveState.error}{err(store.saveState.error).what}
           <span class="num" lang="en">{store.saveState.error}</span>{/if}</span
-      >{:else if showSaved}<span class="note" use:announce
+      >{:else if showSaved}<span
+        class="note"
+        use:announce
+        data-testid="g25-save-state"
+        data-saved={store.saveState?.saved_at ?? ''}
+        data-session={store.saveState?.session ?? ''}
         >{store.saveState
           ? t('g25.saved_at', { time: formatDate(store.lang, store.saveState.saved_at) })
           : t('g25.autosave')}</span
@@ -575,7 +580,7 @@ SPDX-License-Identifier: Apache-2.0
           >{/each}
       </div>
     {:else}
-      <Button onclick={() => router.back()}>{t('common.back')}</Button>
+      <Button testid="g25-back" onclick={() => router.back()}>{t('common.back')}</Button>
       {#if readOnly}<p class="warn" use:announce data-testid="g25-read-only">{t('g25.read_only')}</p>{/if}
       {#if sessionView?.template_newer}
         <p class="note" data-testid="g25-template-newer">{t('notice.template_newer.text')}</p>
