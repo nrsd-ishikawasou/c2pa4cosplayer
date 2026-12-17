@@ -41,6 +41,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `build_env.sh` | 組んだ時の環境（commit、`SOURCE_DATE_EPOCH`・`RUSTFLAGS`、道具の版、OS。Linux は入っている包みの全部）を印字する。release が `dist/<版>/build-env-<OS>.txt` に置く（第9章 3.2。P-9 の段1設計 決め43） | release |
 | `sbom_local.py` | cargo-cyclonedx の部品表の path の部品から組む機械の道（`file://`）を除き、repo の URL と commit の道に替える（依りの節も）。直した写しに CycloneDX の pedigree（crates.io の purl と .crate の SHA-256）を足す。替えた後に `file://` が残れば落ちる（P-10 の段1設計 決め98） | release |
 | `check_vendored.py` | 手で直して置く外の部品（`dev/vendor/vendored.toml`）が上流の .crate と直したファイルの外で同じ事、3つの manifest の差し替えと Cargo.lock の項。`--fetch` は .crate を取り直して記録の出どころを、`--advisories` は RustSec の勧告を見る（core-common の段1設計 決め57） | ci（deps）、道具の試験 |
+| `fetch_c2pa_testfiles.py`・`c2pa_testfiles.txt` | C2PA の公開の試験ファイル（試験の設計書 04 の D-2。CC-BY-SA-4.0 なので Git に入れない）を固定の commit から取り、一覧の SHA-256 と照らして置く。置いた所を `NRSD_C2PA_SAMPLES` に渡し、それを使う `#[ignore]` の試験を流す（P-10 の段1設計 決め104） | ci（test）、手元 |
 | `tuf_expiry.py` | TUF の root・targets・委任 reference・委任 release の期限が30日を切ったら落とす（第9章 4.3、第1章 18.1） | pages（expiry） |
 | `tuf_consistency.py` | 公開する TUF の委任の targets と、包み（`site/reference/`）・リリースの配布物（SHA256SUMS）の一致（第11章 8.1） | pages（tuf） |
 | `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |

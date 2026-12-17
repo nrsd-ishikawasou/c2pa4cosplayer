@@ -307,6 +307,40 @@ fn s04_inspect_own_output_foreign_file_and_enclosure_folder() {
 /// 照合と記録した出力の場所は作品の要約から答え、連鎖の行を読まない（第10章 3.4。段1設計 決め80、段2設計 項5 (a)）。
 /// 段1設計 決め86：作業に入った写真は置く前で、`place_pending` が全部を置き、取り消しの履歴の段を増やさない（第4章 7.2 の
 /// 「時間」の1・5）。置く前が無ければ0。
+/// T-L1-04 の「D-2 の good・bad」（段1設計 決め162。試験の設計書 04 の D-2、第3章 10.2）：c2pa-org の公開の試験ファイルを
+/// 確かめると、good（claim と親の素材）は身元の記録を持たない署名（②）、bad（署名が通らない・ハードの結び付けの食い違い）は
+/// 改ざん（⑤）。置き場は `tools/fetch_c2pa_testfiles.py` が置き、`NRSD_C2PA_SAMPLES` で渡して `--ignored` で流す（CI の
+/// test の job。P-10 の段1設計 決め104）。
+#[test]
+#[ignore]
+fn s04_public_samples_good_and_bad() {
+    use core_sign::inspector::ExistingSignature;
+    let dir = PathBuf::from(
+        std::env::var("NRSD_C2PA_SAMPLES").expect("NRSD_C2PA_SAMPLES に見本の置き場"),
+    );
+    let f = fx();
+    Startup::run(&f.app).unwrap();
+    pick(&f.app, &dir);
+    let inspect = |name: &str| works::inspect_image(&f.app, &dir.join(name)).unwrap();
+    let good = inspect("adobe-20220124-CA.jpg");
+    assert_eq!(
+        good.existing,
+        ExistingSignature::ToolOnly,
+        "{:?}",
+        good.validation_codes
+    );
+    for name in ["adobe-20220124-E-sig-CA.jpg", "adobe-20220124-E-dat-CA.jpg"] {
+        let bad = inspect(name);
+        assert_eq!(
+            bad.existing,
+            ExistingSignature::Tampered,
+            "{name}: {:?}",
+            bad.validation_codes
+        );
+    }
+    cleanup(f);
+}
+
 #[test]
 fn s04_place_pending_places_without_history() {
     let f = build("0.1.0", true);

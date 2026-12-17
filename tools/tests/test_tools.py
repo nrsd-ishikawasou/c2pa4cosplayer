@@ -160,6 +160,52 @@ class ColrCompareFailures(unittest.TestCase):
         self.assertIn("numpy", out.getvalue())
 
 
+class FetchC2paTestfiles(unittest.TestCase):
+    """C2PA の公開の試験ファイルの取得（tools/fetch_c2pa_testfiles.py。試験の設計書 04 の D-2、P-10 の段1設計 決め104）。"""
+
+    def test_list_is_well_formed(self):
+        ft = load("fetch_c2pa_testfiles")
+        items = ft.entries(ft.LIST.read_text(encoding="utf-8"))
+        names = [Path(p).name for _, p in items]
+        # good と bad と、core-sign の墨消しの試験のカメラの見本
+        for n in [
+            "adobe-20220124-CA.jpg",
+            "adobe-20220124-E-sig-CA.jpg",
+            "adobe-20220124-E-dat-CA.jpg",
+            "nikon-20221019-building.jpeg",
+            "truepic-20230212-camera.jpg",
+        ]:
+            self.assertIn(n, names)
+        self.assertEqual(len(set(names)), len(names), "置く名が重ならない")
+
+    def test_entries_refuse_malformed_lines(self):
+        ft = load("fetch_c2pa_testfiles")
+        for bad in ["abc  legacy/x.jpg", "0" * 64 + "  ../x.jpg", "0" * 64 + "  other/x.jpg", "0" * 64 + " legacy/x.jpg"]:
+            with self.assertRaises(ValueError, msg=bad):
+                ft.entries(bad)
+
+    def test_place_checks_the_hash_and_skips_present_files(self):
+        ft = load("fetch_c2pa_testfiles")
+        good, wrong = b"good bytes", b"wrong bytes"
+        items = [(ft.sha256(good), "legacy/1.4/a.jpg"), (ft.sha256(good), "legacy/1.4/b.jpg")]
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            return good if url.endswith("a.jpg") else wrong
+
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d)
+            self.assertEqual(ft.place(dest, items, fetch=fetch), ["legacy/1.4/b.jpg"])
+            self.assertEqual((dest / "a.jpg").read_bytes(), good)
+            self.assertFalse((dest / "b.jpg").exists(), "合わない物は置かない")
+            self.assertTrue(all(u.startswith(ft.BASE) for u in calls))
+            # 2度目：同じハッシュの物は取らない
+            calls.clear()
+            ft.place(dest, items[:1], fetch=fetch)
+            self.assertEqual(calls, [])
+
+
 class CheckVendored(unittest.TestCase):
     """手で直して置く外の部品の確かめ（tools/check_vendored.py。core-common の段1設計 決め57）。"""
 

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# 試験の設計書 04 の D-2（C2PA の公開の試験ファイル）の一覧。1行 = <SHA-256>  <c2pa-org/public-testfiles の中の道>。
+# 中身は CC-BY-SA-4.0 なので Git に入れず、tools/fetch_c2pa_testfiles.py が固定の commit から取ってハッシュを確かめて置く
+# （P-10 の段1設計 決め104）。2.2 の画像はまだ無い（2025-12-05 の commit）ので legacy/1.4 を使う。名の印は置き場の
+# legacy/1.4/image/README.md：C・A・I は good、E-sig（署名が通らない）・E-dat（ハードの結び付けの食い違い）は bad。
+# good
+cafc48c53e651f7ba4622d1f72783827074211e42b9634cc863ec3be3c7651b3  legacy/1.4/image/jpeg/adobe-20220124-CA.jpg
+# bad
+0d4c2774f1b7e94b9613bb952b0a76b6a178d22ac6d206d257d2af1376cbbff2  legacy/1.4/image/jpeg/adobe-20220124-E-sig-CA.jpg
+dae9d121060cec4b6f27ee8acda85ad461cf75f2261d90b463319b787342d7f9  legacy/1.4/image/jpeg/adobe-20220124-E-dat-CA.jpg
+# カメラの見本（core-sign の墨消しの試験 redaction_on_public_samples）
+721e75362ccc4ff943f5140ebc89897aa501d056cfb0dc7a6aeb68382e412cc5  legacy/1.4/image/jpeg/nikon-20221019-building.jpeg
+379aabc7d04ee8c8fb04e18925428463353ab6fb6696ee3d7aa11710c6b2e147  legacy/1.4/image/jpeg/truepic-20230212-camera.jpg
