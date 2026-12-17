@@ -142,6 +142,63 @@ pub mod header {
         assert_eq!((e.category, e.number), (Category::IMG, 5));
     }
 
+    /// 写真の上限の境の内外（第3章 2「大きすぎる画像（1億画素超、または200MB超）」、台帳 IMG-003・IMG-004、試験の設計書 04 の
+    /// D-1。段1設計 決め26）。大きさはファイルの属性、画素の数は見出しの縦横で、どちらも画素を読む前に見る。
+    #[test]
+    fn photo_limits_hold_at_the_boundary() {
+        let dir = tempdir();
+        // (a) 200MiB：疎なファイル（中身は無い。形式が分からないので指紋だけ）
+        let sparse = |name: &str, len: u64| {
+            let p = dir.join(name);
+            std::fs::File::create(&p).unwrap().set_len(len).unwrap();
+            p
+        };
+        let at = Decoder::probe(&sparse("at.bin", crate::header::MAX_FILE_BYTES)).unwrap();
+        assert_eq!(at.kind, InputKind::FingerprintOnly);
+        let over = Decoder::probe(&sparse("over.bin", crate::header::MAX_FILE_BYTES + 1));
+        assert_eq!(over.unwrap_err().number, 3, "200MiB を超えると IMG-003");
+        // (b) 1億画素：見出し（IHDR）と空の IDAT と IEND だけの灰色8ビットの PNG（画素は解かない）
+        fn crc32(bytes: &[u8]) -> u32 {
+            let mut c = 0xffff_ffffu32;
+            for &b in bytes {
+                c ^= b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 != 0 {
+                        (c >> 1) ^ 0xedb8_8320
+                    } else {
+                        c >> 1
+                    };
+                }
+            }
+            !c
+        }
+        let png = |w: u32, h: u32| {
+            let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
+            let mut chunk = |kind: &[u8], data: &[u8]| {
+                v.extend_from_slice(&(data.len() as u32).to_be_bytes());
+                let mut body = kind.to_vec();
+                body.extend_from_slice(data);
+                v.extend_from_slice(&body);
+                v.extend_from_slice(&crc32(&body).to_be_bytes());
+            };
+            let mut ihdr = w.to_be_bytes().to_vec();
+            ihdr.extend_from_slice(&h.to_be_bytes());
+            ihdr.extend_from_slice(&[8, 0, 0, 0, 0]); // 8ビット、灰色、deflate、適応、飛び越しなし
+            chunk(b"IHDR", &ihdr);
+            chunk(b"IDAT", b"\x78\x9c\x03\x00\x00\x00\x00\x01"); // 空の zlib
+            chunk(b"IEND", b"");
+            v
+        };
+        let h = Decoder::probe(&write(&dir, "at.png", &png(10_000, 10_000))).unwrap();
+        assert_eq!(
+            (h.kind, h.width, h.height),
+            (InputKind::Decodable, 10_000, 10_000),
+            "ちょうど1億画素は通る"
+        );
+        let e = Decoder::probe(&write(&dir, "over.png", &png(10_001, 10_000))).unwrap_err();
+        assert_eq!(e.number, 4, "1億画素を超えると IMG-004");
+    }
+
     /// 上限（IMG-003・004・006）。
     #[test]
     fn validate_image_enforces_limits() {
