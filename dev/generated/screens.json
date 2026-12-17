@@ -18,14 +18,16 @@
       "screen": "G-03",
       "states": [
         "before_first_run",
-        "normal"
+        "normal",
+        "no_consent"
       ]
     },
     {
       "screen": "G-04",
       "states": [
         "before_first_run",
-        "normal"
+        "normal",
+        "no_consent"
       ]
     },
     {
@@ -33,6 +35,8 @@
       "states": [
         "before_first_run",
         "normal",
+        "no_consent",
+        "over20_years",
         "below_minimum_version"
       ]
     },
@@ -41,6 +45,8 @@
       "states": [
         "before_first_run",
         "normal",
+        "no_consent",
+        "over20_years",
         "below_minimum_version",
         "successor"
       ]

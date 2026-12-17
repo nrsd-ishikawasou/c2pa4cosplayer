@@ -138,6 +138,60 @@ fn flatpak_notify_goes_to_the_portal() {
     assert_eq!(fields.get("body").map(String::as_str), Some("本文"));
 }
 
+/// T-L2-01（命令の群 × 8状態。段1設計 決め165）：全部の命令 × 8状態で、命令の門が通す状態のそれぞれに、その命令の
+/// 画面（群の画面。確かめる画面の命令は G-13・G-24 も）のどれかが開ける。起動の群（画面の前）と OS の群（どの画面からも
+/// 呼ぶ）は除く。命令が通るのに画面が開かない組は、利用者がその機能に届かない（同意しない初回が G-03 で止まった）。
+#[test]
+fn every_allowed_command_has_a_screen_open_in_that_state() {
+    use crate::guard::{group_of, Group, SCREEN_STATES, VERIFY_SCREEN};
+    use AppState::*;
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generated/commands.json");
+    let doc: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let names: Vec<String> = doc["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_string())
+        .collect();
+    assert!(names.len() > 100, "{}", names.len());
+    let opens = |screen: &str, state: AppState| {
+        SCREEN_STATES
+            .iter()
+            .any(|(s, states)| *s == screen && states.contains(&state))
+    };
+    let mut misses = Vec::new();
+    for name in &names {
+        let g = group_of(name).unwrap();
+        if matches!(g, Group::B280Startup | Group::B293Os) {
+            continue;
+        }
+        let mut screens: Vec<&str> = g.screens().to_vec();
+        if VERIFY_SCREEN.contains(&name.as_str()) {
+            screens.extend(["G-13", "G-24"]);
+        }
+        for state in [
+            BeforeFirstRun,
+            VerifyOnly,
+            NoConsent,
+            Normal,
+            Over20Years,
+            BelowMinimumVersion,
+            MigrationFailed,
+            Successor,
+        ] {
+            if Guard::check_state(name, state).is_ok() && !screens.iter().any(|s| opens(s, state)) {
+                misses.push(format!("{name} {state:?} {screens:?}"));
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "命令は通るのに画面が開かない：\n{}",
+        misses.join("\n")
+    );
+}
+
 #[test]
 fn guard_table_follows_screen_states() {
     // T-L2-01（命令の門）
@@ -171,6 +225,10 @@ fn guard_table_follows_screen_states() {
     // 同意なし：参照情報の取得以外は使える
     assert!(Guard::check_state("start_export", NoConsent).is_ok());
     assert!(Guard::check_state("register_case", NoConsent).is_ok());
+    // 20年超は控えの作成・置き場・戻しを止めない（第2章 3.4。段1設計 決め165）
+    assert!(Guard::check_state("create_backup", Over20Years).is_ok());
+    assert!(Guard::check_state("add_destination", Over20Years).is_ok());
+    assert!(Guard::check_state("restore_backup", Over20Years).is_ok());
     // 20年超・最低限の版未満：書き出し・登録の入口は押せない。証拠一式の取り出しは可
     assert_eq!(
         Guard::check_state("start_export", Over20Years)

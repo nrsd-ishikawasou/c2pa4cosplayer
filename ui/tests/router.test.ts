@@ -42,6 +42,11 @@ describe('canOpen', () => {
     expect(canOpen('G06', 'successor')).toBe(true);
     expect(canOpen('G05', 'successor')).toBe(false);
     expect(canOpen('G05', 'below_minimum_version')).toBe(true);
+    // 同意しなくても止めるのは参照情報の取得だけ、20年超で止めるのは C2PA署名と書き出しの始まりだけ（app-client の決め165）
+    expect(canOpen('G04', 'no_consent')).toBe(true);
+    expect(canOpen('G05', 'no_consent')).toBe(true);
+    expect(canOpen('G05', 'over20_years')).toBe(true);
+    expect(canOpen('G06', 'no_consent')).toBe(true);
     expect(canOpen('G19', 'over20_years')).toBe(true);
     expect(canOpen('G19', 'below_minimum_version')).toBe(false);
   });

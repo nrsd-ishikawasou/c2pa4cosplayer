@@ -234,7 +234,7 @@ const READ_ONLY_DENIED: &[&str] = &[
 ];
 
 /// G-13（確かめる）の命令はすべての状態で使える（記録を残さない）。
-const VERIFY_SCREEN: &[&str] = &[
+pub(crate) const VERIFY_SCREEN: &[&str] = &[
     "inspect_image",
     "match_image",
     "verify_enclosure_folder",
@@ -290,12 +290,30 @@ pub const SCREEN_STATES: &[(&str, &[AppState])] = {
     &[
         ("G-01", &[BeforeFirstRun]),
         ("G-02", &[BeforeFirstRun]),
-        ("G-03", &[BeforeFirstRun, Normal]),
-        ("G-04", &[BeforeFirstRun, Normal]),
-        ("G-05", &[BeforeFirstRun, Normal, BelowMinimumVersion]),
+        // 同意しなくても止めるのは参照情報の取得だけ（第12章 DD-12-3）。20年超で止めるのは C2PA署名と書き出しの始まりだけ
+        // （第2章 3.4）。段1設計 決め165
+        ("G-03", &[BeforeFirstRun, Normal, NoConsent]),
+        ("G-04", &[BeforeFirstRun, Normal, NoConsent]),
+        (
+            "G-05",
+            &[
+                BeforeFirstRun,
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+            ],
+        ),
         (
             "G-06",
-            &[BeforeFirstRun, Normal, BelowMinimumVersion, Successor],
+            &[
+                BeforeFirstRun,
+                Normal,
+                NoConsent,
+                Over20Years,
+                BelowMinimumVersion,
+                Successor,
+            ],
         ),
         (
             "G-07",
@@ -459,20 +477,27 @@ impl Guard {
         let ok = match g {
             Group::B280Startup | Group::B291Notices | Group::B293Os => true,
             Group::B281Identity => matches!(state, BeforeFirstRun | Normal | NoConsent),
+            // 20年超は控えを止めない（第2章 3.4 が止めるのは C2PA署名と書き出しの始まり。段1設計 決め165）
             Group::B282Backup => match cmd {
-                "restore_backup" | "decode_recovery_qr" | "open_as_successor" => {
-                    matches!(state, BeforeFirstRun | Normal | NoConsent | Successor)
-                }
+                "restore_backup" | "decode_recovery_qr" | "open_as_successor" => matches!(
+                    state,
+                    BeforeFirstRun | Normal | NoConsent | Over20Years | Successor
+                ),
                 "create_backup" | "backup_destinations" | "emergency_kit" => matches!(
                     state,
-                    BeforeFirstRun | Normal | NoConsent | BelowMinimumVersion
+                    BeforeFirstRun | Normal | NoConsent | Over20Years | BelowMinimumVersion
                 ),
                 // 作成と取り込み・引き継ぎの開きを止める（core-backup の段2設計 19・監査 BM18）
                 "cancel_backup" => matches!(
                     state,
-                    BeforeFirstRun | Normal | NoConsent | BelowMinimumVersion | Successor
+                    BeforeFirstRun
+                        | Normal
+                        | NoConsent
+                        | Over20Years
+                        | BelowMinimumVersion
+                        | Successor
                 ),
-                _ => matches!(state, BeforeFirstRun | Normal | NoConsent),
+                _ => matches!(state, BeforeFirstRun | Normal | NoConsent | Over20Years),
             },
             Group::B283Home => matches!(
                 state,

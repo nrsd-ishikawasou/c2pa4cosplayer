@@ -158,8 +158,8 @@ classDiagram
 |Screen|Commands called (app-client's table)|Notifications received|States in which it can be opened|
 |---|---|---|---|
 |G-01 to G-02|B-280|—|Before first run (G-01 is also the entrance for verify only)|
-|G-03 to G-04|B-281|—|Before first run, normal (when correcting from G-19)|
-|G-05 to G-06|B-282|progress, dropped_files (G-06)|Before first run (G-06 from G-01), normal, below the minimum version (creating backups only), successor (G-05 not allowed)|
+|G-03 to G-04|B-281|—|Before first run, normal and no consent (when correcting from G-19; continuing a first run without consent; Chapter 12, DD-12-3)|
+|G-05 to G-06|B-282|progress, dropped_files (G-06)|Before first run (G-06 from G-01), normal, no consent (Chapter 12, DD-12-3), over 20 years (only C2PA signing and starting exports are stopped; Chapter 2, 3.4), below the minimum version (creating backups only), successor (G-05 not allowed)|
 |G-07|B-283|notice (the top banner), update_ready, dropped_files|Normal, no consent, over 20 years (the export and registration entrances cannot be pressed), below the minimum version (same), migration failed and successor (read only)|
 |G-08 to G-11|B-284, B-292 (adjustments in G-09), B-293 (choosing photos and the export destination)|progress, save_state, notice (needs adjustment, free space)|Normal, no consent|
 |G-12|B-285, B-293 (location of a corrected version)|notice (linking Originals, corrected versions)|Normal, no consent, over 20 years, below the minimum version, migration failed and successor (read only; regenerating the Enclosed Document is allowed)|

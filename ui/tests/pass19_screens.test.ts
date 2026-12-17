@@ -3968,6 +3968,28 @@ describe('fingerprint_and_keystore', () => {
     expect(target.textContent).toContain(words['g03.passphrase.label']);
     expect(target.querySelector('[data-testid="g03-use-file-keystore"]')).toBeNull();
   });
+  it('G-03：同意しなかった初回は、署名の情報を作って同意なしの状態に移っても G-04 へ進む（app-client の決め165）', async () => {
+    store.startup = { ...STARTUP, state: 'before_first_run', has_identity: false, successor_instance: false };
+    record({
+      keystore_status: () => 'os',
+      identity_draft_load: () => null,
+      validate_identity_input: () => ({
+        ok: true,
+        handle: 'あや',
+        accounts: ['https://x.com/aya'],
+        errors: [],
+        unknown_hosts: [],
+      }),
+      create_identity: () => fixtureOf('create_identity'),
+      get_startup_state: () => ({ ...STARTUP, state: 'no_consent', has_identity: true }),
+    });
+    // 作った後の状態（中心が同意なしへ移す。commands/identity.rs）で画面の門を見る
+    const { target, router } = mountScreen('G03', {}, 'no_consent');
+    await settle();
+    byTestId<HTMLButtonElement>(target, 'g03-create').click();
+    await settle();
+    expect(router.current).toBe('G04');
+  });
   it('G-03：替えられない時（Windows・macOS、署名の情報がある等）はボタンを出さない', async () => {
     store.startup = { ...STARTUP, state: 'before_first_run', has_identity: false, successor_instance: false };
     firstRun(false);
