@@ -1215,8 +1215,8 @@ entries:
   - number: INP-022
     kind: normal
     category: INP
-    condition: 同じ種類の長い処理（書き出し・登録・自動配置）が既に動いている時に、もう1つ始めようとした（第1章 10.5「種類ごとに1つ」）
-    detection: start_export・register_case・auto_place_all の動作中の印（App.export_running・registering・auto_place_running）
+    condition: 同じ種類の長い処理（書き出し・登録・自動配置）が既に動いている時に、もう1つ始めようとした（第1章 10.5「種類ごとに1つ」）。または、同じ作業で自動配置の間に書き出しを、書き出しの間に自動配置を始めようとした（同じ作業の写真の記録を2つの処理が書く。第4章 7.2 の「時間」の3。別の作業なら並べて動かせる）
+    detection: start_export・register_case・auto_place_all・place_pending の動作中の印（App.export_running・registering・auto_place_running）と、作業ごとの長い処理の種類（App.session_ops。錠の下で読んで書く）
     handling: 断る。画面はその処理の間、入口を押せなくする（G-11・G-14・G-09 の進み）
     effect: なし
     message_key: err.INP-022

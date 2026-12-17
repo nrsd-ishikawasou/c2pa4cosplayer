@@ -754,6 +754,9 @@ fn render_ctx<'a>(
 pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
     // 自動配置は種類ごとに1つ（第1章 10.5。INP-022）で取り消せる（core-work の Y。段1設計 決め38）
     let _running = crate::RunFlag::take(&app.auto_place_running).ok_or_else(|| inp(22))?;
+    // 同じ作業の書き出しが動いている間は置かない（段1設計 決め170）
+    let _claim =
+        crate::SessionClaim::take(app, id, crate::LongOp::AutoPlace).ok_or_else(|| inp(22))?;
     let cancel = core_common::progress::Cancel::new();
     *app.auto_place_cancel.lock().unwrap() = cancel.clone();
     with_session(app, id, |s| {
@@ -780,6 +783,9 @@ pub fn auto_place_all(app: &App, id: &Uuid) -> Result<(), Event> {
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn place_pending(app: &App, id: &Uuid) -> Result<u32, Event> {
     let _running = crate::RunFlag::take(&app.auto_place_running).ok_or_else(|| inp(22))?;
+    // 同じ作業の書き出しが動いている間は置かない（段1設計 決め170）
+    let _claim =
+        crate::SessionClaim::take(app, id, crate::LongOp::AutoPlace).ok_or_else(|| inp(22))?;
     let cancel = core_common::progress::Cancel::new();
     *app.auto_place_cancel.lock().unwrap() = cancel.clone();
     // 作業の錠は置く前の写真の記録を写す間だけ（見出しを読む並行の数の見積もりは錠の外）
@@ -1347,11 +1353,19 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
     {
         return Err(inp(22));
     }
+    // 同じ作業の自動配置が動いている間は始めない（同じ作業の写真の記録を2つの処理が書く。第4章 7.2 の「時間」の3。
+    // 別の作業の配置とは並べて動かせる。第1章 10.5。段1設計 決め170）
+    if !crate::claim_session(app, id, crate::LongOp::Export) {
+        app.export_running
+            .store(false, std::sync::atomic::Ordering::Release);
+        return Err(inp(22));
+    }
     let refuse = match precheck_inner(app, id, Some(out_dir)) {
         Ok((_, refuse)) => refuse,
         Err(e) => Some(e),
     };
     if let Some(e) = refuse {
+        crate::release_session(app, id);
         app.export_running
             .store(false, std::sync::atomic::Ordering::Release);
         return Err(e);
@@ -1372,6 +1386,7 @@ pub fn start_export(app: &App, id: &Uuid, out_dir: &Path) -> Result<(), Event> {
         if let Err(e) = app2.work_index.flush() {
             tracing::warn!(error_number = %e.number_text(), "continue without writing works/index.json");
         }
+        crate::release_session(&app2, &id);
         app2.export_running
             .store(false, std::sync::atomic::Ordering::Release);
     });

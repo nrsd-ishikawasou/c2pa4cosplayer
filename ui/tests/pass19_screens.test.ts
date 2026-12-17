@@ -259,6 +259,43 @@ describe('g09_places_pending_on_open', () => {
     expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(false);
     expect(argsOf(calls, 'session_grid').length).toBeGreaterThan(gridLoads);
   });
+
+  // 決め242（app-client の決め170）：G-25 から戻って開き直した G-09 は、前の G-09 が始めた配置が中心でまだ動いていると
+  // INP-022 で断られる。その時は待って呼び直し、通るまで「次へ」を止める（CI の e2e の流れ3 で、止めずに書き出しが始まった）
+  it('ほかの配置が動いている間（INP-022）は待って呼び直し、通るまで次へを止める', async () => {
+    vi.useFakeTimers();
+    try {
+      const grid = fixtureOf('session_grid') as T.core_work.model.SessionSnapshot_Serialize;
+      const pendingRows = grid.photos.map((p) => ({ ...p, status: 'pending' as const }));
+      let finish: (n: number) => void = () => {};
+      let tries = 0;
+      const calls = record({
+        session_grid: () => ({ ...grid, photos: pendingRows }),
+        place_pending: () => {
+          tries += 1;
+          if (tries === 1) return Promise.reject(new AppError('INP-022'));
+          return new Promise<number>((r) => (finish = r));
+        },
+      });
+      const { target } = mountScreen('G09', { session: SESSION.id });
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(argsOf(calls, 'place_pending').length).toBe(1);
+      expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      flushSync();
+      expect(argsOf(calls, 'place_pending').length).toBe(2);
+      expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(true);
+      finish(pendingRows.length);
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(byTestId<HTMLButtonElement>(target, 'g09-next').disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // 決め170（CI の e2e（windows）の流れ3）：作業を1度読み終わるまで「次へ」を止める。読み込みの前に押すと、受け渡しの作業でも

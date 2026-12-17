@@ -107,13 +107,25 @@ SPDX-License-Identifier: Apache-2.0
   function startPlacing() {
     placingTried = true;
     placing = true;
-    commands
-      .place_pending(sessionId)
-      .catch(() => null)
-      .finally(() => {
-        placing = false;
-        void load();
-      });
+    void placeUntilFree();
+  }
+  /**
+   * 中心で配置（前の G-09 が始めた物）か書き出しが動いていると INP-022 で断られる。その間は「次へ」を止めたまま、1秒
+   * 待って呼び直す（第4章 7.2 の「時間」の3。決め242、app-client の決め170）。ほかの誤りと通った時は止めて読み直す。
+   */
+  async function placeUntilFree() {
+    for (;;) {
+      try {
+        await commands.place_pending(sessionId);
+        break;
+      } catch (e) {
+        if (closed || !(e instanceof AppError && e.number === 'INP-022')) break;
+        await new Promise((r) => setTimeout(r, 1000));
+        if (closed) break;
+      }
+    }
+    placing = false;
+    if (!closed) void load();
   }
   // 置けた束ごとの保存の知らせで格子を読み直す（置けた写真から描く。第10章 G-09。決め82）
   $effect(() => {
@@ -121,7 +133,12 @@ SPDX-License-Identifier: Apache-2.0
     if (placing && s && s.session === sessionId) void load();
   });
   onMount(load);
-  onDestroy(() => thumbs.clear());
+  // 閉じた後は配置を呼び直さない（決め242）
+  let closed = false;
+  onDestroy(() => {
+    closed = true;
+    thumbs.clear();
+  });
 
   async function toggle(i: number, additive: boolean) {
     if (additive) selected = selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i];

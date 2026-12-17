@@ -254,7 +254,9 @@ SPDX-License-Identifier: Apache-2.0
       {/if}
       {#if match}
         <p>
-          <StageMark family="match" stage={match.level} /> <strong>{t(`match_level.${match.level}`)}</strong>
+          <!-- 太字だけの段落は見出しに見える（axe の p-as-heading。G-13 と同じ形。決め243） -->
+          <StageMark family="match" stage={match.level} />
+          {t(`match_level.${match.level}`)}
         </p>
         {#if match.pdq_unusable}<p class="note">{t('match.pdq_unusable')}</p>{/if}
         <MatchGroups groups={match.groups} refs={match.work_refs} distance />

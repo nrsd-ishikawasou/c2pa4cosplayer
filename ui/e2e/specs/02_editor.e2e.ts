@@ -50,7 +50,8 @@ describe('流れ2 画像編集', () => {
     });
     // 動かす：区画を選んで右の道具の位置の欄（百分の値。Inspector.svelte）に1度の入力の事件で 12.5 を入れる
     // （打つ字ごとに置き直すと欄が描き直されるので、値を置いて input を1つ送る）
-    await tid('g25-block-select').click();
+    // 区画の名のボタンは区画ごとにあるので1つ目を選ぶ（WebdriverIO の strict の選び。決め243）
+    await $$('[data-testid="g25-block-select"]')[0]!.click();
     await $('#insx').waitForExist({ timeout: 30_000 });
     await browser.execute(() => {
       const el = document.getElementById('insx') as HTMLInputElement;

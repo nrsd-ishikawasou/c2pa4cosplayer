@@ -2100,6 +2100,58 @@ fn start_export_refuses_second_run_of_same_kind() {
     cleanup(f);
 }
 
+/// 書き出しと自動配置は同じ作業の写真の記録を書くので、互いに動いている間は始めない（第4章 7.2 の「時間」の3、第1章
+/// 10.5、INP-022。段1設計 決め170。CI の e2e の流れ3 で、配置の後の束が書き出しの済みの印を上書きした）。
+/// 断るのは同じ作業の時だけで、別の作業の書き出しと配置は並べて動かせる（第1章 10.5。段1設計 決め170 の改め）。
+#[test]
+fn export_and_auto_place_refuse_each_other() {
+    use std::sync::atomic::Ordering;
+    let f = fx();
+    create_identity(&f);
+    let (x, y) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let out = f.root.join("out");
+    // 作業 X の配置が動いている間：X の書き出しは断り、Y の書き出しは断らない（Y は無い作業なので先の確かめで落ちる）
+    f.app
+        .session_ops
+        .lock()
+        .unwrap()
+        .insert(x, crate::LongOp::AutoPlace);
+    let e = exporting::start_export(&f.app, &x, &out).err().unwrap();
+    assert_eq!(e.number_text(), "INP-022");
+    assert!(
+        !f.app.export_running.load(Ordering::Acquire),
+        "断った書き出しは印を下ろす"
+    );
+    let e = exporting::start_export(&f.app, &y, &out).err().unwrap();
+    assert_ne!(e.number_text(), "INP-022", "別の作業の書き出しは断らない");
+    assert!(!f.app.export_running.load(Ordering::Acquire));
+    assert!(
+        !f.app.session_ops.lock().unwrap().contains_key(&y),
+        "落ちた書き出しは表から消える"
+    );
+    // 作業 X の書き出しが動いている間：X の配置（最初の自動配置と「自動で置き直す」）は断り、Y の配置は断らない
+    f.app
+        .session_ops
+        .lock()
+        .unwrap()
+        .insert(x, crate::LongOp::Export);
+    for e in [
+        exporting::place_pending(&f.app, &x).err().unwrap(),
+        exporting::auto_place_all(&f.app, &x).err().unwrap(),
+    ] {
+        assert_eq!(e.number_text(), "INP-022");
+    }
+    let e = exporting::place_pending(&f.app, &y).err().unwrap();
+    assert_ne!(e.number_text(), "INP-022", "別の作業の配置は断らない");
+    assert!(
+        !f.app.auto_place_running.load(Ordering::Acquire),
+        "断った配置は印を下ろす"
+    );
+    let ops = f.app.session_ops.lock().unwrap().clone();
+    assert_eq!(ops.len(), 1, "表には X の書き出しだけが残る: {ops:?}");
+    cleanup(f);
+}
+
 /// 期限のお知らせの番号は事件と期限の番号と知らせの種類（別の事件の同じ規則の知らせが重ならない。
 /// core-guidance の段1設計 CG4・決め18）。
 #[test]

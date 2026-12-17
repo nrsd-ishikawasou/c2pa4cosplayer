@@ -377,6 +377,9 @@ pub struct App {
     /// 自動配置が動いている印と取り消しの印（第1章 10.5。段1設計 決め38）。
     pub auto_place_running: std::sync::atomic::AtomicBool,
     pub auto_place_cancel: Mutex<Cancel>,
+    /// 作業ごとに動いている長い処理の種類（書き出しと自動配置は同じ作業の写真の記録を書くので、同じ作業では並べない。
+    /// 別の作業なら並べて動かせる。第1章 10.5、第4章 7.2 の「時間」の3。段1設計 決め170）。
+    pub(crate) session_ops: Mutex<HashMap<Uuid, LongOp>>,
     /// 一括の書き出しの終わりの書きの失敗（作業の番号と番号。段2設計 DA4）。
     pub export_finish_failures: Mutex<Vec<(Uuid, String)>>,
     /// 開いている作業の使用中の印（第4章 11.7。core-work の段1設計 決め27。取れなければ読むだけで開く）。
@@ -616,6 +619,7 @@ impl App {
             find_cancel: Mutex::new(Cancel::new()),
             auto_place_running: std::sync::atomic::AtomicBool::new(false),
             auto_place_cancel: Mutex::new(Cancel::new()),
+            session_ops: Mutex::new(HashMap::new()),
             export_finish_failures: Mutex::new(Vec::new()),
             open_locks: Mutex::new(HashMap::new()),
             data_gate,
@@ -867,6 +871,50 @@ impl<'a> RunFlag<'a> {
 impl Drop for RunFlag<'_> {
     fn drop(&mut self) {
         self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// 作業の写真の記録を書く長い処理の種類（`App::session_ops`。段1設計 決め170）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LongOp {
+    Export,
+    AutoPlace,
+}
+
+/// 作業に長い処理の種類を書く。その作業で違う種類が動いていれば書かずに偽（呼ぶ側は INP-022）。読みと書きは錠の
+/// 下で1度に行う（段1設計 決め170 の改め）。
+pub(crate) fn claim_session(app: &App, id: &Uuid, op: LongOp) -> bool {
+    let mut ops = app.session_ops.lock().unwrap();
+    match ops.get(id) {
+        Some(other) if *other != op => false,
+        _ => {
+            ops.insert(*id, op);
+            true
+        }
+    }
+}
+
+/// 作業の長い処理の種類を消す（終わった時と、始まりで断った時）。
+pub(crate) fn release_session(app: &App, id: &Uuid) {
+    app.session_ops.lock().unwrap().remove(id);
+}
+
+/// 戻りで消える作業の種類（自動配置。書き出しは裏の糸の終わりで `release_session` を呼ぶ）。
+pub(crate) struct SessionClaim<'a> {
+    app: &'a App,
+    id: Uuid,
+}
+
+impl<'a> SessionClaim<'a> {
+    pub(crate) fn take(app: &'a App, id: &Uuid, op: LongOp) -> Option<SessionClaim<'a>> {
+        // `then_some` は値を先に作り、断った時にその値が落ちて相手の種類を消すので、`then` で断った時は作らない
+        claim_session(app, id, op).then(|| SessionClaim { app, id: *id })
+    }
+}
+
+impl Drop for SessionClaim<'_> {
+    fn drop(&mut self) {
+        release_session(self.app, &self.id);
     }
 }
 /// 更新の案内の platforms の鍵（`<OS>-<CPU>`。第9章 4.3 の表、dev/schemas の `nrsd.update_manifest/1`）。macOS の

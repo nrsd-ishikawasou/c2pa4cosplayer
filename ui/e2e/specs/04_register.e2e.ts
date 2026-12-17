@@ -71,11 +71,18 @@ describe('流れ4 転載の登録', () => {
     await tid('g16-act').click();
     await waitScreen('G17');
     // 対処の案内の文面（第7章 3）：立場と窓口（投稿先 X の行から）の1つ目を選び、2つの確かめに印を付けて文面を出す
-    await $('[data-testid^="g17-standing-"]').click();
-    await $('[data-testid^="g17-venue-"]').waitForClickable({ timeout: 30_000 });
-    await $('[data-testid^="g17-venue-"]').click();
+    // 立場・窓口・確かめの文は複数あるので、`$` でなく `$$` の1つ目を選ぶ（WebdriverIO の strict の選び。決め243）
+    await $$('[data-testid^="g17-standing-"]')[0]!.click();
+    await browser.waitUntil(async () => (await $$('[data-testid^="g17-venue-"]').length) > 0, {
+      timeout: 30_000,
+      timeoutMsg: 'G-17 does not list the venues of the posting site',
+    });
+    await $$('[data-testid^="g17-venue-"]')[0]!.click();
     // 申立てで個人の情報が渡り得る事と、法的な助言でない事の文（R-10-4-2。第7章。ui の段1設計 決め240）
-    await tid('g17-consent-note').waitForExist({ timeout: 30_000 });
+    await browser.waitUntil(async () => (await $$('[data-testid="g17-consent-note"]').length) > 0, {
+      timeout: 30_000,
+      timeoutMsg: 'G-17 does not show the confirmation notes',
+    });
     const notes = await $$('[data-testid="g17-consent-note"]').map(
       async (e) => (await e.getAttribute('data-key')) ?? '',
     );
