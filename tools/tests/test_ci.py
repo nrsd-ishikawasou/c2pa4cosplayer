@@ -72,6 +72,14 @@ class Workflows(unittest.TestCase):
         real = [st for j in release.values() for st in j.get("steps", []) if st.get("name") == "real artifacts"]
         self.assertTrue(real)
         self.assertNotIn("C2PA4COSPLAYER_DIST_UNSIGNED", "\n".join(str(st.get("run", "")) for st in real))
+        # T-L5-08 の依りの一覧の埋め込みは、cargo auditable で組む release・preview の実物の試験だけが印を置き、CI の dist
+        # （auditable で組まない）は置かない（P-9 の段1設計 決め46）
+        self.assertIn("C2PA4COSPLAYER_DIST_AUDITABLE=1", "\n".join(str(st.get("run", "")) for st in real))
+        preview = workflows()["preview.yml"]["jobs"]
+        preview_real = [st for j in preview.values() for st in j.get("steps", []) if st.get("name") == "real artifacts"]
+        self.assertTrue(preview_real)
+        self.assertIn("C2PA4COSPLAYER_DIST_AUDITABLE=1", "\n".join(str(st.get("run", "")) for st in preview_real))
+        self.assertNotIn("C2PA4COSPLAYER_DIST_AUDITABLE", dist_runs)
         self.assertNotIn("test_t_l5_05", (ROOT / "tools" / "known_red.txt").read_text(encoding="utf-8"))
         t_dist = (ROOT / "tools" / "tests" / "test_dist.py").read_text(encoding="utf-8")
         body = t_dist.split("def test_t_l5_05_signatures_present", 1)[1].split("\n    def ", 1)[0]

@@ -829,6 +829,27 @@ class RealArtifacts(unittest.TestCase):
                     continue
                 self.assertEqual(sha256_of(p), h, f"{f.name}: {rel} の SHA-256 が目録と違う")
 
+    def main_executable(self, f):
+        """配布物の主の実行物（AppImage は usr/bin、NSIS は取り出した .exe、DMG は Contents/MacOS）。"""
+        root = self.extracted(f)
+        if f.suffix == ".AppImage":
+            return root.parent.parent / "bin" / "c2pa4cosplayer"
+        if f.suffix == ".exe":
+            return next(p for p in root.rglob("*.exe") if p.name.lower() == "c2pa4cosplayer.exe")
+        return next((root.parent / "MacOS").iterdir())
+
+    def test_t_l5_08_dependency_list_embedded(self):
+        # T-L5-08（cargo-auditable の埋め込み。DD-11-12）：release・preview は `cargo auditable` で組み、依りの一覧を名
+        # `.dep-v0` の節に入れる（cargo-auditable 0.7.8 の object_file.rs。ELF・PE・Mach-O で同じ名）。CI の dist は
+        # auditable で組まないので、release・preview の段が置く印の時だけ見る（P-9 の段1設計 決め46）
+        if os.environ.get("C2PA4COSPLAYER_DIST_AUDITABLE") != "1":
+            self.skipTest("cargo auditable で組んだ配布物でない（release・preview の段が印を置く）")
+        for f in self.files:
+            exe = self.main_executable(f)
+            # assertIn はバイトの全部を誤りの文に出す（数十 MB）ので、真偽で見る
+            found = b".dep-v0" in exe.read_bytes()
+            self.assertTrue(found, f"{f.name}: {exe.name} に依りの一覧（.dep-v0）が無い")
+
     def assert_signed_like_main(self, contents, lib):
         """署名ありの .app：その物の署名の Team ID が本体と同じで空でなく、`codesign --verify --strict` が通る（Apple の道具で）。"""
         def team(p):

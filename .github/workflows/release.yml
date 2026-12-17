@@ -248,7 +248,8 @@ jobs:
         run: |
           V="${{ needs.version.outputs.version }}"
           pip install --disable-pip-version-check pyyaml==6.0.4
-          C2PA4COSPLAYER_DIST="$PWD/dist/$V" python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
+          # cargo auditable で組んだ印（T-L5-08 の依りの一覧の埋め込みを見る。P-9 の段1設計 決め46）
+          C2PA4COSPLAYER_DIST="$PWD/dist/$V" C2PA4COSPLAYER_DIST_AUDITABLE=1 python3 -m unittest tools.tests.test_dist -v 2>&1 | tee dist-test.log
           python3 tools/known_red.py dist-test.log
       - name: macOS の同梱の dylib の minos がアプリの下限（13.4）以下（第11章 8.2）
         if: matrix.name == 'macos'

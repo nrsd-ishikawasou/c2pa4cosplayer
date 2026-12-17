@@ -1611,7 +1611,9 @@
    ],
    "where": {
     "T-L5-08": [
+     ".github/workflows/preview.yml",
      ".github/workflows/release.yml",
+     "tools/tests/test_ci.py",
      "tools/tests/test_dist.py"
     ]
    }
@@ -2947,7 +2949,9 @@
    ],
    "where": {
     "T-L5-08": [
+     ".github/workflows/preview.yml",
      ".github/workflows/release.yml",
+     "tools/tests/test_ci.py",
      "tools/tests/test_dist.py"
     ]
    }
@@ -3296,7 +3300,9 @@
    ],
    "where": {
     "T-L5-08": [
+     ".github/workflows/preview.yml",
      ".github/workflows/release.yml",
+     "tools/tests/test_ci.py",
      "tools/tests/test_dist.py"
     ]
    }
@@ -3313,7 +3319,9 @@
    ],
    "where": {
     "T-L5-08": [
+     ".github/workflows/preview.yml",
      ".github/workflows/release.yml",
+     "tools/tests/test_ci.py",
      "tools/tests/test_dist.py"
     ]
    }
@@ -3374,7 +3382,9 @@
      "tools/tests/test_ci.py"
     ],
     "T-L5-08": [
+     ".github/workflows/preview.yml",
      ".github/workflows/release.yml",
+     "tools/tests/test_ci.py",
      "tools/tests/test_dist.py"
     ]
    }
