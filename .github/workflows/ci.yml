@@ -517,12 +517,15 @@ jobs:
         shell: bash
       - run: cargo build --release --manifest-path dev/src/app-tauri/Cargo.toml
         shell: bash
+      # D-2（C2PA の公開の試験ファイル）を G-13 の段が使う（ui の段1設計 決め234）。置き場は殻の変数で渡す（容器の中も同じ値）
+      - run: python3 tools/fetch_c2pa_testfiles.py "$RUNNER_TEMP/c2pa-samples"
+        shell: bash
       - if: matrix.name == 'linux'
-        run: '{ xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
+        run: '{ NRSD_C2PA_SAMPLES="$RUNNER_TEMP/c2pa-samples" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
         shell: bash
       # 画面の言語：linux は日本語、windows は中国語、dist（linux）の AppImage は英語（第10章 5「文字の長さ」。ui の段1設計 決め209）
       - if: matrix.name == 'windows'
-        run: '{ E2E_LANG=zh npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
+        run: '{ NRSD_C2PA_SAMPLES="$RUNNER_TEMP/c2pa-samples" E2E_LANG=zh npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee e2e.log'
         shell: bash
       - run: python3 tools/known_red.py e2e.log
         shell: bash
@@ -638,8 +641,12 @@ jobs:
       - if: matrix.name == 'macos'
         run: tools/check_macos_minos.sh dist/*.app 13.4
         shell: bash
+      # D-2 の G-13 の段（ui の段1設計 決め234）。e2e の job と同じく殻の変数で渡す
       - if: matrix.name == 'linux'
-        run: '{ E2E_LANG=en APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
+        run: python3 tools/fetch_c2pa_testfiles.py "$RUNNER_TEMP/c2pa-samples"
+        shell: bash
+      - if: matrix.name == 'linux'
+        run: '{ NRSD_C2PA_SAMPLES="$RUNNER_TEMP/c2pa-samples" E2E_LANG=en APPIMAGE_EXTRACT_AND_RUN=1 C2PA4COSPLAYER_E2E_BIN="$PWD/dist/$(ls dist | head -n 1)" xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix ui run e2e && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-e2e.log'
         shell: bash
       # L4 の記録は AppImage を流す Linux だけにある（決め57）
       - run: if [ -f dist-e2e.log ]; then python3 tools/known_red.py dist-test.log dist-e2e.log; else python3 tools/known_red.py dist-test.log; fi

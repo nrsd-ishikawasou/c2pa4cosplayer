@@ -104,6 +104,30 @@ describe('流れ3 書き出し', () => {
     await waitScreen('G07');
   });
 
+  // 試験の設計書 04 の D-2（C2PA の公開の試験ファイル。tools/fetch_c2pa_testfiles.py が置く）：他の作り手の正しい署名は
+  // 身元の記録を持たない署名（②）、署名が通らない見本は改ざん（⑤）と示す（ui の段1設計 決め234）
+  it('G-13 で公開の試験ファイルの good と bad を分ける', async () => {
+    const dir = process.env.NRSD_C2PA_SAMPLES;
+    // 置き場が無ければ赤で止める（spec の字は言語の口の外なので英語）
+    if (!dir) throw new Error('NRSD_C2PA_SAMPLES must name the folder of tools/fetch_c2pa_testfiles.py');
+    const cases = [
+      ['adobe-20220124-CA.jpg', 'ToolOnly'],
+      ['adobe-20220124-E-sig-CA.jpg', 'Tampered'],
+    ] as const;
+    for (const [name, want] of cases) {
+      // 書き出しの物の探し（shoot の下）に混ざらないよう、作業の場所の直下に写す
+      const file = join(home, name);
+      copyFileSync(join(dir, name), file);
+      await tid('nav-G13').click();
+      await waitScreen('G13');
+      await dropFiles([file]);
+      await tid('g13-existing').waitForExist({ timeout: 60_000 });
+      expect(await tid('g13-existing').getAttribute('data-value')).toBe(want);
+      await tid('nav-G07').click();
+      await waitScreen('G07');
+    }
+  });
+
   // 知らない番号の透かしの画像（fixtures/other-owner.jpg。core-mark の example e2e_other_owner で作った）を G-13 に落とすと、
   // 照合の段が「他の人の番号」になり、手がかりの比較（G-24）へ進める（ui の段1設計 決め177）
   it('他の人の番号の透かしの画像は、G-13 から手がかりの比較（G-24）へ案内される', async () => {
