@@ -219,4 +219,3 @@ pub fn references(app: &App, country: Option<&str>) -> Result<References, Event>
         further_steps: LawRefs::further_steps(country, &laws),
     })
 }
-

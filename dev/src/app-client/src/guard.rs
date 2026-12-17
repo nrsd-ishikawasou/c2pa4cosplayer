@@ -119,9 +119,7 @@ pub fn group_of(cmd: &str) -> Option<Group> {
         | "export_clues" => B285Works,
         "normalize_url" | "match_image" | "import_capture" | "register_case"
         | "cancel_register" | "tsa_accounts" | "list_cases" | "case_detail" | "check_now"
-        | "record_status" | "export_bundle" | "withdraw_case" | "export_ics" => {
-            B286Cases
-        }
+        | "record_status" | "export_bundle" | "withdraw_case" | "export_ics" => B286Cases,
         "guidance_options" | "guidance_draft" | "record_filing" | "references" => B287Guidance,
         "list_grants"
         | "create_grant"
