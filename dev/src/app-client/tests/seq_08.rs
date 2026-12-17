@@ -5,6 +5,7 @@
 //! L1 S-08 控え（T-L1-08）：作って読み直し、差分、戻して連鎖の検証が通る、壊した控え、回復の鍵の QR、違うルートの控え、引き継ぎとして開く。
 
 use app_client::commands::{backup, editor, exporting as ex, startup as st};
+use app_client::jobs::BackgroundJobs;
 use app_client::startup::Startup;
 use app_client::testing::*;
 use app_client::AppState;
@@ -342,5 +343,109 @@ fn s08_create_diff_restore_and_successor() {
     // 回復の鍵は流すたびに変わる字なので、受けた字をその場で工程の記録から探す（D-10。T-L1-17。決め110 (b)）
     let hits = core_common::logging::find_in_logs(test_log_dir(), &[&secret, &renewed]);
     assert!(hits.is_empty(), "記録に回復の鍵が出ている {hits:?}");
+    cleanup(f);
+}
+
+/// 身元・同意・テンプレート1つの端末で最初の全体の控えを作る（T-L1-08 の足した3本の準備）。
+fn device_with_backup(version: &str) -> (Fx, String, BackupFile, String) {
+    let f = build(version, false);
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    editor::templates_create(&f.app).unwrap();
+    let (dest_id, full, secret) = first_backup(&f);
+    (f, dest_id, full, secret)
+}
+
+/// T-L1-08 の「欠けた差分で止まる」と回復の鍵での戻し（段1設計 決め154。第8章 5.3、台帳 BAK-010）：連なりに欠けが
+/// あれば何も当てずに止め、欠けの手前までの選びでは全体だけを当てる。
+#[test]
+fn s08_missing_diff_stops_and_recovery_key_restores() {
+    let (f, dest_id, _full, secret) = device_with_backup("0.1.0");
+    editor::templates_create(&f.app).unwrap();
+    let d2 = written(backup::create_backup(&f.app, &dest_id, Some(PASS)).unwrap());
+    editor::templates_create(&f.app).unwrap();
+    let d3 = written(backup::create_backup(&f.app, &dest_id, Some(PASS)).unwrap());
+    assert_eq!((d2.manifest.seq, d3.manifest.seq), (2, 3));
+    std::fs::remove_file(&d2.path).unwrap();
+    // 別の端末（空の記録）で、差分2の欠けた連なりの差分3を回復の鍵で戻す
+    let g = fx();
+    Startup::run(&g.app).unwrap();
+    pick(&g.app, &f.root);
+    // 起動は既定のテンプレートを置く（id が固定で、戻すと同じ物に重なる。core-work の templates.rs）
+    let defaults = editor::templates_list(&g.app).len();
+    let key = backup::SecretInput::RecoveryKey {
+        value: secret.clone(),
+    };
+    let e = backup::restore_backup(&g.app, &d3.path, &key, Some(MergePolicy::Fresh), false)
+        .unwrap_err();
+    assert_eq!(e.number_text(), "BAK-010");
+    assert_eq!(
+        editor::templates_list(&g.app).len(),
+        defaults,
+        "何も当てずに止める"
+    );
+    let r = backup::restore_backup(&g.app, &d3.path, &key, Some(MergePolicy::Fresh), true).unwrap();
+    assert_eq!(r.applied_seqs, vec![1], "欠けの手前（全体）まで");
+    assert_eq!(
+        editor::templates_list(&g.app).len(),
+        defaults + 1,
+        "全体の時のテンプレート1つ"
+    );
+    assert_clean(&g);
+    cleanup(g);
+    cleanup(f);
+}
+
+/// T-L1-08 の「新しい版の控え」（段1設計 決め154。第8章 5.3、台帳 BAK-005）：自分より新しいアプリで作った控えは
+/// 取り込まない（誤りの文言が更新を促す）。
+#[test]
+fn s08_backup_from_a_newer_app_is_refused() {
+    let (f, _dest_id, full, _secret) = device_with_backup("9.9.9");
+    assert_eq!(full.manifest.app_version, "9.9.9");
+    let g = fx();
+    Startup::run(&g.app).unwrap();
+    pick(&g.app, &f.root);
+    let defaults = editor::templates_list(&g.app).len();
+    let e = backup::restore_backup(
+        &g.app,
+        &full.path,
+        &backup::SecretInput::Passphrase { value: PASS.into() },
+        Some(MergePolicy::Fresh),
+        false,
+    )
+    .unwrap_err();
+    assert_eq!(e.number_text(), "BAK-005");
+    assert_eq!(
+        editor::templates_list(&g.app).len(),
+        defaults,
+        "取り込まない"
+    );
+    cleanup(g);
+    cleanup(f);
+}
+
+/// T-L1-08 の「まとめ直し」（段1設計 決め154。第8章 5.6）：裏の控えの仕事がまとめ直しの期限に新しい全体を作り、それ
+/// より前のこの端末の差分を消す。2度目は期限まで行わない。
+#[test]
+fn s08_consolidation_writes_a_full_and_drops_older_diffs() {
+    let (f, dest_id, full, _secret) = device_with_backup("0.1.0");
+    editor::templates_create(&f.app).unwrap();
+    let diff = written(backup::create_backup(&f.app, &dest_id, Some(PASS)).unwrap());
+    let seqs = |f: &Fx| -> Vec<u32> {
+        backup::backup_destinations(&f.app).configured[0]
+            .backups
+            .iter()
+            .map(|b| b.seq)
+            .collect()
+    };
+    assert_eq!(seqs(&f), vec![1, 2]);
+    BackgroundJobs::backup_due(&f.app.arc()).unwrap();
+    assert!(full.path.exists(), "全体は消さない");
+    assert!(!diff.path.exists(), "新しい全体より前の差分を消す");
+    assert_eq!(seqs(&f), vec![1, 1], "前の全体と新しい全体");
+    BackgroundJobs::backup_due(&f.app.arc()).unwrap();
+    assert_eq!(seqs(&f), vec![1, 1], "期限まではまとめ直さない");
+    assert_clean(&f);
     cleanup(f);
 }
