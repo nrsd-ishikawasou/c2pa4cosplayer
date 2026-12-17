@@ -318,6 +318,7 @@
    ],
    "where": {
     "T-L1-12": [
+     "dev/src/app-client/tests/seq_09.rs",
      "dev/src/app-client/tests/seq_12.rs"
     ]
    }
@@ -2768,6 +2769,7 @@
    ],
    "where": {
     "T-L1-12": [
+     "dev/src/app-client/tests/seq_09.rs",
      "dev/src/app-client/tests/seq_12.rs"
     ],
     "T-L4-07": [
@@ -3224,6 +3226,7 @@
    ],
    "where": {
     "T-L1-12": [
+     "dev/src/app-client/tests/seq_09.rs",
      "dev/src/app-client/tests/seq_12.rs"
     ]
    }
@@ -3240,6 +3243,7 @@
    ],
    "where": {
     "T-L1-12": [
+     "dev/src/app-client/tests/seq_09.rs",
      "dev/src/app-client/tests/seq_12.rs"
     ]
    }

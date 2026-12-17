@@ -391,3 +391,39 @@ fn s09e_rows_for_works_of_another_device() {
     cleanup(a);
     cleanup(b);
 }
+
+/// T-L1-12 の消去の順の最初の段（段1設計 決め157。第9章 2.3 の4）：リンクした端末で「この端末の記録を消す」を流すと、
+/// 先に相手へ「この端末を外した」を送り（答えの `announced_to`）、相手の端末の一覧から消える。
+#[test]
+fn s09g_wiped_device_tells_the_linked_device() {
+    let (a, b) = pair();
+    Startup::run(&a.app).unwrap();
+    create_identity(&a);
+    st::record_consent(&a.app, "1", true).unwrap();
+    Startup::run(&b.app).unwrap();
+    b.app.arc().start_sync();
+    let (_, phrase) = settings::device_link_qr(&b.app).unwrap();
+    settings::link_device(&a.app, &phrase).unwrap();
+    assert!(drain_until(&b, PeerEventKind::Linked), "B にリンクの知らせ");
+    st::record_consent(&b.app, "1", true).unwrap();
+    assert_eq!(settings::devices(&a.app).len(), 1);
+    b.app
+        .settings
+        .set("device.identity.os_auth", serde_json::json!(false))
+        .unwrap();
+    let r = settings::wipe_device(&b.app, "消す").unwrap();
+    assert_eq!(r.announced_to.len(), 1, "{r:?}");
+    assert!(r.keys_wiped && r.failed.is_empty(), "{r:?}");
+    assert!(!b.app.paths.data_dir().exists());
+    assert!(
+        drain_until(&a, PeerEventKind::Removed),
+        "A に「外した」の知らせ"
+    );
+    assert!(
+        settings::devices(&a.app).is_empty(),
+        "A の一覧から B が消える"
+    );
+    assert_clean(&a);
+    cleanup(a);
+    let _ = std::fs::remove_dir_all(&b.root);
+}
