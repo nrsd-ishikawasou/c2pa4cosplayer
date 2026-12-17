@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! L1 S-05 転載の登録（T-L1-05）：手元の HTTP の転載ページ（通常・ログインへ転送・404）、`.wacz`、画面の画像、偽の TSA。
+//! L1 S-05 転載の登録（T-L1-05）：手元の HTTP の転載ページ（通常・ログインへ転送・404・50MB 超）、`.wacz`、画面の画像、
+//! 偽の TSA（無料と有料の選び）。
 //! 事件記録と状況の連鎖、WARC・WACZ、RDAP、時刻証明（保留と後付け）、証拠一式、取り下げ。
 
 use std::collections::BTreeMap;
@@ -143,10 +144,13 @@ fn s05_register_check_withdraw_and_bundle() {
     // ログインへ転送・404 の登録は記録の形で残る（第6章 3.3）
     let r2 =
         cases::register_case(&f.app, &input(&format!("{base}/private"), None, None, None)).unwrap();
-    assert_ne!(r2.case.fetch_outcome, core_case::model::FetchOutcome::Ok);
+    assert_eq!(
+        r2.case.fetch_outcome,
+        core_case::model::FetchOutcome::LoginRedirect
+    );
     let r3 =
         cases::register_case(&f.app, &input(&format!("{base}/nothing"), None, None, None)).unwrap();
-    assert_ne!(r3.case.fetch_outcome, core_case::model::FetchOutcome::Ok);
+    assert_eq!(r3.case.fetch_outcome, core_case::model::FetchOutcome::Gone);
     // S-05c
     let list = cases::list_cases(&f.app, false);
     fixture("list_cases", &list);
@@ -282,6 +286,40 @@ fn s05_offline_registration_holds_timestamp_then_attaches() {
     fixture(
         "pending_timestamps",
         &app_client::commands::home::pending_timestamps(&f.app),
+    );
+    assert_clean(&f);
+    cleanup(f);
+}
+
+/// 試験の設計書 03 の T-L1-05 の「50MB 超」（段1設計 決め150。第6章 3.3）：上限を1バイト超える頁は、先頭の50MBを
+/// 証拠に残して打ち切りの印を付け、取得の結果は `TooLarge`。
+#[test]
+fn s05_large_page_is_truncated_and_recorded() {
+    let huge = Route {
+        path: "/huge".into(),
+        status: 200,
+        headers: vec![("Content-Type".into(), "text/html".into())],
+        body: vec![b' '; core_case::PAGE_LIMIT as usize + 1],
+    };
+    let base = serve_site(vec![huge]);
+    let f = build_with(BuildOpts {
+        online: true,
+        site_base: Some(base.clone()),
+        ..Default::default()
+    });
+    Startup::run(&f.app).unwrap();
+    create_identity(&f);
+    st::record_consent(&f.app, "1", true).unwrap();
+    let r =
+        cases::register_case(&f.app, &input(&format!("{base}/huge"), None, None, None)).unwrap();
+    assert_eq!(
+        r.case.fetch_outcome,
+        core_case::model::FetchOutcome::TooLarge
+    );
+    assert!(
+        r.case.evidence.iter().any(|e| e.truncated),
+        "{:?}",
+        r.case.evidence
     );
     assert_clean(&f);
     cleanup(f);
