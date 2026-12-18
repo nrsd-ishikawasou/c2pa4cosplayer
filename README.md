@@ -73,7 +73,7 @@ SPDX-License-Identifier: Apache-2.0
 - 利用者の情報を集めません。署名鍵・写真・作品のデータ・事件の記録・証拠はあなたの PC にだけあり、NRSD は受け取りません。NRSD が受け取るのは、あなたが自分で送った指摘の電子メールだけです。
 - 法的助言はしません。NRSD は法律事務所ではなく、法的な判断を保証しません。
 
-指摘・問い合わせは電子メールでお送りください：【未記入：電子メールアドレス】
+指摘・問い合わせは電子メールでお送りください：nrsd.ishikawa@gmail.com
 
 ## 中文
 
@@ -140,7 +140,7 @@ SPDX-License-Identifier: Apache-2.0
 - 不收集用户信息。签名密钥、照片、作品数据、事件记录、证据只存在于您的电脑中，NRSD 不会收到。NRSD 收到的只有您自己发送的反馈邮件。
 - 不提供法律意见。NRSD 不是律师事务所，不保证任何法律判断。
 
-反馈与咨询请发送电子邮件：【未記入：電子メールアドレス】
+反馈与咨询请发送电子邮件：nrsd.ishikawa@gmail.com
 
 ## English
 
@@ -207,7 +207,7 @@ Records and the signing key are kept on this computer. In case it is stolen or l
 - It does not collect user information. Signing keys, photos, work data, case records and evidence exist only on your computer; NRSD never receives them. The only thing NRSD receives is the feedback email you send yourself.
 - It does not give legal advice. NRSD is not a law firm and guarantees no legal judgment.
 
-Feedback and enquiries by email: 【未記入：電子メールアドレス】
+Feedback and enquiries by email: nrsd.ishikawa@gmail.com
 
 ---
 

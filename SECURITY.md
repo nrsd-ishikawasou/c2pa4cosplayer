@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0
 脆弱性は公開の場（Issues、Discussions、SNS）に書かないでください。次のどちらかで、非公開で送ってください。
 
 1. GitHub の「Security」タブの「Report a vulnerability」（private vulnerability reporting）。
-2. 電子メール：【未記入：電子メールアドレス】
+2. 電子メール：nrsd.ishikawa@gmail.com
 
 書いてほしいこと：影響を受けるアプリの版と OS、再現の手順、分かっていれば影響の範囲。写真・記録・あなたの個人情報は添えないでください。
 
@@ -44,7 +44,7 @@ SPDX-License-Identifier: Apache-2.0
 请不要在公开场所（Issues、Discussions、社交网络）披露漏洞。请通过以下任一方式私下发送：
 
 1. GitHub「Security」标签页中的「Report a vulnerability」（private vulnerability reporting）。
-2. 电子邮件：【未記入：電子メールアドレス】
+2. 电子邮件：nrsd.ishikawa@gmail.com
 
 请写明：受影响的应用版本与操作系统、复现步骤、已知的影响范围。请勿附上照片、记录或您的个人信息。
 
@@ -70,7 +70,7 @@ Fixes are always shipped as a new release (Basic Design, Chapter 11, 5.3); older
 Do not disclose vulnerabilities in public places (Issues, Discussions, social media). Use one of the private channels:
 
 1. "Report a vulnerability" on the repository's Security tab (GitHub private vulnerability reporting).
-2. Email: 【未記入：電子メールアドレス】
+2. Email: nrsd.ishikawa@gmail.com
 
 Please include the affected app version and OS, steps to reproduce, and the impact if known. Do not attach photos, your records or personal information.
 

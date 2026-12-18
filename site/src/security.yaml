@@ -5,7 +5,7 @@
 # /.well-known/security.txt（RFC 9116）の欄。第8章 3.3・3.5。
 # contact_email は指摘の電子メールアドレス（第10章 9。NRSD が決めるまで【未記入】の印。試験が赤くなる）。
 # expires は1年以内に保つ（四半期の手順 tools/runbooks/07 で先へ送る）。
-contact_email: '【未記入：電子メールアドレス】'
+contact_email: 'nrsd.ishikawa@gmail.com'
 expires: '2027-04-01T00:00:00.000Z'
 encryption_url: 'https://c2pa4cosplayer.nrsd.jp/.well-known/openpgp-key.txt'
 preferred_languages: 'ja, zh, en'

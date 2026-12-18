@@ -1,4 +1,4 @@
-Contact: mailto:【未記入：電子メールアドレス】
+Contact: mailto:nrsd.ishikawa@gmail.com
 Expires: 2027-04-01T00:00:00.000Z
 Encryption: https://c2pa4cosplayer.nrsd.jp/.well-known/openpgp-key.txt
 Preferred-Languages: ja, zh, en

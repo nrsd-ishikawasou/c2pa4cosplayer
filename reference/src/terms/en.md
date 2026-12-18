@@ -51,7 +51,7 @@ NRSD determines the content of the change and its effective date, and publishes 
 If the user does not consent to these Terms or to a change, NRSD does not provide reference information to that user. The other functions of the System may be used under the conditions of the bundled licence.
 
 ## 12. Contact
-Feedback from users is received by email (【未記入：電子メールアドレス】). Announcements from NRSD are made on the public site and in the app's notices.
+Feedback from users is received by email (nrsd.ishikawa@gmail.com). Announcements from NRSD are made on the public site and in the app's notices.
 
 ## 13. Governing law and jurisdiction
 These Terms are governed by the laws of Japan. This does not prevent the application of provisions of the law of the user's country of residence that cannot be excluded by agreement.
@@ -87,13 +87,13 @@ Deleted one year after the reply is complete. Improvement records keep only a su
 Two-factor authentication on the mailbox, access limited to NRSD staff in charge, device encryption.
 
 ## 8. External environment
-Name of the email receiving provider: 【未記入：受信の事業者】. Country where the data is held: 【未記入：国】.
+Name of the email receiving provider: Google LLC (United States of America). Country where the data is held: cannot be identified (Google's servers are located around the world, and the user cannot choose the country). For reference: the data center locations published by Google, https://datacenters.google/locations/
 
 ## 9. Requests for disclosure etc.
 Accepted by email. The person is verified by the request coming from the same email address.
 
 ## 10. Complaints
-【未記入：電子メールアドレス】
+nrsd.ishikawa@gmail.com
 
 ## 11. Transmissions outside the device
 The System sends nothing for analytics or advertising. It sends the following outside the device.
