@@ -57,7 +57,7 @@ sequenceDiagram
   UI->>AC: import_reference_file(path) (B-290), then RF Fetcher::import_bundle (B-226; TUF; an expired timestamp is only a mark)
   UI->>AC: import_update_file(path) (B-290)
   AC->>RF: Fetcher::verify_update_manifest (the kit's TUF)
-  AC->>AC: OS code signature verification (B-341; WinVerifyTrust / codesign), then the update signature, then Updater::apply_on(Now)
+  AC->>AC: OS code signature verification (B-341; only when the app itself is signed; WinVerifyTrust / codesign), then the update signature, then Updater::apply_on(Now)
 ```
 
 ## S-12d Notices, help, reports, about this app (G-21 to G-23)

@@ -23,10 +23,10 @@ SPDX-License-Identifier: Apache-2.0
 ### 3. 入れ方
 
 - 動く機械：Windows 10 / 11 と Linux は x86-64-v2 に対応する CPU（Intel は Nehalem（2008年）以降の Core 等と、Silvermont（2013年）以降の Atom・Pentium・Celeron。AMD は Bulldozer（2011年）以降と Jaguar（2013年）以降）。macOS は Apple の CPU。対応しない CPU では、起動の時にその旨を示して終わります。ARM の CPU の Windows（Snapdragon 等）は、Windows 11 なら x64 の変換で動きます。ARM の Windows 10 は x64 を変換しないので動きません。
-- Windows 10 / 11：インストーラ（`.exe`）を開きます。SmartScreen が「Windows によって PC が保護されました」と出したら、発行元が「株式会社流山ソフトウェア開発」であることを確かめ、［詳細情報］、次に［実行］を押します。管理者権限は要りません。
+- Windows 10 / 11：インストーラ（`.exe`）を開きます。コード署名の無い版では、SmartScreen が「Windows によって PC が保護されました」と出し、発行元は「不明な発行元」と示されます。配布物の SHA-256 が 2 の区画の値と同じ事を確かめてから（4 の方法）、［詳細情報］、次に［実行］を押します。コード署名がある版では、発行元が 4 の表の名と同じ事も確かめます。Windows 11 のスマート アプリ コントロールがオンの PC には、署名の無いアプリを入れられません（アプリごとに許す方法はありません）。管理者権限は要りません。
   ![Windows の手順 1](docs/jp/install/windows-1.png) ![Windows の手順 2](docs/jp/install/windows-2.png)
-- macOS 13.4 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。
-  ![macOS の手順 1](docs/jp/install/macos-1.png)
+- macOS 13.4 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。Apple の公証が無い版では、初めて開く時に開けない旨が出ます。その時は「システム設定」の「プライバシーとセキュリティ」を開き、［このまま開く］を押してログインのパスワードを入れます（開こうとしてから約1時間の間だけ押せます）。署名の形によっては、更新の後に初めて使う時にキーチェーンの確かめが出ます。その時はログインのパスワードを入れて［常に許可］を押します。
+  ![macOS の手順 1](docs/jp/install/macos-1.png) ![macOS の手順 2](docs/jp/install/macos-2.png)
 - Linux（Ubuntu 22.04 以降、Debian 12 以降）：AppImage に実行の権限を付けて起動します（`chmod +x c2pa4cosplayer*.AppImage`）。または Flathub から `jp.nrsd.c2pa4cosplayer` を入れます。
   ![Linux の手順 1](docs/jp/install/linux-1.png)
 
@@ -34,10 +34,12 @@ SPDX-License-Identifier: Apache-2.0
 
 公式の入手先は、GitHub のリリース、ここに載せた NRSD のミラー、Flathub の3つです。他のサイトで配られているものは公式ではありません。
 
+公式版かどうかは、配布物の SHA-256（2 の区画の値）と、下の出どころの証明・リリースの証明で確かめます。コード署名は、署名がある版だけの手がかりです。
+
 | 見るところ | 公式版の値 |
 |---|---|
-| Windows のコード署名の発行元 | 株式会社流山ソフトウェア開発（Artifact Signing の証明書） |
-| macOS の Developer ID のチーム名 | 【未記入：Apple Developer Program 登録後に記載】 |
+| Windows のコード署名の発行元 | —（今の版はコード署名がありません。署名した版を出す時に証明書の名を書きます） |
+| macOS の Developer ID のチーム名 | —（今の版は Developer ID の署名と公証がありません。署名した版を出す時にチーム名を書きます） |
 | 各配布物の SHA-256 | 2 の区画（リリースごとに更新） |
 | Flathub のアプリの識別子 | `jp.nrsd.c2pa4cosplayer` |
 
@@ -47,7 +49,7 @@ SPDX-License-Identifier: Apache-2.0
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
   3. `cargo install tauri-cli@2.11.5 --locked && cargo install cargo-auditable@0.7.8 --locked`、`npm --prefix ui ci`、`tools/fetch_onnxruntime.sh`、同梱の許諾の一覧を作る：`cargo install cargo-about@0.9.2 --locked --features cli`、`( cd dev/src && cargo about generate --manifest-path app-tauri/Cargo.toml --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )`、`python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt`、同梱の参照情報の包みと TUF の root を置く：`python3 tools/bundle_assets.py --site site --assets assets`、`cd dev/src/app-tauri && cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh`（Rust と Node の版、OS（Linux は Ubuntu 22.04 の容器）はリリースの CI の定義 `.github/workflows/release.yml` と同じにします。`RUSTFLAGS` の `--remap-path-prefix` はリポジトリの場所を `/src` に揃えます。参照情報の包みと TUF の root は版の札に入っている物を使います）
-  4. 公式の配布物の署名を外し（Windows は `signtool remove /s`、macOS は `codesign --remove-signature`、Linux の AppImage は署名なし）、作った物と SHA-256 を照らします。違う時は、`tools/reproducible_compare.sh <公式の物> <作った物>` が、違いが全部 `tools/known_repro_diff.txt` に rustc の版ごとに宣言した関数（道具の欠けで、組み立てるたびに機械語が変わる）の中かを見ます（Linux の実行物。AppImage は `--appimage-extract` で中の実行物を出して比べます）。
+  4. 公式の配布物に署名があれば外し（Windows は `signtool remove /s`、macOS は `codesign --remove-signature`（アドホックの署名も）、Linux の AppImage は署名なし）、作った物と SHA-256 を照らします。違う時は、`tools/reproducible_compare.sh <公式の物> <作った物>` が、違いが全部 `tools/known_repro_diff.txt` に rustc の版ごとに宣言した関数（道具の欠けで、組み立てるたびに機械語が変わる）の中かを見ます（Linux の実行物。AppImage は `--appimage-extract` で中の実行物を出して比べます）。
 
 ### 5. 照合の手順（この写真の署名者は誰か）
 
@@ -90,10 +92,10 @@ SPDX-License-Identifier: Apache-2.0
 ### 3. 安装方法
 
 - 可运行的机器：Windows 10 / 11 与 Linux 需要支持 x86-64-v2 的 CPU（Intel 为 Nehalem（2008年）以后的 Core 等，以及 Silvermont（2013年）以后的 Atom、Pentium、Celeron；AMD 为 Bulldozer（2011年）以后与 Jaguar（2013年）以后）。macOS 需要 Apple 芯片。在不支持的 CPU 上，启动时会显示提示并退出。ARM CPU 的 Windows（骁龙等）若为 Windows 11，可通过 x64 转译运行。ARM 的 Windows 10 不转译 x64，因此无法运行。
-- Windows 10 / 11：打开安装程序（`.exe`）。若 SmartScreen 提示「Windows 已保护你的电脑」，请确认发布者为「株式会社流山ソフトウェア開発」，然后点击［更多信息］、［仍要运行］。无需管理员权限。
+- Windows 10 / 11：打开安装程序（`.exe`）。没有代码签名的版本会让 SmartScreen 提示「Windows 已保护你的电脑」，发布者显示为「未知发布者」。请先按第 4 节的方法确认安装包的 SHA-256 与第 2 节区块中的值一致，然后点击［更多信息］、［仍要运行］。有代码签名的版本，还要确认发布者与第 4 节表中的名称一致。开启了 Windows 11「智能应用控制」的电脑无法安装没有签名的应用（无法对单个应用放行）。无需管理员权限。
   ![Windows 步骤 1](docs/cn/install/windows-1.png) ![Windows 步骤 2](docs/cn/install/windows-2.png)
-- macOS 13.4 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。
-  ![macOS 步骤 1](docs/cn/install/macos-1.png)
+- macOS 13.4 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。没有 Apple 公证的版本在首次打开时会提示无法打开。此时请打开「系统设置」中的「隐私与安全性」，点击［仍要打开］并输入登录密码（只能在尝试打开后约 1 小时内点击）。视签名方式而定，更新后首次使用时可能出现钥匙串的确认。此时请输入登录密码并点击［始终允许］。
+  ![macOS 步骤 1](docs/cn/install/macos-1.png) ![macOS 步骤 2](docs/cn/install/macos-2.png)
 - Linux（Ubuntu 22.04 及以上、Debian 12 及以上）：为 AppImage 添加执行权限后启动（`chmod +x c2pa4cosplayer*.AppImage`），或从 Flathub 安装 `jp.nrsd.c2pa4cosplayer`。
   ![Linux 步骤 1](docs/cn/install/linux-1.png)
 
@@ -101,10 +103,12 @@ SPDX-License-Identifier: Apache-2.0
 
 官方获取渠道只有三个：GitHub 的 Releases、本页列出的 NRSD 镜像、Flathub。在其他网站分发的均非官方版本。
 
+是否为官方版本，请用安装包的 SHA-256（第 2 节区块中的值）以及下面的来源证明和发布证明来确认。代码签名只是有签名的版本才有的线索。
+
 | 查看位置 | 官方版本的值 |
 |---|---|
-| Windows 代码签名的发布者 | 株式会社流山ソフトウェア開発（Artifact Signing 证书） |
-| macOS Developer ID 的团队名 | 【未記入：Apple Developer Program 登録後に記載】 |
+| Windows 代码签名的发布者 | —（当前版本没有代码签名。发布有签名的版本时写入证书名称） |
+| macOS Developer ID 的团队名 | —（当前版本没有 Developer ID 签名和公证。发布有签名的版本时写入团队名） |
 | 各安装包的 SHA-256 | 第 2 节的区块（每次发布更新） |
 | Flathub 应用标识符 | `jp.nrsd.c2pa4cosplayer` |
 
@@ -114,7 +118,7 @@ SPDX-License-Identifier: Apache-2.0
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<版本>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`、`export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
   3. `cargo install tauri-cli@2.11.5 --locked && cargo install cargo-auditable@0.7.8 --locked`、`npm --prefix ui ci`、`tools/fetch_onnxruntime.sh`、生成同捆的许可证一览：`cargo install cargo-about@0.9.2 --locked --features cli`、`( cd dev/src && cargo about generate --manifest-path app-tauri/Cargo.toml --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )`、`python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt`、放置同捆的参考信息包与 TUF 的 root：`python3 tools/bundle_assets.py --site site --assets assets`、`cd dev/src/app-tauri && cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh`（Rust 与 Node 的版本、操作系统（Linux 为 Ubuntu 22.04 容器）与发布 CI 的定义 `.github/workflows/release.yml` 保持一致。`RUSTFLAGS` 的 `--remap-path-prefix` 把仓库位置统一为 `/src`。参照信息的包与 TUF 的 root 使用版本标签中所含的文件）
-  4. 去除官方安装包的签名（Windows 用 `signtool remove /s`，macOS 用 `codesign --remove-signature`，Linux 的 AppImage 无签名），与自行构建的结果比对 SHA-256。不一致时，`tools/reproducible_compare.sh <官方的> <自行构建的>` 会检查差异是否全部位于按 rustc 版本在 `tools/known_repro_diff.txt` 中声明的函数（因工具缺陷，每次构建机器码都会变化）内（Linux 可执行文件。AppImage 用 `--appimage-extract` 取出其中的可执行文件再比对）。
+  4. 若官方安装包有签名则去除（Windows 用 `signtool remove /s`，macOS 用 `codesign --remove-signature`（临时签名也去除），Linux 的 AppImage 无签名），与自行构建的结果比对 SHA-256。不一致时，`tools/reproducible_compare.sh <官方的> <自行构建的>` 会检查差异是否全部位于按 rustc 版本在 `tools/known_repro_diff.txt` 中声明的函数（因工具缺陷，每次构建机器码都会变化）内（Linux 可执行文件。AppImage 用 `--appimage-extract` 取出其中的可执行文件再比对）。
 
 ### 5. 比对步骤（这张照片的签名者是谁）
 
@@ -157,10 +161,10 @@ There is no release yet. Once the first version ships, this block will list the 
 ### 3. How to install
 
 - Supported machines: Windows 10 / 11 and Linux need a CPU with x86-64-v2 (Intel Core and similar from Nehalem (2008), Intel Atom, Pentium and Celeron from Silvermont (2013), or AMD from Bulldozer (2011) and Jaguar (2013)). macOS needs Apple silicon. On an unsupported CPU, the app says so at start and exits. Windows on an ARM CPU (Snapdragon and others) runs the app through x64 emulation on Windows 11. ARM Windows 10 does not emulate x64, so the app does not run there.
-- Windows 10 / 11: open the installer (`.exe`). If SmartScreen says "Windows protected your PC", check that the publisher is "株式会社流山ソフトウェア開発", then click "More info" and "Run anyway". No administrator rights are needed.
+- Windows 10 / 11: open the installer (`.exe`). For a build without a code signature, SmartScreen says "Windows protected your PC" and shows the publisher as "Unknown publisher". Check that the SHA-256 of the package matches the value in section 2 (the method in section 4), then click "More info" and "Run anyway". For a signed build, also check that the publisher matches the name in the table in section 4. A Windows 11 PC with Smart App Control turned on cannot install an unsigned app (there is no way to allow a single app). No administrator rights are needed.
   ![Windows step 1](docs/en/install/windows-1.png) ![Windows step 2](docs/en/install/windows-2.png)
-- macOS 13.4 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself.
-  ![macOS step 1](docs/en/install/macos-1.png)
+- macOS 13.4 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself. A build without Apple notarization cannot be opened the first time. Then open "Privacy & Security" in "System Settings", click "Open Anyway" and enter your login password (the button is there for about an hour after you try to open the app). Depending on how the build is signed, a Keychain prompt may appear the first time you use the app after an update. Then enter your login password and click "Always Allow".
+  ![macOS step 1](docs/en/install/macos-1.png) ![macOS step 2](docs/en/install/macos-2.png)
 - Linux (Ubuntu 22.04 or later, Debian 12 or later): make the AppImage executable and start it (`chmod +x c2pa4cosplayer*.AppImage`), or install `jp.nrsd.c2pa4cosplayer` from Flathub.
   ![Linux step 1](docs/en/install/linux-1.png)
 
@@ -168,10 +172,12 @@ There is no release yet. Once the first version ships, this block will list the 
 
 The official sources are three: the GitHub Releases, the NRSD mirror listed here, and Flathub. Anything distributed on other sites is not official.
 
+To tell whether a build is official, check the SHA-256 of the package (the value in the block in section 2) and the provenance and release attestations below. A code signature is only an extra clue, for builds that have one.
+
 | Where to look | Value for the official build |
 |---|---|
-| Publisher of the Windows code signature | 株式会社流山ソフトウェア開発 (Artifact Signing certificate) |
-| macOS Developer ID team name | 【未記入：Apple Developer Program 登録後に記載】 |
+| Publisher of the Windows code signature | — (the current build has no code signature; the certificate name is written here when a signed build is released) |
+| macOS Developer ID team name | — (the current build has no Developer ID signature or notarization; the team name is written here when a signed build is released) |
 | SHA-256 of each package | the block in section 2 (updated for every release) |
 | Flathub application ID | `jp.nrsd.c2pa4cosplayer` |
 
@@ -181,7 +187,7 @@ The official sources are three: the GitHub Releases, the NRSD mirror listed here
   1. `git clone https://github.com/nrsd-ishikawasou/c2pa4cosplayer && cd c2pa4cosplayer && git checkout v<version>`
   2. `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)` and `export RUSTFLAGS="--remap-path-prefix=$PWD=/src"`
   3. `cargo install tauri-cli@2.11.5 --locked && cargo install cargo-auditable@0.7.8 --locked`, `npm --prefix ui ci`, `tools/fetch_onnxruntime.sh`, build the bundled license list: `cargo install cargo-about@0.9.2 --locked --features cli`, `( cd dev/src && cargo about generate --manifest-path app-tauri/Cargo.toml --config ../about.toml ../about.hbs -o /tmp/cargo-licenses.txt )`, `python3 tools/build_licenses.py --cargo /tmp/cargo-licenses.txt --ui ui --reuse REUSE.toml -o assets/licenses.txt`, place the bundled reference package and the TUF root: `python3 tools/bundle_assets.py --site site --assets assets`, `cd dev/src/app-tauri && cargo tauri build --runner ../../../tools/cargo_auditable_runner.sh` (use the same Rust and Node versions and OS as the release CI definition in `.github/workflows/release.yml`; Linux builds in an Ubuntu 22.04 container; `--remap-path-prefix` in `RUSTFLAGS` maps the repository path to `/src`; use the reference bundle and the TUF root included in the version tag)
-  4. Remove the signature from the official package (`signtool remove /s` on Windows, `codesign --remove-signature` on macOS; the Linux AppImage is unsigned) and compare its SHA-256 with yours. If they differ, `tools/reproducible_compare.sh <official> <yours>` checks whether every difference lies inside the functions declared per rustc version in `tools/known_repro_diff.txt` (their machine code changes on every build because of a toolchain defect); this works for the Linux executable (for the AppImage, extract the executable with `--appimage-extract` first).
+  4. If the official package is signed, remove the signature (`signtool remove /s` on Windows, `codesign --remove-signature` on macOS, including an ad-hoc signature; the Linux AppImage is unsigned) and compare its SHA-256 with yours. If they differ, `tools/reproducible_compare.sh <official> <yours>` checks whether every difference lies inside the functions declared per rustc version in `tools/known_repro_diff.txt` (their machine code changes on every build because of a toolchain defect); this works for the Linux executable (for the AppImage, extract the executable with `--appimage-extract` first).
 
 ### 5. How to check who signed a photo
 

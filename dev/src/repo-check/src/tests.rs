@@ -109,12 +109,20 @@ fn readme_states_the_official_sources_and_provenance() {
     let md = read("README.md");
     let ja = section(&md, "## 日本語");
     assert!(ja.contains("公式の入手先は、GitHub のリリース、ここに載せた NRSD のミラー、Flathub の3つです。他のサイトで配られているものは公式ではありません。"));
-    for (_, heading) in LANGS {
+    for (code, heading) in LANGS {
         let sec = section(&md, heading);
         assert!(
             sec.contains("`jp.nrsd.c2pa4cosplayer`"),
             "{heading}: Flathub の識別子"
         );
+        // 公式版の見分け方の本は SHA-256 と出どころの証明・リリースの証明で、コード署名は署名がある版だけの手がかり
+        // （第9章 DD-9-3。P-11 段1設計 24）
+        let lead = match code {
+            "ja" => "公式版かどうかは、配布物の SHA-256",
+            "zh" => "是否为官方版本，请用安装包的 SHA-256",
+            _ => "To tell whether a build is official, check the SHA-256",
+        };
+        assert!(sec.contains(lead), "{heading}: 見分け方の本");
         assert!(
             sec.contains("gh attestation verify"),
             "{heading}: 出どころの証明"
@@ -127,10 +135,6 @@ fn readme_states_the_official_sources_and_provenance() {
         assert!(
             sec.contains("gh release verify-asset v"),
             "{heading}: 手元の配布物とリリース"
-        );
-        assert!(
-            sec.contains("株式会社流山ソフトウェア開発"),
-            "{heading}: 発行元"
         );
         assert!(sec.contains("verify"), "{heading}: 確かめる頁");
     }
@@ -211,7 +215,8 @@ fn readme_links_and_images_exist() {
     assert!(missing.is_empty(), "無い参照先: {missing:?}");
 }
 
-/// 【未記入】の印が残っていない（電子メールアドレス、Developer ID のチーム名。NRSD が置くまで赤）。
+/// 【未記入】の印が残っていない（NRSD が置く物の印の見張り。電子メールアドレスは 2026-12-18 に置き、署名の名の行は
+/// 2026-12-26 に「—」へ替えた：署名は資格がある時だけ。P-11 段1設計 24）。
 #[test]
 fn no_unfilled_markers_in_readme_and_security() {
     for f in ["README.md", "SECURITY.md"] {

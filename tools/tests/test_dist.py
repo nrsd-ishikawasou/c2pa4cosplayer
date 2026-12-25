@@ -232,11 +232,14 @@ class TauriBundle(unittest.TestCase):
         # プレビュー版の案内の道は app-client が版の印から決める（plugin の案内の場所を使わない。P-9 の決め30）
         self.assertNotIn("plugins", p)
 
-    def test_unsigned_overlay_clears_signing(self):
-        # 署名の資格が無い時の上書き（段1設計 15）。null が鍵を消す（RFC 7396）
-        u = conf("tauri.unsigned.conf.json")
-        self.assertIsNone(u["bundle"]["windows"]["signCommand"])
-        self.assertIsNone(u["bundle"]["macOS"]["signingIdentity"])
+    def test_signing_overlays(self):
+        # 資格が無い時の重ね（第9章 3.1。P-9 の段1設計 決め49、段2設計 (410) の項1）。null は鍵を消す（RFC 7396）
+        self.assertFalse((TAURI / "tauri.unsigned.conf.json").exists())
+        self.assertEqual(conf("tauri.windows-unsigned.conf.json")["bundle"], {"windows": {"signCommand": None}})
+        # アドホックの署名（身元 `-`）。Hardened Runtime のライブラリの検証はチームの識別子で照らすので外す
+        self.assertEqual(conf("tauri.macos-adhoc.conf.json")["bundle"], {"macOS": {"signingIdentity": "-", "hardenedRuntime": False}})
+        # 自己署名の身元は環境変数 APPLE_SIGNING_IDENTITY（tauri-cli が設定の値を置き換える）なので、重ねは Hardened Runtime だけ
+        self.assertEqual(conf("tauri.macos-selfsigned.conf.json")["bundle"], {"macOS": {"hardenedRuntime": False}})
 
     def test_deny_and_about_share_the_spec_set(self):
         t = tomllib.loads((ROOT / "dev/about.toml").read_text(encoding="utf-8"))
@@ -661,13 +664,40 @@ def macos_floor():
     return tuple(int(x) for x in v.split(".")[:2])
 
 
-def macos_signature_commands(dmg, app):
-    """T-L5-05 の DMG の確かめ（P-9 の段1設計 決め47）：中の .app の署名と、DMG に staple した公証の票（tools/notarize_dmg.sh の
-    最後の確かめと同じ命令）。どれも終了コード0で通る。"""
-    return [
-        ("codesign", ["codesign", "--verify", "--strict", str(app)]),
-        ("notarization", ["xcrun", "stapler", "validate", str(dmg)]),
-    ]
+# 署名の形（第9章 DD-9-1・3.1。workflow が資格の有無から決めて環境変数 C2PA4COSPLAYER_SIGNING_<OS> に置く。P-9 の段1設計 決め49、
+# P-10 の段1設計 決め109）
+SIGNING_MODES = {"windows": ("signed", "unsigned"), "macos": ("developer-id", "self-signed", "adhoc")}
+
+
+def signing_mode(kind, env=None):
+    """T-L5-05 の判定を選ぶ署名の形。無い・知らない値は None（どの形で組んだか分からない配布物は通さない）。"""
+    env = os.environ if env is None else env
+    value = env.get(f"C2PA4COSPLAYER_SIGNING_{kind.upper()}")
+    return value if value in SIGNING_MODES[kind] else None
+
+
+def macos_signature_commands(dmg, app, mode):
+    """T-L5-05 の DMG の確かめ（P-9 の段1設計 決め47・決め49）：中の .app の署名（どの形も）と、Developer ID の時は DMG に
+    staple した公証の票（tools/notarize_dmg.sh の最後の確かめと同じ命令）。どれも終了コード0で通る。"""
+    cmds = [("codesign", ["codesign", "--verify", "--strict", str(app)])]
+    if mode == "developer-id":
+        cmds.append(("notarization", ["xcrun", "stapler", "validate", str(dmg)]))
+    return cmds
+
+
+def macos_signature_kind(codesign_stderr):
+    """`codesign -dv --verbose=4` の出力から署名の種類（SIGNING_MODES の macOS の値）。分からない時は None。
+    アドホックは `Signature=adhoc`、Developer ID はその Authority とチームの識別子、自己署名は葉だけの鎖（Authority が1つ）で
+    チームの識別子が無い（P-9 の段2設計 (410) の項2）。"""
+    if re.search(r"^Signature=adhoc$", codesign_stderr, re.M):
+        return "adhoc"
+    team = re.search(r"^TeamIdentifier=(.+)$", codesign_stderr, re.M)
+    has_team = bool(team) and team.group(1).strip() != "not set"
+    if macos_team_name(codesign_stderr) and has_team:
+        return "developer-id"
+    if len(re.findall(r"^Authority=.+$", codesign_stderr, re.M)) == 1 and not has_team:
+        return "self-signed"
+    return None
 
 
 # README の「4. 公式版の見分け方」の表で署名の名を書く行（3言語）。T-L5-05 は署名した者の名をこの名と照らす（要件 R-9-2-1、
@@ -708,11 +738,35 @@ def macos_team_name(codesign_stderr):
 
 
 class SignatureChecks(unittest.TestCase):
-    def test_t_l5_05_dmg_checks_include_notarization(self):
-        # 実物の T-L5-05 は署名ありの release でだけ流れるので、DMG の確かめが公証の票まで見る事をここで見る
-        cmds = [c for _, c in macos_signature_commands(Path("a.dmg"), Path("A.app"))]
-        self.assertIn(["xcrun", "stapler", "validate", "a.dmg"], cmds)
-        self.assertIn(["codesign", "--verify", "--strict", "A.app"], cmds)
+    def test_t_l5_05_dmg_checks_by_signing_mode(self):
+        # DMG の確かめ（P-9 の段1設計 決め47・決め49）：どの形も .app の署名を見て、公証の票は Developer ID の時だけ
+        for mode in SIGNING_MODES["macos"]:
+            cmds = [c for _, c in macos_signature_commands(Path("a.dmg"), Path("A.app"), mode)]
+            self.assertIn(["codesign", "--verify", "--strict", "A.app"], cmds, mode)
+            self.assertEqual(["xcrun", "stapler", "validate", "a.dmg"] in cmds, mode == "developer-id", mode)
+
+    def test_signing_mode_reads_the_two_variables(self):
+        # workflow が置く形（P-10 の段1設計 決め109）。無い・知らない値は None（T-L5-05 は飛ばさず赤にする）
+        env = {"C2PA4COSPLAYER_SIGNING_WINDOWS": "unsigned", "C2PA4COSPLAYER_SIGNING_MACOS": "self-signed"}
+        self.assertEqual(signing_mode("windows", env), "unsigned")
+        self.assertEqual(signing_mode("macos", env), "self-signed")
+        self.assertIsNone(signing_mode("windows", {}))
+        self.assertIsNone(signing_mode("macos", {"C2PA4COSPLAYER_SIGNING_MACOS": "signed"}))
+        self.assertIsNone(signing_mode("windows", {"C2PA4COSPLAYER_SIGNING_WINDOWS": "adhoc"}))
+
+    def test_macos_signature_kind(self):
+        # `codesign -dv --verbose=4` の出力（標準の誤りの出力）から署名の種類（P-9 の段2設計 (410) の項2）
+        dev = (
+            "Executable=/A.app/Contents/MacOS/a\nAuthority=Developer ID Application: Example Corp (ABCDE12345)\n"
+            "Authority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTeamIdentifier=ABCDE12345\n"
+        )
+        self.assertEqual(macos_signature_kind(dev), "developer-id")
+        self.assertEqual(macos_signature_kind("Executable=/A.app/Contents/MacOS/a\nSignature=adhoc\nTeamIdentifier=not set\n"), "adhoc")
+        self_signed = "Executable=/A.app/Contents/MacOS/a\nAuthority=NRSD c2pa4cosplayer self-signed\nTeamIdentifier=not set\n"
+        self.assertEqual(macos_signature_kind(self_signed), "self-signed")
+        self.assertIsNone(macos_signature_kind("/A.app: code object is not signed at all\n"))
+        # 鎖が2つ以上でチームの無い署名（自己署名の葉でない）は分からない種類
+        self.assertIsNone(macos_signature_kind("Authority=Leaf\nAuthority=Some CA\nTeamIdentifier=not set\n"))
 
     def test_readme_names_the_same_signers_in_three_languages(self):
         # 公式版の見分け方の署名の名は3言語の行でそろう（T-L5-05 がこの名と署名の名を照らす。P-9 の段1設計 決め48）
@@ -729,7 +783,7 @@ class SignatureChecks(unittest.TestCase):
     def test_readme_signer_names_sees_a_one_language_change(self):
         # 1つの言語の行だけ名を変えた写しで、名がそろわなくなる（リポジトリの README は変えない）
         text = (ROOT / "README.md").read_text(encoding="utf-8")
-        changed = text.replace("| Windows 代码签名的发布者 | 株式会社流山ソフトウェア開発", "| Windows 代码签名的发布者 | 別の名", 1)
+        changed = text.replace("| Windows 代码签名的发布者 | —", "| Windows 代码签名的发布者 | 別の名", 1)
         self.assertNotEqual(changed, text)
         self.assertEqual(len(set(readme_signer_names(changed)["windows"])), 2)
 
@@ -978,28 +1032,38 @@ class RealArtifacts(unittest.TestCase):
                 self.assertLessEqual((int(m.group(1)), int(m.group(2))), floor, f"{lib.name}: minos {m.group(0)}")
 
     def test_t_l5_05_signatures_present(self):
-        # T-L5-05。Windows は Authenticode、macOS は codesign。CI の dist は署名しない組み立て（tauri.unsigned.conf.json）
-        # なので、その印がある時は飛ばす。release の配布物では走り、署名が無ければ一覧に無い赤として止まる（P-10 の段1設計 決め79）
-        if os.environ.get("C2PA4COSPLAYER_DIST_UNSIGNED") == "1":
-            self.skipTest("CI の dist は署名しない組み立て。署名は release の配布物で確かめる")
-        # 署名した者の名を README の公式版の見分け方の名と照らす（要件 R-9-2-1。違えば本当の名で仕様 DD-9-3・README・repo-check の
-        # README の試験を直す。P-9 の段1設計 決め48）
+        # T-L5-05。Windows は Authenticode、macOS は codesign。判定は workflow が置く署名の形で選ぶ（資格がある時だけ署名する。
+        # 第9章 DD-9-1・3.1。P-9 の段1設計 決め49）。形が無い・知らない時は飛ばさず赤（P-10 の段1設計 決め79 の止め方のまま）
+        # 署名した者の名は、資格で署名した形（signed・developer-id）の時だけ README の公式版の見分け方の名と照らす（要件 R-9-2-1。
+        # 違えば本当の名で README を直す。P-9 の段1設計 決め48）
         names = readme_signer_names((ROOT / "README.md").read_text(encoding="utf-8"))
         for f in self.files:
             if f.suffix == ".exe":
+                mode = signing_mode("windows")
+                if mode is None:
+                    self.fail(f"{f.name}: 署名の形 C2PA4COSPLAYER_SIGNING_WINDOWS が無い・知らない値（{SIGNING_MODES['windows']}）")
                 r = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-AuthenticodeSignature '{f}').Status"], capture_output=True, text=True)
+                if mode == "unsigned":
+                    # 署名を外す重ねが効いた事を見る
+                    self.assertEqual(r.stdout.strip(), "NotSigned", f"{f.name}: 署名の無い形で組んだのに署名の状態が違う")
+                    continue
                 self.assertEqual(r.stdout.strip(), "Valid", f"{f.name}: Authenticode の署名が無い")
                 r = subprocess.run(["powershell", "-NoProfile", "-Command", windows_signer_name_command(f)], capture_output=True, text=True, encoding="utf-8")
                 signer = r.stdout.strip().lstrip("﻿")
                 self.assertEqual(signer, (names["windows"] or [None])[0], f"{f.name}: 署名の証明書の主体の名が README の値と違う")
             elif f.suffix == ".dmg":
+                mode = signing_mode("macos")
+                if mode is None:
+                    self.fail(f"{f.name}: 署名の形 C2PA4COSPLAYER_SIGNING_MACOS が無い・知らない値（{SIGNING_MODES['macos']}）")
                 app = next((self.extracted(f).parent.parent).glob("*.app"), None) or self.extracted(f).parent.parent
-                # 署名と公証の票（P-9 の段1設計 決め47）
-                for label, cmd in macos_signature_commands(f, app):
+                # 署名と、Developer ID の時は公証の票（P-9 の段1設計 決め47）
+                for label, cmd in macos_signature_commands(f, app, mode):
                     r = subprocess.run(cmd, capture_output=True, text=True)
                     self.assertEqual(r.returncode, 0, f"{f.name}: {label} が通らない: {r.stderr.strip()}")
                 r = subprocess.run(["codesign", "-dv", "--verbose=4", str(app)], capture_output=True, text=True)
-                self.assertEqual(macos_team_name(r.stderr), (names["macos"] or [None])[0], f"{f.name}: Developer ID のチーム名が README の値と違う")
+                self.assertEqual(macos_signature_kind(r.stderr), mode, f"{f.name}: 署名の種類が形と違う: {r.stderr.strip()}")
+                if mode == "developer-id":
+                    self.assertEqual(macos_team_name(r.stderr), (names["macos"] or [None])[0], f"{f.name}: Developer ID のチーム名が README の値と違う")
             else:
                 self.skipTest("AppImage は署名を持たない（更新の電子署名は minisign。第9章 3.1）")
 

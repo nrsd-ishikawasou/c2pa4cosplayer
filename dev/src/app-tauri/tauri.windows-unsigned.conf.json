@@ -3,10 +3,6 @@
   "bundle": {
     "windows": {
       "signCommand": null
-    },
-    "macOS": {
-      "signingIdentity": null,
-      "providerShortName": null
     }
   }
 }

@@ -2838,8 +2838,10 @@
    ],
    "where": {
     "T-L5-05": [
+     ".github/workflows/ci.yml",
      ".github/workflows/preview.yml",
      ".github/workflows/release.yml",
+     "tools/runbooks/02_リリース.md",
      "tools/runbooks/10_試行と受け入れの記録.md",
      "tools/tests/test_ci.py",
      "tools/tests/test_dist.py",

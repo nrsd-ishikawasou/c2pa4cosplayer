@@ -138,7 +138,7 @@ classDiagram
   }
   class CodeSignVerifier {
     <<trait>>
-    +verify(artifact) Result  %% the OS API of B-341; UPD-005 where not implemented
+    +verify(artifact) Result  %% the OS API of B-341; passes when the app itself is unsigned
   }
   class OsBridge {
     <<trait>>

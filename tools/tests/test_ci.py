@@ -61,17 +61,16 @@ class Workflows(unittest.TestCase):
         self.assertIn("xvfb-run", e2e_runs)
         self.assertIn("dev-bundle", e2e_runs)
         dist_runs = "\n".join(str(st.get("run", "")) for st in jobs["dist"]["steps"])
-        self.assertIn("tauri.unsigned.conf.json", dist_runs)
+        # 資格が無い時の形で組む（P-10 の段1設計 決め109 の (e)。重ねと形の全部は SigningMode の試験が見る）
+        self.assertIn("tauri.windows-unsigned.conf.json", dist_runs)
         self.assertIn("C2PA4COSPLAYER_DIST", dist_runs)
         self.assertIn("APPIMAGE_EXTRACT_AND_RUN=1", dist_runs)
         self.assertIn("known_red.py dist-test.log dist-e2e.log", dist_runs)
-        # CI の dist は署名しない組み立てなので署名の試験（T-L5-05）を飛ばす印を置き、release は置かない。
-        # 署名の試験は一覧に無く、release で署名が無ければ止まる（P-10 の段1設計 決め79）
-        self.assertIn("C2PA4COSPLAYER_DIST_UNSIGNED=1", dist_runs)
+        # 署名の試験（T-L5-05）は一覧に無く、CI の dist でも資格の無い形の判定で流れる（飛ばす印は無くした。P-10 の段1設計
+        # 決め79・決め109）
         release = workflows()["release.yml"]["jobs"]
         real = [st for j in release.values() for st in j.get("steps", []) if st.get("name") == "real artifacts"]
         self.assertTrue(real)
-        self.assertNotIn("C2PA4COSPLAYER_DIST_UNSIGNED", "\n".join(str(st.get("run", "")) for st in real))
         # T-L5-08 の依りの一覧の埋め込みは、cargo auditable で組む release・preview の実物の試験だけが印を置き、CI の dist
         # （auditable で組まない）は置かない（P-9 の段1設計 決め46）
         self.assertIn("C2PA4COSPLAYER_DIST_AUDITABLE=1", "\n".join(str(st.get("run", "")) for st in real))
@@ -83,7 +82,9 @@ class Workflows(unittest.TestCase):
         self.assertNotIn("test_t_l5_05", (ROOT / "tools" / "known_red.txt").read_text(encoding="utf-8"))
         t_dist = (ROOT / "tools" / "tests" / "test_dist.py").read_text(encoding="utf-8")
         body = t_dist.split("def test_t_l5_05_signatures_present", 1)[1].split("\n    def ", 1)[0]
-        self.assertIn('os.environ.get("C2PA4COSPLAYER_DIST_UNSIGNED") == "1"', body)
+        self.assertIn('signing_mode("windows")', body)
+        self.assertIn('signing_mode("macos")', body)
+        self.assertNotIn("DIST_UNSIGNED", body)
         self.assertEqual(sorted(jobs["pixels"]["strategy"]["matrix"]["os"]), ["macos-latest", "ubuntu-latest", "windows-latest"])
         # 層の種類・フォント・絵文字の見本の札も同じ置き場に書いて比べる（core-render の段1設計 決め23）。札の試験は seq_04 と
         # 別の命令で流す（試験の名の絞りは選んだ全部の試験の物に掛かる）
@@ -800,13 +801,14 @@ def make_elf(sections, bits=64, little=True):
 class FirstCiRun(unittest.TestCase):
     """初めての CI の赤（P-10 の段1設計 決め28〜33）。記録の見本は rustc 1.98.1 の cargo test --no-fail-fast の出力の形。"""
 
-    KNOWN = "repo-check::tests::no_unfilled_markers_in_readme_and_security"
+    # 見本の赤は tools/known_red.txt に在る項（NRSD が置く入れ方の画像）
+    KNOWN = "repo-check::tests::readme_links_and_images_exist"
     KNOWN_ONLY = (
         "     Running unittests src/lib.rs (dev/src/target/debug/deps/repo_check-1234abcd)\n\nrunning 2 tests\n"
-        "test tests::no_unfilled_markers_in_readme_and_security ... FAILED\ntest tests::other ... ok\n\nfailures:\n\n"
-        "---- tests::no_unfilled_markers_in_readme_and_security stdout ----\n\n"
-        "thread 'tests::no_unfilled_markers_in_readme_and_security' (7) panicked at repo-check/src/tests.rs:1:1:\n"
-        "error: an error line inside the captured output\n\n\nfailures:\n    tests::no_unfilled_markers_in_readme_and_security\n\n"
+        "test tests::readme_links_and_images_exist ... FAILED\ntest tests::other ... ok\n\nfailures:\n\n"
+        "---- tests::readme_links_and_images_exist stdout ----\n\n"
+        "thread 'tests::readme_links_and_images_exist' (7) panicked at repo-check/src/tests.rs:1:1:\n"
+        "error: an error line inside the captured output\n\n\nfailures:\n    tests::readme_links_and_images_exist\n\n"
         "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
         "error: test failed, to rerun pass `-p repo-check --lib`\nerror: 1 target failed:\n    `-p repo-check --lib`\n"
     )
@@ -2051,7 +2053,8 @@ class FirstCiRun(unittest.TestCase):
             self.assertEqual(len(nt), 1, wf)
             self.assertTrue(build < nt[0] < collect, f"{wf}: {build} {nt[0]} {collect}")
             s = steps[nt[0]]
-            self.assertEqual(s.get("if"), "matrix.name == 'macos'", wf)
+            # 公証は Developer ID の資格がある時だけ（P-10 の段1設計 決め109 の (b)）
+            self.assertEqual(s.get("if"), "matrix.name == 'macos' && steps.signing.outputs.mode == 'developer-id'", wf)
             self.assertEqual(set(s.get("env", {})), {"APPLE_API_KEY", "APPLE_API_ISSUER"}, wf)
 
     def test_onnx_round_trip_runs_on_a_cpu_without_avx(self):
@@ -2271,6 +2274,135 @@ class FirstCiRun(unittest.TestCase):
         runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["pixels-compare"])]
         cmp = next(r for r in runs if "tools/pixel_diff.py" in r)
         self.assertIn("--max 2 --over 1 --share 0.001", cmp)
+
+
+# 署名の形を決める秘密の組（手順書 01 の environment `release` の秘密。P-10 の段1設計 決め109 の (a)）
+SIGNING_SECRETS = {
+    "signed": ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "NRSD_ARTIFACT_SIGNING_ACCOUNT", "NRSD_CERTIFICATE_PROFILE"),
+    "developer-id": ("APPLE_CERTIFICATE_P12", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_TEAM_ID", "APPLE_API_KEY_BASE64", "APPLE_API_KEY", "APPLE_API_ISSUER"),
+    "self-signed": ("NRSD_MACOS_SELF_SIGNED_P12", "NRSD_MACOS_SELF_SIGNED_PASSWORD", "NRSD_MACOS_SELF_SIGNED_IDENTITY"),
+}
+SECRET_VALUE = "s3cr3t-value"
+
+
+class SigningMode(unittest.TestCase):
+    """資格がある時だけ署名する（第9章 DD-9-1・3.1。P-10 の段1設計 決め109、段2設計 (410) の項1〜4）。"""
+
+    def setUp(self):
+        self.sm = load("signing_mode")
+
+    @staticmethod
+    def env(*names):
+        return {n: SECRET_VALUE for n in names}
+
+    def test_groups_are_the_workflow_secrets(self):
+        self.assertEqual(dict(self.sm.GROUPS["windows"]), {"signed": SIGNING_SECRETS["signed"]})
+        self.assertEqual(dict(self.sm.GROUPS["macos"]), {k: SIGNING_SECRETS[k] for k in ("developer-id", "self-signed")})
+        # 先に見る組が勝つ（Developer ID と自己署名が両方在れば Developer ID）
+        self.assertEqual([m for m, _ in self.sm.GROUPS["macos"]], ["developer-id", "self-signed"])
+
+    def test_windows_signs_only_with_the_whole_group(self):
+        w = SIGNING_SECRETS["signed"]
+        self.assertEqual(self.sm.decide("windows", self.env(*w)), ("signed", None))
+        self.assertEqual(self.sm.decide("windows", {}), ("unsigned", None))
+        # GitHub は置いていない秘密を空の字にする。空は無いのと同じ
+        self.assertEqual(self.sm.decide("windows", {n: "" for n in w}), ("unsigned", None))
+        mode, err = self.sm.decide("windows", self.env(*w[:2]))
+        self.assertIsNone(mode)
+        self.assertIn("NRSD_CERTIFICATE_PROFILE", err)
+        self.assertNotIn(SECRET_VALUE, err)
+
+    def test_macos_prefers_developer_id_then_self_signed_then_adhoc(self):
+        d, s = SIGNING_SECRETS["developer-id"], SIGNING_SECRETS["self-signed"]
+        self.assertEqual(self.sm.decide("macos", self.env(*d)), ("developer-id", None))
+        self.assertEqual(self.sm.decide("macos", self.env(*d, *s)), ("developer-id", None))
+        self.assertEqual(self.sm.decide("macos", self.env(*s)), ("self-signed", None))
+        self.assertEqual(self.sm.decide("macos", {}), ("adhoc", None))
+        # 組の一部だけは誤り。Developer ID の一部は、自己署名の組が全部在っても止める（公証しない DMG を黙って作らない）
+        mode, err = self.sm.decide("macos", self.env(*d[:3], *s))
+        self.assertIsNone(mode)
+        self.assertIn("APPLE_API_ISSUER", err)
+        mode, err = self.sm.decide("macos", self.env(s[0]))
+        self.assertIsNone(mode)
+        self.assertIn("NRSD_MACOS_SELF_SIGNED_IDENTITY", err)
+        self.assertNotIn(SECRET_VALUE, err)
+
+    def test_command_writes_the_output_and_the_env(self):
+        names = {n for v in SIGNING_SECRETS.values() for n in v}
+        base = {k: v for k, v in os.environ.items() if k not in names}
+        with tempfile.TemporaryDirectory() as d:
+            out, env_file = Path(d) / "out", Path(d) / "env"
+            env = {**base, "GITHUB_OUTPUT": str(out), "GITHUB_ENV": str(env_file)}
+            cmd = [sys.executable, str(ROOT / "tools" / "signing_mode.py"), "macos"]
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("mode=adhoc", out.read_text(encoding="utf-8").splitlines())
+            self.assertIn("C2PA4COSPLAYER_SIGNING_MACOS=adhoc", env_file.read_text(encoding="utf-8").splitlines())
+            r = subprocess.run(cmd, env={**env, "APPLE_TEAM_ID": SECRET_VALUE}, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("::error title=署名::", r.stdout)
+            self.assertNotIn(SECRET_VALUE, r.stdout + r.stderr)
+
+    def test_release_and_preview_choose_the_signing_steps_by_the_mode(self):
+        every = {n for v in SIGNING_SECRETS.values() for n in v}
+        when = lambda mode, os_name: f"matrix.name == '{os_name}' && steps.signing.outputs.mode == '{mode}'"  # noqa: E731
+        for wf in ("release.yml", "preview.yml"):
+            steps = steps_of(workflows()[wf]["jobs"]["build"])
+            sig = [s for s in steps if s.get("id") == "signing"]
+            self.assertEqual(len(sig), 1, wf)
+            self.assertEqual(sig[0].get("if"), "matrix.name != 'linux'", wf)
+            self.assertIn("python3 tools/signing_mode.py ${{ matrix.name }}", sig[0]["run"], wf)
+            self.assertEqual(set(sig[0]["env"]), every, wf)
+            first = steps.index(sig[0])
+            for s in steps:
+                if "steps.signing.outputs.mode" in str(s.get("if", "")):
+                    self.assertGreater(steps.index(s), first, f"{wf}: {s.get('name') or s.get('uses')}")
+            self.assertEqual([s.get("if") for s in steps if str(s.get("uses", "")).startswith("azure/login@")], [when("signed", "windows")], wf)
+            self.assertEqual([s.get("if") for s in steps if s.get("name") == "SignTool と Artifact Signing の dlib"], [when("signed", "windows")], wf)
+            imports = {s.get("if"): s["with"]["p12-file-base64"] for s in steps if str(s.get("uses", "")).startswith("apple-actions/import-codesign-certs@")}
+            self.assertEqual(
+                imports,
+                {when("developer-id", "macos"): "${{ secrets.APPLE_CERTIFICATE_P12 }}", when("self-signed", "macos"): "${{ secrets.NRSD_MACOS_SELF_SIGNED_P12 }}"},
+                wf,
+            )
+            self.assertEqual([s.get("if") for s in steps if "AuthKey.p8" in str(s.get("run", ""))], [when("developer-id", "macos")], wf)
+            # 組み立ての段：Tauri の名の Apple の環境変数は置かない（空でも在ると読まれる。P-9 の段2設計 (410) の (i)(ii)）
+            build = next(s for s in steps if "cargo tauri build" in str(s.get("run", "")))
+            self.assertEqual(sorted(k for k in build.get("env", {}) if k.startswith("APPLE_")), [], wf)
+            self.assertEqual(build["env"].get("NRSD_SIGNING_MODE"), "${{ steps.signing.outputs.mode }}", wf)
+            for overlay in ("tauri.windows-unsigned.conf.json", "tauri.macos-adhoc.conf.json", "tauri.macos-selfsigned.conf.json"):
+                self.assertIn(overlay, build["run"], f"{wf}: {overlay}")
+            self.assertIn("$CONFIG", build["run"], wf)
+            # macOS の /bin/bash は 3.2：配列を使わない（collect_dist.sh の注と同じ）
+            self.assertNotIn("CONFIG=(", build["run"], wf)
+
+    def test_ci_dist_builds_the_no_credential_forms_and_checks_a_self_signed_signature(self):
+        jobs = workflows()["ci.yml"]["jobs"]
+        dist = jobs["dist"]
+        self.assertEqual(dist.get("env", {}).get("C2PA4COSPLAYER_SIGNING_WINDOWS"), "unsigned")
+        self.assertEqual(dist.get("env", {}).get("C2PA4COSPLAYER_SIGNING_MACOS"), "adhoc")
+        steps = steps_of(dist)
+        runs = [str(s.get("run", "")) for s in steps]
+        build = next(r for r in runs if "cargo tauri build" in r)
+        self.assertIn("tauri.windows-unsigned.conf.json", build)
+        self.assertIn("tauri.macos-adhoc.conf.json", build)
+        for wf, text in ((p.name, p.read_text(encoding="utf-8")) for p in WF.glob("*.yml")):
+            self.assertNotIn("C2PA4COSPLAYER_DIST_UNSIGNED", text, wf)
+        cert = [i for i, r in enumerate(runs) if "tools/macos_self_signed_cert.sh" in r]
+        imp = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("apple-actions/import-codesign-certs@")]
+        check = [i for i, r in enumerate(runs) if "C2PA4COSPLAYER_SIGNING_MACOS=self-signed" in r]
+        self.assertEqual((len(cert), len(imp), len(check)), (1, 1, 1))
+        real = next(i for i, r in enumerate(runs) if "python3 -m unittest tools.tests.test_dist" in r and "self-signed" not in r)
+        self.assertTrue(real < cert[0] < imp[0] < check[0], (real, cert, imp, check))
+        for i in (cert[0], imp[0], check[0]):
+            self.assertEqual(steps[i].get("if"), "matrix.name == 'macos'")
+        r = runs[check[0]]
+        self.assertIn("tools.tests.test_dist.RealArtifacts.test_t_l5_05_signatures_present", r)
+        self.assertIn("hdiutil create", r)
+        self.assertIn("known_red.py selfsigned-test.log", r)
+        self.assertNotIn("--options runtime", r)
+        rel = next(s["uses"] for s in steps_of(workflows()["release.yml"]["jobs"]["build"]) if str(s.get("uses", "")).startswith("apple-actions/import-codesign-certs@"))
+        self.assertEqual(steps[imp[0]]["uses"], rel)
 
 
 if __name__ == "__main__":

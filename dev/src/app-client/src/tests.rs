@@ -18,7 +18,7 @@ use crate::guard::Guard;
 use crate::minisign;
 use crate::osbridge::{OsBridgeOps, WATCH_FOLDER_KEY};
 use crate::startup::Startup;
-use crate::updater::{ApplyTrigger, CodeSignVerifier as _, Staged, Updater};
+use crate::updater::{ApplyTrigger, Staged, Updater};
 use crate::wipe::Wipe;
 use crate::AppState;
 
@@ -786,14 +786,6 @@ fn import_update_file_checks_size_and_kit_layout() {
     std::fs::write(&art, b"bytes").unwrap();
     assert_eq!(Updater::kit_root_of(&art).unwrap(), kit);
     assert!(u.import_update_file(&art).is_err());
-    // OS のコード署名の検証はこの環境では行えない（UPD-005）
-    assert_eq!(
-        crate::updater::NoCodeSignVerifier
-            .verify(&art)
-            .unwrap_err()
-            .number_text(),
-        "UPD-005"
-    );
     cleanup(f);
 }
 
@@ -837,15 +829,10 @@ fn update_site() -> impl Fn() -> BuildOpts {
 }
 
 /// `portable_kit` の `dist/latest.json`・`dist/tuf/` で、受ける側がキットから更新を取り込める。コード署名の確かめは
-/// Windows・macOS の道を受け入れの代わりで通す（Linux は UPD-005 で断る。第9章 4.5）。
+/// 既定の検証器のまま：試験の実行物は署名が無いので、TUF の案内と更新の電子署名だけで確かめて通る（第9章 4.5。段1設計
+/// 決め178）。
 #[test]
 fn portable_kit_round_trip_updates_from_the_kit() {
-    struct Accept;
-    impl crate::updater::CodeSignVerifier for Accept {
-        fn verify(&self, _: &Path) -> Result<(), core_common::error::Event> {
-            Ok(())
-        }
-    }
     let opts = update_site();
     // 送る側：更新を確かめて取り、照らしに通った写しでキットを書く
     let f = build_with(opts());
@@ -869,10 +856,7 @@ fn portable_kit_round_trip_updates_from_the_kit() {
         g.app.fetcher.read().unwrap().refresh(),
         core_ref::Outcome::Updated(2)
     ));
-    let staged = Updater::new(&g.app)
-        .with_code_sign(Box::new(Accept))
-        .import_update_file(&art)
-        .unwrap();
+    let staged = Updater::new(&g.app).import_update_file(&art).unwrap();
     assert_eq!(staged.version, "0.2.0");
     cleanup(g);
     cleanup(f);
@@ -4849,15 +4833,31 @@ mod codesign {
         assert!(!root.join("evil.txt").exists());
     }
 
+    /// 自身にコード署名が無い時は配布物の署名を見ずに通し、TUF の案内と更新の電子署名に任せる（第9章 4.5。段1設計 決め178）
     #[cfg(not(any(windows, target_os = "macos")))]
     #[test]
-    fn os_verifier_refuses_with_upd005_without_os_code_signing() {
+    fn os_verifier_passes_without_own_code_signature() {
         let root = core_common::testing::tempdir("client-codesign");
         let v = OsCodeSignVerifier {
             work: root.join("work"),
         };
-        let e = v.verify(&root.join("a.AppImage")).unwrap_err();
-        assert_eq!(e.number_text(), "UPD-005");
+        assert!(v.verify(&root.join("a.AppImage")).is_ok());
         assert_eq!(self_signature_info(), None);
+    }
+
+    /// 自身に署名がある時だけ、配布物の署名者が同じかを見る（段1設計 決め178、段2設計 (410) の項1）
+    #[test]
+    fn verify_signer_needs_the_same_signer_only_when_the_app_is_signed() {
+        assert!(
+            verify_signer(None, || -> Result<String, core_common::error::Event> {
+                panic!("自身に署名が無い時は配布物の署名を読まない")
+            })
+            .is_ok()
+        );
+        assert!(verify_signer(Some("A".into()), || Ok("A".to_string())).is_ok());
+        let e = verify_signer(Some("A".into()), || Ok("B".to_string())).unwrap_err();
+        assert_eq!(e.number_text(), "UPD-010");
+        let e = verify_signer(Some("A".into()), || Err(crate::upd(10))).unwrap_err();
+        assert_eq!(e.number_text(), "UPD-010");
     }
 }

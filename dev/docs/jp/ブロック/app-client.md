@@ -138,7 +138,7 @@ classDiagram
   }
   class CodeSignVerifier {
     <<trait>>
-    +verify(artifact) Result  %% B-341 の OS の API。未実装の環境は UPD-005
+    +verify(artifact) Result  %% B-341 の OS の API。自身に署名が無い時は通す
   }
   class OsBridge {
     <<trait>>

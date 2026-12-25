@@ -138,7 +138,7 @@ classDiagram
   }
   class CodeSignVerifier {
     <<trait>>
-    +verify(artifact) Result  %% B-341的OS API。未实现的环境为UPD-005
+    +verify(artifact) Result  %% B-341的OS API。应用自身无签名时放行
   }
   class OsBridge {
     <<trait>>

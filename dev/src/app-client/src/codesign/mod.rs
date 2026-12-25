@@ -6,7 +6,8 @@
 //! 自身の署名者（G-23 の「コード署名の発行元」）と、持ち出しキットの手の更新の配布物の署名者が自身と同じかを見る。
 //! OS ごとの呼び出しは windows.rs・macos.rs に分け（依存は std と windows だけ。他の OS のターゲットの型の確かめのため）、
 //! ここは OS に依らない部分（振り分け、`.app.tar.gz` の展開、codesign の出力の読み）を持つ。Linux は OS のコード署名が
-//! 無いので、自身も配布物も無し（手の更新は UPD-005 で断る）。
+//! 無いので、自身も配布物も無し。自身に署名が無い時（Linux・署名の無い版）の手の更新は、TUF の案内と更新の電子署名だけで
+//! 確かめる（第9章 4.5。段1設計 決め178）。
 
 use std::path::{Component, Path, PathBuf};
 
@@ -49,15 +50,26 @@ pub struct OsCodeSignVerifier {
 
 impl CodeSignVerifier for OsCodeSignVerifier {
     fn verify(&self, artifact: &Path) -> Result<(), Event> {
-        // 自身が署名されていない（開発の組み立て・OS のコード署名の無い環境）時は確かめられない
-        let own = self_signature_info().ok_or_else(|| crate::upd(5))?;
-        let theirs = self.signer_of_artifact(artifact)?;
-        if theirs == own {
-            Ok(())
-        } else {
-            tracing::warn!("update artifact signer differs from this app");
-            Err(crate::upd(10))
-        }
+        verify_signer(self_signature_info(), || self.signer_of_artifact(artifact))
+    }
+}
+
+/// 自身の署名者 `own` と配布物の署名者（`theirs` が読む）を照らす（OS に依らない部分。段1設計 決め178）。自身が
+/// 署名されていない（署名の無い版・開発の組み立て・OS のコード署名の無い環境）時は配布物の署名を読まずに通し、確かめは
+/// TUF の案内と更新の電子署名に任せる（第9章 4.5）。
+pub(crate) fn verify_signer(
+    own: Option<String>,
+    theirs: impl FnOnce() -> Result<String, Event>,
+) -> Result<(), Event> {
+    let Some(own) = own else {
+        tracing::info!("this app has no code signature; the update is checked by TUF and the update signature only");
+        return Ok(());
+    };
+    if theirs()? == own {
+        Ok(())
+    } else {
+        tracing::warn!("update artifact signer differs from this app");
+        Err(crate::upd(10))
     }
 }
 
@@ -76,9 +88,10 @@ impl OsCodeSignVerifier {
             let _ = std::fs::remove_dir_all(&dir);
             r
         }
+        // OS のコード署名の無い環境（自身も無しなので verify_signer からは届かない）
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            Err(crate::upd(5))
+            Err(crate::upd(10))
         }
     }
 }

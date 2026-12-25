@@ -1183,6 +1183,8 @@ entries:
     detection: CodeSignVerifier::verify（未実装の環境）
     handling: 手で適用する更新を断る（第9章 4.5 の検証の1つが欠けるため）
     effect: なし
+    # 2026-12-26 に退役：自身にコード署名が無い時は手の更新を断らず、TUF の案内と更新の電子署名で確かめる（第9章 4.5。app-client の段1設計 決め178）
+    retired: true
     message_key: err.UPD-005
     test: app_client::tests::import_update_file_checks_size_and_kit_layout
   - number: INP-019
@@ -1352,8 +1354,8 @@ entries:
   - number: UPD-010
     kind: normal
     category: UPD
-    condition: 手で適用する更新の配布物の OS のコード署名が無い・通らない・署名者が今のアプリと違う、または macOS の .app.tar.gz を開けない・中の道が外を指す（B-341。第9章 4.5）
-    detection: OsCodeSignVerifier::verify、unpack_app_tar_gz
+    condition: 今のアプリにコード署名がある時に、手で適用する更新の配布物の OS のコード署名が無い・通らない・署名者が今のアプリと違う、または macOS の .app.tar.gz を開けない・中の道が外を指す（B-341。第9章 4.5）
+    detection: codesign::verify_signer、unpack_app_tar_gz
     handling: 手で適用する更新を断る
     effect: なし
     message_key: err.UPD-010

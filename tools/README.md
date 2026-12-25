@@ -11,7 +11,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | 手順書 | 受ける節 | 使う道具 |
 |---|---|---|
 | [00_体制と頻度](runbooks/00_体制と頻度.md) | 第1章 18.1・12、第8章 7 | — |
-| [01_GitHub_の設定](runbooks/01_GitHub_の設定.md) | 第8章 3.5 | `github_settings.sh` |
+| [01_GitHub_の設定](runbooks/01_GitHub_の設定.md) | 第8章 3.5、第9章 3.1 | `github_settings.sh`、`macos_self_signed_cert.sh` |
 | [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh`、`bundle_assets.py` |
 | [03_ミラー](runbooks/03_ミラー.md) | 第8章 3.6・6.2 | `mirror_sync.sh`、`mirror_ram_policy_*.json`、`fetch_ossutil.sh` |
 | [04_tuf-online](runbooks/04_tuf-online.md) | 第9章 4.3、第11章 8.3 | `tuf_online.sh`、`tuf_expiry.py` |
@@ -20,7 +20,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | [07_四半期の追従](runbooks/07_四半期の追従.md) | 第7章 2.2、第12章 8、第11章 5.4 | `quarterly.sh`、`check_windows.py`、`openpgp_key_check.py` |
 | [08_規約の変更](runbooks/08_規約の変更.md) | 第12章 4.3 | `nrsd-operator` |
 | [09_拡張の店](runbooks/09_拡張の店.md) | 第9章 6.1 の8、第6章 2.2.2 | — |
-| [10_試行と受け入れの記録](runbooks/10_試行と受け入れの記録.md) | 第10章 2.4、第13章 5.1・5.4・5.5、試験設計書 03・05 | `trial_kit.py`（`trial_photos.txt`・`trial_repost.mjs`）、`openpgp_key_check.py` |
+| [10_試行と受け入れの記録](runbooks/10_試行と受け入れの記録.md) | 第10章 2.4、第13章 5.1・5.4・5.5、試験設計書 03・05 | `trial_kit.py`（`trial_photos.txt`・`trial_repost.mjs`）、`openpgp_key_check.py`、`macos_self_signed_cert.sh` |
 
 - `fetch_onnxruntime.sh`：開発の機械に ONNX ランタイムを置く（第11章 DD-11-14）。
 - `trial_kit.py`：試行の作業の束（試験の設計書 04 の D-6）を作る。`--cosplay` の NRSD のコスプレ写真（自動配置の当たりの率 T-U-05 を測る。写る人の同意のある物）を写し、`trial_photos.txt` の写真50枚（The Met の Open Access。CC0）を取ってハッシュを照らし、`trial_repost.mjs`（拡張の源）で転載の例の記録を作り、課題と出どころの README を書く。記録の日時は作った時なので試行の直前に作る（手順書 10。P-12 の段1設計 決め30）。Node と Pillow が要る。
@@ -48,7 +48,9 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `tuf_consistency.py` | 公開する TUF の委任の targets と、包み（`site/reference/`）・リリースの配布物（SHA256SUMS）の一致（第11章 8.1） | pages（tuf） |
 | `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |
 | `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4）。正式版は、適合報告に未評価の印が無く版が合う事と、`known_red.txt` に項が無い事も（第11章 8.2） | release |
-| `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand` | release |
+| `signing_mode.py` | 署名の形を environment `release` の秘密の組の有無から決める（第9章 DD-9-1・3.1：コード署名は資格がある時だけ。Windows は signed・unsigned、macOS は developer-id・self-signed・adhoc。組の一部だけは止める。P-10 の段1設計 決め109） | release、preview |
+| `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand`。Windows の署名の資格がある時だけ | release、preview |
+| `macos_self_signed_cert.sh` | macOS の自己署名の証明書（任意・無料。更新の後の鍵束の確かめを無くす。第9章 3.1）を作る。手順書 01 の段5、CI の dist（macOS）の使い捨ての証明書（P-12 の段1設計 決め38） | 手元、ci（dist の macOS） |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
 | `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release、preview |
 | `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2）。源は組むのに使った版を名指しで取る。`--check` は版が置き場にあるかだけを見る | ci（dist の Linux。`--check`）、release、preview |

@@ -820,10 +820,14 @@ class Runbooks(unittest.TestCase):
         self.assertIn("タグを付ける commit の CI の検査 `check` が緑", text)
 
     def test_release_runbook_signs_the_tarball_ci_packed(self):
-        # macOS の .app.tar.gz は CI が公証済みの .app から固める。CI の包みの .app は許しが落ちている（P-12 の段1設計 決め15）
+        # macOS の .app.tar.gz は CI が組んだ .app（資格がある時は公証済み）から固める。CI の包みの .app は許しが落ちている
+        # （P-12 の段1設計 決め15・決め38）
         text = (TOOLS / "runbooks" / "02_リリース.md").read_text(encoding="utf-8")
         self.assertNotIn("macOS は `nrsd-operator app-tar --app <.app> --out dist/<版>/<名前>.app.tar.gz`", text)
-        self.assertIn("CI が公証を付けた `.app` から固めた `.app.tar.gz`", text)
+        self.assertIn("CI が組んだ `.app`（資格がある時は公証つき）から固めた `.app.tar.gz`", text)
+        # コード署名と公証は資格がある時だけ。初めて署名する前に README の名を替える（T-L5-05 が照らす）
+        self.assertIn("資格がある時は Windows・macOS のコード署名と公証を行い", text)
+        self.assertIn("README の「4. 公式版の見分け方」の表の2つの行", text)
 
     def test_mirror_runbook_fetches_the_pinned_ossutil(self):
         # ossutil は CI と同じ版を、版と SHA-256 を固定して取る（P-12 の段1設計 決め14）
@@ -915,7 +919,8 @@ class Runbooks(unittest.TestCase):
         self.assertIn("07 の署名の並び", five)
 
     def test_runbook_10_signer_rows_check_the_names(self):
-        # 署名の名を README の値と照らす（T-L5-05。P-9 の段1設計 決め48、P-12 の段1設計 決め37）
+        # 署名の名を README の値と照らす（T-L5-05。P-9 の段1設計 決め48、P-12 の段1設計 決め37）。署名の資格は任意で、README の
+        # 【未記入】は「—」に替えたので消える赤は無い（第9章 DD-9-1。P-12 の段1設計 決め38）
         ten = (TOOLS / "runbooks" / "10_試行と受け入れの記録.md").read_text(encoding="utf-8")
         rows = {l.split("|")[1]: l for l in ten.splitlines() if l.startswith("|")}
         mac = rows["Developer ID のチーム名（macOS）"]
@@ -923,8 +928,21 @@ class Runbooks(unittest.TestCase):
         for row in (mac, win):
             self.assertIn("T-L5-05", row)
             self.assertIn("README の値", row)
-        self.assertNotIn("SECURITY.md の【未記入】", mac)
-        self.assertIn("`repo-check::tests::no_unfilled_markers_in_readme_and_security`", mac)
+            self.assertIn("任意", row)
+        self.assertNotIn("no_unfilled_markers_in_readme_and_security", mac)
+        selfsigned = rows["macOS の自己署名の証明書（任意・無料）"]
+        self.assertIn("`tools/macos_self_signed_cert.sh`", selfsigned)
+        self.assertIn("self-signed", selfsigned)
+
+    def test_runbook_01_tells_how_to_make_the_self_signed_certificate(self):
+        # macOS の自己署名の証明書（任意・無料。第9章 3.1）の作り方と置く秘密（P-12 の段2設計 (410) の項2）
+        one = (TOOLS / "runbooks" / "01_GitHub_の設定.md").read_text(encoding="utf-8")
+        self.assertIn("`tools/macos_self_signed_cert.sh <置き場> \"NRSD c2pa4cosplayer self-signed\"`", one)
+        for n in ("NRSD_MACOS_SELF_SIGNED_P12", "NRSD_MACOS_SELF_SIGNED_PASSWORD", "NRSD_MACOS_SELF_SIGNED_IDENTITY"):
+            self.assertIn(f"`{n}`", one)
+        # 資格は使うと決めた時だけ置き、組の一部だけだと release が止まる
+        self.assertIn("使うと決めた時だけ", one)
+        self.assertIn("組の一部だけ", one)
 
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
@@ -1479,3 +1497,57 @@ class PixelDiff(unittest.TestCase):
             r = subprocess.run([sys.executable, str(TOOLS / "pixel_diff.py"), "--max", "1", pa, pa], capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0)
             self.assertNotIn("::error", r.stdout)
+
+
+@unittest.skipUnless(shutil.which("openssl") and shutil.which("bash"), "openssl か bash が無い")
+class MacosSelfSignedCert(unittest.TestCase):
+    """macOS の自己署名の証明書の台本（tools/macos_self_signed_cert.sh。第9章 3.1。P-12 の段1設計 決め38、段2設計 (410) の項1・6）。"""
+
+    NAME = "NRSD c2pa4cosplayer self-signed"
+
+    def run_script(self, *args):
+        return subprocess.run(["bash", str(TOOLS / "macos_self_signed_cert.sh"), *args], capture_output=True, text=True)
+
+    def test_makes_a_code_signing_certificate_in_a_p12_the_keychain_reads(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "cert"
+            r = self.run_script(str(out), self.NAME)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["cert.p12", "cert.pem", "password.txt"])
+            # 秘密の物は持ち主だけが読める。PEM の秘密鍵は残さない
+            for name in ("cert.p12", "password.txt"):
+                self.assertEqual((out / name).stat().st_mode & 0o077, 0, name)
+            self.assertNotIn(b"PRIVATE KEY", (out / "cert.pem").read_bytes())
+            text = subprocess.run(["openssl", "x509", "-in", str(out / "cert.pem"), "-noout", "-text"], capture_output=True, text=True, check=True).stdout
+            self.assertRegex(text, r"CN\s*=\s*NRSD c2pa4cosplayer self-signed")
+            self.assertIn("Code Signing", text)
+            self.assertIn("Digital Signature", text)
+            self.assertIn("CA:FALSE", text)
+            # macOS の鍵束が読む形（3DES と SHA-1 の MAC。段1設計 決め38 の OY3）
+            info = subprocess.run(
+                ["openssl", "pkcs12", "-in", str(out / "cert.p12"), "-info", "-noout", "-passin", f"file:{out / 'password.txt'}"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(info.returncode, 0, info.stderr)
+            both = info.stdout + info.stderr
+            self.assertIn("pbeWithSHA1And3-KeyTripleDES-CBC", both)
+            self.assertIn("MAC: sha1", both)
+            # 置く秘密の名と身元の名を示す
+            for n in ("NRSD_MACOS_SELF_SIGNED_P12", "NRSD_MACOS_SELF_SIGNED_PASSWORD", "NRSD_MACOS_SELF_SIGNED_IDENTITY", self.NAME):
+                self.assertIn(n, r.stdout)
+            self.assertIn("sha256 fingerprint", r.stdout.lower())
+
+    def test_refuses_a_used_place_and_odd_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            used = Path(d) / "used"
+            used.mkdir()
+            (used / "keep.txt").write_text("x", encoding="utf-8")
+            r = self.run_script(str(used), self.NAME)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(sorted(p.name for p in used.iterdir()), ["keep.txt"])
+            r = self.run_script(str(Path(d) / "odd"), "a/b=c")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse((Path(d) / "odd").exists())
+            r = self.run_script(str(Path(d) / "noname"))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse((Path(d) / "noname").exists())

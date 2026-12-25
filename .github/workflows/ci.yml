@@ -561,6 +561,10 @@ jobs:
             os: macos-latest
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.name == 'linux' && 'ubuntu:22.04' || null }}
+    # 資格が無い時の署名の形で組み、配布物の試験 T-L5-05 はその判定を流す（第9章 3.1。P-10 の段1設計 決め109 の (e)）
+    env:
+      C2PA4COSPLAYER_SIGNING_WINDOWS: unsigned
+      C2PA4COSPLAYER_SIGNING_MACOS: adhoc
     steps:
       # apt の台本を checkout の前に API で取る（容器に git が無い。P-10 の段1設計 決め90）
       - if: matrix.name == 'linux'
@@ -617,7 +621,13 @@ jobs:
         run: cargo install tauri-driver@2.0.6 --locked
       # tauri-cli と linuxdeploy の誤りの行を注記に。--verbose で包み作り（linuxdeploy）の出力も記録に出す（P-10 の段1設計 決め42）
       - run: echo "::add-matcher::.github/problem-matchers/tauri.json"
-      - run: cargo tauri build --verbose --config tauri.unsigned.conf.json
+      # 資格が無い時の殻の重ね（Windows は署名なし、macOS はアドホックの署名。P-9 の段2設計 (410) の項1）
+      - run: |
+          CONFIG=
+          if [ "${{ matrix.name }}" = windows ]; then CONFIG="--config tauri.windows-unsigned.conf.json"; fi
+          if [ "${{ matrix.name }}" = macos ]; then CONFIG="--config tauri.macos-adhoc.conf.json"; fi
+          cargo tauri build --verbose $CONFIG
+        shell: bash
         working-directory: dev/src/app-tauri
         env:
           TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
@@ -631,7 +641,7 @@ jobs:
           APP=; if [ "${{ matrix.name }}" = macos ]; then APP=--app; fi
           tools/collect_dist.sh dev/src/app-tauri/target/release/bundle dist $APP
           tools/check_dist_size.sh dist
-          { C2PA4COSPLAYER_DIST="$PWD/dist" C2PA4COSPLAYER_DIST_UNSIGNED=1 python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
+          { C2PA4COSPLAYER_DIST="$PWD/dist" python3 -m unittest tools.tests.test_dist -v && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee dist-test.log
         shell: bash
       # 同梱の部品の一覧と LGPL の源の版、実行部と組む道具のハッシュ（DD-9-8）を、release と同じ道具で毎回見る（源は落とさず、
       # 組むのに使った版が置き場にあるかだけ。P-10 の段1設計 決め91、P-9 の段1設計 決め41）
@@ -644,6 +654,38 @@ jobs:
         shell: bash
       - if: matrix.name == 'macos'
         run: tools/check_macos_minos.sh dist/*.app 13.4
+        shell: bash
+      # 自己署名の証明書で署名できる事（P-10 の段1設計 決め109 の (e)、段2設計 (410) の項3）：手順書 01 と同じ台本で使い捨ての
+      # 証明書を作り、release と同じ固定の action で取り込み、集めた .app の写しを release と同じ codesign の形（Frameworks の中から、
+      # 最後に .app。Hardened Runtime なし。P-9 の段2設計 (410) の (iii)）で署名し直して、T-L5-05 の self-signed の判定を流す
+      - if: matrix.name == 'macos'
+        id: selfsigned
+        run: |
+          W="$RUNNER_TEMP/selfsigned"
+          tools/macos_self_signed_cert.sh "$W/cert" "c2pa4cosplayer CI self-signed"
+          PW="$(cat "$W/cert/password.txt")"
+          echo "::add-mask::$PW"
+          echo "password=$PW" >> "$GITHUB_OUTPUT"
+          echo "p12=$(base64 < "$W/cert/cert.p12" | tr -d '\n')" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - if: matrix.name == 'macos'
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+        with:
+          p12-file-base64: ${{ steps.selfsigned.outputs.p12 }}
+          p12-password: ${{ steps.selfsigned.outputs.password }}
+      - if: matrix.name == 'macos'
+        run: |
+          ID="c2pa4cosplayer CI self-signed"
+          W="$RUNNER_TEMP/selfsigned"
+          mkdir -p "$W/src" "$W/dist"
+          cp -R dist/*.app "$W/src/"
+          APP="$(ls -d "$W/src/"*.app)"
+          for f in "$APP"/Contents/Frameworks/*; do codesign --force -s "$ID" "$f"; done
+          codesign --force -s "$ID" "$APP"
+          hdiutil create -volname selfsigned -srcfolder "$W/src" -ov -format UDZO "$W/dist/selfsigned.dmg"
+          { C2PA4COSPLAYER_DIST="$W/dist" C2PA4COSPLAYER_SIGNING_MACOS=self-signed python3 -m unittest -v tools.tests.test_dist.RealArtifacts.test_t_l5_05_signatures_present && st=0 || st=$?; echo "known_red-exit: $st"; } 2>&1 | tee selfsigned-test.log
+          python3 tools/known_red.py selfsigned-test.log
+          grep -q "test_t_l5_05_signatures_present .* ok$" selfsigned-test.log
         shell: bash
       # D-2 の G-13 の段（ui の段1設計 決め234）。e2e の job と同じく殻の変数で渡す
       - if: matrix.name == 'linux'

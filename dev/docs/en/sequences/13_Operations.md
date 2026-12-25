@@ -44,7 +44,7 @@ sequenceDiagram
   participant AC as User application
   OP->>OP: version number (year.month.serial), CHANGELOG, export-control check (Chapter 9 6.3)
   OP->>GH: v* tag (owners only)
-  GH->>GH: release.yml: builds on three OSes (Linux in an Ubuntu 22.04 container), code signing (Artifact Signing, Developer ID and notarization), SBOM, cargo-auditable, attestations, licence list, SHA-256 of the AppImage runtime, draft release
+  GH->>GH: release.yml: builds on three OSes (Linux in an Ubuntu 22.04 container), code signing (only with the credentials chosen to be used), SBOM, cargo-auditable, attestations, licence list, SHA-256 of the AppImage runtime, draft release
   OP->>OF: move the artefacts
   OF->>OF: verify-hashes (UPD-008; also checks the .app.tar.gz packed by CI) → sign-update (minisign; note equivalent to --app-version) → update-json (for GitHub and for the mirror) → tuf-release (hashes and sizes into release.json; offline key)
   OF->>USB: usb-export (release/ and manifest-sha256.txt)
