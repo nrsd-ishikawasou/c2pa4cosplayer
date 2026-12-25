@@ -206,6 +206,62 @@ class FetchC2paTestfiles(unittest.TestCase):
             ft.place(dest, items[:1], fetch=fetch)
             self.assertEqual(calls, [])
 
+    def test_fetch_retries_temporary_http_answers(self):
+        # 429 と 5xx は一時の答えとして3度まで試し、ほかの 4xx はすぐ投げる（P-10 の段1設計 決め111）
+        import urllib.error
+
+        ft = load("fetch_c2pa_testfiles")
+        calls = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b"ok"
+
+        def answers(*codes):
+            def urlopen(req, timeout):
+                calls.append(req.full_url)
+                if len(calls) <= len(codes):
+                    raise urllib.error.HTTPError(req.full_url, codes[len(calls) - 1], "x", None, None)
+                return Resp()
+
+            return urlopen
+
+        for codes in ((503, 503), (429,), (502,)):
+            calls.clear()
+            with mock.patch.object(ft.urllib.request, "urlopen", answers(*codes)), mock.patch.object(ft.time, "sleep", lambda s: None):
+                self.assertEqual(ft.fetch_bytes("https://example.invalid/x"), b"ok", codes)
+            self.assertEqual(len(calls), len(codes) + 1, codes)
+        calls.clear()
+        with mock.patch.object(ft.urllib.request, "urlopen", answers(404)), mock.patch.object(ft.time, "sleep", lambda s: None):
+            with self.assertRaises(urllib.error.HTTPError):
+                ft.fetch_bytes("https://example.invalid/y")
+        self.assertEqual(len(calls), 1)
+
+    def test_main_reports_a_failed_fetch_as_an_annotation(self):
+        # 取れない時は CI の注記に訳を出して1を返す（落ちた訳を記録なしで読む。P-10 の段1設計 決め111）
+        import contextlib
+        import io
+        import urllib.error
+
+        ft = load("fetch_c2pa_testfiles")
+
+        def gone(url):
+            raise urllib.error.HTTPError(url, 503, "Service Unavailable", None, None)
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ft, "fetch_bytes", gone), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = ft.main([d])
+        self.assertEqual(code, 1)
+        self.assertIn("::error title=C2PA の試験ファイル::", out.getvalue())
+        self.assertIn("503", out.getvalue())
+
 
 class TrialKit(unittest.TestCase):
     """試行の作業の束（tools/trial_kit.py。試験の設計書 04 の D-6、P-12 の段1設計 決め30）。"""

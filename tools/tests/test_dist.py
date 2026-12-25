@@ -700,6 +700,26 @@ def macos_signature_kind(codesign_stderr):
     return None
 
 
+def macos_signer(codesign_stderr):
+    """codesign の出力の署名者：(TeamIdentifier、最初の Authority)。`not set` と無い物は None（アドホックは両方 None）。"""
+    team = re.search(r"^TeamIdentifier=(.+)$", codesign_stderr, re.M)
+    leaf = re.search(r"^Authority=(.+)$", codesign_stderr, re.M)
+    t = team.group(1).strip() if team else None
+    return (None if t in (None, "not set") else t, leaf.group(1).strip() if leaf else None)
+
+
+def macos_same_signer(main_stderr, lib_stderr):
+    """同梱の物の署名が本体と同じ形・同じ署名者か（T-L5-01。P-9 の段1設計 決め29・決め50）。合えば None、違えば訳の文。"""
+    kind = macos_signature_kind(main_stderr)
+    if kind is None:
+        return "SHA-256 が目録と違い、本体も署名されていない"
+    if macos_signature_kind(lib_stderr) != kind:
+        return f"本体（{kind}）と違う形の署名"
+    if macos_signer(lib_stderr) != macos_signer(main_stderr):
+        return "本体と違う署名者"
+    return None
+
+
 # README の「4. 公式版の見分け方」の表で署名の名を書く行（3言語）。T-L5-05 は署名した者の名をこの名と照らす（要件 R-9-2-1、
 # 第9章 DD-9-3。P-9 の段1設計 決め48）
 README_SIGNER_ROWS = {
@@ -767,6 +787,30 @@ class SignatureChecks(unittest.TestCase):
         self.assertIsNone(macos_signature_kind("/A.app: code object is not signed at all\n"))
         # 鎖が2つ以上でチームの無い署名（自己署名の葉でない）は分からない種類
         self.assertIsNone(macos_signature_kind("Authority=Leaf\nAuthority=Some CA\nTeamIdentifier=not set\n"))
+
+    def test_macos_same_signer_by_form(self):
+        # T-L5-01：同梱の dylib は本体と同じ形・同じ署名者で署名し直される（P-9 の段1設計 決め29・決め50）
+        def dev(team):
+            return (
+                f"Authority=Developer ID Application: Example Corp ({team})\nAuthority=Developer ID Certification Authority\n"
+                f"Authority=Apple Root CA\nTeamIdentifier={team}\n"
+            )
+
+        adhoc = "Signature=adhoc\nTeamIdentifier=not set\n"
+        unsigned = "x: code object is not signed at all\n"
+
+        def selfsigned(name):
+            return f"Authority={name}\nTeamIdentifier=not set\n"
+
+        self.assertIsNone(macos_same_signer(dev("ABCDE12345"), dev("ABCDE12345")))
+        self.assertIn("署名者", macos_same_signer(dev("ABCDE12345"), dev("ZZZZZ99999")))
+        self.assertIsNone(macos_same_signer(adhoc, adhoc))
+        self.assertIn("形", macos_same_signer(adhoc, unsigned))
+        self.assertIsNone(macos_same_signer(selfsigned("NRSD c2pa4cosplayer self-signed"), selfsigned("NRSD c2pa4cosplayer self-signed")))
+        self.assertIn("署名者", macos_same_signer(selfsigned("NRSD c2pa4cosplayer self-signed"), selfsigned("Other")))
+        self.assertIn("本体も署名されていない", macos_same_signer(unsigned, adhoc))
+        self.assertEqual(macos_signer(dev("ABCDE12345")), ("ABCDE12345", "Developer ID Application: Example Corp (ABCDE12345)"))
+        self.assertEqual(macos_signer(adhoc), (None, None))
 
     def test_readme_names_the_same_signers_in_three_languages(self):
         # 公式版の見分け方の署名の名は3言語の行でそろう（T-L5-05 がこの名と署名の名を照らす。P-9 の段1設計 決め48）
@@ -994,15 +1038,15 @@ class RealArtifacts(unittest.TestCase):
             self.assertTrue(found, f"{f.name}: {exe.name} に依りの一覧（.dep-v0）が無い")
 
     def assert_signed_like_main(self, contents, lib):
-        """署名ありの .app：その物の署名の Team ID が本体と同じで空でなく、`codesign --verify --strict` が通る（Apple の道具で）。"""
-        def team(p):
-            r = subprocess.run(["codesign", "-dv", "--verbose=2", str(p)], capture_output=True, text=True)
-            return next((line.split("=", 1)[1] for line in r.stderr.splitlines() if line.startswith("TeamIdentifier=")), None)
+        """署名ありの .app：その物の署名が本体と同じ形・同じ署名者（Developer ID はチーム、自己署名は葉の名、アドホックは形）で、
+        `codesign --verify --strict` が通る（Apple の道具で。P-9 の段1設計 決め29・決め50）。"""
+        def display(p):
+            return subprocess.run(["codesign", "-dv", "--verbose=4", str(p)], capture_output=True, text=True).stderr
 
         main = next((contents / "MacOS").iterdir())
-        t = team(main)
-        self.assertNotIn(t, (None, "not set"), f"{lib.name}: SHA-256 が目録と違い、本体も署名されていない")
-        self.assertEqual(team(lib), t, f"{lib.name}: 本体と違う Team ID の署名")
+        m, l = display(main), display(lib)
+        why = macos_same_signer(m, l)
+        self.assertIsNone(why, f"{lib.name}: {why}: 本体 {m.strip()} / 同梱 {l.strip()}")
         r = subprocess.run(["codesign", "--verify", "--strict", str(lib)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, f"{lib.name}: {r.stderr.strip()}")
 

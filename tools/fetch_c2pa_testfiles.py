@@ -10,6 +10,7 @@
 使い方：python3 tools/fetch_c2pa_testfiles.py <置き場>
 """
 import hashlib
+import os
 import sys
 import time
 import urllib.error
@@ -49,22 +50,33 @@ def entries(text):
 
 
 def fetch_bytes(url, tries=3, wait=10):
-    """取る。網の一時の落ちは間を置いて3度まで試す（HTTP の答え（404 等）はそのまま返す）。"""
+    """取る。網の一時の落ちと HTTP の一時の答え（429・5xx。RFC 6585・RFC 9110）は間を置いて3度まで試す。ほかの HTTP の
+    答え（404 等）はそのまま投げる（P-10 の段1設計 決め111）。"""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for i in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read()
-        except urllib.error.HTTPError:
-            raise
+        except urllib.error.HTTPError as e:
+            if not (e.code == 429 or 500 <= e.code <= 599) or i == tries - 1:
+                raise
+            time.sleep(wait)
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if i == tries - 1:
                 raise
             time.sleep(wait)
 
 
-def place(dest, items, fetch=fetch_bytes):
+def report(msg):
+    """落ちた訳を標準の誤りの出力に書き、CI では注記にも出す（記録を読まずに訳が分かる）。"""
+    print(msg, file=sys.stderr)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::error title=C2PA の試験ファイル::{msg.replace('%', '%25')}")
+
+
+def place(dest, items, fetch=None):
     """一覧の物を dest に置く。戻りは合わなかった道の並び（空なら全部そろった）。"""
+    fetch = fetch or fetch_bytes
     dest.mkdir(parents=True, exist_ok=True)
     bad = []
     for digest, path in items:
@@ -86,9 +98,16 @@ def main(argv=None):
     if len(argv) != 1:
         print("使い方：fetch_c2pa_testfiles.py <置き場>", file=sys.stderr)
         return 2
-    bad = place(Path(argv[0]), entries(LIST.read_text(encoding="utf-8")))
+    try:
+        bad = place(Path(argv[0]), entries(LIST.read_text(encoding="utf-8")))
+    except urllib.error.HTTPError as e:
+        report(f"取れない：HTTP {e.code} {e.url}")
+        return 1
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        report(f"取れない（網）：{str(e).splitlines()[0] if str(e) else type(e).__name__}")
+        return 1
     for path in bad:
-        print(f"SHA-256 が一覧と合わない：{path}", file=sys.stderr)
+        report(f"SHA-256 が一覧と合わない：{path}")
     return 1 if bad else 0
 
 
