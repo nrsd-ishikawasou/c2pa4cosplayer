@@ -252,7 +252,8 @@ class Workflows(unittest.TestCase):
         job = jobs["appimage-2404"]
         self.assertEqual(job.get("runs-on"), "ubuntu-24.04")
         self.assertEqual(job.get("needs"), "dist")
-        self.assertEqual(job.get("if"), "${{ !cancelled() }}")
+        # dist が赤でも走るが、dist が飛ばされた時（包みが1つも無い）は飛ばす（P-10 の段1設計 決め106・決め110）
+        self.assertEqual(job.get("if"), "${{ !cancelled() && needs.dist.result != 'skipped' }}")
         self.assertIsNone(job.get("container"))
         steps = steps_of(job)
         dl = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact@")]

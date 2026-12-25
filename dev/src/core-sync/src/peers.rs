@@ -103,6 +103,14 @@ impl<'a> Peers<'a> {
         &self,
         change: impl FnOnce(&mut PeersFile) -> Result<T, Event>,
     ) -> Result<T, Event> {
+        self.update_if(|f| Ok((change(f)?, true)))
+    }
+
+    /// `update` と同じ鍵の中で、閉包が偽を返した時は書かない（変える物が無い時に書き直さない。段1設計 決め128）。
+    pub fn update_if<T>(
+        &self,
+        change: impl FnOnce(&mut PeersFile) -> Result<(T, bool), Event>,
+    ) -> Result<T, Event> {
         let path = self.env.peers_path();
         let lock = lock_for(&path);
         let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -111,9 +119,11 @@ impl<'a> Peers<'a> {
             Some(r) => serde_json::from_value(r.value).map_err(|_| sto(2))?,
             None => PeersFile::default(),
         };
-        let out = change(&mut f)?;
-        let v = serde_json::to_value(&f).map_err(|_| sto(2))?;
-        self.env.schema.write_record(&path, SCHEMA_PEERS, &v)?;
+        let (out, write) = change(&mut f)?;
+        if write {
+            let v = serde_json::to_value(&f).map_err(|_| sto(2))?;
+            self.env.schema.write_record(&path, SCHEMA_PEERS, &v)?;
+        }
         Ok(out)
     }
 
@@ -141,12 +151,14 @@ impl<'a> Peers<'a> {
     pub fn device_by_node(&self, node_hex: &str) -> Option<Device> {
         self.load().devices.into_iter().find(|d| d.node == node_hex)
     }
+    /// 最後に同期した日時を書く。一覧に無い端末（外した端末の接続の終わり等）では書き直さない（段1設計 決め128）。
     pub fn touch_synced(&self, id: DeviceId) -> Result<(), Event> {
-        self.update(|f| {
-            if let Some(d) = f.devices.iter_mut().find(|d| d.id == id) {
+        self.update_if(|f| match f.devices.iter_mut().find(|d| d.id == id) {
+            Some(d) => {
                 d.last_synced = Some(rfc3339(now()));
+                Ok(((), true))
             }
-            Ok(())
+            None => Ok(((), false)),
         })
     }
 

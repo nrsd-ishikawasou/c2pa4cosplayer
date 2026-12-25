@@ -714,7 +714,8 @@ jobs:
   appimage-2404:
     name: appimage (ubuntu-24.04)
     needs: dist
-    if: ${{ !cancelled() }}
+    # dist が赤でも組めた包みで 24.04 を見る。dist が飛ばされた時（test が赤）は包みが無いので飛ばす（P-10 の段1設計 決め106・決め110）
+    if: ${{ !cancelled() && needs.dist.result != 'skipped' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

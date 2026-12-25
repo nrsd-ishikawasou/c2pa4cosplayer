@@ -944,6 +944,28 @@ fn unreadable_peers_file_is_set_aside() {
     cleanup(&[&a]);
 }
 
+/// 段1設計 決め128：一覧に無い端末の `touch_synced` は peers.json を書かない（外した端末の接続の終わりが、外した知らせの
+/// 後に書き直さない）。在る端末は最後に同期した日時を書く。
+#[test]
+fn touch_synced_writes_nothing_for_an_unknown_device() {
+    let net = Net::new();
+    let a = device(&net, "A", Some("aya"));
+    let p = a.env.peers_path();
+    assert!(!p.exists());
+    Peers::new(&a.env).touch_synced(some_device(9).id).unwrap();
+    assert!(!p.exists(), "知らない端末で peers.json を書いた");
+    let temps: Vec<_> = std::fs::read_dir(p.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("~$"))
+        .collect();
+    assert!(temps.is_empty(), "{temps:?}");
+    Peers::new(&a.env).add_device(some_device(1)).unwrap();
+    Peers::new(&a.env).touch_synced(some_device(1).id).unwrap();
+    assert!(Peers::new(&a.env).load().devices[0].last_synced.is_some());
+    cleanup(&[&a]);
+}
+
 /// SYN-006：宛先の違う書類は取り込まず（AUT-008 を添える）、送った側の列から外す。
 #[test]
 fn rejected_document_is_syn006() {
