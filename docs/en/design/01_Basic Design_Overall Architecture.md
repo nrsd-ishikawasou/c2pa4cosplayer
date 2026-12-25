@@ -292,7 +292,7 @@ Figure 1-2 Data flows
 
 ### 8.5 List of secrets
 
-- The location of each secret and the handling when it leaks are written as a “Secret:” bullet in the section that holds the secret (not reproduced in this section; the list of R-1-2-3 is collected by grep): the User's signing key (Chapter 2, 7.2 “Loss and leaks”), the backup passphrase (Chapter 8, 5.2 “How it is made”), the device key (Chapter 2, 7.2 “Loss and leaks”), paid TSA accounts (Chapter 6, 3.2 “Trusted timestamps”), the reference-information signing key (Chapter 8, 3.4 “Reference information package”), the update signing key (Chapter 9, 3.2 “How to tell”), code-signing and notarization credentials (Chapter 11, 8.3 “Handling of secrets”), the mirror key (Chapter 8, 3.6 “Operation of the Hong Kong mirror”), the GitHub and each provider's accounts (Chapter 8, 3.5 “Protection of the GitHub account and repository”), and the TUF keys (Chapter 9, 4.3 “Form of the update manifest (static JSON)”).
+- The location of each secret and the handling when it leaks are written as a “Secret:” bullet in the section that holds the secret (not reproduced in this section; the list of R-1-2-3 is collected by grep): the User's signing key (Chapter 2, 7.2 “Loss and leaks”), the backup passphrase (Chapter 8, 5.2 “How it is made”), the device key (Chapter 2, 7.2 “Loss and leaks”), paid TSA accounts (Chapter 6, 3.2 “Trusted timestamps”), the reference-information signing key (Chapter 8, 3.4 “Reference information package”), the update signing key (Chapter 9, 3.2 “How to tell”), code-signing and notarization credentials (only when used; including the macOS self-signed certificate; Chapter 11, 8.3 “Handling of secrets”), the mirror key (Chapter 8, 3.6 “Operation of the Hong Kong mirror”), the GitHub and each provider's accounts (Chapter 8, 3.5 “Protection of the GitHub account and repository”), and the TUF keys (Chapter 9, 4.3 “Form of the update manifest (static JSON)”).
 
 ### 8.6 Multilingual file names and characters
 
@@ -318,7 +318,7 @@ Figure 1-2 Data flows
 
 ### 9.2 Installation
 
-- One distribution per OS (Chapter 9, DD-9-1“One distribution per OS, code-signed”). It is a per-user installation that does not require administrator rights.
+- One distribution per OS (Chapter 9, DD-9-1“One distribution per OS, code-signed only when credentials are available”). It is a per-user installation that does not require administrator rights.
 
 ### 9.3 Single instance
 
@@ -479,7 +479,7 @@ Figure 1-3 Trust boundaries
 
 |External party|When it stops|
 |---|---|
-|Code-signing services (Artifact Signing, Apple notarization)|No release is made while signing is impossible (unsigned distributions are not distributed; Chapter 9, DD-9-1“One distribution per OS, code-signed”). Existing Users are not affected|
+|Code-signing services (Artifact Signing, Apple notarization; only when used)|Even while signing is impossible, builds are made and distributed unsigned (Chapter 9, DD-9-1“One distribution per OS, code-signed only when credentials are available”, 3.1, Chapter 13, H-56, H-57; revised 2026-12-26, previously no release was made while signing was impossible). Existing Users are not affected|
 |Flathub|Updates of the Flatpak version stop. The AppImage (distributed by NRSD itself) continues. The README guides to the AppImage|
 |Extension stores (Chrome Web Store, AMO)|Updates and new installs of the extension stop. The manual capture guidance of Chapter 6, 2.2.2 “Guidance on taking screenshots” remains. The app itself is not affected|
 |GitHub (where releases and the public page are placed)|Per Chapter 8, 7 “Dependence on GitHub”|
@@ -533,7 +533,7 @@ Figure 1-3 Trust boundaries
 |C2PA signature|A cryptographic signature attached to an image (the manifest signature under the C2PA technical specification)|
 |Visible Signature|A name or credit drawn into the photograph's pixels (Chapter 4)|
 |Record signature|A cryptographic signature attached to work data, case records, authorizations, etc. with the key of the User's signing certificate (8.3; reference information and updates are protected by NRSD's TUF metadata)|
-|Code signing|Attaching to distributions a signature that the OS checks (Chapter 9)|
+|Code signing|Attaching to distributions a signature that the OS checks (Chapter 9; only when credentials are available)|
 |Update signature|A signature attached to update distributions with NRSD's update signing key (Chapter 9)|
 |Personal root|A certificate created on the User's device that issues signing certificates (Chapter 2)|
 |Notice code|A short string derived from the fingerprint of the personal root's public key, posted on Notice accounts (Chapter 2)|
@@ -605,8 +605,8 @@ Figure 1-3 Trust boundaries
 
 |Item|Cost|Source|
 |---|---|---|
-|Apple Developer Program (macOS code signing and notarization)|99 USD per year|Research Materials “GitHub and Distribution”|
-|Azure Artifact Signing (Windows code signing)|9.99 USD per month (5,000 signatures). A paid Azure subscription (such as pay-as-you-go) is required; free and trial subscriptions cannot be used|Same as above, Microsoft “Artifact Signing FAQ”|
+|Apple Developer Program (macOS code signing and notarization; only if NRSD decides to use it; Chapter 9, 3.1)|99 USD per year|Research Materials “GitHub and Distribution”|
+|Azure Artifact Signing (Windows code signing; only if NRSD decides to use it; Chapter 9, 3.1)|9.99 USD per month (5,000 signatures). A paid Azure subscription (such as pay-as-you-go) is required; free and trial subscriptions cannot be used|Same as above, Microsoft “Artifact Signing FAQ”|
 |GitHub (Public Repository)|Standard Actions runners for public repositories are free|Same as above|
 |Hong Kong mirror (object storage)|Outbound transfer free up to 5 GB per month; beyond that, Alibaba Cloud's unit price ([Estimate required]). Formula in Chapter 8, 6.3 “Estimate of mirror cost”|Chapter 8, 6.3 “Estimate of mirror cost”|
 |Timestamps (at C2PA signing)|Free TSAs (DigiCert, etc.)|Research Materials “Technical Elements of Signing”|
