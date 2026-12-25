@@ -66,7 +66,7 @@ pub fn render_all(src: &Sources, out: &mut Output) -> Result<()> {
     put(out, "404.html", not_found(src));
     put(out, "CNAME", format!("{DOMAIN}\n"));
     put(out, ".nojekyll", String::new());
-    put(out, ".well-known/security.txt", security_txt(src));
+    put(out, ".well-known/security.txt", security_file(src));
     schemas(src, out);
     put(out, "ns/odrl/index.html", odrl_ns(src)?);
     put(out, "ns/odrl/context.jsonld", odrl_context());
@@ -661,8 +661,48 @@ fn not_found(src: &Sources) -> String {
     )
 }
 
+/// 出す security.txt（第8章 3.3 の表、RFC 9116 の 2.3。P-6 の段1設計 決め31）：NRSD の電子署名（`site/src/security.txt.asc`）の
+/// 署名した本文が今の欄から作った本文と同じ時だけ署名つき。違う・読めない・無い時は署名なしの本文（欄を変えた後に署名する本文を
+/// 作れるよう build は止めない。出すのを止めるのは試験 `security_txt_signature_matches_the_sources`）。
+pub(crate) fn security_file(src: &Sources) -> String {
+    let body = security_txt(src);
+    match &src.security_signed {
+        Some(s) if cleartext_text(s).as_deref() == Some(body.as_str()) => s.clone(),
+        _ => body,
+    }
+}
+
+/// 平文の署名（RFC 4880 の 7）の署名した本文：頭の行、空の行までの armor の見出し（RFC 9580 の v6 は省ける）の後から、署名の
+/// armor の頭の行の前までを、行頭の「- 」を外して（7.1）行ごとに LF を付けて返す（署名の armor の前の改行は署名した本文に
+/// 入らないが、security.txt の本文と比べるため）。形が違えば None。暗号は見ない（鍵での確かめは tools/openpgp_key_check.py）。
+pub(crate) fn cleartext_text(s: &str) -> Option<String> {
+    let s = s.replace("\r\n", "\n");
+    let mut lines = s.split('\n');
+    if lines.next()? != "-----BEGIN PGP SIGNED MESSAGE-----" {
+        return None;
+    }
+    loop {
+        let l = lines.next()?;
+        if l.is_empty() {
+            break;
+        }
+        if !l.contains(": ") {
+            return None;
+        }
+    }
+    let mut text = String::new();
+    for l in lines {
+        if l == "-----BEGIN PGP SIGNATURE-----" {
+            return Some(text);
+        }
+        text.push_str(l.strip_prefix("- ").unwrap_or(l));
+        text.push('\n');
+    }
+    None
+}
+
 /// RFC 9116。`Contact`・`Expires` は必須。
-fn security_txt(src: &Sources) -> String {
+pub(crate) fn security_txt(src: &Sources) -> String {
     let c = &src.security;
     format!(
         "Contact: mailto:{contact}\nExpires: {expires}\nEncryption: {enc}\nPreferred-Languages: {langs}\nCanonical: {base}.well-known/security.txt\nPolicy: {base}en/security\nPolicy: {base}ja/security\nPolicy: {base}zh/security\n",

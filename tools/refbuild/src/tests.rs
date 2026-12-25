@@ -173,6 +173,8 @@ fn reference_minimum_version_carries_the_current_verify_page_hashes() {
 fn security_txt_has_required_fields_and_expires_within_a_year() {
     let out = build(&root()).unwrap();
     let t = text(&out, ".well-known/security.txt");
+    // 署名つきの時は署名した本文を見る（P-6 の段1設計 決め31）
+    let t = crate::pages::cleartext_text(&t).unwrap_or(t);
     assert!(t.starts_with("Contact: mailto:"));
     assert!(t.contains("Expires: "));
     assert!(t.contains("Encryption: https://c2pa4cosplayer.nrsd.jp/.well-known/openpgp-key.txt"));
@@ -218,6 +220,140 @@ fn security_txt_contact_is_filled_and_openpgp_key_exists() {
             || root().join("site/.well-known/openpgp-key.txt").is_file(),
         "OpenPGP の鍵が無い（NRSD）"
     );
+}
+
+/// NRSD が鍵を置いて電子署名を付けるまで赤：security.txt の OpenPGP の電子署名（第8章 3.3 の表、RFC 9116 の 2.3。置き場は
+/// `site/src/security.txt.asc`、付け方は手順書 07 の署名の並び。P-6 の段1設計 決め31）。
+#[test]
+fn security_txt_is_signed() {
+    let out = build(&root()).unwrap();
+    assert!(
+        text(&out, ".well-known/security.txt").starts_with("-----BEGIN PGP SIGNED MESSAGE-----"),
+        "security.txt に OpenPGP の電子署名が無い（NRSD。手順書 07 の署名の並び）"
+    );
+}
+
+/// 欄を変えた後に電子署名を付け直さずに出すのを止める（.asc が無い間は何も見ない。P-6 の段1設計 決め31）。
+#[test]
+fn security_txt_signature_matches_the_sources() {
+    let src = Sources::load(&root()).unwrap();
+    if let Some(s) = &src.security_signed {
+        assert_eq!(
+            crate::pages::cleartext_text(s).as_deref(),
+            Some(crate::pages::security_txt(&src).as_str()),
+            "site/src/security.txt.asc の署名した本文が今の security.yaml の本文と違う（手順書 07 の署名の並びで付け直す）"
+        );
+    }
+}
+
+/// 試験の平文の署名（署名の armor は偽。refbuild は暗号を見ない）。`-` で始まる行は逃がす（RFC 4880 の 7.1）。
+fn cleartext_of(body: &str) -> String {
+    let mut s = String::from("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA512\n\n");
+    for l in body.lines() {
+        if l.starts_with('-') {
+            s.push_str("- ");
+        }
+        s.push_str(l);
+        s.push('\n');
+    }
+    s.push_str(
+        "-----BEGIN PGP SIGNATURE-----\n\niHUEARYKAB0WIQQ=\n=AAAA\n-----END PGP SIGNATURE-----\n",
+    );
+    s
+}
+
+#[test]
+fn security_file_uses_the_signature_only_when_it_matches() {
+    let mut src = Sources::load(&root()).unwrap();
+    let body = crate::pages::security_txt(&src);
+    let signed = cleartext_of(&body);
+    src.security_signed = Some(signed.clone());
+    assert_eq!(
+        crate::pages::security_file(&src),
+        signed,
+        "同じ本文の署名は出す"
+    );
+    src.security_signed = Some(cleartext_of(&body.replacen("Expires: ", "Expires: 1", 1)));
+    assert_eq!(
+        crate::pages::security_file(&src),
+        body,
+        "違う本文の署名は出さない"
+    );
+    src.security_signed = Some(signed.replacen("-----BEGIN PGP SIGNED MESSAGE-----\n", "", 1));
+    assert_eq!(
+        crate::pages::security_file(&src),
+        body,
+        "形の崩れた物は出さない"
+    );
+    src.security_signed = None;
+    assert_eq!(crate::pages::security_file(&src), body);
+}
+
+/// 平文の署名の形を自前で戻すので、gpg が書いた物で確かめる（P-6 の段1設計 決め31 の SG3）。gpg は試験の一時の homedir で
+/// 動かし、利用者の鍵束に触らない（名は RFC 2606 の予約の example.invalid）。
+#[test]
+fn cleartext_text_reads_what_gpg_writes() {
+    struct Home(PathBuf);
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = Command::new("gpgconf")
+                .arg("--homedir")
+                .arg(&self.0)
+                .args(["--kill", "all"])
+                .output();
+        }
+    }
+    let home = Home(tempdir("gpg"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&home.0, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let gpg = |args: &[&str]| -> Vec<u8> {
+        let o = Command::new("gpg")
+            .arg("--homedir")
+            .arg(&home.0)
+            .args([
+                "--batch",
+                "--no-tty",
+                "--pinentry-mode",
+                "loopback",
+                "--passphrase",
+                "",
+            ])
+            .args(args)
+            .output()
+            .expect("gpg が要る（GnuPG）");
+        assert!(
+            o.status.success(),
+            "gpg {args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        o.stdout
+    };
+    gpg(&[
+        "--quick-generate-key",
+        "Test <test@example.invalid>",
+        "future-default",
+        "default",
+        "1d",
+    ]);
+    // 署名の armor の頭と同じ字の行・`-` で始まる行・`From ` で始まる行（gpg は既定で逃がす。RFC 4880 の 7.1 では任意）
+    let body = "Contact: mailto:test@example.invalid\n-----BEGIN PGP SIGNATURE-----\n- dash\nFrom here\nPolicy: https://example.invalid/\n";
+    let input = home.0.join("body.txt");
+    std::fs::write(&input, body).unwrap();
+    let signed = String::from_utf8(gpg(&[
+        "--clearsign",
+        "--output",
+        "-",
+        input.to_str().unwrap(),
+    ]))
+    .unwrap();
+    assert!(
+        signed.contains("\n- -----BEGIN PGP SIGNATURE-----\n"),
+        "gpg が `-` で始まる行を逃がしていない（試験の入力が逃がしの道に入らない）：{signed}"
+    );
+    assert_eq!(crate::pages::cleartext_text(&signed).as_deref(), Some(body));
 }
 
 /// NRSD が決めるまで赤：適合報告（OpenACR）の連絡先（author・vendor の電子メールアドレス）。原稿はそのまま

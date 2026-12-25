@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """P-12 の道具の試験（段1設計 5）。python3 -m unittest discover -s tools/tests で回す（repo-check からも）。"""
 import base64
+import datetime as dt
 import importlib.util
 import json
 import re
@@ -892,6 +893,27 @@ class Runbooks(unittest.TestCase):
         self.assertIn("`APPLE_SIGNING_IDENTITY`", ten)
         self.assertNotIn("`signingIdentity`・`providerShortName`、", ten)
 
+    def test_runbooks_cover_the_openpgp_key(self):
+        # 指摘の暗号化の OpenPGP の鍵：置かれた時の確かめ、四半期の期限、事故の分岐（P-12 の段1設計 決め35）。
+        # security.txt は鍵の URL だけで指紋の行が無い（refbuild の pages.rs）ので、指紋で比べる確かめは行えない
+        ten = (TOOLS / "runbooks" / "10_試行と受け入れの記録.md").read_text(encoding="utf-8")
+        row = next(l for l in ten.splitlines() if l.startswith("|OpenPGP の鍵|"))
+        self.assertIn("`python3 tools/openpgp_key_check.py`", row)
+        self.assertNotIn("指紋が security.txt と一致", row)
+        # security.txt の電子署名（第8章 3.3 の表、RFC 9116 の 2.3。P-12 の段1設計 決め36）
+        self.assertIn("07 の署名の並び", row)
+        self.assertIn("`refbuild::tests::security_txt_is_signed`", row)
+        seven = (TOOLS / "runbooks" / "07_四半期の追従.md").read_text(encoding="utf-8")
+        self.assertIn("`python3 tools/openpgp_key_check.py`", seven)
+        self.assertIn("--quick-set-expire", seven)
+        self.assertIn(
+            "`gpg --clearsign --local-user <指紋> --output site/src/security.txt.asc site/.well-known/security.txt`", seven
+        )
+        five = (TOOLS / "runbooks" / "05_鍵の事故.md").read_text(encoding="utf-8")
+        self.assertIn("`python3 tools/openpgp_key_check.py`", five)
+        self.assertIn("openpgp-revocs.d", five)
+        self.assertIn("07 の署名の並び", five)
+
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
         docs = sorted((TOOLS / "runbooks").glob("*.md")) + [ROOT / "README.md", TOOLS / "README.md", ROOT / "SECURITY.md"]
@@ -1046,6 +1068,151 @@ class TufExpiry(unittest.TestCase):
             r = self.run_tool(d)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertTrue(self.errors(r))
+
+
+class OpenpgpKeyCheck(unittest.TestCase):
+    """指摘の暗号化の OpenPGP の鍵の確かめ（tools/openpgp_key_check.py。RFC 9116 の 2.5.4、P-12 の段1設計 決め35）。
+
+    鍵は試験の一時の homedir で gpg が作る（利用者の鍵束に触らない。名は RFC 2606 の予約の example.invalid）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.home = tempfile.mkdtemp(prefix="nrsd-openpgp-")
+        cls.out = Path(tempfile.mkdtemp(prefix="nrsd-openpgp-out-"))
+        cls.good = cls.make("Good <good@example.invalid>", "future-default", "default", "2y")
+        cls.sign_only = cls.make("Sign <sign@example.invalid>", "ed25519", "sign", "2y")
+        cls.short = cls.make("Short <short@example.invalid>", "future-default", "default", "30d")
+        cls.old = cls.make("Old <old@example.invalid>", "future-default", "default", "2y")
+        # security.txt の電子署名（RFC 9116 の 2.3。P-12 の段1設計 決め36）。古い鍵の署名は取り消す前に作る
+        body = cls.out / "body.txt"
+        body.write_text("Contact: mailto:security@example.invalid\nExpires: 2030-01-01T00:00:00.000Z\n", encoding="utf-8")
+        cls.signed = {}
+        for name, fpr in (("good", cls.good), ("short", cls.short), ("old", cls.old)):
+            cls.signed[name] = cls.out / f"security-{name}.txt"
+            cls.signed[name].write_bytes(cls.gpg("--clearsign", "--local-user", fpr, "--output", "-", str(body)))
+        # 作った時の取り消しの証明書は行頭に ':' があり、消してから取り込む（手順書 05）
+        rev = Path(cls.home, "openpgp-revocs.d", cls.old + ".rev").read_text(encoding="utf-8")
+        (cls.out / "old.rev").write_text(rev.replace(":-----BEGIN", "-----BEGIN"), encoding="utf-8")
+        cls.gpg("--import", str(cls.out / "old.rev"))
+
+    @classmethod
+    def tearDownClass(cls):
+        subprocess.run(["gpgconf", "--homedir", cls.home, "--kill", "all"], capture_output=True)
+        shutil.rmtree(cls.home, ignore_errors=True)
+        shutil.rmtree(cls.out, ignore_errors=True)
+
+    @classmethod
+    def gpg(cls, *args):
+        r = subprocess.run(
+            ["gpg", "--homedir", cls.home, "--batch", "--no-tty", "--pinentry-mode", "loopback", "--passphrase", "", *args],
+            capture_output=True,
+        )
+        if r.returncode != 0:
+            raise AssertionError(f"gpg {' '.join(args)}: {r.stderr.decode('utf-8', 'replace')}")
+        return r.stdout
+
+    @classmethod
+    def make(cls, uid, algo, usage, expire):
+        cls.gpg("--quick-generate-key", uid, algo, usage, expire)
+        listing = cls.gpg("--with-colons", "--list-keys", "=" + uid).decode("utf-8")
+        return next(l.split(":")[9] for l in listing.splitlines() if l.startswith("fpr:"))
+
+    def export(self, name, *fprs, secret=False, armor=True):
+        p = self.out / name
+        p.write_bytes(self.gpg(*(["--armor"] if armor else []), "--export-secret-keys" if secret else "--export", *fprs))
+        return p
+
+    def run_tool(self, key, days=365, txt=None):
+        until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=days)
+        sec = self.out / f"security-{days}.yaml"
+        sec.write_text(f"expires: '{until.strftime('%Y-%m-%dT%H:%M:%S.000Z')}'\n", encoding="utf-8")
+        txt = txt or self.signed["good"]
+        return subprocess.run(
+            [sys.executable, str(TOOLS / "openpgp_key_check.py"), "--key", str(key), "--security", str(sec)]
+            + ["--security-txt", str(txt)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def test_public_key_passes(self):
+        r = self.run_tool(self.export("good.asc", self.good))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(self.good, r.stdout)
+
+    def test_secret_key_export_fails(self):
+        r = self.run_tool(self.export("secret.asc", self.good, secret=True))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("秘密鍵", r.stdout)
+
+    def test_binary_export_fails(self):
+        r = self.run_tool(self.export("good.gpg", self.good, armor=False))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_key_without_encryption_fails(self):
+        r = self.run_tool(self.export("sign.asc", self.sign_only))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("暗号化", r.stdout)
+
+    def test_key_expiring_before_security_txt_fails(self):
+        key = self.export("short.asc", self.short)
+        r = self.run_tool(key, days=365)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("期限", r.stdout)
+        r = self.run_tool(key, days=10, txt=self.signed["short"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_revoked_key_alone_fails(self):
+        r = self.run_tool(self.export("old.asc", self.old))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("取り消", r.stdout)
+
+    def test_revoked_and_new_key_pass(self):
+        # 手順書 05：取り消した古い鍵と新しい鍵を1つのファイルに置く
+        r = self.run_tool(self.export("both.asc", self.old, self.good))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(self.good, r.stdout)
+
+    def test_unsigned_security_txt_fails(self):
+        r = self.run_tool(self.export("good.asc", self.good), txt=self.out / "body.txt")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("電子署名が無い", r.stdout)
+
+    def test_signature_by_a_key_outside_the_file_fails(self):
+        # 良い鍵の署名を、短い鍵だけのファイルで確かめる（鍵が無い：ERRSIG）
+        r = self.run_tool(self.export("short.asc", self.short), days=10)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ERRSIG", r.stdout)
+
+    def test_tampered_security_txt_fails(self):
+        text = self.signed["good"].read_text(encoding="utf-8")
+        tampered = self.out / "tampered.txt"
+        tampered.write_text(text.replace("security@example.invalid", "attacker@example.invalid"), encoding="utf-8")
+        r = self.run_tool(self.export("good.asc", self.good), txt=tampered)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("BADSIG", r.stdout)
+
+    def test_signature_by_a_key_expiring_before_security_txt_fails(self):
+        # 鍵のファイルに使える鍵が在っても、署名した鍵（短い鍵）の期限が Expires より前なら落ちる
+        r = self.run_tool(self.export("good-short.asc", self.good, self.short), txt=self.signed["short"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("使える鍵でない", r.stdout)
+
+    def test_signature_by_the_revoked_key_fails(self):
+        # 手順書 05：鍵を入れ替えたら、取り消した鍵の署名を新しい鍵で付け直す
+        r = self.run_tool(self.export("both.asc", self.old, self.good), txt=self.signed["old"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("REVKEYSIG", r.stdout)
+
+    def test_repo_key_passes_when_present(self):
+        # 鍵の無い間の赤は refbuild の security_txt_contact_is_filled_and_openpgp_key_exists（設計どおりの赤）
+        if not (ROOT / "site" / ".well-known" / "openpgp-key.txt").is_file():
+            return
+        r = subprocess.run(
+            [sys.executable, str(TOOLS / "openpgp_key_check.py")], capture_output=True, text=True, encoding="utf-8"
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 class ReferenceTerms(unittest.TestCase):

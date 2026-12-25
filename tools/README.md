@@ -15,15 +15,16 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh`、`bundle_assets.py` |
 | [03_ミラー](runbooks/03_ミラー.md) | 第8章 3.6・6.2 | `mirror_sync.sh`、`mirror_ram_policy_*.json`、`fetch_ossutil.sh` |
 | [04_tuf-online](runbooks/04_tuf-online.md) | 第9章 4.3、第11章 8.3 | `tuf_online.sh`、`tuf_expiry.py` |
-| [05_鍵の事故](runbooks/05_鍵の事故.md) | 第1章 18.3 | `nrsd-operator` |
+| [05_鍵の事故](runbooks/05_鍵の事故.md) | 第1章 18.3 | `nrsd-operator`、`openpgp_key_check.py` |
 | [06_誤りのある版](runbooks/06_誤りのある版.md) | 第9章 6.5 | `nrsd-operator` |
-| [07_四半期の追従](runbooks/07_四半期の追従.md) | 第7章 2.2、第12章 8、第11章 5.4 | `quarterly.sh`、`check_windows.py` |
+| [07_四半期の追従](runbooks/07_四半期の追従.md) | 第7章 2.2、第12章 8、第11章 5.4 | `quarterly.sh`、`check_windows.py`、`openpgp_key_check.py` |
 | [08_規約の変更](runbooks/08_規約の変更.md) | 第12章 4.3 | `nrsd-operator` |
 | [09_拡張の店](runbooks/09_拡張の店.md) | 第9章 6.1 の8、第6章 2.2.2 | — |
-| [10_試行と受け入れの記録](runbooks/10_試行と受け入れの記録.md) | 第10章 2.4、第13章 5.1・5.4・5.5、試験設計書 03・05 | `trial_kit.py`（`trial_photos.txt`・`trial_repost.mjs`） |
+| [10_試行と受け入れの記録](runbooks/10_試行と受け入れの記録.md) | 第10章 2.4、第13章 5.1・5.4・5.5、試験設計書 03・05 | `trial_kit.py`（`trial_photos.txt`・`trial_repost.mjs`）、`openpgp_key_check.py` |
 
 - `fetch_onnxruntime.sh`：開発の機械に ONNX ランタイムを置く（第11章 DD-11-14）。
 - `trial_kit.py`：試行の作業の束（試験の設計書 04 の D-6）を作る。`--cosplay` の NRSD のコスプレ写真（自動配置の当たりの率 T-U-05 を測る。写る人の同意のある物）を写し、`trial_photos.txt` の写真50枚（The Met の Open Access。CC0）を取ってハッシュを照らし、`trial_repost.mjs`（拡張の源）で転載の例の記録を作り、課題と出どころの README を書く。記録の日時は作った時なので試行の直前に作る（手順書 10。P-12 の段1設計 決め30）。Node と Pillow が要る。
+- `openpgp_key_check.py`：指摘の暗号化の OpenPGP の鍵（`site/.well-known/openpgp-key.txt`）を gpg（一時の homedir）で読み、公開鍵だけである事、取り消し・期限切れでない暗号化の鍵を持つ事、期限が security.txt の `Expires`（`site/src/security.yaml` の `expires`）より後である事と、`site/.well-known/security.txt` の電子署名（RFC 9116 の 2.3）がその鍵で正しい事を見る（手順書 10・07・05。P-12 の段1設計 決め35・36）。道具の試験がリポジトリに置かれた鍵にも流す。
 - `refbuild/`：公開ページの生成（P-6。第8章 3.3）。`cargo run -p refbuild -- build` で `site/src/`・`reference/src/`・`dev/schemas/` から `site/` を作り、`-- check` で入れてある `site/` と一致するかを見る（CI）。`site/reference/`・`site/tuf/`・`site/update/` は `nrsd-operator` の物で触らない。試験は `cargo test -p refbuild`（Node 22 が要る。`site/src/verify/verify.test.mjs` も回す）。
 - 試験：`python3 -m unittest discover -s tools/tests`（repo-check の `cargo test` からも回る）。
 

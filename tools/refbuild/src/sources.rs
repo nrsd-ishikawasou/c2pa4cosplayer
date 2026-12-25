@@ -102,6 +102,9 @@ pub struct Sources {
     pub openacr22: Value,
     pub catalog: Value,
     pub security: SecurityCfg,
+    /// `site/src/security.txt.asc`：NRSD が security.txt の本文に付けた OpenPGP の電子署名（平文の署名の形。第8章 3.3 の表、
+    /// RFC 9116 の 2.3。P-6 の段1設計 決め31）。無ければ None。
+    pub security_signed: Option<String>,
     pub scorecard: Option<Value>,
     pub latest: Option<Value>,
     /// ファイル名 → JSON の文。
@@ -186,6 +189,12 @@ impl Sources {
         let openacr22: Value = yaml(&ss.join("openacr-wcag22.yaml"))?;
         let catalog: Value = yaml(&ss.join("wcag-catalog.yaml"))?;
         let security: SecurityCfg = yaml(&ss.join("security.yaml"))?;
+        let signed_path = ss.join("security.txt.asc");
+        let security_signed = if signed_path.exists() {
+            Some(read(&signed_path)?)
+        } else {
+            None
+        };
         let scorecard = match std::fs::read_to_string(ss.join("scorecard.json")) {
             Ok(t) => Some(serde_json::from_str(&t).map_err(|e| format!("scorecard.json: {e}"))?),
             Err(_) => None,
@@ -224,6 +233,7 @@ impl Sources {
             openacr22,
             catalog,
             security,
+            security_signed,
             scorecard,
             latest,
             schemas,
