@@ -944,7 +944,7 @@ fn unreadable_peers_file_is_set_aside() {
     cleanup(&[&a]);
 }
 
-/// 段1設計 決め128：一覧に無い端末の `touch_synced` は peers.json を書かない（外した端末の接続の終わりが、外した知らせの
+/// 段1設計 36：一覧に無い端末の `touch_synced` は peers.json を書かない（外した端末の接続の終わりが、外した知らせの
 /// 後に書き直さない）。在る端末は最後に同期した日時を書く。
 #[test]
 fn touch_synced_writes_nothing_for_an_unknown_device() {
