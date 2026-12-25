@@ -1,3 +1,6 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
 Contact: mailto:nrsd.ishikawa@gmail.com
 Expires: 2027-04-01T00:00:00.000Z
 Encryption: https://c2pa4cosplayer.nrsd.jp/.well-known/openpgp-key.txt
@@ -6,3 +9,10 @@ Canonical: https://c2pa4cosplayer.nrsd.jp/.well-known/security.txt
 Policy: https://c2pa4cosplayer.nrsd.jp/en/security
 Policy: https://c2pa4cosplayer.nrsd.jp/ja/security
 Policy: https://c2pa4cosplayer.nrsd.jp/zh/security
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQQL6JjsP+CIWmzWqnmDcxuotRF8DAUCay5o8wAKCRCDcxuotRF8
+DAuKAP4jWi/GSXKXQ9RGUemi2kVItEVIRJCt6rUCx2x3ZUirIwEA462XpPs5v9ud
+XjQwFQy36LhIzOk60SqOy8FlovDsHAM=
+=gsWQ
+-----END PGP SIGNATURE-----
