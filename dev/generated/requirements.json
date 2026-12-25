@@ -2842,7 +2842,8 @@
      ".github/workflows/release.yml",
      "tools/runbooks/10_試行と受け入れの記録.md",
      "tools/tests/test_ci.py",
-     "tools/tests/test_dist.py"
+     "tools/tests/test_dist.py",
+     "tools/tests/test_tools.py"
     ],
     "T-L6-01": [
      "tools/runbooks/02_リリース.md",

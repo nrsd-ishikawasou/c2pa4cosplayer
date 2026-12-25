@@ -914,6 +914,18 @@ class Runbooks(unittest.TestCase):
         self.assertIn("openpgp-revocs.d", five)
         self.assertIn("07 の署名の並び", five)
 
+    def test_runbook_10_signer_rows_check_the_names(self):
+        # 署名の名を README の値と照らす（T-L5-05。P-9 の段1設計 決め48、P-12 の段1設計 決め37）
+        ten = (TOOLS / "runbooks" / "10_試行と受け入れの記録.md").read_text(encoding="utf-8")
+        rows = {l.split("|")[1]: l for l in ten.splitlines() if l.startswith("|")}
+        mac = rows["Developer ID のチーム名（macOS）"]
+        win = rows["Artifact Signing の資格（Windows）"]
+        for row in (mac, win):
+            self.assertIn("T-L5-05", row)
+            self.assertIn("README の値", row)
+        self.assertNotIn("SECURITY.md の【未記入】", mac)
+        self.assertIn("`repo-check::tests::no_unfilled_markers_in_readme_and_security`", mac)
+
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
         docs = sorted((TOOLS / "runbooks").glob("*.md")) + [ROOT / "README.md", TOOLS / "README.md", ROOT / "SECURITY.md"]

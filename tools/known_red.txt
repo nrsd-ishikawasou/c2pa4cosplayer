@@ -4,9 +4,9 @@
 #
 # 設計どおり赤い試験（NRSD が置く物が無い間）。1行 = <crate>::<test> # 理由。tools/known_red.py が CI の cargo test の記録と照らす。
 # 消すのは、その物が置かれて試験が通った時（known_red.py が「now green」と知らせる）。
-repo-check::tests::no_unfilled_markers_in_readme_and_security  # README・SECURITY.md の【未記入】（電子メールアドレス、Developer ID のチーム名）
+repo-check::tests::no_unfilled_markers_in_readme_and_security  # README の【未記入】（Developer ID のチーム名。電子メールアドレスは 2026-12-18 に置いた）
 repo-check::tests::readme_links_and_images_exist  # 入れ方の画像 docs/<lang>/install/
-repo-check::tests_reference::no_unfilled_markers_in_reference_sources  # 規約の【未記入】（住所・代表者・電子メール・受信の事業者）
+repo-check::tests_reference::no_unfilled_markers_in_reference_sources  # 規約の【未記入】（住所・代表者。電子メールと受信の事業者は 2026-12-18 に置いた）
 repo-check::tests_reference::texts_and_templates_are_reviewed  # 文言・ひな形・規約の reviewed_by / reviewed_at（専門家の確認）
 
 repo-check::tests_assets::bundled_reference_and_root_exist  # 初版の包みと TUF の root（site/tuf/1.root.json・site/reference。運営者ツールと NRSD の鍵）

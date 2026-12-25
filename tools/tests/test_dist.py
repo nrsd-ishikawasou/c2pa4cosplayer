@@ -670,12 +670,82 @@ def macos_signature_commands(dmg, app):
     ]
 
 
+# README の「4. 公式版の見分け方」の表で署名の名を書く行（3言語）。T-L5-05 は署名した者の名をこの名と照らす（要件 R-9-2-1、
+# 第9章 DD-9-3。P-9 の段1設計 決め48）
+README_SIGNER_ROWS = {
+    "windows": ("Windows のコード署名の発行元", "Windows 代码签名的发布者", "Publisher of the Windows code signature"),
+    "macos": ("macOS の Developer ID のチーム名", "macOS Developer ID 的团队名", "macOS Developer ID team name"),
+}
+
+
+def bare_name(cell):
+    """README の値の欄の名：後ろの括弧書き（「（」か「 (」から後）を除く。"""
+    return re.split(r"（| \(", cell, maxsplit=1)[0].strip()
+
+
+def readme_signer_names(text):
+    """README の表から {windows・macos: 3言語の行の名の並び}。行が無い言語は並びに入らない。"""
+    cells = {}
+    for line in text.splitlines():
+        parts = [p.strip() for p in line.strip().strip("|").split("|")]
+        if len(parts) == 2:
+            cells[parts[0]] = parts[1]
+    return {kind: [bare_name(cells[h]) for h in heads if h in cells] for kind, heads in README_SIGNER_ROWS.items()}
+
+
+def windows_signer_name_command(exe):
+    """署名の証明書の主体の名を BOM の無い UTF-8 で書く PowerShell の1行（既定の ANSI の符号では日本語の名が崩れる）。"""
+    return (
+        "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
+        f"(Get-AuthenticodeSignature '{exe}').SignerCertificate.GetNameInfo('SimpleName', $false)"
+    )
+
+
+def macos_team_name(codesign_stderr):
+    """`codesign -dv --verbose=4` の出力（標準の誤りの出力）の最初の Developer ID Application の Authority の名。無ければ None。"""
+    m = re.search(r"^Authority=Developer ID Application: (.+) \([A-Z0-9]{10}\)$", codesign_stderr, re.M)
+    return m.group(1) if m else None
+
+
 class SignatureChecks(unittest.TestCase):
     def test_t_l5_05_dmg_checks_include_notarization(self):
         # 実物の T-L5-05 は署名ありの release でだけ流れるので、DMG の確かめが公証の票まで見る事をここで見る
         cmds = [c for _, c in macos_signature_commands(Path("a.dmg"), Path("A.app"))]
         self.assertIn(["xcrun", "stapler", "validate", "a.dmg"], cmds)
         self.assertIn(["codesign", "--verify", "--strict", "A.app"], cmds)
+
+    def test_readme_names_the_same_signers_in_three_languages(self):
+        # 公式版の見分け方の署名の名は3言語の行でそろう（T-L5-05 がこの名と署名の名を照らす。P-9 の段1設計 決め48）
+        names = readme_signer_names((ROOT / "README.md").read_text(encoding="utf-8"))
+        for kind in ("windows", "macos"):
+            self.assertEqual(len(names[kind]), 3, f"{kind}: README の3言語の行が見つからない {names[kind]}")
+            self.assertEqual(len(set(names[kind])), 1, f"{kind}: 3言語の名が違う {names[kind]}")
+
+    def test_bare_name_drops_the_annotation(self):
+        self.assertEqual(bare_name("株式会社流山ソフトウェア開発（Artifact Signing の証明書）"), "株式会社流山ソフトウェア開発")
+        self.assertEqual(bare_name("株式会社流山ソフトウェア開発 (Artifact Signing certificate)"), "株式会社流山ソフトウェア開発")
+        self.assertEqual(bare_name("Example Co., Ltd."), "Example Co., Ltd.")
+
+    def test_readme_signer_names_sees_a_one_language_change(self):
+        # 1つの言語の行だけ名を変えた写しで、名がそろわなくなる（リポジトリの README は変えない）
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        changed = text.replace("| Windows 代码签名的发布者 | 株式会社流山ソフトウェア開発", "| Windows 代码签名的发布者 | 別の名", 1)
+        self.assertNotEqual(changed, text)
+        self.assertEqual(len(set(readme_signer_names(changed)["windows"])), 2)
+
+    def test_macos_team_name_reads_the_first_developer_id_authority(self):
+        out = (
+            "Executable=/A.app/Contents/MacOS/a\nAuthority=Developer ID Application: Example Corp (ABCDE12345)\n"
+            "Authority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTeamIdentifier=ABCDE12345\n"
+        )
+        self.assertEqual(macos_team_name(out), "Example Corp")
+        self.assertIsNone(macos_team_name("Executable=/A.app/Contents/MacOS/a\nSignature=adhoc\n"))
+
+    def test_windows_signer_name_command_reads_the_subject_in_utf8(self):
+        cmd = windows_signer_name_command(Path("C:/a/b.exe"))
+        self.assertIn("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false", cmd)
+        self.assertIn(".SignerCertificate.GetNameInfo('SimpleName', $false)", cmd)
+        self.assertIn("Get-AuthenticodeSignature 'C:/a/b.exe'", cmd)
 
 
 def reuse_assets_sha256():
@@ -910,16 +980,24 @@ class RealArtifacts(unittest.TestCase):
         # なので、その印がある時は飛ばす。release の配布物では走り、署名が無ければ一覧に無い赤として止まる（P-10 の段1設計 決め79）
         if os.environ.get("C2PA4COSPLAYER_DIST_UNSIGNED") == "1":
             self.skipTest("CI の dist は署名しない組み立て。署名は release の配布物で確かめる")
+        # 署名した者の名を README の公式版の見分け方の名と照らす（要件 R-9-2-1。違えば本当の名で仕様 DD-9-3・README・repo-check の
+        # README の試験を直す。P-9 の段1設計 決め48）
+        names = readme_signer_names((ROOT / "README.md").read_text(encoding="utf-8"))
         for f in self.files:
             if f.suffix == ".exe":
                 r = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-AuthenticodeSignature '{f}').Status"], capture_output=True, text=True)
                 self.assertEqual(r.stdout.strip(), "Valid", f"{f.name}: Authenticode の署名が無い")
+                r = subprocess.run(["powershell", "-NoProfile", "-Command", windows_signer_name_command(f)], capture_output=True, text=True, encoding="utf-8")
+                signer = r.stdout.strip().lstrip("﻿")
+                self.assertEqual(signer, (names["windows"] or [None])[0], f"{f.name}: 署名の証明書の主体の名が README の値と違う")
             elif f.suffix == ".dmg":
                 app = next((self.extracted(f).parent.parent).glob("*.app"), None) or self.extracted(f).parent.parent
                 # 署名と公証の票（P-9 の段1設計 決め47）
                 for label, cmd in macos_signature_commands(f, app):
                     r = subprocess.run(cmd, capture_output=True, text=True)
                     self.assertEqual(r.returncode, 0, f"{f.name}: {label} が通らない: {r.stderr.strip()}")
+                r = subprocess.run(["codesign", "-dv", "--verbose=4", str(app)], capture_output=True, text=True)
+                self.assertEqual(macos_team_name(r.stderr), (names["macos"] or [None])[0], f"{f.name}: Developer ID のチーム名が README の値と違う")
             else:
                 self.skipTest("AppImage は署名を持たない（更新の電子署名は minisign。第9章 3.1）")
 
