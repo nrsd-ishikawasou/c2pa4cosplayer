@@ -742,10 +742,12 @@ class SignatureChecks(unittest.TestCase):
         self.assertIsNone(macos_team_name("Executable=/A.app/Contents/MacOS/a\nSignature=adhoc\n"))
 
     def test_windows_signer_name_command_reads_the_subject_in_utf8(self):
-        cmd = windows_signer_name_command(Path("C:/a/b.exe"))
+        # この試験は dist の job で3つの OS で流れる。道の字は OS で違う（Windows は逆斜線）ので、同じ Path の値から作る
+        exe = Path("C:/a/b.exe")
+        cmd = windows_signer_name_command(exe)
         self.assertIn("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false", cmd)
         self.assertIn(".SignerCertificate.GetNameInfo('SimpleName', $false)", cmd)
-        self.assertIn("Get-AuthenticodeSignature 'C:/a/b.exe'", cmd)
+        self.assertIn(f"Get-AuthenticodeSignature '{exe}'", cmd)
 
 
 def reuse_assets_sha256():
