@@ -973,6 +973,10 @@ class Runbooks(unittest.TestCase):
         self.assertIn("`python3 tools/openpgp_key_check.py`", five)
         self.assertIn("openpgp-revocs.d", five)
         self.assertIn("07 の署名の並び", five)
+        # macOS の自己署名の証明書の事故（第11章 8.3、第13章 H-57。P-12 の段1設計 決め40）
+        self.assertIn("macOS の自己署名の証明書", five)
+        self.assertIn("`tools/macos_self_signed_cert.sh`", five)
+        self.assertIn("H-57", five)
 
     def test_runbook_10_signer_rows_check_the_names(self):
         # 署名の名を README の値と照らす（T-L5-05。P-9 の段1設計 決め48、P-12 の段1設計 決め37）。署名の資格は任意で、README の
