@@ -34,6 +34,9 @@ jobs:
     steps:
       - run: |
           echo "${{ inputs.version }}" | grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+-preview\.[0-9]+$' || { echo "版の形が違う（年.月.連番-preview.連番）"; exit 1; }
+      # 資格の環境 release に入るのは主の枝から起こした時だけ（環境の配備の許しもタグ v* と主の枝。第11章 8.3。P-10 の段1設計 決め112）
+      - run: |
+          [ "$GITHUB_REF" = "refs/heads/${{ github.event.repository.default_branch }}" ] || { echo "::error title=preview::主の枝（${{ github.event.repository.default_branch }}）から起こす（今は ${GITHUB_REF}）"; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:

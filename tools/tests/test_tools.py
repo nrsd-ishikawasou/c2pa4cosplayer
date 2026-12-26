@@ -999,6 +999,9 @@ class Runbooks(unittest.TestCase):
         # 資格は使うと決めた時だけ置き、組の一部だけだと release が止まる
         self.assertIn("使うと決めた時だけ", one)
         self.assertIn("組の一部だけ", one)
+        # 環境 release の配備の許しはタグ v* と主の枝（プレビュー版を手で起こす。第11章 8.3。P-12 の段1設計 決め39）
+        self.assertIn("deployment branches and tags は、タグ `v*` と枝 `main`", one)
+        self.assertNotIn("deployment branches は tags `v*` だけ", one)
 
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）

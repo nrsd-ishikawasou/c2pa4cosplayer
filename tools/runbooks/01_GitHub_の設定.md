@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
 2. 二段階の認証：パスキーまたはセキュリティキーを2本以上（1本は別の場所）と、時刻の一回きりの番号のアプリ。SMS は使わない。回復の番号（16個）は紙に写して金庫へ。認証用の SSH 鍵と登録済みの端末も回復の要素として持つ。
 3. 他の事業者（Apple Developer、Azure、阿里云、Chrome Web Store、AMO、DNS の登録事業者）も同じ守り。所有者は GitHub と同じ2人。
 4. 組織を失った時の備え：公開リポジトリの写し（`git clone --mirror`）を運営者の PC に保つ（半年ごとに更新）。
-5. リリースの CI の環境（`release`）と `tuf-online` の環境を作り、秘密を置く（第11章 8.3）：`release` にはコード署名の資格（Windows・macOS）と公証の資格（どれも使うと決めた時だけ置く。置かなければ Windows は署名なし、macOS はアドホックの署名で組む。組の一部だけを置くと release は「署名の形」の段で止まる。第9章 3.1）、`tuf-online` には TUF の snapshot・timestamp の鍵のファイルとその合言葉（04）と、ミラーの `tuf/` だけに書ける AccessKey。環境は `v*` のタグの時だけ使えるようにする。
+5. リリースの CI の環境（`release`）と `tuf-online` の環境を作り、秘密を置く（第11章 8.3）：`release` にはコード署名の資格（Windows・macOS）と公証の資格（どれも使うと決めた時だけ置く。置かなければ Windows は署名なし、macOS はアドホックの署名で組む。組の一部だけを置くと release は「署名の形」の段で止まる。第9章 3.1）、`tuf-online` には TUF の snapshot・timestamp の鍵のファイルとその合言葉（04）と、ミラーの `tuf/` だけに書ける AccessKey。`release` の deployment branches and tags は、タグ `v*` と枝 `main` に限る（正式版はタグで、プレビュー版は main から手で起こす。第11章 8.3）。GitHub の画面では Settings → Environments → New environment で作り、Deployment branches and tags を「Selected branches and tags」にして2つを足し、Environment secrets に秘密を置く。
    - macOS の自己署名の証明書（任意・無料。同じ証明書で署名した版どうしは、更新の後に鍵束の確かめが出ない。第9章 3.1）：運営者の PC で `tools/macos_self_signed_cert.sh <置き場> "NRSD c2pa4cosplayer self-signed"` を流し、印字のとおり `release` に `NRSD_MACOS_SELF_SIGNED_P12`（`cert.p12` の base64）・`NRSD_MACOS_SELF_SIGNED_PASSWORD`・`NRSD_MACOS_SELF_SIGNED_IDENTITY` を置く。Developer ID の資格の組が全部在る時はそちらが先に使われる。`cert.p12` と `password.txt` は運営者の PC の外に出さず、漏れたら作り直して3つを置き直す（第11章 8.3）。期限（10年）の前に作り直す。
 
 ## gh api で当てる（`tools/github_settings.sh [--dry-run] <owner/repo>`）
@@ -32,7 +32,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ## CI の環境（P-10。第11章 8.3）
 
-- environment `release`（`v*` のタグのリリースの CI だけが使う）：secret は3つの組で、どれも任意（組ごとに全部を置くか、1つも置かない。段5）。Windows の署名の組：`AZURE_CLIENT_ID`・`AZURE_TENANT_ID`・`AZURE_SUBSCRIPTION_ID`（Artifact Signing の OIDC。Azure 側で GitHub の federated credential を `repo:<owner/repo>:environment:release` に限る）、`NRSD_ARTIFACT_SIGNING_ACCOUNT`・`NRSD_CERTIFICATE_PROFILE`。macOS の Developer ID の組：`APPLE_CERTIFICATE_P12`（base64）・`APPLE_CERTIFICATE_PASSWORD`・`APPLE_SIGNING_IDENTITY`・`APPLE_TEAM_ID`・`APPLE_API_ISSUER`・`APPLE_API_KEY`・`APPLE_API_KEY_BASE64`。macOS の自己署名の組：`NRSD_MACOS_SELF_SIGNED_P12`（base64）・`NRSD_MACOS_SELF_SIGNED_PASSWORD`・`NRSD_MACOS_SELF_SIGNED_IDENTITY`。deployment branches は tags `v*` だけ。
+- environment `release`（`v*` のタグのリリースの CI だけが使う）：secret は3つの組で、どれも任意（組ごとに全部を置くか、1つも置かない。段5）。Windows の署名の組：`AZURE_CLIENT_ID`・`AZURE_TENANT_ID`・`AZURE_SUBSCRIPTION_ID`（Artifact Signing の OIDC。Azure 側で GitHub の federated credential を `repo:<owner/repo>:environment:release` に限る）、`NRSD_ARTIFACT_SIGNING_ACCOUNT`・`NRSD_CERTIFICATE_PROFILE`。macOS の Developer ID の組：`APPLE_CERTIFICATE_P12`（base64）・`APPLE_CERTIFICATE_PASSWORD`・`APPLE_SIGNING_IDENTITY`・`APPLE_TEAM_ID`・`APPLE_API_ISSUER`・`APPLE_API_KEY`・`APPLE_API_KEY_BASE64`。macOS の自己署名の組：`NRSD_MACOS_SELF_SIGNED_P12`（base64）・`NRSD_MACOS_SELF_SIGNED_PASSWORD`・`NRSD_MACOS_SELF_SIGNED_IDENTITY`。deployment branches and tags は、タグ `v*` と枝 `main`（段5）。
 - environment `tuf-online`（pages.yml の `tuf` job）：`NRSD_ONLINE_KEY_B64`（online の鍵のファイルの base64。04）・`NRSD_ONLINE_KEY_PASSWORD`、`OSS_BUCKET`・`OSS_ENDPOINT`・`OSS_TUF_ACCESS_KEY_ID`・`OSS_TUF_ACCESS_KEY_SECRET`（`tuf/` の接頭辞にだけ書ける鍵。03）。
 - environment `github-pages`：Pages の source を「GitHub Actions」にし、custom domain `c2pa4cosplayer.nrsd.jp`（DNS の CNAME。第8章 3.1）。
 - 更新の電子署名の鍵・参照情報の電子署名の鍵・TUF の root・targets の鍵・ミラーの配布物の鍵は CI に置かない（DD-11-13）。

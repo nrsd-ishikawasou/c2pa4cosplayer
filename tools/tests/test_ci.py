@@ -114,6 +114,8 @@ class Workflows(unittest.TestCase):
         pv = workflows()["preview.yml"]
         guard = pv["jobs"]["guard"]
         self.assertIn("release_ci_gate.py", "\n".join(str(st.get("run", "")) for st in steps_of(guard)))
+        # 資格の環境 release に入るのは主の枝から起こした時だけ（第11章 8.3。P-10 の段1設計 決め112）
+        self.assertIn('"$GITHUB_REF" = "refs/heads/${{ github.event.repository.default_branch }}"', "\n".join(str(st.get("run", "")) for st in steps_of(guard)))
         self.assertEqual(guard.get("permissions", {}).get("checks"), "read")
         runs = "\n".join(str(st.get("run", "")) for st in steps_of(pv["jobs"]["build"]))
         for tool in (
