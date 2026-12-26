@@ -5,7 +5,7 @@ c2pa4cosplayer is an application for Windows, macOS and Linux with which cosplay
 
 ## Download
 
-The only official sources are the three listed in the repository README: GitHub Releases, NRSD's Hong Kong mirror listed in the README, and Flathub. Copies distributed anywhere else are not official. The SHA-256 of each package, the code-signing issuer name and how to tell an official build are in the README.
+The only official sources are the three listed in the repository README: GitHub Releases, NRSD's Hong Kong mirror listed in the README, and Flathub. Copies distributed anywhere else are not official. The SHA-256 of each package and how to tell an official build (the provenance and release attestations, and for signed builds the code-signing issuer name) are in the README.
 
 - [README (English section)](https://github.com/nrsd-ishikawasou/c2pa4cosplayer#english)
 - [Releases](https://github.com/nrsd-ishikawasou/c2pa4cosplayer/releases)

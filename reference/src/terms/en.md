@@ -10,7 +10,7 @@ These Terms govern the use of the official builds of the System "c2pa4cosplayer"
 
 ## 1. Definitions
 - The System: the software c2pa4cosplayer developed and published by NRSD.
-- Official build: a distributable of the System code-signed and distributed by NRSD.
+- Official build: a distributable of the System distributed by NRSD through the official sources (the GitHub Releases, the NRSD mirror and Flathub listed in the README of the public repository).
 - Reference information: the counters, templates, references to national law, wording, notices and terms that NRSD signs and distributes.
 - User: a person who uses an official build on their own device.
 - Rights holder: the author of a photograph (the photographer, etc.) and the person depicted.

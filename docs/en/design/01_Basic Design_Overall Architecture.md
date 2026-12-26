@@ -534,6 +534,7 @@ Figure 1-3 Trust boundaries
 |Visible Signature|A name or credit drawn into the photograph's pixels (Chapter 4)|
 |Record signature|A cryptographic signature attached to work data, case records, authorizations, etc. with the key of the User's signing certificate (8.3; reference information and updates are protected by NRSD's TUF metadata)|
 |Code signing|Attaching to distributions a signature that the OS checks (Chapter 9; only when credentials are available)|
+|Official build|A distributable of the System that NRSD distributes through the official sources (the GitHub Releases, the NRSD mirror and Flathub listed in the README; Chapter 9, 3.2). How to tell one follows Chapter 9 DD-9-3. The definition in the terms of use also follows this entry (Chapter 12, 4)|
 |Update signature|A signature attached to update distributions with NRSD's update signing key (Chapter 9)|
 |Personal root|A certificate created on the User's device that issues signing certificates (Chapter 2)|
 |Notice code|A short string derived from the fingerprint of the personal root's public key, posted on Notice accounts (Chapter 2)|

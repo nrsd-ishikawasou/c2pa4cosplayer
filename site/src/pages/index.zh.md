@@ -5,7 +5,7 @@ c2pa4cosplayer 是一款面向 cosplay 摄影者与被摄者的 Windows、macOS�
 
 ## 获取
 
-官方获取渠道只有公开仓库 README 中列出的三个（GitHub Releases、README 中列出的 NRSD 香港镜像、Flathub）。其他网站分发的均非官方版本。各安装包的 SHA-256、代码签名的签发方名称与官方版的辨别方法见 README。
+官方获取渠道只有公开仓库 README 中列出的三个（GitHub Releases、README 中列出的 NRSD 香港镜像、Flathub）。其他网站分发的均非官方版本。各安装包的 SHA-256 与官方版的辨别方法（来源证明与发布证明；有签名的版本还有代码签名的签发方名称）见 README。
 
 - [README（中文部分）](https://github.com/nrsd-ishikawasou/c2pa4cosplayer#中文)
 - [Releases](https://github.com/nrsd-ishikawasou/c2pa4cosplayer/releases)

@@ -5,7 +5,7 @@ c2pa4cosplayer は、コスプレの写真を撮る人・写る人が、自分�
 
 ## 入手
 
-公式の入手先は、公開リポジトリの README に載せた3つ（GitHub のリリース、README に載せた NRSD の香港のミラー、Flathub）だけです。他のサイトで配られているものは公式ではありません。配布物ごとの SHA-256 と、コード署名の発行元名、公式版の見分け方は README にあります。
+公式の入手先は、公開リポジトリの README に載せた3つ（GitHub のリリース、README に載せた NRSD の香港のミラー、Flathub）だけです。他のサイトで配られているものは公式ではありません。配布物ごとの SHA-256 と、公式版の見分け方（出どころの証明とリリースの証明。署名がある版はコード署名の発行元名も）は README にあります。
 
 - [README（日本語の節）](https://github.com/nrsd-ishikawasou/c2pa4cosplayer#日本語)
 - [リリース](https://github.com/nrsd-ishikawasou/c2pa4cosplayer/releases)
