@@ -2380,6 +2380,10 @@ class SigningMode(unittest.TestCase):
             self.assertIn("$CONFIG", build["run"], wf)
             # macOS の /bin/bash は 3.2：配列を使わない（collect_dist.sh の注と同じ）
             self.assertNotIn("CONFIG=(", build["run"], wf)
+            # case の語は環境変数で渡す（式を台本に直に埋めない。P-10 の段1設計 決め114 (b)）
+            self.assertEqual(build["env"].get("NRSD_OS"), "${{ matrix.name }}", wf)
+            self.assertIn('case "$NRSD_OS:$NRSD_SIGNING_MODE" in', build["run"], wf)
+            self.assertNotIn('case "${{ matrix.name }}', build["run"], wf)
 
     def test_ci_dist_builds_the_no_credential_forms_and_checks_a_self_signed_signature(self):
         jobs = workflows()["ci.yml"]["jobs"]
@@ -2408,6 +2412,37 @@ class SigningMode(unittest.TestCase):
         self.assertNotIn("--options runtime", r)
         rel = next(s["uses"] for s in steps_of(workflows()["release.yml"]["jobs"]["build"]) if str(s.get("uses", "")).startswith("apple-actions/import-codesign-certs@"))
         self.assertEqual(steps[imp[0]]["uses"], rel)
+
+
+class WorkflowLint(unittest.TestCase):
+    """workflow の静的な確かめと、空のまま通らない比べ（P-10 の段1設計 決め114）。"""
+
+    def test_lint_job_runs_actionlint_with_shellcheck(self):
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["lint"])]
+        sc = [i for i, r in enumerate(runs) if "tools/apt_get.sh" in r and "shellcheck" in r.split()]
+        al = [i for i, r in enumerate(runs) if r.strip() == "tools/actionlint.sh"]
+        self.assertEqual((len(sc), len(al)), (1, 1), runs)
+        self.assertLess(sc[0], al[0])
+        script = (ROOT / "tools" / "actionlint.sh").read_text(encoding="utf-8")
+        self.assertIn("V=1.7.7", script)
+        self.assertRegex(script, r"\nSHA=[0-9a-f]{64}\n")
+        self.assertIn("sha256sum -c", script)
+        self.assertIn("--severity=warning", script)
+        self.assertIn(".github/workflows/*.yml", script)
+
+    def test_pixels_compare_refuses_an_empty_or_uneven_set(self):
+        # 第4章 3.5：写真1枚の SNS 用と受け渡し用と見本の札10枚。置き場の名の並びが3つの OS で同じで12枚以上
+        run = next(str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["pixels-compare"]) if "tools/pixel_diff.py" in str(s.get("run", "")))
+        self.assertIn('-lt 12', run)
+        self.assertIn('[ "$la" != "$lb" ]', run)
+        self.assertIn('[ "$la" != "$lc" ]', run)
+        self.assertNotIn("$(ls ", run)
+
+    def test_appimage_host_packages_go_through_a_variable(self):
+        runs = [str(s.get("run", "")) for s in steps_of(workflows()["ci.yml"]["jobs"]["appimage-2404"])]
+        apt = next(r for r in runs if "tools/apt_get.sh" in r)
+        self.assertIn("pkgs=$(awk", apt)
+        self.assertNotIn("dbus $(awk", apt)
 
 
 if __name__ == "__main__":

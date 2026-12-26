@@ -48,6 +48,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `tuf_consistency.py` | 公開する TUF の委任の targets と、包み（`site/reference/`）・リリースの配布物（SHA256SUMS）の一致（第11章 8.1） | pages（tuf） |
 | `e2e_postmortem.py` | 端から端の試験が落ちた時、試験の場所の殻の記録の末尾・WebView2 の置き場・調べの口の印を出す | ci（e2e、dist） |
 | `release_version.py` | タグ ＝ `tauri.conf.json` ＝ `CHANGELOG.md`。リリースの本文を切り出す（第9章 6.4）。正式版は、適合報告に未評価の印が無く版が合う事と、`known_red.txt` に項が無い事も（第11章 8.2） | release |
+| `actionlint.sh` | workflow の式・文脈・action の入力（actionlint 1.7.7。版と tar の SHA-256 を固定して取る）と run の台本（shellcheck の warning 以上）を当て、誤りを注記に出す。既定の枝でしか動かない workflow の誤りを動く前に捕まえる（P-10 の段1設計 決め114） | ci（lint） |
 | `signing_mode.py` | 署名の形を environment `release` の秘密の組の有無から決める（第9章 DD-9-1・3.1：コード署名は資格がある時だけ。Windows は signed・unsigned、macOS は developer-id・self-signed・adhoc。組の一部だけは止める。P-10 の段1設計 決め109） | release、preview |
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand`。Windows の署名の資格がある時だけ | release、preview |
 | `macos_self_signed_cert.sh` | macOS の自己署名の証明書（任意・無料。更新の後の鍵束の確かめを無くす。第9章 3.1）を作る。手順書 01 の段5、CI の dist（macOS）の使い捨ての証明書（P-12 の段1設計 決め38） | 手元、ci（dist の macOS） |

@@ -229,7 +229,7 @@ jobs:
           # 署名の形で殻の重ねと Tauri の環境変数を選ぶ（P-10 の段1設計 決め109 の (c)、P-9 の段2設計 (410) の項1）。Tauri は Apple の
           # 環境変数を空でも在ると読むので、要る形の時だけ export する。配列は使わない（macOS の /bin/bash は 3.2）
           CONFIG=
-          case "${{ matrix.name }}:$NRSD_SIGNING_MODE" in
+          case "$NRSD_OS:$NRSD_SIGNING_MODE" in
             windows:signed|linux:) ;;
             windows:unsigned) CONFIG="--config tauri.windows-unsigned.conf.json" ;;
             macos:developer-id)
@@ -239,11 +239,12 @@ jobs:
               CONFIG="--config tauri.macos-selfsigned.conf.json"
               export APPLE_SIGNING_IDENTITY="$NRSD_MACOS_SELF_SIGNED_IDENTITY" ;;
             macos:adhoc) CONFIG="--config tauri.macos-adhoc.conf.json" ;;
-            *) echo "::error title=署名::知らない署名の形 ${{ matrix.name }}:$NRSD_SIGNING_MODE"; exit 1 ;;
+            *) echo "::error title=署名::知らない署名の形 $NRSD_OS:$NRSD_SIGNING_MODE"; exit 1 ;;
           esac
           cargo tauri build --runner "$RUNNER" --target ${{ matrix.target }} $CONFIG
         env:
           TAURI_FRONTEND_PATH: ${{ github.workspace }}/ui
+          NRSD_OS: ${{ matrix.name }}
           NRSD_SIGNING_MODE: ${{ steps.signing.outputs.mode }}
           NRSD_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           NRSD_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

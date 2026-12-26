@@ -61,7 +61,11 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - run: tools/apt_get.sh libdbus-1-dev pkg-config
+      # shellcheck は下の actionlint が run の台本を当てるのに使う（P-10 の段1設計 決め114 (d)）
+      - run: tools/apt_get.sh libdbus-1-dev pkg-config shellcheck
+      # workflow の式・文脈と run の台本の確かめ（actionlint と shellcheck の warning 以上）。既定の枝でしか動かない workflow
+      # （release・preview・pages 等）の誤りを、動く前に毎回捕まえる（P-10 の段1設計 決め114 (d)）
+      - run: tools/actionlint.sh
       # 3つの Cargo.lock が manifest と合う事（第9章 3.2 の固定）。ほかの組み立ては --locked を付けず、合わないと黙って選び直す
       # ので、ここで落とす（workspace は clippy の --locked、殻2つは cargo metadata。P-10 の段1設計 決め99）
       - run: cargo clippy --locked --manifest-path dev/src/Cargo.toml --workspace --all-targets -- -D warnings
@@ -725,8 +729,11 @@ jobs:
           path: dist
       # AppImage が同梱せず机に求める共有の部品（tools/appimage_host_libs.txt。libEGL・libGL 等）のうち無い物を入れる。runner は机の
       # 像でなく、b8e0cd79 の回で libEGL.so.1 が無く本体が起きなかった。入れてある包みは上げない（P-10 の段1設計 決め97）
+      # 包みの名の並びは変数を通して語に割る（名は空白を持たない。P-10 の段1設計 決め114 (c)）
       - run: |
-          tools/apt_get.sh --no-upgrade xvfb xauth dbus $(awk '!/^#/ && NF {print $2}' tools/appimage_host_libs.txt | sort -u)
+          pkgs=$(awk '!/^#/ && NF {print $2}' tools/appimage_host_libs.txt | sort -u)
+          # shellcheck disable=SC2086
+          tools/apt_get.sh --no-upgrade xvfb xauth dbus $pkgs
       - run: tools/appimage_smoke.sh dist/*.AppImage
 
   # ---- 3 OS の画素の差（T-L5-06。第1章 14.2 の5）：同じ作業を書き出し、差の最大値 ≤1
@@ -801,10 +808,22 @@ jobs:
           path: pixels
       # 全部の画像を比べてから成否を返す。限りを超えた組は pixel_diff.py が注記に出す（決め46）。許し方は第1章 14.2 の5：
       # 成分の差の最大2、1を超える画素は全体の0.1%以下（透かしの推論の浮動小数の違いを JPEG が広げる分。決め50）
+      # 比べる物が3つの OS で同じ名の並びで、第4章 3.5 の数（写真1枚の SNS 用と受け渡し用と見本の札10枚）以上ある事を先に見る
+      # （1枚も出なければ比べずに緑になる。P-10 の段1設計 決め114 (a)）
       - run: |
           rc=0
-          for f in $(ls pixels/pixels-ubuntu-latest); do
-            python3 tools/pixel_diff.py --max 2 --over 1 --share 0.001 pixels/pixels-ubuntu-latest/$f pixels/pixels-windows-latest/$f pixels/pixels-macos-latest/$f || rc=1
+          a=pixels/pixels-ubuntu-latest b=pixels/pixels-windows-latest c=pixels/pixels-macos-latest
+          la=$(find "$a" -maxdepth 1 -type f -printf '%f\n' | sort)
+          lb=$(find "$b" -maxdepth 1 -type f -printf '%f\n' | sort)
+          lc=$(find "$c" -maxdepth 1 -type f -printf '%f\n' | sort)
+          n=$(printf '%s\n' "$la" | grep -c . || true)
+          if [ "$n" -lt 12 ] || [ "$la" != "$lb" ] || [ "$la" != "$lc" ]; then
+            echo "::error title=pixels compare::比べる画像が足りないか OS ごとに違う（ubuntu ${n} 枚）"
+            exit 1
+          fi
+          for p in "$a"/*; do
+            f=$(basename "$p")
+            python3 tools/pixel_diff.py --max 2 --over 1 --share 0.001 "$a/$f" "$b/$f" "$c/$f" || rc=1
           done
           exit $rc
 
