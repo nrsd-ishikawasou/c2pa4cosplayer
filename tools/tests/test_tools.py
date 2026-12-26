@@ -1005,6 +1005,8 @@ class Runbooks(unittest.TestCase):
         self.assertIn("組の一部だけ", one)
         # 環境 release の配備の許しはタグ v* と主の枝（プレビュー版を手で起こす。第11章 8.3。P-12 の段1設計 決め39）
         self.assertIn("deployment branches and tags は、タグ `v*` と枝 `main`", one)
+        # tuf-online（online の鍵）は主の枝だけ（P-12 の段1設計 決め41）
+        self.assertIn("`tuf-online` の deployment branches and tags は枝 `main` だけ", one)
         self.assertNotIn("deployment branches は tags `v*` だけ", one)
 
     def test_runbooks_cite_existing_tool_flags(self):

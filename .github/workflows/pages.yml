@@ -24,6 +24,9 @@ concurrency:
 jobs:
   tuf:
     name: tuf-online
+    # online の鍵の環境に入るのは主の枝だけ（手の起動でほかの枝を選んでも走らない。環境の配備の許しも main だけ。第11章 8.3。
+    # P-10 の段1設計 決め113）。定期の起動の ref は既定の枝（main）
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: tuf-online
     steps:

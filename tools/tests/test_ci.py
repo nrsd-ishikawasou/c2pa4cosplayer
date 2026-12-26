@@ -389,6 +389,8 @@ class Workflows(unittest.TestCase):
     def test_pages_separates_tuf_online_from_the_pages_environment(self):
         pg = workflows()["pages.yml"]
         self.assertEqual(pg["jobs"]["tuf"]["environment"], "tuf-online")
+        # online の鍵の環境に入るのは主の枝だけ（手の起動でほかの枝を選んでも走らない。第11章 8.3。P-10 の段1設計 決め113）
+        self.assertEqual(pg["jobs"]["tuf"].get("if"), "github.ref == 'refs/heads/main'")
         self.assertEqual(pg["jobs"]["deploy"]["environment"]["name"], "github-pages")
         self.assertEqual(pg["jobs"]["deploy"]["needs"], "tuf")
         on = pg.get("on", pg.get(True))
