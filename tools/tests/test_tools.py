@@ -825,6 +825,20 @@ class ShellTools(unittest.TestCase):
             r = subprocess.run(["bash", "-n", str(TOOLS / s)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, s + ": " + r.stderr)
 
+    def test_quarterly_stops_when_the_copy_is_missing(self):
+        # 写しの場所に入れなければ止まる（今いる場所で四半期の確かめを流さない。P-12 の段1設計 決め42）。網に出る
+        # nrsd-operator は何もしない写しで塞ぎ、空の一時の場所で流す（直す前の形は段を続けるため）
+        with tempfile.TemporaryDirectory() as d:
+            stub = Path(d) / "bin"
+            stub.mkdir()
+            (stub / "nrsd-operator").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (stub / "nrsd-operator").chmod(0o755)
+            env = {**os.environ, "PATH": f"{stub}:{os.environ.get('PATH', '')}"}
+            r = subprocess.run(["bash", str(TOOLS / "quarterly.sh"), str(Path(d) / "no-such-copy")], cwd=d, capture_output=True, text=True, env=env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("== 1.", r.stdout)
+        self.assertIn("no-such-copy", r.stderr)
+
 
 class Runbooks(unittest.TestCase):
     def test_sequence_steps_are_in_the_runbooks(self):

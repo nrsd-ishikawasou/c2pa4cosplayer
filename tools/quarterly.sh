@@ -7,7 +7,8 @@
 # 使い方：tools/quarterly.sh [<公開リポジトリの写し>]（省略時はこのリポジトリ）
 set -uo pipefail
 ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
-cd "$ROOT"
+# 段は落ちても続ける形（set -e なし）なので、写しの場所に入れなければここで止める（今いる場所を確かめない。P-12 の段1設計 決め42）
+cd "$ROOT" || { echo "写しの場所に入れない：$ROOT" >&2; exit 1; }
 echo "== 1. 窓口と出典の URL（第7章 2.2）"
 python3 tools/check_windows.py --platforms reference/src/platforms.yaml || true
 echo "== 2. IANA の RDAP の一覧の差分（第8章 3.4。--accept で原稿に置く）"
