@@ -1998,3 +1998,31 @@ fn default_filter_drops_onnx_runtime_info() {
     assert!(out.contains("rpc warning kept"), "{out}");
     assert!(out.contains("bootstrap error kept"), "{out}");
 }
+
+/// 決め58：一時のフォルダーの下の名は、同じ工程で並んだ呼び手でも重ならない（名を時刻だけで作ると、片方の後始末が
+/// もう片方の物を消す）。
+#[test]
+fn unique_temp_path_never_repeats_across_threads() {
+    use crate::atomic::unique_temp_path;
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            std::thread::spawn(|| {
+                (0..500)
+                    .map(|_| unique_temp_path("c2pa4cosplayer-uniq-"))
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let all: Vec<std::path::PathBuf> = handles
+        .into_iter()
+        .flat_map(|h| h.join().unwrap())
+        .collect();
+    let distinct: std::collections::BTreeSet<_> = all.iter().collect();
+    assert_eq!(distinct.len(), 8 * 500);
+    for p in &all {
+        assert_eq!(p.parent(), Some(std::env::temp_dir().as_path()));
+        let name = p.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with("c2pa4cosplayer-uniq-"), "{name}");
+        assert!(!name.contains('.'), "拡張子は呼び手が足す：{name}");
+    }
+}

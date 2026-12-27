@@ -40,11 +40,8 @@ fn copy_dir(from: &Path, to: &Path) {
 
 /// 原稿を一時の写しに置いて開く（`site/` を本物のリポジトリに書かない）。
 fn clone() -> (PathBuf, Workspace) {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("c2pa4cosplayer-ref-{}-{t}", std::process::id()));
+    // 名は並んだ試験で重ならない口で作る（core-common の段1設計 決め58）
+    let root = core_common::atomic::unique_temp_path("c2pa4cosplayer-ref-");
     let ws = Workspace::init(&root).unwrap();
     copy_dir(&repo_root().join(SRC), &ws.src());
     (root, ws)

@@ -46,11 +46,8 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// `repo_root/reference/src` から、一時の写しで包みと TUF（root・targets・snapshot・timestamp）を作り、`out` に置く。
 pub fn write_dev_bundle(repo_root: &Path, out: &Path, issued_at: &str) -> Result<DevBundle, Event> {
-    let tmp = std::env::temp_dir().join(format!(
-        "nrsd-dev-bundle-{}-{}",
-        std::process::id(),
-        core_common::clock::now().unix_timestamp_nanos()
-    ));
+    // 名は並んだ呼び手で重ならない口で作る（段1設計 決め35、core-common の決め58）
+    let tmp = core_common::atomic::unique_temp_path("nrsd-dev-bundle-");
     let ws = Workspace::init(&tmp)?;
     copy_tree(&repo_root.join("reference").join("src"), &ws.src()).map_err(|_| r#ref(14))?;
     let offline: Arc<dyn core_ref::BundleSigner> =

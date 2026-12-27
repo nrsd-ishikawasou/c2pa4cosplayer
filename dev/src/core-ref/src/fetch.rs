@@ -457,14 +457,9 @@ impl Fetcher {
     }
 
     fn import_inner(&self, bytes: &[u8]) -> Result<u32, Event> {
-        let tmp = std::env::temp_dir().join(format!(
-            "c2pa4cosplayer-ref-import-{}-{}.zip",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        // 名は並んだ取り込みで重ならない口で作る（段1設計 決め29）
+        let tmp = core_common::atomic::unique_temp_path("c2pa4cosplayer-ref-import-")
+            .with_extension("zip");
         std::fs::write(&tmp, bytes).map_err(|_| r#ref(11))?;
         let entries = zip_read(&tmp, ZIP_LIMITS);
         let _ = std::fs::remove_file(&tmp);
@@ -543,14 +538,9 @@ impl Fetcher {
                 bytes: zst,
             });
         }
-        let tmp = std::env::temp_dir().join(format!(
-            "c2pa4cosplayer-ref-export-{}-{}.zip",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        // 名は並んだ書き出しで重ならない口で作る（段1設計 決め29）
+        let tmp = core_common::atomic::unique_temp_path("c2pa4cosplayer-ref-export-")
+            .with_extension("zip");
         let p = zip_write(&tmp, &entries, ZIP_LIMITS).map_err(|_| r#ref(11))?;
         let out = std::fs::read(&p).map_err(|_| r#ref(11));
         let _ = std::fs::remove_file(&p);

@@ -37,11 +37,8 @@ pub fn all_scopes() -> Vec<String> {
 
 /// `scope.<言語>.md` だけを持つ包み（一時の場所）。
 pub fn scope_bundle(src: &Sources) -> Result<(RefBundle, std::path::PathBuf)> {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("refbuild-scope-{}-{t}", std::process::id()));
+    // 名は並んだ呼び手で重ならない口で作る（core-common の段1設計 決め58）
+    let dir = core_common::atomic::unique_temp_path("refbuild-scope-");
     std::fs::create_dir_all(dir.join("texts")).map_err(|e| e.to_string())?;
     let mut files = Vec::new();
     for l in LANGS {

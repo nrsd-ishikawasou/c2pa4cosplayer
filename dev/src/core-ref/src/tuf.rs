@@ -177,12 +177,9 @@ fn runtime() -> tokio::runtime::Runtime {
         .expect("tokio")
 }
 
+/// 確かめの度に作って消す置き場。名は並んだ確かめで重ならない口で作る（段1設計 決め29、core-common の決め58）。
 fn datastore_dir() -> std::path::PathBuf {
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!("c2pa4cosplayer-tuf-{}-{t}", std::process::id()));
+    let d = core_common::atomic::unique_temp_path("c2pa4cosplayer-tuf-");
     let _ = std::fs::create_dir_all(&d);
     d
 }

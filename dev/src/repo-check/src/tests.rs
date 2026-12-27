@@ -439,3 +439,33 @@ fn fault_details_are_english() {
         bad.join("\n")
     );
 }
+
+/// core-common の段1設計 決め58：OS の一時のフォルダーの下の名は `core_common::atomic::unique_temp_path` で作る（工程の番号と
+/// 時刻で作ると並んだ呼び手で重なり、片方の後始末がもう片方の物を消す）。試験の源と testing.rs は見ない。
+#[test]
+fn temp_names_come_from_the_shared_maker() {
+    let mut bad = Vec::new();
+    for f in tracked_files() {
+        let in_src = f.starts_with("dev/src/") || f.starts_with("tools/refbuild/src/");
+        if !in_src
+            || !f.ends_with(".rs")
+            || f.ends_with("tests.rs")
+            || f.ends_with("testing.rs")
+            || f.contains("/tests/")
+            || f == "dev/src/core-common/src/atomic.rs"
+        {
+            continue;
+        }
+        let text = read(&f);
+        for (n, line) in text.lines().enumerate() {
+            if line.contains("temp_dir().join(format!") {
+                bad.push(format!("{f}:{}", n + 1));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "一時の名を自前で作る所:\n{}",
+        bad.join("\n")
+    );
+}

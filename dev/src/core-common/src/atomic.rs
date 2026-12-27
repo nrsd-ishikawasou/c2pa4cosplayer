@@ -31,6 +31,13 @@ pub fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
     Ok(dir.join(tmp_name))
 }
 
+/// OS の一時のフォルダーの下の、ほかの呼び手と重ならない名 `<prefix><UUID v7>`（作らない。作って使い終わりに消すのは
+/// 呼び手）。名を工程の番号と時刻で作ると、同じ工程で並んだ呼び手が同じ名を引き、片方の後始末がもう片方の物を消す
+/// （段1設計 決め58。2026-12-27）。v7 は時刻に乱数を足すので同じ時刻でも重ならない。拡張子は呼び手が足す。
+pub fn unique_temp_path(prefix: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{prefix}{}", uuid::Uuid::now_v7()))
+}
+
 /// 一時のファイルに書き切り（1・2）、置き換え（3）、フォルダーを書き切る（4）。
 /// どこで失敗しても一時のファイルを消してから誤りを返す（段2設計 2026-12-09）。
 pub fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
