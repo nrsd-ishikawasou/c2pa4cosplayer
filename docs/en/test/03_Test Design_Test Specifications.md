@@ -82,7 +82,7 @@ Word version: [03_Test Design_Test Specifications.docx](03_Test%20Design_Test%20
 
 |No.|Objective|Inputs|Expected results and judgement|
 |---|---|---|---|
-|T-L5-01|Contents|Built distributables (three OSes)|Every item of the table in Overall Implementation Design 7.1 is present and its SHA-256 matches the asset inventory|
+|T-L5-01|Contents|Built distributables (three OSes)|Every item of the table in Overall Implementation Design 7.1 is present and its SHA-256 matches the asset inventory. The bundled runtime on macOS is re-signed with the same identity as the main executable, so when its SHA-256 differs, its signature has the same form and signer as the main executable and its content value without the signature area matches the inventory (Chapter 11, DD-11-14; 2026-12-27)|
 |T-L5-02|Size|Same|300 MB or less per OS (Chapter 9 2.1)|
 |T-L5-03|AppImage start-up|A fresh Ubuntu 22.04 container (no FUSE; the extraction route) and an Ubuntu 24.04 runner (mounted with FUSE; the runner is not a desktop image, so the shared libraries that the AppImage does not bundle and expects from a desktop (`tools/appimage_host_libs.txt`) are installed first where missing)|On 22.04, it starts and shows G-01 (T-L4-01 on this distributable). On 24.04, the finished loading of the main window's page appears in the log (WebDriver is not used because the container's WebKitWebDriver and the bundled WebKitGTK differ in version)|
 |T-L5-04|macOS minimum|Dynamic libraries inside the DMG|`minos` is at or below the application minimum (Chapter 11 8.2)|
