@@ -457,10 +457,8 @@ fn temp_names_come_from_the_shared_maker() {
             continue;
         }
         let text = read(&f);
-        for (n, line) in text.lines().enumerate() {
-            if line.contains("temp_dir().join(format!") {
-                bad.push(format!("{f}:{}", n + 1));
-            }
+        for n in temp_name_sites(&text) {
+            bad.push(format!("{f}:{n}"));
         }
     }
     assert!(
@@ -468,4 +466,23 @@ fn temp_names_come_from_the_shared_maker() {
         "一時の名を自前で作る所:\n{}",
         bad.join("\n")
     );
+}
+
+/// 源の字から、OS の一時のフォルダーに `format!` で名を作る所の行の番号（`temp_dir()` の行）。行をまたぐ鎖も拾う。
+fn temp_name_sites(text: &str) -> Vec<usize> {
+    let re = regex::Regex::new(r"temp_dir\(\)\s*\.join\(\s*format!").unwrap();
+    re.find_iter(text)
+        .map(|m| text[..m.start()].matches('\n').count() + 1)
+        .collect()
+}
+
+/// 試験の探し方：rustfmt が鎖を折った形（`temp_dir()` と `.join(format!(` が別の行）も拾う。
+#[test]
+fn temp_name_sites_see_split_chains() {
+    let one = "let p = std::env::temp_dir().join(format!(\"a{}\", 1));\n";
+    let split =
+        "fn f() {}\nlet p = std::env::temp_dir()\n    .join(format!(\n        \"a{}\", 1));\n";
+    assert_eq!(temp_name_sites(one), vec![1]);
+    assert_eq!(temp_name_sites(split), vec![2]);
+    assert!(temp_name_sites("let p = unique_temp_path(\"a\");\n").is_empty());
 }
