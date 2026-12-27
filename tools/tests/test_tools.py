@@ -1151,6 +1151,14 @@ class Runbooks(unittest.TestCase):
         row = next(line for line in ten.splitlines() if line.startswith("|入れ方の画像|"))
         self.assertIn("02 の「入れ方の画像」", row)
 
+    def test_reviewer_field_is_said_to_be_public(self):
+        # 前書きの reviewed_by は公開リポジトリと参照情報の包みに載るので、同意を得た表記にする（P-12 の段1設計 決め45）
+        for name in ("07_*.md", "08_*.md", "10_*.md"):
+            text = next((TOOLS / "runbooks").glob(name)).read_text(encoding="utf-8")
+            lines = [line for line in text.splitlines() if "reviewed_by" in line]
+            self.assertTrue(lines, name)
+            self.assertTrue(all("同意を得た表記" in line for line in lines), (name, lines))
+
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
         docs = sorted((TOOLS / "runbooks").glob("*.md")) + [ROOT / "README.md", TOOLS / "README.md", ROOT / "SECURITY.md"]
