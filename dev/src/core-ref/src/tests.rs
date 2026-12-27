@@ -394,7 +394,9 @@ fn expired_reference_role_is_marked_not_rejected() {
     o.reference_days = -1;
     let repo = build_repo(&tempdir(), &key, o);
     let a = app(&[serve(repo.dir.clone())], &repo.root, true);
-    assert!(matches!(a.fetcher.refresh(), Outcome::Updated(1)));
+    // 落ちた時に返った値（Stale か Rejected と誤りの番号）を出す（2026-12-27 の CI の回で1度だけ落ちた。訳を読むため）
+    let got = a.fetcher.refresh();
+    assert!(matches!(got, Outcome::Updated(1)), "{got:?}");
     assert!(a.store.reference_expired(), "REF-006 は印だけ");
     assert!(a.store.reference_expiry().is_some());
 }
