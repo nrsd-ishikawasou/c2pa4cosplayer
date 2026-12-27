@@ -218,15 +218,10 @@ impl Onnx {
             None
         };
         let lib = runtime_file(&self.0.assets_dir, &runtime.path, exe.as_deref());
-        let got = core_common::hash::sha256_file(&lib)
-            .map_err(|_| fault(3, format!("cannot read {}", lib.display())).raise())?;
-        // 署名ありの macOS の配布物はランタイムを本体と同じ身元で署名し直すので、SHA-256 は取り元と変わる。Team ID が本体
-        // （Hardened Runtime）と同じ時だけ通し、署名そのものは読み込みの時に OS のライブラリの検証が確かめる（決め22 の (3)）
-        if core_common::hash::hex(&got) != runtime.sha256
-            && !exe
-                .as_deref()
-                .is_some_and(|e| codesign::same_team_hardened(e, &lib))
-        {
+        if std::fs::metadata(&lib).is_err() {
+            return Err(fault(3, format!("cannot read {}", lib.display())).raise());
+        }
+        if !runtime_matches(&lib, runtime) {
             return Err(fault(3, format!("sha256 mismatch {}", runtime.path)).raise());
         }
         for item in m.items.iter().filter(|i| i.kind == "model") {
@@ -405,6 +400,19 @@ pub(crate) fn runtime_file(assets_dir: &Path, rel: &str, exe: Option<&Path>) -> 
     match bundled {
         Some(p) if p.is_file() => p,
         _ => assets_dir.join(rel),
+    }
+}
+
+/// ランタイムの照らし（DD-11-14）：SHA-256 が目録と同じか、目録が署名の区画を除いた中身の値を持ち、それが同じ。macOS の
+/// 配布物は本体と同じ身元で署名し直すので、SHA-256 は取り元と変わり、中身の値は変わらない（段1設計 決め26）。
+pub(crate) fn runtime_matches(lib: &Path, item: &manifest::Item) -> bool {
+    match core_common::hash::sha256_file(lib) {
+        Ok(got) if core_common::hash::hex(&got) == item.sha256 => true,
+        Ok(_) => item
+            .sha256_content
+            .as_deref()
+            .is_some_and(|want| codesign::content_sha256(lib).as_deref() == Some(want)),
+        Err(_) => false,
     }
 }
 

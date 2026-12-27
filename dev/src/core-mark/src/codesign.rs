@@ -2,39 +2,32 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-//! Mach-O の署名の区画（LC_CODE_SIGNATURE）から CodeDirectory の flags と Team ID を読む（段1設計 決め22 の (4)）。
+//! Mach-O の署名の区画を除いた中身の SHA-256（第11章 DD-11-14。段1設計 決め26）。
 //!
-//! 形は Apple の xnu の cs_blobs.h：区画は SuperBlob（0xfade0cc0、big-endian）で、索引の型0が CodeDirectory
-//! （0xfade0c02）。flags は CodeDirectory の頭から12バイト目、teamOffset は版 0x20200 からの48バイト目。署名そのもの（暗号）は
-//! 確かめない：ランタイムを読み込む時に OS のライブラリの検証が確かめる。読めない形は署名なし（None）として扱う。
+//! macOS の配布物は同梱の ONNX ランタイムを本体と同じ身元（Developer ID・自己署名の証明書・アドホック）で署名し直すので、
+//! SHA-256 が取り元と変わる。署名し直し（codesign。中で cctools の misc/codesign_allocate.c）が変えるのは、LC_CODE_SIGNATURE
+//! の dataoff・datasize と、`__LINKEDIT` の LC_SEGMENT_64 の filesize・vmsize と、署名の区画そのもの（dataoff は署名でない
+//! linkedit の終わりを丸めた所で、前の丸めと同じなら同じ値）。その4つの欄を0にし、署名の区画の前で切って末尾の0（署名の前の
+//! 詰め物）を除いた物は、誰が署名し直しても変わらない。同じ規則を tools/macho_content_hash.py が持つ。署名そのもの（暗号）は
+//! 確かめない：Developer ID の版は読み込みの時に OS のライブラリの検証が確かめる。
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-/// Hardened Runtime（CodeDirectory の flags）。
-pub(crate) const CS_RUNTIME: u32 = 0x0001_0000;
-
 const MH_MAGIC_64: u32 = 0xfeed_facf;
+const LC_SEGMENT_64: u32 = 0x19;
 const LC_CODE_SIGNATURE: u32 = 0x1d;
-const CSMAGIC_EMBEDDED_SIGNATURE: u32 = 0xfade_0cc0;
-const CSMAGIC_CODEDIRECTORY: u32 = 0xfade_0c02;
-const CSSLOT_CODEDIRECTORY: u32 = 0;
-const CS_SUPPORTSTEAMID: u32 = 0x0002_0200;
-/// 命令の並びと署名の区画の上限（超える物は読まない。段2設計 決め22 の RX2）。
+/// 命令の並びの上限（超える物は読まない。段2設計 決め22 の RX2）。
 const MAX_CMDS: usize = 1 << 20;
-const MAX_SIG: usize = 16 << 20;
+const CHUNK: usize = 64 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Signature {
-    pub team: Option<String>,
-    pub flags: u32,
-}
-
-/// 薄い 64 ビットの Mach-O の署名を読む（本アプリの macOS の配布物は aarch64 だけ）。fat・32 ビット・署名なし・形の外れは None。
-pub(crate) fn read(path: &Path) -> Option<Signature> {
+/// 薄い 64 ビットの Mach-O（本アプリの macOS の配布物は aarch64 だけ）の、署名の区画を除いた中身の SHA-256 の16進。
+/// fat・32 ビット・署名の命令が無い・形の外れは None。
+pub(crate) fn content_sha256(path: &Path) -> Option<String> {
     let mut f = File::open(path).ok()?;
-    let mut head = [0u8; 32];
+    let len = f.metadata().ok()?.len();
+    let mut head = vec![0u8; 32];
     f.read_exact(&mut head).ok()?;
     if le32(&head, 0)? != MH_MAGIC_64 {
         return None;
@@ -44,86 +37,69 @@ pub(crate) fn read(path: &Path) -> Option<Signature> {
     if sizeofcmds > MAX_CMDS {
         return None;
     }
-    let mut cmds = vec![0u8; sizeofcmds];
-    f.read_exact(&mut cmds).ok()?;
-    let mut off = 0usize;
-    let mut sig = None;
+    head.resize(32 + sizeofcmds, 0);
+    f.read_exact(&mut head[32..]).ok()?;
+    let end_cmds = head.len() as u64;
+    let mut off = 32usize;
+    let mut dataoff = None;
     for _ in 0..ncmds {
-        let cmd = le32(&cmds, off)?;
-        let size = le32(&cmds, off + 4)? as usize;
-        if size < 8 {
+        let cmd = le32(&head, off)?;
+        let size = le32(&head, off + 4)? as usize;
+        let next = off.checked_add(size)?;
+        if size < 8 || next > head.len() {
             return None;
         }
-        if cmd == LC_CODE_SIGNATURE {
-            sig = Some((
-                le32(&cmds, off + 8)? as u64,
-                le32(&cmds, off + 12)? as usize,
-            ));
+        if cmd == LC_CODE_SIGNATURE && size >= 16 {
+            dataoff = Some(u64::from(le32(&head, off + 8)?));
+            head[off + 8..off + 16].fill(0);
+        } else if cmd == LC_SEGMENT_64
+            && size >= 72
+            && segname(&head[off + 8..off + 24]) == b"__LINKEDIT"
+        {
+            head[off + 32..off + 40].fill(0);
+            head[off + 48..off + 56].fill(0);
         }
-        off = off.checked_add(size)?;
+        off = next;
     }
-    let (dataoff, datasize) = sig?;
-    if !(12..=MAX_SIG).contains(&datasize) {
+    let dataoff = dataoff?;
+    if dataoff < end_cmds || dataoff > len {
         return None;
     }
-    f.seek(SeekFrom::Start(dataoff)).ok()?;
-    let mut blob = vec![0u8; datasize];
-    f.read_exact(&mut blob).ok()?;
-    code_directory(&blob)
+    // 末尾の0を除く：dataoff から前へ読み、最後の0でないバイトを探す（命令の並びの終わりで止める）
+    let mut buf = vec![0u8; CHUNK];
+    let mut end = dataoff;
+    while end > end_cmds {
+        let n = (end - end_cmds).min(CHUNK as u64) as usize;
+        f.seek(SeekFrom::Start(end - n as u64)).ok()?;
+        f.read_exact(&mut buf[..n]).ok()?;
+        match buf[..n].iter().rposition(|&b| b != 0) {
+            Some(i) => {
+                end = end - n as u64 + i as u64 + 1;
+                break;
+            }
+            None => end -= n as u64,
+        }
+    }
+    let mut h = core_common::hash::Sha256Stream::new();
+    h.update(&head);
+    f.seek(SeekFrom::Start(end_cmds)).ok()?;
+    let mut left = end - end_cmds;
+    while left > 0 {
+        let n = left.min(CHUNK as u64) as usize;
+        f.read_exact(&mut buf[..n]).ok()?;
+        h.update(&buf[..n]);
+        left -= n as u64;
+    }
+    Some(core_common::hash::hex(&h.finish()))
 }
 
-fn code_directory(blob: &[u8]) -> Option<Signature> {
-    if be32(blob, 0)? != CSMAGIC_EMBEDDED_SIGNATURE {
-        return None;
-    }
-    let count = be32(blob, 8)? as usize;
-    for i in 0..count {
-        let at = 12usize.checked_add(i.checked_mul(8)?)?;
-        if be32(blob, at)? != CSSLOT_CODEDIRECTORY {
-            continue;
-        }
-        let cd = blob.get(be32(blob, at + 4)? as usize..)?;
-        if be32(cd, 0)? != CSMAGIC_CODEDIRECTORY {
-            return None;
-        }
-        let cd = cd.get(..be32(cd, 4)? as usize)?;
-        let version = be32(cd, 8)?;
-        let flags = be32(cd, 12)?;
-        let team = match version >= CS_SUPPORTSTEAMID {
-            true => match be32(cd, 48)? as usize {
-                0 => None,
-                o => {
-                    let s = cd.get(o..)?;
-                    let end = s.iter().position(|&b| b == 0)?;
-                    Some(std::str::from_utf8(&s[..end]).ok()?.to_string())
-                }
-            },
-            false => None,
-        };
-        return Some(Signature { team, flags });
-    }
-    None
-}
-
-/// 本体（`exe`）の署名が Hardened Runtime で空でない Team ID を持ち、`lib` の署名の Team ID がそれと同じ（段1設計 決め22 の (3)）。
-pub(crate) fn same_team_hardened(exe: &Path, lib: &Path) -> bool {
-    let (Some(e), Some(l)) = (read(exe), read(lib)) else {
-        return false;
-    };
-    match (e.team, l.team) {
-        (Some(t), Some(u)) => e.flags & CS_RUNTIME != 0 && !t.is_empty() && t == u,
-        _ => false,
-    }
+/// 区画の名（16バイト、0で終わる）。
+fn segname(raw: &[u8]) -> &[u8] {
+    &raw[..raw.iter().position(|&b| b == 0).unwrap_or(raw.len())]
 }
 
 fn le32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
-        b.get(at..at.checked_add(4)?)?.try_into().ok()?,
-    ))
-}
-
-fn be32(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(
         b.get(at..at.checked_add(4)?)?.try_into().ok()?,
     ))
 }

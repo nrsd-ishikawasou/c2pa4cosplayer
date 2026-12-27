@@ -58,6 +58,8 @@ struct Annotation {
     version: Option<String>,
     #[serde(rename = "nrsd-sha256")]
     sha256: Option<String>,
+    #[serde(rename = "nrsd-sha256-content")]
+    sha256_content: Option<String>,
     #[serde(rename = "nrsd-size")]
     size: Option<u64>,
 }
@@ -78,6 +80,8 @@ pub struct Item {
     pub source: String,
     pub version: String,
     pub sha256: String,
+    /// 署名し直す macOS のランタイムの、署名の区画を除いた中身の SHA-256（第11章 DD-11-14。段1設計 決め26）。
+    pub sha256_content: Option<String>,
     pub size: Option<u64>,
     /// SPDX の式（`SPDX-License-Identifier`）。
     pub license: String,
@@ -112,6 +116,7 @@ impl Manifest {
                 source: need(a.source, "nrsd-source")?,
                 version: need(a.version, "nrsd-version")?,
                 sha256: need(a.sha256, "nrsd-sha256")?.to_ascii_lowercase(),
+                sha256_content: a.sha256_content.map(|s| s.to_ascii_lowercase()),
                 size: a.size,
                 license: a
                     .license

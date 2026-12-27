@@ -276,6 +276,53 @@ class FetchC2paTestfiles(unittest.TestCase):
         self.assertIn("503", out.getvalue())
 
 
+class MachoContentHash(unittest.TestCase):
+    """Mach-O の署名の区画を除いた中身の SHA-256（tools/macho_content_hash.py。第11章 DD-11-14、core-mark の段1設計 決め26）。"""
+
+    @staticmethod
+    def sample(sig_len=32, sig_byte=0xAA, vmsize=0x4000, pad=0, flip=False):
+        # core-mark の試験の macho_signed_like と同じ形（頭、__LINKEDIT、LC_CODE_SIGNATURE、40バイトの中身、詰め物、署名の区画）
+        import struct
+
+        content = bytearray(range(1, 41))
+        if flip:
+            content[7] ^= 0xFF
+        header = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 6, 2, 88, 0, 0)
+        seg = struct.pack("<II16sQQQQIIII", 0x19, 72, b"__LINKEDIT", 0x4000, vmsize, 120, 40 + pad + sig_len, 1, 1, 0, 0)
+        sig = struct.pack("<4I", 0x1D, 16, 120 + 40 + pad, sig_len)
+        return header + seg + sig + bytes(content) + bytes(pad) + bytes([sig_byte]) * sig_len
+
+    def test_same_value_as_core_mark_and_only_resigning_fields_are_ignored(self):
+        mh = load("macho_content_hash")
+        a = mh.content_sha256(self.sample())
+        # core-mark の tests.rs の SAMPLE_CONTENT_SHA256 と同じ値（片方の規則だけを変えるとどちらかが落ちる）
+        self.assertEqual(a, "caaa912645bbe49aadcde47712b232f4a04b066ab956e288fd2021f05b9d4b47")
+        self.assertEqual(mh.content_sha256(self.sample(48, 0xBB, 0x8000)), a, "署名の区画と大きさの欄")
+        self.assertEqual(mh.content_sha256(self.sample(pad=16)), a, "署名の前の詰め物")
+        self.assertNotEqual(mh.content_sha256(self.sample(flip=True)), a, "中身の1バイト")
+        self.assertIsNone(mh.content_sha256(b"\x7fELF" + bytes(60)))
+        self.assertIsNone(mh.content_sha256(self.sample()[:100]))
+
+    def test_catalog_has_the_content_value_only_for_the_macos_runtime(self):
+        import tomllib
+
+        notes = tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))["annotations"]
+        runtimes = {a["nrsd-target"]: a for a in notes if a.get("nrsd-kind") == "runtime"}
+        self.assertRegex(runtimes["aarch64-apple-darwin"].get("nrsd-sha256-content", ""), r"^[0-9a-f]{64}$")
+        others = [t for t, a in runtimes.items() if t != "aarch64-apple-darwin" and "nrsd-sha256-content" in a]
+        self.assertEqual(others, [], "署名し直すのは macOS のランタイムだけ")
+
+    def test_command_prints_the_value_or_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            good, bad = Path(d) / "lib", Path(d) / "elf"
+            good.write_bytes(self.sample())
+            bad.write_bytes(b"\x7fELF" + bytes(60))
+            r = subprocess.run([sys.executable, str(TOOLS / "macho_content_hash.py"), str(good)], capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, load("macho_content_hash").content_sha256(self.sample())))
+            r = subprocess.run([sys.executable, str(TOOLS / "macho_content_hash.py"), str(bad)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+
+
 class HttpGet(unittest.TestCase):
     """道具が網から読む口（tools/http_get.py。P-10 の段1設計 決め115。決め111 (a) の規則）。"""
 

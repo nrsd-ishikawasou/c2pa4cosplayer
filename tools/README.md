@@ -55,6 +55,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `macos_self_signed_cert.sh` | macOS の自己署名の証明書（任意・無料。更新の後の鍵束の確かめを無くす。第9章 3.1）を作る。手順書 01 の段5、CI の dist（macOS）の使い捨ての証明書（P-12 の段1設計 決め38） | 手元、ci（dist の macOS） |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
 | `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release、preview |
+| `macho_content_hash.py` | Mach-O の署名の区画を除いた中身の SHA-256（第11章 DD-11-14。core-mark の起動の照らしと同じ規則）。REUSE.toml の macOS のランタイムの `nrsd-sha256-content` を作り、T-L5-01 が署名し直した同梱の dylib を照らす | ci（dist）、release、preview（T-L5-01）、手元 |
 | `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2）。源は組むのに使った版を名指しで取る。`--check` は版が置き場にあるかだけを見る | ci（dist の Linux。`--check`）、release、preview |
 | `scorecard_fetch.py` | OpenSSF Scorecard の結果を `site/src/scorecard.json` に（第8章 3.3） | scorecard |
 | `tuf_online.sh` | snapshot・timestamp の署名し直しとミラー（04） | pages（environment `tuf-online`） |

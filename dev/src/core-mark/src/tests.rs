@@ -86,6 +86,17 @@ fn manifest_is_embedded_and_names_this_target() {
         assert!(m.runtime(t).is_some(), "{t}");
     }
     assert_ne!(manifest::target_triple(), "unsupported");
+    // 署名し直す macOS のランタイムだけが、署名の区画を除いた中身の値を持つ（段1設計 決め26）
+    for i in m.items.iter() {
+        let darwin_runtime =
+            i.kind == "runtime" && i.target.as_deref() == Some("aarch64-apple-darwin");
+        assert_eq!(
+            i.sha256_content.as_ref().map(|s| s.len()),
+            darwin_runtime.then_some(64),
+            "{}",
+            i.path
+        );
+    }
 }
 
 /// 同梱の ONNX ランタイムの版は 1.23 以上 1.29 未満（段1設計 決め21：1.22 までは環境を壊す順で macOS の
@@ -246,49 +257,6 @@ fn verify_runtime_detects_a_replaced_runtime() {
     assert!(f.detail.contains(&rel), "{}", f.detail);
 }
 
-/// 試験の中で組む薄い 64 ビットの Mach-O（見出し、LC_CODE_SIGNATURE、SuperBlob、版 `version` の CodeDirectory。xnu の
-/// cs_blobs.h の形。段2設計 決め22 の4）。CodeDirectory の見出しは版 0x20400 の 88 バイトで、teamOffset は48バイト目。
-fn macho(team: Option<&str>, flags: u32, version: u32) -> Vec<u8> {
-    let ident = b"x\0".to_vec();
-    let team = team
-        .map(|t| [t.as_bytes(), &[0u8]].concat())
-        .unwrap_or_default();
-    let head = 88u32;
-    let team_off = if team.is_empty() {
-        0
-    } else {
-        head + ident.len() as u32
-    };
-    let mut cd = Vec::new();
-    for v in [0xfade_0c02u32, 0, version, flags, 0, head, 0, 0, 0] {
-        cd.extend_from_slice(&v.to_be_bytes());
-    }
-    cd.extend_from_slice(&[32, 2, 0, 12]);
-    for v in [0u32, 0, team_off, 0] {
-        cd.extend_from_slice(&v.to_be_bytes());
-    }
-    cd.extend_from_slice(&[0u8; 32]);
-    assert_eq!(cd.len(), head as usize);
-    cd.extend_from_slice(&ident);
-    cd.extend_from_slice(&team);
-    let len = cd.len() as u32;
-    cd[4..8].copy_from_slice(&len.to_be_bytes());
-    let mut sb = Vec::new();
-    for v in [0xfade_0cc0u32, 20 + len, 1, 0, 20] {
-        sb.extend_from_slice(&v.to_be_bytes());
-    }
-    sb.extend_from_slice(&cd);
-    let mut f = Vec::new();
-    for v in [0xfeed_facfu32, 0x0100_000c, 0, 6, 1, 16, 0, 0] {
-        f.extend_from_slice(&v.to_le_bytes());
-    }
-    for v in [0x1du32, 16, 48, sb.len() as u32] {
-        f.extend_from_slice(&v.to_le_bytes());
-    }
-    f.extend_from_slice(&sb);
-    f
-}
-
 /// 署名の命令（LC_CODE_SIGNATURE）の無い薄い Mach-O（命令は LC_UUID の1つ）。
 fn macho_unsigned() -> Vec<u8> {
     let mut f = Vec::new();
@@ -299,80 +267,154 @@ fn macho_unsigned() -> Vec<u8> {
     f
 }
 
-#[test]
-fn codesign_reads_team_and_flags() {
-    use crate::codesign::{read, Signature, CS_RUNTIME};
-    let d = tempdir();
-    let p = d.join("signed");
-    std::fs::write(&p, macho(Some("TEAM123456"), CS_RUNTIME | 0x2, 0x20400)).unwrap();
-    assert_eq!(
-        read(&p),
-        Some(Signature {
-            team: Some("TEAM123456".into()),
-            flags: CS_RUNTIME | 0x2,
-        })
-    );
-    // 版 0x20200 より前の CodeDirectory は teamOffset を持たない
-    let old = d.join("old");
-    std::fs::write(&old, macho(Some("TEAM123456"), 0, 0x20100)).unwrap();
-    assert_eq!(
-        read(&old),
-        Some(Signature {
-            team: None,
-            flags: 0
-        })
-    );
+/// 決め26 の見本：頭、`__LINKEDIT` の LC_SEGMENT_64、LC_CODE_SIGNATURE、40バイトの中身、詰め物、署名の区画。
+/// tools/tests の `MachoContentHash` が同じ形を Python で作り、同じ値を見る。
+fn macho_signed_like(sig_len: u32, sig_byte: u8, vmsize: u64, pad: u32, flip: bool) -> Vec<u8> {
+    let mut content: Vec<u8> = (1u8..=40).collect();
+    if flip {
+        content[7] ^= 0xff;
+    }
+    let mut f = Vec::new();
+    for v in [0xfeed_facfu32, 0x0100_000c, 0, 6, 2, 88, 0, 0] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [0x19u32, 72] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    let mut name = [0u8; 16];
+    name[..10].copy_from_slice(b"__LINKEDIT");
+    f.extend_from_slice(&name);
+    for v in [0x4000u64, vmsize, 120, u64::from(40 + pad + sig_len)] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [1u32, 1, 0, 0, 0x1d, 16, 120 + 40 + pad, sig_len] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    f.extend_from_slice(&content);
+    f.resize(f.len() + pad as usize, 0);
+    f.resize(f.len() + sig_len as usize, sig_byte);
+    f
 }
 
-#[test]
-fn codesign_unsigned_or_malformed_is_none() {
-    use crate::codesign::read;
-    let d = tempdir();
-    let put = |name: &str, bytes: &[u8]| {
-        let p = d.join(name);
-        std::fs::write(&p, bytes).unwrap();
-        p
-    };
-    assert_eq!(read(&put("unsigned", &macho_unsigned())), None);
-    let mut elf = b"\x7fELF".to_vec();
-    elf.resize(64, 0);
-    assert_eq!(read(&put("elf", &elf)), None);
-    assert_eq!(
-        read(&put("short", &macho(Some("T"), 0, 0x20400)[..10])),
-        None
-    );
-    let mut far = macho(Some("TEAM123456"), 0, 0x20400);
-    far[40..44].copy_from_slice(&0x7fff_0000u32.to_le_bytes());
-    assert_eq!(read(&put("far", &far)), None);
-    let mut magic = macho(Some("TEAM123456"), 0, 0x20400);
-    magic[48] ^= 0xff;
-    assert_eq!(read(&put("magic", &magic)), None);
-    assert_eq!(read(&d.join("missing")), None);
-}
+/// 見本の中身の値（tools/macho_content_hash.py で作った値。Python の試験も同じ値を見る）。
+const SAMPLE_CONTENT_SHA256: &str =
+    "caaa912645bbe49aadcde47712b232f4a04b066ab956e288fd2021f05b9d4b47";
 
 #[test]
-fn runtime_accepted_by_team_only_when_both_signed_by_it() {
-    use crate::codesign::{same_team_hardened, CS_RUNTIME};
+fn content_sha256_ignores_only_what_resigning_changes() {
+    use crate::codesign::content_sha256;
     let d = tempdir();
     let put = |name: &str, bytes: Vec<u8>| {
         let p = d.join(name);
         std::fs::write(&p, bytes).unwrap();
         p
     };
-    let exe = put("exe", macho(Some("TEAM123456"), CS_RUNTIME, 0x20400));
-    let same = put("same", macho(Some("TEAM123456"), 0, 0x20400));
-    let other = put("other", macho(Some("UBF8T346G9"), 0, 0x20400));
-    let unsigned = put("unsigned", macho_unsigned());
-    let soft = put("soft", macho(Some("TEAM123456"), 0, 0x20400));
-    let noteam = put("noteam", macho(None, CS_RUNTIME, 0x20400));
-    assert!(same_team_hardened(&exe, &same));
-    assert!(!same_team_hardened(&exe, &other), "別の Team ID");
-    assert!(!same_team_hardened(&exe, &unsigned), "署名なし");
-    assert!(
-        !same_team_hardened(&soft, &same),
-        "本体に Hardened Runtime が無い"
+    let a = content_sha256(&put("a", macho_signed_like(32, 0xaa, 0x4000, 0, false)));
+    assert_eq!(
+        a.as_deref(),
+        Some(SAMPLE_CONTENT_SHA256),
+        "Python の道具と同じ値"
     );
-    assert!(!same_team_hardened(&noteam, &same), "本体に Team ID が無い");
+    assert_eq!(
+        content_sha256(&put("b", macho_signed_like(48, 0xbb, 0x8000, 0, false))),
+        a,
+        "署名の区画と datasize・vmsize・filesize"
+    );
+    assert_eq!(
+        content_sha256(&put("c", macho_signed_like(32, 0xaa, 0x4000, 16, false))),
+        a,
+        "署名の前の詰め物（dataoff が進む）"
+    );
+    assert_ne!(
+        content_sha256(&put("d", macho_signed_like(32, 0xaa, 0x4000, 0, true))),
+        a,
+        "中身の1バイト"
+    );
+    assert_eq!(content_sha256(&put("unsigned", macho_unsigned())), None);
+    let mut elf = b"\x7fELF".to_vec();
+    elf.resize(64, 0);
+    assert_eq!(content_sha256(&put("elf", elf)), None);
+    let short = macho_signed_like(32, 0xaa, 0x4000, 0, false)[..100].to_vec();
+    assert_eq!(content_sha256(&put("short", short)), None);
+    let mut far = macho_signed_like(32, 0xaa, 0x4000, 0, false);
+    far[112..116].copy_from_slice(&0x7fff_0000u32.to_le_bytes());
+    assert_eq!(
+        content_sha256(&put("far", far)),
+        None,
+        "dataoff がファイルの外"
+    );
+    assert_eq!(content_sha256(&d.join("missing")), None);
+}
+
+#[test]
+fn runtime_matches_by_sha256_or_by_content() {
+    use crate::onnx::runtime_matches;
+    let d = tempdir();
+    let p = d.join("lib");
+    std::fs::write(&p, macho_signed_like(32, 0xaa, 0x4000, 0, false)).unwrap();
+    let full = core_common::hash::hex(&core_common::hash::sha256_file(&p).unwrap());
+    let item = |sha256: &str, content: Option<&str>| manifest::Item {
+        name: "onnxruntime".into(),
+        kind: "runtime".into(),
+        target: None,
+        path: "lib".into(),
+        source: String::new(),
+        version: String::new(),
+        sha256: sha256.into(),
+        sha256_content: content.map(str::to_string),
+        size: None,
+        license: "MIT".into(),
+    };
+    let zeros = "0".repeat(64);
+    assert!(runtime_matches(&p, &item(&full, None)), "SHA-256 が合う");
+    assert!(
+        runtime_matches(&p, &item(&zeros, Some(SAMPLE_CONTENT_SHA256))),
+        "署名し直した物は中身の値で通す（Team ID も Hardened Runtime も無い形）"
+    );
+    assert!(
+        !runtime_matches(&p, &item(&zeros, Some(&"1".repeat(64)))),
+        "どちらも合わない"
+    );
+    assert!(
+        !runtime_matches(&p, &item(&zeros, None)),
+        "中身の値の無い target"
+    );
+}
+
+/// macOS だけ：同梱の dylib を Apple の codesign でアドホックに署名し直しても、中身の値は変わらず目録の値と同じ
+/// （段1設計 決め26。CI の pixels（macos）の job が流す）。
+#[cfg(target_os = "macos")]
+#[test]
+fn resigned_runtime_keeps_its_content_sha256() {
+    let m = Manifest::embedded();
+    let rt = m.runtime(manifest::target_triple()).unwrap();
+    let src = assets().join(&rt.path);
+    let d = tempdir();
+    let copy = d.join("libonnxruntime.dylib");
+    std::fs::copy(&src, &copy).unwrap();
+    let out = std::process::Command::new("codesign")
+        .args(["--force", "-s", "-"])
+        .arg(&copy)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_ne!(
+        core_common::hash::sha256_file(&copy).unwrap(),
+        core_common::hash::sha256_file(&src).unwrap(),
+        "署名し直すと SHA-256 は変わる"
+    );
+    let want = crate::codesign::content_sha256(&src);
+    assert!(want.is_some());
+    assert_eq!(
+        crate::codesign::content_sha256(&copy),
+        want,
+        "中身の値は変わらない"
+    );
+    assert_eq!(want.as_deref(), rt.sha256_content.as_deref(), "目録の値");
 }
 
 #[test]
@@ -398,28 +440,6 @@ fn runtime_file_prefers_the_bundle_frameworks() {
         assets.join(rel),
         "開発・試験・他の OS"
     );
-}
-
-/// macOS だけ：自前の読みの Team ID が Apple の `codesign -dv` と同じ（段2設計 決め22 の4 (f)）。
-#[cfg(target_os = "macos")]
-#[test]
-fn bundled_runtime_team_matches_codesign() {
-    let m = Manifest::embedded();
-    let p = assets().join(&m.runtime(manifest::target_triple()).unwrap().path);
-    let out = std::process::Command::new("codesign")
-        .args(["-dv", "--verbose=2"])
-        .arg(&p)
-        .output()
-        .unwrap();
-    let text = String::from_utf8_lossy(&out.stderr);
-    let team = text
-        .lines()
-        .find_map(|l| l.strip_prefix("TeamIdentifier="))
-        .filter(|t| *t != "not set")
-        .map(str::to_string);
-    let got = crate::codesign::read(&p).and_then(|s| s.team);
-    assert!(got.is_some(), "取り元の dylib は署名されている：{text}");
-    assert_eq!(got, team, "{text}");
 }
 
 /// 決め23：x86_64 の CPU の水準（x86-64-v2）の確かめ。CI の cpu-baseline は qemu の CPU の型ごとに期待を

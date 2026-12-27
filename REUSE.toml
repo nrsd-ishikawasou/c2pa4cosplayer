@@ -131,6 +131,8 @@ nrsd-target = "aarch64-apple-darwin"
 nrsd-source = "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-arm64-1.23.2.tgz"
 nrsd-version = "1.23.2"
 nrsd-sha256 = "d306d2bc768540766c7ed8a1e0ff05d2870c77a934ebeee4a7bafa1b732ef299"
+# 署名の区画を除いた中身の SHA-256（tools/macho_content_hash.py。macOS の配布物は署名し直すので起動の照らしはこちらで合わせる。第11章 DD-11-14）
+nrsd-sha256-content = "c67763e210adb203fc4e08f2be4f5ed97da8272c91821f3b854fd5dd524bf5b6"
 nrsd-archive-sha256 = "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856"
 nrsd-archive-member = "./onnxruntime-osx-arm64-1.23.2/lib/libonnxruntime.1.23.2.dylib"
 

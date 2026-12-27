@@ -863,6 +863,17 @@ def reuse_assets_sha256():
     return out
 
 
+def reuse_assets_content_sha256():
+    """REUSE.toml の素材の目録の、署名の区画を除いた中身の値（nrsd-sha256-content）→ {path: 値}（第11章 DD-11-14）。"""
+    t = tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))
+    out = {}
+    for a in t.get("annotations", []):
+        h = a.get("nrsd-sha256-content")
+        if h:
+            out[a["path"] if isinstance(a["path"], str) else a["path"][0]] = h
+    return out
+
+
 def sha256_of(path):
     import hashlib
 
@@ -995,6 +1006,7 @@ class RealArtifacts(unittest.TestCase):
     def test_t_l5_01_contents_and_asset_hashes(self):
         # T-L5-01
         want = reuse_assets_sha256()
+        content = reuse_assets_content_sha256()
         for f in self.files:
             root = self.extracted(f)
             for rel in self.REQUIRED:
@@ -1011,8 +1023,11 @@ class RealArtifacts(unittest.TestCase):
                     p = root.parent / "Frameworks" / Path(rel).name
                 self.assertTrue(p.is_file(), f"{f.name}: {rel} が無い")
                 if mac_runtime and sha256_of(p) != h:
-                    # 署名ありの組み立ては本体と同じ身元で署名し直す（core-mark の段1設計 決め22）
+                    # 組み立ては本体と同じ身元で署名し直す（Developer ID・自己署名・アドホック）。署名の形と署名者が本体と同じで、
+                    # 署名の区画を除いた中身の値が目録と同じ（アプリの起動の照らしと同じ規則。第11章 DD-11-14、P-9 の段1設計 決め51）
                     self.assert_signed_like_main(root.parent, p)
+                    got = load("macho_content_hash").content_sha256(p.read_bytes())
+                    self.assertEqual(got, content.get(rel), f"{f.name}: {rel} の署名の区画を除いた中身の値が目録と違う")
                     continue
                 self.assertEqual(sha256_of(p), h, f"{f.name}: {rel} の SHA-256 が目録と違う")
 
