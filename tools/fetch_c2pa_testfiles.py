@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import http_get  # noqa: E402
+from known_red import utf8_stdout  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LIST = ROOT / "tools" / "c2pa_testfiles.txt"
@@ -83,6 +84,8 @@ def place(dest, items, fetch=None):
 
 
 def main(argv=None):
+    # Windows の runner の Python はパイプへ cp1252 で書き、日本語の注記で落ちる（P-10 の段1設計 決め117）
+    utf8_stdout()
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1:
         print("使い方：fetch_c2pa_testfiles.py <置き場>", file=sys.stderr)

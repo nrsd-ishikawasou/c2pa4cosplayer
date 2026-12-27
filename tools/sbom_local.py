@@ -23,8 +23,11 @@ import tomllib
 import urllib.parse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from known_red import utf8_stdout  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-DRIVE = re.compile(r"^/?([A-Za-z]):[/\\]")
+DRIVE =re.compile(r"^/?([A-Za-z]):[/\\]")
 
 
 def norm(p):
@@ -121,6 +124,7 @@ def process(bom, root, repo, commit, top, vendored=None):
 
 
 def main(argv=None):
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("sbom")
     ap.add_argument("--repo", required=True)

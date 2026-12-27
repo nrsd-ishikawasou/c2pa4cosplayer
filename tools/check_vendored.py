@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import http_get  # noqa: E402
-from known_red import escape  # noqa: E402
+from known_red import escape, utf8_stdout  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFESTS = ["dev/src/Cargo.toml", "dev/src/app-tauri/Cargo.toml", "dev/src/app-operator-tauri/Cargo.toml"]
@@ -141,6 +141,7 @@ def check_advisories(c, fetch=None, token=None):
 
 
 def main(argv=None):
+    utf8_stdout()
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--fetch", action="store_true")

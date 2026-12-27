@@ -15,6 +15,10 @@ if に書けない）。秘密は手順書 01 の並び。
 """
 import os
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from known_red import utf8_stdout  # noqa: E402
 
 # OS ごとの組（先に見る組が勝つ）。どの組も全部が空なら FALLBACK
 GROUPS = {
@@ -48,8 +52,8 @@ def append(path, line):
 
 
 def main(argv):
-    # Windows の runner の Python はパイプへ ANSI の符号で書く（CLAUDE.local.md 8.7）
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    # Windows の runner の Python はパイプへ ANSI の符号で書く（P-10 の段1設計 決め117）
+    utf8_stdout()
     if len(argv) != 2 or argv[1] not in GROUPS:
         print(f"使い方：tools/signing_mode.py {'|'.join(GROUPS)}", file=sys.stderr)
         return 2

@@ -25,8 +25,11 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from known_red import utf8_stdout  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-PUBLIC = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+PUBLIC ="-----BEGIN PGP PUBLIC KEY BLOCK-----"
 SIGNED = "-----BEGIN PGP SIGNED MESSAGE-----"
 # DETAILS の Field 2（有効さ）のうち使えない物
 UNUSABLE = {"i": "無効", "d": "使わない印が付いている", "r": "取り消されている", "e": "期限が切れている", "n": "有効でない"}
@@ -191,8 +194,9 @@ def check_signature(key, txt, fprs):
 
 
 def main(argv=None):
+    utf8_stdout()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--key", default=str(ROOT / "site" / ".well-known" / "openpgp-key.txt"))
+    ap.add_argument("--key",default=str(ROOT / "site" / ".well-known" / "openpgp-key.txt"))
     ap.add_argument("--security", default=str(ROOT / "site" / "src" / "security.yaml"))
     ap.add_argument("--security-txt", default=str(ROOT / "site" / ".well-known" / "security.txt"))
     a = ap.parse_args(argv)

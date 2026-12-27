@@ -389,6 +389,16 @@ class HttpGet(unittest.TestCase):
         self.assertEqual(hg.reason(urllib.error.URLError("first line\nsecond line")), "first line")
         self.assertEqual(hg.reason(TimeoutError("timed out")), "TimeoutError: timed out")
 
+    def test_tools_that_annotate_reset_stdout_to_utf8(self):
+        # 注記を書く道具は main の始めに known_red の utf8_stdout() を呼ぶ（Windows の Python はパイプへ cp1252 で書き、
+        # 日本語の注記で落ちて注記が出ない。CLAUDE.local.md 8.7、P-10 の段1設計 決め117）
+        missing = sorted(
+            p.name
+            for p in TOOLS.glob("*.py")
+            if re.search(r"::(error|warning|notice)", p.read_text(encoding="utf-8")) and "utf8_stdout()" not in p.read_text(encoding="utf-8")
+        )
+        self.assertEqual(missing, [])
+
     def test_only_the_shared_reader_calls_urlopen(self):
         # 決め115 (e)：網を読む門の道具は共通の口で読む（同じ穴を別の塞ぎ方にしない）。届くかを測る check_windows は除く
         callers = sorted(p.name for p in TOOLS.glob("*.py") if "urlopen(" in p.read_text(encoding="utf-8"))

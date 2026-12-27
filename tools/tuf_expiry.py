@@ -18,7 +18,10 @@ import re
 import sys
 from pathlib import Path
 
-ROLES = ("root", "targets", "reference", "release")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from known_red import utf8_stdout  # noqa: E402
+
+ROLES =("root", "targets", "reference", "release")
 NAME = re.compile(r"^(\d+)\.(" + "|".join(ROLES) + r")\.json$")
 
 
@@ -40,6 +43,7 @@ def latest_roles(tuf):
 
 
 def main(argv=None):
+    utf8_stdout()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tuf", required=True)
     ap.add_argument("--days", type=int, default=30)
