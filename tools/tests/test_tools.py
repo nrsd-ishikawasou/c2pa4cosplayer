@@ -444,6 +444,12 @@ class TrialKit(unittest.TestCase):
             self.assertIn(f"{tk.OBJECT_PAGE}{oid}", text)
         self.assertIn("CC0", text)
         self.assertIn("photos-cosplay", text)
+        # 入れ方は README の 3（署名の無いプレビュー版の警告の進め方。P-12 の段1設計 決め46）
+        self.assertIn("README の「3. 入れ方」", text)
+        ten = next((TOOLS / "runbooks").glob("10_*.md")).read_text(encoding="utf-8")
+        trial = ten[ten.index("## 利用者の試行") : ten.index("## 見やすさ")]
+        for word in ("README の「3. 入れ方」", "課題に数えない", "Smart App Control"):
+            self.assertIn(word, trial)
 
     def test_cosplay_photos_are_required_and_copied(self):
         # T-U-05 は第4章 7.2 のとおりコスプレ写真で測る（P-12 の段1設計 決め30 の改め）

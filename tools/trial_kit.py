@@ -26,6 +26,8 @@ LIST = ROOT / "tools" / "trial_photos.txt"
 OBJECT_PAGE = "https://www.metmuseum.org/art/collection/search/"
 README = """試行の作業の束 / Trial kit
 
+入れ方は、公開リポジトリの README の「3. 入れ方」にあります（署名の無い版で出る警告の進め方）。 / How to install: section 3 of the README in the public repository (how to get past the warning for an unsigned build).
+
 中身 / Contents
 - photos/：写真50枚 / 50 photos
 - photos-cosplay/：コスプレ写真（写る人の同意を得た物。ほかに渡さない） / cosplay photos (used with the consent of the people in them; do not pass on)
