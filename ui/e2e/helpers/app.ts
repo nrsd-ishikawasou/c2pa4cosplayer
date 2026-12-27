@@ -11,6 +11,7 @@ import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
 import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
+import { type FitResult, fitInner } from './window.ts';
 import {
   measureAxe,
   measureReflow,
@@ -89,23 +90,21 @@ export async function measureAll(name: string): Promise<void> {
 }
 
 /**
- * 窓の中を仕様の最小 1024×700 にそろえる（第10章 3.1・2.7「再配置」。T-L4-12。ui の段1設計 決め203）。WebDriver で窓の
- * 大きさを置き、中の大きさが違えば差（窓の枠）を足して置き直す。そろったかを返す（運び手が窓を変えられない時は偽）。
+ * 窓の中を仕様の最小 1024×700 にそろえる（第10章 3.1・2.7「再配置」。T-L4-12。ui の段1設計 決め203・253）。WebDriver で
+ * 窓の大きさを置き、中の大きさが落ち着いてから比べ、違えば差（窓の枠）を足して置き直す（論理は window.ts）。そろったか、
+ * 最後に読んだ中の大きさ、握った誤りを返す（運び手が窓を変えられない時は偽）。
  */
-export async function useMinWindow(): Promise<boolean> {
+export async function useMinWindow(): Promise<FitResult> {
   const want = { w: 1024, h: 700 };
-  const inner = () => browser.execute(() => ({ w: window.innerWidth, h: window.innerHeight }));
-  try {
-    await browser.setWindowSize(want.w, want.h);
-    let now = await inner();
-    if (now.w !== want.w || now.h !== want.h) {
-      await browser.setWindowSize(want.w * 2 - now.w, want.h * 2 - now.h);
-      now = await inner();
-    }
-    return now.w === want.w && now.h === want.h;
-  } catch {
-    return false;
-  }
+  return fitInner(
+    {
+      setOuter: (w, h) => browser.setWindowSize(w, h),
+      inner: () => browser.execute(() => ({ w: window.innerWidth, h: window.innerHeight })),
+      sleep: (ms) => browser.pause(ms),
+      now: () => Date.now(),
+    },
+    want,
+  );
 }
 
 /**
@@ -176,14 +175,16 @@ export async function currentScreen(): Promise<string> {
 export async function enterMinWindow(): Promise<void> {
   // axe-core が実の WebView で働く事を確かめる（窓の大きさに依らない。T-L4-14。決め223）
   await probeAxe();
-  const min = await useMinWindow();
-  setMinWindow(min);
-  if (!min && process.platform === 'linux')
-    throw new Error('the window could not be set to 1024x700 (T-L4-12)');
-  if (!min) {
+  const fit = await useMinWindow();
+  setMinWindow(fit.ok);
+  // 測った中の大きさと握った誤りを文に出す（別の訳で落ちた時に記録で読む。決め253 (c)）
+  const seen = `inner ${fit.view}${fit.error ? `, ${fit.error}` : ''}`;
+  if (!fit.ok && process.platform === 'linux')
+    throw new Error(`the window could not be set to 1024x700 (T-L4-12): ${seen}`);
+  if (!fit.ok) {
     const cap = (browser.capabilities as { setWindowRect?: unknown }).setWindowRect;
     console.warn(
-      `NOTICE T-L4-12 is not run on ${process.platform}: the driver could not set the window to 1024x700 (setWindowRect=${String(cap)})`,
+      `NOTICE T-L4-12 is not run on ${process.platform}: the driver could not set the window to 1024x700 (setWindowRect=${String(cap)}, ${seen})`,
     );
     return;
   }
