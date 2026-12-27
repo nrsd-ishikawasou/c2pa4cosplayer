@@ -1120,6 +1120,8 @@ class Runbooks(unittest.TestCase):
         # tuf-online（online の鍵）は主の枝だけ（P-12 の段1設計 決め41）
         self.assertIn("`tuf-online` の deployment branches and tags は枝 `main` だけ", one)
         self.assertNotIn("deployment branches は tags `v*` だけ", one)
+        # 秘密の並びの頭も、環境 release を使う CI に主の枝から起こすプレビュー版を含める（P-12 の段1設計 決め43）
+        self.assertIn("environment `release`（`v*` のタグの正式版の CI と、主の枝から手で起こすプレビュー版の CI が使う）", one)
 
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）
