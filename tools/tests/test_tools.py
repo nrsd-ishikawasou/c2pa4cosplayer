@@ -234,11 +234,11 @@ class FetchC2paTestfiles(unittest.TestCase):
 
         for codes in ((503, 503), (429,), (502,)):
             calls.clear()
-            with mock.patch.object(ft.urllib.request, "urlopen", answers(*codes)), mock.patch.object(ft.time, "sleep", lambda s: None):
+            with mock.patch("urllib.request.urlopen", answers(*codes)), mock.patch("time.sleep", lambda s: None):
                 self.assertEqual(ft.fetch_bytes("https://example.invalid/x"), b"ok", codes)
             self.assertEqual(len(calls), len(codes) + 1, codes)
         calls.clear()
-        with mock.patch.object(ft.urllib.request, "urlopen", answers(404)), mock.patch.object(ft.time, "sleep", lambda s: None):
+        with mock.patch("urllib.request.urlopen", answers(404)), mock.patch("time.sleep", lambda s: None):
             with self.assertRaises(urllib.error.HTTPError):
                 ft.fetch_bytes("https://example.invalid/y")
         self.assertEqual(len(calls), 1)
@@ -261,6 +261,78 @@ class FetchC2paTestfiles(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("::error title=C2PA の試験ファイル::", out.getvalue())
         self.assertIn("503", out.getvalue())
+
+
+class HttpGet(unittest.TestCase):
+    """道具が網から読む口（tools/http_get.py。P-10 の段1設計 決め115。決め111 (a) の規則）。"""
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    def test_temporary_answers_are_tried_three_times(self):
+        import urllib.error
+
+        hg = load("http_get")
+        calls, sleeps = [], []
+
+        def script(*steps):
+            def urlopen(req, timeout):
+                calls.append(req)
+                step = steps[len(calls) - 1] if len(calls) <= len(steps) else None
+                if isinstance(step, int):
+                    raise urllib.error.HTTPError(req.full_url, step, "x", None, None)
+                if step == "net":
+                    raise urllib.error.URLError("temporary failure in name resolution")
+                return self.Resp()
+
+            return urlopen
+
+        for steps, n in (((503, 503), 3), ((429,), 2), (("net",), 2), ((500, "net"), 3)):
+            calls.clear()
+            with mock.patch("urllib.request.urlopen", script(*steps)), mock.patch("time.sleep", sleeps.append):
+                self.assertEqual(hg.get("https://example.invalid/x"), b"ok", steps)
+            self.assertEqual(len(calls), n, steps)
+        calls.clear()
+        sleeps.clear()
+        with mock.patch("urllib.request.urlopen", script(404)), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(urllib.error.HTTPError):
+                hg.get("https://example.invalid/y")
+        self.assertEqual((len(calls), sleeps), (1, []))
+        calls.clear()
+        with mock.patch("urllib.request.urlopen", script("net", "net", "net", "net")), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(urllib.error.URLError):
+                hg.get("https://example.invalid/z")
+        self.assertEqual((len(calls), sleeps), (3, [10, 10]))
+
+    def test_headers_are_sent_and_reasons_are_one_line(self):
+        import urllib.error
+
+        hg = load("http_get")
+        seen = []
+
+        def urlopen(req, timeout):
+            seen.append((dict(req.header_items()), timeout))
+            return self.Resp()
+
+        with mock.patch("urllib.request.urlopen", urlopen):
+            hg.get("https://example.invalid/x", {"Authorization": "Bearer t0ken"}, user_agent="probe/1", timeout=30)
+        headers, timeout = seen[0]
+        self.assertEqual((headers.get("User-agent"), headers.get("Authorization"), timeout), ("probe/1", "Bearer t0ken", 30))
+        self.assertEqual(hg.reason(urllib.error.HTTPError("https://example.invalid/x", 503, "x", None, None)), "HTTP 503")
+        self.assertEqual(hg.reason(urllib.error.URLError("first line\nsecond line")), "first line")
+        self.assertEqual(hg.reason(TimeoutError("timed out")), "TimeoutError: timed out")
+
+    def test_only_the_shared_reader_calls_urlopen(self):
+        # 決め115 (e)：網を読む門の道具は共通の口で読む（同じ穴を別の塞ぎ方にしない）。届くかを測る check_windows は除く
+        callers = sorted(p.name for p in TOOLS.glob("*.py") if "urlopen(" in p.read_text(encoding="utf-8"))
+        self.assertEqual(callers, ["check_windows.py", "http_get.py"])
 
 
 class TrialKit(unittest.TestCase):
@@ -442,7 +514,7 @@ class CheckVendored(unittest.TestCase):
                 raise urllib.error.URLError("temporary")
             return Resp()
 
-        with mock.patch.object(cv.urllib.request, "urlopen", flaky), mock.patch.object(cv.time, "sleep", lambda s: None):
+        with mock.patch("urllib.request.urlopen", flaky), mock.patch("time.sleep", lambda s: None):
             self.assertEqual(cv.fetch_bytes("https://example.invalid/x"), b"ok")
         self.assertEqual(len(calls), 3)
 
@@ -451,10 +523,36 @@ class CheckVendored(unittest.TestCase):
             raise urllib.error.HTTPError(req.full_url, 404, "Not Found", None, None)
 
         calls.clear()
-        with mock.patch.object(cv.urllib.request, "urlopen", not_found), mock.patch.object(cv.time, "sleep", lambda s: None):
+        with mock.patch("urllib.request.urlopen", not_found), mock.patch("time.sleep", lambda s: None):
             with self.assertRaises(urllib.error.HTTPError):
                 cv.fetch_bytes("https://example.invalid/y")
         self.assertEqual(len(calls), 1)
+
+    def test_main_reports_an_unreadable_fetch_instead_of_a_traceback(self):
+        # P-10 の段1設計 決め115 (d)：試した後も網から読めない時は、crate の名と訳を誤りの行（CI では注記）にして1を返す
+        import contextlib
+        import io
+        import urllib.error
+
+        def down(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", None, None)
+
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            cv = self.copy_root(d)
+            name = cv.crates(d)[0]["name"]
+            out = io.StringIO()
+            with (
+                mock.patch("urllib.request.urlopen", down),
+                mock.patch("time.sleep", lambda s: None),
+                mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+                contextlib.redirect_stdout(out),
+            ):
+                code = cv.main(["--root", str(d), "--fetch"])
+        text = out.getvalue()
+        self.assertEqual(code, 1)
+        self.assertIn(f"::error title=check-vendored::{name}: .crate を網から読めない", text)
+        self.assertIn("HTTP 503", text)
 
 
 class BuildEnv(unittest.TestCase):
@@ -1429,6 +1527,21 @@ class TufConsistency(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "site" / "tuf").mkdir(parents=True)
             self.assertEqual(self.run_tool(Path(d) / "site", Path(d) / "sums")[0], 0)
+
+    def test_unreadable_release_sums_say_why(self):
+        # P-10 の段1設計 決め115 (d)：網から読めないリリースの SHA256SUMS は、訳（HTTP の番号か網の誤り）を添えて外れにする
+        import urllib.error
+
+        def missing(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", None, None)
+
+        tc = load("tuf_consistency")
+        with tempfile.TemporaryDirectory() as d:
+            site, _sums = self.make(d)
+            with mock.patch("urllib.request.urlopen", missing), mock.patch("time.sleep", lambda s: None):
+                bad, any_role = tc.problems(site, "o/r")
+        self.assertTrue(any_role)
+        self.assertTrue(any("SHA256SUMS of v2026.12.1 could not be read (HTTP 404)" in b for b in bad), bad)
 
 
 class BundleAssets(unittest.TestCase):

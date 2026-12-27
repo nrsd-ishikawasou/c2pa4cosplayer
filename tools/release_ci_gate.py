@@ -9,14 +9,17 @@
 GitHub の check-runs（`GET /repos/<repo>/commits/<sha>/check-runs`）を読み、名が `check` の物（やり直しがあれば最後に
 始まった物）が終わって緑なら 0、無い・終わっていない・緑でなければ 1（CI では `::error` の注記）。`GH_TOKEN` があれば
 それで読む（release.yml の version の job は `checks: read`）。`--from-file` は試験の見本。
+読みは共通の口 http_get（一時の落ちを試し直す）で、試した後も読めなければ訳の注記を出して 1（P-10 の段1設計 決め115）。
 """
 import argparse
 import json
 import os
 import sys
-import urllib.request
+from pathlib import Path
 
-from known_red import escape, utf8_stdout
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_get  # noqa: E402
+from known_red import escape, utf8_stdout  # noqa: E402
 
 API = "https://api.github.com"
 
@@ -25,9 +28,8 @@ def check_runs(repo, sha):
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     if os.environ.get("GH_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
-    req = urllib.request.Request(f"{API}/repos/{repo}/commits/{sha}/check-runs?per_page=100", headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+    url = f"{API}/repos/{repo}/commits/{sha}/check-runs?per_page=100"
+    return json.loads(http_get.get(url, headers, user_agent="release-ci-gate/1", timeout=30))
 
 
 def verdict(data):
@@ -54,7 +56,12 @@ def main(argv=None):
         with open(args.from_file, encoding="utf-8") as f:
             data = json.load(f)
     else:
-        data = check_runs(args.repo, args.sha)
+        try:
+            data = check_runs(args.repo, args.sha)
+        except http_get.ERRORS as e:
+            msg = f"release gate: could not read the check runs of {args.repo}@{args.sha[:12]} ({http_get.reason(e)})"
+            print(f"::error title=RELEASE GATE::{escape(msg)}" if os.environ.get("GITHUB_ACTIONS") == "true" else msg)
+            return 1
     why = verdict(data)
     if why:
         msg = f"release gate: {why} ({args.repo}@{args.sha[:12]})"

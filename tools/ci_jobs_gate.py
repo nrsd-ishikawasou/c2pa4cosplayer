@@ -8,14 +8,17 @@
 （2026-12-14 の回 49304825516）。Actions の `GET /repos/<repo>/actions/runs/<回>/jobs`（job ごとに一番新しい実行）を
 読み、名が自分でない job のうち、終わっていない物・結論が success でない物があれば 1（CI では `::error` の注記）、
 無ければ 0。`GH_TOKEN` があればそれで読む（ci.yml の check は `actions: read`）。`--from-file` は試験の見本。
+読みは共通の口 http_get（一時の落ちを試し直す）で、試した後も読めなければ訳の注記を出して 1（P-10 の段1設計 決め115）。
 """
 import argparse
 import json
 import os
 import sys
-import urllib.request
+from pathlib import Path
 
-from known_red import escape, utf8_stdout
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_get  # noqa: E402
+from known_red import escape, utf8_stdout  # noqa: E402
 
 API = "https://api.github.com"
 PER_PAGE = 100
@@ -28,8 +31,7 @@ def run_jobs(repo, run_id):
     jobs, page = [], 1
     while True:
         url = f"{API}/repos/{repo}/actions/runs/{run_id}/jobs?per_page={PER_PAGE}&page={page}"
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
-            got = json.load(r).get("jobs", [])
+        got = json.loads(http_get.get(url, headers, user_agent="ci-jobs-gate/1", timeout=30)).get("jobs", [])
         jobs += got
         if len(got) < PER_PAGE:
             return {"jobs": jobs}
@@ -59,7 +61,12 @@ def main(argv=None):
         with open(args.from_file, encoding="utf-8") as f:
             data = json.load(f)
     else:
-        data = run_jobs(args.repo, args.run_id)
+        try:
+            data = run_jobs(args.repo, args.run_id)
+        except http_get.ERRORS as e:
+            msg = f"ci jobs gate: could not read the jobs of run {args.run_id} ({http_get.reason(e)})"
+            print(f"::error title=CI JOBS::{escape(msg)}" if os.environ.get("GITHUB_ACTIONS") == "true" else msg)
+            return 1
     if not data.get("jobs"):
         msg = f"ci jobs gate: no jobs listed for run {args.run_id} ({args.repo})"
         print(f"::error title=CI JOBS::{escape(msg)}" if os.environ.get("GITHUB_ACTIONS") == "true" else msg)

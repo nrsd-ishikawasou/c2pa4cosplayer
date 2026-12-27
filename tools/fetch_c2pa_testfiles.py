@@ -12,10 +12,11 @@
 import hashlib
 import os
 import sys
-import time
 import urllib.error
-import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_get  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LIST = ROOT / "tools" / "c2pa_testfiles.txt"
@@ -51,20 +52,8 @@ def entries(text):
 
 def fetch_bytes(url, tries=3, wait=10):
     """取る。網の一時の落ちと HTTP の一時の答え（429・5xx。RFC 6585・RFC 9110）は間を置いて3度まで試す。ほかの HTTP の
-    答え（404 等）はそのまま投げる（P-10 の段1設計 決め111）。"""
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    for i in range(tries):
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return r.read()
-        except urllib.error.HTTPError as e:
-            if not (e.code == 429 or 500 <= e.code <= 599) or i == tries - 1:
-                raise
-            time.sleep(wait)
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            if i == tries - 1:
-                raise
-            time.sleep(wait)
+    答え（404 等）はそのまま投げる（P-10 の段1設計 決め111。口は決め115 の共通の http_get）。"""
+    return http_get.get(url, user_agent=USER_AGENT, tries=tries, wait=wait)
 
 
 def report(msg):
@@ -100,11 +89,9 @@ def main(argv=None):
         return 2
     try:
         bad = place(Path(argv[0]), entries(LIST.read_text(encoding="utf-8")))
-    except urllib.error.HTTPError as e:
-        report(f"取れない：HTTP {e.code} {e.url}")
-        return 1
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-        report(f"取れない（網）：{str(e).splitlines()[0] if str(e) else type(e).__name__}")
+    except http_get.ERRORS as e:
+        where = f" {e.url}" if isinstance(e, urllib.error.HTTPError) else ""
+        report(f"取れない：{http_get.reason(e)}{where}")
         return 1
     for path in bad:
         report(f"SHA-256 が一覧と合わない：{path}")

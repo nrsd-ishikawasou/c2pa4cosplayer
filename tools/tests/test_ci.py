@@ -16,6 +16,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -976,7 +977,105 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(cp.old_node("o/old", "bbb", fetch), ["o/old@bbb (node20)"])
         self.assertEqual(cp.old_node("o/comp", "ccc", fetch), ["o/old@bbb (node20)"])
         self.assertEqual(cp.old_node("o/dock", "eee", fetch), [])
-        self.assertEqual(cp.old_node("o/gone", "fff", fetch), ["o/gone@fff (action.yml unreadable)"])
+        self.assertEqual(cp.old_node("o/gone", "fff", fetch), ["o/gone@fff (action.yml not found)"])
+
+    def test_action_pins_read_action_yml_with_retries_and_take_404_as_missing(self):
+        # 決め115 (a)：action.yml の読みは網の一時の答え（429・5xx）を3度まで試し、試した後も読めなければ「読めない」。
+        # 404 は試し直さず無い物（action.yaml を読みに行く）
+        import urllib.error
+
+        cp = load("check_action_pins")
+        calls = []
+
+        def answers(code):
+            def urlopen(req, timeout):
+                calls.append(req.full_url)
+                raise urllib.error.HTTPError(req.full_url, code, "x", None, None)
+
+            return urlopen
+
+        url = "https://raw.githubusercontent.com/o/a/" + "a" * 40 + "/action.yml"
+        with mock.patch("urllib.request.urlopen", answers(404)), mock.patch("time.sleep", lambda s: None):
+            self.assertIsNone(cp.fetch_text(url))
+        self.assertEqual(len(calls), 1)
+        calls.clear()
+        with mock.patch("urllib.request.urlopen", answers(503)), mock.patch("time.sleep", lambda s: None):
+            with self.assertRaises(cp.Unreadable) as cm:
+                cp.fetch_text(url)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("HTTP 503", str(cm.exception))
+        self.assertIn(url, str(cm.exception))
+
+    def test_action_pins_stop_and_annotate_when_a_read_fails(self):
+        # 決め115 (b)(c)：git の読みは3度まで試し、試した後も読めなければその場で止めて「COULD NOT READ」と訳を出し、
+        # CI では注記を1つ出して1（読めないのに「札の commit でない」と出さない。先の repo を読まない）
+        cp = load("check_action_pins")
+        found = [
+            ("ci.yml", 1, "o/a", "a" * 40, "v1", "uses: o/a@" + "a" * 40 + " # v1"),
+            ("ci.yml", 2, "o/b", "b" * 40, "v1", "uses: o/b@" + "b" * 40 + " # v1"),
+        ]
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 128, "", "fatal: unable to access 'https://github.com/o/a/': Could not resolve host: github.com\n")
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(cp, "pins", lambda: found),
+            mock.patch("subprocess.run", run),
+            mock.patch("time.sleep", lambda s: None),
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+            contextlib.redirect_stdout(out),
+        ):
+            code = cp.main()
+        text = out.getvalue()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(calls), 3, calls)
+        self.assertTrue(all("https://github.com/o/a" in c for c in calls), calls)
+        self.assertIn("COULD NOT READ", text)
+        self.assertIn("Could not resolve host", text)
+        self.assertNotIn("PIN NOT A TAG COMMIT", text)
+        self.assertEqual(text.count("::error title=action pins::"), 1)
+
+    def test_action_pins_put_each_kind_of_finding_in_one_annotation(self):
+        # 決め115 (c)：外れは種類ごとに注記を1つ（1つの段に error の注記は10まで）。行は改行の書き方（%0A）で並べる
+        cp = load("check_action_pins")
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), contextlib.redirect_stdout(out):
+            cp.report("PIN NOT A TAG COMMIT OF THE NOTE", ["ci.yml:1 uses: o/a@x # v1", "ci.yml:2 uses: o/b@y # v2"])
+            cp.report("ACTION RUNS ON AN OLD NODE (< 24)", [])
+        notes = [line for line in out.getvalue().splitlines() if line.startswith("::error")]
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn("ci.yml:1", notes[0])
+        self.assertIn("ci.yml:2", notes[0])
+        self.assertIn("%0A", notes[0])
+
+    def test_gates_report_an_unreadable_api_as_an_annotation(self):
+        # 決め115 (d)：網を読む門の道具は、試した後も読めない時に traceback でなく、何を読めなかったかと訳の注記を出して1
+        import urllib.error
+
+        def down(req, timeout):
+            raise urllib.error.URLError("temporary failure in name resolution")
+
+        for name, argv, title in (
+            ("ci_jobs_gate", ["--repo", "o/r", "--run-id", "1"], "::error title=CI JOBS::"),
+            ("release_ci_gate", ["--repo", "o/r", "--sha", "a" * 40], "::error title=RELEASE GATE::"),
+            ("scorecard_fetch", ["--repo", "o/r", "-o", os.devnull], "::error title=SCORECARD::"),
+        ):
+            mod = load(name)
+            out = io.StringIO()
+            with (
+                mock.patch("urllib.request.urlopen", down),
+                mock.patch("time.sleep", lambda s: None),
+                mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+                contextlib.redirect_stdout(out),
+            ):
+                code = mod.main(argv)
+            self.assertEqual(code, 1, name)
+            self.assertIn(title, out.getvalue(), name)
+            self.assertIn("could not read", out.getvalue(), name)
+            self.assertIn("temporary failure in name resolution", out.getvalue(), name)
 
     def test_workflows_pin_commits_not_tag_objects(self):
         # 決め37：10月に `--refs` で取った札の物の SHA を、札の物が指していた commit に直す

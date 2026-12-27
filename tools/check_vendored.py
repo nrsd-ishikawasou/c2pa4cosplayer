@@ -14,6 +14,8 @@
 --advisories：GitHub の API で rustsec/advisory-db の `crates/<名>` を引き（404 は勧告なし）、在る ID が全部
   `reviewed_advisories` に在る事（cargo-deny は source の無い部品の勧告を照らさない。0.20.2 の advisories/helpers/db.rs 218行）。
   環境の GITHUB_TOKEN があれば渡す。
+網の読みは共通の口 http_get（一時の落ちと HTTP の 429・5xx を試し直す）。試した後も読めない時は crate の名と訳を誤りの
+行にする（P-10 の段1設計 決め115）。
 使い方：python3 tools/check_vendored.py [--root <repo>] [--fetch] [--advisories]
 """
 import argparse
@@ -23,11 +25,13 @@ import json
 import os
 import sys
 import tarfile
-import time
 import tomllib
 import urllib.error
-import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_get  # noqa: E402
+from known_red import escape  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFESTS = ["dev/src/Cargo.toml", "dev/src/app-tauri/Cargo.toml", "dev/src/app-operator-tauri/Cargo.toml"]
@@ -94,22 +98,13 @@ def check_patch_and_lock(root, c):
 
 
 def fetch_bytes(url, headers=None, tries=3, wait=10):
-    """取る。網の一時の落ちは間を置いて3度まで試す（HTTP の答え（404 等）はそのまま返す）。"""
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
-    for i in range(tries):
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return r.read()
-        except urllib.error.HTTPError:
-            raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            if i == tries - 1:
-                raise
-            time.sleep(wait)
+    """取る（共通の口 http_get：網の一時の落ちと HTTP の 429・5xx は間を置いて3度まで、ほかの HTTP の答え（404 等）はすぐ投げる）。"""
+    return http_get.get(url, headers, user_agent=USER_AGENT, tries=tries, wait=wait)
 
 
-def check_fetch(root, c, fetch=fetch_bytes):
+def check_fetch(root, c, fetch=None):
     """.crate を取り直し、SHA-256 と中のファイルの SHA-256 を記録と照らす。"""
+    fetch = fetch or fetch_bytes
     data = fetch(f"https://static.crates.io/crates/{c['name']}/{c['name']}-{c['version']}.crate")
     if sha256(data) != c["crate_sha256"]:
         return [f"{c['name']}: 取った .crate の SHA-256 {sha256(data)} が記録の {c['crate_sha256']} と違う"]
@@ -124,8 +119,9 @@ def check_fetch(root, c, fetch=fetch_bytes):
     return [f"{c['name']}: .sha256 の記録が .crate の中身と違う：{diff[:10]}"] if diff else []
 
 
-def check_advisories(c, fetch=fetch_bytes, token=None):
+def check_advisories(c, fetch=None, token=None):
     """RustSec の勧告のうち、見ていない物を返す（404 は勧告なし）。"""
+    fetch = fetch or fetch_bytes
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -156,11 +152,17 @@ def main(argv=None):
         errors += check_tree(root, c)
         errors += check_patch_and_lock(root, c)
         if a.fetch:
-            errors += check_fetch(root, c)
+            try:
+                errors += check_fetch(root, c)
+            except http_get.ERRORS as e:
+                errors.append(f"{c['name']}: .crate を網から読めない（{http_get.reason(e)}）")
         if a.advisories:
-            errors += check_advisories(c, token=os.environ.get("GITHUB_TOKEN"))
+            try:
+                errors += check_advisories(c, token=os.environ.get("GITHUB_TOKEN"))
+            except http_get.ERRORS as e:
+                errors.append(f"{c['name']}: RustSec の勧告の一覧を網から読めない（{http_get.reason(e)}）")
     for e in errors:
-        print(f"::error title=check-vendored::{e}" if os.environ.get("GITHUB_ACTIONS") == "true" else e)
+        print(f"::error title=check-vendored::{escape(e)}" if os.environ.get("GITHUB_ACTIONS") == "true" else e)
     print(f"vendored: {len(crates(root))} crate(s), {len(errors)} problem(s)")
     return 1 if errors else 0
 

@@ -10,6 +10,7 @@
 委任 `release`（N.release.json）の target `dist/<名>` ごとに、target の `custom.version` の版の GitHub のリリースの
 SHA256SUMS に `<名>` の行が在って SHA-256 が合う事を見る。合わなければ 1（CI では `::error` の注記）。委任が無い間
 （tuf-init の前）は 0。`--sums-dir` は試験の見本（`<dir>/<版>/SHA256SUMS`）。
+SHA256SUMS の読みは共通の口 http_get（一時の落ちを試し直す）で、読めない時は訳を外れの文に添える（P-10 の段1設計 決め115）。
 """
 import argparse
 import hashlib
@@ -17,10 +18,11 @@ import json
 import os
 import re
 import sys
-import urllib.request
 from pathlib import Path
 
-from known_red import escape, utf8_stdout
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_get  # noqa: E402
+from known_red import escape, utf8_stdout  # noqa: E402
 
 
 def latest_role(tuf, role):
@@ -54,19 +56,22 @@ def parse_sums(text):
 
 
 def sums_for(version, repo, sums_dir, cache):
+    """(SHA256SUMS の表か None, 読めない訳)。"""
     if version in cache:
         return cache[version]
+    why = ""
     if sums_dir:
         p = Path(sums_dir) / version / "SHA256SUMS"
         text = p.read_text(encoding="utf-8") if p.is_file() else None
+        if text is None:
+            why = "no SHA256SUMS under --sums-dir"
     else:
         url = f"https://github.com/{repo}/releases/download/v{version}/SHA256SUMS"
         try:
-            with urllib.request.urlopen(url, timeout=30) as r:
-                text = r.read().decode("utf-8")
-        except Exception:
-            text = None
-    cache[version] = parse_sums(text) if text is not None else None
+            text = http_get.get(url, user_agent="tuf-consistency/1", timeout=30).decode("utf-8", "replace")
+        except http_get.ERRORS as e:
+            text, why = None, http_get.reason(e)
+    cache[version] = (parse_sums(text) if text is not None else None, why)
     return cache[version]
 
 
@@ -91,10 +96,10 @@ def problems(site, repo, sums_dir=None):
             if not version:
                 out.append(f"{rel.name}: {name} has no custom.version")
                 continue
-            sums = sums_for(version, repo, sums_dir, cache)
+            sums, why = sums_for(version, repo, sums_dir, cache)
             base = name.split("/", 1)[1] if name.startswith("dist/") else name
             if sums is None:
-                out.append(f"{rel.name}: SHA256SUMS of v{version} could not be read")
+                out.append(f"{rel.name}: SHA256SUMS of v{version} could not be read ({why})")
             elif sums.get(base) != t.get("hashes", {}).get("sha256"):
                 out.append(f"{rel.name}: {name} (v{version}) differs from the release SHA256SUMS")
     return out, bool(ref or rel)

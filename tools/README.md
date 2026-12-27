@@ -39,6 +39,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `verapdf_check.sh` | core-render が書いた PDF を veraPDF（Docker）で PDF/A・PDF/UA（第1章 10.11） | ci（pdf） |
 | `reproducible_compare.sh` | 2つの成果物の署名を外して SHA-256 を比べる（第9章 3.2） | ci（reproducible）、手元 |
 | `diff_elf_sections.py` | 2つの ELF の実行物を節ごとに比べ、違う節と前後の字を出す（`reproducible_compare.sh` が違った時に呼ぶ） | ci（reproducible）、手元 |
+| `http_get.py` | 道具が網から読む口。網の一時の落ちと HTTP の 429・5xx を10秒を置いて3度まで試し、試した後の誤りの訳（HTTP の番号か網の誤りの1行目）を呼ぶ側の注記に渡す（P-10 の段1設計 決め115） | この表の `check_action_pins.py`・`check_vendored.py`・`fetch_c2pa_testfiles.py`・`tuf_consistency.py`・`scorecard_fetch.py`・`release_ci_gate.py`・`ci_jobs_gate.py` が使う（呼ぶ workflow は各々の行） |
 | `check_action_pins.py` | workflow の action の固定が、注記の版の札の commit であること（第11章 8.1）。固定の action（composite は中の段も）が Node 24 未満で走らないこと | ci（deps） |
 | `build_env.sh` | 組んだ時の環境（commit、`SOURCE_DATE_EPOCH`・`RUSTFLAGS`、道具の版、OS。Linux は入っている包みの全部）を印字する。release が `dist/<版>/build-env-<OS>.txt` に置く（第9章 3.2。P-9 の段1設計 決め43） | release |
 | `sbom_local.py` | cargo-cyclonedx の部品表の path の部品から組む機械の道（`file://`）を除き、repo の URL と commit の道に替える（依りの節も）。直した写しに CycloneDX の pedigree（crates.io の purl と .crate の SHA-256）を足す。替えた後に `file://` が残れば落ちる（P-10 の段1設計 決め98） | release |
