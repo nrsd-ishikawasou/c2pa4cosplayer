@@ -242,6 +242,18 @@ path = ["dev/vendor/minidump-writer-0.13.0/src/process_reader.rs"]
 SPDX-FileCopyrightText = ["2020 Martin Sirringhaus", "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"]
 SPDX-License-Identifier = "MIT"
 
+# 同じく crates.io の zbus 5.19.0 の .crate そのまま（MIT。持ち主は上流の LICENSE の行。P-10 の段1設計 決め118）。
+# 直した2つのファイルは NRSD の直しも MIT で出す。
+[[annotations]]
+path = ["dev/vendor/zbus-5.19.0/**"]
+SPDX-FileCopyrightText = "2024 Zeeshan Ali Khan & zbus contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["dev/vendor/zbus-5.19.0/src/message/fields.rs", "dev/vendor/zbus-5.19.0/src/message/header.rs"]
+SPDX-FileCopyrightText = ["2024 Zeeshan Ali Khan & zbus contributors", "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"]
+SPDX-License-Identifier = "MIT"
+
 # 上流の .crate の中のファイルの SHA-256 の記録（sha256sum の形で見出しを持てない）
 [[annotations]]
 path = ["dev/vendor/*.sha256"]

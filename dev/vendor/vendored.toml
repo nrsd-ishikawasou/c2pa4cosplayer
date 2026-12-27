@@ -6,8 +6,8 @@
 # （dev/src、dev/src/app-tauri、dev/src/app-operator-tauri）の `[patch.crates-io]` が差し替える。
 # `<path>.sha256` は .crate の中の全部のファイルの上流の SHA-256。tools/check_vendored.py が、置き場が上流と `patched` の外で
 # 同じ事、差し替えと Cargo.lock の項を毎回見る。`--fetch` は .crate を取り直して記録の出どころを、`--advisories` は
-# RustSec の勧告を見る（cargo-deny は source の無い部品の勧告を照らさない）。外すのは、上流が直すか、minidumper が直った版を
-# 求める時（core-common の段1設計 決め57）。
+# RustSec の勧告を見る（cargo-deny は source の無い部品の勧告を照らさない）。`reviewed_advisories` は、見て、当たらないか
+# 写しで直したと決めた RUSTSEC の ID。外す時は crate ごとの注に書く。
 
 [[crate]]
 name = "minidump-writer"
@@ -18,6 +18,22 @@ crate_sha256 = "f742d7445a9d4c63826d302dadbbcb607745560108e88b21c4014a9724d09dbe
 # read_to_vec の0で埋めた記憶を失敗し得る形で取る（Linux・Android）。対象の記憶から取った長さで abort し、ptrace で止めた
 # 本体を SIGSTOP のまま残していた
 patched = ["src/process_reader.rs"]
-# 見て当たらないと決めた RUSTSEC の ID（2026-12-17：rustsec/advisory-db に crates/minidump-writer は無い）
+# 2026-12-17：rustsec/advisory-db に crates/minidump-writer は無い
 reviewed_advisories = []
+# 外すのは、上流が直すか、minidumper が直った版を求める時
 reason = "core-common 段1設計 決め57"
+
+[[crate]]
+name = "zbus"
+version = "5.19.0"
+path = "dev/vendor/zbus-5.19.0"
+# crates.io の zbus-5.19.0.crate（差し替える前の3つの Cargo.lock の checksum と同じ）
+crate_sha256 = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+# 知らない見出しの欄の番号（0 は除く）と知らない旗を、D-Bus の仕様どおり無視する（上流 6.9.0 の直しと同じ範囲）。直す前は
+# 文の読みの誤りで読みの糸が止まり、system bus では別の利用者の signal で繋ぎが切られ得た
+patched = ["src/message/fields.rs", "src/message/header.rs"]
+# 2026-12-28：RUSTSEC-2026-0724 は上の2か所で直した（core-net の dbus_connection_reads_on_after_unknown_header_field_and_flag）
+reviewed_advisories = ["RUSTSEC-2026-0724"]
+# 外すのは、上流が 5 系を直すか、keyring と tauri の plugin（notification・opener・single-instance）が zbus 6.9 以上に
+# 移る時（私たちの crate も 6 に上げる）
+reason = "P-10 段1設計 決め118"

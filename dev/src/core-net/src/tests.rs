@@ -630,6 +630,124 @@ pub mod reach {
         }
     }
 
+    /// 知らない見出しの欄の番号と知らない旗を持つ文を受けても、D-Bus の繋ぎが読み続ける（P-10 の段1設計 決め118。
+    /// RUSTSEC-2026-0724：zbus 5.19.0 の読みの糸は文の読みの誤りで止まるので、system bus では別の利用者の signal で
+    /// 私たちの繋ぎが切られ得た）。文は GLib 2.88.0 の GDBus が作り GLib 自身が読み戻したバイト（signal、LE、
+    /// `/org/example/T`、`org.example.T`）：S1 は知らない欄（番号10、値 "x"）、S2 は知らない旗 0x80、S3 は普通の文。
+    /// 相手は試験の中の生の socket で、SASL の握手（D-Bus の仕様の Authentication Protocol）の後にバイトをそのまま書く。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn dbus_connection_reads_on_after_unknown_header_field_and_flag() {
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+        use std::sync::mpsc;
+        use std::time::Duration;
+        const S1: &str = concat!(
+            "6c04010100000000010000004a00000001016f000e0000002f6f72672f6578616d706c652f540000020173000d",
+            "0000006f72672e6578616d706c652e54000000030173000200000053310000000000000a01730001000000780000",
+            "0000000000"
+        );
+        const S2: &str = concat!(
+            "6c04800100000000020000003b00000001016f000e0000002f6f72672f6578616d706c652f540000020173000d",
+            "0000006f72672e6578616d706c652e5400000003017300020000005332000000000000"
+        );
+        const S3: &str = concat!(
+            "6c04010100000000030000003b00000001016f000e0000002f6f72672f6578616d706c652f540000020173000d",
+            "0000006f72672e6578616d706c652e5400000003017300020000005333000000000000"
+        );
+        // 相手に文の並びを書かせ、客が受けた文の member（または読みの誤り）を受けた順に返す
+        fn deliver(msgs: &[&'static str]) -> Vec<Result<String, String>> {
+            let (a, mut b) = UnixStream::pair().unwrap();
+            b.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let (go, wait) = mpsc::channel::<()>();
+            let n = msgs.len();
+            let msgs = msgs.to_vec();
+            let peer = std::thread::spawn(move || {
+                // 客は NUL の1バイトの後に行を送る。BEGIN のほかの行に1行ずつ答える
+                let mut line = Vec::new();
+                let mut byte = [0u8; 1];
+                loop {
+                    b.read_exact(&mut byte).unwrap();
+                    line.push(byte[0]);
+                    if !line.ends_with(b"\r\n") {
+                        continue;
+                    }
+                    let text = String::from_utf8_lossy(&line)
+                        .trim_start_matches('\0')
+                        .trim_end()
+                        .to_string();
+                    line.clear();
+                    if text.starts_with("AUTH ") {
+                        b.write_all(b"OK 0123456789abcdef0123456789abcdef\r\n")
+                            .unwrap();
+                    } else if text == "NEGOTIATE_UNIX_FD" {
+                        b.write_all(b"AGREE_UNIX_FD\r\n").unwrap();
+                    } else if text == "BEGIN" {
+                        break;
+                    } else {
+                        panic!("handshake line {text:?}");
+                    }
+                }
+                // 客が受けの流れを作ってから書く（放送の流れは作った後の文だけを受ける）
+                wait.recv_timeout(Duration::from_secs(10)).unwrap();
+                for m in msgs {
+                    let bytes: Vec<u8> = (0..m.len())
+                        .step_by(2)
+                        .map(|i| u8::from_str_radix(&m[i..i + 2], 16).unwrap())
+                        .collect();
+                    // 直す前は客が読みを止めて閉じるので、書けなくなれば止める
+                    if b.write_all(&bytes).is_err() {
+                        break;
+                    }
+                }
+                // 返して join まで閉じない（閉じると客の読みが EOF で止まり、別の訳の赤になる）
+                b
+            });
+            let conn = zbus::blocking::connection::Builder::async_io_unix_stream(a)
+                .p2p()
+                .build()
+                .unwrap();
+            let it = zbus::blocking::MessageIterator::from(&conn);
+            go.send(()).unwrap();
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                for m in it {
+                    let got = m
+                        .map(|m| {
+                            m.header()
+                                .member()
+                                .map(|x| x.to_string())
+                                .unwrap_or_default()
+                        })
+                        .map_err(|e| e.to_string());
+                    if tx.send(got).is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut got = Vec::new();
+            while got.len() < n {
+                match rx.recv_timeout(Duration::from_secs(10)) {
+                    Ok(r) => {
+                        let stop = r.is_err();
+                        got.push(r);
+                        if stop {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            drop(peer.join().unwrap());
+            got
+        }
+        let ok = |s: &str| Ok::<String, String>(s.to_string());
+        // 相手の握手と文の枠の確かめ（直す前も通る）
+        assert_eq!(deliver(&[S3]), [ok("S3")]);
+        assert_eq!(deliver(&[S1, S3]), [ok("S1"), ok("S3")], "知らない欄");
+        assert_eq!(deliver(&[S2, S3]), [ok("S2"), ok("S3")], "知らない旗");
+    }
+
     /// Windows（`INetworkListManager` の事象と `GetConnectionCost`）と macOS（`NWPathMonitor`）の口が、その OS で答える
     /// （段1設計 14・決め22。CI の pixels の job の Windows・macOS の段で流す。Linux の CI の容器には NetworkManager が
     /// 無いので除く）。回線の有無と従量の値は runner の網で決まるので、答えの形だけを見る。

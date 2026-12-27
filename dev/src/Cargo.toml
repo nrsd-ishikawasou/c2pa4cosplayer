@@ -15,3 +15,6 @@ rust-version = "1.89"
 # 残すので、1か所を直した写しを使う（dev/vendor/vendored.toml。core-common の段1設計 決め57）。殻2つの manifest も同じ
 [patch.crates-io]
 minidump-writer = { path = "../vendor/minidump-writer-0.13.0" }
+# zbus 5.19.0 は知らない見出しの欄・旗の文で読みを止める（RUSTSEC-2026-0724。直った版は 6 系だけで、keyring と tauri の
+# plugin がまだ 5 を求める）ので、2か所を直した写しを使う（dev/vendor/vendored.toml。P-10 の段1設計 決め118）
+zbus = { path = "../vendor/zbus-5.19.0" }

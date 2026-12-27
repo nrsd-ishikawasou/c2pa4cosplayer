@@ -36,3 +36,5 @@ tauri = { version = "2", features = [] }
 # minidump-writer は1か所を直した写しを使う（dev/vendor/vendored.toml。core-common の段1設計 決め57。workspace と同じ）
 [patch.crates-io]
 minidump-writer = { path = "../../vendor/minidump-writer-0.13.0" }
+# zbus は2か所を直した写しを使う（dev/vendor/vendored.toml。P-10 の段1設計 決め118。workspace と同じ）
+zbus = { path = "../../vendor/zbus-5.19.0" }
