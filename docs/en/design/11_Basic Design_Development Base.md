@@ -226,7 +226,7 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 
 ### 5.3 Vulnerabilities
 
-- In CI, cargo-deny (vulnerability advisories) and npm audit run on every change.
+- In CI, cargo-deny (vulnerability advisories) and npm audit run on every change. The component placed with a fix of our own (minidump-writer in 4.1) has no source registry, and cargo-deny does not check advisories for it (cargo-deny 0.20.2, advisories/helpers/db.rs line 218), so CI separately reads the list of RustSec advisories (`crates/<name>` in rustsec/advisory-db) and compares it with the reviewed marks in `dev/vendor/vendored.toml`. An advisory not yet reviewed stops CI (2026-12-27).
 - If a component with a critical vulnerability (CVSS 7 or more; initial value) is included, the release is stopped. Lower ones are fixed at the next periodic update.
 - On receiving notice of a published vulnerability, the impact is checked with the distributables' SBOM (6), and if affected, a fixed version is released.
 - Whether there is an impact is published on the public page as a VEX of OASIS CSAF 2.0 (or CycloneDX's VEX; not_affected, affected, fixed, under_investigation, with the reason), linked to the SBOM, put into the reference information package, and notified in G-21“Notifications” (2026-10-01, NRSD's requirement).
@@ -304,8 +304,8 @@ Word version: [11_Basic Design_Development Base.docx](11_Basic%20Design_Developm
 |Step|Content|
 |---|---|
 |Formatting|Check rustfmt and prettier (stop if different)|
-|Static checks|clippy (warnings treated as errors), eslint, TypeScript type checks|
-|Dependency checks|cargo-deny (vulnerabilities, bans, licenses, sources), npm audit|
+|Static checks|clippy (warnings treated as errors), eslint, TypeScript type checks, workflow expressions, contexts and run scripts (actionlint, and shellcheck at warning level and above; 2026-12-27)|
+|Dependency checks|cargo-deny (vulnerabilities, bans, licenses, sources), npm audit, advisories for the component placed with a fix of our own (5.3)|
 |Pinning Actions|Third-party Actions are specified by full-length commit hash rather than version name (GitHub's “Security hardening for GitHub Actions”: pinning to a commit hash is the only way to use an action as an immutable release). The pinned versions are ones that run on Node 24 or later (the runner forces Node 20 Actions to run on Node 24 with a warning; GitHub's 2025-09-19 notice “Deprecation of Node 20 on GitHub Actions runners”; steps inside composite actions included; 2026-12-17)|
 |Build|Windows, macOS, Linux|
 |Reproducible builds|Fixing `SOURCE_DATE_EPOCH` and matching the SHA-256 of two builds (Chapter 9, 3.2). `reuse lint` (9)|
