@@ -56,6 +56,7 @@ Word version: [Legal Research.docx](Legal%20Research.docx)
 |L-32|Copyright infringement and remedies|JP, CN, US|JP: injunctions (Article 112), presumption of the amount of damage (Article 114), criminal penalties (Article 119; prosecution on complaint, with exceptions for paid works, etc.). CN: Articles 52 to 54. US: Sections 501, 502, 504|Chapter 5 “Rights Documents”, Chapter 7 “Legal Action Guidance”|
 |L-33|Disclosure of sender information|JP|Information Distribution Platform Act Article 5 (request for disclosure), Article 8 (disclosure order)|Chapter 7 “Legal Action Guidance”|
 |L-34|Third parties' personal information captured in evidence|JP|A business handling personal information is one that uses it for business. NRSD does not receive it. Whether a User is one depends on the User's circumstances|Chapter 6 “Registration and Evidence Preservation”, Chapter 8 “Repository and Data Management”|
+|L-35|Screenshots of operating systems and trademarks (installation in the README)|Company terms|Microsoft permits screenshots in documentation under conditions and requires the statement “Used with permission from Microsoft.” and the full product name. Apple's guidelines do not address screenshots, require permission to use its logos and icons, and require an ownership credit for its trademarks|Chapter 9 “Distribution and Updates”|
 
 ## 2. Items
 
@@ -308,6 +309,12 @@ Word version: [Legal Research.docx](Legal%20Research.docx)
 - NRSD does not receive Users' ledgers or evidence (Design Plan D-10-7“Evidence is stored on the User’s device and not published. The System does not collect evidence”). NRSD bears no duties of a business handling personal information for these records.
 - Consequences for the design: the System keeps Users' records on the device and does not let them out except when the User exports them (Basic Design Chapter 8). The purpose of fetching (preserving evidence for asserting rights) is shown on screen (Chapter 6). Whether a User is a business depends on the User's circumstances, so no judgment is made.
 
+### L-35“Screenshots of operating systems and trademarks (installation in the README)” Microsoft's and Apple's terms on screenshots and trademarks
+
+- Microsoft permits screenshots of its products in advertising, documentation, tutorial books, videos and websites. Screenshots of boot-up screens, opening or splash screens, and screens of beta releases or products not commercially released may not be used. When used, a screenshot is not altered except to resize it, portions of screenshots are not used, screenshots are not put in one's own product user interface, and screenshots that contain third-party content or an image of an identifiable individual are not used. Every permitted use names products by their full names and includes the statement “Used with permission from Microsoft.” [V1]
+- Apple's guidelines for third parties do not address screenshots (the whole page was read on 2026-12-27). They do not allow the Apple logo or any other Apple-owned graphic symbol, logo or icon to be used in materials including manuals without an express written trademark license. Documents that use Apple's trademarks are asked to credit Apple's ownership; for materials distributed outside the United States, no trademark symbols are used and the credit takes the form “\<name> is a trademark of Apple Inc., registered in the U.S. and other countries and regions.” [V2]
+- Consequences for the design: the installation images in the README (Basic Design Chapter 9, 5, ③) are taken on commercially released versions of the operating systems, as whole windows, with nothing changed except the size, and without people, third-party content or the Apple logo (how to take them: “Installation images” in runbook 02). The README puts “Used with permission from Microsoft.” in English on the line after the Windows images and names the products by their full names (Windows 10, Windows 11, Microsoft Defender SmartScreen). Whether to put trademark ownership credits (Apple and others) in the README is left as an issue for NRSD to decide (the README uses the names to say which operating systems are supported).
+
 ## 3. Declarations and Registrations by Users (Whether Required)
 
 |Matter|Whether required|Basis|
@@ -385,3 +392,5 @@ Word version: [Legal Research.docx](Legal%20Research.docx)
 - C10 GB 45438-2025: https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F32EA2A561F1886CD8D606513512D547
 - C11 MIIT Notice on Carrying Out the Filing of Mobile Internet Applications: https://www.gov.cn/zhengce/zhengceku/202308/content_6897341.htm
 - J14 Ministry of Internal Affairs and Communications, “External transmission rules” FAQ: https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/gaibusoushin_kiritsu_00002.html , overview material: https://www.soumu.go.jp/main_content/000862755.pdf
+- V1 Microsoft “Use of Microsoft Copyrighted Content” (General requirements, Screenshots): https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions (read on 2026-12-27; the page shows no date)
+- V2 Apple “Guidelines for Using Apple Trademarks and Copyrights”: https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html (read on 2026-12-27)

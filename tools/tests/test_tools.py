@@ -37,6 +37,19 @@ class ReadmeDist(unittest.TestCase):
         self.assertEqual(t.count("FileVault"), 2)
         self.assertEqual(t.count("文件保险箱"), 1)
 
+    def test_windows_install_screens_carry_microsofts_statement(self):
+        # Microsoft の画面の写しは「Used with permission from Microsoft.」の一文と製品の正式な名で使う（法務調査 L-35。
+        # P-11 の段1設計 25）。3つの言語の節の Windows の画像の行の次の行に一文、節ごとに正式な名、略した名は無い
+        t = (ROOT / "README.md").read_text(encoding="utf-8")
+        starts = [t.index(h) for h in ("\n## 日本語", "\n## 中文", "\n## English", "\n## Documents")]
+        for begin, end in zip(starts, starts[1:]):
+            lines = t[begin:end].splitlines()
+            shots = [i for i, line in enumerate(lines) if "/install/windows-1.png" in line]
+            self.assertEqual(len(shots), 1, lines[1])
+            self.assertEqual(lines[shots[0] + 1].strip(), "Used with permission from Microsoft.", lines[1])
+            self.assertIn("Microsoft Defender SmartScreen", t[begin:end], lines[1])
+        self.assertNotIn("Windows 10 / 11", t)
+
     def test_rewrites_only_the_blocks(self):
         rd = load("readme_dist")
         text = (
@@ -1122,6 +1135,21 @@ class Runbooks(unittest.TestCase):
         self.assertNotIn("deployment branches は tags `v*` だけ", one)
         # 秘密の並びの頭も、環境 release を使う CI に主の枝から起こすプレビュー版を含める（P-12 の段1設計 決め43）
         self.assertIn("environment `release`（`v*` のタグの正式版の CI と、主の枝から手で起こすプレビュー版の CI が使う）", one)
+
+    def test_install_images_have_a_way_to_take_them(self):
+        # README の入れ方の画像の名・写す画面・条件（法務調査 L-35）を手順書 02 の節に置き、10 の行が引く（P-12 の段1設計 決め44）
+        two = next((TOOLS / "runbooks").glob("02_*.md")).read_text(encoding="utf-8")
+        ten = next((TOOLS / "runbooks").glob("10_*.md")).read_text(encoding="utf-8")
+        self.assertIn("\n## 入れ方の画像", two)
+        section = two[two.index("\n## 入れ方の画像"):]
+        section = section[: section.index("\n## ", 1)]
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for name in sorted(set(re.findall(r"docs/jp/install/([a-z0-9-]+\.png)", readme))):
+            self.assertIn(f"`{name}`", section)
+        for word in ("L-35", "切り抜き", "大きさの変更だけ", "Insider", "Used with permission from Microsoft.", "readme_links_and_images_exist"):
+            self.assertIn(word, section)
+        row = next(line for line in ten.splitlines() if line.startswith("|入れ方の画像|"))
+        self.assertIn("02 の「入れ方の画像」", row)
 
     def test_runbooks_cite_existing_tool_flags(self):
         # 手順書・README・SECURITY.md が引く道具の `--名` は、その道具の源に在る（P-12 の段1設計 決め22）

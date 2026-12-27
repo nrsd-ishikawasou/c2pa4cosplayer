@@ -22,9 +22,10 @@ SPDX-License-Identifier: Apache-2.0
 
 ### 3. 入れ方
 
-- 動く機械：Windows 10 / 11 と Linux は x86-64-v2 に対応する CPU（Intel は Nehalem（2008年）以降の Core 等と、Silvermont（2013年）以降の Atom・Pentium・Celeron。AMD は Bulldozer（2011年）以降と Jaguar（2013年）以降）。macOS は Apple の CPU。対応しない CPU では、起動の時にその旨を示して終わります。ARM の CPU の Windows（Snapdragon 等）は、Windows 11 なら x64 の変換で動きます。ARM の Windows 10 は x64 を変換しないので動きません。
-- Windows 10 / 11：インストーラ（`.exe`）を開きます。コード署名の無い版では、SmartScreen が「Windows によって PC が保護されました」と出し、発行元は「不明な発行元」と示されます。配布物の SHA-256 が 2 の区画の値と同じ事を確かめてから（4 の方法）、［詳細情報］、次に［実行］を押します。コード署名がある版では、発行元が 4 の表の名と同じ事も確かめます。Windows 11 のスマート アプリ コントロールがオンの PC には、署名の無いアプリを入れられません（アプリごとに許す方法はありません）。管理者権限は要りません。
+- 動く機械：Windows 10・Windows 11 と Linux は x86-64-v2 に対応する CPU（Intel は Nehalem（2008年）以降の Core 等と、Silvermont（2013年）以降の Atom・Pentium・Celeron。AMD は Bulldozer（2011年）以降と Jaguar（2013年）以降）。macOS は Apple の CPU。対応しない CPU では、起動の時にその旨を示して終わります。ARM の CPU の Windows（Snapdragon 等）は、Windows 11 なら x64 の変換で動きます。ARM の Windows 10 は x64 を変換しないので動きません。
+- Windows 10・Windows 11：インストーラ（`.exe`）を開きます。コード署名の無い版では、Microsoft Defender SmartScreen が「Windows によって PC が保護されました」と出し、発行元は「不明な発行元」と示されます。配布物の SHA-256 が 2 の区画の値と同じ事を確かめてから（4 の方法）、［詳細情報］、次に［実行］を押します。コード署名がある版では、発行元が 4 の表の名と同じ事も確かめます。Windows 11 のスマート アプリ コントロールがオンの PC には、署名の無いアプリを入れられません（アプリごとに許す方法はありません）。管理者権限は要りません。
   ![Windows の手順 1](docs/jp/install/windows-1.png) ![Windows の手順 2](docs/jp/install/windows-2.png)
+  Used with permission from Microsoft.
 - macOS 13.4 以上（Apple の CPU）：DMG を開き、アプリを「アプリケーション」へ引いて入れます。DMG から直接起動すると更新ができないため、「アプリケーション」から起動してください。Apple の公証が無い版では、初めて開く時に開けない旨が出ます。その時は「システム設定」の「プライバシーとセキュリティ」を開き、［このまま開く］を押してログインのパスワードを入れます（開こうとしてから約1時間の間だけ押せます）。署名の形によっては、更新の後に初めて使う時にキーチェーンの確かめが出ます。その時はログインのパスワードを入れて［常に許可］を押します。
   ![macOS の手順 1](docs/jp/install/macos-1.png) ![macOS の手順 2](docs/jp/install/macos-2.png)
 - Linux（Ubuntu 22.04 以降、Debian 12 以降）：AppImage に実行の権限を付けて起動します（`chmod +x c2pa4cosplayer*.AppImage`）。または Flathub から `jp.nrsd.c2pa4cosplayer` を入れます。
@@ -91,9 +92,10 @@ SPDX-License-Identifier: Apache-2.0
 
 ### 3. 安装方法
 
-- 可运行的机器：Windows 10 / 11 与 Linux 需要支持 x86-64-v2 的 CPU（Intel 为 Nehalem（2008年）以后的 Core 等，以及 Silvermont（2013年）以后的 Atom、Pentium、Celeron；AMD 为 Bulldozer（2011年）以后与 Jaguar（2013年）以后）。macOS 需要 Apple 芯片。在不支持的 CPU 上，启动时会显示提示并退出。ARM CPU 的 Windows（骁龙等）若为 Windows 11，可通过 x64 转译运行。ARM 的 Windows 10 不转译 x64，因此无法运行。
-- Windows 10 / 11：打开安装程序（`.exe`）。没有代码签名的版本会让 SmartScreen 提示「Windows 已保护你的电脑」，发布者显示为「未知发布者」。请先按第 4 节的方法确认安装包的 SHA-256 与第 2 节区块中的值一致，然后点击［更多信息］、［仍要运行］。有代码签名的版本，还要确认发布者与第 4 节表中的名称一致。开启了 Windows 11「智能应用控制」的电脑无法安装没有签名的应用（无法对单个应用放行）。无需管理员权限。
+- 可运行的机器：Windows 10、Windows 11 与 Linux 需要支持 x86-64-v2 的 CPU（Intel 为 Nehalem（2008年）以后的 Core 等，以及 Silvermont（2013年）以后的 Atom、Pentium、Celeron；AMD 为 Bulldozer（2011年）以后与 Jaguar（2013年）以后）。macOS 需要 Apple 芯片。在不支持的 CPU 上，启动时会显示提示并退出。ARM CPU 的 Windows（骁龙等）若为 Windows 11，可通过 x64 转译运行。ARM 的 Windows 10 不转译 x64，因此无法运行。
+- Windows 10、Windows 11：打开安装程序（`.exe`）。没有代码签名的版本会让 Microsoft Defender SmartScreen 提示「Windows 已保护你的电脑」，发布者显示为「未知发布者」。请先按第 4 节的方法确认安装包的 SHA-256 与第 2 节区块中的值一致，然后点击［更多信息］、［仍要运行］。有代码签名的版本，还要确认发布者与第 4 节表中的名称一致。开启了 Windows 11「智能应用控制」的电脑无法安装没有签名的应用（无法对单个应用放行）。无需管理员权限。
   ![Windows 步骤 1](docs/cn/install/windows-1.png) ![Windows 步骤 2](docs/cn/install/windows-2.png)
+  Used with permission from Microsoft.
 - macOS 13.4 及以上（Apple 芯片）：打开 DMG，把应用拖入「应用程序」。直接从 DMG 启动将无法更新，请从「应用程序」启动。没有 Apple 公证的版本在首次打开时会提示无法打开。此时请打开「系统设置」中的「隐私与安全性」，点击［仍要打开］并输入登录密码（只能在尝试打开后约 1 小时内点击）。视签名方式而定，更新后首次使用时可能出现钥匙串的确认。此时请输入登录密码并点击［始终允许］。
   ![macOS 步骤 1](docs/cn/install/macos-1.png) ![macOS 步骤 2](docs/cn/install/macos-2.png)
 - Linux（Ubuntu 22.04 及以上、Debian 12 及以上）：为 AppImage 添加执行权限后启动（`chmod +x c2pa4cosplayer*.AppImage`），或从 Flathub 安装 `jp.nrsd.c2pa4cosplayer`。
@@ -160,9 +162,10 @@ There is no release yet. Once the first version ships, this block will list the 
 
 ### 3. How to install
 
-- Supported machines: Windows 10 / 11 and Linux need a CPU with x86-64-v2 (Intel Core and similar from Nehalem (2008), Intel Atom, Pentium and Celeron from Silvermont (2013), or AMD from Bulldozer (2011) and Jaguar (2013)). macOS needs Apple silicon. On an unsupported CPU, the app says so at start and exits. Windows on an ARM CPU (Snapdragon and others) runs the app through x64 emulation on Windows 11. ARM Windows 10 does not emulate x64, so the app does not run there.
-- Windows 10 / 11: open the installer (`.exe`). For a build without a code signature, SmartScreen says "Windows protected your PC" and shows the publisher as "Unknown publisher". Check that the SHA-256 of the package matches the value in section 2 (the method in section 4), then click "More info" and "Run anyway". For a signed build, also check that the publisher matches the name in the table in section 4. A Windows 11 PC with Smart App Control turned on cannot install an unsigned app (there is no way to allow a single app). No administrator rights are needed.
+- Supported machines: Windows 10, Windows 11 and Linux need a CPU with x86-64-v2 (Intel Core and similar from Nehalem (2008), Intel Atom, Pentium and Celeron from Silvermont (2013), or AMD from Bulldozer (2011) and Jaguar (2013)). macOS needs Apple silicon. On an unsupported CPU, the app says so at start and exits. Windows on an ARM CPU (Snapdragon and others) runs the app through x64 emulation on Windows 11. ARM Windows 10 does not emulate x64, so the app does not run there.
+- Windows 10 and Windows 11: open the installer (`.exe`). For a build without a code signature, Microsoft Defender SmartScreen says "Windows protected your PC" and shows the publisher as "Unknown publisher". Check that the SHA-256 of the package matches the value in section 2 (the method in section 4), then click "More info" and "Run anyway". For a signed build, also check that the publisher matches the name in the table in section 4. A Windows 11 PC with Smart App Control turned on cannot install an unsigned app (there is no way to allow a single app). No administrator rights are needed.
   ![Windows step 1](docs/en/install/windows-1.png) ![Windows step 2](docs/en/install/windows-2.png)
+  Used with permission from Microsoft.
 - macOS 13.4 or later (Apple silicon): open the DMG and drag the app into "Applications". Start it from "Applications"; an app started from the DMG cannot update itself. A build without Apple notarization cannot be opened the first time. Then open "Privacy & Security" in "System Settings", click "Open Anyway" and enter your login password (the button is there for about an hour after you try to open the app). Depending on how the build is signed, a Keychain prompt may appear the first time you use the app after an update. Then enter your login password and click "Always Allow".
   ![macOS step 1](docs/en/install/macos-1.png) ![macOS step 2](docs/en/install/macos-2.png)
 - Linux (Ubuntu 22.04 or later, Debian 12 or later): make the AppImage executable and start it (`chmod +x c2pa4cosplayer*.AppImage`), or install `jp.nrsd.c2pa4cosplayer` from Flathub.
