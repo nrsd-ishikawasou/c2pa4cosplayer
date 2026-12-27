@@ -233,6 +233,7 @@ All documents live under `docs/`, one folder per language, in two formats with t
 | Research Materials | [90 調査資料](docs/jp/design/90_調査資料.md) ([Word](docs/jp/design/90_調査資料.docx)) | [90 Research Materials](docs/en/design/90_Research%20Materials.md) ([Word](docs/en/design/90_Research%20Materials.docx)) | [90 调查资料](docs/cn/design/90_调查资料.md) ([Word](docs/cn/design/90_调查资料.docx)) |
 | Legal Research | [法務調査](docs/jp/legal/法務調査.md) ([Word](docs/jp/legal/法務調査.docx)) | [Legal Research](docs/en/legal/Legal%20Research.md) ([Word](docs/en/legal/Legal%20Research.docx)) | [法务调查](docs/cn/legal/法务调查.md) ([Word](docs/cn/legal/法务调查.docx)) |
 | Overall Implementation Design (blocks, sequences) | [dev/docs/jp](dev/docs/jp) | [dev/docs/en](dev/docs/en) | [dev/docs/cn](dev/docs/cn) |
+| Test Design, Chapters 1 to 5 | [docs/jp/test](docs/jp/test) | [docs/en/test](docs/en/test) | [docs/cn/test](docs/cn/test) |
 
 ### Basic Design chapters
 
@@ -257,8 +258,9 @@ The documents are organized in order: Draft Project Proposal, then Design Plan, 
 | Outline Design | Done (150 requirements) |
 | Basic Design, Chapters 1 to 13 | Done, audited, in three languages (2026-09-30) |
 | Overall Implementation Design | Done (19 blocks, 13 sequences, three languages) |
-| Implementation, loop 1 | The 19 blocks (`dev/src`: 16 core crates, the client, the operator tool, the UI in `ui/`) are implemented with their unit tests. Repository skeleton and CI, distributables, public site, reference drafts and the browser extension are in progress |
-| Test documents | Not started |
+| Implementation, loop 1 | The 19 blocks (`dev/src`: 16 core crates, the client, the operator tool, the UI in `ui/`) and the other parts (repository skeleton and CI, distributables, public site, reference drafts, browser extension, operator runbooks in `tools/runbooks/`) are implemented with their tests. CI builds and tests on Windows, macOS and Linux |
+| Test documents | Done (five documents, three languages, 2026-10-11) |
+| First release | Not yet: it waits for the items NRSD places (the list is in `tools/runbooks/10_試行と受け入れの記録.md`) |
 
 The User community will be asked to try a working preview build rather than read the documents.
 
