@@ -98,16 +98,14 @@ SPDX-License-Identifier: Apache-2.0
       <p class="note">{t('g13.verifier_note')}</p>
       <ul>
         <!-- 同じ検証コードが複数回出る（c2pa の検証の記録）ので鍵は順番 -->
-        {#each insp.validation_codes as [code, ok], i (i)}
+        {#each insp.validation_codes as [code, ok, why], i (i)}
           <li>
             <span aria-label={ok ? t('common.ok') : t('common.ng')}>{ok ? '✓' : '✕'}</span>
             <!-- 第3章 10.2：番号は言葉で示し、番号を添える（core-sign の段1設計 決め33） -->
             {t(insp.status_words[code] ?? 'core.sign.status.other')}
             <span class="note" lang="en">{code}</span>
-            <!-- 表にない番号は英語の説明も（第3章 10.2。決め142） -->
-            {#if insp.explanations?.[code]}<span class="note" lang="en" data-testid="g13-explanation"
-                >{sep()}{insp.explanations[code]}</span
-              >{/if}
+            <!-- 表にない番号は、その状態の英語の説明も（第3章 10.2。決め142、core-sign の決め69） -->
+            {#if why}<span class="note" lang="en" data-testid="g13-explanation">{sep()}{why}</span>{/if}
           </li>
         {/each}
       </ul>

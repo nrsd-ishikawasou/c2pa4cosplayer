@@ -1979,15 +1979,18 @@ describe('preset_and_relationship_words', () => {
     flushSync();
     expect(byTestId(target, 'g11-running-failures').textContent).toContain('1');
   });
-  it('G-13 は表にない検証の状態の番号に英語の説明を添える（第3章 10.2。決め142）', async () => {
+  it('G-13 は表にない検証の状態ごとに、その状態の英語の説明を添える（第3章 10.2。決め142、core-sign の決め69）', async () => {
     const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;
     record({
       pick_files: () => ['/a.jpg'],
       inspect_image: () => ({
         ...insp,
-        validation_codes: [['something.else', false]],
+        // 同じ番号が記録ごとに別の説明で出る（c2pa-rs の assertion.hashedURI.match）
+        validation_codes: [
+          ['something.else', true, 'matched: first'],
+          ['something.else', true, 'matched: second'],
+        ],
         status_words: { 'something.else': 'core.sign.status.other' },
-        explanations: { 'something.else': 'An unlisted status' },
       }),
       match_image: () => null,
     });
@@ -1995,7 +1998,12 @@ describe('preset_and_relationship_words', () => {
     byTestId<HTMLButtonElement>(target, 'g13-choose-image').click();
     await tick();
     flushSync();
-    expect(byTestId(target, 'g13-explanation').textContent).toContain('An unlisted status');
+    const shown = Array.from(target.querySelectorAll('[data-testid="g13-explanation"]')).map(
+      (e) => e.textContent,
+    );
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toContain('matched: first');
+    expect(shown[1]).toContain('matched: second');
   });
   it('G-13 の素材の関係は文言で（C2PA の字・Rust の名を出さない）', async () => {
     const insp = fixtureOf('inspect_image') as T.core_sign.inspector.Inspection;

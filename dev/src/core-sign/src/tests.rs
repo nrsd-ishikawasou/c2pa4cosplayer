@@ -497,7 +497,7 @@ fn sign_and_read_manifest_roundtrip() {
     assert!(
         insp.validation_codes
             .iter()
-            .any(|(c, _)| c == "signingCredential.untrusted"),
+            .any(|(c, _, _)| c == "signingCredential.untrusted"),
         "{:?}",
         insp.validation_codes
     );
@@ -1086,7 +1086,8 @@ fn status_table_matches_c2pa_rs_codes_and_kinds() {
     }
 }
 
-/// 決め63：表にない検証の状態の番号は英語の説明を答えに入れ、表にある番号は入れない（第3章 10.2）。同じ番号は先の物。
+/// 決め63・69：表にない検証の状態の番号は英語の説明を状態ごとに答えに入れ、表にある番号は入れない（第3章 10.2）。
+/// 同じ番号が記録ごとに出る（`assertion.hashedURI.match` は記録の URL を説明に持つ）ので、番号でまとめない。
 #[test]
 fn inspection_keeps_explanations_of_other_codes() {
     use c2pa::validation_status::ValidationStatus;
@@ -1099,12 +1100,15 @@ fn inspection_keeps_explanations_of_other_codes() {
     Inspector::note_status(&mut i, &st("something.else", "first"), false);
     Inspector::note_status(&mut i, &st("something.else", "second"), false);
     Inspector::note_status(&mut i, &st("claimSignature.validated", "ok"), true);
+    let e = |c: &str, ok: bool, why: Option<&str>| (c.to_string(), ok, why.map(str::to_string));
     assert_eq!(
-        i.explanations.get("something.else").map(String::as_str),
-        Some("first")
+        i.validation_codes,
+        vec![
+            e("something.else", false, Some("first")),
+            e("something.else", false, Some("second")),
+            e("claimSignature.validated", true, None),
+        ]
     );
-    assert!(!i.explanations.contains_key("claimSignature.validated"));
-    assert_eq!(i.validation_codes.len(), 3);
 }
 
 /// 決め43・core-identity の決め23：延ばす前に署名した画像を、延ばした後も自分の今のルートと判り、署名用の証明書は
