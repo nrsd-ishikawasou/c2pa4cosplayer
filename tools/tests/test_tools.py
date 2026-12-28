@@ -276,6 +276,107 @@ class FetchC2paTestfiles(unittest.TestCase):
         self.assertIn("503", out.getvalue())
 
 
+class FetchBundlerTools(unittest.TestCase):
+    """組む時に tauri-bundler が網から取る道具を、試し直す口で先に置く（tools/fetch_bundler_tools.py。P-10 の段1設計 決め120）。"""
+
+    def test_appimage_places_the_five_tools_and_keeps_what_exists(self):
+        fb = load("fetch_bundler_tools")
+        asked = []
+
+        def get(url):
+            asked.append(url)
+            return url.encode()
+
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d)
+            (dest / "AppRun-x86_64").write_bytes(b"old")
+            got = fb.appimage(dest, get=get)
+            names = [n for n, _, _ in fb.APPIMAGE]
+            self.assertEqual(got, names[1:], "在る物は取らない")
+            self.assertEqual((dest / "AppRun-x86_64").read_bytes(), b"old")
+            for name, url, _ in fb.APPIMAGE[1:]:
+                self.assertEqual((dest / name).read_bytes(), url.encode())
+                if os.name == "posix":
+                    self.assertTrue(os.access(dest / name, os.X_OK), name)
+        self.assertEqual(len(asked), 4)
+        # bundler の源（linuxdeploy.rs 223〜262行）の名と同じ並び
+        self.assertEqual(
+            names,
+            [
+                "AppRun-x86_64",
+                "linuxdeploy-x86_64.AppImage",
+                "linuxdeploy-plugin-gtk.sh",
+                "linuxdeploy-plugin-gstreamer.sh",
+                "linuxdeploy-plugin-appimage.AppImage",
+            ],
+        )
+
+    def test_appimage_stops_on_a_required_tool_and_goes_on_without_the_optional_one(self):
+        import urllib.error
+
+        fb = load("fetch_bundler_tools")
+
+        def gone(url):
+            raise urllib.error.HTTPError(url, 503, "Service Unavailable", None, None)
+
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(urllib.error.HTTPError):
+                fb.appimage(Path(d), get=gone)
+        warned = []
+        last = fb.APPIMAGE[-1][1]
+        with tempfile.TemporaryDirectory() as d:
+            got = fb.appimage(Path(d), get=lambda u: gone(u) if u == last else b"x", warn=warned.append)
+        self.assertEqual(len(got), 4)
+        self.assertEqual(len(warned), 1)
+        self.assertIn("linuxdeploy-plugin-appimage.AppImage", warned[0])
+
+    def test_nsis_extracts_renames_and_places_the_plugin(self):
+        import hashlib
+        import io
+        import zipfile
+
+        fb = load("fetch_bundler_tools")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("nsis-3.11/makensis.exe", b"mk")
+            z.writestr("nsis-3.11/Include/MUI2.nsh", b"inc")
+        archive, dll = buf.getvalue(), b"dll"
+        bodies = {fb.NSIS_URL: archive, fb.NSIS_UTILS_URL: dll}
+        sha = {"NSIS_SHA1": hashlib.sha1(archive).hexdigest(), "NSIS_UTILS_SHA1": hashlib.sha1(dll).hexdigest()}
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(fb, **sha):
+            dest = Path(d)
+            self.assertEqual(fb.nsis(dest, get=bodies.__getitem__), ["NSIS"])
+            self.assertEqual((dest / "NSIS" / "makensis.exe").read_bytes(), b"mk")
+            self.assertEqual((dest / "NSIS" / "Include" / "MUI2.nsh").read_bytes(), b"inc")
+            plugin = dest / "NSIS" / "Plugins" / "x86-unicode" / "additional" / "nsis_tauri_utils.dll"
+            self.assertEqual(plugin.read_bytes(), dll)
+            self.assertFalse((dest / "nsis-3.11").exists())
+            # 在れば何もしない
+            self.assertEqual(fb.nsis(dest, get=lambda u: self.fail(u)), [])
+
+    def test_nsis_refuses_a_mismatched_archive(self):
+        fb = load("fetch_bundler_tools")
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                fb.nsis(Path(d), get=lambda u: b"not the archive")
+            self.assertFalse((Path(d) / "NSIS").exists())
+
+    def test_versions_match_the_workflows_and_the_tool_runs_before_the_bundle(self):
+        # 道具の URL は tauri-cli の固定の版の bundler の物：workflow の tauri-cli の版と道具の中の版をそろえる。Linux と
+        # Windows の脚は `cargo tauri build` の段より前に道具を流す
+        fb = load("fetch_bundler_tools")
+        wf = ROOT / ".github" / "workflows"
+        for name in ("ci.yml", "release.yml", "preview.yml"):
+            text = (wf / name).read_text(encoding="utf-8")
+            self.assertIn(f"cargo install tauri-cli@{fb.TAURI_CLI} --locked", text, name)
+            fetch_at = text.index("tools/fetch_bundler_tools.py")
+            build_at = [m.start() for m in re.finditer(r"cargo tauri build", text)]
+            bundling = [b for b in build_at if "--no-bundle" not in text[b : text.index("\n", b)]]
+            self.assertTrue(bundling, name)
+            self.assertLess(fetch_at, bundling[0], name)
+            self.assertIn("matrix.name != 'macos'", text[fetch_at - 300 : fetch_at], name)
+
+
 class MachoContentHash(unittest.TestCase):
     """Mach-O の署名の区画を除いた中身の SHA-256（tools/macho_content_hash.py。第11章 DD-11-14、core-mark の段1設計 決め26）。"""
 

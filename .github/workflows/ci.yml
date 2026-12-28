@@ -623,6 +623,10 @@ jobs:
       - run: cargo install tauri-cli@2.11.5 --locked
       - if: matrix.name == 'linux'
         run: cargo install tauri-driver@2.0.6 --locked
+      # 組む時に bundler が網から取る道具を、試し直す口で先に置く（Linux は AppImage、Windows は NSIS。P-10 の段1設計 決め120）
+      - if: matrix.name != 'macos'
+        run: python3 tools/fetch_bundler_tools.py ${{ matrix.name == 'linux' && 'appimage' || 'nsis' }}
+        shell: bash
       # tauri-cli と linuxdeploy の誤りの行を注記に。--verbose で包み作り（linuxdeploy）の出力も記録に出す（P-10 の段1設計 決め42）
       - run: echo "::add-matcher::.github/problem-matchers/tauri.json"
       # 資格が無い時の殻の重ね（Windows は署名なし、macOS はアドホックの署名。P-9 の段2設計 (410) の項1）

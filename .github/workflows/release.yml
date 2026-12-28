@@ -216,6 +216,10 @@ jobs:
         run: python3 tools/bundle_assets.py --site site --assets assets
 
       # ---- ビルド（cargo-auditable で依存の一覧を実行物に埋める。DD-11-12）
+      # 組む時に bundler が網から取る道具を、試し直す口で先に置く（Linux は AppImage、Windows は NSIS。P-10 の段1設計 決め120）
+      - if: matrix.name != 'macos'
+        shell: bash
+        run: python3 tools/fetch_bundler_tools.py ${{ matrix.name == 'linux' && 'appimage' || 'nsis' }}
       # tauri-cli と linuxdeploy の誤りの行を注記に（P-10 の段1設計 決め42）。tauri の段の後で外す
       - shell: bash
         run: echo "::add-matcher::.github/problem-matchers/tauri.json"
