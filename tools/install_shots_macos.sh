@@ -178,7 +178,16 @@ EOF
   for m in "$dest"/macos-1.png "$dest"/macos-2.png; do
     [ -s "$m" ] || fail "${lang}: 写しが空：$m"
   done
-  echo "${lang}: $(stat -f '%z %N' "$dest"/macos-1.png "$dest"/macos-2.png | tr '\n' ' ')"
+  # 撮れた物の大きさ（画素とバイト）を注記に出す（注記は認証なしで読め、成果物を取る前に撮れたかが分かる）
+  echo "::notice title=入れ方の画像（${lang}）::$(describe "$dest/macos-1.png")、$(describe "$dest/macos-2.png")"
+}
+
+# 画像の名・画素の幅×高さ・バイト（sips は macOS の道具）
+describe() {
+  local w h
+  w=$(sips -g pixelWidth "$1" | awk '/pixelWidth/{print $2}')
+  h=$(sips -g pixelHeight "$1" | awk '/pixelHeight/{print $2}')
+  echo "$(basename "$1") ${w}x${h} $(stat -f '%z' "$1")B"
 }
 
 shoot ja jp "このまま開く" ja_JP
