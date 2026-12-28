@@ -44,9 +44,31 @@ def steps_of(job):
 
 
 class Workflows(unittest.TestCase):
-    def test_the_seven_workflows_exist_and_parse(self):
+    def test_the_eight_workflows_exist_and_parse(self):
         names = set(workflows())
-        self.assertEqual(names, {"ci.yml", "release.yml", "pages.yml", "scorecard.yml", "codeql.yml", "preview.yml", "perf.yml"})
+        self.assertEqual(
+            names,
+            {"ci.yml", "release.yml", "pages.yml", "scorecard.yml", "codeql.yml", "preview.yml", "perf.yml", "install-shots.yml"},
+        )
+
+    def test_install_shots_takes_the_macos_images_with_the_tool(self):
+        # README の macOS の入れ方の画像は、道具か workflow を変えた push と手で起こした時だけ、macOS の runner で
+        # アドホックの DMG を組み、道具で撮って成果物に上げる（P-12 の段1設計 決め49）
+        wf = workflows()["install-shots.yml"]
+        on = wf.get(True) or wf.get("on")
+        self.assertEqual(
+            sorted(on["push"]["paths"]), [".github/workflows/install-shots.yml", "tools/install_shots_macos.sh"]
+        )
+        self.assertIn("workflow_dispatch", on)
+        job = wf["jobs"]["macos"]
+        self.assertEqual(job["runs-on"], "macos-latest")
+        runs = [str(st.get("run", "")) for st in steps_of(job)]
+        self.assertTrue(any("--config tauri.macos-adhoc.conf.json" in r for r in runs), runs)
+        self.assertTrue(any("tools/install_shots_macos.sh" in r for r in runs), runs)
+        up = [st for st in steps_of(job) if str(st.get("uses", "")).startswith("actions/upload-artifact@")]
+        self.assertEqual(len(up), 1)
+        self.assertEqual(up[0]["with"]["name"], "install-shots-macos")
+        self.assertEqual(up[0].get("if"), "always()")
 
     def test_ci_has_the_test_levels_jobs(self):
         # 第11章 8.1「試験の段」：L2 shell、L4 e2e（Linux の容器と Windows）、L5 dist、T-L5-06 pixels

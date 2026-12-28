@@ -12,7 +12,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 |---|---|---|
 | [00_体制と頻度](runbooks/00_体制と頻度.md) | 第1章 18.1・12、第8章 7 | — |
 | [01_GitHub_の設定](runbooks/01_GitHub_の設定.md) | 第8章 3.5、第9章 3.1 | `github_settings.sh`、`macos_self_signed_cert.sh` |
-| [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh`、`bundle_assets.py`、`install_shots_linux.sh`、`flathub_shots.sh` |
+| [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh`、`bundle_assets.py`、`install_shots_linux.sh`、`install_shots_macos.sh`、`flathub_shots.sh` |
 | [03_ミラー](runbooks/03_ミラー.md) | 第8章 3.6・6.2 | `mirror_sync.sh`、`mirror_ram_policy_*.json`、`fetch_ossutil.sh` |
 | [04_tuf-online](runbooks/04_tuf-online.md) | 第9章 4.3、第11章 8.3 | `tuf_online.sh`、`tuf_expiry.py` |
 | [05_鍵の事故](runbooks/05_鍵の事故.md) | 第1章 18.3 | `nrsd-operator`、`openpgp_key_check.py` |
@@ -54,6 +54,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand`。Windows の署名の資格がある時だけ | release、preview |
 | `macos_self_signed_cert.sh` | macOS の自己署名の証明書（任意・無料。更新の後の鍵束の確かめを無くす。第9章 3.1）を作る。手順書 01 の段5、CI の dist（macOS）の使い捨ての証明書（P-12 の段1設計 決め38） | 手元、ci（dist の macOS） |
 | `install_shots_linux.sh` | README の「3. 入れ方」の linux-1.png を撮る（Ubuntu の既定の端末を Xvfb の別の画面・別の D-Bus の席で開き、README の命令を打った窓だけを撮る。題とプロンプトは見本の利用者）。手順書 02 の「入れ方の画像」（P-12 の段1設計 決め47） | 手元 |
+| `install_shots_macos.sh` | README の「3. 入れ方」の macos-1・macos-2 を言語ごとに撮る（隔離の印の付いた DMG を開いた Finder の窓と、Gatekeeper が止めた後の「プライバシーとセキュリティ」の［このまま開く］の所を窓だけ）。全体の言語の設定と /Applications を変えるので、GitHub の macOS の runner でだけ流す。手順書 02 の「入れ方の画像」（P-12 の段1設計 決め49） | install-shots.yml |
 | `flathub_shots.sh` | Flathub の screenshot 4枚を撮る（私的な bus と画面の無い GNOME Shell の上で e2e の流れ 01〜04 を英語・見本の値で流し、決めた所の窓を題の帯・影・丸い角ごと写す）。手順書 02 の「Flathub の screenshot」（P-9 の段1設計 決め52） | 手元 |
 | `gnome_shot.py` | 私的な session bus の上の画面の無い GNOME Shell の焦点の窓を、写しの口の許しの名を持って写す（`flathub_shots.sh` の流しの中で e2e が呼ぶ） | 手元 |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
@@ -62,9 +63,9 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `appimage_libs.sh`・`lgpl_sources.sh` | AppImage の共有の部品の一覧と、対応するソースの包み（第11章 5.1 の例外、第9章 6.2）。源は組むのに使った版を名指しで取る。`--check` は版が置き場にあるかだけを見る | ci（dist の Linux。`--check`）、release、preview |
 | `scorecard_fetch.py` | OpenSSF Scorecard の結果を `site/src/scorecard.json` に（第8章 3.3） | scorecard |
 | `tuf_online.sh` | snapshot・timestamp の署名し直しとミラー（04） | pages（environment `tuf-online`） |
-| `build_licenses.py` | 同梱するライセンスの一覧 `assets/licenses.txt`（DD-11-9、第9章 6.2） | ci（build、reproducible、shell、e2e、dist）、release、preview |
+| `build_licenses.py` | 同梱するライセンスの一覧 `assets/licenses.txt`（DD-11-9、第9章 6.2） | ci（build、reproducible、shell、e2e、dist）、release、preview、install-shots |
 | `bundle_assets.py` | 同梱の参照情報の包みと TUF の root を `site/` から殻の資源に写す（第8章 3.4、第9章 4.3）。リリースに置く写しの zip も作る | release、preview、Flatpak の定め |
-| `collect_dist.sh` | 組んだ配布物を集める（`--app` は macOS の .app も） | ci（dist）、release、preview |
+| `collect_dist.sh` | 組んだ配布物を集める（`--app` は macOS の .app も） | ci（dist）、release、preview、install-shots |
 | `apt_get.sh` | CI で apt の包みを入れる。落ちた回ごとに apt の出力の末尾を注記に出す。update の落ちでは止めず、install が通るまで update から3回まで試す。容器（git が無い）の job は checkout の前に API で取った写しを `/tmp` から走らせる | ci（lint、test、pixels、appimage-2404、容器の build・reproducible・shell・cpu-baseline・e2e・dist）、perf、pages、release、preview |
 | `check_dist_size.sh` | 配布物（.exe・.dmg・.AppImage）が 300MB 以下（第9章 2.1） | ci（dist）、release、preview |
 | `appimage_smoke.sh` | 組んだ AppImage を FUSE で付けて起こし、主の窓の画面の読み終わりの記録を待つ（試験設計書 03 の T-L5-03 の 24.04） | ci（appimage-2404） |
