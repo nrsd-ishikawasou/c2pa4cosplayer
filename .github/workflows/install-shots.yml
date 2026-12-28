@@ -67,7 +67,10 @@ jobs:
           echo "::remove-matcher owner=nrsd-tauri::"
           echo "::remove-matcher owner=nrsd-linuxdeploy::"
       - run: tools/collect_dist.sh dev/src/app-tauri/target/release/bundle dist --app
+      # 段の上限：道具の中の待ちは全部上限の秒を持つが、越えた時も job の時間切れ（取り消し：後の段と rust の cache の保存が
+      # 飛ぶ）でなく、この段の誤りで止める
       - name: 入れ方の画像（言語ごとに macos-1・macos-2）
+        timeout-minutes: 25
         run: |
           set -- dist/*.dmg
           tools/install_shots_macos.sh "$1" shots
