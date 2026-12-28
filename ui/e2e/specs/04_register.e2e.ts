@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // 流れ4（第10章 2.4）：転載の登録 G-14 → G-16 → G-17（手元の代理が返す投稿先 X の転載のページ。時刻証明は保留のまま）。T-L4-04。
-import { copyFileSync, existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { $, $$, browser, expect } from '@wdio/globals';
 
 import { boot, currentScreen, dataDir, dropFiles, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { SHOTS, samplePhoto, sampleScreen, shot } from '../helpers/shots.ts';
 import { assertTargets } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 import { REPOST_URL } from '../helpers/site.ts';
@@ -23,18 +24,18 @@ describe('流れ4 転載の登録', () => {
     // 転載の画像と画面の画像（第6章 2.2.2）を1つずつ窓に落とす：1つ目は画像の欄、2つ目からは画面の画像
     // （G14.svelte の落としの受け。ui の段1設計 決め237）
     const home = process.env.C2PA4COSPLAYER_E2E_HOME!;
-    const image = join(home, 'repost-image.png');
-    const shot = join(home, 'repost-screen.png');
-    copyFileSync(join(import.meta.dirname, '..', 'fixtures', 'photo1.png'), image);
-    copyFileSync(join(import.meta.dirname, '..', 'fixtures', 'photo2.png'), shot);
+    // 転載の画像と画面の画像の見本（Flathub の screenshot の写しの流しは The Met の CC0 の写真と例の域名の頁の画像。
+    // helpers/shots.ts。P-9 の段1設計 決め52）
+    const image = samplePhoto(1, home);
+    const screen = sampleScreen(join(home, 'repost-screen.png'));
     await dropFiles([image]);
     await browser.waitUntil(async () => (await tid('g14-image-file').getText()) === image, {
       timeout: 30_000,
       timeoutMsg: 'the dropped image did not fill the image field',
     });
-    await dropFiles([shot]);
+    await dropFiles([screen]);
     await tid('g14-shot').waitForExist({ timeout: 30_000 });
-    expect(await tid('g14-shot').getText()).toBe(shot);
+    expect(await tid('g14-shot').getText()).toBe(screen);
     await tid('g14-register').waitForEnabled();
     // 窓の下にはみ出した物は、click の差し替えが押す前に真ん中へ送る（helpers/app.ts の installClickGuard。ui の決め172）
     await tid('g14-register').click();
@@ -65,6 +66,10 @@ describe('流れ4 転載の登録', () => {
     expect(kinds).toContain('image');
     expect(kinds).toContain('screenshot');
     expect(kinds.some((k) => k === 'wacz' || k === 'warc')).toBe(true);
+    // Flathub の screenshot の 4.png（G-16 の証拠の一覧が出た所。写しの流しの時だけ。helpers/shots.ts）
+    await shot('4');
+    // 写しの流しの転載は例の域名で、投稿先の窓口（G-17 が X の行から出す物）が無いので、ここで終える（P-9 の段1設計 決め52）
+    if (SHOTS) return;
     // G-16 は waitScreen を通さずに着くので、ここで的を測る。続けて G-17（対処の案内）と G-15（転載の一覧）も開く
     // （ui の段1設計 決め174 の (c)）
     await measureAll('G16');

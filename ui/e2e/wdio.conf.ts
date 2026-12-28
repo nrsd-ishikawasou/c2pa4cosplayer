@@ -15,6 +15,7 @@ import type { TauriCapabilities } from '@wdio/tauri-service';
 
 import { binPath } from './helpers/bin.ts';
 import { E2E_LANG } from './helpers/lang.ts';
+import { SHOTS } from './helpers/shotsflag.ts';
 import { PROXY_URL, startProxy, stopProxy } from './helpers/site.ts';
 
 const bin = binPath();
@@ -200,9 +201,19 @@ export function isolateHome(): string {
     rmSync(real, { recursive: true, force: true });
     seedSettings(real);
   } else {
-    // GTK は WAYLAND_DISPLAY を DISPLAY より先に使うので、Xvfb（X11）に窓を出させる（2026-10-12：殻の窓が本物の机に出て xdotool が見えなかった）
-    process.env.GDK_BACKEND = 'x11';
-    delete process.env.WAYLAND_DISPLAY;
+    if (SHOTS) {
+      // Flathub の screenshot の写しの流しは、tools/flathub_shots.sh が立てた画面の無い GNOME Shell（Wayland）の socket の
+      // 絶対の道を WAYLAND_DISPLAY で渡す（影と丸い角は GTK が Wayland の上で描く。P-9 の段1設計 決め52）
+      if (!process.env.WAYLAND_DISPLAY?.startsWith('/'))
+        throw new Error(
+          'the screenshot run needs WAYLAND_DISPLAY set to the socket path of a headless GNOME Shell',
+        );
+      process.env.GDK_BACKEND = 'wayland';
+    } else {
+      // GTK は WAYLAND_DISPLAY を DISPLAY より先に使うので、Xvfb（X11）に窓を出させる（2026-10-12：殻の窓が本物の机に出て xdotool が見えなかった）
+      process.env.GDK_BACKEND = 'x11';
+      delete process.env.WAYLAND_DISPLAY;
+    }
     process.env.XDG_DATA_HOME = join(home, 'data');
     process.env.XDG_CACHE_HOME = join(home, 'cache');
     process.env.XDG_CONFIG_HOME = join(home, 'config');

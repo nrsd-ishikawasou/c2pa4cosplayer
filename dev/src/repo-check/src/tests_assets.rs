@@ -4,7 +4,7 @@
 
 //! 手順9：P-8 同梱の素材（残り）の試験（段1設計）。合言葉の一覧、初版の包みと TUF の root、仮の絵の一覧。
 //! 設計どおり赤（NRSD が置くまで）：`bundled_reference_and_root_exist`・`bundled_art_is_real`・
-//! `shell_has_no_unfilled_markers`・`flathub_screenshots_exist`（tools/known_red.txt）。
+//! `shell_has_no_unfilled_markers`（tools/known_red.txt）。`flathub_screenshots_exist` は 2026-12-29 に4枚を置いて緑。
 
 use crate::{read, repo_root, reuse_toml, sha256_hex};
 

@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { $$, browser, expect } from '@wdio/globals';
+import { $, $$, browser, expect } from '@wdio/globals';
 
 import {
   boot,
@@ -19,6 +19,7 @@ import {
   tid,
   waitScreen,
 } from '../helpers/app.ts';
+import { SHOTS, samplePhoto, shot } from '../helpers/shots.ts';
 import { assertTargets, measureCovered } from '../helpers/targets.ts';
 import { PASSPHRASE } from '../helpers/user.ts';
 
@@ -39,12 +40,13 @@ describe('流れ3 書き出し', () => {
   const home = process.env.C2PA4COSPLAYER_E2E_HOME!;
   const shoot = join(home, 'shoot');
   const photos = join(shoot, 'photos');
+  const inputs: string[] = [];
 
   before(() => {
     mkdirSync(photos, { recursive: true });
-    // 中身の違う10枚（同じ中身は1枚に寄せられる。T-L4-03。ui の段1設計 決め235）
-    for (let i = 1; i <= 10; i++)
-      copyFileSync(join(import.meta.dirname, '..', 'fixtures', `photo${i}.png`), join(photos, `p${i}.png`));
+    // 中身の違う10枚（同じ中身は1枚に寄せられる。T-L4-03。ui の段1設計 決め235）。Flathub の screenshot の写しの流しは
+    // The Met の CC0 の写真（helpers/shots.ts。P-9 の段1設計 決め52）
+    for (let i = 1; i <= 10; i++) inputs.push(samplePhoto(i, photos));
   });
 
   it('10枚の写真を SNS 用に書き出し、識別番号が出る', async function (this: Mocha.Context) {
@@ -54,7 +56,7 @@ describe('流れ3 書き出し', () => {
     await waitScreen('G07');
     await tid('g07-export').click();
     await waitScreen('G08');
-    await handFiles(Array.from({ length: 10 }, (_, i) => join(photos, `p${i + 1}.png`)));
+    await handFiles(inputs);
     await tid('g08-purpose-sns').click();
     await tid('g08-next').waitForEnabled({ timeout: 60_000 });
     // 書き出し先は選ばない：既定（写真のフォルダーの隣。第10章 10）
@@ -71,6 +73,8 @@ describe('流れ3 書き出し', () => {
     // 作業を直す G-25（G-09 の「署名を直す」。選んだ1枚の範囲）：文字を足して上端の保存の状態が作業の自動の保存で
     // 変わり、戻って書き出しを続ける（T-L4-02 の「作業を直す」「保存済み」。ui の段1設計 決め238）
     await tid('g09-fix-signature').waitForClickable({ timeout: 60_000 });
+    // 写しの流しは自動配置が済んでから G-25 を開く（2.png の署名の位置が自動配置の進みで変わらないように）
+    if (SHOTS) await tid('g09-next').waitForClickable({ timeout: 400_000 });
     await tid('g09-fix-signature').click();
     await waitScreen('G25');
     await tid('g25-add-text').waitForClickable({ timeout: 30_000 });
@@ -78,9 +82,54 @@ describe('流れ3 書き出し', () => {
     await browser.pause(1100);
     await tid('g25-add-text').click();
     expect((await saveStateChanges(savedBefore)).sameDocument).toBe(true);
+    // Flathub の screenshot の 2.png（G-25。写しの流しの時だけ。helpers/shots.ts）。足した層（まとまりの一番上）を選び、
+    // 右の欄に文字の設定を出してから写す（説明の「文字と画像の層で可視署名を作る」。P-9 の段1設計 決め52）
+    if (SHOTS) {
+      await $$('.layers li button.lname')[0]!.click();
+      // 層の設定（文字の欄。Inspector.svelte）が出るまで待つ
+      await $('#content').waitForExist({ timeout: 30_000 });
+      // 全体の表示では可視署名（短い辺の 3%）が数画素なので、画布を等倍（Ctrl+1。第4章 9.2）にして、まとまりの矩形が
+      // 画布の真ん中の半分に入るまで「表示を動かす」で送り、読める大きさで写す（まとまりの置き場は自動配置が写真ごとに決める）
+      await browser.execute(() => document.querySelector<HTMLElement>('.canvas')?.focus());
+      await browser.keys(['Control', '1']);
+      for (let i = 0; i < 16; i++) {
+        // 横と縦の寄せたい向き（真ん中の半分に入っていれば無し）。端まで来て押せない向きは飛ばす
+        const want = await browser.execute(() => {
+          const c = document.querySelector('.canvas')?.getBoundingClientRect();
+          const b = document.querySelector('.canvas .block')?.getBoundingClientRect();
+          if (!c || !b) return [];
+          const x = b.x + b.width / 2;
+          const y = b.y + b.height / 2;
+          const out: string[] = [];
+          if (x < c.x + c.width / 4) out.push('left');
+          else if (x > c.right - c.width / 4) out.push('right');
+          if (y < c.y + c.height / 4) out.push('up');
+          else if (y > c.bottom - c.height / 4) out.push('down');
+          return out;
+        });
+        let moved = false;
+        for (const dir of want) {
+          if (!(await tid(`canvas-view-${dir}`).isEnabled())) continue;
+          await tid(`canvas-view-${dir}`).click();
+          moved = true;
+          break;
+        }
+        if (!moved) break;
+      }
+      await browser.pause(1500);
+      // 右の欄は文字の設定が、左の欄は「まとまりと層」の見出しが上に来るまで送る（頁の中の scrollIntoView で。wdio の
+      // scrollIntoView は先に WebDriver の回す操作を試し、上に揃わない事があった）
+      await browser.execute(() => {
+        document.getElementById('content')?.scrollIntoView({ block: 'start' });
+        document.querySelector('.layers')?.scrollIntoView({ block: 'start' });
+      });
+    }
+    await shot('2');
     await tid('g25-back').click();
     await waitScreen('G09');
     await tid('g09-next').waitForClickable({ timeout: 400_000 });
+    // 1.png（G-09 の一括適用の格子。自動配置が済んだ所）
+    await shot('1');
     await tid('g09-next').click();
     await waitScreen('G11');
     await tid('g11-start').waitForEnabled({ timeout: 60_000 });
@@ -132,6 +181,8 @@ describe('流れ3 書き出し', () => {
     await dropFiles([file]);
     await tid('g13-existing').waitForExist({ timeout: 60_000 });
     expect(await tid('g13-existing').getAttribute('data-value')).toBe('OwnRoot');
+    // 3.png（G-13 の結果：自分の署名と分かった所）
+    await shot('3');
     // 証明書の連なりから求めた告知コードが、利用者の告知コード（G-20 → G-19 → G-04 の掲示し直し）と同じ
     // （T-L4-03 の判定「告知コードと有効」。ui の段1設計 決め235・236）
     const expected = await tid('g13-expected-code').getText();
@@ -213,7 +264,7 @@ describe('流れ3 書き出し', () => {
     this.timeout(900_000);
     await tid('g07-export').click();
     await waitScreen('G08');
-    await handFiles([1, 2, 3].map((i) => join(photos, `p${i}.png`)));
+    await handFiles(inputs.slice(0, 3));
     await tid('g08-purpose-delivery').click();
     await tid('g08-next').waitForEnabled({ timeout: 60_000 });
     await tid('g08-next').click();

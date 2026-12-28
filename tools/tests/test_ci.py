@@ -1756,8 +1756,9 @@ class FirstCiRun(unittest.TestCase):
     def test_e2e_user_values_are_at_the_specified_maximum_length(self):
         # ui の段1設計 決め210：表示に出る利用者の入力は仕様の上限の長さ（ハンドルネーム 50字。第2章 2.3）と、折れ目の
         # 無い長い URL で流し、最小の窓と2.0倍の測りに当てる
+        # ふだんの値（Flathub の screenshot の写しの流しの見本の値は別。P-9 の段1設計 決め52）
         user = (ROOT / "ui/e2e/helpers/user.ts").read_text(encoding="utf-8")
-        m = re.search(r"HANDLE = '([^']*)' \+ '(.)'\.repeat\((\d+)\);", user)
+        m = re.search(r"\bLONG_HANDLE = '([^']*)' \+ '(.)'\.repeat\((\d+)\);", user)
         self.assertIsNotNone(m)
         handle = m.group(1) + m.group(2) * int(m.group(3))
         rust = (ROOT / "dev/src/core-identity/src/validator.rs").read_text(encoding="utf-8")
@@ -1765,12 +1766,12 @@ class FirstCiRun(unittest.TestCase):
         self.assertEqual(len(handle), limit)
         self.assertRegex(handle, r"^[a-z0-9_]+$")
         site = (ROOT / "ui/e2e/helpers/site.ts").read_text(encoding="utf-8")
-        m = re.search(r"REPOST_PATH = '(/[a-z0-9_]+/status/)' \+ '([0-9a-f]+)'\.repeat\((\d+)\);", site)
+        m = re.search(r"\bE2E_REPOST_PATH = '(/[a-z0-9_]+/status/)' \+ '([0-9a-f]+)'\.repeat\((\d+)\);", site)
         self.assertIsNotNone(m)
         self.assertGreaterEqual(len(m.group(2)) * int(m.group(3)), 100)
         self.assertIn("target.pathname === REPOST_PATH", site)
         # 決め237：転載の頁は投稿先 X の host の平文の HTTP（手元の代理が返す）。投稿先が当たり、G-17 に窓口が出る
-        host = re.search(r"REPOST_HOST = '([^']+)';", site)
+        host = re.search(r"\bE2E_REPOST_HOST = '([^']+)';", site)
         self.assertIsNotNone(host)
         self.assertIn("REPOST_URL = `http://${REPOST_HOST}${REPOST_PATH}`", site)
         platforms = (ROOT / "reference/src/platforms.yaml").read_text(encoding="utf-8")

@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { browser } from '@wdio/globals';
 import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
+import { SHOTS } from './shotsflag.ts';
 
 export const MIN_TARGET = 44;
 
@@ -80,6 +81,8 @@ const covered = new Map<string, string>();
  *  送り、真ん中の点の一番上の要素（`elementFromPoint`）がその的・その中の物・包むラベルでなければ記録する。押せない的も
  *  配置の確かめとして含める。G-09 の拡大の画布が最小の高さで入れ物の外へはみ出し、写真の道具の上を覆っていた。 */
 export async function measureCovered(screen: string, testid: string): Promise<void> {
+  // Flathub の screenshot の写しの流しは窓が 1000×700 なので測らない（P-9 の段1設計 決め52）
+  if (SHOTS) return;
   const found = await browser.execute((id: string): string[] => {
     const root = document.querySelector(`[data-testid="${id}"]`);
     if (!root) return [`(no element "${id}")`];

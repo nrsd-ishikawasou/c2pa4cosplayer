@@ -254,6 +254,13 @@ path = ["dev/vendor/zbus-5.19.0/src/message/fields.rs", "dev/vendor/zbus-5.19.0/
 SPDX-FileCopyrightText = ["2024 Zeeshan Ali Khan & zbus contributors", "2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)"]
 SPDX-License-Identifier = "MIT"
 
+# Flathub の screenshot（tools/flathub_shots.sh。P-9 の段1設計 決め52）：NRSD の画面の写しに、The Met の Open Access の CC0 の
+# 写真が写る（tools/trial_photos.txt の物）
+[[annotations]]
+path = ["dev/flatpak/screenshots/*.png"]
+SPDX-FileCopyrightText = ["2026 株式会社流山ソフトウェア開発 (Nagareyama Software Development Co., Ltd.)", "The Metropolitan Museum of Art, Open Access"]
+SPDX-License-Identifier = "Apache-2.0 AND CC0-1.0"
+
 # 上流の .crate の中のファイルの SHA-256 の記録（sha256sum の形で見出しを持てない）
 [[annotations]]
 path = ["dev/vendor/*.sha256"]

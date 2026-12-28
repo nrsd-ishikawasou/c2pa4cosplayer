@@ -12,7 +12,7 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 |---|---|---|
 | [00_体制と頻度](runbooks/00_体制と頻度.md) | 第1章 18.1・12、第8章 7 | — |
 | [01_GitHub_の設定](runbooks/01_GitHub_の設定.md) | 第8章 3.5、第9章 3.1 | `github_settings.sh`、`macos_self_signed_cert.sh` |
-| [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh`、`bundle_assets.py`、`install_shots_linux.sh` |
+| [02_リリース](runbooks/02_リリース.md) | 第9章 6.1・6.3・6.4、第11章 8.2 | `nrsd-operator`、`crypto_components.py`、`readme_dist.py`、`mirror_sync.sh`、`bundle_assets.py`、`install_shots_linux.sh`、`flathub_shots.sh` |
 | [03_ミラー](runbooks/03_ミラー.md) | 第8章 3.6・6.2 | `mirror_sync.sh`、`mirror_ram_policy_*.json`、`fetch_ossutil.sh` |
 | [04_tuf-online](runbooks/04_tuf-online.md) | 第9章 4.3、第11章 8.3 | `tuf_online.sh`、`tuf_expiry.py` |
 | [05_鍵の事故](runbooks/05_鍵の事故.md) | 第1章 18.3 | `nrsd-operator`、`openpgp_key_check.py` |
@@ -54,6 +54,8 @@ NRSD の運営者が使う。アプリの利用者向けではない。手順書
 | `sign_windows.ps1` | SignTool ＋ Artifact Signing の dlib（第9章 3.1）。`tauri.windows.conf.json` の `signCommand`。Windows の署名の資格がある時だけ | release、preview |
 | `macos_self_signed_cert.sh` | macOS の自己署名の証明書（任意・無料。更新の後の鍵束の確かめを無くす。第9章 3.1）を作る。手順書 01 の段5、CI の dist（macOS）の使い捨ての証明書（P-12 の段1設計 決め38） | 手元、ci（dist の macOS） |
 | `install_shots_linux.sh` | README の「3. 入れ方」の linux-1.png を撮る（Ubuntu の既定の端末を Xvfb の別の画面・別の D-Bus の席で開き、README の命令を打った窓だけを撮る。題とプロンプトは見本の利用者）。手順書 02 の「入れ方の画像」（P-12 の段1設計 決め47） | 手元 |
+| `flathub_shots.sh` | Flathub の screenshot 4枚を撮る（私的な bus と画面の無い GNOME Shell の上で e2e の流れ 01〜04 を英語・見本の値で流し、決めた所の窓を題の帯・影・丸い角ごと写す）。手順書 02 の「Flathub の screenshot」（P-9 の段1設計 決め52） | 手元 |
+| `gnome_shot.py` | 私的な session bus の上の画面の無い GNOME Shell の焦点の窓を、写しの口の許しの名を持って写す（`flathub_shots.sh` の流しの中で e2e が呼ぶ） | 手元 |
 | `cargo_auditable_runner.sh` | `cargo tauri build --runner`：cargo-auditable で依存の一覧を埋める（DD-11-12） | release、preview |
 | `check_macos_minos.sh` | 同梱の dylib の minos がアプリの下限以下（第11章 8.2） | ci（dist）、release、preview |
 | `macho_content_hash.py` | Mach-O の署名の区画を除いた中身の SHA-256（第11章 DD-11-14。core-mark の起動の照らしと同じ規則）。REUSE.toml の macOS のランタイムの `nrsd-sha256-content` を作り、T-L5-01 が署名し直した同梱の dylib を照らす | ci（dist）、release、preview（T-L5-01）、手元 |

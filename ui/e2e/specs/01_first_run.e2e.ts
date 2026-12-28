@@ -9,8 +9,9 @@ import { join } from 'node:path';
 import { $, browser, expect } from '@wdio/globals';
 
 import { dataDir, enterMinWindow, measureAll, tid, waitScreen } from '../helpers/app.ts';
+import { CAP_MS, QUIET_MS, settlePage } from '../helpers/settle.ts';
 import { assertTargets } from '../helpers/targets.ts';
-import { HANDLE, PASSPHRASE } from '../helpers/user.ts';
+import { ACCOUNT, HANDLE, LONG_HANDLE, PASSPHRASE } from '../helpers/user.ts';
 
 describe('流れ1 初回の入力と告知の掲示', () => {
   it('G-01 から G-04 を通り、署名の情報が記録の場所に残る', async () => {
@@ -33,7 +34,7 @@ describe('流れ1 初回の入力と告知の掲示', () => {
     // 横に誤りの文が出る（INP-010）。正しい値に直して誤りの文が消えてから進む
     const leaveField = () => browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
     const handleError = async () => (await $('#handle-err').getText()).trim();
-    await tid('g03-handle').setValue(HANDLE + 'x');
+    await tid('g03-handle').setValue(LONG_HANDLE + 'x');
     await leaveField();
     await browser.waitUntil(async () => (await handleError()) !== '', {
       timeout: 30_000,
@@ -52,7 +53,11 @@ describe('流れ1 初回の入力と告知の掲示', () => {
       await tid('g03-pp2').setValue(PASSPHRASE);
     }
     await tid('g03-role-cosplayer').click();
-    await tid('g03-account-1').setValue('https://x.com/e2e_cosplayer');
+    await tid('g03-account-1').setValue(ACCOUNT);
+    // 欄を離れた時の確かめ（G03.svelte の onblur）で、主な投稿先でない告知先には注が出て下の物が動く。押す前に離れて
+    // 落ち着くのを待つ（WebKitWebDriver は押す最中に動いた物に何も起こさない。CLAUDE.local.md 8.7。P-9 の段1設計 決め52）
+    await leaveField();
+    await browser.execute(settlePage, QUIET_MS, CAP_MS);
     await tid('g03-create').click();
     await waitScreen('G04', 60_000);
     const code = await tid('g04-code').getText();

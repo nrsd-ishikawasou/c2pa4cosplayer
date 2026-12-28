@@ -11,6 +11,7 @@ import { $, browser } from '@wdio/globals';
 
 import { binPath } from './bin.ts';
 import { CAP_MS, QUIET_MS, settlePage } from './settle.ts';
+import { SHOTS } from './shotsflag.ts';
 import { type FitResult, fitInner } from './window.ts';
 import {
   measureAxe,
@@ -78,6 +79,8 @@ export async function waitScreen(screen: string, timeout = 30_000): Promise<void
  * 決め195）、最小の窓での横のはみ出し（T-L4-12。決め203・205）。spec は状態を開いた所でもこれを呼ぶ。
  */
 export async function measureAll(name: string): Promise<void> {
+  // Flathub の screenshot の写しの流しは窓が 1000×700 で最小の窓と違うので測らない（測りはふだんの e2e。P-9 の段1設計 決め52）
+  if (SHOTS) return;
   // 後から届く中身で配置が動いている間を測らない（決め213）
   await browser.execute(settlePage, QUIET_MS, CAP_MS);
   await measureTargets(name);
@@ -96,6 +99,8 @@ export async function measureAll(name: string): Promise<void> {
  */
 export async function useMinWindow(): Promise<FitResult> {
   const want = { w: 1024, h: 700 };
+  // Flathub の screenshot の写しの流しは手引きの大きさ 1000×700（ナビはアイコンだけ。第10章 3.1。P-9 の段1設計 決め52）
+  const size = SHOTS ? { w: 1000, h: 700 } : want;
   return fitInner(
     {
       setOuter: (w, h) => browser.setWindowSize(w, h),
@@ -103,7 +108,7 @@ export async function useMinWindow(): Promise<FitResult> {
       sleep: (ms) => browser.pause(ms),
       now: () => Date.now(),
     },
-    want,
+    size,
   );
 }
 
@@ -173,8 +178,8 @@ export async function currentScreen(): Promise<string> {
  * 測りが実の WebView で働く事を確かめる。
  */
 export async function enterMinWindow(): Promise<void> {
-  // axe-core が実の WebView で働く事を確かめる（窓の大きさに依らない。T-L4-14。決め223）
-  await probeAxe();
+  // axe-core が実の WebView で働く事を確かめる（窓の大きさに依らない。T-L4-14。決め223）。写しの流しは測らない
+  if (!SHOTS) await probeAxe();
   const fit = await useMinWindow();
   setMinWindow(fit.ok);
   // 測った中の大きさと握った誤りを文に出す（別の訳で落ちた時に記録で読む。決め253 (c)）
@@ -188,6 +193,7 @@ export async function enterMinWindow(): Promise<void> {
     );
     return;
   }
+  if (SHOTS) return;
   await probeReflow();
 }
 
