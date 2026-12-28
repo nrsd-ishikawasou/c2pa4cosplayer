@@ -317,6 +317,7 @@ Word version: [04_Basic Design_Image Editing and Batch Application.docx](04_Basi
 |Photographer and cosplayer|Bottom right: a `{handle}` line and a `{coholder_role}: {coholder}` line|
 |Name and no reposting|Bottom right: `{handle}`. Top left: “無断転載禁止 / Do not repost / 禁止转载”|
 
+- The template names, the group names (credit, notice) and the role separator on the second line are made in the display language at the time of creation (the names in each language's version of this table). The top-left notice stays one text with the three languages side by side. The suffix added to the name of a copied template (“ (copy)”) is also in the display language (2026-12-28).
 - Whether to draw the identification number is up to the User. It is not in the default templates, and `{work_id}` can be added from the placeholder list. The first draft's “include the identification number by default” is revised.
 - The appearance (fonts, colors) follows the direction of Chapter 10, 2 “Design” and is finished by the Lead Developer (Chapter 10, DD-10-2“Design is done and judged by NRSD's Lead Developer”).
 

@@ -5,6 +5,7 @@
 //! B-140：テンプレートの管理・版・受け渡し（第4章 8、15.1。段1設計 5〜7・17）。
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -97,6 +98,11 @@ pub(crate) fn default_fonts(lang: Lang) -> Vec<FontRefSpec> {
             sha256: None,
         })
         .collect()
+}
+
+/// 作る時の画面の言語の字（文言の `core.work.*`。既定のテンプレートの名・写しの名の後ろ。段1設計 決め65）。
+fn word(key: &str, lang: Lang) -> String {
+    core_common::text::text(key, &BTreeMap::new(), lang)
 }
 
 fn text_layer(id: &str, name: &str, content: &str, lang: Lang) -> Layer {
@@ -311,60 +317,63 @@ impl Templates {
         self.save_local(id, &l)
     }
 
-    /// 第4章 8.4 の3つ。
+    /// 第4章 8.4 の3つ。名（テンプレートの名とまとまりの名）と2行目の役割の区切りは、作る時の画面の言語の字（段1設計
+    /// 決め65）。左上の注意書きは仕様のとおり3言語を並べた1つの字。差し込みの名は ICU の差し込みと読まれるので文言に入れない。
     pub fn bundled_templates(lang: Lang) -> Vec<Template> {
         let notice = "無断転載禁止 / Do not repost / 禁止转载";
+        let credit = word("core.work.bundled.credit", lang);
+        let notice_name = word("core.work.bundled.notice", lang);
+        let role_line = format!(
+            "{{handle}}\n{{coholder_role}}{}{{coholder}}",
+            word("core.work.bundled.role_separator", lang)
+        );
         vec![
             new_template(
                 "name_only",
-                "名前だけ",
+                &word("core.work.bundled.name_only", lang),
                 vec![block(
                     "credit",
-                    "クレジット",
+                    &credit,
                     Anchor::BottomRight,
                     vec![text_layer("handle", "{handle}", "{handle}", lang)],
                 )],
             ),
             new_template(
                 "shoot_and_cosplayer",
-                "撮影とコスプレイヤー",
+                &word("core.work.bundled.shoot_and_cosplayer", lang),
                 vec![block(
                     "credit",
-                    "クレジット",
+                    &credit,
                     Anchor::BottomRight,
-                    vec![text_layer(
-                        "handle",
-                        "{handle}",
-                        "{handle}\n{coholder_role}：{coholder}",
-                        lang,
-                    )],
+                    vec![text_layer("handle", "{handle}", &role_line, lang)],
                 )],
             ),
             new_template(
                 "name_and_notice",
-                "名前と無断転載禁止",
+                &word("core.work.bundled.name_and_notice", lang),
                 vec![
                     block(
                         "credit",
-                        "クレジット",
+                        &credit,
                         Anchor::BottomRight,
                         vec![text_layer("handle", "{handle}", "{handle}", lang)],
                     ),
                     block(
                         "notice",
-                        "注意書き",
+                        &notice_name,
                         Anchor::TopLeft,
-                        vec![text_layer("notice", "注意書き", notice, lang)],
+                        vec![text_layer("notice", &notice_name, notice, lang)],
                     ),
                 ],
             ),
         ]
     }
 
-    pub fn duplicate(&self, id: &Uuid) -> Result<Template, Event> {
+    /// 写す。名の後ろの字は画面の言語の字（段1設計 決め65）。
+    pub fn duplicate(&self, id: &Uuid, lang: Lang) -> Result<Template, Event> {
         let mut t = self.load(id)?;
         t.id = Uuid::now_v7();
-        t.name = format!("{}（写し）", t.name);
+        t.name = format!("{}{}", t.name, word("core.work.copy_suffix", lang));
         t.version = 1;
         t.created_at = rfc3339(now());
         t.updated_at = t.created_at.clone();

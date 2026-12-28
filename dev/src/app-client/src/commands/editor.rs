@@ -155,7 +155,7 @@ pub fn templates_create(app: &App) -> Result<Template, Event> {
 }
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_duplicate(app: &App, id: &Uuid) -> Result<Template, Event> {
-    app.templates().duplicate(id)
+    app.templates().duplicate(id, app.lang())
 }
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub fn templates_rename(app: &App, id: &Uuid, name: &str) -> Result<(), Event> {

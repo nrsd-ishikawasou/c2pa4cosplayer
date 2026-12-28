@@ -342,12 +342,14 @@ fn history_log_rewritten_when_over_twice_limit() {
 
 #[test]
 fn templates_create_list_save_versions() {
+    // 既定のテンプレートの名と写しの後ろの字は文言のファイルから引く（段1設計 決め65）
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
     let fx = Fx::new();
     let a = fx.templates.create(Lang::Ja).unwrap();
     assert_eq!(a.name, "名前だけ");
     assert_eq!(a.version, 1);
     assert_eq!(a.blocks[0].anchor, Anchor::BottomRight);
-    let b = fx.templates.duplicate(&a.id).unwrap();
+    let b = fx.templates.duplicate(&a.id, Lang::Ja).unwrap();
     assert!(b.name.ends_with("（写し）"));
     let list = fx.templates.list();
     assert_eq!(list.len(), 2);
@@ -374,6 +376,59 @@ fn templates_create_list_save_versions() {
     assert_eq!(fx.templates.list().len(), 1);
     assert_eq!(Templates::bundled_templates(Lang::ZhHans).len(), 3);
     assert_eq!(default_fonts(Lang::ZhHans)[0].name, "LXGW WenKai Lite");
+}
+
+/// 段1設計 決め65：既定のテンプレートの名・まとまりの名・役割の区切りと、写しの名の後ろの字は、作る時の画面の言語の字
+/// （仕様の第4章 8.4 の各言語の版の表）。英語の画面に日本語の名を作らない。
+#[test]
+fn bundled_templates_follow_the_display_language() {
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
+    let cases = [
+        (
+            Lang::Ja,
+            ["名前だけ", "撮影とコスプレイヤー", "名前と無断転載禁止"],
+            ["クレジット", "注意書き"],
+            "{coholder_role}：{coholder}",
+            "（写し）",
+        ),
+        (
+            Lang::En,
+            [
+                "Name only",
+                "Photographer and cosplayer",
+                "Name and no reposting",
+            ],
+            ["Credit", "Notice"],
+            "{coholder_role}: {coholder}",
+            " (copy)",
+        ),
+        (
+            Lang::ZhHans,
+            ["仅名字", "摄影与Cosplayer", "名字与禁止擅自转载"],
+            ["署名", "注意事项"],
+            "{coholder_role}：{coholder}",
+            "（副本）",
+        ),
+    ];
+    for (lang, names, blocks, role_line, suffix) in cases {
+        let all = Templates::bundled_templates(lang);
+        assert_eq!(
+            all.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            names,
+            "{lang:?}"
+        );
+        assert_eq!(all[0].blocks[0].name, blocks[0], "{lang:?}");
+        assert_eq!(all[2].blocks[1].name, blocks[1], "{lang:?}");
+        assert_eq!(all[2].blocks[1].layers[0].name, blocks[1], "{lang:?}");
+        let LayerKind::Text { text } = &all[1].blocks[0].layers[0].kind else {
+            panic!("the second template draws text");
+        };
+        assert_eq!(text.content, format!("{{handle}}\n{role_line}"), "{lang:?}");
+        let fx = Fx::new();
+        let a = fx.templates.create(lang).unwrap();
+        let b = fx.templates.duplicate(&a.id, lang).unwrap();
+        assert_eq!(b.name, format!("{}{suffix}", names[0]), "{lang:?}");
+    }
 }
 
 #[test]
@@ -1970,6 +2025,8 @@ fn session_json_matches_schema_and_roundtrips() {
 /// 第4章 8.4・第10章 10：初回に既定の3つが並び、2度目は何も足さない。
 #[test]
 fn ensure_defaults_installs_three_once() {
+    // 既定のテンプレートの名は文言のファイルから引く（段1設計 決め65）
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
     let d = tempdir();
     let t = Templates::new(&d, schema());
     assert_eq!(t.ensure_defaults(Lang::Ja).unwrap(), 3);
@@ -2651,6 +2708,24 @@ fn y7_fix_status_keeps_unreadable_and_checks_bulk() {
     assert_eq!(s.photos[1].status, PhotoStatus::Unreadable);
 }
 
+/// 決め66：画面が名を空で送った文字の層を足す段の説明は、当てる時に付ける名（中身の最初の10文字。決め60）で、
+/// 識別子（UUID）を出さない。
+#[test]
+fn add_layer_label_uses_the_name_given_on_apply() {
+    use crate::history::StepScope;
+    let t = Templates::bundled_templates(Lang::Ja).remove(0);
+    let mut layer = t.blocks[0].layers[0].clone();
+    layer.id = "685692cc-3457-4de7-ac8f-19bdf4a4ca58".into();
+    layer.name.clear();
+    let op = EditOp::AddLayer {
+        block: t.blocks[0].id.clone(),
+        layer,
+    };
+    let label = crate::editor::step_label(&op, &t, None, StepScope::All);
+    assert_eq!(label.key, "core.work.step.add_layer");
+    assert_eq!(label.args.get("name").map(String::as_str), Some("{handle}"));
+}
+
 /// Y8：段の説明は鍵と引数で、何を（要素の名前）・どの写真に（第4章 10.3。決め38）。
 #[test]
 fn y8_history_labels_say_what_and_which_photo() {
@@ -2863,6 +2938,8 @@ fn y13_adopting_a_template_version_is_one_step() {
 /// 並びの順の最後に付く（作るだけで並びが最後に使った順に変わらない。第4章 8.1）。
 #[test]
 fn wa2_wa8_new_templates_keep_the_order_and_name_only_is_last_used() {
+    // 既定のテンプレートの名は文言のファイルから引く（段1設計 決め65）
+    core_common::text::init(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n"));
     let fx = Fx::new();
     assert_eq!(fx.templates.ensure_defaults(Lang::Ja).unwrap(), 3);
     let first: Vec<Uuid> = fx.templates.list().iter().map(|t| t.id).collect();

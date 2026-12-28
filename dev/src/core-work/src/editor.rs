@@ -366,7 +366,8 @@ pub fn step_label(op: &EditOp, t: &Template, photo: Option<&Photo>, scope: StepS
     };
     let name = match op {
         EditOp::AddBlock { block } => Some(pick(&block.id, &block.name)),
-        EditOp::AddLayer { layer, .. } => Some(pick(&layer.id, &layer.name)),
+        // 当てる時と同じ名（名の空の文字の層は中身の最初の10文字。決め60・66）
+        EditOp::AddLayer { layer, .. } => Some(pick(&layer.id, &named(layer).name)),
         _ => match (op.layer_id(), op.block_id()) {
             (Some(id), _) => Some(
                 t.blocks
