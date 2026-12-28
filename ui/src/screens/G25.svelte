@@ -468,7 +468,9 @@ SPDX-License-Identifier: Apache-2.0
         ? t('g25.state_template', { name: template?.name ?? '' })
         : t('g25.state_session', {
             name: template?.name ?? '',
-            photo: String(router.params.photo_name ?? ''),
+            // 開いた写真の名は作業の写真の並びから番号で引く（行き先は番号だけを渡す。ui の段1設計 決め255）
+            photo:
+              sessionRows.find((r) => target?.kind === 'session' && r.index === target.photo)?.name ?? '',
           })}
     </h1>
     <!-- 保存の状態の表示は設定で切れる。失敗は必ず出す（第10章 3.7・10。決め63 の(b)） -->
@@ -812,13 +814,23 @@ SPDX-License-Identifier: Apache-2.0
     grid-template-columns: 260px 1fr 320px;
     grid-template-rows: auto 1fr auto;
     gap: var(--sp-3);
+    /* 最小の高さは余白を含めて数える（content-box では 640px に上下の余白 24px が足され、最小の窓の main の中の 652px を
+       越えて main が送った。決め256） */
+    box-sizing: border-box;
     min-height: 640px;
+    /* 窓の高さに収めた main（App の fill）の残りを埋め、中身の最小（上端・画布の最小・下端）より低くはしない（決め256） */
+    flex: 1 0 auto;
     border-radius: var(--radius);
     padding: var(--sp-3);
   }
   .top,
   .bottom {
     grid-column: 1 / -1;
+  }
+  .center {
+    /* 最小の窓（1024×700、字の倍率 1）で上端・画布・下端が送らずに収まる画布の最小（決め256 の (d)）。上端 100px・
+       下端 44px・「表示を動かす」の2行 92px と間と余白で、画布に残るのは 360px ほど。OS の字の高さの差の余りを見て 320px */
+    --canvas-min-height: 320px;
   }
   .state {
     font-size: var(--fs-h2);
@@ -831,10 +843,15 @@ SPDX-License-Identifier: Apache-2.0
     border-radius: var(--radius-sm);
     padding: var(--sp-3);
     overflow: auto;
+    /* 中身の高さを行の高さに出さず、行の高さの中を送る（画布が長い欄に引かれて伸びない。決め256 の (b)） */
+    contain: size;
   }
   .tpl {
     list-style: none;
     padding: 0;
+    /* 一覧が長くても下の層の一覧に届くよう、上限の中を送る（G-09 の履歴の一覧と同じ上限。決め256 の (c)） */
+    max-height: 200px;
+    overflow: auto;
   }
   .tpl li {
     display: flex;

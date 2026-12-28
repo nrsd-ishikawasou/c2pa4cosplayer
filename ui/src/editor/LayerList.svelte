@@ -110,7 +110,8 @@ SPDX-License-Identifier: Apache-2.0
               onkeydown={(e) => moveKey(e, b, l)}>⋮⋮</button
             >
             <button class="lname" onclick={() => onselect(b.id, l.id)} aria-pressed={selectedLayer === l.id}>
-              <Icon name={'text' in l ? 'pencil' : 'works'} />
+              <!-- 文字の層は鉛筆、画像の層は絵。種類は境界の型の札 kind で見る（ui の段1設計 決め257） -->
+              <Icon name={l.kind === 'text' ? 'pencil' : 'works'} />
               {l.name}
             </button>
             <!-- 表示・錠・不透明度は1つの組。左の欄（260px）の1行に収まらない時は、組ごと名の下の行へ折り返す

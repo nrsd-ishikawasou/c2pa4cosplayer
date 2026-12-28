@@ -74,3 +74,33 @@ describe('help entry on every screen (第10章 3.2・2.7)', () => {
     unmount(app);
   });
 });
+
+// 作業を直す画面（G-25）の間だけ、main を窓の高さに収めて欄の中を送る（ui の段1設計 決め256）。配置そのものは実の
+// WebView の測り（jsdom は配置をしない）
+describe('the editor fits the window', () => {
+  it('main carries the fill mark only while G-25 is open', async () => {
+    setInvoke(async (cmd) => {
+      if (cmd === 'get_startup_state') return { ...STARTUP, state: 'normal', has_identity: true } as never;
+      try {
+        return fixtureOf(cmd) as never;
+      } catch {
+        return null as never;
+      }
+    });
+    store.lang = 'ja';
+    const root = document.createElement('div');
+    document.body.append(root);
+    const app = mount(App, { target: root });
+    await tick();
+    await tick();
+    const main = root.querySelector('main')!;
+    expect(main.classList.contains('fill')).toBe(false);
+    root.querySelector<HTMLButtonElement>('[data-testid="nav-G25"]')!.click();
+    await tick();
+    expect(main.classList.contains('fill')).toBe(true);
+    root.querySelector<HTMLButtonElement>('[data-testid="nav-G07"]')!.click();
+    await tick();
+    expect(main.classList.contains('fill')).toBe(false);
+    unmount(app);
+  });
+});

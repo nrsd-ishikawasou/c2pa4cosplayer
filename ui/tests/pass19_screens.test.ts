@@ -490,6 +490,14 @@ describe('g25_doc', () => {
     expect(byTestId(root, 'g25-session-photos').textContent).toContain('a.jpg');
     byTestId(root, 'g25-read-only');
   });
+
+  it('作業の G-25 の上端の状態は、開いた写真の名を作業の写真の並びから出す（決め255）', async () => {
+    record({});
+    const { target: root } = mountScreen('G25', { target: { kind: 'session', id: SESSION.id, photo: 0 } });
+    await tick();
+    flushSync();
+    expect(byTestId(root, 'g25-state').textContent).toContain('a.jpg');
+  });
 });
 
 describe('g25_save', () => {
@@ -527,6 +535,31 @@ describe('g25_save', () => {
     byTestId<HTMLButtonElement>(root, 'g25-save-to-template').click();
     await tick();
     expect(argsOf(calls, 'save_from_session')).toEqual([{ id: SESSION.id }]);
+  });
+});
+
+describe('g25_layer_icon', () => {
+  it('層の一覧の印は、文字の層が鉛筆、画像の層が絵（層の種類は kind で見る。決め257）', async () => {
+    const tpl = JSON.parse(JSON.stringify(DOC.template)) as {
+      blocks: { layers: Record<string, unknown>[] }[];
+    };
+    const text = tpl.blocks[0]!.layers[0]!;
+    const { content: _c, style: _s, date_format: _d, ...common } = text;
+    tpl.blocks[0]!.layers.push({
+      ...common,
+      id: 'img-1',
+      name: 'logo.png',
+      kind: 'image',
+      asset: 'a'.repeat(64),
+      width: 0.2,
+    });
+    record({ edit_document: () => ({ ...DOC, template: tpl }) });
+    const { target: root } = mountScreen('G25', { target: { kind: 'template', id: 't-1' } });
+    await tick();
+    flushSync();
+    const paths = Array.from(root.querySelectorAll('.lname svg path')).map((p) => p.getAttribute('d'));
+    // Icon.svelte の pencil と works の形
+    expect(paths).toEqual(['M4 20h4l10-10-4-4L4 16z', 'M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4']);
   });
 });
 
@@ -661,6 +694,54 @@ describe('g25_view', () => {
     expect(viewport()).toMatchObject({ scale: 1.5, origin: [0, 40] });
     expect(btn('left').disabled).toBe(true);
     expect(btn('right').disabled).toBe(false);
+  });
+
+  it('画布の大きさが変わったら、原点を写真の中に収め直す（写真の端より先を見せない。第4章 9.2。決め258）', async () => {
+    // 画布の大きさの見張りを、画布の要素に付いた物だけ呼べる形に替える（setup.ts の代わりは何もしない）
+    const observed: { cb: ResizeObserverCallback; el: Element }[] = [];
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe(el: Element) {
+        observed.push({ cb: this.cb, el });
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const calls = record({});
+      const { target: root } = mountScreen('G25', { target: { kind: 'template', id: 't-a' } });
+      await tick();
+      flushSync();
+      const btn = (d: string) => byTestId<HTMLButtonElement>(root, `canvas-view-${d}`);
+      const canvas = root.querySelector<HTMLElement>('[role="application"]')!;
+      const viewport = () =>
+        (argsOf(calls, 'preview').at(-1) as { viewport: { scale: number; origin: [number, number] } })
+          .viewport;
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', ctrlKey: true, bubbles: true }));
+      await tick();
+      flushSync();
+      // 1.5倍、既定の 800×600 の画布で見えている高さは 400。下へ1回で写真（480）の下端（原点の y は 80）
+      btn('down').click();
+      await tick();
+      flushSync();
+      expect(viewport()).toMatchObject({ scale: 1.5, origin: [53, 80] });
+      expect(btn('down').disabled).toBe(true);
+      // 画布が 800×660 に伸びる（見えている高さ 440、原点の y の上限は 40）
+      Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 800 });
+      Object.defineProperty(canvas, 'clientHeight', { configurable: true, value: 660 });
+      for (const o of observed) if (o.el === canvas) o.cb([], {} as ResizeObserver);
+      await tick();
+      flushSync();
+      expect(viewport()).toMatchObject({ scale: 1.5, origin: [53, 40] });
+      expect(btn('down').disabled).toBe(true);
+      expect(btn('up').disabled).toBe(false);
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
   });
 });
 

@@ -62,6 +62,8 @@ SPDX-License-Identifier: Apache-2.0
   const Screen = $derived(screens[router.current]);
   const step = $derived(STEPS[router.current]);
   const work = $derived(router.current === 'G25' || router.current === 'G09');
+  // 作業を直す画面（G-25）の間は main を窓の高さに収め、画面は欄の中を送る（画布を窓の中に。ui の段1設計 決め256）
+  const fill = $derived(router.current === 'G25');
 
   function applyDisplaySettings() {
     const theme = (store.setting<string>('device.display.theme') ?? 'system') as string;
@@ -207,7 +209,7 @@ SPDX-License-Identifier: Apache-2.0
       unread={store.notices.filter((n) => !n.read).length}
     />
   {/if}
-  <main id="main" tabindex="-1">
+  <main id="main" tabindex="-1" class:fill>
     <!-- 記録を消して消せなかった物がある間は、一覧と「終了する」だけ（第9章 2.3 の4・5。決め148・WF6） -->
     {#if store.wipeFailed.length}
       <WipeFailed list={store.wipeFailed} />
@@ -327,6 +329,13 @@ SPDX-License-Identifier: Apache-2.0
     padding: var(--sp-6);
     min-width: 0;
     overflow: auto;
+  }
+  /* 高さを窓に決め、画面（G-25 の .layout）が残りを縦に埋める。中身の最小より窓が低い時は main が送る（決め256） */
+  main.fill {
+    box-sizing: border-box;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
   }
   .update-bar {
     display: flex;

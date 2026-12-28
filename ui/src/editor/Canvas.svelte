@@ -195,6 +195,10 @@ SPDX-License-Identifier: Apache-2.0
     const ro = new ResizeObserver(() => {
       width = el!.clientWidth;
       height = el!.clientHeight;
+      // 大きさが変わったら原点を今の大きさで写真の中に収め直す（写真の端より先を見せず、動かせない向きを押せなくする。
+      // 第4章 9.2。ui の段1設計 決め258）。値が変わった時だけ置く
+      const o = clampOrigin(origin, { w: width, h: height }, photo, zoom);
+      if (o[0] !== origin[0] || o[1] !== origin[1]) origin = o;
     });
     ro.observe(el);
     return () => ro.disconnect();
