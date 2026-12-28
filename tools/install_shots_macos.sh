@@ -223,8 +223,9 @@ shoot() {
   for m in "$dest"/macos-1.png "$dest"/macos-2.png; do
     [ -s "$m" ] || fail "${lang}: 写しが空：$m"
   done
-  # 撮れた物の大きさ（画素とバイト）を注記に出す（注記は認証なしで読め、成果物を取る前に撮れたかが分かる）
-  echo "::notice title=入れ方の画像（${lang}）::$(describe "$dest/macos-1.png")、$(describe "$dest/macos-2.png")"
+  # 撮れた物の大きさ（画素とバイト）と OS の版を注記に出す（注記は認証なしで読め、成果物を取る前に撮れたかが分かる。版は
+  # 手順書 02 の「正式に出た版の OS」の記録）
+  echo "::notice title=入れ方の画像（${lang}）::macOS $(sw_vers -productVersion)（$(sw_vers -buildVersion)）：$(describe "$dest/macos-1.png")、$(describe "$dest/macos-2.png")"
 }
 
 lang=
