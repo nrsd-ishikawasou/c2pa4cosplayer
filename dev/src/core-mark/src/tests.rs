@@ -906,3 +906,82 @@ fn perf_trustmark_time() {
         }
     }
 }
+
+/// app-client の試験の作った絵（testing.rs の `photo_jpeg` と同じ模様：左半分が暗く右半分が明るい、幅 ±16 の斜めの模様）。
+fn client_test_pattern(w: u32, h: u32) -> Pixels8 {
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let base: u8 = if x < w / 2 { 40 } else { 220 };
+            let n = ((x * 7 + y * 13) % 17) as u8;
+            rgb.extend_from_slice(&[base + n, base.saturating_sub(n), base]);
+        }
+    }
+    Pixels8 {
+        width: w,
+        height: h,
+        rgb,
+    }
+}
+
+/// core-sign の段1設計 決め70 の測り（手で流す）：書き出しの道（埋め込み → SNS の JPEG（`for_social`：品質92・色の
+/// 間引きなし）→ 復号 → 元の向きの読み出し）で識別番号を回し、透かしの識別番号が合わない数を写真ごとに印字する。
+/// (i) app-client の試験の作った絵（320×240・640×480）、(ii) `NRSD_PHOTO_SAMPLES` の JPEG（元の大きさ）。回数は
+/// `NRSD_RATE_N`（既定 500）。
+#[test]
+#[ignore]
+fn watermark_readback_after_social_jpeg_rate() {
+    let n: u64 = std::env::var("NRSD_RATE_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(500);
+    let o = onnx();
+    let wm = o.watermark().unwrap();
+    let mut inputs: Vec<(String, Pixels8)> = vec![
+        ("pattern-320x240".into(), client_test_pattern(320, 240)),
+        ("pattern-640x480".into(), client_test_pattern(640, 480)),
+    ];
+    if let Ok(dir) = std::env::var("NRSD_PHOTO_SAMPLES") {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "jpg" || x == "jpeg"))
+            .collect();
+        paths.sort();
+        for p in paths {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            inputs.push((name, core_image::Decoder::decode(&p).unwrap().to_pixels8()));
+        }
+    }
+    let settings = core_image::encode::EncodeSettings::for_social();
+    let dir = tempdir();
+    for (name, px) in &inputs {
+        let mut missed = Vec::new();
+        for k in 0..n {
+            let w = id(0xC0FFEE + k);
+            let (out, _) = wm.embed(px, w).unwrap();
+            let img = Image::new_rgb8(out.width, out.height, out.rgb);
+            let bytes = core_image::encode::Encoder::encode(
+                &img,
+                core_image::Format::Jpeg,
+                &settings,
+                None,
+            )
+            .unwrap();
+            let path = dir.join(format!("{name}-{k}.jpg"));
+            std::fs::write(&path, bytes).unwrap();
+            let back = core_image::Decoder::decode(&path).unwrap();
+            let _ = std::fs::remove_file(&path);
+            if Embedder::extract_image(wm.as_ref(), &back, false).unwrap() != Some(w) {
+                missed.push(k);
+            }
+        }
+        println!(
+            "readback after social JPEG: {name} {}x{}: missed {}/{n} (k = {:?})",
+            px.width,
+            px.height,
+            missed.len(),
+            &missed[..missed.len().min(20)]
+        );
+    }
+}

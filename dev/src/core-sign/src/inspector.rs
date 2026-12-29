@@ -425,11 +425,22 @@ impl Inspector {
                 }
             }
         }
-        let img = core_image::Decoder::decode(temp_path).map_err(|_| sig6("watermark".into()))?;
-        let id = Embedder::extract_image(watermark, &img, false)
-            .map_err(|_| sig6("watermark".into()))?;
-        if id.map(|i| i.display()) != Some(expected.id.display.clone()) {
-            return Err(sig6("watermark".into()));
+        // 透かしの理由は、読めない・見つからない・別の番号・復号器の誤り（種類つき）に分ける（段1設計 決め71）
+        let img =
+            core_image::Decoder::decode(temp_path).map_err(|_| sig6("watermark:read".into()))?;
+        match Embedder::extract_image(watermark, &img, false) {
+            Ok(Some(id)) if id.display() == expected.id.display => {}
+            Ok(Some(other)) => {
+                return Err(sig6(format!("watermark:other:{}", other.display())));
+            }
+            Ok(None) => return Err(sig6("watermark:none".into())),
+            Err(e) => {
+                let kind = match e.args.first() {
+                    Some(core_common::error::Arg::Text(t)) => t.clone(),
+                    _ => "unknown".into(),
+                };
+                return Err(sig6(format!("watermark:decode:{kind}")));
+            }
         }
         let bytes = std::fs::read(temp_path).map_err(|_| sig6("rights".into()))?;
         let (fields, _) = core_image::metadata::Metadata::read_rights_metadata(&bytes)

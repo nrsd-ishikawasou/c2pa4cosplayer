@@ -211,7 +211,18 @@ impl TrustMark {
             Err(trustmark::Error::CorruptWatermark) => Ok(None),
             Err(e) => {
                 tracing::warn!(error = %e, "trustmark decode");
-                Err(sig(1))
+                // 誤りの種類を引数に（文は入れない：ort の文は道を含み得る。core-sign の段1設計 決め71）
+                let kind = match e {
+                    trustmark::Error::Ort(_) => "ort",
+                    trustmark::Error::ImageProcessing(_) => "image",
+                    trustmark::Error::Bits(_) => "bits",
+                    trustmark::Error::InvalidModelVariant => "variant",
+                    trustmark::Error::SessionLockPoisoned => "lock",
+                    trustmark::Error::CorruptWatermark => "corrupt",
+                };
+                let mut ev = sig(1);
+                ev.args.push(core_common::error::Arg::Text(kind.into()));
+                Err(ev)
             }
         }
     }

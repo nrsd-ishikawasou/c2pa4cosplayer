@@ -2503,12 +2503,57 @@ fn export_one_end_to_end_sns_and_delivery() {
         .err()
         .unwrap();
     assert_eq!((e.category, e.number), (Category::SIG, 6));
-    // 決め57：通らなかった確かめの名を引数に（透かしの番号の違い → watermark、PDQ の違い → pdq）
+    // 決め57：通らなかった確かめの名を引数に（透かしの番号の違い → watermark、PDQ の違い → pdq）。決め71：透かしは
+    // 別の番号（other:<読めた番号>）・見つからない（none）・復号器の誤り（decode:<種類>）に分ける
     let why = |e: &core_common::error::Event| match e.args.first() {
         Some(core_common::error::Arg::Text(t)) => t.clone(),
         _ => String::new(),
     };
-    assert_eq!(why(&e), "watermark");
+    assert_eq!(
+        why(&e),
+        format!("watermark:other:{}", results[x_item].id.display)
+    );
+    struct Reads(fn() -> Result<Option<WorkId>, core_common::error::Event>);
+    impl core_mark::Watermark for Reads {
+        fn embed(
+            &self,
+            _: &core_common::qr::Pixels8,
+            _: WorkId,
+        ) -> Result<
+            (core_common::qr::Pixels8, core_mark::SoftBindingValue),
+            core_common::error::Event,
+        > {
+            unreachable!("読み戻しは埋め込まない")
+        }
+        fn extract(
+            &self,
+            _: &core_common::qr::Pixels8,
+            _: bool,
+        ) -> Result<Option<WorkId>, core_common::error::Event> {
+            (self.0)()
+        }
+        fn model_info(&self) -> core_mark::ModelInfo {
+            core_mark::ModelInfo {
+                variant: core_mark::Variant::Q,
+                model_version: String::new(),
+                encoder_sha256: String::new(),
+                decoder_sha256: String::new(),
+            }
+        }
+    }
+    let e = Inspector::verify_readback(x_path, &results[x_item], &Reads(|| Ok(None)))
+        .err()
+        .unwrap();
+    assert_eq!(why(&e), "watermark:none");
+    let ort = || {
+        let mut ev = core_common::error::Event::new(Category::SIG, 1);
+        ev.args.push(core_common::error::Arg::Text("ort".into()));
+        Err(ev)
+    };
+    let e = Inspector::verify_readback(x_path, &results[x_item], &Reads(ort))
+        .err()
+        .unwrap();
+    assert_eq!(why(&e), "watermark:decode:ort");
     let mut wrong_pdq = results[x_item].clone();
     wrong_pdq.output.pdq = "00".repeat(32);
     let e = Inspector::verify_readback(x_path, &wrong_pdq, env.watermark.as_ref())
