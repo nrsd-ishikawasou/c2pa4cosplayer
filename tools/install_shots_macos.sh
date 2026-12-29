@@ -212,12 +212,14 @@ shoot() {
   id=$(wait_window "$pid" 5) || fail "${lang}: DMG の Finder の窓が消えた"
   capture "$id" "$dest/macos-1.png"
 
-  # macos-2：隔離の印の付いたアプリを開き、Gatekeeper の知らせを閉じた後の「プライバシーとセキュリティ」。open は
-  # 知らせが閉じられるまで返らない事があるので、裏で流して待たない
+  # macos-2：隔離の印の付いたアプリを開き、Gatekeeper の知らせを閉じた後の「プライバシーとセキュリティ」。開くのは
+  # Finder から（利用者がダブルクリックした時と同じ道）。runner の agent の工程から open で開くと、照らしは rejected なのに
+  # 知らせが出ずにアプリが起きた（5度目の回の注記の事実）。開く操作は知らせが閉じられるまで返らない事があるので、裏で流す
+  pkill -x c2pa4cosplayer 2>/dev/null || true
   rm -rf "/Applications/${APP_NAME}"
   ditto "$vol/${APP_NAME}" "/Applications/${APP_NAME}"
   quarantine "/Applications/${APP_NAME}"
-  open "/Applications/${APP_NAME}" >/dev/null 2>&1 &
+  osascript -e "tell application \"Finder\" to open (POSIX file \"/Applications/${APP_NAME}\" as alias)" >/dev/null 2>&1 &
   OPENPID=$!
   pid=$(wait_pid CoreServicesUIAgent 60) || fail "${lang}: Gatekeeper の知らせの役が起きない（$(alert_facts)）"
   wait_window "$pid" 60 >/dev/null || fail "${lang}: Gatekeeper の知らせが出ない（$(alert_facts)）"
