@@ -167,7 +167,8 @@ alert_facts() {
   running=no
   pgrep -x c2pa4cosplayer >/dev/null 2>&1 && running=yes
   owners=$(run_for 10 "$W/macui" owners 0 2>/dev/null | head -c 400)
-  echo "spctl: $(spctl --status 2>&1 | head -n 1)、照らし: ${assess}、隔離の印: ${q}、アプリが起きた: ${running}、窓: ${owners}"
+  # SIP と起動の引数（VM で AMFI の照らしを緩めると Gatekeeper が止めない）
+  echo "spctl: $(spctl --status 2>&1 | head -n 1)、照らし: ${assess}、隔離の印: ${q}、アプリが起きた: ${running}、窓: ${owners}、$(csrutil status 2>&1 | head -n 1 | head -c 120)、boot-args: $(nvram boot-args 2>&1 | head -c 200)"
 }
 # 画像の名・画素の幅×高さ・バイト（sips は macOS の道具）
 describe() {
@@ -177,21 +178,24 @@ describe() {
   echo "$(basename "$1") ${w}x${h} $(stat -f '%z' "$1")B"
 }
 
-# 言語 置き場の名 ［このまま開く］の字 AppleLocale
-shoot() {
-  local dir=$2 label=$3 locale=$4 dest vol pid id m before i
+# 全体の言語の設定を置き、Finder・知らせの役・System Settings に読み直させる（言語 AppleLocale）
+set_lang() {
   lang=$1
-  dest=$OUT/$dir/install
-  mkdir -p "$dest"
   osascript -e 'quit app id "com.apple.systempreferences"' >/dev/null 2>&1 || true
-  defaults write -g AppleLanguages -array "$lang"
-  defaults write -g AppleLocale "$locale"
-  # 言語を読み直させる（Finder は launchd が起こし直し、知らせの役は次に要る時に起きる）
+  defaults write -g AppleLanguages -array "$1"
+  defaults write -g AppleLocale "$2"
+  # Finder は launchd が起こし直し、知らせの役は次に要る時に起きる
   killall Finder 2>/dev/null || true
   killall CoreServicesUIAgent 2>/dev/null || true
   sleep 3
+}
 
-  # macos-1：隔離の印の付いた DMG を開いた Finder の窓
+# macos-1：隔離の印の付いた DMG を開いた Finder の窓（言語 置き場の名 AppleLocale）。初めの1度はアプリの写しを取っておく
+shoot_dmg() {
+  local dest vol pid id m before i
+  set_lang "$1" "$3"
+  dest=$OUT/$2/install
+  mkdir -p "$dest"
   cp "$DMG" "$W/c2pa4cosplayer.dmg"
   quarantine "$W/c2pa4cosplayer.dmg"
   before=$(printf '%s\n' /Volumes/*)
@@ -211,13 +215,26 @@ shoot() {
   sleep 3
   id=$(wait_window "$pid" 5) || fail "${lang}: DMG の Finder の窓が消えた"
   capture "$id" "$dest/macos-1.png"
+  [ -d "$W/app/${APP_NAME}" ] || { mkdir -p "$W/app" && ditto "$vol/${APP_NAME}" "$W/app/${APP_NAME}"; }
+  run_for 60 hdiutil detach -quiet "$vol" || true
+  rm -f "$W/mounted-${lang}"
+  [ -s "$dest/macos-1.png" ] || fail "${lang}: 写しが空：macos-1.png"
+  # 撮れた物の大きさ（画素とバイト）と OS の版を注記に出す（注記は認証なしで読め、成果物を取る前に撮れたかが分かる。版は
+  # 手順書 02 の「正式に出た版の OS」の記録）
+  echo "::notice title=入れ方の画像（${lang}・DMG）::macOS $(sw_vers -productVersion)（$(sw_vers -buildVersion)）：$(describe "$dest/macos-1.png")"
+}
 
-  # macos-2：隔離の印の付いたアプリを開き、Gatekeeper の知らせを閉じた後の「プライバシーとセキュリティ」。開くのは
-  # Finder から（利用者がダブルクリックした時と同じ道）。runner の agent の工程から open で開くと、照らしは rejected なのに
-  # 知らせが出ずにアプリが起きた（5度目の回の注記の事実）。開く操作は知らせが閉じられるまで返らない事があるので、裏で流す
+# macos-2：隔離の印の付いたアプリを開き、Gatekeeper の知らせを閉じた後の「プライバシーとセキュリティ」（言語 置き場の名
+# ［このまま開く］の字 AppleLocale）。開くのは Finder から（利用者がダブルクリックした時と同じ道）。開く操作は知らせが
+# 閉じられるまで返らない事があるので、裏で流す。runner では Gatekeeper が止めずにアプリが起きた（5・6度目の回の注記の
+# 事実：照らしは rejected、隔離の印あり。agent からの open でも Finder からでも）ので、出なければ事実を出して止める
+shoot_settings() {
+  local label=$3 dest pid id i
+  set_lang "$1" "$4"
+  dest=$OUT/$2/install
   pkill -x c2pa4cosplayer 2>/dev/null || true
   rm -rf "/Applications/${APP_NAME}"
-  ditto "$vol/${APP_NAME}" "/Applications/${APP_NAME}"
+  ditto "$W/app/${APP_NAME}" "/Applications/${APP_NAME}"
   quarantine "/Applications/${APP_NAME}"
   osascript -e "tell application \"Finder\" to open (POSIX file \"/Applications/${APP_NAME}\" as alias)" >/dev/null 2>&1 &
   OPENPID=$!
@@ -232,8 +249,6 @@ shoot() {
   [ "$i" -lt 10 ] || fail "${lang}: Gatekeeper の知らせの既定のボタンを押せない"
   kill "$OPENPID" 2>/dev/null || true
   OPENPID=""
-  run_for 60 hdiutil detach -quiet "$vol" || true
-  rm -f "$W/mounted-${lang}"
   run_for 60 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" \
     || fail "${lang}: 「プライバシーとセキュリティ」を開けない（open）"
   pid=$(wait_pid "System Settings" 60) || fail "${lang}: System Settings が起きない"
@@ -248,17 +263,18 @@ shoot() {
   id=$(wait_window "$pid" 10) || fail "${lang}: System Settings の窓が消えた"
   capture "$id" "$dest/macos-2.png"
   osascript -e 'quit app id "com.apple.systempreferences"' >/dev/null 2>&1 || true
+  pkill -x c2pa4cosplayer 2>/dev/null || true
   rm -rf "/Applications/${APP_NAME}"
-  for m in "$dest"/macos-1.png "$dest"/macos-2.png; do
-    [ -s "$m" ] || fail "${lang}: 写しが空：$m"
-  done
-  # 撮れた物の大きさ（画素とバイト）と OS の版を注記に出す（注記は認証なしで読め、成果物を取る前に撮れたかが分かる。版は
-  # 手順書 02 の「正式に出た版の OS」の記録）
-  echo "::notice title=入れ方の画像（${lang}）::macOS $(sw_vers -productVersion)（$(sw_vers -buildVersion)）：$(describe "$dest/macos-1.png")、$(describe "$dest/macos-2.png")"
+  [ -s "$dest/macos-2.png" ] || fail "${lang}: 写しが空：macos-2.png"
+  echo "::notice title=入れ方の画像（${lang}・設定）::$(describe "$dest/macos-2.png")"
 }
 
 lang=
 ensure_gatekeeper
-shoot ja jp "このまま開く" ja_JP
-shoot en en "Open Anyway" en_US
-shoot zh-Hans cn "仍要打开" zh_CN
+# DMG の窓（macos-1）を3言語で先に撮る（Gatekeeper に依らない）。その後に「プライバシーとセキュリティ」（macos-2）
+shoot_dmg ja jp ja_JP
+shoot_dmg en en en_US
+shoot_dmg zh-Hans cn zh_CN
+shoot_settings ja jp "このまま開く" ja_JP
+shoot_settings en en "Open Anyway" en_US
+shoot_settings zh-Hans cn "仍要打开" zh_CN
