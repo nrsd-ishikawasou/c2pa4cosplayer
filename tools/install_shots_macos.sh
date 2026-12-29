@@ -64,6 +64,14 @@ func text(_ e: AXUIElement, _ name: String) -> String? { attr(e, name) as? Strin
 let a = CommandLine.arguments
 guard a.count >= 3, let pid = Int32(a[2]) else { exit(2) }
 switch a[1] {
+case "owners":
+  // 画面の上の層0の窓の持ち主の名の並び（止まった時の注記の事実。pid は使わない）
+  let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+    as? [[String: Any]]) ?? []
+  let names = list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+    .compactMap { $0[kCGWindowOwnerName as String] as? String }
+  print(names.joined(separator: ","))
+  exit(0)
 case "winid":
   let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
   let list = (CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]]) ?? []
@@ -142,6 +150,25 @@ capture() {
 quarantine() {
   xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$1"
 }
+# Gatekeeper を既定（入）にする。runner で切ってあれば、利用者の Mac の既定と画面が違い、隔離の印の付いたアプリが知らせ
+# なしに開く（手順書 02 の「入れ方の画像」の 1「既定のまま」）
+ensure_gatekeeper() {
+  if ! spctl --status 2>/dev/null | grep -q "assessments enabled"; then
+    sudo -n spctl --global-enable 2>/dev/null || sudo -n spctl --master-enable 2>/dev/null || true
+  fi
+  spctl --status 2>/dev/null | grep -q "assessments enabled" \
+    || fail "Gatekeeper を既定（入）にできない：$(spctl --status 2>&1 | head -n 1)"
+}
+# Gatekeeper の知らせが出ない時の事実（状態、アプリの照らし、隔離の印、アプリが起きたか、画面の窓の持ち主）
+alert_facts() {
+  local assess q running owners
+  assess=$(spctl -a -t exec -vv "/Applications/${APP_NAME}" 2>&1 | tr '\n' ' ' | head -c 300)
+  q=$(xattr -p com.apple.quarantine "/Applications/${APP_NAME}" 2>&1 | head -c 120)
+  running=no
+  pgrep -x c2pa4cosplayer >/dev/null 2>&1 && running=yes
+  owners=$(run_for 10 "$W/macui" owners 0 2>/dev/null | head -c 400)
+  echo "spctl: $(spctl --status 2>&1 | head -n 1)、照らし: ${assess}、隔離の印: ${q}、アプリが起きた: ${running}、窓: ${owners}"
+}
 # 画像の名・画素の幅×高さ・バイト（sips は macOS の道具）
 describe() {
   local w h
@@ -192,8 +219,8 @@ shoot() {
   quarantine "/Applications/${APP_NAME}"
   open "/Applications/${APP_NAME}" >/dev/null 2>&1 &
   OPENPID=$!
-  pid=$(wait_pid CoreServicesUIAgent 60) || fail "${lang}: Gatekeeper の知らせの役が起きない"
-  wait_window "$pid" 60 >/dev/null || fail "${lang}: Gatekeeper の知らせが出ない"
+  pid=$(wait_pid CoreServicesUIAgent 60) || fail "${lang}: Gatekeeper の知らせの役が起きない（$(alert_facts)）"
+  wait_window "$pid" 60 >/dev/null || fail "${lang}: Gatekeeper の知らせが出ない（$(alert_facts)）"
   sleep 2
   # 既定のボタン（［完了］）を補助の API で押して閉じる
   for ((i = 0; i < 10; i++)); do
@@ -229,6 +256,7 @@ shoot() {
 }
 
 lang=
+ensure_gatekeeper
 shoot ja jp "このまま開く" ja_JP
 shoot en en "Open Anyway" en_US
 shoot zh-Hans cn "仍要打开" zh_CN
